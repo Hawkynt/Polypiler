@@ -28,7 +28,7 @@ public static partial class IrModuleFormat {
   private static readonly IReadOnlyList<IrClassType> LibraryClasses = [.. IrExceptionClass.All, IrVariants.RootObject, IrHostFiles.TextFile, IrHostFiles.BinaryFile];
 
   /// <summary>The version of the layout; bytes of another version are refused.</summary>
-  public const int Version = 14;
+  public const int Version = 16;
 
   /// <summary>The byte that stands for the kind of an enum type, followed by its declaration: the kind of an enum type is that of its underlying type.</summary>
   private const byte EnumType = 0xFF;
@@ -221,6 +221,18 @@ public static partial class IrModuleFormat {
       foreach (var declaration in declarations)
         this.Body(declaration);
 
+      // Where each declaration stands (#2601): after every declaration is numbered, as an outer one may come later.
+      foreach (var declaration in declarations) {
+        writer.Write(declaration.Nesting is not null);
+        if (declaration.Nesting is not { } nesting)
+          continue;
+
+        writer.Write(nesting.Name);
+        writer.Write(nesting.Outer is not null);
+        if (nesting.Outer is { } outer)
+          this.Reference(outer);
+      }
+
       var classes = declarations.OfType<IrClassType>().Where(type => type.HasMembers).ToList();
       var interfaces = declarations.OfType<IrInterfaceType>().Where(type => type.HasMembers).ToList();
       this.MethodTable(classes.SelectMany(type => type.Methods).Concat(interfaces.SelectMany(type => type.Methods)));
@@ -248,6 +260,9 @@ public static partial class IrModuleFormat {
         this.Count(constant.Strings.Count);
         foreach (var text in constant.Strings)
           this.Text(text);
+
+        writer.Write(constant.IsPublic);
+        writer.Write(constant.IsValue);
       }
 
       // A global is numbered before its initializer is written: no initializer names a later one.
@@ -260,6 +275,8 @@ public static partial class IrModuleFormat {
 
         this.Type(global.Type);
         this.Node(global.Initializer);
+        this.Count((int)global.Mutability);
+        this.Count((int)global.Visibility);
       }
 
       foreach (var type in classes) {
@@ -267,6 +284,22 @@ public static partial class IrModuleFormat {
         this.Count(type.StaticFields.Count);
         foreach (var global in type.StaticFields)
           this.Global(global);
+
+        writer.Write(type.Instance is not null);
+        if (type.Instance is { } instance)
+          this.Global(instance);
+
+        writer.Write(type.HasValue);
+        if (!type.HasValue)
+          continue;
+
+        writer.Write(type.Equality ?? "");
+        this.Count(type.EqualityFields.Count);
+        foreach (var field in type.EqualityFields)
+          this.Field(field);
+
+        writer.Write(type.Text ?? "");
+        writer.Write(type.Hash ?? "");
       }
 
       foreach (var type in interfaces) {
@@ -494,6 +527,7 @@ public static partial class IrModuleFormat {
         this.Count((int)method.Kind);
         this.Count((int)method.Dispatch);
         writer.Write(method.IsSealedOverride);
+        writer.Write(method.IsSpecialisation);
         this.OptionalMethod(method.Overrides);
         this.Methods(method.Implements);
       }
@@ -524,6 +558,11 @@ public static partial class IrModuleFormat {
       this.Locals(function.Locals);
       this.Node(function.Body);
       this.Count((int)function.Absent);
+      this.Count(function.Defaults.Count);
+      foreach (var value in function.Defaults)
+        this.Node(value);
+
+      writer.Write(function.OverloadOf ?? "");
       writer.Write(function.Origin is not null);
       if (function.Origin is not { } origin)
         return;
@@ -1327,6 +1366,10 @@ public static partial class IrModuleFormat {
       foreach (var declaration in this._declarations)
         this.Body(declaration, defined, hierarchies);
 
+      foreach (var declaration in this._declarations)
+        if (reader.ReadBoolean())
+          declaration.Nest(new IrNesting(reader.ReadString(), reader.ReadBoolean() ? this.Declaration("declaration") : null));
+
       // A method is in the table as soon as it is read: a later one names it as the method it overrides or implements.
       this.List(this.TableMethod);
       var properties = new Dictionary<IrTypeDeclaration, IReadOnlyList<IrProperty>>(ReferenceEqualityComparer.Instance);
@@ -1344,15 +1387,26 @@ public static partial class IrModuleFormat {
         properties[type] = this.Properties();
 
       var constants = this.List(() => {
-        var constant = new IrModuleConst(reader.ReadString(), this.Type(), this.Longs()) { Strings = this.List(this.Text) };
+        var constant = new IrModuleConst(reader.ReadString(), this.Type(), this.Longs()) { Strings = this.List(this.Text), IsPublic = reader.ReadBoolean(), IsValue = reader.ReadBoolean() };
         this._constants.Add(constant);
         return constant;
       });
       for (var count = this.Count(); count > 0; --count)
         this._globals.Add(this.Global());
 
-      foreach (var type in classes)
+      foreach (var type in classes) {
         type.DefineMembers(constructors[type], this.Methods(), properties[type], this.List(() => Of(this._globals, this.Count(), "global")));
+        if (reader.ReadBoolean())
+          type.DefineInstance(Of(this._globals, this.Count(), "global"));
+
+        if (reader.ReadBoolean()) {
+          var equality = reader.ReadString();
+          var fields = this.List(this.Field);
+          var text = reader.ReadString();
+          var hash = reader.ReadString();
+          type.DefineValue(equality.Length == 0 ? null : equality, fields, text.Length == 0 ? null : text, hash.Length == 0 ? null : hash);
+        }
+      }
 
       foreach (var type in interfaces)
         type.DefineMembers(this.Methods(), properties[type], this.List(this.Interface));
@@ -1473,6 +1527,7 @@ public static partial class IrModuleFormat {
         Kind = this.Enum<IrMethodKind>(),
         Dispatch = this.Enum<IrDispatch>(),
         IsSealedOverride = reader.ReadBoolean(),
+        IsSpecialisation = reader.ReadBoolean(),
         Overrides = this.OptionalMethod(),
         Implements = this.Methods()
       };
@@ -1491,7 +1546,7 @@ public static partial class IrModuleFormat {
 
     private IrFunction Function() {
       var function = new IrFunction(reader.ReadString(), reader.ReadBoolean(), this.Type(), this.List(this.Local), this.List(this.Local), this.Node<IrBlock>()) {
-        Absent = this.Enum<IrAbsent>()
+        Absent = this.Enum<IrAbsent>(), Defaults = this.List(this.Node<IrExpr>), OverloadOf = reader.ReadString() is { Length: > 0 } overloaded ? overloaded : null
       };
       if (!reader.ReadBoolean())
         return function;
@@ -1599,7 +1654,7 @@ public static partial class IrModuleFormat {
       var name = reader.ReadString();
       var marker = reader.ReadByte();
       var isVolatile = marker == VolatileGlobal;
-      return new IrGlobal(name, this.Type(isVolatile ? reader.ReadByte() : marker), this.OptionalNode<IrExpr>()) { IsVolatile = isVolatile };
+      return new IrGlobal(name, this.Type(isVolatile ? reader.ReadByte() : marker), this.OptionalNode<IrExpr>()) { IsVolatile = isVolatile, Mutability = this.Enum<IrGlobalMutability>(), Visibility = this.Enum<IrVisibility>() };
     }
 
     private IrType Type() => this.Type(reader.ReadByte());

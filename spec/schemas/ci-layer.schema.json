@@ -34,8 +34,18 @@
       "items": { "type": "string", "minLength": 1 }
     },
     "always": {
-      "description": "Whether the layer runs whatever changed.",
+      "description": "Whether the layer runs whatever changed, in the full battery the merge train runs on every batch.",
       "type": "boolean"
+    },
+    "push": {
+      "description": "When the push tier of .github/workflows/smoke.yml runs the layer: 'paths' (the default) when a changed path matches 'paths', 'always' on every push, 'never' on none, 'focus' when a changed path matches 'paths', as the focused selection of 'polypiler-tooling test focus --layer <layer>' rather than in full. 'always' above plays no part in it.",
+      "enum": ["paths", "always", "never", "focus"]
+    },
+    "focus": {
+      "description": "dotnet test filter terms the focused selection of the layer always includes, such as 'FullyQualifiedName~Polypiler.Tests.Architecture.': the cheap structural tests that break a train when nobody ran them.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
     }
   }
 }

@@ -172,7 +172,7 @@ internal sealed partial class Lowering {
         return new IrAwait(new IrAsync(IrAsyncOp.FromResult, IrType.Async(value.Type), [value]));
       case IMethodSymbol { Name: "WhenAll", ContainingType: var owner } when IsTask(owner) && owner.Name == "Task":
         return new IrAwait(this.WhenAll((InvocationExpressionSyntax)operand));
-      case IMethodSymbol called when SymbolEqualityComparer.Default.Equals(called.ContainingType, this._class) && IsTask(called.ReturnType):
+      case IMethodSymbol called when this.IsOwn(called) && IsTask(called.ReturnType):
         return new IrAwait(this.Value(operand));
       case IMethodSymbol { MethodKind: MethodKind.Constructor } called:
         throw new UnsupportedException(operand, $"new {called.ContainingType.Name}");
@@ -189,7 +189,7 @@ internal sealed partial class Lowering {
     // A collection of tasks has no type of the IR: an array or a list of them is refused where it is declared.
     foreach (var argument in invocation.ArgumentList.Arguments) {
       if (argument.Expression is not InvocationExpressionSyntax call || model.GetSymbolInfo(call).Symbol is not IMethodSymbol called
-          || !SymbolEqualityComparer.Default.Equals(called.ContainingType, this._class))
+          || !this.IsOwn(called))
         throw new UnsupportedException(argument, IrAsyncFunctions.NotAwaited);
 
       arguments.Add(this.Value(call));

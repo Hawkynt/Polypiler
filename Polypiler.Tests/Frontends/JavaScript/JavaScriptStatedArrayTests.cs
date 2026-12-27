@@ -98,8 +98,9 @@ public sealed class JavaScriptStatedArrayTests {
   }
 
   /// <summary>
-  /// Test design 4: calls passing an Array and a typed array to one stated parameter make it a parameter of both
-  /// (#2344), of which Array.isArray is refused; an explicit Uint8Array stays a typed array.
+  /// Test design 4: calls passing an Array literal and a typed array to one stated parameter make it a parameter of both
+  /// (#2344), of which Array.isArray is refused: the literal takes the stated elements, so a copy per shape would be one
+  /// signature twice (#2849); an explicit Uint8Array stays a typed array.
   /// </summary>
   [Test]
   public void CallersOfBothKinds_AreRefused() {

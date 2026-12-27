@@ -89,7 +89,11 @@ internal sealed partial class Lowering {
   /// count between 0 and the elements after the start - all of them where it is missing; the elements removed, in order, are a new
   /// list, which is the value.
   /// </summary>
-  private IrCall Spliced(CallExpression call, IrType list, IrExpr source) {
+  private IrCall Spliced(CallExpression call, IrType list, IrExpr source)
+    => new(this.SpliceName(list), list, [source, this.SlicePosition(call, 0, 0), this.SlicePosition(call, 1, int.MaxValue)]);
+
+  /// <summary>The module function that removes <c>count</c> elements of a list of the type from a clamped start and returns them.</summary>
+  private string SpliceName(IrType list) {
     if (!this._splices.TryGetValue(list, out var name)) {
       name = this._splices[list] = $"$splice{this._splices.Count}";
       var (items, start, wanted) = (new IrLocal("l", list), new IrLocal("s", IrType.I32), new IrLocal("c", IrType.I32));
@@ -113,7 +117,7 @@ internal sealed partial class Lowering {
       ])));
     }
 
-    return new IrCall(name, list, [source, this.SlicePosition(call, 0, 0), this.SlicePosition(call, 1, int.MaxValue)]);
+    return name;
   }
 
 }

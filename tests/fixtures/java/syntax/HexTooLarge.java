@@ -1,0 +1,3 @@
+class HexTooLarge {
+  int a = 0x1_0000_0000;
+}

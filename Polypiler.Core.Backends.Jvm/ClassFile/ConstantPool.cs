@@ -9,7 +9,17 @@ namespace Polypiler.Core.Backends.Jvm.ClassFile;
 /// Deduplicating JVMS Chapter 4 constant pool builder supporting UTF-8 (modified UTF-8),
 /// primitive numeric constants, class/string/fieldref/methodref/name-and-type entries.
 /// </summary>
-internal sealed class ConstantPool {
+/// <param name="longTexts">Where a text over <see cref="MaximumTextBytes"/> is kept, or <see langword="null"/> for a class without one.</param>
+internal sealed class ConstantPool(JvmLongTexts? longTexts = null) {
+
+  /// <summary>The most bytes of modified UTF-8 a <c>CONSTANT_Utf8_info</c> holds: its length is a <c>u2</c> (JVMS §4.4.7).</summary>
+  internal const int MaximumTextBytes = ushort.MaxValue;
+
+  /// <summary>The most entries of a pool: <c>constant_pool_count</c>, one more than they are, is a <c>u2</c> (JVMS §4.1).</summary>
+  private const int MaximumEntries = ushort.MaxValue - 1;
+
+  /// <summary>The characters of a refused name its message shows.</summary>
+  private const int ShownCharacters = 32;
 
   private const byte TagUtf8 = 1;
   private const byte TagInteger = 3;
@@ -37,12 +47,19 @@ internal sealed class ConstantPool {
   private readonly Dictionary<(ushort, ushort), ushort> _interfaceMethodrefs = [];
   private ushort _nextIndex = 1;
 
+  /// <summary>The texts of the module that no constant holds, or <see langword="null"/>.</summary>
+  public JvmLongTexts? LongTexts => longTexts;
+
   /// <summary>Adds or retrieves a <c>CONSTANT_Utf8_info</c> entry encoded in JVMS modified UTF-8.</summary>
+  /// <exception cref="JvmClassFileLimitException">The text is longer than an entry holds.</exception>
   public ushort AddUtf8(string text) {
     if (this._utf8.TryGetValue(text, out var existing))
       return existing;
 
     var bytes = EncodeModifiedUtf8(text);
+    if (bytes.Length > MaximumTextBytes)
+      throw new JvmClassFileLimitException($"the name '{text[..ShownCharacters]}…' has {bytes.Length} bytes, a name of a class file holds {MaximumTextBytes}");
+
     var entry = new byte[3 + bytes.Length];
     entry[0] = TagUtf8;
     BinaryPrimitives.WriteUInt16BigEndian(entry.AsSpan(1, 2), (ushort)bytes.Length);
@@ -193,16 +210,22 @@ internal sealed class ConstantPool {
 
   private ushort Append(byte[] entry, ushort slots) {
     var index = this._nextIndex;
+    if (index + slots - 1 > MaximumEntries)
+      throw new JvmClassFileLimitException($"a class of the module has more than {MaximumEntries} constants, the most a class file holds");
+
     this._entries.Add(entry);
     this._nextIndex = (ushort)(this._nextIndex + slots);
     return index;
   }
 
+  /// <summary>The bytes a UTF-16 code unit takes in modified UTF-8 (JVMS §4.4.7), a surrogate by itself.</summary>
+  internal static int ModifiedUtf8Bytes(char unit) => unit is >= '\u0001' and <= '\u007F' ? 1 : unit <= '\u07FF' ? 2 : 3;
+
   /// <summary>Encodes a UTF-16 string in JVMS §4.4.7 modified UTF-8.</summary>
   internal static byte[] EncodeModifiedUtf8(string text) {
     var length = 0;
     foreach (var ch in text)
-      length += ch is >= '\u0001' and <= '\u007F' ? 1 : ch <= '\u07FF' ? 2 : 3;
+      length += ModifiedUtf8Bytes(ch);
 
     var buffer = new byte[length];
     var pos = 0;

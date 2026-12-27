@@ -89,11 +89,20 @@ public static partial class IrInterpreter {
           return host.MonotonicClock;
         case IrHostOp.Random:
           return host.Random();
+        case IrHostOp.SecureRandomBytes:
+          var count = System.Convert.ToInt64(operands[0], System.Globalization.CultureInfo.InvariantCulture);
+          if (count < 0)
+            throw new IrTrapException(IrTrap.IntegerOverflow);
+
+          return host.SecureRandomBytes((int)count);
         case IrHostOp.Sleep:
           host.Sleep((long)operands[0]);
           return NullReference.Value;
-        default:
+        case IrHostOp.Platform:
           return host.Platform;
+        default:
+          // An operation without an arm is a defect of this switch, never the platform (#2978).
+          throw new System.ArgumentException($"The host operation '{IrHostOperations.Name(operation.Op)}' has no meaning in the interpreter.", nameof(operation));
       }
     }
 
@@ -127,6 +136,19 @@ public static partial class IrInterpreter {
             return names;
           case IrHostOp.Size:
             return (double)host.Size((string)NotNull(operands[0]));
+          case IrHostOp.IsDirectory:
+            return host.IsDirectory((string)NotNull(operands[0]));
+          case IrHostOp.Modified:
+            return host.Modified((string)NotNull(operands[0]));
+          case IrHostOp.Rename:
+            host.Rename((string)NotNull(operands[0]), (string)NotNull(operands[1]));
+            return NullReference.Value;
+          case IrHostOp.WorkingDirectory:
+            return host.WorkingDirectory;
+          case IrHostOp.StreamOpen:
+            return new HostReadStreamModel(host.Open((string)NotNull(operands[0]), IrHostMode.Read));
+          case IrHostOp.StreamCreate:
+            return new HostWriteStreamModel(host.Open((string)NotNull(operands[0]), IrHostMode.Write));
         }
 
         var file = (OpenFile)NotNull(operands[0]);

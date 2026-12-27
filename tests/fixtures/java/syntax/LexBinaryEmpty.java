@@ -1,0 +1,1 @@
+class LexBinaryEmpty { int x = 0b; }

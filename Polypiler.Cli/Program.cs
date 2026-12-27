@@ -52,7 +52,11 @@ public static class Program {
   /// <returns>The contributions.</returns>
   /// <exception cref="ArgumentNullException"><paramref name="registry"/> is <see langword="null"/>.</exception>
   /// <exception cref="InvalidOperationException">A contributor breaks a naming, collision or declaration rule.</exception>
-  public static OptionContributions CreateContributions(CommandRegistry registry) => new(registry);
+  public static OptionContributions CreateContributions(CommandRegistry registry) {
+    var contributions = new OptionContributions(registry);
+    contributions.Add(new Polypiler.Cli.CatalogNaming.RootNamespaceOptionContributor());
+    return contributions;
+  }
 
   /// <summary>
   /// The help topics: what <c>polypiler help &lt;topic&gt;</c> runs besides the help of a command. A

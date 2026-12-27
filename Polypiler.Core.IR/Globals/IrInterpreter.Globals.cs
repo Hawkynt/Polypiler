@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Polypiler.Core.IR;
 
@@ -68,6 +69,45 @@ public static partial class IrInterpreter {
     ArgumentNullException.ThrowIfNull(host);
     return InstantiateCore(module, line => host.Write(IrHostStream.Output, line + "\n"), host);
   }
+
+  /// <summary>
+  /// Calls a function of a module that <see cref="IrVerifier"/> accepted within a budget of steps, in an instance of its own whose
+  /// globals its initializers give their values, and says what the globals hold after the call: a compile-time evaluation of an
+  /// initializer that reads other globals runs so, and sees whether the call changed any of them (#2754). The module's own
+  /// initializer does not run. A list is given as a new list of its elements, each given as a value of its element type is.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <param name="function">The name of the function to call, which takes no arguments.</param>
+  /// <param name="steps">The most steps the initializers may take, and the call as many.</param>
+  /// <param name="globals">The value of every global after the call.</param>
+  /// <returns>The value returned, or <see langword="null"/> for a function that returns nothing.</returns>
+  /// <exception cref="ArgumentException">The function does not exist or takes arguments.</exception>
+  /// <exception cref="IrTrapException">An operation trapped.</exception>
+  /// <exception cref="IrBudgetException">The initializers or the call need more than <paramref name="steps"/> steps.</exception>
+  public static object? Call(IrModule module, string function, long steps, out IReadOnlyDictionary<IrGlobal, object?> globals) {
+    ArgumentNullException.ThrowIfNull(module);
+    var program = _programs.GetValue(module, Index);
+    var values = new Dictionary<IrGlobal, object>(ReferenceEqualityComparer.Instance);
+    var machine = new Machine(program, values, null);
+    machine.Limit(steps);
+    foreach (var global in module.Globals)
+      values[global] = global.Initializer is { } initializer ? machine.Initial(initializer)
+        : global.Type.IsObject || global.Type.IsCollection ? NullReference.Value
+        : Constant(global.Type, 0);
+
+    if (!program.Functions.TryGetValue(function, out var target) || target.Parameters.Count > 0)
+      throw new ArgumentException($"The module '{module.Name}' has no function '{function}' without parameters.", nameof(function));
+
+    var call = new Machine(program, values, null);
+    call.Limit(steps);
+    var result = Hosted(target.ReturnType, call.Invoke(target, []));
+    globals = module.Globals.ToDictionary(global => global, global => Hosted(global.Type, values[global]), (IEqualityComparer<IrGlobal>)ReferenceEqualityComparer.Instance);
+    return result;
+  }
+
+  /// <summary>A value taken across the boundary, a list as a new list of its elements, each taken so.</summary>
+  private static object? Hosted(IrType type, object? value)
+    => value is ListValue list && type.IsList ? list.Items.Select(item => Hosted(type.Element!, item)).ToList() : ToHost(type, value);
 
   private static IrModuleInstance InstantiateCore(IrModule module, Action<string>? standardOutput, IIrHost? host = null) {
     var program = _programs.GetValue(module, Index);

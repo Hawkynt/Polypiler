@@ -562,6 +562,7 @@ public sealed class IrEffectTable {
           break;
         case IrGlobalAssign assign:
           this._writes.Add(new IrPlace(IrPlaceKind.Global, assign.Global.Name));
+          this.Volatile(assign.Global);
           break;
         case IrStore store:
           this._mayTrap = true;
@@ -604,6 +605,7 @@ public sealed class IrEffectTable {
         case IrFieldLoad load when load.Target.Type.IsObject:
           this._mayTrap = true;
           this._writes.Add(new IrPlace(IrPlaceKind.Field, load.Field.Name));
+          this.Volatile(load.Field);
           break;
         case IrFieldLoad load:
           // A field of a struct is part of where the struct is.
@@ -611,6 +613,7 @@ public sealed class IrEffectTable {
           break;
         case IrGlobalRef reference:
           this._writes.Add(new IrPlace(IrPlaceKind.Global, reference.Global.Name));
+          this.Volatile(reference.Global);
           break;
         default:
           this._writesEverything = true;
@@ -648,10 +651,23 @@ public sealed class IrEffectTable {
 
     /// <summary>An access through a volatile view or pointer (#146): a read and a write of its elements, marked volatile.</summary>
     private void Volatile(IrType sequence) {
-      if (!sequence.IsVolatile)
-        return;
+      if (sequence.IsVolatile)
+        this.Volatile(Elements(sequence));
+    }
 
-      var place = Elements(sequence);
+    /// <summary>An access of a volatile field of an object (#2362), marked as one through a volatile view is.</summary>
+    private void Volatile(IrField field) {
+      if (field.IsVolatile)
+        this.Volatile(new IrPlace(IrPlaceKind.Field, field.Name));
+    }
+
+    /// <summary>An access of a volatile global (#2362), marked as one through a volatile view is.</summary>
+    private void Volatile(IrGlobal global) {
+      if (global.IsVolatile)
+        this.Volatile(new IrPlace(IrPlaceKind.Global, global.Name));
+    }
+
+    private void Volatile(IrPlace place) {
       this._reads.Add(place);
       this._writes.Add(place);
       this._volatile.Add(place);
@@ -712,9 +728,11 @@ public sealed class IrEffectTable {
         case IrFieldLoad load when load.Target.Type.IsObject:
           this._mayTrap = true;
           this._reads.Add(new IrPlace(IrPlaceKind.Field, load.Field.Name));
+          this.Volatile(load.Field);
           return;
         case IrGlobalRef reference:
           this._reads.Add(new IrPlace(IrPlaceKind.Global, reference.Global.Name));
+          this.Volatile(reference.Global);
           return;
         case IrCall call:
           this.Add(callee(call.Function));

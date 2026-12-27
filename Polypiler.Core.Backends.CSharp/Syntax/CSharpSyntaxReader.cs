@@ -89,7 +89,7 @@ public static class CSharpSyntaxReader {
 
   private static CsParameter Read(ParameterSyntax parameter)
     => new(new CsType(parameter.Type?.ToString() ?? ""), parameter.Identifier.Text, parameter.Modifiers.Count == 0 ? null : string.Join(' ', parameter.Modifiers.Select(modifier => modifier.Text))) {
-      Attributes = Attributes(parameter.AttributeLists)
+      Attributes = Attributes(parameter.AttributeLists), Default = parameter.Default is null ? null : Read(parameter.Default.Value)
     };
 
   private static IReadOnlyList<CsParameter> Read(ParameterListSyntax parameters) => [.. parameters.Parameters.Select(Read)];

@@ -1,0 +1,126 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 8:1, Constructor: [
+    KClassParameter(At: 8:12, Binding: "val", Name: "text", Type: KTypeRef(At: 8:22, Name: "String"))], Name: "Name")
+  KFunction(At: 10:1, Body: KBlock(At: 10:23, Statements: [
+    KLocalClass(At: 11:5, Class: KClass(At: 11:5, Constructor: [
+      KClassParameter(At: 11:18, Binding: "val", Name: "x", Type: KTypeRef(At: 11:25, Name: "Int"))], Modifiers: [
+      "data"], Name: "P"))
+    KReturn(At: 12:5, Value: KBinary(At: 12:19, Left: KMember(At: 12:16, Name: "x", Receiver: KCall(Arguments: [
+      KName(At: 12:14, Name: "a")], At: 12:13, Callee: KName(At: 12:12, Name: "P"))), Operator: "+", Right: KInteger(At: 12:21, Value: 1)))]), Name: "plus", Parameters: [
+    KParameter(At: 10:10, Name: "a", Type: KTypeRef(At: 10:13, Name: "Int"))], Result: KTypeRef(At: 10:19, Name: "Int"))
+  KFunction(At: 15:1, Body: KBlock(At: 15:26, Statements: [
+    KLocalClass(At: 16:5, Class: KClass(At: 16:5, Constructor: [
+      KClassParameter(At: 16:13, Binding: "val", Name: "y", Type: KTypeRef(At: 16:20, Name: "Int"))], Members: [
+      KFunction(At: 17:9, Expression: KBinary(At: 17:25, Left: KName(At: 17:23, Name: "y"), Operator: "*", Right: KInteger(At: 17:27, Long: true, Value: 2)), Name: "twice")], Name: "P"))
+    KReturn(At: 19:5, Value: KCall(At: 19:40, Callee: KMember(At: 19:34, Name: "toInt", Receiver: KBinary(At: 19:26, Left: KCall(At: 19:23, Callee: KMember(At: 19:17, Name: "twice", Receiver: KCall(Arguments: [
+      KName(At: 19:15, Name: "a")], At: 19:14, Callee: KName(At: 19:13, Name: "P")))), Operator: "%", Right: KInteger(At: 19:28, Long: true, Value: 1000)))))]), Name: "doubled", Parameters: [
+    KParameter(At: 15:13, Name: "a", Type: KTypeRef(At: 15:16, Name: "Int"))], Result: KTypeRef(At: 15:22, Name: "Int"))
+  KFunction(At: 22:1, Body: KBlock(At: 22:28, Statements: [
+    KLocalClass(At: 23:5, Class: KClass(At: 23:5, Constructor: [
+      KClassParameter(At: 23:23, Binding: "val", Name: "key", Type: KTypeRef(At: 23:32, Name: "String"))
+      KClassParameter(At: 23:40, Binding: "val", Name: "volume", Type: KTypeRef(At: 23:52, Name: "Int"))], Modifiers: [
+      "data"], Name: "Volume"))
+    KVariable(At: 24:5, Initializer: KCall(Arguments: [
+      KCall(Arguments: [
+        KString(At: 24:33, Value: "a")
+        KName(At: 24:38, Name: "a")], At: 24:32, Callee: KName(At: 24:26, Name: "Volume"))
+      KCall(Arguments: [
+        KString(At: 24:49, Value: "b")
+        KInteger(At: 24:54, Value: 2)], At: 24:48, Callee: KName(At: 24:42, Name: "Volume"))
+      KCall(Arguments: [
+        KString(At: 24:65, Value: "a")
+        KInteger(At: 24:70, Value: 1)], At: 24:64, Callee: KName(At: 24:58, Name: "Volume"))], At: 24:25, Callee: KName(At: 24:19, Name: "listOf")), Name: "volumes")
+    KVariable(At: 25:5, Initializer: KCall(At: 25:32, Callee: KMember(At: 25:24, Name: "filter", Receiver: KName(At: 25:17, Name: "volumes")), Trailing: KLambda(At: 25:32, Body: [
+      KExpressionStatement(At: 25:34, Expression: KBinary(At: 25:41, Left: KMember(At: 25:36, Name: "key", Receiver: KName(At: 25:34, Name: "it")), Operator: "==", Right: KString(At: 25:44, Value: "a")))])), Name: "first")
+    KReturn(At: 26:5, Value: KBinary(At: 26:89, Left: KBinary(At: 26:56, Left: KBinary(At: 26:23, Left: KBinary(At: 26:15, Left: KString(At: 26:12, Value: ""), Operator: "+", Right: KName(At: 26:17, Name: "first")), Operator: "+", Right: KBinary(At: 26:37, Left: KIndex(At: 26:33, Index: KInteger(At: 26:34, Value: 1), Receiver: KName(At: 26:26, Name: "volumes")), Operator: "==", Right: KCall(Arguments: [
+      KString(At: 26:47, Value: "b")
+      KInteger(At: 26:52, Value: 2)], At: 26:46, Callee: KName(At: 26:40, Name: "Volume")))), Operator: "+", Right: KBinary(At: 26:70, Left: KIndex(At: 26:66, Index: KInteger(At: 26:67, Value: 0), Receiver: KName(At: 26:59, Name: "volumes")), Operator: "==", Right: KCall(Arguments: [
+      KString(At: 26:80, Value: "a")
+      KInteger(At: 26:85, Value: 0)], At: 26:79, Callee: KName(At: 26:73, Name: "Volume")))), Operator: "+", Right: KMember(At: 26:96, Name: "size", Receiver: KName(At: 26:91, Name: "first"))))]), Name: "listed", Parameters: [
+    KParameter(At: 22:12, Name: "a", Type: KTypeRef(At: 22:15, Name: "Int"))], Result: KTypeRef(At: 22:21, Name: "String"))
+  KFunction(At: 29:1, Body: KBlock(At: 29:25, Statements: [
+    KLocalClass(At: 30:5, Class: KClass(At: 30:5, Constructor: [
+      KClassParameter(At: 30:18, Binding: "val", Name: "x", Type: KTypeRef(At: 30:25, Name: "Int"))], Modifiers: [
+      "data"], Name: "P"))
+    KLocalClass(At: 31:5, Class: KClass(At: 31:5, Constructor: [
+      KClassParameter(At: 31:13, Binding: "val", Name: "p", Type: KTypeRef(At: 31:20, Name: "P"))], Members: [
+      KFunction(At: 32:9, Expression: KCall(Arguments: [
+        KBinary(At: 32:36, Left: KBinary(At: 32:30, Left: KMember(At: 32:27, Name: "x", Receiver: KName(At: 32:26, Name: "p")), Operator: "%", Right: KInteger(At: 32:32, Value: 100)), Operator: "+", Right: KInteger(At: 32:38, Value: 1))], At: 32:25, Callee: KName(At: 32:24, Name: "P")), Name: "get", Result: KTypeRef(At: 32:20, Name: "P"))], Name: "Q"))
+    KReturn(At: 34:5, Value: KMember(At: 34:25, Name: "x", Receiver: KCall(At: 34:23, Callee: KMember(At: 34:19, Name: "get", Receiver: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 34:16, Name: "a")], At: 34:15, Callee: KName(At: 34:14, Name: "P"))], At: 34:13, Callee: KName(At: 34:12, Name: "Q"))))))]), Name: "linked", Parameters: [
+    KParameter(At: 29:12, Name: "a", Type: KTypeRef(At: 29:15, Name: "Int"))], Result: KTypeRef(At: 29:21, Name: "Int"))
+  KFunction(At: 37:1, Body: KBlock(At: 37:26, Statements: [
+    KExpressionStatement(At: 38:5, Expression: KIf(At: 38:5, Condition: KBinary(At: 38:11, Left: KName(At: 38:9, Name: "a"), Operator: ">", Right: KInteger(At: 38:13, Value: 0)), Then: KBlock(At: 38:16, Statements: [
+      KLocalClass(At: 39:9, Class: KClass(At: 39:9, Constructor: [
+        KClassParameter(At: 39:22, Binding: "val", Name: "x", Type: KTypeRef(At: 39:29, Name: "Int"))], Modifiers: [
+        "data"], Name: "P"))
+      KReturn(At: 40:9, Value: KBinary(At: 40:30, Left: KMember(At: 40:27, Name: "x", Receiver: KCall(Arguments: [
+        KBinary(At: 40:20, Left: KName(At: 40:18, Name: "a"), Operator: "%", Right: KInteger(At: 40:22, Value: 1000))], At: 40:17, Callee: KName(At: 40:16, Name: "P"))), Operator: "*", Right: KInteger(At: 40:32, Value: 2)))])))
+    KReturn(At: 42:5, Value: KInteger(At: 42:12, Value: 0))]), Name: "blocked", Parameters: [
+    KParameter(At: 37:13, Name: "a", Type: KTypeRef(At: 37:16, Name: "Int"))], Result: KTypeRef(At: 37:22, Name: "Int"))
+  KFunction(At: 45:1, Expression: KCall(At: 45:54, Callee: KMember(At: 45:47, Name: "sumOf", Receiver: KCall(Arguments: [
+    KBinary(At: 45:37, Left: KName(At: 45:35, Name: "a"), Operator: "%", Right: KInteger(At: 45:39, Value: 1000))
+    KInteger(At: 45:45, Value: 2)], At: 45:34, Callee: KName(At: 45:28, Name: "listOf"))), Trailing: KLambda(At: 45:54, Body: [
+    KLocalClass(At: 46:5, Class: KClass(At: 46:5, Constructor: [
+      KClassParameter(At: 46:18, Binding: "val", Name: "x", Type: KTypeRef(At: 46:25, Name: "Int"))], Modifiers: [
+      "data"], Name: "P"))
+    KExpressionStatement(At: 47:5, Expression: KBinary(At: 47:13, Left: KMember(At: 47:10, Name: "x", Receiver: KCall(Arguments: [
+      KName(At: 47:7, Name: "it")], At: 47:6, Callee: KName(At: 47:5, Name: "P"))), Operator: "+", Right: KInteger(At: 47:15, Value: 1)))])), Name: "lambdas", Parameters: [
+    KParameter(At: 45:13, Name: "a", Type: KTypeRef(At: 45:16, Name: "Int"))], Result: KTypeRef(At: 45:22, Name: "Int"))
+  KFunction(At: 50:1, Body: KBlock(At: 50:25, Statements: [
+    KLocalFunction(At: 51:5, Function: KFunction(At: 51:5, Body: KBlock(At: 51:24, Statements: [
+      KLocalClass(At: 52:9, Class: KClass(At: 52:9, Constructor: [
+        KClassParameter(At: 52:22, Binding: "val", Name: "x", Type: KTypeRef(At: 52:29, Name: "Int"))], Modifiers: [
+        "data"], Name: "P"))
+      KReturn(At: 53:9, Value: KBinary(At: 53:30, Left: KMember(At: 53:27, Name: "x", Receiver: KCall(Arguments: [
+        KBinary(At: 53:20, Left: KName(At: 53:18, Name: "b"), Operator: "%", Right: KInteger(At: 53:22, Value: 1000))], At: 53:17, Callee: KName(At: 53:16, Name: "P"))), Operator: "*", Right: KInteger(At: 53:32, Value: 3)))]), Name: "g", Parameters: [
+      KParameter(At: 51:11, Name: "b", Type: KTypeRef(At: 51:14, Name: "Int"))], Result: KTypeRef(At: 51:20, Name: "Int")))
+    KReturn(At: 55:5, Value: KCall(Arguments: [
+      KName(At: 55:14, Name: "a")], At: 55:13, Callee: KName(At: 55:12, Name: "g")))]), Name: "locals", Parameters: [
+    KParameter(At: 50:12, Name: "a", Type: KTypeRef(At: 50:15, Name: "Int"))], Result: KTypeRef(At: 50:21, Name: "Int"))
+  KObject(At: 58:1, Members: [
+    KFunction(At: 59:5, Body: KBlock(At: 59:31, Statements: [
+      KLocalClass(At: 60:9, Class: KClass(At: 60:9, Constructor: [
+        KClassParameter(At: 60:25, Binding: "val", Name: "n", Type: KTypeRef(At: 60:32, Name: "Int"))
+        KClassParameter(At: 60:37, Binding: "val", Name: "name", Type: KTypeRef(At: 60:47, Name: "Name"))], Modifiers: [
+        "data"], Name: "Part"))
+      KVariable(At: 61:9, Initializer: KCall(Arguments: [
+        KName(At: 61:25, Name: "a")
+        KCall(Arguments: [
+          KTemplate(At: 61:33, Parts: [
+            KString(At: 61:33, Value: "x")
+            KName(At: 61:33, Name: "a")])], At: 61:32, Callee: KName(At: 61:28, Name: "Name"))], At: 61:24, Callee: KName(At: 61:20, Name: "Part")), Name: "part")
+      KReturn(At: 62:9, Value: KBinary(At: 62:31, Left: KMember(At: 62:25, Name: "text", Receiver: KMember(At: 62:20, Name: "name", Receiver: KName(At: 62:16, Name: "part"))), Operator: "+", Right: KMember(At: 62:37, Name: "n", Receiver: KName(At: 62:33, Name: "part"))))]), Name: "named", Parameters: [
+      KParameter(At: 59:15, Name: "a", Type: KTypeRef(At: 59:18, Name: "Int"))], Result: KTypeRef(At: 59:24, Name: "String"))], Name: "Namer")
+  KClass(At: 66:1, Constructor: [
+    KClassParameter(At: 66:15, Binding: "val", Name: "base", Type: KTypeRef(At: 66:25, Name: "Int"))], Members: [
+    KFunction(At: 67:5, Body: KBlock(At: 67:30, Statements: [
+      KLocalClass(At: 68:9, Class: KClass(At: 68:9, Constructor: [
+        KClassParameter(At: 68:22, Binding: "val", Name: "z", Type: KTypeRef(At: 68:29, Name: "Int"))], Modifiers: [
+        "data"], Name: "P"))
+      KReturn(At: 69:9, Value: KBinary(At: 69:30, Left: KMember(At: 69:27, Name: "z", Receiver: KCall(Arguments: [
+        KBinary(At: 69:20, Left: KName(At: 69:18, Name: "a"), Operator: "%", Right: KInteger(At: 69:22, Value: 1000))], At: 69:17, Callee: KName(At: 69:16, Name: "P"))), Operator: "+", Right: KName(At: 69:32, Name: "base")))]), Name: "stacked", Parameters: [
+      KParameter(At: 67:17, Name: "a", Type: KTypeRef(At: 67:20, Name: "Int"))], Result: KTypeRef(At: 67:26, Name: "Int"))], Name: "Stacker")
+  KFunction(At: 73:1, Expression: KBinary(At: 73:46, Left: KCall(Arguments: [
+    KName(At: 73:43, Name: "a")], At: 73:42, Callee: KMember(At: 73:36, Name: "named", Receiver: KName(At: 73:31, Name: "Namer"))), Operator: "+", Right: KCall(Arguments: [
+    KName(At: 73:68, Name: "a")], At: 73:67, Callee: KMember(At: 73:59, Name: "stacked", Receiver: KCall(Arguments: [
+    KInteger(At: 73:56, Value: 10)], At: 73:55, Callee: KName(At: 73:48, Name: "Stacker"))))), Name: "objects", Parameters: [
+    KParameter(At: 73:13, Name: "a", Type: KTypeRef(At: 73:16, Name: "Int"))], Result: KTypeRef(At: 73:22, Name: "String"))
+  KFunction(At: 75:1, Body: KBlock(At: 75:24, Statements: [
+    KLocalClass(At: 76:5, Class: KClass(At: 76:5, Constructor: [
+      KClassParameter(At: 76:18, Binding: "val", Name: "x", Type: KTypeRef(At: 76:25, Name: "Int"))], Modifiers: [
+      "data"], Name: "P"))
+    KReturn(At: 77:5, Value: KMember(At: 77:23, Name: "x", Receiver: KCall(Arguments: [
+      KBinary(At: 77:16, Left: KName(At: 77:14, Name: "a"), Operator: "%", Right: KInteger(At: 77:18, Value: 1000))], At: 77:13, Callee: KName(At: 77:12, Name: "P"))))]), Name: "first", Parameters: [
+    KParameter(At: 75:11, Name: "a", Type: KTypeRef(At: 75:14, Name: "Int"))], Result: KTypeRef(At: 75:20, Name: "Int"))
+  KFunction(At: 80:1, Body: KBlock(At: 80:25, Statements: [
+    KLocalClass(At: 81:5, Class: KClass(At: 81:5, Constructor: [
+      KClassParameter(At: 81:18, Binding: "val", Name: "x", Type: KTypeRef(At: 81:25, Name: "Int"))
+      KClassParameter(At: 81:30, Binding: "val", Name: "y", Type: KTypeRef(At: 81:37, Name: "Int"))], Modifiers: [
+      "data"], Name: "P"))
+    KReturn(At: 82:5, Value: KBinary(At: 82:29, Left: KMember(At: 82:26, Name: "y", Receiver: KCall(Arguments: [
+      KBinary(At: 82:16, Left: KName(At: 82:14, Name: "a"), Operator: "%", Right: KInteger(At: 82:18, Value: 1000))
+      KInteger(At: 82:24, Value: 1)], At: 82:13, Callee: KName(At: 82:12, Name: "P"))), Operator: "+", Right: KCall(Arguments: [
+      KName(At: 82:37, Name: "a")], At: 82:36, Callee: KName(At: 82:31, Name: "first"))))]), Name: "second", Parameters: [
+    KParameter(At: 80:12, Name: "a", Type: KTypeRef(At: 80:15, Name: "Int"))], Result: KTypeRef(At: 80:21, Name: "Int"))], Package: "localclasses")

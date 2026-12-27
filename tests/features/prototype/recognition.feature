@@ -20,6 +20,19 @@ Feature: Spelled-out bit idioms become the target's own operations
     Then the output calls "BinaryPrimitives.ReadUInt32LittleEndian"
     And F(bytes 78 56 34 12, 0) returns 0x12345678
 
+  Scenario: Byte stores into a span become one endian store behind the length of the span
+    Given the C# method "public static int F(byte[] b, int i, uint v) { System.Span<byte> d = b; d[i] = (byte)(v >> 8); d[i + 1] = (byte)v; return b[i] * 256 + b[i + 1]; }"
+    When it is translated with "--to csharp --profile net10.0"
+    Then the output calls "d.Length - 2"
+    And F(bytes 00 00 00, 1, 0x12345678) returns 0x5678
+    When it is translated with "--to csharp --profile net10.0 --disable-opt O0141"
+    Then the output contains "d[i + 1]" and no "d.Length"
+    And F(bytes 00 00 00, 1, 0x12345678) returns 0x5678
+
+  Scenario: Byte stores into two spans are left alone
+    Given the C# method "public static void F(System.Span<byte> d, System.Span<byte> e, int i, uint v) { d[i] = (byte)v; e[i + 1] = (byte)(v >> 8); }"
+    Then no rule is applied and the output contains "d[i] = (byte)v" and "e[i + 1] = (byte)(v >> 8)"
+
   Scenario: A spelled-out xxHash32 recovers its rotates and loads
     Given the fixture "recognize/XxHash32Spelled.cs"
     When it is translated with "--to javascript --profile es2022 --explain-opt"

@@ -38,6 +38,12 @@ internal static class Classes {
         // A field derived classes declare accessors over is a virtual property, backed by a private field of a name no key spells (#1402).
         field.Ir = new IrField(ClassModel.IrName(field.Key) + (field.IsVirtual ? "$" : ""), ir, owner.IsValue) { Visibility = field.IsPrivate || field.IsVirtual ? IrVisibility.Private : IrVisibility.Public };
         fields.Add(field.Ir);
+        // A field of Arrays and typed arrays that Array.isArray tells apart carries the kind of its value beside it (#2792).
+        if (inference.Kinds.IsTagged(field)) {
+          field.Kind = new IrField(field.Ir.Name + "$isArray", IrType.Bool, owner.IsValue) { Visibility = IrVisibility.Public };
+          fields.Add(field.Kind);
+        }
+
         if (field.IsVirtual) {
           field.Getter = new IrMethod(ClassModel.IrName(field.Key), $"{owner.Name}.get_{ClassModel.IrName(field.Key)}", false) { Kind = IrMethodKind.Getter, Dispatch = IrDispatch.Virtual };
           field.Setter = new IrMethod(ClassModel.IrName(field.Key), $"{owner.Name}.set_{ClassModel.IrName(field.Key)}", false) { Kind = IrMethodKind.Setter, Dispatch = IrDispatch.Virtual };
@@ -51,6 +57,7 @@ internal static class Classes {
           // A static getter is a static method of no parameters, which Class.key calls (#2494).
           Kind = member.IsStatic ? IrMethodKind.Method : member.Member switch { MemberKind.Getter => IrMethodKind.Getter, MemberKind.Setter => IrMethodKind.Setter, _ => IrMethodKind.Method },
           Visibility = member.Key.StartsWith('#') ? IrVisibility.Private : IrVisibility.Public,
+          IsSpecialisation = member.Alternatives is not null,
           Dispatch = member.IsStatic ? IrDispatch.Static : member.Overrides is not null || member.OverridesField is not null ? IrDispatch.Override : member.IsOverridden ? IrDispatch.Virtual : IrDispatch.Instance,
           Overrides = member.Overrides is { } replaced ? ClassModel.MethodOf(replaced) : member.OverridesField is { } field ? Accessor(field, member.Member) : null
         };
@@ -77,7 +84,7 @@ internal static class Classes {
   /// record, in its order, then every field of the lineage that is no private one and that it lacks.
   /// </summary>
   public static List<ClassField> RecordFields(ClassModel owner)
-    => [.. owner.RecordKeys!.Select(key => owner.Field(key)!), .. owner.Base!.Lineage.Reverse().SelectMany(type => type.Fields).Where(field => !field.IsPrivate && !owner.RecordKeys!.Contains(field.Key))];
+    => [.. owner.RecordKeys!.Select(key => owner.Field(key)!), .. (owner.Base?.Lineage ?? []).Reverse().SelectMany(type => type.Fields).Where(field => !field.IsPrivate && !owner.RecordKeys!.Contains(field.Key))];
 
   /// <summary>
   /// Gives every class its members once they are lowered: the constructor - one that does nothing for

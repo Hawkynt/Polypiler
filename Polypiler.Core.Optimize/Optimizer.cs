@@ -97,10 +97,8 @@ public static class Optimizer {
     var changed = false;
     for (var pass = 0; pass < options.PassLimit; ++pass) {
       var before = applications.Count;
-      // The rules do not look into the body of a block value, nor know what it writes (#1994): a function
-      // that holds one stays as it is until legalization takes its block values out.
       for (var index = 0; index < functions.Count; ++index) {
-        if (exhausted[index] || IrBlockValues.Holds(functions[index]))
+        if (exhausted[index])
           continue;
 
         if (spent[index] > budgets[index]) {
@@ -252,7 +250,8 @@ public static class Optimizer {
         var rule = rules.FirstOrDefault(candidate => {
           this._context.BeginAttempt(() => this.Position(at), candidate.Id);
           return this.Checked(candidate, () => candidate.TryApply(statements, position, this._context, out rewrite))
-            && !this._context.Lacks(candidate.Id, statements.Skip(position).Take(rewrite!.Count).SelectMany(IrStatements.AllExpressions), rewrite.Statements.SelectMany(IrStatements.AllExpressions));
+            && !this._context.Lacks(candidate.Id, statements.Skip(position).Take(rewrite!.Count).SelectMany(IrStatements.AllExpressions), rewrite.Statements.SelectMany(IrStatements.AllExpressions))
+            && !HoldsBlockValue(statements.Skip(position).Take(rewrite.Count));
         });
         if (rule is null || rewrite is null) {
           ++position;
@@ -323,7 +322,7 @@ public static class Optimizer {
       var rule = rules.FirstOrDefault(candidate => {
         this._context.BeginAttempt(() => this.Position(node), candidate.Id);
         return this.Checked(candidate, () => candidate.TryApply(expression, this._context, out replacement)) && !IrShape.Same(replacement!, expression)
-          && !this._context.Lacks(candidate.Id, [expression], [replacement!]);
+          && !this._context.Lacks(candidate.Id, [expression], [replacement!]) && !HoldsBlockValue(expression);
       });
       if (rule is null || replacement is null)
         return false;
@@ -338,6 +337,16 @@ public static class Optimizer {
       this.Applied(rule, this.Position(node), previous);
       return true;
     }
+
+    /// <summary>
+    /// Whether a rewrite would take a block value with what it replaces (#2019). A rule may move, merge or
+    /// drop an expression only as its effects allow, and a block value runs statements: one stays where it
+    /// is, evaluated once, in its order among its neighbours. The rules still apply beside it and inside its value.
+    /// </summary>
+    private static bool HoldsBlockValue(IrExpr expression) => IrShape.Nodes(expression).OfType<IrBlockValue>().Any();
+
+    private static bool HoldsBlockValue(IEnumerable<IrStmt> statements)
+      => statements.SelectMany(IrStatements.AllExpressions).Any(HoldsBlockValue);
 
     /// <summary>
     /// Runs the check of a rule. An exception out of it - other than a prover's stop - is an internal error of

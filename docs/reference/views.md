@@ -56,8 +56,10 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
   `PlySpan<volatile T>` on C++17). Rust calls `ply_volatile_get`/`ply_volatile_set`, which check the index
   and then call `core::ptr::read_volatile`/`write_volatile` in the crate's only unsafe blocks, each use a line
   of the unsafe ledger; like a mutable overlay it needs `--allow-unsafe` and is `PLY1567` without (#2048).
-  The JVM calls `getVolatile`/`setVolatile` of a static final `VarHandle` per array type from Java 9 on
-  (`PLY3151` on `jvm/8`, #2049). MSIL reaches the element by `ldelema` and reads or writes it with
+  The JVM calls `getVolatile`/`setVolatile` of the view, which call those of a static final `VarHandle` per array type, from Java 9 on
+  (`PLY3151` on `jvm/8`, #2049); there every access to a view is a call of
+  [a short method of its class](../architecture/BACKENDS.md#views-in-the-jvm-backend) (#3279), an endian one
+  of a method that reads or writes [the whole word](integer-operations.md#jvm) of its array (#3062). MSIL reaches the element by `ldelema` and reads or writes it with
   `volatile. ldind`/`volatile. stind` (#2050). JavaScript calls `Atomics.load`/`Atomics.store` on an integer
   typed array from ES2017 (64-bit elements from ES2020); a floating-point element and an older profile stay
   `PLY1152` (#2051). Every one of them checks the index as a plain access does. Python, Perl, Batch and
@@ -91,12 +93,18 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | --- | --- |
 | `Span<T>`, `ReadOnlySpan<T>` of `sbyte` … `double` | the view types (`char` waits for strings, #1314) |
 | an array converted to a span, a span to a read-only span | `ViewOf` |
+| a cast to a span or a memory, `(ReadOnlySpan<T>)array`, `(ReadOnlySpan<T>)[a, b]`, `(ReadOnlySpan<T>)Table` (#3403) | what the conversion without the cast is |
+| a `static readonly` table of constants converted to a read-only span or memory, `Table.AsSpan(…)` where one is expected, `Table.CopyTo(span)`, `Table.ToArray()`, `BinaryPrimitives.Read…(Table)` (#3080) | `ViewOf` of the constant table: it stays a constant, and no array is made for it |
+| `default`, `default(T)`, `null`, `new()`, `T.Empty` as a span or a memory (#3128) | `ViewOf` of an array of no elements, as `[]` |
+| `"RIFF"u8`, also joined with `+`, as a value (#3128) | `ViewOf` of a constant table, one per text: `Utf8_RIFF`, or `Utf8_2`, the number of the table, for more than 16 bytes, for other characters than ASCII letters and digits and for a text that differs from another in case alone |
+| `"RIFF"u8.ToArray()` | `ArrayOf` of the bytes; the value of a `static readonly byte[]` is a constant table |
 | `array.AsSpan()`, `AsSpan(start)`, `AsSpan(start, length)`, `new Span<T>(array[, start, length])` | `ViewOf` |
 | `.Slice(a)`, `.Slice(a, n)`, `v[a..b]`, `v[..b]`, `v[a..]`, `v[^n..]`, `v[a..^n]` | `Slice` (an end from the end needs a view in a variable) |
 | `array[a..b]` | `ViewToArray` of the slice: C# copies |
 | `v[i]`, `v[^n]`, `.Length`, `.IsEmpty`, `foreach` | element load and store, `ViewLength` |
 | `stackalloc T[n]` into a span | `StackAlloc` |
 | `CopyTo`, `TryCopyTo`, `Fill`, `Clear`, `SequenceEqual`, `ToArray` | `ViewCopy`, `ViewTryCopy`, `ViewFill`, `ViewEqual`, `ViewToArray` |
+| `v.StartsWith(p)`, `v.EndsWith(p)` of two views or arrays (#3454) | `ViewLength(v) >= ViewLength(p)`, then `ViewEqual` of that part of `v` and `p`; the length of a table and of an array of constants is a constant; an operand that is not the same when read again is held in a temporary. The overloads of one value and of a comparer are refused |
 | `MemoryMarshal.Cast<TFrom, TTo>`, `AsBytes` into a read-only span | `Reinterpret` |
 | `MemoryMarshal.Read<T>`, `Write<T>` of a number of more than one byte; `BinaryPrimitives.Read…`/`Write…` on any span of bytes | `LoadLittle`, `StoreLittle`, … |
 | `Memory<T>`, `ReadOnlyMemory<T>` of the same number types as locals, parameters, results and fields of a class that is no record | the memory types |
@@ -104,8 +112,8 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | `m.Span`, `m.Slice(a)`, `m.Slice(a, n)`, `m.Length`, `m.IsEmpty`, `m.ToArray()` | `ViewOf` as a span, `Slice`, `ViewLength`, `ViewToArray` |
 
 The frontend refuses each of these with `PLY1002`, naming it: `MemoryMarshal.GetReference`,
-`CreateSpan` and `CreateReadOnlySpan`; a `ref` local; a span of anything but a number; `stackalloc`
-with an initializer; a cast into a writable span; and any member of the span types the table does not
+`CreateSpan` and `CreateReadOnlySpan`; a `ref` local; `==` and `!=` of two spans, which compare addresses; a span of anything but a number; `stackalloc`
+with an initializer; `MemoryMarshal.Cast` and `AsBytes` into a writable span; a cast to a span by an operator the source declares; and any member of the span types the table does not
 list, such as `MemoryExtensions.Reverse`; a member of the memory types the table does not list, such as
 `Memory<T>.CopyTo`; a memory field of a record and a static memory field. A `[SkipLocalsInit]` method needs unsafe code, which the
 compiler refuses (`PLY1000`).
@@ -135,7 +143,14 @@ host's byte order and needs an aligned offset; `b.buffer` used other than in the
 A view escapes when it is stored into a field of a class: the field is a memory, and so is the variable the
 stored view is read from, and every view that reaches the same place. A view that stays in its function is
 a span. A view kept in a field has to be made of a typed array or of a memory where it is stored - a
-conditional between two views is refused with `PLY1102`. A view that escapes into a variable of the module
+conditional between two views is refused with `PLY1102`.
+A typed array and a view of the same elements that reach one place - a parameter, a variable, the arms of
+a conditional - make it a view, and the typed array goes in as the view of all of it (#2757): a write
+through the parameter is seen by the array, as it is in node, and no copy is made. A parameter JSDoc
+states as `uint8[]` and its kin is a view where a view of the stated elements reaches it. Two views that
+reach one place join what they view, whichever comes first. An array that may be `null` or `undefined`
+where a view is expected is refused with `PLY1102`, and so is a view that genuinely shares a buffer with
+another, as two views over one `ArrayBuffer` do. A view that escapes into a variable of the module
 or a closure is not imported yet. `for…of` over a plain `Array` is refused.
 
 ## C# backend

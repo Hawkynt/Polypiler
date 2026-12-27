@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_MemberLocals.kt.tree.golden: the tree of the new fixture MemberLocals.kt (#2709) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)

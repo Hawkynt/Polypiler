@@ -62,9 +62,11 @@ public static class Program {
       output.WriteLine($"       {Name} {FuzzCommand.Verb} minimize --target <id> --input <file> [--assembly <path>]...");
       output.WriteLine($"       {Name} {FuzzCommand.Verb} replay [--target <id>] [--assembly <path>]...");
       output.WriteLine($"       {Name} {CiCommand.Verb} audit [--root <dir>]");
-      output.WriteLine($"       {Name} {CiCommand.Verb} matrix (--changed <file> | --all) [--root <dir>]");
+      output.WriteLine($"       {Name} {CiCommand.Verb} matrix (--changed <file> | --all) [--tier full|push] [--root <dir>]");
+      output.WriteLine($"       {Name} {CiCommand.Verb} explain --changed <file> [--root <dir>]");
       output.WriteLine($"       {Name} {CiCommand.Verb} env --layer <name> [--root <dir>]");
       output.WriteLine($"       {Name} {CiCommand.Verb} coverage --reports <dir> [--shards <n>] [--min-line <percent>] [--min-branch <percent>]");
+      output.WriteLine($"       {Name} {TestCommand.Verb} focus [--root <dir>] [--base <ref> | --changed <file>] [--layer <name>] [--print-filter | --run]");
       output.WriteLine($"       {Name} {IntegrityCommand.Verb} check [--base <git ref>]");
       output.WriteLine($"       {Name} {IntegrityCommand.Verb} seal <path>...");
       output.WriteLine($"       {Name} {LicensesCommand.Verb} scan --mode corpus|distribution [--root <dir>] [--report <file>] [--policy <file>]");
@@ -145,6 +147,8 @@ public static class Program {
 
     if (args[0] == CiCommand.Verb)
       return CiCommand.Run(args[1..], output, error);
+    if (args[0] == TestCommand.Verb)
+      return TestCommand.Run(args[1..], output, error);
     if (args[0] == RebuildCommand.Verb)
       return new RebuildCommand().Run(args[1..], output, error);
     if (args[0] == GrammarCommand.Verb)

@@ -89,6 +89,15 @@ internal sealed partial class TypeInference {
         _ => false
       });
 
+  /// <summary>
+  /// What a value stored into a field is made as: where it is a local of the function, every value the local is given, so that
+  /// <c>const a = []; this.v = a</c> makes the field empty as <c>this.v = []</c> does (#2634); any other value as it stands.
+  /// </summary>
+  private static IEnumerable<Node> Making(FunctionModel model, Expression value)
+    => value is Identifier name && model.Bindings.GetValueOrDefault(name) is Variable { IsParameter: false } local
+      && model.Flows.Where(flow => flow.Kind == FlowKind.Assign && flow.Target == local).Select(flow => flow.Node).ToList() is { Count: > 0 } given
+      ? given : [value];
+
   /// <summary>Whether an expression makes an Array of no elements: <c>[]</c>, <c>new Array()</c> or <c>new Array(0)</c>.</summary>
   private static bool Empty(Node made)
     => made is ArrayExpression { Elements.Count: 0 } or NewExpression { Callee: Identifier { Name: "Array" }, Arguments: [] or [NumericLiteral { Value: 0 }] };
@@ -105,7 +114,7 @@ internal sealed partial class TypeInference {
         if ((owner.Field(key) ?? Added(owner, key, store)) is { } field) {
           value = Fresh(field.Variable.Type, store.Right, value);
           if (Binder.Compound(store.Operator) is null)
-            this.Made(field).Add(store.Right);
+            this.Made(field).UnionWith(Making(model, store.Right));
 
 
           var origin = value.IsView && Origin(store.Right) is Identifier read && model.Bindings.GetValueOrDefault(read) is Variable { Type.IsView: true } source
@@ -127,7 +136,7 @@ internal sealed partial class TypeInference {
         var callee = (MemberExpression)call.Callee;
         // The parameters a call of a method leaves out take undefined, as those of a function do (#2495, #2521).
         if (flow.Missing)
-          return this.Of(callee.Object).Class is { } receiver && Binder.KeyOf(callee) is { } called && this.MethodOf(receiver, called) is { } omitting
+          return this.Of(callee.Object).Class is { } receiver && Binder.KeyOf(callee) is { } called && this.MethodOf(receiver, called, call) is { } omitting
             && this.ModelOf(omitting).Parameters.Skip(flow.Index).Where(parameter => parameter.Default is null || !IsLiteral(parameter.Default))
               .Aggregate(false, (changed, parameter) => changed | (parameter.Declared is null ? this.Pass(parameter, JsType.UndefinedValue, flow.Node)
                 : !this.ModelOf(omitting).IsPublic && this.Absent(parameter)));
@@ -135,7 +144,7 @@ internal sealed partial class TypeInference {
         if (this.CallbackCall(call) is not null || this.LengthFrom(call) is not null)
           return this.Callback(call, flow.Index);
 
-        return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && this.MethodOf(type, name) is { } method
+        return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && this.MethodOf(type, name, call) is { } method
           && this.ModelOf(method).Parameters.ElementAtOrDefault(flow.Index) is { } argument
           && ((argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node))
             | (argument.Declared is not null && this.Hint(argument, this.Of(flow.Node)))
@@ -152,7 +161,11 @@ internal sealed partial class TypeInference {
   private static JsType Fresh(JsType? place, Node made, JsType value)
     => IsFresh(made) && value is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { Kind: JsKind.Number } given } && (given.IsInteger || given.IsWhole)
       && place is { Kind: JsKind.Array, IsView: false, Element: { AdmitsWhole: true } element } && JsType.Join(element, given) == element
-      ? JsType.ArrayOf(element, true) : value;
+      ? JsType.ArrayOf(element, true)
+      // An object literal of keys a typedef declares, where JSDoc states the typedef, is an object of its class, as it is lowered (#1409).
+      : place is { Kind: JsKind.Object, Class: { IsTypedef: true } typedef } && value.Kind == JsKind.Record && made is ObjectExpression literal
+        && literal.Properties.All(property => property is Property { Computed: false, Key: Identifier { Name: var key } } && typedef.OwnField(key) is not null)
+      ? place.Present : value;
 
   /// <summary>Whether an expression makes a new Array: a literal, <c>new Array(…)</c>, or the <c>fill</c> of one.</summary>
   private static bool IsFresh(Node made) => made switch {
@@ -184,6 +197,27 @@ internal sealed partial class TypeInference {
   public Candidate? MethodOf(ClassModel owner, string key)
     => owner.Member(MemberKind.Method, key) ?? this.DeclaringMethod(owner, key)?.Member(MemberKind.Method, key);
 
+  /// <summary>The method a call of an object of a class calls, the specialisation of the kind of its argument (#2744) where it is one.</summary>
+  public Candidate? MethodOf(ClassModel owner, string key, CallExpression call) => this.MethodOf(owner, key) is { } method ? this.Specialised(method, call) : null;
+
+  /// <summary>
+  /// Of the specialisations of one method of the source (#2744), the one a call calls: whose alternative is of the kind of the value
+  /// the call passes for the parameter; the method itself where it is no specialisation or no alternative is of that kind.
+  /// </summary>
+  public Candidate Specialised(Candidate method, CallExpression call) {
+    if (method.Alternatives is not { } alternatives)
+      return method;
+
+    var position = method.Function.Params.ToList().FindIndex(declared => declared is Identifier { Name: var name } && alternatives.ContainsKey(name));
+    if (call.Arguments.ElementAtOrDefault(position) is not Expression argument)
+      return method;
+
+    var given = this.Of(argument);
+    var kind = given.Kind != JsKind.Null && given.IsAbsent ? given.Present.Kind : given.Kind;
+    return method.Class!.Members.FirstOrDefault(other => other.Key == method.Key && other.Member == method.Member && other.IsStatic == method.IsStatic && other.Alternatives is not null
+      && this.ModelOf(other).Parameters.ElementAtOrDefault(position)?.Declared?.Kind == kind) ?? method;
+  }
+
   /// <summary>
   /// The class below a class that declares a property the class itself lacks (#2437): the nearest one, from which every other class
   /// that declares it derives; <see langword="null"/> where none does or two unrelated ones do. An object of the class read
@@ -194,6 +228,23 @@ internal sealed partial class TypeInference {
     var declaring = this.Classes.Values.Where(type => type != owner && type.Lineage.Contains(owner)
       && (type.Field(key) is not null || type.Member(MemberKind.Getter, key) is not null)).ToList();
     return declaring.Where(type => !declaring.Exists(other => other != type && type.Lineage.Contains(other))).ToList() is [var nearest] ? nearest : null;
+  }
+
+  /// <summary>
+  /// Whether an object of a class has a method of a key, as <c>if (cipherInstance.Dispose)</c> asks (#2823): true where the class
+  /// has the method, own or inherited, and neither it nor a class below has a field or an accessor of the key, which could make
+  /// the property something else; false where no class from it down has anything of the key; <see langword="null"/> where only
+  /// the class of the object could tell.
+  /// </summary>
+  public bool? HasMethod(ClassModel owner, string key) {
+    bool Other(ClassModel type) => type.Field(key) is not null || type.Member(MemberKind.Getter, key) is not null || type.Member(MemberKind.Setter, key) is not null;
+    var below = this.Classes.Values.Where(type => type.Lineage.Contains(owner)).Append(owner).ToList();
+    if (below.Exists(Other))
+      return null;
+    if (owner.Member(MemberKind.Method, key) is not null)
+      return true;
+
+    return below.Exists(type => type.Member(MemberKind.Method, key) is not null) ? null : false;
   }
 
   /// <summary>The type of a property read of an object: a field, or the result of a getter; nothing for anything else.</summary>

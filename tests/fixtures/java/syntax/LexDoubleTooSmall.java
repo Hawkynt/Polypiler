@@ -1,0 +1,1 @@
+class LexDoubleTooSmall { double a = 1e-325; }

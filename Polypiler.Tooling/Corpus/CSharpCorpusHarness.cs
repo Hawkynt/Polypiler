@@ -1,0 +1,154 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Polypiler.Tooling.Cipher;
+using Polypiler.Tooling.Toolchains;
+
+namespace Polypiler.Tooling.Corpus;
+
+/// <summary>What the targets made of one entry.</summary>
+/// <param name="Entry">The entry.</param>
+/// <param name="Vectors">How many of the cases are published values, each of which the original reproduced.</param>
+/// <param name="Cases">All cases, generated ones included.</param>
+/// <param name="Targets">The targets, in the order they were asked for.</param>
+public sealed record CSharpCorpusRow(CSharpCorpusEntry Entry, int Vectors, int Cases, IReadOnlyList<KatTargetResult> Targets);
+
+/// <summary>
+/// Holds the translations of a class of a pinned C# file against the original (#2886): the unmodified
+/// files of the fixture are compiled and run by <c>dotnet</c> on every case, then the class is
+/// translated to each target, run on the same cases, and every result compared. Where the original may
+/// reject an input, a translation has to reject the same ones; a decoder gets the streams the original's
+/// own encoder makes (#2944).
+/// </summary>
+/// <param name="runner">Starts polypiler and the toolchains.</param>
+/// <param name="polypiler">The command line that starts polypiler.</param>
+/// <param name="manifest">The corpus manifest with the fixtures.</param>
+/// <param name="root">The repository root, below which the corpus is imported.</param>
+/// <param name="work">The folder the programs and translations go to.</param>
+public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<string> polypiler, CorpusManifest manifest, string root, string work) {
+
+  /// <summary>Checks one entry on every target.</summary>
+  /// <param name="entry">The entry.</param>
+  /// <param name="targets">The targets.</param>
+  /// <exception cref="CorpusException">The entry does not fit its file, or the original does not run or misses a published value (<c>PLY0026</c>).</exception>
+  public CSharpCorpusRow Check(CSharpCorpusEntry entry, IReadOnlyList<KatTarget> targets) {
+    ArgumentNullException.ThrowIfNull(entry);
+    ArgumentNullException.ThrowIfNull(targets);
+    var fixture = manifest.Fixture(entry.Fixture) ?? throw CSharpCorpusList.Problem($"entry '{entry.Id}' names the unknown fixture '{entry.Fixture}'");
+    var pin = fixture.PinOf(manifest.Repository(fixture.Repository)!);
+    var files = fixture.Files.Where(file => file.EndsWith(".cs", StringComparison.Ordinal) && !CorpusFixtureEntry.IsPattern(file)).Select(file => CorpusImporter.FilePath(root, pin.Name, pin.Commit, file)).ToList();
+    if (files.FirstOrDefault(file => !File.Exists(file)) is { } missing)
+      throw CSharpCorpusList.Problem($"entry '{entry.Id}': '{missing}' is not imported; run '{Program.Name} corpus import --fixture {fixture.Id}'");
+
+    var source = CSharpCorpusSource.Cut(entry, File.ReadAllText(files[0]), fixture.Licence);
+    var folder = Path.Combine(work, entry.Id);
+    if (Directory.Exists(folder))
+      Directory.Delete(folder, true);
+
+    var streams = new Dictionary<string, IReadOnlyList<CSharpCorpusStream>>(StringComparer.Ordinal);
+    foreach (var (method, signature) in entry.Methods.Zip(source.Methods))
+      if (method.Decodes is { } encoder)
+        streams[method.Name] = this.Streams(entry, signature, encoder, files, folder);
+
+    var cases = CSharpCorpusCases.Of(entry, source.Methods, streams);
+
+    var expected = this.Original(entry, source, cases, files, Path.Combine(folder, "original"));
+    var input = Path.Combine(folder, source.Type + ".cs");
+    File.WriteAllText(input, source.Text);
+    return new(entry, cases.Count(checking => checking.Vector is not null), cases.Count, [.. targets.Select(target => this.Translated(target, source, cases, expected, input, Path.Combine(folder, target.Name)))]);
+  }
+
+  /// <summary>What an encoder of the original makes of every generated span.</summary>
+  private List<CSharpCorpusStream> Streams(CSharpCorpusEntry entry, CSharpCorpusSignature decoder, string encoder, IReadOnlyList<string> files, string folder) {
+    if (decoder.Parameters is not ([CSharpCorpusSource.Span] or [CSharpCorpusSource.Span, "int"]))
+      throw CSharpCorpusList.Problem($"entry '{entry.Id}': {entry.Type}.{decoder.Name} takes no stream: a decoder has the parameters {CSharpCorpusSource.Span} and, where it takes the decoded length, int");
+
+    CorpusException Problem(string reason) => CSharpCorpusList.Problem($"entry '{entry.Id}': {decoder.Name} names the encoder '{encoder}', {reason}");
+
+    if (encoder.Split('.') is not [{ Length: > 0 } type, { Length: > 0 } name])
+      throw Problem("which is not <Type>.<Method>");
+
+    var text = files.Select(File.ReadAllText).FirstOrDefault(file => CSharpCorpusSource.Declares(file, type)) ?? throw Problem($"whose class no file of '{entry.Fixture}' declares");
+    var encoding = entry with { Type = type, Methods = [new(name, [])] };
+    var source = CSharpCorpusSource.Cut(encoding, text, "");
+    if (source.Methods[0] is not { Parameters: [CSharpCorpusSource.Span], Returns: CSharpCorpusSource.Bytes })
+      throw Problem($"which does not make {CSharpCorpusSource.Bytes} of {CSharpCorpusSource.Span}");
+
+    var cases = CSharpCorpusCases.Spans().Select(span => new CSharpCorpusCase(name, [span], null)).ToList();
+    return [.. cases.Zip(this.Original(encoding, source, cases, files, Path.Combine(folder, encoder)), (made, stream) => new CSharpCorpusStream(stream, made.Arguments[0] == "-" ? 0 : made.Arguments[0].Length / 2))];
+  }
+
+  /// <summary>The results of the original, the published ones as published; one that throws is a result only where its method may.</summary>
+  private string[] Original(CSharpCorpusEntry entry, CSharpCorpusSource source, IReadOnlyList<CSharpCorpusCase> cases, IReadOnlyList<string> files, string folder) {
+    CorpusException Problem(string reason) => CSharpCorpusList.Problem($"entry '{entry.Id}': {reason}");
+
+    var (results, run) = this.Run(CSharpCorpusDriver.WriteCSharp(folder, source, files), cases, folder);
+    if (results.Length != cases.Count)
+      throw Problem($"the original gives {results.Length} of {cases.Count} results: {Reason("csharp", run)}");
+
+    foreach (var (checking, result) in cases.Zip(results)) {
+      if (Threw(result) && !entry.Methods.First(method => method.Name == checking.Method).Throws)
+        throw Problem($"the original fails on {checking.Shown}: {result[2..]}");
+      if (checking.Published is { } published && !Agree(published, result))
+        throw Problem($"the original gives {CSharpCorpusCase.Short(result)} for {checking.Shown}, the vector expects {CSharpCorpusCase.Short(checking.Vector!.Expected)}");
+    }
+
+    // Two programs that reject everything agree on nothing.
+    if (cases.Zip(results).GroupBy(outcome => outcome.First.Method).FirstOrDefault(outcomes => outcomes.All(outcome => Threw(outcome.Second))) is { } always)
+      throw Problem($"the original returns for no input of {always.Key}");
+
+    return results;
+  }
+
+  private KatTargetResult Translated(KatTarget target, CSharpCorpusSource source, IReadOnlyList<CSharpCorpusCase> cases, string[] expected, string input, string folder) {
+    var argv = new List<string>(polypiler) { "translate", input, "--from", "csharp", "--to", target.Language, "--output", Path.Combine(folder, CSharpCorpusDriver.Sources) };
+    if (target.Profile is { } profile)
+      argv.AddRange(["--profile", profile]);
+    if (target.Language == "csharp" && source.Namespace.Length > 0)
+      argv.AddRange(["--namespace", source.Namespace]);
+    var translation = runner.Run(argv, KatHarness.TranslateTimeout);
+    if (translation.ExitCode != 0)
+      return new(target.Name, KatStage.Refused, KatHarness.FirstProblem(translation.TimedOut ? "the translation timed out" : translation.StandardError + "\n" + translation.StandardOutput, ": error "), 0, []);
+
+    var (results, run) = this.Run(CSharpCorpusDriver.Write(folder, target.Language, source), cases, folder);
+    if (results.Length == 0)
+      return new(target.Name, KatStage.BuildFailed, Reason(target.Language, run), 0, []);
+
+    var failures = cases.Select((checking, index) => (checking.Shown, Expected: expected[index], Given: index < results.Length ? results[index] : null))
+      .Where(outcome => outcome.Given is null || !Agree(outcome.Expected, outcome.Given))
+      .Select(outcome => $"{outcome.Shown}: {(outcome.Given is null ? "did not run" : Difference(outcome.Expected, outcome.Given))}")
+      .ToList();
+    return new(target.Name, KatStage.Ran, null, cases.Count - failures.Count, failures);
+  }
+
+  private static bool Threw(string result) => result.StartsWith(CSharpCorpusDriver.Thrown, StringComparison.Ordinal);
+
+  /// <summary>Whether two results are the same, or both programs rejected the input: each language has exceptions of its own.</summary>
+  private static bool Agree(string expected, string given) => Threw(expected) ? Threw(given) : expected == given;
+
+  /// <summary>How two results differ: both of them, or of a long sequence of bytes the first byte that differs.</summary>
+  private static string Difference(string expected, string given) {
+    if (Threw(expected))
+      return $"expected {expected}, got {CSharpCorpusCase.Short(given)}";
+    if (!given.All(char.IsAsciiHexDigit) || Math.Max(expected.Length, given.Length) <= 40)
+      return $"expected {CSharpCorpusCase.Short(expected)}, got {given}";
+
+    var at = expected.Zip(given).TakeWhile(pair => pair.First == pair.Second).Count() / 2;
+    return 2 * at >= expected.Length
+      ? $"expected the end after byte {at}, got {given[(2 * at)..][..2]}"
+      : $"expected byte {at + 1} of {expected.Length / 2} to be {expected[(2 * at)..][..2]}, got {(2 * at < given.Length ? given[(2 * at)..][..2] : "the end")}";
+  }
+
+  /// <summary>Runs a program on the cases; one that does not build writes no results.</summary>
+  private (string[] Results, ProcessResult Run) Run(IReadOnlyList<string> argv, IReadOnlyList<CSharpCorpusCase> cases, string folder) {
+    File.WriteAllText(Path.Combine(folder, CSharpCorpusDriver.Cases), string.Concat(cases.Select(checking => checking.Line + "\n")));
+    var run = runner.Run(argv, KatHarness.TestTimeout);
+    var results = Path.Combine(folder, CSharpCorpusDriver.Results);
+    return (File.Exists(results) ? File.ReadAllLines(results) : [], run);
+  }
+
+  private static string Reason(string language, ProcessResult run)
+    => run.TimedOut ? "the build and the run timed out" : CSharpCorpusDriver.FirstError(language, run.StandardError + "\n" + run.StandardOutput);
+
+}

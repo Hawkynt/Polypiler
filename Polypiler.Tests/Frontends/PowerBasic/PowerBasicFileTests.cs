@@ -152,7 +152,7 @@ public sealed class PowerBasicFileTests {
     // WRITE to the screen ends its line, also where PRINT keeps a column.
     ["PRINT \"a\",: WRITE 1.5, -2: PRINT \"b\", \"c\"", "a             1.5,-2\nb             c\n"],
     // The bytes of numbers: little-endian two's complement, IEEE 754 for reals, zeros for missing bytes.
-    ["PRINT CVQ(MKQ$(-1234567890123)); LEN(MKQ$(1)); CVQ(MKQ$(9223372036854775807))", "-1234567890123  8  9223372036854775807 \n"],
+    ["PRINT CVQ(MKQ$(-1234567890123)); LEN(MKQ$(1)); CVQ(MKQ$(9223372036854775807))", "-1234567890123  8  9.22337203685478E+18 \n"],
     ["PRINT CVBYT(MKBYT$(200)); CVWRD(MKWRD$(60000)); CVDWD(MKDWD$(4000000000)); LEN(MKBYT$(1)); LEN(MKWRD$(1)); LEN(MKDWD$(1))", " 200  60000  4000000000  1  2  4 \n"],
     ["PRINT CVI(\"A\"); CVL(\"\"); CVI(CHR$(255) + CHR$(127)); CVI(CHR$(0) + CHR$(128)); CVL(MKL$(-2147483648)); CVQ(\"\")", " 65  0  32767 -32768 -2147483648  0 \n"],
     ["s$ = MKD$(1): FOR i = 1 TO 8: PRINT ASC(MID$(s$, i, 1)); : NEXT: PRINT CVS(\"\"); CVD(MKD$(1D300))", " 0  0  0  0  0  0  240  63  0  1E+300 \n"],

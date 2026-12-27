@@ -8,6 +8,8 @@ using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Cli;
 using Polypiler.Core;
+using Polypiler.Core.Analysis;
+using Polypiler.Core.Analysis.Effects;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
@@ -141,6 +143,40 @@ public sealed class MonitorTests {
       Assert.That(IrInterpreter.Call(unlocked, "g", [1]), Is.EqualTo(-1));
       Assert.That(IrThreads.Unlocked(unlocked), Is.SameAs(unlocked));
     });
+  }
+
+  /// <summary>
+  /// A load and a store of a volatile field or global is a volatile access (ADR 0012): a read and a write of its place, marked
+  /// volatile, in the effect summary and in the accesses; those of a plain one are not.
+  /// </summary>
+  [TestCase("count", IrPlaceKind.Global, true)]
+  [TestCase("plain", IrPlaceKind.Global, false)]
+  [TestCase("total", IrPlaceKind.Field, true)]
+  [TestCase("n", IrPlaceKind.Field, false)]
+  public void AnAccessOfAVolatilePlace_IsAVolatileAccess(string name, IrPlaceKind kind, bool isVolatile) {
+    var place = new IrPlace(kind, name);
+    var one = new IrConst(IrType.I32, 1);
+    IrStmt load, store;
+    if (kind == IrPlaceKind.Global) {
+      var global = new IrGlobal(name, IrType.I32, null) { IsVolatile = isVolatile };
+      (load, store) = (new IrExprStmt(new IrGlobalRef(global)), new IrGlobalAssign(global, one));
+    } else {
+      var field = BoxType.Fields.Single(field => field.Name == name);
+      var target = new IrNull(IrType.Object(BoxType));
+      (load, store) = (new IrExprStmt(new IrFieldLoad(target, field)), new IrFieldStore(target, field, new IrConst(field.Type, 1)));
+    }
+
+    foreach (var (statement, isStore) in new[] { (load, false), (store, true) }) {
+      var function = new IrFunction("H", true, IrType.Void, [], [], new IrBlock([statement]));
+      var effects = IrEffectQuery.Of(_module with { Functions = [function] }, "H");
+      Assert.Multiple(() => {
+        Assert.That(effects.Volatile, isVolatile ? Is.EquivalentTo(new[] { place }) : Is.Empty);
+        Assert.That(effects.Reads.Contains(place), Is.EqualTo(isVolatile || !isStore));
+        Assert.That(effects.Writes.Contains(place), Is.EqualTo(isVolatile || isStore));
+      });
+      var access = new IrAccessQuery(_module with { Functions = [function] }, function).Of(statement, new ProgramPoint(function.Body, 0)).Single(access => access.Target == place);
+      Assert.That((access.Volatile, access.Mode), Is.EqualTo((isVolatile, isVolatile ? IrAccessMode.ReadWrite : isStore ? IrAccessMode.Write : IrAccessMode.Read)));
+    }
   }
 
   private static IEnumerable<TestCaseData> Profiles() => [

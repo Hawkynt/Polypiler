@@ -143,6 +143,24 @@ internal static class PbHelpers {
       PlyStrSingle$ = PlyLayout$(PLYVBTEXT$(x), 7)
     END FUNCTION
 
+    ' A SINGLE the x87 holds wider, such as a quotient or a product of integers: its value rounded to seven
+    ' significant digits, not the SINGLE nearest to it.
+    FUNCTION PlyStrWide$(BYVAL x AS DOUBLE)
+      DIM e AS LONG, r AS DOUBLE
+      IF x = 0 THEN PlyStrWide$ = PlyLayout$(PLYVBTEXT$(x), 7): EXIT FUNCTION
+      e = INT(LOG(ABS(x)) / LOG(10#))
+      IF ABS(x) >= 10# ^ (e + 1) THEN e = e + 1
+      IF ABS(x) < 10# ^ e THEN e = e - 1
+      IF e <= 6 THEN
+        r = x * 10# ^ (6 - e)
+        r = INT(r + .5#) / 10# ^ (6 - e)
+      ELSE
+        r = x / 10# ^ (e - 6)
+        r = INT(r + .5#) * 10# ^ (e - 6)
+      END IF
+      PlyStrWide$ = PlyLayout$(PLYVBTEXT$(r), 7)
+    END FUNCTION
+
     FUNCTION PlyStrDouble$(BYVAL x AS DOUBLE)
       PlyStrDouble$ = PlyLayout$(PLYVBTEXT$(x), 15)
     END FUNCTION

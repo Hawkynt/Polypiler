@@ -18,12 +18,12 @@ public sealed class RustOptionalReferenceTests {
     return RustCrates.ModuleText(RustCrates.Emit(module));
   }
 
-  /// <summary>Every kind Rust has emits; an insertion-ordered map and an exception object are refused by their type.</summary>
+  /// <summary>Every kind Rust has emits, an insertion-ordered map among them (#2788); an exception object is refused by its type.</summary>
   [TestCase("list", true)]
   [TestCase("array", true)]
   [TestCase("string", true)]
   [TestCase("function", true)]
-  [TestCase("map", false)]
+  [TestCase("map", true)]
   [TestCase("object", false)]
   public void EveryKindRustHas_Emits(string kind, bool emits) {
     var problems = RustCrates.Check(OptionalReferenceModules.SomeOrNone(kind)).Select(problem => problem.Message).ToList();

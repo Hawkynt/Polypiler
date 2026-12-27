@@ -130,8 +130,14 @@ address is taken. Given the constants of the module, a table the entry block mak
 them and only reads is read as that constant again. An
 irreducible graph, a structured form larger than 64 units (tree nodes) per instruction plus 10 000, or
 constructs nested deeper than 256, give the whole function as one dispatch loop, `while (true) switch
-(label)` with one section per block, reported as `PLY4103` (info). The irreducible fixtures are in
-`tests/fixtures/dataflow/irreducible/`.
+(label)` with one section per block, reported as `PLY4103` (info); only a section's return or trap leaves
+it, and nothing follows it. The irreducible fixtures are in `tests/fixtures/dataflow/irreducible/`.
+
+The Batch frontend is the first import that structures through `DirToTree` (#2226): its label graph goes in
+as DIR, one block per run of statements that only follow each other, a `GOTO` a jump, an `IF … GOTO` a
+branch, `EXIT /B` a return. DIR has no strings, so a block carries what its statements do as a call of a
+name of its own, and the tree that comes back gets the statements, the condition and the status in their
+places; `CALL :label` stays the frame expansion it was.
 
 **The round trip.** The test tier `DataFlowRoundTrip` (#2210) converts every function of the C# prototype
 fixtures into DIR and structures it back, with the original tree as the oracle: every generated call of a
@@ -663,6 +669,39 @@ The structural fixture `tests/fixtures/ir/interp/Structural.cs` has a hand-writt
 form; `Structural.expected.json` is what `lli` prints running it, and the interpreter's run of every
 case must agree with it.
 
+## The text form
+
+`IrPrinter.Print(module)` in `Polypiler.Core.IR` writes a module as stable text (#3429), and
+`polypiler translate <file> --from <language> --to <target> --output <dir> --dump-ir` writes it as
+`<dir>/<file>.ir.txt`: the IR the backend receives, after its legalization and the passes over the
+legalized module, next to the target's files. Without `--to`, `--dump-ir` writes the IR after the shared
+passes, on the neutral target, and nothing else. A module whose neutral IR text did not change enters
+every target's legalization alike, so one diff of the neutral dump over a corpus tells which files a change
+to a frontend or to the shared passes can affect on any target; a change to a target's legalization, its
+passes or its backend needs that target's dump or output diff ([pipeline](PIPELINE.md)).
+
+- **Order** - the module's own: its header (name, caveats, semantics, aliasing, initializer, sources,
+  implementations, inlined and scope functions, clones), then the declarations, constants, globals, foreign
+  functions and functions, each a block after an empty line, and the generic templates the functions name
+  once at the end in the order they are first named. The calls of a template are sorted by name.
+- **Names** - the IR's own: a local is `%name`, a global `@name`, a constant of the module `#name`, a
+  function, a method or a constructor its function's name. No hash code, object identity, address or
+  time is written, so a function's lines stay as they are when an unrelated function changes.
+- **Nodes** - a statement is a line, the blocks it holds indented by two spaces below it (`if`, `else`,
+  `while`, `do`, `for` ... `step`, `switch` with its `case` lines, `try`, `catch`, `finally`, `using`,
+  `monitor`, `foreach`); an expression is its kind, its attributes in brackets and its operands in parentheses:
+  `Binary[Add i32](%i, Const[i32 1])`. A lambda and a block value write their statements on the lines
+  below, closed by `}`.
+- **Types and constants** - types as the IR spells them (`union<i32, str>`, `list<u8>`, `i32?`); an
+  integer in decimal, a `u64` unsigned, a truth value as `true` or `false`, a float as its shortest
+  round-trip text and its bits (`Const[f64 -0 0x8000000000000000]`), a BigInt in decimal, a string in
+  quotes with every code unit outside printable ASCII as `\uXXXX`.
+- **Left out** - the origins of the nodes in the source, which move whenever a line above them changes;
+  they change no backend's code.
+- **Completeness** - every node kind has a form; a node of a kind the printer does not know is an
+  `UnreachableException` that names it, and a test holds one node of each kind the IR assembly defines,
+  so a new kind cannot be skipped silently.
+
 ## Source locations and provenance
 
 What exists today, on the prototype's tree IR (`Polypiler.Core.IR`), where an instruction is a
@@ -735,7 +774,9 @@ field or global whose every load acquires and every store releases (Kotlin's `@V
 
 The IR runs on one thread. The verifier requires an object as the target and checks the body as any block; the
 interpreter traps on a `null` target (`NullReference`, as C# and the JVM throw) and otherwise runs the body; it ignores
-the volatile mark. The effect summaries treat a monitor as the worst statement, so nothing moves across it. The binary
+the volatile mark. The effect summaries treat a monitor as the worst statement, so nothing moves across it, and
+an access of a volatile field or global as a volatile access of its place ([ADR 0012](../adr/0012-ir-effect-model.md)): a
+read and a write that no pass drops, repeats or forwards. The binary
 module format writes the monitor under its own tag, a volatile field as a bit beside its visibility and a volatile global
 as a byte before its type; a plain field or global keeps the bytes it always had.
 

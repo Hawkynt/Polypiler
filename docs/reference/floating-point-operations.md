@@ -133,7 +133,7 @@ beside the code.
 | Exponential | `Exp`, `Exp2`, `Exp10`, `ExpM1` | 1 | `exp(±0) = 1`, `exp(-∞) = +0`, `expm1(-0) = -0`, `expm1(-∞) = -1`; exact powers exact |
 | Logarithm | `Log`, `Log2`, `Log10`, `Log1P` | 1 | `log(±0) = -∞`, `log(x < 0)` a NaN, `log(1) = +0`, `log1p(-1) = -∞`, `log1p(-0) = -0` |
 | Logarithm to a base | `LogBase(a, b)` = .NET's `Math.Log(a, b)` | 2 | base 1 a NaN; base 0 or +∞ a NaN unless `a = 1` |
-| Power | `Pow` (IEEE 754-2019 §9.2.1), `PowEcma` (ECMA-262) | 1 | `pow(x, ±0) = 1`, `pow(1, y) = 1`, `pow(-1, ±∞) = 1`, `pow(-0, odd < 0) = -∞`; `PowEcma` gives a NaN for a NaN exponent and for `(±1, ±∞)` |
+| Power | `Pow` (IEEE 754-2019 §9.2.1), `PowEcma` (ECMA-262), `PowInteger` (an `i32` exponent, #649) | 1 | `pow(x, ±0) = 1`, `pow(1, y) = 1`, `pow(-1, ±∞) = 1`, `pow(-0, odd < 0) = -∞`; `PowEcma` gives a NaN for a NaN exponent and for `(±1, ±∞)`; `PowInteger(x, n)` is `Pow(x, n)`, its `float` form `PowF` while `\|n\| ≤ 2^24` and the `double` power rounded once beyond, so that an odd `n` keeps the sign of a negative base |
 | Roots | `Cbrt`, `Hypot`, `RootN(x, n)`, `ReciprocalSqrt` | 1 | `cbrt(-0) = -0`, `hypot(±∞, NaN) = +∞`, `rSqrt(-0) = +∞`; `RootN` as .NET's `Double.RootN` for 0, ±∞, a NaN and `n = 0` |
 
 `RootN` has no licensed implementation to convert; it is CORE-MATH's `pow` with the exponent `1/n`

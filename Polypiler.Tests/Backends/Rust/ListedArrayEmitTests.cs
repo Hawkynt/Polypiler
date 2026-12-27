@@ -79,9 +79,10 @@ public sealed class ListedArrayEmitTests {
     => Assert.That(Refusal($"{Rows} {Row} const r = 1; {{ rows.push(cells); {Fill} }} return rows.length + cells[0];"), Does.Contain(Written));
 
   [Test]
-  public void ARowReassignedBetween_StaysAndIsCopied() {
+  public void ARowReassignedRightAfter_IsMoved() {
+    // The variable is given another array before anything reads it again: the push is its last read, which moves (#2625).
     var text = Emitted($"{Rows} for (let r = 0; r < 3; ++r) {{ /** @type {{int32[]}} */ let cells = new Int32Array(3); rows.push(cells); cells = new Int32Array(3); {Fill} }} return rows.length;");
-    Assert.That(text, Does.Contain("rows.push(cells.clone());"));
+    Assert.That(text, Does.Contain("rows.push(cells);"));
   }
 
   [Test]

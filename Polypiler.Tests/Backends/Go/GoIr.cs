@@ -39,6 +39,9 @@ internal static class GoIr {
         return;
       }
 
+      if (statement is IrTry attempt)
+        declared.AddRange(attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>());
+
       foreach (var inner in IrTree.Blocks(statement))
         Collect(inner);
     }

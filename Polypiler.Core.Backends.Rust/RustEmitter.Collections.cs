@@ -78,7 +78,7 @@ public static partial class RustEmitter {
       }
     }
 
-    /// <summary>Whether statements change a collection variable: an operation that writes it, or a call that changes the parameter it is passed as.</summary>
+    /// <summary>Whether statements change a collection variable: an operation that writes it, a call that changes the parameter it is passed as, or one that writes an array it holds.</summary>
     private bool ChangesCollection(IrBlock body, IrLocal local) {
       bool Names(IrExpr expression) => expression is IrLocalRef reference && reference.Local == local;
       // An array the list holds, written in place: an element stored or stepped.
@@ -87,7 +87,9 @@ public static partial class RustEmitter {
         || IrTree.Nodes(body).Any(node => node is IrStep { Target: IrArrayLoad stepped } && Holds(stepped.Array)
         || node is IrCollection operation && !IrCollections.Constructs(operation.Op) && IrCollections.Mutates(operation.Op) && Names(operation.Arguments[0])
         || node is IrCall call && this._changedCollections.TryGetValue(call.Function, out var changed) && changed.Any(position => position < call.Arguments.Count && Names(call.Arguments[position])
-          && this._movedCollections.GetValueOrDefault(call.Function)?.Contains(position) != true));
+          && this._movedCollections.GetValueOrDefault(call.Function)?.Contains(position) != true)
+        // An array the list holds, given to a function that writes it (#2785).
+        || node is IrCall writer && this._arrays.TryGetValue(writer.Function, out var arrays) && arrays.MutableParameters.Any(position => position < writer.Arguments.Count && Holds(writer.Arguments[position])));
     }
 
     /// <summary>Whether the function being written changes a collection variable of its own, itself or through a variable that borrows it.</summary>
@@ -131,16 +133,16 @@ public static partial class RustEmitter {
     private string CollectionType(IrType type) => this.IsSharedCollection(type) ? this.SharedCollectionType(type) : this.VectorType(type);
 
     /// <summary>
-    /// The Rust type of an element of a collection: a value, a string or a <c>bigint</c> as itself, an object as its
+    /// The Rust type of an element of a collection: a value, an optional value (its <c>Option</c>), a string or a <c>bigint</c> as itself, an object as its
     /// <c>Rc</c> (in an <c>Option</c> where the module puts null into such a collection), an array of
-    /// values as a vector, a shared collection as its <c>Rc</c>; any other refused.
+    /// values or strings as a vector, a shared collection as its <c>Rc</c>; any other refused.
     /// </summary>
     private string ElementTypeOf(IrType element, IrType collection) {
-      if (IsValue(element) || element.IsString || element.IsBigInt)
+      if (IsValue(element) || IsOptionalValue(element) || element.IsString || element.IsBigInt)
         return this.Type(element);
       if (element.IsObject && !this.IsPlain(element))
         return this.ObjectType(element, this._nullness.ElementsMayBeNull(collection));
-      if (element.IsArray && element.Element is { } item && (IsValue(item) || item.IsBigInt))
+      if (element.IsArray && element.Element is { } item && (IsValue(item) || item.IsBigInt || item.IsString))
         return this._arrayNulls.ElementsMayBeNull(collection) ? $"Option<Vec<{this.Type(item)}>>" : $"Vec<{this.Type(item)}>";
       if (this.IsSharedCollection(element))
         return this.SharedCollectionType(element);
@@ -153,9 +155,6 @@ public static partial class RustEmitter {
       var element = type.Element!;
       if (type.IsList)
         return $"Vec<{this.ElementTypeOf(element, type)}>";
-
-      if (type.Order != MapOrder.SlotReuse)
-        return ((RsPath)this.Refuse($"a collection in the order of insertion ({type})")).Name;
 
       var key = type.Key ?? element;
       if (!(key.IsInteger || key == IrType.Bool || key.IsEnum || key.IsString) || !(IsValue(element) || element.IsString))
@@ -214,13 +213,31 @@ public static partial class RustEmitter {
         : this.CollectionPassed(argument, this._changedCollections.GetValueOrDefault(function)?.Contains(index) == true);
 
     /// <summary>A collection where a variable or a result takes it: a new one, the result of a call of a function or a method, a choice of two new ones, or a variable moved for good.</summary>
-    private RsExpression CollectionValue(IrExpr value) => value switch {
+    private RsExpression CollectionValue(IrExpr value, IrLocal? into = null) => value switch {
       _ when this.IsSharedCollection(value.Type) => this.SharedCollectionValue(value),
       IrCollection or IrCall or IrMethodCall => this.Expression(value),
       IrConditional conditional when IsNewCollection(conditional) => this.Expression(value),
       IrLocalRef { Local: var local } reference when !this.IsBorrowedParameter(local) && this.IsLastUse(reference) => new RsPath(this._locals[local]) { Type = value.Type },
+      IrLocalRef { Local: var local } when into is not null && this.IsReadOnlyCopy(local, into) => new RsMethodCall(this.CollectionPlace(value), "clone", []) { Type = value.Type },
+      IrConditional { WhenTrue: IrLocalRef { Local: var first }, WhenFalse: IrLocalRef { Local: var second } } choice when into is not null && this.IsReadOnlyCopy(first, into) && this.IsReadOnlyCopy(second, into)
+        => new RsIf(this.Expression(choice.Condition), new RsBlock([], this.CollectionValue(choice.WhenTrue, into)), new RsBlockExpression(new RsBlock([], this.CollectionValue(choice.WhenFalse, into)))) { Type = value.Type },
       _ => this.Refuse("a collection held by two variables")
     };
+
+    /// <summary>
+    /// Whether a variable may take a copy of a collection another one holds (<c>let kmaterial = k;</c>, block/kalyna.js, or one of
+    /// two, <c>const source = inverse ? a : b;</c>, modes/ffx.js): the function
+    /// changes neither of the two, itself or through what it calls, and the elements are values, so the copy and the original stay
+    /// alike, as the one list .NET has would (#2669).
+    /// </summary>
+    private bool IsReadOnlyCopy(IrLocal held, IrLocal into)
+      => held.Type.Kind == IrTypeKind.List && held.Type == into.Type && held.Type.Element is { } element && (IsValue(element) || element.IsBigInt || element.IsString)
+        && !this.ChangesCollection(this._function.Body, held) && !this.ChangesCollection(this._function.Body, into) && !this.GivesAway(held) && !this.GivesAway(into);
+
+    /// <summary>Whether the function hands a collection variable to a callee that takes it, which may change it before it gives it back, or captures it in a closure.</summary>
+    private bool GivesAway(IrLocal local)
+      => IrTree.Nodes(this._function.Body).Any(node => node is IrLambda lambda && lambda.Captures.Contains(local)
+        || node is IrCall call && this._movedCollections.TryGetValue(call.Function, out var moved) && moved.Any(position => position < call.Arguments.Count && call.Arguments[position] is IrLocalRef reference && reference.Local == local));
 
     /// <summary>Whether a collection is one no variable holds yet: made, returned by a call, or chosen among such.</summary>
     private static bool IsNewCollection(IrExpr value)
@@ -235,8 +252,10 @@ public static partial class RustEmitter {
       var local = reference.Local;
       bool Refers(IrExpr node) => node is IrLocalRef other && other.Local == local;
       // A frontend may hand one reference node to several reads; where the statement is known, its path decides.
-      if (this._statement is { } statement && Moves.Holds(this._function.Body, statement) && !this.IsLastRead(local))
-        return false;
+      // There the paths decide alone: a read the variable is given a new value after, before any other read, is its last
+      // one, as the rotation swap = src; src = dst; dst = swap has it in a loop (#2625).
+      if (this._statement is { } statement && Moves.Holds(this._function.Body, statement))
+        return this.IsLastRead(local);
 
       var statements = ArrayOwnership.Statements(this._function.Body).ToList();
       if (!statements.Any(statement => statement is IrTry) && statements.Any(statement => statement is IrReturn { Value: var returned } && ReferenceEquals(returned, reference)))
@@ -283,14 +302,28 @@ public static partial class RustEmitter {
 
     /// <summary>
     /// Whether the rows of a list made of copies are only ever read: those of the variable it is declared with, wherever
-    /// it goes; for a list no variable of the function holds, those of every list of its type in the module.
+    /// it goes; for a list no variable of the function holds, those of every list of its type in the module. A variable
+    /// whose list goes where its rows cannot be followed - an element of an array, <c>keys[r] = pair</c> of
+    /// <c>block/darkcrypt-dfc.js</c> (#3161) - holds a list whose rows are only read where no list of its type in the
+    /// module gives a row but by its index, and every row so given is only read.
     /// </summary>
     private bool ListedRowsOnlyRead(IrCollection list) {
-      var fields = new HashSet<IrField>(ReferenceEqualityComparer.Instance);
       if (IrClosures.Within(this._function.Body).OfType<IrDeclare>().FirstOrDefault(declare => ReferenceEquals(declare.Initializer, list)) is { } declared)
-        return this.RowsOnlyRead(declared.Local, [this._function], [], fields);
+        return this.RowsOnlyRead(declared.Local, [this._function], [], new HashSet<IrField>(ReferenceEqualityComparer.Instance))
+          || this.RowsGivenOnlyByIndex(list.Type) && this.RowsOfTypeOnlyRead(list.Type);
 
-      return this.OnlyRead(value => value is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var other, _] } && other.Type == list.Type, this._module.Functions, [], fields);
+      return this.RowsOfTypeOnlyRead(list.Type);
+    }
+
+    /// <summary>Whether every row a list of the type gives anywhere in the module, by its index, is only read.</summary>
+    private bool RowsOfTypeOnlyRead(IrType type)
+      => this.OnlyRead(value => value is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var other, _] } && other.Type == type, this._module.Functions, [], new HashSet<IrField>(ReferenceEqualityComparer.Instance));
+
+    /// <summary>Whether no list of the type gives a row in the module but by its index: none is taken off its end, copied into an array or walked.</summary>
+    private bool RowsGivenOnlyByIndex(IrType type) {
+      var statements = this._module.Functions.SelectMany(function => IrClosures.Within(function.Body)).ToList();
+      return statements.All(statement => statement is not IrForEachCollection loop || loop.Collection.Type != type)
+        && statements.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).All(node => node is not IrCollection { Op: IrCollectionOp.ListRemoveLast or IrCollectionOp.ListCopyToArray, Arguments: [var other, ..] } || other.Type != type);
     }
 
     /// <summary>
@@ -390,6 +423,11 @@ public static partial class RustEmitter {
         return this.IsSharedCollection(type) ? this.SharedCollection(listed, type) : listed;
       }
 
+      // A list bound where it is first read, the temporary of a spread (#2625): assigned once, then read through its variable,
+      // which the block's value would otherwise move out of and a position's length evaluate again.
+      if (arguments[0] is IrBind bind)
+        return this.Bound(bind, _ => this.Collection(operation with { Arguments = [new IrLocalRef(bind.Local), .. arguments.Skip(1)] }));
+
       var collection = arguments[0];
       this.CollectionType(collection.Type);
       var element = collection.Type.Element!;
@@ -414,14 +452,14 @@ public static partial class RustEmitter {
           return this.Cast(new RsMethodCall(new RsMethodCall(new RsMethodCall(place, "iter", []), "flatten", []), "count", []), IrType.I32);
         case IrCollectionOp.ListGet when collection is IrLocalRef or IrFieldLoad or IrGlobalRef || this.IsSharedCollection(collection.Type): {
           RsExpression read = new RsIndex(place, Index(arguments[1], "ply_list_index")) { Type = element };
-          return IsValue(element) ? read : new RsMethodCall(read, "clone", []) { Type = element };
+          return IsValue(element) || IsOptionalValue(element) ? read : new RsMethodCall(read, "clone", []) { Type = element };
         }
         case IrCollectionOp.ListGet: {
           // A list a call gives is made once, before the position: its length and its element are read from it.
           var held = this.Temporary("list");
           var list = new RsPath(held) { Type = collection.Type };
           RsExpression read = new RsIndex(list, this.Helper("ply_list_index", IrType.U64, this.Expression(arguments[1]), new RsMethodCall(list, "len", []))) { Type = element };
-          return new RsBlockExpression(new RsBlock([new RsLet(held, false, null, place)], IsValue(element) ? read : new RsMethodCall(read, "clone", []) { Type = element })) { Type = element };
+          return new RsBlockExpression(new RsBlock([new RsLet(held, false, null, place)], IsValue(element) || IsOptionalValue(element) ? read : new RsMethodCall(read, "clone", []) { Type = element })) { Type = element };
         }
         case IrCollectionOp.ListAdd:
           return Call("push", this.Entry(arguments[1], collection.Type));
@@ -447,7 +485,7 @@ public static partial class RustEmitter {
           // JavaScript's indexOf compares with ==, Rust's == of a float: a NaN is not found, -0 is 0.
           var found = new RsMethodCall(new RsMethodCall(place, "iter", []), "position", [element.IsFloat && operation.Op == IrCollectionOp.ListIndexOfEquals ? this.SameValue(element, arguments[1])
             : element.IsObject && !this.IsPlain(element) ? this.SameObjectAs(element, collection.Type, arguments[1])
-            : new RsClosure(false, [new RsParameter("element", "")], this.Binary(new RsPath("element"), "==", this.Key(arguments[1]), IrType.Bool))]);
+            : this.Searched(each => this.Binary(each, "==", this.Key(arguments[1]), IrType.Bool))]);
           return new RsMethodCall(found, "map_or", [Literal(new IrConst(IrType.I32, -1)), new RsClosure(false, [new RsParameter("at", "")], new RsCast(new RsPath("at"), "i32"))]) { Type = IrType.I32 };
         }
         case IrCollectionOp.ListCopyToArray:
@@ -464,6 +502,11 @@ public static partial class RustEmitter {
           return this.Helper("ply_map_add", type, this.CollectionArgument(collection, true), this.Entry(arguments[1]), this.Entry(arguments[2]));
         case IrCollectionOp.MapTryAdd:
           return this.Helper("ply_map_try_add", type, this.CollectionArgument(collection, true), this.Entry(arguments[1]), this.Entry(arguments[2]));
+        // A map or a set in the order of insertion takes the entry out, so that a key added again comes last (#2788).
+        case IrCollectionOp.MapRemove when collection.Type.Order == MapOrder.Insertion:
+          return this.Helper("ply_map_delete", type, this.CollectionArgument(collection, true), this.Key(arguments[1]));
+        case IrCollectionOp.SetRemove when collection.Type.Order == MapOrder.Insertion:
+          return this.Helper("ply_set_delete", type, this.CollectionArgument(collection, true), this.Key(arguments[1]));
         case IrCollectionOp.MapRemove:
           return this.Helper("ply_map_remove", type, this.CollectionArgument(collection, true), this.Key(arguments[1]));
         case IrCollectionOp.SetAdd:
@@ -486,17 +529,25 @@ public static partial class RustEmitter {
       this._uses.Add("std::rc::Rc");
       var nullable = this._nullness.ElementsMayBeNull(collection);
       var sought = nullable ? new RsReference(false, this.Operand(this.ObjectValue(value, true, element), 15)) { Type = element } : this.ObjectBorrow(value);
-      RsExpression test = element.ClassType is { IsRecord: true } ? this.Binary(new RsPath("element"), "==", sought, IrType.Bool)
-        : nullable ? this.Binary(new RsMethodCall(new RsMethodCall(new RsPath("element"), "as_ref", []), "map", [new RsPath("Rc::as_ptr")]), "==",
+      return this.Searched(each => element.ClassType is { IsRecord: true } ? this.Binary(each, "==", sought, IrType.Bool)
+        : nullable ? this.Binary(new RsMethodCall(new RsMethodCall(each, "as_ref", []), "map", [new RsPath("Rc::as_ptr")]), "==",
             new RsMethodCall(new RsMethodCall(sought, "as_ref", []), "map", [new RsPath("Rc::as_ptr")]), IrType.Bool)
-        : new RsCall(new RsPath("Rc::ptr_eq"), [new RsPath("element"), sought]) { Type = IrType.Bool };
-      return new RsClosure(false, [new RsParameter("element", "")], test);
+        : new RsCall(new RsPath("Rc::ptr_eq"), [each, sought]) { Type = IrType.Bool });
+    }
+
+    /// <summary>
+    /// <c>|element| test</c>, the closure a list's search calls on each element: its parameter a name no variable of the function has, as
+    /// the value sought may be one named <c>element</c>, the element of a loop of ecc/online-code.js (#2814).
+    /// </summary>
+    private RsClosure Searched(System.Func<RsExpression, RsExpression> test) {
+      var name = this.Fresh("element");
+      return new RsClosure(false, [new RsParameter(name, "")], test(new RsPath(name)));
     }
 
     /// <summary><c>|element| ply_same_value_f64(*element, v)</c>: the equality of floating-point numbers a list's search has, under which a NaN is found.</summary>
     private RsClosure SameValue(IrType element, IrExpr value)
-      => new(false, [new RsParameter("element", "")], new RsCall(new RsPath(this.StringHelper(element.Representation == IrType.F32 ? "ply_same_value_f32" : "ply_same_value_f64")),
-        [new RsUnary("*", new RsPath("element")), this.Expression(value)]) { Type = IrType.Bool });
+      => this.Searched(each => new RsCall(new RsPath(this.StringHelper(element.Representation == IrType.F32 ? "ply_same_value_f32" : "ply_same_value_f64")),
+        [new RsUnary("*", each), this.Expression(value)]) { Type = IrType.Bool });
 
     /// <summary>
     /// <c>list[i] = v</c>: the index checked first, as the IR evaluates it, then the value; the element written.
@@ -556,7 +607,19 @@ public static partial class RustEmitter {
         if (loop.Value is { } value)
           statements.Add(new RsLet(this._locals[value], Assigns(loop.Body.Statements, value), null, Part("1", value.Type)));
       } else if (loop.Element is { } element) {
-        statements.Add(new RsLet(this._locals[element], Assigns(loop.Body.Statements, element), null, Copied(new RsPath(entry), element.Type)));
+        // The loop's variable is a copy of the row: a write of it misses the list, which only a list nobody reads after the loop,
+        // and no caller, never sees (modes/xts.js clearing its tweaks, #2863).
+        var written = element.Type.IsArray && this._arrayFacts.MutableLocals.Contains(element)
+          && IrClosures.Within(loop.Body).Any(statement => this.WritesArray(statement, array => array is IrLocalRef { Local: var named } && named == element));
+        // A body that gives the variable another array first never writes the row itself (#2785).
+        var replaced = loop.Body.Statements is [IrAssign { Local: var first, Value: var fresh }, ..] && first == element
+          && !IrTree.Nodes(fresh).Any(node => node is IrLocalRef reference && reference.Local == element);
+        if (written && !replaced && (this._function.Parameters.Contains(local) || !Moves.IsUnreadAfter(this._function.Body, loop, local))) {
+          into.Add(new RsExpressionStatement(this.Refuse("a row a loop over its list writes, which the list keeps")));
+          return;
+        }
+
+        statements.Add(new RsLet(this._locals[element], written || Assigns(loop.Body.Statements, element), null, Copied(new RsPath(entry), element.Type)));
       }
 
       var label = this.NewLabel("l");

@@ -191,15 +191,15 @@ public sealed class DeDynamicizeClosureTests {
   [Test]
   public void ACallInAClosure_GoesToItsClone_AndAUnionItPassesIsMadeThere() {
     var p = new IrCall("P", IrType.Variant, [new IrConditional(R(B), Double(1), Text("a"))]);
-    var lambda = Lambda([], new IrReturn(p));
+    var lambda = Lambda([], new IrReturn(Plus(p, p)));
     var body = new IrBlock([
       new IrDeclare(F, lambda),
       new IrReturn(Call(F))
     ]);
     var typed = Typed(Module(new IrFunction("T", true, IrType.Variant, [B], [F], body)), new DeDynamicizeOptions { Unions = true });
-    var call = IrTree.Nodes(Lambdas(typed)[0].Body).OfType<IrCall>().Single(candidate => candidate.Function.StartsWith('P'));
+    var call = IrTree.Nodes(Lambdas(typed)[0].Body).OfType<IrCall>().First(candidate => candidate.Function.StartsWith('P') && candidate.Function != "PlyVarArith");
     Assert.That(typed.Functions.Single(function => function.Name == call.Function).Parameters.Single().Type.IsUnion, Is.True, "the closure calls the clone");
-    Assert.That(Lambdas(typed)[0].Locals.Select(local => local.Name), Has.Member("union1"), "the temporary is the closure's");
+    Assert.That(Lambdas(typed)[0].Locals.Select(local => local.Name), Is.SupersetOf(new[] { "union1", "union2" }), "the temporaries are the closure's, each of a name of its own");
   }
 
 }
