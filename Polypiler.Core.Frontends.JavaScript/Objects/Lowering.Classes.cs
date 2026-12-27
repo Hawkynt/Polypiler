@@ -234,7 +234,8 @@ internal sealed partial class Lowering {
         return this.Property(member, below, new IrCast(IrType.Object(below.Ir), this.Expression(member.Object)));
 
       // Where the file makes objects of a class above, one of them reads the property as undefined, as JavaScript does, and the read
-      // tests the class rather than trap (#2931).
+      // tests the class rather than trap (#2931). Null, or a variable nothing was assigned to, is no such object: it goes on to the
+      // read, which throws as JavaScript's does.
       var reached = types.Of(member);
       var type = reached.Ir is { IsOptional: true } or { IsNullable: true } ? reached.Ir
         : throw this.Unsupported(member, $"the property {key} only a class below {owner.Name} has, of an object that may be one of {owner.Name}");
@@ -242,7 +243,11 @@ internal sealed partial class Lowering {
       var target = this.Once(this.Expression(member.Object), into);
       var present = this.To(new Typed(this.Property(member, below, new IrCast(IrType.Object(below.Ir), target)), reached.Present), type, member);
       IrExpr absent = type.IsOptional ? None(type, true) : new IrNull(type);
-      var chosen = new IrConditional(new IrTypeTest(target, IrType.Object(below.Ir)), present, absent);
+      IrExpr has = new IrTypeTest(target, IrType.Object(below.Ir));
+      if (types.Of(member.Object).IsAbsent || this._model.Bindings.GetValueOrDefault(member.Object) is Variable { IsUninitialized: true })
+        has = new IrBinary(IrBinaryOp.LogicalOr, new IrIsNull(target), has);
+
+      var chosen = new IrConditional(has, present, absent);
       return into.Count == 0 ? chosen : new IrBlockValue(new IrBlock(into), chosen);
     }
 

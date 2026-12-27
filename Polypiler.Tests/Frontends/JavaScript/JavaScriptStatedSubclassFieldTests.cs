@@ -38,6 +38,18 @@ public sealed class JavaScriptStatedSubclassFieldTests {
     export function sum(k) { try { return plus(make(k)); } catch (e) { return "trap"; } }
     /** @param {int32} k @returns {int32} */
     export function getter(k) { try { return doubled(make(k)); } catch (e) { return -1; } }
+    /** @param {int32} k @returns {A|null} */
+    function maybe(k) { return k > 2 ? null : make(k); }
+    /** @param {A|null} a @returns {int32} */
+    function seenOrNull(a) { return a.m === undefined ? -2 : a.m; }
+    /** @param {A|null} a @returns {int32} */
+    function doubledOrNull(a) { return a.twice === undefined ? -2 : a.twice; }
+    /** @param {int32} k @returns {int32} */
+    export function fieldOrNull(k) { try { return seenOrNull(maybe(k)); } catch (e) { return -1; } }
+    /** @param {int32} k @returns {int32} */
+    export function getterOrNull(k) { try { return doubledOrNull(maybe(k)); } catch (e) { return -1; } }
+    /** @param {int32} k @returns {int32} */
+    export function fieldOfUnassigned(k) { try { let a; if (k < 3) a = make(k); return a.m === undefined ? -2 : a.m; } catch (e) { return -1; } }
     """;
 
   private static readonly Lazy<ImportResult> _imported = new(() => JavaScriptFrontend.Import("m.mjs", Source));
@@ -80,6 +92,25 @@ public sealed class JavaScriptStatedSubclassFieldTests {
   public void AGetterOnlyTheClassBelowHas_ReadsUndefined(int k, string expected) {
     Assert.That(PrototypeFixture.InterpretedOutcome(Module, new PrototypeCall("getter", [k])), Is.EqualTo(expected), "interpreted");
     Assert.That(PrototypeFixture.InvokedOutcome(_compiled.Value.Method("getter"), new PrototypeCall("getter", [k])), Is.EqualTo(expected), "C#");
+  }
+
+  /// <summary>
+  /// Error path: null, or a variable nothing was assigned to, is no object of a class above, and reading a property of it throws
+  /// node's TypeError rather than give undefined; the objects beside it read as they do where null cannot reach.
+  /// </summary>
+  [TestCase("fieldOrNull", 0, "-2")]
+  [TestCase("fieldOrNull", 1, "7")]
+  [TestCase("fieldOrNull", 2, "9")]
+  [TestCase("fieldOrNull", 3, "-1")]
+  [TestCase("getterOrNull", 0, "-2")]
+  [TestCase("getterOrNull", 1, "14")]
+  [TestCase("getterOrNull", 3, "-1")]
+  [TestCase("fieldOfUnassigned", 0, "-2")]
+  [TestCase("fieldOfUnassigned", 1, "7")]
+  [TestCase("fieldOfUnassigned", 3, "-1")]
+  public void APropertyOfAnAbsentObject_Throws(string function, int k, string expected) {
+    Assert.That(PrototypeFixture.InterpretedOutcome(Module, new PrototypeCall(function, [k])), Is.EqualTo(expected), "interpreted");
+    Assert.That(PrototypeFixture.InvokedOutcome(_compiled.Value.Method(function), new PrototypeCall(function, [k])), Is.EqualTo(expected), "C#");
   }
 
   /// <summary>Python, Perl and Rust write the module.</summary>
