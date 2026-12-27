@@ -257,10 +257,16 @@ The unit tests of the JVM backend and frontend share JVMs in the same way (#3450
 own JDK and runs it in a class loader of its own, one at a time; properties, locale, time zone and
 standard streams are those of the start again after it. There are as many workers as tests that need
 one at the same time. A harness that ends the JVM, writes past `System.out` or runs longer than five
-minutes fails alone. A test about exit codes or the start of a jar uses `JvmTestRunner.RunJar`, which
-starts a `java` of its own. The unit tests take the JDK 21 a runner image names; the scenarios of
-`Polypiler.Tests.Acceptance/Formats/Jvm` go through `JvmTools`, whose workers, for the harness and for
-`javap`, are of the pinned JDK on the path.
+minutes fails alone. A worker starts from its class, compiled once per test process by the `javac`
+beside its `java`, not from its source, which would compile it on every start (#3692). A test about
+exit codes or the start of a jar uses `JvmTestRunner.RunJar`, which starts a `java` of its own. The
+unit tests take the JDK 21 a runner image names; the scenarios of `Polypiler.Tests.Acceptance/Formats/Jvm`
+go through `JvmTools`, whose workers, for the harness and for `javap`, are of the pinned JDK on the path.
+
+The Kotlin differential tests run each batch of calls through `KotlinDriver` in workers of the pinned
+JDK started with the options a `java` of their own had, `-XX:-UsePerfData -Xss64m`, and without
+compiling: the worker loads the driver from the shared jar in a class loader of its own (#3692). A
+worker of other options is never taken for them, nor theirs for a harness.
 
 VBScript runs under `cscript.exe` on Windows and Wine's cscript elsewhere, always through
 `CScriptHost`. Wine keeps the user locale in its prefix and takes it from the process that starts it,
