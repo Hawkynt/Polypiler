@@ -222,7 +222,7 @@ internal sealed partial class Lowering {
     if (callee is null ? arguments.Count > 0 : Extra(arguments, parameters.Count))
       throw this.Unsupported(call, $"a call with {arguments.Count} arguments for {parameters.Count} parameters");
 
-    var handed = callee is null ? null : new HandOver(arguments, types.ModelOf(callee));
+    var handed = callee is null ? null : new HandOver(call, arguments, types.ModelOf(callee));
     return [.. arguments.Take(parameters.Count).Select((argument, index) => this.Argument(argument, parameters[index], call: handed)),
       .. callee is null ? [] : this.Missing(call, types.ModelOf(callee), System.Math.Min(arguments.Count, parameters.Count))];
   }

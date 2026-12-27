@@ -188,7 +188,7 @@ imported yet. `for…of` over a plain `Array` is refused.
 Views in an array literal passed where JSDoc states an array of typed arrays (`uint8[][]`) are `ViewToArray` copies as
 well where the function only reads the rows, in place or handed on (#3131); among rows that are lists, a typed array is
 the list of its elements. The copy is made only where nobody can tell it from the view, else the call is refused with
-`PLY1102`: the array viewed is a local or a parameter of the caller that no field holds, no other argument that may be the
+`PLY1102`: the array viewed is a local or a parameter of the caller that no field holds (but one of an object the call does not name), no other argument that may be the
 same array is written by the function, no later argument writes it, and the function is not declared inside the caller and
 reads the rows in no function of its own. A write through another holder of an array the caller was given, or that a call
 returned, is not followed, as for an Array copied at the boundary (#2431).

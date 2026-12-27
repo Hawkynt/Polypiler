@@ -906,7 +906,7 @@ internal sealed partial class Lowering {
       return this.ShapedCall(call, callee.Name, target);
 
     var given = System.Math.Min(call.Arguments.Count, target.Parameters.Count);
-    var handed = new HandOver([.. call.Arguments], target);
+    var handed = new HandOver(call, [.. call.Arguments], target);
     var arguments = new List<IrExpr>();
     if (call.Arguments is [.., SpreadElement spread]) {
       for (var index = 0; index < call.Arguments.Count - 1; ++index)

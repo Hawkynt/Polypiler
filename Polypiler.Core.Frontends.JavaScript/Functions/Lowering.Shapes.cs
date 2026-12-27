@@ -39,7 +39,7 @@ internal sealed partial class Lowering {
     if (target.Parameters.Skip(given).FirstOrDefault(parameter => !parameter.IsLeftOutByFile) is { } other)
       throw this.Unsupported(call, $"a call of {name} that leaves out {other.Name}, which it gives a default or no stated type");
 
-    var handed = new HandOver([.. call.Arguments], target);
+    var handed = new HandOver(call, [.. call.Arguments], target);
     var arguments = new List<IrExpr>();
     for (var index = 0; index < given; ++index) {
       var parameter = target.Parameters[index];

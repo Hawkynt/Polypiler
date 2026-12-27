@@ -7,8 +7,8 @@ namespace Polypiler.Core.Frontends.JavaScript;
 
 internal sealed partial class Lowering {
 
-  /// <summary>The arguments of a call and the function they go to.</summary>
-  private sealed record HandOver(IReadOnlyList<Node> Arguments, FunctionModel Target);
+  /// <summary>A call, its arguments and the function they go to.</summary>
+  private sealed record HandOver(Node Site, IReadOnlyList<Node> Arguments, FunctionModel Target);
 
   /// <summary>
   /// Whether nobody can tell the copies of the rows of an array literal from the rows (#3131): the function only reads them, and
@@ -23,7 +23,7 @@ internal sealed partial class Lowering {
       && (held.Count == 0 || call is not null && !this.IsInner(call.Target) && held.TrueForAll(array => this.Stays(array, literal, call)));
 
   private bool Stays(Node array, ArrayExpression literal, HandOver call) {
-    if (this.LocalOf(array) is not { } local || this.IsKept(local) || !this.IsOwn(local, []))
+    if (this.LocalOf(array) is not { } local || this.IsKept(local) || !this.IsOwn(local, call, []))
       return false;
 
     for (var index = 0; index < call.Arguments.Count; ++index) {
@@ -98,16 +98,19 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// Whether a variable holds no array a field, a list or a variable other functions reach holds: every value it is declared with or
-  /// assigned is a new array, the result of a call, null, or another such variable. A parameter holds what the caller was given.
+  /// assigned is a new array, the result of a call, null, another such variable, or the field of an object only the caller has: a
+  /// <c>const</c> with the result of a call, or a new object, that the call does not name. A parameter holds what the caller was given.
   /// </summary>
-  private bool IsOwn(Variable variable, HashSet<Variable> seen) {
+  private bool IsOwn(Variable variable, HandOver call, HashSet<Variable> seen) {
     bool Own(Node value) => this.Held(value) switch {
       ConditionalExpression chosen => Own(chosen.Consequent) && Own(chosen.Alternate),
       LogicalExpression either => Own(either.Left) && Own(either.Right),
       AssignmentExpression { Left: Identifier } assigned => Own(assigned.Right),
       Identifier { Name: "undefined" } or NullLiteral => true,
-      Identifier named => this.LocalOf(named) is { } other && this.IsOwn(other, seen),
+      Identifier named => this.LocalOf(named) is { } other && this.IsOwn(other, call, seen),
       CallExpression => true,
+      MemberExpression { Computed: false, Object: Identifier from } => this.LocalOf(from) is { IsConstant: true, IsParameter: false } owner && !this.IsKept(owner)
+        && this.Initial(owner) is CallExpression or NewExpression && !Below(call.Site).Any(node => this.LocalOf(node) == owner),
       var made => IsMade(made)
     };
 

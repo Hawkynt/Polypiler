@@ -145,6 +145,7 @@ public sealed class JavaScriptRowViewTests {
   [TestCase("function t(p, o) { o[1] = 99; return p[0][0]; }", "const o = new Uint8Array(d.buffer); return t([d.subarray(1)], o);", TestName = "ARowWrittenElsewhere_IsRefused(name of a typed array over the buffer)")]
   [TestCase("function t(p, o) { o[1] = 99; return p[0][0]; }", "let e = new Uint8Array(4); if (n > 2) e = d; return t([d.subarray(1)], e);", TestName = "ARowWrittenElsewhere_IsRefused(let assigned the array)")]
   [TestCase("/** @param {uint8[]} o @returns {uint8[]} */ function id(o) { return o; }\nfunction t(p, o) { o[1] = 99; return p[0][0]; }", "const e = id(d); return t([d.subarray(1)], e);", TestName = "ARowWrittenElsewhere_IsRefused(result of a call)")]
+  [TestCase("class K { constructor() { this.b = new Uint8Array(4); this.b[1] = 7; }\n/** @param {uint8[][]} p @returns {int32} */ t(p) { this.b[1] = 99; return p[0][0]; } }", "const k = new K(); let h = d; if (n > 0) h = k.b; return k.t([h.subarray(1)]);", TestName = "ARowWrittenElsewhere_IsRefused(field of the receiver)")]
   [TestCase("class K {\n/** @param {uint8[][]} p @param {uint8[]} o */ constructor(p, o) { o[1] = 99; this.r = p[0][0]; } }", "const k = new K([d.subarray(1)], d); return k.r;", TestName = "ARowWrittenElsewhere_IsRefused(constructor)")]
   [TestCase("/** @param {uint8[][]} p */ function t(p) { return () => p[0][0]; }", "const g = t([d.subarray(1)]); d[1] = 91; return g();", TestName = "ARowWrittenElsewhere_IsRefused(closure)")]
   public void ARowWrittenElsewhere_IsRefused(string callee, string body) {
@@ -152,6 +153,16 @@ public sealed class JavaScriptRowViewTests {
       callee = callee.Replace("function t(p, o)", "/** @param {uint8[][]} p @param {uint8[]} o @returns {int32} */ function t(p, o)");
     var imported = Rows(callee + "\n/** @param {int32} n @returns {int32} */ export function f(n) { const d = made(n); " + body + " }");
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Code), Has.Some.EqualTo("PLY1102"));
+  }
+
+  /// <summary>Equivalence: a field of an object the caller alone has, as asymmetric/cross.js's <c>seeds = rebuilt.seeds</c>, no function reaches.</summary>
+  [Test]
+  public void AFieldOfAnObjectTheCallDoesNotName() {
+    var imported = Rows("class K { constructor() { this.b = new Uint8Array(4); this.b[1] = 7; } }\n/** @returns {K} */ function rebuild() { return new K(); }\n"
+      + "/** @param {uint8[][]} p @returns {int32} */ function t(p) { return p[0][0] * 10 + p[1].length; }\n"
+      + "/** @param {int32} n @returns {int32} */ export function f(n) { const d = made(n); let h = d; if (n > 4) { const k = rebuild(); h = k.b; } return t([h.subarray(1), d]); }");
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(new[] { 4, 5 }.Select(n => Convert.ToDouble(IrInterpreter.Call(imported.Module!, "f", [n]))), Is.EqualTo(new double[] { 24, 75 }));
   }
 
   /// <summary>Equivalence: an array of its own the function writes beside the rows, and one it only reads, change no row: node's values.</summary>
