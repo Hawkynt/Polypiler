@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
@@ -111,6 +112,31 @@ public sealed class KotlinJavaMessageDigestTests {
     var module = Import(Sequence);
     var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Net100)[0].Content, false);
     Assert.That(compiled.Outcome(new PrototypeCall("f", [])), Is.EqualTo(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", []))));
+  }
+
+  private const string Chunks = "fun f(): String {\n  val md = MessageDigest.getInstance(\"SHA-256\")\n  java.io.File(\"ten.bin\").inputStream().use { input ->\n    val buf = ByteArray(4)\n    while (true) {\n      val n = input.read(buf)\n      if (n < 0) break\n      md.update(buf, 0, n)\n    }\n  }\n  return hex(md.digest())\n}";
+
+  // A file of the ten bytes 0, 30, ... 270 hashed in chunks of four, the last one short: the digests and the streams (#2745) of the host together.
+  [Test]
+  public void AFileReadInChunks_HashesAsTheJdk() {
+    var host = new FixedHost([], new Dictionary<string, string>());
+    var ten = host.Open("ten.bin", IrHostMode.Write);
+    ten.Write([.. Enumerable.Range(0, 10).Select(index => (byte)(index * 30))]);
+    ten.Close();
+    Assert.That(IrInterpreter.InstantiateHosted(Import(Chunks), host).Call("f", []), Is.EqualTo("8d204732870ec8e9e96ffacdd02c4eb348e94d16abbbb417c902e1311555b337"));
+  }
+
+  private const string Two = "fun f(): String {\n  val a = MessageDigest.getInstance(\"MD5\")\n  val b = MessageDigest.getInstance(\"MD5\")\n  a.update(bytes(\"abc\"))\n  a.reset()\n  b.update(bytes(\"abc\"))\n  return hex(a.digest()) + \" \" + hex(b.digest()) + \" \" + hex(b.digest())\n}";
+
+  // Two digests of one algorithm keep their own bytes, and a reset whose hash nothing reads still drops them, also in the C#.
+  [Test]
+  public void TwoDigestsOfOneAlgorithm_AreApart() {
+    const string Expected = "d41d8cd98f00b204e9800998ecf8427e 900150983cd24fb0d6963f7d28e17f72 d41d8cd98f00b204e9800998ecf8427e";
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(Import(Two), CSharpProfile.Net100)[0].Content, false);
+    Assert.Multiple(() => {
+      Assert.That(Run(Two), Is.EqualTo(Expected));
+      Assert.That(compiled.Outcome(new PrototypeCall("f", [])), Is.EqualTo(Expected));
+    });
   }
 
   // A known algorithm the subset lacks; a name the JDK has not; a name not known until the program runs; another member.
