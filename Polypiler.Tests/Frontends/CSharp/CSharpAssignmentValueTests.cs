@@ -257,7 +257,7 @@ public sealed class CSharpAssignmentValueTests {
   /// <summary>#3859, test design 3: the condition of a <c>do</c>, of a field of <c>this</c> and of a parameter passed by reference.</summary>
   [TestCase("do { s = s * 3 + P; } while ((P -= 8) > 0); return s;")]
   [TestCase("do { if (P == 5) continue; s = s * 3 + P; } while ((P -= 8) > 0); return s;")]
-  [TestCase("do { if (P == 5) break; s = s * 3 + P; } while ((P >>= 1) != 0); return s;")]
+  [TestCase("do { if (P == 5) break; s = s * 3 + P; } while ((P >>>= 1) != 0); return s;")]
   [TestCase("do { s++; } while ((P = d[s]) != 0 && s < 5); return s;")]
   [TestCase("do { s++; } while (2 + (P = Next(s)) < 7); return s;")]
   [TestCase("while ((P -= 8) > 0) { if (P == 5) continue; s = s * 3 + P; } return s;")]
