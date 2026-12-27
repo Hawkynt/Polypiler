@@ -31,7 +31,7 @@ Feature: Go backend: numbers that are words
   Scenario: The numbers of a list that grows are words
     Given the JavaScript source "export function p(n) { const m = n | 0; const w = []; for (let i = 0; i < 6; i++) w.push(i % 2 === 0 ? (m * i) | 0 : (m ^ i) >>> 0); let t = 0; for (let i = 0; i < 6; i++) t = ((t ^ (w[i] >>> 3)) + (w[i] & 255)) | 0; return t; }"
     When it is translated to Go
-    Then the package contains "w := &[]uint32{}"
+    Then the package contains "w := []uint32{}"
     And the package does not contain "float64"
     And "p" of 5 is 43 and of -1 is -1610612487
     And "p" of -70000 is 536810151 and of 2147483647 is 1342177529
