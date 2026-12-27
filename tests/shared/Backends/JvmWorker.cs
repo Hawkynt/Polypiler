@@ -140,6 +140,9 @@ internal sealed class JvmWorker : IDisposable {
   /// <summary>How long a request may take on a machine that does much else.</summary>
   private static readonly TimeSpan _limit = TimeSpan.FromMinutes(5);
 
+  /// <summary>The folder of the compiled worker by the <c>java</c> that runs it.</summary>
+  private static readonly ConcurrentDictionary<string, Lazy<string>> _classes = new(StringComparer.Ordinal);
+
   /// <summary>The workers no test uses now, by the <c>java</c> they were started with.</summary>
   private static readonly ConcurrentDictionary<string, ConcurrentStack<JvmWorker>> _idle = new(StringComparer.Ordinal);
 
@@ -205,38 +208,75 @@ internal sealed class JvmWorker : IDisposable {
   /// <exception cref="JvmWorkerFailure">There is no such <c>java</c>, or it has no compiler.</exception>
   public static JvmWorker Start(string? java = null, TimeSpan? timeout = null) {
     java ??= FindTool("java");
+    var classes = _classes.GetOrAdd(java, key => new(() => Compile(key))).Value;
+    // No performance data in /tmp/hsperfdata_*: where that file cannot be used the JVM warns on its
+    // standard output (#1815). No harness runs long enough to earn the second compiler.
+    var start = new ProcessStartInfo(java, ["-Xverify:all", "-XX:-UsePerfData", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-cp", classes, "JvmWorker"]) {
+      RedirectStandardInput = true,
+      RedirectStandardOutput = true,
+      RedirectStandardError = true,
+      UseShellExecute = false
+    };
+    Process process;
+    try {
+      process = Process.Start(start)!;
+    } catch (Win32Exception exception) {
+      throw new JvmWorkerFailure($"'{java}' is required to run the generated classes but could not be started: {exception.Message}");
+    }
+
+    var worker = new JvmWorker(process, timeout ?? _limit);
+    try {
+      // The first answer says that the worker is ready.
+      worker.Answer(_limit);
+      return worker;
+    } catch {
+      worker.Dispose();
+      throw;
+    }
+  }
+
+  /// <summary>
+  /// Compiles the worker with the <c>javac</c> beside a <c>java</c>, once per process: a worker started from its
+  /// source would compile it on every start, which costs more than a dozen runs it then saves (#3692).
+  /// </summary>
+  /// <returns>The directory of the class, removed when the process ends.</returns>
+  private static string Compile(string java) {
     var directory = Path.Combine(Path.GetTempPath(), "polypiler-jvm-worker-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(directory);
+    AppDomain.CurrentDomain.ProcessExit += (_, _) => {
+      try {
+        Directory.Delete(directory, true);
+      } catch (IOException) {
+        // A worker that is still starting holds the class open; the folder is in the temporary one.
+      } catch (UnauthorizedAccessException) {
+        // As above, on Windows.
+      }
+    };
+    var source = Path.Combine(directory, FileName);
+    File.WriteAllText(source, Source);
+    var folder = Path.GetDirectoryName(java);
+    var javac = string.IsNullOrEmpty(folder) ? "javac" : Path.Combine(folder, OperatingSystem.IsWindows() ? "javac.exe" : "javac");
+    var compile = new ProcessStartInfo(javac, ["-encoding", "UTF-8", "-d", directory, source]) {
+      RedirectStandardOutput = true,
+      RedirectStandardError = true,
+      UseShellExecute = false
+    };
+    Process process;
     try {
-      var source = Path.Combine(directory, FileName);
-      File.WriteAllText(source, Source);
-      // No performance data in /tmp/hsperfdata_*: where that file cannot be used the JVM warns on its
-      // standard output (#1815). No harness runs long enough to earn the second compiler.
-      var start = new ProcessStartInfo(java, ["-Xverify:all", "-XX:-UsePerfData", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", source]) {
-        RedirectStandardInput = true,
-        RedirectStandardOutput = true,
-        RedirectStandardError = true,
-        UseShellExecute = false
-      };
-      Process process;
-      try {
-        process = Process.Start(start)!;
-      } catch (Win32Exception exception) {
-        throw new JvmWorkerFailure($"'{java}' is required to run the generated classes but could not be started: {exception.Message}");
-      }
-
-      var worker = new JvmWorker(process, timeout ?? _limit);
-      try {
-        // The first answer says that the source is compiled and its file no longer needed.
-        worker.Answer(_limit);
-        return worker;
-      } catch {
-        worker.Dispose();
-        throw;
-      }
-    } finally {
-      Directory.Delete(directory, true);
+      process = Process.Start(compile)!;
+    } catch (Win32Exception exception) {
+      throw new JvmWorkerFailure($"'{java}' is required to run the generated classes but its compiler '{javac}' could not be started: {exception.Message}");
     }
+
+    using (process) {
+      var errors = process.StandardError.ReadToEndAsync();
+      var output = process.StandardOutput.ReadToEnd();
+      process.WaitForExit();
+      if (process.ExitCode != 0)
+        throw new JvmWorkerFailure($"'{javac}' could not compile the JVM worker: {output}{errors.Result}");
+    }
+
+    return directory;
   }
 
   /// <summary>Compiles sources and, where that succeeds and a main class is given, runs it without arguments.</summary>
