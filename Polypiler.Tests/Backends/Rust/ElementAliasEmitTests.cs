@@ -319,4 +319,81 @@ public sealed class ElementAliasEmitTests {
     Assert.That(Problems(source), refused ? Has.Some.Contain("given a field's array or another one, and written") : Is.Empty);
   }
 
+  /// <summary>Two lists of two rows each, <c>k</c>, one more, <c>l</c>, a statement or more that change <c>t</c>, and the functions these call: another in the module would hold rows itself.</summary>
+  private static string Held(string body) {
+    (string Name, string Text)[] helpers = [
+      ("same(", "/** @param {uint8[]} a @returns {uint8[]} */ function same(a) { return a; }"),
+      ("place(", "/** @param {uint8[][][]} k @param {uint8[]} a */ function place(k, a) { k[1][0] = a; }"),
+      ("poke(", "/** @param {uint8[][]} p */ function poke(p) { p[0][0] = 9; }"),
+      ("write(", "/** @param {uint8[][][]} k @param {uint8[]} a @returns {int32} */ function write(k, a) { k[0][0][0] = 7; return a[0]; }"),
+      ("sum(", "/** @param {uint8[]} a @returns {int32} */ function sum(a) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; }"),
+      ("made(", "/** @param {int32} m @returns {uint8[]} */ function made(m) { const a = new Uint8Array(2); a[0] = m; return a; }"),
+      ("kept(", """
+        class Box { constructor() { /** @type {uint8[]} */ this.a = new Uint8Array(2); } }
+        const G = new Box();
+        /** @returns {uint8[]} */ function kept() { const a = new Uint8Array(2); G.a = a; return a; }
+        """)
+    ];
+    return string.Join("\n", helpers.Where(helper => body.Contains(helper.Name, System.StringComparison.Ordinal)).Select(helper => helper.Text)) + $$"""
+
+      /** @param {int32} m @returns {int32} */
+      export function f(m) {
+        /** @type {uint8[][]} */
+        const l = [new Uint8Array(2), new Uint8Array(2)];
+        /** @type {uint8[][][]} */
+        const k = [[new Uint8Array(2), new Uint8Array(2)], [new Uint8Array(2), new Uint8Array(2)]];
+        let t = 0;
+        {{body}}
+        return t + l[0][0] + k[0][0][0] + k[1][0][0];
+      }
+      """;
+  }
+
+  private const string HeldTwice = "'a row of a list in a list, written while another place may hold it'";
+  private const string Copied = "given a field's array or another one, and written";
+
+  /// <summary>
+  /// A row of a list in a list is a vector of its list in Rust, a copy wherever another place takes it: where one does, a write
+  /// of the row in place would miss the other, which .NET lets see it.
+  /// </summary>
+  [TestCase("k[1][0] = k[0][0]; k[0][0][0] = 7;", TestName = "ARowOfAListInAList_PutIntoAnotherList_IsRefused")]
+  [TestCase("k[0][0] = l[0]; k[0][0][0] = 7;", TestName = "ARowOfAListInAList_TakenFromAnotherList_IsRefused")]
+  [TestCase("const a = new Uint8Array(2); k[0][0] = a; k[0][0][0] = 7; t = a[0];", TestName = "ARowOfAListInAList_ReadThroughItsVariable_IsRefused")]
+  [TestCase("const a = new Uint8Array(2); k[0].push(a); k[0][2][0] = 7; t = a[0];", TestName = "ARowPushedOntoAListInAList_ReadThroughItsVariable_IsRefused")]
+  [TestCase("const a = new Uint8Array(2); for (let i = 0; i < 2; i++) k[i][0] = a; k[0][0][0] = 7;", TestName = "ARowOfAListInAList_PutThereInALoop_IsRefused")]
+  [TestCase("const a = new Uint8Array(2); place(k, a); k[1][0][0] = 7; t = a[0];", TestName = "ARowOfAListInAList_PutThereByAFunction_IsRefused")]
+  [TestCase("k[0][0] = kept(); k[0][0][0] = 7; t = G.a[0];", TestName = "ARowOfAListInAList_ThatItsMakerKeeps_IsRefused")]
+  [TestCase("k[1][0] = same(k[0][0]); k[0][0][0] = 7;", TestName = "ARowOfAListInAList_GivenBackByAFunction_IsRefused")]
+  [TestCase("const c = k[0].concat(k[1]); k[0][0][0] = 7; t = c[0][0];", TestName = "ARowOfAListInAList_OfAListCopied_IsRefused")]
+  [TestCase("const a = k[0][0]; k[0][0][0] = 7; k[0][0] = new Uint8Array(2); t = a[0];", TestName = "ARowOfAListInAList_ReadAfterItIsReplaced_IsRefused")]
+  [TestCase("const a = m > 1 ? k[0][0] : l[0]; k[0][0][0] = 7; t = a[0];", TestName = "ARowOfAListInAList_OfAChoice_IsRefused")]
+  [TestCase("const a = k[0][0]; k[0][0][0] = 7; poke(k[0]); t = a[0];", TestName = "ARowOfAListInAList_WrittenByAFunctionWhileItsVariableLives_IsRefused")]
+  [TestCase("t = write(k, k[0][0]);", TestName = "ARowOfAListInAList_GivenToAFunctionThatWritesIt_IsRefused")]
+  [TestCase("const v = k[0][0].subarray(0, 1); k[0][0][0] = 7; t = v[0];", TestName = "ARowOfAListInAList_SeenThroughAView_IsRefused")]
+  [TestCase("for (const r of k[0]) { k[0][0][0] = 7; t += r[0]; }", TestName = "ARowOfAListInAList_WrittenWhileTheListIsWalked_IsRefused")]
+  public void ARowOfAListInAList_ThatAnotherPlaceHolds_IsRefused(string body)
+    => Assert.That(Problems(Held(body)), Has.Some.Contain(HeldTwice));
+
+  /// <summary>The list in the list changed through another name of it while a variable names its row: read as the element, the variable would write the new row.</summary>
+  [TestCase("const a = k[0][0]; k[0][0] = new Uint8Array(2); a[1] = 5; t = a[1];", TestName = "ARowOfAListInAList_ReplacedWhileItsVariableIsWritten_IsRefused")]
+  [TestCase("const p = k[0]; const a = k[0][0]; p[0] = new Uint8Array(2); a[1] = 5; t = a[1];", TestName = "ARowOfAListInAList_ReplacedThroughAVariableOfItsList_IsRefused")]
+  [TestCase("const p = k[0]; const a = p[0]; k[0][0] = new Uint8Array(2); a[1] = 5; t = a[1];", TestName = "ARowOfASharedList_ReplacedThroughTheListThatHoldsIt_IsRefused")]
+  [TestCase("const p = k[0]; const a = p[0]; k[1][0] = new Uint8Array(2); a[1] = 5; t = k[0][0][1];", TestName = "ARowOfASharedList_WrittenAfterAnotherIsReplaced_IsRefused")]
+  [TestCase("const a = k[0][0]; k[0].shift(); a[1] = 5; t = a[1];", TestName = "ARowOfAListInAList_TakenOutWhileItsVariableIsWritten_IsRefused")]
+  public void ARowWhoseListChangesUnderAnotherName_IsRefused(string body)
+    => Assert.That(Problems(Held(body)), Has.Some.Contain(Copied));
+
+  /// <summary>What only reads a row where it stands, copies its elements or puts a new array in its place leaves it to its list.</summary>
+  [TestCase("const a = new Uint8Array(2); a[0] = m; k[0][0] = a; k[0][0][1] = 3;", TestName = "ARowOfAListInAList_FilledBeforeItIsPutThere_IsWrittenInPlace")]
+  [TestCase("for (let i = 0; i < 2; i++) { const a = new Uint8Array(2); k[i][0] = a; } k[0][0][0] = 7;", TestName = "ARowOfAListInAList_MadeInEachRound_IsWrittenInPlace")]
+  [TestCase("k[0][0] = made(m); k[0][0][0] ^= 7;", TestName = "ARowOfAListInAList_MadeByAFunction_IsWrittenInPlace")]
+  [TestCase("k[0][0] = m > 1 ? new Uint8Array(2) : new Uint8Array(3); k[0][0][0] = 7;", TestName = "ARowOfAListInAList_OfAChoiceOfNewArrays_IsWrittenInPlace")]
+  [TestCase("k[1][0] = k[0][0].slice(); k[0][0][0] = 7;", TestName = "ARowOfAListInAList_WhoseElementsAreCopied_IsWrittenInPlace")]
+  [TestCase("k[0][0][0] = 7; t = sum(k[0][0]) + sum(k[0][1]);", TestName = "ARowOfAListInAList_ReadByAFunction_IsWrittenInPlace")]
+  [TestCase("k[0][0][0] = 7; const a = k[0][0]; t = a[0] + a.length;", TestName = "ARowOfAListInAList_ReadThroughAVariableAfterTheWrites_IsWrittenInPlace")]
+  [TestCase("k[0][0][0] = 7; for (const r of k[0]) t += r[0];", TestName = "ARowOfAListInAList_WalkedAfterTheWrites_IsWrittenInPlace")]
+  [TestCase("k[0].push(new Uint8Array(2)); k[0][2][1] = 7;", TestName = "ARowOfAListInAList_PushedAsItIsMade_IsWrittenInPlace")]
+  public void ARowOfAListInAList_ThatItsListAloneHolds_IsWrittenInPlace(string body)
+    => Assert.That(Emitted(Held(body)), Does.Match(@"\.borrow_mut\(\)\[at\d*\]\["));
+
 }

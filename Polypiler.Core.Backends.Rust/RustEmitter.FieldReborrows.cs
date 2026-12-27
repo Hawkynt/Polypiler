@@ -224,7 +224,13 @@ public static partial class RustEmitter {
             || parent is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } read && ReferenceEquals(read.Arguments[0], operand)
             || list is IrLocalRef && this.ReadOnlyArgument(parent, operand, [])))
           && ArrayOwnership.Statements(scope).All(statement => IrTree.Expressions(statement).All(root => !root.Equals(list)));
-        if (!Stable(list) || Touched(list) || !readOnly)
+        // A list in a list, or one other places share, may change through another name of it: an element put in, moved or taken out.
+        // Appending moves none.
+        var changed = (list is IrCollection || list.Type.IsList && this.IsSharedCollection(list.Type)) && nodes.Any(node => node is IrCollection {
+          Op: IrCollectionOp.ListSet or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear,
+          Arguments: [var other, ..]
+        } && other.Type == list.Type);
+        if (!Stable(list) || Touched(list) || !readOnly || changed)
           continue;
         if (Stable(index)) {
           yield return (local, element, null);

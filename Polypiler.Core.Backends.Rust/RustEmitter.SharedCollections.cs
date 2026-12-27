@@ -184,6 +184,10 @@ public static partial class RustEmitter {
       if (array is not IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var collection, var position] } || !IsFieldPath(collection) && !this.IsSharedRowPath(collection))
         return null;
 
+      // Each other place that holds a row holds a copy of it, which the write would miss.
+      if (!IsFieldPath(collection) && !this.RowsHeldOnce(collection.Type))
+        return this.Refuse("a row of a list in a list, written while another place may hold it");
+
       var name = this.Temporary("at");
       into.Add(new RsLet(name, false, null, this.Helper("ply_list_index", IrType.U64, this.Expression(position), new RsMethodCall(this.CollectionPlace(collection), "len", []))));
       return this.ElementArray(collection.Type, new RsIndex(this.CollectionPlace(collection, true), new RsPath(name)) { Type = array.Type }, true);
