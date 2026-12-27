@@ -36,10 +36,12 @@ internal sealed partial class Lowering {
       // Contains of a span is lowered as the search of LINQ, which takes the array.
       MemberAccessExpressionSyntax { Name.Identifier.Text: "Contains", Parent: InvocationExpressionSyntax } => true,
       _ when IsReadOnlyView(semantics.GetTypeInfo(array).ConvertedType) => false,
+      CastExpressionSyntax cast when IsReadOnlyView(semantics.GetTypeInfo(cast).Type) => false,
       ElementAccessExpressionSyntax or ForEachStatementSyntax or SpreadElementSyntax => false,
       MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax call } => !ReadsOnly(semantics, call, null),
       MemberAccessExpressionSyntax => false,
       ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax call } list } argument => !ReadsOnly(semantics, call, list.Arguments.IndexOf(argument)),
+      ArgumentSyntax { Parent: ArgumentListSyntax { Parent: BaseObjectCreationExpressionSyntax creation } } => !(CollectionName(semantics.GetTypeInfo(creation).Type) is "List`1" or "HashSet`1" && HasViews(((IArrayTypeSymbol)semantics.GetTypeInfo(array).Type!).ElementType)),
       _ => true
     };
   }

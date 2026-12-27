@@ -216,11 +216,10 @@ public sealed partial class PermModelSteps(ScenarioWorkspace workspace, CommandL
       start.ArgumentList.Add(argument);
 
     try {
-      using var process = Process.Start(start)!;
-      var error = process.StandardError.ReadToEndAsync();
-      var output = process.StandardOutput.ReadToEnd();
-      process.WaitForExit();
-      return log.Add(new CommandResult(process.ExitCode, output, error.Result));
+      var process = ChildProcess.Run(start);
+      var error = process.Stderr;
+      var output = process.Stdout;
+      return log.Add(new CommandResult(process.ExitCode, output, error));
     } catch (Win32Exception exception) {
       Assert.Fail($"node is required to derive BitPerm's route maps but could not be started: {exception.Message}");
       throw;

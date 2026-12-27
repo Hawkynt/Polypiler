@@ -258,4 +258,129 @@ public sealed class JvmConditionTests {
       [0x1A, 0x10, 0x10, 0xA1, 0x00, 0x07, 0x03, 0xA7, 0x00, 0x04, 0x04, 0xAC]);
   }
 
+  private static IrBinary And(IrExpr left, IrExpr right) => Bin(IrBinaryOp.LogicalAnd, left, right);
+
+  private static IrBinary Or(IrExpr left, IrExpr right) => Bin(IrBinaryOp.LogicalOr, left, right);
+
+  private static IEnumerable<TestCaseData> DecidedShapes() {
+    var n = L("n", IrType.I32);
+    var isSet = L("isSet", IrType.Bool);
+    var positive = Bin(IrBinaryOp.Greater, R(n), I(0));
+    IrBlock Return(int value) => Block(new IrReturn(I(value)));
+    TestCaseData Case(string name, byte[] code, params IrStmt[] body) => new TestCaseData(Function("Decided", IrType.I32, [n], body), code).SetArgDisplayNames(name);
+    TestCaseData Value(string name, byte[] code, IrExpr value) => new TestCaseData(Function("Decided", IrType.Bool, [isSet], new IrReturn(value)), code).SetArgDisplayNames(name);
+
+    // iconst_4 and iconst_5 return what stands behind the condition and in it.
+    byte[] behind = [0x07, 0xAC], inside = [0x08, 0xAC];
+    // iload_0, ifle +5, iconst_5, ireturn, iconst_4, ireturn: the condition n > 0 alone.
+    byte[] tested = [0x1A, 0x9E, 0x00, 0x05, 0x08, 0xAC, 0x07, 0xAC];
+    yield return Case("if (false)", behind, new IrIf(B(false), Return(5), null), new IrReturn(I(4)));
+    yield return Case("if (true)", inside, new IrIf(B(true), Return(5), null), new IrReturn(I(4)));
+    yield return Case("if (false) else", behind, new IrIf(B(false), Return(5), Return(4)));
+    yield return Case("if (true) else", inside, new IrIf(B(true), Return(5), Return(4)));
+    yield return Case("if (!true)", behind, new IrIf(Not(B(true)), Return(5), null), new IrReturn(I(4)));
+    yield return Case("if (pure && false)", behind, new IrIf(And(positive, B(false)), Return(5), null), new IrReturn(I(4)));
+    yield return Case("if (pure || true)", inside, new IrIf(Or(positive, B(true)), Return(5), null), new IrReturn(I(4)));
+    yield return Case("if (x && true)", tested, new IrIf(And(positive, B(true)), Return(5), null), new IrReturn(I(4)));
+    yield return Case("if (false || x)", tested, new IrIf(Or(B(false), positive), Return(5), null), new IrReturn(I(4)));
+    yield return Case("true ? :", inside, new IrReturn(new IrConditional(B(true), I(5), I(4))));
+    yield return Case("false ? :", behind, new IrReturn(new IrConditional(B(false), I(5), I(4))));
+    yield return Case("while (false)", behind, new IrWhile(B(false), Block(Add(n, I(1)))), new IrReturn(I(4)));
+    yield return Case("for (; false; )", behind, new IrFor(B(false), Block(Add(n, I(1))), Block(Add(n, I(2)))), new IrReturn(I(4)));
+    // iinc 0 1, iconst_4, ireturn: the body once.
+    yield return Case("do while (false)", [0x84, 0x00, 0x01, 0x07, 0xAC], new IrDoWhile(Block(Add(n, I(1))), B(false)), new IrReturn(I(4)));
+    yield return Value("!false", [0x04, 0xAC], Not(B(false)));
+    yield return Value("pure && false", [0x03, 0xAC], And(R(isSet), B(false)));
+    yield return Value("x && true", [0x1A, 0xAC], And(R(isSet), B(true)));
+    yield return Value("false || x", [0x1A, 0xAC], Or(B(false), R(isSet)));
+  }
+
+  /// <summary>Test design 1, 4, 5 and 6 of #3517: a decided condition is not tested, and only the side that runs is written.</summary>
+  [TestCaseSource(nameof(DecidedShapes))]
+  public void Condition_ThatIsDecided_WritesTheSideThatRuns(IrFunction function, byte[] code) => AssertCode(function, code);
+
+  /// <summary>
+  /// Test design 2 and 3 of #3517: constants among operands that leave a trace, in every place a condition can stand.
+  /// Each operand runs as often and in the order the interpreter runs it.
+  /// </summary>
+  [Test, Category("Slow")]
+  public void Condition_WithConstants_RunsTheOperandsOfTheInterpreter() {
+    var trace = new IrGlobal("trace", IrType.I32, I(0));
+    var (digit, value) = (L("digit", IrType.I32), L("value", IrType.Bool));
+    var note = Function("Note", IrType.Bool, [digit, value],
+      new IrGlobalAssign(trace, Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, new IrGlobalRef(trace), I(3)), R(digit))),
+      new IrReturn(R(value)));
+    IrLocal[] inputs = [L("a", IrType.Bool), L("b", IrType.Bool), L("c", IrType.Bool)];
+    // An operand is a constant, one that is only read, or one that leaves a trace.
+    IrExpr Leaf(int kind, int index) => kind switch {
+      0 => B(false),
+      1 => B(true),
+      2 => R(inputs[index]),
+      _ => new IrCall(note.Name, IrType.Bool, [I(index + 1), R(inputs[index])])
+    };
+    IrBinaryOp[] logic = [IrBinaryOp.LogicalAnd, IrBinaryOp.LogicalOr];
+    var functions = (
+      from outer in logic
+      from inner in logic
+      from kinds in Enumerable.Range(0, 64)
+      let leaves = new[] { Leaf(kinds & 3, 0), Leaf((kinds >> 2) & 3, 1), Leaf(kinds >> 4, 2) }
+      where leaves.Any(leaf => leaf is IrConst)
+      from shape in Enumerable.Range(0, 2)
+      let condition = shape == 0 ? Bin(outer, Bin(inner, leaves[0], leaves[1]), leaves[2]) : Bin(outer, leaves[0], Not(Bin(inner, leaves[1], leaves[2])))
+      let everywhere = Everywhere($"{outer}{inner}{kinds}Shape{shape}", inputs, condition)
+      select everywhere with {
+        Body = Block([new IrGlobalAssign(trace, I(0)), .. everywhere.Body.Statements.SkipLast(1), new IrReturn(Bin(IrBinaryOp.Xor, R(_side), new IrGlobalRef(trace)))])
+      }).ToArray();
+    var module = new IrModule("Conditions", [note, .. functions]) { Globals = [trace] };
+    Assert.That(JvmEmitter.Check(module, JvmProfile.Default), Is.Empty);
+
+    var printed = RunHarness(JvmEmitter.Emit(module, JvmProfile.Default), $$"""
+      public class Harness {
+        public static void main(String[] args) throws Exception {
+          for (var method : Conditions.class.getMethods())
+            if (method.getName().contains("Shape"))
+              for (int i = 0; i < 8; i++)
+                System.out.println(method.getName() + " " + i + " " + method.invoke(null, (i & 1) != 0, (i & 2) != 0, (i & 4) != 0));
+        }
+      }
+      """);
+    var expected = from function in functions
+                   from i in Enumerable.Range(0, 8)
+                   select $"{function.Name} {i} {IrInterpreter.Call(module, function.Name, [(i & 1) != 0, (i & 2) != 0, (i & 4) != 0])}";
+    Assert.That(printed.Split('\n').Order(StringComparer.Ordinal), Is.EqualTo(expected.Order(StringComparer.Ordinal)));
+  }
+
+  /// <summary>Test design 7 and 8 of #3517: a try whose body is switched off, and filters that are decided; the verifier takes them on every profile.</summary>
+  [Test, Category("Slow")]
+  public void Condition_DecidedInATry_LeavesAClassTheVerifierTakes([Values("jvm/8", "jvm/17", "jvm/21")] string profile) {
+    var n = L("n", IrType.I32);
+    var thrown = IrType.Object(IrExceptionClass.InvalidOperationException);
+    IrStmt Throw() => new IrThrow(new IrNew(thrown, IrExceptionClass.Constructor(IrExceptionClass.InvalidOperationException, 0), []));
+    IrBlock Off() => Block(new IrIf(B(false), Block(Throw()), null));
+    IrCatch Catch(IrExpr? filter, int result) => new(IrExceptionClass.InvalidOperationException, null, filter, Block(new IrReturn(I(result))));
+    IrFunction Try(string name, IrTry attempt) => Function(name, IrType.I32, [n], attempt, new IrReturn(R(n)));
+    IrFunction[] functions = [
+      Try("Caught", new IrTry(Off(), [Catch(null, 1)], null)),
+      Try("Filtered", new IrTry(Off(), [Catch(Bin(IrBinaryOp.Less, R(n), I(9)), 2)], null)),
+      Try("Finally", new IrTry(Off(), [], Block(Add(n, I(3))))),
+      Try("FinallyOff", new IrTry(Block(Add(n, I(4))), [], Off())),
+      Try("All", new IrTry(Off(), [Catch(null, 5)], Block(Add(n, I(6))))),
+      Try("CatchOff", new IrTry(Block(Throw()), [new IrCatch(IrExceptionClass.InvalidOperationException, null, null, Off())], Block(Add(n, I(7))))),
+      Try("FilterFalse", new IrTry(Block(Throw()), [Catch(B(false), 8), Catch(null, 9)], null)),
+      Try("FilterTrue", new IrTry(Block(Throw()), [Catch(B(true), 10), Catch(null, 11)], null))
+    ];
+    var module = new IrModule("Conditions", functions);
+    var target = new[] { JvmProfile.Java8, JvmProfile.Java17, JvmProfile.Java21 }.Single(candidate => candidate.Name == profile);
+    Assert.That(JvmEmitter.Check(module, target), Is.Empty);
+
+    var printed = RunHarness(JvmEmitter.Emit(module, target), $$"""
+      public class Harness {
+        public static void main(String[] args) {
+          {{string.Join("\n    ", functions.Select(function => $"System.out.println(\"{function.Name} \" + Conditions.{function.Name}(20));"))}}
+        }
+      }
+      """);
+    Assert.That(printed, Is.EqualTo("Caught 20\nFiltered 20\nFinally 23\nFinallyOff 24\nAll 26\nCatchOff 27\nFilterFalse 9\nFilterTrue 10"));
+  }
+
 }

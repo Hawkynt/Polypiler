@@ -1,0 +1,118 @@
+KFile(At: 0:0, Declarations: [
+  KClass(At: 7:1, Constructor: [
+    KClassParameter(At: 7:13, Binding: "val", Name: "steps", Type: KTypeRef(At: 7:24, Name: "Int"))], Members: [
+    KFunction(At: 8:5, Expression: KCall(At: 8:44, Callee: KName(At: 8:34, Name: "buildList"), Trailing: KLambda(At: 8:44, Body: [
+      KExpressionStatement(At: 9:9, Expression: KCall(Arguments: [
+        KString(At: 9:13, Value: "source")], At: 9:12, Callee: KName(At: 9:9, Name: "add")))
+      KFor(At: 10:9, Body: KBlock(At: 10:29, Statements: [
+        KExpressionStatement(At: 11:13, Expression: KWhen(At: 11:13, Entries: [
+          KWhenEntry(At: 12:17, Body: KExpressionStatement(At: 12:22, Expression: KCall(Arguments: [
+            KBinary(At: 12:35, Left: KString(At: 12:26, Value: "filter"), Operator: "+", Right: KName(At: 12:37, Name: "i"))], At: 12:25, Callee: KName(At: 12:22, Name: "add"))), Conditions: [
+            KInteger(At: 12:17, Value: 0)])
+          KWhenEntry(At: 13:17, Body: KExpressionStatement(At: 13:22, Expression: KCall(Arguments: [
+            KCall(Arguments: [
+              KBinary(At: 13:45, Left: KString(At: 13:36, Value: "decode"), Operator: "+", Right: KName(At: 13:47, Name: "i"))
+              KBinary(At: 13:58, Left: KString(At: 13:50, Value: "scale"), Operator: "+", Right: KName(At: 13:60, Name: "i"))], At: 13:35, Callee: KName(At: 13:29, Name: "listOf"))], At: 13:28, Callee: KName(At: 13:22, Name: "addAll"))), Conditions: [
+            KInteger(At: 13:17, Value: 1)])
+          KWhenEntry(At: 14:17, Body: KExpressionStatement(At: 14:25, Expression: KIf(At: 14:25, Condition: KBinary(At: 14:34, Left: KName(At: 14:29, Name: "size"), Operator: "<", Right: KInteger(At: 14:36, Value: 6)), Then: KExpressionStatement(At: 14:39, Expression: KCall(Arguments: [
+            KBinary(At: 14:49, Left: KString(At: 14:43, Value: "mix"), Operator: "+", Right: KName(At: 14:51, Name: "i"))], At: 14:42, Callee: KName(At: 14:39, Name: "add"))))))], Subject: KBinary(At: 11:21, Left: KName(At: 11:19, Name: "i"), Operator: "%", Right: KInteger(At: 11:23, Value: 3))))]), Range: KBinary(At: 10:20, Left: KInteger(At: 10:19, Value: 1), Operator: "..", Right: KName(At: 10:22, Name: "steps")), Variable: "i")
+      KExpressionStatement(At: 17:9, Expression: KCall(Arguments: [
+        KString(At: 17:13, Value: "sink")], At: 17:12, Callee: KName(At: 17:9, Name: "add")))])), Name: "stages", Result: KTypeRef(Arguments: [
+      KTypeRef(At: 8:24, Name: "String")], At: 8:19, Name: "List"))], Name: "Chain")
+  KFunction(At: 21:1, Body: KBlock(At: 21:29, Statements: [
+    KVariable(At: 22:5, Initializer: KCall(Arguments: [
+      KBinary(At: 22:28, Left: KName(At: 22:26, Name: "n"), Operator: "and", Right: KInteger(At: 22:32, Value: 7))], At: 22:25, Callee: KName(At: 22:16, Name: "buildList"), Trailing: KLambda(At: 22:35, Body: [
+      KFor(At: 23:9, Body: KExpressionStatement(At: 23:38, Expression: KCall(Arguments: [
+        KBinary(At: 23:44, Left: KName(At: 23:42, Name: "i"), Operator: "*", Right: KName(At: 23:46, Name: "i"))], At: 23:41, Callee: KName(At: 23:38, Name: "add"))), Range: KBinary(At: 23:21, Left: KInteger(At: 23:19, Value: 0), Operator: "until", Right: KBinary(At: 23:30, Left: KName(At: 23:28, Name: "n"), Operator: "and", Right: KInteger(At: 23:34, Value: 7))), Variable: "i")
+      KExpressionStatement(At: 24:9, Expression: KIf(At: 24:9, Condition: KCall(At: 24:20, Callee: KName(At: 24:13, Name: "isEmpty")), Then: KExpressionStatement(At: 24:24, Expression: KCall(Arguments: [
+        KPrefix(At: 24:28, Operand: KInteger(At: 24:29, Value: 1), Operator: "-")], At: 24:27, Callee: KName(At: 24:24, Name: "add")))))])), Name: "list")
+    KReturn(At: 26:5, Value: KBinary(At: 26:28, Left: KBinary(At: 26:22, Left: KBinary(At: 26:15, Left: KString(At: 26:12, Value: ""), Operator: "+", Right: KName(At: 26:17, Name: "list")), Operator: "+", Right: KString(At: 26:24, Value: " ")), Operator: "+", Right: KMember(At: 26:34, Name: "size", Receiver: KName(At: 26:30, Name: "list"))))]), Name: "squares", Parameters: [
+    KParameter(At: 21:13, Name: "n", Type: KTypeRef(At: 21:16, Name: "Int"))], Result: KTypeRef(At: 21:22, Name: "String"))
+  KFunction(At: 29:1, Body: KBlock(At: 29:26, Statements: [
+    KVariable(At: 30:5, Initializer: KCall(Arguments: [
+      KBinary(At: 30:27, Left: KName(At: 30:25, Name: "n"), Operator: "%", Right: KInteger(At: 30:29, Value: 10))
+      KBinary(At: 30:42, Left: KBinary(At: 30:36, Left: KName(At: 30:34, Name: "n"), Operator: "/", Right: KInteger(At: 30:38, Value: 10)), Operator: "%", Right: KInteger(At: 30:44, Value: 10))
+      KBinary(At: 30:50, Left: KName(At: 30:48, Name: "n"), Operator: "%", Right: KInteger(At: 30:52, Value: 3))], At: 30:24, Callee: KName(At: 30:18, Name: "listOf")), Name: "digits")
+    KVariable(At: 31:5, Initializer: KCall(At: 31:24, Callee: KName(At: 31:15, Name: "buildSet"), Trailing: KLambda(At: 31:24, Body: [
+      KExpressionStatement(At: 32:9, Expression: KCall(At: 32:24, Callee: KMember(At: 32:15, Name: "forEach", Receiver: KName(At: 32:9, Name: "digits")), Trailing: KLambda(At: 32:24, Body: [
+        KExpressionStatement(At: 32:31, Expression: KIf(At: 32:31, Condition: KBinary(At: 32:37, Left: KName(At: 32:35, Name: "d"), Operator: ">=", Right: KInteger(At: 32:40, Value: 0)), Then: KExpressionStatement(At: 32:43, Expression: KCall(Arguments: [
+          KName(At: 32:47, Name: "d")], At: 32:46, Callee: KName(At: 32:43, Name: "add")))))], Parameters: [
+        KParameter(At: 32:26, Name: "d")])))
+      KExpressionStatement(At: 33:9, Expression: KCall(Arguments: [
+        KCall(Arguments: [
+          KInteger(At: 33:23, Value: 0)
+          KBinary(At: 33:28, Left: KName(At: 33:26, Name: "n"), Operator: "and", Right: KInteger(At: 33:32, Value: 1))], At: 33:22, Callee: KName(At: 33:16, Name: "listOf"))], At: 33:15, Callee: KName(At: 33:9, Name: "addAll")))])), Name: "set")
+    KReturn(At: 35:5, Value: KBinary(At: 35:27, Left: KBinary(At: 35:21, Left: KBinary(At: 35:15, Left: KString(At: 35:12, Value: ""), Operator: "+", Right: KName(At: 35:17, Name: "set")), Operator: "+", Right: KString(At: 35:23, Value: " ")), Operator: "+", Right: KMember(At: 35:32, Name: "size", Receiver: KName(At: 35:29, Name: "set"))))]), Name: "seen", Parameters: [
+    KParameter(At: 29:10, Name: "n", Type: KTypeRef(At: 29:13, Name: "Int"))], Result: KTypeRef(At: 29:19, Name: "String"))
+  KFunction(At: 38:1, Body: KBlock(At: 38:31, Statements: [
+    KVariable(At: 39:5, Initializer: KCall(Arguments: [
+      KString(At: 39:22, Value: "a")
+      KString(At: 39:27, Value: "b")
+      KString(At: 39:32, Value: "a")
+      KString(At: 39:37, Value: "c")
+      KString(At: 39:42, Value: "b")
+      KString(At: 39:47, Value: "d")], At: 39:21, Callee: KName(At: 39:15, Name: "listOf")), Name: "all")
+    KVariable(At: 40:5, Initializer: KCall(At: 40:27, Callee: KName(At: 40:17, Name: "buildList"), Trailing: KLambda(At: 40:27, Body: [
+      KFor(At: 40:29, Body: KExpressionStatement(At: 40:73, Expression: KCall(Arguments: [
+        KIndex(At: 40:80, Index: KName(At: 40:81, Name: "i"), Receiver: KName(At: 40:77, Name: "all"))], At: 40:76, Callee: KName(At: 40:73, Name: "add"))), Range: KBinary(At: 40:41, Left: KInteger(At: 40:39, Value: 0), Operator: "until", Right: KCall(Arguments: [
+        KBinary(At: 40:55, Left: KName(At: 40:53, Name: "n"), Operator: "and", Right: KInteger(At: 40:59, Value: 7))
+        KMember(At: 40:65, Name: "size", Receiver: KName(At: 40:62, Name: "all"))], At: 40:52, Callee: KName(At: 40:47, Name: "minOf"))), Variable: "i")])), Name: "words")
+    KVariable(At: 41:5, Initializer: KCall(At: 41:43, Callee: KName(At: 41:34, Name: "buildMap"), Trailing: KLambda(At: 41:43, Body: [
+      KFor(At: 42:9, Body: KBlock(At: 42:26, Statements: [
+        KExpressionStatement(At: 43:13, Expression: KIf(At: 43:13, Condition: KPrefix(At: 43:17, Operand: KCall(Arguments: [
+          KName(At: 43:30, Name: "w")], At: 43:29, Callee: KName(At: 43:18, Name: "containsKey")), Operator: "!"), Then: KExpressionStatement(At: 43:34, Expression: KCall(Arguments: [
+          KName(At: 43:38, Name: "w")
+          KCall(At: 43:52, Callee: KMember(At: 43:45, Name: "toLong", Receiver: KName(At: 43:41, Name: "size")))], At: 43:37, Callee: KName(At: 43:34, Name: "put")))))]), Range: KName(At: 42:19, Name: "words"), Variable: "w")
+      KExpressionStatement(At: 45:9, Expression: KCall(Arguments: [
+        KCall(Arguments: [
+          KBinary(At: 45:26, Left: KString(At: 45:22, Value: "z"), Operator: "to", Right: KInteger(At: 45:29, Long: true, Value: 9))], At: 45:21, Callee: KName(At: 45:16, Name: "mapOf"))], At: 45:15, Callee: KName(At: 45:9, Name: "putAll")))
+      KExpressionStatement(At: 46:9, Expression: KIf(At: 46:9, Condition: KBinary(At: 46:19, Left: KBinary(At: 46:15, Left: KName(At: 46:13, Name: "n"), Operator: "%", Right: KInteger(At: 46:17, Value: 2)), Operator: "==", Right: KInteger(At: 46:22, Value: 0)), Then: KExpressionStatement(At: 46:25, Expression: KCall(Arguments: [
+        KString(At: 46:32, Value: "a")], At: 46:31, Callee: KName(At: 46:25, Name: "remove")))))])), Name: "map", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 41:18, Name: "String")
+      KTypeRef(At: 41:26, Name: "Long")], At: 41:14, Name: "Map"))
+    KReturn(At: 48:5, Value: KBinary(At: 48:27, Left: KBinary(At: 48:21, Left: KBinary(At: 48:15, Left: KString(At: 48:12, Value: ""), Operator: "+", Right: KName(At: 48:17, Name: "map")), Operator: "+", Right: KString(At: 48:23, Value: " ")), Operator: "+", Right: KMember(At: 48:32, Name: "size", Receiver: KName(At: 48:29, Name: "map"))))]), Name: "positions", Parameters: [
+    KParameter(At: 38:15, Name: "n", Type: KTypeRef(At: 38:18, Name: "Int"))], Result: KTypeRef(At: 38:24, Name: "String"))
+  KFunction(At: 51:1, Expression: KBinary(At: 51:32, Left: KString(At: 51:29, Value: ""), Operator: "+", Right: KCall(At: 51:52, Callee: KName(At: 51:34, Name: "buildList"), Trailing: KLambda(At: 51:52, Body: [
+    KExpressionStatement(At: 52:5, Expression: KCall(Arguments: [
+      KString(At: 52:9, Value: "first")], At: 52:8, Callee: KName(At: 52:5, Name: "add")))
+    KExpressionStatement(At: 53:5, Expression: KIf(At: 53:5, Condition: KBinary(At: 53:11, Left: KName(At: 53:9, Name: "n"), Operator: "<", Right: KInteger(At: 53:13, Value: 0)), Then: KReturn(At: 53:16, Label: "buildList")))
+    KExpressionStatement(At: 54:5, Expression: KCall(Arguments: [
+      KCall(Arguments: [
+        KString(At: 54:18, Value: "second")
+        KString(At: 54:28, Value: "third")], At: 54:17, Callee: KName(At: 54:12, Name: "setOf"))], At: 54:11, Callee: KName(At: 54:5, Name: "addAll")))
+    KExpressionStatement(At: 55:5, Expression: KIf(At: 55:5, Condition: KBinary(At: 55:15, Left: KBinary(At: 55:11, Left: KName(At: 55:9, Name: "n"), Operator: "%", Right: KInteger(At: 55:13, Value: 2)), Operator: "==", Right: KInteger(At: 55:18, Value: 0)), Then: KReturn(At: 55:21, Label: "buildList")))
+    KExpressionStatement(At: 56:5, Expression: KCall(Arguments: [
+      KString(At: 56:9, Value: "last")], At: 56:8, Callee: KName(At: 56:5, Name: "add")))]), TypeArguments: [
+    KTypeRef(At: 51:44, Name: "String")])), Name: "early", Parameters: [
+    KParameter(At: 51:11, Name: "n", Type: KTypeRef(At: 51:14, Name: "Int"))], Result: KTypeRef(At: 51:20, Name: "String"))
+  KFunction(At: 59:1, Expression: KBinary(At: 59:33, Left: KString(At: 59:30, Value: ""), Operator: "+", Right: KCall(At: 59:45, Callee: KName(At: 59:35, Name: "buildList"), Trailing: KLambda(At: 59:45, Body: [
+    KExpressionStatement(At: 60:5, Expression: KCall(Arguments: [
+      KCall(At: 60:19, Callee: KName(At: 60:9, Name: "buildList"), Trailing: KLambda(At: 60:19, Body: [
+        KExpressionStatement(At: 60:21, Expression: KCall(Arguments: [
+          KBinary(At: 60:27, Left: KName(At: 60:25, Name: "n"), Operator: "and", Right: KInteger(At: 60:31, Value: 3))], At: 60:24, Callee: KName(At: 60:21, Name: "add")))
+        KExpressionStatement(At: 60:35, Expression: KCall(Arguments: [
+          KName(At: 60:39, Name: "size")], At: 60:38, Callee: KName(At: 60:35, Name: "add")))]))], At: 60:8, Callee: KName(At: 60:5, Name: "add")))
+    KExpressionStatement(At: 61:5, Expression: KCall(Arguments: [
+      KCall(At: 61:24, Callee: KName(At: 61:9, Name: "buildList"), Trailing: KLambda(At: 61:24, Body: [
+        KExpressionStatement(At: 61:26, Expression: KCall(Arguments: [
+          KBinary(At: 61:37, Left: KName(At: 61:35, Name: "n"), Operator: "%", Right: KInteger(At: 61:39, Value: 5))], At: 61:34, Callee: KMember(At: 61:30, Name: "add", Receiver: KName(At: 61:26, Name: "this"))))
+        KExpressionStatement(At: 61:43, Expression: KCall(Arguments: [
+          KPrefix(At: 61:47, Operand: KInteger(At: 61:48, Value: 1), Operator: "-")], At: 61:46, Callee: KName(At: 61:43, Name: "add")))]), TypeArguments: [
+        KTypeRef(At: 61:19, Name: "Int")])], At: 61:8, Callee: KName(At: 61:5, Name: "add")))
+    KExpressionStatement(At: 62:5, Expression: KCall(Arguments: [
+      KCall(At: 62:37, Callee: KMember(At: 62:32, Name: "map", Receiver: KCall(At: 62:30, Callee: KMember(At: 62:23, Name: "stages", Receiver: KCall(Arguments: [
+        KBinary(At: 62:17, Left: KName(At: 62:15, Name: "n"), Operator: "and", Right: KInteger(At: 62:21, Value: 7))], At: 62:14, Callee: KName(At: 62:9, Name: "Chain"))))), Trailing: KLambda(At: 62:37, Body: [
+        KExpressionStatement(At: 62:39, Expression: KMember(At: 62:41, Name: "length", Receiver: KName(At: 62:39, Name: "it")))]))], At: 62:8, Callee: KName(At: 62:5, Name: "add")))]))), Name: "nested", Parameters: [
+    KParameter(At: 59:12, Name: "n", Type: KTypeRef(At: 59:15, Name: "Int"))], Result: KTypeRef(At: 59:21, Name: "String"))
+  KFunction(At: 65:1, Body: KBlock(At: 65:30, Statements: [
+    KExpressionStatement(At: 66:5, Expression: KTry(At: 66:5, Body: KBlock(At: 66:9, Statements: [
+      KReturn(At: 67:9, Value: KBinary(At: 67:19, Left: KString(At: 67:16, Value: ""), Operator: "+", Right: KCall(Arguments: [
+        KBinary(At: 67:42, Left: KName(At: 67:40, Name: "n"), Operator: "%", Right: KInteger(At: 67:44, Value: 4))], At: 67:39, Callee: KName(At: 67:21, Name: "buildMap"), Trailing: KLambda(At: 67:47, Body: [
+        KExpressionStatement(At: 67:49, Expression: KCall(Arguments: [
+          KName(At: 67:53, Name: "n")
+          KBinary(At: 67:58, Left: KName(At: 67:56, Name: "n"), Operator: "*", Right: KInteger(At: 67:60, Value: 2))], At: 67:52, Callee: KName(At: 67:49, Name: "put")))]), TypeArguments: [
+        KTypeRef(At: 67:30, Name: "Int")
+        KTypeRef(At: 67:35, Name: "Int")])))]), Catches: [
+      KCatch(At: 68:7, Body: KBlock(At: 68:43, Statements: [
+        KReturn(At: 69:9, Value: KBinary(At: 69:27, Left: KString(At: 69:16, Value: "refused "), Operator: "+", Right: KMember(At: 69:30, Name: "message", Receiver: KName(At: 69:29, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 68:17, Name: "IllegalArgumentException"))]))]), Name: "capacity", Parameters: [
+    KParameter(At: 65:14, Name: "n", Type: KTypeRef(At: 65:17, Name: "Int"))], Result: KTypeRef(At: 65:23, Name: "String"))], Package: "builders")
