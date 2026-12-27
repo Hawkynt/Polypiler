@@ -420,17 +420,22 @@ same attributes:
 Six times the cost for an identical answer. A fast tier written with `Category!=` looks correct in
 every way except the clock, which is the one thing it exists for.
 
-**Filter by category, never by `FullyQualifiedName`, once a suite is large.** With the NUnit3 VSTest
-adapter, an FQN filter selecting more than roughly two thousand tests makes the adapter **execute the
-whole assembly and discard the results of the tests the filter excluded**. Measured on a 27,555-case
-suite: a 3,707-case FQN selection charged 183s of test time and took **870s of wall clock**, with 681s
-of it in pauses no test duration accounts for. Stack samples of the test host during those pauses
-showed it running tests that were not in the selection and had no entry in the results file. A
-`Category` filter does not do this at any size — the same suite filtered by category runs 22,342 cases
-in 215s with no gaps at all.
+**A `FullyQualifiedName` filter selects what it names here, but only because of the run settings.**
+NUnit3TestAdapter runs a filter made of `FullyQualifiedName` or `Name` clauses alone as a list of test
+ids, and when that list is longer than its `AssemblySelectLimit` (2000 by default) it empties the
+filter: it **executes the whole assembly and discards the results of the tests the filter excluded**.
+The adapter says so only in its own log (`Setting filter to empty due to number of testcases`). On this
+repository `FullyQualifiedName~Polypiler.Tests.Tooling.` (4,473 tests) ran every tier of the whole
+assembly, Slow, Sweep and the JVM workers included, and looked like a test host that never exits
+(#3811). A filter with a `TestCategory` clause takes another path and is not affected at any size.
 
-The practical rule: shard by category or by assembly. An FQN shard of a large suite costs more than
-running everything.
+`tests/polypiler.runsettings` raises the limit to a million, and `Directory.Build.props` points every
+test project at it (`RunSettingsFilePath`), so `dotnet test` on a project or on the solution selects
+exactly. Running a built `Polypiler.Tests.dll` directly, or from another repository, needs
+`--settings tests/polypiler.runsettings` or `-- NUnit.AssemblySelectLimit=1000000`; without it, give a
+hand-written filter a `TestCategory` clause. The two scenarios of `infra-ci-core.feature` on the
+`select-limit` fixture check both sides: 2,001 tests selected by namespace run alone with the settings,
+and the test beside them runs too without.
 
 Two rules that make the difference real:
 
