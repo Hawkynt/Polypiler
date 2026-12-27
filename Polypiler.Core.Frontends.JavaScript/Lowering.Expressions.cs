@@ -386,7 +386,7 @@ internal sealed partial class Lowering {
         // An operand that may be absent beside one that is a present BigInt throws where it is absent (#2850).
         var shifts = op is Operator.LeftShift or Operator.RightShift;
         expression = new IrBinary(Operation(op), this.Big(left, coercion, operand, !types.Of(right).IsAbsent),
-          shifts ? this.Count(right) : this.Big(right, coercion, operand, !types.Of(left).IsAbsent));
+          shifts ? this.Count(right, !types.Of(left).IsAbsent) : this.Big(right, coercion, operand, !types.Of(left).IsAbsent));
         break;
       case Plan.Identity:
         expression = this.Identity(op, left, right, whole);
@@ -463,12 +463,12 @@ internal sealed partial class Lowering {
   /// The count of a <c>BigInt</c> shift as the <c>i32</c> the IR shifts by: a literal as it is, any
   /// other <c>BigInt</c> converted with the overflow trap, where JavaScript runs out of memory.
   /// </summary>
-  private IrExpr Count(Node count) {
+  private IrExpr Count(Node count, bool throwsAbsent = false) {
     if (count is BigIntLiteral literal && literal.Value >= int.MinValue && literal.Value <= int.MaxValue)
       return new IrConst(IrType.I32, (long)literal.Value);
 
-    var value = this.Evaluate(count);
-    if (value.Type.Kind != JsKind.BigInt)
+    var value = this.Held(this.Evaluate(count), throwsAbsent);
+    if (value.Type is not { Kind: JsKind.BigInt, IsAbsent: false })
       throw this.Unsupported(count, $"{value.Type.Describe()} as a bigint");
 
     this.TrapsRange = true;
@@ -1090,6 +1090,14 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether a value that is evaluated already counts as true, by the rules of <see cref="Condition"/>.</summary>
   private IrExpr Truth(Typed evaluated, Node node) {
+    // An absent BigInt is false, whichever absent value it is, and a present one is true unless it is 0n (#2850).
+    if (evaluated is { Type: { Kind: JsKind.BigInt, MayBeUndefined: true }, Expr.Type: { IsOptional: true, Underlying.IsBigInt: true } }
+        && !(evaluated.Expr is IrLocalRef { Local: var tested } && this._present.Contains(tested))) {
+      var (held, read) = this.Bound(evaluated.Expr);
+      return new IrBinary(IrBinaryOp.LogicalAnd, new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(held)),
+        new IrBinary(IrBinaryOp.NotEqual, new IrUnwrap(read) { IsTested = true }, new IrBigConst(0)));
+    }
+
     var value = this.Present(evaluated, node);
     switch (value.Type.Kind) {
       case JsKind.Boolean:
@@ -1204,18 +1212,21 @@ internal sealed partial class Lowering {
 
   /// <summary>An operand of a 64-bit operation under a wrapper: a <c>BigInt</c> of which only the value modulo 2^64 matters.</summary>
   private IrExpr Big(Node node, Coercion coercion, IrType type, bool throwsAbsent = false) {
-    var value = this.Evaluate(node, coercion);
-    // A BigInt a test proved present is that BigInt (#2850).
-    if (value is { Type.Kind: JsKind.BigInt, Expr: IrLocalRef { Local: var local, Type.IsOptional: true } } && this._present.Contains(local))
-      value = new Typed(new IrUnwrap(value.Expr) { IsTested = true }, value.Type.Present);
-    // One that may still be absent, beside a BigInt that is present, is unwrapped where it is read: null op 1n throws a TypeError, as
-    // ToNumeric makes the Number 0 of null, and the unwrap traps there and nowhere else (#2850). Anywhere else - null * null is the
-    // Number 0, ~null is -1 - it stays refused.
-    else if (throwsAbsent && value is { Type: { Kind: JsKind.BigInt, IsAbsent: true }, Expr.Type.IsOptional: true })
-      value = new Typed(new IrUnwrap(value.Expr), value.Type.Present);
-
+    var value = this.Held(this.Evaluate(node, coercion), throwsAbsent);
     return value.Type is { Kind: JsKind.BigInt, IsAbsent: false } ? Convert(value.Expr, type) : throw this.Unsupported(node, $"{value.Type.Describe()} as a bigint");
   }
+
+  /// <summary>
+  /// The BigInt an operand that may be absent holds (#2850): the variable a test proved present, or, beside a BigInt that is
+  /// present, the value unwrapped where it is read. <c>null op 1n</c> throws a TypeError, as ToNumeric makes the Number 0 of null, and
+  /// the unwrap traps there and nowhere else. Anywhere else - <c>null * null</c> is the Number 0, <c>~null</c> is -1 - the value stays
+  /// as it is, which the caller refuses.
+  /// </summary>
+  private Typed Held(Typed value, bool throwsAbsent)
+    => value is not { Type.Kind: JsKind.BigInt, Expr.Type.IsOptional: true } ? value
+      : value.Expr is IrLocalRef { Local: var local } && this._present.Contains(local) ? new Typed(new IrUnwrap(value.Expr) { IsTested = true }, value.Type.Present)
+      : throwsAbsent && value.Type.IsAbsent ? new Typed(new IrUnwrap(value.Expr), value.Type.Present)
+      : value;
 
   /// <summary>
   /// An expression where a type is fixed: a result, an argument, the value of a variable. An array
