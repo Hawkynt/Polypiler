@@ -462,6 +462,25 @@ public sealed class PowerBasicDifferentialTests {
     Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
   }
 
+  /// <summary>
+  /// #3744: the call of a function value whose middle argument assigns a variable keeps JavaScript's order
+  /// in the compiled program - the callee, the argument left of the assignment, the assignment, then the
+  /// argument right of it - with the values node 22 gives.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void AnInvokeWithABlockValueArgument_KeepsNodesOrder(string dialect) {
+    var imported = Core.Frontends.JavaScript.JavaScriptFrontend.Import("order.js", InvokeOrderCases.Script);
+    Assert.That(imported.Module, Is.Not.Null, string.Join("\n", imported.Diagnostics));
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(imported.Module!, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    var calls = InvokeOrderCases.Node.Select(row => new PrototypeCall("ordered", [row.Argument])).ToList();
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    Assert.That(outcomes, Is.EqualTo(InvokeOrderCases.Node.Select(row => row.Value)), translated.Files!.Single().Content);
+  }
+
   private const string FunctionValueSource = """
     using System;
     namespace Functions;
