@@ -89,4 +89,43 @@ public sealed class RustFieldChainTests {
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
   }
 
+  /// <summary>
+  /// An array of a held object that may be null, named by a variable while a setter of another object that replaces it runs, and
+  /// kept by a field nobody writes: null stays null (#3286).
+  /// </summary>
+  private const string Maybe = """
+    class Parts {
+      /** @param {uint8[]|null} a */
+      constructor(a) { /** @type {uint8[]|null} */ this.a = a; }
+    }
+    class Box {
+      constructor() { /** @type {Parts} */ this.parts = new Parts([1, 2]); /** @type {Box} */ this.inner = null; /** @type {uint8[]|null} */ this.kept = null; }
+      /** @param {uint8[]} key */
+      set key(key) { this.parts = new Parts(key.length > 2 ? key.slice(1) : null); }
+      /** @returns {int32} */
+      sum() {
+        /** @type {uint8[]|null} */
+        const a = this.parts.a;
+        this.inner.key = [9, 8, 7, 6];
+        this.kept = a;
+        if (a === null) return 5;
+        return a[0] * 100 + this.kept[1] * 10 + this.inner.parts.a[0];
+      }
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) { const x = new Box(); x.inner = new Box(); x.key = k > 0 ? [k, 2, k + 3] : [k, 2]; return x.sum(); }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task AnArrayOfAHeldObjectThatMayBeNull_RunsAsTheInterpreterDoes(OverflowChecks checks) {
+    var imported = JavaScriptFrontend.Import("maybe.mjs", Maybe);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    var module = imported.Module!;
+    PrototypeCall[] calls = [new PrototypeCall("run", [0]), new PrototypeCall("run", [1]), new PrototypeCall("run", [5])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(expected, Is.EqualTo(new[] { "5", "248", "288" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
 }

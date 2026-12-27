@@ -120,12 +120,15 @@ public static partial class RustEmitter {
         // The array of a field of an object a field holds, `this.parts.k1`, has no cell of a variable's object to hold borrowed
         // for the variable's life: it is read as the field wherever it is named, or where a call may replace the field or an
         // object on the way, `decipher3.key = k3` of modes/ede.js, copied where neither the variable nor the field's array is
-        // ever written - the two then stay alike, as the one array .NET shares (#3286).
+        // ever written, nor any place the variable gives the array to - the copies then stay alike, as the one array .NET shares (#3286).
         if ((touches || load.Target is not IrLocalRef) && !replaced)
           aliases[local] = load;
         else if (load.Target is not IrLocalRef && load.Type.Element is { IsNumeric: true } element && declared.Contains(local)
-            && !(this._arrays.TryGetValue(function.Name, out var facts) && facts.MutableLocals.Contains(local)) && !this.FieldWritten(load.Field))
-          copies[load] = new IrIntrinsic(IrIntrinsicOp.ViewToArray, load.Type, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(element), [load])]);
+            && !(this._arrays.TryGetValue(function.Name, out var facts) && facts.MutableLocals.Contains(local)) && !this.FieldWritten(load.Field)
+            && this.StaysUnwritten(function, local, [])) {
+          var copy = new IrIntrinsic(IrIntrinsicOp.ViewToArray, load.Type, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(element), [load])]);
+          copies[load] = this._arrayNulls.MayBeNull(function.Name, load) ? new IrConditional(new IrIsNull(load), new IrNull(load.Type), copy) : copy;
+        }
       }
 
       var positions = new Dictionary<IrLocal, IrStmt>(ReferenceEqualityComparer.Instance);
@@ -147,6 +150,47 @@ public static partial class RustEmitter {
         _ => expression
       });
       return function with { Body = body, Locals = [.. function.Locals.Where(local => !aliases.ContainsKey(local)), .. positions.Values.Cast<IrDeclare>().Select(declare => declare.Local)] };
+    }
+
+    /// <summary>
+    /// Whether nothing the function hands a variable's array to can write it: the variable is only read, measured, tested for
+    /// null, walked and copied out of, stored in fields no function writes the arrays of, and given to functions that do no more
+    /// with it. Any other use - given back, given to another variable, a list or a closure - may let somebody write it (#3286).
+    /// </summary>
+    private bool StaysUnwritten(IrFunction function, IrLocal local, HashSet<(string, int)> seen) {
+      bool Names(IrExpr? node) => node is IrLocalRef { Local: var other } && ReferenceEquals(other, local);
+      var statements = IrClosures.Within(function.Body).ToList();
+      var nodes = statements.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).ToList();
+      if (nodes.Any(node => node is IrLambda lambda && lambda.Captures.Contains(local)))
+        return false;
+
+      var copied = nodes.OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewToArray).Select(node => node.Arguments[0]).ToHashSet<IrExpr>(ReferenceEqualityComparer.Instance);
+      var harmless = statements.Count(statement => statement is IrFieldStore store && Names(store.Value) && !this.FieldWritten(store.Field)
+        || statement is IrForEachSequence loop && Names(loop.Sequence));
+      foreach (var node in nodes)
+        harmless += node switch {
+          IrArrayLoad load when Names(load.Array) => 1,
+          IrArrayLength length when Names(length.Array) => 1,
+          IrIsNull test when Names(test.Value) => 1,
+          IrIntrinsic { Op: IrIntrinsicOp.ViewOf } view when Names(view.Arguments[0]) && (!view.Type.IsWritableSequence || copied.Contains(view)) => 1,
+          IrCollection { Op: IrCollectionOp.ListFromArray } list when Names(list.Arguments[0]) => 1,
+          IrCall call => Given([call.Function], call.Arguments, 0),
+          IrMethodCall method => Given(Implementations(method, this._classes).Where(name => this.MayRun(method, name, function)), method.Arguments, 1),
+          _ => 0
+        };
+      return harmless == nodes.Count(Names);
+
+      // The arguments that name the variable, where every function the call may run does no more with each than this function may.
+      int Given(IEnumerable<string> callees, IReadOnlyList<IrExpr> arguments, int offset) {
+        var given = Enumerable.Range(0, arguments.Count).Where(index => Names(arguments[index])).Select(index => index + offset).ToList();
+        if (given.Count == 0)
+          return 0;
+
+        var called = callees.Select(name => this._module.Functions.FirstOrDefault(other => other.Name == name)).ToList();
+        return given.All(index => called.All(callee => callee is not null && index < callee.Parameters.Count
+            && !(this._arrays.TryGetValue(callee.Name, out var facts) && facts.MutableParameters.Contains(index))
+            && (!seen.Add((callee.Name, index)) || this.StaysUnwritten(callee, callee.Parameters[index], seen)))) ? given.Count : 0;
+      }
     }
 
     /// <summary>
