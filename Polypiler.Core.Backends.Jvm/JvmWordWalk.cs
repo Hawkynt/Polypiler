@@ -528,7 +528,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
     var type = expression.Type;
     switch (expression) {
       case IrBigConst constant:
-        return constant.Value.GetBitLength() < 120 ? JvmWholeRange.Of((Int128)constant.Value) : JvmWholeRange.All;
+        return JvmWholeRange.Of(constant.Value);
       case IrConst constant when type.Integral.IsInteger:
         return JvmWholeRange.Of(IrOperators.Number(type.Integral, constant.Value));
       case IrConst { Type.Kind: IrTypeKind.F64 } constant:
@@ -664,6 +664,7 @@ internal sealed class JvmWordWalk(JvmWordFacts facts, IrFunction? function, int 
         or IrIntrinsic { Op: IrIntrinsicOp.StrLength or IrIntrinsicOp.ViewLength }
         or IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.MapCount or IrCollectionOp.SetCount } => new(0, int.MaxValue),
       { Type.IsBigInt: true } when facts.IsWordLoad(this.Name, expression) => JvmWholeRange.Word,
+      IrFieldLoad load when facts.IsDoubleLoad(load) => JvmWholeRange.Double,
       IrConstRef { Constant: var constant } => facts.Constant(constant) ?? OfType(expression.Type),
       IrArrayLoad { Array: IrConstRef { Constant: var table } } => facts.Constant(table) ?? OfType(expression.Type),
       _ => OfType(expression.Type)

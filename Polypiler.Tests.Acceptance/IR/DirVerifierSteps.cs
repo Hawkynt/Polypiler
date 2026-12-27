@@ -99,11 +99,9 @@ public sealed class DirVerifierSteps {
 
   private static (int Exit, string Error) Opt(string path) {
     var start = new ProcessStartInfo("opt", ["-passes=verify", "-disable-output", path]) { RedirectStandardOutput = true, RedirectStandardError = true };
-    using var process = Process.Start(start)!;
-    var error = process.StandardError.ReadToEndAsync();
-    process.StandardOutput.ReadToEnd();
-    process.WaitForExit();
-    return (process.ExitCode, error.Result);
+    var process = ChildProcess.Run(start);
+    var error = process.Stderr;
+    return (process.ExitCode, error);
   }
 
   /// <summary>A rule that reports every instruction of its operation and type.</summary>

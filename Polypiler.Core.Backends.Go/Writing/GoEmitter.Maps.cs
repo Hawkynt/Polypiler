@@ -121,7 +121,7 @@ public static partial class GoEmitter {
       if (type.Order == MapOrder.SlotReuse && (this._emptied.Contains((type, false)) || (!isChecked && this._emptied.Contains((type, true)))))
         this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'a loop in the order of .NET's slots over a {type} the module removes from' cannot be emitted as Go in profile '{profile.Name}'");
 
-      if (isChecked && this.MayChange(IrTree.Nodes(loop.Body), type, false))
+      if (isChecked && this.MayChange(loop.Body, type, false))
         this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'a checked loop over a {type} whose body may insert into such a one' cannot be emitted as Go in profile '{profile.Name}'");
 
       var map = this.Expression(loop.Collection);

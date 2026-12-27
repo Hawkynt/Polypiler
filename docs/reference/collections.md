@@ -105,6 +105,7 @@ in one place are `PLY1105`.
 | Construct | IR | Status |
 | --- | --- | --- |
 | `a[i]`, `a[i] = v`, `a[i] op= v`, `a[i]++`, `a.length` | `Get`, `Set`, `Count`; a read or write outside traps (caveat `js-oob-read`) | supported |
+| `a[i]` and `a[i] = v` of a list of objects outside it, as a cache `const hit = CACHE[m]; if (hit) return hit; CACHE[m] = made` (#3372) | the read is `i` in range `? Get : null`, unguarded at the variable of a loop the length bounds; a store past the end first `Add`s null references up to the index, so the holes read null, and a store far past the end grows the list | supported where the module never tells `null` from `undefined` at the value; a read whose value, or the variable it is declared or assigned to, meets `=== null`, `!== null`, `typeof`, or `=== undefined` where it may be null, stays the element itself, which traps outside the list as before, and a store into such a list keeps the trap past the end |
 | `push`, `pop`, `splice(i, 1)`, `splice(i, 0, x)`, `a.length = 0`, `a[a.length] = x` | `Add`, `RemoveLast`, `RemoveAt`, `Insert`, `Clear`, `Add` | supported |
 | `a.length = n`, `this.q.length = k + 1` (#2738, #2806) | the list, then the length; one that is no integer from 0 to 2^32 - 1 throws the RangeError `Invalid array length` (ECMA-262 §10.4.2.4), which a `catch` catches; `RemoveAt` of the last element while the list is longer, then the `Add` of the elements `new Array(n)` of the list holds - the value a new array holds, the null reference for objects - where JavaScript has holes; a list of records, for which there is no such value, throws the RangeError of a store past the end of a list (#2732) | supported; `a.length += 1` is refused |
 | `push(...a)`, `push(x, ...a, ...b)`, `a.push.apply(a, b)` (#2342) | the arguments into one array, left to right, as an array literal spreads them; then `Add` of each element | supported |
@@ -190,7 +191,7 @@ map or a set whose loops may change it, or whose slots are used again, is a tabl
 
 | IR | list of numbers | list of references |
 | --- | --- | --- |
-| `ListNew`, `ListOf`, `ListFromArray` | `new`, `of(T...)`, which keeps the array, `copyOf(T[])` | `new ArrayList()`, `add` |
+| `ListNew`, `ListOf`, `ListFromArray` | `new`, `of(T...)`, which keeps the array, `copyOf(T[])` of an array something else may name (below) | `new ArrayList()`, `add` |
 | `ListGet`, `ListSet`, `ListAdd`, `ListInsert`, `ListRemoveAt`, `ListClear`, `ListCount` | `get`, `set`, `add`, `insert`, `removeAt`, `clear`, `size` | the methods of `ArrayList` |
 | `ListCopyToArray` | `toArray()` | a loop |
 | `ListIndexOfStrict` | `indexOf`, by `==` | `indexOf`, by `equals` |
@@ -204,6 +205,13 @@ An index outside the list throws `IndexOutOfBoundsException`, or the module's ow
 `ConcurrentModificationException`, or `IllegalStateException` where a handler asks for
 `InvalidOperationException`. Java code makes such a list with `Module$IntList.of(1, 2, 3)` and
 reads it with `toArray()`.
+
+A list keeps the array it is made of where nothing else names that array
+([#3699](https://github.com/Hawkynt/Polypiler/issues/3699)): `new T[n]`, an array literal, the copy of
+a list or a view, the code units of a string, and the result of a function that returns only such
+arrays, also one a local held while the function filled it. The array of a local is kept too where the
+list is what the function returns, unless a `finally` or a `using` runs after that. Any other array is
+copied: a parameter, a global, a field, an element, a local with a second name.
 
 The iterator of an `ArrayList` sees neither a `set` nor a removal in the last pass but one. So a list
 type of references is a **counted list**, `<Module>$CountedList`, where the module has a checked loop

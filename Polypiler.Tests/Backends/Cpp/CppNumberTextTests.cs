@@ -13,12 +13,14 @@ namespace Polypiler.Tests.Backends.Cpp;
 
 /// <summary>
 /// The text of a floating-point number (#3309) and <c>toFixed</c> (#3283), <c>docs/reference/number-text.md</c>:
-/// the 30 000 reference vectors of .NET and node, the layout thresholds, and ties between two texts.
+/// the 30 000 reference vectors of .NET and node, the layout thresholds, and ties between two texts; the fixed notation of .NET (#3409).
 /// </summary>
 [TestFixture]
 public sealed class CppNumberTextTests {
 
   private static readonly int[] _digits = [0, 1, 2, 3, 4, 5, 20, 100];
+
+  private static readonly int[] _netDigits = [0, 1, 2, 3, 5, 15];
 
   private static readonly IrModule _module = new("Texts", [
     .. new[] { ("Ecma", IrType.F64, IrIntrinsicOp.FormatEcma), ("Net", IrType.F64, IrIntrinsicOp.FormatDotNet), ("NetSingle", IrType.F32, IrIntrinsicOp.FormatDotNet) }.Select(row => {
@@ -28,6 +30,10 @@ public sealed class CppNumberTextTests {
     .. _digits.Select(digits => {
       var x = L("x", IrType.F64);
       return Function($"Fixed{digits}", IrType.String, [x], new IrReturn(NumberTextOperations.Fixed(IrIntrinsicOp.FixedEcma, R(x), digits)));
+    }),
+    .. _netDigits.Select(digits => {
+      var x = L("x", IrType.F64);
+      return Function($"NetFixed{digits}", IrType.String, [x], new IrReturn(NumberTextOperations.Fixed(IrIntrinsicOp.FixedDotNet, R(x), digits)));
     })
   ]);
 
@@ -154,11 +160,26 @@ public sealed class CppNumberTextTests {
     });
   }
 
+  /// <summary>The texts <c>ToString("F2")</c> and its kind of .NET 10 give (#3409): a tie to the even digit, the sign of every negative number.</summary>
   [Test]
-  public void TheFixedNotationOfDotNet_StaysRefused() {
-    var x = L("x", IrType.F64);
-    var module = new IrModule("Texts", [Function("Net", IrType.String, [x], new IrReturn(NumberTextOperations.Fixed(IrIntrinsicOp.FixedDotNet, R(x), 2)))]);
-    Assert.That(CppEmitter.Check(module, CppProfile.Cpp20).Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY1452" }));
-  }
+  public void TheFixedNotationOfDotNet_IsDotNets()
+    => Writes(new[] {
+      (0.5, 0, "0"), (1.5, 0, "2"), (2.5, 0, "2"), (-2.5, 0, "-2"), (0.125, 2, "0.12"), (0.375, 2, "0.38"), (-0.125, 2, "-0.12"), (99.5, 0, "100"),
+      (1.005, 2, "1.00"), (8.345, 2, "8.35"), (9.995, 2, "9.99"), (123.456, 1, "123.5"), (0.1, 15, "0.100000000000000"),
+      (0, 2, "0.00"), (-0.0, 2, "-0.00"), (-0.0, 0, "-0"), (-0.001, 2, "-0.00"), (5e-324, 15, "0.000000000000000"), (1e21, 0, "1000000000000000000000"),
+      (double.NaN, 2, "NaN"), (double.PositiveInfinity, 2, "Infinity"), (double.NegativeInfinity, 2, "-Infinity")
+    }.Select(row => ($"net_fixed{row.Item2}", row.Item1, row.Item3)));
+
+  /// <summary>Every multiple of 1/64 up to 4, the neighbours of ties, and the largest magnitudes, whose text is 326 characters long.</summary>
+  [Test]
+  public void TheFixedNotationOfDotNet_TakesATieToTheEvenDigit()
+    => Writes([
+      .. from value in Enumerable.Range(-256, 513).Select(step => step / 64.0)
+        .Concat(new[] { 0.5, 2.5, 0.25, 0.75, 0.125, 0.0625, 1048576.5 }.SelectMany(tie => new[] { Math.BitDecrement(tie), Math.BitIncrement(tie) }))
+        .Concat(NumberTextModules.Doubles)
+        .Concat([double.MaxValue, double.MinValue])
+      from digits in _netDigits
+      select ($"net_fixed{digits}", value, value.ToString($"F{digits}", CultureInfo.InvariantCulture))
+    ]);
 
 }

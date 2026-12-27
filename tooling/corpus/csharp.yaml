@@ -341,3 +341,284 @@ entries:
       - name: Compress
         vectors:
           - { arguments: [''], expected: '00', source: 'google/snappy, format_description.txt: the preamble of no bytes is the varint 0' }
+  - id: codec.lzav
+    fixture: cwb.dictionary.lzav
+    type: LzavCodec
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['74'], expected: '3501740000000000000000', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-1.lzav' }
+          - { arguments: ['6D6F64656C2062726F'], expected: '35096D6F64656C2062726F', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-9.lzav' }
+          - { arguments: ['717569636B20666F782062726F776E'], expected: '350F717569636B20666F782062726F776E', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-15.lzav' }
+          - { arguments: ['6F766572206D6F64656C206D6F64656C'], expected: '3500006F766572206D6F64656C206D6F64656C', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-16.lzav' }
+      - name: Decompress
+        throws: true
+        decodes: LzavCodec.Compress
+        vectors:
+          - { arguments: ['3501740000000000000000', '1'], expected: '74', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-1.lzav' }
+          - { arguments: ['35096D6F64656C2062726F', '9'], expected: '6D6F64656C2062726F', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-9.lzav' }
+          - { arguments: ['350F717569636B20666F782062726F776E', '15'], expected: '717569636B20666F782062726F776E', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-15.lzav' }
+          - { arguments: ['3500006F766572206D6F64656C206D6F64656C', '16'], expected: '6F766572206D6F64656C206D6F64656C', source: 'LZAV 5.20, CompressionWorkbench, Compression.Tests/BuildingBlocks/LzavVectors/text-16.lzav' }
+  - id: codec.lzo1x-compress
+    fixture: cwb.dictionary.lzo1x-encoder
+    type: Lzo1xEncoder
+    methods:
+      - { name: Compress, vectors: [] }
+  - id: codec.lzo1x-decompress
+    fixture: cwb.dictionary.lzo1x-decompressor
+    type: Lzo1xDecompressor
+    methods:
+      - name: Decompress
+        throws: true
+        decodes: Lzo1xEncoder.Compress
+        vectors:
+          - { arguments: ['166162636465110000', '5'], expected: '6162636465', source: 'Linux, Documentation/staging/lzo.rst: a first byte of 17 + 5 copies five literals, 11 00 00 ends the stream' }
+      - name: DecompressUpTo
+        throws: true
+        decodes: Lzo1xEncoder.Compress
+        vectors:
+          - { arguments: ['166162636465110000', '8'], expected: '6162636465', source: 'Linux, Documentation/staging/lzo.rst: the same stream below its ceiling' }
+  - id: codec.lzrw1-compress
+    fixture: cwb.dictionary.lzrw1-compressor
+    type: Lzrw1Compressor
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: [''], expected: '01000000', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/Lzrw1ReferenceTests.cs' }
+          - { arguments: ['6162636465'], expected: '010000006162636465', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/Lzrw1ReferenceTests.cs' }
+  - id: codec.lzfx-compress
+    fixture: cwb.dictionary.lzfx-compressor
+    type: LzfxCompressor
+    methods:
+      - { name: Compress, vectors: [] }
+  - id: codec.lznt1
+    fixture: cwb.filesystems.lznt1
+    type: Lznt1
+    methods:
+      - { name: Compress, vectors: [] }
+      - name: Decompress
+        throws: true
+        decodes: Lznt1.Compress
+        vectors:
+          - { arguments: ['003041', '1'], expected: '41', source: 'MS-XCA, section 2.5: the header of a chunk of one byte that is not compressed' }
+          - { arguments: ['03B001000041', '16'], expected: 'throws', source: 'CompressionWorkbench, Compression.Tests/Ntfs/Lznt1WindowsOracleTests.cs' }
+  - id: codec.cbm-gcr
+    fixture: cwb.filesystems.cbm-gcr
+    type: CbmGcr
+    methods:
+      - name: Encode
+        throws: true
+        vectors:
+          - { arguments: ['DEADBEEF'], expected: 'EFB5DDFBD5', source: 'arithmetic: the codes 11101 11110 11010 11101 11011 11110 11110 10101 of D E A D B E E F' }
+          - { arguments: ['00000000'], expected: '5294A5294A', source: 'arithmetic: eight times the code 01010 of the nibble 0' }
+          - { arguments: ['000000'], expected: 'throws', source: 'the method''s documented lengths, multiples of 4' }
+      - name: Decode
+        throws: true
+        vectors:
+          - { arguments: ['EFB5DDFBD5'], expected: 'DEADBEEF', source: 'arithmetic: the codes 11101 11110 11010 11101 11011 11110 11110 10101 of D E A D B E E F' }
+          - { arguments: ['5294A5294A'], expected: '00000000', source: 'arithmetic: eight times the code 01010 of the nibble 0' }
+          - { arguments: ['0000000000'], expected: 'throws', source: 'arithmetic: 00000 is the code of no nibble' }
+  - id: transform.delta
+    fixture: cwb.transforms.delta
+    type: DeltaFilter
+    methods:
+      - name: Encode
+        throws: true
+        vectors:
+          - { arguments: ['0001020304050607', '1'], expected: '0001010101010101', source: 'CompressionWorkbench, Compression.Tests/Transforms/DeltaFilterTests.cs' }
+          - { arguments: ['010203', '0'], expected: 'throws', source: 'CompressionWorkbench, Compression.Tests/Transforms/DeltaFilterTests.cs' }
+      - name: Decode
+        throws: true
+        vectors:
+          - { arguments: ['0001010101010101', '1'], expected: '0001020304050607', source: 'CompressionWorkbench, Compression.Tests/Transforms/DeltaFilterTests.cs' }
+          - { arguments: ['010203', '0'], expected: 'throws', source: 'CompressionWorkbench, Compression.Tests/Transforms/DeltaFilterTests.cs' }
+  - id: transform.move-to-front
+    fixture: cwb.transforms.move-to-front
+    type: MoveToFrontTransform
+    methods:
+      - name: Encode
+        vectors:
+          - { arguments: ['62616E616E616161'], expected: '62626E0101010000', source: 'Wikipedia, Move-to-front transform, "bananaaa", over all 256 bytes in place of a to z' }
+      - name: Decode
+        vectors:
+          - { arguments: ['62626E0101010000'], expected: '62616E616E616161', source: 'Wikipedia, Move-to-front transform, "bananaaa", over all 256 bytes in place of a to z' }
+  - id: transform.zle
+    fixture: cwb.transforms.zle
+    type: ZleEncoding
+    methods:
+      - name: Encode
+        vectors:
+          - { arguments: ['010002'], expected: '02010002', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/ZleTests.cs' }
+          - { arguments: ['01000002'], expected: '0001410002', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/ZleTests.cs' }
+          - { arguments: ['00'], expected: '40', source: 'CompressionWorkbench, Compression.Tests/BuildingBlocks/ZleTests.cs' }
+  - id: transform.mcm-x86
+    fixture: cwb.archives.mcm-x86-filter
+    type: McmX86Filter
+    methods:
+      - { name: Encode, vectors: [] }
+      - { name: Decode, throws: true, decodes: McmX86Filter.Encode, vectors: [] }
+  - id: audio.dfpwm
+    fixture: cwb.audio.dfpwm
+    type: DfpwmCodec
+    methods:
+      - { name: Decompress, vectors: [] }
+      - { name: Compress, vectors: [] }
+  - id: image.packbits
+    fixture: png.core.packbits
+    type: PackBits
+    methods:
+      - name: Pack
+        vectors:
+          - { arguments: ['AAAAAA80002AAAAAAAAA80002A22AAAAAAAAAAAAAAAAAAAA'], expected: 'FEAA0280002AFDAA0380002A22F7AA', source: 'Apple Technical Note TN1023, the example of PackBits' }
+      - name: Unpack
+        throws: true
+        decodes: PackBits.Pack
+        vectors:
+          - { arguments: ['FEAA0280002AFDAA0380002A22F7AA', '24'], expected: 'AAAAAA80002AAAAAAAAA80002A22AAAAAAAAAAAAAAAAAAAA', source: 'Apple Technical Note TN1023, the example of PackBits' }
+  - id: image.lz4-block
+    fixture: png.core.lz4-block
+    type: Lz4Block
+    methods:
+      - name: PackLiteralOnly
+        vectors:
+          - { arguments: ['68656C6C6F'], expected: '5068656C6C6F', source: 'lz4_Block_format.md: a token of five literals and no match' }
+      - name: Unpack
+        throws: true
+        decodes: Lz4Block.PackLiteralOnly
+        vectors:
+          - { arguments: ['10610100506262626262', '10'], expected: '61616161616262626262', source: 'lz4_Block_format.md: one literal, a match of four at the distance 1, five last literals' }
+          - { arguments: ['10610000506262626262', '10'], expected: 'throws', source: 'lz4_Block_format.md: the distance 0 is invalid' }
+  - id: image.pcx-rle
+    fixture: png.pcx.rle
+    type: PcxRleCompressor
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['C0FFE0'], expected: 'C1C0C1FFC1E0', source: 'arithmetic: bytes from C0 on are runs of one, C1 and the byte' }
+          - { arguments: ['050505050A'], expected: 'C4050A', source: 'arithmetic: C0 + 4 and the byte' }
+      - name: Decompress
+        throws: true
+        decodes: PcxRleCompressor.Compress
+        vectors:
+          - { arguments: ['C4050A', '5'], expected: '050505050A', source: 'arithmetic: C0 + 4 and the byte' }
+  - id: image.tiff-packbits
+    fixture: png.tiff.packbits
+    type: PackBitsCompressor
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['AAAAAA80002AAAAAAAAA80002A22AAAAAAAAAAAAAAAAAAAA'], expected: 'FEAA0280002AFDAA0380002A22F7AA', source: 'Apple Technical Note TN1023, the example of PackBits' }
+      - name: Decompress
+        throws: true
+        decodes: PackBitsCompressor.Compress
+        vectors:
+          - { arguments: ['FEAA0280002AFDAA0380002A22F7AA', '24'], expected: 'AAAAAA80002AAAAAAAAA80002A22AAAAAAAAAAAAAAAAAAAA', source: 'Apple Technical Note TN1023, the example of PackBits' }
+  - id: image.ilbm-byterun1
+    fixture: png.ilbm.byterun1
+    type: ByteRun1Compressor
+    methods:
+      - name: Encode
+        vectors:
+          - { arguments: ['AAAAAA80002AAAAAAAAA80002A22AAAAAAAAAAAAAAAAAAAA'], expected: 'FEAA0280002AFDAA0380002A22F7AA', source: 'Apple Technical Note TN1023, the example of PackBits' }
+      - name: Decode
+        throws: true
+        decodes: ByteRun1Compressor.Encode
+        vectors:
+          - { arguments: ['010304FEAA', '5'], expected: '0304AAAAAA', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Ilbm/ByteRun1Tests.cs' }
+  - id: image.rla-rle
+    fixture: png.rla.rle
+    type: RlaRleCompressor
+    methods:
+      - { name: Compress, vectors: [] }
+      - name: Decompress
+        throws: true
+        decodes: RlaRleCompressor.Compress
+        vectors:
+          - { arguments: ['02AABBCC', '3'], expected: 'AABBCC', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Rla/RlaRleCompressorTests.cs' }
+          - { arguments: ['FDFF', '4'], expected: 'FFFFFFFF', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Rla/RlaRleCompressorTests.cs' }
+  - id: image.dr-halo-rle
+    fixture: png.drhalo.rle
+    type: DrHaloRleCompressor
+    methods:
+      - name: CompressScanline
+        vectors:
+          - { arguments: ['0505'], expected: '820500', source: 'arithmetic: 80 + 2 and the byte, then the end' }
+      - name: DecompressScanline
+        throws: true
+        decodes: DrHaloRleCompressor.CompressScanline
+        vectors:
+          - { arguments: ['820500', '2'], expected: '0505', source: 'arithmetic: 80 + 2 and the byte, then the end' }
+          - { arguments: ['8205', '2'], expected: 'throws', source: 'arithmetic: the row has no end' }
+  - id: image.wbmp-integer
+    fixture: png.wbmp.multi-byte-integer
+    type: WbmpMultiByteInt
+    methods:
+      - name: Encode
+        throws: true
+        vectors:
+          - { arguments: ['0'], expected: '00', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Wbmp/WbmpMultiByteIntTests.cs' }
+          - { arguments: ['127'], expected: '7F', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Wbmp/WbmpMultiByteIntTests.cs' }
+          - { arguments: ['128'], expected: '8100', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Wbmp/WbmpMultiByteIntTests.cs' }
+          - { arguments: ['200'], expected: '8148', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Wbmp/WbmpMultiByteIntTests.cs' }
+          - { arguments: ['16384'], expected: '818000', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Images.Tests/Formats/Wbmp/WbmpMultiByteIntTests.cs' }
+          - { arguments: ['-1'], expected: 'throws', source: 'the method''s documented range, no negative number' }
+  - id: image.adam7
+    fixture: png.png.adam7
+    type: Adam7
+    methods:
+      - name: XStart
+        throws: true
+        vectors:
+          - { arguments: ['1'], expected: '4', source: 'W3C PNG, section 8: the passes of Adam7' }
+          - { arguments: ['7'], expected: 'throws', source: 'W3C PNG, section 8: there are seven passes' }
+      - name: YStart
+        throws: true
+        vectors:
+          - { arguments: ['2'], expected: '4', source: 'W3C PNG, section 8: the passes of Adam7' }
+          - { arguments: ['7'], expected: 'throws', source: 'W3C PNG, section 8: there are seven passes' }
+      - name: XStep
+        throws: true
+        vectors:
+          - { arguments: ['0'], expected: '8', source: 'W3C PNG, section 8: the passes of Adam7' }
+          - { arguments: ['7'], expected: 'throws', source: 'W3C PNG, section 8: there are seven passes' }
+      - name: YStep
+        throws: true
+        vectors:
+          - { arguments: ['6'], expected: '2', source: 'W3C PNG, section 8: the passes of Adam7' }
+          - { arguments: ['7'], expected: 'throws', source: 'W3C PNG, section 8: there are seven passes' }
+  - id: image.zx-spectrum
+    fixture: png.core.zx-spectrum
+    type: ZxSpectrumGraphics
+    methods:
+      - name: LineOffset
+        vectors:
+          - { arguments: ['1'], expected: '256', source: 'arithmetic: the address of a pixel row, 010 y7 y6 y2 y1 y0 y5 y4 y3 00000, without 4000' }
+          - { arguments: ['8'], expected: '32', source: 'arithmetic: the address of a pixel row, 010 y7 y6 y2 y1 y0 y5 y4 y3 00000, without 4000' }
+          - { arguments: ['64'], expected: '2048', source: 'arithmetic: the address of a pixel row, 010 y7 y6 y2 y1 y0 y5 y4 y3 00000, without 4000' }
+          - { arguments: ['191'], expected: '6112', source: 'arithmetic: the address of a pixel row, 010 y7 y6 y2 y1 y0 y5 y4 y3 00000, without 4000' }
+      - name: Attribute
+        vectors:
+          - { arguments: ['15', '9'], expected: '0x4F', source: 'arithmetic: bright, three bits of paper, three bits of ink' }
+  - id: video.vqa-format80
+    fixture: png.vqa.format80
+    type: VqaFormat80
+    methods:
+      - name: CompressLiterals
+        vectors:
+          - { arguments: [''], expected: '80', source: 'arithmetic: no literals and the end marker 80' }
+      - name: DecompressRelative
+        throws: true
+        decodes: VqaFormat80.CompressLiterals
+        vectors:
+          - { arguments: ['8441424344C0040080'], expected: '41424344414243', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Video.Tests/Codecs/Vqa/VqaFormat80Tests.cs' }
+          - { arguments: ['8441424344FF0400040080'], expected: '4142434441424344', source: 'PNGCrushCS, Tests/Hawkynt.FileFormats.Video.Tests/Codecs/Vqa/VqaFormat80Tests.cs' }
+  - id: video.hap-snappy-decode
+    fixture: png.hap.snappy-decoder
+    type: HapSnappyDecoder
+    methods:
+      - name: Decompress
+        throws: true
+        decodes: HapSnappyEncoder.Compress
+        vectors:
+          - { arguments: ['00'], expected: '', source: 'google/snappy, format_description.txt: the preamble of no bytes is the varint 0' }
+          - { arguments: ['051068656C6C6F'], expected: '68656C6C6F', source: 'google/snappy, format_description.txt: the length 5 and a literal of five bytes' }

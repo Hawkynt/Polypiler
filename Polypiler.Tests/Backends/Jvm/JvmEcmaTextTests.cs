@@ -211,18 +211,26 @@ public sealed class JvmEcmaTextTests {
     Assert.That(output, Is.EqualTo("true\ntrue\ntrue\nfalse\nfalse"));
   }
 
-  /// <summary>Test design 10: the last pattern whose states fit and the first whose do not, and ranges that no string constant holds.</summary>
+  private const string TooManyStates = "a regular expression with too many states is not supported by the JVM backend";
+
+  private static void IsRefusedForItsStates(string pattern) {
+    var module = RegexModule((pattern, ""));
+    Assert.That(JvmEmitter.Check(module).Select(problem => (problem.Code, problem.Message)), Is.EqualTo(new[] { (JvmEmitter.UnsupportedIntrinsicCode, TooManyStates) }));
+    Assert.That(() => JvmEmitter.Emit(module), Throws.ArgumentException.With.Message.Contains(TooManyStates));
+  }
+
+  /// <summary>Test design 10: the last pattern whose states fit and the first whose do not.</summary>
   [Test]
   public void RegexTest_WithTooManyStates_IsRefused() {
-    const string Refused = "a regular expression with too many states is not supported by the JVM backend";
     Assert.That(Lines(JvmProfile.Default, RegexModule(("a{4095}", ""), (@"\W{4095}", "")), ["Ecma.T0(\"a\")", "Ecma.T1(\"a\")"]), Is.EqualTo("false\nfalse"));
-    var isolated = "[" + string.Concat(Enumerable.Range(0, 11000).Select(index => (char)(0x3000 + 2 * index))) + "]";
-    foreach (var pattern in new[] { "a{4096}", "a{5000}", isolated }) {
-      var module = RegexModule((pattern, ""));
-      Assert.That(JvmEmitter.Check(module).Select(problem => (problem.Code, problem.Message)), Is.EqualTo(new[] { (JvmEmitter.UnsupportedIntrinsicCode, Refused) }));
-      Assert.That(() => JvmEmitter.Emit(module), Throws.ArgumentException.With.Message.Contains(Refused));
-    }
+    foreach (var pattern in new[] { "a{4096}", "a{5000}" })
+      IsRefusedForItsStates(pattern);
   }
+
+  /// <summary>Test design 10: ranges that no string constant holds.</summary>
+  [Test, Category("Slow")]
+  public void RegexTest_WithMoreRangesThanAConstantHolds_IsRefused()
+    => IsRefusedForItsStates("[" + string.Concat(Enumerable.Range(0, 11000).Select(index => (char)(0x3000 + 2 * index))) + "]");
 
   /// <summary>Test design 11: a text that is null traps as a null reference does.</summary>
   [Test]

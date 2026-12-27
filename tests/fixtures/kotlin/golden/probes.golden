@@ -42,7 +42,7 @@ KFile(At: 0:0, Declarations: [
   KProperty(At: 1:1, Initializer: KTemplate(At: 1:9, Parts: [
     KName(At: 1:9, Name: "x")
     KString(At: 1:9, Value: " ")
-    KMember(At: 1:2, Name: "z", Receiver: KName(At: 1:1, Name: "y"))]), Name: "s")])
+    KMember(At: 1:16, Name: "z", Receiver: KName(At: 1:15, Name: "y"))]), Name: "s")])
 @@@ source
 val s = """a $b c"""
 @@@ outcome
@@ -315,7 +315,7 @@ val n = 99999999999999999999
 @@@ source
 val s = "${1 +}"
 @@@ outcome
-1:4: an expression expected, found the end
+1:15: an expression expected, found the end
 @@@ source
 fun f(x: Int) { x is }
 @@@ outcome

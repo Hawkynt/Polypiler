@@ -160,12 +160,14 @@ and why:
 | `Polypiler.Core.Backends.Kotlin/Helpers/KotlinHelpers.cs` | The semantics of the IR Kotlin's operators state otherwise, each a private function built as a tree: the signed quotient and remainder that trap on the smallest value divided by -1 (Kotlin wraps), the checked sum, difference and product of the unsigned types and of the 8- and 16-bit steps (`Math.addExact` takes `Int` and `Long` only), the checked conversions between integers and from floating point, the `u64` to `f32` conversion Kotlin rounds twice, the sign of a floating-point number that traps on a NaN, the rounding with ties away from zero, and the copy between arrays that traps before it copies: operations of the IR on the representation of the target, for which the IR has no weaker operation. |
 | `Polypiler.Core.Backends.Rust/Helpers/BigInts.cs` | The arbitrary-precision integer has no type in Rust's standard library: `PlyBigInt`, a sign and 32-bit digits, is the representation of the IR's `bigint`, and its functions (`ply_big`, `ply_big_parse`, `ply_big_add`, `ply_big_sub`, `ply_big_mul`, `ply_big_div`, `ply_big_rem`, `ply_big_and`, `ply_big_or`, `ply_big_xor`, `ply_big_neg`, `ply_big_not`, `ply_big_shift`, `ply_big_low`, `ply_big_fit`, `ply_big_to_f64`, `ply_big_of_f64` and the magnitude functions they call) are the operations themselves on it, converted from num-bigint (MIT, `THIRD-PARTY-NOTICE.num-bigint.txt`); the IR has no type the library could write them in. |
 | `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.BigInts.cs` | The C++ standard library has no integer beyond 64 bits: `PlyBigInt`, a sign and 32-bit digits, up to nine of them in the value itself and more in a `std::vector` (#3255), is the representation of the IR's `bigint`, and its operators, `low`, `fit<T>`, `to_double` and `of_double` are the operations themselves on it, converted from num-bigint (MIT, `THIRD-PARTY-NOTICE.num-bigint.txt`); the IR has no type the library could write them in (#3239). |
+| `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.Appends.cs` | `insert` of a `std::vector` takes no range of the vector itself and tests no bounds: `ply_append` and `ply_append_all` are one `insert` where the range lies inside another list, and else append one element a pass and throw behind the last one there is, as the loop of the source does (#3435). |
 | `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.Steps.cs` | C++ leaves the overflow of a signed integer as wide as `int` or wider undefined, where a step of the IR wraps around: `ply_post_inc`, `ply_post_dec`, `ply_pre_inc` and `ply_pre_dec` compute the step in the unsigned type and store it in the variable they are given by reference, which a function of the library cannot take (#3359). |
 | `Polypiler.Core.Backends.Rust/Helpers/Strings.cs` | A string of Rust is its UTF-16 code units, `Vec<u16>` or `&[u16]`, since `str` is UTF-8 and holds no lone surrogate: the searches, the split, the trim with the IR's white-space tables, the padding and the replacements work on that representation, which the IR has no type for (`ply_utf16`, `ply_position`, `ply_index_of`, `ply_last_index_of`, `ply_replace`, `ply_replace_first`, `ply_split`, `ply_trim`, `ply_pad`). The same file holds the other forms of Rust's own the backend writes once: `ply_non_null` and `ply_value` read an `Option` that a test before has to hold a value, `ply_with` holds the `Mutex` of a global for one access, the `ply_list_*`, `ply_map_*`, `ply_set_*` and `ply_slot_*` functions keep a list's checked indices and the order of the slots of .NET's `Dictionary` and `HashSet` on a vector. |
 | `Polypiler.Core.Backends.Rust/Helpers/Strings.Results.cs` | The same helpers of `Strings.cs` that trap, in the form the trap policy `result` takes (#1415): the trap as the value, an `Option`, or a `Result` of the error each trap is given, since a panic is no value a caller can turn into an error. The same representation, not another algorithm. |
 | `Polypiler.Core.Backends.Go/Helpers/GoHelpers.cs` | The operations of the IR Go has no expression for, written with what Go has: Go's arithmetic never reports an overflow, so the checked sum, difference, product and negation test the result (through `math/bits` on 64 bits); Go's signed division wraps the smallest value divided by -1, which the IR traps on; Go leaves the conversion of a floating-point number outside an integer type to the implementation, so the saturating and checked conversions test the range first; Go has no checked conversion between integers, no `min`/`max` before 1.21, no sign of a float that traps on a NaN and no rounding of halves upwards. Each is the operation itself, for which the IR has no weaker operation to write it with. The emitter also generates `plyEqual<T>`, the equality of a struct with a float field that lets a NaN equal a NaN. |
 | `Polypiler.Core.Backends.Go/Helpers/GoHelpers.Host.cs` | The process, the clock and random numbers of the host where Go's library takes more than one call (#3059), operations no other of the IR can express: `plyArguments`, `plyEnvironment`, `plyEnvironmentOf` and `plyProgram` make valid UTF-8 of what the process is given, `plyPlatform` names `runtime.GOOS` as the IR does, `plyRandom` stands for `math/rand/v2` before 1.22, `plySecureBytes` tests the count, `plyLocalOffset` and `plyLocalAbbreviation` take one of the two results of `Zone`. |
 | `Polypiler.Core.Backends.Go/Helpers/GoHelpers.Search.cs` | Go's `strings` finds the same text in UTF-8 and gives its position in bytes (#3053): `plyIndexText`, `plyIndexTextFrom`, `plyLastIndexText` and `plyLastIndexTextFrom` count it in UTF-16 code units. `plyReplaceText` traps for an empty needle, `plySplitText` cuts at a limit where `SplitN` keeps the rest, `plyEcmaSpace` is ECMA-262's white space, `plyPadding` with `plyPadStart` and `plyPadEnd` fills up to a width in code units, `plyCodePointAt` and `plyCodePointUnits` read a code point, `plyTextOfUnits` and `plyTextOfUnitRange` make a string of code units; half of a surrogate pair is a panic where `utf16.Decode` gives U+FFFD. |
+| `Polypiler.Core.Backends.Go/Helpers/GoHelpers.Sequences.cs` | Go's sequences are functions that start anew for every loop, and the IR has no operation for either gap: `plySinglePass<T>` keeps one enumeration of `iter.Pull` for all loops over it, as a generator object is, and stops it where a loop leaves; `plyValues<T>` is `slices.Values`, which Go has from 1.23 on (#3686). |
 | `Polypiler.Core.Backends.Go/Helpers/GoHelpers.Text.cs` | A Go `string` holds UTF-8 where the IR counts UTF-16 code units, and the IR has no type for that representation: `plyUTF16Len` and `plyCodeUnitAt` count them over its runes. A string that may be `null` is a `*string`, whose `==` compares addresses: `plyEqualText` compares two of them (#2965), `plyEmptyTexts` makes an array of them whose elements are empty, not `nil` (#3123). `plySubstring`, `plySubstringFrom` and `plyUTF16Offset` cut a string at the byte its code units end at, `plyUnitText` makes the string of one, each with a panic in place of half a surrogate pair, `plyCompareText` orders by code units where Go orders by code points, and `plyRepeat` tests the count of `strings.Repeat` (#2994). ECMA-262's numbers are written with what Go's `strconv` and `math` offer: `plyFormatEcma`, `plyParseIntEcma` with `plyEcmaDigit`, and `plyToInt32`, since Go leaves the conversion of a number outside the range to the implementation (#2933). `plyPadZeros` puts zeros between a sign and the digits, `plyFixedEcma` takes a tie up where `strconv.FormatFloat` takes the even digit and `plyFixedDotNet` names the infinities as .NET does (#3073). |
 | `Polypiler.Core.Backends.Go/Helpers/GoHelpers.Views.cs` | A view is a Go slice, whose own operations are no exact form of the IR's: a slice expression reaches up to the capacity, `copy` moves what fits and `==` tells a NaN from a NaN, so `plySlice<T>`, `plySliceFrom<T>`, `plyCopy<T>`, `plyTryCopy<T>` and `plySlicesEqual<T>` test first; `plyFill<T>` is the loop Go has no function for; `plyLoadLittle<T>` and its kin are `encoding/binary` behind the range test, `plyView<T>As<U>` the copy that stands for a reinterpretation without `unsafe` (#2950). |
 | `Polypiler.Core.Backends.Go/Helpers/GoHelpers.Exceptions.cs` | Go has no `try`: `recover` stops a panic only in a function a `defer` runs, and gives whatever the panic was given. `plyTry` is that function, which gives the panic as an `error`; `plyNotNilError` stands in front of a `panic` whose error may be `nil`, where the IR traps (#3032). |
@@ -297,7 +299,21 @@ every value written to it in the method:
 | to a narrower integer | nothing, `l2i` | the mask, `i2b`, `i2s`, `i2c`, the check of a trap |
 
 A `u8` local in a slot holds 0 to 255 and is loaded without a mask. A parameter, an element, a field, a
-result, a loop counter and a local other code writes too have the bound of their type.
+result and a local other code writes too have the bound of their type.
+
+A value is written under the conditions of the loops and the `if`s around it
+([#3687](https://github.com/Hawkynt/Polypiler/issues/3687)): in the body of `while (i < 8)`, up to the first
+statement that writes `i`, `i` is at most 7, so `i = i + 1` gives at most 8 and `i` is never negative. An index
+`r * 8L + c` of two such counters fits an `int` and is computed as one, without `Math.toIntExact`. Below a
+limit nothing is known of, `i < n`, `i + 1` does not wrap around, but `i * 4L` may leave `int` and keeps its
+check. A local has one bound for the whole method. A counter that runs down, one written before its step, and
+what an `else`, a `do` or a condition with `||` says have none of this.
+
+`Range` gives the smallest value too, for what may be negative
+([#3731](https://github.com/Hawkynt/Polypiler/issues/3731)): from the operands of `+`, `-`, `*`, a negation, `%`, a
+quotient and a right shift by a constant, a conversion and a choice. `(i & 15) - 8` is -8 to 7, `x % 5` is -4 to 4. The
+check for overflow of a signed quotient and the one of a conversion that traps are left out where the range excludes
+them.
 
 ## Low words of 64-bit arithmetic in the JVM backend
 
@@ -305,9 +321,13 @@ An index of JavaScript is computed as an `i64` and cut to 32 bits for the access
 difference, a product, a bit operation, a negation and a left shift by less than 32 depends on the low
 words of the operands only, so `JvmEmitter.LowWords.cs` computes `(int) (i * 4L + 1L)` as `i * 4 + 1`
 ([#3259](https://github.com/Hawkynt/Polypiler/issues/3259)). That needs a conversion that wraps, or an
-operand the bounds above prove to fit. A quotient, a remainder, a right shift and whatever may trap stay on
-`long` and are cut by `l2i`, as is an operation of two such values: one `ladd` and one `l2i` are fewer than
-two `l2i` and an `iadd`.
+operand the bounds above prove to fit. A quotient, a remainder and a right shift depend on the high words too: they are
+computed on `int` where the range of each operand is within `int`
+([#3731](https://github.com/Hawkynt/Polypiler/issues/3731)). `(int) ((x + 4L) % 5L)` of a counter `x` below 5 is
+`(x + 4) % 5`; `(n + 1L) % 5L` of any `n` stays on `long`, as `n + 1` may leave `int`, and so does a quotient that may be
+the smallest `int` by -1. Whatever may trap stays on `long` and is cut by `l2i`, as is an operation of two such values:
+one `ladd` and one `l2i` are fewer than two `l2i` and an `iadd`. Two 64-bit integers that fit an `int`, and that no
+`l2i` is needed for, are compared as `int`s: `(i + 1L) % 4L == 0L` is `irem` and `ifne`.
 
 ## Steps of a variable in the JVM backend
 
@@ -378,6 +398,13 @@ The checks lie inside the methods. HotSpot inlines every method of up to 35 byte
 to, and a hot one of up to 325; it never compiles one of 8,000 bytes or more, which a function reached when
 every access was written out in place. The view, the index and the value are computed before the call and so
 before the check, as in .NET.
+
+A local span over a whole new array needs no such object ([#3736](https://github.com/Hawkynt/Polypiler/issues/3736)):
+`JvmWholeViews` makes `Span<int> t = stackalloc int[64]` an `int[]`, so `t[i]` is `iaload`, `t.Length` is
+`arraylength` and `t.Fill(v)` is `Arrays.fill`. Every value of the local has to be a `stackalloc`, a new array, a
+list of elements or a choice between such, and nothing may ask for the view as a whole: a call, a copy, a
+comparison, a word of bytes or a closure keeps it. A slice of the array is a view as before. The exceptions are
+those of the view.
 
 ## Checked conversions of floats in the JVM backend
 
