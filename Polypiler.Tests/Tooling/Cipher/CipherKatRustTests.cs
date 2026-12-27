@@ -832,6 +832,49 @@ public sealed class CipherKatRustTests {
   public void Value_IsALiteralOfTheTypeTheTranslationTakes(string json, string type, string literal)
     => Assert.That(RustPrinter.Print(KatRustCrate.Value(Recorded(json), type)), Is.EqualTo(literal));
 
+  private static string Hex(int length) => Convert.ToHexStringLower([.. Enumerable.Range(0, length).Select(index => (byte)index)]);
+
+  private static string Data(int length) => KatRustCrate.DataFile([.. Enumerable.Range(0, length).Select(index => (byte)index)]);
+
+  [Test]
+  public void Value_OfBytesOverTheLiteralLimit_IsReadFromTheirFile_AtTheLimitALiteral() {
+    string Printed(int length, string type) => RustPrinter.Print(KatRustCrate.Value(Recorded($$"""{"t":"bytes","v":"{{Hex(length)}}"}"""), type));
+    Assert.That(Printed(KatRustCrate.LiteralBytes, "&[u8]"), Does.StartWith("&[\n    0, 1, 2,"), "test design 2: on the limit");
+    Assert.That(Printed(KatRustCrate.LiteralBytes - 1, "Vec<u8>"), Does.StartWith("vec![\n    0, 1,"), "test design 2: inside the limit");
+    Assert.That(Printed(KatRustCrate.LiteralBytes + 1, "&[u8]"), Is.EqualTo($"&*include_bytes!(\"{Data(KatRustCrate.LiteralBytes + 1)}\")"), "test design 2: outside the limit");
+    Assert.That(Printed(KatRustCrate.LiteralBytes + 1, "Vec<u8>"), Is.EqualTo($"include_bytes!(\"{Data(KatRustCrate.LiteralBytes + 1)}\").to_vec()"), "test design 4: a vector");
+    Assert.That(Printed(KatRustCrate.LiteralBytes + 1, "[u8; 65537]"), Is.EqualTo($"*include_bytes!(\"{Data(KatRustCrate.LiteralBytes + 1)}\")"), "test design 4: an array");
+    Assert.That(Printed(KatRustCrate.LiteralBytes + 1, "Rc<RefCell<Vec<f64>>>"), Does.StartWith("Rc::new(").And.Contain($"include_bytes!(\"{Data(KatRustCrate.LiteralBytes + 1)}\")").And.Contain(".map(f64::from)").And.Contain(".collect::<Vec<f64>>()"), "test design 4: a shared list of a wider number, kangaroo's Feed");
+    Assert.That(Printed(KatRustCrate.LiteralBytes + 1, "&[u32]"), Does.StartWith("&include_bytes!("), "test design 4: a slice of a wider number");
+    Assert.That(Printed(KatRustCrate.LiteralBytes + 1, "[u32; 65537]"), Does.StartWith("[\n    0, 1, 2,"), "test design 4: an array of a wider number stays a literal");
+    Assert.That(() => Printed(KatRustCrate.LiteralBytes + 1, "&[i8]"), Throws.TypeOf<KatRustException>().With.Message.EqualTo("the number 128 is outside the range of i8 the translation takes"), "test design 3: a narrower number stays a literal, which refuses the bytes");
+    Assert.That(Data(1), Does.Match("^data/[0-9a-f]{64}\\.bin$"));
+  }
+
+  [Test]
+  public void Write_PutsTheBytesOverTheLiteralLimit_InFilesBesideTheTests() {
+    foreach (var file in Directory.EnumerateFiles(Path.Combine(_mini, "rust"), "*", SearchOption.AllDirectories))
+      Scratch.Write(Path.Combine(this._root, KatRustCrate.Translation), Path.GetRelativePath(Path.Combine(_mini, "rust"), file), File.ReadAllBytes(file));
+    var over = Hex(KatRustCrate.LiteralBytes + 1);
+    var large = Vector(input: $$"""{"t":"bytes","v":"{{over}}"}""", expected: over);
+    var keyed = Vector($$$"""[{"set":"key","value":{"t":"array","v":[{"t":"bytes","v":"{{{Hex(KatRustCrate.LiteralBytes + 2)}}}"}]}}]""");
+    var algorithm = new KatAlgorithm("XorSum-0", [large, keyed]);
+    KatRustCrate.Write(this._root, [(algorithm, large), (algorithm, keyed)]);
+    var data = Path.Combine(this._root, "tests", KatRustCrate.DataFolder);
+    Assert.That(Directory.EnumerateFiles(data).Select(Path.GetFileName).Order(StringComparer.Ordinal), Is.EqualTo(new[] { Data(KatRustCrate.LiteralBytes + 1), Data(KatRustCrate.LiteralBytes + 2) }.Select(Path.GetFileName).Order(StringComparer.Ordinal)), "the input and the answer share one file, an element of an array has its own");
+    Assert.That(File.ReadAllBytes(Path.Combine(this._root, "tests", Data(KatRustCrate.LiteralBytes + 1))), Is.EqualTo(Convert.FromHexString(over)));
+    var text = File.ReadAllText(Path.Combine(this._root, "tests", "kat.rs"));
+    Assert.That(text.Split($"\"{Data(KatRustCrate.LiteralBytes + 1)}\"").Length - 1, Is.EqualTo(2), "the input and the answer are read from their file");
+  }
+
+  [Test]
+  public void Data_OfAVectorAtTheLimit_IsNone_AndOfAnInstancesStep_ItsBytes() {
+    var at = Hex(KatRustCrate.LiteralBytes);
+    Assert.That(KatRustCrate.Data(Vector(input: $$"""{"t":"bytes","v":"{{at}}"}""", expected: at)), Is.Empty, "test design 2: on the limit");
+    var instance = $$$"""{"t":"instance","file":"b.js","algorithm":"B","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"{{{Hex(KatRustCrate.LiteralBytes + 1)}}}"}}]}""";
+    Assert.That(KatRustCrate.Data(Vector($$"""[{"set":"inner","value":{{instance}}}]""")).Select(bytes => bytes.Length), Is.EqualTo(new[] { KatRustCrate.LiteralBytes + 1 }));
+  }
+
   [TestCase("""{"t":"number","v":256}""", "u8", "the number 256 is outside the range of u8 the translation takes")]
   [TestCase("""{"t":"number","v":-1}""", "u8", "the number -1 is outside the range of u8 the translation takes")]
   [TestCase("""{"t":"number","v":-129}""", "i8", "the number -129 is outside the range of i8 the translation takes")]

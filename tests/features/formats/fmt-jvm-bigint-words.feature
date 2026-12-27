@@ -35,6 +35,24 @@ Feature: BigInt words in a long on the JVM
     Then java prints 9227663877100385701
     And the method "half" of the class takes "java.math.BigInteger"
 
+  Scenario Outline: The low bytes of a number are taken from a long
+    Given the JavaScript module of a helper that adds 8 bytes of a number of BigInt from bit 0 on
+    When it is translated to JVM bytecode and run by java with <number>
+    Then java prints <sum>
+    And the method "bytes" of the class takes "long"
+
+    Examples:
+      | number               | sum  |
+      | 18446744073709551615 | 2040 |
+      | 18446744073709551616 | 0    |
+      | -1                   | 2040 |
+
+  Scenario: Bytes that reach above bit 64 are taken from the whole number
+    Given the JavaScript module of a helper that adds 8 bytes of a number of BigInt from bit 8 on
+    When it is translated to JVM bytecode and run by java with 18446744073709551616
+    Then java prints 1
+    And the method "bytes" of the class takes "java.math.BigInteger"
+
   Scenario Outline: An exported mixer is called with words inside of the module
     Given the JavaScript module of a mixer that is exported and called by the module itself
     When it is translated to JVM bytecode and run by java with <seed>
@@ -200,3 +218,40 @@ Feature: BigInt words in a long on the JVM
     When it is translated to JVM bytecode and run by java with 1
     Then java prints 44634990610540963195007643207544300396
     And the functions of the module multiply "java.math.BigInteger"
+
+  Scenario Outline: A state of 128 bits is two long fields
+    Given the JavaScript module of a multiplicative generator with a state of 128 bits
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the class "Generator" has the field "_state$low" of the type "long"
+    And the class "Generator" has the field "_state$high" of the type "long"
+
+    Examples:
+      | seed                 | word                 |
+      | 0                    | 5449462376803079446  |
+      | 1                    | 10898924753606158893 |
+      | 18446744073709551615 | 16034331578906939815 |
+
+  Scenario: A state of 128 bits that is also read whole stays a BigInteger
+    Given the JavaScript module of a multiplicative generator that also gives its whole state
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 201049675608390746620949562143185249102
+    And the class "Generator" has the field "_state" of the type "java.math.BigInteger"
+
+  Scenario Outline: The value of an assignment is a word where it is used
+    Given the JavaScript module of a mixer that adds to a word inside of an argument
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the functions of the module never add "java.math.BigInteger"
+
+    Examples:
+      | seed                 | word                |
+      | 0                    | 788335657517528108  |
+      | 1                    | 5390713420680998449 |
+      | 18446744073709551615 | 8401058061432623115 |
+
+  Scenario: The value of an assignment that is read whole stays a BigInteger
+    Given the JavaScript module of a mixer that gives the whole value of such an addition
+    When it is translated to JVM bytecode and run by java with 18446744073709551615
+    Then java prints 36893488147419103230
+    And the functions of the module add "java.math.BigInteger"
