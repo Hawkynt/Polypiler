@@ -111,11 +111,13 @@ public static partial class PowerBasicEmitter {
         shared.Add(new PbShared(new(PendingName, new("INTEGER"))));
         procedures.Add(this.Caught());
       }
-      procedures = this.Released(procedures);
+      var pools = this.PoolProcedures().ToList();
+      var lists = this.ListProcedures().ToList();
+      procedures = this.Released(procedures, [.. pools, .. lists]);
       shared.InsertRange(0, [.. this.PoolDeclarations(), .. this.ListDeclarations()]);
-      procedures.AddRange(this.PoolProcedures());
+      procedures.AddRange(pools);
       procedures.AddRange(this.ReleaseProcedures());
-      procedures.AddRange(this.ListProcedures());
+      procedures.AddRange(lists);
       declarations.AddRange(shared.Select((declaration, index) => declaration with { Leading = index == 0 ? PbTrivia.Blank : PbTrivia.None }));
       declarations.AddRange(procedures.Select(procedure => procedure with { Leading = PbTrivia.Blank }));
       if (needsInit) {

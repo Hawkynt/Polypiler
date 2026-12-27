@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Backends.PowerBasic.Passes;
 using Polypiler.Core.Backends.PowerBasic.Syntax;
 using Polypiler.Core.IR;
 
@@ -82,17 +83,36 @@ public static partial class PowerBasicEmitter {
       return tops;
     }
 
-    /// <summary>The procedures of the module with every region's marks taken at its start and its tops rolled back before each of its exits and at its end.</summary>
-    private List<PbProcedure> Released(List<PbProcedure> procedures) {
+    /// <summary>
+    /// The procedures of the module with every region's marks taken at its start and its tops rolled
+    /// back before each of its exits and at its end. A region marks only the tops that it, or a
+    /// procedure it reaches through calls, names: a top nothing on the way touches cannot grow during
+    /// the call, and each rollback the region would carry for it is code the PowerBASIC compiler has to
+    /// build for nothing.
+    /// </summary>
+    /// <param name="procedures">The procedures of the module's functions.</param>
+    /// <param name="helpers">The procedures of the pools and the lists, which the regions call.</param>
+    private List<PbProcedure> Released(List<PbProcedure> procedures, IReadOnlyList<PbProcedure> helpers) {
       if (this._regions.Count == 0)
         return procedures;
-      var tops = this.Tops();
-      if (tops.Count == 0)
+      var all = this.Tops();
+      if (all.Count == 0)
         return procedures;
+
+      var mentions = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+      foreach (var procedure in procedures.Concat(helpers))
+        mentions.TryAdd(Bare(procedure.Name), [.. PowerBasicUnusedDeclarations.Names(procedure).Select(Bare)]);
 
       var result = new List<PbProcedure>();
       foreach (var procedure in procedures) {
         if (!this._regions.TryGetValue(procedure.Name, out var region)) {
+          result.Add(procedure);
+          continue;
+        }
+
+        var named = Reached(Bare(procedure.Name), mentions);
+        var tops = all.Where(top => named.Contains(top.Top)).ToList();
+        if (tops.Count == 0) {
           result.Add(procedure);
           continue;
         }
@@ -142,6 +162,25 @@ public static partial class PowerBasicEmitter {
       }
 
       return result;
+    }
+
+    /// <summary>A procedure's name without its type suffix, as a call and a declaration both spell it.</summary>
+    private static string Bare(string name) => name.TrimEnd('&', '%', '!', '#', '$', '@', '?');
+
+    /// <summary>Every name the procedure <paramref name="start"/> and the procedures it reaches through the names they mention mention.</summary>
+    private static HashSet<string> Reached(string start, Dictionary<string, HashSet<string>> mentions) {
+      var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+      var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { start };
+      var pending = new Stack<string>([start]);
+      while (pending.TryPop(out var name)) {
+        foreach (var mentioned in mentions[name]) {
+          named.Add(mentioned);
+          if (mentions.ContainsKey(mentioned) && visited.Add(mentioned))
+            pending.Push(mentioned);
+        }
+      }
+
+      return named;
     }
 
     /// <summary>

@@ -15,7 +15,7 @@ public static class PowerBasicTargetPasses {
 
   /// <summary>
   /// O0503, region release (#3815): a procedure whose allocations all die with its call marks the top
-  /// of every pool, store and the table of sequences when it starts and sets them back before each exit.
+  /// of every pool, store and the table of sequences it reaches when it starts and sets them back before each exit.
   /// The writer does it while it builds the tree, from <see cref="Polypiler.Core.IR.AllocationEscape"/>,
   /// so it is no pass of the pipeline; <c>--disable-opt O0503</c> switches it off.
   /// </summary>

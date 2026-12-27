@@ -85,15 +85,16 @@ public sealed class PowerBasicRegionTests {
   }
 
   [Test]
-  public void ARegion_MarksEveryTopAfterItsDeclarations_AndSetsThemBackAtItsEnd() {
+  public void ARegion_MarksTheTopsItReachesAfterItsDeclarations_AndSetsThemBackAtItsEnd() {
     var instance = Procedure("Instance&");
     Assert.That(instance, Does.Contain("PlyMarkTopTable AS LONG").And.Contain("PlyMarkELongTop AS LONG").And.Contain("PlyMarkSeqTop AS LONG"));
     Assert.That(instance, Does.Contain("  PlyMarkTopTable = PlyTopTable\n").And.Contain("  PlyMarkSeqTop = PlySeqTop\n"));
     var tail = instance[instance.IndexOf("  Instance& = TableResult&(tmp3)\n", System.StringComparison.Ordinal)..];
     Assert.That(tail.Split('\n')[1..^2], Is.EquivalentTo(new[] {
-      "  CALL PlyFreeTable(PlyMarkTopTable)", "  CALL PlyFreeItem(PlyMarkTopItem)", "  CALL PlyLFreeStr(PlyMarkEStrTop)",
-      "  PlyELongTop = PlyMarkELongTop", "  PlyEDwordTop = PlyMarkEDwordTop"
+      "  CALL PlyFreeTable(PlyMarkTopTable)", "  PlyELongTop = PlyMarkELongTop", "  PlyEDwordTop = PlyMarkEDwordTop"
     }));
+    // the pool of items and the store of strings are nothing Instance& or what it calls touches
+    Assert.That(instance, Does.Not.Contain("PlyMarkTopItem").And.Not.Contain("PlyMarkEStrTop"));
     Assert.That(tail, Does.EndWith("  PlySeqTop = PlyMarkSeqTop\nEND FUNCTION"));
     Assert.That(instance.IndexOf("CALL PlyInit", System.StringComparison.Ordinal), Is.LessThan(instance.IndexOf("PlyMarkTopTable = PlyTopTable", System.StringComparison.Ordinal)));
   }
@@ -184,6 +185,18 @@ public sealed class PowerBasicRegionTests {
   public void ARegionThatOnlyAllocatesNativeArrays_HasNothingToMark() {
     var text = Emitted("public static class Demo { public static int Native(int n) { var a = new int[3]; a[0] = n; return a[0]; } }");
     Assert.That(text, Does.Not.Contain("PlyMark"));
+  }
+
+  [Test]
+  public void ARegionThatOnlyAllocatesNativeArrays_HasNothingToMark_NextToOneThatUsesAList() {
+    var text = Emitted("""
+      using System.Collections.Generic;
+      public static class Demo {
+        public static int Native(int n) { var a = new int[3]; a[0] = n; return a[0]; }
+        public static int Listed(int n) { var l = new List<int>(); l.Add(n); return l[0]; }
+      }
+      """);
+    Assert.That(Marking(text), Is.EqualTo(new[] { "Listed&" }), text);
   }
 
   [Test]

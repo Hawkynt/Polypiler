@@ -2,7 +2,7 @@
 Feature: PowerBASIC region release of allocations that die with their call
   The PowerBASIC backend keeps objects and lists in append-only pools of 64 KiB arrays. A function
   whose allocations, its own and those of everything it calls, all die when it returns is a region
-  (O0503, #3815): it marks the top of every pool when it starts and sets them back at every exit. A
+  (O0503, #3815): it marks the top of every pool it reaches when it starts and sets them back at every exit. A
   function that returns, stores, captures or passes on a reference keeps its allocations, and the opt
   report says why. The expected values are those of the C# source.
 

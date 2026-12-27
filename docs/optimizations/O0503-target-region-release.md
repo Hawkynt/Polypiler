@@ -14,8 +14,8 @@ makes a temporary object per call - a cipher's instance per test vector - filled
 stopped with error 7, where .NET's or JavaScript's collector would have reclaimed it.
 
 A function is a **region** when it allocates, directly or through a call, returns no reference, is not
-async, and nothing allocated during a call of it can outlive the call. Its procedure copies every top
-into a `LOCAL` mark of a `LOCAL` line of its own after its declarations and the call of the initializer, and sets every top back
+async, and nothing allocated during a call of it can outlive the call. Its procedure copies each top it
+reaches into a `LOCAL` mark of a `LOCAL` line of its own after its declarations and the call of the initializer, and sets those tops back
 before each `EXIT FUNCTION`/`EXIT SUB` and at its end:
 
 - an object pool through `PlyFree<Root>(mark)`, which zeroes each released record and empties its
@@ -98,9 +98,12 @@ escape found>`, for example `region: Make kept: returns a reference`.
 
 ## When it applies
 
-To every function of a module the PowerBASIC backend writes that the analysis proves a region. The
-marks cover every pool, store and the table of sequences of the module, not only those the call
-subtree touches: a top nothing in the call moved is set back to its own value.
+To every function of a module the PowerBASIC backend writes that the analysis proves a region. A
+region marks only the tops that its procedure, or a procedure it reaches through the names it calls,
+names - its own code, the pools' allocators, the list procedures and the dispatchers. A top nothing on
+the way names cannot grow during the call, and a rollback for it would be code PB-Compiler builds for
+nothing: marking every top of the module made the pb36 build of the collections fixture take about a
+third more time. A region that reaches no top, one that only allocates native arrays, is left as it is.
 
 ## When it must not fire
 
