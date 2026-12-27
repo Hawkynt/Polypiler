@@ -238,6 +238,25 @@ Feature: BigInt words in a long on the JVM
     Then java prints 201049675608390746620949562143185249102
     And the class "Generator" has the field "_state" of the type "java.math.BigInteger"
 
+  Scenario Outline: A state of 128 bits goes through the calls of its class in two long
+    Given the JavaScript module of a generator that hands a state of 128 bits to its methods
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the module calls "_mix$word", which takes "Generator, long, long"
+    And the method "next" of the class computes nothing with "java.math.BigInteger"
+
+    Examples:
+      | seed                 | word                 |
+      | 0                    | 3888478122863274647  |
+      | 1                    | 13161434355385648521 |
+      | 18446744073709551615 | 515161707311307045   |
+
+  Scenario: A step of 128 bits that is also read whole gives a BigInteger
+    Given the JavaScript module of a generator that hands a state of 128 bits to its methods and gives it whole
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 102693267279049286627286892424040668098
+    And the class "Generator" has the field "_state" of the type "java.math.BigInteger"
+
   Scenario Outline: The value of an assignment is a word where it is used
     Given the JavaScript module of a mixer that adds to a word inside of an argument
     When it is translated to JVM bytecode and run by java with <seed>

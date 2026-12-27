@@ -186,14 +186,13 @@ internal sealed class JvmWordFacts {
 
   /// <summary>
   /// Takes a variable back that is read whole at a place where it may be no word: from one <c>long</c> to two, a parameter
-  /// aside, and from there to an arbitrary-precision integer.
+  /// too (#3645), and from there to an arbitrary-precision integer.
   /// </summary>
   /// <returns>Whether it was held in one or two until now.</returns>
   public bool Widen(string function, IrLocal local) {
     if (!this._words[function].Remove(local))
       return this._pairs[function].Remove(local);
-    if (!this.IsParameter(function, local))
-      this._pairs[function].Add(local);
+    this._pairs[function].Add(local);
     return true;
   }
 
@@ -202,6 +201,14 @@ internal sealed class JvmWordFacts {
 
   /// <summary>Whether an argument of a call goes to a parameter that is held in a <c>long</c>.</summary>
   public bool TakesWord(string function, int index) => this.WordsOf(function) is { Count: > 0 } words && words.Contains(this._functions[function].Parameters[index]);
+
+  /// <summary>The parameter an argument of a call goes to as two <c>long</c> (#3645); <see langword="null"/> where it does not.</summary>
+  public IrLocal? PairTaking(string function, int index)
+    => this.PairsOf(function) is { Count: > 0 } pairs && this._functions[function].Parameters[index] is var parameter && pairs.Contains(parameter) ? parameter : null;
+
+  /// <summary>Whether only the module calls a function and every number it gives is in <c>[0, 2^128)</c>, but not every one a word.</summary>
+  public bool ReturnsDouble(string function)
+    => this._own.Contains(function) && this._functions[function].ReturnType.IsBigInt && !this.ReturnsWord(function) && this._results.GetValueOrDefault(function) is { } range && range.IsIn(JvmWholeRange.Double);
 
   /// <summary>Looks for the facts.</summary>
   /// <returns>Whether they were found within the budget.</returns>

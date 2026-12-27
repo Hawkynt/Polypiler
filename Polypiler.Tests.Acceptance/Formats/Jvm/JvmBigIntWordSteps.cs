@@ -451,6 +451,37 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  // The step of PCG by Melissa O'Neill (Apache-2.0), as Cipher writes it; the values of the scenarios are those of node.
+  [Given("^the JavaScript module of a generator that hands a state of 128 bits to its methods( and gives it whole)?$")]
+  public void GivenAStateOf128BitsInCalls(string what) => this.Import($$"""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    const W = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
+    export class Generator {
+      /** @param {bigint} seed */
+      constructor(seed) {
+        const word = seed & M;
+        /** @type {bigint} */
+        this._state = ((word << 64n) | (word ^ M)) & W;
+        /** @type {bigint} */
+        this.FACTOR = 0x2360ED051FC65DA44385DF649FCCF645n;
+      }
+      /** @param {bigint} s @returns {bigint} */
+      _step(s) { const next = (s * this.FACTOR + 0x5851F42D4C957F2D14057B7EF767814Fn) & W; return next; }
+      /** @param {bigint} s @returns {bigint} */
+      _mix(s) { const count = Number(s >> 122n); let word = (s ^ (s >> 64n)) & M; if (count > 0) word = ((word >> BigInt(count)) | (word << BigInt(64 - count))) & M; return word; }
+      /** @returns {bigint} */
+      next() { this._state = this._step(this._state); return this._mix(this._state); }
+      {{(what.Length > 0 ? "/** @returns {bigint} */ whole() { return this._state; }" : "")}}
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      const generator = new Generator(BigInt(text));
+      let word = 0n;
+      for (let i = 0; i < 4; i++) word = (word ^ generator.next()) & M;
+      return {{(what.Length > 0 ? "generator.whole()" : "word")}}.toString();
+    }
+    """);
+
   private void Import(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Diagnostics, Is.Empty);
@@ -499,6 +530,14 @@ public sealed class JvmBigIntWordSteps {
   public void HasField(string type, string field, string java) {
     var lines = this._code.Split('\n').Select(line => line.Trim()).SkipWhile(line => !line.Contains($"class {type} ", StringComparison.Ordinal));
     Assert.That(lines.TakeWhile(line => line != "}"), Has.Some.EqualTo($"public {java} {field};"));
+  }
+
+  /// <summary>Looks at the arithmetic of a method; the result it gives others is made of its word by a helper.</summary>
+  [Then("^the method \"(.+)\" of the class computes nothing with \"(.+)\"$")]
+  public void ComputesNothing(string name, string type) {
+    var body = this._code.Split('\n').Select(line => line.Trim()).SkipWhile(line => !line.EndsWith($" {name}();", StringComparison.Ordinal)).Skip(1).TakeWhile(line => line.Length > 0).ToList();
+    Assert.That(body, Has.Some.Contains("lmul"));
+    Assert.That(body.Where(line => line.Contains("invokevirtual", StringComparison.Ordinal) && line.Contains($"Method {type.Replace('.', '/')}.", StringComparison.Ordinal)), Is.Empty);
   }
 
   [Then("^no method of the class takes or gives \"(.+)\"$")]

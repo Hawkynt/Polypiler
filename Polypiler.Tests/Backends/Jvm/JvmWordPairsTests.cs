@@ -147,17 +147,26 @@ public sealed class JvmWordPairsTests {
   [TestCase("((a - b) >> 8n) * b >> 64n")]
   [TestCase("((a / (b + 1n)) * (a << 130n)) >> 64n")]
   [TestCase("(a * b) >> (b & 63n)")]
-  [TestCase("(a ** 3n) >> 64n")]
   [TestCase("((a * b) << (b & 63n)) >> 64n")]
   [TestCase("(((a * b) >> (b & 63n)) * a) >> 64n")]
   [TestCase("((((a * b) / 3n) >> 3n) * a) >> 64n")]
-  [TestCase("(-(a ** 3n)) >> 64n")]
-  [TestCase("(a * b + a ** 3n) >> 64n")]
-  [TestCase("((a ** 3n) << 3n) >> 64n")]
   public void AnotherExpression_StaysExact(string expression) {
     var module = Two("", expression);
     var words = Run(module);
     Assert.That(Arithmetic(words, "g"), Is.Not.Empty);
+    foreach (var (a, b) in _words.SelectMany(a => _words.Select(b => (a.ToString(CultureInfo.InvariantCulture), b.ToString(CultureInfo.InvariantCulture)))))
+      Assert.That(Called(words, "f", a, b), Is.EqualTo(Called(module, "f", a, b)));
+  }
+
+  /// <summary>Test design 5: a power is multiplied out in statements of its own, whose variables are pairs too (#3645).</summary>
+  [TestCase("(a ** 3n) >> 64n")]
+  [TestCase("(-(a ** 3n)) >> 64n")]
+  [TestCase("(a * b + a ** 3n) >> 64n")]
+  [TestCase("((a ** 3n) << 3n) >> 64n")]
+  public void APower_IsExactModulo128Bits(string expression) {
+    var module = Two("", expression);
+    var words = Run(module);
+    Assert.That(Arithmetic(words, "g"), Is.Empty);
     foreach (var (a, b) in _words.SelectMany(a => _words.Select(b => (a.ToString(CultureInfo.InvariantCulture), b.ToString(CultureInfo.InvariantCulture)))))
       Assert.That(Called(words, "f", a, b), Is.EqualTo(Called(module, "f", a, b)));
   }

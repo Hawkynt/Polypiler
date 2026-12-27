@@ -71,7 +71,8 @@ internal static partial class JvmWords {
       foreach (var local in pairs) {
         var pair = (Low: local with { Name = local.Name + JvmWordFields.Low, Type = IrType.U64 }, High: local with { Name = local.Name + JvmWordFields.High, Type = IrType.U64 });
         this._pairs[local] = pair;
-        this._made.AddRange([pair.Low, pair.High]);
+        if (!facts.IsParameter(function.Name, local))
+          this._made.AddRange([pair.Low, pair.High]);
       }
     }
 
@@ -84,6 +85,10 @@ internal static partial class JvmWords {
         return [new IrAssign(pair.Low, words.Low), new IrAssign(pair.High, high)];
       }),
       IrFieldStore { Field: var field } store when facts.IsPairField(field) => this.Stored(store, this.HalvesOf(field)),
+      // What a call computes for its parameters stands in front of it.
+      IrExprStmt { Expression: IrCall call } evaluated when this.Inside(call) is var inside => inside is IrBlockValue block
+        ? [.. block.Body.Statements, evaluated with { Expression = block.Value }]
+        : [evaluated with { Expression = inside }],
       _ => base.Statements(statement)
     };
 
@@ -112,7 +117,7 @@ internal static partial class JvmWords {
     /// inside of an expression, where none may await.
     /// </summary>
     private bool IsPairToShift(IrExpr number, int count)
-      => (count <= 64 || this.Range(number).IsIn(JvmWholeRange.Double)) && this.IsPair(number) && !IrTree.Nodes(number).Any(node => node is IrAwait);
+      => !this.IsSplit(number) && (count <= 64 || this.Range(number).IsIn(JvmWholeRange.Double)) && this.IsPair(number) && !IrTree.Nodes(number).Any(node => node is IrAwait);
 
     /// <summary>The low 64 bits of a pair that is shifted to the right.</summary>
     private IrExpr LowOfShifted(IrBinary shift, int count) {
@@ -151,12 +156,14 @@ internal static partial class JvmWords {
 
     /// <summary>
     /// Whether a number is computed as a pair: every part of it is a word, a <c>long</c> with a sign, a constant or a
-    /// variable that is a pair, or may still become one, or such a field of an object in a variable.
+    /// variable that is a pair, or may still become one, or such a field of an object in a variable. Any other field is
+    /// split into its words where it is read (#3645).
     /// </summary>
     private bool IsPair(IrExpr expression) => this._closures == 0 && (this.IsPart(expression) || expression switch {
       IrBigConst => true,
-      IrLocalRef { Local: var local } => this._pairs.ContainsKey(local) || this._words.ContainsKey(local) && !facts.IsParameter(this._name, local),
-      IrFieldLoad { Target: IrLocalRef, Field: var field } => facts.MayBePair(field),
+      IrLocalRef { Local: var local } => this._pairs.ContainsKey(local) || this._words.ContainsKey(local),
+      IrFieldLoad { Target: IrLocalRef } => true,
+      IrBlockValue block => this.IsPair(block.Value),
       IrUnary { Op: IrUnaryOp.BitNot or IrUnaryOp.Negate, Operand: var operand } => this.IsPair(operand),
       IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary => this.IsPair(binary.Left) && this.IsPair(binary.Right),
       IrBinary { Op: IrBinaryOp.ShiftLeft } shift => this.CountOf(shift.Right) is not null && this.IsPair(shift.Left),
@@ -164,6 +171,9 @@ internal static partial class JvmWords {
       IrBinary { Op: IrBinaryOp.ShiftRight } shift => this.CountOf(shift.Right) is not null && this.Range(shift.Left).IsIn(JvmWholeRange.Double) && this.IsPair(shift.Left),
       _ => false
     });
+
+    /// <summary>Whether an expression reads a field that stays an arbitrary-precision integer, of which a pair is made with a shift.</summary>
+    private bool IsSplit(IrExpr expression) => expression is IrFieldLoad load && !this.IsPart(load) && !facts.MayBePair(load.Field);
 
     /// <summary>The two words of a number, each a constant or a variable; the statements that compute them are added to the steps, every part once and in its order.</summary>
     /// <param name="expression">A number that <see cref="IsPair"/>.</param>
@@ -183,6 +193,13 @@ internal static partial class JvmWords {
           // One word is not enough for it: it is a pair when the module is rebuilt the next time.
           this.TakeBack(local);
           return (_zero, _zero);
+        case IrFieldLoad load when this.IsSplit(load): {
+          var number = this.Kept(new IrFieldLoad(this.Value(load.Target), load.Field) { Origins = load.Origins });
+          return (low ? this.Named(new IrConvert(IrType.U64, number)) : _zero, this.Named(new IrConvert(IrType.U64, new IrBinary(IrBinaryOp.ShiftRight, number, new IrConst(IrType.I32, WordBits)))));
+        }
+        case IrBlockValue block:
+          this._steps.AddRange(this.Block(block.Body).Statements);
+          return this.Halves(block.Value, low);
         case IrFieldLoad load:
           if (facts.IsPairField(load.Field))
             return (low ? this.Named(this.LowOf(load)) : _zero, this.Named(new IrFieldLoad(this.Value(load.Target), this.HalvesOf(load.Field).High) { Origins = load.Origins }));
@@ -228,9 +245,9 @@ internal static partial class JvmWords {
     /// <summary>A word as a constant or a variable, which can be read more than once.</summary>
     private IrExpr Named(IrExpr word) => word is IrConst || word is IrLocalRef && !this._writes ? word : this.Kept(word);
 
-    /// <summary>A variable of its own with a word.</summary>
+    /// <summary>A variable of its own with a word, or with what else is read more than once.</summary>
     private IrLocalRef Kept(IrExpr word) {
-      var local = new IrLocal($"$pair{this._made.Count}", IrType.U64);
+      var local = new IrLocal($"$pair{this._made.Count}", word.Type);
       this._made.Add(local);
       this._steps.Add(new IrDeclare(local, word));
       return new IrLocalRef(local);

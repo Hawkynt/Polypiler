@@ -403,8 +403,18 @@ it overrides has no copy, and neither has a constructor.
   `p$high`. `+`, `-`, `*`, `&`, `|`, `^`, the complement, the negation and `<<` are computed modulo 2^128, which the low 64
   bits of `x >> k` for `k` up to 64 are a part of whatever `x` is; for a larger `k`, and for a `>>` inside of `x`, the number
   shifted must be known to lie in `[0, 2^128)`. Every part has to be a word, a signed `long`, a constant or such a variable.
-  One read of the whole number takes the variable back. Arrays, parameters, results and what a closure computes are never
-  two `long`: the 128 bits `_permute` of `random/pcg` takes are a `BigInteger`.
+  One read of the whole number takes the variable back. Arrays and what a closure computes are never two `long`.
+- Such a number stays two `long` across the calls inside of the module
+  ([#3645](https://github.com/Hawkynt/Polypiler/issues/3645)). The copy `<name>$word` takes a parameter of 128 bits as
+  `<parameter>$low` and `<parameter>$high`, as `_permute` of `random/pcg` does, where every call gives it a pair. The JVM
+  returns one value, so a function whose results lie in `[0, 2^128)` and are no words, as `_lcgStep` of
+  `random/pcg64-dxsm`, is written where it is called, if it is only declarations and one `return` and has at most 60
+  nodes; any other one gives a `BigInteger`. A field that stays a `BigInteger`, a public one for instance, is split into
+  its two words where a pair is computed with it.
+- A field of BigInt whose name is in capitals, as `MASK_128` of `random/pcg64-dxsm`, is taken for a constant
+  ([#3645](https://github.com/Hawkynt/Polypiler/issues/3645)) where only the constructors write it, all end with the same
+  constant in it, and nothing can read it before: the methods of the object use the number. The Java field stays, but these
+  methods no longer read it, so a number Java code puts there changes nothing for them.
 - An internal field that is read that way is two fields ([#3630](https://github.com/Hawkynt/Polypiler/issues/3630)):
   `_state` of `random/lehmer64` is `_state$low` and `_state$high`, both `public long`, which hold the number modulo 2^128.
   Every number the module stores there has to be computed as such a pair, and the object has to be in a variable, as

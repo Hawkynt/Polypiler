@@ -42,17 +42,33 @@ internal static partial class JvmWords {
       return module;
 
     var inlined = Constants.Run(module);
-    inlined = new Inliner(inlined).Run(inlined);
+    inlined = FieldConstants.Run(new Inliner(inlined).Run(inlined));
     var facts = new JvmWordFacts(inlined, budget);
     var copies = new Copies(inlined, facts);
     if (!copies.IsEmpty) {
       var copied = copies.AddTo(inlined);
-      var more = new JvmWordFacts(copied, budget);
-      if (more.Find())
-        return copies.Kept(new Rewriter(more).Run(copied));
+      if (Rebuilt(copied, budget) is { } rebuilt)
+        return copies.Kept(rebuilt);
     }
 
-    return facts.Find() ? new Rewriter(facts).Run(inlined) : module;
+    return Rebuilt(inlined, budget) ?? module;
+  }
+
+  /// <summary>The module with the words that are found in it, and with the functions that give 128 bits written where they are called; <see langword="null"/> where the budget does not suffice.</summary>
+  private static IrModule? Rebuilt(IrModule module, int budget) {
+    var facts = new JvmWordFacts(module, budget);
+    if (!facts.Find())
+      return null;
+
+    var placer = new Placer(module, facts);
+    if (!placer.IsEmpty) {
+      var placed = placer.Run(module);
+      var more = new JvmWordFacts(placed, budget);
+      if (more.Find())
+        return new Rewriter(more).Run(placed);
+    }
+
+    return new Rewriter(facts).Run(module);
   }
 
   /// <summary>A walk that rebuilds the functions of a module from the inside out.</summary>
@@ -232,7 +248,7 @@ internal static partial class JvmWords {
       var body = this.Block(function.Body);
       return function with {
         ReturnType = this._returnsWord ? IrType.U64 : facts.Arrays.ReturnsHeld(function.Name) ? JvmWordArrays.Narrow(function.ReturnType) : function.ReturnType,
-        Parameters = [.. function.Parameters.Select(this.Local)],
+        Parameters = [.. function.Parameters.SelectMany(parameter => this._pairs.TryGetValue(parameter, out var pair) ? new[] { pair.Low, pair.High } : [this.Local(parameter)])],
         Locals = [.. function.Locals.Where(local => !this._pairs.ContainsKey(local)).Select(this.Local), .. this._made],
         Body = body
       };
@@ -317,6 +333,8 @@ internal static partial class JvmWords {
     protected override IrExpr Inside(IrExpr expression) {
       switch (expression) {
         case IrCall call:
+          if (Enumerable.Range(0, call.Arguments.Count).Any(index => facts.PairTaking(call.Function, index) is not null))
+            return this.WithPairs(call);
           return call with {
             Type = facts.ReturnsWord(call.Function) ? IrType.U64 : facts.Arrays.ReturnsHeld(call.Function) ? JvmWordArrays.Narrow(call.Type) : call.Type,
             Arguments = [.. call.Arguments.Select((argument, index) => facts.TakesWord(call.Function, index) ? this.Low(argument) : this.Value(argument))]
