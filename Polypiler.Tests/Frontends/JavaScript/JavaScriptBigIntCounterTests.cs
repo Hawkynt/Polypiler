@@ -29,6 +29,10 @@ public sealed class JavaScriptBigIntCounterTests {
     export function widest(n) { let v = BigInt.asUintN(64, BigInt(n)); for (let r = 1; r <= 63; ++r) v = add(rotl(v, 1), BigInt(r)); return String(v); }
     /** @param {int32} n @returns {string} */
     export function hoisted(n) { var v = BigInt.asUintN(64, BigInt(n)); for (var r = 2; r < 5; r++) v = add(v, BigInt(r)); return String(v); }
+    /** @param {int64} a @param {int64} b @returns {int64} */
+    function less(a, b) { return BigInt.asIntN(64, a * 3n - b); }
+    /** @param {int32} n @returns {string} */
+    export function signed(n) { let v = BigInt.asIntN(64, BigInt(n)); for (let r = 0; r < 4; r++) v = less(v, BigInt(r)) + (BigInt(r) - 5n) * -BigInt(r); return String(v); }
     """;
 
   private const string Refused = """
@@ -40,6 +44,8 @@ public sealed class JavaScriptBigIntCounterTests {
     export function below(n) { let v = BigInt.asUintN(64, BigInt(n)); for (let r = -1; r < 3; r++) v = add(v, BigInt(r)); return String(v); }
     /** @param {int32} n @returns {string} */
     export function down(n) { let v = BigInt.asUintN(64, BigInt(n)); for (let r = 3; r >= 0; r--) v = add(v, BigInt(r)); return String(v); }
+    /** @param {int32} n @returns {string} */
+    export function unknown(n) { let v = BigInt.asUintN(64, BigInt(n)); for (let r = n; r < 3; r++) v = add(v, BigInt(r)); return String(v); }
     """;
 
   private static readonly System.Lazy<IrModule> _module = new(() => {
@@ -53,7 +59,7 @@ public sealed class JavaScriptBigIntCounterTests {
 
   /// <summary>
   /// Happy path, boundaries and equivalence classes: a counter from 0 below a literal, one from 1 up to 63 inclusive stepped by
-  /// <c>++r</c>, and one declared with <c>var</c>, each of the least, a small, a negative and the greatest <c>int32</c>.
+  /// <c>++r</c>, one declared with <c>var</c>, and one beside signed 64-bit integers, each of the least, a small, a negative and the greatest <c>int32</c>.
   /// </summary>
   [TestCase("rounds", 0, "153")]
   [TestCase("rounds", 1, "154")]
@@ -67,16 +73,20 @@ public sealed class JavaScriptBigIntCounterTests {
   [TestCase("hoisted", 1, "10")]
   [TestCase("hoisted", -1, "8")]
   [TestCase("hoisted", 2147483647, "2147483656")]
+  [TestCase("signed", 0, "42")]
+  [TestCase("signed", 1, "123")]
+  [TestCase("signed", -1, "-39")]
+  [TestCase("signed", 2147483647, "173946175449")]
   public void ABigIntOfACounterUpFromZeroOrMore_IsAUint64(string function, int n, string node) {
     Assert.That(System.Convert.ToString(IrInterpreter.Call(_module.Value, function, [n]), CultureInfo.InvariantCulture), Is.EqualTo(node), "interpreted");
     Assert.That(System.Convert.ToString(_compiled.Value.Method(function).Invoke(null, [n]), CultureInfo.InvariantCulture), Is.EqualTo(node), "C#");
   }
 
-  /// <summary>Error paths: a counter from -1, which a BigInt of no sign cannot hold, and a counter down, which falls below its start, stay refused.</summary>
+  /// <summary>Error paths: a counter from -1, which a BigInt of no sign cannot hold, a counter down, which falls below its start, and one from a parameter of unknown sign stay refused.</summary>
   [Test]
-  public void ACounterFromBelowZeroOrDown_StaysRefused() {
+  public void ACounterFromBelowZeroOrUnknownOrDown_StaysRefused() {
     var imported = JavaScriptFrontend.Import("counters.mjs", Refused, null);
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message),
-      Has.Exactly(2).EndsWith("'int64 where uint64 is expected' is not supported yet"));
+      Has.Exactly(3).EndsWith("'int64 where uint64 is expected' is not supported yet"));
   }
 }
