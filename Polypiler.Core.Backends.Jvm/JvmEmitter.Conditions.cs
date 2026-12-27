@@ -114,6 +114,7 @@ public static partial class JvmEmitter {
       }
 
       private void EmitComparisonJump(IrBinary comparison, bool when, JvmLabel target) {
+        comparison = this.OnInt(comparison);
         // The jump may ask for the opposite; how NaN compares is decided by the operator itself, so that it stays false (JVMS §3.5).
         var jump = when ? comparison.Op : Opposite(comparison.Op);
         var isEquality = comparison.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual;

@@ -27,17 +27,37 @@ public sealed class KotlinFrontendDifferentialTests {
 
   private static IEnumerable<string> Fixtures => KotlinFixture.Names;
 
+  // Each kotlinc call costs a start-up of about 14 s on a runner, so the originals are compiled by one
+  // call and the round trips by another, each fixture in a package of its own (#3574).
+  private static readonly Lazy<IReadOnlyDictionary<string, KotlinUnit>> _originals = new(() => KotlinFixture.Names.ToDictionary(fixture => fixture, Original, StringComparer.Ordinal));
+
+  private static readonly Lazy<KotlinSharedBuild> _originalsBuild = new(() => new KotlinSharedBuild([.. _originals.Value.Values]));
+
+  private static readonly Lazy<IReadOnlyDictionary<string, KotlinTranslation>> _roundTrips = new(() => KotlinFixture.Names
+    .Select(fixture => (fixture, module: KotlinFixture.Import(fixture)))
+    .Where(entry => !KotlinFixture.HasClasses(entry.module) && IrCollections.JavaHashed(entry.module).Count == 0)
+    .ToDictionary(entry => entry.fixture, entry => KotlinFixtures.Translate(entry.module), StringComparer.Ordinal));
+
+  private static readonly Lazy<KotlinSharedBuild> _roundTripsBuild = new(() => new KotlinSharedBuild([.. _roundTrips.Value.Values
+    .Where(kotlin => kotlin.Problems.Count == 0)
+    .Select(RoundTrip)]));
+
+  private static KotlinUnit RoundTrip(KotlinTranslation kotlin) => new(kotlin.Source!, kotlin.Package!, kotlin.Module!, kotlin.Names!);
+
+  private static KotlinUnit Original(string fixture) {
+    var module = KotlinFixture.Import(fixture);
+    return new KotlinUnit(KotlinFixture.SourceOf(fixture), fixture.ToLowerInvariant(), module, KotlinFixture.NamesOf(module));
+  }
+
   /// <summary>
   /// The recordings are what <c>kotlinc</c> does with the original. Run with <c>POLYPILER_RECORD=1</c>
   /// to write them after a fixture or its calls changed.
   /// </summary>
   [TestCaseSource(nameof(Fixtures))]
   public async Task Recording_IsWhatKotlincDoes(string fixture) {
-    var module = KotlinFixture.Import(fixture);
-    var calls = KotlinFixture.Cases(module);
-    var unit = new KotlinUnit(KotlinFixture.SourceOf(fixture), fixture.ToLowerInvariant(), module, KotlinFixture.NamesOf(module));
-    var jar = await KotlinDriver.BuildAsync([unit]);
-    var outcomes = await KotlinDriver.OutcomesAsync(jar, unit.Package, calls);
+    var unit = _originals.Value[fixture];
+    var calls = KotlinFixture.Cases(unit.Module);
+    var outcomes = await KotlinDriver.OutcomesAsync(await _originalsBuild.Value.JarOf(unit), unit.Package, calls);
     var lines = calls.Select((call, index) => KotlinFixture.Line(call, outcomes[index])).ToArray();
     if (Environment.GetEnvironmentVariable("POLYPILER_RECORD") == "1")
       KotlinFixture.Record(fixture, lines);
@@ -57,11 +77,9 @@ public sealed class KotlinFrontendDifferentialTests {
     var recorded = KotlinFixture.RecordedLines(fixture);
 
     IReadOnlyList<string>? roundTrip = null;
-    if (!KotlinFixture.HasClasses(module) && IrCollections.JavaHashed(module).Count == 0) {
-      var kotlin = KotlinFixtures.Translate(module);
+    if (_roundTrips.Value.TryGetValue(fixture, out var kotlin)) {
       Assert.That(kotlin.Problems, Is.Empty);
-      var jar = await KotlinDriver.BuildAsync([new KotlinUnit(kotlin.Source!, kotlin.Package!, kotlin.Module!, kotlin.Names!)]);
-      roundTrip = await KotlinDriver.OutcomesAsync(jar, kotlin.Package!, calls);
+      roundTrip = await KotlinDriver.OutcomesAsync(await _roundTripsBuild.Value.JarOf(RoundTrip(kotlin)), kotlin.Package!, calls);
     }
 
     var optimized = Optimizer.Run(module, new OptimizerOptions { Target = RuleTarget.Neutral }).Module;

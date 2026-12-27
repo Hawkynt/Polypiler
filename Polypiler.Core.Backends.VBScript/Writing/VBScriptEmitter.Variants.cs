@@ -118,7 +118,7 @@ public static partial class VBScriptEmitter {
     private static bool StoresIntoItsArray(IrFunction function, IrLocal parameter) {
       if (!parameter.Type.IsVariant)
         return false;
-      var nodes = IrSequences.Statements(function.Body).ToList();
+      var nodes = AllStatements(function.Body).ToList();
       return !nodes.OfType<IrAssign>().Any(assign => assign.Local == parameter)
         && nodes.OfType<IrStore>().Any(store => store.Array is IrVariantValue { Tag: IrVariantTag.Sequence, Value: IrLocalRef { Local: var held } } && held == parameter);
     }
