@@ -110,6 +110,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
+    this.ClassConstants();
     this.Globals();
     this.DeclareForeign(classes);
     foreach (var (file, semantics, type) in classes) {
@@ -236,6 +237,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       InitializerExpressionSyntax list => Cells(list),
       ArrayCreationExpressionSyntax { Initializer: { } list } => Cells(list),
       ImplicitArrayCreationExpressionSyntax creation => Cells(creation.Initializer),
+      StackAllocArrayCreationExpressionSyntax { Initializer: { } list } => list.Expressions,
+      ImplicitStackAllocArrayCreationExpressionSyntax creation => creation.Initializer.Expressions,
       CollectionExpressionSyntax collection => collection.Elements.Select(element
         => element is ExpressionElementSyntax single ? single.Expression : throw new UnsupportedException(element, element.Kind().ToString())),
       _ => throw new UnsupportedException(initializer, "an array initializer that is not a list of elements")
@@ -980,8 +983,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return absent.IsOptional ? new IrNone(absent) : new IrNull(absent);
     }
 
-    if (expression is StackAllocArrayCreationExpressionSyntax stack)
-      return this.StackAlloc(stack, info.ConvertedType);
+    if (expression is StackAllocArrayCreationExpressionSyntax or ImplicitStackAllocArrayCreationExpressionSyntax)
+      return this.StackAlloc(expression, info.ConvertedType);
     if (info.ConvertedType?.SpecialType == SpecialType.System_String && model.GetConstantValue(expression) is { HasValue: true, Value: null })
       throw new UnsupportedException(expression, "null of the type string");
 
@@ -1398,6 +1401,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       ("System.BitConverter", "Int64BitsToDouble" or "Int32BitsToSingle") => IrIntrinsicOp.BitsFloat,
       _ => null
     };
+    if (op is null && this.UnsignedBits(method, operands, type) is { } bits)
+      return bits;
+
     return op is null ? null : this.Exact(op.Value, type, operands);
   }
 
