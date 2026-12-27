@@ -1,8 +1,13 @@
+using System;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
+using Polypiler.Core.Backends.Perl;
+using Polypiler.Core.Backends.Python;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -26,6 +31,8 @@ public sealed class JavaScriptRegexAnchoredTests {
     export function exactly(s) { return s.replace(/={2}$/, 'x'); }
     export function emptyStart(s) { return s.replace(/^x?/g, '-'); }
     export function runStart(s) { return s.replace(/^a*/g, '-'); }
+    export function boundedAll(s) { return s.replace(/={0,2}$/g, 'x'); }
+    export function lineEnd(s) { return s.replace(/.*$/, '$$'); }
     export function never(s) { return s.replace(/[^\s\S]$/, '!'); }
     """;
 
@@ -69,10 +76,56 @@ public sealed class JavaScriptRegexAnchoredTests {
   [TestCase("emptyStart", "xab", "-ab")]
   [TestCase("runStart", "aab", "-b")]
   [TestCase("runStart", "", "-")]
+  [TestCase("boundedAll", "a===", "a=xx")]
+  [TestCase("boundedAll", "a", "ax")]
+  [TestCase("lineEnd", "a\nb", "a\n$")]
+  [TestCase("lineEnd", "a\n", "a\n$")]
   [TestCase("never", "ab", "ab")]
   public void Replace_IsWhatNodeGives(string function, string subject, string expected) {
     Assert.That(IrInterpreter.Call(_imported.Module!, function, [subject]), Is.EqualTo(expected));
     Assert.That(_compiled.Method(function).Invoke(null, [subject]), Is.EqualTo(expected));
+  }
+
+  /// <summary>The Python and the Perl written give node's texts for padding, prefixes and an empty match after a run.</summary>
+  [Test, Category("EndToEnd")]
+  public void PythonAndPerlWritten_GiveWhatNodeGives() {
+    (string Function, string Subject, string Node)[] calls = [
+      ("padding", "MZXW6===", "MZXW6"), ("padding", "MZ=XW", "MZ=XW"), ("padding", "", ""), ("padding", "===", ""),
+      ("prefix", "perk-x", "x"), ("prefix", "perkx", "x"), ("prefix", "xperk", "xperk"), ("prefix", "per", "per"), ("prefixCase", "PERK_y", "y"),
+      ("emptyEndAll", "a==", "axx"), ("boundedAll", "a===", "a=xx"), ("emptyStart", "xab", "-ab")
+    ];
+    var expected = string.Concat(calls.Select(call => call.Node + ";"));
+    var module = _imported.Module!;
+    var directory = Directory.CreateTempSubdirectory("ply-anchored-").FullName;
+    try {
+      var python = PythonEmitter.Emit(IrBlockValues.Lower(module, PythonEmitter.BlockValueForms), PythonProfile.Default)[0].Content;
+      File.WriteAllText(Path.Combine(directory, "run.py"), $"{python}\nprint({string.Join(" + ", calls.Select(call => $"{Snake(call.Function)}('{call.Subject}') + ';'"))})\n");
+      Assert.That(Run(directory, OperatingSystem.IsWindows() ? "python" : "python3", "run.py"), Is.EqualTo(expected), "Python");
+
+      foreach (var file in PerlEmitter.Emit(module)) {
+        var path = Path.Combine(directory, file.Path);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, file.Content);
+      }
+
+      File.WriteAllText(Path.Combine(directory, "run.pl"), $"use strict; use lib 'lib'; use Anchored; print {string.Join(" . ", calls.Select(call => $"Anchored::{Snake(call.Function)}('{call.Subject}') . ';'"))};\n");
+      Assert.That(Run(directory, "perl", "run.pl"), Is.EqualTo(expected), "Perl");
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
+  /// <summary>The name both backends give a function, <c>prefix_case</c> for <c>prefixCase</c>.</summary>
+  private static string Snake(string name) => string.Concat(name.Select(letter => char.IsUpper(letter) ? "_" + char.ToLowerInvariant(letter) : letter.ToString()));
+
+  private static string Run(string directory, string program, string script) {
+    var start = new ProcessStartInfo(program, [script]) { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
+    using var process = Process.Start(start)!;
+    var error = process.StandardError.ReadToEndAsync();
+    var output = process.StandardOutput.ReadToEnd();
+    process.WaitForExit();
+    Assert.That(process.ExitCode, Is.Zero, error.Result);
+    return output.Trim();
   }
 
   /// <summary>Two calls of one anchored pattern share one function of the module; with <c>^</c> the flag <c>g</c> shares it too.</summary>
@@ -90,6 +143,15 @@ public sealed class JavaScriptRegexAnchoredTests {
   [TestCase("a$b", "", null, 0)]
   [TestCase("^a+?", "", null, 0)]
   [TestCase("^a?a", "", null, 0)]
+  [TestCase("^a??", "", null, 0)]
+  [TestCase("^a?b?a", "", null, 0)]
+  [TestCase("^a?A", "i", null, 0)]
+  [TestCase("^a?A", "", false, 2)]
+  [TestCase("^a{2}a", "", false, 2)]
+  [TestCase("^(a+)+", "", null, 0)]
+  [TestCase("^(a)?", "", false, 1)]
+  [TestCase("^", "", null, 0)]
+  [TestCase("^$", "", null, 0)]
   [TestCase("^a?b", "", false, 2)]
   public void Anchored_ReadsTheAtoms(string pattern, string flags, bool? atEnd, int atoms) {
     var read = RegexOperations.Anchored(pattern, flags);
