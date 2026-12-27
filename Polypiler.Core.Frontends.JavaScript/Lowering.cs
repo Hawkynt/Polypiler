@@ -118,6 +118,9 @@ internal sealed partial class Lowering(TypeInference types) {
 
         // One a call of the file leaves out takes what JSDoc states where it is passed (#2828).
         var entered = parameter.IsLeftOutByFile ? parameter.Declared! : parameter.Entry;
+        // A view the function keeps in a field is the memory the field keeps from where it enters: a span could be of the stack (#2839).
+        if (entered is { IsView: true, IsMemory: false } && parameter.Type is { IsView: true, IsMemory: true } kept && kept.Element?.Ir == entered.Element?.Ir)
+          entered = entered.Stored();
         parameter.Parameter = parameter.Local = new IrLocal(parameter.Name, this.Storable(entered, parameter.Declaration));
         if (Initializes(parameter))
           continue;
