@@ -133,8 +133,13 @@ public sealed class JavaScriptAliasScopeAndTableTests {
   [TestCase("both", 12.0)]
   public void ABranchTheKindDecides_IsTheOneThatRuns(string function, double expected) => Check(Kinds, function, null, expected);
 
-  /// <summary>Exceptions: one place JSDoc states that both an Array and a typed array reach, and a call without the value.</summary>
+  /// <summary>
+  /// Exceptions: one place JSDoc states that both an Array literal and a typed array reach, where the literal takes the stated
+  /// shape and asks for no copy of its own (#2849), also of a function the file exports, and a call without the value.
+  /// </summary>
   [TestCase("/** @param {uint8[]} a */\nfunction kind(a) { return ArrayBuffer.isView(a) ? 1 : 2; }\nexport function n() { return kind(new Uint8Array(2)) + kind([1]); }",
+    "ArrayBuffer.isView of a value that is an Array or a typed array")]
+  [TestCase("/** @param {uint8[]} a */\nexport function kind(a) { return ArrayBuffer.isView(a) ? 1 : 2; }\nexport function n() { return kind(new Uint8Array(2)) + kind([1]); }",
     "ArrayBuffer.isView of a value that is an Array or a typed array")]
   [TestCase("export function n() { return ArrayBuffer.isView() ? 1 : 2; }", "ArrayBuffer.isView with 0 arguments")]
   public void AnUndecidableIsView_IsRefused(string source, string message) => Assert.That(Refusal(source), Does.Contain(message));

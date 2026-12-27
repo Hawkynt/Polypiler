@@ -63,11 +63,4 @@ public sealed class CastTests {
     Assert.That(text, Does.Contain("return plyBAsD(b) != nil").And.Contain("func plyBAsD(o *B) *D {\n\treturn nil\n}"));
   }
 
-  [TestCase("public interface I { int M(); } public class A { public int X; } public class B : A, I { public int M() => 1; } public static class S { public static bool F(A a) => a is I; }")]
-  [TestCase("public interface I { int M(); } public class A { public int X; } public class B : A { } public static class S { public static bool F(I i) => i is A; }")]
-  public void AnInterface_IsRefused(string source) {
-    var problems = GoIr.Problems(PrototypeFixture.Import("S.cs", source));
-    Assert.That(problems, Has.Some.Contains(GoEmitter.TypeUnsupported).And.Some.Contains("'TypeTest'"));
-  }
-
 }
