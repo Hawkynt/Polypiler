@@ -24,6 +24,9 @@ namespace Polypiler.Tests.Acceptance.Kotlin;
 [Category("EndToEnd")]
 public sealed class KotlinDifferentialTests {
 
+  /// <summary>The floating-point algorithms, whose bits are the interpreter's.</summary>
+  private static readonly string[] FloatFixtures = ["float/Dct8", "float/BoxMuller", "float/Haversine"];
+
   /// <summary>The fixtures of the prototype and of the bit operations, translated, each with the module it was emitted from.</summary>
   private static readonly Lazy<IReadOnlyDictionary<string, KotlinTranslation>> _translations = new(() => {
     var translations = new Dictionary<string, KotlinTranslation>(StringComparer.Ordinal);
@@ -31,10 +34,13 @@ public sealed class KotlinDifferentialTests {
       translations[fixture] = KotlinFixtures.Translate(PrototypeFixture.Imported(fixture));
     foreach (var fixture in BitsFixtures.CSharp)
       translations["bits/" + fixture] = KotlinFixtures.Translate(BitsFixtures.Imported(fixture));
+    foreach (var fixture in FloatFixtures)
+      translations[fixture] = KotlinFixtures.Translate(PrototypeFixture.Imported(fixture));
     return translations;
   });
 
-  private static readonly Lazy<Task<ReadOnlyMemory<byte>>> _jar = new(() => KotlinDriver.BuildAsync([.. _translations.Value.Values.Where(translation => translation.Source is not null).Select(Unit)]));
+  /// <summary>One compile of every translated fixture; a unit the compiler rejects fails only its own tests.</summary>
+  private static readonly Lazy<KotlinSharedBuild> _build = new(() => new([.. _translations.Value.Values.Where(translation => translation.Source is not null).Select(Unit)]));
 
   private static KotlinUnit Unit(KotlinTranslation translation) => new(translation.Source!, translation.Package!, translation.Module!, translation.Names!);
 
@@ -78,7 +84,7 @@ public sealed class KotlinDifferentialTests {
   }
 
   /// <summary>The floating-point algorithms: every operation the Kotlin file carries is the portable implementation or correctly rounded, so its bits are the interpreter's.</summary>
-  [TestCase("float/Dct8"), TestCase("float/BoxMuller"), TestCase("float/Haversine")]
+  [TestCaseSource(nameof(FloatFixtures))]
   [RequiresToolchain("kotlinc"), RequiresToolchain("jdk")]
   public async Task FloatAlgorithm_HasTheBitsOfTheInterpreter(string fixture) {
     var module = PrototypeFixture.Imported(fixture);
@@ -99,12 +105,7 @@ public sealed class KotlinDifferentialTests {
         new("DistanceSingle", [52.52f, 13.405f, 48.8566f, 2.3522f, 6371.0f])
       ]
     };
-    var translated = KotlinFixtures.Translate(module);
-    if (Refused(fixture, translated))
-      return;
-
-    var jar = await KotlinDriver.BuildAsync([Unit(translated)]);
-    await Compare(fixture, translated, calls, call => PrototypeFixture.InterpretedOutcome(module, call), call => PrototypeFixture.InterpretedOutcome(module, call), jar);
+    await Compare(fixture, _translations.Value[fixture], calls, call => PrototypeFixture.InterpretedOutcome(module, call), call => PrototypeFixture.InterpretedOutcome(module, call));
   }
 
   /// <summary>Whether a translation was refused, which then names its constructs with a code of the Kotlin backend.</summary>
@@ -122,7 +123,7 @@ public sealed class KotlinDifferentialTests {
     if (Refused(fixture, translated))
       return;
 
-    var running = KotlinDriver.OutcomesAsync(jar ?? await _jar.Value, translated.Package!, calls);
+    var running = KotlinDriver.OutcomesAsync(jar ?? await _build.Value.JarOf(Unit(translated)), translated.Package!, calls);
     var references = calls.AsParallel().AsOrdered().Select(call => (Oracle: expected(call), Interpreter: interpreted(call))).ToList();
     var outcomes = await running;
     var mismatches = new List<string>();

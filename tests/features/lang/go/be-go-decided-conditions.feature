@@ -2,6 +2,7 @@
 Feature: Go backend: conditions the types decide
   A test whose answer the types give is not written, nor the code it switches off (#3113); a test that
   calls a function runs all the same. The length of null is 0 and answers the test for null (#3402). A slice just made is not copied again (#3114).
+  A return nothing reaches is not written (#3493).
 
   Scenario: A test of an array that always is one is not written
     Given the JavaScript source "class B { constructor() { this.b = []; } feed(n) { if (!this.b) this.b = []; this.b.push(n | 0); } size() { return this.b ? this.b.length : 0; } } export function f(n) { n = n | 0; const x = new B(); x.feed(n); x.feed(n); return x.size() + n; }"
@@ -50,3 +51,15 @@ Feature: Go backend: conditions the types decide
     When it is translated to Go
     Then the package contains "if d == nil || len(d) > 2 {"
     And "g" of 2 is 2 and of 0 is -1
+
+  Scenario: A return behind a loop that never ends is not written
+    Given the JavaScript source "export function f(n) { let k = n | 0; for (;;) { if (k > 9) return k; k = (k + 3) | 0; } return 0; }"
+    When it is translated to Go
+    Then the package does not contain "return 0"
+    And "f" of 1 is 10 and of 20 is 20
+
+  Scenario: A return behind a loop that a break leaves stays
+    Given the JavaScript source "export function f(n) { let k = n | 0; for (;;) { if (k > 9) break; k = (k + 3) | 0; } return 7; }"
+    When it is translated to Go
+    Then the package contains "return 7"
+    And "f" of 1 is 7 and of 20 is 7

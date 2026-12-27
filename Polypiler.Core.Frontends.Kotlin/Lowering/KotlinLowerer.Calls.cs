@@ -116,6 +116,8 @@ internal sealed partial class KotlinLowerer {
         return this.ScaledDecimal(constructor, scaled, member.Name == "toFloat" ? IrType.F32 : IrType.F64);
       case KMember member when this.DiscoveredThrough(member, call) is { } discovered:
         return discovered;
+      case KMember member when this.ResultStatic(member, call, expected) is { } made:
+        return made;
       case KMember member when this.JavaNioStatic(member, call) is { } nio:
         return nio;
       case KMember member when this.JavaStatic(member, call) is { } java:
@@ -506,6 +508,9 @@ internal sealed partial class KotlinLowerer {
     if (this.GeneratedSequence(member, call) is { } sequence)
       return sequence;
 
+    if (this.ResultLambdaCall(member, call, expected) is { } folded)
+      return folded;
+
     if (this.HigherOrder(member, call, expected) is { } inlined)
       return inlined;
 
@@ -540,6 +545,9 @@ internal sealed partial class KotlinLowerer {
     }
 
     var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
+    if (this.ResultValue(receiver.Type) is not null)
+      return this.ResultCall(receiver, member, call, expected);
+
     if (member.Name == "invoke" && SignatureOf(receiver.Type) is not null)
       return this.Invoke(receiver, call);
 

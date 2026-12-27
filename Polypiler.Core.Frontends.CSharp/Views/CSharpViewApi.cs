@@ -47,6 +47,8 @@ public static class CSharpViewApi {
     new(Span, "Clear", [1], "ViewFill", "with zero"),
     new(Extensions, "CopyTo", [2], "ViewCopy", "of an array into a span"),
     new(Extensions, "SequenceEqual", [2], "ViewEqual", "elements compared as IEquatable<T>.Equals: a NaN equals a NaN, +0.0 equals -0.0"),
+    new(Extensions, "StartsWith", [2], "ViewEqual", "of the part in front, behind a test of the length; the overload of one value is refused"),
+    new(Extensions, "EndsWith", [2], "ViewEqual", "of the part at the end, behind a test of the length; the overload of one value is refused"),
     new(Marshal, "Cast", [1], "Reinterpret", "between number types; little-endian, the length truncated to whole elements"),
     new(Marshal, "AsBytes", [1], "Reinterpret", "to bytes"),
     new(Marshal, "Read", [1], "LoadLittle", "of a number type of more than one byte; a value outside the span traps with ArgumentOutOfRange"),

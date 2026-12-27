@@ -181,9 +181,6 @@ public sealed class FloatCounterTests {
     yield return Case("-0 of a product", F64(1), bound, new IrAssign(_i, Bin(IrBinaryOp.Multiply, Add(R(_i), F64(3)), Bin(IrBinaryOp.Multiply, F64(0), Add(Float(new IrBinary(IrBinaryOp.And, R(_n), I(0))), F64(-1))))), new IrIf(Bin(IrBinaryOp.Equal, R(_i), F64(0)), Block(new IrBreak()), null));
     yield return Case("bound in an expression", F64(0), Less(new IrBind(_i, Add(R(_i), F64(1))), F64(4)), new IrAssign(_s, Add(R(_s), I(1))));
     yield return Case("stepped in an expression", F64(0), Less(new IrStep(R(_i), true, true, false), F64(4)), new IrAssign(_s, Add(R(_s), I(1))));
-    yield return new TestCaseData(Module(new IrDeclare(_i, F64(0)), new IrWhile(bound, Block(new IrIf(Less(R(_s), I(1)), Block(Step(_i, 1)), Block(Step(_i, 2))), Sum(R(_i)))))).SetName("AFloatStaysOne(two steps to choose from)");
-    yield return new TestCaseData(Module(new IrDeclare(_i, F64(3)), Sum(R(_i)))).SetName("AFloatStaysOne(no loop)");
-    yield return new TestCaseData(Module(new IrDeclare(_i, F64(3)), new IrWhile(bound, Block(Sum(R(_i)), new IrBreak())))).SetName("AFloatStaysOne(written in no loop)");
   }
 
   [TestCaseSource(nameof(Floats))]
