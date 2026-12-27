@@ -63,7 +63,7 @@ public static partial class RustEmitter {
     }
 
     /// <summary>A function with the variables of fields it touches otherwise read as the fields (<see cref="ReborrowedFieldAliases"/>).</summary>
-    private IrFunction Reborrowed(IrFunction function, IReadOnlyDictionary<string, HashSet<IrField>?> stored, Lazy<IrEffectTable> effects) {
+    private IrFunction Reborrowed(IrFunction function, IReadOnlyDictionary<string, HashSet<IrField>> stored, Lazy<IrEffectTable> effects) {
       var statements = ArrayOwnership.Statements(function.Body).ToList();
       var captured = IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => lambda.Captures).ToHashSet(ReferenceEqualityComparer.Instance);
       var assigned = statements.OfType<IrAssign>().Select(assign => (object)assign.Local).ToHashSet(ReferenceEqualityComparer.Instance);
@@ -112,8 +112,8 @@ public static partial class RustEmitter {
         var chain = Chain(load);
         var replaced = ArrayOwnership.Statements(used).Any(statement => statement is IrFieldStore store && chain.Contains(store.Field))
           || usedNodes.Any(node => node is IrInvoke
-            || node is IrCall call && stored.TryGetValue(call.Function, out var fields) && (fields is null || chain.Any(fields.Contains))
-            || node is IrMethodCall method && Implementations(method, this._classes).Any(name => !stored.TryGetValue(name, out var fields) || fields is null || chain.Any(fields.Contains)));
+            || node is IrCall call && stored.TryGetValue(call.Function, out var fields) && chain.Any(fields.Contains)
+            || node is IrMethodCall method && Implementations(method, this._classes).Any(name => !stored.TryGetValue(name, out var fields) || chain.Any(fields.Contains)));
         if (touches && !replaced)
           aliases[local] = load;
       }
@@ -147,7 +147,7 @@ public static partial class RustEmitter {
     /// only to read an element or its count, and reached by no call there - a field's by none that touches the field,
     /// a module's by none that may write the module's state, a variable's by none, as no closure captures it.
     /// </summary>
-    private IEnumerable<(IrLocal Local, IrExpr Element, IrDeclare? Position)> ElementAliases(IrFunction function, List<IrStmt> statements, IReadOnlyDictionary<string, HashSet<IrField>?> stored,
+    private IEnumerable<(IrLocal Local, IrExpr Element, IrDeclare? Position)> ElementAliases(IrFunction function, List<IrStmt> statements, IReadOnlyDictionary<string, HashSet<IrField>> stored,
         Lazy<IrEffectTable> effects, HashSet<object?> captured, HashSet<object> assigned, List<IrBind> binds) {
       foreach (var declare in statements.OfType<IrDeclare>()) {
         if (declare is not { Local: { Type.IsArray: true } local, Initializer: IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, var index] } element }
@@ -178,7 +178,7 @@ public static partial class RustEmitter {
         var fieldsStored = ArrayOwnership.Statements(scope).OfType<IrFieldStore>().Select(store => store.Field).ToHashSet();
         var calls = nodes.Where(node => node is IrCall or IrMethodCall or IrInvoke).ToList();
         bool Stores(IrField field) => fieldsStored.Contains(field) || calls.Any(node => node is not IrCall call
-          || !stored.TryGetValue(call.Function, out var fields) || fields is null || fields.Contains(field));
+          || !stored.TryGetValue(call.Function, out var fields) || fields.Contains(field));
         bool Stable(IrExpr operand) => operand switch {
           IrConst or IrStrConst => true,
           IrLocalRef reference => !written.Contains(reference.Local) && !captured.Contains(reference.Local),
@@ -203,7 +203,7 @@ public static partial class RustEmitter {
           _ => false
         };
         // A position that cannot change the list: no step, no bind, no call of a function value or a method, and no call that may store a field.
-        static bool Unchanging(IrExpr operand, IReadOnlyDictionary<string, HashSet<IrField>?> stored) => IrTree.Nodes(operand).All(node => node is not (IrStep or IrBind or IrInvoke or IrMethodCall or IrLambda)
+        static bool Unchanging(IrExpr operand, IReadOnlyDictionary<string, HashSet<IrField>> stored) => IrTree.Nodes(operand).All(node => node is not (IrStep or IrBind or IrInvoke or IrMethodCall or IrLambda)
           && (node is not IrCall call || stored.TryGetValue(call.Function, out var fields) && fields is { Count: 0 }));
         // A call touches a field's list unless it touches no such field, or only reads rows of it: each use reads the row from the list
         // again, so a callee that reads it sees what the variable names, and borrows the list no longer than its own read (#2563).
@@ -325,7 +325,7 @@ public static partial class RustEmitter {
     /// field another array, or the variable or its object another value, until then, and no closure captures the
     /// variable (#2484).
     /// </summary>
-    private IrBlock GivenToFields(IrFunction function, IrBlock block, IReadOnlyDictionary<string, HashSet<IrField>?> stored, HashSet<object?> captured) {
+    private IrBlock GivenToFields(IrFunction function, IrBlock block, IReadOnlyDictionary<string, HashSet<IrField>> stored, HashSet<object?> captured) {
       var statements = new List<IrStmt>(block.Statements.Count);
       var changed = false;
       for (var index = 0; index < block.Statements.Count; ++index) {
@@ -355,8 +355,8 @@ public static partial class RustEmitter {
         var reassigned = ArrayOwnership.Statements(scope).Any(other => other is IrAssign assign && (ReferenceEquals(assign.Local, local) || ReferenceEquals(assign.Local, owner))
             || other is IrFieldStore again && again.Field == field)
           || nodes.Any(node => node is IrBind bind && (ReferenceEquals(bind.Local, local) || ReferenceEquals(bind.Local, owner)) || node is IrInvoke
-            || node is IrCall call && stored.TryGetValue(call.Function, out var fields) && (fields is null || fields.Contains(field))
-            || node is IrMethodCall method && Implementations(method, this._classes).Any(name => !stored.TryGetValue(name, out var fields) || fields is null || fields.Contains(field)));
+            || node is IrCall call && stored.TryGetValue(call.Function, out var fields) && fields.Contains(field)
+            || node is IrMethodCall method && Implementations(method, this._classes).Any(name => !stored.TryGetValue(name, out var fields) || fields.Contains(field)));
         if (reassigned)
           continue;
 
@@ -405,46 +405,64 @@ public static partial class RustEmitter {
     }
 
     /// <summary>The functions a call that selects its method by its object may run: those of every method of its slot.</summary>
-    private static IEnumerable<string> Implementations(IrMethodCall call, IEnumerable<IrClassType> classes)
-      => classes.SelectMany(type => type.Methods).Where(method => ReferenceEquals(method.Root, call.Method.Root)).Select(method => method.Function).Distinct(StringComparer.Ordinal);
+    private static IEnumerable<string> Implementations(IrMethodCall call, IEnumerable<IrClassType> classes) => Implementations(call.Method, classes);
+
+    /// <summary>The functions of every method of the slot of a method.</summary>
+    private static IEnumerable<string> Implementations(IrMethod slot, IEnumerable<IrClassType> classes)
+      => classes.SelectMany(type => type.Methods).Where(method => ReferenceEquals(method.Root, slot.Root)).Select(method => method.Function).Distinct(StringComparer.Ordinal);
 
     /// <summary>
-    /// The fields every function stores, itself or through the functions it calls, a fixed point; <see langword="null"/>
-    /// where it calls a function value, which may store any. A call that selects its method by its object stores what
-    /// any method of its slot does.
+    /// The fields every function stores, itself, through the closures it makes or through the functions it calls, a
+    /// fixed point. A call that selects its method by its object stores what any method of its slot does. A call of a
+    /// function value stores what any function value of the module may: the closures it makes, the functions it names
+    /// and the methods it binds (#2670); a function outside the module stores none of its fields, as a call of one does.
+    /// What a constructor of a class stores into its own object is not counted: that object is made by the
+    /// construction, so no variable that lives across the call names one of its arrays - a <c>CreateInstance</c> a hash
+    /// reaches gives the new instance its salt, not the instance whose salt a variable names.
     /// </summary>
-    private static Dictionary<string, HashSet<IrField>?> FieldsStored(IrModule module, IEnumerable<IrClassType> classes) {
+    private static Dictionary<string, HashSet<IrField>> FieldsStored(IrModule module, IEnumerable<IrClassType> classes) {
+      var constructors = classes.SelectMany(type => type.Constructors).Select(constructor => constructor.Function).ToHashSet(StringComparer.Ordinal);
+      var nodes = module.Functions.ToDictionary(function => function.Name, function => IrTree.Nodes(function.Body).ToList(), StringComparer.Ordinal);
+      var values = nodes.Values.SelectMany(all => all).ToList();
+      var lambdas = values.OfType<IrLambda>().ToList();
+      static IEnumerable<IrField> Made(IEnumerable<IrLambda> made) => made.SelectMany(lambda => ArrayOwnership.Statements(lambda.Body)).OfType<IrFieldStore>().Select(store => store.Field);
       var stored = module.Functions.ToDictionary(function => function.Name,
-        function => IrTree.Nodes(function.Body).Any(node => node is IrInvoke) ? null
-          : (HashSet<IrField>?)ArrayOwnership.Statements(function.Body).OfType<IrFieldStore>().Select(store => store.Field).ToHashSet(),
+        function => (HashSet<IrField>)[.. ArrayOwnership.Statements(function.Body).OfType<IrFieldStore>().Where(store => !IntoTheMadeObject(function, store, constructors)).Select(store => store.Field),
+          .. Made(nodes[function.Name].OfType<IrLambda>())],
         StringComparer.Ordinal);
+      // A name no function of the module has: what a call of a function value may run.
+      const string Invoked = "";
+      stored[Invoked] = [.. Made(lambdas)];
+      IEnumerable<string> Callees(IEnumerable<IrExpr> within) => within.SelectMany(node => node switch {
+        IrCall call => [call.Function],
+        IrMethodCall method => Implementations(method, classes),
+        IrInvoke => [Invoked],
+        _ => Enumerable.Empty<string>()
+      });
+      var callees = module.Functions.ToDictionary(function => function.Name, function => Callees(nodes[function.Name]).Where(stored.ContainsKey).Distinct(StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
+      callees[Invoked] = [.. Callees(lambdas.SelectMany(lambda => IrTree.Nodes(lambda.Body)))
+        .Concat(values.OfType<IrFunctionRef>().Select(reference => reference.Function))
+        .Concat(values.OfType<IrBoundMethod>().SelectMany(bound => Implementations(bound.Method, classes).Append(bound.Method.Function)))
+        .Where(stored.ContainsKey).Distinct(StringComparer.Ordinal)];
       for (var changed = true; changed;) {
         changed = false;
-        foreach (var function in module.Functions) {
-          if (stored[function.Name] is not { } own)
-            continue;
-
-          var callees = IrTree.Nodes(function.Body).SelectMany(node => node switch {
-            IrCall call => [call.Function],
-            IrMethodCall method => Implementations(method, classes),
-            _ => Enumerable.Empty<string>()
-          }).Where(stored.ContainsKey);
-          foreach (var callee in callees) {
-            if (stored[callee] is not { } theirs) {
-              stored[function.Name] = null;
-              changed = true;
-              break;
-            }
-
+        foreach (var (name, called) in callees) {
+          var own = stored[name];
+          foreach (var callee in called) {
             var before = own.Count;
-            own.UnionWith(theirs);
+            own.UnionWith(stored[callee]);
             changed |= own.Count != before;
           }
         }
       }
 
+      stored.Remove(Invoked);
       return stored;
     }
+
+    /// <summary>Whether a store is one a constructor makes into the object it is constructing, through the receiver it is given.</summary>
+    private static bool IntoTheMadeObject(IrFunction function, IrFieldStore store, HashSet<string> constructors)
+      => constructors.Contains(function.Name) && store.Target is IrLocalRef { Local: var target } && ReferenceEquals(target, function.Parameters.FirstOrDefault());
 
   }
 
