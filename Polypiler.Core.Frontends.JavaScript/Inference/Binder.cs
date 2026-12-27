@@ -135,13 +135,34 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     BinaryExpression { Operator: Operator.StrictEquality or Operator.Equality or Operator.StrictInequality or Operator.Inequality } comparison
       when (Typeof(comparison.Left, comparison.Right) ?? Typeof(comparison.Right, comparison.Left)) is var (tested, kind)
         && model.Bindings.GetValueOrDefault(tested) is Variable variable
-      => new KindGuard(variable, side == (comparison.Operator is Operator.StrictEquality or Operator.Equality), kind),
+      => new KindGuard(variable, side == (comparison.Operator is Operator.StrictEquality or Operator.Equality), kind.Kind, kind.Member),
+    // The truth of a variable, and an && or || of tests (#2912): the false side of an && runs where any of its tests fails, the
+    // true side of an || where any holds. A test of a part that is no kind test decides nothing of an "any", and leaves "all" to the others.
+    Identifier tested when model.Bindings.GetValueOrDefault(tested) is Variable variable => new KindGuard(variable, side, Truth: true),
+    LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } both => this.Joined(both, side),
     _ => null
   };
 
-  /// <summary>The name of <c>typeof name</c> beside a string literal and the literal's text; <see langword="null"/> for anything else.</summary>
-  private static (Identifier Tested, string Kind)? Typeof(Expression operand, Expression other)
-    => operand is UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier tested } && other is StringLiteral { Value: var kind } ? (tested, kind) : null;
+  /// <summary>The guard of an <c>&amp;&amp;</c> or <c>||</c> of tests on a side: all of its parts' guards, or any of them; <see langword="null"/> where it decides nothing.</summary>
+  private KindGuard? Joined(LogicalExpression both, bool side) {
+    var all = side == (both.Operator == Operator.LogicalAnd);
+    var parts = new[] { this.KindTest(both.Left, side), this.KindTest(both.Right, side) };
+    if (all)
+      return parts.OfType<KindGuard>().ToList() is { Count: > 0 } known ? new KindGuard(known[0].Tested, true, Parts: known, All: true) : null;
+
+    return parts is [{ } left, { } right] ? new KindGuard(left.Tested, true, Parts: [left, right]) : null;
+  }
+
+  /// <summary>
+  /// The name of <c>typeof name</c>, or of <c>typeof name.length</c> (#2912), beside a string literal, the literal's text and the
+  /// member; <see langword="null"/> for anything else.
+  /// </summary>
+  private static (Identifier Tested, (string Kind, string? Member) Kind)? Typeof(Expression operand, Expression other) => (operand, other) switch {
+    (UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier tested }, StringLiteral { Value: var kind }) => (tested, (kind, null)),
+    (UnaryExpression { Operator: Operator.TypeOf, Argument: MemberExpression { Computed: false, Object: Identifier tested, Property: Identifier { Name: "length" } } }, StringLiteral { Value: var kind })
+      => (tested, (kind, "length")),
+    _ => null
+  };
 
   /// <summary>The key of a member as the source spells it - a name, or <c>#name</c> for a private one - or <see langword="null"/> for a computed one.</summary>
   public static string? KeyOf(MemberExpression member) => member switch {
