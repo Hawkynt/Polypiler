@@ -681,7 +681,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return false;
 
     var absence = argument.MayBeNull && argument.MayBeUndefined ? JsType.Join(JsType.Null, JsType.UndefinedValue) : argument.MayBeNull ? JsType.Null : JsType.UndefinedValue;
-    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, absence);
+    // A string both reach is a variant, which holds either already (#2029).
+    var entry = JsType.Join(parameter.Entry, absence);
+    if (entry == parameter.Entry)
+      return false;
+
+    parameter.Type = parameter.Entry = entry;
     this._known.Clear();
     return true;
   }
@@ -720,10 +725,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   }
 
   private bool Absent(Variable parameter) {
-    if (parameter.Entry.MayBeUndefined)
+    // A string null reaches as well is a variant, which holds undefined already (#2029).
+    var entry = JsType.Join(parameter.Entry, JsType.UndefinedValue);
+    if (parameter.Entry.MayBeUndefined || entry == parameter.Entry)
       return false;
 
-    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, JsType.UndefinedValue);
+    parameter.Type = parameter.Entry = entry;
     this._known.Clear();
     return true;
   }

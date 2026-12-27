@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Cli;
@@ -111,6 +112,32 @@ public sealed class JavaScriptStatedSubclassFieldTests {
   public void APropertyOfAnAbsentObject_Throws(string function, int k, string expected) {
     Assert.That(PrototypeFixture.InterpretedOutcome(Module, new PrototypeCall(function, [k])), Is.EqualTo(expected), "interpreted");
     Assert.That(PrototypeFixture.InvokedOutcome(_compiled.Value.Method(function), new PrototypeCall(function, [k])), Is.EqualTo(expected), "C#");
+  }
+
+  /// <summary>
+  /// Boundary: a string field only the class below has, undefined of an object of the class above, and a string that may be null reach
+  /// one parameter JSDoc states a string, as in <c>block/cascade.js</c>: the inference ends.
+  /// </summary>
+  [Test]
+  public void AStringParameterNullAndTheUndefinedFieldReach_EndsTheInference() {
+    const string source = """
+      class A { constructor() { this.n = 1; } }
+      class B extends A { constructor() { super(); this.s = "abc"; } }
+      /** @param {int32} k @returns {A} */
+      function make(k) { if (k > 0) return new B(); return new A(); }
+      /** @param {string} s @returns {int32} */
+      function given(s) { return s ? 1 : 0; }
+      /** @param {int32} k @returns {int32} */
+      export function field(k) { return given(make(k).s); }
+      /** @param {int32} k @returns {int32} */
+      export function text(k) { let t = null; if (k > 0) t = "x"; return given(t); }
+      """;
+    var import = Task.Run(() => JavaScriptFrontend.Import("m.mjs", source));
+    Assert.That(import.Wait(TimeSpan.FromSeconds(30)), Is.True, "the inference does not end");
+    Assert.That(import.Result.Module, Is.Not.Null, string.Join("; ", import.Result.Diagnostics));
+    Assert.That(IrVerifier.Verify(import.Result.Module!), Is.Empty);
+    foreach (var (function, k, expected) in new[] { ("field", 1, "1"), ("text", 0, "0"), ("text", 1, "1") })
+      Assert.That(PrototypeFixture.InterpretedOutcome(import.Result.Module!, new PrototypeCall(function, [k])), Is.EqualTo(expected), $"{function}({k})");
   }
 
   /// <summary>Python, Perl and Rust write the module.</summary>
