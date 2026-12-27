@@ -174,6 +174,8 @@ internal sealed record JsType {
   public JsType? ShapedAs(JsType argument)
     // A stated 64-bit integer is a Number where a Number is passed, the stated BigInt where a BigInt is (#1401), which the call then keeps or is refused for.
     => this.Kind == JsKind.BigInt ? (argument.Kind == JsKind.Number ? argument : argument.Kind == JsKind.BigInt ? this.Decided : null)
+    // A view of the stated elements is a view: the place takes the whole typed array as a view of all of it as well (#2757).
+    : argument is { Kind: JsKind.Array, IsView: true, IsStated: false } && this.Element?.Ir is { IsNumeric: true } viewed && viewed == argument.Element!.Ir ? argument
     // An argument that is a stated array nothing has decided either decides nothing.
     : argument.Kind != JsKind.Array || argument.IsView || argument.IsStated ? null
       : argument.IsGrowable ? ListOf(this.InnerShapedAs(argument))
@@ -202,7 +204,18 @@ internal sealed record JsType {
   public bool IsAbsent => this.MayBeNull || this.MayBeUndefined;
 
   /// <summary>The type without its absent values: what ToNumber or a test leaves of a value that is present.</summary>
-  public JsType Present => this with { MayBeNull = false, MayBeUndefined = false };
+  public JsType Present => this with { MayBeNull = false, MayBeUndefined = false, IsHole = false };
+
+  /// <summary>
+  /// Whether an element of a list may be a hole that a store past its length left (#2732), which reads <c>undefined</c>: a list of
+  /// such numbers is one of optional doubles, where a list of doubles <c>undefined</c> reaches otherwise stays one of doubles.
+  /// </summary>
+  public bool IsHole { get; private init; }
+
+  /// <summary>The type of an element of a list of numbers a store past its length may leave holes in (#2732).</summary>
+  /// <param name="element">The type of the elements stored.</param>
+  /// <returns>The type, which <c>undefined</c> reaches as well.</returns>
+  public static JsType Holed(JsType element) => Join(element, UndefinedValue) with { IsHole = true };
 
   /// <summary>
   /// The type of an optional key of a typedef (#1409): its stated type, or <c>undefined</c> where a value
@@ -334,6 +347,13 @@ internal sealed record JsType {
   public bool IsMixed { get; private init; }
 
   /// <summary>
+  /// The element type of the typed arrays a list of the elements of both a list and a typed array may be (#2688): such a typed array wraps a
+  /// store - a <c>Uint8Array</c> keeps 300 as 44 - where an Array keeps it, so a store into the list must store what that type holds unchanged.
+  /// <see langword="null"/> where no typed array reaches the list.
+  /// </summary>
+  public IrType? Wrapped { get; private init; }
+
+  /// <summary>
   /// Whether a view escapes the stack of the function that holds it: it is stored into a field, or reaches a
   /// place a stored view reaches. Such a view is a <c>Memory</c> of the IR (#1325), every other one a <c>Span</c>.
   /// </summary>
@@ -416,7 +436,12 @@ internal sealed record JsType {
       JsKind.BigInt => IrType.BigInt,
       JsKind.String => IrType.String,
       JsKind.Array when this.IsView => this.IsMemory ? IrType.Memory(this.ViewedElement) : IrType.Span(this.ViewedElement),
-      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed == IrType.Bool || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction) ? listed : IrType.F64),
+      // A list only absent values reach holds the widest optional number, which any number stored later fits; a list of optional
+      // integers is one of the IR (#2676), and so is one of numbers with holes (#2732); one of doubles that may be absent otherwise
+      // stays a list of doubles, as it was before.
+      JsKind.Array when this.IsGrowable && this.Element!.Kind == JsKind.Null
+        => IrType.List(IrType.Optional(IrType.F64, this.Element.MayBeNull && this.Element.MayBeUndefined ? IrMissing.Null | IrMissing.Undefined : IrMissing.Null)),
+      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed == IrType.Bool || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction || listed.IsOptional && (listed.Underlying!.IsInteger || this.Element.IsHole)) ? listed : IrType.F64),
       JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element == IrType.Bool || element.IsBigInt || element.IsStruct || element.IsString || element.IsFunction) ? element : IrType.F64),
       JsKind.Function => this.Callable!.Signature,
       JsKind.Record => IrType.Struct(this.Shape!.Registry.Declare(this.Shape)),
@@ -488,7 +513,8 @@ internal sealed record JsType {
 
   /// <summary>
   /// The type of a place that values of both types reach. Integers join to the smallest integer type
-  /// that holds both and, when 32 bits do not, to a double, which holds every 32-bit integer exactly.
+  /// that holds both and, when 32 bits do not, to the whole doubles of both ranges (#3643): a double
+  /// holds every 32-bit integer exactly.
   /// Two kinds join to a conflict, which stays one whatever else is joined.
   /// </summary>
   public static JsType Join(JsType first, JsType second) {
@@ -502,7 +528,14 @@ internal sealed record JsType {
     // An absent value joins any value to that value, which may then be absent as well (#1322).
     if (first.IsAbsent || second.IsAbsent) {
       var present = first.Kind == JsKind.Null ? second.Present : second.Kind == JsKind.Null ? first.Present : Join(first.Present, second.Present);
-      return Absent(present, first.MayBeNull || second.MayBeNull, first.MayBeUndefined || second.MayBeUndefined);
+      var isNull = first.MayBeNull || second.MayBeNull;
+      // A record that null reaches is an object of a class made for its keys, which may be null as a struct may not (#2793).
+      if (isNull && present is { Kind: JsKind.Record, Shape: { } shape } && shape.Registry.Classes.Alone(shape) is { } made)
+        present = Object(made);
+
+      var absent = Absent(present, isNull, first.MayBeUndefined || second.MayBeUndefined);
+      // A hole stays one whatever else an element is (#2732).
+      return (first.IsHole || second.IsHole) && absent is { Kind: JsKind.Number, MayBeUndefined: true } ? absent with { IsHole = true } : absent;
     }
 
     if (first.Kind != second.Kind)
@@ -534,7 +567,8 @@ internal sealed record JsType {
           return first.Float == 32 && second.Float == 32 ? F32 : F64;
         }
 
-        return Hull(first, second, _words) ?? F64;
+        // Integers no 32-bit word holds both of are the whole doubles of both ranges, never a NaN (#3643).
+        return Hull(first, second, _words) ?? Whole(Int128.Min(first.Low, second.Low), Int128.Max(first.High, second.High), false);
       case JsKind.BigInt:
         return first.IsUnbounded || second.IsUnbounded ? UnboundedBigInt : Hull(first, second, _longs) ?? UnboundedBigInt;
       case JsKind.Array:
@@ -549,15 +583,26 @@ internal sealed record JsType {
         }
 
         if (first.IsPlain && second.IsPlain)
-          return (first.IsGrowable || second.IsGrowable ? ListOf(Join(first.Element!, second.Element!)) : ArrayOf(Join(first.Element!, second.Element!), true)) with { IsMixed = first.IsMixed || second.IsMixed };
+          return Narrower(first.Wrapped, second.Wrapped, out var held)
+            ? (first.IsGrowable || second.IsGrowable ? ListOf(Join(first.Element!, second.Element!)) : ArrayOf(Join(first.Element!, second.Element!), true)) with { IsMixed = first.IsMixed || second.IsMixed, Wrapped = held }
+            : Conflict(first, second);
 
-        // A list and a typed array: no type of the IR is both.
+        // A list and a typed array of numbers: the list of the elements of both (#2688).
         if (first.IsGrowable || second.IsGrowable)
-          return Conflict(first, second);
+          return Listed(first, second);
 
         // A view that escapes makes every view that reaches the same place one that escapes.
-        if (first.IsView && second.IsView && first.ViewedElement == second.ViewedElement)
-          return first.IsMemory ? first : second;
+        // Two views otherwise join what they view and what they may be, whichever comes first: a join that kept one of them would
+        // swap between two calls that pass views of different ranges, and the fixpoint would never end.
+        if (first.IsView && second.IsView && first.ViewedElement == second.ViewedElement) {
+          var (kept, other) = second.IsMemory && !first.IsMemory ? (second, first) : (first, second);
+          return kept with { Element = Join(kept.Element!, other.Element!), MayBeNull = kept.MayBeNull || other.MayBeNull, MayBeUndefined = kept.MayBeUndefined || other.MayBeUndefined };
+        }
+
+        // A typed array and a view of the same elements: a view, the whole array a view of all of it, through which a write is seen
+        // by the array as JavaScript sees it (#2757).
+        if (first.IsView != second.IsView && !first.IsPlain && !second.IsPlain && first.Element!.Ir is { IsNumeric: true } viewed && viewed == second.Element!.Ir)
+          return (first.IsView ? first : second) with { MayBeNull = first.MayBeNull || second.MayBeNull, MayBeUndefined = first.MayBeUndefined || second.MayBeUndefined };
 
         if (first.Ir == second.Ir && first.IsPlain == second.IsPlain)
           return first;
@@ -567,7 +612,8 @@ internal sealed record JsType {
         if (first.Ir == second.Ir && !first.IsView && !second.IsView)
           return (first.IsPlain ? first : second) with { IsMixed = true };
 
-        return Conflict(first, second);
+        // An Array and a typed array of other elements: the list of the elements of both, as a list and a typed array (#2688).
+        return first.IsPlain != second.IsPlain ? Listed(first, second) : Conflict(first, second);
       case JsKind.Record:
         // Two shapes are one record with the keys of both, each value of one kind: the keys of the first, then those only the
         // second has; a key one of them lacks reads undefined on its values (#2385).
@@ -584,7 +630,7 @@ internal sealed record JsType {
           return Conflict(first, second);
 
         if (!partial)
-          return Record(new RecordShape(a.Registry, keys, joined));
+          return Record(new RecordShape(a.Registry, keys, joined) { Origin = a.Origin ?? b.Origin });
 
         // A partial shape keeps the shapes it joins, those of the same keys joined into one (#2406).
         var parts = new List<RecordShape>();
@@ -636,6 +682,31 @@ internal sealed record JsType {
     => record.Shape!.Registry.Classes.Meet(record.Shape, instance.Class!) is { } made && made.Lineage.FirstOrDefault(instance.Class!.Lineage.Contains) is { } common
       ? Object(common)
       : Conflict(instance, record);
+
+  /// <summary>
+  /// The list of the elements of both an Array and a typed array of numbers (#2688), into which the typed array is copied where nothing else
+  /// holds it. A store into the list stores what the typed array's elements hold unchanged, as the typed array would wrap it; a view, which
+  /// another holder sees through, is no list.
+  /// </summary>
+  private static JsType Listed(JsType first, JsType second) {
+    var (plain, typed) = first.IsPlain ? (first, second) : (second, first);
+    return plain.IsPlain && typed is { IsPlain: false, IsView: false, Element.Kind: JsKind.Number, Ir.Element: { IsLong: false } wraps } && (wraps.IsInteger || wraps == IrType.F64)
+      && plain.Element!.Kind == JsKind.Number && Narrower(plain.Wrapped, wraps, out var narrower)
+      ? ListOf(Join(plain.Element, typed.Element)) with { IsMixed = true, Wrapped = narrower }
+      : Conflict(first, second);
+  }
+
+  /// <summary>
+  /// The narrower of the element types of the typed arrays two places may be (#2688), which holds every value the wider one holds
+  /// unchanged; false where neither holds the other's values, as a store would then have to fit both.
+  /// </summary>
+  private static bool Narrower(IrType? first, IrType? second, out IrType? narrower) {
+    // A Float64Array holds every number of a narrower typed array as it is.
+    narrower = first is null || second is null || first == second ? first ?? second
+      : first == IrType.F64 ? second : second == IrType.F64 ? first
+      : IrOperators.Contains(first, second) ? second : IrOperators.Contains(second, first) ? first : null;
+    return narrower is not null || first is null && second is null;
+  }
 
   private static JsType Conflict(JsType first, JsType second)
     => new(JsKind.Conflict) { Kinds = (first.Describe(), second.Describe()), IsDynamic = first.IsVariantable && second.IsVariantable };

@@ -33,10 +33,13 @@ default, allowed values, whether it is recorded and the normal spelling of its v
 | `--compat` | `translate` | #1999 | the compatibility contract: which observable behaviour a translation keeps, `semantic` (default) or `hardware`; `timing` is reserved (ADR 0014) |
 | `--remarks` | `translate` | #1998 | the remarks of the rules as JSON: every rewrite applied with its proof, every rewrite refused with its reason code and detail |
 | `--type-report` | `translate` | #1590 | a JSON report of how statically typed the translation is: places per lattice level and certainty, the static ratio, why each variant stays one |
+| `--root-namespace` | `generate` | #601 | root segment of the target names catalogue IDs map to; single value, default `Hawkynt`, empty for none, recorded, spelled as typed |
 
 ## Registered options
 
-No option is contributed yet.
+| Command | Option | Kind | Order | Recorded | Owner |
+| --- | --- | --- | --- | --- | --- |
+| `generate` | `--root-namespace` | Single | — | yes | CAT-NAMING |
 
 ## Registered identifiers
 

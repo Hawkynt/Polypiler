@@ -420,7 +420,7 @@ public sealed class OptionContributionsTests {
     Assert.That(owners["--llvm-version"].Single(), Is.EqualTo("#860"));
     Assert.That(owners["--strategy"].Single(), Is.EqualTo("#286"));
     Assert.That(owners, Does.Not.ContainKey("--from"), "an identifier row names no option");
-    Assert.That(RegisteredOptionsDocument.Planned, Has.Count.EqualTo(18));
+    Assert.That(RegisteredOptionsDocument.Planned, Has.Count.EqualTo(19));
   }
 
   /// <summary>Test design 16: the committed <c>docs/cli/registered-options.md</c> is the document as generated.</summary>
@@ -447,9 +447,10 @@ public sealed class OptionContributionsTests {
   /// <summary>The document lists what is registered: options with their declarations, identifiers with their directions.</summary>
   [Test]
   public void TheDocument_ListsWhatIsRegistered() {
-    var empty = RegisteredOptionsDocument.Markdown();
+    var empty = RegisteredOptionsDocument.Markdown(new OptionContributions(Program.CreateRegistry()));
     Assert.That(empty, Does.StartWith("# Registered options\n").And.Contain("No option is contributed yet.\n").And.EndWith("No identifier is contributed yet.\n").And.Not.Contain("\r"));
     Assert.That(empty, Does.Contain("| `--target-triple` | `translate` | #851 | target triple an `llvm` output is compiled, linked and executed for (PRD §10) |"));
+    Assert.That(RegisteredOptionsDocument.Markdown(), Does.Contain("| `generate` | `--root-namespace` | Single | — | yes | CAT-NAMING |\n").And.EndWith("No identifier is contributed yet.\n"));
 
     var demo = new DemoContributor(Owner, ["probe"], Declared("--demo-level", OptionKind.Single), Declared("--demo-tags", OptionKind.List, ListOrder.Set),
       Declared("--demo-trace", OptionKind.Flag, recorded: false));

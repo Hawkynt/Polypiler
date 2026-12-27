@@ -126,7 +126,21 @@ public static partial class RustEmitter {
 
     /// <summary>Whether a local is an owned array that is written, which needs <c>let mut</c>.</summary>
     private bool IsWrittenVector(IrLocal local)
-      => local.Type.IsArray && this._arrayFacts.Locals.GetValueOrDefault(local) == ArrayHolder.Owned && this._arrayFacts.MutableLocals.Contains(local);
+      => local.Type.IsArray && (this._arrayFacts.Locals.GetValueOrDefault(local) == ArrayHolder.Owned && this._arrayFacts.MutableLocals.Contains(local) || this.IsWrittenArrayOfAClosure(local));
+
+    /// <summary>
+    /// Whether a variable a closure declares with a new array writes it: the analysis of the function's arrays sees the
+    /// function's own statements, not those of the closures it makes (a copy taken where a call hands an array on, #2519).
+    /// </summary>
+    private bool IsWrittenArrayOfAClosure(IrLocal local) {
+      bool Names(IrExpr array) => array is IrLocalRef reference && reference.Local == local;
+      var body = this._function.Body;
+      return IrClosures.Within(body).Any(statement => statement is IrDeclare { Initializer: IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } } declare && declare.Local == local)
+        && !ArrayOwnership.Statements(body).Any(statement => statement is IrDeclare declare && declare.Local == local)
+        && (IrClosures.Within(body).Any(statement => statement is IrStore store && Names(store.Array))
+          || IrTree.Nodes(body).Any(node => node is IrStep { Target: IrArrayLoad stepped } && Names(stepped.Array)
+            || node is IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } fill && Names(fill.Arguments[0])));
+    }
 
     /// <summary>Whether an array variable is a reference already: a parameter, or a local that borrows.</summary>
     private bool IsReference(IrLocal local)
@@ -177,6 +191,8 @@ public static partial class RustEmitter {
           return new RsMethodCall(this.Receiver(this.NonNullArray(array, false)), "to_vec", []) { Type = array.Type };
         case IrNewArray creation:
           return new RsMacro("vec", [new RsArray([this.Zero(creation.Type.Element!)]) { Count = this.Length(creation.Length) }]) { Bracketed = true, Type = array.Type };
+        case IrHost { Op: IrHostOp.SecureRandomBytes }:
+          return this.Expression(array);
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf, Arguments.Count: 0 }:
           return new RsCall(new RsPath("Vec::new"), []) { Type = array.Type };
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal:
@@ -329,6 +345,20 @@ public static partial class RustEmitter {
       : TypeName(element) is null ? this.Refuse($"an array of {element}") : Literal(new IrConst(element, 0)) with { Type = null };
 
     /// <summary>A length as a <c>usize</c>: a constant as it is, the length of an array as <c>len()</c>, a negative one trapping with an overflow, as a new array's does.</summary>
+    /// <summary>
+    /// Secure random bytes (#2687): a vector of as many zeros as the count says, which a read of the system's
+    /// <c>/dev/urandom</c> fills, with no crate the module would have to depend on; a negative count traps as an array's length does.
+    /// </summary>
+    private RsExpression SecureBytes(IrHost secure) {
+      const string bytes = "ply_secure";
+      var source = new RsMethodCall(new RsCall(new RsPath("std::fs::File::open"), [new RsString("/dev/urandom")]), "expect", [new RsString("secure random source")]);
+      var read = new RsMethodCall(new RsCall(new RsPath("std::io::Read::read_exact"), [new RsReference(true, source), new RsReference(true, new RsPath(bytes))]), "expect", [new RsString("secure random source")]);
+      return new RsBlockExpression(new RsBlock([
+        new RsLet(bytes, true, null, new RsMacro("vec", [new RsArray([new RsLiteral("0u8")]) { Count = this.Length(secure.Arguments[0]) }]) { Bracketed = true }),
+        new RsExpressionStatement(read)
+      ], new RsPath(bytes))) { Type = secure.Type };
+    }
+
     private RsExpression Length(IrExpr length) {
       switch (length) {
         case IrConst { Value: >= 0 } constant:
@@ -428,6 +458,15 @@ public static partial class RustEmitter {
         return new RsBlockExpression(new RsBlock(statements, null));
       }
 
+      // An element of an array a shared object's cell holds is read in a statement of its own: the guard of a
+      // borrow on the right of the assignment would live on while the left borrows the cell again (#3325).
+      if (statement && load.Array is IrFieldLoad { Target.Type.IsObject: true } field && !this.IsPlain(field.Target.Type)) {
+        var read = this.Temporary("old");
+        statements.Add(new RsLet(read, false, null, this.Element(this.ArrayTarget(load.Array), index, load.Type, false)));
+        statements.Add(new RsExpressionStatement(new RsAssign(element, "=", this.Stepped(new RsPath(read) { Type = load.Type }, step))));
+        return new RsBlockExpression(new RsBlock(statements, null));
+      }
+
       if (statement) {
         statements.Add(new RsExpressionStatement(new RsAssign(element, "=", this.Stepped(element, step))));
         return new RsBlockExpression(new RsBlock(statements, null));
@@ -477,6 +516,27 @@ public static partial class RustEmitter {
       var (source, sourceIndex, target, targetIndex, count) = (copy.Arguments[0], copy.Arguments[1], copy.Arguments[2], copy.Arguments[3], copy.Arguments[4]);
       if (source is IrLocalRef { Local: var a } && target is IrLocalRef { Local: var b } && a == b)
         return this.Spelled(new RsCall(new RsPath(this.CopyHelper(true)), [this.Borrow(target, true), this.Expression(sourceIndex), this.Expression(targetIndex), this.Expression(count)]));
+
+      // A copy into a global array, the slice a module's start copies into its global (#2668, block/darkcrypt-cobra128576.js):
+      // the copy runs under the global's lock, the source and the positions evaluated before it, as they may take a lock themselves.
+      if (target is IrGlobalRef { Global: var global } && IsLocked(global)) {
+        if (source is IrGlobalRef { Global: var same } && same == global)
+          return this.WithLocked(global, held => this.Spelled(new RsCall(new RsPath(this.CopyHelper(true)), [held, this.Expression(sourceIndex), this.Expression(targetIndex), this.Expression(count)])));
+
+        var operands = new List<RsStatement>();
+        RsPath Bound(string stem, RsExpression value) {
+          var name = this.Temporary(stem);
+          operands.Add(new RsLet(name, false, null, value));
+          return new RsPath(name) { Type = value.Type };
+        }
+        // A source that is a table under a lock of its own is copied out of it first (#2713).
+        var from = source is IrGlobalRef { Global: var table } && table.Type.IsArray && IsLocked(table)
+          ? new RsReference(false, Bound("source", this.LockedCopy(table))) { Type = table.Type }
+          : (RsExpression)Bound("source", this.Borrow(source, false));
+        var (at, to, length) = (Bound("from", this.Expression(sourceIndex)), Bound("to", this.Expression(targetIndex)), Bound("length", this.Expression(count)));
+        var copied = this.WithLocked(global, held => this.Spelled(new RsCall(new RsPath(this.CopyHelper(false)), [from, at, held, to, length])));
+        return new RsBlockExpression(new RsBlock(operands, copied)) { Type = IrType.Void };
+      }
 
       return this.Spelled(new RsCall(new RsPath(this.CopyHelper(false)), [this.Borrow(source, false), this.Expression(sourceIndex), this.Borrow(target, true), this.Expression(targetIndex), this.Expression(count)]));
     }

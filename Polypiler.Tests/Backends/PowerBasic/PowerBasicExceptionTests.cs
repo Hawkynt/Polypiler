@@ -132,8 +132,9 @@ public sealed class PowerBasicExceptionTests {
     => Assert.That(Emitted("public class E : System.Exception { } public static string F() { try { return new E().Message; } catch (E) { return \"\"; } }"), Does.Contain("FBody$ = \"Exception of type 'E' was thrown.\""));
 
   [Test]
-  public void ClassOfTheModule_WithItsConstructors_IsRefusedWithoutAnInternalError()
-    => Assert.That(Refused("public sealed class Box { public int V; public Box(int v) { V = v; } } public static int F(int v) => new Box(v).V;"), Does.Contain("PLY1250: the type 'Box'"));
+  public void ClassOfTheModule_WithItsConstructors_IsAPool_BesideTheExceptions()
+    => Assert.That(Emitted("public sealed class Box { public int V; public Box(int v) { V = v; } } public static int F(int v) { try { return new Box(v).V; } catch (System.Exception) { return 0; } }"),
+      Does.Contain("FUNCTION PlyNewBox&(BYVAL tag AS INTEGER)").And.Contain("CALL BoxCtor("));
 
   [TestCase("Regions", "Nested", "Declined")]
   [TestCase("Classes", "Chain", "DefaultMessage")]

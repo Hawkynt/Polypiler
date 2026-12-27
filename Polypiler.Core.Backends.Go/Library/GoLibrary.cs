@@ -24,6 +24,8 @@ internal static class GoLibrary {
         or IrIntrinsicOp.TrailingZeroCount or IrIntrinsicOp.ByteSwap or IrIntrinsicOp.BitReverse or IrIntrinsicOp.Min or IrIntrinsicOp.Max => false,
       // The limbs of O0075 are what the library's helpers are built from, not helpers themselves.
       IrIntrinsicOp.HighWord or IrIntrinsicOp.JoinWords => false,
+      // encoding/binary loads and stores a word of an array at once (#3081).
+      IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig => false,
       // A clamp between constant bounds in order cannot throw: it is min(max(x, low), high).
       IrIntrinsicOp.Clamp => intrinsic.Arguments is not [_, IrConst low, IrConst high]
         || IrOperators.Number(low.Type, low.Value) > IrOperators.Number(high.Type, high.Value),

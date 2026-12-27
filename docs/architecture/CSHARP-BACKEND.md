@@ -69,6 +69,7 @@ use supported syntax or helpers; they do not receive calls to APIs their framewo
 | --- | --- |
 | `i8` through `u64`, `bool`, `f32`, `f64` | `sbyte` through `ulong`, `bool`, `float`, `double` |
 | Numeric arrays, constants and tables | Typed arrays, constants and read-only tables |
+| A NaN of `f32`/`f64` with other bits than .NET's `double.NaN` (Java's `0x7ff8000000000000`, a payload, #2724) | `BitConverter.Int64BitsToDouble(…L)`, cast to `float` for an `f32`, and a `static readonly` field where a constant would be `const`: C# folds every NaN constant expression to .NET's own bits |
 | `str` and enums | `string` with UTF-16 units; enum declarations and underlying integer operations |
 | Structs and classes | Value types versus reference types, constructors, fields, properties, inheritance and supported dispatch |
 | Optional values | Nullable value types or null references, with explicit null tests |
@@ -149,7 +150,13 @@ and `\n` is written as `Environment.NewLine` for universal newlines. Every failu
 its kind and path: a directory and a file in the place of a directory are found before the file is
 opened, and `FileNotFoundException`, `DirectoryNotFoundException` and `UnauthorizedAccessException`
 are mapped by their type, never by their message. A read or write of a closed file throws
-`InvalidOperationException`, one the mode does not allow `NotSupportedException`.
+`InvalidOperationException`, one the mode does not allow `NotSupportedException`. The status of a path
+(#2720) is in `HostFile` too: `IsDirectory` is `Directory.Exists`, `Modified` the time of the last write
+in nanoseconds since 1970 (`NotFound` where nothing is there), `Rename` `File.Move` or `Directory.Move`
+after the checks POSIX's `rename` makes, removing a file or an empty directory it replaces, and
+`WorkingDirectory()` `Directory.GetCurrentDirectory()`. `StreamOpen(path)` and `StreamCreate(path)` (#2745) open
+the same `FileStream` as `Open` for reading or writing and hand it back as a `System.IO.Stream`, the type
+of every IR byte stream ([streams](../reference/streams.md)).
 The clock (#2067, #2068) is the row `host clock`, which every profile has. The class nests
 `HostClock` (`CSharpHostFiles`), written in C# 2 against .NET Framework 2.0:
 - The wall clock is `DateTime.UtcNow` in nanoseconds since 1970.

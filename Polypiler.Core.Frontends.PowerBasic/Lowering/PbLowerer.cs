@@ -128,6 +128,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     var statements = program.Statements;
     this._main = new PbScope(this, null, isMain: true);
     var main = this.ModuleName("Main");
+    this._chains = Chains(statements);
+    var pass = this._chains ? this.ModuleName("PlyMainPass") : main;
     try {
       this.Collect(statements);
     } catch (PbRefusal refusal) {
@@ -145,7 +147,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     }
 
     try {
-      functions.Insert(0, this.LowerMain(statements, main));
+      functions.Insert(0, this.LowerMain(statements, pass));
     } catch (PbRefusal refusal) {
       this.Report(refusal);
     }
@@ -158,6 +160,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     if (this._newStrings is { } newStrings)
       functions.Add(this.NewStringsFunction(newStrings));
     functions.AddRange(this._hostFunctions.Values);
+    if (this._chains)
+      functions.Insert(0, this.Passes(main, pass));
     var types = this.HoldArrays(functions);
     List<IrModuleConst> constants = this._dataTable is { } table ? [table] : [];
     return new IrModule(name, functions, constants) {
@@ -171,8 +175,11 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// <summary>The keys of the main program's variables (<c>KEY</c>) and arrays (<c>()KEY</c>) that are globals: those a procedure shares or a <c>DEF FN</c> names.</summary>
   private readonly HashSet<string> _globalKeys = new(StringComparer.Ordinal);
 
-  /// <summary>The lower bound of a dimension that gives none, which <c>OPTION BASE</c> sets.</summary>
-  private int _optionBase;
+  /// <summary>The lower bound a dimension that gives none takes in each <c>DIM</c>, <c>REDIM</c> and <c>TYPE</c>: the last <c>OPTION BASE</c> before it in the source, else 0.</summary>
+  private readonly Dictionary<PbStatement, int> _bases = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The lower bound of a dimension of a statement that gives none.</summary>
+  private int BaseOf(PbStatement statement) => this._bases.GetValueOrDefault(statement);
 
   /// <summary>The key of each variable the main program declares with <c>AS</c>, by its name.</summary>
   private readonly Dictionary<string, string> _mainDeclared = new(StringComparer.OrdinalIgnoreCase);
@@ -197,14 +204,17 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       this._equates[equate.Name] = value;
     }
 
-    var bases = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbOptionBase>()
-      .Select(option => (option.At, Base: this.ConstantInteger(option.Base, option.At))).ToList();
-    if (bases.Count > 0) {
-      if (bases.Any(option => option.Base != bases[0].Base))
-        throw this.Unsupported(bases[0].At, "OPTION BASE of different values in one program");
-      if (bases[0].Base is not (0 or 1))
-        throw this.Unresolved(bases[0].At, "OPTION BASE takes 0 or 1");
-      this._optionBase = (int)bases[0].Base;
+    // OPTION BASE holds from where it stands in the source to the next one, as the compiler reads it
+    var current = 0;
+    foreach (var statement in statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement]))) {
+      if (statement is PbOptionBase option) {
+        var value = this.ConstantInteger(option.Base, option.At);
+        if (value is not (0 or 1))
+          throw this.Unresolved(option.At, "OPTION BASE takes 0 or 1");
+        current = (int)value;
+      } else if (statement is PbDim or PbTypeDeclaration) {
+        this._bases[statement] = current;
+      }
     }
 
     // a TYPE's array fields take their lower bounds from OPTION BASE, and its bounds may be equates
@@ -225,7 +235,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     this.FindGlobals(main, procedures);
     this.FindAddressed(statements);
     this._usesFiles = OpensFiles(statements);
-    this._traps = HandlesErrors(statements) || statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).Any(statement => statement is PbExitFar);
+    this.ReadChecks(statements);
+    this._traps = HandlesErrors(statements) || this._checks != PbChecks.None || statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).Any(statement => statement is PbExitFar);
     this._tracksColumn = statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbPrint>().Any(UsesColumn) || UsesCursor(statements);
     this._main.Declare(main);
     this.CollectData(statements);
@@ -248,9 +259,13 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// <summary>The main program's variables and arrays that live in globals: declared <c>SHARED</c>, named by a procedure's <c>SHARED</c>, or named in a <c>DEF FN</c>.</summary>
   private void FindGlobals(List<PbStatement> main, List<PbProcedure> procedures) {
     void Add(Parsing.PbVariable variable, bool array) => this._globalKeys.Add((array ? "()" : "") + this.MainKey(variable.Name, variable.Suffix, variable.Type, variable.At));
-    foreach (var dim in Walk(main).OfType<PbDim>())
-      foreach (var variable in dim.Variables.Where(variable => dim.Shared || variable.Shared))
+    foreach (var dim in Walk(main).OfType<PbDim>()) {
+      // COMMON variables live in globals, which a CHAIN to the program keeps
+      if (dim.Common)
+        this._common.AddRange(dim.Variables);
+      foreach (var variable in dim.Variables.Where(variable => dim.Shared || variable.Shared || dim.Common))
         Add(variable, variable.IsArray || dim.Kind == PbDeclareKind.ReDim);
+    }
     foreach (var procedure in procedures) {
       foreach (var dim in Walk(procedure.Body).OfType<PbDim>().Where(dim => dim.Kind == PbDeclareKind.Shared))
         foreach (var variable in dim.Variables)
@@ -291,7 +306,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       // an array field: one field per element, the first subscript fastest, as PowerBASIC lays them out
       if (variable.Bounds.Count == 0)
         throw this.Unresolved(variable.At, $"the array field '{variable.Name}' of the TYPE '{declaration.Name}' has no bounds");
-      var bounds = variable.Bounds.Select(bound => (Lower: bound.Lower is { } lower ? this.ConstantInteger(lower, variable.At) : this._optionBase, Upper: this.ConstantInteger(bound.Upper, variable.At))).ToList();
+      var bounds = variable.Bounds.Select(bound => (Lower: bound.Lower is { } lower ? this.ConstantInteger(lower, variable.At) : this.BaseOf(declaration), Upper: this.ConstantInteger(bound.Upper, variable.At))).ToList();
       var count = bounds.Aggregate(1L, (product, bound) => product * Math.Max(bound.Upper - bound.Lower + 1, 0));
       if (count is < 1 or > MaxArrayField)
         throw this.Unsupported(variable.At, $"an array field of {count} elements (a TYPE holds 1 to {MaxArrayField} here)");
@@ -537,7 +552,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     if (!NeedsMachine(body))
       lowered.AddRange(this.CloseAll());
     this._main.Prologue.AddRange(this._mainPrologue);
-    return this._main.Function(name, true, IrType.Void, [], this.Unhandled(lowered));
+    return this._main.Function(name, !this._chains, IrType.Void, [], this.Unhandled(lowered));
   }
 
   private IrFunction LowerProcedure(PbSignature signature) {
@@ -557,7 +572,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
     scope.Declare(signature.Source.Body);
     this._loops.Clear();
-    var body = this.Body(signature.Source.Body, signature);
+    var body = this.Probed(this.Body(signature.Source.Body, signature), signature);
     var returnType = signature.Returns?.Ir ?? IrType.Void;
     return scope.Function(signature.IrName, !this._helper, returnType, parameters, body);
   }

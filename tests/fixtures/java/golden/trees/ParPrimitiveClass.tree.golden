@@ -1,0 +1,22 @@
+(CompilationUnit 1:1
+  (Class 1:1 "ParPrimitiveClass"
+    (Modifiers 1:1)
+    (Body 1:25
+      (Method 2:8 "f"
+        (Modifiers 2:3)
+        (PrimitiveType 2:3 "void")
+        (Parameters 2:9)
+        (Block 2:12
+          (ExpressionStatement 3:15
+            (MethodCall 3:15 "getName"
+              (ClassLiteral 3:9
+                (PrimitiveType 3:5 "int")
+              )
+              (Arguments 3:22)
+            )
+          )
+        )
+      )
+    )
+  )
+)

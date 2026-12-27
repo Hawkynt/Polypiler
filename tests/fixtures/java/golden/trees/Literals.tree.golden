@@ -1,0 +1,207 @@
+(CompilationUnit 2:1
+  (Class 2:1 "Literals"
+    (Modifiers 2:1)
+    (Body 2:16
+      (Field 3:3
+        (Modifiers 3:3)
+        (PrimitiveType 3:3 "int")
+        (Variable 3:7 "decimal"
+          (Literal 3:17 "2147483647")
+        )
+        (Variable 3:29 "negative"
+          (Literal 3:40 "-2147483648")
+        )
+        (Variable 3:53 "octal"
+          (Literal 3:61 "0777")
+        )
+        (Variable 3:67 "zero"
+          (Literal 3:74 "0")
+        )
+        (Variable 3:77 "hex"
+          (Literal 3:83 "0xCAFE_BABE")
+        )
+        (Variable 3:96 "binary"
+          (Literal 3:105 "0b1010_1010")
+        )
+      )
+      (Field 4:3
+        (Modifiers 4:3)
+        (PrimitiveType 4:3 "int")
+        (Variable 4:7 "hexMax"
+          (Literal 4:16 "0xFFFFFFFF")
+        )
+        (Variable 4:28 "octalMax"
+          (Literal 4:39 "037777777777")
+        )
+        (Variable 4:53 "binaryMax"
+          (Literal 4:65 "0b11111111111111111111111111111111")
+        )
+      )
+      (Field 5:3
+        (Modifiers 5:3)
+        (PrimitiveType 5:3 "long")
+        (Variable 5:8 "longs"
+          (Literal 5:16 "9_223_372_036_854_775_807L")
+        )
+        (Variable 5:44 "minLong"
+          (Literal 5:54 "-9223372036854775808L")
+        )
+        (Variable 5:77 "hexLong"
+          (Literal 5:87 "0x7fffffffffffffffL")
+        )
+        (Variable 5:108 "small"
+          (Literal 5:116 "1l")
+        )
+      )
+      (Field 6:3
+        (Modifiers 6:3)
+        (PrimitiveType 6:3 "float")
+        (Variable 6:9 "floats"
+          (Literal 6:18 "1.5f")
+        )
+        (Variable 6:24 "exp"
+          (Literal 6:30 "1e10F")
+        )
+        (Variable 6:37 "dot"
+          (Literal 6:43 ".5f")
+        )
+        (Variable 6:48 "trailing"
+          (Literal 6:59 "3.f")
+        )
+        (Variable 6:64 "hexFloat"
+          (Literal 6:75 "0x1.8p1f")
+        )
+      )
+      (Field 7:3
+        (Modifiers 7:3)
+        (PrimitiveType 7:3 "double")
+        (Variable 7:10 "doubles"
+          (Literal 7:20 "1.5")
+        )
+        (Variable 7:25 "d2"
+          (Literal 7:30 "1e-10")
+        )
+        (Variable 7:37 "d3"
+          (Literal 7:42 "6.02E23d")
+        )
+        (Variable 7:52 "d4"
+          (Literal 7:57 "0x1p-3")
+        )
+        (Variable 7:65 "d5"
+          (Literal 7:70 "1D")
+        )
+        (Variable 7:74 "d6"
+          (Literal 7:79 "0.0")
+        )
+        (Variable 7:84 "d7"
+          (Literal 7:89 "4.9e-324")
+        )
+        (Variable 7:99 "d8"
+          (Literal 7:104 "1.7976931348623157e308")
+        )
+      )
+      (Field 8:3
+        (Modifiers 8:3)
+        (PrimitiveType 8:3 "char")
+        (Variable 8:8 "plain"
+          (Literal 8:16 "'a'")
+        )
+        (Variable 8:21 "quote"
+          (Literal 8:29 "'\\''")
+        )
+        (Variable 8:35 "backslash"
+          (Literal 8:47 "'\\\\'")
+        )
+        (Variable 8:53 "newline"
+          (Literal 8:63 "'\\n'")
+        )
+        (Variable 8:69 "tab"
+          (Literal 8:75 "'\\t'")
+        )
+        (Variable 8:81 "octalChar"
+          (Literal 8:93 "'\\101'")
+        )
+        (Variable 8:101 "octal3"
+          (Literal 8:110 "'\\377'")
+        )
+        (Variable 8:118 "unicode"
+          (Literal 8:128 "'A'")
+        )
+        (Variable 8:133 "space"
+          (Literal 8:141 "'\\s'")
+        )
+      )
+      (Field 9:3
+        (Modifiers 9:3)
+        (PrimitiveType 9:3 "char")
+        (Variable 9:8 "escapes[]"
+          (ArrayInitializer 9:20
+            (Literal 9:21 "'\\b'")
+            (Literal 9:27 "'\\f'")
+            (Literal 9:33 "'\\r'")
+            (Literal 9:39 "'\\0'")
+            (Literal 9:45 "'\"'")
+          )
+        )
+      )
+      (Field 10:3
+        (Modifiers 10:3)
+        (ClassType 10:3 "String")
+        (Variable 10:10 "empty"
+          (Literal 10:18 "\"\"")
+        )
+        (Variable 10:22 "text"
+          (Literal 10:29 "\"say \\\"hi\\\"\\n\"")
+        )
+        (Variable 10:45 "mixed"
+          (Literal 10:53 "\"été \\7 \\60\"")
+        )
+      )
+      (Field 11:3
+        (Modifiers 11:3)
+        (ClassType 11:3 "String")
+        (Variable 11:10 "block"
+          (Literal 11:18 "\"\"\"\n      Hello,\n        \"World\" \\\"\"\"\n      tab\\there \\s\n      continued \\\n      line\n      \"\"\"")
+        )
+      )
+      (Field 18:3
+        (Modifiers 18:3)
+        (ClassType 18:3 "String")
+        (Variable 18:10 "blockEnd"
+          (Literal 18:21 "\"\"\"\n      closing on the content line\"\"\"")
+        )
+      )
+      (Field 20:3
+        (Modifiers 20:3)
+        (ClassType 20:3 "String")
+        (Variable 20:10 "blockEmpty"
+          (Literal 20:23 "\"\"\"\n      \"\"\"")
+        )
+      )
+      (Field 22:3
+        (Modifiers 22:3)
+        (PrimitiveType 22:3 "boolean")
+        (Variable 22:11 "yes"
+          (Literal 22:17 "true")
+        )
+        (Variable 22:23 "no"
+          (Literal 22:28 "false")
+        )
+      )
+      (Field 23:3
+        (Modifiers 23:3)
+        (ClassType 23:3 "Object")
+        (Variable 23:10 "nothing"
+          (Literal 23:20 "null")
+        )
+      )
+      (Field 24:3
+        (Modifiers 24:3)
+        (PrimitiveType 24:3 "int")
+        (Variable 24:7 "xunicodeName"
+          (Literal 24:22 "1")
+        )
+      )
+    )
+  )
+)

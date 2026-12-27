@@ -1,0 +1,823 @@
+(CompilationUnit 2:1
+  (Package 2:1 "org.example.syntax")
+  (Import 4:1 "java.util.*")
+  (Import 5:1 "java.util.function.Function")
+  (Import 6:1 "static java.lang.Math.max")
+  (Import 7:1 "static java.lang.Math.*")
+  (Class 10:17 "Declarations"
+    (Modifiers 9:1
+      (Annotation 9:1 "SuppressWarnings"
+        (ElementValueArray 9:19
+          (Literal 9:20 "\"unchecked\"")
+          (Literal 9:33 "\"rawtypes\"")
+        )
+      )
+      (Modifier 10:1 "public")
+      (Modifier 10:8 "abstract")
+    )
+    (TypeParameters 10:35
+      (TypeParameter 10:36 "T"
+        (ClassType 10:46 "Comparable"
+          (TypeArguments 10:56
+            (Wildcard 10:57 "? super"
+              (ClassType 10:65 "T")
+            )
+          )
+        )
+      )
+    )
+    (Implements 10:69
+      (ClassType 10:80 "Comparable"
+        (TypeArguments 10:90
+          (ClassType 10:91 "Declarations"
+            (TypeArguments 10:103
+              (ClassType 10:104 "T")
+            )
+          )
+        )
+      )
+      (ClassType 10:109 "java.io.Serializable")
+    )
+    (Body 10:130
+      (Field 12:24
+        (Modifiers 12:3
+          (Modifier 12:3 "private")
+          (Modifier 12:11 "static")
+          (Modifier 12:18 "final")
+        )
+        (PrimitiveType 12:24 "long")
+        (Variable 12:29 "serialVersionUID"
+          (Literal 12:48 "1L")
+        )
+      )
+      (Field 13:32
+        (Modifiers 13:3
+          (Modifier 13:3 "protected")
+          (Modifier 13:13 "transient")
+          (Modifier 13:23 "volatile")
+        )
+        (PrimitiveType 13:32 "int")
+        (Variable 13:36 "counter")
+        (Variable 13:45 "other"
+          (Literal 13:53 "2")
+        )
+        (Variable 13:56 "matrix[][]")
+      )
+      (Field 14:13
+        (Modifiers 14:3
+          (Modifier 14:3 "public")
+        )
+        (ArrayType 14:13
+          (PrimitiveType 14:10 "int")
+        )
+        (Variable 14:16 "numbers"
+          (ArrayInitializer 14:26
+            (Literal 14:27 "1")
+            (Literal 14:30 "2")
+            (Literal 14:33 "3")
+          )
+        )
+        (Variable 14:38 "empty"
+          (ArrayInitializer 14:46)
+        )
+      )
+      (Field 15:10
+        (Modifiers 15:3
+          (Modifier 15:3 "static")
+        )
+        (PrimitiveType 15:10 "int")
+        (Variable 15:14 "shared")
+      )
+      (Field 16:9
+        (Modifiers 16:3
+          (Modifier 16:3 "final")
+        )
+        (ClassType 16:9 "T")
+        (Variable 16:11 "value")
+      )
+      (Initializer 18:3 "static"
+        (Block 18:10
+          (ExpressionStatement 19:12
+            (Assignment 19:12 "="
+              (Name 19:5 "shared")
+              (Literal 19:14 "42")
+            )
+          )
+        )
+      )
+      (Initializer 22:3
+        (Block 22:3
+          (ExpressionStatement 23:13
+            (Assignment 23:13 "="
+              (Name 23:5 "counter")
+              (Literal 23:15 "1")
+            )
+          )
+        )
+      )
+      (Constructor 26:10 "Declarations"
+        (Modifiers 26:3
+          (Modifier 26:3 "public")
+        )
+        (Parameters 26:22
+          (Parameter 26:25 "value"
+            (Modifiers 26:23)
+            (ClassType 26:23 "T")
+          )
+        )
+        (Block 26:32
+          (ExpressionStatement 27:16
+            (Assignment 27:16 "="
+              (FieldAccess 27:10 "value"
+                (This 27:5)
+              )
+              (Name 27:18 "value")
+            )
+          )
+        )
+      )
+      (Constructor 30:13 "Declarations"
+        (Modifiers 30:3
+          (Modifier 30:3 "protected")
+        )
+        (Parameters 30:25)
+        (Block 30:28
+          (ExpressionStatement 31:5
+            (MethodCall 31:5 "this"
+              (Arguments 31:9
+                (Literal 31:10 "null")
+              )
+            )
+          )
+        )
+      )
+      (Constructor 34:14 "Declarations"
+        (Modifiers 34:3
+          (Modifier 34:3 "public")
+        )
+        (TypeParameters 34:10
+          (TypeParameter 34:11 "U")
+        )
+        (Parameters 34:26
+          (Parameter 34:29 "first"
+            (Modifiers 34:27)
+            (ClassType 34:27 "U")
+          )
+          (Parameter 34:38 "second"
+            (Modifiers 34:36)
+            (ClassType 34:36 "T")
+          )
+        )
+        (Throws 34:46
+          (ClassType 34:53 "IllegalArgumentException")
+          (ClassType 34:79 "IllegalStateException")
+        )
+        (Block 34:101
+          (ExpressionStatement 35:10
+            (MethodCall 35:10 "super"
+              (Super 35:5)
+              (Arguments 35:10)
+            )
+          )
+          (ExpressionStatement 36:16
+            (Assignment 36:16 "="
+              (FieldAccess 36:10 "value"
+                (This 36:5)
+              )
+              (Name 36:18 "second")
+            )
+          )
+        )
+      )
+      (Method 39:23 "size"
+        (Modifiers 39:3
+          (Modifier 39:3 "public")
+          (Modifier 39:10 "abstract")
+        )
+        (PrimitiveType 39:19 "int")
+        (Parameters 39:27)
+        (Empty 39:29)
+      )
+      (Method 41:45 "compute"
+        (Modifiers 41:3
+          (Modifier 41:3 "public")
+          (Modifier 41:10 "final")
+          (Modifier 41:16 "synchronized")
+          (Modifier 41:29 "strictfp")
+        )
+        (PrimitiveType 41:38 "double")
+        (Parameters 41:52
+          (Parameter 41:63 "a"
+            (Modifiers 41:53
+              (Modifier 41:53 "final")
+            )
+            (PrimitiveType 41:59 "int")
+          )
+          (Parameter 41:74 "...rest"
+            (Modifiers 41:66)
+            (PrimitiveType 41:66 "long")
+          )
+        )
+        (Block 41:80
+          (Return 42:5
+            (Name 42:12 "a")
+          )
+        )
+      )
+      (Method 45:15 "nativeMethod"
+        (Modifiers 45:3
+          (Modifier 45:3 "native")
+        )
+        (PrimitiveType 45:10 "void")
+        (Parameters 45:27)
+        (Empty 45:29)
+      )
+      (Method 47:7 "legacyArray"
+        (Modifiers 47:3)
+        (ArrayType 47:20
+          (PrimitiveType 47:3 "int")
+        )
+        (Parameters 47:18)
+        (Block 47:23
+          (Return 48:5
+            (NewArray 48:12
+              (PrimitiveType 48:16 "int")
+              (Literal 48:20 "0")
+            )
+          )
+        )
+      )
+      (Method 51:71 "group"
+        (Modifiers 51:3
+          (Modifier 51:3 "public")
+          (Modifier 51:10 "static")
+        )
+        (TypeParameters 51:17
+          (TypeParameter 51:18 "K")
+          (TypeParameter 51:21 "V"
+            (ClassType 51:31 "Number")
+            (ClassType 51:40 "Comparable"
+              (TypeArguments 51:50
+                (ClassType 51:51 "V")
+              )
+            )
+          )
+        )
+        (ClassType 51:55 "Map"
+          (TypeArguments 51:58
+            (ClassType 51:59 "K")
+            (ClassType 51:62 "List"
+              (TypeArguments 51:66
+                (ClassType 51:67 "V")
+              )
+            )
+          )
+        )
+        (Parameters 51:76
+          (Parameter 51:101 "items"
+            (Modifiers 51:77)
+            (ClassType 51:77 "Collection"
+              (TypeArguments 51:87
+                (Wildcard 51:88 "? extends"
+                  (ClassType 51:98 "V")
+                )
+              )
+            )
+          )
+          (Parameter 51:131 "key"
+            (Modifiers 51:108)
+            (ClassType 51:108 "Function"
+              (TypeArguments 51:116
+                (Wildcard 51:117 "? super"
+                  (ClassType 51:125 "V")
+                )
+                (ClassType 51:128 "K")
+              )
+            )
+          )
+        )
+        (Block 51:136
+          (Return 52:5
+            (Literal 52:12 "null")
+          )
+        )
+      )
+      (Method 56:14 "compareTo"
+        (Modifiers 55:3
+          (Annotation 55:3 "Override")
+          (Modifier 56:3 "public")
+        )
+        (PrimitiveType 56:10 "int")
+        (Parameters 56:23
+          (Parameter 56:40 "other"
+            (Modifiers 56:24)
+            (ClassType 56:24 "Declarations"
+              (TypeArguments 56:36
+                (ClassType 56:37 "T")
+              )
+            )
+          )
+        )
+        (Block 56:47
+          (Return 57:5
+            (Literal 57:12 "0")
+          )
+        )
+      )
+      (Method 60:8 "receiver"
+        (Modifiers 60:3)
+        (PrimitiveType 60:3 "void")
+        (Parameters 60:16
+          (Parameter 60:33 "this"
+            (Modifiers 60:17)
+            (ClassType 60:17 "Declarations"
+              (TypeArguments 60:29
+                (ClassType 60:30 "T")
+              )
+            )
+          )
+          (Parameter 60:43 "a"
+            (Modifiers 60:39)
+            (PrimitiveType 60:39 "int")
+          )
+        )
+        (Block 60:46)
+      )
+      (Class 63:3 "Inner"
+        (Modifiers 63:3)
+        (Body 63:15
+          (Constructor 64:5 "Inner"
+            (Modifiers 64:5)
+            (Parameters 64:10)
+            (Block 64:13
+              (ExpressionStatement 65:32
+                (Postfix 65:32 "++"
+                  (FieldAccess 65:25 "counter"
+                    (This 65:20
+                      (Name 65:7 "Declarations")
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+      (Class 69:10 "Nested"
+        (Modifiers 69:3
+          (Modifier 69:3 "static")
+        )
+        (TypeParameters 69:22
+          (TypeParameter 69:23 "E")
+        )
+        (Extends 69:26
+          (ClassType 69:34 "Inner")
+        )
+        (Implements 69:40
+          (ClassType 69:51 "Runnable")
+        )
+        (Body 69:60
+          (Constructor 70:5 "Nested"
+            (Modifiers 70:5)
+            (Parameters 70:11
+              (Parameter 70:28 "outer"
+                (Modifiers 70:12)
+                (ClassType 70:12 "Declarations"
+                  (TypeArguments 70:24
+                    (Wildcard 70:25 "?")
+                  )
+                )
+              )
+            )
+            (Block 70:35
+              (ExpressionStatement 71:18
+                (MethodCall 71:18 "super"
+                  (Name 71:7 "outer")
+                  (Super 71:13)
+                  (Arguments 71:18)
+                )
+              )
+            )
+          )
+          (Method 74:17 "run"
+            (Modifiers 74:5
+              (Modifier 74:5 "public")
+            )
+            (PrimitiveType 74:12 "void")
+            (Parameters 74:20)
+            (Block 74:23)
+          )
+        )
+      )
+      (Interface 78:3 "Shape"
+        (Modifiers 78:3)
+        (Body 78:19
+          (Field 79:5
+            (Modifiers 79:5)
+            (PrimitiveType 79:5 "int")
+            (Variable 79:9 "SIDES"
+              (Literal 79:17 "0")
+            )
+          )
+          (Method 81:12 "area"
+            (Modifiers 81:5)
+            (PrimitiveType 81:5 "double")
+            (Parameters 81:16)
+            (Empty 81:18)
+          )
+          (Method 83:20 "describe"
+            (Modifiers 83:5
+              (Modifier 83:5 "default")
+            )
+            (ClassType 83:13 "String")
+            (Parameters 83:28)
+            (Block 83:31
+              (Return 84:7
+                (Binary 84:23 "+"
+                  (Literal 84:14 "\"shape \"")
+                  (MethodCall 84:25 "area"
+                    (Arguments 84:29)
+                  )
+                )
+              )
+            )
+          )
+          (Method 87:18 "unit"
+            (Modifiers 87:5
+              (Modifier 87:5 "static")
+            )
+            (ClassType 87:12 "Shape")
+            (Parameters 87:22)
+            (Block 87:25
+              (Return 88:7
+                (Lambda 88:14
+                  (Parameters 88:14)
+                  (Literal 88:20 "1.0")
+                )
+              )
+            )
+          )
+          (Method 91:17 "helper"
+            (Modifiers 91:5
+              (Modifier 91:5 "private")
+            )
+            (PrimitiveType 91:13 "int")
+            (Parameters 91:23)
+            (Block 91:26
+              (Return 92:7
+                (Name 92:14 "SIDES")
+              )
+            )
+          )
+        )
+      )
+      (Enum 96:3 "Planet"
+        (Modifiers 96:3)
+        (Implements 96:15
+          (ClassType 96:26 "Shape")
+        )
+        (Body 96:32
+          (EnumConstant 97:5 "MERCURY"
+            (Arguments 97:12
+              (Literal 97:13 "3.303e+23")
+              (Literal 97:24 "2.4397e6")
+            )
+            (Body 97:34
+              (Method 99:21 "describe"
+                (Modifiers 98:7
+                  (Annotation 98:7 "Override")
+                  (Modifier 99:7 "public")
+                )
+                (ClassType 99:14 "String")
+                (Parameters 99:29)
+                (Block 99:32
+                  (Return 100:9
+                    (Literal 100:16 "\"closest\"")
+                  )
+                )
+              )
+            )
+          )
+          (EnumConstant 103:5 "EARTH"
+            (Arguments 103:10
+              (Literal 103:11 "5.976e+24")
+              (Literal 103:22 "6.37814e6")
+            )
+          )
+          (Field 106:19
+            (Modifiers 106:5
+              (Modifier 106:5 "private")
+              (Modifier 106:13 "final")
+            )
+            (PrimitiveType 106:19 "double")
+            (Variable 106:26 "mass")
+            (Variable 106:32 "radius")
+          )
+          (Constructor 108:5 "Planet"
+            (Modifiers 108:5)
+            (Parameters 108:11
+              (Parameter 108:19 "mass"
+                (Modifiers 108:12)
+                (PrimitiveType 108:12 "double")
+              )
+              (Parameter 108:32 "radius"
+                (Modifiers 108:25)
+                (PrimitiveType 108:25 "double")
+              )
+            )
+            (Block 108:40
+              (ExpressionStatement 109:17
+                (Assignment 109:17 "="
+                  (FieldAccess 109:12 "mass"
+                    (This 109:7)
+                  )
+                  (Name 109:19 "mass")
+                )
+              )
+              (ExpressionStatement 110:19
+                (Assignment 110:19 "="
+                  (FieldAccess 110:12 "radius"
+                    (This 110:7)
+                  )
+                  (Name 110:21 "radius")
+                )
+              )
+            )
+          )
+          (Method 113:19 "area"
+            (Modifiers 113:5
+              (Modifier 113:5 "public")
+            )
+            (PrimitiveType 113:12 "double")
+            (Parameters 113:23)
+            (Block 113:26
+              (Return 114:7
+                (Binary 114:35 "*"
+                  (Binary 114:26 "*"
+                    (Binary 114:16 "*"
+                      (Literal 114:14 "4")
+                      (FieldAccess 114:23 "PI"
+                        (Name 114:18 "Math")
+                      )
+                    )
+                    (Name 114:28 "radius")
+                  )
+                  (Name 114:37 "radius")
+                )
+              )
+            )
+          )
+        )
+      )
+      (Enum 118:3 "Empty"
+        (Modifiers 118:3)
+        (Body 118:14)
+      )
+      (Enum 120:3 "Trailing"
+        (Modifiers 120:3)
+        (Body 120:17
+          (EnumConstant 120:19 "A")
+          (EnumConstant 120:22 "B")
+        )
+      )
+      (Record 122:3 "Point"
+        (Modifiers 122:3)
+        (Parameters 122:15
+          (RecordComponent 122:20 "x"
+            (Modifiers 122:16)
+            (PrimitiveType 122:16 "int")
+          )
+          (RecordComponent 122:27 "y"
+            (Modifiers 122:23)
+            (PrimitiveType 122:23 "int")
+          )
+        )
+        (Implements 122:30
+          (ClassType 122:41 "Shape")
+        )
+        (Body 122:47
+          (Field 123:12
+            (Modifiers 123:5
+              (Modifier 123:5 "static")
+            )
+            (PrimitiveType 123:12 "int")
+            (Variable 123:16 "ORIGINS"
+              (Literal 123:26 "0")
+            )
+          )
+          (CompactConstructor 125:5 "Point"
+            (Modifiers 125:5)
+            (Block 125:11
+              (If 126:7
+                (Binary 126:13 "<"
+                  (Name 126:11 "x")
+                  (Literal 126:15 "0")
+                )
+                (Throw 126:18
+                  (NewClass 126:24
+                    (ClassType 126:28 "IllegalArgumentException")
+                    (Arguments 126:52)
+                  )
+                )
+              )
+            )
+          )
+          (Constructor 129:5 "Point"
+            (Modifiers 129:5)
+            (Parameters 129:10
+              (Parameter 129:15 "both"
+                (Modifiers 129:11)
+                (PrimitiveType 129:11 "int")
+              )
+            )
+            (Block 129:21
+              (ExpressionStatement 130:7
+                (MethodCall 130:7 "this"
+                  (Arguments 130:11
+                    (Name 130:12 "both")
+                    (Name 130:18 "both")
+                  )
+                )
+              )
+            )
+          )
+          (Method 133:19 "area"
+            (Modifiers 133:5
+              (Modifier 133:5 "public")
+            )
+            (PrimitiveType 133:12 "double")
+            (Parameters 133:23)
+            (Block 133:26
+              (Return 134:7
+                (Literal 134:14 "0")
+              )
+            )
+          )
+        )
+      )
+      (Record 138:3 "Box"
+        (Modifiers 138:3)
+        (TypeParameters 138:13
+          (TypeParameter 138:14 "E")
+        )
+        (Parameters 138:16
+          (RecordComponent 138:19 "content"
+            (Modifiers 138:17)
+            (ClassType 138:17 "E")
+          )
+          (RecordComponent 138:51 "...more"
+            (Modifiers 138:28
+              (Annotation 138:28 "Deprecated")
+            )
+            (ClassType 138:40 "List"
+              (TypeArguments 138:44
+                (ClassType 138:45 "E")
+              )
+            )
+          )
+        )
+        (Body 138:57)
+      )
+      (AnnotationType 140:3 "Marker"
+        (Modifiers 140:3)
+        (Body 140:21)
+      )
+      (AnnotationType 143:3 "Info"
+        (Modifiers 142:3
+          (Annotation 142:3 "java.lang.annotation.Retention"
+            (FieldAccess 142:72 "RUNTIME"
+              (FieldAccess 142:56 "RetentionPolicy"
+                (FieldAccess 142:45 "annotation"
+                  (FieldAccess 142:40 "lang"
+                    (Name 142:35 "java")
+                  )
+                )
+              )
+            )
+          )
+        )
+        (Body 143:19
+          (Method 144:12 "name"
+            (Modifiers 144:5)
+            (ClassType 144:5 "String")
+            (Parameters 144:16)
+            (DefaultValue 144:19
+              (Literal 144:27 "\"none\"")
+            )
+            (Empty 144:33)
+          )
+          (Method 145:11 "values"
+            (Modifiers 145:5)
+            (ArrayType 145:8
+              (PrimitiveType 145:5 "int")
+            )
+            (Parameters 145:17)
+            (DefaultValue 145:20
+              (ElementValueArray 145:28
+                (Literal 145:29 "1")
+                (Literal 145:32 "2")
+              )
+            )
+            (Empty 145:34)
+          )
+          (Method 146:14 "kind"
+            (Modifiers 146:5)
+            (ClassType 146:5 "Class"
+              (TypeArguments 146:10
+                (Wildcard 146:11 "?")
+              )
+            )
+            (Parameters 146:18)
+            (DefaultValue 146:21
+              (ClassLiteral 146:36
+                (Name 146:29 "Object")
+              )
+            )
+            (Empty 146:41)
+          )
+          (Method 147:12 "marker"
+            (Modifiers 147:5)
+            (ClassType 147:5 "Marker")
+            (Parameters 147:18)
+            (DefaultValue 147:21
+              (Annotation 147:29 "Marker")
+            )
+            (Empty 147:36)
+          )
+          (Field 148:5
+            (Modifiers 148:5)
+            (PrimitiveType 148:5 "int")
+            (Variable 148:9 "LIMIT"
+              (Literal 148:17 "10")
+            )
+          )
+        )
+      )
+      (Method 154:8 "annotated"
+        (Modifiers 151:3
+          (Annotation 151:3 "Info"
+            (ElementValuePair 151:9 "name"
+              (Literal 151:16 "\"x\"")
+            )
+            (ElementValuePair 151:21 "values"
+              (ElementValueArray 151:30
+                (Literal 151:31 "3")
+              )
+            )
+            (ElementValuePair 151:35 "kind"
+              (ClassLiteral 151:46
+                (PrimitiveType 151:42 "int")
+              )
+            )
+          )
+          (Annotation 152:3 "Marker")
+          (Annotation 153:3 "Deprecated"
+            (ElementValuePair 153:15 "since"
+              (Literal 153:23 "\"9\"")
+            )
+            (ElementValuePair 153:28 "forRemoval"
+              (Literal 153:41 "true")
+            )
+          )
+        )
+        (PrimitiveType 154:3 "void")
+        (Parameters 154:17
+          (Parameter 154:30 "a"
+            (Modifiers 154:18
+              (Annotation 154:18 "Marker")
+            )
+            (PrimitiveType 154:26 "int")
+          )
+        )
+        (Block 154:33)
+      )
+    )
+  )
+  (Class 158:7 "Second"
+    (Modifiers 158:1
+      (Modifier 158:1 "final")
+    )
+    (Body 158:20)
+  )
+  (Interface 161:1 "Third"
+    (Modifiers 161:1)
+    (TypeParameters 161:16
+      (TypeParameter 161:17 "A")
+      (TypeParameter 161:20 "B")
+    )
+    (Extends 161:23
+      (ClassType 161:31 "Comparable"
+        (TypeArguments 161:41
+          (ClassType 161:42 "A")
+        )
+      )
+      (ClassType 161:46 "Iterable"
+        (TypeArguments 161:54
+          (ClassType 161:55 "B")
+        )
+      )
+    )
+    (Body 161:58)
+  )
+  (Empty 164:1)
+)

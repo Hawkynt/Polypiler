@@ -83,16 +83,18 @@ public static partial class PowerBasicEmitter {
       foreach (var library in IrExceptionClass.All)
         this._classIds[library] = this._classIds.Count + 1;
       var functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
+      var others = new List<IrTypeDeclaration>();
       foreach (var declaration in module.Types) {
-        if (declaration is IrClassType type && IrExceptionClass.IsException(type) && this.IsPlain(type, functions)) {
+        if (declaration is IrClassType type && IrExceptionClass.IsException(type) && this.IsPlain(type, functions))
           this._classIds[type] = this._classIds.Count + 1;
-          continue;
-        }
-
-        this.Refuse(TypeUnsupportedDescriptor, $"the type '{declaration.Name}' ({declaration.GetType().Name[2..]}) has no PowerBASIC representation in profile '{profile.Name}'");
+        else
+          others.Add(declaration);
       }
 
-      this._handles = module.Functions.Any(function => !module.Types.OfType<IrClassType>().Any(type => type.Functions.Contains(function.Name)) && Flattened(function.Body).OfType<IrTry>().Any());
+      foreach (var declaration in this.ObjectClasses(others, module.Types, functions))
+        this.Refuse(TypeUnsupportedDescriptor, $"the type '{declaration.Name}' ({declaration.GetType().Name[2..]}) has no PowerBASIC representation in profile '{profile.Name}'");
+
+      this._handles = module.Functions.Any(function => !this._classIds.Keys.Any(type => type.Functions.Contains(function.Name)) && Flattened(function.Body).OfType<IrTry>().Any());
     }
 
     /// <summary>Whether an exception class of the module is nothing but its class and its message.</summary>

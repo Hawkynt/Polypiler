@@ -1,0 +1,43 @@
+(CompilationUnit 1:1
+  (Class 1:1 "ParYieldStatements"
+    (Modifiers 1:1)
+    (Body 1:26
+      (Field 2:3
+        (Modifiers 2:3)
+        (PrimitiveType 2:3 "int")
+        (Variable 2:7 "yield")
+      )
+      (Method 3:8 "f"
+        (Modifiers 3:3)
+        (PrimitiveType 3:3 "void")
+        (Parameters 3:9)
+        (Block 3:12
+          (ExpressionStatement 4:10
+            (Postfix 4:10 "++"
+              (Name 4:5 "yield")
+            )
+          )
+          (ExpressionStatement 5:10
+            (Postfix 5:10 "--"
+              (Name 5:5 "yield")
+            )
+          )
+          (ExpressionStatement 6:11
+            (Assignment 6:11 "="
+              (Name 6:5 "yield")
+              (Literal 6:13 "1")
+            )
+          )
+          (ExpressionStatement 7:16
+            (Assignment 7:16 "+="
+              (FieldAccess 7:10 "yield"
+                (This 7:5)
+              )
+              (Literal 7:19 "2")
+            )
+          )
+        )
+      )
+    )
+  )
+)

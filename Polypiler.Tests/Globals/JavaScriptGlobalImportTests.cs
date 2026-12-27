@@ -108,7 +108,7 @@ public sealed class JavaScriptGlobalImportTests {
   [TestCase("let x; export function f() { return x; }", JavaScriptFrontend.ReadBeforeAssignment, "'x' may be read before it is assigned")]
   [TestCase("let x; let y = x; export function f() { return y; }", JavaScriptFrontend.ReadBeforeAssignment, "'x' may be read before it is assigned")]
   [TestCase("let x = 1; export function f() { x = 1n; return 0; }", JavaScriptFrontend.MixedKinds, "'x' holds both bigint and number")]
-  [TestCase("let s = 1n; export function f() { s = s + 1; return 0; }", JavaScriptFrontend.Unsupported, "'+ on bigint and number' is not supported yet")]
+  [TestCase("let s = 1n; let t = 1; export function f() { s = s + t; return 0; }", JavaScriptFrontend.Unsupported, "'+ on bigint and number' is not supported yet")]
   public void Construct_IsRefused(string source, string code, string message) {
     var result = JavaScriptFrontend.Import("snippet.mjs", source);
     Assert.That(result.Module, Is.Null);

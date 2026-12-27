@@ -1,0 +1,112 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core;
+using Polypiler.Core.Backends.CSharp;
+using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
+
+namespace Polypiler.Tests.Frontends.JavaScript;
+
+/// <summary>
+/// A field of both Arrays and typed arrays that <c>Array.isArray</c> tells apart carries the kind of its value (#2792), as the
+/// Cipher framework's <c>_processTestVector</c> asks of <c>TestCase.input</c>, which vectors fill with both: the field is a list,
+/// and <c>F$isArray</c> beside it says which kind was stored. Every store sets it, every <c>new</c> of a constructor that stores
+/// a parameter into the field sets it from the argument. The expected values are node's.
+/// </summary>
+[TestFixture]
+public sealed class JavaScriptKindTagTests {
+
+  private const string Vectors = """
+    class TestCase {
+      /** @param {uint8[]} input @param {uint8[]} expected */
+      constructor(input, expected) { this.input = input; this.expected = expected; }
+    }
+    class Algorithm { constructor() { /** @type {TestCase[]} */ this.tests = []; } }
+    class Sample extends Algorithm {
+      constructor() {
+        super();
+        this.tests = [
+          { text: "typed", input: new Uint8Array([1, 2]), expected: [3] },
+          { text: "plain", input: [4], expected: [5] },
+          new TestCase([6, 7, 8], [9])
+        ];
+      }
+    }
+    function process(test) {
+      if (!(test instanceof TestCase)) {
+        const result = new TestCase(test.input, test.expected);
+        return Array.isArray(result.input) ? 1000 + result.input.length : 2000 + result.input.length;
+      }
+      if (!Array.isArray(test.input)) return -1;
+      return test.input.length;
+    }
+    /** @returns {number} */
+    export function run() { let s = 0; for (const t of new Sample().tests) s = s * 10000 + process(t); return s; }
+    """;
+
+  private const string Stores = """
+    class Box {
+      /** @param {uint8[]} data */
+      constructor(data) { this.data = data; }
+    }
+    class Labelled extends Box {
+      constructor(name, data) { super(data); this.name = name; }
+    }
+    class Pair { constructor() { this.left = [0]; } }
+    function kind(box) { return Array.isArray(box.data) ? 1 : 2; }
+    /** @returns {number} */
+    export function run() {
+      const a = new Box([1, 2]);
+      const b = new Labelled("x", [7, 8, 9]);
+      const c = new Box([5]);
+      c.data = new Uint8Array(2);
+      const d = new Box(new Uint8Array(1));
+      d.data = b.data;
+      const p = new Pair();
+      p.left = a.data;
+      const e = new Box(p.left);
+      return kind(a) * 10000 + kind(b) * 1000 + kind(c) * 100 + kind(d) * 10 + kind(e) + a.data.length * 100000;
+    }
+    """;
+
+  /// <summary>
+  /// Happy path, boundaries and equivalence: literal vectors of a typed array and of an Array and a TestCase of an Array, each
+  /// told apart after the copy into a new TestCase (node gives 200210010003); a constructor of its own and one of a derived
+  /// class, a plain store of a typed array, a copy from another object's field and through a field of another class (node
+  /// gives 211211). The field and its kind are fields of the class in C#.
+  /// </summary>
+  [TestCase(Vectors, 200210010003.0)]
+  [TestCase(Stores, 211211.0)]
+  public void AFieldArrayIsArrayTests_CarriesItsKind(string source, double node) {
+    var imported = JavaScriptFrontend.Import("kinds.mjs", source);
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    var module = imported.Module!;
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "run", [])), Is.EqualTo(node));
+    var text = LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content;
+    Assert.That(text, Does.Contain("public bool ").And.Contain("_isArray;"), text);
+    var compiled = GeneratedCSharp.Compile(text, false);
+    Assert.That(Convert.ToDouble(compiled.Method("run").Invoke(null, [])), Is.EqualTo(node));
+  }
+
+  private const string Prelude = """
+    class Box { /** @param {uint8[]} data */ constructor(data) { this.data = data; } }
+    function kind(box) { return Array.isArray(box.data) ? 1 : 2; }
+    """;
+
+  /// <summary>Error paths: what says no kind of the value it tests or stores stays refused by name.</summary>
+  [TestCase("export function run() { const b = new Box(new Uint8Array(1)); const c = new Box([1]); const x = b.data; return Array.isArray(x) ? 1 : kind(b) + kind(c); }",
+    "'Array.isArray of a value that is an Array or a typed array' is not supported yet")]
+  [TestCase("class Sub extends Box { constructor() { super(new Uint8Array(2)); } } export function run() { const b = new Box([1]); return kind(new Sub()) + kind(b); }",
+    "'a call of the constructor of the base class that passes data, which Array.isArray tests, other than a parameter' is not supported yet")]
+  [TestCase("export function run(n) { const b = new Box([1]); const x = n > 0 ? new Uint8Array(1) : [2]; b.data = x; return kind(b); }",
+    "'a value stored into data, which Array.isArray tests, that may be an Array or a typed array or absent' is not supported yet")]
+  [TestCase("class Probe { constructor(d) { this.d = d; this.k = Array.isArray(this.d) ? 1 : 2; } } export function run() { const p = new Probe([1]); return p.k + new Probe(new Uint8Array(1)).k + kind(new Box([1])); }",
+    "'Array.isArray of a field of an Array or a typed array in a constructor' is not supported yet")]
+  public void AKindNothingSays_IsRefusedByName(string body, string message)
+    => Assert.That(JavaScriptFrontend.Import("kinds.mjs", Prelude + body).Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.EqualTo(message));
+
+}

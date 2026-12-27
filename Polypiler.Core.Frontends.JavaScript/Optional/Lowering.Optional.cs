@@ -148,13 +148,17 @@ internal sealed partial class Lowering {
       return null;
 
     var equal = op is Operator.Equality or Operator.StrictEquality;
-    if (strict && type.MayBeNull && type.MayBeUndefined && !(type.Ir is { } both && HoldsBoth(both)))
+    var takenAsNull = this.TakenAsNull(other);
+    if (strict && type.MayBeNull && type.MayBeUndefined && !(type.Ir is { } both && HoldsBoth(both)) && !takenAsNull)
       throw this.Refuse(other, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(other)}' holds both null and undefined, and the program tells them apart");
 
     var value = this.Expression(other);
     var isNull = literal is NullLiteral;
     IrExpr test;
-    if (value is IrNull { Type.Kind: IrTypeKind.Void })
+    if (takenAsNull && (value.Type.IsOptional || value.Type.IsNullable))
+      // A stated parameter its function tests for null or undefined takes either from a caller, and holds both as null (#2818).
+      test = value.Type.IsOptional ? new IrIsNone(value) : new IrIsNull(value);
+    else if (value is IrNull { Type.Kind: IrTypeKind.Void })
       // null == undefined; null === undefined is not.
       test = new IrConst(IrType.Bool, !strict || (other is NullLiteral) == isNull ? 1 : 0);
     else if (value.Type.IsOptional)
@@ -174,6 +178,18 @@ internal sealed partial class Lowering {
 
     return equal ? test : new IrUnary(IrUnaryOp.LogicalNot, test);
   }
+
+  /// <summary>
+  /// Whether a node is a parameter JSDoc states that its function compares with <c>null</c> or <c>undefined</c> (#2818): a caller
+  /// may pass it as either, as the test shows the function expects, and the IR holds both as the null of its type, so the test is
+  /// one for that null and never folded.
+  /// </summary>
+  private bool TakenAsNull(Node node)
+    => node is Identifier && this._model.Bindings.GetValueOrDefault(node) is Variable { IsParameter: true, Declared: not null, ComparedWithAbsent: true } parameter
+      // Where a call leaves it out, undefined itself reaches it, which a place that holds both absent values tells from null (#2828).
+      && !(parameter.IsLeftOut && parameter.Local is { } local && HoldsBoth(local.Type))
+      // A number or a truth value holds a null only where it took one, which calls of the file decide where they reach it.
+      && (parameter.Declared.Ir is { IsNullable: true } || parameter.Type.MayBeNull);
 
   /// <summary>
   /// <c>a === b</c>, <c>a !== b</c>, <c>==</c> and <c>!=</c> of an optional truth value or integer and a value

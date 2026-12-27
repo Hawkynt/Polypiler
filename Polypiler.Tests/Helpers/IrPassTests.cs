@@ -672,6 +672,33 @@ public sealed class IrPassTests {
     return new IrModule("M", [f, r]) { Implementations = [("R", "Library")] };
   }
 
+  /// <summary>
+  /// A module where the interprocedural passes have something to do: <c>Main</c> calls the private
+  /// <c>Draw</c> with the mode 1 at both call sites - propagated (O0380) - and <c>Twice</c> calls
+  /// <c>Work</c>, the only function that touches <c>@temp</c>, which it stores before it reads -
+  /// localized (O0389).
+  /// </summary>
+  private static IrModule Interprocedural() {
+    var mode = new IrLocal("mode", IrType.I32);
+    var x = new IrLocal("x", IrType.I32);
+    var a = new IrLocal("a", IrType.I32);
+    var i = new IrLocal("i", IrType.I32);
+    var temp = new IrGlobal("temp", IrType.I32, Int(0));
+    IrExpr Temp() => new IrGlobalRef(temp);
+    var draw = new IrFunction("Draw", false, IrType.I32, [mode, x], [], Block(
+      new IrIf(Op(IrBinaryOp.Equal, new IrLocalRef(mode), Int(1)), Block(new IrReturn(new IrLocalRef(x))), Block(new IrReturn(new IrUnary(IrUnaryOp.Negate, new IrLocalRef(x)))))));
+    IrExpr Draw(int value) => new IrCall("Draw", IrType.I32, [Int(1), Int(value)]);
+    var main = new IrFunction("Main", true, IrType.I32, [a], [], Block(new IrReturn(Op(IrBinaryOp.Add, Draw(10), Draw(20)))));
+    var work = new IrFunction("Work", false, IrType.I32, [], [i], Block(
+      new IrGlobalAssign(temp, Int(0)),
+      new IrDeclare(i, Int(0)),
+      new IrWhile(Op(IrBinaryOp.Less, new IrLocalRef(i), Int(100)), Block(new IrGlobalAssign(temp, Op(IrBinaryOp.Add, Temp(), new IrLocalRef(i))), new IrAssign(i, Op(IrBinaryOp.Add, new IrLocalRef(i), Int(1))))),
+      new IrReturn(Temp())));
+    IrExpr Work() => new IrCall("Work", IrType.I32, []);
+    var twice = new IrFunction("Twice", true, IrType.I32, [], [], Block(new IrReturn(Op(IrBinaryOp.Add, Op(IrBinaryOp.Multiply, Work(), Int(10000)), Work()))));
+    return new IrModule("M", [draw, main, work, twice]) { Globals = [temp] };
+  }
+
   [Test]
   public void Pipeline_RunsEveryPassAndKeepsTheResult() {
     var original = Everything();
@@ -681,7 +708,8 @@ public sealed class IrPassTests {
     };
     var result = IrPassPipeline.Default.Run(module, new OptimizerOptions { Verify = true });
     var effects = IrPassPipeline.Default.Run(Effects(), new OptimizerOptions { Verify = true });
-    Assert.That(result.Applications.Concat(effects.Applications).Select(application => application.Id).Distinct().Order(), Is.EqualTo(IrPassPipeline.Default.Ids.Order()));
+    var interprocedural = IrPassPipeline.Default.Run(Interprocedural(), new OptimizerOptions { Verify = true });
+    Assert.That(result.Applications.Concat(effects.Applications).Concat(interprocedural.Applications).Select(application => application.Id).Distinct().Order(), Is.EqualTo(IrPassPipeline.Default.Ids.Order()));
     SameOutcomes(Effects(), effects.Module, 0, 1, 5, 100);
     Assert.That(result.Module.Functions.Select(function => function.Name), Is.EqualTo(new[] { "F" }));
     Assert.That(result.Module.Functions[0].Body.Statements, Is.EqualTo(new IrStmt[] { new IrReturn(Op(IrBinaryOp.Add, X, Int(12))) }));

@@ -68,7 +68,23 @@ internal sealed partial class Lowering(TypeInference types) {
   public HashSet<ModuleConstant> Constants { get; } = [];
 
   /// <summary>Lowers one function, or adds the reason it is refused to the diagnostics.</summary>
-  public IrFunction? Function(FunctionModel model, List<Diagnostic> diagnostics) {
+  public IrFunction? Function(FunctionModel model, List<Diagnostic> diagnostics, int? given = null) {
+    // A copy for the calls that leave the last parameters out (#2828) has those as variables of its own, which start undefined;
+    // the function itself keeps the parameters as they were for the calls lowered after it.
+    if (given is { } kept && kept < model.Parameters.Count) {
+      var held = model.Parameters.Select(parameter => (parameter.Parameter, parameter.Local)).ToList();
+      try {
+        return this.Function(model, diagnostics, kept, true);
+      } finally {
+        foreach (var (parameter, (entered, local)) in model.Parameters.Zip(held))
+          (parameter.Parameter, parameter.Local) = (entered, local);
+      }
+    }
+
+    return this.Function(model, diagnostics, model.Parameters.Count, false);
+  }
+
+  private IrFunction? Function(FunctionModel model, List<Diagnostic> diagnostics, int given, bool shaped) {
     this._model = model;
     this._locals.Clear();
     this._unassigned.Clear();
@@ -89,8 +105,20 @@ internal sealed partial class Lowering(TypeInference types) {
       // works on a variable of its own that starts with the argument; its name carries a $, which no
       // name of the source can.
       var entry = new List<IrStmt>();
-      foreach (var parameter in model.Parameters) {
-        parameter.Parameter = parameter.Local = new IrLocal(parameter.Name, this.Storable(parameter.Entry, parameter.Declaration));
+      foreach (var (parameter, index) in model.Parameters.Select((parameter, index) => (parameter, index))) {
+        // A parameter the copy leaves out is a variable that starts undefined.
+        if (index >= given) {
+          var held = this.Storable(parameter.Type, parameter.Declaration);
+          parameter.Parameter = null;
+          parameter.Local = new IrLocal(parameter.Name, held);
+          this._locals.Add(parameter.Local);
+          entry.Add(new IrDeclare(parameter.Local, held.IsOptional ? None(held, true) : new IrNull(held)));
+          continue;
+        }
+
+        // One a call of the file leaves out takes what JSDoc states where it is passed (#2828).
+        var entered = parameter.IsLeftOutByFile ? parameter.Declared! : parameter.Entry;
+        parameter.Parameter = parameter.Local = new IrLocal(parameter.Name, this.Storable(entered, parameter.Declaration));
         if (Initializes(parameter))
           continue;
 
@@ -100,7 +128,7 @@ internal sealed partial class Lowering(TypeInference types) {
 
         parameter.Local = new IrLocal(parameter.Name + "$0", type);
         this._locals.Add(parameter.Local);
-        entry.Add(new IrDeclare(parameter.Local, this.To(new Typed(new IrLocalRef(parameter.Parameter), parameter.Entry), type, parameter.Declaration)));
+        entry.Add(new IrDeclare(parameter.Local, this.To(new Typed(new IrLocalRef(parameter.Parameter), entered), type, parameter.Declaration)));
       }
 
       this._returnType = model.ReturnType;
@@ -126,9 +154,15 @@ internal sealed partial class Lowering(TypeInference types) {
       }
 
       // A member is reached through its class, never by its name from outside the module.
-      List<IrLocal> parameters = [.. receiver is null ? [] : (IrLocal[])[receiver], .. model.Parameters.Select(parameter => parameter.Parameter!)];
-      return new IrFunction(model.Candidate.Name, model.IsPublic && model.Candidate.Class is null, this.Declared(model), parameters, this._locals.ToList(), body) {
-        Absent = this._returnType.IsOptional ? AbsentResult(model) : IrAbsent.Null
+      if (shaped) {
+        (body, var unused) = Settled(body, [.. model.Parameters.Skip(given).Select(parameter => parameter.Local!)]);
+        this._locals.RemoveAll(unused.Contains);
+      }
+
+      List<IrLocal> parameters = [.. receiver is null ? [] : (IrLocal[])[receiver], .. model.Parameters.Take(given).Select(parameter => parameter.Parameter!)];
+      return new IrFunction(shaped ? ShapeName(model, given) : model.Candidate.Name, model.IsPublic && model.Candidate.Class is null, this.Declared(model), parameters, this._locals.ToList(), body) {
+        Absent = this._returnType.IsOptional ? AbsentResult(model) : IrAbsent.Null,
+        OverloadOf = shaped ? model.Candidate.Name : null
       };
     } catch (Refusal refusal) {
       diagnostics.Add(refusal.Diagnostic);
@@ -309,12 +343,16 @@ internal sealed partial class Lowering(TypeInference types) {
   /// assign it, or when the branch that does not leaves the function or the loop.
   /// </summary>
   private IrStmt If(IfStatement conditional) {
+    // The branch a specialisation's test of its own parameter rules out is not lowered, nor the test (#2744).
+    if (this._model.Taken.TryGetValue(conditional, out var decided))
+      return this.Taken(decided ? conditional.Consequent : conditional.Alternate);
+
     var condition = this.Condition(conditional.Test);
     // A test of the key of a key loop is decided as the loop is written out (#1373): only the branch taken is lowered.
     // So is a test of what typeof says of a value whose type decides it (#2373): the branch for a kind the value never is
     // cannot run, and is not lowered, as the string branch of a key setter whose key is always an array.
     if ((this._keys.Count > 0 || TestsKind(conditional.Test)) && Decided(condition) is { } taken)
-      return (taken ? conditional.Consequent : conditional.Alternate) is { } branch ? this.Body(branch) : new IrBlock([]);
+      return this.Taken(taken ? conditional.Consequent : conditional.Alternate);
     var (whenTrue, whenFalse) = this.Narrowed(conditional.Test);
     var before = this._assigned;
     var then = this.Within(whenTrue, conditional.Consequent, () => this.Body(conditional.Consequent));
@@ -333,6 +371,24 @@ internal sealed partial class Lowering(TypeInference types) {
       : afterThen.Intersect(afterElse).ToHashSet();
     return new IrIf(condition, then, otherwise);
   }
+
+  /// <summary>The branch a decided <c>if</c> takes, if any; what follows a branch that never runs to its end is never run either.</summary>
+  private IrBlock Taken(Statement? branch) {
+    if (branch is null)
+      return new IrBlock([]);
+
+    var lowered = this.Body(branch);
+    this._diverged |= Ends(branch) || Jumps(lowered);
+    return lowered;
+  }
+
+  /// <summary>Whether a lowered statement always ends with a jump: a return, a throw, a break or a continue.</summary>
+  private static bool Jumps(IrStmt statement) => statement switch {
+    IrReturn or IrThrow or IrBreak or IrContinue => true,
+    IrBlock block => block.Statements.Count > 0 && Jumps(block.Statements[^1]),
+    IrIf { Else: { } otherwise } choice => Jumps(choice.Then) && Jumps(otherwise),
+    _ => false
+  };
 
   /// <summary>The name of a variable's local: its own, and of one that hides another of its name in an inner block a number as well (#2374).</summary>
   private static string LocalName(Variable variable) => variable.Shadow == 0 ? variable.Name : $"{variable.Name}${variable.Shadow}";
@@ -614,6 +670,10 @@ internal sealed partial class Lowering(TypeInference types) {
       throw this.Unsupported(id, refused);
 
     var variable = (Variable)this._model.Bindings[id];
+    // A table of strings is no object of the program: its reads are lookups of the literal (#2825).
+    if (init is ObjectExpression && types.IsTable(id))
+      return;
+
     if (declarator is not null && this.View(declarator, variable, into))
       return;
 
@@ -660,7 +720,7 @@ internal sealed partial class Lowering(TypeInference types) {
         break;
       // Object.freeze(a) as a statement changes nothing the translation keeps: a name it hands over is not even read.
       case CallExpression freeze when types.Names.Builtin(freeze) == "Object.freeze":
-        if (this.Frozen(freeze) is not Identifier)
+        if (this.Frozen(freeze) is not (Identifier or ThisExpression))
           into.Add(new IrExprStmt(this.Expression(freeze.Arguments[0])));
 
         break;

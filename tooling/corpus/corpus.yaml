@@ -259,3 +259,590 @@ fixtures:
     determinism: deterministic
     tolerance: exact
     profiles: []
+  # #2886: the static checksum classes of CompressionWorkbench, translated from C# and held against the
+  # original run by dotnet (tooling/corpus/csharp.yaml, Polypiler.Tooling/Corpus/CSharpCorpusHarness.cs).
+  - id: cwb.checksum.algorithms
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.Algorithms.Checksums/Algorithms/Checksums.cs
+    export: Adler, Fletcher, BsdChecksum, SysVChecksum, SumChecksum, Lrc, XorChecksum, Parity, InternetChecksum, Nmea0183
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  # #2944: the first codecs, with the CRCs of the archive and file system formats and image helpers.
+  - id: cwb.dictionary.lzf-compressor
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Dictionary/Lzf/LzfCompressor.cs
+    export: LzfCompressor
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.dictionary.lzfx-decompressor
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Dictionary/Lzfx/LzfxDecompressor.cs
+    export: LzfxDecompressor
+    dependencies: [Compression.Core/Dictionary/Lzfx/LzfxCompressor.cs]
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.archives.rar-recovery-math
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.Archives/FileFormats/FileFormat.Rar/RarRecoveryMath.cs
+    export: RarCrc64, RarCrc32Raw
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.filesystems.hammer-crc
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.FileSystems/FileSystems/FileSystem.Hammer/HammerCrc.cs
+    export: HammerCrc
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.audio.alaw
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.Audio/Codecs/Codec.ALaw/ALawCodec.cs
+    export: ALawCodec
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.audio.mulaw
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.Audio/Codecs/Codec.MuLaw/MuLawCodec.cs
+    export: MuLawCodec
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.ccitt.fill-order
+    repository: Hawkynt/PNGCrushCS
+    path: Hawkynt.FileFormats.Images/Formats/Ccitt/CcittFillOrder.cs
+    export: CcittFillOrder
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.core.frame-blend
+    repository: Hawkynt/PNGCrushCS
+    path: FileFormat.Core/FrameBlend.cs
+    export: FrameBlend
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.samcoupe.palette
+    repository: Hawkynt/PNGCrushCS
+    path: Hawkynt.FileFormats.Images/Formats/SamCoupeMode4/SamCoupePalette.cs
+    export: SamCoupePalette
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  # #3269: classes of the C# corpus the frontend imports since #2899.
+  - id: cwb.dictionary.lzf-decompressor
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Dictionary/Lzf/LzfDecompressor.cs
+    export: LzfDecompressor
+    dependencies: [Compression.Core/Dictionary/Lzf/LzfCompressor.cs]
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.dictionary.lzrw1-decompressor
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Dictionary/Lzrw1/Lzrw1Decompressor.cs
+    export: Lzrw1Decompressor
+    dependencies: [Compression.Core/Dictionary/Lzrw1/Lzrw1Compressor.cs]
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.dictionary.lzma-dictionary-size
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Dictionary/Lzma/LzmaDictionarySize.cs
+    export: LzmaDictionarySize
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.entropy.logistic
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Entropy/ContextMixing/Logistic.cs
+    export: Logistic
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.streams.zstd-constants
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Streams/Zstd/ZstdConstants.cs
+    export: ZstdConstants
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.hashing.fast-hashes
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.Algorithms.Hashing/Algorithms/FastHashes.cs
+    export: Fnv
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.archives.dms-records
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.Archives/FileFormats/FileFormat.Dms/DmsRecords.cs
+    export: DmsCrc
+    dependencies: [Hawkynt.FileFormats.Archives/FileFormats/FileFormat.Dms/DmsConstants.cs]
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.archives.paragon-adler32
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.Archives/FileFormats/FileFormat.Paragon/ParagonAdler32.cs
+    export: ParagonAdler32
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.audio.apu-length-table
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.Audio/Codecs/Codec.Nes2a03/ApuLengthTable.cs
+    export: ApuLengthTable
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.audio.tta-crc
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.Audio/Codecs/Codec.Tta/TtaCrc.cs
+    export: TtaCrc
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.filesystems.firmware-crc32
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.FileSystems/FileFormats/FileFormat.FirmwareCommon/FirmwareCrc32.cs
+    export: FirmwareCrc32
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.filesystems.littlefs-format
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.FileSystems/FileSystems/FileSystem.LittleFs/LittleFsFormat.cs
+    export: LittleFsFormat
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.filesystems.openvms-layout
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.FileSystems/FileSystems/FileSystem.OpenVms/OpenVmsLayout.cs
+    export: OpenVmsLayout
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.filesystems.unixv7-layout
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.FileSystems/FileSystems/FileSystem.UnixV7/UnixV7Layout.cs
+    export: UnixV7Layout
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.core.channel-scaling
+    repository: Hawkynt/PNGCrushCS
+    path: FileFormat.Core/ChannelScaling.cs
+    export: ChannelScaling
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.core.indexed-palette
+    repository: Hawkynt/PNGCrushCS
+    path: FileFormat.Core/IndexedPalette.cs
+    export: IndexedPalette
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.superhires.layout
+    repository: Hawkynt/PNGCrushCS
+    path: Hawkynt.FileFormats.Images/Formats/SuperHiresEditor/SuperHiresLayout.cs
+    export: SuperHiresLayout
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.wsq.marker
+    repository: Hawkynt/PNGCrushCS
+    path: Hawkynt.FileFormats.Images/Formats/Wsq/WsqMarker.cs
+    export: WsqMarker
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.hap.snappy-encoder
+    repository: Hawkynt/PNGCrushCS
+    path: Hawkynt.FileFormats.Video/Codecs/Hap/HapSnappyEncoder.cs
+    export: HapSnappyEncoder
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.dictionary.lzav
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Dictionary/Lzav/LzavCodec.cs
+    export: LzavCodec
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.dictionary.lzo1x-encoder
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Dictionary/Lzo/Lzo1xEncoder.cs
+    export: Lzo1xEncoder
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.dictionary.lzo1x-decompressor
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Dictionary/Lzo/Lzo1xDecompressor.cs
+    export: Lzo1xDecompressor
+    dependencies: [Compression.Core/Dictionary/Lzo/Lzo1xEncoder.cs]
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.dictionary.lzrw1-compressor
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Dictionary/Lzrw1/Lzrw1Compressor.cs
+    export: Lzrw1Compressor
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.dictionary.lzfx-compressor
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Dictionary/Lzfx/LzfxCompressor.cs
+    export: LzfxCompressor
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.filesystems.lznt1
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.FileSystems/FileSystems/FileSystem.Ntfs/Lznt1.cs
+    export: Lznt1
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.filesystems.cbm-gcr
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.FileSystems/FileSystems/FileSystem.CbmNibble/CbmGcr.cs
+    export: CbmGcr
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.transforms.delta
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Transforms/DeltaFilter.cs
+    export: DeltaFilter
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.transforms.move-to-front
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Transforms/MoveToFrontTransform.cs
+    export: MoveToFrontTransform
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.transforms.zle
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Transforms/ZleEncoding.cs
+    export: ZleEncoding
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.archives.mcm-x86-filter
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.Archives/FileFormats/FileFormat.Mcm/McmX86Filter.cs
+    export: McmX86Filter
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.audio.dfpwm
+    repository: Hawkynt/CompressionWorkbench
+    path: Hawkynt.FileFormats.Audio/Codecs/Codec.Dfpwm/DfpwmCodec.cs
+    export: DfpwmCodec
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.core.packbits
+    repository: Hawkynt/PNGCrushCS
+    path: FileFormat.Core/PackBits.cs
+    export: PackBits
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.core.lz4-block
+    repository: Hawkynt/PNGCrushCS
+    path: FileFormat.Core/Lz4Block.cs
+    export: Lz4Block
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.pcx.rle
+    repository: Hawkynt/PNGCrushCS
+    path: Hawkynt.FileFormats.Images/Formats/Pcx/PcxRleCompressor.cs
+    export: PcxRleCompressor
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.tiff.packbits
+    repository: Hawkynt/PNGCrushCS
+    path: Hawkynt.FileFormats.Images/Formats/Tiff/PackBitsCompressor.cs
+    export: PackBitsCompressor
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.ilbm.byterun1
+    repository: Hawkynt/PNGCrushCS
+    path: Hawkynt.FileFormats.Images/Formats/Ilbm/ByteRun1Compressor.cs
+    export: ByteRun1Compressor
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.rla.rle
+    repository: Hawkynt/PNGCrushCS
+    path: Hawkynt.FileFormats.Images/Formats/Rla/RlaRleCompressor.cs
+    export: RlaRleCompressor
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.drhalo.rle
+    repository: Hawkynt/PNGCrushCS
+    path: Hawkynt.FileFormats.Images/Formats/DrHalo/DrHaloRleCompressor.cs
+    export: DrHaloRleCompressor
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.wbmp.multi-byte-integer
+    repository: Hawkynt/PNGCrushCS
+    path: Hawkynt.FileFormats.Images/Formats/Wbmp/WbmpMultiByteInt.cs
+    export: WbmpMultiByteInt
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.png.adam7
+    repository: Hawkynt/PNGCrushCS
+    path: Hawkynt.FileFormats.Images/Formats/Png/Adam7.cs
+    export: Adam7
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.core.zx-spectrum
+    repository: Hawkynt/PNGCrushCS
+    path: FileFormat.Core/ZxSpectrumGraphics.cs
+    export: ZxSpectrumGraphics
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.vqa.format80
+    repository: Hawkynt/PNGCrushCS
+    path: Hawkynt.FileFormats.Video/Codecs/Vqa/VqaFormat80.cs
+    export: VqaFormat80
+    dependencies: []
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: png.hap.snappy-decoder
+    repository: Hawkynt/PNGCrushCS
+    path: Hawkynt.FileFormats.Video/Codecs/Hap/HapSnappyDecoder.cs
+    export: HapSnappyDecoder
+    dependencies: [Hawkynt.FileFormats.Video/Codecs/Hap/HapSnappyEncoder.cs]
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]

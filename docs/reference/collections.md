@@ -14,11 +14,22 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
 - **Types.** `IrType.List(T)` (`list<T>`), `IrType.Map(K, V, order)` (`map<K, V, order>`) and
   `IrType.Set(T, order)` (`set<T, order>`): references with an identity, never `null`. An element
   or a value is a scalar, a string, a class reference, a struct or a collection; a key or an element
-  of a set is no struct. An optional value is no element yet.
+  of a set is no struct. An element of a list may be an optional number (`list<u8?>`, #2676), which
+  `ListRemoveLast` does not take yet; no other optional value is an element yet.
 - **Order** (`MapOrder`). `Insertion` is JavaScript's: the order keys were first inserted, a removed
   key gone, inserted again last (ECMA-262 §24.1, §24.2). `SlotReuse` is .NET's: entries in the order
   of their slots; a removal frees its slot, the next insertion takes the slot freed last, or else
   the next unused one; `Clear` frees every slot and forgets the freed ones.
+  `JavaHash` is the JVM's `java.util.HashMap` and `HashSet` (#2777): the buckets of a table in index
+  order, and in a bucket the keys in the order they arrived. `MapNew` and `SetNew` of this order take
+  the initial capacity, an `i32`; the table, `tableSizeFor` of it, is allocated at the first
+  insertion and doubles when the count passes three quarters of it, each bucket splitting into its
+  low and high half in order; `Clear` keeps its size. A key's bucket is `h ^ (h >>> 16)` masked to
+  the table, of Java's hash code: `String.hashCode`, an integer of 32 bits or fewer itself, a 64-bit
+  one `(int)(v ^ (v >>> 32))`, `true` 1231 and `false` 1237; no other key has this order. A ninth key
+  in one bucket of a table of 64 or more would become a tree bin, whose order differs: it traps
+  with `UnsupportedOperation`. A checked loop traps after any insertion, removal or clear. The
+  interpreter and the C# backend keep this order; every other backend refuses a module that has it.
 - **Key equality**, one rule for both orders: integers and truth values by value, strings by code
   unit, class references by identity, floating-point numbers by `Equals` - every NaN equals every
   NaN, `+0` equals `-0`. Inserting a key equal to a present one keeps the **present key** and
@@ -72,8 +83,15 @@ reference source (`Dictionary.Remove` links the freed entry as the new head of t
 | `Dictionary<K, V>`: `new()`, `{ k, v }` (`Add`) and `[k] = v` initializers, the indexer (`Get`, `Put`, `d[k] op= v`), `Add`, `TryAdd`, `ContainsKey`, `Remove`, `Clear`, `Count` | `Map(SlotReuse)` | supported |
 | `if (d.TryGetValue(k, out var v)) … else …`, also negated | `ContainsKey`, `Get`; the default value where the key is missing | supported |
 | `HashSet<T>`: `new()`, initializers, `Add`, `Remove`, `Contains`, `Clear`, `Count` | `Set(SlotReuse)` | supported |
+| a capacity, `new List<T>(n)`, as the only argument of any of the three (#3045) | the creation without it; `if (n < 0) throw new ArgumentOutOfRangeException()` in front of the statement unless its form shows it is not negative: a constant, a `Length` or `Count`, a `byte`, `ushort` or `char`, and `/`, `%`, `>>`, `&` on such | supported; a check that C# takes only sometimes, again, or behind something that could trap or change is refused |
+| `l.AddRange(s)` of an array, a span or a list, also `l` itself, as a statement (#3051) | a counted loop of `Add`, up to the count `s` has before it; `s.ToArray()` and `a[i..j]` without the copy, except in an `async` method and an iterator; elements written out, `[a, b]` or `new T[] { a, b }`, are one `Add` each, all evaluated before the first | supported; any other sequence, an array of a derived class and a spread are refused |
+| `new List<T>(s)` of a list, a set, `d.Keys`, `d.Values` or a sequence of LINQ, `new HashSet<T>(s)` of an array, a list, `d.Keys`, `d.Values` or a sequence (#3290), also with an initializer behind | of a list `ListFromArray(ListCopyToArray(s))`, of a sequence `ToList`; any other the empty collection, then a loop over `s` that adds each element, in front of the statement | supported; a table of numbers that is only copied stays a constant of the module; a copy made by a loop only where C# always evaluates it, and after nothing that could change or trap; `new HashSet<T>(set)`, which copies the free slots too, `new Dictionary<K, V>(d)` and a source of another element type are `PLY1002` |
+| `[.. s]`, a collection expression that is one spread (#3064), of an array, a table, a span, a list or a sequence of LINQ | as an array `ToArray` of the list, the view or the sequence, one copy also where `s` is a copy itself; as a span that array, viewed; as a list `ListFromArray` or `ToList`, of a list, a span or a table the loop of `AddRange` | supported; a list made of a list, a span or a table only as the value of a variable, an assignment or a `return`; one of elements of another type, of a `string`, a set or a dictionary, and the copy of an array of anything but numbers are refused |
+| `[.. a, x, .. b]`, spreads and elements in any order (#3071) | made in front of the statement: of numbers one array of the length of all parts, `ArrayCopy` or `ViewCopy` for each array or span, a counted loop for each list, a store for each element; as a list, `ListNew` and the parts appended; anything else as an array is that list, copied. Up to three parts that end with the last spread are evaluated before the first is copied; of more, where one changes a part in front of it, each is appended before the next is evaluated, as the C# compiler does. `return c ? x : [.. a, y]` is an `if` with two returns | supported where C# makes it always, once and behind nothing that may trap or change, in the condition of a `while` in every pass (#3099); in the condition of a `for` or `do`, an arm of any other `?:`, a `switch` expression or `AddRange`, and with a sequence of LINQ among the parts, it is refused |
+| a `System.IO.MemoryStream` that only collects output (#3055): a local variable created where it is declared, empty or with a capacity, with or without `using`; `WriteByte`, `Write` of an array, a part of one, a span or elements written out, `WriteTo` another one, `ToArray`, `Length` and `Position` read | `List` of `u8`; the end of the `using` is nothing | supported; a stream handed on, returned, assigned, over an array, or written to by a function inside its `using`, `Position` set and any other member are refused; an array that is `null` traps, where .NET writes nothing |
+| `var a = new T[n][]` whose rows the statements behind it give before one can be read (#3122): `for (var i = 0; i < n; ++i) a[i] = …`, `a[0] = …; a[1] = …`, for a field in its constructors | `IrNewArray` of the array of rows, then the stores as they are; until the last row is given the array is only measured or read at a row that has its value, the loop has no `break` and no `continue` in front of the store, and nothing writes its counter or its bound | supported; any other is refused |
 | `foreach` over a list, a set, a dictionary (`kv.Key`, `kv.Value`, `var (k, v)`), `d.Keys`, `d.Values` | `Checked` | supported |
-| a capacity, a comparer, `SortedDictionary`, `SortedSet`, `Queue`, `Stack`, `LinkedList`, any other member, `TryGetValue` elsewhere | - | `PLY1002` naming it |
+| a comparer, `SortedDictionary`, `SortedSet`, `Queue`, `Stack`, `LinkedList`, any other member, `TryGetValue` elsewhere | - | `PLY1002` naming it |
 
 ## JavaScript frontend
 
@@ -87,8 +105,13 @@ in one place are `PLY1105`.
 | Construct | IR | Status |
 | --- | --- | --- |
 | `a[i]`, `a[i] = v`, `a[i] op= v`, `a[i]++`, `a.length` | `Get`, `Set`, `Count`; a read or write outside traps (caveat `js-oob-read`) | supported |
+| `a[i]` and `a[i] = v` of a list of objects outside it, as a cache `const hit = CACHE[m]; if (hit) return hit; CACHE[m] = made` (#3372) | the read is `i` in range `? Get : null`, unguarded at the variable of a loop the length bounds; a store past the end first `Add`s null references up to the index, so the holes read null, and a store far past the end grows the list | supported where the module never tells `null` from `undefined` at the value; a read whose value, or the variable it is declared or assigned to, meets `=== null`, `!== null`, `typeof`, or `=== undefined` where it may be null, stays the element itself, which traps outside the list as before, and a store into such a list keeps the trap past the end |
 | `push`, `pop`, `splice(i, 1)`, `splice(i, 0, x)`, `a.length = 0`, `a[a.length] = x` | `Add`, `RemoveLast`, `RemoveAt`, `Insert`, `Clear`, `Add` | supported |
+| `a.length = n`, `this.q.length = k + 1` (#2738, #2806) | the list, then the length; one that is no integer from 0 to 2^32 - 1 throws the RangeError `Invalid array length` (ECMA-262 §10.4.2.4), which a `catch` catches; `RemoveAt` of the last element while the list is longer, then the `Add` of the elements `new Array(n)` of the list holds - the value a new array holds, the null reference for objects - where JavaScript has holes; a list of records, for which there is no such value, throws the RangeError of a store past the end of a list (#2732) | supported; `a.length += 1` is refused |
 | `push(...a)`, `push(x, ...a, ...b)`, `a.push.apply(a, b)` (#2342) | the arguments into one array, left to right, as an array literal spreads them; then `Add` of each element | supported |
+| `a.splice(s, d, x, y)`, `a.splice(s, d, ...b, x)` of a list (#2737, #2808) | the receiver, the start, the count, then the values gathered into a list of their own, left to right, a spread one element by element, so a spread of the list itself sees it before the change; then the start clamped as ECMA-262 §23.1.3.31 clamps it, at most `d` elements from there removed and the values inserted there in order | supported; a spread start or count is refused |
+| `[...rows, x, ...more]` of a list of arrays, objects or collections (#2737) | a new list, each value and each element of a list or array of the same element type added left to right | supported; a spread of elements of another type is refused |
+| Rows that are arrays where a parameter takes rows that are lists, or lists where it takes arrays: `this._s2v([...this.aad, this.inputBuffer])`, `this.findPosition(this.square1, c)` (#2759) | a new list or array of copies of the rows, each copied into the kind the parameter takes, its numbers widened where the parameter takes wider ones, null kept null; a literal that spreads such rows spreads the copies | supported where the function reads the parameter and its rows only: an element or the length nobody writes, a null test, `slice` and the other methods that write nothing, a spread or a `for…of` of a row, a local or a parameter of a function of the file read the same way; a function that writes a row, itself or through one it hands it to, or a method a class below replaces, is refused |
 | `indexOf`, `includes`, `[]`, `new Array()`, `[...a]`, `for…of` | `IndexOfStrict`, `IncludesSameValueZero`, a new list, a copy, `Live` | supported |
 | a new array nothing else holds where a list is expected (#2387): a literal, `new Array(n)`, one filled, a copy (`slice`, `concat`, `map`, `filter`, `Array.from`), `null`, a choice between such, or the result of a function, of a method of `this` or of a function called where it is written whose every `return` is one or a local such an expression starts that the function only indexes, measures, grows, copies, loops over and returns | `ListFromArray` of it, `null` staying `null`; no one else sees the copy | supported |
 | such a new array of integers of another element type where an array or list of integers is expected, every element of a known range the expected element holds (#2391): `new Array(n).fill(0x61)` where bytes are, or an array a function called where it is written builds | a new array of the expected element type the elements are copied into, then `ListFromArray` where a list is; a copy of an array a parameter holds, or of elements of no known range, stays refused | supported |
@@ -108,6 +131,7 @@ in one place are `PLY1105`.
 | `Map(SlotReuse)` | `Dictionary<K, V>`; the nested `KeyedSlots<K, V>` where a checked loop's body may change a map or a set (.NET Framework refuses a removal there) | same | `Dictionary<K, V>` |
 | `Set(SlotReuse)` | `KeyedSlots<T, bool>` (no `HashSet<T>`) | `HashSet<T>`; `KeyedSlots` as for the map | `HashSet<T>` |
 | `Map`/`Set(Insertion)` | `Dictionary`/`HashSet` where no removal is reachable and no live loop's body may change one - then the slots are in the order of insertion; otherwise `KeyedSlots` without reuse | same | same |
+| `Map`/`Set(JavaHash)` | the nested `JavaSlots<K, V>`: the JVM's table over slots, a treeified bucket a `NotSupportedException` | same | same |
 | floating-point keys | the nested comparer `FloatKeys`/`SingleKeys` (.NET Framework hashes NaNs and zeros apart) | same | `EqualityComparer<T>.Default` |
 | `TryAdd`; `TryGet` | helper `TryAdd`; helpers `FindValue`, `FindReference` (`FindSlotValue`, `FindSlotReference` on the slots) | same | `Dictionary.TryAdd` |
 
@@ -136,6 +160,80 @@ its type and text, a pair of 64-bit halves by its halves, an object by an identi
 Rows: `Map`, `Set`, `.entries`, `.keys`, `.values`, `.next` (2015, `$Keyed`), `.get`, `.has`,
 `.delete`, `.clear`, `.add`, `.push`, `.pop`, `.splice`, `.slice`, `.map` (5), `.includes of an
 array` (2016, `$lincludes`).
+
+## Go backend
+
+A list is a pointer to a slice, `*[]T`, which `append`, the index, `range` and the package `slices`
+work on ([Go backend](../architecture/GO-BACKEND.md#lists), #2890). A checked loop whose body may
+change a list of the type is `PLY2160`. Maps and sets are Go's `map`, or, where a loop of the module walks
+one of the type or a key may be a NaN, a map of entries linked in the order of insertion
+([Go backend](../architecture/GO-BACKEND.md#maps-and-sets), #3088). A loop in .NET's order over a map the
+module removes from, and a checked loop whose body may insert, are `PLY2160`.
+
+## Visual Basic .NET backend
+
+A list is a `List(Of T)` (#3220), a map a `Dictionary(Of K, V)`, a set a `HashSet(Of T)` (#3343); a loop over them is
+`For Each` ([Visual Basic backend](../architecture/VISUALBASIC-BACKEND.md#visual-basic-net)). A loop in JavaScript's
+order over a map or a set of a type the module removes from, and a live loop that may change what it walks, are
+`PLY2657` (#3347).
+
+## JVM backend
+
+A list whose elements are numbers, booleans or enums is an object of a class of the translation that
+holds a growing primitive array, so no element is boxed
+([#3054](https://github.com/Hawkynt/Polypiler/issues/3054)). There is one class for each element
+type of the JVM, beside the class of the module: `<Module>$BooleanList`, `$ByteList` (`i8`, `u8`),
+`$ShortList`, `$CharList` (`u16`), `$IntList` (`i32`, `u32`), `$LongList`, `$FloatList` and
+`$DoubleList`. A list of references, an optional number among them, is a `java.util.ArrayList`, or a
+subclass of it that counts its changes (below), a map a `LinkedHashMap`, a set a `LinkedHashSet`; a
+map or a set whose loops may change it, or whose slots are used again, is a table of the translation
+(below).
+
+| IR | list of numbers | list of references |
+| --- | --- | --- |
+| `ListNew`, `ListOf`, `ListFromArray` | `new`, `of(T...)`, which keeps the array, `copyOf(T[])` | `new ArrayList()`, `add` |
+| `ListGet`, `ListSet`, `ListAdd`, `ListInsert`, `ListRemoveAt`, `ListClear`, `ListCount` | `get`, `set`, `add`, `insert`, `removeAt`, `clear`, `size` | the methods of `ArrayList` |
+| `ListCopyToArray` | `toArray()` | a loop |
+| `ListIndexOfStrict` | `indexOf`, by `==` | `indexOf`, by `equals` |
+| `ListIndexOfEquals`, `ListContains`, `ListIncludesSameValueZero` | `indexOfSame` of a `float` or `double`, which finds a NaN; `contains` | `indexOf`, `contains` |
+| a live loop | by index up to the size at each step | the same |
+| a checked loop | `checkUnchanged` before every step; `set` counts as a change where the module has such a loop | the same where its body may change such a list (below); else the iterator |
+
+An index outside the list throws `IndexOutOfBoundsException`, or the module's own
+`ArgumentOutOfRangeException` where a handler asks for the class
+([exceptions](exceptions.md#jvm-bytecode)); a changed list in a checked loop
+`ConcurrentModificationException`, or `IllegalStateException` where a handler asks for
+`InvalidOperationException`. Java code makes such a list with `Module$IntList.of(1, 2, 3)` and
+reads it with `toArray()`.
+
+The iterator of an `ArrayList` sees neither a `set` nor a removal in the last pass but one. So a list
+type of references is a **counted list**, `<Module>$CountedList`, where the module has a checked loop
+over it whose body may change a list of that type, by the rule of the linked tables below
+([#3077](https://github.com/Hawkynt/Polypiler/issues/3077)). It extends `ArrayList` and counts `set` as
+a change too; one that fails, outside the list, is none.
+
+The iterator of a `LinkedHashMap` does not go on after a change. So a map or set type is a **linked
+table** where the module has a loop over it whose body may insert into, remove from or clear a
+collection of that type - itself, in a function it reaches, or in a function value, a method of an
+interface or a lazy sequence, of which nothing is known
+([#3078](https://github.com/Hawkynt/Polypiler/issues/3078)). Its class `<Module>$LinkedTable` keeps a
+`HashMap` of the keys over entries (`<Module>$LinkedEntry`) in the order of their insertion.
+
+A type with the order `SlotReuse` is a **slot table**, `<Module>$SlotTable` over `<Module>$SlotEntry`,
+under the same rule, and also where the module both removes a key from one and has a loop over one
+([#3076](https://github.com/Hawkynt/Polypiler/issues/3076)); without a removal its slots are in the order
+of insertion, and it stays a `LinkedHashMap` or `LinkedHashSet`. Its entries never move: a removed one
+is emptied and waits, the last one first, for the next key, and after `clear` the keys take the entries
+from the first one again. Both classes have the same methods.
+
+| IR | linked table, slot table |
+| --- | --- |
+| `MapNew`, `SetNew`; `Count`; `ContainsKey`, `Contains` | `new`; `size`; `contains` |
+| `MapPut`; `MapAdd`, `MapTryAdd`, `SetAdd` | `put`; `add`, which tells whether the key was new |
+| `MapGet`; `MapTryGet` | `require`, which throws `NoSuchElementException`; `get`, `null` for a missing key |
+| `Remove`; `Clear` | `remove`, which tells whether the key was there; `clear` |
+| a live loop | linked: entry by entry; a removed one keeps its way to the one before it, from where the loop goes on, and what was inserted is behind the last. Slots: entry by entry, over the empty ones |
+| a checked loop | the same, and `checkUnchanged` before every step: only the insertion of a key counts |
 
 ## Windows Batch backend
 

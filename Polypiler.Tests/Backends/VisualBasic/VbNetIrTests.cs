@@ -71,11 +71,10 @@ public sealed class VbNetIrTests {
   }
 
   [Test]
-  public void ConstructorOfAClassOfTheModule_IsRefusedNotACrash() {
+  public void TheShowcaseOfExceptions_IsRefusedForItsScopesAlone() {
     var source = System.IO.File.ReadAllText(System.IO.Path.Combine(PrototypeFixture.RepositoryRoot, "docs", "showcase", "15-exceptions-and-using.cs"));
     var translation = VbNetFixtures.Translate(PrototypeFixture.Import("Showcase.cs", source));
-    Assert.That(translation.Problems, Has.Some.Contains("PLY2656"));
-    Assert.That(translation.Problems, Has.Some.Contains("which the module does not define"));
+    Assert.That(translation.Problems, Is.Not.Empty.And.All.Contains("PLY2655").And.All.Contains("'Using'"));
   }
 
   [Test]

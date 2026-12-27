@@ -52,14 +52,19 @@ Issues are written to the standard in [`ISSUES.md`](ISSUES.md): no work starts o
 
 ## The loop (always, in this order)
 
-1. **Before committing**: `dotnet build Polypiler.slnx -c Release` and
-   `dotnet test Polypiler.slnx -c Release` until green (CI runs the same on ubuntu + windows). New
-   behaviour is test-first (TDD): add the failing test, then make it pass. While iterating,
-   the fast tier is the filter of CONTRIBUTING.md, which leaves out `Slow` and every tier that is slow by nature, the
-   process-starting `EndToEnd` among them (`TestCategory`, not `Category`); run the whole suite before you push.
-2. **Commit** (rules above) and **push**.
-3. **Wait for the smoke run**, then for the merge train (step 4 above); a landing on `main` triggers the
-   nightly (dated prerelease + GFS prune). Fix and loop until everything is green.
+1. **Before committing**: `dotnet build Polypiler.slnx -c Release -warnaserror` and the focused tests
+   of your change, `polypiler-tooling test focus --run` (CONTRIBUTING.md, "The three tiers"): the tests
+   of the areas the branch changed, their slow ones included, the layers its paths select whose
+   toolchains you have, and the structural tests that break trains. Not the whole suite: the push tier
+   and the train run the rest. New behaviour is test-first (TDD): add the failing test, then make it
+   pass. While iterating, the fast tier of CONTRIBUTING.md (`TestCategory`, not `Category`) narrowed to
+   your namespace is the quickest filter.
+2. **Commit** (rules above) and **push**. The push runs Smoke, the push tier: the fast tier, the layers
+   your paths select, the focused core tests on Linux and Windows, `dotnet format` and the structural jobs.
+3. **Wait for the smoke run**, then for the merge train (step 4 above), which runs the full battery on
+   the batch; a landing on `main` triggers the nightly (dated prerelease + GFS prune). Fix and loop until
+   everything is green. A train failure in a layer the push tier did not run for your pull request is a
+   gap in that layer's `paths`: widen them in the fix.
 
 Stable releases are **manual** (`gh workflow run release.yml`) — never cut one unless explicitly
 asked.

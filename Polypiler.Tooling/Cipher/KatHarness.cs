@@ -29,7 +29,7 @@ public enum KatStage {
 }
 
 /// <summary>What one target made of one file.</summary>
-/// <param name="Target">The target, <c>csharp</c>, <c>rust</c> or <c>python</c>.</param>
+/// <param name="Target">The target, <c>csharp</c>, <c>rust</c>, <c>python</c>, <c>perl</c>, <c>powerbasic</c>, <c>go</c>, <c>cpp</c> or <c>jvm</c>.</param>
 /// <param name="Stage">How far it got.</param>
 /// <param name="Reason">The first diagnostic of a refusal, the first error of a build, why nothing ran; <see langword="null"/> after a run.</param>
 /// <param name="Passed">The vectors that passed.</param>
@@ -38,6 +38,12 @@ public sealed record KatTargetResult(string Target, KatStage Stage, string? Reas
 
   /// <summary>Whether every checked vector passed, of at least one: an algorithm with no vector run never counts as passing.</summary>
   public bool AllPassed => this.Stage == KatStage.Ran && this.Passed > 0 && this.Failures.Count == 0;
+
+  /// <summary>
+  /// What the linters of the target found in a translation that passes every vector, <c>clippy: 2 findings, first
+  /// clippy::needless_borrow at sha3.rs:40</c>; <see langword="null"/> where they found nothing or were not run (#2897).
+  /// </summary>
+  public string? Lint { get; init; }
 
 }
 
@@ -67,12 +73,28 @@ public sealed record KatTarget(string Name, string Language, string? Profile) {
   /// <summary>Perl 5, the default profile.</summary>
   public static KatTarget Perl { get; } = new("perl", "perl", null);
 
+  /// <summary>PowerBASIC 3.5 for DOS, the default profile: translated, its vectors not run yet.</summary>
+  public static KatTarget PowerBasic { get; } = new("powerbasic", "powerbasic", null);
+
+  /// <summary>Go, the default profile.</summary>
+  public static KatTarget Go { get; } = new("go", "go", null);
+
+  /// <summary>C++, the default profile: translated, its vectors not run yet.</summary>
+  public static KatTarget Cpp { get; } = new("cpp", "cpp", null);
+
+  /// <summary>JVM bytecode, the default profile.</summary>
+  public static KatTarget Jvm { get; } = new("jvm", "jvm", null);
+
   /// <summary>The targets the command knows, by name.</summary>
   public static IReadOnlyDictionary<string, KatTarget> Known { get; } = new Dictionary<string, KatTarget>(StringComparer.Ordinal) {
     [CSharp.Name] = CSharp,
     [Rust.Name] = Rust,
     [Python.Name] = Python,
-    [Perl.Name] = Perl
+    [Perl.Name] = Perl,
+    [PowerBasic.Name] = PowerBasic,
+    [Go.Name] = Go,
+    [Cpp.Name] = Cpp,
+    [Jvm.Name] = Jvm
   };
 
 }
@@ -150,6 +172,9 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
       "rust" => this.RunRust(folder, target, checkable),
       "python" => this.RunPython(folder, target, checkable),
       "perl" => this.RunPerl(folder, target, checkable),
+      "go" => this.RunGo(folder, target, checkable),
+      "cpp" => this.RunCpp(folder, target, checkable),
+      "jvm" => this.RunJvm(folder, target, checkable),
       _ => new(target.Name, KatStage.Translated, $"no test project for {target.Name} yet", 0, [])
     };
   }

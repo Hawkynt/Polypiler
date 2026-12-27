@@ -11,7 +11,11 @@ writes through `INTEGER`, `BYTE`, `DOUBLE`, `LONG` and record pointers, with an 
 `VARPTR` of fields and of the elements of an array of two dimensions, passes a pointer `BYVAL` for a
 parameter passed by reference and a variable whose address is taken by reference to a `SUB` and a
 `FUNCTION`, grows an array of two dimensions with `REDIM PRESERVE`, and goes to labels by `CODEPTR32`
-with `GOSUB DWORD` and `GOTO DWORD`. Each `.expected` is
+with `GOSUB DWORD` and `GOTO DWORD`. `MEMMODEL` dimensions `VIRTUAL` arrays, which `FRE(-11)` sees
+take expanded memory, and a `HUGE` one past 64 KB that `ERASE` keeps the bounds of, and asks `FRE` the
+other ways. `INTRPTS` sets registers with `REG` and asks DOS and the BIOS through `CALL INTERRUPT` for
+the version, characters out, keys of `INTRPTS.IN`, the cursor, the date, the time and the timer ticks, a
+service neither has and the end. Each `.expected` is
 what the program prints when it is built by the pinned PB-Compiler
 (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e) for Linux with `pbc --platform x64` and
 run in an empty directory.

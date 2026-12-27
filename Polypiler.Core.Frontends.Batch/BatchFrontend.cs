@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.Batch;
@@ -62,9 +63,10 @@ public static partial class BatchFrontend {
         BatchDialect.Dos622 => new DosParser(file, source, options).Read(),
         _ => throw new ArgumentOutOfRangeException(nameof(dialect))
       };
-      var module = script.Lift(Path.GetFileNameWithoutExtension(file));
+      var structuring = new List<Diagnostic>();
+      var module = script.Lift(Path.GetFileNameWithoutExtension(file), structuring);
       var diagnostics = IrVerifier.Verify(module);
-      return diagnostics.Count == 0 ? new(module, []) : new(null, diagnostics);
+      return diagnostics.Count == 0 ? new(module, [.. structuring.Select(diagnostic => diagnostic with { File = file })]) : new(null, diagnostics);
     } catch (Refusal error) {
       return new(null, [Diagnostic.Create(error.Malformed ? Invalid : Unsupported,
         new(file, error.Line, 1, error.Line, 1), error.Message)]);

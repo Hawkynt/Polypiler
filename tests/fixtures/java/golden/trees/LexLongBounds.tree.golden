@@ -1,0 +1,42 @@
+(CompilationUnit 1:1
+  (Class 1:1 "LexLongBounds"
+    (Modifiers 1:1)
+    (Body 1:21
+      (Field 1:23
+        (Modifiers 1:23)
+        (PrimitiveType 1:23 "long")
+        (Variable 1:28 "a"
+          (Literal 1:32 "9223372036854775807L")
+        )
+        (Variable 1:54 "b"
+          (Literal 1:58 "-9223372036854775808L")
+        )
+        (Variable 1:81 "c"
+          (Literal 1:85 "0xFFFFFFFFFFFFFFFFL")
+        )
+        (Variable 1:106 "d"
+          (Literal 1:110 "01777777777777777777777L")
+        )
+        (Variable 1:136 "e"
+          (Literal 1:140 "0b1L")
+        )
+      )
+      (Field 1:146
+        (Modifiers 1:146)
+        (PrimitiveType 1:146 "int")
+        (Variable 1:150 "f"
+          (Literal 1:154 "2147483647")
+        )
+        (Variable 1:166 "g"
+          (Literal 1:170 "-2147483648")
+        )
+        (Variable 1:183 "h"
+          (Literal 1:187 "0xFFFFFFFF")
+        )
+        (Variable 1:199 "i"
+          (Literal 1:203 "037777777777")
+        )
+      )
+    )
+  )
+)

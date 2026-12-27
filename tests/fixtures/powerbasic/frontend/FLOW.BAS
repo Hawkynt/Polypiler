@@ -28,7 +28,7 @@ FOR i = 1 TO 6
   PRINT ",";
 NEXT : PRINT
 SELECT CASE "m"
-  CASE IS < "c" : PRINT "low"
+  CASE < "c" : PRINT "low"
   CASE "a" TO "z" : PRINT "mid"
 END SELECT
 IF n = 2 THEN PRINT "two" ELSE PRINT "not two"

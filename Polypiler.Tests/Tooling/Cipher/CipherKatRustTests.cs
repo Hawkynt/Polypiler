@@ -356,6 +356,10 @@ public sealed class CipherKatRustTests {
           }
       }
 
+      impl Instance for Concrete {}
+
+      impl Instance for Third {}
+
       pub fn concrete_set_key(this: &Concrete, key: &[u8]) {}
 
       """);
@@ -368,6 +372,111 @@ public sealed class CipherKatRustTests {
     Assert.That(text, Does.Contain("\"the instance of Instance is none of the classes that have the step\""));
     Assert.That(Body(api, Vector(steps: """[{"set":"label","value":{"t":"number","v":1}}]""")), Does.Contain("\"the translation of Instance has no property 'label' to set\""));
     Assert.That(Api(Framework + "pub trait Instance {\n" + Plain + "\n}\n").Conversions(), Is.Empty, "a translation without PlyObject has no conversions");
+  }
+
+  /// <summary>
+  /// Happy path, equivalence classes and the error path (#3561): a property set on the classes the instance may be -
+  /// every class below its stated one, at any depth - and never on a class beside it that has a field of the name, as
+  /// the aad of a test case is not the aad of aead/deoxys-ii.js's instance; a property none of them has is the named
+  /// error it always was.
+  /// </summary>
+  [Test]
+  public void Test_SetsAPropertyOnTheClassesBelowTheStatedOne_NotOnAClassBesideIt() {
+    var api = Api(Framework + """
+      pub trait PlyObject {
+          fn into_instance(self: Rc<Self>) -> Option<Rc<dyn Instance>>;
+
+          fn into_test_case(self: Rc<Self>) -> Option<Rc<TestCase>>;
+
+          fn into_narrow(self: Rc<Self>) -> Option<Rc<Narrow>>;
+
+          fn into_wide(self: Rc<Self>) -> Option<Rc<Wide>>;
+      }
+
+      pub trait Instance: PlyObject {
+          fn feed(&self, data: &[u8]);
+
+          fn result(&self) -> Vec<u8>;
+      }
+
+      pub trait Middle: Instance {}
+
+      pub struct TestCase {
+          pub aad: RefCell<Vec<u8>>,
+      }
+
+      pub struct Narrow {
+          aad: RefCell<Vec<u8>>,
+      }
+
+      pub struct Wide {
+          aad: RefCell<Vec<u8>>,
+      }
+
+      impl Instance for Narrow {}
+
+      impl Middle for Wide {}
+
+      impl Narrow {
+          pub fn field_aad(&self) -> &RefCell<Vec<u8>> {
+              &self.aad
+          }
+      }
+
+      impl Wide {
+          pub fn field_aad(&self) -> &RefCell<Vec<u8>> {
+              &self.aad
+          }
+      }
+
+      """);
+    var text = Body(api, Vector(steps: """[{"set":"aad","value":{"t":"bytes","v":"01"}}]"""));
+    Assert.That(text, Does.Contain("match Rc::clone(&instance).into_narrow() {"), "a class right below the stated one");
+    Assert.That(text, Does.Contain("match Rc::clone(&instance).into_wide() {"), "a class below one below it");
+    Assert.That(text, Does.Contain("Some(concrete) => *concrete.field_aad().borrow_mut() = vec![1],"));
+    Assert.That(text, Does.Not.Contain("into_test_case"), "a class beside the stated one is not tried, though it has the field");
+    Assert.That(Body(api, Vector(steps: """[{"set":"label","value":{"t":"number","v":1}}]""")), Does.Contain("\"the translation of Instance has no property 'label' to set\""));
+  }
+
+  /// <summary>
+  /// Happy path and error path (#2671): an instance create_instance gives as its struct, as hash/siphash.js's SipHashInstance,
+  /// is of that class alone - its property is set through its own public field and a step it lacks is refused by name, never
+  /// tried on another class PlyObject converts to that has a property or a method of the name.
+  /// </summary>
+  [Test]
+  public void Test_OfAnInstanceOfAStruct_SetsItsOwnField_AndTriesNoOtherClass() {
+    var api = Api(Framework.Replace("-> Rc<dyn Instance>;", "-> Rc<Sip>;", StringComparison.Ordinal) + """
+      pub trait PlyObject {
+          fn into_other(self: Rc<Self>) -> Option<Rc<Other>>;
+      }
+
+      pub struct Other {
+          pub key: RefCell<Vec<u8>>,
+      }
+
+      impl Other {
+          pub fn reset(&self) {}
+      }
+
+      pub struct Sip {
+          pub key: RefCell<Option<Vec<u8>>>,
+      }
+
+      impl Sip {
+          pub fn feed(&self, data: &[u8]) {}
+
+          pub fn result(&self) -> Vec<u8> {
+              Vec::new()
+          }
+      }
+
+      """);
+    Assert.That((api.IsStruct("Sip"), api.IsStruct("Other"), api.IsStruct("Instance")), Is.EqualTo((true, true, false)));
+    var text = Body(api, Vector(steps: """[{"set":"key","value":{"t":"bytes","v":"0102"}}]"""));
+    Assert.That(text, Does.Contain("*instance.key.borrow_mut() = Some(vec![1, 2]);"));
+    Assert.That(text, Does.Not.Contain("into_other"));
+    var refused = Body(api, Vector(steps: """[{"call":"reset","args":[]}]"""));
+    Assert.That(refused, Does.Contain("\"the translation of Sip has no method 'reset' of 0 arguments\"").And.Not.Contain("into_other"));
   }
 
   /// <summary>
@@ -395,6 +504,8 @@ public sealed class CipherKatRustTests {
           secret: Cell<i32>,
       }
 
+      impl Instance for Mode {}
+
       """);
     Assert.That(api.Field("Mode", "iv1"), Is.EqualTo("RefCell<Option<Vec<u8>>>"));
     Assert.That(api.Field("Mode", "secret"), Is.Null, "a private field is none the tests can reach");
@@ -404,6 +515,55 @@ public sealed class CipherKatRustTests {
     Assert.That(text, Does.Contain("Some(concrete) => *concrete.iv1.borrow_mut() = Some(vec![1, 2]),"));
     Assert.That(text, Does.Contain("Some(concrete) => concrete.rounds.set(12),"));
     Assert.That(Body(api, Vector(steps: """[{"set":"secret","value":{"t":"number","v":1}}]""")), Does.Contain("\"the translation of Instance has no property 'secret' to set\""));
+  }
+
+  /// <summary>
+  /// Happy path and equivalence classes (#2625): an instance the algorithm makes as its own class, not as a trait object,
+  /// sets the public field of that class itself, though another class the conversions of <c>PlyObject</c> name has a field
+  /// of the name; a property the class lacks is none, as the struct is of that class alone (#2671).
+  /// </summary>
+  [Test]
+  public void Test_SetsThePublicFieldOfTheClassTheInstanceIs_NotAnotherClasssField() {
+    var api = Api("""
+      use std::cell::{Cell, RefCell};
+      use std::rc::Rc;
+
+      pub trait PlyObject {
+          fn into_vector(self: Rc<Self>) -> Option<Rc<Vector>>;
+      }
+
+      pub trait Algorithm {
+          fn field_name(&self) -> &RefCell<Vec<u16>>;
+
+          fn create_instance(&self, is_inverse: bool) -> Rc<Haval>;
+      }
+
+      pub fn algorithms() -> Vec<Rc<dyn Algorithm>> {
+          Vec::new()
+      }
+
+      pub struct Haval {
+          pub passes: Cell<i32>,
+      }
+
+      impl Haval {
+          pub fn feed(&self, data: &[u8]) {}
+
+          pub fn result(&self) -> Vec<u8> {
+              Vec::new()
+          }
+      }
+
+      pub struct Vector {
+          pub passes: Cell<i32>,
+          pub bits: Cell<i32>,
+      }
+
+      """);
+    var text = Body(api, Vector(steps: """[{"set":"passes","value":{"t":"number","v":3}},{"set":"bits","value":{"t":"number","v":128}}]"""));
+    Assert.That(text, Does.Contain("instance.passes.set(3);"));
+    Assert.That(text, Does.Not.Contain("Some(concrete) => concrete.passes"), "the class's own field, not the other class's");
+    Assert.That(text, Does.Contain("\"the translation of Haval has no property 'bits' to set\""), "a field the class lacks is none");
   }
 
   /// <summary>
@@ -611,6 +771,11 @@ public sealed class CipherKatRustTests {
   [TestCase("fn result(&self) -> &Vec<u8>;", "check(&instance.result()[..], &[10]);")]
   [TestCase("fn result(&self) -> [u32; 4];", "check(&instance.result()[..], &[10]);")]
   [TestCase("fn result(&self) -> Option<Vec<u8>>;", ".expect(\"Result gave nothing, not a sequence of bytes\")")]
+  [TestCase("fn result(&self) -> Vec<Option<u32>>;", "check(&instance.result()[..], &[10]);")]
+  [TestCase("fn result(&self) -> &[Option<u8>];", "check(&instance.result()[..], &[10]);")]
+  [TestCase("fn result(&self) -> Option<Vec<Option<u8>>>;", ".expect(\"Result gave nothing, not a sequence of bytes\")")]
+  [TestCase("fn result(&self) -> Vec<Option<Vec<u8>>>;", "\"Result gives Vec<Option<Vec<u8>>>, not a sequence of bytes\"")]
+  [TestCase("fn result(&self) -> Vec<Option<bool>>;", "\"Result gives Vec<Option<bool>>, not a sequence of bytes\"")]
   [TestCase("fn result(&self) -> Result<Vec<u8>, Rc<PlyError>>;", "Err(_) => panic!(\"{}\", \"Result threw\"),")]
   [TestCase("fn result(&self) -> Result<Vec<u8>>;", "Err(_) => panic!(\"{}\", \"Result threw\"),")]
   public void Test_ComparesWhatResultGives_AsASequenceOfNumbers(string result, string expected)
@@ -666,6 +831,49 @@ public sealed class CipherKatRustTests {
   [TestCase("""{"t":"string","v":"\udc00\ud800"}""", "Vec<u16>", "vec![56320, 55296]")]
   public void Value_IsALiteralOfTheTypeTheTranslationTakes(string json, string type, string literal)
     => Assert.That(RustPrinter.Print(KatRustCrate.Value(Recorded(json), type)), Is.EqualTo(literal));
+
+  private static string Hex(int length) => Convert.ToHexStringLower([.. Enumerable.Range(0, length).Select(index => (byte)index)]);
+
+  private static string Data(int length) => KatRustCrate.DataFile([.. Enumerable.Range(0, length).Select(index => (byte)index)]);
+
+  [Test]
+  public void Value_OfBytesOverTheLiteralLimit_IsReadFromTheirFile_AtTheLimitALiteral() {
+    string Printed(int length, string type) => RustPrinter.Print(KatRustCrate.Value(Recorded($$"""{"t":"bytes","v":"{{Hex(length)}}"}"""), type));
+    Assert.That(Printed(KatRustCrate.LiteralBytes, "&[u8]"), Does.StartWith("&[\n    0, 1, 2,"), "test design 2: on the limit");
+    Assert.That(Printed(KatRustCrate.LiteralBytes - 1, "Vec<u8>"), Does.StartWith("vec![\n    0, 1,"), "test design 2: inside the limit");
+    Assert.That(Printed(KatRustCrate.LiteralBytes + 1, "&[u8]"), Is.EqualTo($"&*include_bytes!(\"{Data(KatRustCrate.LiteralBytes + 1)}\")"), "test design 2: outside the limit");
+    Assert.That(Printed(KatRustCrate.LiteralBytes + 1, "Vec<u8>"), Is.EqualTo($"include_bytes!(\"{Data(KatRustCrate.LiteralBytes + 1)}\").to_vec()"), "test design 4: a vector");
+    Assert.That(Printed(KatRustCrate.LiteralBytes + 1, "[u8; 65537]"), Is.EqualTo($"*include_bytes!(\"{Data(KatRustCrate.LiteralBytes + 1)}\")"), "test design 4: an array");
+    Assert.That(Printed(KatRustCrate.LiteralBytes + 1, "Rc<RefCell<Vec<f64>>>"), Does.StartWith("Rc::new(").And.Contain($"include_bytes!(\"{Data(KatRustCrate.LiteralBytes + 1)}\")").And.Contain(".map(f64::from)").And.Contain(".collect::<Vec<f64>>()"), "test design 4: a shared list of a wider number, kangaroo's Feed");
+    Assert.That(Printed(KatRustCrate.LiteralBytes + 1, "&[u32]"), Does.StartWith("&include_bytes!("), "test design 4: a slice of a wider number");
+    Assert.That(Printed(KatRustCrate.LiteralBytes + 1, "[u32; 65537]"), Does.StartWith("[\n    0, 1, 2,"), "test design 4: an array of a wider number stays a literal");
+    Assert.That(() => Printed(KatRustCrate.LiteralBytes + 1, "&[i8]"), Throws.TypeOf<KatRustException>().With.Message.EqualTo("the number 128 is outside the range of i8 the translation takes"), "test design 3: a narrower number stays a literal, which refuses the bytes");
+    Assert.That(Data(1), Does.Match("^data/[0-9a-f]{64}\\.bin$"));
+  }
+
+  [Test]
+  public void Write_PutsTheBytesOverTheLiteralLimit_InFilesBesideTheTests() {
+    foreach (var file in Directory.EnumerateFiles(Path.Combine(_mini, "rust"), "*", SearchOption.AllDirectories))
+      Scratch.Write(Path.Combine(this._root, KatRustCrate.Translation), Path.GetRelativePath(Path.Combine(_mini, "rust"), file), File.ReadAllBytes(file));
+    var over = Hex(KatRustCrate.LiteralBytes + 1);
+    var large = Vector(input: $$"""{"t":"bytes","v":"{{over}}"}""", expected: over);
+    var keyed = Vector($$$"""[{"set":"key","value":{"t":"array","v":[{"t":"bytes","v":"{{{Hex(KatRustCrate.LiteralBytes + 2)}}}"}]}}]""");
+    var algorithm = new KatAlgorithm("XorSum-0", [large, keyed]);
+    KatRustCrate.Write(this._root, [(algorithm, large), (algorithm, keyed)]);
+    var data = Path.Combine(this._root, "tests", KatRustCrate.DataFolder);
+    Assert.That(Directory.EnumerateFiles(data).Select(Path.GetFileName).Order(StringComparer.Ordinal), Is.EqualTo(new[] { Data(KatRustCrate.LiteralBytes + 1), Data(KatRustCrate.LiteralBytes + 2) }.Select(Path.GetFileName).Order(StringComparer.Ordinal)), "the input and the answer share one file, an element of an array has its own");
+    Assert.That(File.ReadAllBytes(Path.Combine(this._root, "tests", Data(KatRustCrate.LiteralBytes + 1))), Is.EqualTo(Convert.FromHexString(over)));
+    var text = File.ReadAllText(Path.Combine(this._root, "tests", "kat.rs"));
+    Assert.That(text.Split($"\"{Data(KatRustCrate.LiteralBytes + 1)}\"").Length - 1, Is.EqualTo(2), "the input and the answer are read from their file");
+  }
+
+  [Test]
+  public void Data_OfAVectorAtTheLimit_IsNone_AndOfAnInstancesStep_ItsBytes() {
+    var at = Hex(KatRustCrate.LiteralBytes);
+    Assert.That(KatRustCrate.Data(Vector(input: $$"""{"t":"bytes","v":"{{at}}"}""", expected: at)), Is.Empty, "test design 2: on the limit");
+    var instance = $$$"""{"t":"instance","file":"b.js","algorithm":"B","inverse":false,"steps":[{"set":"key","value":{"t":"bytes","v":"{{{Hex(KatRustCrate.LiteralBytes + 1)}}}"}}]}""";
+    Assert.That(KatRustCrate.Data(Vector($$"""[{"set":"inner","value":{{instance}}}]""")).Select(bytes => bytes.Length), Is.EqualTo(new[] { KatRustCrate.LiteralBytes + 1 }));
+  }
 
   [TestCase("""{"t":"number","v":256}""", "u8", "the number 256 is outside the range of u8 the translation takes")]
   [TestCase("""{"t":"number","v":-1}""", "u8", "the number -1 is outside the range of u8 the translation takes")]
@@ -769,15 +977,24 @@ public sealed class CipherKatRustTests {
 
     public ProcessResult Test { get; set; } = new(0, "", "", false);
 
+    public ProcessResult Clippy { get; set; } = new(0, "", "", false);
+
+    public ProcessResult Fmt { get; set; } = new(0, "", "", false);
+
+    /// <summary>A file of module state the translation also writes, where it is set.</summary>
+    public string? State { get; set; }
+
     public ProcessResult Run(IReadOnlyList<string> argv, TimeSpan timeout) {
       this.Calls.Add(argv);
       if (!argv.Contains("translate"))
-        return this.Test;
+        return argv[1] switch { "clippy" => this.Clippy, "fmt" => this.Fmt, _ => this.Test };
 
       var output = argv[argv.ToList().IndexOf("--output") + 1];
       if (writeCrate)
         foreach (var file in Directory.EnumerateFiles(Path.Combine(_mini, "rust"), "*", SearchOption.AllDirectories))
           Scratch.Write(output, Path.GetRelativePath(Path.Combine(_mini, "rust"), file), File.ReadAllBytes(file));
+      if (this.State is { } state)
+        Scratch.Write(output, Path.Combine("src", "state.rs"), System.Text.Encoding.UTF8.GetBytes(state));
       return new(0, "", "", false);
     }
 
@@ -785,6 +1002,20 @@ public sealed class CipherKatRustTests {
 
   private KatTargetResult Check(FakeCargo runner)
     => new KatHarness(runner, ["polypiler"], _mini, Path.Combine(_mini, "goldens"), Path.Combine(this._root, "work")).Check("checksum/xorsum.js", [KatTarget.Rust]).Targets[0];
+
+  /// <summary>
+  /// A translation with module state every thread shares - a static behind a Mutex, an atomic, a LazyLock - runs its vectors
+  /// one after the other, as node does (#2811); a table of constants shares nothing a vector writes.
+  /// </summary>
+  [TestCase("static A2_BUF: Mutex<[u32; 256]> = Mutex::new([0; 256]);\n", true)]
+  [TestCase("pub static MASK64: AtomicU64 = AtomicU64::new(1);\n", true)]
+  [TestCase("static T: LazyLock<Mutex<Vec<i16>>> = LazyLock::new(|| Mutex::new(Vec::new()));\n", true)]
+  [TestCase("static KECCAK_RC: [u64; 2] = [1, 2];\nthread_local! {\n    static S: RefCell<i32> = const { RefCell::new(0) };\n}\n", false)]
+  public void Harness_RunsTheVectorsOfSharedStateOneAfterTheOther(string state, bool serial) {
+    var runner = new FakeCargo { Test = new(0, "test kat_1 ... ok\ntest kat_2 ... ok\n", "", false), State = state };
+    this.Check(runner);
+    Assert.That(runner.Calls[1].Contains("--test-threads=1"), Is.EqualTo(serial));
+  }
 
   [Test]
   public void Harness_TranslatesIntoTheCrateFolder_RunsCargoOffline_AndCountsEveryVector() {
@@ -814,5 +1045,81 @@ public sealed class CipherKatRustTests {
     Assert.That(result.Reason, Does.StartWith("the tests cannot reach the translation: ").And.Contain("Cargo.toml"));
     Assert.That(runner.Calls, Has.Count.EqualTo(1), "cargo does not run");
   }
+
+  private const string Passing = "test kat_1 ... ok\ntest kat_2 ... ok\ntest kat_3 ... ok\n";
+
+  /// <summary>A line of Cargo's JSON messages: a diagnostic of a lint at a line of a file, or with no span.</summary>
+  private static string Message(string? lint, string? file = "src/xorsum.rs", int line = 4, bool primary = true) {
+    var code = lint is null ? "null" : $"{{\"code\":\"{lint}\",\"explanation\":null}}";
+    var spans = file is null ? "" : $"{{\"file_name\":\"{file}\",\"is_primary\":{(primary ? "true" : "false")},\"line_start\":{line},\"line_end\":{line}}}";
+    return $"{{\"reason\":\"compiler-message\",\"message\":{{\"code\":{code},\"level\":\"error\",\"message\":\"m\",\"spans\":[{spans}]}}}}";
+  }
+
+  /// <summary>
+  /// A crate that passes every vector is checked by clippy, every warning an error, and by rustfmt, on the translation
+  /// alone (#2897); a clean one adds nothing to its line.
+  /// </summary>
+  [Test]
+  public void Harness_OfACrateThatPassesEveryVector_RunsClippyAndFmtOnTheTranslation() {
+    var runner = new FakeCargo { Test = new(0, Passing, "", false) };
+    var result = this.Check(runner);
+    var folder = Path.Combine(this._root, "work", "checksum", "xorsum", "rust");
+    var manifest = Path.Combine(folder, "crate", "Cargo.toml");
+    Assert.That(runner.Calls[2], Is.EqualTo(new[] {
+      "cargo", "clippy", "--offline", "--quiet", "--message-format", "json", "--manifest-path", manifest, "--target-dir", Path.Combine(folder, "target"), "--", "-D", "warnings"
+    }));
+    Assert.That(runner.Calls[3], Is.EqualTo(new[] { "cargo", "fmt", "--check", "--manifest-path", manifest }));
+    Assert.That((result.AllPassed, result.Lint, KatReport.Status(result)), Is.EqualTo((true, (string?)null, "3 / 3 pass")));
+  }
+
+  /// <summary>The line of a crate that passes every vector names the first clippy finding and the first fmt hunk (#2897).</summary>
+  [Test]
+  public void Harness_OfACrateWithFindings_NamesThemInItsLine() {
+    var runner = new FakeCargo {
+      Test = new(0, Passing, "", false),
+      Clippy = new(101, Message("clippy::needless_borrow") + "\n" + Message(null, null) + "\n", "", false),
+      Fmt = new(1, "Diff in /w/crate/src/xorsum.rs:12:\n-    a\n+    b\n", "", false)
+    };
+    var result = this.Check(runner);
+    Assert.That((result.AllPassed, KatReport.Status(result)),
+      Is.EqualTo((true, "3 / 3 pass; clippy: 1 finding, first clippy::needless_borrow at xorsum.rs:4; fmt: 1 hunk, first at xorsum.rs:12")));
+  }
+
+  /// <summary>A crate with a vector that fails, or one that does not build, is not linted: its line names the failure.</summary>
+  [Test]
+  public void Harness_OfACrateWithAFailingVector_RunsNoLinter() {
+    var runner = new FakeCargo { Test = new(101, "test kat_1 ... ok\ntest kat_2 ... FAILED\ntest kat_3 ... ok\n", "", false), Clippy = new(101, Message("unused_variables") + "\n", "", false) };
+    var result = this.Check(runner);
+    Assert.That((runner.Calls.Count, result.Lint), Is.EqualTo((2, (string?)null)));
+  }
+
+  /// <summary>
+  /// What clippy's JSON messages and rustfmt's diff hold (#2897): each finding by its lint and where it is once, Cargo's
+  /// summaries and other messages not, each hunk of the diff; a finding without a primary span by its lint alone.
+  /// </summary>
+  [TestCase(new string[0], "", null)]
+  [TestCase(new[] { "not json", "{\"reason\":\"build-finished\",\"success\":false}", "{broken" }, "", null)]
+  [TestCase(new[] { "{\"reason\":\"compiler-message\"}", "{\"reason\":\"compiler-message\",\"message\":{\"code\":{}}}" }, "", null)]
+  [TestCase(new[] { "S:clippy::if_same_then_else" }, "", "clippy: 1 finding, first clippy::if_same_then_else at xorsum.rs:4")]
+  [TestCase(new[] { "S:unused_variables", "S:unused_variables", "S:clippy::needless_borrow" }, "", "clippy: 2 findings, first unused_variables at xorsum.rs:4")]
+  [TestCase(new[] { "N:clippy::useless_vec" }, "", "clippy: 1 finding, first clippy::useless_vec")]
+  [TestCase(new[] { "P:clippy::useless_vec" }, "", "clippy: 1 finding, first clippy::useless_vec")]
+  [TestCase(new string[0], "Diff in /a/src/x.rs:3:\n Diff in /a/src/x.rs:9:\nDiff in /a/src/y.rs:7:\n", "fmt: 2 hunks, first at x.rs:3")]
+  [TestCase(new[] { "S:clippy::manual_range_contains" }, "Diff in /a/src/x.rs:3:\n", "clippy: 1 finding, first clippy::manual_range_contains at xorsum.rs:4; fmt: 1 hunk, first at x.rs:3")]
+  public void Lint_NamesEachFindingOnce_AndEachHunk(string[] lines, string fmt, string? expected) {
+    var messages = lines.Select(line => line.Length > 2 && line[1] == ':' ? line[0] switch {
+      'S' => Message(line[2..]),
+      'N' => Message(line[2..], null),
+      _ => Message(line[2..], primary: false)
+    } : line);
+    Assert.That(KatRustCrate.Lint(new(101, string.Join("\n", messages), "", false), new(1, fmt, "", false)), Is.EqualTo(expected));
+  }
+
+  /// <summary>A linter that runs out of time says so, whatever it wrote before.</summary>
+  [TestCase(true, false, "clippy: timed out")]
+  [TestCase(false, true, "fmt: timed out")]
+  [TestCase(true, true, "clippy: timed out; fmt: timed out")]
+  public void Lint_OfALinterThatTimesOut_SaysSo(bool clippy, bool fmt, string expected)
+    => Assert.That(KatRustCrate.Lint(new(-1, clippy ? Message("unused_variables") : "", "", clippy), new(-1, "", "", fmt)), Is.EqualTo(expected));
 
 }

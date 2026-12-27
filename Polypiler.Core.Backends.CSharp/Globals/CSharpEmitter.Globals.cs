@@ -20,7 +20,9 @@ public static partial class CSharpEmitter {
     /// </summary>
     private CsField Global(IrGlobal global) {
       var name = this._members[global.Name];
-      IReadOnlyList<string> modifiers = global.Type.IsArray ? ["private", "static", "readonly"] : ["private", "static"];
+      // A global nothing writes after its initializer is read-only, or a constant (#2601).
+      // One that nothing reads is internal, which C# does not warn of (CS0414).
+      IReadOnlyList<string> modifiers = [this.Unread(global) ? "internal" : "private", .. Storage(global)];
       var initializer = global.Initializer ?? (global.Type.IsFunction || global.Type.IsObject ? new IrNull(global.Type) : new IrConst(global.Type, 0));
       var value = this.Stored(initializer);
       // As in an expression-bodied method, whatever wraps around stands in an unchecked context of its own.
@@ -32,8 +34,8 @@ public static partial class CSharpEmitter {
 
     /// <summary>A global of the module as an expression of its type.</summary>
     private CsExpression GlobalName(IrGlobal global) {
-      // A static field of a class is a member of that class.
-      if (this._module.Types.OfType<IrClassType>().FirstOrDefault(type => type.StaticFields.Contains(global)) is { } owner)
+      // A static field of a class is a member of that class, as is the instance of a class with one.
+      if (this.OwnerOf(global) is { } owner)
         return new CsMemberAccess(new CsName(this._typeNames[owner.Name]), this.MemberNames(owner)[global]) { Type = global.Type };
 
       return this.Qualified(this._members[global.Name]) with { Type = global.Type };

@@ -97,9 +97,15 @@ internal static class Special {
   public const double NegativeZero = -0.0;
 
   /// <summary>The special value of <c>RootN</c> in both formats: the integer operand is carried as its value.</summary>
-  public static FloatSpecialValue[] Rooted(double operand, int n, double result, string note) => [
-    new(IrIntrinsicOp.RootN, IrType.F64, [IrOperators.Bits(IrType.F64, operand), n], IrOperators.Bits(IrType.F64, result), note),
-    new(IrIntrinsicOp.RootN, IrType.F32, [IrOperators.Bits(IrType.F32, operand), n], IrOperators.Bits(IrType.F32, result), note)
+  public static FloatSpecialValue[] Rooted(double operand, int n, double result, string note) => WithInteger(IrIntrinsicOp.RootN, operand, n, result, note);
+
+  /// <summary>The special value of <c>PowInteger</c> in both formats: the integer operand is carried as its value (#649).</summary>
+  public static FloatSpecialValue[] Raised(double operand, int n, double result, string note) => WithInteger(IrIntrinsicOp.PowInteger, operand, n, result, note);
+
+  /// <summary>The special value of an operation of a float and an <c>i32</c>, in both formats.</summary>
+  private static FloatSpecialValue[] WithInteger(IrIntrinsicOp op, double operand, int n, double result, string note) => [
+    new(op, IrType.F64, [IrOperators.Bits(IrType.F64, operand), n], IrOperators.Bits(IrType.F64, result), note),
+    new(op, IrType.F32, [IrOperators.Bits(IrType.F32, operand), n], IrOperators.Bits(IrType.F32, result), note)
   ];
 
   /// <summary>The special value of an operation with one operand, in both formats.</summary>

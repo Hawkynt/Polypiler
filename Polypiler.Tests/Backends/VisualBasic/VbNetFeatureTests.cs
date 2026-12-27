@@ -15,7 +15,7 @@ namespace Polypiler.Tests.Backends.VisualBasic;
 [TestFixture]
 public sealed class VbNetFeatureTests {
 
-  private static void Compare(IrModule module, IEnumerable<PrototypeCall> calls, string what) {
+  private static void Compare(IrModule module, IEnumerable<PrototypeCall> calls, string what = "") {
     var translation = VbNetFixtures.Translate(module);
     Assert.That(translation.Problems, Is.Empty, string.Join("\n", translation.Problems));
     var assembly = VbNetFixtures.Load(translation.Source!);
@@ -36,7 +36,7 @@ public sealed class VbNetFeatureTests {
   public void RecordFixture_ComputesWhatTheInterpreterComputes(string file)
     => Compare(RecordFixtures.Imported(file), RecordFixtures.Calls().Where(call => call.File == file).Select(call => call.Call), file);
 
-  private static IEnumerable<string> Strings() => StringFixtures.CSharp.Where(name => name is "Fnv1aText" or "Hex");
+  private static IEnumerable<string> Strings() => StringFixtures.CSharp.Where(name => name is "Fnv1aText" or "Hex" or "Tokens");
 
   [TestCaseSource(nameof(Strings))]
   public void StringFixture_ComputesWhatTheInterpreterComputes(string name) {
@@ -44,13 +44,11 @@ public sealed class VbNetFeatureTests {
     Compare(module, StringFixtures.CSharpCalls().Where(call => call.Class == name).Select(call => call.Call), name);
   }
 
-  /// <summary>The string fixtures that split and pad as ECMA-262 does, and the exceptions of classes of their own, are refused.</summary>
-  [Test]
-  public void FixturesBeyondTheSubset_AreRefused() {
-    var tokens = PrototypeFixture.Import("Tokens.cs", System.IO.File.ReadAllText(StringFixtures.PathOf("Tokens.cs")));
-    Assert.That(VbNetFixtures.Translate(tokens).Problems, Has.All.Contains("PLY2657").And.Some.Contains("StrSplit"));
-    Assert.That(VbNetFixtures.Translate(ExceptionFixtures.Imported("Traps")).Problems, Has.Some.Contains("PLY2656"));
-  }
+  /// <summary>Every trap under every clause and the exception classes of the module (#3202).</summary>
+  [TestCase("Traps")]
+  [TestCase("Classes")]
+  public void ExceptionFixture_ComputesWhatTheInterpreterComputes(string file)
+    => Compare(ExceptionFixtures.Imported(file), ExceptionFixtures.Calls().Where(call => call.File == file).Select(call => call.Call), file);
 
   /// <summary>Snippets of C# whose IR the backend writes with its helpers: steps, assignments as values, throws as values, checked operations.</summary>
   [TestCase("static int F(int n, int i) { var a = new int[n + 3]; var x = a[i]++; a[i]--; --a[i]; return x + ++a[i]; }", 2)]
@@ -74,6 +72,24 @@ public sealed class VbNetFeatureTests {
     Compare(module, [new PrototypeCall("F", [argument, 3])], method);
   }
 
+  /// <summary>A variable declared again where the block of the first one is over (#3211): after it, beside it, around it and inside a later one.</summary>
+  [TestCase("static int F(int a, int i) { var s = 0; for (int n = 0; n < a; ++n) s += n; for (int n = 5; n < 9; ++n) s = s * 2 + n; return s; }", 4)]
+  [TestCase("static int F(int a, int i) { var s = 0; if (a > i) { var t = a + 1; s = t * t; } else { var t = i + 2; s = t * 3; } return s; }", 4)]
+  [TestCase("static int F(int a, int i) { var s = 0; if (a > i) { var t = a + 1; s = t * t; } { var t = i * s; s += t * t; } return s; }", 4)]
+  [TestCase("static int F(int a, int i) { var s = 0; { var t = i * a; s += t * t; } while (a > i) { var t = a + s; s = t * t; --a; } for (int t = 0; t < 3; ++t) s ^= t; return s; }", 6)]
+  [TestCase("static int F(int a, int i) { var s = 0; try { s = a / (i - 3); } catch (System.DivideByZeroException e) { s = e.Message.Length > 0 ? 3 : 4; } try { s += a % (i - 3); } catch (System.DivideByZeroException e) { s += e.Message.Length > 0 ? 5 : 6; } return s; }", 6)]
+  public void AVariableDeclaredAgain_IsApart(string method, int argument) {
+    var module = PrototypeFixture.Import("Snippet.cs", PrototypeFixture.Wrap("public " + method));
+    Compare(module, [new PrototypeCall("F", [argument, 3])]);
+  }
+
+  /// <summary>Names stay as they are where Visual Basic allows them again: two arms of a condition, one variable each.</summary>
+  [Test]
+  public void AVariableOfTwoArms_KeepsItsName() {
+    var text = VbNetFixtures.Snippet("public static int F(int a, int[] b) { if (a > 3) { var t = b[a]; b[0] = t; b[1] = t; } else { var t = b[1]; b[2] = t; b[3] = t; } return 0; }").Source!;
+    Assert.That(text.Split("Dim t As Integer").Length, Is.EqualTo(3), text);
+  }
+
   [TestCase("static int F(int a) { return a.ToString().Length; }", 12)]
   public void Snippet_WithArraysOfArraysOrText_ComputesWhatTheInterpreterComputes(string method, int argument) {
     var module = PrototypeFixture.Import("Snippet.cs", PrototypeFixture.Wrap("public " + method));
@@ -82,8 +98,7 @@ public sealed class VbNetFeatureTests {
 
   [TestCase("public static double F(double x) { return x.ToString(System.Globalization.CultureInfo.InvariantCulture).Length; }", "vbnet/vb16.9/net4.8", "PLY2657")]
   [TestCase("public static string F(string s) { return s.Trim(); }", "vbnet/vb16.9/net3.5", "PLY2657")]
-  [TestCase("public static string[] F(string s) { return s.Split(','); }", "vbnet/vb16.9", "PLY2657")]
-  [TestCase("public static int F(System.Collections.Generic.List<int> l) { return l.Count; }", "vbnet/vb16.9", "PLY2656")]
+  [TestCase("public static int F(System.Collections.Generic.HashSet<int> l) { return l.Count; }", "vbnet/vb9/net2.0", "PLY2656")]
   [TestCase("public static int f(int a) { return a; } public static int F(int a) { return a; }", "vbnet/vb16.9", "PLY2658")]
   public void Construct_TheProfileCannotWrite_IsRefused(string methods, string profile, string code) {
     var translation = VbNetFixtures.Snippet(methods, VisualBasicProfile.Parse(profile));
@@ -92,8 +107,8 @@ public sealed class VbNetFeatureTests {
 
   [Test]
   public void Emit_OfAModuleItCannotWrite_Throws() {
-    var module = PrototypeFixture.Import("Snippet.cs", PrototypeFixture.Wrap("public static string[] F(string s) { return s.Split(','); }"));
-    Assert.That(() => VisualBasicEmitter.EmitNet(module, VisualBasicProfile.VbNetLatest, FloatMode.Accurate, null), Throws.ArgumentException);
+    var module = PrototypeFixture.Import("Snippet.cs", PrototypeFixture.Wrap("public static int F(System.Collections.Generic.HashSet<int> l) { return l.Count; }"));
+    Assert.That(() => VisualBasicEmitter.EmitNet(module, VisualBasicProfile.Parse("vbnet/vb9/net2.0"), FloatMode.Accurate, null), Throws.ArgumentException);
     var broken = new IrModule("M", [new IrFunction("F", true, IrType.I32, [], [], new IrBlock([new IrReturn(new IrConst(IrType.Bool, 1))]))]);
     Assert.That(VisualBasicEmitter.Check(broken, VisualBasicProfile.VbNetLatest), Is.Not.Empty);
     Assert.That(() => VisualBasicEmitter.BuildNet(broken, VisualBasicProfile.VbNetLatest, FloatMode.Accurate, null), Throws.ArgumentException);

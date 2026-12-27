@@ -1,0 +1,3 @@
+class ErrVariableDeclarator {
+  int a, ;
+}

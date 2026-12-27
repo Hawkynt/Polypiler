@@ -223,15 +223,15 @@ public sealed class KotlinClassesTests {
     });
   }
 
-  // A private class or interface nested in an object or a class stands beside it in the IR, at the
-  // namespace in C#, where it is internal: C# has no private type there (CS1527).
+  // A private class or interface nested in an object or a class stands beside it in the IR and is nested
+  // in it again in C#: private where nothing outside the type names it, internal where something does.
   [Test]
-  public void APrivateNestedClass_IsInternalInCSharp() {
+  public void APrivateNestedClass_IsNestedAndPrivateInCSharp() {
     var result = KotlinFrontend.Import("Snippet.kt", "object O {\n  private interface K {\n    fun v(): Int\n  }\n  private class R(val x: Int) : K {\n    override fun v(): Int = x\n  }\n  fun g(a: Int): Int = R(a).v()\n}\nfun f(a: Int): Int = O.g(a)");
     var csharp = CSharpEmitter.Emit(result.Module!, CSharpProfile.Default).Single().Content;
     Assert.Multiple(() => {
-      Assert.That(csharp, Does.Contain("internal sealed class O_R").And.Contain("internal interface O_K"));
-      Assert.That(csharp, Does.Not.Contain("private sealed class").And.Not.Contain("private interface"));
+      Assert.That(csharp, Does.Contain("private sealed class R : O.K").And.Contain("interface K {"));
+      Assert.That(csharp, Does.Not.Contain("O_R").And.Not.Contain("O_K"));
       Assert.That(PrototypeFixture.InterpretedOutcome(result.Module!, new PrototypeCall("f", [2])), Is.EqualTo("2"));
     });
   }

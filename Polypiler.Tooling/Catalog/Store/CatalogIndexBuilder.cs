@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Polypiler.Catalog;
+using Polypiler.Catalog.Naming;
 using Polypiler.Core;
 using Polypiler.Core.Verification.Gates;
 using Polypiler.Tooling.Spec;
@@ -16,8 +17,9 @@ namespace Polypiler.Tooling.Catalog.Store;
 /// <summary>What <see cref="CatalogIndexBuilder.Build"/> made of a spec tree.</summary>
 /// <param name="IndexJson">The canonical text of <c>index.json</c>; <see langword="null"/> when there is any problem.</param>
 /// <param name="Problems">
-/// The problems: those of rule <see cref="CatalogIndexBuilder.StoreRule"/> are reported as <c>PLY0902</c>, every other
-/// one is a model rule of the built index, reported as <c>PLY0900</c>.
+/// The problems: those of rule <see cref="CatalogIndexBuilder.StoreRule"/> are reported as <c>PLY0902</c>, those of a
+/// naming rule of <see cref="NamingRules"/> as <c>PLY0908</c>, every other one is a model rule of the built index,
+/// reported as <c>PLY0900</c>.
 /// </param>
 public sealed record IndexBuildResult(string? IndexJson, ImmutableArray<CatalogProblem> Problems) {
 
@@ -37,8 +39,8 @@ public sealed record IndexBuildResult(string? IndexJson, ImmutableArray<CatalogP
 /// <c>status</c> is <c>draft</c> or <c>normative</c>, its <c>targets</c> the rows <c>catalog/targets.json</c> holds for
 /// it. The tree must pass <c>spec validate --family catalog</c>; inline vectors are at most
 /// <see cref="MaxInlineBytes"/> bytes; every file under <c>vectors/</c> belongs to an entry and every vector set file
-/// exists. The result is loaded back through <see cref="CatalogLoader"/>, so an index that breaks a model rule is
-/// never returned. The bytes depend only on the documents and the targets file.
+/// exists. The result is loaded back through <see cref="CatalogLoader"/> and held to <see cref="NamingRules"/>, so an
+/// index that breaks a model rule or a naming rule is never returned. The bytes depend only on the documents and the targets file.
 /// </summary>
 /// <param name="rules">The licence policy the built index is loaded back with.</param>
 public sealed class CatalogIndexBuilder(ILicenceRules rules) {
@@ -105,9 +107,13 @@ public sealed class CatalogIndexBuilder(ILicenceRules rules) {
 
     var text = new JsonObject { ["schemaVersion"] = IndexWriter.SchemaVersion, ["entries"] = entries }.ToJsonString();
     var loaded = CatalogLoader.Parse(text, catalogDirectory, this._rules);
-    return loaded.Catalog is { } catalog
+    if (loaded.Catalog is not { } catalog)
+      return new(null, loaded.Problems);
+
+    var naming = NamingRules.Check(catalog.Entries.Select(entry => entry.Id));
+    return naming.IsEmpty
       ? new(IndexWriter.Serialize(catalog.Entries), []) { Entries = catalog.Entries.Length, Deprecated = deprecated }
-      : new(null, loaded.Problems);
+      : new(null, naming);
   }
 
   /// <summary>

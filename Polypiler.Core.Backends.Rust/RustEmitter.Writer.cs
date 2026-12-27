@@ -55,7 +55,15 @@ public static partial class RustEmitter {
       module = Polypiler.Core.Backends.Rust.Emit.FieldStepInlining.Run(module);
       // A field's array saved and the field given a value made of it reads the variable there (#2563).
       module = Polypiler.Core.Backends.Rust.Emit.FieldReadForwarding.Run(module);
+      // An array a constructor keeps in a field is used through the field after the construction (#2838).
+      module = Polypiler.Core.Backends.Rust.Emit.KeptArrayForwarding.Run(module);
       module = Polypiler.Core.Backends.Rust.Emit.AliasSpecialization.Run(Polypiler.Core.Backends.Rust.Emit.ObjectLowering.Run(Polypiler.Core.Backends.Rust.Emit.ListLiterals.Run(Polypiler.Core.Backends.Rust.Emit.ListedArrays.Run(Polypiler.Core.Backends.Rust.Emit.ArraySlots.Run(Polypiler.Core.Backends.Rust.Emit.BindHoisting.Run(module))))));
+      // A call made for the change of the collection it gives back assigns it to its variable (#2625).
+      module = Polypiler.Core.Backends.Rust.Emit.GivenBackCalls.Run(module);
+      // An argument that reads an element of what its call writes is evaluated before the call (#2749).
+      module = Polypiler.Core.Backends.Rust.Emit.ArgumentReads.Run(module);
+      // A loop that writes through the element of a list walks the list by index (#2785).
+      module = Polypiler.Core.Backends.Rust.Emit.ElementWrites.Run(module);
       this._module = module;
       var moduleName = ModuleName(module.Name, this._profile);
       var package = this._options.PackageName ?? moduleName;
@@ -72,8 +80,9 @@ public static partial class RustEmitter {
       this.Classes(module);
       this.Signatures(module);
       this.Exceptions(module);
-      this.CollectionParameters(module);
+      // The array parameters a function writes tell which lists an element given to it changes (#2785).
       this._arrays = Polypiler.Core.Backends.Rust.Emit.ArrayOwnership.Of(module);
+      this.CollectionParameters(module);
       this._arrayNulls = Polypiler.Core.Backends.Rust.Emit.ArrayNullness.Of(module);
       this._stringNulls = Polypiler.Core.Backends.Rust.Emit.StringNullness.Of(module);
       this.Ownership(module);
@@ -132,6 +141,7 @@ public static partial class RustEmitter {
       items.AddRange(this._enumTableItems);
       items.AddRange(this._whitespace.Values);
       items.AddRange(this._regexTables);
+      items.AddRange(this._hostStatics.Values);
       items.AddRange(this.BigItems());
       items.AddRange(this._spellings.Values);
       items.AddRange(this._iteratorItems);
@@ -268,7 +278,7 @@ public static partial class RustEmitter {
     /// </summary>
     private string FunctionName(IrFunction function) {
       if (function.Origin is not { } origin || !IrGenerics.IsInstance(function.Name))
-        return RustNames.Snake(function.Name, this.Edition);
+        return RustNames.Snake(this.Specialised(function), this.Edition);
 
       var arguments = origin.TypeArguments.Select(type => TypeName(type) ?? RustNames.Snake(type.Declaration?.Name[(type.Declaration.Name.LastIndexOf('.') + 1)..] ?? type.ToString(), this.Edition).Replace("r#", "", StringComparison.Ordinal));
       return RustNames.Snake(IrGenerics.SourceName(function.Name), this.Edition) + "_" + string.Join("_", arguments);

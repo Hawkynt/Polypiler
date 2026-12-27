@@ -150,7 +150,7 @@ public sealed class RustProfileTests {
 
   [Test]
   public void ModuleState_IsAnAtomicStatic() {
-    var module = RustCrates.Import("static int counter = 5; static bool seen; public static int F() { seen = true; return ++counter; }");
+    var module = RustCrates.Import("static int counter = 5; static bool seen; public static int F() { seen = true; return ++counter; } public static bool Seen() => seen;");
     Assert.That(RustCrates.Check(module), Is.Empty);
     var text = RustCrates.ModuleText(RustCrates.Emit(module));
     Assert.That(text, Does.Contain("static COUNTER: AtomicI32 = AtomicI32::new(5);"));

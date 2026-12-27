@@ -191,7 +191,9 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
 | [PLY0900](PLY0900.md) | error | 1 (EnvironmentError) | `<subject> violates rule '<rule>': <detail>` | CAT-MODEL |
+| [PLY0901](PLY0901.md) | error | 1 (EnvironmentError) | `selector '<selector>' <is not valid: <reason>\|matches no catalogue entry>` | CAT-NAMING |
 | [PLY0902](PLY0902.md) | error | 1 (EnvironmentError) | `catalogue index '<path>' is stale or inconsistent: <reason>` | CAT-STORE |
+| [PLY0908](PLY0908.md) | error | 1 (EnvironmentError) | `'<id>' and '<id>' both map to '<name>' for <language>` | CAT-NAMING |
 | [PLY0950](PLY0950.md) | error | 8 (LicenseBlocker) | `'<path>' has no licence audit record` | ADP-NCNN-LICENCE |
 
 ## PLY1000–PLY1099 · csharp
@@ -412,6 +414,8 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 
 | Code | Severity | Exit code | Message | Owner |
 | --- | --- | --- | --- | --- |
+| [PLY2000](PLY2000.md) | error | 4 (InvalidSource) | `Java syntax error: <javac's reason>, at javac's line and column` | #1683 |
+| [PLY2001](PLY2001.md) | error | 3 (UnsupportedConstruct) | `Java construct not supported: <the construct named>` | #1683 |
 | [PLY2091](PLY2091.md) | error | 6 (TargetBuildFailure) | `javac rejected the input: <every error as file:line:column: javac key: text>` | #713 |
 | [PLY2092](PLY2092.md) | error | 7 (OracleFailure) | `the Java driver died with exit code <code>: <standard error>` | #713 |
 | [PLY2094](PLY2094.md) | error | 7 (OracleFailure) | `call <call>: expected <expected>, actual <actual>` | #713 |

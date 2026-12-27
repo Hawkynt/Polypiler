@@ -1,0 +1,1335 @@
+(CompilationUnit 2:1
+  (Import 2:1 "java.util.*")
+  (Import 3:1 "java.util.function.*")
+  (Class 5:1 "Expressions"
+    (Modifiers 5:1)
+    (Body 5:19
+      (Field 6:3
+        (Modifiers 6:3)
+        (PrimitiveType 6:3 "int")
+        (Variable 6:7 "x")
+        (Variable 6:10 "y")
+        (Variable 6:13 "z")
+      )
+      (Field 7:6
+        (Modifiers 7:3)
+        (ArrayType 7:6
+          (PrimitiveType 7:3 "int")
+        )
+        (Variable 7:9 "a"
+          (NewArray 7:13
+            (PrimitiveType 7:17 "int")
+            (Literal 7:21 "4")
+          )
+        )
+      )
+      (Field 8:3
+        (Modifiers 8:3)
+        (ClassType 8:3 "Object")
+        (Variable 8:10 "o"
+          (Literal 8:14 "\"o\"")
+        )
+      )
+      (Field 9:3
+        (Modifiers 9:3)
+        (PrimitiveType 9:3 "boolean")
+        (Variable 9:11 "b")
+        (Variable 9:14 "c")
+      )
+      (Method 11:8 "operators"
+        (Modifiers 11:3)
+        (PrimitiveType 11:3 "void")
+        (Parameters 11:17)
+        (Block 11:20
+          (ExpressionStatement 12:7
+            (Assignment 12:7 "="
+              (Name 12:5 "x")
+              (Binary 12:19 "-"
+                (Binary 12:11 "+"
+                  (Name 12:9 "y")
+                  (Binary 12:15 "*"
+                    (Name 12:13 "z")
+                    (Literal 12:17 "2")
+                  )
+                )
+                (Binary 12:29 "%"
+                  (Parenthesized 12:21
+                    (Binary 12:24 "/"
+                      (Name 12:22 "x")
+                      (Literal 12:26 "3")
+                    )
+                  )
+                  (Literal 12:31 "4")
+                )
+              )
+            )
+          )
+          (ExpressionStatement 13:7
+            (Assignment 13:7 "="
+              (Name 13:5 "x")
+              (Binary 13:16 "|"
+                (Binary 13:11 "<<"
+                  (Name 13:9 "y")
+                  (Literal 13:14 "2")
+                )
+                (Binary 13:35 "^"
+                  (Binary 13:25 "&"
+                    (Binary 13:20 ">>"
+                      (Name 13:18 "z")
+                      (Literal 13:23 "1")
+                    )
+                    (Binary 13:29 ">>>"
+                      (Name 13:27 "x")
+                      (Literal 13:33 "3")
+                    )
+                  )
+                  (Unary 13:37 "~"
+                    (Name 13:38 "y")
+                  )
+                )
+              )
+            )
+          )
+          (ExpressionStatement 14:7
+            (Assignment 14:7 "="
+              (Name 14:5 "b")
+              (Binary 14:47 "||"
+                (Binary 14:25 "||"
+                  (Binary 14:15 "&&"
+                    (Binary 14:11 "<"
+                      (Name 14:9 "x")
+                      (Name 14:13 "y")
+                    )
+                    (Binary 14:20 "<="
+                      (Name 14:18 "y")
+                      (Name 14:23 "z")
+                    )
+                  )
+                  (Binary 14:34 "&&"
+                    (Binary 14:30 ">"
+                      (Name 14:28 "x")
+                      (Name 14:32 "z")
+                    )
+                    (Unary 14:37 "!"
+                      (Parenthesized 14:38
+                        (Binary 14:41 ">="
+                          (Name 14:39 "y")
+                          (Name 14:44 "x")
+                        )
+                      )
+                    )
+                  )
+                )
+                (Binary 14:57 "!="
+                  (Binary 14:52 "=="
+                    (Name 14:50 "x")
+                    (Name 14:55 "y")
+                  )
+                  (Name 14:60 "c")
+                )
+              )
+            )
+          )
+          (ExpressionStatement 15:7
+            (Assignment 15:7 "="
+              (Name 15:5 "b")
+              (InstanceOf 15:11
+                (Name 15:9 "o")
+                (ClassType 15:22 "String")
+              )
+            )
+          )
+          (ExpressionStatement 16:7
+            (Assignment 16:7 "="
+              (Name 16:5 "b")
+              (Binary 16:31 "&&"
+                (InstanceOf 16:11
+                  (Name 16:9 "o")
+                  (TypePattern 16:22 "s"
+                    (Modifiers 16:22)
+                    (ClassType 16:22 "String")
+                  )
+                )
+                (MethodCall 16:36 "isEmpty"
+                  (Name 16:34 "s")
+                  (Arguments 16:43)
+                )
+              )
+            )
+          )
+          (ExpressionStatement 17:7
+            (Assignment 17:7 "="
+              (Name 17:5 "b")
+              (InstanceOf 17:11
+                (Name 17:9 "o")
+                (TypePattern 17:28 "cs"
+                  (Modifiers 17:22
+                    (Modifier 17:22 "final")
+                  )
+                  (ClassType 17:28 "CharSequence")
+                )
+              )
+            )
+          )
+          (ExpressionStatement 18:7
+            (Assignment 18:7 "="
+              (Name 18:5 "x")
+              (Conditional 18:11
+                (Name 18:9 "b")
+                (Name 18:13 "y")
+                (Conditional 18:19
+                  (Name 18:17 "c")
+                  (Name 18:21 "z")
+                  (Literal 18:25 "0")
+                )
+              )
+            )
+          )
+          (ExpressionStatement 19:7
+            (Assignment 19:7 "+="
+              (Name 19:5 "x")
+              (Literal 19:10 "1")
+            )
+          )
+          (ExpressionStatement 19:15
+            (Assignment 19:15 "-="
+              (Name 19:13 "x")
+              (Literal 19:18 "1")
+            )
+          )
+          (ExpressionStatement 19:23
+            (Assignment 19:23 "*="
+              (Name 19:21 "x")
+              (Literal 19:26 "2")
+            )
+          )
+          (ExpressionStatement 19:31
+            (Assignment 19:31 "/="
+              (Name 19:29 "x")
+              (Literal 19:34 "2")
+            )
+          )
+          (ExpressionStatement 19:39
+            (Assignment 19:39 "%="
+              (Name 19:37 "x")
+              (Literal 19:42 "3")
+            )
+          )
+          (ExpressionStatement 20:7
+            (Assignment 20:7 "&="
+              (Name 20:5 "x")
+              (Literal 20:10 "1")
+            )
+          )
+          (ExpressionStatement 20:15
+            (Assignment 20:15 "|="
+              (Name 20:13 "x")
+              (Literal 20:18 "2")
+            )
+          )
+          (ExpressionStatement 20:23
+            (Assignment 20:23 "^="
+              (Name 20:21 "x")
+              (Literal 20:26 "3")
+            )
+          )
+          (ExpressionStatement 20:31
+            (Assignment 20:31 "<<="
+              (Name 20:29 "x")
+              (Literal 20:35 "1")
+            )
+          )
+          (ExpressionStatement 20:40
+            (Assignment 20:40 ">>="
+              (Name 20:38 "x")
+              (Literal 20:44 "1")
+            )
+          )
+          (ExpressionStatement 20:49
+            (Assignment 20:49 ">>>="
+              (Name 20:47 "x")
+              (Literal 20:54 "1")
+            )
+          )
+          (ExpressionStatement 21:7
+            (Assignment 21:7 "="
+              (Name 21:5 "x")
+              (Assignment 21:11 "="
+                (Name 21:9 "y")
+                (Assignment 21:15 "="
+                  (Name 21:13 "z")
+                  (Literal 21:17 "0")
+                )
+              )
+            )
+          )
+          (ExpressionStatement 22:6
+            (Postfix 22:6 "++"
+              (Name 22:5 "x")
+            )
+          )
+          (ExpressionStatement 22:10
+            (Unary 22:10 "++"
+              (Name 22:12 "x")
+            )
+          )
+          (ExpressionStatement 22:16
+            (Postfix 22:16 "--"
+              (Name 22:15 "x")
+            )
+          )
+          (ExpressionStatement 22:20
+            (Unary 22:20 "--"
+              (Name 22:22 "x")
+            )
+          )
+          (ExpressionStatement 23:7
+            (Assignment 23:7 "="
+              (Name 23:5 "x")
+              (Binary 23:22 "+"
+                (Binary 23:17 "-"
+                  (Binary 23:12 "+"
+                    (Unary 23:9 "-"
+                      (Name 23:10 "y")
+                    )
+                    (Unary 23:14 "+"
+                      (Name 23:15 "z")
+                    )
+                  )
+                  (Unary 23:19 "-"
+                    (Name 23:20 "x")
+                  )
+                )
+                (Unary 23:24 "-"
+                  (Unary 23:26 "-"
+                    (Name 23:27 "y")
+                  )
+                )
+              )
+            )
+          )
+          (ExpressionStatement 24:10
+            (Assignment 24:10 "="
+              (ArrayAccess 24:6
+                (Name 24:5 "a")
+                (Literal 24:7 "0")
+              )
+              (Binary 24:19 "+"
+                (Postfix 24:16 "++"
+                  (ArrayAccess 24:13
+                    (Name 24:12 "a")
+                    (Literal 24:14 "1")
+                  )
+                )
+                (Unary 24:21 "--"
+                  (ArrayAccess 24:24
+                    (Name 24:23 "a")
+                    (Literal 24:25 "2")
+                  )
+                )
+              )
+            )
+          )
+          (ExpressionStatement 25:7
+            (Assignment 25:7 "="
+              (Name 25:5 "x")
+              (Binary 25:13 "*"
+                (Parenthesized 25:9
+                  (Name 25:10 "x")
+                )
+                (Name 25:15 "y")
+              )
+            )
+          )
+          (ExpressionStatement 26:7
+            (Assignment 26:7 "="
+              (Name 26:5 "x")
+              (Binary 26:17 "*"
+                (Cast 26:9
+                  (PrimitiveType 26:10 "int")
+                  (Name 26:15 "x")
+                )
+                (Name 26:19 "y")
+              )
+            )
+          )
+          (ExpressionStatement 27:7
+            (Assignment 27:7 "="
+              (Name 27:5 "x")
+              (Conditional 27:17
+                (Parenthesized 27:9
+                  (Binary 27:12 "&"
+                    (Name 27:10 "b")
+                    (Name 27:14 "c")
+                  )
+                )
+                (Literal 27:19 "1")
+                (Literal 27:23 "0")
+              )
+            )
+          )
+          (ExpressionStatement 28:7
+            (Assignment 28:7 "="
+              (Name 28:5 "x")
+              (Binary 28:13 "-"
+                (Parenthesized 28:9
+                  (Name 28:10 "x")
+                )
+                (Name 28:15 "y")
+              )
+            )
+          )
+          (ExpressionStatement 29:7
+            (Assignment 29:7 "="
+              (Name 29:5 "x")
+              (Cast 29:9
+                (PrimitiveType 29:10 "int")
+                (Unary 29:15 "-"
+                  (Name 29:16 "y")
+                )
+              )
+            )
+          )
+          (ExpressionStatement 30:7
+            (Assignment 30:7 "="
+              (Name 30:5 "x")
+              (Cast 30:9
+                (PrimitiveType 30:10 "int")
+                (Cast 30:15
+                  (PrimitiveType 30:16 "long")
+                  (Unary 30:22 "+"
+                    (Name 30:23 "y")
+                  )
+                )
+              )
+            )
+          )
+          (ExpressionStatement 31:7
+            (Assignment 31:7 "="
+              (Name 31:5 "o")
+              (Cast 31:9
+                (ClassType 31:10 "Object")
+                (Cast 31:18
+                  (ClassType 31:19 "String")
+                  (Literal 31:27 "\"s\"")
+                )
+              )
+            )
+          )
+          (ExpressionStatement 32:7
+            (Assignment 32:7 "="
+              (Name 32:5 "o")
+              (Cast 32:9
+                (IntersectionType 32:10
+                  (ClassType 32:10 "Runnable")
+                  (ClassType 32:21 "java.io.Serializable")
+                )
+                (Lambda 32:43
+                  (Parameters 32:43)
+                  (Block 32:49)
+                )
+              )
+            )
+          )
+          (ExpressionStatement 33:7
+            (Assignment 33:7 "="
+              (Name 33:5 "o")
+              (Cast 33:9
+                (ClassType 33:10 "Comparable"
+                  (TypeArguments 33:20
+                    (ClassType 33:21 "String")
+                  )
+                )
+                (Literal 33:30 "\"s\"")
+              )
+            )
+          )
+          (ExpressionStatement 34:7
+            (Assignment 34:7 "="
+              (Name 34:5 "o")
+              (Cast 34:9
+                (ArrayType 34:32
+                  (ClassType 34:10 "List"
+                    (TypeArguments 34:14
+                      (Wildcard 34:15 "? extends"
+                        (ClassType 34:25 "Number")
+                      )
+                    )
+                  )
+                )
+                (Literal 34:36 "null")
+              )
+            )
+          )
+          (LocalVariable 35:5
+            (Modifiers 35:5)
+            (PrimitiveType 35:5 "double")
+            (Variable 35:12 "d"
+              (Binary 35:27 "/"
+                (Cast 35:16
+                  (PrimitiveType 35:17 "double")
+                  (Name 35:25 "x")
+                )
+                (Literal 35:29 "2")
+              )
+            )
+          )
+          (LocalVariable 36:5
+            (Modifiers 36:5)
+            (PrimitiveType 36:5 "char")
+            (Variable 36:10 "ch"
+              (Cast 36:15
+                (PrimitiveType 36:16 "char")
+                (Parenthesized 36:22
+                  (Binary 36:27 "+"
+                    (Literal 36:23 "'a'")
+                    (Literal 36:29 "1")
+                  )
+                )
+              )
+            )
+          )
+          (LocalVariable 37:5
+            (Modifiers 37:5)
+            (PrimitiveType 37:5 "long")
+            (Variable 37:10 "l"
+              (Cast 37:14
+                (PrimitiveType 37:15 "long")
+                (Unary 37:21 "~"
+                  (Name 37:22 "x")
+                )
+              )
+            )
+          )
+          (ExpressionStatement 38:7
+            (Assignment 38:7 "="
+              (Name 38:5 "b")
+              (Cast 38:9
+                (PrimitiveType 38:10 "boolean")
+                (Unary 38:19 "!"
+                  (Name 38:20 "b")
+                )
+              )
+            )
+          )
+        )
+      )
+      (Method 41:8 "lambdas"
+        (Modifiers 41:3)
+        (PrimitiveType 41:3 "void")
+        (Parameters 41:15)
+        (Block 41:18
+          (LocalVariable 42:5
+            (Modifiers 42:5)
+            (ClassType 42:5 "Runnable")
+            (Variable 42:14 "r"
+              (Lambda 42:18
+                (Parameters 42:18)
+                (Block 42:24)
+              )
+            )
+          )
+          (LocalVariable 43:5
+            (Modifiers 43:5)
+            (ClassType 43:5 "Function"
+              (TypeArguments 43:13
+                (ClassType 43:14 "Integer")
+                (ClassType 43:23 "Integer")
+              )
+            )
+            (Variable 43:32 "f"
+              (Lambda 43:36
+                (Parameters 43:36
+                  (Parameter 43:36 "v")
+                )
+                (Binary 43:43 "+"
+                  (Name 43:41 "v")
+                  (Literal 43:45 "1")
+                )
+              )
+            )
+          )
+          (LocalVariable 44:5
+            (Modifiers 44:5)
+            (ClassType 44:5 "BiFunction"
+              (TypeArguments 44:15
+                (ClassType 44:16 "Integer")
+                (ClassType 44:25 "Integer")
+                (ClassType 44:34 "Integer")
+              )
+            )
+            (Variable 44:43 "g"
+              (Lambda 44:47
+                (Parameters 44:47
+                  (Parameter 44:48 "p")
+                  (Parameter 44:51 "q")
+                )
+                (Binary 44:59 "*"
+                  (Name 44:57 "p")
+                  (Name 44:61 "q")
+                )
+              )
+            )
+          )
+          (LocalVariable 45:5
+            (Modifiers 45:5)
+            (ClassType 45:5 "BiFunction"
+              (TypeArguments 45:15
+                (ClassType 45:16 "Integer")
+                (ClassType 45:25 "Integer")
+                (ClassType 45:34 "Integer")
+              )
+            )
+            (Variable 45:43 "h"
+              (Lambda 45:47
+                (Parameters 45:47
+                  (Parameter 45:56 "p"
+                    (Modifiers 45:48)
+                    (ClassType 45:48 "Integer")
+                  )
+                  (Parameter 45:67 "q"
+                    (Modifiers 45:59)
+                    (ClassType 45:59 "Integer")
+                  )
+                )
+                (Block 45:73
+                  (Return 45:75
+                    (Binary 45:84 "-"
+                      (Name 45:82 "p")
+                      (Name 45:86 "q")
+                    )
+                  )
+                )
+              )
+            )
+          )
+          (LocalVariable 46:5
+            (Modifiers 46:5)
+            (ClassType 46:5 "BiFunction"
+              (TypeArguments 46:15
+                (ClassType 46:16 "Integer")
+                (ClassType 46:25 "Integer")
+                (ClassType 46:34 "Integer")
+              )
+            )
+            (Variable 46:43 "k"
+              (Lambda 46:47
+                (Parameters 46:47
+                  (Parameter 46:52 "p"
+                    (Modifiers 46:48)
+                    (ClassType 46:48 "var")
+                  )
+                  (Parameter 46:59 "q"
+                    (Modifiers 46:55)
+                    (ClassType 46:55 "var")
+                  )
+                )
+                (Name 46:65 "p")
+              )
+            )
+          )
+          (LocalVariable 47:5
+            (Modifiers 47:5)
+            (ClassType 47:5 "BiFunction"
+              (TypeArguments 47:15
+                (ClassType 47:16 "Integer")
+                (ClassType 47:25 "Integer")
+                (ClassType 47:34 "Integer")
+              )
+            )
+            (Variable 47:43 "m"
+              (Lambda 47:47
+                (Parameters 47:47
+                  (Parameter 47:62 "p"
+                    (Modifiers 47:48
+                      (Modifier 47:48 "final")
+                    )
+                    (ClassType 47:54 "Integer")
+                  )
+                  (Parameter 47:85 "q"
+                    (Modifiers 47:65
+                      (Annotation 47:65 "Deprecated")
+                    )
+                    (ClassType 47:77 "Integer")
+                  )
+                )
+                (Name 47:91 "p")
+              )
+            )
+          )
+          (LocalVariable 48:5
+            (Modifiers 48:5)
+            (ClassType 48:5 "Supplier"
+              (TypeArguments 48:13
+                (ClassType 48:14 "Supplier"
+                  (TypeArguments 48:22
+                    (ClassType 48:23 "String")
+                  )
+                )
+              )
+            )
+            (Variable 48:32 "nested"
+              (Lambda 48:41
+                (Parameters 48:41)
+                (Lambda 48:47
+                  (Parameters 48:47)
+                  (Literal 48:53 "\"deep\"")
+                )
+              )
+            )
+          )
+          (LocalVariable 49:5
+            (Modifiers 49:5)
+            (ClassType 49:5 "Function"
+              (TypeArguments 49:13
+                (ArrayType 49:17
+                  (PrimitiveType 49:14 "int")
+                )
+                (ClassType 49:21 "Integer")
+              )
+            )
+            (Variable 49:30 "length"
+              (Lambda 49:39
+                (Parameters 49:39
+                  (Parameter 49:39 "arr")
+                )
+                (FieldAccess 49:50 "length"
+                  (Name 49:46 "arr")
+                )
+              )
+            )
+          )
+        )
+      )
+      (Method 52:8 "references"
+        (Modifiers 52:3)
+        (PrimitiveType 52:3 "void")
+        (Parameters 52:18)
+        (Block 52:21
+          (LocalVariable 53:5
+            (Modifiers 53:5)
+            (ClassType 53:5 "Function"
+              (TypeArguments 53:13
+                (ClassType 53:14 "String")
+                (ClassType 53:22 "Integer")
+              )
+            )
+            (Variable 53:31 "p"
+              (MethodReference 53:35 "parseInt"
+                (Name 53:35 "Integer")
+              )
+            )
+          )
+          (LocalVariable 54:5
+            (Modifiers 54:5)
+            (ClassType 54:5 "Supplier"
+              (TypeArguments 54:13
+                (ClassType 54:14 "String")
+              )
+            )
+            (Variable 54:22 "s"
+              (MethodReference 54:26 "toUpperCase"
+                (Literal 54:26 "\"x\"")
+              )
+            )
+          )
+          (LocalVariable 55:5
+            (Modifiers 55:5)
+            (ClassType 55:5 "Supplier"
+              (TypeArguments 55:13
+                (ClassType 55:14 "List"
+                  (TypeArguments 55:18
+                    (ClassType 55:19 "String")
+                  )
+                )
+              )
+            )
+            (Variable 55:28 "n"
+              (MethodReference 55:32 "new"
+                (Name 55:32 "ArrayList")
+              )
+            )
+          )
+          (LocalVariable 56:5
+            (Modifiers 56:5)
+            (ClassType 56:5 "Function"
+              (TypeArguments 56:13
+                (ClassType 56:14 "Integer")
+                (ArrayType 56:26
+                  (PrimitiveType 56:23 "int")
+                )
+              )
+            )
+            (Variable 56:30 "arr"
+              (MethodReference 56:39 "new"
+                (ArrayType 56:39
+                  (PrimitiveType 56:36 "int")
+                )
+              )
+            )
+          )
+          (LocalVariable 57:5
+            (Modifiers 57:5)
+            (ClassType 57:5 "Function"
+              (TypeArguments 57:13
+                (ClassType 57:14 "List"
+                  (TypeArguments 57:18
+                    (ClassType 57:19 "String")
+                  )
+                )
+                (ClassType 57:28 "Integer")
+              )
+            )
+            (Variable 57:37 "size"
+              (MethodReference 57:48 "size"
+                (ClassType 57:44 "List"
+                  (TypeArguments 57:48
+                    (ClassType 57:49 "String")
+                  )
+                )
+              )
+            )
+          )
+          (LocalVariable 58:5
+            (Modifiers 58:5)
+            (ClassType 58:5 "Supplier"
+              (TypeArguments 58:13
+                (ClassType 58:14 "String")
+              )
+            )
+            (Variable 58:22 "sup"
+              (MethodReference 58:35 "toString"
+                (Super 58:28)
+              )
+            )
+          )
+          (LocalVariable 59:5
+            (Modifiers 59:5)
+            (ClassType 59:5 "Supplier"
+              (TypeArguments 59:13
+                (ClassType 59:14 "String")
+              )
+            )
+            (Variable 59:22 "self"
+              (MethodReference 59:29 "toString"
+                (This 59:29)
+              )
+            )
+          )
+          (LocalVariable 60:5
+            (Modifiers 60:5)
+            (ClassType 60:5 "Function"
+              (TypeArguments 60:13
+                (ClassType 60:14 "Object")
+                (ClassType 60:22 "String")
+              )
+            )
+            (Variable 60:30 "gen"
+              (MethodReference 60:36 "valueOf"
+                (Name 60:36 "String")
+                (TypeArguments 60:44
+                  (ClassType 60:45 "Object")
+                )
+              )
+            )
+          )
+          (LocalVariable 61:5
+            (Modifiers 61:5)
+            (ClassType 61:5 "Supplier"
+              (TypeArguments 61:13
+                (ClassType 61:14 "String")
+              )
+            )
+            (Variable 61:22 "q"
+              (MethodReference 61:26 "toString"
+                (Name 61:26 "Expressions")
+                (Super 61:38)
+              )
+            )
+          )
+        )
+      )
+      (Method 64:8 "creations"
+        (Modifiers 64:3)
+        (PrimitiveType 64:3 "void")
+        (Parameters 64:17)
+        (Block 64:20
+          (LocalVariable 65:10
+            (Modifiers 65:5)
+            (ArrayType 65:10
+              (ArrayType 65:8
+                (PrimitiveType 65:5 "int")
+              )
+            )
+            (Variable 65:13 "grid"
+              (NewArray 65:20
+                (PrimitiveType 65:24 "int")
+                (Literal 65:28 "3")
+                (Dimension 65:30)
+              )
+            )
+          )
+          (LocalVariable 66:10
+            (Modifiers 66:5)
+            (ArrayType 66:10
+              (ArrayType 66:8
+                (PrimitiveType 66:5 "int")
+              )
+            )
+            (Variable 66:13 "filled"
+              (ArrayInitializer 66:22
+                (ArrayInitializer 66:23
+                  (Literal 66:24 "1")
+                )
+                (ArrayInitializer 66:28
+                  (Literal 66:29 "2")
+                  (Literal 66:32 "3")
+                )
+              )
+            )
+          )
+          (LocalVariable 67:11
+            (Modifiers 67:5)
+            (ArrayType 67:11
+              (ClassType 67:5 "Object")
+            )
+            (Variable 67:14 "objects"
+              (NewArray 67:24
+                (ClassType 67:28 "Object")
+                (Dimension 67:34)
+                (ArrayInitializer 67:37
+                  (Literal 67:38 "\"a\"")
+                  (Literal 67:43 "1")
+                )
+              )
+            )
+          )
+          (LocalVariable 68:13
+            (Modifiers 68:5)
+            (ArrayType 68:13
+              (ArrayType 68:11
+                (ClassType 68:5 "String")
+              )
+            )
+            (Variable 68:16 "names"
+              (NewArray 68:24
+                (ClassType 68:28 "String")
+                (Literal 68:35 "2")
+                (Literal 68:38 "3")
+              )
+            )
+          )
+          (LocalVariable 69:5
+            (Modifiers 69:5)
+            (ClassType 69:5 "List"
+              (TypeArguments 69:9
+                (ClassType 69:10 "String")
+              )
+            )
+            (Variable 69:18 "list"
+              (NewClass 69:25
+                (ClassType 69:29 "ArrayList"
+                  (TypeArguments 69:38)
+                )
+                (Arguments 69:40)
+              )
+            )
+          )
+          (LocalVariable 70:5
+            (Modifiers 70:5)
+            (ClassType 70:5 "Map"
+              (TypeArguments 70:8
+                (ClassType 70:9 "String")
+                (ClassType 70:17 "List"
+                  (TypeArguments 70:21
+                    (ClassType 70:22 "Integer")
+                  )
+                )
+              )
+            )
+            (Variable 70:32 "map"
+              (NewClass 70:38
+                (ClassType 70:42 "HashMap"
+                  (TypeArguments 70:49
+                    (ClassType 70:50 "String")
+                    (ClassType 70:58 "List"
+                      (TypeArguments 70:62
+                        (ClassType 70:63 "Integer")
+                      )
+                    )
+                  )
+                )
+                (Arguments 70:72)
+              )
+            )
+          )
+          (LocalVariable 71:5
+            (Modifiers 71:5)
+            (ClassType 71:5 "Runnable")
+            (Variable 71:14 "anon"
+              (NewClass 71:21
+                (ClassType 71:25 "Runnable")
+                (Arguments 71:33)
+                (Body 71:36
+                  (Method 72:19 "run"
+                    (Modifiers 72:7
+                      (Modifier 72:7 "public")
+                    )
+                    (PrimitiveType 72:14 "void")
+                    (Parameters 72:22)
+                    (Block 72:25)
+                  )
+                )
+              )
+            )
+          )
+          (LocalVariable 74:5
+            (Modifiers 74:5)
+            (ClassType 74:5 "Expressions.Inner")
+            (Variable 74:23 "inner"
+              (NewClass 74:36
+                (This 74:31)
+                (ClassType 74:40 "Inner")
+                (Arguments 74:45)
+              )
+            )
+          )
+          (LocalVariable 75:5
+            (Modifiers 75:5)
+            (ClassType 75:5 "Comparator"
+              (TypeArguments 75:15
+                (ClassType 75:16 "String")
+              )
+            )
+            (Variable 75:24 "cmp"
+              (NewClass 75:30
+                (ClassType 75:34 "Comparator"
+                  (TypeArguments 75:44)
+                )
+                (Arguments 75:46)
+                (Body 75:49
+                  (Method 76:18 "compare"
+                    (Modifiers 76:7
+                      (Modifier 76:7 "public")
+                    )
+                    (PrimitiveType 76:14 "int")
+                    (Parameters 76:25
+                      (Parameter 76:33 "l"
+                        (Modifiers 76:26)
+                        (ClassType 76:26 "String")
+                      )
+                      (Parameter 76:43 "r"
+                        (Modifiers 76:36)
+                        (ClassType 76:36 "String")
+                      )
+                    )
+                    (Block 76:46
+                      (Return 76:48
+                        (Literal 76:55 "0")
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+          (LocalVariable 78:5
+            (Modifiers 78:5)
+            (ClassType 78:5 "Class"
+              (TypeArguments 78:10
+                (Wildcard 78:11 "?")
+              )
+            )
+            (Variable 78:14 "c1"
+              (ClassLiteral 78:23
+                (PrimitiveType 78:19 "int")
+              )
+            )
+            (Variable 78:30 "c2"
+              (ClassLiteral 78:44
+                (ArrayType 78:41
+                  (ClassType 78:35 "String")
+                )
+              )
+            )
+            (Variable 78:51 "c3"
+              (ClassLiteral 78:61
+                (PrimitiveType 78:56 "void")
+              )
+            )
+            (Variable 78:68 "c4"
+              (ClassLiteral 78:81
+                (ArrayType 78:78
+                  (ArrayType 78:76
+                    (PrimitiveType 78:73 "int")
+                  )
+                )
+              )
+            )
+          )
+          (LocalVariable 79:5
+            (Modifiers 79:5)
+            (ClassType 79:5 "List"
+              (TypeArguments 79:9
+                (ClassType 79:10 "String")
+              )
+            )
+            (Variable 79:18 "e"
+              (MethodCall 79:42 "emptyList"
+                (Name 79:22 "Collections")
+                (TypeArguments 79:34
+                  (ClassType 79:35 "String")
+                )
+                (Arguments 79:51)
+              )
+            )
+          )
+          (LocalVariable 80:5
+            (Modifiers 80:5)
+            (ClassType 80:5 "String")
+            (Variable 80:12 "t"
+              (MethodCall 80:29 "id"
+                (This 80:16)
+                (TypeArguments 80:21
+                  (ClassType 80:22 "String")
+                )
+                (Arguments 80:31
+                  (Literal 80:32 "\"t\"")
+                )
+              )
+            )
+          )
+          (LocalVariable 81:5
+            (Modifiers 81:5)
+            (PrimitiveType 81:5 "int")
+            (Variable 81:9 "len"
+              (FieldAccess 81:32 "length"
+                (NewArray 81:15
+                  (PrimitiveType 81:19 "int")
+                  (Dimension 81:22)
+                  (ArrayInitializer 81:25
+                    (Literal 81:26 "1")
+                    (Literal 81:29 "2")
+                  )
+                )
+              )
+            )
+          )
+          (LocalVariable 82:5
+            (Modifiers 82:5)
+            (ClassType 82:5 "String")
+            (Variable 82:12 "str"
+              (MethodCall 82:34 "trim"
+                (NewClass 82:18
+                  (ClassType 82:22 "String")
+                  (Arguments 82:28
+                    (Literal 82:29 "\"x\"")
+                  )
+                )
+                (Arguments 82:38)
+              )
+            )
+          )
+        )
+      )
+      (Method 85:9 "id"
+        (Modifiers 85:3)
+        (TypeParameters 85:3
+          (TypeParameter 85:4 "T")
+        )
+        (ClassType 85:7 "T")
+        (Parameters 85:11
+          (Parameter 85:14 "t"
+            (Modifiers 85:12)
+            (ClassType 85:12 "T")
+          )
+        )
+        (Block 85:17
+          (Return 85:19
+            (Name 85:26 "t")
+          )
+        )
+      )
+      (Class 87:3 "Inner"
+        (Modifiers 87:3)
+        (Body 87:15)
+      )
+      (Method 89:7 "switches"
+        (Modifiers 89:3)
+        (PrimitiveType 89:3 "int")
+        (Parameters 89:15
+          (Parameter 89:20 "v"
+            (Modifiers 89:16)
+            (PrimitiveType 89:16 "int")
+          )
+          (Parameter 89:30 "s"
+            (Modifiers 89:23)
+            (ClassType 89:23 "String")
+          )
+        )
+        (Block 89:33
+          (LocalVariable 90:5
+            (Modifiers 90:5)
+            (PrimitiveType 90:5 "int")
+            (Variable 90:9 "r"
+              (SwitchExpression 90:13
+                (Name 90:21 "v")
+                (Case 91:7 "->"
+                  (Labels 91:7
+                    (Literal 91:12 "1")
+                    (Literal 91:15 "2")
+                  )
+                  (ExpressionStatement 91:20
+                    (Literal 91:20 "10")
+                  )
+                )
+                (Case 92:7 "->"
+                  (Labels 92:7
+                    (Literal 92:12 "3")
+                  )
+                  (Block 92:17
+                    (LocalVariable 92:19
+                      (Modifiers 92:19)
+                      (PrimitiveType 92:19 "int")
+                      (Variable 92:23 "w"
+                        (Binary 92:29 "*"
+                          (Name 92:27 "v")
+                          (Literal 92:31 "2")
+                        )
+                      )
+                    )
+                    (Yield 92:34
+                      (Name 92:40 "w")
+                    )
+                  )
+                )
+                (Case 93:7 "->"
+                  (Default 93:7)
+                  (Throw 93:18
+                    (NewClass 93:24
+                      (ClassType 93:28 "IllegalStateException")
+                      (Arguments 93:49)
+                    )
+                  )
+                )
+              )
+            )
+          )
+          (ExpressionStatement 95:7
+            (Assignment 95:7 "+="
+              (Name 95:5 "r")
+              (SwitchExpression 95:10
+                (Name 95:18 "s")
+                (Case 96:7 ":"
+                  (Labels 96:7
+                    (Literal 96:12 "\"a\"")
+                  )
+                  (Yield 97:9
+                    (Literal 97:15 "1")
+                  )
+                )
+                (Case 98:7 ":"
+                  (Labels 98:7
+                    (Literal 98:12 "\"b\"")
+                    (Literal 98:17 "\"c\"")
+                  )
+                )
+                (Case 99:7 ":"
+                  (Default 99:7)
+                  (Yield 100:9
+                    (Literal 100:15 "2")
+                  )
+                )
+              )
+            )
+          )
+          (Return 102:5
+            (Name 102:12 "r")
+          )
+        )
+      )
+      (Method 105:8 "calls"
+        (Modifiers 105:3)
+        (PrimitiveType 105:3 "void")
+        (Parameters 105:13)
+        (Block 105:16
+          (ExpressionStatement 106:16
+            (MethodCall 106:16 "println"
+              (FieldAccess 106:12 "out"
+                (Name 106:5 "System")
+              )
+              (Arguments 106:23
+                (MethodCall 106:31 "format"
+                  (Name 106:24 "String")
+                  (Arguments 106:37
+                    (Literal 106:38 "\"%d\"")
+                    (Name 106:44 "x")
+                  )
+                )
+              )
+            )
+          )
+          (ExpressionStatement 107:10
+            (MethodCall 107:10 "calls"
+              (This 107:5)
+              (Arguments 107:15)
+            )
+          )
+          (ExpressionStatement 108:24
+            (Assignment 108:24 "="
+              (FieldAccess 108:22 "x"
+                (This 108:17
+                  (Name 108:5 "Expressions")
+                )
+              )
+              (Literal 108:26 "1")
+            )
+          )
+          (ExpressionStatement 109:23
+            (MethodCall 109:23 "calls"
+              (NewClass 109:5
+                (ClassType 109:9 "Expressions")
+                (Arguments 109:20)
+              )
+              (Arguments 109:28)
+            )
+          )
+          (ExpressionStatement 110:15
+            (MethodCall 110:15 "hashCode"
+              (MethodCall 110:5 "id"
+                (Arguments 110:7
+                  (MethodCall 110:8 "id"
+                    (Arguments 110:10
+                      (Literal 110:11 "1")
+                    )
+                  )
+                )
+              )
+              (Arguments 110:23)
+            )
+          )
+          (ExpressionStatement 111:7
+            (MethodCall 111:7 "clone"
+              (Name 111:5 "a")
+              (Arguments 111:12)
+            )
+          )
+          (ExpressionStatement 112:28
+            (MethodCall 112:28 "run"
+              (Parenthesized 112:5
+                (Cast 112:6
+                  (ClassType 112:7 "Runnable")
+                  (Lambda 112:17
+                    (Parameters 112:17)
+                    (Block 112:23)
+                  )
+                )
+              )
+              (Arguments 112:31)
+            )
+          )
+        )
+      )
+    )
+  )
+)

@@ -92,6 +92,29 @@ the host reach each language's own exceptions?
        ordinal order.
      - `HostSize(path)`: the length of a file in bytes, an `f64`, exact up to 2^53. A directory is
        `IsADirectory`.
+   - The status of a path (#2720), for Java's `java.io.File`:
+     - `HostIsDirectory(path)`: a `bool`, whether a directory is there; false for a file and for nothing.
+     - `HostModified(path)`: the time of the last write of a file or a directory, an `i64` count of
+       nanoseconds since 1970-01-01T00:00Z as `HostWallClock` counts; nothing there is `NotFound`.
+     - `HostRename(from, to)`: moves a file or a directory as POSIX's `rename` does: a file replaces a
+       file, a directory replaces an empty directory; a directory onto a file is `NotADirectory`, onto a
+       directory with entries `DirectoryNotEmpty`, a file onto a directory `IsADirectory`.
+     - `HostWorkingDirectory`: the process's working directory, a string, against which a relative path
+       is made absolute. The fixed host's is `/fixed`, and its paths under it are its relative ones.
+
+     In C# they are `Directory.Exists`, `File.GetLastWriteTimeUtc` or `Directory.GetLastWriteTimeUtc`,
+     `File.Move` or `Directory.Move` and `Directory.GetCurrentDirectory`, on every profile with the row
+     `host files`. JavaScript refuses each once: "host operation '<name>' is not written by the
+     JavaScript backend: the status of a path (#2720)".
+   - Files as streams (#2745), for Java's `FileInputStream` and `FileOutputStream`:
+     - `HostStreamOpen(path)`: opens a file for reading as a [stream](../reference/streams.md)
+       `stream<u8, rsl>`, which reads, seeks and knows its length; a missing file is `NotFound`, a
+       directory `IsADirectory`.
+     - `HostStreamCreate(path)`: creates or truncates a file for writing as a `stream<u8, w>`.
+
+     The stream's operations are the IR's own; `StreamClose` closes the file. In C# they are a
+     `FileStream` opened as `HostOpen` opens one, with its failures mapped the same way, on every profile
+     with the row `host files`. Every other backend refuses them with the streams they return.
 
    The verifier checks their operand types. The interpreter runs them against an `IIrHost` the caller
    supplies. The tests give it a fixed host: fixed arguments, environment, platform and clock, and an
@@ -109,6 +132,20 @@ the host reach each language's own exceptions?
        `IrWriteLine` there is its text and then `\n`, each written to `process.stdout` as
        `WriteOutput` writes it (#1900).
      - On `browser` it has neither, and there is no virtual file system.
+   - **JVM bytecode** has the process, the clock and random numbers on every profile (#2937), and neither
+     the files nor `HostArguments`, `HostProgram`, `HostLocalIsDst` and `HostLocalAbbreviation`:
+     - `System.out` and `System.err`, `System.exit`, `System.getenv`, the property `os.name`, `Math.random`,
+       `SecureRandom.nextBytes`, `Instant.now`, `System.nanoTime` and `TimeZone.getOffset`. A write or a
+       variable name that may be null is checked first, since `print` writes "null" and `getenv` throws.
+     - `HostSleep` is `Thread.sleep` of the milliseconds rounded up: its form with nanoseconds rounds to the
+       nearest millisecond on Java 8, which would wake too early.
+     - Each other operation is refused with `PLY3150`: "host operation '<name>' is not supported by the JVM
+       backend".
+   - **Go** has the process, the clock, the zone's type record and random numbers on every profile (#3059),
+     and not the files:
+     - `os.Stdout`, `os.Stderr`, `os.Exit`, `os.Args`, `os.LookupEnv`, `os.Executable`, `runtime.GOOS`,
+       `time.Now`, `time.Since`, `time.Sleep`, `Zone` and `IsDST` of a `time.Time`, `crypto/rand`, and
+       `math/rand/v2` from Go 1.22 on; before, a random number is 53 bits of `crypto/rand`.
    - **Every other backend** has neither until an issue fills its row. A profile without the
      capability refuses each host operation with the backend's own diagnostic for an operation it
      cannot express (its `InexpressibleDescriptor`): "host
