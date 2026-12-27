@@ -159,6 +159,15 @@ let limit: f64 = min(f64(n), f64(m) - f64(at)); while (i < limit) { …; i = i +
 let limit: i64 = min(i64(n), i64(m) - i64(at)); while (i < limit) { …; i = i + 1 }                          after
 ```
 
+A variable that no conversion reads is an integer too when it is only compared with whole numbers, or copied to one of
+its kind ([#3905](https://github.com/Hawkynt/Polypiler/issues/3905)): the bound of a search, or a counter of passes. It must
+not cost a conversion: one that is read as a double anywhere, or takes a value computed as one, stays a double.
+
+```text
+let start: f64 = max(0.0, f64(n) - 3.0); while (f64(k) >= start) { … }                                      before
+let start: i64 = max(0, i64(n) - 3);     while (i64(k) >= start) { … }                                      after
+```
+
 ### On the JVM
 
 `JvmEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the helpers of

@@ -254,7 +254,7 @@ public sealed class FloatCountersTests {
   public void ABoundValue_IsAWrite() {
     Holds(Whole, Module(new IrDeclare(_q, null), Set(_t, Int(Plus(new IrBind(_q, F(R(_n))), R(_q))))), "q");
     Holds(Double, Module(new IrDeclare(_q, null), Set(_t, Int(Plus(new IrBind(_q, R(_d)), R(_q))))), "q");
-    Holds(Double, Module(new IrDeclare(_q, null), Set(_t, Plus(I(1), new IrConditional(Less(new IrBind(_q, F(R(_n))), F64(3)), I(1), I(2))))), "q");
+    Holds(Whole, Module(new IrDeclare(_q, null), Set(_t, Plus(I(1), new IrConditional(Less(new IrBind(_q, F(R(_n))), F64(3)), I(1), I(2))))), "q");
     var number = L("m", IrType.I32);
     Holds(Double, Module(new IrDeclare(number, null), Set(_t, Plus(new IrBind(number, R(_n)), R(number)))));
   }
@@ -380,6 +380,50 @@ public sealed class FloatCountersTests {
   public void TheOperandsOfAMinimum_RunOnceInOrder() {
     Holds(Whole, Module(Set(_p, F64(3)), Set(_t, Int(Least(new IrStep(R(_p), true, true, false), new IrStep(R(_p), true, false, false)))), Take(_p)));
     Holds(Double, Module(new IrDeclare(_q, null), Set(_t, Int(Most(new IrBind(_q, R(_d)), R(_q))))), "q");
+  }
+
+  private static IEnumerable<TestCaseData> Compared() {
+    var p = R(_p);
+    IrStmt Flag(IrExpr condition) => new IrIf(condition, Block(Set(_t, Plus(R(_t), I(1)))), null);
+    TestCaseData Case(string name, string type, params IrStmt[] body) => new(name, type, Module(body));
+    yield return Case("a bound", Whole, Set(_p, Most(F64(0), F(R(_n)))), Flag(Less(p, F(R(_t)))));
+    yield return Case("a bound beyond an int", Long, Set(_p, Plus(F(R(_n)), F64(1))), Flag(Less(p, F(R(_t)))));
+    yield return Case("a counter and a constant", Whole, new IrWhile(Less(p, F64(9)), Block(Step(_p, 2), Set(_t, Plus(R(_t), I(3))))));
+    yield return Case("a counter stepped for its own sake", Whole, new IrWhile(Less(p, F64(9)), Block(new IrExprStmt(new IrStep(p, true, true, false)), Set(_t, Plus(R(_t), I(3))))));
+    yield return Case("a sum that is compared", Whole, Set(_p, F(R(_n))), Flag(Less(Plus(p, F64(3)), F(R(_t)))));
+    yield return Case("a copy that is compared", Whole, Set(_p, F(R(_n))), new IrDeclare(_q, p), Flag(Less(R(_q), F(R(_t)))));
+    yield return Case("compared with a double", Double, Set(_p, F(R(_n))), Flag(Less(p, R(_d))));
+    yield return Case("compared with a fraction", Double, Set(_p, F(R(_n))), Flag(Less(p, F64(0.5))));
+    yield return Case("compared, and divided", Double, Set(_p, F(R(_n))), Flag(Less(p, F(R(_t)))), Flag(Less(Bin(IrBinaryOp.Divide, F64(1), p), R(_d))));
+    yield return Case("a copy that is divided", Double, Set(_p, F(R(_n))), new IrDeclare(_q, p), Flag(Less(p, F(R(_t)))), Flag(Less(Bin(IrBinaryOp.Divide, F64(1), R(_q)), R(_d))));
+    yield return Case("a step whose value is a double", Double, new IrDeclare(_q, R(_d)), Set(_q, Plus(R(_q), new IrStep(p, true, false, false))), Flag(Less(R(_q), F64(0.5))));
+    yield return Case("a value made of a double", Double, new IrDeclare(_q, R(_d)), Set(_p, Bin(IrBinaryOp.Remainder, F(R(_n)), Plus(F64(3), Bin(IrBinaryOp.Multiply, F64(0), F(Int(R(_q))))))), Flag(Less(p, F(R(_t)))));
+    yield return Case("may be a fraction", Double, Set(_p, Bin(IrBinaryOp.Divide, F(R(_n)), F64(2))), Flag(Less(p, F(R(_t)))));
+  }
+
+  /// <summary>A variable that is only compared with whole numbers is an integer (#3905); one read as a double anywhere stays one.</summary>
+  [TestCaseSource(nameof(Compared))]
+  public void AVariableOnlyCompared_IsAnIntegerWhereThatCostsNoConversion(string _, string type, IrModule module) {
+    Holds(type, module);
+    Assert.That(Doubles(FloatCounters.Run(module)), Is.LessThanOrEqualTo(Doubles(module)));
+  }
+
+  /// <summary>The bound of a search and the counter below it, neither of which a conversion reads (#3905).</summary>
+  [TestCase("let t = 0; const start = Math.max(0, n - 3); for (let k = n; k >= start; k--) t = (t * 7 + 1) | 0; return t;", "start", Whole)]
+  [TestCase("let t = 0; const start = Math.max(0, n - 3); for (let k = n; k >= start; k--) t = (t * 7 + 1) | 0; return t + start * d;", "start", Double)]
+  public void TheBoundOfASearch_IsAnInteger(string body, string local, string type) => Holds(type, Script(body), local);
+
+  /// <summary>Of a chain of copies whose last one is read as a double each round frees one; a short one ends, a long one gives up with all others (#3905).</summary>
+  [TestCase(1, Whole)]
+  [TestCase(3, Whole)]
+  [TestCase(4, Double)]
+  [TestCase(9, Double)]
+  public void AChainOfCopies_EndsTheRounds(int length, string type) {
+    var copies = Enumerable.Range(0, length).Select(index => L($"c{index}", IrType.F64)).ToArray();
+    var chain = copies.Select((copy, index) => new IrDeclare(copy, index == 0 ? F(R(_n)) : R(copies[index - 1])));
+    var module = Module([Set(_p, F(R(_n))), new IrIf(Less(R(_p), F64(3)), Block(Set(_t, I(5))), null), .. chain,
+      new IrIf(Less(R(copies[^1]), R(_d)), Block(Set(_t, Plus(R(_t), I(1)))), null)]);
+    Holds(type, module);
   }
 
   /// <summary>Test design 12: a module without such a variable, and one the pass has seen, are left as they are.</summary>
