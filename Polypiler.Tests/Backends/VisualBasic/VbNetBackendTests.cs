@@ -57,6 +57,8 @@ public sealed class VbNetBackendTests {
   [TestCase("vbnet/vb16.9/netcoreapp3.1", VbNetCapabilities.SignedZeroMinMax, true)]
   [TestCase("vbnet/vb16.9/net2.0", VbNetCapabilities.ShortestFloatText, false)]
   [TestCase("vbnet/vb16.9", VbNetCapabilities.ShortestFloatText, true)]
+  [TestCase("vbnet/vb16.9/netstandard2.1", VbNetCapabilities.ExactFloatParse, false)]
+  [TestCase("vbnet/vb16.9/netcoreapp3.1", VbNetCapabilities.ExactFloatParse, true)]
   [TestCase("vbnet/vb16.9/net3.5", VbNetCapabilities.WhiteSpaceTrim, false)]
   [TestCase("vbnet/vb16.9/net4.6", VbNetCapabilities.WhiteSpaceTrim, true)]
   public void Capabilities_GoByLanguageVersionAndFramework(string profile, string capability, bool has)
@@ -165,7 +167,7 @@ public sealed class VbNetBackendTests {
     var keys = VbNetHelpers.Integers.SelectMany(type => new[] { VbNetHelpers.Check(type), VbNetHelpers.Fix(type), VbNetHelpers.Saturate(type), VbNetHelpers.Step(type), VbNetHelpers.StepChecked(type) })
       .Concat(new[] { "Integer", "UInteger", "Long", "ULong" }.SelectMany(type => new[] { IrBinaryOp.AddChecked, IrBinaryOp.SubtractChecked, IrBinaryOp.MultiplyChecked }.Select(op => VbNetHelpers.Checked(op, type))))
       .Concat([VbNetHelpers.NegateChecked("Integer"), VbNetHelpers.NegateChecked("Long"), VbNetHelpers.Step("Single"), VbNetHelpers.Step("Double"), VbNetHelpers.Index("UInteger"),
-        VbNetHelpers.Index("Long"), VbNetHelpers.Index("ULong"), VbNetHelpers.Discard, VbNetHelpers.Bind, VbNetHelpers.Throw, VbNetHelpers.Chr, VbNetHelpers.RoundHalfUp,
+        VbNetHelpers.Index("Long"), VbNetHelpers.Index("ULong"), VbNetHelpers.Discard, VbNetHelpers.Bind, VbNetHelpers.Throw, VbNetHelpers.RoundHalfUp,
         VbNetHelpers.Min, VbNetHelpers.Max, VbNetHelpers.Clear, VbNetHelpers.Fill]);
     var members = keys.Distinct().SelectMany(VbNetHelpers.Declarations).Cast<VnDeclaration>().ToList();
     var text = VnPrinter.Print(new VnModule("Helpers", [], members), true);

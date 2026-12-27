@@ -124,13 +124,24 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     _ => null
   };
 
-  /// <summary>The variable <c>Array.isArray</c> tests and the side the branch needs, through any !; <see langword="null"/> for any other test.</summary>
+  /// <summary>
+  /// The variable <c>Array.isArray</c> or a comparison of its <c>typeof</c> with a kind tests and the side the branch needs, through any !;
+  /// <see langword="null"/> for any other test.
+  /// </summary>
   private KindGuard? KindTest(Expression test, bool side) => test switch {
     UnaryExpression { Operator: Operator.LogicalNot, Argument: var negated } => this.KindTest(negated, !side),
     CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" } holder, Property: Identifier { Name: "isArray" } }, Arguments: [Identifier tested] }
       when !this._scope.ContainsKey(holder.Name) && model.Bindings.GetValueOrDefault(tested) is Variable variable => new KindGuard(variable, side),
+    BinaryExpression { Operator: Operator.StrictEquality or Operator.Equality or Operator.StrictInequality or Operator.Inequality } comparison
+      when (Typeof(comparison.Left, comparison.Right) ?? Typeof(comparison.Right, comparison.Left)) is var (tested, kind)
+        && model.Bindings.GetValueOrDefault(tested) is Variable variable
+      => new KindGuard(variable, side == (comparison.Operator is Operator.StrictEquality or Operator.Equality), kind),
     _ => null
   };
+
+  /// <summary>The name of <c>typeof name</c> beside a string literal and the literal's text; <see langword="null"/> for anything else.</summary>
+  private static (Identifier Tested, string Kind)? Typeof(Expression operand, Expression other)
+    => operand is UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier tested } && other is StringLiteral { Value: var kind } ? (tested, kind) : null;
 
   /// <summary>The key of a member as the source spells it - a name, or <c>#name</c> for a private one - or <see langword="null"/> for a computed one.</summary>
   public static string? KeyOf(MemberExpression member) => member switch {

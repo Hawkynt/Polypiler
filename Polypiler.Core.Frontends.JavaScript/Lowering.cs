@@ -720,7 +720,7 @@ internal sealed partial class Lowering(TypeInference types) {
         break;
       // Object.freeze(a) as a statement changes nothing the translation keeps: a name it hands over is not even read.
       case CallExpression freeze when types.Names.Builtin(freeze) == "Object.freeze":
-        if (this.Frozen(freeze) is not Identifier)
+        if (this.Frozen(freeze) is not (Identifier or ThisExpression))
           into.Add(new IrExprStmt(this.Expression(freeze.Arguments[0])));
 
         break;

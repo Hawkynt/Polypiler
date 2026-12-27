@@ -13,11 +13,13 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-module-init.feature</c> (#2888): the module translated
-/// as <c>translate</c> does it, vetted, built and run by the pinned go, its values the published or
+/// The steps of <c>be-go-module-init.feature</c> (#2888, #3095), <c>be-go-names.feature</c> (#3096, #3199, #3200),
+/// <c>be-go-integral-floats.feature</c> (#3097), <c>be-go-list-stores.feature</c> (#3102, #3414) <c>be-go-append-loops.feature</c> (#3103),
+/// <c>be-go-wrapping.feature</c> (#3106), <c>be-go-joined-appends.feature</c> (#3107), <c>be-go-decided-conditions.feature</c>
+/// (#3113, #3114, #3294), <c>be-go-float-counters.feature</c> (#3121, #3135) and <c>be-go-word-numbers.feature</c> (#3605) in <c>tests/features/lang/go</c>: the module translated as <c>translate</c> does it, vetted, built and run by the pinned go, its values the published or
 /// written-out ones and the interpreter's.
 /// </summary>
-[Binding, Scope(Feature = "Go backend: the module initializer")]
+[Binding, Scope(Feature = "Go backend: the module initializer"), Scope(Feature = "Go backend: names"), Scope(Feature = "Go backend: writes inside a list"), Scope(Feature = "Go backend: loops that append an array"), Scope(Feature = "Go backend: bit operations on the type they end in"), Scope(Feature = "Go backend: appends that follow each other"), Scope(Feature = "Go backend: conditions the types decide"), Scope(Feature = "Go backend: whole-number arithmetic"), Scope(Feature = "Go backend: counters of loops"), Scope(Feature = "Go backend: indexes a test proves whole"), Scope(Feature = "Go backend: functions that are one operator"), Scope(Feature = "Go backend: numbers that are words")]
 public sealed class GoInitializerSteps {
 
   /// <summary>The CRC-32 table of RFC 1952 section 8, computed by a function that takes and gives nothing.</summary>
@@ -49,8 +51,30 @@ public sealed class GoInitializerSteps {
   public void TheJavaScriptSource(string source) {
     var imported = JavaScriptFrontend.Import("module.js", source);
     this._module = imported.Module;
-    Assert.That(this._module?.Initializer, Is.Not.Null, string.Join("; ", imported.Diagnostics));
+    Assert.That(this._module, Is.Not.Null, string.Join("; ", imported.Diagnostics));
   }
+
+  [Given("^a global that holds half of a surrogate pair$")]
+  public void HalfAPair() {
+    var global = new IrGlobal("Half", IrType.String, new IrStrConst("\uD800"));
+    this._module = new IrModule("M", [new IrFunction("Get", true, IrType.String, [], [], new IrBlock([new IrReturn(new IrGlobalRef(global))]))]) { Globals = [global] };
+  }
+
+  /// <summary>The first value of a global that a constant decides (#3294): no frontend known leaves one.</summary>
+  [Given("^a module whose global is 5 by a constant condition and whose \"f\" adds its argument to it, reads it and takes the argument off again$")]
+  public void ADecidedGlobal() {
+    var size = new IrGlobal("size", IrType.I32, new IrConditional(new IrConst(IrType.Bool, 1), new IrConst(IrType.I32, 5), new IrConst(IrType.I32, 6)));
+    var (n, sum) = (new IrLocal("n", IrType.I32), new IrLocal("sum", IrType.I32));
+    IrGlobalAssign Step(IrBinaryOp op) => new(size, new IrBinary(op, new IrGlobalRef(size), new IrLocalRef(n)));
+    var body = new IrBlock([Step(IrBinaryOp.Add), new IrDeclare(sum, new IrGlobalRef(size)), Step(IrBinaryOp.Subtract), new IrReturn(new IrLocalRef(sum))]);
+    this._module = new IrModule("M", [new IrFunction("f", true, IrType.I32, [n], [sum], body)]) { Globals = [size] };
+  }
+
+  [When("^it is checked for Go$")]
+  public void Check() => this._translation = GoFixtures.Translate(this._module!);
+
+  [Then("^it is refused with \"(.*)\"$")]
+  public void Refused(string code) => Assert.That(this._translation!.Problems, Has.Some.Contains(code));
 
   [When("^it is translated to Go$")]
   public void Translate() {
@@ -69,9 +93,18 @@ public sealed class GoInitializerSteps {
   [Then("^\"(.*)\" of nothing is (\\d+)$")]
   public void Gives(string function, string value) => this.Runs([new(function, [])], [value]);
 
-  [Then("^\"(.*)\" of (\\d+) is (\\d+) and of (\\d+) is (\\d+)$")]
+  [Then("^\"(.*)\" of (-?\\d+) is (-?\\d+) and of (-?\\d+) is (-?\\d+)$")]
   public void Gives(string function, int first, string firstValue, int second, string secondValue)
     => this.Runs([new(function, [first]), new(function, [second])], [firstValue, secondValue]);
+
+  /// <summary>The panic of Go's own test of the index, where the interpreter traps for the overflow in front of it (#3461).</summary>
+  [Then("^\"(.*)\" of (\\d+) panics with \"(.*)\"$")]
+  public void Panics(string function, int argument, string message) {
+    var call = new PrototypeCall(function, [argument]);
+    Assert.That(PrototypeFixture.InterpretedOutcome(this._module!, call), Does.StartWith("trap: "), "the interpreter");
+    new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+    Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, [call]), Is.EqualTo(new[] { "trap: " + message }), "go");
+  }
 
   private void Runs(IReadOnlyList<PrototypeCall> calls, IReadOnlyList<string> values) {
     Assert.That(calls.Select(call => PrototypeFixture.InterpretedOutcome(this._module!, call)), Is.EqualTo(values), "the interpreter");

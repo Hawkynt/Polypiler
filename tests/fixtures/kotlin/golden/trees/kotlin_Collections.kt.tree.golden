@@ -221,26 +221,26 @@ KFile(At: 0:0, Declarations: [
     KParameter(At: 122:11, Name: "index", Type: KTypeRef(At: 122:18, Name: "Int"))], Result: KTypeRef(At: 122:24, Name: "Int"))
   KFunction(At: 134:1, Expression: KTemplate(At: 134:33, Parts: [
     KCall(Arguments: [
-      KName(At: 1:8, Name: "index")
-      KInteger(At: 1:15, Value: 2)], At: 1:7, Callee: KName(At: 1:1, Name: "listOf"))
+      KName(At: 134:43, Name: "index")
+      KInteger(At: 134:50, Value: 2)], At: 134:42, Callee: KName(At: 134:36, Name: "listOf"))
     KString(At: 134:33, Value: " ")
     KCall(Arguments: [
-      KString(At: 1:7, Value: "a")
-      KString(At: 1:12, Value: "b")], At: 1:6, Callee: KName(At: 1:1, Name: "setOf"))
+      KString(At: 134:62, Value: "a")
+      KString(At: 134:67, Value: "b")], At: 134:61, Callee: KName(At: 134:56, Name: "setOf"))
     KString(At: 134:33, Value: " ")
     KCall(Arguments: [
-      KBinary(At: 1:9, Left: KInteger(At: 1:7, Value: 1), Operator: "to", Right: KString(At: 1:12, Value: "x"))
-      KBinary(At: 1:19, Left: KInteger(At: 1:17, Value: 2), Operator: "to", Right: KString(At: 1:22, Value: "y"))], At: 1:6, Callee: KName(At: 1:1, Name: "mapOf"))
+      KBinary(At: 134:83, Left: KInteger(At: 134:81, Value: 1), Operator: "to", Right: KString(At: 134:86, Value: "x"))
+      KBinary(At: 134:93, Left: KInteger(At: 134:91, Value: 2), Operator: "to", Right: KString(At: 134:96, Value: "y"))], At: 134:80, Callee: KName(At: 134:75, Name: "mapOf"))
     KString(At: 134:33, Value: " ")
-    KCall(At: 1:15, Callee: KName(At: 1:1, Name: "emptyList"), TypeArguments: [
-      KTypeRef(At: 1:11, Name: "Int")])
+    KCall(At: 134:118, Callee: KName(At: 134:104, Name: "emptyList"), TypeArguments: [
+      KTypeRef(At: 134:114, Name: "Int")])
     KString(At: 134:33, Value: " ")
-    KBinary(At: 1:7, Left: KName(At: 1:1, Name: "index"), Operator: "to", Right: KString(At: 1:10, Value: "p"))
+    KBinary(At: 134:130, Left: KName(At: 134:124, Name: "index"), Operator: "to", Right: KString(At: 134:133, Value: "p"))
     KString(At: 134:33, Value: " ")
     KCall(Arguments: [
-      KInteger(At: 1:8, Value: 1)
-      KBoolean(At: 1:11, Value: true)
-      KMember(At: 1:22, Name: "LINE", Receiver: KName(At: 1:17, Name: "Shape"))], At: 1:7, Callee: KName(At: 1:1, Name: "Triple"))]), Name: "texts", Parameters: [
+      KInteger(At: 134:147, Value: 1)
+      KBoolean(At: 134:150, Value: true)
+      KMember(At: 134:161, Name: "LINE", Receiver: KName(At: 134:156, Name: "Shape"))], At: 134:146, Callee: KName(At: 134:140, Name: "Triple"))]), Name: "texts", Parameters: [
     KParameter(At: 134:11, Name: "index", Type: KTypeRef(At: 134:18, Name: "Int"))], Result: KTypeRef(At: 134:24, Name: "String"))
   KFunction(At: 136:1, Body: KBlock(At: 136:28, Statements: [
     KDestructuring(At: 137:5, Initializer: KBinary(At: 137:24, Left: KName(At: 137:18, Name: "index"), Operator: "to", Right: KBinary(At: 137:33, Left: KName(At: 137:27, Name: "index"), Operator: "*", Right: KInteger(At: 137:35, Value: 2))), Names: [
@@ -332,14 +332,14 @@ KFile(At: 0:0, Declarations: [
     KReturn(At: 174:5, Value: KTemplate(At: 174:12, Parts: [
       KName(At: 174:12, Name: "mark")
       KString(At: 174:12, Value: " ")
-      KMember(At: 1:5, Name: "letter", Receiver: KName(At: 1:1, Name: "mark"))
+      KMember(At: 174:25, Name: "letter", Receiver: KName(At: 174:21, Name: "mark"))
       KString(At: 174:12, Value: " ")
       KCall(Arguments: [
-        KNamedArgument(At: 1:11, Name: "name", Value: KString(At: 1:18, Value: "n"))], At: 1:10, Callee: KMember(At: 1:5, Name: "copy", Receiver: KName(At: 1:1, Name: "mark")))
+        KNamedArgument(At: 174:46, Name: "name", Value: KString(At: 174:53, Value: "n"))], At: 174:45, Callee: KMember(At: 174:40, Name: "copy", Receiver: KName(At: 174:36, Name: "mark")))
       KString(At: 174:12, Value: " ")
       KCall(Arguments: [
-        KName(At: 1:6, Name: "index")
-        KInteger(At: 1:13, Value: 2)
+        KName(At: 174:66, Name: "index")
+        KInteger(At: 174:73, Value: 2)
         KCall(Arguments: [
-          KString(At: 1:23, Value: "t")], At: 1:22, Callee: KName(At: 1:16, Name: "listOf"))], At: 1:5, Callee: KName(At: 1:1, Name: "Tile"))]))]), Name: "marks", Parameters: [
+          KString(At: 174:83, Value: "t")], At: 174:82, Callee: KName(At: 174:76, Name: "listOf"))], At: 174:65, Callee: KName(At: 174:61, Name: "Tile"))]))]), Name: "marks", Parameters: [
     KParameter(At: 172:11, Name: "index", Type: KTypeRef(At: 172:18, Name: "Int"))], Result: KTypeRef(At: 172:24, Name: "String"))], Package: "collections")

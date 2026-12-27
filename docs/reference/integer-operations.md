@@ -104,10 +104,11 @@ member of these types the table does not list (`BitOperations.Crc32C`), is refus
 | `T.CreateSaturating` | `Clamp` and `Convert`, or a saturating `Convert` of a floating-point number | |
 | `T.CreateTruncating`, `T.CreateChecked` | `Convert`, wrapping or trapping | `CreateTruncating` of a floating-point number is refused |
 | `BinaryPrimitives.Read…LittleEndian`/`BigEndian` | `LoadLittle`, `LoadBig` | the bytes a `byte[]`, `array.AsSpan()`, `array.AsSpan(index)` or `array.AsSpan(index, size)` with the size of the value as a constant, or any other span of bytes, which is a [view](views.md) read from its start: a value outside it traps with `ArgumentOutOfRange` |
-| `BinaryPrimitives.Write…LittleEndian`/`BigEndian` | `StoreLittle`, `StoreBig` | as the reads; the value one that cannot trap and has no effect, as .NET checks the span before it evaluates the value |
+| `BinaryPrimitives.Write…LittleEndian`/`BigEndian` | `StoreLittle`, `StoreBig` | as the reads. .NET checks the span before it evaluates the value: where the value can trap or has an effect, the check of `array.AsSpan(index)` stands in front of the store, unless the array is a local of a constant length that a constant index lies in; a store that needs the check is refused as the step of a `for` (#3075). An array that ends inside the value traps with `IndexOutOfRange`; .NET throws `ArgumentOutOfRangeException` |
 | `BitConverter.ToInt16` … `ToUInt64` | `LoadLittle` | little-endian, as on every supported host |
 | `BinaryPrimitives.Read`/`Write` `Single`/`Double` `LittleEndian`/`BigEndian` | `LoadLittle`, `LoadBig`, `StoreLittle`, `StoreBig` of `f32`, `f64` | as the integer ones |
 | `BitConverter.ToSingle(byte[], int)`, `ToDouble(byte[], int)` | `LoadLittle` of `f32`, `f64` | the overloads on a span are refused |
+| `BitConverter.GetBytes(v)`, `TryWriteBytes(span, v)` of `bool`, `char`, the integers of 16 to 64 bits, `float` and `double` | `StoreLittle` | little-endian; in a private function of the module that makes the array, or gives `false` where the span is too short; a statement on a span that is long enough by its form is the store alone (#3156) |
 | `Bmi2.ParallelBitExtract`/`ParallelBitDeposit`, the same of `Bmi2.X64` | `ParallelBitExtract`, `ParallelBitDeposit` | computed on every processor, where .NET throws `PlatformNotSupportedException` without BMI2 |
 
 `T` is each of `sbyte`, `byte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`; `T.Abs` exists for the
@@ -264,6 +265,20 @@ the library, copied into the module (see [the Rust backend](../architecture/RUST
 | `Abs`, `AbsWrap` of a signed type | `checked_abs().expect("IntegerOverflow")`, `wrapping_abs` | all |
 | every other operation | the helper of `IntegerLibrary` | all |
 
+### JVM
+
+`LoadLittle`, `LoadBig`, `StoreLittle` and `StoreBig` are one access to the whole word (#3062):
+
+| Profile | Form |
+| --- | --- |
+| `jvm/17`, `jvm/21` | `get([BI)T` and `set([BIT)V` of a `static final VarHandle` per width and byte order, made in the class initializer with `MethodHandles.byteArrayViewVarHandle(short[].class` / `int[].class` / `long[].class, ByteOrder.LITTLE_ENDIAN` / `BIG_ENDIAN)`; `f32` and `f64` through the integer of their width, so that a NaN keeps its bits |
+| `jvm/8` | a static method of the module, `$get_le_I([BI)I` and its like: the single bytes behind a check of the range, as Java 8 has no `VarHandle` |
+
+A word that does not lie inside its array throws an `IndexOutOfBoundsException` before anything is written.
+The JVM frontend reads `get` and `set` of such a handle back, for `char`, `float` and `double` too, when the
+field is `static final` and set before the first jump of the class initializer; it refuses every other use of a
+`VarHandle` (`PLY3104`, `PLY3105`).
+
 ## How it is tested
 
 - A bit-by-bit reference in the test project - a ripple-carry adder, a shift-and-add multiplier, a
@@ -308,10 +323,102 @@ to `f32`, which would round twice.
 | --- | --- |
 | C# `net4.6` and later | `System.Numerics.BigInteger`; to `double` the helper `BigToDouble`, because .NET's cast cuts the bits it does not keep |
 | C# `net2.0`, `net3.5` | none: `PLY1053` |
+| Visual Basic .NET, .NET Framework 4 and later | `System.Numerics.BigInteger` (#3280), a constant past 64 bits a `Private ReadOnly` field of the module; to `Double` the helper `PlyBigToDouble`; `PLY2656` on .NET Framework 2.0 and 3.5 |
+| C++, every profile | the value type `PlyBigInt` (#3239), a sign and 32-bit digits, allocated only where a result needs room for more than 288 bits (#3255), with the operators of C++'s own integers, converted from num-bigint (MIT); a parameter is `const PlyBigInt&` unless the function assigns it or a call may replace the place its argument is read from (#3350); a constant is one of the source file, `/` and `%` throw `std::domain_error` for a zero divisor, `fit<T>()` and `of_double` `std::overflow_error` |
 | JavaScript ES2020 and later | `BigInt`; division through `$udiv64`/`$urem64`, a trapping conversion through `$bigfit` |
 | JavaScript below ES2020 | none: `PLY1152` |
-| JVM bytecode, every profile | `java.math.BigInteger` (#2919), a constant a `static final` field of the module's class; the helpers `$bigOfU64` and `$bigToU64`, because it has no unsigned 64-bit conversion, and `$bigOfDouble`, which traps for a NaN and an infinity with `ArithmeticException` |
+| JVM bytecode, every profile | `java.math.BigInteger` (#2919), a constant a `static final` field of the module's class; the helpers `$bigOfU64` and `$bigToU64`, because it has no unsigned 64-bit conversion (a word from 2^63 on is made of its eight bytes, #3485), and `$bigOfDouble`, which traps for a NaN and an infinity with `ArithmeticException` |
 | Python, every profile | `int`, with helpers for the truncating division, shifts by a count of any sign and the conversions to and from `float` |
 
 [O0062](../optimizations/O0062-python-int-specialization.md) narrows it to a fixed width wherever masks
 and ranges prove that exact.
+
+### Words of 64 bits on the JVM
+
+O0062 stays inside one function. The JVM backend goes on where it stops
+([#3224](https://github.com/Hawkynt/Polypiler/issues/3224)), for hashes that compute with BigInt under a mask
+of 64 bits: a variable, and a parameter or a result of a function that only the module calls, is a `long` when
+every value it gets lies in `[0, 2^64)`.
+
+A variable or such a parameter is also a `long` when it gets other values but no read can tell
+([#3357](https://github.com/Hawkynt/Polypiler/issues/3357)): each read either gives a word at that place or needs the
+low 64 bits alone. In `ToQWord(z * C)`, whose first step is `value & M`, the product is one `lmul`.
+
+A function that others than the module can call too, because the file exports it or uses it as a value, keeps its
+signature. The calls inside the module go to a private copy of it, `<name>$word`, whose parameters and result can be a
+`long` ([#3400](https://github.com/Hawkynt/Polypiler/issues/3400)): `SplitMix64Mix(BigInteger)` stays for callers of
+the class, and the generator itself calls `SplitMix64Mix$word(long)`. There is a copy only of a function of at most
+200 nodes, and only where it saves an arbitrary-precision integer: a call hands it a word that was just computed, or
+it makes fewer of them than the function.
+
+A method has such a copy too ([#3558](https://github.com/Hawkynt/Polypiler/issues/3558)): `_sipRound(BigInteger[])` of
+`hash/siphash` stays, and the class itself calls `_sipRound$word(SipHashInstance, long[])`, a function of the module that
+takes the object first. The calls that go there are those of a static method, and those on the object the caller itself
+was called on, which is never `null`, of a method no class of the module overrides. A Java class that extends the
+translated one and overrides such a method is therefore not asked by the calls inside of it. A method that calls the one
+it overrides has no copy, and neither has a constructor.
+
+- A function that is one expression of its parameters, such as `xor(a, b)`, is written where it is called.
+- The range of every expression is found in the order the function runs. A loop whose number of passes is known
+  is followed pass by pass, up to 256 of them and 1,024 in all loops of a function: eight times `value << 8n | next` is
+  a word, nine times is none. A loop that may end at every test, as `i < Math.min(seed.length, 8)`, and that writes a
+  variable of BigInt is followed for 17 tests ([#3592](https://github.com/Hawkynt/Polypiler/issues/3592)): one over at
+  most 16 bytes is at its end then.
+- `+`, `-`, `*`, `&`, `|`, `^`, the complement, the negation and `<<` by 0 to 63 are computed modulo 2^64 where
+  a mask or a conversion keeps the low bits alone. `>>`, `/`, `%` and comparisons need operands that are words.
+- A variable that is read by one of those, by a conversion to text or to a `double`, or by a place outside of the
+  function, and that may be no word there, stays a `BigInteger`, and so does what is assigned to it.
+- An array or a list of which every element is a word is a `long[]`, or a list of `long`, when only variables of the
+  module's functions, parameters of functions only the module calls and results of such functions hold it
+  ([#3420](https://github.com/Hawkynt/Polypiler/issues/3420)). Places between which the program carries a reference
+  are one group; one element that may be no word takes the group back. A function of at most 500 nodes that takes such
+  an array has a copy as above: `swapMask64$word` of `hash/kupyna` takes its list as one of `long`.
+- A field of BigInt that is no part of the interface of its class is a `long` when every number the module puts there is a
+  word ([#3577](https://github.com/Hawkynt/Polypiler/issues/3577)): one that is private or internal in the source, or
+  whose name begins with an underscore, as `_wState` of `random/romuquad`. Fields of one name are one, whatever class has
+  them. Java code that reads such a field gets the 64 bits of the word, from 2^63 on a negative `long`.
+- The number such a field has is followed from a store on, as that of a variable
+  ([#3607](https://github.com/Hawkynt/Polypiler/issues/3607)): `_state` of `random/splitmix64`, which takes the bytes of
+  its seed one after the other, is a word after each of the eight. It is forgotten where other code may write a field of
+  that name: at a store into it through another object, at a call that writes it or of which nobody knows what it does,
+  in a handler and behind a `finally`, and around each element of a collection.
+- Such a field that also gets numbers which are no words is a `long` too when no read can tell, as a variable is
+  ([#3611](https://github.com/Hawkynt/Polypiler/issues/3611)): the state of `random/xoshiro256plus`, which shifts `_s1`
+  to the left without a mask, stores the low 64 bits. One read of the whole number, in whatever class, takes the field
+  back, and with it those it is assigned from. Java code that reads the field gets the low 64 bits; one that the module
+  writes and never reads stays a `BigInteger`.
+- A number of which more than the low 64 bits are wanted, but no more than 128, is two `long`
+  ([#3629](https://github.com/Hawkynt/Polypiler/issues/3629)): in `cut(a * b >> 64n)` the high half of the product of two
+  words is `MulHighUnsigned64`, and `const p = a * b`, read as `cut(p)` and `cut(p >> 64n)`, is the variables `p$low` and
+  `p$high`. `+`, `-`, `*`, `&`, `|`, `^`, the complement, the negation and `<<` are computed modulo 2^128, which the low 64
+  bits of `x >> k` for `k` up to 64 are a part of whatever `x` is; for a larger `k`, and for a `>>` inside of `x`, the number
+  shifted must be known to lie in `[0, 2^128)`. Every part has to be a word, a signed `long`, a constant or such a variable.
+  One read of the whole number takes the variable back. Arrays, parameters, results and what a closure computes are never
+  two `long`: the 128 bits `_permute` of `random/pcg` takes are a `BigInteger`.
+- An internal field that is read that way is two fields ([#3630](https://github.com/Hawkynt/Polypiler/issues/3630)):
+  `_state` of `random/lehmer64` is `_state$low` and `_state$high`, both `public long`, which hold the number modulo 2^128.
+  Every number the module stores there has to be computed as such a pair, and the object has to be in a variable, as
+  `this` is, but where the low 64 bits are enough. A field that only gets numbers in `[0, 2^128)` is known to hold one.
+  The field stays one `BigInteger` where a class cannot be declared anew (see the next point), where a closure needs more
+  than its low 64 bits, and where a field `<name>$low` or `<name>$high` exists already.
+- A global of the module that nothing writes and whose first value is a constant of BigInt, as the mask of 128 bits
+  `MASK_128`, is written where it is read; the Java field stays, but the code no longer reads it. A sum, a difference, `&`,
+  `|` or `<<` of constants, as `(1n << 128n) - 1n`, is a constant itself up to 256 bits.
+- An array or a list of BigInt in such a field is a place of a group as one in a variable is
+  ([#3588](https://github.com/Hawkynt/Polypiler/issues/3588)): `_state` of `random/xorshift1024star` is a `long[]`, and
+  Java code that reads it gets the array itself. A method without a copy that gives the array away, a closure that uses
+  it, or an array a caller gave keeps the whole group on `BigInteger`; so do the fields of a struct or a record and the
+  field behind a property. The classes that name such a class are declared anew with it; where a struct, an interface or
+  a generic instantiation names it, its fields stay.
+- Other fields, globals and the parameters and results of exported functions and methods keep their
+  `BigInteger` and `BigInteger[]`, because callers of the generated classes see them. What the module stores is known for each field and global by
+  itself: a counter that goes over 64 bits says nothing of the state beside it. An array in a closure, in another
+  collection or given to a method without a copy is not followed; what the module stores into any of those has to be a word
+  everywhere, or nothing read back from them is taken as one.
+- The conversion to `long` checks each number read from a field, a global or an array that is not followed, so one that
+  a caller has put there and that is no word gives an `ArithmeticException`, not a wrong result. What a caller gives an
+  exported function in an array is taken as any number, and gives the result it always gave.
+
+`JvmWords.cs` rewrites the module, `JvmWords.Pairs.cs` computes in two `long`, `JvmWords.Copies.cs` makes the copies,
+`JvmWordFields.cs` finds the fields that are a `long`, `JvmWords.Classes.cs` declares the classes anew whose fields hold
+arrays of `long` or are two, `JvmWordFacts.cs` holds what is known of the module, and `JvmWordWalk.cs` walks over a function.

@@ -62,6 +62,8 @@ public static partial class RustEmitter {
       module = Polypiler.Core.Backends.Rust.Emit.GivenBackCalls.Run(module);
       // An argument that reads an element of what its call writes is evaluated before the call (#2749).
       module = Polypiler.Core.Backends.Rust.Emit.ArgumentReads.Run(module);
+      // A loop that writes through the element of a list walks the list by index (#2785).
+      module = Polypiler.Core.Backends.Rust.Emit.ElementWrites.Run(module);
       this._module = module;
       var moduleName = ModuleName(module.Name, this._profile);
       var package = this._options.PackageName ?? moduleName;
@@ -78,8 +80,9 @@ public static partial class RustEmitter {
       this.Classes(module);
       this.Signatures(module);
       this.Exceptions(module);
-      this.CollectionParameters(module);
+      // The array parameters a function writes tell which lists an element given to it changes (#2785).
       this._arrays = Polypiler.Core.Backends.Rust.Emit.ArrayOwnership.Of(module);
+      this.CollectionParameters(module);
       this._arrayNulls = Polypiler.Core.Backends.Rust.Emit.ArrayNullness.Of(module);
       this._stringNulls = Polypiler.Core.Backends.Rust.Emit.StringNullness.Of(module);
       this.Ownership(module);

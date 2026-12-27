@@ -19,7 +19,7 @@ public abstract record VnExpression : VnNode;
 /// <param name="IsConstant">Whether the text is a constant expression, which a <c>Const</c> may hold.</param>
 public sealed record VnLiteral(string Text, bool IsConstant = true) : VnExpression;
 
-/// <summary>A string literal in double quotes; it holds no control character, which the emitter writes through <c>PlyChr</c>.</summary>
+/// <summary>A string literal in double quotes; it holds no control character, which the writer names (<c>vbLf</c>, <c>ChrW(n)</c>).</summary>
 /// <param name="Value">The characters.</param>
 public sealed record VnString(string Value) : VnExpression;
 
@@ -72,6 +72,20 @@ public sealed record VnNew(string Type, IReadOnlyList<VnExpression> Arguments) :
 /// <param name="Elements">The elements, when there is no upper bound.</param>
 public sealed record VnNewArray(string Element, VnExpression? Upper, IReadOnlyList<VnExpression> Elements) : VnExpression;
 
+/// <summary>
+/// A lambda: <c>Function(x As Integer) value</c> of one value (<see cref="Value"/>), else
+/// <c>Function(x As Integer) As T … End Function</c>, a <c>Sub</c> when <see cref="Returns"/> is <see langword="null"/>.
+/// </summary>
+/// <param name="Parameters">The parameters.</param>
+/// <param name="Returns">The result type, or <see langword="null"/> for a <c>Sub</c>.</param>
+/// <param name="Value">The value of a lambda written on one line, or <see langword="null"/>.</param>
+/// <param name="Body">The statements of one written over several lines.</param>
+public sealed record VnLambda(IReadOnlyList<VnParameter> Parameters, string? Returns, VnExpression? Value, IReadOnlyList<VnStatement> Body) : VnExpression;
+
+/// <summary><c>AddressOf name</c>: a procedure as a value of the delegate type its place gives it.</summary>
+/// <param name="Procedure">The procedure.</param>
+public sealed record VnAddressOf(VnExpression Procedure) : VnExpression;
+
 /// <summary>A statement of a procedure.</summary>
 public abstract record VnStatement : VnNode;
 
@@ -114,12 +128,29 @@ public sealed record VnSelect(VnExpression Value, IReadOnlyList<VnCase> Cases, I
 /// <param name="Body">The statements.</param>
 public sealed record VnDo(VnExpression? Condition, bool Post, IReadOnlyList<VnStatement> Body) : VnStatement;
 
-/// <summary><c>Exit Do</c>, <c>Exit Select</c>, <c>Exit Function</c> or <c>Exit Sub</c>.</summary>
+/// <summary><c>Exit Do</c>, <c>Exit For</c>, <c>Exit Select</c>, <c>Exit Function</c> or <c>Exit Sub</c>.</summary>
 /// <param name="Kind">What is left.</param>
 public sealed record VnExit(string Kind) : VnStatement;
 
-/// <summary><c>Continue Do</c>.</summary>
-public sealed record VnContinue : VnStatement;
+/// <summary><c>For name As Type = first To last Step step … Next</c>: the values are evaluated once, the last one is run with.</summary>
+/// <param name="Name">The variable, which the loop declares.</param>
+/// <param name="Type">Its type.</param>
+/// <param name="First">Its first value.</param>
+/// <param name="Last">The value it does not go beyond.</param>
+/// <param name="Step">What each pass adds, or <see langword="null"/> for one.</param>
+/// <param name="Body">The statements.</param>
+public sealed record VnFor(string Name, string Type, VnExpression First, VnExpression Last, VnExpression? Step, IReadOnlyList<VnStatement> Body) : VnStatement;
+
+/// <summary><c>For Each name As Type In collection … Next</c>.</summary>
+/// <param name="Name">The variable, which the loop declares.</param>
+/// <param name="Type">Its type.</param>
+/// <param name="Collection">What is enumerated.</param>
+/// <param name="Body">The statements.</param>
+public sealed record VnForEach(string Name, string Type, VnExpression Collection, IReadOnlyList<VnStatement> Body) : VnStatement;
+
+/// <summary><c>Continue Do</c> or <c>Continue For</c>.</summary>
+/// <param name="Kind">The kind of loop that goes on.</param>
+public sealed record VnContinue(string Kind = "Do") : VnStatement;
 
 /// <summary><c>Return</c> or <c>Return value</c>.</summary>
 /// <param name="Value">The value, or <see langword="null"/>.</param>
@@ -177,10 +208,59 @@ public sealed record VnParameter(string Name, string Type, bool ByRef = false) :
 /// <param name="Body">The statements.</param>
 public sealed record VnMethod(string Modifiers, string Name, IReadOnlyList<VnParameter> Parameters, string? Returns, IReadOnlyList<VnStatement> Body) : VnDeclaration {
 
-  /// <summary>The type parameter of a generic helper, such as <c>T</c>, or <see langword="null"/>.</summary>
+  /// <summary>The type parameter of a generic helper, such as <c>T</c> or <c>T As Structure</c>, or <see langword="null"/>.</summary>
   public string? TypeParameter { get; init; }
 
+  /// <summary>Whether the method is declared without a body: one of an interface or a <c>MustOverride</c> one.</summary>
+  public bool IsDeclaration { get; init; }
+
+  /// <summary>The members of interfaces the method implements, such as <c>IShape.Area</c>.</summary>
+  public IReadOnlyList<string> Implements { get; init; } = [];
+
 }
+
+/// <summary>The <c>Set</c> of a property.</summary>
+/// <param name="Value">The parameter that has the value.</param>
+/// <param name="Body">The statements.</param>
+public sealed record VnSetter(VnParameter Value, IReadOnlyList<VnStatement> Body) : VnNode;
+
+/// <summary><c>Public Property Name As T</c>: with <c>Get</c> and <c>Set</c>, or alone - an auto-property, one of an interface or a <c>MustOverride</c> one.</summary>
+/// <param name="Modifiers">The modifiers, such as <c>Public Overridable</c>.</param>
+/// <param name="Name">The name.</param>
+/// <param name="Type">The type.</param>
+public sealed record VnProperty(string Modifiers, string Name, string Type) : VnDeclaration {
+
+  /// <summary>Whether the property has no setter.</summary>
+  public bool IsReadOnly { get; init; }
+
+  /// <summary>Whether the property has no getter.</summary>
+  public bool IsWriteOnly { get; init; }
+
+  /// <summary>The statements of <c>Get</c>, or <see langword="null"/>.</summary>
+  public IReadOnlyList<VnStatement>? Getter { get; init; }
+
+  /// <summary>The <c>Set</c>, or <see langword="null"/>.</summary>
+  public VnSetter? Setter { get; init; }
+
+  /// <summary>The members of interfaces the property implements.</summary>
+  public IReadOnlyList<string> Implements { get; init; } = [];
+
+}
+
+/// <summary><c>Public NotInheritable Class Name … End Class</c> with its base class and interfaces.</summary>
+/// <param name="Modifiers">The modifiers, such as <c>Public MustInherit</c>.</param>
+/// <param name="Name">The name.</param>
+/// <param name="Base">The class it inherits, or <see langword="null"/>.</param>
+/// <param name="Interfaces">The interfaces it implements.</param>
+/// <param name="Members">The members.</param>
+public sealed record VnClass(string Modifiers, string Name, string? Base, IReadOnlyList<string> Interfaces, IReadOnlyList<VnDeclaration> Members) : VnDeclaration;
+
+/// <summary><c>Public Interface Name … End Interface</c>.</summary>
+/// <param name="Modifiers">The modifiers.</param>
+/// <param name="Name">The name.</param>
+/// <param name="Bases">The interfaces it extends.</param>
+/// <param name="Members">The members, without bodies.</param>
+public sealed record VnInterface(string Modifiers, string Name, IReadOnlyList<string> Bases, IReadOnlyList<VnDeclaration> Members) : VnDeclaration;
 
 /// <summary><c>Public Structure Name … End Structure</c>, or <c>Public NotInheritable Class Name … End Class</c>.</summary>
 /// <param name="Name">The name.</param>
@@ -196,4 +276,9 @@ public sealed record VnStructure(string Name, IReadOnlyList<VnDeclaration> Membe
 /// <param name="Name">The module name.</param>
 /// <param name="Header">The comment lines at the top, each without its apostrophe.</param>
 /// <param name="Members">The declarations of the module in order.</param>
-public sealed record VnModule(string Name, IReadOnlyList<string> Header, IReadOnlyList<VnDeclaration> Members) : VnNode;
+public sealed record VnModule(string Name, IReadOnlyList<string> Header, IReadOnlyList<VnDeclaration> Members) : VnNode {
+
+  /// <summary>The namespaces the file imports, after its options.</summary>
+  public IReadOnlyList<string> Imports { get; init; } = [];
+
+}

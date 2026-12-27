@@ -118,11 +118,7 @@ public static partial class JvmEmitter {
       var counted = code.DefineLabel();
       code.EmitLoad(0, VType.Int);
       code.EmitBranch(JvmOpcode.Ifge, counted);
-      code.EmitNew("java/lang/ArithmeticException");
-      code.EmitDup();
-      code.EmitConstString("Array length must not be negative.");
-      code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/ArithmeticException", "<init>", "(Ljava/lang/String;)V", 1);
-      code.EmitAthrow();
+      this.Throw(code, IrExceptionClass.OverflowException, "Array length must not be negative.");
       code.MarkLabel(counted);
       code.EmitLoad(0, VType.Int);
       this.EmitArrayAlloc(code, IrType.U8, "[B");

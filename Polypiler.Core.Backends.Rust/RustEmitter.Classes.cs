@@ -514,8 +514,36 @@ public static partial class RustEmitter {
       if (member.Kind != MemberKind.Instance)
         return this.RowSettledCall(call, settled => new RsCall(new RsPath($"{this.ClassPath(member.Class)}::{member.Name}"), settled) { Type = call.Type });
 
+      // A method named as one every Rc has, o.clone(), would find Rc's first: called by its path, Shake256::clone(&o) (#3223).
+      if (RustNames.RcMethods.Contains(member.Name) && !this._ownership.Single.Contains(member.Class)) {
+        var target = this.PathReceiver(call);
+        return this.RowSettledCall(call, arguments => new RsCall(new RsPath($"{this.ClassPath(member.Class)}::{member.Name}"), [target, .. arguments.Skip(1)]) { Type = call.Type });
+      }
+
       var receiver = this._sharedSelf.Contains(call.Function) ? this.Receiver(SelfBorrowed(this.ObjectBorrow(call.Arguments[0]))) : this.ObjectReceiver(call.Arguments[0]);
       return this.RowSettledCall(call, arguments => new RsMethodCall(receiver, member.Name, [.. arguments.Skip(1)]) { Type = call.Type });
+    }
+
+    /// <summary>
+    /// The object of a method called by its path, <c>Shake256::clone(&amp;*base)</c>: the <c>&amp;Rc</c> for a method that takes
+    /// <c>self: &amp;Rc&lt;Self&gt;</c>, the object itself for one that takes <c>&amp;self</c> - a generic helper of the
+    /// receiver, <c>ply_non_null(&amp;base)</c>, takes its type from the parameter, so no coercion looks through the <c>Rc</c>.
+    /// </summary>
+    private RsExpression PathReceiver(IrCall call) {
+      var (self, held) = this.Object(call.Arguments[0]);
+      if (held is Held.Self or Held.Borrowed)
+        return self;
+
+      var shared = this.ObjectBorrow(call.Arguments[0]);
+      if (this._sharedSelf.Contains(call.Function))
+        return shared;
+
+      // A borrow of an Rc coerces to the class's reference. One a generic helper gives, ply_non_null(&base), would take its type
+      // from the parameter instead, Option<Shake256> for &Shake256, and goes through Rc::as_ref, where &** would be clippy's
+      // explicit_auto_deref.
+      return shared is RsReference { Mutable: false }
+        ? shared
+        : new RsCall(new RsPath("Rc::as_ref"), [shared]) { Type = call.Arguments[0].Type };
     }
 
     /// <summary>The receiver of a method that takes <c>self: &amp;Rc&lt;Self&gt;</c>, which the call borrows itself: <c>counter.f()</c> for <c>(&amp;counter).f()</c> (clippy's <c>needless_borrow</c>).</summary>

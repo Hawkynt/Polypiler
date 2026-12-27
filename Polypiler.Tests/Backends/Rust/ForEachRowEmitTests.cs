@@ -6,9 +6,8 @@ using Polypiler.Core.Frontends.JavaScript;
 namespace Polypiler.Tests.Backends.Rust;
 
 /// <summary>
-/// A row a loop over a list writes (#2863): the loop's variable is a copy of the row, bound <c>mut</c> where nothing sees that
-/// the list keeps the original - a list of the function's own that nothing reads after the loop (modes/xts.js clearing its
-/// tweaks) - and refused where something may.
+/// A row a loop over a list writes (#2863, #2785): a loop that writes it through the variable walks the list by index, so the
+/// write reaches the list (modes/xts.js clearing its tweaks); a copy that a write misses is refused where something may see it.
 /// </summary>
 [TestFixture]
 public sealed class ForEachRowEmitTests {
@@ -34,21 +33,21 @@ public sealed class ForEachRowEmitTests {
 
   private static string[] Problems(string source) => [.. RustCrates.Check(JavaScriptFrontend.Import("rows.mjs", source).Module!).Select(problem => problem.Message)];
 
-  [Test]
-  public void ARowWrittenWhereTheListIsNotReadAfter_IsMutable() {
-    var text = Emitted(Source(""));
-    Assert.That(text, Does.Contain("let mut row = entry.clone();"));
-    Assert.That(Problems(Source("")), Has.None.Contain(Refusal));
+  /// <summary>
+  /// A loop that writes its row through a call walks the list by index (#2785), whether the list is read after it or not,
+  /// is a parameter or comes round again: the write reaches the list's own row, and nothing is refused.
+  /// </summary>
+  [TestCase("", TestName = "ARowWrittenWhereTheListIsNotReadAfter_WalksTheList")]
+  [TestCase("s += rows[0][0];", TestName = "ARowWrittenWhereTheListIsReadAfter_WalksTheList")]
+  [TestCase("s += rows.length;", TestName = "ARowWrittenWhereTheListsLengthIsReadAfter_WalksTheList")]
+  public void ARowWrittenThroughACall_WalksTheList(string after) {
+    Assert.That(Emitted(Source(after)), Does.Contain("&mut rows[at]"));
+    Assert.That(Problems(Source(after)), Has.None.Contain(Refusal));
   }
 
-  [TestCase("s += rows[0][0];", TestName = "ARowWrittenWhereTheListIsReadAfter_IsRefused")]
-  [TestCase("s += rows.length;", TestName = "ARowWrittenWhereTheListsLengthIsReadAfter_IsRefused")]
-  public void ARowWrittenWhereTheListIsReadAfter(string after)
-    => Assert.That(Problems(Source(after)), Has.Some.Contain(Refusal));
-
   [Test]
-  public void ARowWrittenOfAParametersList_IsRefused()
-    => Assert.That(Problems("""
+  public void ARowWrittenOfAParametersList_WalksTheList()
+    => Assert.That(Emitted("""
       /** @param {uint8[]} a @returns {void} */
       function clear(a) { for (let i = 0; i < a.length; ++i) a[i] = 0; }
       /** @param {uint8[][]} rows @returns {void} */
@@ -61,34 +60,26 @@ public sealed class ForEachRowEmitTests {
         wipe(rows);
         return rows[0][0];
       }
-      """), Has.Some.Contain(Refusal));
+      """), Does.Contain("&mut rows[at]"));
 
-  [Test]
-  public void ARowWrittenInALoopThatComesRoundAgain_IsRefused()
-    => Assert.That(Problems("""
-      /** @param {uint8[]} a @returns {void} */
-      function clear(a) { for (let i = 0; i < a.length; ++i) a[i] = 0; }
-      /** @param {int32} n @returns {int32} */
-      export function f(n) {
-        /** @type {uint8[][]} */
-        const rows = [];
-        rows.push(new Uint8Array([n & 255]));
-        let s = 0;
-        for (let k = 0; k < 2; ++k) {
-          s += rows[0][0];
-          for (const row of rows) clear(row);
-        }
-        return s;
-      }
-      """), Has.Some.Contain(Refusal));
+  /// <summary>
+  /// A row written and then given another array cannot be walked by index; its copy is refused where the list is read after
+  /// (#2863), while one given another array before anything else stays a copy of its own (#2785).
+  /// </summary>
+  [TestCase("clear(row); row = new Uint8Array([1]);", true)]
+  [TestCase("row = new Uint8Array([1]); clear(row);", false)]
+  public void ARowGivenAnotherArray_IsRefusedOnlyWhereItWasWrittenFirst(string body, bool refused) {
+    var source = Source("s += rows[0][0];").Replace("for (const row of rows) clear(row);", "for (let row of rows) { " + body + " }", System.StringComparison.Ordinal);
+    Assert.That(Problems(source).Any(problem => problem.Contains(Refusal, System.StringComparison.Ordinal)), Is.EqualTo(refused));
+  }
 
-  /// <summary>Two loops whose variables share the name: the one that only reads stays as it is, though the list is read after it.</summary>
+  /// <summary>Two loops whose variables share the name: the one that only reads stays as it is, the writing one walks the list.</summary>
   [Test]
   public void AReadingLoopBeforeAWritingOne_IsNotRefused() {
     var source = Source("").Replace("for (const row of rows) clear(row);", "for (const row of rows) s += row[0];\n  for (const row of rows) clear(row);", System.StringComparison.Ordinal);
     var text = Emitted(source);
     Assert.That(text, Does.Contain("let row = entry.clone();"));
-    Assert.That(text, Does.Contain("let mut row = entry1.clone();"));
+    Assert.That(text, Does.Contain("&mut rows[at]"));
   }
 
   [Test]

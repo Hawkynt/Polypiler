@@ -53,10 +53,15 @@ public sealed class CSharpCorpusTests {
         var output = argv[argv.ToList().IndexOf("--output") + 1];
         Directory.CreateDirectory(output);
         File.WriteAllText(Path.Combine(output, "Cargo.toml"), "[package]\nname = \"mixer-crate\"\n");
+        File.WriteAllText(Path.Combine(output, "go.mod"), "module mixer\n\ngo 1.27\n");
+        File.WriteAllText(Path.Combine(output, "mixer.go"), "package mixer\n\nfunc Sum(data []uint8) uint32 {\n");
+        File.WriteAllText(Path.Combine(output, "mixer.hpp"), "namespace mixer {\n\nstd::uint32_t sum(std::span<const std::uint8_t> data);\n\n}\n");
+        File.WriteAllText(Path.Combine(output, "mixer.cpp"), "#include \"mixer.hpp\"\n");
+        File.WriteAllText(Path.Combine(output, "Mixer.jar"), "");
         return this.Translation;
       }
 
-      var folder = Path.GetDirectoryName(argv.First(argument => argument.EndsWith("Driver.csproj") || argument.EndsWith("Cargo.toml") || argument.EndsWith("driver.py") || argument.EndsWith("driver.pl")))!;
+      var folder = argv[0] == "go" ? argv[3] : argv[0] == "sh" ? argv[4] : argv[1].EndsWith(".java") ? Path.GetDirectoryName(Path.GetDirectoryName(argv[1]))! : Path.GetDirectoryName(argv.First(argument => argument.EndsWith("Driver.csproj") || argument.EndsWith("Cargo.toml") || argument.EndsWith("driver.py") || argument.EndsWith("driver.pl")))!;
       var lines = this.Results(Path.GetFileName(folder), File.ReadAllLines(Path.Combine(folder, CSharpCorpusDriver.Cases)));
       if (lines is not null)
         File.WriteAllLines(Path.Combine(folder, CSharpCorpusDriver.Results), lines);
@@ -248,12 +253,15 @@ public sealed class CSharpCorpusTests {
   [TestCase("csharp", "x.cs(1,2): error CS1002: ; expected", "CS1002: ; expected")]
   [TestCase("rust", "error[E0425]: cannot find value", "E0425: cannot find value")]
   [TestCase("python", "Traceback (most recent call last):\nNameError: x", "NameError: x")]
+  [TestCase("go", "# translation\nsrc/mixer.go:3:9: undefined: x", "undefined: x")]
+  [TestCase("cpp", "src/mixer.cpp:3:9: error: 'x' was not declared in this scope", "'x' was not declared in this scope")]
+  [TestCase("jvm", "WARNING: a notice of the launcher\nkat: java.lang.VerifyError: Bad type on operand stack", "java.lang.VerifyError: Bad type on operand stack")]
   [TestCase("perl", "Can't locate Mixer.pm in @INC", "Can't locate Mixer.pm in @INC")]
   public void FirstError_IsThatOfTheToolchain(string language, string text, string error) => Assert.That(CSharpCorpusDriver.FirstError(language, text), Does.StartWith(error));
 
   // --- the comparison -----------------------------------------------------------------------------------
 
-  private static IEnumerable<KatTarget> Targets => [KatTarget.CSharp, KatTarget.Rust, KatTarget.Python, KatTarget.Perl];
+  private static IEnumerable<KatTarget> Targets => [KatTarget.CSharp, KatTarget.Rust, KatTarget.Python, KatTarget.Perl, KatTarget.Go, KatTarget.Cpp, KatTarget.Jvm];
 
   [TestCaseSource(nameof(Targets))]
   public void EqualResults_PassOnEveryTarget(KatTarget target) {
@@ -393,8 +401,51 @@ public sealed class CSharpCorpusTests {
     var run = this.Run(new FakeRunner(), "mini.mixer", "mini.mixer", "--targets", "csharp,perl", "--require", "csharp", "--jobs", "2", "--polypiler", "tool", "--work", work, "--report", report);
     Assert.That(run, Is.EqualTo((0, "mini.mixer: 357 cases, 1 published; csharp 357 / 357 pass; perl 357 / 357 pass\n", "")));
     Assert.That(Directory.Exists(Path.Combine(work, "mini.mixer")), Is.True);
-    Assert.That(File.ReadAllText(report), Does.StartWith("# C# corpus\n\nClasses of `mini/csharp` at `0123456789abcdef0123456789abcdef01234567`").And.Contain("| `mini.mixer` |"));
+    Assert.That(File.ReadAllText(report), Does.StartWith("# C# corpus: mini/csharp\n\nClasses of `mini/csharp` at `0123456789abcdef0123456789abcdef01234567`").And.Contain("corpus csharp mini.mixer --targets csharp,perl --report").And.Contain("| `mini.mixer` |"));
   }
+
+  [TestCase("--all")]
+  [TestCase("--repository mini/csharp")]
+  public void Selection_OfSeveralEntries_StandsInTheReport(string selection) {
+    var list = Path.Combine(this._root, CSharpCorpusList.RepositoryPath);
+    var text = File.ReadAllText(list).ReplaceLineEndings("\n");
+    // From here on the mini corpus has entries the harness cannot check.
+    File.WriteAllText(list, text[..text.IndexOf("  - id: mini.wrong-vector", StringComparison.Ordinal)]);
+    var report = Path.Combine(this._root, "report.md");
+    var run = this.Run(new FakeRunner(), [.. selection.Split(' '), "--targets", "csharp", "--report", report]);
+    Assert.That((run.ExitCode, run.Error), Is.EqualTo((0, "")));
+    Assert.That(File.ReadAllText(report), Does.Contain($"corpus csharp {selection} --targets csharp --report").And.Contain("| `mini.mixer` |").And.Contain("| `mini.refused` |"));
+  }
+
+  [Test]
+  public void RepositoryNoEntryComesFrom_IsReported() {
+    var run = this.Run(new FakeRunner(), "--repository", "mini/other");
+    Assert.That((run.ExitCode, run.Output), Is.EqualTo((1, "")));
+    Assert.That(run.Error, Does.Contain("PLY0026").And.Contain("no entry comes from the repository 'mini/other'"));
+  }
+
+  [Test]
+  public void EntryOfAnUnknownFixture_ComesFromNoRepository() {
+    var list = Path.Combine(this._root, CSharpCorpusList.RepositoryPath);
+    File.WriteAllText(list, File.ReadAllText(list).Replace("mini.csharp", "mini.gone"));
+    Assert.That(this.Run(new FakeRunner(), "--repository", "mini/csharp").Error, Does.Contain("no entry comes from the repository 'mini/csharp'"));
+  }
+
+  [TestCase("Hawkynt/CompressionWorkbench", "docs/corpus/compression.md")]
+  [TestCase("Hawkynt/PNGCrushCS", "docs/corpus/images.md")]
+  public void ReportOfTheRepository_HasARowForEveryEntry_AndNamesThePin(string repository, string path) {
+    var root = PrototypeFixture.RepositoryRoot;
+    var manifest = CorpusManifest.Load(Path.Combine(root, CorpusManifest.RepositoryPath));
+    var report = File.ReadAllText(Path.Combine(root, path)).ReplaceLineEndings("\n");
+    var entries = CSharpCorpusList.Load(root).Entries.Where(entry => manifest.Fixture(entry.Fixture)!.Repository == repository).Select(entry => entry.Id);
+    Assert.That(report.Split('\n').Where(line => line.StartsWith("| `", StringComparison.Ordinal)).Select(line => line.Split('`')[1]), Is.EqualTo(entries), $"write it again: polypiler-tooling corpus csharp --repository {repository} --report {path}");
+    Assert.That(report, Does.Contain($"`{repository}` at `{manifest.Repository(repository)!.Commit}`"));
+  }
+
+  /// <summary>#3324, #3333: without <c>--targets</c> every target that has a driver is checked.</summary>
+  [Test]
+  public void CommandWithoutTargets_ChecksAllSix()
+    => Assert.That(this.Run(new FakeRunner(), "mini.mixer").Output, Is.EqualTo("mini.mixer: 357 cases, 1 published; csharp 357 / 357 pass; rust 357 / 357 pass; python 357 / 357 pass; perl 357 / 357 pass; go 357 / 357 pass; cpp 357 / 357 pass; jvm 357 / 357 pass\n"));
 
   [Test]
   public void RequiredTargetThatFails_FailsTheCommand_AndAnotherDoesNot() {
@@ -419,8 +470,11 @@ public sealed class CSharpCorpusTests {
     Assert.That(run.Error, Does.Contain("PLY0026").And.Contain("there is no entry 'mini.other'"));
   }
 
-  [TestCase("", "needs the entries to check or '--all', not both")]
-  [TestCase("--all mini.mixer", "needs the entries to check or '--all', not both")]
+  [TestCase("", "needs one of the entries to check, '--all' and '--repository'")]
+  [TestCase("--all mini.mixer", "needs one of the entries to check, '--all' and '--repository'")]
+  [TestCase("--all --repository mini/csharp", "needs one of the entries to check, '--all' and '--repository'")]
+  [TestCase("mini.mixer --repository mini/csharp", "needs one of the entries to check, '--all' and '--repository'")]
+  [TestCase("--repository", "option '--repository' requires a value")]
   [TestCase("--all --what", "unknown option '--what'")]
   [TestCase("--all --targets", "option '--targets' requires a value")]
   [TestCase("--all --targets csharp,cobol", "unknown target 'cobol'")]

@@ -114,6 +114,19 @@ public sealed class KotlinJavaFilesTests {
     Assert.That(host.Files, Is.Empty);
   }
 
+  // copyTo (#2977): a new file, a target that exists without and with overwrite, a missing source with and
+  // without a target, the directories of the target made, a directory made for a directory and its files
+  // left, a non-empty directory that cannot be replaced, a file replaced by a directory, arguments by name;
+  // no FileNotFoundException clause selects its exceptions. kotlinc's output.
+  private const string Copies = "fun attempt(action: () -> Unit): String = try {\n  action()\n  \"ok\"\n} catch (e: FileNotFoundException) {\n  \"fnf \" + e.message\n} catch (e: IOException) {\n  \"io \" + e.message\n}\n\nfun f(p: String): String {\n  val d = File(p)\n  d.mkdirs()\n  File(d, \"a.txt\").writeText(\"alpha\")\n  File(d, \"z.txt\").writeText(\"zz\")\n  var out = \"\"\n  val copied = File(d, \"a.txt\").copyTo(File(d, \"b.txt\"))\n  out += \"${copied.path} ${File(d, \"b.txt\").readText()} | \"\n  out += attempt { File(d, \"z.txt\").copyTo(File(d, \"b.txt\")) } + \" | \"\n  out += File(d, \"z.txt\").copyTo(File(d, \"b.txt\"), overwrite = true).name + \" \" + File(d, \"b.txt\").readText() + \" | \"\n  out += attempt { File(d, \"none\").copyTo(File(d, \"x.txt\")) } + \" | \"\n  out += attempt { File(d, \"none\").copyTo(File(d, \"b.txt\")) } + \" | \"\n  out += File(d, \"a.txt\").copyTo(File(d, \"sub/deep/c.txt\"), true, 4).readText() + \" | \"\n  File(d, \"dir/inner\").mkdirs()\n  File(d, \"dir/inner/f\").writeText(\"f\")\n  out += \"${File(d, \"dir\").copyTo(File(d, \"dir2\")).isDirectory} ${File(d, \"dir2\").list()!!.size} | \"\n  out += attempt { File(d, \"a.txt\").copyTo(File(d, \"dir\"), overwrite = true) } + \" | \"\n  out += \"${File(d, \"dir2\").copyTo(File(d, \"z.txt\"), overwrite = true).isDirectory} | \"\n  out += File(d, \"a.txt\").copyTo(target = File(d, \"n.txt\"), bufferSize = 2).readText() + \" | \"\n  out += attempt { File(d, \"dir2\").copyTo(File(d, \"dir\")) }\n  return out\n}";
+
+  [Test]
+  public void CopyTo_CopiesAsKotlinIoDoes() {
+    var host = new FixedHost([], _none);
+    Assert.That(Run(Copies, host, "play"), Is.EqualTo("play/b.txt alpha | io play/z.txt -> play/b.txt: The destination file already exists. | b.txt zz | io play/none: The source file doesn't exist. | io play/none: The source file doesn't exist. | alpha | true 0 | io play/a.txt -> play/dir: Tried to overwrite the destination, but failed to delete it. | true | alpha | io play/dir2 -> play/dir: The destination file already exists."));
+    Assert.That((host.Files["play/sub/deep/c.txt"], host.IsDirectory("play/z.txt")), Is.EqualTo((new byte[] { 0x61, 0x6C, 0x70, 0x68, 0x61 }, true)));
+  }
+
   [Test]
   public void LastModified_IsTheMillisecondsOfTheLastChange() {
     var host = new FixedHost([], _none);
@@ -217,6 +230,12 @@ public sealed class KotlinJavaFilesTests {
   [TestCase("fun f(p: String): Boolean = File(p).renameTo(p)", "renameTo of a str, which is no File, is outside the imported subset")]
   [TestCase("fun f(p: String): Unit = File(p).writeBytes(p)", "writeBytes of a str, which is no ByteArray, is outside the imported subset")]
   [TestCase("fun f(p: String): Int = setOf(File(p)).size", "which Kotlin compares by equals and hashCode as the translated code does not")]
+  [TestCase("fun f(p: String): File = File(p).copyTo(p)", "copyTo of a str, which is no File, is outside the imported subset")]
+  [TestCase("fun f(p: String): File = File(p).copyTo(File(p), bufferSize = 0)", "copyTo with a bufferSize but a positive constant")]
+  [TestCase("fun f(p: String, n: Int): File = File(p).copyTo(File(p), false, n)", "copyTo with a bufferSize but a positive constant")]
+  [TestCase("fun f(p: String): File = File(p).copyTo(File(p), overwrite = true, overwrite = false)", "copyTo takes a target, overwrite and bufferSize, each once")]
+  [TestCase("fun f(p: String): File = File(p).copyTo(overwrite = true)", "copyTo without a target")]
+  [TestCase("fun f(p: String): Int = ProcessBuilder(p).start().waitFor()", "java.lang.ProcessBuilder and Process are outside the imported subset")]
   public void WhatTheSubsetDoesNotHave_IsRefused(string source, string message)
     => Assert.That(Diagnostics(source), Does.Contain(message));
 

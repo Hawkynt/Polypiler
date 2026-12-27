@@ -17,6 +17,9 @@ internal static class JarWriter {
   private static readonly DateTimeOffset _fixedTimestamp = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
   private static readonly UTF8Encoding _utf8 = new(false);
 
+  /// <summary><c>st_mode</c> of a regular file, <c>rw-r--r--</c>, in the high half (APPNOTE.TXT §4.4.15): <c>unzip</c> applies it (#3008).</summary>
+  private const int RegularFile = unchecked((int)0x81A40000);
+
   /// <summary>Creates a deterministic JAR byte array from the given class entries and optional <c>Main-Class</c>.</summary>
   /// <param name="entries">Pairs of JAR entry path (e.g. <c>pkg/Foo.class</c>) and binary content.</param>
   /// <param name="mainClass">Optional dotted Java main class name for <c>META-INF/MANIFEST.MF</c>.</param>
@@ -40,7 +43,7 @@ internal static class JarWriter {
   private static void AddEntry(ZipArchive archive, string path, byte[] bytes) {
     var entry = archive.CreateEntry(path, CompressionLevel.Optimal);
     entry.LastWriteTime = _fixedTimestamp;
-    entry.ExternalAttributes = 0;
+    entry.ExternalAttributes = RegularFile;
     using var entryStream = entry.Open();
     entryStream.Write(bytes, 0, bytes.Length);
   }

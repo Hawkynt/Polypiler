@@ -72,8 +72,8 @@ public sealed class JvmEndlessLoopTests {
   public void Loop_NothingLeaves_IsItsBodyAndAJumpBack(string kind) {
     var function = Function("Spin", IrType.I32, [_n, _i], Loop(kind, B(true)));
     var bytes = JvmEmitter.Emit(new("Endless", [function]), null, new() { PackageFormat = JvmPackageFormat.Class }).Single().GetBytes();
-    // The length of the code, then nop, iload_1, iconst_1, iadd, istore_1, goto -4.
-    byte[] code = [0, 0, 0, 8, 0x00, 0x1B, 0x04, 0x60, 0x3C, 0xA7, 0xFF, 0xFC];
+    // The length of the code, then nop, iinc 1 1, goto -3.
+    byte[] code = [0, 0, 0, 7, 0x00, 0x84, 0x01, 0x01, 0xA7, 0xFF, 0xFD];
     Assert.That(bytes.AsSpan().IndexOf(code), Is.Positive);
   }
 

@@ -13,9 +13,8 @@ namespace Polypiler.Tests.Tooling.Cipher;
 
 /// <summary>
 /// The Go side of <c>polypiler-tooling cipher kat</c> (#2885) without go: the test file with the
-/// variables of the package, the vectors, the reading of what go reports, and the harness around it;
-/// and the C++ target, which has no test project yet. The real go runs in
-/// <c>Polypiler.Tests.Acceptance/Go/CipherKatGoTests</c>.
+/// variables of the package, the vectors, the reading of what go reports, and the harness around it.
+/// The real go runs in <c>Polypiler.Tests.Acceptance/Go/CipherKatGoTests</c>.
 /// </summary>
 [TestFixture]
 public sealed class CipherKatGoTests {
@@ -162,14 +161,6 @@ public sealed class CipherKatGoTests {
     Assert.That(KatTarget.Known["go"], Is.SameAs(KatTarget.Go));
     Assert.That(KatTarget.Known["cpp"], Is.SameAs(KatTarget.Cpp));
     Assert.That((KatTarget.Go.Language, KatTarget.Go.Profile, KatTarget.Cpp.Language, KatTarget.Cpp.Profile), Is.EqualTo(("go", (string?)null, "cpp", (string?)null)));
-  }
-
-  [Test]
-  public void Cpp_IsTranslated_AndNotRunYet() {
-    var runner = new FakeGo(null);
-    var result = this.Check(runner, KatTarget.Cpp);
-    Assert.That((result.Stage, result.Reason), Is.EqualTo((KatStage.Translated, "no test project for cpp yet")));
-    Assert.That(runner.Calls.Single(), Does.Contain("cpp").And.Not.Contain("--profile"));
   }
 
 }

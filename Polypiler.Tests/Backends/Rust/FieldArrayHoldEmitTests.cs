@@ -280,7 +280,7 @@ public sealed class FieldArrayHoldEmitTests {
     Assert.That(Problems(Snapshot), Is.Empty);
     var text = Emitted(Snapshot);
     Assert.That(text, Does.Contain("let saved_a = std::mem::take(&mut self.a);"));
-    Assert.That(text, Does.Contain("self.a = (&saved_a[..]).to_vec();"));
+    Assert.That(text, Does.Contain("self.a = saved_a[..].to_vec();"));
   }
 
   [TestCase("    this.mix();\n    this.a = this.a.slice();", TestName = "AFieldsArraySavedAndCopiedAfterACall_IsRefused")]
@@ -301,11 +301,9 @@ public sealed class FieldArrayHoldEmitTests {
   }
 
   [Test]
-  public void TheSameFieldOfTwoPlainStructs_IsNamedByTwoVariablesAtOnce() {
-    var text = Emitted(Plain);
-    Assert.That(text, Does.Contain("let b1 = &o1.b;"));
-    Assert.That(text, Does.Contain("let b2 = &o2.b;"));
-  }
+  public void TheSameFieldOfTwoPlainStructs_NamedByTwoVariablesAtOnce_IsReadAsBothFields()
+    // Making an Out stores only into the Out it makes, so nothing replaces o1.b or o2.b while b1 and b2 live (#2670).
+    => Assert.That(Emitted(Plain), Does.Contain("mix(&o1.b, &o2.b)"));
 
   [Test]
   public void AGuardTheFieldIsTouchedAfter_IsDroppedAfterItsLastUse()

@@ -18,6 +18,9 @@ internal static class JvmTypeMapper {
   /// <summary>The class of the arbitrary-precision integer.</summary>
   public const string BigIntegerClass = "java/math/BigInteger";
 
+  /// <summary>The class of the exceptions a method need not declare.</summary>
+  public const string RuntimeExceptionClass = "java/lang/RuntimeException";
+
   /// <summary>Whether an <see cref="IrType"/> is supported by the JVM backend: every type but the dynamic one.</summary>
   public static bool IsSupportedType(IrType type) => type.Kind switch {
     IrTypeKind.Variant => false,
@@ -111,13 +114,16 @@ internal static class JvmTypeMapper {
     "ArgumentException" or "ArgumentOutOfRangeException" => "java/lang/IllegalArgumentException",
     "KeyNotFoundException" => "java/util/NoSuchElementException",
     "FormatException" => "java/lang/NumberFormatException",
-    "AssertionException" => "java/lang/RuntimeException",
+    "AssertionException" => RuntimeExceptionClass,
+    "NotSupportedException" => "java/lang/UnsupportedOperationException",
+    "IoError" => "java/io/IOException",
     _ => "java/lang/Exception"
   };
 
   /// <summary>Whether the JDK exception class has a direct <c>(String, Throwable)</c> constructor in Java 8+.</summary>
   public static bool HasMessageAndCauseCtor(string internalName)
-    => internalName is "java/lang/Exception" or "java/lang/RuntimeException" or "java/lang/IllegalArgumentException" or "java/lang/IllegalStateException";
+    => internalName is "java/lang/Exception" or RuntimeExceptionClass or "java/lang/IllegalArgumentException" or "java/lang/IllegalStateException"
+      or "java/lang/UnsupportedOperationException" or "java/io/IOException";
 
   /// <summary>Sanitizes an IR module name into a valid JVM simple class identifier.</summary>
   public static string ClassName(string moduleName) {
@@ -161,8 +167,15 @@ internal sealed class JvmModuleNames {
     this._moduleSimpleName = JvmTypeMapper.ClassName(module.Name);
     this._packagePrefix = string.IsNullOrWhiteSpace(packageName) ? "" : packageName.Trim().Replace('.', '/') + "/";
     this.ModuleInternalName = this._packagePrefix + this._moduleSimpleName;
+    this._changedTypes = JvmLinkedTables.Of(module);
+    var named = JvmExceptionSelection.Named(module);
+    this._ownBases = JvmExceptionSelection.OwnClasses(named);
+    this.ChangedCollectionName = named.Contains(IrExceptionClass.InvalidOperationException)
+      ? JvmTypeMapper.ExceptionInternalName(IrExceptionClass.InvalidOperationException)
+      : "java/util/ConcurrentModificationException";
 
-    var used = new HashSet<string>(StringComparer.Ordinal) { this.ModuleInternalName };
+    var used = this._used;
+    used.Add(this.ModuleInternalName);
     foreach (var decl in module.Types) {
       if (decl is IrEnumType)
         continue;
@@ -194,6 +207,109 @@ internal sealed class JvmModuleNames {
   }
 
   private readonly Dictionary<IrUnionType, string> _unions = [];
+
+  /// <summary>The names of the module's class, of its declared types and unions, and of the lists of numbers.</summary>
+  private readonly HashSet<string> _used = new(StringComparer.Ordinal);
+
+  /// <summary>The lists of numbers named so far, by the descriptor of their elements.</summary>
+  private readonly SortedDictionary<string, (IrType Element, string Name)> _numberLists = new(StringComparer.Ordinal);
+
+  /// <summary>An element type and the internal name of its list class, for every list of numbers named so far (#3054).</summary>
+  public IEnumerable<(IrType Element, string Name)> NumberLists => this._numberLists.Values;
+
+  /// <summary>
+  /// The internal name of the class of a list whose elements are primitives of the JVM: the module's class, <c>$</c> and the
+  /// JVM's name of the element, <c>IntList</c>; <see langword="null"/> for any other type, a list of references among them.
+  /// </summary>
+  public string? NumberListName(IrType type) {
+    if (!type.IsList || !JvmTypeMapper.IsJvmPrimitive(type.Element!))
+      return null;
+
+    var descriptor = this.Descriptor(type.Element!);
+    if (this._numberLists.TryGetValue(descriptor, out var known))
+      return known.Name;
+
+    var name = this.Unused(JvmTypeMapper.PrimitiveArrayType(type.Element!) + "List");
+    this._numberLists[descriptor] = (type.Element!, name);
+    return name;
+  }
+
+  /// <summary>
+  /// The collections the JDK has no class for: maps and sets whose loops may change them (#3078) or with slots (#3076), and lists
+  /// of references whose checked loops may change them (#3077).
+  /// </summary>
+  private readonly HashSet<IrType> _changedTypes;
+
+  private readonly SortedDictionary<MapOrder, (string Table, string Entry)> _linkedTables = [];
+
+  /// <summary>The internal names of the class of the tables and of their entries, for each order a type has named one for.</summary>
+  public IReadOnlyDictionary<MapOrder, (string Table, string Entry)> LinkedTables => this._linkedTables;
+
+  /// <summary>
+  /// The internal name of the class of a map or a set the JDK has none for: <c>$LinkedTable</c> behind the module's in the order
+  /// of insertion, <c>$SlotTable</c> in that of .NET's slots; <see langword="null"/> for any other type.
+  /// </summary>
+  public string? LinkedTableName(IrType type) {
+    if (type.IsList || !this._changedTypes.Contains(type))
+      return null;
+
+    if (!this._linkedTables.TryGetValue(type.Order, out var names)) {
+      var kind = type.Order == MapOrder.SlotReuse ? "Slot" : "Linked";
+      this._linkedTables[type.Order] = names = (this.Unused(kind + "Table"), this.Unused(kind + "Entry"));
+    }
+
+    return names.Table;
+  }
+
+  /// <summary>The internal name of the class of the lists that count their changes, once a type has named it (#3077).</summary>
+  public string? CountedList { get; private set; }
+
+  /// <summary>
+  /// The internal name of the class of a list of references: <c>$CountedList</c> behind the module's where a checked loop may
+  /// change one of the type, else <c>ArrayList</c>, which the former extends.
+  /// </summary>
+  private string ReferenceListName(IrType type)
+    => this._changedTypes.Contains(type) ? this.CountedList ??= this.Unused("CountedList") : "java/util/ArrayList";
+
+  /// <summary>The library exceptions the module has a class of its own for, with the class of the JDK it extends (#3086, #3094).</summary>
+  private readonly IReadOnlyDictionary<IrClassType, string> _ownBases;
+
+  private readonly SortedDictionary<string, (string Name, string Base)> _ownExceptions = new(StringComparer.Ordinal);
+
+  /// <summary>The internal names of the module's own exceptions that a class file has named so far, and of their bases.</summary>
+  public IEnumerable<(string Name, string Base)> OwnExceptions => this._ownExceptions.Values;
+
+  /// <summary>Whether the module has a class of its own for a library exception, which the JDK does not throw.</summary>
+  /// <param name="library">The library class.</param>
+  /// <returns><see langword="true"/> where a handler, a type test or a cast tells it from the exceptions around it.</returns>
+  public bool HasOwn(IrClassType library) => this._ownBases.ContainsKey(library);
+
+  /// <summary>
+  /// The internal name of the exception of an index outside a list: the module's own <c>ArgumentOutOfRangeException</c> where it
+  /// has one, else <c>IndexOutOfBoundsException</c>, which the lists of the JDK throw.
+  /// </summary>
+  public string ListFailureName
+    => this.DeclarationInternalName(this.HasOwn(IrExceptionClass.ArgumentOutOfRangeException) ? IrExceptionClass.ArgumentOutOfRangeException : IrExceptionClass.IndexOutOfRangeException);
+
+  /// <summary>
+  /// The internal name of the exception of a collection changed in a checked loop: that of <c>InvalidOperationException</c> where
+  /// the module names the class, else the one the JDK has for it.
+  /// </summary>
+  public string ChangedCollectionName { get; }
+
+  /// <summary>Whether an exception class has a <c>(String, Throwable)</c> constructor: some of the JDK's, and the module's own that extend one of them.</summary>
+  public bool HasMessageAndCauseCtor(string internalName)
+    => JvmTypeMapper.HasMessageAndCauseCtor(internalName) || this._ownExceptions.Values.Any(own => own.Name == internalName && JvmTypeMapper.HasMessageAndCauseCtor(own.Base));
+
+  /// <summary>A name of a class of the module no other class has: the module's class, <c>$</c>, the name, and a number where it is taken.</summary>
+  private string Unused(string name) {
+    var simple = this.ModuleInternalName + "$" + name;
+    var unused = simple;
+    for (var number = 2; !this._used.Add(unused); ++number)
+      unused = simple + number.ToString(CultureInfo.InvariantCulture);
+
+    return unused;
+  }
 
   /// <summary>Every union type the module uses, with the internal name of its interface or abstract class, in the order of first use.</summary>
   public IEnumerable<KeyValuePair<IrUnionType, string>> Unions => this._unions;
@@ -235,10 +351,14 @@ internal sealed class JvmModuleNames {
 
   /// <summary>Returns the internal JVM name for a declared struct, class, interface, or library exception class.</summary>
   public string DeclarationInternalName(IrTypeDeclaration decl) {
-    if (decl is IrClassType cls && IrExceptionClass.IsLibrary(cls))
+    if (decl is not IrClassType cls || !IrExceptionClass.IsLibrary(cls))
+      return this._declNames[decl];
+    if (!this.HasOwn(cls))
       return JvmTypeMapper.ExceptionInternalName(cls);
+    if (!this._ownExceptions.TryGetValue(cls.Name, out var own))
+      this._ownExceptions[cls.Name] = own = (this.Unused(cls.Name), this._ownBases[cls]);
 
-    return this._declNames[decl];
+    return own.Name;
   }
 
   /// <summary>Returns the JVM superclass internal name for a user <see cref="IrClassType"/>.</summary>
@@ -246,7 +366,7 @@ internal sealed class JvmModuleNames {
     if (cls.Base is null)
       return "java/lang/Object";
     if (cls.Base == IrExceptionClass.Exception)
-      return "java/lang/RuntimeException";
+      return JvmTypeMapper.RuntimeExceptionClass;
 
     return this.DeclarationInternalName(cls.Base);
   }
@@ -303,11 +423,11 @@ internal sealed class JvmModuleNames {
     if (type.IsFunction)
       return this.FunctionInterfaceName(type.Signature!);
     if (type.IsList)
-      return "java/util/ArrayList";
+      return this.NumberListName(type) ?? this.ReferenceListName(type);
     if (type.Kind == IrTypeKind.Map)
-      return "java/util/LinkedHashMap";
+      return this.LinkedTableName(type) ?? "java/util/LinkedHashMap";
     if (type.Kind == IrTypeKind.Set)
-      return "java/util/LinkedHashSet";
+      return this.LinkedTableName(type) ?? "java/util/LinkedHashSet";
     if (type.IsLazySequence)
       return this.SequenceInterfaceName;
     if (type.IsAsync)

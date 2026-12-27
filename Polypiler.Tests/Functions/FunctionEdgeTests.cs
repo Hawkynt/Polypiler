@@ -42,11 +42,11 @@ internal sealed class FunctionEdgeTests {
 
   /// <summary>Test design 10: what the C# frontend refuses at its edges, by name.</summary>
   [TestCase("public static int F(D d) => 1;", "a delegate that returns by reference", "public delegate ref int D();")]
-  [TestCase("public static int F() { return 1; int G(ref int v) => v; }", "a ref parameter of a lambda")]
+  [TestCase("public static int F() { var k = 1; return k; int G(ref int v) => v + k; }", "a local function with a span or a ref parameter that uses 'k' of the function around it")]
   [TestCase("public static int F() { return G(1); int G(params int[] v) => v.Length; }", "a params parameter of a lambda")]
   [TestCase("public static int F() { Func<int, int> f = (int x = 1) => x; return f(2); }", "a default parameter value of a lambda")]
   [TestCase("public static int F() { return G(); [System.Obsolete] int G() => 1; }", "an attribute on a local function")]
-  [TestCase("public static int F() { int x = 1; return G(ref x); int G(ref int v) => v; }", "a ref argument")]
+  [TestCase("public static int F() { var f = (ref int v) => v; int x = 1; return f(ref x); }", "a ref parameter of a delegate")]
   public void CSharp_RefusesByName(string methods, string named, string before = "") {
     var result = CSharpFrontend.Import("Snippet.cs", "#nullable disable\nusing System;\n" + before + PrototypeFixture.Wrap(methods));
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains($"'{named}' is not supported yet"), string.Join("\n", result.Diagnostics));

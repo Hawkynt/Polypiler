@@ -35,32 +35,50 @@ public static partial class RustEmitter {
     private bool IsFieldAlias(IrLocal local) => this._arrayFacts.FieldAliases.ContainsKey(local);
 
     /// <summary>
+    /// What a call of a function value may run, as a function of its own in <see cref="FieldsTouched"/>: the body of every
+    /// lambda of the module and every function or method of it made a value - a function value is one of those (#2897).
+    /// </summary>
+    private const string Invoked = "\0invoked";
+
+    /// <summary>
     /// The fields a function touches, a fixed point over the calls of the module: a call that selects
-    /// its method by its object touches what its methods do, one of a function value may touch any.
+    /// its method by its object touches what its methods do, one of a function value what any function
+    /// value of the module may (<see cref="Invoked"/>).
     /// </summary>
     private HashSet<IrField>? FieldsTouched(string function) {
       if (this._fieldsTouched is null) {
-        var touched = this._module.Functions.ToDictionary(candidate => candidate.Name, candidate => (HashSet<IrField>?)[.. Direct(candidate)], StringComparer.Ordinal);
+        var lambdas = this._module.Functions.SelectMany(candidate => IrTree.Nodes(candidate.Body)).OfType<IrLambda>().ToList();
+        var bodies = this._module.Functions.Select(candidate => (candidate.Name, Nodes: IrTree.Nodes(candidate.Body).ToList(), Body: candidate.Body))
+          .Append((Name: Invoked, Nodes: [.. lambdas.SelectMany(lambda => IrTree.Nodes(lambda.Body))], Body: new IrBlock([.. lambdas.Select(lambda => (IrStmt)lambda.Body)])))
+          .ToList();
+        var touched = bodies.ToDictionary(body => body.Name, body => (HashSet<IrField>?)[.. Direct(body.Nodes, body.Body)], StringComparer.Ordinal);
         // A call that selects its method by its object reaches what any method of its slot does (#2549); one of a slot
         // no class of the module fills may reach anything.
-        foreach (var candidate in this._module.Functions.Where(candidate => IrTree.Nodes(candidate.Body).Any(node => node is IrInvoke
-            || node is IrMethodCall method && !Implementations(method, this._classes).Any(touched.ContainsKey))))
-          touched[candidate.Name] = null;
+        foreach (var body in bodies.Where(body => body.Nodes.Any(node => node is IrMethodCall method && !Implementations(method, this._classes).Any(touched.ContainsKey))))
+          touched[body.Name] = null;
 
+        // The functions made values, which a call of a function value may run.
+        var valued = bodies.SelectMany(body => body.Nodes).SelectMany(node => node switch {
+          IrFunctionRef reference => [reference.Function],
+          IrBoundMethod { Kind: IrMethodCallKind.Direct } bound => [bound.Method.Function],
+          IrBoundMethod bound => this._classes.SelectMany(type => type.Methods).Where(method => ReferenceEquals(method.Root, bound.Method.Root)).Select(method => method.Function),
+          _ => Enumerable.Empty<string>()
+        }).ToList();
         for (var changed = true; changed;) {
           changed = false;
-          foreach (var candidate in this._module.Functions) {
-            if (touched[candidate.Name] is not { } own)
+          foreach (var body in bodies) {
+            if (touched[body.Name] is not { } own)
               continue;
 
-            var callees = IrTree.Nodes(candidate.Body).SelectMany(node => node switch {
+            var callees = body.Nodes.SelectMany(node => node switch {
               IrCall call => [call.Function],
               IrMethodCall method => Implementations(method, this._classes),
+              IrInvoke => [Invoked],
               _ => Enumerable.Empty<string>()
-            }).Where(touched.ContainsKey);
+            }).Concat(body.Name == Invoked ? valued : []).Where(touched.ContainsKey);
             foreach (var name in callees) {
               if (touched[name] is not { } callee) {
-                touched[candidate.Name] = null;
+                touched[body.Name] = null;
                 changed = true;
                 break;
               }
@@ -77,9 +95,9 @@ public static partial class RustEmitter {
 
       return this._fieldsTouched.GetValueOrDefault(function, []);
 
-      static IEnumerable<IrField> Direct(IrFunction function)
-        => IrTree.Nodes(function.Body).OfType<IrFieldLoad>().Select(load => load.Field)
-          .Concat(ArrayOwnership.Statements(function.Body).OfType<IrFieldStore>().Select(store => store.Field));
+      static IEnumerable<IrField> Direct(IEnumerable<IrExpr> nodes, IrBlock body)
+        => nodes.OfType<IrFieldLoad>().Select(load => load.Field)
+          .Concat(ArrayOwnership.Statements(body).OfType<IrFieldStore>().Select(store => store.Field));
     }
 
     /// <summary>
@@ -138,10 +156,12 @@ public static partial class RustEmitter {
       // A call that selects its method by its object touches what any method of its slot may (#2549).
       bool Reaches(string function) => this.FieldsTouched(function) is not { } fields || fields.Contains(field);
       // A call of a closure a variable holds touches what the closure's body does; so does one of a closure made where it is
-      // called, the form of a statement inside an expression, data[offset++] (#2563).
+      // called, the form of a statement inside an expression, data[offset++] (#2563); one of any other function value what
+      // a function value of the module may (#2897).
       return IrTree.Nodes(block).Any(node => node is IrFieldLoad other && other.Field == field && Same(other.Target)
           || node is IrInvoke invoke && (invoke.Callee is IrLambda made ? this.TouchesField(made.Body, field, owner)
-            : invoke.Callee is not IrLocalRef { Local: var held } || !this._heldLambdas.TryGetValue(held, out var lambda) || this.TouchesField(lambda.Body, field, owner))
+            : invoke.Callee is IrLocalRef { Local: var held } && this._heldLambdas.TryGetValue(held, out var lambda) ? this.TouchesField(lambda.Body, field, owner)
+            : Reaches(Invoked))
           || node is IrMethodCall method && Given(method) && Implementations(method, this._classes).Any(Reaches)
           || node is IrCall call && Given(call) && Reaches(call.Function))
         || ArrayOwnership.Statements(block).Any(statement => statement is IrFieldStore store && store.Field == field && Same(store.Target));

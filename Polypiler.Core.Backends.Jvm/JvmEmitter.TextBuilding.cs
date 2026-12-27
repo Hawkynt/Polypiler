@@ -69,11 +69,7 @@ public static partial class JvmEmitter {
       var counted = code.DefineLabel();
       code.EmitLoad(1, VType.Int);
       code.EmitBranch(JvmOpcode.Ifge, counted);
-      code.EmitNew("java/lang/ArithmeticException");
-      code.EmitDup();
-      code.EmitConstString("The count of a repetition is negative.");
-      code.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/ArithmeticException", "<init>", "(Ljava/lang/String;)V", 1);
-      code.EmitAthrow();
+      this.Throw(code, IrExceptionClass.OverflowException, "The count of a repetition is negative.");
       code.MarkLabel(counted);
       if (this.HasStringRepeat) {
         code.EmitLoad(0, text);
@@ -84,7 +80,7 @@ public static partial class JvmEmitter {
         var (length, built) = (code.AllocateLocal(VType.Int), code.AllocateLocal(builder));
         PushLength(code, 0, text);
         code.EmitLoad(1, VType.Int);
-        code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Math", "multiplyExact", "(II)I", 2, VType.Int);
+        this.EmitExact(code, this._pool, new(JvmOpcode.Invokestatic, "java/lang/Math", "multiplyExact", "(II)I"));
         code.EmitStore(length, VType.Int);
         StoreNewBuilder(code, length, built, builder);
         var (next, done) = (code.DefineLabel(), code.DefineLabel());

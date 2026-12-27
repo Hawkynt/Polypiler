@@ -137,4 +137,81 @@ internal static class GoNullCases {
     (new("virtual", [2, 0]), "null"), (new("virtual", [2, 1]), "named"), (new("virtual", [2, 2]), "abcnamed")
   ];
 
+  /// <summary>The JavaScript source: arrays of strings with <c>null</c> in them (#3123), as a hash table with free places and through every place Go has for an array.</summary>
+  public const string Elements = """
+    class Table {
+      constructor() {
+        /** @type {string[]} */
+        this.keys = new Array(4);
+        /** @type {int32[]} */
+        this.values = new Int32Array(4);
+        for (let i = 0; i < 4; i++) this.keys[i] = null;
+        /** @type {int32} */
+        this.mask = 3;
+        /** @type {int32} */
+        this.count = 0;
+      }
+      /** @param {string} key @param {int32} seed @returns {int32} */
+      slot(key, seed) {
+        let slot = (seed * 7) & this.mask;
+        while (this.keys[slot] !== null && this.keys[slot] !== key) slot = (slot + 1) & this.mask;
+        return slot;
+      }
+      /** @param {string} key @param {int32} seed @param {int32} value */
+      add(key, seed, value) {
+        const slot = this.slot(key, seed);
+        this.keys[slot] = key;
+        this.values[slot] = value;
+        ++this.count;
+        if (this.count * 2 > this.mask) this.grow();
+      }
+      grow() {
+        const oldKeys = this.keys;
+        const oldValues = this.values;
+        const size = (this.mask + 1) * 2;
+        this.keys = new Array(size);
+        this.values = new Int32Array(size);
+        for (let i = 0; i < size; i++) this.keys[i] = null;
+        this.mask = size - 1;
+        for (let i = 0; i < oldKeys.length; i++) {
+          if (oldKeys[i] !== null) {
+            const slot = this.slot(oldKeys[i], oldValues[i]);
+            this.keys[slot] = oldKeys[i];
+            this.values[slot] = oldValues[i];
+          }
+        }
+      }
+    }
+    /** @type {string[]} */
+    let shared = ['g', null];
+    /** @returns {string[]} */
+    function parts() { return ['a', null, '', 'bcd']; }
+    /** @param {string[]} a @param {int32} i @returns {string} */
+    function at(a, i) { return a[i] === null ? null : a[i]; }
+    /** @param {string[]} a @param {int32} i */
+    function clear(a, i) { a[i] = null; }
+
+    export function table(n) { const t = new Table(); const m = n | 0; for (let i = 0; i < m; i++) t.add('k' + i, i, i); let s = 0; for (let i = 0; i < m + 3; i++) { const at = t.slot('k' + i, i); if (t.keys[at] !== null) s = (s * 3 + t.values[at] + t.keys[at].length) | 0; } return s; }
+    export function free(n) { const t = new Table(); const m = n | 0; for (let i = 0; i < m; i++) t.add('k' + i, 5, i); let s = 0; for (let i = 0; i < t.keys.length; i++) if (t.keys[i] === null) ++s; return s; }
+    export function kind(i) { const p = parts(); const s = p[i | 0]; return s === null ? 'null' : 'text ' + s; }
+    export function size(i) { return parts()[i | 0].length; }
+    export function same(i, j) { const p = parts(); return p[i | 0] === p[j | 0]; }
+    export function through(i) { const p = parts(); const s = at(p, i | 0); clear(p, 3); return (s === null ? 'null' : s) + (p[3] === null ? '!' : p[3]); }
+    export function moved(i) { const p = parts(); let k = i | 0; if (p[k] !== null) { k = 1; return p[k] === null ? 'moved' : p[k]; } return 'none'; }
+    export function global(i) { const k = i | 0; if (k > 1) shared[k - 2] = k === 2 ? null : 'h'; const r = (shared[0] === null ? '-' : shared[0]) + (shared[1] === null ? '-' : shared[1]); shared[0] = 'g'; shared[1] = null; return r; }
+    export function plain(i) { const a = new Array(3); for (let k = 0; k < 3; k++) a[k] = ''; a[i | 0] = 'x'; return a[0] + '|' + a[1] + '|' + a[2]; }
+    """;
+
+  /// <summary>Every call of <see cref="Elements"/> with the value node gives, its <c>TypeError</c> as the trap.</summary>
+  public static IReadOnlyList<(PrototypeCall Call, string Value)> ElementCalls { get; } = [
+    (new("table", [0]), "0"), (new("table", [1]), "2"), (new("table", [2]), "9"), (new("table", [3]), "31"), (new("table", [31]), "-705335810"),
+    (new("table", [32]), "-2116007396"), (new("table", [200]), "-82096920"), (new("free", [0]), "4"), (new("free", [1]), "3"), (new("free", [2]), "6"),
+    (new("free", [5]), "11"), (new("kind", [0]), "text a"), (new("kind", [1]), "null"), (new("kind", [2]), "text "), (new("kind", [3]), "text bcd"), (new("size", [0]), "1"),
+    (new("size", [1]), "trap: null reference"), (new("size", [2]), "0"), (new("size", [3]), "3"), (new("through", [0]), "a!"), (new("through", [1]), "null!"),
+    (new("through", [2]), "!"), (new("through", [3]), "bcd!"), (new("moved", [0]), "moved"), (new("moved", [1]), "none"), (new("moved", [2]), "moved"),
+    (new("moved", [3]), "moved"), (new("same", [0, 0]), "true"), (new("same", [0, 1]), "false"), (new("same", [1, 0]), "false"), (new("same", [1, 1]), "true"),
+    (new("same", [2, 1]), "false"), (new("same", [2, 2]), "true"), (new("global", [0]), "g-"), (new("global", [2]), "--"), (new("global", [3]), "gh"),
+    (new("plain", [0]), "x||"), (new("plain", [2]), "||x")
+  ];
+
 }

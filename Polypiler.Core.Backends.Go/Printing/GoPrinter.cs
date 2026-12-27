@@ -188,6 +188,7 @@ public static class GoPrinter {
           }
 
           this.Write(function.Name);
+          this.TypeParameters(function.TypeParameters);
           this.Signature(function.Signature);
           this.Write(" ");
           this.Block(function.Body);
@@ -201,7 +202,9 @@ public static class GoPrinter {
           this.Spec(variable.Spec);
           break;
         case GoTypeDecl type:
-          this.Write("type " + type.Name + " ");
+          this.Write("type " + type.Name);
+          this.TypeParameters(type.TypeParameters);
+          this.Write(" ");
           this.Expression(type.Declared);
           break;
         default:
@@ -209,6 +212,17 @@ public static class GoPrinter {
       }
 
       this.NewLine();
+    }
+
+    /// <summary><c>[K comparable, V any]</c>, nothing for a declaration that is not generic.</summary>
+    private void TypeParameters(IReadOnlyList<GoField> parameters) {
+      for (var index = 0; index < parameters.Count; ++index) {
+        this.Write(index == 0 ? "[" : ", ");
+        this.Field(parameters[index]);
+      }
+
+      if (parameters.Count > 0)
+        this.Write("]");
     }
 
     private void Spec(GoValueSpec spec) {
@@ -521,6 +535,15 @@ public static class GoPrinter {
           this.Expr0(index.Index, depth + 1);
           this.Write("]");
           break;
+        case GoInstance instance:
+          this.Expression(instance.Target);
+          for (var position = 0; position < instance.Arguments.Count; ++position) {
+            this.Write(position == 0 ? "[" : ", ");
+            this.Expression(instance.Arguments[position]);
+          }
+
+          this.Write("]");
+          break;
         case GoSliceExpr slice:
           this.Slice(slice, depth);
           break;
@@ -657,7 +680,7 @@ public static class GoPrinter {
       this.Write("}");
     }
 
-    /// <summary>An interface type: <c>interface{}</c>, or one method to a line, as gofmt writes it.</summary>
+    /// <summary>An interface type: <c>interface{}</c>, or one method or embedded interface to a line, as gofmt writes it.</summary>
     private void Interface(GoInterfaceType type) {
       if (type.Methods.Count == 0) {
         this.Write("interface{}");
@@ -670,7 +693,11 @@ public static class GoPrinter {
       foreach (var method in type.Methods) {
         this.Indentation();
         this.Write(string.Join(", ", method.Names));
-        this.Signature((GoFuncType)method.FieldType);
+        if (method.Names.Count > 0)
+          this.Signature((GoFuncType)method.FieldType);
+        else
+          this.Expression(method.FieldType);
+
         this.NewLine();
       }
 

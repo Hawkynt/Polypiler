@@ -59,8 +59,9 @@ internal static class JsDoc {
   /// <param name="classes">The class of the file a name names, or <see langword="null"/> when none does.</param>
   /// <param name="defaulted">
   /// Whether the code gives the parameter a default. An optional parameter, <c>[name]</c>, that it does not give one may be
-  /// undefined, which no stated type holds: it takes what the calls pass, as one without JSDoc does (#2525). So does an optional
-  /// one of a spelling that is not supported.
+  /// undefined, which no stated number, string or array holds: it takes what the calls pass, as one without JSDoc does (#2525). So
+  /// does an optional one of a spelling that is not supported. One stated as an object of a class is the object or undefined, which
+  /// a reference holds, so that a call that leaves it out still finds the class stated (#2879).
   /// </param>
   public static (bool Stated, JsType? Type) ParameterType(string? comment, string name, System.Func<string, ClassModel?> classes, bool defaulted = true) {
     foreach (Match tag in _parameter.Matches(comment ?? ""))
@@ -70,6 +71,9 @@ internal static class JsDoc {
           return (false, null);
 
         var type = Declared(tag.Groups["type"].Value, classes);
+        if (tag.Groups["optional"].Success && !defaulted && type is { Kind: JsKind.Object, Class: not null })
+          return (true, type.OrUndefined());
+
         return tag.Groups["optional"].Success && (!defaulted || type is null) ? (false, null) : (true, type);
       }
 

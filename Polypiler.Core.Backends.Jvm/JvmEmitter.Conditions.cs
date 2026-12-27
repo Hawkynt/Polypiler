@@ -15,9 +15,27 @@ public static partial class JvmEmitter {
       /// other condition is computed as a boolean and tested.
       /// </summary>
       private void EmitJump(IrExpr condition, bool when, JvmLabel target) {
+        if (Decided(condition) is { } known) {
+          if (known == when)
+            this.Code.EmitGoto(target);
+          return;
+        }
+
         switch (condition) {
           case IrUnary { Op: IrUnaryOp.LogicalNot } negated:
             this.EmitJump(negated.Operand, !when, target);
+            break;
+          case IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } logic when Decided(logic.Right) is { } right:
+            // x && true is x; x && false is false, but x runs (#3517).
+            if (right != (logic.Op == IrBinaryOp.LogicalOr)) {
+              this.EmitJump(logic.Left, when, target);
+              break;
+            }
+
+            this.EmitExpr(logic.Left);
+            this.Code.EmitPop();
+            if (right == when)
+              this.Code.EmitGoto(target);
             break;
           case IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } logic: {
             // The value of the left side that decides without the right one: false of an and, true of an or.
@@ -55,6 +73,29 @@ public static partial class JvmEmitter {
         }
       }
 
+      /// <summary>
+      /// The value of a condition that needs no test (#3517): a constant, and <c>!</c>, <c>&amp;&amp;</c> and <c>||</c> that a
+      /// constant decides. <see langword="null"/> where it has to be computed, and where an operand has an effect.
+      /// </summary>
+      private static bool? Decided(IrExpr condition) {
+        switch (condition) {
+          case IrConst constant:
+            return constant.Value != 0;
+          case IrUnary { Op: IrUnaryOp.LogicalNot } negated:
+            return !Decided(negated.Operand);
+          case IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } logic:
+            var decides = logic.Op == IrBinaryOp.LogicalOr;
+            var left = Decided(logic.Left);
+            if (left == decides)
+              return decides;
+
+            var right = Decided(logic.Right);
+            return left is not null || (right == decides && IrPurity.IsPure(logic.Left)) ? right : null;
+          default:
+            return null;
+        }
+      }
+
       private void EmitNullJump(IrExpr value, bool when, JvmLabel target) {
         this.EmitExpr(value);
         this.Code.EmitBranch(when ? JvmOpcode.Ifnull : JvmOpcode.Ifnonnull, target);
@@ -77,13 +118,14 @@ public static partial class JvmEmitter {
         var jump = when ? comparison.Op : Opposite(comparison.Op);
         var isEquality = comparison.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual;
         var type = comparison.Left.Type.Integral;
+        var isSigned = type.IsSigned || isEquality || (this._bounds.IsNeverNegative(comparison.Left) && this._bounds.IsNeverNegative(comparison.Right));
         this.EmitExpr(comparison.Left);
         if (type.IsBigInt) {
           this.EmitBigComparisonJump(comparison, jump, target);
           return;
         }
 
-        if (!type.IsFloat && !type.IsLong && comparison.Right is IrConst { Value: 0 } && (isEquality || type.Representation != IrType.U32)) {
+        if (!type.IsFloat && !type.IsLong && comparison.Right is IrConst { Value: 0 } && isSigned) {
           this.Code.EmitBranch(ZeroBranchOpcode(jump), target);
           return;
         }
@@ -95,11 +137,11 @@ public static partial class JvmEmitter {
             ? (nanIsGreater ? JvmOpcode.Fcmpg : JvmOpcode.Fcmpl)
             : (nanIsGreater ? JvmOpcode.Dcmpg : JvmOpcode.Dcmpl), 2, VType.Int);
         } else if (type.IsLong) {
-          if (type.IsSigned || isEquality)
+          if (isSigned)
             this.Code.EmitOp(JvmOpcode.Lcmp, 2, VType.Int);
           else
             this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Long", "compareUnsigned", "(JJ)I", 2, VType.Int);
-        } else if (type.Representation == IrType.U32 && !isEquality) {
+        } else if (!isSigned) {
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/lang/Integer", "compareUnsigned", "(II)I", 2, VType.Int);
         } else {
           this.Code.EmitBranch(IntCmpBranchOpcode(jump), target);

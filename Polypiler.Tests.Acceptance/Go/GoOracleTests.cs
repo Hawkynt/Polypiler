@@ -9,6 +9,7 @@ using NUnit.Framework;
 using Polypiler.Core.Frontends.Go;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Support;
 using Polypiler.Tests.Frontends.Go.Support;
 
 namespace Polypiler.Tests.Acceptance.Go;
@@ -43,21 +44,14 @@ public sealed class GoOracleTests {
 
   /// <summary>What Go decides of files: <c>P</c> asks go/parser, <c>T</c> go/types.</summary>
   private static Dictionary<string, Verdict> Ask(IEnumerable<(string Kind, string Path)> requests) {
-    var start = new ProcessStartInfo(_oracle.Value) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, StandardOutputEncoding = Encoding.UTF8 };
+    var start = new ProcessStartInfo(_oracle.Value) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, StandardOutputEncoding = Encoding.UTF8, StandardInputEncoding = new UTF8Encoding(false) };
     start.Environment["GOTOOLCHAIN"] = "local";
     start.Environment["GOPROXY"] = "off";
     start.Environment["CGO_ENABLED"] = "0";
-    using var process = Process.Start(start)!;
-    var output = process.StandardOutput.ReadToEndAsync();
-    var errors = process.StandardError.ReadToEndAsync();
-    using (var input = new StreamWriter(process.StandardInput.BaseStream, new UTF8Encoding(false)))
-      foreach (var (kind, path) in requests)
-        input.WriteLine($"{kind} {path}");
-
-    process.WaitForExit();
-    Assert.That(process.ExitCode, Is.Zero, errors.Result);
+    var process = ChildProcess.Run(start, input: string.Concat(requests.Select(request => $"{request.Kind} {request.Path}{Environment.NewLine}")));
+    Assert.That(process.ExitCode, Is.Zero, process.Stderr);
     var verdicts = new Dictionary<string, Verdict>(StringComparer.Ordinal);
-    foreach (var line in output.Result.Split('\n', StringSplitOptions.RemoveEmptyEntries)) {
+    foreach (var line in process.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries)) {
       using var document = JsonDocument.Parse(line);
       var root = document.RootElement;
       var constants = root.TryGetProperty("constants", out var list)
@@ -75,9 +69,8 @@ public sealed class GoOracleTests {
     start.ArgumentList.Add("env");
     start.ArgumentList.Add("GOROOT");
     start.Environment["GOTOOLCHAIN"] = "local";
-    using var process = Process.Start(start)!;
-    var root = process.StandardOutput.ReadToEnd().Trim();
-    process.WaitForExit();
+    var process = ChildProcess.Run(start);
+    var root = process.Stdout.Trim();
     return Directory.Exists(root) ? root : null;
   }
 

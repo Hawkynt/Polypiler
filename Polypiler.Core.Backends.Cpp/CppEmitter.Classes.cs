@@ -38,9 +38,15 @@ public static partial class CppEmitter {
           this._classFunctionOwners[ctor.Function] = exCls;
 
       var classes = OrderClassesByHierarchy(module.Types.OfType<IrClassType>().Where(IsUserClass).ToList());
+      this._memberNames.Clear();
       foreach (var cls in classes) {
         var clsName = this._typeNames[cls];
-        var takenMembers = new HashSet<string>(StringComparer.Ordinal) { clsName };
+        // C++ has one scope for the fields and the methods of a class, and a name in it hides that of a base class: the class's
+        // own members give way to the names it inherits and to those its overrides and implementations must have (#3210).
+        var takenMembers = this._memberNames[cls] = new HashSet<string>(StringComparer.Ordinal) { clsName };
+        if (cls.Base is { } above && this._memberNames.TryGetValue(above, out var inherited))
+          takenMembers.UnionWith(inherited);
+        takenMembers.UnionWith(cls.Methods.Where(method => method.Overrides is null && method.Implements.Count > 0).Select(method => this._methodNames[method.Implements[0]]));
 
         foreach (var field in cls.Fields) {
           var fname = CppNaming.Free(CppNaming.Identifier(field.Name, "field"), takenMembers.Contains);
@@ -63,13 +69,11 @@ public static partial class CppEmitter {
           if (method.Overrides is { } overridden) {
             var slotName = this._methodNames[overridden.Root];
             this._methodNames[method] = slotName;
-            takenMembers.Add(slotName);
             continue;
           }
           if (method.Implements.Count > 0) {
             var ifaceName = this._methodNames[method.Implements[0]];
             this._methodNames[method] = ifaceName;
-            takenMembers.Add(ifaceName);
             continue;
           }
 
@@ -79,6 +83,8 @@ public static partial class CppEmitter {
           this._methodNames[method] = assigned;
         }
       }
+
+      this.NameTwoSteps(this._steps, classes);
     }
 
     private static bool IsUserClass(IrClassType cls)
@@ -112,6 +118,7 @@ public static partial class CppEmitter {
       var interfaces = module.Types.OfType<IrInterfaceType>().ToList();
       var classes = OrderClassesByHierarchy(module.Types.OfType<IrClassType>().Where(IsUserClass).ToList());
       var userExceptions = module.Types.OfType<IrClassType>().Where(c => !c.IsLibrary && IrExceptionClass.IsException(c)).ToList();
+      this.FindSkippedClasses(classes);
 
       foreach (var iface in interfaces)
         text.Append("class ").Append(this._typeNames[iface]).Append(";\n");
@@ -129,7 +136,6 @@ public static partial class CppEmitter {
         text.Append("  virtual ~").Append(name).Append("() = default;\n");
         foreach (var method in iface.Methods) {
           var fn = this._functionMap[method.Function];
-          this.AnalyzeParamModes(fn);
           text.Append("  virtual ").Append(this.FormatFunctionSignature(fn, this._methodNames[method], inHeader: true, withParamNames: true, skipParams: 1)).Append(" = 0;\n");
         }
         text.Append("};\n\n");
@@ -162,11 +168,11 @@ public static partial class CppEmitter {
         text.Append("class ").Append(name).Append(" : ").AppendJoin(", ", bases).Append(" {\npublic:\n");
 
         foreach (var field in cls.Fields)
-          text.Append("  ").Append(this.CppType(field.Type, inHeader: true)).Append(' ').Append(this._fieldNames[field]).Append("{};\n");
+          text.Append("  ").Append(this.CppType(field.Type, inHeader: true, this._forms.Of(field))).Append(' ').Append(this._fieldNames[field]).Append("{};\n");
 
         foreach (var sf in cls.StaticFields) {
           var localName = this._globalNames[sf][(name.Length + 2)..];
-          text.Append("  static ").Append(this.CppType(sf.Type, inHeader: true)).Append(' ').Append(localName).Append(";\n");
+          text.Append("  static ").Append(this.CppType(sf.Type, inHeader: true, this._forms.Of(sf))).Append(' ').Append(localName).Append(";\n");
         }
 
         if (cls.Fields.Count > 0 || cls.StaticFields.Count > 0)
@@ -174,19 +180,19 @@ public static partial class CppEmitter {
 
         text.Append("  virtual ~").Append(name).Append("() = default;\n");
 
-        if (cls.Constructors.Count == 0) {
+        if (this._twoSteps.ContainsKey(cls)) {
+          this.EmitFactoryDeclarations(cls, text);
+        } else if (cls.Constructors.Count == 0) {
           text.Append("  ").Append(name).Append("() = default;\n");
         } else {
           foreach (var ctor in cls.Constructors) {
             var fn = this._functionMap[ctor.Function];
-            this.AnalyzeParamModes(fn);
-            text.Append("  ").Append(this.FormatCtorSignature(name, fn, inHeader: true)).Append(";\n");
+            text.Append("  ").Append((fn.Parameters.Count == 2 ? "explicit " : "") + this.FormatConstruction(name, fn)).Append(";\n");
           }
         }
 
         foreach (var method in cls.Methods) {
           var fn = this._functionMap[method.Function];
-          this.AnalyzeParamModes(fn);
           var skip = method.IsStatic ? 0 : 1;
           var sig = this.FormatFunctionSignature(fn, this._methodNames[method], inHeader: true, withParamNames: true, skipParams: skip);
           var prefix = method.IsStatic ? "static " : (method.Dispatch is IrDispatch.Virtual or IrDispatch.Abstract ? "virtual " : "");
@@ -198,21 +204,24 @@ public static partial class CppEmitter {
         if (cls.IsRecord)
           text.Append("  bool operator==(const ").Append(name).Append("& other) const;\n");
 
+        if (this._twoSteps.ContainsKey(cls))
+          this.EmitTwoStepMembers(cls, text);
+        else
+          this.EmitSkippedConstructor(cls, text);
         text.Append("};\n\n");
       }
     }
 
-    private string FormatCtorSignature(string clsName, IrFunction fn, bool inHeader) {
-      var modes = this._paramModes[fn];
+    /// <summary>The name and the parameters a constructor of the source is declared with in the header.</summary>
+    private string FormatConstruction(string name, IrFunction fn) {
+      var modes = this._forms.Modes(fn);
       var sb = new StringBuilder();
-      if (fn.Parameters.Count == 2)
-        sb.Append("explicit ");
-      sb.Append(clsName).Append('(');
+      sb.Append(name).Append('(');
       for (var i = 1; i < fn.Parameters.Count; ++i) {
         if (i > 1)
           sb.Append(", ");
         var p = fn.Parameters[i];
-        sb.Append(this.FormatParamType(p.Type, modes[i], inHeader)).Append(' ').Append(CppNaming.Identifier(p.Name, "p"));
+        sb.Append(this.FormatParamType(fn, p, modes[i], inHeader: true)).Append(' ').Append(CppNaming.Identifier(p.Name, "p"));
       }
       sb.Append(')');
       return sb.ToString();
@@ -226,8 +235,8 @@ public static partial class CppEmitter {
         var clsName = this._typeNames[cls];
 
         foreach (var sf in cls.StaticFields) {
-          var sType = this.CppType(sf.Type, inHeader: false);
-          var init = sf.Initializer is { } expr ? this.EmitExpr(expr) : this.DefaultValue(sf.Type);
+          var sType = this.CppType(sf.Type, inHeader: false, this._forms.Of(sf));
+          var init = sf.Initializer is { } expr ? this.EmitAlone(expr) : this.DefaultValue(sf.Type, this._forms.Of(sf));
           text.Append(sType).Append(' ').Append(this._globalNames[sf]).Append(" = ").Append(init).Append(";\n\n");
         }
 
@@ -253,7 +262,7 @@ public static partial class CppEmitter {
       this._currentFunction = fn;
       this._currentThis = fn.Parameters[0];
       this._locals.Clear();
-      this.EnterCells(fn);
+      this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;
@@ -271,33 +280,40 @@ public static partial class CppEmitter {
         this._locals[local] = lname;
       }
 
+      this._variableNames = taken;
       var startIndex = 0;
-      var initList = "";
-      if (fn.Body.Statements.Count > 0 &&
+      var isTwoSteps = this._twoSteps.TryGetValue(cls, out var steps);
+      var initList = isTwoSteps ? "" : this.SkippingInitializer(cls);
+      // One made in two steps calls the other constructor as it calls any function.
+      if (!isTwoSteps && fn.Body.Statements.Count > 0 &&
           fn.Body.Statements[0] is IrExprStmt { Expression: IrCall ctorCall } &&
           ctorCall.Arguments.Count >= 1 &&
           ctorCall.Arguments[0] is IrLocalRef firstRef &&
           ReferenceEquals(firstRef.Local, this._currentThis)) {
-        var ctorArgs = string.Join(", ", ctorCall.Arguments.Skip(1).Select(this.EmitExpr));
+        // C++ evaluates what stands in braces left to right, arguments in parentheses in any order.
+        var ctorArgs = string.Join(", ", ctorCall.Arguments.Skip(1).Select(this.EmitAlone));
+        ctorArgs = this._order.Chained.Contains(ctorCall) ? $"{{{ctorArgs}}}" : $"({ctorArgs})";
         if (cls.Base is { } baseCls && baseCls.Constructors.Any(c => c.Function == ctorCall.Function)) {
-          initList = $" : {this._typeNames[baseCls]}({ctorArgs})";
+          initList = $" : {this._typeNames[baseCls]}{ctorArgs}";
           startIndex = 1;
         } else if (cls.Constructors.Any(c => c.Function == ctorCall.Function)) {
-          initList = $" : {clsName}({ctorArgs})";
+          initList = $" : {clsName}{ctorArgs}";
           startIndex = 1;
         }
       }
 
-      var modes = this._paramModes[fn];
+      var modes = this._forms.Modes(fn);
       var usedLocals = CollectReferencedLocals(fn.Body);
-      text.Append(clsName).Append("::").Append(clsName).Append('(');
+      if (isTwoSteps && !cls.IsAbstract)
+        this.EmitFactoryDefinition(cls, fn, taken, text);
+      text.Append(isTwoSteps ? "void " : "").Append(clsName).Append("::").Append(isTwoSteps ? steps.Construct : clsName).Append('(');
       for (var i = 1; i < fn.Parameters.Count; ++i) {
         if (i > 1)
           text.Append(", ");
         var p = fn.Parameters[i];
         if (!usedLocals.Contains(p))
           text.Append("[[maybe_unused]] ");
-        text.Append(this.FormatParamType(p.Type, modes[i], inHeader: false)).Append(' ').Append(this._locals[p]);
+        text.Append(this.FormatParamType(fn, p, modes[i], inHeader: false)).Append(' ').Append(this._locals[p]);
       }
       text.Append(')').Append(initList).Append(" {\n");
       foreach (var p in fn.Parameters.Skip(1)) {
@@ -308,21 +324,22 @@ public static partial class CppEmitter {
         var cell = CppNaming.Free("ply_cell_" + orig, taken.Contains);
         taken.Add(cell);
         this._locals[p] = cell;
-        text.Append("  auto ").Append(cell).Append(" = std::make_shared<").Append(this.CppType(p.Type, inHeader: false)).Append(">(").Append(orig).Append(");\n");
+        text.Append("  auto ").Append(cell).Append(" = std::make_shared<").Append(this.TypeOf(p)).Append(">(").Append(orig).Append(");\n");
       }
       this.EmitBlockStatements(fn.Body, text, 1, startIndex);
       text.Append("}\n\n");
 
+      this._variableNames = [];
       this._currentThis = null;
       this._currentFunction = null;
-      this.LeaveCells();
+      this._capturedLocals = [];
     }
 
     private void EmitMethodDefinition(string clsName, IrMethod method, IrFunction fn, StringBuilder text) {
       this._currentFunction = fn;
       this._currentThis = method.IsStatic ? null : fn.Parameters[0];
       this._locals.Clear();
-      this.EnterCells(fn);
+      this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;
@@ -341,9 +358,10 @@ public static partial class CppEmitter {
         this._locals[local] = lname;
       }
 
-      var modes = this._paramModes[fn];
+      this._variableNames = taken;
+      var modes = this._forms.Modes(fn);
       var usedLocals = CollectReferencedLocals(fn.Body);
-      var ret = this.CppType(fn.ReturnType, inHeader: false);
+      var ret = this.CppType(fn.ReturnType, inHeader: false, this._forms.ResultOf(fn));
       text.Append(ret).Append(' ').Append(clsName).Append("::").Append(this._methodNames[method]).Append('(');
       for (var i = skip; i < fn.Parameters.Count; ++i) {
         if (i > skip)
@@ -351,15 +369,16 @@ public static partial class CppEmitter {
         var p = fn.Parameters[i];
         if (!usedLocals.Contains(p))
           text.Append("[[maybe_unused]] ");
-        text.Append(this.FormatParamType(p.Type, modes[i], inHeader: false)).Append(' ').Append(this._locals[p]);
+        text.Append(this.FormatParamType(fn, p, modes[i], inHeader: false)).Append(' ').Append(this._locals[p]);
       }
       text.Append(") {\n");
       this.EmitFunctionBodyWithSemantics(fn, [.. fn.Parameters.Skip(skip)], usedLocals, taken, text, 1);
       text.Append("}\n\n");
 
+      this._variableNames = [];
       this._currentThis = null;
       this._currentFunction = null;
-      this.LeaveCells();
+      this._capturedLocals = [];
       this._asyncElementType = null;
       this._seqVecName = null;
     }
@@ -392,7 +411,7 @@ public static partial class CppEmitter {
     private string EmitClassFieldLoad(IrFieldLoad load) {
       if (load.Field == IrExceptionClass.Message) {
         this._sourceIncludes.Add("<string>");
-        return $"std::string(({this.EmitExpr(load.Target)}).what())";
+        return $"std::string({CppText.Member(this.EmitExpr(load.Target), "what()")})";
       }
 
       var fname = this._fieldNames[load.Field];
@@ -400,20 +419,20 @@ public static partial class CppEmitter {
         return $"this->{fname}";
 
       this.UseHelper(CppHelpers.NonNull);
-      return $"{CppHelpers.NonNull}({this.EmitExpr(load.Target)})->{fname}";
+      return $"{CppHelpers.NonNull}({this.EmitAlone(load.Target)})->{fname}";
     }
 
     private void EmitClassFieldStore(IrFieldStore store, StringBuilder text, int indent) {
       var pad = Indent(indent);
       var fname = this._fieldNames[store.Field];
-      var val = this.EmitExpr(store.Value);
+      var val = this.EmitAlone(store.Value);
       if (store.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis)) {
         text.Append(pad).Append("this->").Append(fname).Append(" = ").Append(val).Append(";\n");
         return;
       }
 
       this.UseHelper(CppHelpers.NonNull);
-      text.Append(pad).Append(CppHelpers.NonNull).Append('(').Append(this.EmitExpr(store.Target))
+      text.Append(pad).Append(CppHelpers.NonNull).Append('(').Append(this.EmitAlone(store.Target))
         .Append(")->").Append(fname).Append(" = ").Append(val).Append(";\n");
     }
 
@@ -423,53 +442,58 @@ public static partial class CppEmitter {
         return this.EmitExceptionConstruction(cls, objNew.Arguments);
 
       this._sourceIncludes.Add("<memory>");
-      var clsName = this._typeNames[cls];
-      var args = string.Join(", ", objNew.Arguments.Select(this.EmitExpr));
-      return $"std::make_shared<{clsName}>({args})";
+      return this.EmitWithArguments(objNew.Constructor.Function, 1, objNew.Arguments, objNew.Type, arguments => this._twoSteps.TryGetValue(cls, out var steps)
+        ? $"{this._typeNames[cls]}::{steps.Make}({arguments})"
+        : $"std::make_shared<{this._typeNames[cls]}>({arguments})");
     }
 
-    private string EmitMethodCall(IrMethodCall call) {
+    private string EmitMethodCall(IrMethodCall call)
+      => this.EmitWithArguments(call.Method.Function, call.Target is null ? 0 : 1, call.Arguments, call.Type, arguments => $"{this.EmitMethod(call)}({arguments})");
+
+    /// <summary>The method a call names, behind the object it is called on.</summary>
+    private string EmitMethod(IrMethodCall call) {
       var methodName = this._methodNames[call.Method];
-      var args = string.Join(", ", call.Arguments.Select(this.EmitExpr));
-
-      if (call.Target is null) {
-        var owner = this._classFunctionOwners[call.Method.Function];
-        return $"{this._typeNames[owner]}::{methodName}({args})";
-      }
-
-      if (call.Kind == IrMethodCallKind.Base) {
-        var owner = this._classFunctionOwners[call.Method.Function];
-        return $"this->{this._typeNames[owner]}::{methodName}({args})";
-      }
-
+      if (call.Target is null)
+        return $"{this._typeNames[this._classFunctionOwners[call.Method.Function]]}::{methodName}";
+      if (call.Kind == IrMethodCallKind.Base)
+        return $"this->{this._typeNames[this._classFunctionOwners[call.Method.Function]]}::{methodName}";
       if (call.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis))
-        return $"this->{methodName}({args})";
+        return $"this->{methodName}";
 
       this.UseHelper(CppHelpers.NonNull);
-      return $"{CppHelpers.NonNull}({this.EmitExpr(call.Target)})->{methodName}({args})";
+      return $"{CppHelpers.NonNull}({this.EmitCallee(call.Target, call.Method.Function)})->{methodName}";
+    }
+
+    /// <summary>
+    /// What a call is made on: the place itself, or a copy of the pointer or the function value, which lives until
+    /// the call has returned, where the call may give the place another one (#3297).
+    /// </summary>
+    private string EmitCallee(IrExpr callee, string? called) {
+      var code = this.EmitAlone(callee);
+      return this._forms.MayBeLetGo(this.FunctionName, callee, called) ? $"{this.TypeOf(callee)}({code})" : code;
     }
 
     private string EmitTypeTest(IrTypeTest test) {
       this._sourceIncludes.Add("<memory>");
       var targetName = this._typeNames[test.Target.Declaration!];
-      return $"(std::dynamic_pointer_cast<{targetName}>({this.EmitExpr(test.Value)}) != nullptr)";
+      return $"(std::dynamic_pointer_cast<{targetName}>({this.EmitAlone(test.Value)}) != nullptr)";
     }
 
     private string EmitAsCast(IrAsCast cast) {
       this._sourceIncludes.Add("<memory>");
       var targetName = this._typeNames[cast.Type.Declaration!];
-      return $"std::dynamic_pointer_cast<{targetName}>({this.EmitExpr(cast.Value)})";
+      return $"std::dynamic_pointer_cast<{targetName}>({this.EmitAlone(cast.Value)})";
     }
 
     private string EmitCast(IrCast cast) {
       this.UseHelper(CppHelpers.Cast);
       var targetName = this._typeNames[cast.Type.Declaration!];
-      return $"{CppHelpers.Cast}<{targetName}>({this.EmitExpr(cast.Value)})";
+      return $"{CppHelpers.Cast}<{targetName}>({this.EmitAlone(cast.Value)})";
     }
 
     private string EmitClassRecordEquals(IrStructEquals equals) {
-      var l = this.EmitExpr(equals.Left);
-      var r = this.EmitExpr(equals.Right);
+      var l = this.EmitAlone(equals.Left);
+      var r = this.EmitAlone(equals.Right);
       return $"[&]() {{ auto ply_l = {l}; auto ply_r = {r}; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }}()";
     }
 
@@ -490,7 +514,7 @@ public static partial class CppEmitter {
       if (arguments.Count == 0)
         return $"{exType}({CppNaming.StringLiteral(IrExceptionClass.DefaultMessage(cls))})";
 
-      return $"{exType}({this.EmitExpr(arguments[0])})";
+      return $"{exType}({CppText.Alone(this.EmitHeld(arguments[0]))})";
     }
 
     private string ExceptionCppType(IrClassType cls, bool inHeader) {

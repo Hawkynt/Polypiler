@@ -10,7 +10,7 @@ Feature: Discards in C# sources
     And the file "out/snippet.py" contains "    _next()"
 
   Scenario: A discarded tuple is refused
-    Given the file "Snippet.cs" with content "public static class Snippet { public static int F(int a) { _ = (a, 1); return a; } }"
+    Given the file "Snippet.cs" with content "public static class Snippet { public static int F(int a) { _ = (a, \"x\"); return a; } }"
     When I run "polypiler translate Snippet.cs --from csharp --to python --output out"
     Then the exit code is 3
-    And stderr contains "(int a, int)"
+    And stderr contains "a tuple with an element of the type str"

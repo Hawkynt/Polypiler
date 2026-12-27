@@ -84,6 +84,29 @@ public sealed class CSharpDefaultParameterTests {
   [TestCase("static int G(Func<int, int> f = null) => f == null ? 5 : f(1); public static int F() => G() * 10 + G(x => x + 1);")]
   public void AbsentValues_AndEnums(string members) => AgreesWithDotNet(Snippet(members, "public enum Mode { Slow, Fast = 4 } public sealed class D { public int V = 2; }"));
 
+  /// <summary>A span or a memory that is left out is an empty one (#3174), of every declaration and beside other defaults and names.</summary>
+  [TestCase("static int G(ReadOnlySpan<byte> p = default) => p.Length; public static int F() => G() * 10 + G(new byte[3]) + G(p: [1, 2]);")]
+  [TestCase("static int G(Span<int> p = default) { p.Clear(); return p.IsEmpty ? 5 : p.Length; } public static int F() => G() * 10 + G(new int[3]);")]
+  [TestCase("static int G(ReadOnlyMemory<byte> p = default) => p.Length + 1; public static int F() => G() * 10 + G(new byte[3]);")]
+  [TestCase("static int G(Memory<ushort> p = default) => p.Span.Length + 1; public static int F() => G() * 10 + G(new ushort[3]);")]
+  [TestCase("static int G(ReadOnlySpan<byte> d, int n = 32, ReadOnlySpan<byte> p = default) => d.Length * 100 + n + p.Length; public static int F() => G([1]) + G([1], 2) + G([1], p: [1, 2, 3]) + G([1], 4, [5]);")]
+  [TestCase("static int G(ReadOnlySpan<byte> p = default, ReadOnlySpan<double> q = default, int n = 7) => p.Length * 100 + q.Length * 10 + n; public static int F() => G() + G(n: 2) + G([1], n: 3) + G(q: [1.5]);")]
+  [TestCase("public static int F() { return G(1) + G(1, [2, 3]); int G(int a, ReadOnlySpan<byte> p = default) => a * 10 + p.Length; }")]
+  [TestCase("sealed class D { public int V; public D(int a, ReadOnlySpan<byte> p = default) { V = a * 10 + p.Length; } public int M(ReadOnlySpan<byte> p = default) => V + p.Length; } public static int F() => new D(1).M() * 100 + new D(2, [3]).M([4, 5]);")]
+  [TestCase("static int G(ReadOnlySpan<byte> p = default) => p[0]; public static int F() { try { return G(); } catch (IndexOutOfRangeException) { return -1; } }")]
+  public void SpanLeftOut_IsEmpty(string members) => AgreesWithDotNet(Snippet(members));
+
+  /// <summary>The C# written back keeps the defaults behind the last span; that one and those before it are given by every caller (#3174).</summary>
+  [TestCase("int n = 32, ReadOnlySpan<byte> p = default", 0), TestCase("ReadOnlySpan<byte> p = default, int n = 32", 1), TestCase("int a = 1, ReadOnlySpan<byte> p = default, int n = 32, bool b = true", 2)]
+  public void DefaultsBehindASpan_AreWrittenBack(string parameters, int kept) {
+    var module = AgreesWithDotNet(Snippet($"public static int G({parameters}) => n + p.Length; public static int F() => G();"));
+    Assert.That(module.Functions.Single(function => function.Name == "G").Defaults, Has.Count.EqualTo(kept));
+    foreach (var target in new[] { CSharpProfile.Parse("net10.0"), CSharpProfile.Parse("net2.0") }) {
+      var text = LegalizedCSharp.Emit(module, target)[0].Content;
+      Assert.That(GeneratedCSharp.ComplaintsFor(text, target.Name, target.LanguageVersionName), Is.Empty, text);
+    }
+  }
+
   /// <summary>Test design 6: names that change no order of effects.</summary>
   [TestCase("Sub(b: 1, a: 2)"), TestCase("Sub(b: x, a: y)"), TestCase("Sub(a: N(), b: N())"), TestCase("Sub(b: 1, a: N())"), TestCase("Sub(b: N(), a: 1)")]
   [TestCase("Sub(c: 5, a: N(), b: N())"), TestCase("Sub(c: N(), b: x - y)", false), TestCase("Sub(b: N() + x, c: N(), a: 3)"), TestCase("Text(t: \"b\", s: \"a\").Length * N()")]
@@ -136,7 +159,8 @@ public sealed class CSharpDefaultParameterTests {
   /// <summary>Test design 8 and 9: a default outside the subset, and an argument of a kind the call does not take, refused by name.</summary>
   [TestCase("static int G(string s = null) => 1; public static int F() => 1;", "a default parameter value of the type string")]
   [TestCase("static int G(P p = default) => 1; public static int F() => 1;", "a default parameter value of the type P")]
-  [TestCase("static int G(ReadOnlySpan<byte> p = default) => 1; public static int F() => 1;", "a default parameter value of the type System.ReadOnlySpan<byte>")]
+  [TestCase("static int G(ReadOnlySpan<char> p = default) => 1; public static int F() => 1;", "System.ReadOnlySpan<char>")]
+  [TestCase("static int G([System.Runtime.InteropServices.Optional] ReadOnlySpan<byte> p) => 1; public static int F() => 1;", "an attribute on a parameter with a default value")]
   [TestCase("static int G(int? n = 5) => 1; public static int F() => 1;", "a default parameter value of the type int?")]
   [TestCase("static int G([System.Runtime.CompilerServices.CallerLineNumber] int n = 0) => n; public static int F() => 1;", "an attribute on a parameter with a default value")]
   [TestCase("static int G([System.Runtime.InteropServices.Optional] int n) => n; public static int F() => 1;", "an attribute on a parameter with a default value")]

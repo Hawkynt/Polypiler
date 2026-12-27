@@ -70,9 +70,9 @@ public sealed class CppProfileAndApiTests {
 
   [Test]
   public void CheckAndEmit_UnsupportedType_ReportsPLY1451() {
-    var x = L("x", IrType.BigInt);
-    var fn = Function("big", IrType.BigInt, [x], new IrReturn(R(x)));
-    var mod = new IrModule("Big", [fn]);
+    var x = L("x", IrType.Variant);
+    var fn = Function("any", IrType.Variant, [x], new IrReturn(R(x)));
+    var mod = new IrModule("Any", [fn]);
 
     var problems = CppEmitter.Check(mod, CppProfile.Cpp20);
     Assert.That(problems.Any(p => p.Code == CppEmitter.UnsupportedTypeCode), Is.True);
@@ -91,9 +91,8 @@ public sealed class CppProfileAndApiTests {
 
   [Test]
   public void CheckAndEmit_UnsupportedIntrinsic_ReportsPLY1452() {
-    var s = L("s", IrType.String);
-    var re = new IrIntrinsic(IrIntrinsicOp.RegexTest, IrType.Bool, [R(s), new IrStrConst("a+"), new IrStrConst("")]);
-    var mod = new IrModule("Re", [Function("test", IrType.Bool, [s], new IrReturn(re))]);
+    var x = L("x", IrType.F64);
+    var mod = new IrModule("Texts", [Function("text", IrType.String, [x], new IrReturn(NumberTextOperations.VisualBasic(R(x), '.')))]);
     var problems = CppEmitter.Check(mod);
     Assert.That(problems.Any(p => p.Code == CppEmitter.UnsupportedIntrinsicCode), Is.True);
     Assert.That(() => CppEmitter.Emit(mod), Throws.ArgumentException);

@@ -63,6 +63,17 @@ public sealed class ClrOracle : LanguageRunnerBase, IVerificationOracle {
   /// <summary>The key of the toolchain in <c>tooling/toolchains.lock</c>.</summary>
   public const string Toolchain = "dotnet-sdk";
 
+  /// <summary>
+  /// How long a <c>dotnet build</c> of a fixture or of the harness may run, in seconds: 300, not the runner's default of 60. Such a
+  /// build takes about 4 s, but on a Windows runner that runs the unit tests beside it, it starved past 60 s (run 51891236437:
+  /// 32 builds ended with <c>PLY0031</c>, while the same builds took 2.5 to 4.1 s in run 51944452301). A build that hangs still
+  /// ends at this limit with <c>PLY0031</c>.
+  /// </summary>
+  public const int BuildWallTimeSeconds = 300;
+
+  /// <summary>The limits of a build: the runner's defaults, with <see cref="BuildWallTimeSeconds"/> as the wall time.</summary>
+  public static RunLimits BuildLimits { get; } = new(TimeSpan.FromSeconds(BuildWallTimeSeconds), RunLimits.Default.MemoryBytes, RunLimits.Default.OutputBytes, RunLimits.Default.Processes);
+
   /// <summary>The name of the fixture assembly in the run directory.</summary>
   public const string AssemblyFile = "fixture.dll";
 
@@ -85,7 +96,7 @@ public sealed class ClrOracle : LanguageRunnerBase, IVerificationOracle {
   /// <param name="runner">Runs the plans.</param>
   /// <param name="assembly">The assembly's bytes.</param>
   /// <param name="export"><c>Namespace.Type::Method</c>, or with overloads <c>Namespace.Type::Method(System.Int32,System.Int32)</c>.</param>
-  /// <param name="buildLimits">The limits of the harness build; the runner's defaults when <see langword="null"/>.</param>
+  /// <param name="buildLimits">The limits of the harness build; <see cref="BuildLimits"/> when <see langword="null"/>.</param>
   /// <param name="driverLimits">The limits of a harness run; the runner's defaults when <see langword="null"/>.</param>
   /// <param name="signature">The signature of the calls, such as a vector file's, which may mark an array <c>inout</c> to observe it; the derived one (<see cref="Signature"/>) when <see langword="null"/>.</param>
   public ClrOracle(ICrossLanguageRunner runner, ReadOnlyMemory<byte> assembly, string export, RunLimits? buildLimits = null, RunLimits? driverLimits = null, CallSignature? signature = null) {
@@ -94,7 +105,7 @@ public sealed class ClrOracle : LanguageRunnerBase, IVerificationOracle {
     this._runner = runner;
     this._assembly = assembly;
     this._export = export;
-    this._buildLimits = buildLimits ?? RunLimits.Default;
+    this._buildLimits = buildLimits ?? BuildLimits;
     this._driverLimits = driverLimits ?? RunLimits.Default;
     this._signature = signature;
     this._built = new(this.BuildHarness, LazyThreadSafetyMode.ExecutionAndPublication);
@@ -138,7 +149,7 @@ public sealed class ClrOracle : LanguageRunnerBase, IVerificationOracle {
   /// <param name="runner">Runs the plan.</param>
   /// <param name="sources">The sources by file name.</param>
   /// <param name="name">The assembly's name.</param>
-  /// <param name="limits">The limits of the build; the runner's defaults when <see langword="null"/>.</param>
+  /// <param name="limits">The limits of the build; <see cref="BuildLimits"/> when <see langword="null"/>.</param>
   /// <returns>The assembly, or <c>PLY3090</c> with every <c>CS</c> error of the compiler.</returns>
   public static ClrBuild Build(ICrossLanguageRunner runner, IReadOnlyDictionary<string, ReadOnlyMemory<byte>> sources, string name, RunLimits? limits = null) {
     ArgumentNullException.ThrowIfNull(runner);
@@ -151,7 +162,7 @@ public sealed class ClrOracle : LanguageRunnerBase, IVerificationOracle {
       ["NuGet.config"] = Encoding.UTF8.GetBytes(CSharpRunner.OfflineFeed)
     };
     var step = new ProcessSpec(Toolchain, "build", name + ".csproj", "-c", "Release", "-o", OutputFolder, "--nologo", "--disable-build-servers", "-v", "q", "-p:GenerateFullPaths=false");
-    var plan = new RunPlan(files, [step], new(Toolchain, "--version"), limits ?? RunLimits.Default, TrustLevel.Trusted) { Collect = [$"{OutputFolder}/{name}.dll"] };
+    var plan = new RunPlan(files, [step], new(Toolchain, "--version"), limits ?? BuildLimits, TrustLevel.Trusted) { Collect = [$"{OutputFolder}/{name}.dll"] };
     var result = runner.RunAsync(plan).GetAwaiter().GetResult();
     if (result.Outcome == RunOutcome.Completed && result.Collected.TryGetValue($"{OutputFolder}/{name}.dll", out var assembly))
       return new(assembly, []);

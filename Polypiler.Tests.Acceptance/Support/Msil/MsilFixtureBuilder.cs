@@ -3,7 +3,11 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using NUnit.Framework;
 using Polypiler.Core.Verification.Oracles.Msil;
 using Polypiler.Core.Verification.Running;
 using Polypiler.Prototype.Testing;
@@ -26,8 +30,57 @@ public static class MsilFixtureBuilder {
 
   private static readonly ConcurrentDictionary<string, Lazy<ClrBuild>> _built = new(StringComparer.Ordinal);
 
-  /// <summary>The runner of the fixtures: the sandbox of this host, vouched for as isolating, and the toolchains of the lock.</summary>
-  public static ICrossLanguageRunner Runner { get; } = new CrossLanguageRunner(new FixtureSandbox(RunnerTesting.Host), RunnerTesting.Toolchains);
+  private static readonly ICrossLanguageRunner _untimed = new CrossLanguageRunner(new FixtureSandbox(RunnerTesting.Host), RunnerTesting.Toolchains);
+
+  /// <summary>The runner of the fixtures: the sandbox of this host, vouched for as isolating, and the toolchains of the lock; every build is timed.</summary>
+  public static TimedBuilds Runner { get; } = new(_untimed);
+
+  /// <summary>The runner of the fixtures with its own timing lines and a slow mark of its own.</summary>
+  /// <param name="slow">How long a build may run before its line marks it slow.</param>
+  internal static TimedBuilds Timed(TimeSpan slow) => new(_untimed, slow);
+
+  /// <summary>
+  /// Logs every run with build steps - the <c>dotnet build</c> of a fixture or of the oracle's harness - with how long it took, how it
+  /// ended and how many other builds were running when it started and when it ended (#3548), marking a build slow past
+  /// <see cref="Slow"/>: the line that tells a build which is slow from one that waits on the builds beside it, as on Windows runners
+  /// that run the unit tests beside them (run 51891236437).
+  /// </summary>
+  /// <param name="inner">Runs the plans.</param>
+  /// <param name="slow">How long a build may run before its line marks it slow; <see cref="Slow"/> when <see langword="null"/>.</param>
+  public sealed class TimedBuilds(ICrossLanguageRunner inner, TimeSpan? slow = null) : ICrossLanguageRunner {
+
+    private static int _running;
+
+    private readonly ConcurrentQueue<string> _lines = new();
+
+    /// <summary>How long a build may run before its line marks it slow: 60 s, the runner's default limit, far above the 4 s a build takes.</summary>
+    public static TimeSpan Slow { get; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>The timing lines of the builds this runner ran so far.</summary>
+    public IReadOnlyCollection<string> Lines => this._lines;
+
+    /// <inheritdoc />
+    public async Task<RunResult> RunAsync(RunPlan plan, CancellationToken cancellationToken = default) {
+      if (plan.Build.Count == 0)
+        return await inner.RunAsync(plan, cancellationToken);
+
+      var project = plan.Build.SelectMany(step => step.Arguments).FirstOrDefault(argument => argument.EndsWith("proj", StringComparison.Ordinal)) ?? plan.Build[0].Toolchain;
+      var before = Interlocked.Increment(ref _running) - 1;
+      var clock = Stopwatch.StartNew();
+      try {
+        var result = await inner.RunAsync(plan, cancellationToken);
+        var threshold = slow ?? Slow;
+        var mark = clock.Elapsed > threshold ? $"; slow, over {(long)threshold.TotalMilliseconds} ms" : "";
+        var line = $"clr build {project}: ran {clock.ElapsedMilliseconds} ms, {result.Outcome}; {before} other builds running at its start, {Volatile.Read(ref _running) - 1} at its end; limit {(long)plan.Limits.WallTime.TotalMilliseconds} ms{mark}";
+        this._lines.Enqueue(line);
+        TestContext.Progress.WriteLine(line);
+        return result;
+      } finally {
+        Interlocked.Decrement(ref _running);
+      }
+    }
+
+  }
 
   /// <summary>
   /// The sandbox of this host, vouched for as isolating. The oracle runs its calls as untrusted, which a

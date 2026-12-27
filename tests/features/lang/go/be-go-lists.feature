@@ -30,8 +30,3 @@ Feature: Go backend: lists
     Given the C# source "public static class S { public static int F() { var l = new System.Collections.Generic.List<int> { 1 }; foreach (var x in l) l.Add(x); return l.Count; } }"
     When it is checked for Go
     Then it is refused with "PLY2160"
-
-  Scenario: A map is still refused
-    Given the C# source "public static class S { public static int F() { var d = new System.Collections.Generic.Dictionary<int, int>(); d[1] = 2; return d.Count; } }"
-    When it is checked for Go
-    Then it is refused with "PLY2150"

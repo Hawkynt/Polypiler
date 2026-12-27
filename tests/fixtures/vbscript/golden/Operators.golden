@@ -7795,7 +7795,7 @@ def _float_pow_add_qint22(r: list[int], a: list[int], b: list[int]) -> None:
     r[3] = 0
     r[4] = ex & 0xFFFF_FFFF_FFFF_FFFF
     r[5] = a[5]
-#### vbscript Operators.vbs 36159
+#### vbscript Operators.vbs 36185
 Option Explicit
 
 Function ply_u8(ByVal x)
@@ -8085,14 +8085,15 @@ Function StringComparisons(ByVal a, ByVal b)
 End Function
 
 Function ConcatAndPlus(ByVal n)
-  Dim ConcatAndPlus_2, ply_c1
+  Dim ConcatAndPlus_2, ply_e1, ply_c2
   ConcatAndPlus_2 = ""
+  ply_e1 = (("v=" & PlyVarText(n)) & ",")
   If True Then
-    ply_c1 = "True"
+    ply_c2 = "True"
   Else
-    ply_c1 = "False"
+    ply_c2 = "False"
   End If
-  ConcatAndPlus_2 = ((((("v=" & PlyVarText(n)) & ",") & ply_c1) & ":") & ("ab" & "cd"))
+  ConcatAndPlus_2 = (((ply_e1 & ply_c2) & ":") & ("ab" & "cd"))
   ConcatAndPlus = CStr(ConcatAndPlus_2)
   Exit Function
 End Function

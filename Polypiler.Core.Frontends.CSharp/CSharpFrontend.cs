@@ -173,7 +173,8 @@ public static class CSharpFrontend {
     if (errors.Count > 0)
       return new(null, errors);
 
-    var parts = trees.Select(tree => (tree.FilePath, new BoundModel(compilation.GetSemanticModel(tree)), tree.GetCompilationUnitRoot())).ToList();
+    compilation = ScalarPaths.Of(compilation);
+    var parts = compilation.SyntaxTrees.Select(tree => (tree.FilePath, new BoundModel(compilation.GetSemanticModel(tree)), tree.GetCompilationUnitRoot())).ToList();
     return new Lowering(parts[0].FilePath, parts[0].Item2) { Requested = instantiations, Intrinsics = intrinsics }.Run(parts);
   }
 
@@ -181,7 +182,7 @@ public static class CSharpFrontend {
   /// Whether an error is CS8795 - a partial method without its implementing part - on a <c>[LibraryImport]</c>
   /// declaration, whose part the interop source generator writes, which the import does not run (#1332).
   /// </summary>
-  private static bool IsGeneratedPart(Microsoft.CodeAnalysis.Diagnostic diagnostic)
+  internal static bool IsGeneratedPart(Microsoft.CodeAnalysis.Diagnostic diagnostic)
     => diagnostic.Id == "CS8795" && diagnostic.Location.SourceTree?.GetRoot().FindNode(diagnostic.Location.SourceSpan) is { } node
       && node.AncestorsAndSelf().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.MethodDeclarationSyntax>().FirstOrDefault() is { } method
       && method.AttributeLists.SelectMany(list => list.Attributes).Any(attribute => attribute.Name.ToString().Split('.')[^1] is "LibraryImport" or "LibraryImportAttribute");
