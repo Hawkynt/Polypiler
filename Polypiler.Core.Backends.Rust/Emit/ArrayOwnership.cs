@@ -56,6 +56,13 @@ internal sealed class FunctionArrays {
   public HashSet<IrLocal> WrittenFieldTargets { get; } = [];
 
   /// <summary>
+  /// The element types of the arrays the function may write that none of its own variables made and no array parameter
+  /// brought: the array of a field, of a list's element or of a global, directly or through a callee (#3183);
+  /// <see cref="IrType.Void"/> where a function value runs that may write any.
+  /// </summary>
+  public HashSet<IrType> WrittenElsewhere { get; } = [];
+
+  /// <summary>
   /// The declarations and assignments that move an array from one variable into another: an array the
   /// function made, which the source variable never names again, so the vector changes owner instead of
   /// being shared or cloned.
@@ -66,7 +73,7 @@ internal sealed class FunctionArrays {
   public string? Problem { get; set; }
 
   /// <summary>The same facts, for the fixed point to compare.</summary>
-  public string Key => $"{string.Join(",", this.MutableParameters)}|{this.Result}|{this.CopiedResult}|{string.Join(",", this.ResultParameters)}|{string.Join(",", this.MutablePointers)}";
+  public string Key => $"{string.Join(",", this.MutableParameters)}|{this.Result}|{this.CopiedResult}|{string.Join(",", this.ResultParameters)}|{string.Join(",", this.MutablePointers)}|{this.WrittenElsewhere.Count}";
 
 }
 
@@ -131,12 +138,19 @@ internal static class ArrayOwnership {
     var writtenResults = new HashSet<string>(StringComparer.Ordinal);
     var byName = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     var foreignByName = module.ForeignFunctions.ToDictionary(function => function.Name, StringComparer.Ordinal);
+    // The functions one call of a method may run, by each of them: the method's and those that override it.
+    var overrides = module.Types.OfType<IrClassType>().SelectMany(type => type.Methods).Where(method => facts.ContainsKey(method.Function))
+      .GroupBy(method => method.Root.Function, StringComparer.Ordinal).Select(slot => slot.Select(method => method.Function).Distinct(StringComparer.Ordinal).ToArray()).Where(slot => slot.Length > 1)
+      .SelectMany(slot => slot.Select(name => (name, slot))).ToLookup(pair => pair.name, pair => pair.slot, StringComparer.Ordinal);
     for (var round = 0; round <= 2 * module.Functions.Count + 1; ++round) {
       var changed = false;
       foreach (var function in module.Functions) {
         var before = facts[function.Name].Key;
         var results = writtenResults.Count;
-        facts[function.Name] = Analyse(function, facts, writtenResults, byName, foreignByName);
+        var analysed = Analyse(function, facts, writtenResults, byName, foreignByName);
+        foreach (var other in overrides[function.Name].SelectMany(slot => slot).Where(name => name != function.Name))
+          analysed.WrittenElsewhere.UnionWith(facts[other].WrittenElsewhere);
+        facts[function.Name] = analysed;
         changed |= facts[function.Name].Key != before || writtenResults.Count != results;
       }
 
@@ -236,12 +250,18 @@ internal static class ArrayOwnership {
     var written = new List<object>();
     var writtenBy = new Dictionary<IrStmt, HashSet<IrLocal>>(ReferenceEqualityComparer.Instance);
     var writtenAnywhere = new HashSet<IrLocal>(ReferenceEqualityComparer.Instance);
+    // The statements that write an array none of the variables they name made, by the types of its elements: a list, a field or a
+    // global may hold there what a variable handed on (#3183). A write of no one statement is one at any time.
+    var elsewhereBy = new Dictionary<IrStmt, HashSet<IrType>>(ReferenceEqualityComparer.Instance);
+    var elsewhereAnywhere = new HashSet<IrType>();
     var created = new List<object>();
     var problems = new List<string>();
     // The variables given a choice of a field's array and another (#1422): each holds a copy of the field's, as a read of the field as a whole does.
     var copies = new List<object>();
     // The copies that may be told from what they copy, which nothing may write.
     var attached = new List<object>();
+    // What is given an array a method's object may hold, besides the copies: a write of one may be a write of a kept array.
+    var reached = new List<object>();
     // Who is given whose array, target from source: the variables that may hold a parameter's own array are those it reaches.
     var flows = new List<(object Target, object Source)>();
     var reassigned = Statements(function.Body).OfType<IrAssign>().Select(assign => assign.Local).ToHashSet(ReferenceEqualityComparer.Instance);
@@ -292,6 +312,7 @@ internal static class ArrayOwnership {
         case IrMethodCall method:
           // A method its object's class selects gives the vector its trait returns.
           created.Add(node);
+          reached.Add(node);
           if (facts.TryGetValue(method.Method.Function, out var slot) && slot.CopiedResult) {
             copies.Add(node);
             attached.Add(node);
@@ -343,7 +364,19 @@ internal static class ArrayOwnership {
       }
     }
 
+    void Elsewhere(IrType element) {
+      result.WrittenElsewhere.Add(element);
+      if (current is null)
+        elsewhereAnywhere.Add(element);
+      else if (elsewhereBy.TryGetValue(current, out var types))
+        types.Add(element);
+      else
+        elsewhereBy[current] = [element];
+    }
+
     void Write(IrExpr array) {
+      if (array is not (IrLocalRef or IrConditional or IrNewArray or IrNull or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf }) && !(array is IrCall made && facts.TryGetValue(made.Function, out var maker) && !maker.CopiedResult))
+        Elsewhere((array.Type.IsView ? ViewRoot(array)?.Type : array.Type)?.Element ?? IrType.Void);
       switch (array) {
         case IrLocalRef reference:
           written.Add(reference.Local);
@@ -382,6 +415,15 @@ internal static class ArrayOwnership {
         result.MutablePointers.Add(function.Parameters.ToList().IndexOf(region.Owner));
     }
 
+    // What a function called writes that its caller hands it no array for; one the module does not hold may write any.
+    void WrittenBy(string name) {
+      if (facts.TryGetValue(name, out var callee))
+        foreach (var element in callee.WrittenElsewhere.ToList())
+          Elsewhere(element);
+      else
+        Elsewhere(IrType.Void);
+    }
+
     foreach (var region in pointers.Written)
       WriteRegion(region);
 
@@ -413,6 +455,20 @@ internal static class ArrayOwnership {
           case IrStep { Target: IrArrayLoad load }:
             Write(load.Array);
             break;
+          case IrLambda lambda:
+            // What a closure writes, it writes where it is made or where it is called, below.
+            foreach (var store in Statements(lambda.Body).OfType<IrStore>())
+              Elsewhere(store.Array.Type.Element ?? IrType.Void);
+            break;
+          case IrInvoke { Callee: not IrLambda }:
+            Elsewhere(IrType.Void);
+            break;
+          case IrMethodCall method:
+            WrittenBy(method.Method.Function);
+            break;
+          case IrNew instance:
+            WrittenBy(instance.Constructor.Function);
+            break;
           case IrBind { Local.Type.IsArray: true } bind:
             current = null;
             Link(bind.Local, bind.Value);
@@ -424,6 +480,7 @@ internal static class ArrayOwnership {
             Write(fill.Arguments[0]);
             break;
           case IrCall call when facts.TryGetValue(call.Function, out var callee):
+            WrittenBy(call.Function);
             foreach (var index in callee.MutableParameters)
               Write(call.Arguments[index]);
             foreach (var index in callee.MutablePointers)
@@ -453,6 +510,28 @@ internal static class ArrayOwnership {
 
     if (writtenResults.Contains(function.Name))
       written.Add(_result);
+
+    // A variable given a field's array, a list's element or one an enumeration gives writes what they hold.
+    var elements = Statements(function.Body).SelectMany(statement => statement switch {
+      IrForEachCollection loop => [loop.Element, loop.Value],
+      IrForEachSequence loop => [loop.Element],
+      _ => Array.Empty<IrLocal?>()
+    }).OfType<IrLocal>().Where(local => local.Type.IsArray);
+    var holding = copies.Concat(reached).Concat(result.FieldAliases.Keys).Concat(elements).Select(groups.Find).ToHashSet(ReferenceEqualityComparer.Instance);
+    foreach (var local in writtenAnywhere.Where(local => local.Type.IsArray && holding.Contains(groups.Find(local)))) {
+      current = null;
+      Elsewhere(local.Type.Element!);
+    }
+
+    foreach (var (statement, locals) in writtenBy)
+      foreach (var local in locals.Where(local => local.Type.IsArray && holding.Contains(groups.Find(local)))) {
+        current = statement;
+        Elsewhere(local.Type.Element!);
+      }
+
+    // Whether a statement's own expressions may write an array of a type that something other than the variables holds.
+    bool WritesElsewhere(IrStmt statement, IrType element) => elsewhereAnywhere.Contains(element) || elsewhereAnywhere.Contains(IrType.Void)
+      || elsewhereBy.TryGetValue(statement, out var types) && (types.Contains(element) || types.Contains(IrType.Void));
 
     // A group that holds an array the function made: each new array is one group of its own. An
     // array nothing writes is a value: who holds it cannot be told apart, so a group of a parameter
@@ -511,6 +590,11 @@ internal static class ArrayOwnership {
         var following = block.Statements.Skip(at + 1).ToList();
         var last = following.FindLastIndex(statement => IrTree.Nodes(statement).Any(node => Names(node, local)));
         var living = Statements(new IrBlock([.. following.Take(last + 1)])).ToList();
+        // An array something keeps is written where that is, in whatever way it is named there: no borrow, nor a copy, sees it.
+        if (living.Any(statement => WritesElsewhere(statement, local.Type.Element!))
+            && Statements(function.Body).Any(statement => SharedReads.Escaping(statement, variable => variable.Type.IsArray && groups.Find(variable) == groups.Find(owner), byName).Any()))
+          return false;
+
         return !living.Any(statement => writtenBy.TryGetValue(statement, out var locals) && (locals.Contains(owner) || locals.Contains(local))
             || SharedReads.Escaping(statement, variable => ReferenceEquals(variable, local), byName).Any()
             || statement is IrDeclare { Local: var given } && ReferenceEquals(given, owner) || statement is IrAssign { Local: var target } && ReferenceEquals(target, owner)
@@ -546,7 +630,7 @@ internal static class ArrayOwnership {
       if (members.Any(local => writtenAnywhere.Contains(local) || function.Parameters.Contains(local) || result.FieldAliases.ContainsKey(local) || attached.Contains(local))
         || Statements(function.Body).Any(statement => statement is IrDeclare { Local.Type.IsView: true, Initializer: { } view } && ViewRoot(view) is IrLocalRef { Local: var viewed } && members.Any(local => ReferenceEquals(local, viewed))))
         return false;
-      if (SharedReads.WrittenWhileShared(function, members, writtenBy, value => GivesNew(value, facts), byName))
+      if (SharedReads.WrittenWhileShared(function, members, writtenBy, statement => WritesElsewhere(statement, members[0].Type.Element!), value => GivesNew(value, facts), byName))
         return false;
 
       // Each holds its own array: one is mutable where it is written itself.

@@ -22,11 +22,12 @@ internal static class SharedReads {
   /// <param name="function">The function.</param>
   /// <param name="members">The variables of the group.</param>
   /// <param name="writtenBy">The variables of the group each statement writes the array of, by its own expressions.</param>
+  /// <param name="writesElsewhere">Whether a statement's own expressions may write an array of the group's type through something else: a field, a list's element, a callee that reaches one.</param>
   /// <param name="givesNew">Whether a value other than a variable gives a new array, as a call that makes its result does.</param>
   /// <param name="byName">The functions of the module, for whether a callee keeps an array it is given.</param>
-  public static bool WrittenWhileShared(IrFunction function, IReadOnlyCollection<IrLocal> members, IReadOnlyDictionary<IrStmt, HashSet<IrLocal>> writtenBy, Func<IrExpr, bool> givesNew, IReadOnlyDictionary<string, IrFunction> byName) {
+  public static bool WrittenWhileShared(IrFunction function, IReadOnlyCollection<IrLocal> members, IReadOnlyDictionary<IrStmt, HashSet<IrLocal>> writtenBy, Func<IrStmt, bool> writesElsewhere, Func<IrExpr, bool> givesNew, IReadOnlyDictionary<string, IrFunction> byName) {
     var group = new HashSet<IrLocal>(members, ReferenceEqualityComparer.Instance);
-    var walk = new Walk(members, writtenBy, givesNew, statement => Escaping(statement, group.Contains, byName));
+    var walk = new Walk(members, writtenBy, writesElsewhere, givesNew, statement => Escaping(statement, group.Contains, byName));
     if (IrTree.Nodes(function.Body).Any(node => node is IrLambda lambda && lambda.Captures.Any(walk.IsMember) || node is IrBind bind && (walk.IsMember(bind.Local) || walk.Names(bind.Value))))
       return true;
 
@@ -104,7 +105,7 @@ internal static class SharedReads {
   /// <summary>Where a break or a continue takes the pairs it holds: the loop, or the switch a break leaves.</summary>
   private sealed record Frame(bool IsLoop, HashSet<(int, int)> Breaks, HashSet<(int, int)> Continues);
 
-  private sealed class Walk(IReadOnlyCollection<IrLocal> members, IReadOnlyDictionary<IrStmt, HashSet<IrLocal>> writtenBy, Func<IrExpr, bool> givesNew, Func<IrStmt, IEnumerable<IrLocal>> escaping) {
+  private sealed class Walk(IReadOnlyCollection<IrLocal> members, IReadOnlyDictionary<IrStmt, HashSet<IrLocal>> writtenBy, Func<IrStmt, bool> writesElsewhere, Func<IrExpr, bool> givesNew, Func<IrStmt, IEnumerable<IrLocal>> escaping) {
 
     // What keeps an array a variable of the group handed on: it never lets go, so its pairs outlive the variable's (#3183).
     private readonly int _kept = members.Count;
@@ -133,10 +134,17 @@ internal static class SharedReads {
         this.Shared = true;
     }
 
+    /// <summary>A statement's own expressions writing an array through something else, while something keeps one of the variables' (#3183).</summary>
+    private void WritesKept(IrStmt statement, HashSet<(int, int)> state) {
+      if (state.Any(pair => pair.Item2 == this._kept) && writesElsewhere(statement))
+        this.Shared = true;
+    }
+
     private HashSet<(int, int)> Statement(IrStmt statement, HashSet<(int, int)> state) {
       // The writes of a statement's own expressions come before what it gives a variable.
       this.Writes(statement, state);
       state = this.Kept(statement, state);
+      this.WritesKept(statement, state);
       switch (statement) {
         case IrBlock inner:
           return this.Block(inner, state);
@@ -178,9 +186,22 @@ internal static class SharedReads {
           // A statement of blocks the walk does not follow, a try or a foreach, is not told apart where it names the variables.
           if (IrTree.Blocks(statement).Any(block => IrTree.Nodes(block).Any(node => node is IrLocalRef reference && this.IsMember(reference.Local)) || this.Gives(block)))
             this.Unknown = true;
+          // One that a break or a continue leaves takes its pairs past what follows it.
+          if (state.Count > 0 && statement is IrTry or IrUsing or IrAlternativeStmt && IrTree.Blocks(statement).Any(block => Leaves(block, false)))
+            this.Unknown = true;
+          foreach (var inner in IrTree.Blocks(statement).SelectMany(ArrayOwnership.Statements))
+            this.WritesKept(inner, state);
           return state;
       }
     }
+
+    /// <summary>Whether a block holds a break or a continue of a loop or a switch around it.</summary>
+    private static bool Leaves(IrBlock block, bool inSwitch) => block.Statements.Any(statement => statement switch {
+      IrBreak => !inSwitch,
+      IrContinue => true,
+      IrWhile or IrDoWhile or IrFor or IrForEachCollection or IrForEachSequence => false,
+      _ => IrTree.Blocks(statement).Any(inner => Leaves(inner, inSwitch || statement is IrSwitch))
+    });
 
     /// <summary>The array a statement hands on paired with what keeps it, and with every variable that holds it too.</summary>
     private HashSet<(int, int)> Kept(IrStmt statement, HashSet<(int, int)> state) {
@@ -228,6 +249,8 @@ internal static class SharedReads {
           end = this.Block(step, end);
         // The condition runs again with whatever the body leaves.
         this.Writes(loop, end);
+        end = this.Kept(loop, end);
+        this.WritesKept(loop, end);
         HashSet<(int, int)> next = [.. head, .. end];
         if (next.SetEquals(head)) {
           HashSet<(int, int)> after = testsFirst ? [.. head] : [.. end];

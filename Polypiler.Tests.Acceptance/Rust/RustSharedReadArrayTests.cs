@@ -50,6 +50,18 @@ public sealed class RustSharedReadArrayTests {
       a[1] = 9;
       return total * 100 + sum(a);
     }
+    /** @param {int32} n @returns {int32} */
+    export function h(n) {
+      /** @type {Uint8Array[]} */
+      const kept = [];
+      const w = [new Uint32Array(2)];
+      const a = new Uint8Array(2);
+      a[0] = n;
+      const b = a;
+      kept.push(b);
+      w[0][1] = 5;
+      return sum(a) + b[1] + w[0][1] + kept[0][0];
+    }
     """;
 
   [TestCase(OverflowChecks.Panic)]
@@ -58,7 +70,7 @@ public sealed class RustSharedReadArrayTests {
     var imported = JavaScriptFrontend.Import("shared.mjs", Source);
     Assert.That(imported.Diagnostics, Is.Empty);
     var module = imported.Module!;
-    PrototypeCall[] calls = [new("f", [3, true]), new("f", [3, false]), new("f", [0, true]), new("g", [4])];
+    PrototypeCall[] calls = [new("f", [3, true]), new("f", [3, false]), new("f", [0, true]), new("g", [4]), new("h", [6])];
     var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
   }
