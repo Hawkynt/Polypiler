@@ -558,7 +558,7 @@ Such a slice made empty has room for what is appended to it, `result := make([]u
 tree): appends of elements and of words in the block of the declaration, and in loops there that a constant or a length
 bounds and nothing leaves early. The declaration then stands in front of the first statement that names the slice, behind
 the length it asks for. An end the program is only given does not count - all of the memory is asked for at once, and the
-loop may panic long before that end - nor does a constant above 65536 elements. A slice with one more append under a
+loop may panic long before that end - nor does a constant above 65536 elements, or more than 256 for one of a length. A slice with one more append under a
 condition, or whose address a function or a variable is given, is made without a capacity, and so is one with a single
 append, which allocates once by itself.
 

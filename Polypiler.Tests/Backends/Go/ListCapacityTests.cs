@@ -157,12 +157,13 @@ public sealed class ListCapacityTests {
   [TestCase("for i := 0; i < 5; i++ {\nl = append(l, 1)\nfill(&l)\n}")]
   [TestCase("for i := 0; i < len(a); i++ {\nfor j := 0; j < len(b); j++ {\nl = append(l, 1)\n}\n}")]
   [TestCase("for i := 0; i < 1000; i++ {\nfor j := 0; j < 1000; j++ {\nl = append(l, 1)\n}\n}")]
-  [TestCase("for i := 0; i < 70000; i++ {\nfor j := 0; j < len(a); j++ {\nl = append(l, 1)\n}\n}")]
+  [TestCase("for i := 0; i < 257; i++ {\nfor j := 0; j < len(a); j++ {\nl = append(l, 1)\n}\n}")]
   public void AnythingElse_Stays(string statements) => Assert.That(Capacity(statements), Is.EqualTo("-"));
 
   [TestCase("for i := 0; i < 4; i++ {\nfor j := 0; j < 8; j++ {\nl = append(l, 1)\n}\n}", "32")]
   [TestCase("for i := 0; i < 4; i++ {\nfor j := 0; j < len(a); j++ {\nl = append(l, 1)\n}\n}", "4*len(a)")]
   [TestCase("for i := 0; i < len(a); i++ {\nfor j := 0; j < 8; j++ {\nl = append(l, 1)\n}\n}", "8*len(a)")]
+  [TestCase("for i := 0; i < 256; i++ {\nfor j := 0; j < len(a); j++ {\nl = append(l, 1)\n}\n}", "256*len(a)")]
   public void NestedLoops_AreMultiplied(string statements, string capacity) => Assert.That(Capacity(statements), Is.EqualTo(capacity));
 
   [TestCase("for range 16 {\nl = append(l, 1)\n}", "16")]

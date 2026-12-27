@@ -17,6 +17,9 @@ public static class GoListCapacities {
   /// <summary>The greatest number of elements that counts as small.</summary>
   private const int Most = 65536;
 
+  /// <summary>The greatest number of elements for one of a length: a loop may panic in its first pass.</summary>
+  private const int MostTimes = 256;
+
   private static readonly HashSet<string> _integers = new(StringComparer.Ordinal) { "int", "int32", "int64", "uint32", "uint64" };
 
   /// <summary>A package with its slices made with their capacities.</summary>
@@ -88,7 +91,7 @@ public static class GoListCapacities {
 
     /// <summary>The capacity of a slice made in front of the statements, the first of which names it; <see langword="null"/> where it is not known or saves nothing.</summary>
     private GoExpr? Capacity(string list, IReadOnlyList<GoStmt> statements) {
-      if (this.Appended(list, statements) is not { } total || total.Fixed > Most || total.Measured.Any(measured => measured.Times > Most) || (total.Measured.Count == 0 && total.Appends < 2))
+      if (this.Appended(list, statements) is not { } total || total.Fixed > Most || total.Measured.Any(measured => measured.Times > MostTimes) || (total.Measured.Count == 0 && total.Appends < 2))
         return null;
 
       // What is declared from here on has no name yet, and what may panic is evaluated only where the first statement does so first.
