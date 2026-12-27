@@ -193,6 +193,10 @@ internal static partial class JvmWords {
           // One word is not enough for it: it is a pair when the module is rebuilt the next time.
           this.TakeBack(local);
           return (_zero, _zero);
+        case IrFieldLoad load when this.IsSplit(load) && facts.IsHeldField(load.Field):
+          // Two fields cannot stand for it, and the one long it was does not do.
+          this.TakeBack(load.Field);
+          return (_zero, _zero);
         case IrFieldLoad load when this.IsSplit(load): {
           var number = this.Kept(new IrFieldLoad(this.Value(load.Target), load.Field) { Origins = load.Origins });
           return (low ? this.Named(new IrConvert(IrType.U64, number)) : _zero, this.Named(new IrConvert(IrType.U64, new IrBinary(IrBinaryOp.ShiftRight, number, new IrConst(IrType.I32, WordBits)))));

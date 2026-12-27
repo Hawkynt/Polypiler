@@ -118,6 +118,7 @@ public sealed class JvmWordPairFieldsTests {
     // Test design 5: names, classes and closures.
     yield return Of("APublicName", Reads(Cut, "cut(a._x >> 64n)").Replace("_x", "x", StringComparison.Ordinal), "A.x:big");
     yield return Of("ANameThatIsTaken_Low", $"class A {{ constructor(n) {{ this._x = {Cut}; this._x$low = n; }} }}\nexport function f(n) {{ const a = new A(n); return cut(a._x >> 64n).toString() + a._x$low; }}", Big);
+    yield return Of("ANameThatIsTaken_InAPair", $"class A {{ constructor(n) {{ this._x = {Cut}; this._x$low = n; }} }}\nexport function f(n) {{ const a = new A(n); return cut((a._x + 1n) >> 60n).toString() + a._x$low; }}", Big);
     yield return Of("ANameThatIsTaken_High", $"class A {{ constructor(n) {{ this._x = {Cut}; this._x$high = n; }} }}\nexport function f(n) {{ const a = new A(n); return cut(a._x >> 64n).toString() + a._x$high; }}", Big);
     yield return Of("TwoClasses", $"class A {{ constructor(n) {{ this._x = {Cut}; }} }}\nclass B {{ constructor(n) {{ this._x = ({Wide} + 1n) & W; }} }}\nexport function f(n) {{ const a = new A(n), b = new B(n); return cut((a._x + b._x) >> 64n).toString(); }}", Pair + " B._x$low:word B._x$high:word");
     yield return Of("ADerivedClass", $"class A {{ constructor(n) {{ this._x = {Cut}; }} }}\nclass B extends A {{ constructor(n) {{ super(n); this.k = 1; }} high() {{ return cut(this._x >> 64n); }} }}\nexport function f(n) {{ return new B(n).high().toString(); }}", Pair);
