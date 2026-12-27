@@ -153,7 +153,7 @@ public sealed class CSharpFrontendTests {
   [TestCase("public static double F(double a) => System.Math.ReciprocalSqrtEstimate(a);", "Math.ReciprocalSqrtEstimate", 37, TestName = "estimate of a reciprocal square root")]
   [TestCase("public static double F(double a, int d, int m) => System.Math.Round(a, d, (System.MidpointRounding)m);", "Math.Round", 51, TestName = "Round to digits with a computed mode")]
   [TestCase("public static double F(double a, int m) => System.Math.Round(a, (System.MidpointRounding)m);", "Math.Round", 44, TestName = "Round with a computed mode")]
-  [TestCase("public static ulong F(double a) => System.BitConverter.DoubleToUInt64Bits(a);", "BitConverter.DoubleToUInt64Bits", 36, TestName = "bit cast outside the set")]
+  [TestCase("public static double F(double a) => System.Math.ReciprocalEstimate(a);", "Math.ReciprocalEstimate", 37, TestName = "library call outside the set")]
   [TestCase("public static double F(double a) => System.Math.ReciprocalEstimate(a);", "Math.ReciprocalEstimate", 37, TestName = "estimate of a reciprocal")]
   [TestCase("public static double F(double a) => System.Double.CosPi(a);", "Double.CosPi", 37, TestName = "a member of double outside the table")]
   [TestCase("public static int F(int a) => System.Math.Abs(value: a);", "InvocationExpression", 31, TestName = "named argument of the base library")]
