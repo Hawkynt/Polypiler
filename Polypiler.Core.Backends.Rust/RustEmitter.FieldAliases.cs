@@ -118,6 +118,7 @@ public static partial class RustEmitter {
         if (declare is { Local: var local, Initializer: IrLambda lambda } && statements.Count(statement => statement is IrDeclare other && ReferenceEquals(other.Local, local)) == 1
             && !statements.Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, local)))
           this._heldLambdas[local] = lambda;
+      this.ChosenCopies(function, statements);
       foreach (var (alias, load) in this._arrayFacts.FieldAliases) {
         // The borrow lives from the declaration to the end of its block: only what follows it there matters.
         // A plain borrow, of no cell, ends where the variable is read for the last time.
@@ -146,6 +147,34 @@ public static partial class RustEmitter {
         else if (touches)
           this.Refuse("a variable that names a field's array where the function touches the field otherwise while it lives");
       }
+    }
+
+    /// <summary>
+    /// Refuses a variable given one of two objects' arrays, <c>const k = c ? a.k : b.k</c>, which holds a copy (#3556), where an element
+    /// of the fields' arrays may be written while it is read: .NET and JavaScript would see the write through the variable.
+    /// </summary>
+    private void ChosenCopies(IrFunction function, IReadOnlyList<IrStmt> statements) {
+      foreach (var statement in statements) {
+        var (local, value) = statement switch {
+          IrDeclare { Initializer: IrConditional initial } declare => (declare.Local, initial),
+          IrAssign { Value: IrConditional given } assign => (assign.Local, given),
+          _ => ((IrLocal?)null, (IrConditional?)null)
+        };
+        if (local is not { Type.IsArray: true } || value is null || !this.HoldsCell(value))
+          continue;
+
+        var following = statement is IrDeclare ? Following(function.Body, local) ?? function.Body.Statements : function.Body.Statements;
+        var last = following.ToList().FindLastIndex(each => IrTree.Nodes(each).Any(node => node is IrLocalRef reference && reference.Local == local));
+        var lived = new IrBlock([.. following.Take(last + 1)]);
+        if (Fields(value).Any(field => this.TouchesField(lived, field) && this.ElementsWritten(field)))
+          this.Refuse("a variable given the array of one of two objects, whose elements are written while it lives");
+      }
+
+      static IEnumerable<IrField> Fields(IrExpr array) => array switch {
+        IrFieldLoad load => [load.Field],
+        IrConditional choice => Fields(choice.WhenTrue).Concat(Fields(choice.WhenFalse)),
+        _ => []
+      };
     }
 
     /// <summary>Whether a block reads or stores a field, or calls what may; of one variable's struct only, where it is given.</summary>
@@ -303,7 +332,7 @@ public static partial class RustEmitter {
     private static IReadOnlyList<IrStmt>? Following(IrBlock block, IrLocal local) {
       for (var index = 0; index < block.Statements.Count; ++index) {
         var statement = block.Statements[index];
-        if (statement is IrDeclare { Initializer: IrFieldLoad } declare && declare.Local == local)
+        if (statement is IrDeclare { Initializer: IrFieldLoad or IrConditional } declare && declare.Local == local)
           return [.. block.Statements.Skip(index + 1)];
 
         var inner = statement is IrBlock nested ? [nested] : IrTree.Blocks(statement);

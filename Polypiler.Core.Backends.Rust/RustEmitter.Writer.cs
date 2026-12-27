@@ -61,7 +61,7 @@ public static partial class RustEmitter {
       module = Polypiler.Core.Backends.Rust.Emit.FieldReadForwarding.Run(module);
       // An array a constructor keeps in a field is used through the field after the construction (#2838).
       module = Polypiler.Core.Backends.Rust.Emit.KeptArrayForwarding.Run(module);
-      module = Polypiler.Core.Backends.Rust.Emit.AliasSpecialization.Run(Polypiler.Core.Backends.Rust.Emit.ObjectLowering.Run(Polypiler.Core.Backends.Rust.Emit.ListLiterals.Run(Polypiler.Core.Backends.Rust.Emit.ListedArrays.Run(Polypiler.Core.Backends.Rust.Emit.ArraySlots.Run(Polypiler.Core.Backends.Rust.Emit.BindHoisting.Run(module))))));
+      module = Polypiler.Core.Backends.Rust.Emit.AliasSpecialization.Run(Polypiler.Core.Backends.Rust.Emit.ObjectLowering.Run(Polypiler.Core.Backends.Rust.Emit.ListLiterals.Run(Polypiler.Core.Backends.Rust.Emit.ListedArrays.Run(Polypiler.Core.Backends.Rust.Emit.ArraySlots.Run(Polypiler.Core.Backends.Rust.Emit.ChosenArrays.Run(Polypiler.Core.Backends.Rust.Emit.BindHoisting.Run(module)))))));
       // A call made for the change of the collection it gives back assigns it to its variable (#2625).
       module = Polypiler.Core.Backends.Rust.Emit.GivenBackCalls.Run(module);
       // An argument that reads an element of what its call writes is evaluated before the call (#2749).
