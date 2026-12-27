@@ -58,10 +58,11 @@ public sealed class JvmWordsTests {
     return imported.Module! with { Name = "Words" };
   }
 
+  /// <summary>What a call gives or how it fails; only a module without globals can be called within a budget.</summary>
   internal static string Called(IrModule module, string function, params object[] arguments) {
     try {
-      return Convert.ToString(IrInterpreter.Call(module, function, arguments, 2_000_000), CultureInfo.InvariantCulture)!;
-    } catch (Exception thrown) when (thrown is not AssertionException) {
+      return Convert.ToString(module.Globals.Count > 0 ? IrInterpreter.Call(module, function, arguments) : IrInterpreter.Call(module, function, arguments, 2_000_000), CultureInfo.InvariantCulture)!;
+    } catch (Exception thrown) when (thrown is IrTrapException or IrException or IrBudgetException or NullReferenceException) {
       return thrown.GetType().Name + ": " + thrown.Message;
     }
   }
@@ -487,10 +488,16 @@ public sealed class JvmWordsTests {
       """).Split('\n'), Is.EqualTo(new[] { "3", (ulong.MaxValue - 2).ToString(CultureInfo.InvariantCulture), "thrown", "thrown" }));
   }
 
-  /// <summary>A module without arithmetic of BigInt, and one whose loops are too long to follow, stay as they are.</summary>
-  [TestCase("export function f(n) { return n + 1; }")]
-  [TestCase("export function f(n) { let z = 0n; for (let i = 0; i < 250; i++) for (let j = 0; j < 250; j++) for (let k = 0; k < 250; k++) z = (z * 3n + 1n) & 0xFFFFFFFFFFFFFFFFn; return z.toString(); }", Category = "Slow")]
-  public void AModuleWithNothingToFind_IsItself(string source) => Assert.That(Script(source) is var module && ReferenceEquals(JvmWords.Run(module), module));
+  /// <summary>A module without arithmetic of BigInt stays as it is.</summary>
+  [Test]
+  public void AModuleWithNothingToFind_IsItself() => Assert.That(Script("export function f(n) { return n + 1; }") is var module && ReferenceEquals(JvmWords.Run(module), module));
+
+  /// <summary>Loops with more rounds than the search follows one by one are widened: a word masked in each round is one behind them.</summary>
+  [Test]
+  public void LoopsTooLongToFollow_KeepTheirWords() {
+    var words = Same(Script("export function f(n) { let z = 0n; for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) for (let k = 0; k < 12; k++) z = (z * 3n + 1n) & 0xFFFFFFFFFFFFFFFFn; return z.toString(); }"));
+    Assert.That(Of(words, IrType.BigInt), Does.Not.Contain("f.z"));
+  }
 
   /// <summary>Test design 6: an element an array begins with counts as one stored later, on both sides of 2^64.</summary>
   [TestCase("0xFFFFFFFFFFFFFFFFn", true)]

@@ -75,11 +75,17 @@ public sealed class VbNetCapabilities {
 
   /// <summary>
   /// The members of <c>ArraySegment(Of T)</c> (<c>Slice</c>, <c>CopyTo</c>, <c>ToArray</c>),
-  /// <c>MemoryExtensions</c> and <c>BinaryPrimitives</c> (#3267): .NET Standard 2.1. A span stands in an
+  /// <c>MemoryExtensions</c> and <c>BinaryPrimitives</c> (#3267, #3358): .NET Standard 2.1. A span stands in an
   /// expression only, as Visual Basic refuses a variable of the type. Below, the helpers <c>PlySlice</c>,
   /// <c>PlyView…</c>, <c>PlyLoadView</c> and <c>PlyStoreView</c>.
   /// </summary>
   public const string SpanExpressions = "SpanExpressions";
+
+  /// <summary><c>System.Numerics.BitOperations</c> (#3358): .NET Core 3.0. Below, the helpers of the library.</summary>
+  public const string BitOperations = "BitOperations";
+
+  /// <summary><c>Byte.RotateLeft</c> and its kin of 8 and 16 bits (#3358): .NET 7. Below, the helpers of the library.</summary>
+  public const string NarrowRotation = "NarrowRotation";
 
   /// <summary>
   /// <c>System.Numerics.BigInteger</c>, the arbitrary-precision integer (#3280): .NET Framework 4. Below,
@@ -118,6 +124,17 @@ public sealed class VbNetCapabilities {
   /// <summary><c>System.Func</c> and <c>System.Action</c> of up to sixteen parameters (#3293): .NET Framework 4. Below, such a function type is refused.</summary>
   public const string DelegateOfSixteen = "DelegateOfSixteen";
 
+  /// <summary><c>HashSet(Of T)</c> (#3343): .NET Framework 3.5. Below, a set is refused.</summary>
+  public const string HashSet = "HashSet";
+
+  /// <summary>
+  /// The <c>Dictionary</c> and <c>HashSet</c> of .NET Core 3.0 (#3343): <c>TryAdd</c>, enumerators that
+  /// allow a removal and a replaced value, and a hash under which every NaN is one key and -0 is +0:
+  /// .NET Standard 2.1. Below, <c>PlyTryAdd</c>; a loop that may change what it walks and a
+  /// floating-point key are refused.
+  /// </summary>
+  public const string CoreDictionary = "CoreDictionary";
+
   /// <summary>The table of the language versions and frameworks as their references state them.</summary>
   public static VbNetCapabilities Standard { get; } = new([
     new(ImplicitLineContinuation, new Version(10, 0), null, "an explicit ' _' continuation"),
@@ -127,6 +144,8 @@ public sealed class VbNetCapabilities {
     new(ExactFloatParse, null, VisualBasicFramework.NetCoreApp31),
     new(WhiteSpaceTrim, null, VisualBasicFramework.Net46),
     new(SpanExpressions, null, VisualBasicFramework.NetStandard21, "PlySlice, PlyView…, PlyLoadView, PlyStoreView"),
+    new(BitOperations, null, VisualBasicFramework.NetCoreApp31, "the helpers of the library"),
+    new(NarrowRotation, null, VisualBasicFramework.Net80, "the helpers of the library"),
     new(BigInteger, null, VisualBasicFramework.Net46),
     new(UnionObject, null, null),
     new(AutoProperty, new Version(10, 0), null, "Get and Set over a private field"),
@@ -134,7 +153,9 @@ public sealed class VbNetCapabilities {
     new(StatementLambda, new Version(10, 0), null),
     new(ForEachVariable, new Version(11, 0), null, "a copy per pass"),
     new(DelegateOfFour, null, VisualBasicFramework.Net35),
-    new(DelegateOfSixteen, null, VisualBasicFramework.Net46)
+    new(DelegateOfSixteen, null, VisualBasicFramework.Net46),
+    new(HashSet, null, VisualBasicFramework.Net35),
+    new(CoreDictionary, null, VisualBasicFramework.NetStandard21, "PlyTryAdd")
   ]);
 
   /// <summary>The entries, in the order given.</summary>

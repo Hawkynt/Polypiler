@@ -85,6 +85,7 @@ reference source (`Dictionary.Remove` links the freed entry as the new head of t
 | `HashSet<T>`: `new()`, initializers, `Add`, `Remove`, `Contains`, `Clear`, `Count` | `Set(SlotReuse)` | supported |
 | a capacity, `new List<T>(n)`, as the only argument of any of the three (#3045) | the creation without it; `if (n < 0) throw new ArgumentOutOfRangeException()` in front of the statement unless its form shows it is not negative: a constant, a `Length` or `Count`, a `byte`, `ushort` or `char`, and `/`, `%`, `>>`, `&` on such | supported; a check that C# takes only sometimes, again, or behind something that could trap or change is refused |
 | `l.AddRange(s)` of an array, a span or a list, also `l` itself, as a statement (#3051) | a counted loop of `Add`, up to the count `s` has before it; `s.ToArray()` and `a[i..j]` without the copy, except in an `async` method and an iterator; elements written out, `[a, b]` or `new T[] { a, b }`, are one `Add` each, all evaluated before the first | supported; any other sequence, an array of a derived class and a spread are refused |
+| `new List<T>(s)` of a list, a set, `d.Keys`, `d.Values` or a sequence of LINQ, `new HashSet<T>(s)` of an array, a list, `d.Keys`, `d.Values` or a sequence (#3290), also with an initializer behind | of a list `ListFromArray(ListCopyToArray(s))`, of a sequence `ToList`; any other the empty collection, then a loop over `s` that adds each element, in front of the statement | supported; a table of numbers that is only copied stays a constant of the module; a copy made by a loop only where C# always evaluates it, and after nothing that could change or trap; `new HashSet<T>(set)`, which copies the free slots too, `new Dictionary<K, V>(d)` and a source of another element type are `PLY1002` |
 | `[.. s]`, a collection expression that is one spread (#3064), of an array, a table, a span, a list or a sequence of LINQ | as an array `ToArray` of the list, the view or the sequence, one copy also where `s` is a copy itself; as a span that array, viewed; as a list `ListFromArray` or `ToList`, of a list, a span or a table the loop of `AddRange` | supported; a list made of a list, a span or a table only as the value of a variable, an assignment or a `return`; one of elements of another type, of a `string`, a set or a dictionary, and the copy of an array of anything but numbers are refused |
 | `[.. a, x, .. b]`, spreads and elements in any order (#3071) | made in front of the statement: of numbers one array of the length of all parts, `ArrayCopy` or `ViewCopy` for each array or span, a counted loop for each list, a store for each element; as a list, `ListNew` and the parts appended; anything else as an array is that list, copied. Up to three parts that end with the last spread are evaluated before the first is copied; of more, where one changes a part in front of it, each is appended before the next is evaluated, as the C# compiler does. `return c ? x : [.. a, y]` is an `if` with two returns | supported where C# makes it always, once and behind nothing that may trap or change, in the condition of a `while` in every pass (#3099); in the condition of a `for` or `do`, an arm of any other `?:`, a `switch` expression or `AddRange`, and with a sequence of LINQ among the parts, it is refused |
 | a `System.IO.MemoryStream` that only collects output (#3055): a local variable created where it is declared, empty or with a capacity, with or without `using`; `WriteByte`, `Write` of an array, a part of one, a span or elements written out, `WriteTo` another one, `ToArray`, `Length` and `Position` read | `List` of `u8`; the end of the `using` is nothing | supported; a stream handed on, returned, assigned, over an array, or written to by a function inside its `using`, `Position` set and any other member are refused; an array that is `null` traps, where .NET writes nothing |
@@ -104,6 +105,7 @@ in one place are `PLY1105`.
 | Construct | IR | Status |
 | --- | --- | --- |
 | `a[i]`, `a[i] = v`, `a[i] op= v`, `a[i]++`, `a.length` | `Get`, `Set`, `Count`; a read or write outside traps (caveat `js-oob-read`) | supported |
+| `a[i]` and `a[i] = v` of a list of objects outside it, as a cache `const hit = CACHE[m]; if (hit) return hit; CACHE[m] = made` (#3372) | the read is `i` in range `? Get : null`, unguarded at the variable of a loop the length bounds; a store past the end first `Add`s null references up to the index, so the holes read null, and a store far past the end grows the list | supported where the module never tells `null` from `undefined` at the value; a read whose value, or the variable it is declared or assigned to, meets `=== null`, `!== null`, `typeof`, or `=== undefined` where it may be null, stays the element itself, which traps outside the list as before, and a store into such a list keeps the trap past the end |
 | `push`, `pop`, `splice(i, 1)`, `splice(i, 0, x)`, `a.length = 0`, `a[a.length] = x` | `Add`, `RemoveLast`, `RemoveAt`, `Insert`, `Clear`, `Add` | supported |
 | `a.length = n`, `this.q.length = k + 1` (#2738, #2806) | the list, then the length; one that is no integer from 0 to 2^32 - 1 throws the RangeError `Invalid array length` (ECMA-262 §10.4.2.4), which a `catch` catches; `RemoveAt` of the last element while the list is longer, then the `Add` of the elements `new Array(n)` of the list holds - the value a new array holds, the null reference for objects - where JavaScript has holes; a list of records, for which there is no such value, throws the RangeError of a store past the end of a list (#2732) | supported; `a.length += 1` is refused |
 | `push(...a)`, `push(x, ...a, ...b)`, `a.push.apply(a, b)` (#2342) | the arguments into one array, left to right, as an array literal spreads them; then `Add` of each element | supported |
@@ -168,6 +170,13 @@ one of the type or a key may be a NaN, a map of entries linked in the order of i
 ([Go backend](../architecture/GO-BACKEND.md#maps-and-sets), #3088). A loop in .NET's order over a map the
 module removes from, and a checked loop whose body may insert, are `PLY2160`.
 
+## Visual Basic .NET backend
+
+A list is a `List(Of T)` (#3220), a map a `Dictionary(Of K, V)`, a set a `HashSet(Of T)` (#3343); a loop over them is
+`For Each` ([Visual Basic backend](../architecture/VISUALBASIC-BACKEND.md#visual-basic-net)). A loop in JavaScript's
+order over a map or a set of a type the module removes from, and a live loop that may change what it walks, are
+`PLY2657` (#3347).
+
 ## JVM backend
 
 A list whose elements are numbers, booleans or enums is an object of a class of the translation that
@@ -182,7 +191,7 @@ map or a set whose loops may change it, or whose slots are used again, is a tabl
 
 | IR | list of numbers | list of references |
 | --- | --- | --- |
-| `ListNew`, `ListOf`, `ListFromArray` | `new`, `of(T...)`, which keeps the array, `copyOf(T[])` | `new ArrayList()`, `add` |
+| `ListNew`, `ListOf`, `ListFromArray` | `new`, `of(T...)`, which keeps the array, `copyOf(T[])` of an array something else may name (below) | `new ArrayList()`, `add` |
 | `ListGet`, `ListSet`, `ListAdd`, `ListInsert`, `ListRemoveAt`, `ListClear`, `ListCount` | `get`, `set`, `add`, `insert`, `removeAt`, `clear`, `size` | the methods of `ArrayList` |
 | `ListCopyToArray` | `toArray()` | a loop |
 | `ListIndexOfStrict` | `indexOf`, by `==` | `indexOf`, by `equals` |
@@ -196,6 +205,13 @@ An index outside the list throws `IndexOutOfBoundsException`, or the module's ow
 `ConcurrentModificationException`, or `IllegalStateException` where a handler asks for
 `InvalidOperationException`. Java code makes such a list with `Module$IntList.of(1, 2, 3)` and
 reads it with `toArray()`.
+
+A list keeps the array it is made of where nothing else names that array
+([#3699](https://github.com/Hawkynt/Polypiler/issues/3699)): `new T[n]`, an array literal, the copy of
+a list or a view, the code units of a string, and the result of a function that returns only such
+arrays, also one a local held while the function filled it. The array of a local is kept too where the
+list is what the function returns, unless a `finally` or a `using` runs after that. Any other array is
+copied: a parameter, a global, a field, an element, a local with a second name.
 
 The iterator of an `ArrayList` sees neither a `set` nor a removal in the last pass but one. So a list
 type of references is a **counted list**, `<Module>$CountedList`, where the module has a checked loop

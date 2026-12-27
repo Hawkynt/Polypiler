@@ -120,10 +120,9 @@ public sealed class CSharpRecordImportTests {
   [TestCase("public struct S { public static int X; }", "a public mutable static field X")]
   [TestCase("public struct S { public struct T { } }", "a type nested in a struct")]
   [TestCase("public struct S { public int X; public event System.Action E; }", "a EventFieldDeclaration of a struct")]
-  [TestCase("public ref struct S { public int X; }", "ref struct")]
   [TestCase("public partial struct S { public int X; }", "a partial struct")]
   [TestCase("public struct S<T> { public int X; }", "a generic struct")]
-  [TestCase("public struct S : System.IComparable { public int X; public int CompareTo(object o) => 0; }", "a struct that implements an interface")]
+  [TestCase("public struct S : System.IComparable { public int X; public int CompareTo(object o) => 0; }", "the interface IComparable, which the file does not declare")]
   [TestCase("[System.Serializable] public struct S { public int X; }",
     "the attribute System.Serializable")]
   [TestCase("public record struct S(in int X);", "a positional parameter with a modifier or an attribute")]
@@ -134,7 +133,7 @@ public sealed class CSharpRecordImportTests {
     => Assert.That(Refusal(declaration + " public static class C { public static int F() => 0; }").Message, Is.EqualTo($"'{what}' is not supported yet"));
 
   /// <summary>A struct that is refused is named once, at its declaration, whatever creates it (#2983).</summary>
-  [TestCase("public ref struct R { public int A; public R(int a) { A = a; } }", "ref struct")]
+  [TestCase("public ref struct R : System.IDisposable { public int A; public R(int a) { A = a; } public void Dispose() { } }", "a ref struct that implements an interface")]
   [TestCase("public struct R { public int A; public R(int a) { A = a + 1; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
   [TestCase("public struct R { public int A; public R(int a) { this = default; A = a; } }", "a constructor with logic beyond giving each field a parameter or a constant")]
   [TestCase("public readonly record struct R(int A) { public static readonly R Zero = new(0); }", "a static field of the type R")]
@@ -150,8 +149,8 @@ public sealed class CSharpRecordImportTests {
   /// <summary>What is refused in the arguments of such a creation is reported beside the struct.</summary>
   [Test]
   public void CreationOfARefusedStruct_ReportsItsArguments() {
-    var result = CSharpFrontend.Import("Snippet.cs", "public ref struct R { public int A; public R(int a) { A = a; } } public static class C { public static int F(int x) { var r = new R((int)(decimal)x); return 0; } }");
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { "'ref struct' is not supported yet", "'decimal' is not supported yet" }));
+    var result = CSharpFrontend.Import("Snippet.cs", "public partial struct R { public int A; public R(int a) { A = a; } } public static class C { public static int F(int x) { var r = new R((int)(decimal)x); return 0; } }");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { "'a partial struct' is not supported yet", "'decimal' is not supported yet" }));
   }
 
   [TestCase("public static int F() => (new S(20) + new S(22)).Value;", 42)]
@@ -243,13 +242,11 @@ public sealed class CSharpRecordImportTests {
     Assert.That(refusal.Message, Does.StartWith("CS0019"));
   }
 
-  /// <summary>A file of two structs of one name, or of nothing but structs, is refused.</summary>
+  /// <summary>A file of two structs of one name is refused.</summary>
   [Test]
-  public void File_OfTwoStructsOfOneNameOrWithoutAClass_IsRefused() {
-    Assert.That(Refusal("public struct S { public int X; } public static class C { public struct S { public int Y; } public static int F() => 0; }").Message,
+  public void File_OfTwoStructsOfOneName_IsRefused()
+    => Assert.That(Refusal("public struct S { public int X; } public static class C { public struct S { public int Y; } public static int F() => 0; }").Message,
       Is.EqualTo("'a second struct named S' is not supported yet"));
-    Assert.That(Refusal("public struct S { public int X; }").Message, Is.EqualTo("'a file that is not exactly one static class' is not supported yet"));
-  }
 
   /// <summary>Test design 3: a field of every type a field can have; equality of a record struct is IrStructEquals, negated for !=.</summary>
   [Test]

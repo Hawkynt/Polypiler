@@ -124,7 +124,8 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
 - Generated and foreign code is built and run only through the cross-language runner
   (`Polypiler.Core.Verification/Running`), under the limits of
   [`tooling/ci/runner.yaml`](tooling/ci/runner.yaml). On Linux with a working `bwrap` (bubblewrap) the
-  runner isolates: no network, the caller's home hidden, nothing writable but the run's own directory.
+  runner isolates: no network, the caller's home, `/tmp` and a temporary folder elsewhere (`TMPDIR`)
+  hidden, nothing writable but the run's own directory.
   Without it, and on Windows and macOS, the runner only limits, and refuses untrusted code with
   `PLY0034`.
 - Whatever Polypiler generates must come out the same when it is generated again.
@@ -244,6 +245,16 @@ for each request. A crash, a hang past 60 seconds or an answer outside its proto
 test and replaces the worker. A script that declares a global object, and a test about `node`
 itself, still gets a `node` of its own.
 
+The unit tests of the JVM backend and frontend share JVMs in the same way (#3450). `JvmWorker`
+(`tests/shared/Backends`) is a `java -Xverify:all` that compiles each harness with the `javac` of its
+own JDK and runs it in a class loader of its own, one at a time; properties, locale, time zone and
+standard streams are those of the start again after it. There are as many workers as tests that need
+one at the same time. A harness that ends the JVM, writes past `System.out` or runs longer than five
+minutes fails alone. A test about exit codes or the start of a jar uses `JvmTestRunner.RunJar`, which
+starts a `java` of its own. The unit tests take the JDK 21 a runner image names; the scenarios of
+`Polypiler.Tests.Acceptance/Formats/Jvm` go through `JvmTools`, whose workers, for the harness and for
+`javap`, are of the pinned JDK on the path.
+
 VBScript runs under `cscript.exe` on Windows and Wine's cscript elsewhere, always through
 `CScriptHost`. Wine keeps the user locale in its prefix and takes it from the process that starts it,
 so each run names its locale (en-US unless the test asks for another) and every locale has a prefix
@@ -305,6 +316,12 @@ file that is not Gherkin fails the build.
   The current directory is never changed, so the scenarios run in parallel like every other test.
   An `IScenarioObserver` registered in the Reqnroll container is told about every scenario —
   feature, scenario, passed or not, the command lines and their results — before the workspace goes.
+- **A child process starts through `ChildProcess`** (`Polypiler.Tests.Acceptance/Support/`), never
+  `Process.Start` and `ReadToEnd`: reading stdout to its end before stderr stalls when the child fills
+  the stderr pipe first (#3548). `ChildProcess.Run` drains both streams at once, gives the child an
+  empty standard input unless the test passes one, kills the whole tree at the limit (10 minutes
+  unless the test names one) and fails the test with the time to the first output byte, each stream's
+  state and its last characters. `ChildProcess.Start` returns the timed-out run instead of failing.
 - **Every scenario leaves an evidence bundle** (PRD §6.6): `artifacts/evidence/<feature-slug>/<scenario-slug>/`
   with `evidence.json` ([`spec/schemas/evidence.schema.json`](spec/schemas/evidence.schema.json)) and
   byte-for-byte copies of what was attached, written after the last step whether the scenario passed

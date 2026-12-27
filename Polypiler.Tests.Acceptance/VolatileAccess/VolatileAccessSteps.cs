@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Frontends.Cpp;
 using Polypiler.Core.IR;
+using Polypiler.Tests.Acceptance.Support;
 using Reqnroll;
 
 namespace Polypiler.Tests.Acceptance.VolatileAccess;
@@ -30,11 +31,10 @@ public sealed class VolatileSource {
     var start = new ProcessStartInfo(tool) { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
     foreach (var argument in arguments)
       start.ArgumentList.Add(argument);
-    using var process = Process.Start(start)!;
-    var output = process.StandardOutput.ReadToEndAsync();
-    var error = process.StandardError.ReadToEnd();
-    process.WaitForExit();
-    return (process.ExitCode, output.Result, error);
+    var process = ChildProcess.Run(start);
+    var output = process.Stdout;
+    var error = process.Stderr;
+    return (process.ExitCode, output, error);
   }
 
 }

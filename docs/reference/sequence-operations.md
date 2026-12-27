@@ -183,6 +183,19 @@ A place that an Array and a typed array of one array type of the IR reach (#2344
 of values its elements hold are the same for both, and a store of a value they do not hold widens the
 Array's element type, which makes the place a conflict (`PLY1105`) rather than wrap.
 
+A field of both that `Array.isArray` asks of (#2792), as the Cipher framework's `_processTestVector` asks of
+`TestCase.input`, carries the kind of its value: beside the field, a Boolean field `F$isArray` says whether
+the value stored was an Array, and `Array.isArray(o.F)` reads it. Every store sets it - a value of one kind
+its kind, the value of another such field that field's kind, `null` and `undefined` false. A constructor
+that stores a parameter it never assigns into the field, as a statement of its body (`this.input = input`),
+leaves it to each `new` of its class, which sets it from the argument once the object is made; a literal of
+a class made for its keys (#1388) sets it from its value. The value itself is the list it is without the
+tag, so every other read of the field is unchanged; a field that no `Array.isArray` asks of carries no tag.
+Refused by name: `Array.isArray` of a variable that holds such a value, or of the field in a constructor
+(which the `new` has not tagged yet); a store of a value that may be either kind and is no such field, or
+that may be absent; a call of the base class's constructor that passes the field's value other than as a
+parameter.
+
 `new Array(n)` is an Array of elements no value has reached yet, which take the element type of the
 place it is stored into (#1406): a field JSDoc states `T[]` of (`/** @type {uint32[]} */ this.state =
 new Array(16)`) is an array of `T` - a list where it grows - and a local the join of what the program
@@ -213,7 +226,10 @@ characters and ranges without an escape or a flag. `OpCodes.Hex8ToBytes` is such
 literal bounds below `|d|` with the sign of `x`, `+` and `-` of an integer shift, and the branches of
 `r < c ? … : …` (also `<=`, `>`, `>=`) of a constant `r` read as the part the test leaves them: the
 framework's `_byte(v)`, `const reduced = Math.trunc(v) % 256; return reduced < 0 ? reduced + 256 :
-reduced;`, is a NaN or an integer from 0 to 255. A new Array a field of stated integers is given -
+reduced;`, is a NaN or an integer from 0 to 255. Two integers no 32-bit type holds both of - a field
+stated `int32` that holds the `u32` of `n >>> 3` - join to the whole doubles of both ranges, never a NaN
+(#3643): `Math.ceil(p.nBytes / 4)` of such a field is an integer from -2^29 to 2^30, and a loop up to
+it counts in 32 bits. A new Array a field of stated integers is given -
 `new Array(n).fill(0)`, a literal - holds the stated elements where its own fit them. The places are
 a result, a parameter, a field and the result of an override of a method that states it; a local that
 takes the value of a call of a method whose every implementation only throws is of the type the method

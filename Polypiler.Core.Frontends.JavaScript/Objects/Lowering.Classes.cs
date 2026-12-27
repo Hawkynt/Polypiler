@@ -74,10 +74,13 @@ internal sealed partial class Lowering {
       case NullLiteral:
         // null takes the type of the place it goes to (see To) or of what it is compared with.
         return new IrNull(IrType.Void);
+      case NewExpression creation when types.Names.ClassNamed(creation.Callee) is { Forwards: true } forwarding && types.Shapes.Classes.ExtensionsOf(creation) is null:
+        var (forwarded, given) = this.Forwarded(forwarding, creation, creation.Arguments);
+        return new IrNew(IrType.Object(forwarding.Ir), forwarded, given);
       case NewExpression creation when types.Names.ClassNamed(creation.Callee) is { } created:
         return types.Shapes.Classes.ExtensionsOf(creation) is { } extension
           ? this.Extended(extension)
-          : new IrNew(IrType.Object(created.Ir), created.Creator!, this.Arguments(creation, creation.Arguments, created.Initial));
+          : this.Kinded(new IrNew(IrType.Object(created.Ir), created.Creator!, this.Arguments(creation, creation.Arguments, created.Initial)), created, creation.Arguments);
       case MemberExpression { Object: ThisExpression self } when this._receiver is null:
         throw this.Unsupported(self, "this");
       case CallExpression { Callee: CallExpression called }:
@@ -170,7 +173,7 @@ internal sealed partial class Lowering {
 
     var target = this.Expression(extension.Source);
     IrExpr Made(ClassModel type) {
-      var made = new IrNew(IrType.Object(type.Ir), type.Creator!, this.Arguments(extension.Creation, extension.Creation.Arguments, type.Initial));
+      var made = this.Kinded(new IrNew(IrType.Object(type.Ir), type.Creator!, this.Arguments(extension.Creation, extension.Creation.Arguments, type.Initial)), type, extension.Creation.Arguments);
       return type == created ? made : new IrCast(IrType.Object(created.Ir), made);
     }
 
@@ -272,6 +275,11 @@ internal sealed partial class Lowering {
       throw this.Unsupported(assignment, owner.HasInstanceMember(key) ? $"an assignment to the method or getter {key}" : "a property added outside the constructor");
 
     var target = this.Expression(member.Object);
+    // A field that carries the kind of its value is stored with the kind as well, into the same object (#2792).
+    var kinded = field?.Kind is not null && compound is null && property is null && !types.Kinds.IsGiven(assignment);
+    if (kinded)
+      target = this.Once(target, into);
+
     // A setter lowered after the function that calls it has no parameter in the IR yet: its type is the one it will have (#1377).
     var type = field?.Ir!.Type ?? (types.ModelOf(setter!).Parameters[0] is var parameter && parameter.Parameter is { } lowered ? lowered.Type : this.Storable(parameter.Entry, assignment));
     IrExpr value;
@@ -287,6 +295,9 @@ internal sealed partial class Lowering {
     into.Add(property is not null ? new IrExprStmt(this.Site(new IrMethodCall(IrType.Void, property, target, [value]) { Kind = IrMethodCallKind.Virtual }, assignment))
       : field is not null ? new IrFieldStore(target, field.Ir!, value)
       : new IrExprStmt(this.Site(new IrMethodCall(IrType.Void, ClassModel.MethodOf(setter!), target, [value]) { Kind = Dispatch(ClassModel.MethodOf(setter!)) }, assignment)));
+    if (kinded)
+      into.Add(new IrFieldStore(target, field!.Kind!, this.Kind(assignment.Right, field)));
+
     return true;
   }
 
@@ -303,6 +314,11 @@ internal sealed partial class Lowering {
     if (reference.IsConstructor) {
       if (this._model.Candidate.Member != MemberKind.Constructor)
         throw this.Unsupported(node, "a call of the constructor of the base class outside a constructor");
+
+      if (reference.Owner.Forwards) {
+        var (forwarded, given) = this.Forwarded(reference.Owner, node, reference.Arguments);
+        return new IrCall(forwarded.Function, IrType.Void, [self, .. given]);
+      }
 
       return reference.Owner.IsLibrary ? this.LibraryConstructor(reference, node, self)
         : new IrCall(reference.Owner.Creator!.Function, IrType.Void, [self, .. this.Arguments(node, reference.Arguments, reference.Member)]);

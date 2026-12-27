@@ -1,7 +1,7 @@
 # O0006 — Inline direct calls under the cost model
 
 <!-- status: implemented (prototype) -->
-> **Status: implemented (prototype).** `O0006Inlining` runs among the passes over the legalized module, between legalization and the backend ([#1353](https://github.com/Hawkynt/Polypiler/issues/1353)). It inlines the helpers and portable implementations legalization copied in from the [library](../architecture/BACKENDS.md#helpers-one-library-in-the-ir), and the lifted lambdas and bound copies [O0463](O0463-lambda-specialisation.md) made of the program's own code; the inlining of the program's own functions, on SSA with the cost model of PRD §4.8, stays [#159](https://github.com/Hawkynt/Polypiler/issues/159). The Go backend writes those that are [one operator](#functions-that-are-one-operator-in-go) ([#3282](https://github.com/Hawkynt/Polypiler/issues/3282)). Switched off with `--disable-opt O0006`.
+> **Status: implemented (prototype).** `O0006Inlining` runs among the passes over the legalized module, between legalization and the backend ([#1353](https://github.com/Hawkynt/Polypiler/issues/1353)). It inlines the helpers and portable implementations legalization copied in from the [library](../architecture/BACKENDS.md#helpers-one-library-in-the-ir), and the lifted lambdas and bound copies [O0463](O0463-lambda-specialisation.md) made of the program's own code; the inlining of the program's own functions, on SSA with the cost model of PRD §4.8, stays [#159](https://github.com/Hawkynt/Polypiler/issues/159). The Go and the JVM backend write those that are [one operator](#functions-that-are-one-operator-in-go) ([#3282](https://github.com/Hawkynt/Polypiler/issues/3282), [#3652](https://github.com/Hawkynt/Polypiler/issues/3652)). Switched off with `--disable-opt O0006`.
 
 ## What it does
 
@@ -92,7 +92,7 @@ The same module for JavaScript at `es5` has no branch and no call left in `F`, a
 - `c ? H(x) : 0` and `H(x)` in the condition of a loop: the call runs only sometimes, or many times.
 - A recursive helper, or one whose return stands in a loop: no single way out to assign the result at.
 - A function of the program: the prototype inlines only what the libraries put in and what O0463
-  made of the program for one call. In Go, one operator is the exception below.
+  made of the program for one call. In Go and on the JVM, one operator is the exception below.
 - A body over the budget - the portable `FusedMultiplyAddF`, for instance - stays one function.
 - A body over 24 nodes called from several places with variable arguments only: nothing folds in the
   copies, so each would cost what the call saves many times over.
@@ -130,6 +130,14 @@ ch := e&f ^ ^e&g
   reading the place may trap, as a field of an object may, the call stays.
 - The first values of globals keep their calls in a module whose classes have static fields.
 - A function of two operators or more keeps its name: `Pack32LE`, `Sigma0`.
+
+### On the JVM
+
+`OperatorCalls` (`Polypiler.Core.Optimize/Target`) is the same pass for every backend whose target
+evaluates operands from left to right and wraps its integers; the JVM backend runs it at the end of its
+legalization. A byte of `_mixColumns` of `block/rijndael.js`, decompiled, called `And32` and three times
+`Xor32`; now it is `iand` and `ixor` between the calls of `GF256Mul`, which has a loop and stays one. A
+public function stays in the class for its other callers.
 
 ## Switching it off
 
