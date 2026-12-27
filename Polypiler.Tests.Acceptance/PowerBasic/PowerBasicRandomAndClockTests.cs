@@ -17,7 +17,7 @@ namespace Polypiler.Tests.Acceptance.PowerBasic;
 /// <c>Math.random</c>, <c>performance.now</c> and <c>Date.now</c> under the pinned PB-Compiler and
 /// DOSBox-X (#2587): a thousand draws in [0, 1) that are not all one value, two readings of the
 /// monotonic clock in order, and the wall clock of <c>DATE$</c> and <c>TIMER</c> - the local time DOS
-/// keeps, which DOSBox-X takes from the host - within the run.
+/// keeps, which DOSBox-X takes from its environment, UTC under the runner - within the run.
 /// </summary>
 [TestFixture, Category("Acceptance"), Category("EndToEnd"), Layer("basic")]
 [RequiresToolchain(PowerBasicRunner.Compiler), RequiresToolchain(PowerBasicRunner.Emulator)]
@@ -47,10 +47,10 @@ public sealed class PowerBasicRandomAndClockTests {
     var translated = PowerBasicFixtures.Translate(imported.Module!, profile);
     Assert.That(translated.Problems, Is.Empty);
     PrototypeCall[] calls = [new("inRange", []), new("differ", []), new("ordered", []), new("wallSeconds", [])];
-    // DOS keeps the local time and knows no zone: the host's local time, read as UTC, is what it gives.
-    var before = Math.Floor((DateTime.Now - DateTime.UnixEpoch).TotalSeconds);
+    // DOS keeps the local time and knows no zone; the runner starts every step with TZ=UTC, whatever the host's zone.
+    var before = Math.Floor((DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds);
     var outcomes = PowerBasicDriver.Outcomes(PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName), translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
-    var after = Math.Ceiling((DateTime.Now - DateTime.UnixEpoch).TotalSeconds);
+    var after = Math.Ceiling((DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds);
     Assert.That(outcomes.Take(3), Is.EqualTo(new[] { "1", "1", "1" }));
     Assert.That(double.Parse(outcomes[3], System.Globalization.CultureInfo.InvariantCulture), Is.InRange(before - 1, after + 1));
   }
