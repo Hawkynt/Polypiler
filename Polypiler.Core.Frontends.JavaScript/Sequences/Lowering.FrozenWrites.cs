@@ -77,6 +77,9 @@ internal sealed partial class Lowering {
         return null;
       case Freezing.Possible:
         throw this.Unsupported(node, $"{write} of an Array that may be frozen");
+      case Freezing.Boundary:
+        this.BoundaryWrite(node, write);
+        return null;
     }
 
     var stores = write is "a store into an element" or "a store of length" or "a step of an element" or "delete of an element";
@@ -89,8 +92,24 @@ internal sealed partial class Lowering {
   /// <summary>Refuses a chain of assignments, <c>a = b[0] = c</c>, one of whose stores writes an Array that may be frozen.</summary>
   private void FrozenChain(AssignmentExpression chain) {
     for (Expression link = chain; link is AssignmentExpression assignment; link = assignment.Right)
-      if (this.FrozenTarget(assignment) is var (array, write) && types.FreezingOf(this._model, array, assignment) != Freezing.Never)
-        throw this.Unsupported(assignment, $"{write} of an Array that may be frozen");
+      if (this.FrozenTarget(assignment) is var (array, write))
+        switch (types.FreezingOf(this._model, array, assignment)) {
+          case Freezing.Boundary:
+            this.BoundaryWrite(assignment, write);
+            break;
+          case Freezing.Known or Freezing.Possible:
+            throw this.Unsupported(assignment, $"{write} of an Array that may be frozen");
+        }
+  }
+
+  /// <summary>
+  /// A write only an Array outside code passed back may make throw (#3753): made as written, with the refusal it had before the boundary
+  /// was marked, which a backend that does not type the boundary read-only reports.
+  /// </summary>
+  private void BoundaryWrite(Node node, string write) {
+    var refusal = types.Diagnose(node, JavaScriptFrontend.UnsupportedDescriptor, $"'{write} of an Array that may be frozen' is not supported yet");
+    if (!types.BoundaryWrites.Contains(refusal))
+      types.BoundaryWrites.Add(refusal);
   }
 
   private IrExpr? FrozenThrow(Node node, Node array) {

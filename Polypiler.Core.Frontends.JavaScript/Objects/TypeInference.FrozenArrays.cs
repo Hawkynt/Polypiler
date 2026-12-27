@@ -15,7 +15,13 @@ internal enum Freezing {
   Known,
 
   /// <summary>The Array the write reaches may or may not be frozen there.</summary>
-  Possible
+  Possible,
+
+  /// <summary>
+  /// The write may meet a frozen Array only one outside code passed back, having got it from the module (#3753): made as written where
+  /// the target gives what the module lets out a read-only type, refused where it does not.
+  /// </summary>
+  Boundary
 
 }
 
@@ -76,6 +82,18 @@ internal sealed partial class TypeInference {
     /// <summary>Whether each call of a function returns an Array of its own making, which it keeps nowhere (<see cref="ReturnsFresh"/>).</summary>
     public readonly Dictionary<FunctionModel, bool> Fresh = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The indexes of the flows into the outside from a place the target may type read-only at the boundary (#3753).</summary>
+  public readonly HashSet<int> Boundary = [];
+
+  /// <summary>Those places - a function's result, a variable, a field's variable, a constant - with the class each lets out.</summary>
+  public readonly List<(object Place, Cell Held)> Leaving = [];
+
+  /// <summary>The freezes that reach each class without the flows of <see cref="Boundary"/>: where outside code writes back nothing it got.</summary>
+  public readonly Dictionary<Cell, HashSet<CallExpression>> Inner = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The places of <see cref="Leaving"/> a freeze reaches at some level without those flows: the ones the boundary marks.</summary>
+  public readonly HashSet<object> Marked = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>The object each <c>new</c> of a class of the file makes, by its class.</summary>
   public readonly List<(ClassModel Type, Cell Instance)> Instances = [];
 
@@ -108,14 +126,27 @@ internal sealed partial class TypeInference {
       return Freezing.Possible;
 
     var root = Find(cell);
-    if (Reach(places, root).Count == 0)
+    var freezing = this.FreezingIn(places, places.Reaching, model, array, write, root);
+    return freezing == Freezing.Possible && places.Boundary.Count > 0 && this.FreezingIn(places, places.Inner, model, array, write, root) == Freezing.Never
+      ? Freezing.Boundary : freezing;
+  }
+
+  private Freezing FreezingIn(FrozenPlaces places, Dictionary<Cell, HashSet<CallExpression>> reaching, FunctionModel model, Node array, Node write, Cell root) {
+    if (Reach(reaching, root).Count == 0)
       return Freezing.Never;
 
     if (this.KnownFrozen(places, model, array, write))
       return Freezing.Known;
 
-    return this.KnownUnfrozen(places, model, array, write, root) || JustMade(places, model, array, write) ? Freezing.Never : Freezing.Possible;
+    return this.KnownUnfrozen(places, reaching, model, array, write, root) || JustMade(places, model, array, write) ? Freezing.Never : Freezing.Possible;
   }
+
+  /// <summary>
+  /// The places the module lets a frozen Array out of, which a target is to type read-only at the boundary (#3753): functions whose
+  /// result, variables and fields whose value, constants - at some level of their elements.
+  /// </summary>
+  public IReadOnlySet<object> FrozenAtBoundary
+    => source.Contains("freeze", System.StringComparison.Ordinal) ? this.FrozenPlacesOf().Marked : new HashSet<object>();
 
   /// <summary>Whether a node stands in strict code: a module, a class, or below a <c>"use strict"</c> directive (ECMA-262 §11.2.2).</summary>
   public bool IsStrict(Node node) {
@@ -177,7 +208,18 @@ internal sealed partial class TypeInference {
         if (this.IsNew(places, model, frozen, 0))
           places.NewFreezes.Add(freeze);
 
-      Propagate(places);
+      Propagate(places, places.Flows, places.Reaching);
+      if (places.Boundary.Count > 0) {
+        Propagate(places, places.Flows.Where((_, index) => !places.Boundary.Contains(index)).ToList(), places.Inner);
+        foreach (var (place, held) in places.Leaving) {
+          var level = Find(held);
+          for (var depth = 0; depth < 8 && level is not null; ++depth, level = level.Element is { } element ? Find(element) : null)
+            if (Reach(places.Inner, level).Count > 0) {
+              places.Marked.Add(place);
+              break;
+            }
+        }
+      }
     } finally {
       this._scope = saved;
     }
@@ -195,9 +237,17 @@ internal sealed partial class TypeInference {
     var exposed = this._binders.Keys.Where(model => model != this.Initializers && model.Candidate.Class is null && (model.IsPublic || model.Candidate.IsPublic)).ToList();
     // What outside code may hold flows into the outside, which flows into what it may call: an inclusion, which joins none of the
     // places it gathers, so that an Array of the file that outside code never sees keeps its own class (#3477).
-    void Leaves(Cell held) => places.Flows.Add((held, outside));
+    void Leaves(Cell held, object? place = null) {
+      if (place is not null && HoldsArray(place)) {
+        places.Boundary.Add(places.Flows.Count);
+        places.Leaving.Add((place, held));
+      }
+
+      places.Flows.Add((held, outside));
+    }
+
     foreach (var model in exposed)
-      Leaves(this.PlaceOf(places, model));
+      Leaves(this.PlaceOf(places, model), model);
 
     // What reaches a place the file does not follow - a callee it does not know, a function value, a thrown value - outside code may hold.
     Leaves(places.Unknown);
@@ -233,7 +283,8 @@ internal sealed partial class TypeInference {
           return;
         case Identifier { Name: var name } id:
           named.Add(name);
-          if (places.ByNode.TryGetValue(id, out var cell))
+          // A variable or a constant of a top level leaves as itself, below; what else a name holds leaves from here.
+          if (places.ByNode.TryGetValue(id, out var cell) && !constants.ContainsKey(name) && !this._globals.Values.Any(global => global.Name == name))
             Leaves(cell);
 
           return;
@@ -287,17 +338,22 @@ internal sealed partial class TypeInference {
     }
 
     foreach (var global in this._globals.Values)
-      if (Visible(global.Declaration, global.Name))
-        Leaves(this.PlaceOf(places, global));
+      // A variable the module holds as a constant table leaves as the constant, below.
+      if (Visible(global.Declaration, global.Name) && !constants.ContainsKey(global.Name))
+        Leaves(this.PlaceOf(places, global), global);
 
     // A variable the file exports holds what its declaration gives it, whether the file reads it as a constant or not at all.
     foreach (var declarator in places.Parents.Keys.OfType<VariableDeclarator>())
       if (declarator.Id is Identifier { Name: var name } id && Visible(id, name)) {
-        if (constants.TryGetValue(name, out var constant))
-          Leaves(this.PlaceOf(places, constant));
+        // An exported variable the module neither holds as a constant nor as a variable is one nothing reads; it is still exported, so
+        // what it holds leaves by the export, with no place of the IR to mark (#3753).
+        object? declared = constants.TryGetValue(name, out var constant) ? constant
+          : this._globals.Values.FirstOrDefault(global => global.Name == name && Visible(global.Declaration, name));
+        if (constant is not null)
+          Leaves(this.PlaceOf(places, constant), constant);
 
         if (declarator.Init is CallExpression { Callee: MemberExpression { Object: Identifier { Name: "Object" }, Property: Identifier { Name: "freeze" } }, Arguments: [ArrayExpression] } freeze) {
-          Leaves(Frozen(freeze));
+          Leaves(Frozen(freeze), declared);
           places.Freezes.Add(freeze);
         }
       }
@@ -306,7 +362,7 @@ internal sealed partial class TypeInference {
       foreach (var parameter in model.Parameters)
         places.Flows.Add((outside, this.PlaceOf(places, parameter)));
 
-    this.ExposedClasses(places, outside, named, Visible);
+    this.ExposedClasses(places, outside, named, Visible, Leaves);
   }
 
   /// <summary>
@@ -315,7 +371,7 @@ internal sealed partial class TypeInference {
   /// classes each of those derives from. A class of a file the entry requires, or one the file makes in a way it does not follow, stays
   /// visible as before; a class whose objects never leave the file, as bcrypt-pbkdf.js's EksBlowfish, is internal.
   /// </summary>
-  private void ExposedClasses(FrozenPlaces places, Cell outside, HashSet<string> named, System.Func<Node, string, bool> visible) {
+  private void ExposedClasses(FrozenPlaces places, Cell outside, HashSet<string> named, System.Func<Node, string, bool> visible, System.Action<Cell, object?> leaves) {
     var candidates = this.Classes.Values.Distinct().Where(type => type.IsPublic).ToList();
     var open = new HashSet<ClassModel>(ReferenceEqualityComparer.Instance);
     var made = places.Instances.Select(instance => instance.Type).ToHashSet(ReferenceEqualityComparer.Instance);
@@ -352,13 +408,13 @@ internal sealed partial class TypeInference {
           done.Add(ancestor);
           open.Add(ancestor);
           foreach (var field in ancestor.Fields.Where(field => !field.Key.StartsWith('#')))
-            places.Flows.Add((this.PlaceOf(places, field.Variable), outside));
+            leaves(this.PlaceOf(places, field.Variable), field.Variable);
 
           foreach (var global in ancestor.Statics.Values)
-            places.Flows.Add((this.PlaceOf(places, global), outside));
+            leaves(this.PlaceOf(places, global), global);
 
           foreach (var model in this._binders.Keys.Where(model => model.Candidate.Class == ancestor && !model.Candidate.Name.StartsWith('#'))) {
-            places.Flows.Add((this.PlaceOf(places, model), outside));
+            leaves(this.PlaceOf(places, model), model);
             foreach (var parameter in model.Parameters)
               places.Flows.Add((outside, this.PlaceOf(places, parameter)));
           }
@@ -385,6 +441,17 @@ internal sealed partial class TypeInference {
     }
   }
 
+  /// <summary>Whether a place holds an Array, which a target can type read-only where it leaves the module.</summary>
+  private static bool HoldsArray(object place) => place switch {
+    // A place nothing types yet - a variable the module exports and never reads - may hold one too; where it turns out to hold none
+    // in the IR, the boundary refuses its writes rather than mark it.
+    FunctionModel model => model.Result is { Kind: JsKind.Array, IsView: false } || model.Result == JsType.Unknown,
+    Variable variable => variable.Type is { Kind: JsKind.Array, IsView: false } || variable.Type == JsType.Unknown,
+    // A constant table is an array of the IR whatever its elements, a view of them among them.
+    ModuleConstant constant => constant.Constant.Type.IsArray,
+    _ => false
+  };
+
   /// <summary>
   /// The freezes that reach each class along the flows (Andersen's inclusion, PhD thesis 1994, over Steensgaard's classes): what one
   /// class holds reaches the class it flows into, with the elements of both; a freeze a class makes itself - of what it holds, wherever
@@ -392,7 +459,7 @@ internal sealed partial class TypeInference {
   /// one of the classes flowing into it reaches no other class flowing into it: a parameter frozen by one caller's Array is not each
   /// caller's Array frozen.
   /// </summary>
-  private static void Propagate(FrozenPlaces places) {
+  private static void Propagate(FrozenPlaces places, IReadOnlyList<(Cell From, Cell To)> flows, Dictionary<Cell, HashSet<CallExpression>> into) {
     var edges = new HashSet<(Cell From, Cell To)>();
     var pending = new Queue<(Cell From, Cell To)>();
     void Edge(Cell from, Cell to) {
@@ -401,7 +468,7 @@ internal sealed partial class TypeInference {
         pending.Enqueue(key);
     }
 
-    foreach (var (from, to) in places.Flows)
+    foreach (var (from, to) in flows)
       Edge(from, to);
 
     while (pending.TryDequeue(out var edge))
@@ -430,7 +497,7 @@ internal sealed partial class TypeInference {
       var reaching = new HashSet<CallExpression>(cell.Freezes, ReferenceEqualityComparer.Instance);
       reaching.UnionWith(Of(back, cell));
       reaching.UnionWith(Of(ahead, cell));
-      places.Reaching[cell] = reaching;
+      into[cell] = reaching;
     }
   }
 
@@ -493,8 +560,8 @@ internal sealed partial class TypeInference {
   }
 
   /// <summary>The freezes that reach the class of a root: its own, and those the flows bring it.</summary>
-  private static IReadOnlyCollection<CallExpression> Reach(FrozenPlaces places, Cell root)
-    => places.Reaching.TryGetValue(root, out var reaching) ? reaching : root.Freezes;
+  private static IReadOnlyCollection<CallExpression> Reach(Dictionary<Cell, HashSet<CallExpression>> reaching, Cell root)
+    => reaching.TryGetValue(root, out var freezes) ? freezes : root.Freezes;
 
   private void FreezeWalk(FrozenPlaces places, FunctionModel model) {
     this._scope = model;
@@ -1207,7 +1274,7 @@ internal sealed partial class TypeInference {
   /// declaration makes a new Array, and every freeze of the class is a statement <c>Object.freeze(v)</c> of that local, later in a block
   /// of the write that no loop repeats.
   /// </summary>
-  private bool KnownUnfrozen(FrozenPlaces places, FunctionModel model, Node array, Node write, Cell root) {
+  private bool KnownUnfrozen(FrozenPlaces places, Dictionary<Cell, HashSet<CallExpression>> reaching, FunctionModel model, Node array, Node write, Cell root) {
     if (array is not Identifier name || model.Bindings.GetValueOrDefault(name) is not Variable { IsGlobal: false, IsParameter: false } variable || places.Reassigned.Contains(variable)
         || places.Parents.GetValueOrDefault(variable.Declaration) is not VariableDeclarator { Init: ArrayExpression or NewExpression })
       return false;
@@ -1215,7 +1282,7 @@ internal sealed partial class TypeInference {
     // A local declared in a block is a new one each time the block runs, whatever loop repeats it.
     var declared = places.Parents.GetValueOrDefault(places.Parents.GetValueOrDefault(variable.Declaration) ?? variable.Declaration) is { } declaration
       ? places.Parents.GetValueOrDefault(declaration) : null;
-    foreach (var freeze in Reach(places, root)) {
+    foreach (var freeze in Reach(reaching, root)) {
       if (freeze.Arguments is not [Identifier frozen] || model.Bindings.GetValueOrDefault(frozen) != variable || StatementOf(places, freeze) is not { } statement
           || places.Parents.GetValueOrDefault(statement) is not { } block || Statements(block) is not { } statements)
         return false;
