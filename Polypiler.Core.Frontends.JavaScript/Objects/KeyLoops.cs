@@ -37,6 +37,11 @@ internal sealed record KeyLoop(Identifier Key, Expression Object, Node Body) {
   public static Expression? Keys(CallExpression call)
     => call is { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Object" }, Property: Identifier { Name: "keys" } }, Arguments: [Expression target] } ? target : null;
 
+  /// <summary>Whether every statement of the body that does something stores at the key: <c>r[key] = o[key]</c>, under a condition or not.</summary>
+  public bool CopiesOnly => this.Body is Expression body ? this.Copies(body) : !Lowering.Contains(this.Body, node => node is ExpressionStatement { Expression: var effect } && !this.Copies(effect));
+
+  private bool Copies(Expression effect) => effect is AssignmentExpression { Left: MemberExpression { Computed: true, Property: Identifier { Name: var name } } } && name == this.Key.Name;
+
   /// <summary>Whether the body leaves the loop or the function - a <c>return</c> of the callback, a <c>break</c> or a <c>continue</c> of its own - which a body written out once per key cannot.</summary>
   public bool Jumps => Lowering.Contains(this.Body, node => node is ReturnStatement or BreakStatement or ContinueStatement or YieldExpression or AwaitExpression);
 
@@ -68,6 +73,12 @@ internal sealed partial class Lowering {
 
     var type = types.Of(loop.Object);
     var keys = JavaScript.KeyLoop.KeysOf(type) ?? throw this.Unsupported(loop.Object, $"Object.keys of {type.Describe()}, whose keys are not known");
+    // A key a store adds outside the constructor comes last in the order of JavaScript, wherever its field is (#2378): only a loop
+    // that does nothing but copy the keys leaves the order unseen (#3834).
+    if (type.Class is { } late && types.Shapes.Classes.Below(late).Any(below => below.Keys.Any(key => below.Field(key) is { Undefined: not null }))
+        && !loop.CopiesOnly)
+      throw this.Unsupported(loop.Object, $"a loop over the keys of {types.Text(loop.Object)}, whose order a key added outside the constructor changes, that does more than copy them");
+
     var variable = (Variable)this._model.Bindings[loop.Key];
     // An object that may be of a class made for literals or for copied keys has the keys of its class: the loop is written once per class (#1388).
     if (type.Class is { } owner && types.Shapes.Classes.Below(owner) is { Count: > 1 } classes) {
@@ -104,7 +115,8 @@ internal sealed partial class Lowering {
   /// of JavaScript would lack, while the class has its field (#1388).
   /// </summary>
   private void Copied(Variable source, ClassModel from, KeyLoop loop, IrBlock written) {
-    static IEnumerable<IrStmt> Always(IrBlock block) => block.Statements.SelectMany(statement => statement is IrBlock inner ? Always(inner) : [statement]);
+    IEnumerable<IrStmt> Always(IrBlock block) => block.Statements.SelectMany(statement => statement is IrBlock inner ? Always(inner)
+      : statement is IrIf present && this._keyPresent.Contains(present) ? Always(present.Then) : [statement]);
     static IEnumerable<IrStmt> All(IrStmt statement)
       => (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement).SelectMany(nested => nested.Statements)).SelectMany(All).Prepend(statement);
 
@@ -126,8 +138,12 @@ internal sealed partial class Lowering {
   private IrBlock WrittenOut(KeyLoop loop, Variable variable, IReadOnlyList<string> keys) {
     // The object is read for its keys only; it is no part of what the body computes.
     var statements = new List<IrStmt>();
+    var source = loop.Object is Identifier && this._model.Bindings.GetValueOrDefault(loop.Object) is Variable narrowed && this._narrowed.TryGetValue(narrowed, out var known)
+      ? known : types.Of(loop.Object).Class;
     foreach (var key in keys) {
       this._keys[variable] = key;
+      var start = statements.Count;
+      this._copies.Clear();
       try {
         if (loop.Body is Statement body)
           statements.Add(this.Body(body));
@@ -136,6 +152,22 @@ internal sealed partial class Lowering {
       } finally {
         this._keys.Remove(variable);
       }
+
+      // A key a delete may have removed is copied only where the object has it; where it lacks it, so does the copy (#3834).
+      if (source?.Field(key) is { Deleted: { } deleted }) {
+        var written = statements.GetRange(start, statements.Count - start);
+        statements.RemoveRange(start, statements.Count - start);
+        var holder = this.Expression(loop.Object);
+        if (holder.Type != IrType.Object(source.Ir))
+          holder = new IrCast(IrType.Object(source.Ir), holder);
+
+        List<IrStmt> lacking = [.. this._copies.Select(copy => (IrStmt)new IrFieldStore(copy.Target, copy.Field.Deleted!, Flag(true)))];
+        var present = new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrFieldLoad(holder, deleted)), new IrBlock(written), lacking.Count == 0 ? null : new IrBlock(lacking));
+        this._keyPresent.Add(present);
+        statements.Add(present);
+      }
+
+      this._copies.Clear();
     }
 
     return new IrBlock(statements);
@@ -152,6 +184,9 @@ internal sealed partial class Lowering {
 
     var type = types.Of(target);
     var keys = JavaScript.KeyLoop.KeysOf(type) ?? throw this.Unsupported(target, $"Object.keys of {type.Describe()}, whose keys are not known");
+    if (type.Class is { } removing && types.Shapes.Classes.Below(removing).Any(below => below.Keys.Any(key => below.Field(key) is { Deletable: true })))
+      throw this.Unsupported(call, $"Object.keys of {types.Text(target)} as a value, a key of which a delete may remove");
+
     if (IrTree.Nodes(this.Expression(target)).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrBind or IrCollection))
       throw this.Unsupported(call, "Object.keys of an operand with an effect");
 
@@ -224,9 +259,21 @@ internal sealed partial class Lowering {
       && this._model.Bindings.GetValueOrDefault(copied) is Variable origin && this._narrowed.TryGetValue(origin, out var from)
       ? this.To(new Typed(this.KeyedMember(source)!, from.Field(key)!.Variable.Type), field.Ir!.Type, assignment.Right)
       : this.Value(assignment.Right, field.Ir!.Type);
+    // Only the class made for the one object a new made gets a field a delete may remove from a copy (#3834): the store and the
+    // branch without the key name that variable again.
+    if (field.Deleted is not null)
+      this._copies.Add((target, field));
+
     into.Add(new IrFieldStore(target, field.Ir!, value));
+    Restored(target, field, into);
     return true;
   }
+
+  /// <summary>The stores of the key being written out into fields a delete may remove, which lack the key where the source does (#3834).</summary>
+  private readonly List<(IrExpr Target, ClassField Field)> _copies = [];
+
+  /// <summary>The branches of key loops that run where the object has the key, which store what they copy on every pass that has it (#3834).</summary>
+  private readonly HashSet<IrIf> _keyPresent = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>
   /// <c>[…].includes(key)</c> of a literal array of strings and a key of a key loop, or any other

@@ -25,7 +25,7 @@ namespace Polypiler.Tests.Objects;
 public sealed class JavaScriptRecordAndClassTests {
 
   /// <summary>The classes and the registration of the framework, as <c>AlgorithmFramework.js</c> writes them.</summary>
-  private const string Framework = """
+  internal const string Framework = """
     class LinkItem {
       /** @param {string} text @param {string} uri */
       constructor(text, uri) { /** @type {string} */ this.text = text; /** @type {string} */ this.uri = uri; }

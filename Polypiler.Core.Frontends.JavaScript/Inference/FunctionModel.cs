@@ -261,6 +261,9 @@ internal enum FlowKind {
   /// <summary>The node steps a field of an object.</summary>
   FieldStep,
 
+  /// <summary>The node is <c>delete o.k</c>: the field of the key may hold undefined and lack the key from then on (#3834).</summary>
+  Delete,
+
   /// <summary>The node is an argument of a call of a method on an object, whose class decides the method.</summary>
   MethodArgument,
 

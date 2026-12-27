@@ -708,7 +708,7 @@ internal sealed partial class Lowering(TypeInference types) {
       return;
     }
 
-    if (this.ListEffect(expression, into))
+    if (this.ListEffect(expression, into) || this.Delete(expression, into))
       return;
 
     switch (expression) {

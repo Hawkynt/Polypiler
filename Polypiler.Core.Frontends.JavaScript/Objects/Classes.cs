@@ -39,6 +39,12 @@ internal static class Classes {
         field.Ir = new IrField(ClassModel.IrName(field.Key) + (field.IsVirtual ? "$" : ""), ir, owner.IsValue) { Visibility = field.IsPrivate || field.IsVirtual ? IrVisibility.Private : IrVisibility.Public };
         fields.Add(field.Ir);
         // A field of Arrays and typed arrays that Array.isArray tells apart carries the kind of its value beside it (#2792).
+        // A field a delete may remove carries whether it did beside it (#3834).
+        if (field.Deletable) {
+          field.Deleted = new IrField(field.Ir.Name + "$deleted", IrType.Bool, owner.IsValue) { Visibility = IrVisibility.Public };
+          fields.Add(field.Deleted);
+        }
+
         if (inference.Kinds.IsTagged(field)) {
           field.Kind = new IrField(field.Ir.Name + "$isArray", IrType.Bool, owner.IsValue) { Visibility = IrVisibility.Public };
           fields.Add(field.Kind);
@@ -121,6 +127,9 @@ internal static class Classes {
           var stored = RecordFields(owner);
           parameters = [.. stored.Select(field => new IrLocal(field.Ir!.Name, field.Ir.Type))];
           inherited = [.. stored.Select((field, index) => (IrStmt)new IrFieldStore(new IrLocalRef(receiver), field.Ir!, new IrLocalRef(parameters[index])))];
+          // A key of the lineage the literal lacks is no key of its object; where a delete may remove it, the object says so (#3834).
+          inherited.AddRange(stored.Where(field => field.Deleted is not null && !owner.RecordKeys.Contains(field.Key))
+            .Select(field => (IrStmt)new IrFieldStore(new IrLocalRef(receiver), field.Deleted!, new IrConst(IrType.Bool, 1))));
         }
 
         // The class of the members of a frozen object takes the value of every field (#1371), as does that of a typedef (#1409).

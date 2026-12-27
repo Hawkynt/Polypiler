@@ -544,6 +544,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return this.Of(flow.Source!).Shape?.TypeOf(key) is { } value && this.Reach(flow.Target!, value, flow.Node);
       case FlowKind.FieldStore or FlowKind.FieldStep or FlowKind.MethodArgument:
         return this.ApplyMember(model, flow);
+      case FlowKind.Delete:
+        return this.Deleted(flow);
       case FlowKind.Invoke:
         return this.Invoke(model, (CallExpression)flow.Node);
       case FlowKind.Yield:

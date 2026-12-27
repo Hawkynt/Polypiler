@@ -152,6 +152,12 @@ internal sealed partial class TypeInference {
           extension.Fields.Add(field);
         }
 
+        // A key a delete may remove from the object it comes from may be missing from the copy as well (#3834).
+        if (copied && type.Field(key) is { Deletable: true } && !field.Deletable) {
+          field.Deletable = true;
+          changed = true;
+        }
+
         var value = copied ? type.Field(key)?.Variable.Type ?? JsType.Unknown : this.Of(store.Right);
         changed |= this.Reach(field.Variable, value.Stored(), store.Right);
       }

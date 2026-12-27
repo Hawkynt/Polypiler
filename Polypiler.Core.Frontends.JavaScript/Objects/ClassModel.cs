@@ -74,6 +74,15 @@ internal sealed record ClassField(string Key, Variable Variable, Node? Initializ
   /// </summary>
   public IrField? Kind { get; set; }
 
+  /// <summary>Whether a <c>delete</c> of the file may remove the key from an object of the class (#3834).</summary>
+  public bool Deletable { get; set; }
+
+  /// <summary>
+  /// The field beside it in the IR that says whether a <c>delete</c> removed the key, which a store gives back (#3834): false
+  /// as the object is made, so only a class a <c>delete</c> reaches pays for it; <see langword="null"/> for any other field.
+  /// </summary>
+  public IrField? Deleted { get; set; }
+
 }
 
 /// <summary>
