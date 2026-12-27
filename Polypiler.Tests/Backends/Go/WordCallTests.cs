@@ -81,6 +81,16 @@ public sealed class WordCallTests {
     Assert.That(Of(Big(), From(R(_l), R(_i))), Does.EndWith("\treturn binary.BigEndian.Uint32((*l)[i:])"));
   });
 
+  /// <summary>The first byte is at the variable itself, made a float and checked back, the others at sums, which are integers already (#3507).</summary>
+  [Test]
+  public void BytesFromAnIntegerMadeAFloatOn_AreOneLoad() {
+    IrExpr[] Bytes(IrExpr array) => [.. Enumerable.Range(0, 4).Select(offset => Byte(array, new IrConvert(IrType.I32, offset == 0 ? As(IrType.F64, R(_w)) : Plus(R(_w), offset), IrConversion.Trap)))];
+    Assert.Multiple(() => {
+      Assert.That(Of(Little(), Bytes(R(_b))), Does.EndWith("\treturn binary.LittleEndian.Uint32(b[w:])"));
+      Assert.That(Of(Big(), Bytes(R(_l))), Does.EndWith("\treturn binary.BigEndian.Uint32((*l)[w:])"));
+    });
+  }
+
   [TestCase(2, "Uint16")]
   [TestCase(4, "Uint32")]
   [TestCase(8, "Uint64")]
@@ -125,11 +135,11 @@ public sealed class WordCallTests {
     Assert.That(Of(Little(), Bytes(I(-1), I(0), I(1), I(2))), Does.Contain("var t int32 = -1\n\treturn binary.LittleEndian.Uint32(b[t:])"), "Go refuses the index -1");
   });
 
-  /// <summary>An index of 64 bits that has to fit 32 traps as a number where it does not.</summary>
+  /// <summary>An index of 64 bits that has to fit 32 is outside every array where it does not (#3461).</summary>
   [Test]
   public void AWideIndex_IsReadFromTheLowestByte() => Assert.Multiple(() => {
     IrExpr Wide(IrExpr index, long amount) => Byte(R(_b), new IrConvert(IrType.I32, amount == 0 ? index : Plus(index, amount)) { Contract = IrConversion.Trap });
-    Assert.That(Of(Little(), Wide(R(_w), 0), Wide(R(_w), 1), Wide(R(_w), 2), Wide(R(_w), 3)), Does.Contain("binary.LittleEndian.Uint32(b[").And.Contain("ConvInt64ToInt32(w)"));
+    Assert.That(Of(Little(), Wide(R(_w), 0), Wide(R(_w), 1), Wide(R(_w), 2), Wide(R(_w), 3)), Does.Contain("binary.LittleEndian.Uint32(b[w:])"));
     var narrow = As(IrType.I64, R(_i));
     Assert.That(Of(Little(), Byte(R(_b), R(_i)), Wide(narrow, 1), Wide(narrow, 2), Wide(narrow, 3)), Does.Contain("binary.LittleEndian.Uint32(b[i:])"), "one of 32 bits beside them");
     Stays(Of(Little(), Wide(R(_w), 3), Wide(R(_w), 2), Wide(R(_w), 1), Wide(R(_w), 0)), "the highest first");
