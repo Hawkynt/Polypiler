@@ -152,8 +152,14 @@ reach one place join what they view, whichever comes first. An array or a view t
 where a view is expected makes the place an optional memory, which traps on a read where it holds none, as
 node throws there (#2848, [ADR 0305](../adr/0305-optional-memory.md)). An array that may be `undefined`
 there is refused with `PLY1102`, and so is a view that genuinely shares a buffer with another, as two
-views over one `ArrayBuffer` do. A view that escapes into a variable of the module or a closure is not
-imported yet. `for…of` over a plain `Array` is refused.
+views over one `ArrayBuffer` do. A view passed where the function only reads an array of its elements is
+the `ViewToArray` copy of them at the call (#2839), except where the copy could be told apart (#2675): where
+another argument of the call names the array a `subarray` is of, or a view of it, where the function is
+declared inside the caller, which reaches its locals, and where the function keeps the parameter past the
+call - in a field, a variable, a list, its result or a closure. A write to the viewed array through a field
+or a module variable while the function runs is not followed, as for an Array copied at the boundary
+(#2431). A view that escapes into a variable of the module or a closure is not imported yet. `for…of` over
+a plain `Array` is refused.
 
 ## C# backend
 

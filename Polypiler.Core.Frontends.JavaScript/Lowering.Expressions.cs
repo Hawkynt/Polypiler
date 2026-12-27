@@ -813,7 +813,7 @@ internal sealed partial class Lowering {
     }
 
     for (var index = 0; index < given; ++index)
-      arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index]));
+      arguments.Add(this.Argument(call.Arguments[index], target.Parameters[index], call: call, parameters: target.Parameters, inCaller: this.Nested(target)));
 
     // A parameter no argument is given for is undefined.
     arguments.AddRange(this.Missing(call, target, given));
@@ -1215,18 +1215,21 @@ internal sealed partial class Lowering {
   /// reads only under <c>ToInt32</c> or <c>ToUint32</c> any integer of up to 32 bits wrapped into it,
   /// which leaves the low 32 bits those coercions see as they are.
   /// </summary>
-  private IrExpr Argument(Node argument, Variable parameter, IrType? stated = null) {
+  private IrExpr Argument(Node argument, Variable parameter, IrType? stated = null, CallExpression? call = null, IReadOnlyList<Variable>? parameters = null, bool inCaller = false) {
     var type = stated ?? parameter.Parameter?.Type ?? this.Storable(parameter.Entry, argument);
     // A view passed for an array of the same elements that the function only reads is a copy of the view: nobody writes the copy,
-    // so nobody sees it is one (#2839).
+    // so nobody sees it is one (#2839). Not where the function may write the array the view is of while it reads, through another
+    // argument or as a function nested in the caller, nor where it keeps the parameter past the call - a field, a variable, a list,
+    // its result or a closure - where a later write to the array would not be seen through the copy (#2675).
     if (type is { IsArray: true, Element: { } stored } && types.Of(argument) is { IsView: true } && types.OnlyReads(parameter)
+        && types.KeepsNoReference(parameter) && !this.ReachesBacking(argument, call, parameters, inCaller)
         && Spanned(this.Expression(argument)) is { Type.IsView: true, Type.Element: var viewed } view && viewed == stored)
       return new IrIntrinsic(IrIntrinsicOp.ViewToArray, type, [view]);
 
     // So is each view of an array literal passed for arrays of those elements that the function only reads, and their arrays (#2839).
     if (type is { IsArray: true } or { IsList: true } && type.Element is { IsArray: true, Element: { } parts } inner && argument is ArrayExpression ofViews
         && ofViews.Elements.All(item => item is not null and not SpreadElement) && ofViews.Elements.Any(item => types.Of(item!).IsView)
-        && types.OnlyReadsElements(parameter)) {
+        && types.OnlyReadsElements(parameter) && types.KeepsNoReference(parameter)) {
       var made = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(inner), ofViews.Elements.Select(item => types.Of(item!).IsView
         && Spanned(this.Expression(item!)) is { Type.IsView: true, Type.Element: var part } partView && part == parts
         ? new IrIntrinsic(IrIntrinsicOp.ViewToArray, inner, [partView]) : this.Value(item!, inner)).ToList());
