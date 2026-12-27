@@ -135,4 +135,47 @@ public sealed class JavaScriptGuardedCopyTests {
   public void TheRest_IsNodes(double x, double expected)
     => Assert.That(IrInterpreter.Call(_module.Value, "rest", [x]), Is.EqualTo(expected));
 
+  // #3881: the copy takes int32 for the widened parameters only; any other takes what the calls pass, as the original does. A stated
+  // uint64 the calls pass doubles stays a double, so total * 8 is no BigInt times a Number; a stated int32[] the calls pass doubles in
+  // stays a float64[].
+  private const string Others = """
+    /** @param {int} pending @param {uint64} total @returns {number} */
+    function blocks(pending, total) { return (pending & 63) * 3 + (pending < 56 ? total * 8 : total) + 1 / pending; }
+    /** @param {int32[]} probs @param {int32} at @param {int32} bits @returns {number} */
+    function tree(probs, at, bits) { return probs[(at + bits) & 3] + ((at * bits) % 8) + 1 / at; }
+    export function hash(p, n) { return blocks(p, n); }
+    export function code(at, bits) { const probs = [0.5, 1024, 2048, 1.25]; return tree(probs, at, bits); }
+    """;
+
+  private static readonly System.Lazy<IrModule> _others = new(() => {
+    var imported = JavaScriptFrontend.Import("others.mjs", Others);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    return imported.Module!;
+  });
+
+  [TestCase("blocks", 1)]
+  [TestCase("tree", 0)]
+  public void TheCopysOtherParameters_TakeWhatTheCallsPass(string name, int index) {
+    var copy = _others.Value.Functions.SingleOrDefault(function => function.Name == name + "<int32>");
+    Assert.That(copy, Is.Not.Null, name);
+    var original = _others.Value.Functions.Single(function => function.Name == name);
+    Assert.That(copy!.Parameters[index].Type, Is.EqualTo(original.Parameters[index].Type));
+    Assert.That(copy.Parameters.Where((_, at) => at != index).Select(parameter => parameter.Type), Is.All.EqualTo(IrType.I32));
+  }
+
+  // Through the copy (integers) and the original (a fraction, -0, past the int32).
+  [TestCase(3.0, 10.0, 9.0 + 80.0 + 1.0 / 3.0)]
+  [TestCase(60.0, 10.0, 180.0 + 10.0 + 1.0 / 60.0)]
+  [TestCase(2.5, 10.0, 6.0 + 80.0 + 0.4)]
+  [TestCase(-0.0, 1.0, double.NegativeInfinity)]
+  [TestCase(4294967296.0, 1.5, 0.0 + 1.5 + 1.0 / 4294967296.0)]
+  public void TheCopyOverABigIntStatedDouble_IsNodes(double pending, double total, double expected)
+    => Assert.That(IrInterpreter.Call(_others.Value, "hash", [pending, total]), Is.EqualTo(expected));
+
+  [TestCase(1.0, 2.0, 1.25 + 2.0 + 1.0)]
+  [TestCase(2.0, 2.0, 0.5 + 4.0 + 0.5)]
+  [TestCase(1.5, 1.5, 1.25 + 2.25 + 1.0 / 1.5)]
+  public void TheCopyOverADoubleArray_IsNodes(double at, double bits, double expected)
+    => Assert.That(IrInterpreter.Call(_others.Value, "code", [at, bits]), Is.EqualTo(expected));
+
 }

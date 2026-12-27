@@ -6,8 +6,10 @@
 ## What runs today
 
 One case of it, in the JavaScript frontend (#3410): a function of the module, no member and not nested,
-whose JSDoc `int32` parameters the calls of the file widen to doubles gets one copy, `f<int32>`, typed as
-JSDoc states, and a guard, `f<guarded>`, of `f`'s signature. The guard tests
+whose JSDoc `int32` parameters the calls of the file widen to doubles gets one copy, `f<int32>`, whose
+JSDoc `int32` parameters are int32 while every other takes what the calls pass, as in `f` - a stated
+`uint64` the calls pass doubles stays a double, a stated `int32[]` they pass doubles in a `float64[]`
+(#3881) - and a guard, `f<guarded>`, of `f`'s signature. The guard tests
 `x == (double)(int)x && (x != 0 || !IsNegative(x))` for each widened parameter - no effect, no trap; a
 NaN, a fraction, -0 and a value past the int32 fail it - and calls the copy where it holds and `f`
 otherwise. Every call of the module calls the guard; `f` keeps its body and its signature, which a

@@ -334,6 +334,7 @@ public static partial class JavaScriptFrontend {
       Classes = classes.GroupBy(owner => owner.Name).Select(group => group.First())
         .Concat(errors.ByName.Values.Where(error => classes.All(owner => owner.Name != error.Name))).ToDictionary(owner => owner.Name),
       Redirects = redirects,
+      GuardedCopies = guardedCopies.ToDictionary(entry => entry.Value, entry => entry.Key),
       Enums = enums.ToDictionary(named => named.Name),
       Typedefs = Typedefs.Read(program, source, comments),
       Contracts = contracts

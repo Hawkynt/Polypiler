@@ -35,7 +35,7 @@ public static partial class JavaScriptFrontend {
 
   /// <summary>Whether JSDoc states a parameter int32 that the calls widen to a present double, and the function never writes it.</summary>
   private static bool Widened(FunctionModel model, Variable parameter)
-    => parameter.Declared is { Kind: JsKind.Number, IsInteger: true, Enum: null } declared && declared.Ir == IrType.I32
+    => TypeInference.IsStatedInt32(parameter)
       && parameter.Entry is { Kind: JsKind.Number, IsAbsent: false, MayBeNull: false, Enum: null } entry && entry.Ir == IrType.F64
       && !model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step);
 

@@ -45,6 +45,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>The copy of a function each call that the import gave one calls instead of the function, by the callee of the call.</summary>
   public IReadOnlyDictionary<CallSite, Candidate> Redirects { get; init; } = new Dictionary<CallSite, Candidate>();
 
+  /// <summary>
+  /// The int32 copy of each function that has one, by the function (#3410): a call of the function passes the copy what it passes the
+  /// function, but at a parameter JSDoc states int32, which the copy takes as stated (#3881).
+  /// </summary>
+  public IReadOnlyDictionary<Candidate, Candidate> GuardedCopies { get; init; } = new Dictionary<Candidate, Candidate>();
+
   /// <summary>Whether a JSDoc integer type of a parameter is a contract rather than a hint (#2450).</summary>
   public bool Contracts { get; init; }
 
@@ -257,6 +263,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     }
 
     var called = this.Flowing(models).SelectMany(model => model.Flows).Where(flow => flow.Kind == FlowKind.Argument).Select(flow => flow.Callee).ToHashSet();
+    called.UnionWith(this.GuardedCopies.Where(entry => called.Contains(entry.Key)).Select(entry => entry.Value));
     // A function no call of the file can pass anything: not called, no method, no function value, no nested function.
     var values = this.Flowing(models).SelectMany(model => model.FunctionValues.Values).ToHashSet();
     // The keys of the methods a call of the file passes an argument at a place, whatever class the types later say the object is.
@@ -601,9 +608,15 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
           | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
           | (called is { Declared: not null } nulled && !flow.Missing && this.Nulled(nulled, this.Of(flow.Node)))
-          | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
+          | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called))
+          | (this.GuardedCopies.TryGetValue(reached, out var guardedCopy) && this.ModelOf(guardedCopy).Parameters.ElementAtOrDefault(flow.Index) is { } taken
+            && !IsStatedInt32(taken) && this.Apply(model, flow with { Callee = guardedCopy }));
     }
   }
+
+  /// <summary>Whether JSDoc states a parameter int32, which the int32 copy of its function takes as stated (#3410, #3881).</summary>
+  internal static bool IsStatedInt32(Variable parameter)
+    => parameter.Declared is { Kind: JsKind.Number, IsInteger: true, Enum: null } declared && declared.Ir == IrType.I32;
 
   /// <summary>
   /// An Array the caller makes and passes to a function that writes the parameter past the length the caller made it with (#2576):
