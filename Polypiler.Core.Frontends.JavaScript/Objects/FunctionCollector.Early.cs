@@ -22,9 +22,26 @@ internal sealed partial class FunctionCollector {
     foreach (var owner in this._classes.Where(owner => owner is { Problem: null, IsSynthesized: false, IsValue: false, Constructor: not null })) {
       var construction = new Construction(owner, reach);
       construction.Run(owner.Constructor!.Function.Body, []);
-      foreach (var field in owner.Fields.Where(field => !field.IsDeclared && field.Undefined is null && construction.Early.Contains(field.Key)))
+      // A member a base constructor may run instead of its own - an override, an accessor over a field of a base - may have
+      // stored a field before this constructor starts: it does not start as undefined, and the construction refusal stays.
+      var written = owner.Members.Where(member => member.Overrides is not null || member.OverridesField is not null)
+        .SelectMany(member => Stored(member.Function.Body)).ToHashSet();
+      foreach (var field in owner.Fields.Where(field => !field.IsDeclared && field.Undefined is null && construction.Early.Contains(field.Key) && !written.Contains(field.Key)))
         field.Undefined = new Identifier("undefined") { Range = field.Variable.Declaration.Range, Location = field.Variable.Declaration.Location };
     }
+  }
+
+  /// <summary>The keys a body stores through <c>this</c>, <c>this.k = …</c>, at any depth.</summary>
+  private static IEnumerable<string> Stored(Node? body) {
+    if (body is null)
+      yield break;
+
+    if (body is AssignmentExpression { Left: MemberExpression { Object: ThisExpression, Computed: false } target } && Binder.KeyOf(target) is { } key)
+      yield return key;
+
+    foreach (var child in body.ChildNodes)
+      foreach (var inner in Stored(child))
+        yield return inner;
   }
 
   /// <summary>
