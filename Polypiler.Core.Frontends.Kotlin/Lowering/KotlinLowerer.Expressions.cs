@@ -20,10 +20,18 @@ internal sealed partial class KotlinLowerer {
   }
 
   private bool IsChar(IrExpr expression) => this._chars.Contains(expression) || expression is IrLocalRef reference && this._charLocals.Contains(reference.Local)
-    || expression is IrFieldLoad load && this._charFields.Contains(load.Field);
+    || expression is IrFieldLoad load && this._charFields.Contains(load.Field)
+    || expression is IrGlobalRef global && this._charStatics.Contains(global.Global)
+    || expression is IrConstRef constant && this._charStatics.Contains(constant.Constant);
 
   /// <summary>The fields of properties declared <c>Char</c> or <c>Char?</c>, whose values are characters, not numbers.</summary>
   private readonly HashSet<IrField> _charFields = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// The globals and module constants of the properties of the file and of objects whose values are characters (#3187):
+  /// declared <c>Char</c>, or inferred from a value that is one.
+  /// </summary>
+  private readonly HashSet<object> _charStatics = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>Marks a local as a <c>Char</c> where its declared type, or else its value, is one.</summary>
   private void MarkChar(IrLocal local, KTypeRef? type, KExpression? value = null) {
@@ -853,7 +861,13 @@ internal sealed partial class KotlinLowerer {
 
     var condition = this.Condition(conditional.Condition);
     var (a, b) = this.Branches(then, otherwise, expected, conditional, this.Proven(conditional.Condition, true), this.Proven(conditional.Condition, false));
-    return new IrConditional(condition, a, b);
+    return this.Choice(condition, a, b);
+  }
+
+  /// <summary>One of two values of one type; a character where either is one, the other being one or a throw (#3187).</summary>
+  private IrExpr Choice(IrExpr condition, IrExpr first, IrExpr second) {
+    var choice = new IrConditional(condition, first, second);
+    return this.IsChar(first) || this.IsChar(second) ? this.Char(choice) : choice;
   }
 
   /// <summary>
@@ -881,7 +895,8 @@ internal sealed partial class KotlinLowerer {
     if (first is KNull && expected is null) {
       var value = Second(null);
       var type = Nullable(value.Type, at);
-      return (new IrNone(type), AsNullable(value, type));
+      var nullable = AsNullable(value, type);
+      return (new IrNone(type), this.IsChar(value) ? this.Char(nullable) : nullable);
     }
 
     // A branch that throws has the type of the other: if (c) throw e else value.
@@ -908,6 +923,7 @@ internal sealed partial class KotlinLowerer {
     }
 
     // A value and a nullable value of its type have the nullable type in common.
+    var isChar = this.IsChar(a) || this.IsChar(b);
     if (a.Type.IsOptional && a.Type.Underlying == b.Type)
       b = new IrSome(b);
     else if (b.Type.IsOptional && b.Type.Underlying == a.Type)
@@ -916,11 +932,7 @@ internal sealed partial class KotlinLowerer {
     if (a.Type != b.Type)
       throw Refuse(KotlinFrontend.Scalar, at, $"branches of a {a.Type} and a {b.Type}, whose common type the imported subset does not have");
 
-    var conditional = (a, b);
-    if (this.IsChar(a))
-      this.Char(b);
-
-    return conditional;
+    return isChar ? (this.Char(a), this.Char(b)) : (a, b);
   }
 
   /// <summary>
@@ -971,7 +983,7 @@ internal sealed partial class KotlinLowerer {
           // The first test runs whenever the when does; any other only where those before it fail.
           var condition = entry.Conditions.Select((test, index) => entry == tested[0] && index == 0 ? this.Test(test, subject) : this.Branch(() => this.Test(test, subject)))
             .Aggregate((x, y) => new IrBinary(IrBinaryOp.LogicalOr, x, y));
-          result = new IrConditional(condition, value, result);
+          result = this.Choice(condition, value, result);
         }
 
         return result;
