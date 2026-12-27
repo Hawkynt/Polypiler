@@ -128,7 +128,7 @@ implementation keeps. In every other case it reports `PLY0262`,
 Every transcendental implementation is correctly rounded (converted from CORE-MATH), so
 `Sin.f64[accuracy=cr]` is accepted.
 
-Both are correctly rounded, so `pow(2, y)` and ECMA-262's `2 ** y` give the bits of `exp2(y)` for every
-`y`, the special values included. Where a target lacks the power, the legalization therefore writes a
-power of the constant 2 as `Exp2`, natively where the target has it and as its portable implementation
-otherwise, which needs no logarithm of the base (#3180).
+`pow(2, y)`, ECMA-262's `2 ** y` and `exp2(y)` therefore give the same bits for every `y`, the special
+values included. Where a target lacks the power, the legalization writes a power of the constant 2 as
+`Exp2`, natively where the target has it and as its portable implementation otherwise, which needs no
+logarithm of the base (#3180).

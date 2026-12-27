@@ -161,6 +161,20 @@ public sealed class FloatLegalizationTests {
     Assert.That(returned.Value, Is.TypeOf<IrIntrinsic>().With.Property(nameof(IrIntrinsic.Op)).EqualTo(IrIntrinsicOp.Exp2));
   }
 
+  /// <summary>
+  /// A target that writes <c>Pow</c> but not ECMA-262's power, as VBScript, gets the portable
+  /// <c>Exp2</c> for <c>2 ** y</c>, not its own <c>Pow</c>: VBScript's <c>^</c> raises an error at
+  /// <c>2 ^ 1024</c> where ECMA-262 gives an infinity.
+  /// </summary>
+  [Test]
+  public void AnEcmaPowerOfTwo_OnATargetWithPowAlone_IsThePortableExp2() {
+    var lowered = FloatLegalization.Lower(Power(IrIntrinsicOp.PowEcma, IrType.F64, 2.0), FloatImplementations.Module, intrinsic => intrinsic.Op == IrIntrinsicOp.Pow);
+    var returned = (IrReturn)lowered.Functions[0].Body.Statements.Single();
+    Assert.That(returned.Value, Is.TypeOf<IrCall>());
+    Assert.That(lowered.Functions.Select(function => function.Name), Does.Contain("FloatExp2"));
+    Assert.That(IrInterpreter.Call(lowered, "F", [1024.0]), Is.EqualTo(double.PositiveInfinity));
+  }
+
   /// <summary>The cases where the rewrite must not fire: another base, a base that is not a constant, a target that writes the power.</summary>
   [Test]
   public void OtherPowers_KeepPow() {
