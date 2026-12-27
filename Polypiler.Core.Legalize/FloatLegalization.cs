@@ -59,15 +59,24 @@ public static class FloatLegalization {
   /// <c>Exp2(y)</c> for a power whose base is the constant 2, <c>pow(2, y)</c> or ECMA-262's
   /// <c>2 ** y</c>: both are correctly rounded, so they give the same bits for every <c>y</c>, the
   /// special cases included, and <c>2^y</c> needs no logarithm of the base. An integral <c>y</c> gives
-  /// the exact power; packing code computes <c>Math.pow(2, k)</c> per element (#3180).
+  /// the exact power; packing code computes <c>Math.pow(2, k)</c> per element (#3180). An exponent that is an integer of at most
+  /// 32 bits made a float is <c>ScaleB(1, n)</c>, which needs not even the exponential (#3245).
   /// </summary>
   /// <param name="intrinsic">The intrinsic.</param>
-  /// <returns>The <c>Exp2</c> of the exponent; <see langword="null"/> for another operation or another base.</returns>
-  public static IrIntrinsic? PowerOfTwo(IrIntrinsic intrinsic)
-    => intrinsic is { Op: IrIntrinsicOp.Pow or IrIntrinsicOp.PowEcma, Arguments: [IrConst { Type: var type } two, var exponent] }
-      && type.IsFloat && two.Value == IrOperators.Bits(type, 2.0)
-      ? new IrIntrinsic(IrIntrinsicOp.Exp2, intrinsic.Type, [exponent])
-      : null;
+  /// <returns>The <c>ScaleB</c> or <c>Exp2</c> of the exponent; <see langword="null"/> for another operation or another base.</returns>
+  public static IrIntrinsic? PowerOfTwo(IrIntrinsic intrinsic) {
+    if (intrinsic is not { Op: IrIntrinsicOp.Pow or IrIntrinsicOp.PowEcma, Arguments: [IrConst { Type: var type } two, var exponent] }
+        || !type.IsFloat || two.Value != IrOperators.Bits(type, 2.0))
+      return null;
+
+    // An integer the int32 holds made a float: 2^n is a power of two, exact, and ScaleB(1, n) rounds its underflow to 0 and its
+    // overflow to infinity as Exp2 does (#3245).
+    if (exponent is IrConvert { Operand: { Type: { IsInteger: true } integer } n } && (integer.Bits < 32 || integer.Bits == 32 && integer.IsSigned))
+      return new IrIntrinsic(IrIntrinsicOp.ScaleB, intrinsic.Type,
+        [new IrConst(type, IrOperators.Bits(type, 1.0)), integer == IrType.I32 ? n : new IrConvert(IrType.I32, n)]);
+
+    return new IrIntrinsic(IrIntrinsicOp.Exp2, intrinsic.Type, [exponent]);
+  }
 
   /// <summary>Whether an intrinsic is one the legalization replaces where the target lacks it.</summary>
   /// <param name="intrinsic">The intrinsic.</param>
