@@ -17,7 +17,9 @@ namespace Polypiler.Core.IR;
 /// The subset: literal characters, the escapes <c>\d \w \s \D \W \S \t \n \v \f \r \0 \xHH \uHHHH \cX</c>
 /// and those of a character that is no letter or digit, classes with ranges and negation, <c>.</c>,
 /// <c>^</c>, <c>$</c>, the quantifiers <c>* + ? {n} {n,} {n,m}</c> greedy and lazy, groups <c>( )</c> and
-/// <c>(?: )</c>, alternation, and the flag <c>i</c> for patterns whose own characters are ASCII. The
+/// <c>(?: )</c>, alternation, the flag <c>i</c> for patterns whose own characters are ASCII, and the
+/// flag <c>u</c> without <c>i</c> (#3768) for patterns whose sets take no lone surrogate, with
+/// <c>\u{H...}</c> and the property escape <c>\p{L}</c> of General_Category Letter. The
 /// conversion writes every set of characters out, so that nothing depends on what .NET's classes,
 /// anchors or case folding mean: <c>$</c> is <c>\z</c>, which does not match before a final line feed
 /// as .NET's <c>$</c> does; <c>.</c> leaves out the four line terminators of ECMAScript, not only the
@@ -25,8 +27,8 @@ namespace Polypiler.Core.IR;
 /// <c>\d</c> and <c>\w</c> are ASCII; and the flag <c>i</c> adds the other case of each ASCII letter,
 /// which is what ECMAScript's <c>Canonicalize</c> without <c>u</c> does to a pattern of ASCII characters
 /// (§22.2.2.7.3) - no <c>RegexOptions.IgnoreCase</c>, which would also match the Kelvin sign for a
-/// <c>k</c>. The flags <c>g</c> and <c>y</c> carry state between calls, <c>m s u v d</c> change the
-/// meaning, and backreferences, lookaround, named groups, <c>\b</c> and the property escapes are
+/// <c>k</c>. The flags <c>g</c> and <c>y</c> carry state between calls, <c>m s v d</c> change the
+/// meaning, and backreferences, lookaround, named groups, <c>\b</c> and every other property escape are
 /// outside the subset: each is refused by name.
 /// </remarks>
 public static class RegexOperations {
@@ -117,7 +119,18 @@ public static class RegexOperations {
   /// <exception cref="ArgumentException">The pattern or a flag is outside the subset; the message names it.</exception>
   public static string ToPerl(string pattern, string flags) => Write(Parse(pattern, flags), Dialect.Perl);
 
-  private enum Dialect { DotNet, Python, Perl }
+  /// <summary>
+  /// The pattern in ECMAScript's own syntax without flags that matches on code units what the pattern
+  /// matches under its flags: every set written out as code units <c>\uHHHH</c>, so that a level of
+  /// ECMAScript without the flag <c>u</c> or property escapes reads it alike.
+  /// </summary>
+  /// <param name="pattern">The pattern.</param>
+  /// <param name="flags">The flags.</param>
+  /// <returns>The pattern, for a literal without flags.</returns>
+  /// <exception cref="ArgumentException">The pattern or a flag is outside the subset; the message names it.</exception>
+  public static string ToEcmaScript(string pattern, string flags) => Write(Parse(pattern, flags), Dialect.EcmaScript);
+
+  private enum Dialect { DotNet, Python, Perl, EcmaScript }
 
   /// <summary>A compiled Thompson NFA bytecode program for a regular expression in the subset: instructions and inclusive UTF-16 code-unit ranges.</summary>
   /// <param name="Instructions">Opcodes: 0 Match, 1 Start (<c>^</c>), 2 End (<c>$</c>), 3 Class (<c>First..Second</c> into <paramref name="Ranges"/>), 4 Jump (<c>First</c>), 5 Split (<c>First</c>, <c>Second</c>).</param>
@@ -165,14 +178,19 @@ public static class RegexOperations {
   }
 
   private static Node Parse(string pattern, string flags) {
-    var ignoreCase = false;
+    var (ignoreCase, unicode) = (false, false);
     foreach (var flag in flags)
-      if (flag != 'i' || ignoreCase)
-        throw new ArgumentException($"the flag {flag}");
-      else
+      if (flag == 'i' && !ignoreCase)
         ignoreCase = true;
+      else if (flag == 'u' && !unicode)
+        unicode = true;
+      else
+        throw new ArgumentException($"the flag {flag}");
 
-    return new Converter(pattern, ignoreCase).Run();
+    if (ignoreCase && unicode)
+      throw new ArgumentException("the flags i and u together");
+
+    return new Converter(pattern, ignoreCase, unicode).Run();
   }
 
   /// <summary>ECMA-262's <c>RegExp.prototype.test</c>: whether the pattern matches anywhere in the subject.</summary>
@@ -187,12 +205,15 @@ public static class RegexOperations {
   /// <summary>Evaluates a node of a well-typed module on the values of its arguments, as the interpreter carries them.</summary>
   internal static object Evaluate(object[] arguments) => Test((string)arguments[0], (string)arguments[1], (string)arguments[2]);
 
-  /// <summary>A set of UTF-16 code units, as sorted ranges that neither overlap nor touch.</summary>
+  /// <summary>
+  /// A set of code points, as sorted ranges that neither overlap nor touch: of UTF-16 code units without
+  /// the flag <c>u</c>, where no member is above U+FFFF, and of code points under it.
+  /// </summary>
   private sealed class Units {
 
-    private readonly List<(char First, char Last)> _ranges = [];
+    private readonly List<(int First, int Last)> _ranges = [];
 
-    public static Units Of(params (char First, char Last)[] ranges) {
+    public static Units Of(params (int First, int Last)[] ranges) {
       var units = new Units();
       foreach (var (first, last) in ranges)
         units.Add(first, last);
@@ -200,16 +221,26 @@ public static class RegexOperations {
       return units;
     }
 
-    public static Units Single(char unit) => Of((unit, unit));
+    public static Units Single(int unit) => Of((unit, unit));
 
-    public IReadOnlyList<(char First, char Last)> Ranges => this._ranges;
+    /// <summary>The ranges as code units, of a set that holds none above U+FFFF.</summary>
+    public IReadOnlyList<(char First, char Last)> Ranges => [.. this._ranges.Select(range => ((char)range.First, (char)range.Last))];
 
-    public void Add(char first, char last) {
+    /// <summary>The ranges as code points.</summary>
+    public IReadOnlyList<(int First, int Last)> Points => this._ranges;
+
+    /// <summary>Whether the set holds the one code point it is made of, and which.</summary>
+    public bool IsSingle(out int point) {
+      point = this._ranges is [var (first, last)] && first == last ? first : -1;
+      return point >= 0;
+    }
+
+    public void Add(int first, int last) {
       var ranges = this._ranges.Append((First: first, Last: last)).OrderBy(range => range.First).ToList();
       this._ranges.Clear();
       foreach (var range in ranges)
         if (this._ranges.Count > 0 && range.First <= this._ranges[^1].Last + 1)
-          this._ranges[^1] = (this._ranges[^1].First, (char)Math.Max(this._ranges[^1].Last, range.Last));
+          this._ranges[^1] = (this._ranges[^1].First, Math.Max(this._ranges[^1].Last, range.Last));
         else
           this._ranges.Add(range);
     }
@@ -219,18 +250,29 @@ public static class RegexOperations {
         this.Add(first, last);
     }
 
-    public Units Complement() {
+    /// <summary>The members of the set between two code points.</summary>
+    public Units Within(int low, int high) {
+      var within = new Units();
+      foreach (var (first, last) in this._ranges)
+        if (first <= high && last >= low)
+          within._ranges.Add((Math.Max(first, low), Math.Min(last, high)));
+
+      return within;
+    }
+
+    /// <summary>The code points up to a largest one that the set does not hold.</summary>
+    public Units Complement(int max) {
       var complement = new Units();
       var next = 0;
       foreach (var (first, last) in this._ranges) {
         if (first > next)
-          complement._ranges.Add(((char)next, (char)(first - 1)));
+          complement._ranges.Add((next, first - 1));
 
         next = last + 1;
       }
 
-      if (next <= char.MaxValue)
-        complement._ranges.Add(((char)next, char.MaxValue));
+      if (next <= max)
+        complement._ranges.Add((next, max));
 
       return complement;
     }
@@ -242,7 +284,7 @@ public static class RegexOperations {
       foreach (var (first, last) in this._ranges)
         foreach (var (low, high, other) in new[] { ('A', 'Z', 'a' - 'A'), ('a', 'z', 'A' - 'a') })
           if (first <= high && last >= low)
-            both.Add((char)(Math.Max(first, low) + other), (char)(Math.Min(last, high) + other));
+            both.Add(Math.Max(first, low) + other, Math.Min(last, high) + other);
 
       return both;
     }
@@ -263,7 +305,7 @@ public static class RegexOperations {
     void Emit(Node node) {
       switch (node) {
         case AnchorNode anchor:
-          written.Append(anchor.IsEnd ? (dialect == Dialect.Python ? @"\Z" : @"\z") : "^");
+          written.Append(anchor.IsEnd ? dialect switch { Dialect.Python => @"\Z", Dialect.EcmaScript => "$", _ => @"\z" } : "^");
           break;
         case CharsetNode charset:
           WriteUnits(charset.Units, written, dialect);
@@ -300,7 +342,7 @@ public static class RegexOperations {
   private static void WriteUnits(Units units, StringBuilder written, Dialect dialect) {
     string Unit(char unit) => char.IsAsciiLetterOrDigit(unit) || unit == '_' ? unit.ToString()
       : dialect switch {
-        Dialect.Python => unit <= 0x7F ? $"\\x{(int)unit:X2}" : unit.ToString(),
+        Dialect.Python => unit <= 0x7F ? $"\\x{(int)unit:X2}" : char.IsSurrogate(unit) ? $"\\u{(int)unit:X4}" : unit.ToString(),
         Dialect.Perl => $"\\x{{{(int)unit:X4}}}",
         _ => $"\\u{(int)unit:X4}"
       };
@@ -311,7 +353,7 @@ public static class RegexOperations {
 
     if (units.Ranges.Count == 0) {
       // A class that matches nothing; neither .NET nor Python has an empty class.
-      written.Append(dialect == Dialect.DotNet ? @"[^\u0000-\uFFFF]" : "(?!)");
+      written.Append(dialect is Dialect.DotNet or Dialect.EcmaScript ? @"[^\u0000-\uFFFF]" : "(?!)");
       return;
     }
 
@@ -427,15 +469,43 @@ public static class RegexOperations {
 
   }
 
-  /// <summary>A reader of an ECMAScript pattern without the flag <c>u</c>.</summary>
-  private sealed class Converter(string pattern, bool ignoreCase) {
+  /// <summary>
+  /// A reader of an ECMAScript pattern. Under the flag <c>u</c> its sets are of code points: the part
+  /// below U+10000 a class of code units, each code point above the pair of its surrogates, and a set
+  /// that takes a lone surrogate - <c>.</c>, <c>\D</c>, a negated class - refused, because a pattern of
+  /// code units cannot tell a lone surrogate from half of a pair.
+  /// </summary>
+  private sealed class Converter(string pattern, bool ignoreCase, bool unicode) {
+
+    private const int FirstSupplementary = 0x10000;
 
     private static readonly Units _digits = Units.Of(('0', '9'));
     private static readonly Units _word = Units.Of(('0', '9'), ('A', 'Z'), ('_', '_'), ('a', 'z'));
     private static readonly Units _space = Spaces();
     private static readonly Units _terminators = Units.Of(('\n', '\n'), ('\r', '\r'), ('\u2028', '\u2029'));
 
+    /// <summary>
+    /// General_Category Letter (Lu, Ll, Lt, Lm, Lo) of the Unicode Character Database 16.0.0, the version
+    /// of the case mappings of <see cref="IrCaseMapping"/>, written as ranges by
+    /// <c>Polypiler.Core.Frontends.Python/Syntax/Unicode/generate.py</c>.
+    /// </summary>
+    private static readonly Lazy<Units> _letters = new(() => {
+      using var stream = typeof(RegexOperations).Assembly.GetManifestResourceStream("Polypiler.Core.IR.String.Unicode.categories.txt.gz")!;
+      using var unzipped = new System.IO.Compression.GZipStream(stream, System.IO.Compression.CompressionMode.Decompress);
+      using var reader = new System.IO.StreamReader(unzipped, Encoding.UTF8);
+      var letters = new Units();
+      while (reader.ReadLine() is { } line) {
+        var parts = line.Split(' ');
+        letters.Add(int.Parse(parts[1], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture), int.Parse(parts[2], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture));
+      }
+
+      return letters;
+    });
+
     private int _at;
+
+    /// <summary>The largest member of a set: the last code unit, or under the flag <c>u</c> the last code point.</summary>
+    private int Max => unicode ? 0x10FFFF : char.MaxValue;
 
     public Node Run() {
       var node = this.Disjunction();
@@ -489,22 +559,83 @@ public static class RegexOperations {
           atom = this.Group();
           break;
         case '.':
-          atom = new CharsetNode(_terminators.Complement());
+          atom = this.Atom(_terminators.Complement(this.Max));
           break;
         case '[':
-          atom = new CharsetNode(this.Class());
+          atom = this.Atom(this.Class());
           break;
         case '\\':
-          atom = new CharsetNode(this.Escape(false));
+          atom = this.Atom(this.Escape(false));
           break;
         case '*' or '+' or '?' or '{':
           throw new ArgumentException($"a quantifier {unit} without anything to repeat");
         default:
-          atom = new CharsetNode(this.Literal(unit));
+          atom = this.Atom(this.Literal(this.Point(unit)));
           break;
       }
 
       return this.Quantifier(atom);
+    }
+
+    /// <summary>
+    /// The node of a set: its class without the flag <c>u</c>; under it the class of its members below
+    /// U+10000 and the pairs of surrogates of those above, as one group when there are pairs.
+    /// </summary>
+    private Node Atom(Units set) {
+      if (!unicode)
+        return new CharsetNode(set);
+      if (set.Within(0xD800, 0xDFFF).Points.Count > 0)
+        throw new ArgumentException("the flag u and a set that takes a lone surrogate");
+
+      var basic = set.Within(0, char.MaxValue);
+      var pairs = Pairs(set.Within(FirstSupplementary, this.Max));
+      if (pairs.Count == 0)
+        return new CharsetNode(basic);
+
+      List<Node> branches = basic.Points.Count > 0 ? [new CharsetNode(basic), .. pairs] : pairs;
+      return new GroupNode(branches.Count == 1 ? branches[0] : new AlternationNode(branches), false);
+    }
+
+    /// <summary>The code points above U+FFFF as pairs of a class of high surrogates and a class of low ones, consecutive high surrogates of the same low ones in one pair.</summary>
+    private static List<Node> Pairs(Units supplementary) {
+      static int High(int point) => 0xD800 + ((point - FirstSupplementary) >> 10);
+      static int Low(int point) => 0xDC00 + ((point - FirstSupplementary) & 0x3FF);
+
+      var lows = new SortedDictionary<int, Units>();
+      foreach (var (first, last) in supplementary.Points)
+        for (var high = High(first); high <= High(last); ++high) {
+          if (!lows.TryGetValue(high, out var units))
+            lows[high] = units = new Units();
+
+          units.Add(high == High(first) ? Low(first) : 0xDC00, high == High(last) ? Low(last) : 0xDFFF);
+        }
+
+      var pairs = new List<Node>();
+      var run = new List<(int High, Units Lows)>();
+      void Flush() {
+        if (run.Count > 0)
+          pairs.Add(new SequenceNode([new CharsetNode(Units.Of((run[0].High, run[^1].High))), new CharsetNode(run[0].Lows)]));
+
+        run.Clear();
+      }
+
+      foreach (var (high, units) in lows) {
+        if (run.Count > 0 && (run[^1].High + 1 != high || !run[^1].Lows.Points.SequenceEqual(units.Points)))
+          Flush();
+
+        run.Add((high, units));
+      }
+
+      Flush();
+      return pairs;
+    }
+
+    /// <summary>A character of the pattern itself: under the flag <c>u</c> a pair of surrogates is the one code point it encodes.</summary>
+    private int Point(char unit) {
+      if (unicode && char.IsHighSurrogate(unit) && this._at < pattern.Length && char.IsLowSurrogate(pattern[this._at]))
+        return char.ConvertToUtf32(unit, pattern[this._at++]);
+
+      return unit;
     }
 
     private Node Group() {
@@ -583,7 +714,7 @@ public static class RegexOperations {
     }
 
     /// <summary>A character of the pattern itself, with its other case under the flag <c>i</c>.</summary>
-    private Units Literal(char unit) {
+    private Units Literal(int unit) {
       if (ignoreCase && unit > 0x7F)
         throw new ArgumentException($"the flag i and the character U+{(int)unit:X4} outside ASCII");
 
@@ -604,13 +735,13 @@ public static class RegexOperations {
 
         var first = this.ClassAtom();
         if (!this.At('-') || this._at + 1 >= pattern.Length || pattern[this._at + 1] == ']') {
-          members.Add(first.Ranges is [var (unit, end)] && unit == end ? this.Literal(unit, unit) : first);
+          members.Add(first.IsSingle(out var unit) ? this.Literal(unit, unit) : first);
           continue;
         }
 
         ++this._at;
         var last = this.ClassAtom();
-        if (first.Ranges is not [var (low, lowEnd)] || low != lowEnd || last.Ranges is not [var (high, highEnd)] || high != highEnd)
+        if (!first.IsSingle(out var low) || !last.IsSingle(out var high))
           throw new ArgumentException("a range of a class escape");
         if (high < low)
           throw new ArgumentException("a range out of order");
@@ -619,11 +750,11 @@ public static class RegexOperations {
       }
 
       ++this._at;
-      return negated ? members.Complement() : members;
+      return negated ? members.Complement(this.Max) : members;
     }
 
     /// <summary>A range of the pattern's own characters, with the other case under the flag <c>i</c>.</summary>
-    private Units Literal(char first, char last) {
+    private Units Literal(int first, int last) {
       if (ignoreCase && last > 0x7F)
         throw new ArgumentException($"the flag i and the character U+{(int)last:X4} outside ASCII");
 
@@ -635,7 +766,7 @@ public static class RegexOperations {
     private Units ClassAtom() {
       var unit = pattern[this._at++];
       if (unit != '\\')
-        return Units.Single(unit);
+        return Units.Single(this.Point(unit));
 
       if (this.At('b')) {
         ++this._at;
@@ -651,20 +782,20 @@ public static class RegexOperations {
         throw new ArgumentException("a \\ at the end");
 
       var unit = pattern[this._at++];
-      Units Character(char value) => inClass ? Units.Single(value) : this.Literal(value);
+      Units Character(int value) => inClass ? Units.Single(value) : this.Literal(value);
       switch (unit) {
         case 'd':
           return _digits;
         case 'D':
-          return _digits.Complement();
+          return _digits.Complement(this.Max);
         case 'w':
           return _word;
         case 'W':
-          return _word.Complement();
+          return _word.Complement(this.Max);
         case 's':
           return _space;
         case 'S':
-          return _space.Complement();
+          return _space.Complement(this.Max);
         case 't':
           return Character('\t');
         case 'n':
@@ -681,14 +812,18 @@ public static class RegexOperations {
           throw new ArgumentException(unit == '0' || inClass ? "an octal escape" : "a backreference");
         case 'x':
           return Character(this.Hex(2, unit));
+        case 'u' when unicode && this.At('{'):
+          return Character(this.Braced());
         case 'u':
-          return Character(this.Hex(4, unit));
+          return Character(this.Surrogates(this.Hex(4, unit)));
         case 'c' when this._at < pattern.Length && char.IsAsciiLetter(pattern[this._at]):
           return Character((char)(pattern[this._at++] % 32));
         case 'b' or 'B':
           throw new ArgumentException($"a word boundary \\{unit}");
         case 'k':
           throw new ArgumentException("a named backreference");
+        case 'p' or 'P' when unicode:
+          return this.Property(unit == 'P');
         case 'p' or 'P':
           throw new ArgumentException($"a property escape \\{unit}");
         case var letter when char.IsAsciiLetterOrDigit(letter):
@@ -698,13 +833,52 @@ public static class RegexOperations {
       }
     }
 
-    private char Hex(int digits, char escape) {
+    private int Hex(int digits, char escape) {
       if (this._at + digits > pattern.Length || !pattern.AsSpan(this._at, digits).ToString().All(char.IsAsciiHexDigit))
         throw new ArgumentException($"an escape \\{escape} without {digits} hexadecimal digits");
 
-      var value = (char)int.Parse(pattern.AsSpan(this._at, digits), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+      var value = int.Parse(pattern.AsSpan(this._at, digits), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
       this._at += digits;
       return value;
+    }
+
+    /// <summary>Under the flag <c>u</c>, <c>\uHHHH\uHHHH</c> of a high and a low surrogate is the one code point they encode; any other escape the code unit it names.</summary>
+    private int Surrogates(int high) {
+      if (!unicode || !char.IsHighSurrogate((char)high) || this._at + 6 > pattern.Length || pattern[this._at] != '\\' || pattern[this._at + 1] != 'u'
+        || !int.TryParse(pattern.AsSpan(this._at + 2, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var low) || !char.IsLowSurrogate((char)low))
+        return high;
+
+      this._at += 6;
+      return char.ConvertToUtf32((char)high, (char)low);
+    }
+
+    /// <summary>The code point of <c>\u{H...}</c> under the flag <c>u</c>.</summary>
+    private int Braced() {
+      var close = pattern.IndexOf('}', this._at);
+      var digits = close < 0 ? "" : pattern[(this._at + 1)..close];
+      var significant = digits.TrimStart('0');
+      var point = digits.Length > 0 && digits.All(char.IsAsciiHexDigit) && significant.Length <= 6
+        ? int.Parse("0" + significant, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) : -1;
+      if (point is < 0 or > 0x10FFFF)
+        throw new ArgumentException("an escape \\u{...} that names no code point");
+
+      this._at = close + 1;
+      return point;
+    }
+
+    /// <summary>A property escape <c>\p{...}</c> under the flag <c>u</c>, or its complement <c>\P{...}</c>: General_Category Letter, in each spelling ECMA-262 takes (§22.2.2.9).</summary>
+    private Units Property(bool negated) {
+      var escape = negated ? 'P' : 'p';
+      var close = this.At('{') ? pattern.IndexOf('}', this._at) : -1;
+      if (close < 0)
+        throw new ArgumentException($"a property escape \\{escape} without its name");
+
+      var name = pattern[(this._at + 1)..close];
+      if (name is not ("L" or "Letter" or "gc=L" or "gc=Letter" or "General_Category=L" or "General_Category=Letter"))
+        throw new ArgumentException($"the property escape \\{escape}{{{name}}}");
+
+      this._at = close + 1;
+      return negated ? _letters.Value.Complement(this.Max) : _letters.Value;
     }
 
   }
