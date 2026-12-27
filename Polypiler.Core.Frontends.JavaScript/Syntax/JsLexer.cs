@@ -66,13 +66,12 @@ internal sealed class JsSource {
 
     var ch = this.Text[offset];
     if (IsIdentifierStart(ch)) {
-      var end = offset + 1;
-      while (end < this.Text.Length && IsIdentifierPart(this.Text[end]))
-        ++end;
-
-      var word = this.Text[offset..end];
+      var word = this.NameAt(offset);
       return IsReservedWord(word) ? $"token '{word}'" : $"identifier '{word}'";
     }
+
+    if (ch == '#')
+      return $"identifier '#{this.NameAt(offset + 1)}'";
 
     if (char.IsAsciiDigit(ch) || ch == '.' && offset + 1 < this.Text.Length && char.IsAsciiDigit(this.Text[offset + 1]))
       return "number";
@@ -87,6 +86,14 @@ internal sealed class JsSource {
       '`' => "template",
       _ => $"token '{this.Text[offset..this.OperatorEnd(offset)]}'",
     };
+  }
+
+  private string NameAt(int offset) {
+    var end = offset;
+    while (end < this.Text.Length && IsIdentifierPart(this.Text[end]))
+      ++end;
+
+    return this.Text[offset..end];
   }
 
   /// <summary>Whether the word is one of the reserved words ECMA-262 never lets stand bare.</summary>
@@ -141,8 +148,6 @@ internal sealed class JsScanner {
   public JsScanner(JsSource source) {
     _source = source;
     _text = source.Text;
-    if (_text.StartsWith("#!", StringComparison.Ordinal))
-      SkipLineComment(2);
   }
 
   /// <summary>The next token; the end of input, kept.</summary>
@@ -154,7 +159,8 @@ internal sealed class JsScanner {
     var newline = _newlineBefore;
     _newlineBefore = false;
     var token = _inTemplate ? ReadTemplateChunk(start) : ReadToken(start);
-    _previous = (token.Kind, token.Text);
+    // Behind a dot every word is a plain name, which ends an expression whatever it spells.
+    _previous = (token.Kind, token.Kind == JsTokenKind.Name && _previous.Kind is JsTokenKind.Period or JsTokenKind.QuestionDot ? string.Empty : token.Text);
     return new JsParserToken(token.Kind, _source.Start(start), _source.Start(_offset), token.Text, newline, token.Closed);
   }
 
@@ -349,41 +355,80 @@ internal sealed class JsScanner {
 
   private (JsTokenKind Kind, string Text, bool Closed) ReadNumeric() {
     var start = _offset;
-    if (_text[_offset] != '.') {
-      if (_text[_offset] == '0' && _offset + 1 < _text.Length && _text[_offset + 1] is 'x' or 'X' or 'b' or 'B' or 'o' or 'O') {
-        _offset += 2;
-        while (_offset < _text.Length && _text[_offset] is not 'n' && (char.IsLetterOrDigit(_text[_offset]) || _text[_offset] == '_'))
-          ++_offset;
-      } else {
-        while (_offset < _text.Length && (char.IsAsciiDigit(_text[_offset]) || _text[_offset] == '_'))
-          ++_offset;
-      }
+    var radix = _text[start] != '0' || start + 1 >= _text.Length ? 10 : _text[start + 1] switch {
+      'x' or 'X' => 16,
+      'o' or 'O' => 8,
+      'b' or 'B' => 2,
+      _ => 10,
+    };
+    var whole = true;
+    if (radix != 10) {
+      _offset += 2;
+      if (ReadDigits(radix) == 0)
+        throw Raise(start, "Invalid or unexpected token");
+    } else
+      whole = ReadDecimal(start);
+
+    var kind = JsTokenKind.Numeric;
+    if (whole && _offset < _text.Length && _text[_offset] == 'n') {
+      ++_offset;
+      kind = JsTokenKind.BigInt;
     }
 
+    // What follows a number starts a token of its own only behind something that is no name and no digit.
+    if (_offset < _text.Length && (IsIdentifierStart(_text[_offset]) || radix == 10 && _text[_offset] == '\\'))
+      throw Raise(start, "Invalid or unexpected token");
+
+    return (kind, _text[start.._offset], false);
+  }
+
+  /// <summary>Reads a decimal number, a legacy octal one among them; whether an <c>n</c> may make it a bigint.</summary>
+  private bool ReadDecimal(int start) {
+    var leadingZero = _text[start] == '0' && start + 1 < _text.Length;
+    if (leadingZero && _text[start + 1] == '_')
+      throw Raise(start + 1, "Numeric separator can not be used after leading 0");
+
+    var legacy = leadingZero && char.IsAsciiDigit(_text[start + 1]);
+    ReadDigits(10);
+    if (legacy && _text.AsSpan(start, _offset - start).IndexOfAnyExceptInRange('0', '7') < 0)
+      return false;
+
+    var whole = !legacy;
     if (_offset < _text.Length && _text[_offset] == '.') {
       ++_offset;
-      while (_offset < _text.Length && (char.IsAsciiDigit(_text[_offset]) || _text[_offset] == '_'))
-        ++_offset;
+      whole = false;
+      ReadDigits(10);
     }
 
     if (_offset < _text.Length && _text[_offset] is 'e' or 'E') {
-      var after = _offset + 1;
-      if (after < _text.Length && _text[after] is '+' or '-')
-        ++after;
-
-      if (after < _text.Length && char.IsAsciiDigit(_text[after])) {
-        _offset = after;
-        while (_offset < _text.Length && (char.IsAsciiDigit(_text[_offset]) || _text[_offset] == '_'))
-          ++_offset;
-      }
-    }
-
-    if (_offset < _text.Length && _text[_offset] == 'n') {
       ++_offset;
-      return (JsTokenKind.BigInt, _text[start.._offset], false);
+      whole = false;
+      if (_offset < _text.Length && _text[_offset] is '+' or '-')
+        ++_offset;
+
+      if (ReadDigits(10) == 0)
+        throw Raise(start, "Invalid or unexpected token");
     }
 
-    return (JsTokenKind.Numeric, _text[start.._offset], false);
+    return whole;
+  }
+
+  /// <summary>Reads digits with single separators between them, and gives how many characters they are.</summary>
+  private int ReadDigits(int radix) {
+    var start = _offset;
+    for (; _offset < _text.Length; ++_offset) {
+      var ch = _text[_offset];
+      if (ch == '_' && _offset > start) {
+        if (_text[_offset - 1] == '_')
+          throw Raise(_offset, "Only one underscore is allowed as numeric separator");
+      } else if (!char.IsAsciiHexDigit(ch) || GetHexValue(ch) >= radix)
+        break;
+    }
+
+    if (_offset > start && _text[_offset - 1] == '_')
+      throw Raise(_offset - 1, "Numeric separators are not allowed at the end of numeric literals");
+
+    return _offset - start;
   }
 
   private string ReadString() {

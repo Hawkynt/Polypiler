@@ -61,7 +61,7 @@ public static class JsOwnedParserParityTests {
     => AssertSameTree(OwnedOutcome(source), recorded);
 
   /// <summary>Equal texts, or a failure naming the first line that differs.</summary>
-  private static void AssertSameTree(string owned, string golden) {
+  internal static void AssertSameTree(string owned, string golden) {
     if (owned == golden)
       return;
 
@@ -85,7 +85,7 @@ public static class JsOwnedParserParityTests {
     return text.ToString();
   }
 
-  private static string OwnedOutcome(string source) {
+  internal static string OwnedOutcome(string source) {
     try {
       return OwnedTreeText(JsParser.ParseFile(new JsSource(source)));
     } catch (SyntaxErrorException asScript) {

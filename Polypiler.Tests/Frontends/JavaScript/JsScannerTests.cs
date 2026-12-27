@@ -250,12 +250,10 @@ public sealed class JsScannerTests {
     Assert.That(tokens[3].Start.Offset, Is.EqualTo(10));
   }
 
+  /// <summary>ES2022 has no hashbang, and the oracle refuses one under it.</summary>
   [Test]
-  public void AHashbang_StandsBeforeTheFirstTokenAndLeavesNoToken() {
-    var tokens = Tokens("#!/usr/bin/env node\nvar x");
-    Assert.That(tokens.Select(token => token.Text), Is.EqualTo(new[] { "var", "x" }));
-    Assert.That(tokens[0].Start.Line, Is.EqualTo(2));
-  }
+  public void AHashbang_IsRefusedWhereItStands()
+    => Assert.That(Assert.Throws<JsSyntaxException>(() => Tokens("#!/usr/bin/env node\nvar x"))!.Offset, Is.Zero);
 
   [TestCase(JsTokenKind.Numeric, "1", true)]
   [TestCase(JsTokenKind.BigInt, "1n", true)]

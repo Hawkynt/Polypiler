@@ -302,6 +302,9 @@ public abstract class Node {
   /// <summary>Whether parentheses stood around the expression - the one place a coalesce may sit under <c>||</c> or <c>&&</c>.</summary>
   internal bool Parenthesized { get; set; }
 
+  /// <summary>Where the outermost of those parentheses opens.</summary>
+  internal int ParenthesizedAt { get; set; }
+
   /// <summary>The first character of the node.</summary>
   public int Start => this.Range.Start;
 

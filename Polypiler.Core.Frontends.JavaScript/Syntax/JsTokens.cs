@@ -93,11 +93,11 @@ public static class JsTokens {
 
   /// <summary>Whether a token ends an expression: after it a <c>/</c> divides, before it a <c>/</c> opens a regular expression.</summary>
   /// <remarks>
-  /// The set ECMA-262's goal-symbol directions imply, with the closing brace read as an expression end as the
-  /// oracle reads it - a block's brace and an object literal's are one token to a scanner.
+  /// The set ECMA-262's goal-symbol directions imply, with every closing brace read as an expression's end: a
+  /// regular expression that starts a statement right behind a block is not read as one yet, as the oracle does.
   /// </remarks>
   public static bool EndsExpression(JsTokenKind kind, string text) => kind switch {
-    JsTokenKind.Numeric or JsTokenKind.BigInt or JsTokenKind.String or JsTokenKind.RegularExpression or JsTokenKind.TemplateEnd => true,
+    JsTokenKind.PrivateName or JsTokenKind.Numeric or JsTokenKind.BigInt or JsTokenKind.String or JsTokenKind.RegularExpression or JsTokenKind.TemplateEnd => true,
     JsTokenKind.Name => !_reservedWords.Contains(text) || _expressionEndingNames.Contains(text),
     JsTokenKind.CloseParen or JsTokenKind.CloseBracket or JsTokenKind.CloseBrace or JsTokenKind.Increment or JsTokenKind.Decrement => true,
     _ => false,

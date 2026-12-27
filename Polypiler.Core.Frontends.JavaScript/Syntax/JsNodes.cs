@@ -770,9 +770,10 @@ public sealed class Property : Node {
     this.Computed = computed;
     this.Method = method;
     this.Shorthand = shorthand;
-    this.AddChild(key);
-    if (!ReferenceEquals(value, key))
-      this.AddChild(value);
+    if (!shorthand)
+      this.AddChild(key);
+
+    this.AddChild(value);
   }
 
   /// <inheritdoc/>
@@ -810,6 +811,9 @@ public sealed class SpreadElement : Expression {
 
   /// <inheritdoc/>
   public override NodeType Type => NodeType.SpreadElement;
+
+  /// <summary>Whether a comma stands behind the spread, which no rest element may have.</summary>
+  internal bool CommaBehind { get; init; }
 
   /// <summary>The spread operand.</summary>
   public Expression Argument { get; }

@@ -59,6 +59,9 @@ public sealed class AssignmentPattern : Expression {
   /// <summary>The place.</summary>
   public Node Left { get; }
 
+  /// <summary>Where the equals sign of a shorthand property stands, which only a pattern may have; -1 elsewhere.</summary>
+  internal int InitializerAt { get; init; } = -1;
+
   /// <summary>The value taken when the incoming one is undefined.</summary>
   public Expression Right { get; }
 

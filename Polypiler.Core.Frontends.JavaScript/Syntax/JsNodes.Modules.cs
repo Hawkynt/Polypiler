@@ -142,6 +142,9 @@ public sealed class ExportDefaultDeclaration : ExportDeclaration {
   /// <inheritdoc/>
   public override NodeType Type => NodeType.ExportDefaultDeclaration;
 
+  /// <summary>Where the word <c>default</c> stands, the place of a second default export's refusal.</summary>
+  internal int DefaultAt { get; init; }
+
   /// <summary>The exported value or declaration.</summary>
   public Node Declaration { get; }
 
@@ -179,7 +182,8 @@ public sealed class ExportSpecifier : Node {
     this.Local = local;
     this.Exported = exported;
     this.AddChild(local);
-    this.AddChild(exported);
+    if (!ReferenceEquals(local, exported))
+      this.AddChild(exported);
   }
 
   /// <inheritdoc/>

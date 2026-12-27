@@ -7,7 +7,7 @@
 #   - (Semi) is ECMA-262's automatic semicolon insertion: a ';' token, or the end of a block, or the
 #     end of input, or a line break before the next token (the after_nl guard reading the scanner's
 #     flag). The restricted productions - return, throw, break and continue with a label, the arrow
-#     after its '=>' - demand no line break with the no_nl guard, and raise the oracle's message.
+#     before its '=>' - demand no line break with the no_nl guard, and raise the oracle's message.
 #   - The hooks carry the contexts ECMA-262 threads through its goals: no_in forbids the 'in'
 #     relation inside the head of a for; yieldable and awaitable let 'yield' and 'await' start an
 #     expression; plain and unawaited close both for a nested function. Every function enters the
@@ -32,7 +32,7 @@
 @token_kind JsTokenKind
 @start Program
 @state
-@hooks "no_in in_paren yieldable awaitable plain unawaited"
+@hooks "no_in in_paren arrow_params yieldable awaitable plain unawaited"
 @unexplained "Unexpected token"
 @tokens """
 EOF EndOfFile
@@ -141,18 +141,18 @@ ModuleStatement[Statement]:
     | ?in_module s=(ExportStatement) { s }
 
 EmptyStatement[Statement]: t=';' { this.EmptyNode(t) }
-BlockStatement[Statement]: a='{' s=(StatementList) '}' { this.BlockNode(a, s) }
+BlockStatement[Statement]: a='{' s=(in_paren(StatementList)) '}' { this.BlockNode(a, s) }
 
 WithStatement[Statement]:
-    | k='with' '(' x=(Expression) ')' b=(Statement) (Semi) { this.WithNode(k, x, b) }
+    | k='with' '(' x=(Expression) ')' b=(Statement) { this.WithNode(k, x, b) }
 
 IfStatement[Statement]:
     | k='if' '(' e=(Expression) ')' t=(Statement) f=('else' s=(Statement) { s })? { this.IfNode(k, e, t, f) }
 
 WhileStatement[Statement]:
-    | k='while' '(' e=(Expression) ')' b=(Statement) (Semi) { this.WhileNode(k, e, b) }
+    | k='while' '(' e=(Expression) ')' b=(Statement) { this.WhileNode(k, e, b) }
 DoWhileStatement[Statement]:
-    | k='do' b=(Statement) w='while' '(' e=(Expression) ')' (Semi) { this.DoWhileNode(k, b, w, e) }
+    | k='do' b=(Statement) w='while' '(' e=(Expression) ')' ';'? { this.DoWhileNode(k, b, w, e) }
 
 ForStatement[Statement]:
     | k='for' w='await'? '(' p=(ForPreamble) t=(ForTail) { this.ForNode(k, w, p, t) }
@@ -160,10 +160,10 @@ ForPreamble[object]:
     | &';' { Hole }
     | 'var' l=(no_in(DeclList)) { this.VarNode(this.TokenAt(_mark), l) }
     | k=('let' | 'const') l=(no_in(DeclList)) { this.VarNode(k, l) }
-    | x=(no_in(AssignExpression)) { x }
+    | x=(no_in(Expression)) { x }
 ForTail[object]:
     | i='in' e=(Expression) ')' b=(Statement) { new ForTailData(ForTailKind.In, i, null, e, b) }
-    | o='of' e=(Expression) ')' b=(Statement) { new ForTailData(ForTailKind.Of, o, null, e, b) }
+    | o='of' e=(AssignExpression) ')' b=(Statement) { new ForTailData(ForTailKind.Of, o, null, e, b) }
     | ';' s2=(Expression)? ';' s3=(Expression)? ')' b=(Statement) { new ForTailData(ForTailKind.Classic, null, s2, s3, b) }
 
 ContinueStatement[Statement]:
@@ -185,8 +185,9 @@ ThrowArgument[Node]:
 TryStatement[Statement]:
     | k='try' b=(BlockStatement) c=(CatchClause) f=('finally' x=(BlockStatement) { x })? { this.TryNode(k, b, c, f) }
     | k='try' b=(BlockStatement) 'finally' f=(BlockStatement) { this.TryNode(k, b, null, f) }
+    | k='try' b=(BlockStatement) ?no_handler { this.RaiseMissingHandler() }
 CatchClause[Node]:
-    | k='catch' p=('(' x=(BindingTarget) ')' { x })? b=(plain(unawaited(BlockStatement))) { this.CatchNode(k, p, b) }
+    | k='catch' p=('(' x=(BindingTarget) ')' { x })? b=(BlockStatement) { this.CatchNode(k, p, b) }
 
 SwitchStatement[Statement]:
     | k='switch' '(' e=(Expression) ')' '{' c=SwitchCase* '}' { this.SwitchNode(k, e, c) }
@@ -205,25 +206,26 @@ Declarator[Node]: b=(BindingAtom) i=('=' x=(AssignExpression) { x })? { this.Dec
 LabeledStatement[Statement]:
     | n=(LabelName) ':' s=(Statement) { this.LabeledNode(n, s) }
 
-ExpressionStatement[Statement]: x=(Expression) (Semi) { this.ExpressionStatementNode(this.TokenAt(_mark), x) }
+ExpressionStatement[Statement]: !('function') !(AsyncFunctionHead) x=(Expression) (Semi) { this.ExpressionStatementNode(this.TokenAt(_mark), x) }
+
+AsyncFunctionHead[object]: 'async' ?no_nl k='function' { k }
 
 # ---------------------------------------------------------------- Declarations
 
 FunctionStatement[Statement]:
-    | f='async' 'function' ?no_nl g='*' n=(BindingIdentifier) p=(ParameterList) b=(AsyncGeneratorBody) { this.FunctionDeclNode(f, g, n, p, b, true) }
-    | f='async' 'function' ?no_nl n=(BindingIdentifier) p=(ParameterList) b=(plain(awaitable(BlockStatement))) { this.FunctionDeclNode(f, null, n, p, b, true) }
-    | f='function' g='*'? n=(BindingIdentifier) p=(ParameterList) b=(FunctionBodyByStar) { this.FunctionDeclNode(f, g, n, p, b, false) }
-FunctionBodyByStar[Node]:
-    | yieldable(unawaited(BlockStatement))
-    | plain(unawaited(BlockStatement))
+    | f='async' ?no_nl 'function' g='*' n=(BindingIdentifier) p=(ParameterList) b=(AsyncGeneratorBody) { this.FunctionDeclNode(f, g, n, p, b, true) }
+    | f='async' ?no_nl 'function' n=(BindingIdentifier) p=(ParameterList) b=(plain(awaitable(BlockStatement))) { this.FunctionDeclNode(f, null, n, p, b, true) }
+    | f='function' g='*' n=(BindingIdentifier) p=(ParameterList) b=(GeneratorBody) { this.FunctionDeclNode(f, g, n, p, b, false) }
+    | f='function' n=(BindingIdentifier) p=(ParameterList) b=(MethodBody) { this.FunctionDeclNode(f, null, n, p, b, false) }
 
 ClassStatement[Statement]:
     | k='class' n=(BindingIdentifier) h=ClassHeritage? b=(ClassBody) { this.ClassNode(k, n, h, b) }
     | k='class' ?class_headless { this.RaiseUnexpectedPeek() }
-ClassHeritage[Node]: 'extends' x=(no_in(AssignExpression)) { x }
-ClassBody[Node]: a='{' m=ClassMember* '}' { this.ClassBodyNode(a, m) }
+ClassHeritage[Node]: 'extends' x=(CallExpression) { x }
+ClassBody[Node]: a='{' m=(in_paren(ClassMembers)) '}' { this.ClassBodyNode(a, m) }
+ClassMembers[List<Node>]: (x=ClassMember { x })*
 ClassMember[Node]:
-    | t=';' { this.EmptyNode(t) }
+    | ';' { (Node)Hole }
     | s='static' b='{' l=(plain(unawaited(StatementList))) '}' { this.StaticBlockNode(s, l) }
     | s='static' m=(PlainMember) { this.MemberDone(m, s) }
     | m=(PlainMember) { this.MemberDone(m, null) }
@@ -232,14 +234,13 @@ PlainMember[MemberParts]:
     | a='async' ?no_nl k=(PropertyName) p=(ParameterList) v=(MethodBodyByAsync) { this.MethodParts(k, p, v, MemberUse.Method, null, a) }
     | 'get' ?method_after_kw k=(PropertyName) p=(ParameterList) v=(MethodBody) { this.MethodParts(k, p, v, MemberUse.Get, null, this.TokenAt(_mark)) }
     | 'set' ?method_after_kw k=(PropertyName) p=(ParameterList) v=(MethodBody) { this.MethodParts(k, p, v, MemberUse.Set, null, this.TokenAt(_mark)) }
-    | 'constructor' p=(ParameterList) v=(MethodBody) { this.MethodParts(this.Ident(this.TokenAt(_mark)), p, v, MemberUse.Constructor, null, this.TokenAt(_mark)) }
     | g='*' k=(PropertyName) p=(ParameterList) v=(GeneratorBody) { this.MethodParts(k, p, v, MemberUse.Method, g, null) }
     | k=(PropertyName) p=(ParameterList) v=(MethodBody) { this.MethodParts(k, p, v, MemberUse.Method, null, null) }
     | k=(PropertyName) v=FieldInitializer? (Semi) { this.FieldParts(k, v) }
 MethodBody[Node]: plain(unawaited(BlockStatement))
 MethodBodyByAsync[Node]: plain(awaitable(BlockStatement))
-GeneratorBody[Node]: yieldable(unawaited(BlockStatement))
-AsyncGeneratorBody[Node]: awaitable(GeneratorBody)
+GeneratorBody[Node]: plain(yieldable(BlockStatement))
+AsyncGeneratorBody[Node]: plain(yieldable(awaitable(BlockStatement)))
 FieldInitializer[Node]: '=' x=(AssignExpression) { x }
 PropertyName[object]:
     | n=LiteralName { n }
@@ -253,33 +254,38 @@ ImportStatement[Statement]:
     | k='import' i=(ImportClause) 'from' s=(StringOnly) (Semi) { this.ImportNode(k, i, s) }
     | k='import' s=(StringOnly) (Semi) { this.ImportBareNode(k, s) }
 ImportClause[object]:
+    | d=(DefaultImport) ',' t='*' 'as' x=(BindingIdentifier) { this.ImportClauseNode(d, this.ImportStar(t, x)) }
     | d=(DefaultImport) c=(',' x=(NamedImports) { x })? { this.ImportClauseNode(d, c) }
     | n=(NamedImports) { this.ImportClauseNode(null, n) }
     | t='*' 'as' x=(BindingIdentifier) { this.ImportClauseNode(null, this.ImportStar(t, x)) }
 DefaultImport[object]: n=(BindingIdentifier) { this.ImportDefault(n) }
-NamedImports[object]: '{' s=(x=ImportSpecifier { x } | x=',' { (Node)Hole })+ '}' { this.ImportBraceNode(s) }
+NamedImports[object]: '{' s=ImportSpecifiers? '}' { Items(s) }
+ImportSpecifiers[List<Node>]: a[List<Node>]=','.ImportSpecifier+ ','? { a }
 ImportSpecifier[Node]:
     | i=(ModuleExportName) 'as' l=(ModuleExportName) { this.ImportSpecNode(i, l) }
     | n=(ModuleExportName) { this.ImportSpecNode(n, n) }
 ModuleExportName[Node]: t=STRING { this.Literal(t) } | n=NAME { this.Ident(n) }
 StringOnly[Node]: t=STRING { this.Literal(t) }
 ExportStatement[Statement]:
-    | k='export' 'default' a='async' 'function' ?no_nl g='*' n=BindingIdentifier? p=(ParameterList) b=(AsyncGeneratorBody) { this.ExportDefaultFunction(k, a, g, n, p, b, true) }
-    | k='export' 'default' a='async' 'function' ?no_nl n=BindingIdentifier? p=(ParameterList) b=(plain(awaitable(BlockStatement))) { this.ExportDefaultFunction(k, a, null, n, p, b, true) }
-    | k='export' 'default' f='function' g='*'? n=BindingIdentifier? p=(ParameterList) b=(FunctionBodyByStar) { this.ExportDefaultFunction(k, f, g, n, p, b, false) }
-    | k='export' 'default' c='class' n=BindingIdentifier? h=ClassHeritage? b=(ClassBody) { this.ExportDefaultClass(k, c, n, h, b) }
-    | k='export' 'default' x=(AssignExpression) (Semi) { this.ExportDefault(k, x) }
+    | k='export' w='default' a='async' ?no_nl 'function' g='*' n=BindingIdentifier? p=(ParameterList) b=(AsyncGeneratorBody) { this.ExportDefaultFunction(k, w, a, g, n, p, b, true) }
+    | k='export' w='default' a='async' ?no_nl 'function' n=BindingIdentifier? p=(ParameterList) b=(plain(awaitable(BlockStatement))) { this.ExportDefaultFunction(k, w, a, null, n, p, b, true) }
+    | k='export' w='default' f='function' g='*' n=BindingIdentifier? p=(ParameterList) b=(GeneratorBody) { this.ExportDefaultFunction(k, w, f, g, n, p, b, false) }
+    | k='export' w='default' f='function' n=BindingIdentifier? p=(ParameterList) b=(MethodBody) { this.ExportDefaultFunction(k, w, f, null, n, p, b, false) }
+    | k='export' w='default' c='class' n=BindingIdentifier? h=ClassHeritage? b=(ClassBody) { this.ExportDefaultClass(k, w, c, n, h, b) }
+    | k='export' w='default' x=(AssignExpression) (Semi) { this.ExportDefault(k, w, x) }
     | k='export' d=(ExportedDeclaration) { this.ExportDeclarations(k, d) }
-    | k='export' '{' s=(x=ExportSpecifier { x } | x=',' { (Node)Hole })+ '}' f=('from' x=(StringOnly) { x })? (Semi) { this.ExportNames(k, s, f) }
+    | k='export' '{' s=ExportSpecifiers? '}' f=('from' x=(StringOnly) { x })? (Semi) { this.ExportNames(k, Items(s), f) }
     | k='export' '*' 'as' e=(ModuleExportName) 'from' s=(StringOnly) (Semi) { this.ExportAll(k, e, s) }
     | k='export' '*' 'from' s=(StringOnly) (Semi) { this.ExportAll(k, null, s) }
 ExportedDeclaration[Node]:
     | 'var' l=(DeclList) (Semi) { this.VarNode(this.TokenAt(_mark), l) }
     | k=('let' | 'const') l=(DeclList) (Semi) { this.VarNode(k, l) }
-    | f='async' 'function' ?no_nl g='*' n=(BindingIdentifier) p=(ParameterList) b=(AsyncGeneratorBody) { this.FunctionDeclNode(f, g, n, p, b, true) }
-    | f='async' 'function' ?no_nl n=(BindingIdentifier) p=(ParameterList) b=(plain(awaitable(BlockStatement))) { this.FunctionDeclNode(f, null, n, p, b, true) }
-    | f='function' g='*'? n=(BindingIdentifier) p=(ParameterList) b=(FunctionBodyByStar) { this.FunctionDeclNode(f, g, n, p, b, false) }
+    | f='async' ?no_nl 'function' g='*' n=(BindingIdentifier) p=(ParameterList) b=(AsyncGeneratorBody) { this.FunctionDeclNode(f, g, n, p, b, true) }
+    | f='async' ?no_nl 'function' n=(BindingIdentifier) p=(ParameterList) b=(plain(awaitable(BlockStatement))) { this.FunctionDeclNode(f, null, n, p, b, true) }
+    | f='function' g='*' n=(BindingIdentifier) p=(ParameterList) b=(GeneratorBody) { this.FunctionDeclNode(f, g, n, p, b, false) }
+    | f='function' n=(BindingIdentifier) p=(ParameterList) b=(MethodBody) { this.FunctionDeclNode(f, null, n, p, b, false) }
     | k='class' n=(BindingIdentifier) h=ClassHeritage? b=(ClassBody) { this.ClassNode(k, n, h, b) }
+ExportSpecifiers[List<Node>]: a[List<Node>]=','.ExportSpecifier+ ','? { a }
 ExportSpecifier[Node]:
     | l=(ModuleExportName) 'as' e=(ModuleExportName) { this.ExportSpecNode(l, e) }
     | n=(ModuleExportName) { this.ExportSpecNode(n, n) }
@@ -290,42 +296,48 @@ BindingIdentifier[Node]: ?free_name n=NAME { this.Ident(n) }
 BindingAtom[Node]:
     | n=(BindingIdentifier) { n }
     | b='[' e=(ArrayBinding) ']' { this.ArrayAtom(b, e) }
-    | b='{' p=BindingProperty* '}' { this.ObjectAtom(b, p) }
+    | b='{' p=BindingProperties? '}' { this.ObjectAtom(b, Items(p)) }
 BindingTarget[Node]: a=(BindingAtom) d=BindingDefault? { this.BindDone(a, d) }
-BindingDefault[Node]: '=' x=(AssignExpression) { x }
-ArrayBinding[List<Node>]: (x=BindingRest { x } | x=BindingTarget { x } | x=',' { (Node)Hole })*
-BindingRest[Node]: r='...' t=(BindingTarget) { this.RestNode(r, t) }
+BindingDefault[Node]: '=' x=(in_paren(AssignExpression)) { x }
+# A comma is captured beside the elements: one behind an element separates, every other one is a hole.
+ArrayBinding[List<Node>]: (x=BindingRest &']' { x } | x=BindingTarget &(',' | ']') { x } | ',' { (Node)Hole })*
+BindingRest[Node]: r='...' t=(BindingAtom) { this.RestNode(r, t, "Rest element must be last element") }
+BindingProperties[List<Node>]:
+    | r=PropertyRest { Items(null, r) }
+    | a[List<Node>]=','.BindingProperty+ t=(',' r=PropertyRest { r } | ',' { (Node)Hole })? { Items(a, t) }
+PropertyRest[Node]: r='...' t=(BindingIdentifier) { this.RestNode(r, t, "Rest element must be last element") }
 BindingProperty[Node]:
-    | ',' { (Node)Hole }
-    | r='...' t=(BindingTarget) { this.RestNode(r, t) }
     | k=(BindingPropertyKey) ':' t=(BindingTarget) { this.BindingPropNode(k, t) }
     | n=(BindingIdentifier) d=BindingDefault? { this.BindingShortNode(n, d) }
 BindingPropertyKey[object]: LiteralName | o='[' x=(AssignExpression) ']' { this.ComputedName(o, x) }
 
-ParameterList[object]: '(' p=(x=ParameterItem { x } | x=',' { (Node)Hole })* ')' { new ParamsData(this.TokenAt(_mark), p) }
-ParameterItem[Node]:
-    | r='...' t=(BindingTarget) { this.RestNode(r, t) }
-    | b=(BindingTarget) { b }
+ParameterList[object]: '(' p=in_paren(ParameterItems) ')' { new ParamsData(this.TokenAt(_mark), p) }
+ParameterItems[List<Node>]:
+    | r=ParameterRest { Items(null, r) }
+    | a[List<Node>]=','.BindingTarget+ t=(',' r=ParameterRest { r } | ',' { (Node)Hole })? { Items(a, t) }
+    | &')' { Items(null) }
+ParameterRest[Node]: r='...' t=(BindingAtom) { this.RestNode(r, t, "Rest parameter must be last formal parameter") }
 
 # ---------------------------------------------------------------- Expressions
 
-Expression[Node]: a=(AssignExpression) r=(',' x=(AssignExpression) { x })+ { this.SequenceNode(a, r) } | AssignExpression
+# What stands between parentheses is read as an arrow's parameters first and as an expression then, so
+# the operands of both are memoized: without it the time doubles with every level that nests.
+Expression[Node] (memo): a=(AssignExpression) r=(',' x=(AssignExpression) { x })* { this.SequenceNode(this.TokenAt(_mark), a, r) }
 
-AssignExpression[Node]:
+AssignExpression[Node] (memo):
     | YieldExpression
     | x=(ConditionalExpression) t=AssignTail? { t is null ? x : this.AssignmentNode(this.TokenAt(_mark), x, t) }
 AssignTail[object]: o=AssignOperator y=(AssignExpression) { new AssignTailData(o, y, this.Here()) }
 AssignOperator[object]: ('=' | '+=' | '-=' | '*=' | '/=' | '%=' | '**=' | '<<=' | '>>=' | '>>>=' | '&=' | '|=' | '^=' | '&&=' | '||=' | '??=')
 YieldExpression[Node]:
-    | k='yield' ?in_yieldable '*' x=(AssignExpression) { this.YieldNode(k, x, true) }
+    | k='yield' ?in_yieldable ?no_nl '*' x=(AssignExpression) { this.YieldNode(k, x, true) }
     | k='yield' ?in_yieldable x=(YieldOperand) { this.YieldNode(k, x, false) }
     | k='yield' ?in_yieldable { this.YieldNode(k, null, false) }
-YieldOperand[Node]: !(';' | ')' | ']' | '}' | ',' | ':' | EOF) x=(AssignExpression) { x }
+YieldOperand[Node]: ?no_nl !(';' | ')' | ']' | '}' | ',' | ':' | EOF) x=(AssignExpression) { x }
 
 ConditionalExpression[Node]:
-    | t=(OrExpression) q=('?' a=(ConditionalMiddle) ':' x=(ConditionalExpression) { new ConditionalTailData(a, x, this.Here()) })? { this.ConditionalNode(this.TokenAt(_mark), t, q) }
-ConditionalMiddle[Node]: yieldable(ConditionalInner)
-ConditionalInner[Node]: YieldExpression | x=(OrExpression) { x }
+    | t=(OrExpression) q=('?' a=(ConditionalMiddle) ':' x=(AssignExpression) { new ConditionalTailData(a, x, this.Here()) })? { this.ConditionalNode(this.TokenAt(_mark), t, q) }
+ConditionalMiddle[Node]: in_paren(AssignExpression)
 
 OrExpression[Node]: x=(AndExpression) r=(o='||' y=(AndExpression) { new BinaryTailData(o, y, this.Here()) })* { this.LogicalChain(this.TokenAt(_mark), x, r) }
 AndExpression[Node]: x=(CoalesceExpression) r=(o='&&' y=(CoalesceExpression) { new BinaryTailData(o, y, this.Here()) })* { this.LogicalChain(this.TokenAt(_mark), x, r) }
@@ -341,33 +353,34 @@ RelationalTail[BinaryTailData]:
 ShiftExpression[Node]: x=(AdditiveExpression) r=(o=('<<' | '>>' | '>>>') y=(AdditiveExpression) { new BinaryTailData(o, y, this.Here()) })* { this.BinaryChain(this.TokenAt(_mark), x, r) }
 AdditiveExpression[Node]: x=(MultiplicativeExpression) r=(o=('+' | '-') y=(MultiplicativeExpression) { new BinaryTailData(o, y, this.Here()) })* { this.BinaryChain(this.TokenAt(_mark), x, r) }
 MultiplicativeExpression[Node]: x=(ExponentExpression) r=(o=('*' | '/' | '%') y=(ExponentExpression) { new BinaryTailData(o, y, this.Here()) })* { this.BinaryChain(this.TokenAt(_mark), x, r) }
-ExponentExpression[Node]: x=(UnaryExpression) r=(o='**' y=(ExponentRight) { new BinaryTailData(o, y, this.Here()) })? { this.ExponentNode(this.TokenAt(_mark), x, r) }
-ExponentRight[Node]:
-    | o=('+' | '-' | '!' | '~' | 'typeof' | 'void' | 'delete') x=(ExponentRight) { this.UnaryNode(o, x) }
-    | x=(UnaryExpression) r=(o='**' y=(ExponentRight) { new BinaryTailData(o, y, this.Here()) })? { this.ExponentNode(this.TokenAt(_mark), x, r) }
+ExponentExpression[Node]: x=(UnaryExpression) r=(o='**' y=(ExponentExpression) { new BinaryTailData(o, y, this.Here()) })? { this.ExponentNode(this.TokenAt(_mark), x, r) }
 
-RelationalExpression[Node]: x=(ShiftExpression) r=RelationalTail* { this.BinaryChain(this.TokenAt(_mark), x, r) }
+RelationalExpression[Node]:
+    | p=PRIVATE ?in_allowed &'in' r=RelationalTail* { this.BinaryChain(p, this.PrivateIdent(p), r) }
+    | x=(ShiftExpression) r=RelationalTail* { this.BinaryChain(this.TokenAt(_mark), x, r) }
 UnaryExpression[Node]:
     | o=('!' | '~' | '+' | '-' | 'typeof' | 'void' | 'delete') x=(UnaryExpression) { this.UnaryNode(o, x) }
     | k='await' ?await_ok x=(UnaryExpression) { this.AwaitNode(k, x) }
-    | o=('++' | '--') x=(UnaryExpression) { this.UpdateNode(o, x, true) }
+    | o=('++' | '--') x=(UnaryExpression) { this.UpdateNode(o, o, x, true) }
     | PostfixExpression
 
 PostfixExpression[Node]:
-    | x=(CallExpression) o=(?no_nl t=('++' | '--') { t })? { o is null ? x : this.UpdateNode(o, x, false) }
+    | x=(CallExpression) o=(?no_nl t=('++' | '--') { t })? { o is null ? x : this.UpdateNode(this.TokenAt(_mark), o, x, false) }
 CallExpression[Node]: x=(PrimaryExpression) ts=CallTail* { this.EndPrimary(this.TokenAt(_mark), x, ts) }
 CallTail[object]:
     | '.' n=(MemberName) { this.MemberTail(n, false) }
     | '?.' n=(MemberName) { this.MemberTail(n, true) }
-    | '?.' '[' x=(Expression) ']' { this.IndexTail(x, true) }
-    | '?.' '(' a=(ArgumentList) ')' { this.CallTail(a, true) }
-    | '[' x=(Expression) ']' { this.IndexTail(x, false) }
-    | '(' a=(ArgumentList) ')' { this.CallTail(a, false) }
+    | '?.' '[' x=(in_paren(Expression)) ']' { this.IndexTail(x, true) }
+    | '?.' '(' a=(in_paren(ArgumentList)) ')' { this.CallTail(a, true) }
+    | '[' x=(in_paren(Expression)) ']' { this.IndexTail(x, false) }
+    | '(' a=(in_paren(ArgumentList)) ')' { this.CallTail(a, false) }
     | t=(TemplateLiteral) { this.TaggedTail(t) }
 MemberName[Node]:
     | n=NAME { this.Ident(n) }
     | n=PRIVATE { this.PrivateIdent(n) }
-ArgumentList[List<Node>]: (x=Argument { x } | x=',' { (Node)Hole })*
+ArgumentList[List<Node>]:
+    | &')' { Items(null) }
+    | a[List<Node>]=','.Argument+ ','? { a }
 Argument[Node]: '...' x=(AssignExpression) { this.SpreadNode(this.TokenAt(_mark), x) } | AssignExpression
 
 PrimaryExpression[Node]:
@@ -379,40 +392,41 @@ PrimaryExpression[Node]:
     | 'import' '(' a=(ArgumentListSingle) ')' { this.ImportCallNode(this.TokenAt(_mark), a) }
     | ?in_module 'import' '.' 'meta' { this.ImportMeta(this.TokenAt(_mark)) }
     | 'new' x=(NewRest) { x }
-    | f='async' 'function' ?no_nl g='*' n=BindingIdentifier? p=(ParameterList) b=(AsyncGeneratorBody) { this.FunctionExprNode(f, g, n, p, b, true) }
-    | f='async' 'function' ?no_nl n=BindingIdentifier? p=(ParameterList) b=(plain(awaitable(BlockStatement))) { this.FunctionExprNode(f, null, n, p, b, true) }
-    | f='function' g='*'? n=BindingIdentifier? p=(ParameterList) b=(FunctionBodyByStar) { this.FunctionExprNode(f, g, n, p, b, false) }
+    | f='async' ?no_nl 'function' g='*' n=BindingIdentifier? p=(ParameterList) b=(AsyncGeneratorBody) { this.FunctionExprNode(f, g, n, p, b, true) }
+    | f='async' ?no_nl 'function' n=BindingIdentifier? p=(ParameterList) b=(plain(awaitable(BlockStatement))) { this.FunctionExprNode(f, null, n, p, b, true) }
+    | f='function' g='*' n=BindingIdentifier? p=(ParameterList) b=(GeneratorBody) { this.FunctionExprNode(f, g, n, p, b, false) }
+    | f='function' n=BindingIdentifier? p=(ParameterList) b=(MethodBody) { this.FunctionExprNode(f, null, n, p, b, false) }
     | 'class' n=BindingIdentifier? h=ClassHeritage? b=(ClassBody) { this.ClassExprNode(this.TokenAt(_mark), n, h, b) }
-    | a='async' ?no_nl x=(BindingIdentifier) '=>' ?no_nl b=(ArrowTailAwaitable) { this.ArrowNode(a, [this.Bind(x, null)], b, true) }
-    | a='async' ?no_nl '(' p=(ArrowParams) ')' '=>' ?no_nl b=(ArrowTailAwaitable) { this.AsyncParenArrow(a, p, b) }
-    | '(' p=(ArrowParams) ')' '=>' ?no_nl b=(ArrowParenTail) { this.ArrowParamsDone(this.TokenAt(_mark), p, b) }
-    | x=(BindingIdentifier) '=>' ?no_nl b=(ArrowTailPlain) { this.ArrowNode(null, [this.Bind(x, null)], b, false) }
+    | a='async' ?no_nl x=(BindingIdentifier) ?no_nl '=>' b=(ArrowTailAwaitable) { this.ArrowNode(a, [x], b, true) }
+    | a='async' ?no_nl '(' p=(arrow_params(ParameterItems)) ')' ?no_nl '=>' b=(ArrowTailAwaitable) { this.AsyncParenArrow(a, p, b) }
+    | '(' p=(arrow_params(ParameterItems)) ')' ?no_nl '=>' b=(ArrowTailPlain) { this.ArrowParamsDone(this.TokenAt(_mark), p, b) }
+    | x=(BindingIdentifier) ?no_nl '=>' b=(ArrowTailPlain) { this.ArrowNode(null, [x], b, false) }
     | t=(TemplateLiteral) { this.PlainTemplate(t) }
-    | '(' x=(in_paren(Expression)) ')' { this.ParenthesizedNode(x) }
-    | b='[' e=(ArrayList) ']' { this.ArrayNode(b, e) }
-    | b='{' p=ObjectProperty* '}' { this.ObjectNode(b, p) }
+    | b='(' x=(in_paren(Expression)) ')' { this.ParenthesizedNode(b, x) }
+    | b='[' e=(in_paren(ArrayList)) ']' { this.ArrayNode(b, e) }
+    | b='{' p=(in_paren(ObjectProperties)) '}' { this.ObjectNode(b, p) }
     | ?free_name n=NAME { this.Ident(n) }
 NewRest[Node]:
     | '.' 'target' { this.NewMeta(this.TokenAt(_mark - 1)) }
-    | callee=(NewCallee) a=('(' args=(ArgumentList) ')' { args })? { this.NewNode(this.TokenAt(_mark - 1), callee, a) }
+    | callee=(NewCallee) a=('(' args=(in_paren(ArgumentList)) ')' { args })? { this.NewNode(this.TokenAt(_mark - 1), callee, a) }
 NewCallee[Node]: x=(PrimaryExpression) ts=NewTail* { this.EndNewCallee(this.TokenAt(_mark), x, ts) }
 NewTail[object]:
     | '.' n=(MemberName) { this.MemberTail(n, false) }
-    | '[' x=(Expression) ']' { this.IndexTail(x, false) }
+    | '[' x=(in_paren(Expression)) ']' { this.IndexTail(x, false) }
 
-ArrowParams[List<Node>]: (p=ParameterItem { p } | p=',' { (Node)Hole })*
 ArrowParenTail[Node]:
     | b=(BlockStatement) { this.ArrowBodyBlock(b) }
     | x=(AssignExpression) { this.ArrowBodyExpr(x) }
 ArrowTailPlain[Node]: plain(unawaited(ArrowParenTail))
 ArrowTailAwaitable[Node]: plain(awaitable(ArrowParenTail))
-ArrowBodyByTail[Node]: plain(unawaited(BlockStatement))
 
-ArrayList[List<Node>]: (x=ArrayElement { x } | x=',' { (Node)Hole })*
+ArrayList[List<Node>]: (x=ArrayElement &(',' | ']') { x } | ',' { (Node)Hole })*
 ArrayElement[Node]: '...' x=(AssignExpression) { this.SpreadNode(this.TokenAt(_mark), x) } | AssignExpression
 
+ObjectProperties[List<Node>]:
+    | &'}' { Items(null) }
+    | a[List<Node>]=','.ObjectProperty+ ','? { a }
 ObjectProperty[Node]:
-    | ',' { (Node)Hole }
     | '...' x=(AssignExpression) { this.SpreadNode(this.TokenAt(_mark), x) }
     | a='async' ?no_nl g='*' k=(PropertyName) p=(ParameterList) v=(AsyncGeneratorBody) { this.ObjectMethodNode(k, p, v, MemberUse.Method, g, a) }
     | a='async' ?no_nl k=(PropertyName) p=(ParameterList) v=(MethodBodyByAsync) { this.ObjectMethodNode(k, p, v, MemberUse.Method, null, a) }
@@ -421,7 +435,8 @@ ObjectProperty[Node]:
     | g='*' k=(PropertyName) p=(ParameterList) v=(GeneratorBody) { this.ObjectMethodNode(k, p, v, MemberUse.Method, g, null) }
     | k=(PropertyName) p=(ParameterList) v=(MethodBody) { this.ObjectMethodNode(k, p, v, MemberUse.Method, null, null) }
     | k=(PropertyName) ':' v=(AssignExpression) { this.ObjectPropNode(k, v) }
-    | n=(BindingIdentifier) d=('=' x=(AssignExpression) { x })? { this.ObjectShortNode(n, d) }
+    | n=(BindingIdentifier) e='=' x=(AssignExpression) { this.ObjectShortNode(n, e, x) }
+    | n=(BindingIdentifier) { this.ObjectShortNode(n, null, null) }
 
 ArgumentListSingle[object]: x=(AssignExpression) y=(',' z=(AssignExpression) { z })? { new OptionsData(x, y) }
 
@@ -429,7 +444,9 @@ ArgumentListSingle[object]: x=(AssignExpression) y=(',' z=(AssignExpression) { z
 
 TemplateLiteral[Node]: a=(TemplateChunk) r=TemplatePart* { this.TemplateDone(a, r) }
 TemplateChunk[object]: m=TMID { m } | e=TEND { e }
-TemplatePart[object]: x=(Expression) '}' c=(TemplateChunk) { new TemplatePieceData(x, c) }
+TemplatePart[object]:
+    | ?piece_open x=(in_paren(Expression)) '}' c=(TemplateChunk) { new TemplatePieceData(x, c) }
+    | ?piece_open in_paren(Expression) !'}' { this.RaiseMissingBrace(this.TokenAt(_mark - 1)) }
 
 # ---------------------------------------------------------------- Automatic semicolons
 
