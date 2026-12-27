@@ -8,8 +8,9 @@ namespace Polypiler.Core.Backends.Cpp;
 /// <summary>
 /// The arrays the views of a function are made of (#3870). A <c>std::span</c> owns nothing, so an array that nothing
 /// else keeps while a view of it is in scope - a new one, what a call returns, a variable of an inner block or one
-/// that is written meanwhile - is held in a variable declared beside the view. A view that is assigned another one
-/// takes over the array of that one as well.
+/// that is written meanwhile, by a function that is called too (#3884) - is held in a variable declared beside the
+/// view. A view that is assigned another one takes over the array of that one as well. The array of a view that is an
+/// argument is held where the call itself writes what keeps it.
 /// </summary>
 internal sealed class CppViewOwners {
 
@@ -22,11 +23,14 @@ internal sealed class CppViewOwners {
   /// <summary>What a call is called that may return a view of either of two arrays.</summary>
   public const string Several = "a view a call makes of several arrays";
 
+  /// <summary>What a view a call returns is called where the array it is made of may be another one before the view ends.</summary>
+  public const string Replaced = "a view a call makes of an array that is replaced meanwhile";
+
   private readonly Dictionary<IrLocal, List<Site>> _sites = [];
   private readonly Dictionary<IrBlock, Site> _around = new(ReferenceEqualityComparer.Instance);
   private readonly Dictionary<IrLocal, List<IrExpr>> _values = [];
   private readonly Dictionary<IrLocal, List<IrExpr>> _others = [];
-  private readonly Dictionary<IrLocal, Written> _written = [];
+  private readonly Dictionary<IrLocal, CppWritten> _written = [];
   private readonly HashSet<IrLocal> _closed = [];
   private readonly Dictionary<IrLocal, List<IrLocal>> _owners = [];
   /// <summary>The variables a question about a returned value has met: one given itself ends there.</summary>
@@ -34,10 +38,14 @@ internal sealed class CppViewOwners {
 
   /// <summary>The variables that hold an array until the view has it.</summary>
   private readonly List<IrLocal> _passing = [];
+
+  /// <summary>The variables that hold the arrays of arguments, of the function or the lambda whose statements are rewritten.</summary>
+  private List<IrLocal> _lent = [];
   private readonly HashSet<string> _names;
   private readonly IrFunction _function;
   private readonly HashSet<IrLocal> _tables;
   private readonly Lasting _lasting;
+  private readonly CppCalledWrites _writes;
   private readonly Action<string> _refuse;
 
   /// <param name="function">The function.</param>
@@ -45,13 +53,13 @@ internal sealed class CppViewOwners {
   /// <param name="lasting">The functions of the module that return what lasts.</param>
   /// <param name="refuse">Takes the name of what C++ cannot keep.</param>
   private CppViewOwners(IrFunction function, IEnumerable<IrLocal> tables, Lasting lasting, Action<string> refuse) {
-    (this._function, this._tables, this._lasting, this._refuse) = (function, [.. tables], lasting, refuse);
+    (this._function, this._tables, this._lasting, this._writes, this._refuse) = (function, [.. tables], lasting, lasting.Writes, refuse);
     this._names = [.. function.Parameters.Concat(function.Locals).Select(local => local.Name)];
     foreach (var parameter in function.Parameters)
       this._sites[parameter] = [new(function.Body, -1)];
     this.Enter(function.Body);
     foreach (var lambda in CppInPlace.Closures(function.Body))
-      this._closed.UnionWith(new Written(lambda.Body.Statements).Locals);
+      this._closed.UnionWith(this._writes.Of(lambda.Body.Statements).Locals);
   }
 
   /// <summary>A module whose views are made of arrays something keeps.</summary>
@@ -60,7 +68,7 @@ internal sealed class CppViewOwners {
   /// <returns>The module; one without such a view is the same one.</returns>
   public static IrModule Hold(IrModule module, Action<IrFunction, string> refuse) {
     var lasting = new Lasting(module);
-    var functions = module.Functions.Select(function => Named(function).Any(IsHolder) || IsHolder(function.ReturnType)
+    var functions = module.Functions.Select(function => Named(function).Any(IsHolder) || IsHolder(function.ReturnType) || IrTree.Nodes(function.Body).Any(node => IsHolder(node.Type))
       ? new CppViewOwners(Tabled(function, out var tables), tables, lasting, construct => refuse(function, construct)).Held() : function).ToList();
     return functions.SequenceEqual(module.Functions, ReferenceEqualityComparer.Instance) ? module : module with { Functions = functions };
   }
@@ -87,6 +95,10 @@ internal sealed class CppViewOwners {
     IrExpr Value(IrExpr value, string name, List<IrStmt> front) {
       if (value is not (IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.Reinterpret } or IrConditional))
         return value;
+      // So is a view of the view a condition chooses, unless both are variables.
+      if (value is IrIntrinsic { Arguments: [IrConditional { WhenTrue: not IrLocalRef } or IrConditional { WhenFalse: not IrLocalRef }, ..] } part && part.Arguments[0] is IrConditional viewed && IsHolder(viewed.Type)
+        && part.Arguments.Skip(1).All(argument => argument is IrConst or IrLocalRef))
+        value = new IrConditional(viewed.Condition, part with { Arguments = [viewed.WhenTrue, .. part.Arguments.Skip(1)] }, part with { Arguments = [viewed.WhenFalse, .. part.Arguments.Skip(1)] });
       // A view of the table or of the array, if any, a condition chooses is the view the condition chooses.
       if (value is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [IrConditional choice] } chosen && (MayBeNone(choice) || (CppReadViews.IsReadOnly(chosen.Type) && AreTables(choice))))
         value = new IrConditional(choice.Condition, chosen with { Arguments = [choice.WhenTrue] }, chosen with { Arguments = [choice.WhenFalse] });
@@ -134,16 +146,19 @@ internal sealed class CppViewOwners {
       }
     }
 
-    if (this._owners.Count == 0)
+    var body = this.Block(this._function.Body);
+    if (ReferenceEquals(body, this._function.Body) && this._owners.Count == 0)
       return this._function;
 
-    var body = this.Block(this._function.Body);
-    var ofParameters = this._function.Parameters.SelectMany(this.OwnersOf).ToList();
     return this._function with {
-      Locals = [.. this._function.Locals, .. this._function.Parameters.Concat(this._function.Locals).Distinct().SelectMany(this.OwnersOf), .. this._passing],
-      Body = ofParameters.Count == 0 ? body : body with { Statements = [.. ofParameters.Select(owner => new IrDeclare(owner, null)), .. body.Statements] }
+      Locals = [.. this._function.Locals, .. this._function.Parameters.Concat(this._function.Locals).Distinct().SelectMany(this.OwnersOf), .. this._passing, .. this._lent],
+      Body = Declaring([.. this._function.Parameters.SelectMany(this.OwnersOf), .. this._lent], body)
     };
   }
+
+  /// <summary>A body with variables declared in front.</summary>
+  private static IrBlock Declaring(IReadOnlyList<IrLocal> locals, IrBlock body)
+    => locals.Count == 0 ? body : body with { Statements = [.. locals.Select(local => new IrDeclare(local, null)), .. body.Statements] };
 
   // Where the variables are declared, and what they are given.
 
@@ -224,6 +239,15 @@ internal sealed class CppViewOwners {
     _ => []
   };
 
+  /// <summary>The calls a view is made of that return one themselves.</summary>
+  private IEnumerable<IrExpr> Calls(IrExpr value) => value switch {
+    IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.Reinterpret } made => IsHolder(made.Arguments[0].Type) ? this.Calls(made.Arguments[0]) : [],
+    IrConditional choice => this.Calls(choice.WhenTrue).Concat(this.Calls(choice.WhenFalse)),
+    IrBlockValue block => this.Calls(block.Value),
+    IrCall or IrMethodCall => Given(value).Where(argument => IsHolder(argument.Type)).SelectMany(this.Calls).Append(value),
+    _ => []
+  };
+
   private static IEnumerable<IrExpr> Given(IrExpr call)
     => (call is IrMethodCall method ? method.Arguments : ((IrCall)call).Arguments).Where(argument => IsHolder(argument.Type) || argument.Type.IsArray);
 
@@ -258,7 +282,7 @@ internal sealed class CppViewOwners {
   /// <summary>Whether something keeps an array as long as a view is in scope.</summary>
   private bool IsKept(IrExpr array, IrLocal view) => this.IsKept(array, List(this._sites, view), this.WhileInScope(view));
 
-  private bool IsKept(IrExpr array, IReadOnlyList<Site> sites, Written written) => array switch {
+  private bool IsKept(IrExpr array, IReadOnlyList<Site> sites, CppWritten written) => array switch {
     IrLocalRef { Local: var local } => !written.Locals.Contains(local) && !this._closed.Contains(local) && sites.All(site => this.IsVisible(local, site)),
     IrGlobalRef { Global: var global } => !written.Globals.Contains(global),
     IrConstRef => true,
@@ -281,9 +305,9 @@ internal sealed class CppViewOwners {
     return false;
   }
 
-  /// <summary>What the function writes behind the declarations of a view, in their blocks.</summary>
-  private Written WhileInScope(IrLocal view) => this._written.TryGetValue(view, out var written) ? written
-    : this._written[view] = new([.. List(this._sites, view).SelectMany(site => site.Block.Statements.Skip(site.Index + 1))]);
+  /// <summary>What the function and those it calls write from the declarations of a view on, in their blocks.</summary>
+  private CppWritten WhileInScope(IrLocal view) => this._written.TryGetValue(view, out var written) ? written
+    : this._written[view] = this._writes.Of([.. List(this._sites, view).SelectMany(site => site.Block.Statements.Skip(Math.Max(site.Index, 0)))]);
 
   // Which views hold an array beside them.
 
@@ -298,6 +322,10 @@ internal sealed class CppViewOwners {
       foreach (var array in values.Where(value => !IsStack(value) || !this.IsDeclaredWith(view, value)).SelectMany(this.Sources).Where(source => !IsHolder(source.Type) || IsStack(source)))
         if (readers[view].Any(reader => !this.IsKept(array, reader)))
           this.Hold(view, OwnedType(array));
+
+    foreach (var (view, values) in this._values)
+      if (values.SelectMany(this.Calls).ToList() is { Count: > 0 } calls && readers[view].Any(reader => calls.Any(call => this.WhileInScope(reader).Overlaps(this._lasting.Read(call)))))
+        this._refuse(Replaced);
 
     while (given.Count(edge => this.TakesOver(edge.To, edge.From) && this.OwnersOf(edge.From).Select(owner => owner.Type).ToList().Count(type => this.Hold(edge.To, type)) > 0) > 0) { }
   }
@@ -446,28 +474,40 @@ internal sealed class CppViewOwners {
   /// <param name="view">The view.</param>
   /// <param name="value">The value.</param>
   /// <param name="next">The variable to use instead, or <see langword="null"/>.</param>
-  private IrExpr Owned(IrLocal view, IrExpr value, IrLocal? next = null) {
+  private IrExpr Owned(IrLocal view, IrExpr value, IrLocal? next = null) => this.Owned(value, array => this.Owner(view, array) is { } held ? next ?? held : null);
+
+  /// <summary>A value whose arrays go into variables where they stand.</summary>
+  /// <param name="value">The value.</param>
+  /// <param name="owner">The variable of an array, or <see langword="null"/> where it is kept.</param>
+  private IrExpr Owned(IrExpr value, Func<IrExpr, IrLocal?> owner) {
     if (First(value) is { } array)
-      return this.Owner(view, array) is { } held ? Over(value, array, new IrBind(next ?? held, Made(array, held))) : value;
+      return owner(array) is { } held ? Over(value, array, new IrBind(held, Made(array, held))) : value;
+    if (value is IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.Reinterpret, Arguments: [var viewed, ..] } part && IsHolder(viewed.Type))
+      return part with { Arguments = [this.Owned(viewed, owner), .. part.Arguments.Skip(1)] };
     if (value is IrConditional choice)
-      return choice with { WhenTrue = this.Owned(view, choice.WhenTrue, next), WhenFalse = this.Owned(view, choice.WhenFalse, next) };
+      return choice with { WhenTrue = this.Owned(choice.WhenTrue, owner), WhenFalse = this.Owned(choice.WhenFalse, owner) };
     if (value is IrBlockValue block)
-      return block with { Value = this.Owned(view, block.Value, next) };
+      return block with { Value = this.Owned(block.Value, owner) };
     if (value is not (IrCall or IrMethodCall))
       return value;
 
-    IrExpr Argument(IrExpr argument) => IsHolder(argument.Type) ? this.Owned(view, argument, next)
-      : argument.Type.IsArray && this.Owner(view, argument) is { } owner ? new IrBind(next ?? owner, argument) : argument;
+    IrExpr Argument(IrExpr argument) => IsHolder(argument.Type) ? this.Owned(argument, owner)
+      : argument.Type.IsArray && owner(argument) is { } held ? new IrBind(held, argument) : argument;
     return IrTree.With(value, [.. IrTree.Operands(value).Select(Argument)]);
   }
 
   /// <summary>An expression whose assignments to views hold their arrays.</summary>
   private IrExpr Expression(IrExpr expression) {
     if (expression is IrLambda lambda) {
-      var (body, own) = (this.Block(lambda.Body), lambda.Locals.SelectMany(this.OwnersOf).ToList());
+      var around = this._lent;
+      this._lent = [];
+      var (body, own) = (this.Block(lambda.Body), lambda.Locals.SelectMany(this.OwnersOf).Concat(this._lent).ToList());
+      body = Declaring(this._lent, body);
+      this._lent = around;
       return ReferenceEquals(body, lambda.Body) ? lambda : lambda with { Body = body, Locals = [.. lambda.Locals, .. own], Captures = IrClosures.Free(lambda.Parameters, [.. lambda.Locals, .. own], body) };
     }
 
+    expression = this.Lending(expression);
     var operands = IrTree.Operands(expression);
     if (Changed(operands, [.. operands.Select(this.Expression)]) is { } changed)
       expression = IrTree.With(expression, changed);
@@ -481,11 +521,50 @@ internal sealed class CppViewOwners {
     return bind with { Value = this.Owned(bound, value) };
   }
 
+  /// <summary>
+  /// A call whose arguments that are views hold their arrays, where the call - the arguments behind them and the
+  /// function - writes what keeps them. A new array lasts as long as the call in C++ as well.
+  /// </summary>
+  private IrExpr Lending(IrExpr call) {
+    if (call is not (IrCall or IrMethodCall or IrNew or IrInvoke) || !IrTree.Operands(call).Any(argument => IsHolder(argument.Type)))
+      return call;
+
+    var written = this._writes.Of([new IrExprStmt(call)]);
+    if (IrTree.Operands(call).Where(argument => IsHolder(argument.Type)).SelectMany(this.Calls).Any(made => written.Overlaps(this._lasting.Read(made))))
+      this._refuse(Replaced);
+
+    var before = this._lent.Count;
+
+    IrLocal? Held(IrExpr array) {
+      if (!IsPlace(array) || this.IsKept(array, [], written))
+        return null;
+
+      var held = new IrLocal(Unique(this._names, "lentArray"), array.Type);
+      this._lent.Add(held);
+      return held;
+    }
+
+    var operands = IrTree.Operands(call);
+    var lent = operands.Select(argument => IsHolder(argument.Type) ? this.Owned(argument, Held) : argument).ToList();
+    return this._lent.Count == before ? call : IrTree.With(call, lent);
+  }
+
+  /// <summary>Whether an array is read from where something else may be put, rather than made.</summary>
+  private static bool IsPlace(IrExpr array) => array switch {
+    IrUnwrap unwrap => IsPlace(unwrap.Value),
+    IrConditional choice => IsPlace(choice.WhenTrue) || IsPlace(choice.WhenFalse),
+    _ => array is IrLocalRef or IrGlobalRef or IrFieldLoad or IrArrayLoad or IrRefLoad or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet }
+  };
+
   /// <summary>The functions that return arrays of others: a field, a parameter, a global, never one of their own.</summary>
   private sealed class Lasting(IrModule module) {
 
     private readonly Dictionary<string, IrFunction> _functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     private readonly Dictionary<string, bool> _known = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (CppWritten Places, List<string> Calls)> _read = new(StringComparer.Ordinal);
+
+    /// <summary>What the functions of the module write.</summary>
+    public CppCalledWrites Writes { get; } = new(module);
 
     public bool Contains(string name) {
       if (this._known.TryGetValue(name, out var known))
@@ -501,46 +580,66 @@ internal sealed class CppViewOwners {
       });
     }
 
-  }
+    /// <summary>The fields, globals and elements a view or an array a call returns may be read from.</summary>
+    /// <param name="call">The call.</param>
+    public CppWritten Read(IrExpr call) {
+      var places = new CppWritten();
+      var open = new Queue<string>(this.Called(call));
+      var seen = new HashSet<string>(open, StringComparer.Ordinal);
+      while (open.TryDequeue(out var next)) {
+        var (own, calls) = this.Direct(next);
+        places.Add(own);
+        foreach (var called in calls.Where(seen.Add))
+          open.Enqueue(called);
+      }
 
-  /// <summary>What statements write themselves, in blocks and lambdas too.</summary>
-  private sealed class Written {
+      return places;
+    }
 
-    public HashSet<IrLocal> Locals { get; } = [];
-    public HashSet<IrGlobal> Globals { get; } = [];
-    public HashSet<IrField> Fields { get; } = [];
+    private IEnumerable<string> Called(IrExpr call) => call is IrMethodCall method ? this.Writes.Selected(method) : [((IrCall)call).Function];
 
-    /// <summary>The types of the arrays, and of what they are part of, given to an element of an array.</summary>
-    public HashSet<IrType> Elements { get; } = [];
+    /// <summary>Where the results of a function are read from itself, and the functions whose results they are.</summary>
+    private (CppWritten Places, List<string> Calls) Direct(string name) {
+      if (this._read.TryGetValue(name, out var known))
+        return known;
 
-    /// <summary>The types of the lists and maps an element is taken from or replaced in.</summary>
-    public HashSet<IrType> Containers { get; } = [];
+      var (places, calls, seen, function) = (new CppWritten(), new List<string>(), new HashSet<IrLocal>(), this._functions[name]);
+      var open = new Stack<IrExpr>(IrBodies.Statements(function.Body).OfType<IrReturn>().Select(statement => statement.Value).OfType<IrExpr>());
+      var given = IrBodies.Statements(function.Body).OfType<IrAssign>().Select(assign => (assign.Local, assign.Value))
+        .Concat(IrBodies.Statements(function.Body).OfType<IrDeclare>().Where(declare => declare.Initializer is not null).Select(declare => (declare.Local, Value: declare.Initializer!)))
+        .Concat(IrTree.Nodes(function.Body).OfType<IrBind>().Select(bind => (bind.Local, bind.Value))).ToLookup(pair => pair.Local, pair => pair.Value);
+      while (open.TryPop(out var value)) {
+        // Numbers and truth values lead to no array: where a view starts, what a condition asks.
+        if (value.Type.IsNumeric || value.Type == IrType.Bool)
+          continue;
 
-    public Written(IReadOnlyList<IrStmt> statements) {
-      var body = new IrBlock(statements);
-      this.Locals.UnionWith(IrBodies.Writes(body).Keys);
-      foreach (var statement in CppInPlace.Statements(body).Concat(CppInPlace.Closures(body).SelectMany(lambda => CppInPlace.Statements(lambda.Body))))
-        switch (statement) {
-          case IrAssign { Local: var local }:
-            this.Locals.Add(local);
+        switch (value) {
+          case IrLocalRef { Local: var local } when seen.Add(local):
+            foreach (var one in given[local])
+              open.Push(one);
             break;
-          case IrRefStore { Reference: var reference }:
-            this.Locals.Add(reference);
+          case IrFieldLoad { Field: var field }:
+            places.Fields.Add(field);
             break;
-          case IrGlobalAssign { Global: var global }:
-            this.Globals.Add(global);
+          case IrGlobalRef { Global: var global }:
+            places.Globals.Add(global);
             break;
-          case IrFieldStore { Field: var field }:
-            this.Fields.Add(field);
+          case IrArrayLoad load:
+            places.Elements.Add(load.Type);
             break;
-          case IrStore { Value.Type: var type }:
-            this.Elements.Add(type);
+          case IrCollection { Arguments: [var container, ..] }:
+            places.Containers.Add(container.Type);
+            break;
+          case IrCall or IrMethodCall:
+            calls.AddRange(this.Called(value));
             break;
         }
 
-      foreach (var node in statements.SelectMany(IrTree.Nodes))
-        if (node is IrCollection { Op: not (IrCollectionOp.ListGet or IrCollectionOp.ListCount or IrCollectionOp.ListAdd or IrCollectionOp.MapGet or IrCollectionOp.MapCount or IrCollectionOp.MapContainsKey), Arguments: [var container, ..] })
-          this.Containers.Add(container.Type);
+        foreach (var operand in IrTree.Operands(value))
+          open.Push(operand);
+      }
+
+      return this._read[name] = (places, calls);
     }
 
   }

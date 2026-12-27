@@ -51,8 +51,13 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
   choice is a new array. A read-only view of constants written down in the source is made of a `static constexpr
   std::array`, which a function may return a view of. A returned view of any other array the function made, a view
   assigned inside an expression that would take over another one's array, and a view a call may make of either of
-  two such arrays are refused with `PLY1450`. An array that a called function replaces in a field, a global or an
-  element while a view of it is in use is not held.
+  two such arrays are refused with `PLY1450`. What a called function writes counts as written there (#3884): a
+  virtual call runs any override, a call through an interface any implementation, a function value any function the
+  module makes a value of, a step of a sequence any function; a constructor that fills its own object replaces
+  nothing. The array of a view that is an argument is held for the call, `lent_array`, where the call itself replaces
+  it. A view a call returns of a field, a global or an element that is replaced while the view is in scope is refused
+  with `PLY1450`, as the caller does not know which array it is. A `Memory<T>` in a field does not hold its array
+  (#3894).
 - **Endian access.** `LoadLittle`, `LoadBig`, `StoreLittle` and `StoreBig` take a view of bytes
   wherever they take a `u8[]`. On a view, a value outside it traps with `ArgumentOutOfRange`, as
   `BinaryPrimitives` on a span throws.
