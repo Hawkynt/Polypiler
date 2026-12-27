@@ -102,7 +102,8 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Runs a step for what it finds out alone: every local, statement and helper it made is forgotten.</summary>
   private T Probe<T>(Func<T> step) {
-    var (locals, names, pending, helpers, flags) = (this._locals.Count, this._localNames.ToList(), this._pending.Count, this._helpers.Keys.ToList(), this._flags.Count);
+    // The statements pending are kept as they were, not by their count: a step that sets them aside and is refused before it puts them back leaves fewer.
+    var (locals, names, pending, helpers, flags) = (this._locals.Count, this._localNames.ToList(), this._pending.ToList(), this._helpers.Keys.ToList(), this._flags.Count);
     ++this._probing;
     try {
       return step();
@@ -112,7 +113,8 @@ internal sealed partial class KotlinLowerer {
       this._flags.RemoveRange(flags, this._flags.Count - flags);
       this._localNames.Clear();
       this._localNames.UnionWith(names);
-      this._pending.RemoveRange(pending, this._pending.Count - pending);
+      this._pending.Clear();
+      this._pending.AddRange(pending);
       foreach (var helper in this._helpers.Keys.Except(helpers).ToList())
         this._helpers.Remove(helper);
     }
