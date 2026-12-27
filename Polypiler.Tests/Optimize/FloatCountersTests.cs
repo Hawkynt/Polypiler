@@ -426,6 +426,45 @@ public sealed class FloatCountersTests {
     Holds(type, module);
   }
 
+  private static IEnumerable<TestCaseData> Accesses() {
+    var array = L("a", IrType.Array(IrType.I32));
+    var list = L("l", IrType.List(IrType.I32));
+    var p = R(_p);
+    IrExpr At(double behind) => Int(Plus(p, F64(behind)), IrConversion.Trap);
+    IrExpr Element(IrExpr index) => new IrArrayLoad(R(array), index);
+    IrAssign Take(IrExpr value) => Set(_t, Plus(Bin(IrBinaryOp.Multiply, R(_t), I(31)), value));
+    // The rest of the length is what the loop counts down, so that no condition says anything of p.
+    TestCaseData Case(string name, string type, params IrStmt[] pass) => new(name, type, Module(
+      new IrDeclare(array, new IrNewArray(IrType.Array(IrType.I32), I(41))), new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, list.Type, [])),
+      new IrStore(R(array), I(3), I(7)), new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [R(list), I(5)])),
+      new IrWhile(Bin(IrBinaryOp.Greater, R(_n), I(0)), Block([.. pass, Set(_n, Bin(IrBinaryOp.Subtract, R(_n), I(4)))])), Set(_t, Plus(R(_t), Int(p)))));
+    yield return Case("the last element of a block", Whole, Take(Element(At(0))), Take(Element(At(3))), Step(_p, 4));
+    yield return Case("the element in front of the last", Whole, Take(Element(At(2))), Step(_p, 3));
+    yield return Case("two steps behind the element", Long, Take(Element(At(0))), Step(_p, 2));
+    yield return Case("an element written", Whole, new IrStore(R(array), At(3), R(_t)), Step(_p, 4));
+    yield return Case("an element of a list", Whole, Take(new IrCollection(IrCollectionOp.ListGet, IrType.I32, [R(list), At(0)])), Step(_p, 1));
+    yield return Case("an element of a list written", Whole, new IrExprStmt(new IrCollection(IrCollectionOp.ListSet, IrType.Void, [R(list), At(0), I(2)])), Step(_p, 1));
+    yield return Case("a conversion that traps", Long, Take(At(0)), Step(_p, 1));
+    yield return Case("a conversion that saturates", Double, Take(Int(p)), Step(_p, 1));
+    yield return Case("a step without an access", Double, Step(_p, 4), Take(Int(p)));
+    yield return Case("an access on one way only", Double, new IrIf(Bin(IrBinaryOp.Greater, R(_n), I(8)), Block(Take(Element(At(0)))), null), Step(_p, 1));
+    yield return Case("an access behind a test only", Double, new IrIf(Bin(IrBinaryOp.LogicalAnd, Bin(IrBinaryOp.Greater, R(_n), I(8)), Bin(IrBinaryOp.Equal, Element(At(0)), I(0))), Block(Take(I(1))), null), Step(_p, 1));
+    yield return Case("the index steps", Double, Take(Element(Int(new IrStep(p, true, true, false), IrConversion.Trap))));
+    yield return Case("the value written steps", Long, new IrStore(R(array), At(0), Int(new IrStep(p, true, true, false))));
+    yield return Case("an index that is no whole number", Double, Take(Element(Int(R(_d), IrConversion.Trap))), Step(_p, 1));
+    yield return Case("an access that is caught", Double, new IrTry(Block(Take(Element(At(0)))), [new IrCatch(IrExceptionClass.Exception, null, null, Block(Take(I(1))))], null), Step(_p, 1));
+  }
+
+  /// <summary>An access that did not trap bounds its index like a condition (#3907): <c>a[p + 3]</c> in front of <c>p += 4</c>.</summary>
+  [TestCaseSource(nameof(Accesses))]
+  public void AnAccess_BoundsItsIndex(string _, string type, IrModule module) => Holds(type, module);
+
+  /// <summary>The walk over blocks of a message, whose condition only counts what is left (#3907); an element that may be missing bounds nothing.</summary>
+  [TestCase("let t = 0; const s = new Uint8Array(41); s[9] = 5; let left = s.length; let p = 0; while (left > 16) { const x = s[p]; const y = s[p + 15]; t = (t * 7 + x + y) | 0; p += 16; left -= 16; } return t;", "p", Whole)]
+  [TestCase("let t = 0; const s = new Uint8Array(41); s[9] = 5; let left = s.length; let p = 0; while (left > 16) { t ^= s[p] ^ s[p + 15]; p += 16; left -= 16; } return t;", "p", Double)]
+  [TestCase("let t = 0; const s = new Uint8Array(41); s[9] = 5; let left = s.length; let p = 0; while (left > 16) { t = (t * 7 + 1) | 0; p += 16; left -= 16; } return t + (p | 0);", "p", Double)]
+  public void ABlockOfAMessage_BoundsItsPosition(string body, string local, string type) => Holds(type, Script(body), local);
+
   /// <summary>Test design 12: a module without such a variable, and one the pass has seen, are left as they are.</summary>
   [Test]
   public void ASecondRun_ChangesNothing() {
@@ -472,11 +511,34 @@ public sealed class FloatCountersTests {
     Assert.That(changed, Is.GreaterThan((end - first) / 4), "the programs have too few counters");
   }
 
+  /// <summary>Programs that read and write elements give what they gave, and trap where they did (#3907).</summary>
+  [TestCase(0, 40)]
+  [TestCase(40, 200, Category = "Slow")]
+  public void DrawnAccesses_KeepTheirValuesAndTraps(int first, int end) {
+    var changed = 0;
+    var ends = 0;
+    for (var round = first; round < end; ++round) {
+      var module = new Drawn(new Random(round), true).Module();
+      Assert.That(IrVerifier.Verify(module), Is.Empty);
+      Same(module);
+      if (!ReferenceEquals(FloatCounters.Run(module), module))
+        ++changed;
+      ends += Arguments.Count(n => !Called(module, "f", n, n / 2.0).Contains(':'));
+    }
+
+    Assert.That(changed, Is.GreaterThan((end - first) / 4), "the programs have too few counters");
+    Assert.That(ends, Is.GreaterThan(end - first), "the programs trap too often");
+  }
+
   /// <summary>
   /// A function of three doubles in random loops, choices and handlers. Every loop also ends after a few passes, and
   /// the doubles are seen as integers, compared, and by the sign of their reciprocal, which tells -0 from 0.
   /// </summary>
-  internal sealed class Drawn(Random random) {
+  /// <param name="random">Where the choices come from.</param>
+  /// <param name="accesses">Whether elements of an array are read and written, most of them inside it.</param>
+  internal sealed class Drawn(Random random, bool accesses = false) {
+
+    private static readonly IrLocal _array = L("a", IrType.Array(IrType.I32));
 
     private static readonly IrLocal[] _doubles = [_p, _q, L("r", IrType.F64)];
 
@@ -488,7 +550,7 @@ public sealed class FloatCountersTests {
     public IrModule Module() {
       var body = this.Block(4, 0, false);
       return new("Drawn", [Function("f", IrType.I32, [_n, _d], [
-        new IrDeclare(_t, I(0)), .. _doubles.Select(local => new IrDeclare(local, this.Constant())), .. body.Statements,
+        new IrDeclare(_t, I(0)), .. accesses ? [new IrDeclare(_array, new IrNewArray(_array.Type, I(300)))] : (IrStmt[])[], .. _doubles.Select(local => new IrDeclare(local, this.Constant())), .. body.Statements,
         .. _doubles.Select(local => Take(local)), new IrReturn(R(_t))
       ])]);
     }
@@ -544,7 +606,13 @@ public sealed class FloatCountersTests {
         Bin(IrBinaryOp.LogicalAnd, Bin(IrBinaryOp.Greater, new IrStep(R(fuel), false, true, false), I(0)), this.Test(1)));
     }
 
+    /// <summary>An index that traps for a number beyond an int.</summary>
+    private IrConvert Index() => Int(random.Next(6) == 0 ? this.Value(1) : Plus(this.Any(), F64(random.Next(12))), IrConversion.Trap);
+
     private IEnumerable<IrStmt> Statement(int depth, bool leaves) {
+      if (accesses && random.Next(3) == 0)
+        return [random.Next(3) == 0 ? new IrStore(R(_array), this.Index(), Int(this.Value(1))) : Set(_t, Plus(R(_t), new IrArrayLoad(R(_array), this.Index())))];
+
       switch (random.Next(depth > 2 ? 6 : 13)) {
         case 0 or 1:
           return [Set(_doubles[random.Next(3)], this.Value(0))];

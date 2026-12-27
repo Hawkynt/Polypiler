@@ -168,6 +168,16 @@ let start: f64 = max(0.0, f64(n) - 3.0); while (f64(k) >= start) { … }        
 let start: i64 = max(0, i64(n) - 3);     while (i64(k) >= start) { … }                                      after
 ```
 
+An access that did not trap bounds its index like a condition ([#3907](https://github.com/Hawkynt/Polypiler/issues/3907)):
+behind `data[p + 15]` the position is at most 2^31 - 17, so a step of 16 leaves an `i32`, though the loop only counts what
+is left. So does a conversion that traps. An access on one way of a branch, inside a `try`, or one that gives a value for
+an index outside the array, bounds nothing behind it.
+
+```text
+let p: f64 = 0.0; while (left > 16.0) { … data[trap i32(p + 15.0)] …; p = p + 16.0; left = left - 16.0 }     before
+let p: i32 = 0;   while (left > 16)   { … data[p + 15] …;             p = p + 16;   left = left - 16 }       after
+```
+
 ### On the JVM
 
 `JvmEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the helpers of

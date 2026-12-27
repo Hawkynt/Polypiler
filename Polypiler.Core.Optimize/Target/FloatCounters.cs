@@ -105,6 +105,9 @@ public static class FloatCounters {
     /// <summary>The lengths of arrays, strings and lists.</summary>
     public static Interval Length { get; } = new(0, int.MaxValue);
 
+    /// <summary>The indices of their elements.</summary>
+    public static Interval Index { get; } = new(0, int.MaxValue - 1);
+
     /// <summary>Whether a double holds each value exactly.</summary>
     public bool IsExact => this.Low > -Limit && this.High < Limit;
 
@@ -302,6 +305,9 @@ public static class FloatCounters {
 
     private int _visits;
 
+    /// <summary>Whether the values of an operand that was visited are asked for.</summary>
+    private bool _asks;
+
     public IrBlock Body(IrBlock body) => this.Block(body);
 
     /// <summary>The variables among some that a conversion to an integer reads, those they are computed from or compared with included.</summary>
@@ -382,6 +388,8 @@ public static class FloatCounters {
           // A scope of a resource, whose block runs once, among them.
           var expressions = IrTree.Expressions(statement).Select(expression => this.Visit(expression).Expression).ToList();
           var blocks = IrTree.Blocks(statement).Select(this.Block).ToList();
+          if (statement is IrStore store)
+            this.Accessed(store.Index, store.Value);
           if (statement is IrReturn or IrThrow or IrRethrow or IrYieldBreak)
             this._state = null;
           return IrTree.With(statement, expressions, blocks);
@@ -677,6 +685,27 @@ public static class FloatCounters {
       }
     }
 
+    /// <summary>
+    /// The state behind an access to an element: it traps for an index outside the array or list, so the index was inside
+    /// (#3907). Nothing evaluated behind the index may write a variable the index reads.
+    /// </summary>
+    private void Accessed(IrExpr index, params IEnumerable<IrExpr> behind) {
+      if (!behind.Any(Writes))
+        this.Passed(index, Interval.Index);
+    }
+
+    /// <summary>The state behind an expression that traps, or whose user does, for every value but some.</summary>
+    private void Passed(IrExpr expression, Interval values) {
+      // An index made of accesses would ask for theirs again at each level.
+      if (this._state is null || this._asks || Writes(expression))
+        return;
+
+      this._asks = true;
+      if (this.Values(expression) is { } range)
+        this._state = this.Narrowed(this._state, expression, range, values);
+      this._asks = false;
+    }
+
     /// <summary>The values that saturate to some of a type.</summary>
     private static Interval Unsaturated(Interval values, Interval type) => new(values.Low > type.Low ? values.Low : Interval.All.Low, values.High < type.High ? values.High : Interval.All.High);
 
@@ -801,6 +830,10 @@ public static class FloatCounters {
           var operands = IrTree.Operands(expression).Select(operand => this.Visit(operand).Expression).ToList();
           if (expression is IrThrowExpression)
             this._state = null;
+          if (expression is IrArrayLoad load)
+            this.Accessed(load.Index);
+          else if (expression is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListSet, Arguments: [_, var index, ..] } access)
+            this.Accessed(index, access.Arguments.Skip(2));
           return Opaque(IrTree.With(expression, operands));
         }
       }
@@ -898,6 +931,8 @@ public static class FloatCounters {
       if (value.Range is not { } range)
         return new(rebuilt, every);
 
+      if (convert.Contract == IrConversion.Trap)
+        this.Passed(convert.Operand, every);
       var result = range.IsIn(every) || convert.Contract == IrConversion.Wrap ? range.Wrapped(type)
         : convert.Contract == IrConversion.Trap ? Fitted(range, type, true)
         : new(Int128.Clamp(range.Low, every.Low, every.High), Int128.Clamp(range.High, every.Low, every.High));
