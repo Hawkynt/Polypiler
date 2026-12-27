@@ -870,6 +870,34 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   }
 
   /// <summary>
+  /// Whether a parameter the function only reads is kept past the call by no function declared inside it (#2675): a closure that
+  /// names it may run after the call returns and read what the caller writes into the array then. A parameter handed on is kept by
+  /// none where the function it is handed to keeps it by none, and an override of the method as well. A field, a variable, a list
+  /// or a result the parameter is stored into is no read (<see cref="OnlyReads"/>), so it keeps none of those either.
+  /// </summary>
+  public bool KeepsNoReference(Variable parameter) => this.Uncaptured(parameter, []);
+
+  private bool Uncaptured(Variable parameter, HashSet<Variable> seen) {
+    if (!seen.Add(parameter))
+      return true;
+    if (this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is not { } owner)
+      return false;
+
+    bool Named(Node node) => node is Identifier { Name: var name } && name == parameter.Name;
+    foreach (var node in ((Node)owner.Candidate.Function.Body).DescendantNodes()) {
+      if (node is IFunction && node.DescendantNodes().Any(Named))
+        return false;
+      // An argument of a call of the library keeps no reference where the read predicate the copy rests on takes it as read - its
+      // elements appended, a typed array made of it; any other is no read there, and the copy is not taken (OnlyReads, OnlyReadsRows).
+      if (node is CallExpression call && call.Arguments.Where(Named).Any(argument => this.HandedTo(owner, call, argument) is { } handed && !this.Uncaptured(handed, seen)))
+        return false;
+    }
+
+    var index = owner.Parameters.IndexOf(parameter);
+    return this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(index) is { } overriding && this.Uncaptured(overriding, seen));
+  }
+
+  /// <summary>
   /// Whether a method is one outside code is meant to implement (#2849): of a public class, its body only throws, and no override of
   /// the file implements it. What an implementation from outside does with an array is not known, so it reads none.
   /// </summary>
