@@ -298,7 +298,21 @@ every value written to it in the method:
 | to a narrower integer | nothing, `l2i` | the mask, `i2b`, `i2s`, `i2c`, the check of a trap |
 
 A `u8` local in a slot holds 0 to 255 and is loaded without a mask. A parameter, an element, a field, a
-result, a loop counter and a local other code writes too have the bound of their type.
+result and a local other code writes too have the bound of their type.
+
+A value is written under the conditions of the loops and the `if`s around it
+([#3687](https://github.com/Hawkynt/Polypiler/issues/3687)): in the body of `while (i < 8)`, up to the first
+statement that writes `i`, `i` is at most 7, so `i = i + 1` gives at most 8 and `i` is never negative. An index
+`r * 8L + c` of two such counters fits an `int` and is computed as one, without `Math.toIntExact`. Below a
+limit nothing is known of, `i < n`, `i + 1` does not wrap around, but `i * 4L` may leave `int` and keeps its
+check. A local has one bound for the whole method. A counter that runs down, one written before its step, and
+what an `else`, a `do` or a condition with `||` says have none of this.
+
+`Range` gives the smallest value too, for what may be negative
+([#3731](https://github.com/Hawkynt/Polypiler/issues/3731)): from the operands of `+`, `-`, `*`, a negation, `%`, a
+quotient and a right shift by a constant, a conversion and a choice. `(i & 15) - 8` is -8 to 7, `x % 5` is -4 to 4. The
+check for overflow of a signed quotient and the one of a conversion that traps are left out where the range excludes
+them.
 
 ## Low words of 64-bit arithmetic in the JVM backend
 
@@ -306,9 +320,13 @@ An index of JavaScript is computed as an `i64` and cut to 32 bits for the access
 difference, a product, a bit operation, a negation and a left shift by less than 32 depends on the low
 words of the operands only, so `JvmEmitter.LowWords.cs` computes `(int) (i * 4L + 1L)` as `i * 4 + 1`
 ([#3259](https://github.com/Hawkynt/Polypiler/issues/3259)). That needs a conversion that wraps, or an
-operand the bounds above prove to fit. A quotient, a remainder, a right shift and whatever may trap stay on
-`long` and are cut by `l2i`, as is an operation of two such values: one `ladd` and one `l2i` are fewer than
-two `l2i` and an `iadd`.
+operand the bounds above prove to fit. A quotient, a remainder and a right shift depend on the high words too: they are
+computed on `int` where the range of each operand is within `int`
+([#3731](https://github.com/Hawkynt/Polypiler/issues/3731)). `(int) ((x + 4L) % 5L)` of a counter `x` below 5 is
+`(x + 4) % 5`; `(n + 1L) % 5L` of any `n` stays on `long`, as `n + 1` may leave `int`, and so does a quotient that may be
+the smallest `int` by -1. Whatever may trap stays on `long` and is cut by `l2i`, as is an operation of two such values:
+one `ladd` and one `l2i` are fewer than two `l2i` and an `iadd`. Two 64-bit integers that fit an `int`, and that no
+`l2i` is needed for, are compared as `int`s: `(i + 1L) % 4L == 0L` is `irem` and `ifne`.
 
 ## Steps of a variable in the JVM backend
 
@@ -379,6 +397,13 @@ The checks lie inside the methods. HotSpot inlines every method of up to 35 byte
 to, and a hot one of up to 325; it never compiles one of 8,000 bytes or more, which a function reached when
 every access was written out in place. The view, the index and the value are computed before the call and so
 before the check, as in .NET.
+
+A local span over a whole new array needs no such object ([#3736](https://github.com/Hawkynt/Polypiler/issues/3736)):
+`JvmWholeViews` makes `Span<int> t = stackalloc int[64]` an `int[]`, so `t[i]` is `iaload`, `t.Length` is
+`arraylength` and `t.Fill(v)` is `Arrays.fill`. Every value of the local has to be a `stackalloc`, a new array, a
+list of elements or a choice between such, and nothing may ask for the view as a whole: a call, a copy, a
+comparison, a word of bytes or a closure keeps it. A slice of the array is a view as before. The exceptions are
+those of the view.
 
 ## Checked conversions of floats in the JVM backend
 

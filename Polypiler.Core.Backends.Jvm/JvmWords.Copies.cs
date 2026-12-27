@@ -139,7 +139,7 @@ internal static partial class JvmWords {
 
     /// <summary>Whether an argument is a word that was never an arbitrary-precision integer.</summary>
     private static bool IsComputedWord(IrExpr argument, JvmWordFields fields)
-      => argument.Type == IrType.U64 && (argument is not (IrConst or IrConvert { Operand.Type.IsBigInt: true }) || argument is IrConvert { Operand: var operand } && fields.IsHeldLoad(operand));
+      => argument is IrBlockValue block ? IsComputedWord(block.Value, fields) : argument.Type == IrType.U64 && (argument is not (IrConst or IrConvert { Operand.Type.IsBigInt: true }) || argument is IrConvert { Operand: var operand } && fields.IsHeldLoad(operand));
 
     /// <summary>How many places of a function make an arbitrary-precision integer; not the ones a call of a copy is the reason for.</summary>
     private int Made(IrFunction function, JvmWordFields fields) => -fields.Unmade(function) + IrTree.Nodes(function.Body).Count(node => node is IrBinary { Type.IsBigInt: true } or IrUnary { Type.IsBigInt: true }
@@ -179,7 +179,11 @@ internal static partial class JvmWords {
     }
 
     /// <summary>The number of an argument, which <see cref="Copies.Kept"/> knows to be a constant or a number cut to its word.</summary>
-    private static IrExpr Whole(IrExpr argument) => argument is IrConst constant ? new IrBigConst(unchecked((ulong)constant.Value)) : ((IrConvert)argument).Operand;
+    private static IrExpr Whole(IrExpr argument) => argument switch {
+      IrConst constant => new IrBigConst(unchecked((ulong)constant.Value)),
+      IrBlockValue block => new IrBlockValue(block.Body, Whole(block.Value)) { Origins = block.Origins },
+      _ => ((IrConvert)argument).Operand
+    };
 
   }
 
