@@ -838,8 +838,13 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return false;
 
     bool Named(Node node) => node is Identifier { Name: var name } && name == parameter.Name;
+    // A nested function names the parameter where a name of it is no variable declared inside it - a parameter or a local of its own,
+    // or of a function inside it (#3787). The function may be one of several copies of one declaration, each with variables of its own.
+    bool Captures(Node nested) => this._binders.Keys.Where(inner => inner != owner && ((Node)inner.Candidate.Function == nested || nested.DescendantNodes().Contains((Node)inner.Candidate.Function)))
+      .ToList() is var inners && nested.DescendantNodes().Where(Named).Any(name => !inners.Any(inner => inner.Bindings.GetValueOrDefault(name) is Variable own
+        && nested.DescendantNodes().Contains(own.Declaration)));
     foreach (var node in ((Node)owner.Candidate.Function.Body).DescendantNodes()) {
-      if (node is IFunction && node.DescendantNodes().Any(Named))
+      if (node is IFunction && Captures(node))
         return false;
       // An argument of a call of the library keeps no reference where the read predicate the copy rests on takes it as read - its
       // elements appended, a typed array made of it; any other is no read there, and the copy is not taken (OnlyReads, OnlyReadsRows).

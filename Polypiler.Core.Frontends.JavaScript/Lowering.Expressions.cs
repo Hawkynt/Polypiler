@@ -1251,8 +1251,9 @@ internal sealed partial class Lowering {
 
     // A typed array passed where a list the function only reads is expected is the list of its elements, copied (#2431);
     // so is an Array of its own another call makes a list, and a list passed where an array is is the array of its elements:
-    // nobody writes the copy, so nobody sees it is one (#2453).
-    if (type.IsList && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: false } own && (parameter.IsCopiedIn || Holds(type, own) && types.OnlyReads(parameter))
+    // nobody writes the copy, so nobody sees it is one (#2453). None of the copies of a call is taken of a parameter a closure of the
+    // function keeps (#3787): the closure may run after the call and miss what the caller writes into its array then.
+    if (type.IsList && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: false } own && (parameter.IsCopiedIn || Holds(type, own) && types.OnlyReads(parameter)) && types.KeepsNoReference(parameter)
         && this.Expression(argument) is { Type.IsArray: true } array) {
       var element = type.Element!;
       // A list of optional numbers, which no array holds, takes every element present (#2732).
@@ -1263,14 +1264,14 @@ internal sealed partial class Lowering {
       return ListOp(IrCollectionOp.ListFromArray, type, copied);
     }
 
-    if (type.IsArray && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: true } list && Holds(type, list) && types.OnlyReads(parameter)
+    if (type.IsArray && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: true } list && Holds(type, list) && types.OnlyReads(parameter) && types.KeepsNoReference(parameter)
         && this.Expression(argument) is { Type.IsList: true } held && held.Type.Element == type.Element)
       return ListOp(IrCollectionOp.ListCopyToArray, held.Type, held);
 
     // A list or an Array of arrays passed where one of lists the function only reads is expected, or of lists where one of arrays is,
     // is a new one of copies of its elements; so is a literal that spreads such a one: nobody writes the copies, so nobody sees
     // they are (#2759).
-    if (type.Element is { Kind: IrTypeKind.Array or IrTypeKind.List } && types.OnlyReadsRows(parameter) && types.Of(argument) is { Kind: JsKind.Array, MayBeNull: false }) {
+    if (type.Element is { Kind: IrTypeKind.Array or IrTypeKind.List } && types.OnlyReadsRows(parameter) && types.KeepsNoReference(parameter) && types.Of(argument) is { Kind: JsKind.Array, MayBeNull: false }) {
       if (argument is ArrayExpression { Elements: var items } literal && type.IsList && items.Any(item => item is SpreadElement))
         return this.SpreadList(literal, type, true);
 
@@ -1281,7 +1282,7 @@ internal sealed partial class Lowering {
     // An array of narrower numbers passed where an array of wider ones the function only reads is expected is the array of its
     // elements in the wider type, copied: nobody writes the copy, so nobody sees it is one (#2519).
     if (type.IsArray && type.Element!.IsNumeric && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: false, IsView: false } narrower && Holds(type, narrower)
-        && types.OnlyReads(parameter) && this.Expression(argument) is { Type.IsArray: true } narrow && narrow.Type.Element != type.Element)
+        && types.OnlyReads(parameter) && types.KeepsNoReference(parameter) && this.Expression(argument) is { Type.IsArray: true } narrow && narrow.Type.Element != type.Element)
       return this.Copy(narrow, type, value => Convert(value, type.Element));
 
     // A BigInt the function only hands to BigInt(…) is the integer the parameter states where it fits; outside it traps.
