@@ -141,13 +141,30 @@ public static class KotlinFrontend {
     if (syntax.Count > 0)
       return new(null, syntax);
 
+    // The JDK classes of the runtime the files import are parsed after them (ADR 1002); a file that declares
+    // a class of an imported name is refused, as kotlinc refuses the conflict.
+    var preludes = KotlinRuntime.Used(files);
+    var names = sources.Select(source => source.FileName).ToList();
+    var prefixes = new Dictionary<int, string>();
+    foreach (var prelude in preludes) {
+      var clash = files.SelectMany(file => file.Declarations).FirstOrDefault(declaration => declaration is KClass { Name: var name } && name == prelude.SimpleName
+        || declaration is KObject { Name: var named } && named == prelude.SimpleName);
+      if (clash is not null)
+        return new(null, [Diagnostic.Create(Type, new SourceRange(names[clash.At.Source], clash.At.Line, clash.At.Column, clash.At.Line, clash.At.Column),
+          $"the class '{prelude.SimpleName}' is declared beside the import of {prelude.Name}")]);
+
+      prefixes[names.Count] = prelude.Prefix;
+      files.Add(KotlinParser.Parse(KotlinRuntime.Text(prelude), names.Count));
+      names.Add(prelude.FileName);
+    }
+
     // A declared Map or Set a HashMap or a HashSet in the JVM's order reaches takes that order: a refused
     // lowering that found such a place is lowered again knowing it, until one finds none new (#2796).
     var ordered = new HashSet<KPosition>();
     KotlinLowerer lowerer;
     IrModule module;
     do {
-      lowerer = new KotlinLowerer([.. sources.Select(source => source.FileName)], ModuleName(sources[0].FileName)) { JavaOrdered = ordered };
+      lowerer = new KotlinLowerer(names, ModuleName(sources[0].FileName)) { JavaOrdered = ordered, RuntimePrefixes = prefixes };
       module = lowerer.Lower(files);
     } while (lowerer.FoundJavaOrdered && lowerer.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
 

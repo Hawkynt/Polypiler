@@ -87,6 +87,9 @@ notices:
   - path: Polypiler.Core.Frontends.Kotlin/THIRD-PARTY-NOTICE.KotlinSpec.txt
     components:
       - { name: 'Kotlin language specification grammar, production names only (JetBrains/kotlin-spec master)', licence: Apache-2.0 }
+  - path: Polypiler.Core.Frontends.Kotlin/THIRD-PARTY-NOTICE.Puff.txt
+    components:
+      - { name: 'zlib contrib/puff 2.3 and inflate.c (madler/zlib develop), converted to Kotlin as Runtime/java/util/zip/Inflater.kt', licence: Zlib }
   - path: Polypiler.Core.Frontends.Rust/THIRD-PARTY-NOTICE.RustReference.txt
     components:
       - { name: 'The Rust Reference grammar of items, attributes, statements, expressions, patterns and types (rust-lang/reference b122dbbf524f95f75fd2cc2966fe26bd37aa8b04)', licence: MIT }
