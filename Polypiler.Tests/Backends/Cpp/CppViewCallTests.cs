@@ -113,6 +113,26 @@ public sealed class CppViewCallTests {
     Assert.That(FieldsWritten(module, "Caller"), Is.EqualTo(fields));
   }
 
+  /// <summary>A value with statements in front of it, whose array may be missing: both views hold theirs, the argument needs nothing.</summary>
+  [Test]
+  public void AViewOfAnArrayThatMayBeMissing_IsHeldBehindTheStatementsOfItsValue() {
+    var (bytes, view) = (IrType.Array(IrType.U8), IrType.ReadOnlySpan(IrType.U8));
+    var (a, p, q, x) = (L("a", IrType.Optional(bytes)), L("p", view), L("q", view), L("x", view));
+    IrExpr View(IrExpr array) => new IrIntrinsic(IrIntrinsicOp.ViewOf, view, [array]);
+    IrExpr Length(IrExpr of) => new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [of]);
+    var made = new IrBlockValue(Block(new IrDeclare(q, View(new IrNewArray(bytes, I(3))))), View(new IrUnwrap(R(a))));
+    var module = new IrModule("M", [
+      Function("Use", IrType.I32, [x], [new IrReturn(Length(R(x)))]),
+      Function("F", IrType.I32, [a], [new IrDeclare(p, made), new IrAssign(a, new IrSome(new IrNewArray(bytes, I(1)))), new IrReturn(Bin(IrBinaryOp.Add, Length(R(p)), new IrCall("Use", IrType.I32, [View(new IrUnwrap(R(a)))])))]),
+      Function("G", view, [a], [new IrReturn(View(new IrUnwrap(R(a))))])
+    ]);
+    module = module with { Functions = [module.Functions[0], module.Functions[1] with { Locals = [.. module.Functions[1].Locals, q] }, module.Functions[2]] };
+    var held = CppViewOwners.Hold(module, (_, construct) => Assert.Fail(construct));
+    Assert.That(held.Functions[1].Locals.Select(local => local.Name), Is.SupersetOf(new[] { "pArray", "qArray" }).And.None.StartsWith("lent"));
+    Assert.That(held.Functions[0], Is.SameAs(module.Functions[0]));
+    Assert.That(held.Functions[2], Is.SameAs(module.Functions[2]));
+  }
+
   private const string Program = """
     using System;
     using System.Collections.Generic;
