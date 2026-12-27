@@ -73,7 +73,8 @@ public static partial class PowerBasicEmitter {
           return this.ResultPlace(call.Method.Function);
         case IrCollection { Op: IrCollectionOp.ListGet } get:
           return this.ElementPlace(get.Type);
-        case IrNull empty:
+        case IrNull or IrInvoke:
+          // null, or what a function value returns: a handle, as the array it hands over is one
           var none = new object();
           this._arraySeeds.Add(none);
           return none;
@@ -140,6 +141,17 @@ public static partial class PowerBasicEmitter {
           this._arraySeeds.Add(this.ResultPlace(member));
       }
 
+      // An array that crosses a function value's signature is a handle (#3781): the caller procedure takes
+      // and returns a LONG, whichever lambda, function or method the value turns out to be.
+      foreach (var target in this._sites.Values.Select(this.TargetOf).OfType<string>()) {
+        if (!functions.TryGetValue(target, out var called))
+          continue;
+        foreach (var parameter in called.Parameters.Where(parameter => parameter.Type.IsArray))
+          this._arraySeeds.Add(parameter);
+        if (called.ReturnType.IsArray)
+          this._arraySeeds.Add(this.ResultPlace(target));
+      }
+
       foreach (var function in module.Functions) {
         foreach (var statement in AllStatements(function.Body)) {
           switch (statement) {
@@ -179,6 +191,10 @@ public static partial class PowerBasicEmitter {
                 break;
               case IrNew created:
                 Arguments(created.Constructor.Function, created.Arguments, 1);
+                break;
+              case IrInvoke invoke:
+                foreach (var argument in invoke.Arguments.Where(argument => argument.Type.IsArray))
+                  this.FlowArray(new object(), argument, true);
                 break;
               case IrIsNull test when test.Value.Type.IsArray && this.ArrayPlaceOf(test.Value) is { } tested:
                 this._arraySeeds.Add(tested);

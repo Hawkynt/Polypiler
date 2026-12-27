@@ -139,17 +139,37 @@ public sealed class PowerBasicFunctionValueTests {
     Assert.That(problems, Does.Contain("captures the variable 'a', which is an array"));
   }
 
+  private const string Handed = """
+    public sealed class Holder {
+      private readonly int[] _held = new int[2];
+      private readonly Action<int[]> _block;
+      public Holder(Action<int[]> block) { this._block = block; }
+      public int Feed(int value) { this._held[1] = value; this._block(this._held); return this._held[0]; }
+    }
+    public static class Demo {
+      private static int[] Made(int k) => new[] { k, k + 1 };
+      private static Func<int, int[]> _make = Made;
+      public static int Run(int k) { var holder = new Holder(block => { block[0] = block[1] + 1; }); return holder.Feed(k); }
+      public static int Second(int k) { var a = _make(k); return a[1]; }
+    }
+    """;
+
+  /// <summary>#3781: an array through a function value is a handle, the caller's parameter a LONG, and so is the lambda's.</summary>
   [Test]
-  public void AFunctionValueTakingAnArray_IsRefused() {
-    var problems = Problems("""
-      public static class Demo {
-        public static int Run(int[] a) {
-          Func<int[], int> first = x => x[0];
-          return first(a);
-        }
-      }
-      """);
-    Assert.That(problems, Does.Contain("PLY1251"));
+  public void AFunctionValueTakingAnArray_PassesItsHandle() {
+    var text = Emitted(Handed);
+    Assert.That(text, Does.Contain("SUB PlyCall2(BYVAL fn AS LONG, BYVAL a1 AS LONG)"));
+    Assert.That(text, Does.Contain("SUB RunFn1(BYVAL block AS LONG)"), "the lambda's array is a handle too");
+    Assert.That(text, Does.Contain("CALL PlyCall2(PlyObjHolder(this_).block, PlyObjHolder(this_).held)"), "the field's handle is passed as it is");
+  }
+
+  /// <summary>#3781: a function value returning an array returns the handle, whose suffix is a LONG's.</summary>
+  [Test]
+  public void AFunctionValueReturningAnArray_ReturnsItsHandle() {
+    var text = Emitted(Handed);
+    Assert.That(text, Does.Contain("FUNCTION PlyCall1&(BYVAL fn AS LONG, BYVAL a1 AS LONG)"));
+    Assert.That(text, Does.Contain("PlyCall1& = Made&(a1)"));
+    Assert.That(text, Does.Contain("FUNCTION Second&(BYVAL k AS LONG)\n  LOCAL a AS LONG\n"), "the array it returns lands in a handle");
   }
 
 }

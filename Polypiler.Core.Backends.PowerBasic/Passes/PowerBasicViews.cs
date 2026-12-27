@@ -61,22 +61,35 @@ public static class PowerBasicViews {
 
       var operands = IrTree.Operands(expression);
       var rebuilt = operands.Count == 0 ? expression : IrTree.With(expression, [.. operands.Select(this.Expression)]);
-      return rebuilt is IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [var view] } made && Of(view) is { } part ? this.ToArray(part, made.Type) : rebuilt;
+      // An array made of a part may also be of an element of an array of arrays, read again as a name is: state[i].slice() (#3781).
+      return rebuilt is IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [var view] } made && Of(view, true) is { } part ? this.ToArray(part, made.Type) : rebuilt;
     }
 
-    /// <summary>The part a view of an array names, when the array is a name read again without effect and the bounds are 32-bit integers.</summary>
-    private static (IrExpr Array, IrExpr? Start, IrExpr? Length)? Of(IrExpr view) {
+    /// <summary>
+    /// The part a view of an array names, when the bounds are 32-bit integers and the array is a name read again
+    /// without effect - or, with <paramref name="elements"/>, an element of an array or a list such a name holds.
+    /// </summary>
+    private static (IrExpr Array, IrExpr? Start, IrExpr? Length)? Of(IrExpr view, bool elements = false) {
       // A slice of a view of a whole array is the part it names, tested as the slice tests it (#3742).
       if (view is IrIntrinsic { Op: IrIntrinsicOp.Slice, Arguments: var sliced })
         return Of(sliced[0]) is (var whole, null, null) && sliced.Skip(1).All(bound => bound.Type == IrType.I32) ? (whole, sliced[1], sliced.Count > 2 ? sliced[2] : null) : null;
 
-      if (view is not IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: { Count: > 0 } arguments } || arguments[0] is not { Type.IsArray: true } array || !IsName(array))
+      if (view is not IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: { Count: > 0 } arguments } || arguments[0] is not { Type.IsArray: true } array || !IsName(array) && !(elements && IsElement(array)))
         return null;
       if (arguments.Skip(1).Any(bound => bound.Type != IrType.I32))
         return null;
 
       return (array, arguments.Count > 1 ? arguments[1] : null, arguments.Count > 2 ? arguments[2] : null);
     }
+
+    private static bool IsElement(IrExpr array) => Element(array) is var (rows, _, _) && IsName(rows);
+
+    /// <summary>An element of an array or a list: what holds it, the index and the element made again at another index.</summary>
+    private static (IrExpr Rows, IrExpr Index, Func<IrExpr, IrExpr> At)? Element(IrExpr array) => array switch {
+      IrArrayLoad load => (load.Array, load.Index, index => load with { Index = index }),
+      IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, var index] } get => (list, index, other => get with { Arguments = [list, other] }),
+      _ => null
+    };
 
     private static bool IsName(IrExpr array) => array switch {
       IrLocalRef or IrGlobalRef => true,
@@ -138,8 +151,15 @@ public static class PowerBasicViews {
       return new IrBlock(statements);
     }
 
-    private IrBlockValue ToArray((IrExpr, IrExpr?, IrExpr?) view, IrType type) {
+    private IrBlockValue ToArray((IrExpr Array, IrExpr? Start, IrExpr? Length) view, IrType type) {
       var statements = new List<IrStmt>();
+      // An element is read again as a name is, at an index computed once.
+      if (Element(view.Array) is var (_, index, at) && index is not (IrLocalRef or IrConst)) {
+        var held = this.Temporary(index.Type, "index");
+        statements.Add(new IrDeclare(held, index));
+        view = view with { Array = at(new IrLocalRef(held)) };
+      }
+
       var part = this.Bound(view, statements);
       var made = this.Temporary(type, "array");
       statements.Add(new IrDeclare(made, new IrNewArray(type, part.Length)));

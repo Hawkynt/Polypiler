@@ -205,14 +205,28 @@ public static partial class PowerBasicEmitter {
       }
 
       var operands = this.Sequence([invoke.Callee, .. invoke.Arguments]);
+      for (var index = 0; index < invoke.Arguments.Count; ++index)
+        if (invoke.Arguments[index].Type.IsArray)
+          operands[index + 1] = this.Pooled(invoke.Arguments[index], operands[index + 1]);
       return (this.Caller(shape, signature).Name, operands);
     }
 
-    /// <summary>What a call through a signature passes and returns, as PowerBASIC types; <see langword="null"/> for an array or a type it has none of.</summary>
+    /// <summary>What a call through a signature passes and returns, as PowerBASIC types - an array as the <c>LONG</c> of its handle; <see langword="null"/> for a type it has none of.</summary>
     private string? Shape(IrFunctionType signature) {
-      var types = signature.Parameters.Append(signature.Result).Select(type => type.IsArray ? null : type.Representation == IrType.Void ? "" : this.StorageOf(type)).ToList();
+      var types = signature.Parameters.Append(signature.Result).Select(type => type.IsArray ? "LONG" : type.Representation == IrType.Void ? "" : this.StorageOf(type)).ToList();
       return types.Any(type => type is null) ? null : string.Join(",", types[..^1]) + "->" + types[^1];
     }
+
+    /// <summary>The function a function value calls: a lambda's procedure, a function's or a method's; <see langword="null"/> for none.</summary>
+    private string? TargetOf(FunctionSite site) => site.Value switch {
+      IrLambda => site.Lifted,
+      IrFunctionRef reference => reference.Function,
+      IrBoundMethod bound => bound.Method.Function,
+      _ => null
+    };
+
+    /// <summary>The PowerBASIC type a caller passes or returns a value of a type as: a handle for an array.</summary>
+    private PbTypeName PassedAs(IrType type) => type.IsArray ? new("LONG") : this.TypeName(type);
 
     /// <summary>
     /// The procedure that calls a function value of a shape: a <c>SELECT CASE</c> on the tag of the
@@ -225,9 +239,9 @@ public static partial class PowerBasicEmitter {
 
       var pool = this._pools[this._closure!];
       var isFunction = signature.Result.Representation != IrType.Void;
-      var name = this.Take("PlyCall" + (this._callers.Count + 1)) + (isFunction ? SuffixOf(this.StorageOf(signature.Result)) : "");
+      var name = this.Take("PlyCall" + (this._callers.Count + 1)) + (isFunction ? SuffixOf(signature.Result.IsArray ? "LONG" : this.StorageOf(signature.Result)) : "");
       var parameters = new List<PbParameter> { new(true, "fn", new("LONG")) };
-      parameters.AddRange(signature.Parameters.Select((type, index) => new PbParameter(true, $"a{index + 1}", this.TypeName(type))));
+      parameters.AddRange(signature.Parameters.Select((type, index) => new PbParameter(true, $"a{index + 1}", this.PassedAs(type))));
       var passed = parameters.Skip(1).Select(parameter => (PbExpression)new PbName(parameter.Name)).ToList();
       var closure = new PbName("fn");
 
@@ -250,7 +264,7 @@ public static partial class PowerBasicEmitter {
         cases.Add(new PbCase([new PbCaseClause(new PbInteger(site.Tag))], [call]));
       }
 
-      var procedure = new PbProcedure(name, parameters, isFunction ? this.TypeName(signature.Result) : null, [
+      var procedure = new PbProcedure(name, parameters, isFunction ? this.PassedAs(signature.Result) : null, [
         new PbSelect(new PbCall(new PbName(pool.TagOf), [closure]), cases, [new PbError(new PbInteger(NullReferenceError))])
       ]) { IsHelper = true };
       return this._callers[shape] = procedure;
