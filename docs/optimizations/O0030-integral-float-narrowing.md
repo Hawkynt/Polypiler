@@ -150,6 +150,15 @@ let i: f64 = f64(n) - 1.0; while (i >= 0.0) { …; i = i - 1.0 }        before
 let i: i64 = i64(n) - 1;   while (i >= 0)   { …; i = i - 1 }          after
 ```
 
+`Math.min` and `Math.max` of whole numbers are whole ([#3701](https://github.com/Hawkynt/Polypiler/issues/3701)): the
+smaller of two integers bounds the counter below it, and is itself an integer where a counter it is compared with is one.
+Of a number that may be a fraction, `-0` or `NaN` it stays the minimum of doubles.
+
+```text
+let limit: f64 = min(f64(n), f64(m) - f64(at)); while (i < limit) { …; i = i + 1.0 }                        before
+let limit: i64 = min(i64(n), i64(m) - i64(at)); while (i < limit) { …; i = i + 1 }                          after
+```
+
 ### On the JVM
 
 `JvmEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the helpers of

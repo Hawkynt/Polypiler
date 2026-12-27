@@ -89,6 +89,12 @@ public static class FloatCounters {
 
     public Interval With(Interval other) => new(Int128.Min(this.Low, other.Low), Int128.Max(this.High, other.High));
 
+    /// <summary>The smaller ones of two numbers.</summary>
+    public Interval Least(Interval other) => new(Int128.Min(this.Low, other.Low), Int128.Min(this.High, other.High));
+
+    /// <summary>The larger ones of two numbers.</summary>
+    public Interval Most(Interval other) => new(Int128.Max(this.Low, other.Low), Int128.Max(this.High, other.High));
+
     /// <summary>What both hold; <see langword="null"/> for nothing.</summary>
     public Interval? And(Interval other) => new Interval(Int128.Max(this.Low, other.Low), Int128.Min(this.High, other.High)) is var both && both.Low <= both.High ? both : null;
 
@@ -634,7 +640,8 @@ public static class FloatCounters {
     private static bool IsPure(IrExpr expression) => expression switch {
       IrConst or IrLocalRef => true,
       IrConvert { Contract: not IrConversion.Trap } or IrConditional or IrUnary { Op: not IrUnaryOp.NegateChecked }
-        or IrBinary { Op: not (IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder) } => IrTree.Operands(expression).All(IsPure),
+        or IrBinary { Op: not (IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder) }
+        or IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max } => IrTree.Operands(expression).All(IsPure),
       _ => false
     };
 
@@ -655,7 +662,7 @@ public static class FloatCounters {
         case IrBind { Type.Kind: IrTypeKind.F64 } bind:
           found(bind.Local);
           break;
-        case IrUnary { Type.Kind: IrTypeKind.F64 } or IrBinary { Type.Kind: IrTypeKind.F64 }:
+        case IrUnary { Type.Kind: IrTypeKind.F64 } or IrBinary { Type.Kind: IrTypeKind.F64 } or IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Type.Kind: IrTypeKind.F64 }:
           foreach (var operand in IrTree.Operands(expression))
             this.Read(operand, found);
           break;
@@ -730,6 +737,8 @@ public static class FloatCounters {
             ? new(whole.Type == expression.Type ? whole : new IrConvert(expression.Type, whole) { Origins = expression.Origins }, range.Wrapped(expression.Type), null, true)
             : Opaque(IrTree.With(expression, [value.Expression]));
         }
+        case IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Arguments: [var first, var second] } nearer:
+          return this.Nearer(nearer, first, second);
         case IrBlockValue value: {
           var body = this.Block(value.Body);
           return Opaque(value with { Body = body, Value = this.Visit(value.Value).Expression });
@@ -892,6 +901,24 @@ public static class FloatCounters {
 
       var storage = range.With(a).With(b).Storage;
       return new(rebuilt, range, new IrBinary(binary.Op, To(storage, x), To(storage, y)) { Origins = binary.Origins }, left.Counts || right.Counts);
+    }
+
+    /// <summary>
+    /// The smaller or the larger of two numbers (#3701): of two whole numbers it is one of them. Neither is a negative zero
+    /// or no number, for which a double has rules of its own.
+    /// </summary>
+    private Visited Nearer(IrIntrinsic nearer, IrExpr first, IrExpr second) {
+      var (left, right) = (this.Visit(first), this.Visit(second));
+      var rebuilt = IrTree.With(nearer, [left.Expression, right.Expression]);
+      if (left.Range is not { } a || right.Range is not { } b)
+        return Opaque(rebuilt);
+
+      var range = nearer.Op == IrIntrinsicOp.Min ? a.Least(b) : a.Most(b);
+      if (nearer.Type != IrType.F64 || left.Whole is not { } x || right.Whole is not { } y)
+        return new(rebuilt, range, null, left.Counts || right.Counts);
+
+      var storage = a.With(b).Storage;
+      return new(rebuilt, range, new IrIntrinsic(nearer.Op, storage, [To(storage, x), To(storage, y)]) { Origins = nearer.Origins }, left.Counts || right.Counts);
     }
 
     /// <summary>Whether two ends are not both open to opposite sides, where two infinities would give no number.</summary>

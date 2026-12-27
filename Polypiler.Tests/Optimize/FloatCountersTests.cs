@@ -38,6 +38,10 @@ public sealed class FloatCountersTests {
 
   private static IrBinary Less(IrExpr left, IrExpr right) => Bin(IrBinaryOp.Less, left, right);
 
+  private static IrIntrinsic Least(IrExpr left, IrExpr right) => new(IrIntrinsicOp.Min, left.Type, [left, right]);
+
+  private static IrIntrinsic Most(IrExpr left, IrExpr right) => new(IrIntrinsicOp.Max, left.Type, [left, right]);
+
   private static IrAssign Set(IrLocal local, IrExpr value) => new(local, value);
 
   private static IrAssign Step(IrLocal local, double by) => Set(local, Plus(R(local), F64(by)));
@@ -337,6 +341,47 @@ public sealed class FloatCountersTests {
     Holds(Long, Down(Bin(IrBinaryOp.Subtract, R(_p), Plus(F64(1), F64(1)))));
   }
 
+  private static IEnumerable<TestCaseData> Nearest() {
+    var other = F(R(_n));
+    yield return new("the smaller of two ints", Least(other, F64(5)), Whole);
+    yield return new("the larger of two ints", Most(F64(5), other), Whole);
+    yield return new("the smaller of three", Least(other, Least(Bin(IrBinaryOp.Subtract, F64(9), other), F64(5))), Whole);
+    yield return new("a number cut to a range", Most(F64(0), Least(other, F64(9))), Whole);
+    yield return new("the smaller of a long and an int", Least(Plus(other, F64(1)), F64(5)), Whole);
+    yield return new("the larger of a long and an int", Most(Plus(other, F64(1)), F64(5)), Long);
+    yield return new("a sum of the largest exact ones", Plus(Least(F(new IrConvert(IrType.I64, R(_n))), F64(9007199254740991.0)), F64(1)), Long);
+    yield return new("the smaller of a long below every int", Least(Bin(IrBinaryOp.Subtract, other, F64(1)), F64(5)), Long);
+    yield return new("two unsigned ints", Least(F(new IrConvert(IrType.U32, R(_n))), F64(4294967295.0)), Long);
+    yield return new("a fraction", Least(other, F64(0.5)), Double);
+    yield return new("a negative zero", Most(other, F64(-0.0)), Double);
+    yield return new("not a number", Least(F64(double.NaN), other), Double);
+    yield return new("an infinity", Least(other, F64(double.PositiveInfinity)), Double);
+    yield return new("a parameter", Least(R(_d), F64(5)), Double);
+    yield return new("a parameter behind", Most(F64(5), R(_d)), Double);
+    yield return new("the smaller of two floats", F(Least(new IrConvert(IrType.F32, R(_n)), new IrConvert(IrType.F32, I(5)))), Double);
+    yield return new("the smaller int", F(Least(R(_n), I(5))), Whole);
+    yield return new("the smaller int of a counter", F(Least(Int(R(_p)), I(5))), Whole);
+    yield return new("the larger long", F(Most(new IrConvert(IrType.I64, R(_n)), I64(5))), Whole);
+  }
+
+  /// <summary>The smaller and the larger of two whole numbers are whole (#3701); what may be a fraction, -0 or no number stays a double.</summary>
+  [TestCaseSource(nameof(Nearest))]
+  public void AMinimumAndAMaximum_OfWholeNumbersAreWhole(string _, IrExpr value, string type) => Holds(type, Module(Set(_p, value), Take(_p)));
+
+  /// <summary>A counter below the smaller of two numbers is an integer, and so is the variable that holds the smaller one (#3701).</summary>
+  [TestCase("let t = 0; const s = [3, 1, 4, 1, 5, 9, 2]; const limit = Math.min(n, Math.min(s.length - 1, s.length - 2)); let p = 0; while (p < limit) { t = (t * 7 + s[p]) | 0; p += 1; } return t;", "p", Whole)]
+  [TestCase("let t = 0; const s = [3, 1, 4, 1, 5, 9, 2]; const limit = Math.min(n, Math.min(s.length - 1, s.length - 2)); let p = 0; while (p < limit) { t = (t * 7 + s[p]) | 0; p += 1; } return t;", "limit", Whole)]
+  [TestCase("let t = 0; const s = [3, 1, 4, 1, 5, 9, 2]; for (let p = Math.max(0, n - 3); p < Math.min(s.length, n); p += 1) t = (t * 7 + s[p]) | 0; return t;", "p", Whole)]
+  [TestCase("let t = 0; const s = [3, 1, 4, 1, 5, 9, 2]; const limit = Math.min(n, 6.5); let p = 0; while (p < limit) { t = (t * 7 + s[p]) | 0; p += 1; } return t;", "limit", Double)]
+  public void ACounterBelowAMinimum_IsAnInteger(string body, string local, string type) => Holds(type, Script(body), local);
+
+  /// <summary>The operands run in their order, each once, and an intermediate one is a write like any other (#3701).</summary>
+  [Test]
+  public void TheOperandsOfAMinimum_RunOnceInOrder() {
+    Holds(Whole, Module(Set(_p, F64(3)), Set(_t, Int(Least(new IrStep(R(_p), true, true, false), new IrStep(R(_p), true, false, false)))), Take(_p)));
+    Holds(Double, Module(new IrDeclare(_q, null), Set(_t, Int(Most(new IrBind(_q, R(_d)), R(_q))))), "q");
+  }
+
   /// <summary>Test design 12: a module without such a variable, and one the pass has seen, are left as they are.</summary>
   [Test]
   public void ASecondRun_ChangesNothing() {
@@ -408,7 +453,7 @@ public sealed class FloatCountersTests {
 
     private IrConst Constant() => F64(random.Next(24) switch { 0 => 0.5, 1 => -0.0, 2 => 2147483647, 3 => 4503599627370495, var other => other - 9 });
 
-    private IrExpr Value(int depth) => random.Next(depth > 2 ? 3 : 14) switch {
+    private IrExpr Value(int depth) => random.Next(depth > 2 ? 3 : 16) switch {
       0 => this.Any(),
       1 => this.Constant(),
       2 => F(R(_n)),
@@ -420,6 +465,8 @@ public sealed class FloatCountersTests {
       10 => new IrUnary(IrUnaryOp.Negate, this.Value(depth + 1)),
       11 => new IrConditional(this.Test(depth + 1), this.Value(depth + 1), this.Value(depth + 1)),
       12 => new IrStep(this.Any(), random.Next(2) == 0, random.Next(2) == 0, false),
+      13 => Least(this.Value(depth + 1), this.Value(depth + 1)),
+      14 => Most(this.Value(depth + 1), this.Value(depth + 1)),
       _ => F(Int(this.Value(depth + 1)))
     };
 
