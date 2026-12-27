@@ -240,9 +240,10 @@ no guard proves - stays a double, which the stated place refuses with `PLY1102` 
 uint8 list is expected').
 
 A parameter JSDoc states `T[]` of numbers that nothing in the file decides - of a method only callers outside reach, as
-ml-kem's `ntt(poly)` that nothing calls - passed where JSDoc states other elements, `OpCodes.CopyArray(poly)` of `uint8[]`,
-is an Array of its own stated elements: those are the hint, and the parameter takes them as it takes a decided Array's
-(#2428, #3540). A stated array of the same elements changes nothing.
+ml-kem's `ntt(poly)` that nothing calls - passed where JSDoc states elements that do not hold its own, `OpCodes.CopyArray(poly)` of `uint8[]`,
+is an Array: its stated elements are the hint, and the parameter holds the elements of both, as it does for a decided Array
+of wider numbers (#2428, #3540). So an exported function still takes what its JSDoc states. An argument whose elements the
+stated ones hold changes nothing.
 
 `sort()` of a typed array without a comparator orders by number, as TypedArraySortCompare (ECMA-262
 23.2.4.7) does: -0 before +0 and every NaN after every number, by the same stable sort with that

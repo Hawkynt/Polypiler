@@ -54,6 +54,49 @@ public sealed class JavaScriptStatedArrayUndecidedTests {
     Assert.That(() => GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false), Throws.Nothing);
   }
 
+  /// <summary>
+  /// Boundary: elements the stated ones hold, all or one short of all, decide nothing, so the parameter keeps what it states; elements it
+  /// holds a part of join the stated ones, so that an exported function still takes what its JSDoc promises callers outside.
+  /// </summary>
+  [TestCase("uint8", "int32", "i32")]
+  [TestCase("uint8", "int16", "i16")]
+  [TestCase("int8", "uint8", "i16")]
+  [TestCase("uint16", "int16", "i32")]
+  public void TheParameter_HoldsTheElementsOfBoth(string element, string stated, string ir) {
+    var module = Imported($$"""
+      /** @param {{{stated}}[]} a @returns {number} */
+      export function sum(a) { let s = 0; for (let i = 0; i < a.length; ++i) s += a[i]; return s; }
+      /** @param {{{element}}[]} p @returns {number} */
+      export function f(p) { return sum(p); }
+      """);
+    Assert.That(ParameterOf(module, "sum").Element!.ToString(), Is.EqualTo(ir));
+    Assert.That(() => GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false), Throws.Nothing);
+  }
+
+  /// <summary>Error path: an Array of narrower elements where wider stated ones are written is refused with the elements JSDoc states.</summary>
+  [Test]
+  public void NarrowerElements_WhereWiderAreWritten_AreRefusedAsStated() {
+    var result = JavaScriptFrontend.Import("narrower.mjs", """
+      /** @param {int32[]} a @returns {int32} */
+      function w(a) { a[0] = 300; return a[0]; }
+      /** @param {uint8[]} p @returns {int32} */
+      export function f(p) { return w(p) + p[0]; }
+      """);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("uint8[] where int32[] is expected"));
+  }
+
+  /// <summary>Equivalence class: a write of the wider elements into the stated Array passed is seen by its caller, as in node.</summary>
+  [Test]
+  public void AWrite_IsSeenInTheArrayPassed() {
+    var module = Imported("""
+      /** @param {uint8[]} a @returns {int32} */
+      function w(a) { a[0] = 300; return a[0]; }
+      /** @param {int32[]} p @returns {int32} */
+      export function f(p) { return w(p) + p[0]; }
+      """);
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(module, "f", [new[] { 5, 9 }])), Is.EqualTo(600.0));
+  }
+
   /// <summary>Boundary: a stated array of the elements the parameter states changes nothing.</summary>
   [Test]
   public void TheSameElements_KeepTheParameter() {
