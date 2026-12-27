@@ -16,9 +16,9 @@ KFile(At: 0:0, Declarations: [
     KTemplate(At: 32:5, Parts: [
       KString(At: 32:5, Value: "<m>a")
       KName(At: 32:5, Name: "cr")
-      KName(At: 1:1, Name: "lf")
+      KName(At: 32:15, Name: "lf")
       KString(At: 32:5, Value: "b")
-      KName(At: 1:1, Name: "cr")
+      KName(At: 32:21, Name: "cr")
       KString(At: 32:5, Value: "c")
       KName(At: 32:5, Name: "lf")
       KString(At: 32:5, Value: "</m>")])
@@ -165,12 +165,12 @@ KFile(At: 0:0, Declarations: [
   KProperty(At: 114:1, Initializer: KCall(Arguments: [
     KTemplate(At: 115:5, Parts: [
       KString(At: 115:5, Value: "<!DOCTYPE m [<!ATTLIST m d CDATA \"dv\" f (x|y) \"y\" t NMTOKENS #IMPLIED>]><m a=\"x")
-      KName(At: 1:1, Name: "tab")
+      KName(At: 115:92, Name: "tab")
       KString(At: 115:5, Value: "y")
-      KName(At: 1:1, Name: "lf")
+      KName(At: 115:99, Name: "lf")
       KString(At: 115:5, Value: "z")
       KName(At: 115:5, Name: "cr")
-      KName(At: 1:1, Name: "lf")
+      KName(At: 115:108, Name: "lf")
       KString(At: 115:5, Value: "w\" b=\"&#9;&#10;&#13;\" t=\"  a   b \"/>")])
     KString(At: 116:5, Value: "<m/>")
     KString(At: 117:5, Value: "<m a=\"\" b='q&amp;r'/>")], At: 114:32, Callee: KName(At: 114:26, Name: "listOf")), Modifiers: [
