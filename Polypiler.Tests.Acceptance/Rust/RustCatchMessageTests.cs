@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.Verification.Runners;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
@@ -83,7 +84,7 @@ public sealed class RustCatchMessageTests {
         try { return Pick(a, i); } catch (Exception e) { throw new Exception("again " + e.Message); }
       }
       static int Quiet(int[] a, int i) {
-        try { return Pick(a, i); } catch (Exception) { return -1; }
+        try { if (i == 3) return 5; return Pick(a, i); } catch (Exception) { return -1; }
       }
       public static string F(int[] a, int i) {
         try { return "got " + Pick(a, i); } catch (Exception e) { return "[" + e.Message + "]"; }
@@ -125,6 +126,16 @@ public sealed class RustCatchMessageTests {
     var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
     Assert.That(expected[1], Does.Contain("[IndexOutOfRange]"));
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
+  /// <summary>The crates of both sources are clean to clippy and rustfmt.</summary>
+  [TestCase(Source)]
+  [TestCase(CalledSource)]
+  public async Task ACatchThatReadsTheMessage_IsLintAndFormatClean(string source) {
+    var package = RustCrates.Package(RustCrates.Emit(PrototypeFixture.Import("Lint.cs", source)));
+    var runner = RustRun.Runner(OverflowChecks.Panic);
+    Assert.That(await runner.ClippyAsync(package), Is.Empty);
+    Assert.That(await runner.FormatCheckAsync(package), Is.Empty);
   }
 
 }

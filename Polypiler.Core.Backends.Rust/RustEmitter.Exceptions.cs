@@ -602,7 +602,7 @@ public static partial class RustEmitter {
     /// <c>std::panic::catch_unwind</c>, where a trap is a panic: <c>ply_unwound</c> makes the exception of the trap's class from its
     /// payload, with the message the IR gives the trap. A <c>return</c> in the body leaves the closure as <c>Ok(Some(value))</c>,
     /// returned after it. Only where the module has exception objects, no <c>try</c> stands around, nothing breaks or continues out of
-    /// the body, no closure made there returns, and no variable declared outside with no value is given one there.
+    /// the body, it ends in no endless loop, no closure made there returns, and no variable declared outside with no value is given one there.
     /// </summary>
     private bool UnwoundValues(IrTry attempt, List<RsStatement> into) {
       if (!this.PlyErrors || this._tries.Count > 0 || Escapes(attempt.Body.Statements, false))
@@ -611,6 +611,10 @@ public static partial class RustEmitter {
       var nodes = IrTree.Nodes(attempt.Body).ToList();
       var statements = IrClosures.Within(attempt.Body).ToList();
       if (nodes.Any(node => node is IrLambda or IrInvoke) || statements.Any(statement => statement is IrRethrow or IrYield or IrYieldBreak or IrYieldFrom or IrUsing))
+        return false;
+
+      // A loop nothing ends gives the closure no end to hand back.
+      if (attempt.Body.Statements is [.., IrWhile { Condition: IrConst } endless] && !IrClosures.Within(endless.Body).Any(statement => statement is IrBreak))
         return false;
 
       // A variable declared with no value outside the body cannot be given one in a closure (E0381).
@@ -646,14 +650,23 @@ public static partial class RustEmitter {
 
       if (returns)
         outcome = (RsExpression)RustSyntaxRewriter.Rewrite(outcome, node => node is RsReturn returned ? new RsReturn(Returned(returned.Value)) : node);
-      RsExpression closure = !completes ? new RsCall(new RsPath("Err"), [outcome])
+      // A body that returns on every path and throws nothing is the closure's own: nothing leaves it as an exception (rustc's unreachable_code).
+      RsExpression closure = !completes && !frame.Used && outcome is RsBlockExpression { Block: var only } ? new RsBlockExpression(Tidy.Function(only, false))
+        : !completes ? new RsCall(new RsPath("Err"), [outcome])
         : returns ? new RsMethodCall(outcome, "map", [new RsClosure(false, [new RsParameter("()", "")], new RsPath("None"))])
         : outcome;
       var flowType = Fallible(returns ? completes ? $"Option<{given}>" : given : null);
 
       this._uses.Add("std::rc::Rc");
-      var run = new RsCall(new RsPath("std::panic::catch_unwind"), [new RsCall(new RsPath("std::panic::AssertUnwindSafe"), [new RsClosure(false, [], closure is RsBlockExpression ? closure : new RsBlockExpression(new RsBlock([], closure)))])]);
-      var unwound = new RsMethodCall(run, "unwrap_or_else", [new RsClosure(false, [new RsParameter("payload", "")], new RsCall(new RsPath("Err"), [new RsCall(new RsPath(this.StringHelper("ply_unwound")), [new RsPath("payload")])]))]);
+      var run = new RsCall(new RsPath("std::panic::catch_unwind"), [new RsCall(new RsPath("std::panic::AssertUnwindSafe"), [new RsClosure(false, [], closure switch {
+        // rustfmt writes a body that is one value without its braces.
+        RsBlockExpression { Block: { Statements.Count: 0, Tail: { } single } } => single,
+        RsBlockExpression or RsLabeledBlock => closure,
+        _ => new RsBlockExpression(new RsBlock([], closure))
+      })])]);
+      var ran = this.Temporary("run");
+      into.Add(new RsLet(ran, false, null, run));
+      var unwound = new RsMethodCall(new RsPath(ran), "unwrap_or_else", [new RsClosure(false, [new RsParameter("payload", "")], new RsCall(new RsPath("Err"), [new RsCall(new RsPath(this.StringHelper("ply_unwound")), [new RsPath("payload")])]))]);
       var flow = this.Temporary("flow");
       into.Add(new RsLet(flow, false, flowType, unwound));
 

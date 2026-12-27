@@ -404,8 +404,8 @@ internal static partial class Strings {
               None => payload.downcast_ref::<String>().cloned().unwrap_or_default(),
           };
           let kept: Option<(String, Rc<PlyError>)> = PLY_THROWN.with(|thrown| thrown.borrow_mut().take());
-          if let Some((_, error)) = kept.filter(|kept| kept.0 == text) {
-              return error;
+          if let Some(kept) = kept.filter(|kept| kept.0 == text) {
+              return kept.1;
           }
           let name: &str = if text.starts_with("attempt to ") && text.ends_with(" with overflow") {
               "IntegerOverflow"

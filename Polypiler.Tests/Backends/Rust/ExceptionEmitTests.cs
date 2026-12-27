@@ -175,6 +175,7 @@ public sealed class ExceptionEmitTests {
   [TestCase("public static int F(int a, int b) { int r = 0; for (int i = 0; i < 3; ++i) { try { if (i == a) break; if (i == b) return 7; r += a / b; } catch (Exception) { r = -1; } } return r; }", TestName = "ACatchOfEveryExceptionAroundABreakAndAReturn_IsRefused")]
   [TestCase("public static int F(int a, int b) { try { System.Func<int, int> g = x => x / b; return g(a); } catch (Exception) { return 0; } }", TestName = "ACatchOfEveryExceptionAroundAClosure_IsRefused")]
   [TestCase("public static int F(int a, int b) { try { try { return a / b; } catch (Exception) { return 0; } } catch (X) { return 1; } }", TestName = "ACatchOfEveryExceptionInsideATry_IsRefused")]
+  [TestCase("public static int F(int[] a, int i) { try { while (true) { a[i] = i; ++i; } } catch (Exception e) { return e.Message.Length; } }", TestName = "ACatchThatReadsTheExceptionAroundAnEndlessLoop_IsRefused")]
   [TestCase("public static int F(int a, int b) { int r; try { r = a / b; } catch (Exception) { return 0; } return r; }", TestName = "ACatchOfEveryExceptionAroundTheFirstValueOfAVariable_IsRefused")]
   public void ACatchOfEveryException_ThatCannotBeUnwound_IsRefused(string methods)
     => Assert.That(Problems(methods), Has.Some.Contain("'a catch of a class a trap belongs to, around code that may trap'"));
@@ -222,7 +223,7 @@ public sealed class ExceptionEmitTests {
   }
 
   /// <summary>A variable of the function the body returns and a clause or a later statement uses is copied out of the closure, which would take it (E0382); one nothing else uses is handed out.</summary>
-  [TestCase("public static int[] F(int[] a, int i) { var o = new int[2]; try { o[0] = a[i]; return o; } catch (Exception e) { o[1] = e.Message.Length; return o; } }", "return Ok(o.clone());")]
+  [TestCase("public static int[] F(int[] a, int i) { var o = new int[2]; try { o[0] = a[i]; return o; } catch (Exception e) { o[1] = e.Message.Length; return o; } }", "Ok(o.clone())")]
   [TestCase("public static int[] F(int[] a, int i) { var o = new int[2]; try { o[0] = a[i]; if (i == 1) return o; } catch (Exception e) { i = e.Message.Length; } o[1] = i; return o; }", "return Ok(Some(o.clone()));")]
   public void AVariableTheUnwoundBodyReturns_UsedAfterIt_IsCopied(string methods, string shape)
     => Assert.That(Emitted(methods), Does.Contain(shape));

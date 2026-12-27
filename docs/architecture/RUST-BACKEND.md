@@ -544,7 +544,7 @@ Such a clause that names its local, `catch (e) { throw new Error('failed: ' + e.
 compression/zstd.js, around a body that may trap and throw both (#3222), sees both as the exception: the body
 runs in the closure as a body of a `try` does, giving `Ok(Some(v))` where it returns, `Ok(None)` at its end and
 `Err(error)` where it throws, and a panic it raises becomes the exception of its trap's class with the trap's
-message, `.unwrap_or_else(|payload| Err(ply_unwound(payload)))`: `ply_unwound` reads the panic's text, finds the
+message, `run.unwrap_or_else(|payload| Err(ply_unwound(payload)))`: `ply_unwound` reads the panic's text, finds the
 trap of the IR it stands for in the table `PLY_TRAPS` (the class and message the interpreter gives,
 `("IndexOutOfRange", 4, "index out of range")`), and makes an `Exception` with the text of any other.
 A throw that panics in a module with such a clause, in a function or a closure the body calls, keeps its exception for
