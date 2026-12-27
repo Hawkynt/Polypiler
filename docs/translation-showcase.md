@@ -35775,6 +35775,7 @@ DECLARE FUNCTION AccumulatorAdd2&(BYVAL this_ AS LONG, BYVAL a AS LONG, BYVAL b 
 DECLARE SUB AccumulatorCtor(BYVAL this_ AS LONG)
 DECLARE SUB AccumulatorCtor2(BYVAL this_ AS LONG, BYVAL seed AS LONG)
 DECLARE FUNCTION PlyNewAccumulator&(BYVAL tag AS INTEGER)
+DECLARE SUB PlyFreeAccumulator(BYVAL m AS LONG)
 DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
 DECLARE FUNCTION PlyRef&(BYVAL h AS LONG)
 DIM PlyObjAccumulator() AS SHARED PlyRecAccumulator
@@ -35782,7 +35783,9 @@ DIM PlyCapAccumulator AS SHARED LONG
 DIM PlyTopAccumulator AS SHARED LONG
 
 FUNCTION Run_&(BYVAL seed AS LONG, BYVAL x AS LONG, BYVAL y AS LONG)
+  LOCAL PlyMarkTopAccumulator AS LONG
   LOCAL a AS LONG, b AS LONG, tmp AS LONG, tmp2 AS LONG, tmp3 AS LONG, tmp4 AS LONG, tmp5 AS LONG
+  PlyMarkTopAccumulator = PlyTopAccumulator
   tmp = PlyNewAccumulator&(1)
   CALL AccumulatorCtor(tmp)
   a = tmp
@@ -35793,6 +35796,7 @@ FUNCTION Run_&(BYVAL seed AS LONG, BYVAL x AS LONG, BYVAL y AS LONG)
   tmp5 = AccumulatorAdd&(tmp3, x)
   tmp4 = PlyRef&(b)
   Run_& = PlyWrap32&(tmp5 + AccumulatorAdd2&(tmp4, x, y))
+  CALL PlyFreeAccumulator(PlyMarkTopAccumulator)
 END FUNCTION
 
 FUNCTION AccumulatorAdd&(BYVAL this_ AS LONG, BYVAL value AS LONG)
@@ -35837,6 +35841,14 @@ FUNCTION PlyNewAccumulator&(BYVAL tag AS INTEGER)
   PlyObjAccumulator(PlyTopAccumulator).PlyTag = tag
   PlyNewAccumulator& = PlyTopAccumulator
 END FUNCTION
+
+SUB PlyFreeAccumulator(BYVAL m AS LONG)
+  DO WHILE PlyTopAccumulator > m
+    PlyObjAccumulator(PlyTopAccumulator).PlyTag = 0
+    PlyObjAccumulator(PlyTopAccumulator).total = 0
+    PlyTopAccumulator = PlyTopAccumulator - 1
+  LOOP
+END SUB
 
 FUNCTION PlyWrap32&(BYVAL x AS EXT)
   LOCAL d AS DWORD, r AS LONG
@@ -35876,6 +35888,7 @@ DECLARE FUNCTION AccumulatorAdd2&(BYVAL this_ AS LONG, BYVAL a AS LONG, BYVAL b 
 DECLARE SUB AccumulatorCtor(BYVAL this_ AS LONG)
 DECLARE SUB AccumulatorCtor2(BYVAL this_ AS LONG, BYVAL seed AS LONG)
 DECLARE FUNCTION PlyNewAccumulator&(BYVAL tag AS INTEGER)
+DECLARE SUB PlyFreeAccumulator(BYVAL m AS LONG)
 DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
 DECLARE FUNCTION PlyRef&(BYVAL h AS LONG)
 DIM PlyObjAccumulator() AS SHARED PlyRecAccumulator
@@ -35883,7 +35896,9 @@ DIM PlyCapAccumulator AS SHARED LONG
 DIM PlyTopAccumulator AS SHARED LONG
 
 FUNCTION Run_&(BYVAL seed AS LONG, BYVAL x AS LONG, BYVAL y AS LONG)
+  LOCAL PlyMarkTopAccumulator AS LONG
   LOCAL a AS LONG, b AS LONG, tmp AS LONG, tmp2 AS LONG, tmp3 AS LONG, tmp4 AS LONG, tmp5 AS LONG
+  PlyMarkTopAccumulator = PlyTopAccumulator
   tmp = PlyNewAccumulator&(1)
   CALL AccumulatorCtor(tmp)
   a = tmp
@@ -35894,6 +35909,7 @@ FUNCTION Run_&(BYVAL seed AS LONG, BYVAL x AS LONG, BYVAL y AS LONG)
   tmp5 = AccumulatorAdd&(tmp3, x)
   tmp4 = PlyRef&(b)
   Run_& = PlyWrap32&(tmp5 + AccumulatorAdd2&(tmp4, x, y))
+  CALL PlyFreeAccumulator(PlyMarkTopAccumulator)
 END FUNCTION
 
 FUNCTION AccumulatorAdd&(BYVAL this_ AS LONG, BYVAL value AS LONG)
@@ -35938,6 +35954,14 @@ FUNCTION PlyNewAccumulator&(BYVAL tag AS INTEGER)
   PlyObjAccumulator(PlyTopAccumulator).PlyTag = tag
   PlyNewAccumulator& = PlyTopAccumulator
 END FUNCTION
+
+SUB PlyFreeAccumulator(BYVAL m AS LONG)
+  DO WHILE PlyTopAccumulator > m
+    PlyObjAccumulator(PlyTopAccumulator).PlyTag = 0
+    PlyObjAccumulator(PlyTopAccumulator).total = 0
+    PlyTopAccumulator = PlyTopAccumulator - 1
+  LOOP
+END SUB
 
 FUNCTION PlyWrap32&(BYVAL x AS EXT)
   LOCAL d AS DWORD, r AS LONG
@@ -71861,6 +71885,7 @@ DECLARE SUB SquareCtor(BYVAL this_ AS LONG, BYVAL side AS LONG)
 DECLARE FUNCTION PlyNewShape&(BYVAL tag AS INTEGER)
 DECLARE FUNCTION PlyTagShape%(BYVAL h AS LONG)
 DECLARE FUNCTION PlyVArea&(BYVAL self AS LONG)
+DECLARE SUB PlyFreeShape(BYVAL m AS LONG)
 DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
 DECLARE FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
 DECLARE FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
@@ -71870,7 +71895,9 @@ DIM PlyCapShape AS SHARED LONG
 DIM PlyTopShape AS SHARED LONG
 
 FUNCTION Measure&(BYVAL rect AS INTEGER, BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL PlyMarkTopShape AS LONG
   LOCAL item AS LONG, bonus AS LONG, tmp AS LONG, tmp2 AS LONG, choice AS LONG, tmp3 AS LONG
+  PlyMarkTopShape = PlyTopShape
   IF rect THEN
     tmp = PlyNewShape&(2)
     CALL RectCtor(tmp, a, b, 2)
@@ -71888,6 +71915,7 @@ FUNCTION Measure&(BYVAL rect AS INTEGER, BYVAL a AS LONG, BYVAL b AS LONG)
   bonus = choice
   tmp3 = PlyRef&(item)
   Measure& = PlyWrap32&(PlyVArea&(tmp3) + bonus)
+  CALL PlyFreeShape(PlyMarkTopShape)
 END FUNCTION
 
 FUNCTION Area&(BYVAL this_ AS LONG)
@@ -71956,6 +71984,17 @@ FUNCTION PlyVArea&(BYVAL self AS LONG)
       ERROR 91
   END SELECT
 END FUNCTION
+
+SUB PlyFreeShape(BYVAL m AS LONG)
+  DO WHILE PlyTopShape > m
+    PlyObjShape(PlyTopShape).PlyTag = 0
+    PlyObjShape(PlyTopShape).Factor = 0
+    PlyObjShape(PlyTopShape).w = 0
+    PlyObjShape(PlyTopShape).h = 0
+    PlyObjShape(PlyTopShape).side = 0
+    PlyTopShape = PlyTopShape - 1
+  LOOP
+END SUB
 
 FUNCTION PlyWrap32&(BYVAL x AS EXT)
   LOCAL d AS DWORD, r AS LONG
@@ -72024,6 +72063,7 @@ DECLARE SUB SquareCtor(BYVAL this_ AS LONG, BYVAL side AS LONG)
 DECLARE FUNCTION PlyNewShape&(BYVAL tag AS INTEGER)
 DECLARE FUNCTION PlyTagShape%(BYVAL h AS LONG)
 DECLARE FUNCTION PlyVArea&(BYVAL self AS LONG)
+DECLARE SUB PlyFreeShape(BYVAL m AS LONG)
 DECLARE FUNCTION PlyWrap32&(BYVAL x AS EXT)
 DECLARE FUNCTION PlyMulU32???(BYVAL a AS DWORD, BYVAL b AS DWORD)
 DECLARE FUNCTION PlyMul32&(BYVAL a AS LONG, BYVAL b AS LONG)
@@ -72033,7 +72073,9 @@ DIM PlyCapShape AS SHARED LONG
 DIM PlyTopShape AS SHARED LONG
 
 FUNCTION Measure&(BYVAL rect AS INTEGER, BYVAL a AS LONG, BYVAL b AS LONG)
+  LOCAL PlyMarkTopShape AS LONG
   LOCAL item AS LONG, bonus AS LONG, tmp AS LONG, tmp2 AS LONG, choice AS LONG, tmp3 AS LONG
+  PlyMarkTopShape = PlyTopShape
   IF rect THEN
     tmp = PlyNewShape&(2)
     CALL RectCtor(tmp, a, b, 2)
@@ -72051,6 +72093,7 @@ FUNCTION Measure&(BYVAL rect AS INTEGER, BYVAL a AS LONG, BYVAL b AS LONG)
   bonus = choice
   tmp3 = PlyRef&(item)
   Measure& = PlyWrap32&(PlyVArea&(tmp3) + bonus)
+  CALL PlyFreeShape(PlyMarkTopShape)
 END FUNCTION
 
 FUNCTION Area&(BYVAL this_ AS LONG)
@@ -72119,6 +72162,17 @@ FUNCTION PlyVArea&(BYVAL self AS LONG)
       ERROR 91
   END SELECT
 END FUNCTION
+
+SUB PlyFreeShape(BYVAL m AS LONG)
+  DO WHILE PlyTopShape > m
+    PlyObjShape(PlyTopShape).PlyTag = 0
+    PlyObjShape(PlyTopShape).Factor = 0
+    PlyObjShape(PlyTopShape).w = 0
+    PlyObjShape(PlyTopShape).h = 0
+    PlyObjShape(PlyTopShape).side = 0
+    PlyTopShape = PlyTopShape - 1
+  LOOP
+END SUB
 
 FUNCTION PlyWrap32&(BYVAL x AS EXT)
   LOCAL d AS DWORD, r AS LONG
