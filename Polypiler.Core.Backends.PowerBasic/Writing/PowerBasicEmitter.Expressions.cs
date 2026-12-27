@@ -112,6 +112,26 @@ public static partial class PowerBasicEmitter {
     /// </summary>
     private static PbCall NullText { get; } = Call("CHR$", new PbInteger(0), new PbInteger(110), new PbInteger(117), new PbInteger(108), new PbInteger(108), new PbInteger(0));
 
+    /// <summary>
+    /// Whether a string of the module may be <c>null</c>: some function makes one or tests for one. Only then
+    /// do its strings start as <see cref="NullText"/> and do the operations check what they take.
+    /// </summary>
+    private bool _nullStrings;
+
+    /// <summary>Whether a string may be <c>null</c>: any but a literal and the result of an operation, in a module that knows such strings.</summary>
+    private bool MayBeNullText(IrExpr value) => this._nullStrings && value.Type.IsString && value is not (IrStrConst or IrIntrinsic);
+
+    /// <summary>The text output writes of a string: nothing of <c>null</c>.</summary>
+    private PbExpression Printed(IrExpr value) {
+      var written = this.Expression(value);
+      if (!this.MayBeNullText(value))
+        return written;
+
+      var held = this.Kept(IrType.String, written);
+      this._out.Add(new PbIf([new(new PbBinary(held, "=", NullText), [new PbAssign(held, new PbString(""))])], null));
+      return held;
+    }
+
     private PbExpression Expression(IrExpr expression) {
       if (this.ArrayExpression(expression) is { } arrayValue)
         return arrayValue;
@@ -697,6 +717,10 @@ public static partial class PowerBasicEmitter {
       }
 
       var arguments = this.Sequence(intrinsic.Arguments);
+      // Equality takes null; any other operation on a string that is null traps.
+      if (op != IrIntrinsicOp.StrEquals)
+        arguments = [.. arguments.Select((argument, index) => this.MayBeNullText(intrinsic.Arguments[index]) ? this.CallHelper(PowerBasicHelpers.NotNullText, argument) : argument)];
+
       var first = intrinsic.Arguments.Count > 0 ? intrinsic.Arguments[0].Type : IrType.Void;
       if (first.IsFloat) {
         PbExpression Rounded(PbExpression result) => this.Kept(first, result);

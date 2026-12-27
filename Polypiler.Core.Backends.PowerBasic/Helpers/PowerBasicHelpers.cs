@@ -187,6 +187,9 @@ internal static class PowerBasicHelpers {
   /// <summary>ECMA-262's <c>ToInt32</c>: <see cref="ToUint32"/> read as a two's complement number.</summary>
   public const string ToInt32 = "PlyToI32&";
 
+  /// <summary>A string that is not the text <c>null</c> is: the string, or error 91.</summary>
+  public const string NotNullText = "PlyNotNull$";
+
   private const string Source = """
     FUNCTION PlyWrapU32???(BYVAL x AS EXT)
       LOCAL d AS DWORD
@@ -799,6 +802,13 @@ internal static class PowerBasicHelpers {
       END IF
       PlyRef& = h
     END FUNCTION
+
+    FUNCTION PlyNotNull$(BYVAL s AS STRING)
+      IF s = CHR$(0, 110, 117, 108, 108, 0) THEN
+        ERROR 91
+      END IF
+      PlyNotNull$ = s
+    END FUNCTION
     """;
 
   private static readonly Lazy<IReadOnlyDictionary<string, PbProcedure>> _declarations = new(() =>
@@ -812,7 +822,7 @@ internal static class PowerBasicHelpers {
     IsNaN, IsInfinity, IsNegative, LessFloat, LessOrEqualFloat, EqualFloat, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat,
     HalfwayDouble, ResidualSign, SideDouble, AddDouble, SubtractDouble, MultiplyDouble, DivideDouble, DoubleBits, BitsDouble,
     ToUint32, ToInt32,
-    Reference
+    Reference, NotNullText
   ];
 
   /// <summary>The names of every helper without their suffixes, which no name of a module may take.</summary>

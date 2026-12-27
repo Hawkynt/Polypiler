@@ -154,9 +154,13 @@ public static class PowerBasicUnreadFields {
     IrNew created => inert.Contains(created.Constructor.Function) && created.Arguments.All(argument => Inert(argument, inert)),
     IrCall call => inert.Contains(call.Function) && call.Arguments.All(argument => Inert(argument, inert)),
     IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } made => made.Arguments.All(argument => Inert(argument, inert)),
-    IrCollection { Op: IrCollectionOp.ListNew or IrCollectionOp.ListFromArray or IrCollectionOp.ListOf } made => made.Arguments.All(argument => Inert(argument, inert)),
+    IrCollection made when Makes(made) => made.Arguments.All(argument => Inert(argument, inert)),
     _ => false
   };
+
+  /// <summary>Whether an operation only makes a list: a new one, a literal, or the list of an array literal; the list of any other array traps where the array is <c>null</c>.</summary>
+  private static bool Makes(IrCollection made)
+    => made.Op is IrCollectionOp.ListNew or IrCollectionOp.ListOf || made is { Op: IrCollectionOp.ListFromArray, Arguments: [IrIntrinsic { Op: IrIntrinsicOp.ArrayOf }] };
 
   /// <summary>
   /// What of a value whose result nobody uses still has to be evaluated, in order: nothing of an inert value,
@@ -171,7 +175,7 @@ public static class PowerBasicUnreadFields {
       IrNew created when inert.Contains(created.Constructor.Function) => created.Arguments,
       IrCall call when inert.Contains(call.Function) => call.Arguments,
       IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } made => made.Arguments,
-      IrCollection { Op: IrCollectionOp.ListNew or IrCollectionOp.ListFromArray or IrCollectionOp.ListOf } made => made.Arguments,
+      IrCollection made when Makes(made) => made.Arguments,
       _ => null
     };
     return parts is null ? [value] : [.. parts.SelectMany(part => Effects(part, inert))];

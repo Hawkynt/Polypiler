@@ -185,12 +185,6 @@ public sealed class PowerBasicDifferentialTests {
   private static readonly string[] ListMethods = ["ListOps", "Grow", "Element", "Write", "InsertAt", "RemoveLastOfEmpty", "Copies", "Words", "Boxes", "ModifyWhileEnumerating", "Passes", "Widened"];
 
   /// <summary>
-  /// The lists of the collections fixture (#2546): handles into a store per element type - growth,
-  /// insertion, removal, search, copies to and from arrays, lists of strings and of objects, and loops
-  /// that see a change of the list - each call with the outcome the C# compiler's build and the
-  /// interpreter give it.
-  /// </summary>
-  /// <summary>
   /// #2832: ECMA-262's ToInt32 and ToUint32 of numbers on each side of every boundary - the fraction, 2^31,
   /// 2^32, 2^53, 2^84 and beyond, the subnormals, the zeros, the infinities and NaN - agree with the interpreter
   /// whose ToWord the vectors of <c>spec/intrinsics/floatmath/toint32.yaml</c> check.
@@ -257,6 +251,12 @@ public sealed class PowerBasicDifferentialTests {
     Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
   }
 
+  /// <summary>
+  /// The lists of the collections fixture (#2546): handles into a store per element type - growth,
+  /// insertion, removal, search, copies to and from arrays, lists of strings and of objects, and loops
+  /// that see a change of the list - each call with the outcome the C# compiler's build and the
+  /// interpreter give it.
+  /// </summary>
   [TestCase("pb35")]
   [TestCase("pb36")]
   public void ListFixture_Interpreter_AndCompiledFixture_Agree(string dialect) {

@@ -96,6 +96,8 @@ public static partial class PowerBasicEmitter {
       foreach (var node in module.Functions.SelectMany(function => IrTree.Nodes(function.Body)))
         if (node is IrFieldLoad load)
           this._touchedFields.Add(load.Field.Name);
+      this._nullStrings = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes))
+        .Any(node => node is IrNull { Type.IsString: true } or IrIsNull { Value.Type.IsString: true });
       foreach (var (store, _) in module.Functions.SelectMany(function => PowerBasicUnreadFields.Stores(function.Body, false)))
         this._touchedFields.Add(store.Field.Name);
 
