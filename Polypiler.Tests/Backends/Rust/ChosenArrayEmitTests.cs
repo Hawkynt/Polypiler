@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
@@ -20,8 +21,6 @@ public sealed class ChosenArrayEmitTests {
     function first(x) { return x[0]; }
     /** @param {int32[]} x */
     function set(x) { x[0] = 9; }
-    /** @param {A} a */
-    function nine(a) { a.k[0] = 9; }
     /** @param {A} a @param {A} b @param {A} c @param {int32} n @returns {int32} */
     function h(a, b, c, n) { BODY }
     /** @param {int32} n @returns {int32} */
@@ -62,12 +61,43 @@ public sealed class ChosenArrayEmitTests {
   public void AVariableOfTheChoice_IsACopyWhereNothingWritesTheField()
     => Assert.That(Emitted("const v = n > 0 ? a.k : b.k; return v[0] + v[1] + a.k.length;"), Does.Contain("a.k.borrow().clone()"));
 
-  /// <summary>Error paths: what a copy would miss is refused by name; it was written as a copy without a word, or did not compile.</summary>
-  [TestCase("set(n > 0 ? a.k : b.k); return a.k[0];", "an exclusive borrow of a choice between the arrays of two objects")]
-  [TestCase("const v = n > 0 ? a.k : b.k; a.k[0] = 9; return v[0];", "a variable given the array of one of two objects, whose elements are written while it lives")]
-  [TestCase("const v = n > 0 ? a.k : b.k; nine(a); return v[0];", "a variable given the array of one of two objects, whose elements are written while it lives")]
-  [TestCase("let v = b.k; if (n > 2) v = n > 0 ? a.k : c.k; nine(a); return v[0];", "Rust profile")]
-  public void AWriteACopyWouldMiss_IsRefused(string body, string named)
-    => Assert.That(RustCrates.Check(Module(body)).Select(problem => problem.Message), Has.Some.Contains(named));
+  /// <summary>Equivalence class: a choice by anything but the class of an object stays a copy, right where each element is read before it is written (stream/darkcrypt-isaac.js).</summary>
+  [Test]
+  public void AVariableOfAnotherChoice_StaysACopy()
+    => Assert.That(Emitted("const v = n > 0 ? a.k : b.k; const s = v[0]; a.k[0] = 9; return s;"), Does.Contain("a.k.borrow().clone()"));
+
+  [Test]
+  public void AnExclusiveBorrow_IsRefused()
+    => Assert.That(Problems(Module("set(n > 0 ? a.k : b.k); return a.k[0];")), Has.Some.Contains("an exclusive borrow of a choice between the arrays of two objects"));
+
+  /// <summary>Error path: a write the copy of a sibling's array would miss is refused by name, one of the function's own or of a function it calls.</summary>
+  [TestCase("const k = b.k; b.k[0] = 9; return k[0];")]
+  [TestCase("const k = b.k; nine(b); return k[0];")]
+  [TestCase("let k = b.k; if (n > 2) k = b.k; nine(b); return k[0];")]
+  public void AWriteTheCopyOfASiblingsArrayWouldMiss_IsRefused(string body)
+    => Assert.That(Problems(Siblings(body)), Has.Some.Contains("a variable given the array of the class its object is, whose elements may be written while it lives"));
+
+  /// <summary>Boundary: a write after the variable is read for the last time, and a function that only reads the field, are written.</summary>
+  [TestCase("const k = b.k; const s = k[0]; b.k[0] = 9; return s;")]
+  [TestCase("const k = b.k; return k[0] + b.k.length;", false)]
+  public void AWriteAfterTheLastRead_IsWritten(string body, bool writes = true)
+    => Assert.That(Problems(Siblings(body, writes)), Is.Empty);
+
+  private static IrModule Siblings(string body, bool writes = true) {
+    var imported = JavaScriptFrontend.Import("siblings.mjs", $$"""
+      class Base { constructor() { this.name = "b"; } }
+      class A extends Base { constructor() { super(); this.k = [1]; } }
+      class B extends Base { constructor() { super(); this.k = [2, 3]; } }
+      {{(writes ? "/** @param {Base} b */ function nine(b) { b.k[0] = 9; }" : "")}}
+      /** @param {Base} b @param {int32} n @returns {int32} */
+      function g(b, n) { {{body}} }
+      /** @param {int32} n @returns {int32} */
+      export function f(n) { return n > 0 ? g(new A(), n) : g(new B(), n); }
+      """);
+    Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics));
+    return imported.Module!;
+  }
+
+  private static IEnumerable<string> Problems(IrModule module) => RustCrates.Check(module).Select(problem => problem.Message);
 
 }

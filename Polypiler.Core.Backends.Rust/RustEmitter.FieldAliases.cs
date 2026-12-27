@@ -150,8 +150,10 @@ public static partial class RustEmitter {
     }
 
     /// <summary>
-    /// Refuses a variable given one of two objects' arrays, <c>const k = c ? a.k : b.k</c>, which holds a copy (#3556), where an element
-    /// of the fields' arrays may be written while it is read: .NET and JavaScript would see the write through the variable.
+    /// Refuses a variable given the array of the class an object is, <c>const k = b is A ? ((A)b).k : ((B)b).k</c>, which holds a copy
+    /// (#3556), where an element of the fields' arrays may be written while it is read: .NET and JavaScript would see the write through
+    /// the variable. Another choice of two arrays stays the copy it is: a program that reads each element before it writes it is right
+    /// with one, as stream/darkcrypt-isaac.js, and no analysis here tells it from one that is not.
     /// </summary>
     private void ChosenCopies(IrFunction function, IReadOnlyList<IrStmt> statements) {
       foreach (var statement in statements) {
@@ -160,14 +162,14 @@ public static partial class RustEmitter {
           IrAssign { Value: IrConditional given } assign => (assign.Local, given),
           _ => ((IrLocal?)null, (IrConditional?)null)
         };
-        if (local is not { Type.IsArray: true } || value is null || !this.HoldsCell(value))
+        if (local is not { Type.IsArray: true } || value is not { Condition: IrTypeTest } || !this.HoldsCell(value))
           continue;
 
         var following = statement is IrDeclare ? Following(function.Body, local) ?? function.Body.Statements : function.Body.Statements;
         var last = following.ToList().FindLastIndex(each => IrTree.Nodes(each).Any(node => node is IrLocalRef reference && reference.Local == local));
         var lived = new IrBlock([.. following.Take(last + 1)]);
         if (Fields(value).Any(field => this.TouchesField(lived, field) && this.ElementsWritten(field)))
-          this.Refuse("a variable given the array of one of two objects, whose elements are written while it lives");
+          this.Refuse("a variable given the array of the class its object is, whose elements may be written while it lives");
       }
 
       static IEnumerable<IrField> Fields(IrExpr array) => array switch {
