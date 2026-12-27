@@ -432,6 +432,70 @@ public sealed class PowerBasicDifferentialTests {
     Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
   }
 
+  /// <summary>
+  /// #3744: function values without closures - a lambda in a field that captures its object, a lambda that
+  /// captures a parameter, a function of the module, a virtual method bound to its object, a lambda over a
+  /// string, a lambda that makes a lambda and the call of <c>null</c> - agree with the interpreter.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void FunctionValues_Interpreter_AndCompiledProgram_Agree(string dialect) {
+    var imported = Core.Frontends.CSharp.CSharpFrontend.Import("Functions.cs", FunctionValueSource);
+    Assert.That(imported.Module, Is.Not.Null, string.Join("\n", imported.Diagnostics));
+    var module = imported.Module!;
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    List<PrototypeCall> calls = [
+      new("Sum", [3, 4]), new("Sum", [-1, 0]), new("Values", [5, 6]), new("Values", [-2, 0]), new("Bound", [3, 2]), new("Bound", [0, 9]),
+      new("Text", ["n=", "7"]), new("Text", ["", ""]), new("Nested", [1, 2]), new("Nested", [10, -3]), new("Missing", [1]), new("Missing", [0])
+    ];
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != reference)
+        mismatches.Add($"{calls[index]}: interpreter {reference}, powerbasic {outcomes[index]}");
+    }
+
+    Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
+  }
+
+  private const string FunctionValueSource = """
+    using System;
+    namespace Functions;
+    public abstract class Shape { public abstract int Area(int k); }
+    public sealed class Square : Shape {
+      private readonly int _side;
+      public Square(int side) { this._side = side; }
+      public override int Area(int k) => k * this._side * this._side;
+    }
+    public sealed class Absorber {
+      private readonly Action<int> _block;
+      public Absorber(Action<int> block) { this._block = block; }
+      public void Feed(int value) { this._block(value); }
+    }
+    public sealed class Summer {
+      private int _sum;
+      private readonly Absorber _absorber;
+      public Summer() { this._absorber = new Absorber(value => this.Add(value)); }
+      private void Add(int value) { this._sum += value; }
+      public void Feed(int value) { this._absorber.Feed(value); }
+      public int Total() => this._sum;
+    }
+    public static class Demo {
+      private static int Twice(int x) => 2 * x;
+      private static int Apply(Func<int, int> f, int x) => f(x);
+      public static int Sum(int a, int b) { var summer = new Summer(); summer.Feed(a); summer.Feed(b); return summer.Total(); }
+      public static int Values(int a, int b) { Func<int, int> add = x => x + a; Func<int, int> twice = Twice; return Apply(add, b) * 1000 + Apply(twice, b); }
+      public static int Bound(int side, int k) { Shape shape = new Square(side); Func<int, int> area = shape.Area; return area(k); }
+      public static string Text(string prefix, string name) { Func<string, string> label = text => prefix + text; return label(name); }
+      public static int Nested(int a, int b) { Func<int, Func<int, int>> adder = x => y => x + y + a; return adder(b)(1); }
+      public static int Missing(int a) { Func<int, int>? none = a > 0 ? null : Twice; return none!(a); }
+    }
+    """;
+
   [TestCase("pb35")]
   [TestCase("pb36")]
   public void ListFixture_Interpreter_AndCompiledFixture_Agree(string dialect) {

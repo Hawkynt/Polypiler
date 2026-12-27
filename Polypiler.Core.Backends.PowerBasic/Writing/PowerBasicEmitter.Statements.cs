@@ -258,7 +258,7 @@ public static partial class PowerBasicEmitter {
     }
 
     private void Statement(IrStmt statement, bool last) {
-      if (this.ArrayStatement(statement) || this.ObjectStatement(statement) || this.ListStatement(statement))
+      if (this.ArrayStatement(statement) || this.ObjectStatement(statement) || this.ListStatement(statement) || this.FunctionStatement(statement))
         return;
 
       switch (statement) {
