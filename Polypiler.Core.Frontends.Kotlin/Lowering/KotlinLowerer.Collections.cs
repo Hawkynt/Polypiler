@@ -51,7 +51,7 @@ internal sealed partial class KotlinLowerer {
     var name = Unqualified(type.Name);
     IrType Argument(int index) {
       var argument = type.Arguments[index];
-      if (Unqualified(argument.Name) == "Result")
+      if (Unqualified(argument.Name) == "Result" && this.TypeNamed("Result") is null && !this._classTemplates.ContainsKey("Result"))
         throw Refuse(KotlinFrontend.Type, argument, $"a Result as a type argument of {name} is outside the imported subset");
 
       return Unqualified(argument.Name) == "Char" && !argument.Nullable

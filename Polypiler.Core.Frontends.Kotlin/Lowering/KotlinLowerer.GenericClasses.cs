@@ -191,7 +191,8 @@ internal sealed partial class KotlinLowerer {
   /// The type of the IR as Kotlin writes it, the same in every round: a scalar by its name, an
   /// optional as a nullable type, a list as <c>List&lt;E&gt;</c>, a class or enum of the file by its
   /// name and an instantiation as its <see cref="Container.Reference"/>. A <c>Char</c>, which the IR
-  /// keeps as a number marked where it stands, and any other type are refused as type arguments.
+  /// keeps as a number marked where it stands, a class of the library the lowering makes, as of a
+  /// <c>Pair</c> or a <c>Result</c>, and any other type are refused as type arguments.
   /// </summary>
   private KTypeRef Canonical(IrType type, KClass template, KNode at) {
     if (type.IsOptional)
@@ -207,7 +208,7 @@ internal sealed partial class KotlinLowerer {
 
     return this.ContainerOf(type) switch {
       { Reference: { } reference } => reference,
-      { Class: not null } container when ReferenceEquals(container.Outer, this._file) => new KTypeRef(container.Name, [], false),
+      { Class: not null } container when this._file.Nested.TryGetValue(container.Name, out var declared) && ReferenceEquals(declared, container) => new KTypeRef(container.Name, [], false),
       _ => throw Refuse(KotlinFrontend.Type, at, $"the type argument {type} of the generic class '{template.Name}' is outside the imported subset")
     };
   }

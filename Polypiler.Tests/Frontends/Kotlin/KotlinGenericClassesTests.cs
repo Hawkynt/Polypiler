@@ -48,6 +48,10 @@ public sealed class KotlinGenericClassesTests {
   [TestCase(Place + "fun <K> keyOf(p: Place<K>): K = p.key\nfun f(a: Int): Int = keyOf(Place(a, 0)) + keyOf(Place(\"ab\", 0)).length", 5, "7")]
   [TestCase("class Counter<T>(var last: T?) {\n  var count = 0\n  fun see(x: T) {\n    last = x\n    count += 1\n  }\n}\nfun f(a: Int): Int {\n  val c = Counter<String>(null)\n  c.see(\"q\")\n  c.see(\"r$a\")\n  return c.count + c.last!!.length\n}", 7, "4")]
   [TestCase(Box + "fun f(a: Int): Int = Box(a.toShort()).get() + Box(a.toByte()).get() + Box(a.toFloat()).get().toInt() + Box(a * 0.5).get().toInt() + if (Box(a > 1).get()) 1 else 0", 3, "11")]
+  // A Result (#3513) over a type parameter and over an instantiation; a generic class of the file named Result is the file's own, in a list too.
+  [TestCase("class Held<T>(val r: Result<T>, val d: T) {\n  fun or(): T = r.getOrDefault(d)\n}\nfun r(a: Int): Result<Int> = if (a > 1) Result.success(a) else Result.failure(IllegalStateException(\"no\"))\nfun f(a: Int): Int = Held<Int>(r(a), 5).or() * 10 + Held<Int>(r(1), 6).or()", 4, "46")]
+  [TestCase(Box + "fun r(a: Int): Result<Box<Int>> = if (a > 1) Result.success(Box(a)) else Result.failure(IllegalStateException(\"no\"))\nfun f(a: Int): Int = r(a).fold({ it.get() }, { -1 }) * 10 + r(0).fold({ it.get() }, { -1 })", 4, "39")]
+  [TestCase("class Result<T>(val value: T)\nfun g(a: Int): List<Result<Int>> = listOf(Result(a))\nfun f(a: Int): Int = g(a)[0].value", 4, "4")]
   public void GenericClasses_HaveKotlinsMeaning(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
@@ -105,6 +109,9 @@ public sealed class KotlinGenericClassesTests {
   [TestCase(Box + "fun f(a: Int): Int = Box(nowhere).get()", "the type argument 'T' of the constructor call of 'Box' is not inferred")]
   [TestCase(Box + "fun f(a: Int): Char = Box('c').get()", "the type argument u16 of the generic class 'Box'")]
   [TestCase(Box + "fun f(a: Int): Int = Box(intArrayOf(a)).get()[0]", "of the generic class 'Box' is outside the imported subset")]
+  [TestCase(Box + "fun f(a: Int): Int = Box(Pair(a, \"x\")).get().first", "of the generic class 'Box' is outside the imported subset")]
+  [TestCase(Box + "fun f(a: Int): Int {\n  val b: Box<Pair<Int, String>> = Box(Pair(a, \"x\"))\n  return b.get().first\n}", "of the generic class 'Box' is outside the imported subset")]
+  [TestCase(Box + "fun r(a: Int): Result<Int> = Result.success(a)\nfun f(a: Int): Int = Box(r(a)).get().getOrDefault(3)", "of the generic class 'Box' is outside the imported subset")]
   [TestCase(Place + "fun f(a: Int): Boolean = Place(\"a\", a) == Place(a, a)", "the comparison of a Place<str> and a Place<i32>")]
   [TestCase(Place + "fun f(a: Int): Boolean {\n  val p: Place<Int>? = if (a > 0) Place(a, a) else null\n  return p is Place<*>\n}", "the star projection of the generic class 'Place'")]
   [TestCase("class G<T>(val t: T) {\n  fun deeper(): Int = G(this).deeper()\n}\nfun f(a: Int): Int = G(a).deeper()", "the instantiations of the generic class 'G' do not end")]
