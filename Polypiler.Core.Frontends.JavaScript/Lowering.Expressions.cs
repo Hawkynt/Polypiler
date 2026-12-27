@@ -188,7 +188,7 @@ internal sealed partial class Lowering {
         // Infinity and NaN are properties of the global object no declaration of the file hides (§19.1.1, §19.1.2).
         return this.FunctionValue(identifier)
           ?? (JavaScriptFloatApi.FindConstant(identifier.Name) is { } global ? Number(global.Value) : null)
-          ?? throw this.Unsupported(identifier, types.IsGlobal(identifier.Name) ? $"reading the variable {identifier.Name} before its declaration" : identifier.Name);
+          ?? throw this.Unsupported(identifier, types.IsGlobal(identifier.Name) && !this._model.IsVar(identifier.Name) ? $"reading the variable {identifier.Name} before its declaration" : identifier.Name);
     }
   }
 

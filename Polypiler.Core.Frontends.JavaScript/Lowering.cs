@@ -312,7 +312,7 @@ internal sealed partial class Lowering(TypeInference types) {
         }, into);
         break;
       case ForStatement loop:
-        // A var of the header the block reads after the loop is declared in front of it, where the read sees it (#3685).
+        // A var of the header that is used after the loop is declared in front of it, where the use sees it (#3685).
         var outliving = loop.Init is VariableDeclaration { Kind: VariableDeclarationKind.Var } header
           && header.Declarations.Any(declarator => declarator.Id is Identifier id && this._model.Bindings.GetValueOrDefault(id) is Variable { Outlives: true });
         if (outliving)
@@ -666,6 +666,14 @@ internal sealed partial class Lowering(TypeInference types) {
 
       if (declarator.Id is not Identifier id)
         throw this.Unsupported(declarator.Id, "a destructuring declaration");
+
+      // A var that is declared already takes the value, and without one keeps its own (#3685).
+      if (this._model.Redeclared.Contains(id)) {
+        if (declarator.Init is not null)
+          this.Effect(new AssignmentExpression(Operator.Assignment, id, declarator.Init) { Range = declarator.Range, Location = declarator.Location }, into);
+
+        continue;
+      }
 
       this.Declared(id, declarator.Init, into, declarator);
     }
