@@ -167,4 +167,65 @@ public sealed class JavaScriptStatedSubclassTests {
   [TestCase(2, "20")]
   [TestCase(0, "-1")]
   public void AResultStatedAsTheClassBelow_IsCastWhereItIsUsed(int k, string expected) => AssertOutcome("returned", k, expected);
+
+  private const string Hierarchy = """
+    class A {
+      constructor() { this.n = 1; }
+      /** @returns {int32} */
+      Base() { return this.n; }
+    }
+    class B extends A {
+      constructor() { super(); this.m = 7; }
+      /** @returns {int32} */
+      Own() { return this.m + this.n; }
+    }
+    class C extends B {
+      constructor() { super(); this.m = 9; }
+    }
+    class Reader {
+      /** @param {B} b @returns {int32} */
+      Read(b) { return b.Base(); }
+    }
+    class OwnReader extends Reader {
+      /** @param {B} b @returns {int32} */
+      Read(b) { return b.Own(); }
+    }
+    class WideReader {
+      /** @param {A} a @returns {int32} */
+      Read(a) { return a.Base(); }
+    }
+    class NarrowReader extends WideReader {
+      /** @param {B} b @returns {int32} */
+      Read(b) { return b.Own(); }
+    }
+    /** @param {boolean} own @returns {Reader} */
+    function reader(own) { if (own) return new OwnReader(); return new Reader(); }
+    /** @param {int32} k @returns {A} */
+    function make(k) { if (k > 1) return new C(); if (k > 0) return new B(); return new A(); }
+
+    """;
+
+  /// <summary>
+  /// Equivalence class (#2753): a method and its override keep one parameter where a call passes either an object of the class
+  /// above: through the class the methods share, to the override alone, to the overridden method alone, and to an override that
+  /// states the class below where the method it overrides states the class above. Each call is a module of its own, since a second
+  /// call would widen the other method.
+  /// </summary>
+  [TestCase("reader(k !== 1).Read(make(k))", "-1", "1", "10")]
+  [TestCase("new OwnReader().Read(make(k)) + new Reader().Read(new B())", "-1", "9", "11")]
+  [TestCase("new Reader().Read(make(k)) + new OwnReader().Read(new B())", "9", "9", "9")]
+  [TestCase("new NarrowReader().Read(make(k)) + new WideReader().Read(make(k))", "-1", "9", "11")]
+  public void AnObjectPassedToAnOverriddenMethod_WidensEveryOverride(string call, params string[] expected) {
+    var source = $"{Hierarchy}/** @param {{int32}} k @returns {{int32}} */\nexport function f(k) {{ try {{ return {call}; }} catch (e) {{ return -1; }} }}\n";
+    var imported = JavaScriptFrontend.Import("m.mjs", source);
+    Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics));
+    Assert.That(IrVerifier.Verify(imported.Module!), Is.Empty);
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content, false);
+    Assert.Multiple(() => {
+      for (var k = 0; k < expected.Length; ++k) {
+        Assert.That(PrototypeFixture.InterpretedOutcome(imported.Module!, new PrototypeCall("f", [k])), Is.EqualTo(expected[k]), $"interpreted, k = {k}");
+        Assert.That(PrototypeFixture.InvokedOutcome(compiled.Method("f"), new PrototypeCall("f", [k])), Is.EqualTo(expected[k]), $"C#, k = {k}");
+      }
+    });
+  }
 }

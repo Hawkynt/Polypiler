@@ -311,7 +311,9 @@ internal sealed partial class TypeInference {
         foreach (var parameter in parameters.Where(parameter => parameter.Entry != entry))
           // A stated T[] takes the kind of array the overrides are passed, its elements staying the stated ones (#1374).
           changed |= parameter.Declared is null ? this.Pass(parameter, entry, parameter.Declaration)
-            : parameter.Declared.IsStated && this.Shape(parameter, entry, parameter.Declaration);
+            : (parameter.Declared.IsStated && this.Shape(parameter, entry, parameter.Declaration))
+              // A stated class gives way to the class above that one of the methods holds, so an override keeps its signature (#2753).
+              | (parameter.Declared.Kind == JsKind.Object && this.Generalized(parameter, entry));
       }
     }
 
