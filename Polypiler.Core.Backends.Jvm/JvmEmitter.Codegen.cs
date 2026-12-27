@@ -52,6 +52,7 @@ public static partial class JvmEmitter {
       this._foreignFunctions = module.ForeignFunctions.ToDictionary(f => f.Name, StringComparer.Ordinal);
       this._bigConstants = BigConstants(module);
       this._wordFields = new(module);
+      this._ownArrays = new(() => new(module));
 
       foreach (var decl in module.Types) {
         if (decl is IrInterfaceType iface) {
@@ -1848,11 +1849,13 @@ public static partial class JvmEmitter {
       /// Whether <c>idiv</c>, <c>irem</c> and their forms for <c>long</c> give the quotient (#3133): of an unsigned type
       /// where no operand uses the sign bit, of a signed one where the operands cannot be the minimum and -1.
       /// </summary>
-      private bool NeedsNoDivisionCheck(IrType type, IrExpr left, IrExpr right) {
-        var (dividend, divisor) = (this._bounds.IsNeverNegative(left), this._bounds.IsNeverNegative(right));
-        return type.IsSigned
-          ? dividend || divisor || right is IrConst { Value: not -1 } || (left is IrConst { Value: var number } && number != (long)IrOperators.Minimum(type))
-          : dividend && divisor;
+      private bool NeedsNoDivisionCheck(IrType type, IrExpr left, IrExpr right)
+        => type.IsSigned ? this.NeverOverflows(type, left, right) : this._bounds.IsNeverNegative(left) && this._bounds.IsNeverNegative(right);
+
+      /// <summary>Whether a signed quotient is never the one of the minimum of its type and -1, which the type does not hold.</summary>
+      private bool NeverOverflows(IrType type, IrExpr left, IrExpr right) {
+        var divisor = this._bounds.Range(right);
+        return this._bounds.Range(left).Min > IrOperators.Minimum(type) || divisor.Min > -1 || divisor.Max < -1;
       }
 
       private void EmitShortCircuit(IrBinary binary) {
@@ -1898,8 +1901,7 @@ public static partial class JvmEmitter {
         var src = conv.Operand.Type.Integral;
         var dst = conv.Type.Integral;
         // An unsigned number without the sign bit is the signed one, and one the target holds is not cut (#3133).
-        var bound = src.IsInteger ? this._bounds.Of(conv.Operand) : null;
-        var fits = dst.IsInteger && bound <= (ulong)IrOperators.Maximum(dst);
+        var fits = src.IsInteger && dst.IsInteger && this._bounds.Fits(conv.Operand, dst);
         if (src.IsLong && dst.IsInteger && !dst.IsLong && (fits || conv.Contract == IrConversion.Wrap) && this.TryEmitLowWord(conv.Operand)) {
           this.EmitIntWrapConvert(IrType.I32, fits ? IrType.I32 : dst);
           return;

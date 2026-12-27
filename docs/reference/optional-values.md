@@ -100,6 +100,7 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 | a function or getter whose every `return` is `null`, `@returns {uint8[]\|null}` (#2389) | a result of the stated reference type | supported; without a stated reference type `PLY1102` |
 | `typeof x` of a value of a known kind (#1372) | the constant; of a value an absent value reaches, a test of absence | supported |
 | an `if` on `typeof x === 'k'` (`==`, `!==`, `!=`, under `!`) that the type of `x` decides (#2875) | the branch never taken is not lowered (#2373), and what it assigns, stores or pushes says nothing of the types | supported |
+| an `if` on the truth of an array, object, Map or Set, or on `typeof x.length === 'number'` of an array or a string, alone or in `&&` and `\|\|` of such tests, that the inferred type of `x` decides (#2912) | the branch never taken is not lowered, and what it pushes says nothing of the types; a caller of the file that passes `null` or another kind keeps the branch | supported |
 | a string that `undefined` alone reaches besides its strings - a function that returns one or `undefined`, a property a test vector leaves out (#2505) | `string` that may be null, whose null the types read as `undefined`: written as `undefined`, `typeof` `'undefined'`, `=== undefined` and `== null` true, `=== null` false | supported |
 | a parameter JSDoc states, of a function the file alone calls, that an argument may pass `null` or `undefined` (#2505) | the stated type with the absent value besides, as for a missing argument (#2407) | supported |
 | the undefined of a string from a collection (`pop`, `Map.get`, `find`), `obj?.[key]`, `f?.()`, an object literal that may be absent | - | `PLY1102` naming it |
@@ -234,12 +235,12 @@ A list is shared already (`Rc<RefCell<Vec<T>>>`), and its optional holds the sam
 insertion-ordered map and an exception object are refused by their type.
 
 **VBScript.** VBScript copies an array when it is assigned. The optional of an array is the array
-itself, held by a place of its own, so wrapping it, unwrapping it and `??` are checked by the copy
-rules of a plain array (#1772, #1798). A move, a copy that is only read and the return of an owned
-local are written. A copy that a run could tell from sharing is refused (`PLY2650`), naming the copy,
-for example `the array a assigned to o`. So is the optional of a shared array (#1785). An element
-stored through `o!` goes into `o` itself. An array made by an expression, a string and every `Set`
-reference are written.
+itself, so wrapping it, unwrapping it and `??` are checked by the copy rules of a plain array (#1772,
+#1798). A move, a copy that is only read and the return of an owned local are written. An array a run
+could tell from its copy is shared through a holder, which holds `Null` for none (#1785, #3434). A
+place that cannot hold one, such as a lambda's parameter, is refused (`PLY2650`), naming the
+copy, for example `the array a assigned to o`. An array made by an expression, a string and every
+`Set` reference are written.
 
 **MSIL and the JVM.** The CLR has no `Nullable<T>` of a reference type, and the JVM no box of one:
 both write an optional reference as the reference itself, as the C# backend does.

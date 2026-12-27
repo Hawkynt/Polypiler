@@ -495,8 +495,11 @@ public sealed record IrType {
   /// <summary>Whether the type is an optional value <c>T?</c>.</summary>
   public bool IsOptional => this.Kind == IrTypeKind.Optional;
 
-  /// <summary>Whether a type may be the underlying type of an optional one: a truth value, a number or a struct.</summary>
-  public bool IsOptionalValue => this == Bool || this.IsNumeric || this.IsStruct;
+  /// <summary>
+  /// Whether a type may be the underlying type of an optional one: a truth value, a number, a struct, or a memory, the view a variable
+  /// or a field keeps (#2848, ADR 0305). A span is no optional value: it may be of the stack.
+  /// </summary>
+  public bool IsOptionalValue => this == Bool || this.IsNumeric || this.IsStruct || this.IsMemory;
 
   /// <summary>
   /// Whether a type is a reference an optional may hold (#1756): a map, a list, an array, an object, a

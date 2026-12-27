@@ -10,7 +10,8 @@ namespace Polypiler.Core.Verification.Running;
 /// <summary>
 /// The sandbox of a Linux host with bubblewrap (<c>bwrap</c>, LGPL-2.0-or-later, started as a separate
 /// process and never linked). The options follow bwrap(1): every namespace unshared, so there is no
-/// network; the root file system bound read-only; a private <c>/tmp</c>; the caller's home hidden
+/// network; the root file system bound read-only; a private <c>/tmp</c>, and a private temporary folder
+/// where the host keeps it elsewhere (<c>TMPDIR</c>); the caller's home hidden
 /// behind an empty read-only file system; the install root of the toolchain (<see cref="ToolchainRoots"/>)
 /// and the extra roots of its lock entry bound back in read-only, and the working directory bound back
 /// in as the only writable place. The limits hold by sampling the process table, where bubblewrap's
@@ -24,6 +25,7 @@ public sealed class BubblewrapSandbox : ISandbox {
   private readonly string _bwrap;
   private readonly IProcessTable _table;
   private readonly string? _home;
+  private readonly string? _temp;
   private readonly ConcurrentDictionary<string, bool> _noted = new(StringComparer.Ordinal);
 
   /// <summary>Creates the sandbox for the caller of this process.</summary>
@@ -35,10 +37,22 @@ public sealed class BubblewrapSandbox : ISandbox {
   /// <param name="bwrap">The path of <c>bwrap</c>.</param>
   /// <param name="table">The process table the monitor samples.</param>
   /// <param name="home">The caller's home directory, which the command must not see; <see langword="null"/> or empty when there is none to hide.</param>
-  public BubblewrapSandbox(string bwrap, IProcessTable table, string? home) {
+  public BubblewrapSandbox(string bwrap, IProcessTable table, string? home) : this(bwrap, table, home, Path.GetTempPath()) { }
+
+  /// <summary>Creates the sandbox for a given home directory and temporary folder.</summary>
+  /// <param name="bwrap">The path of <c>bwrap</c>.</param>
+  /// <param name="table">The process table the monitor samples.</param>
+  /// <param name="home">The caller's home directory, which the command must not see; <see langword="null"/> or empty when there is none to hide.</param>
+  /// <param name="temp">
+  /// The host's temporary folder, which the command must not see either: hidden as <c>/tmp</c> is where it lies outside <c>/tmp</c>
+  /// and outside the home (#3715); <see langword="null"/> or empty when there is none.
+  /// </param>
+  public BubblewrapSandbox(string bwrap, IProcessTable table, string? home, string? temp) {
     this._bwrap = bwrap;
     this._table = table;
     this._home = string.IsNullOrEmpty(home) || home == "/" ? null : Path.TrimEndingDirectorySeparator(home);
+    var folder = string.IsNullOrEmpty(temp) ? null : Path.TrimEndingDirectorySeparator(temp);
+    this._temp = folder == null || folder == "/" || IsWithin(folder, "/tmp") || (this._home != null && IsWithin(folder, this._home)) ? null : folder;
   }
 
   /// <summary>
@@ -54,6 +68,8 @@ public sealed class BubblewrapSandbox : ISandbox {
   /// <inheritdoc />
   public IReadOnlyList<string> CommandLine(SandboxCommand command) {
     var line = new List<string> { this._bwrap, "--unshare-all", "--die-with-parent", "--new-session", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp" };
+    if (this._temp != null)
+      line.AddRange(["--tmpfs", this._temp]);
     if (this._home != null)
       line.AddRange(["--tmpfs", this._home]);
 
@@ -103,16 +119,17 @@ public sealed class BubblewrapSandbox : ISandbox {
       this.Log(message);
   }
 
-  /// <summary>Whether a path lies in what the sandbox replaces, <c>/tmp</c> or the caller's home, and so has to be bound back in.</summary>
+  /// <summary>Whether a path lies in what the sandbox replaces, <c>/tmp</c>, the temporary folder or the caller's home, and so has to be bound back in.</summary>
   private bool IsHidden(string path)
-    => IsWithin(path, "/tmp") || (this._home != null && IsWithin(path, this._home));
+    => IsWithin(path, "/tmp") || (this._temp != null && IsWithin(path, this._temp)) || (this._home != null && IsWithin(path, this._home));
 
   /// <summary>
-  /// Whether a folder may be shown: never the whole root, <c>/tmp</c>, the home folder or one above
-  /// it, nor <c>~/.local</c>, the prefix all of a user's own installs share.
+  /// Whether a folder may be shown: never the whole root, <c>/tmp</c>, the temporary folder, the home folder
+  /// or one above either, nor <c>~/.local</c>, the prefix all of a user's own installs share.
   /// </summary>
   private bool MayShow(string folder)
-    => folder != "/" && folder != "/tmp" && (this._home == null || (!IsWithin(this._home, folder) && folder != this._home + "/.local"));
+    => folder != "/" && folder != "/tmp" && (this._temp == null || !IsWithin(this._temp, folder))
+      && (this._home == null || (!IsWithin(this._home, folder) && folder != this._home + "/.local"));
 
   private static bool IsWithin(string path, string root)
     => path == root || path.StartsWith(root + "/", StringComparison.Ordinal);
