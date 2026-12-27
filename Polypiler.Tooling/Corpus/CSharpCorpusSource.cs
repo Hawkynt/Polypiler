@@ -69,9 +69,9 @@ public sealed record CSharpCorpusSource(string Namespace, string Type, IReadOnly
     CompilationUnitSyntax[] roots = [root, .. (others ?? []).Select(other => CSharpSyntaxTree.ParseText(other).GetCompilationUnitRoot())];
     var used = Used(entry, type, roots);
     // All of it stands in the namespace of the class, so that those of the files need not exist.
-    var spaces = used.Count == 0 ? [] : roots.Select(file => Scope(file)?.Name.ToString()).ToHashSet(StringComparer.Ordinal);
+    var spaces = used.Count == 0 ? [] : roots.Select(Scope).OfType<BaseNamespaceDeclarationSyntax>().Select(space => space.Name.ToString()).ToHashSet(StringComparer.Ordinal);
     var usings = _implicit.Select(space => $"using {space};")
-      .Concat(used.Select(part => part.Root).Prepend(root).Distinct().SelectMany(file => file.Usings.Concat(Scope(file)?.Usings ?? [])).Where(declared => !spaces.Contains(declared.Name?.ToString())).Select(declared => declared.ToString()))
+      .Concat(used.Select(part => part.Root).Prepend(root).Distinct().SelectMany(file => file.Usings.Concat(Scope(file)?.Usings ?? [])).Where(declared => declared.Name is not { } space || !spaces.Contains(space.ToString())).Select(declared => declared.ToString()))
       .Distinct(StringComparer.Ordinal);
     var types = used.Select(part => part.Type).Prepend(type).Select(part => part.ToFullString().TrimStart('\r', '\n').TrimEnd());
     var cut = $"// SPDX-License-Identifier: {licence}\n{string.Join('\n', usings)}\n\n{(name.Length == 0 ? "" : $"namespace {name};\n\n")}{string.Join("\n\n", types)}\n";

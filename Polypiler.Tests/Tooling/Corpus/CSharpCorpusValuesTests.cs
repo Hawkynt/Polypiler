@@ -127,6 +127,13 @@ public sealed class CSharpCorpusValuesTests {
     Assert.That(source.Text, Does.Not.Contain("N.Tools").And.Not.Contain("Unused"));
   }
 
+  /// <summary>An alias of a tuple names no namespace, and a file without one takes no using away.</summary>
+  [Test]
+  public void Cut_KeepsAnAlias_BesideAFileWithoutANamespace() {
+    const string text = "using Pair = (int A, int B); namespace N; public static class A { public static int M(int x) => new Pair(x, x).A; }";
+    Assert.That(CSharpCorpusSource.Cut(Entry("A", ["B"], new CSharpCorpusMethod("M", [])), text, "MIT", ["enum B { One }"]).Text, Does.Contain("using Pair = (int A, int B);"));
+  }
+
   /// <summary>A class alone keeps the usings of its file, that of a namespace the corpus has too.</summary>
   [Test]
   public void Cut_WithoutUsedTypes_IsNotChangedByTheOtherFiles() {
