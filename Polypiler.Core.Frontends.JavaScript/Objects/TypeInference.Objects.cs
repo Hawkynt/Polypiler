@@ -258,6 +258,10 @@ internal sealed partial class TypeInference {
     if (owner.Member(MemberKind.Getter, key) is { } getter)
       return this.ResultOf(this.ModelOf(getter));
 
+    // The name of an error no store names is the native error's own (#3703).
+    if (key == "name" && owner.Lineage.Any(ancestor => ancestor.IsLibrary))
+      return JsType.String;
+
     return this.Declaring(owner, key) is { } below ? this.MemberType(below, member) : JsType.Unknown;
   }
 

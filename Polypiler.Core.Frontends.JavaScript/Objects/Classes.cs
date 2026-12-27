@@ -155,6 +155,19 @@ internal static class Classes {
 
       owner.Ir.DefineMembers([owner.Creator!, .. owner.Forwarding.Values], [.. owner.Members.Select(member => owner.Methods[member]), .. virtuals.SelectMany(field => (IrMethod[])[field.Getter!, field.Setter!])], properties,
         [.. owner.Statics.Values.Select(field => field.Global!)]);
+      // An error that names itself has the text node gives it, name: message, as its own (#3703): the text an uncaught error
+      // shows where a target makes it the object's text, as C#'s ToString.
+      if (owner.Base is { IsLibrary: true } && owner.OwnField("name") is { Ir: { } named }) {
+        var self = new IrLocal("this", IrType.Object(owner.Ir));
+        var name = new IrFieldLoad(new IrLocalRef(self), named);
+        var message = new IrFieldLoad(new IrLocalRef(self), owner.Field("message")!.Ir!);
+        IrExpr Empty(IrExpr text) => new IrBinary(IrBinaryOp.Equal, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [text]), new IrConst(IrType.I32, 0));
+        var joined = new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [name, new IrStrConst(": ")]), message]);
+        var text = $"{owner.Name}$text";
+        made.Add(new IrFunction(text, false, IrType.String, [self], [],
+          new IrBlock([new IrReturn(new IrConditional(Empty(name), message, new IrConditional(Empty(message), name, joined)))])));
+        owner.Ir.DefineValue(null, [], text);
+      }
     }
 
     return made;
