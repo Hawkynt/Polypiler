@@ -28,7 +28,9 @@ public sealed class ImportVerbTests {
 
   private static readonly string _root = PrototypeFixture.RepositoryRoot;
   private const string Fixtures = "tests/fixtures/catalog/import";
-  private const string Pin = "b3a8a8e92cbca83475986391c3cac56f0b185d29";
+
+  /// <summary>The pin of the Cipher repository in the corpus manifest, which moves on its own.</summary>
+  private static readonly string _pin = CorpusManifest.Load(Path.Combine(_root, "tooling", "corpus", "corpus.yaml")).Repository("Hawkynt/Hawkynt.github.io")!.Commit;
 
   private static void Copy(string from, string to) {
     foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories)) {
@@ -148,7 +150,7 @@ public sealed class ImportVerbTests {
   public void AMissingCorpusFile_IsPLY0025() {
     using var tree = Tree();
     var (code, _, error) = Run(tree, "--family", $"{Fixtures}/cipher-adler.yaml");
-    Assert.That((code, error.Trim()), Is.EqualTo((1, $"polypiler: error PLY0025: 'Cipher/algorithms/checksum/adler.js' does not exist in Hawkynt/Hawkynt.github.io at {Pin}: it is not imported; run 'polypiler-tooling corpus import'")));
+    Assert.That((code, error.Trim()), Is.EqualTo((1, $"polypiler: error PLY0025: 'Cipher/algorithms/checksum/adler.js' does not exist in Hawkynt/Hawkynt.github.io at {_pin}: it is not imported; run 'polypiler-tooling corpus import'")));
   }
 
   [Test]
@@ -277,11 +279,11 @@ public sealed class ImportVerbTests {
   [Test]
   public void AnImportedCorpusFile_IsFoundAtThePin_WithItsLicence() {
     using var tree = Tree();
-    tree.Write($"corpus/upstream/Hawkynt/Hawkynt.github.io@{Pin}/Cipher/LICENSE", File.ReadAllText(Path.Combine(_root, "LICENSE")));
-    tree.Write($"corpus/upstream/Hawkynt/Hawkynt.github.io@{Pin}/Cipher/algorithms/checksum/adler.js", "// adler\n");
+    tree.Write($"corpus/upstream/Hawkynt/Hawkynt.github.io@{_pin}/Cipher/LICENSE", File.ReadAllText(Path.Combine(_root, "LICENSE")));
+    tree.Write($"corpus/upstream/Hawkynt/Hawkynt.github.io@{_pin}/Cipher/algorithms/checksum/adler.js", "// adler\n");
     var sources = Sources(tree);
     var location = sources.Locate("Hawkynt/Hawkynt.github.io", "Cipher/algorithms/checksum/adler.js");
-    Assert.That((location.Commit, location.Notice, location.Problem), Is.EqualTo((Pin, "Cipher/LICENSE", (Diagnostic?)null)));
+    Assert.That((location.Commit, location.Notice, location.Problem), Is.EqualTo((_pin, "Cipher/LICENSE", (Diagnostic?)null)));
     Assert.That(sources.Licence("Hawkynt/Hawkynt.github.io", "Cipher/algorithms/checksum/adler.js"), Is.EqualTo(new SourceLicence("LGPL-3.0-or-later", null)));
   }
 
@@ -299,10 +301,12 @@ public sealed class ImportVerbTests {
   [Test]
   public void ALicenceFileThatDisagreesWithTheDeclaredLicence_IsUndetermined() {
     using var tree = Tree();
-    var manifest = File.ReadAllText(Path.Combine(_root, "tooling", "corpus", "corpus.yaml")).ReplaceLineEndings("\n")
-      .Replace("commit: 0d73acbea185a2597357d53f7ce9acb44758ba76\n    licence: LGPL-3.0-or-later", "commit: 0d73acbea185a2597357d53f7ce9acb44758ba76\n    licence: MIT", StringComparison.Ordinal);
-    tree.Write("corpus/upstream/Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76/LICENSE", File.ReadAllText(Path.Combine(_root, "LICENSE")));
-    tree.Write("corpus/upstream/Hawkynt/PB-Compiler@0d73acbea185a2597357d53f7ce9acb44758ba76/a.bas", "PRINT 1\n");
+    var file = Path.Combine(_root, "tooling", "corpus", "corpus.yaml");
+    var pinned = CorpusManifest.Load(file).Repository("Hawkynt/PB-Compiler")!;
+    var declared = $"commit: {pinned.Commit}\n    licence: ";
+    var manifest = File.ReadAllText(file).ReplaceLineEndings("\n").Replace(declared + pinned.Licence, declared + "MIT", StringComparison.Ordinal);
+    tree.Write($"corpus/upstream/{pinned.Folder}/LICENSE", File.ReadAllText(Path.Combine(_root, "LICENSE")));
+    tree.Write($"corpus/upstream/{pinned.Folder}/a.bas", "PRINT 1\n");
     Assert.That(Sources(tree, manifest: manifest).Licence("Hawkynt/PB-Compiler", "a.bas").Undetermined, Does.Contain("disagrees"));
   }
 
