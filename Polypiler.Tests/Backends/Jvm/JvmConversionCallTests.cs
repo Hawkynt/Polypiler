@@ -82,7 +82,7 @@ public sealed class JvmConversionCallTests {
   private static void Stays(IrModule module, string what) => Assert.That(Calls(Checked(module)), Is.True, what);
 
   /// <summary>Test design 1 and 2.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void ATreeOfWholeNumbers_IsComputedWithIntegers() => Assert.Multiple(() => {
     var less = Bin(IrBinaryOp.Less, R(_a), R(_b));
     IsOnIntegers(Module(_toUint32, Bin(IrBinaryOp.Add, Float(R(_a)), Float(R(_b)))), "a sum");
@@ -121,7 +121,7 @@ public sealed class JvmConversionCallTests {
   });
 
   /// <summary>Test design 4.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void AnArgumentOfOtherNumbers_StaysACall() => Assert.Multiple(() => {
     var less = Bin(IrBinaryOp.Less, R(_a), R(_b));
     Stays(Module(_toUint32, Bin(IrBinaryOp.Add, Float(R(_a)), F64(0.5))), "a fraction");
@@ -137,7 +137,7 @@ public sealed class JvmConversionCallTests {
   });
 
   /// <summary>Test design 5.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void AFunctionThatDoesMore_IsCalled() => Assert.Multiple(() => {
     Stays(Module(Converting(IrType.I32, Bin(IrBinaryOp.Xor, ToInt32(R(_v)), ToInt32(R(_v)))), _sum), "reads it twice");
     Stays(Module(Converting(IrType.I32, I(3)), _sum), "never reads it");
@@ -158,7 +158,7 @@ public sealed class JvmConversionCallTests {
   }
 
   /// <summary>Test design 7.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void EveryFormOfAConversion_IsSeenThrough() => Assert.Multiple(() => {
     IsOnIntegers(Module(Converting(IrType.I32, ToInt32(R(_v))), _sum), "ToInt32");
     IsOnIntegers(Module(Converting(IrType.U32, new IrIntrinsic(IrIntrinsicOp.ToUint32, IrType.U32, [R(_v)])), _sum), "ToUint32");
