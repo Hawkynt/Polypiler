@@ -191,7 +191,7 @@ map or a set whose loops may change it, or whose slots are used again, is a tabl
 
 | IR | list of numbers | list of references |
 | --- | --- | --- |
-| `ListNew`, `ListOf`, `ListFromArray` | `new`, `of(T...)`, which keeps the array, `copyOf(T[])` | `new ArrayList()`, `add` |
+| `ListNew`, `ListOf`, `ListFromArray` | `new`, `of(T...)`, which keeps the array, `copyOf(T[])` of an array something else may name (below) | `new ArrayList()`, `add` |
 | `ListGet`, `ListSet`, `ListAdd`, `ListInsert`, `ListRemoveAt`, `ListClear`, `ListCount` | `get`, `set`, `add`, `insert`, `removeAt`, `clear`, `size` | the methods of `ArrayList` |
 | `ListCopyToArray` | `toArray()` | a loop |
 | `ListIndexOfStrict` | `indexOf`, by `==` | `indexOf`, by `equals` |
@@ -205,6 +205,13 @@ An index outside the list throws `IndexOutOfBoundsException`, or the module's ow
 `ConcurrentModificationException`, or `IllegalStateException` where a handler asks for
 `InvalidOperationException`. Java code makes such a list with `Module$IntList.of(1, 2, 3)` and
 reads it with `toArray()`.
+
+A list keeps the array it is made of where nothing else names that array
+([#3699](https://github.com/Hawkynt/Polypiler/issues/3699)): `new T[n]`, an array literal, the copy of
+a list or a view, the code units of a string, and the result of a function that returns only such
+arrays, also one a local held while the function filled it. The array of a local is kept too where the
+list is what the function returns, unless a `finally` or a `using` runs after that. Any other array is
+copied: a parameter, a global, a field, an element, a local with a second name.
 
 The iterator of an `ArrayList` sees neither a `set` nor a removal in the last pass but one. So a list
 type of references is a **counted list**, `<Module>$CountedList`, where the module has a checked loop
