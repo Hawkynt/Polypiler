@@ -407,6 +407,31 @@ public sealed class PowerBasicDifferentialTests {
     Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
   }
 
+  /// <summary>#3743: strings compared by their code units - equal, a proper prefix, the empty string and units above 127 - agree with the interpreter.</summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void StringOrder_Interpreter_AndCompiledProgram_Agree(string dialect) {
+    var a = new IrLocal("a", IrType.String);
+    var b = new IrLocal("b", IrType.String);
+    var module = new IrModule("Order", [new IrFunction("Cmp", true, IrType.I32, [a, b], [],
+      new IrBlock([new IrReturn(new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [new IrLocalRef(a), new IrLocalRef(b)]))]))]);
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    (string, string)[] pairs = [("a", "b"), ("b", "a"), ("a", "a"), ("", ""), ("", "a"), ("a", ""), ("ab", "abc"), ("abc", "ab"), ("\u00C8", "z"), ("z", "\u00C8"), ("9", "A"), ("\u00FF", "\u0080")];
+    var calls = pairs.Select(pair => new PrototypeCall("Cmp", [pair.Item1, pair.Item2])).ToList();
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != reference)
+        mismatches.Add($"{calls[index]}: interpreter {reference}, powerbasic {outcomes[index]}");
+    }
+
+    Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
+  }
+
   [TestCase("pb35")]
   [TestCase("pb36")]
   public void ListFixture_Interpreter_AndCompiledFixture_Agree(string dialect) {

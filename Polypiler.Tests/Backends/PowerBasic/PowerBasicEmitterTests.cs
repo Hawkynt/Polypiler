@@ -94,6 +94,8 @@ public sealed class PowerBasicEmitterTests {
   [TestCase("public static string F(string a, int i, int n) => a.Substring(i, n);", "F$ = PlySubstring$(a, i, n)")]
   [TestCase("public static int F(string a, string b) => a.IndexOf(b, System.StringComparison.Ordinal);", "F& = PlyIndexOf&(a, b, 0)")]
   [TestCase("public static bool F(string a, string b) => a == b;", "F% = a = b")]
+  [TestCase("public static bool F(string a, string b) => string.CompareOrdinal(a, b) < 0;", "F% = (a < b) - (a > b) < 0")]
+  [TestCase("public static bool F(string a, string b) => string.CompareOrdinal(a + b, a) > 0;", " < a) - (")]
   [TestCase("public static string F() => \"a\\\"b\\tc\";", "F$ = \"a\" + CHR$(34) + \"b\" + CHR$(9) + \"c\"")]
   public void Strings_AreWrittenAsPowerBasicStrings(string methods, string expected)
     => Assert.That(Emitted(methods), Does.Contain(expected));
