@@ -157,4 +157,20 @@ public sealed class KotlinRegexTests {
     });
   }
 
+  // MatchResult.groups and destructured (#3865), as kotlinc 2.4.21 prints them: a group's value and range, null for a
+  // group without a match, the count with group 0; the values from group 1, "" for a group without a match; MediaNamer's use.
+  [TestCase("fun f(s: String): String {\n  val m = Regex(\"(\\\\d+)x(\\\\d+)?\").find(s)!!\n  val g = m.groups[1]!!\n  return \"${g.value} ${g.range.first} ${g.range.last} ${m.groups[2] == null} ${m.groups.size} ${m.groups[0]!!.value}\"\n}", "ab 12x", "12 3 4 true 3 12x")]
+  [TestCase("fun f(s: String): String {\n  val m2 = Regex(\"(\\\\d+):(\\\\d+)\").find(s)!!\n  val (h, mm) = m2.destructured\n  return \"${h.toInt() + mm.toInt()} ${m2.range.first}\"\n}", "t 3:45", "48 2")]
+  [TestCase("fun f(s: String): String {\n  val e = Regex(\"(a)|(b)\").find(s)!!\n  val (x, y) = e.destructured\n  return \"[$x][$y] ${e.groups[1]?.value}\"\n}", "b", "[][b] null")]
+  [TestCase("fun f(s: String): String {\n  val (_, b) = Regex(\"(a)(b)\").find(s)!!.destructured\n  return b\n}", "ab", "b")]
+  [TestCase("fun f(s: String): String {\n  val match = Regex(\"(\\\\d+)\").find(s) ?: return \"none\"\n  val digits = match.groups[1]!!\n  return s.substring(0, match.range.first) + \"|\" + digits.value + \"|\" + s.substring(digits.range.last + 1)\n}", "Show 07 end", "Show |07| end")]
+  public void TheGroupsOfAMatch_AreKotlins(string source, string text, string expected)
+    => Assert.That(Run(source, text), Is.EqualTo(expected));
+
+  // A group past the last, by index or by a name of a destructuring, throws (IndexOutOfBoundsException in Kotlin, the list's trap in the IR).
+  [TestCase("fun f(s: String): String = \"\" + Regex(\"(a)\").find(s)!!.groups[3]?.value", "a")]
+  [TestCase("fun f(s: String): String {\n  val (a, b) = Regex(\"(a)\").find(s)!!.destructured\n  return a + b\n}", "a")]
+  public void AGroupPastTheLast_Throws(string source, string text)
+    => Assert.That(Run(source, text), Does.Contain("out of range"));
+
 }

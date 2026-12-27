@@ -284,6 +284,9 @@ internal sealed partial class KotlinLowerer {
     if (member.Safe)
       return this.Safe(member.Receiver, receiver => member with { Receiver = receiver, Safe = false }, null);
 
+    if (this.GroupCount(member) is { } count)
+      return count;
+
     this.NoteReadView(member);
 
     if (member.Receiver is KReference { Name: "class" } literal)
