@@ -140,6 +140,36 @@ Feature: Go backend: strings and arrays that may be null
     Then the package does not contain "t0"
     And f of "ab" gives 22
 
+  Scenario: A value read in front of a step is read from the variable itself
+    Given the JavaScript source "/** @param {string} s */ export function f(s) { let k = s.length; const r = k++ * 10; const q = k-- * 3; return r + q + k; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "k++"
+    And the package contains "k--"
+    And the package does not contain "t := "
+    And f of "ab" gives 31
+    And f of "" gives 3
+
+  Scenario: A value the statement reads behind the step as well waits in a variable
+    Given the JavaScript source "/** @param {string} s */ export function f(s) { let k = s.length; const r = k++ * 10 + k; return r; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains ":= k"
+    And f of "ab" gives 23
+
+  Scenario: A negation goes inside its condition
+    Given the JavaScript source "/** @param {string} s */ export function f(s) { return !(s !== 'ab' && s !== 'c') ? 1 : 2; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "s == "ab" || s == "c""
+    And the package does not contain "!("
+    And f of "ab" gives 1
+    And f of "c" gives 1
+    And f of "a" gives 2
+
+  Scenario: A test around nothing is not written
+    Given the JavaScript source "class A { constructor(n) { this.name = n; } } class B extends A { } function g(a) { if (a instanceof B) { } return a.name.length; } /** @param {string} s */ export function f(s) { return g(new A(s)) + g(new B(s)); }"
+    When it is translated to Go for "go1.27"
+    Then the package does not contain "nil"
+    And f of "ab" gives 4
+
   Scenario: A string that may be null as an element of a list is refused
     Given a function that puts a string it has tested for null into a list
     When it is checked for Go

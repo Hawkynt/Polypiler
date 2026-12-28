@@ -304,7 +304,7 @@ public sealed class ListTests {
     var (element, called) = (L("x", IrType.I32), L("g", IrType.Function(IrType.Void)));
     var module = new IrModule("M", [new IrFunction("f", true, IrType.Void, [List, called], [element], Block(
       new IrForEachCollection(R(List), EnumerationMode.Live, element, null, Block(new IrExprStmt(new IrInvoke(IrType.Void, R(called), []))))))]);
-    Assert.That(BodyOf(module), Does.StartWith("t := l\nfor t2 := 0; t2 < len(*t); t2++ {"));
+    Assert.That(BodyOf(module), Does.StartWith("for t2 := 0; t2 < len(*l); t2++ {"));
   }
 
 }

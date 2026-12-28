@@ -185,7 +185,12 @@ between a variable or a field and the constant it equals, `if u != "" { r = u } 
 (#3973, `Passes/GoJoinedArms.cs`). A string, a truth value or an `f64` is declared without its type, `t := "a"`
 (#3974, `Passes/GoPlainDeclarations.cs`). An element is appended to the list itself, `*h.Nodes = append(*h.Nodes, x)`,
 where a variable would only hold the pointer for it and no call or other panic of `x` could tell
-(#3975, `Passes/GoHeldPlaces.cs`). A constant, `nil` among them, waits in no
+(#3975, `Passes/GoHeldPlaces.cs`). A variable that only holds what
+another one holds is that one (#3994, `Passes/GoCopiedNames.cs`): `x = a[k]`, `k++` for `t := k`, `k++`, `x = a[t]`, and
+`key := v` for `t := v` and a later `key := t`; not where a closure, an address or a write in between could tell. A
+negation goes inside its condition where that asks for no further `!`, `a == nil || *a == ""`, and not into an order
+of floats, which `NaN` would answer differently; a truth value is not compared with `true`; an `if` around nothing is
+not written where its condition neither writes nor traps (#3995, #3996, `Passes/GoPlainConditions.cs`). A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
 is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`

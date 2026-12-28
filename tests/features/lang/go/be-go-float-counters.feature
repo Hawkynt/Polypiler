@@ -102,7 +102,7 @@ Feature: Go backend: counters of loops
     Given the JavaScript source "const HALF = 9; const START = Math.floor(HALF / 4); /** @param {uint8[]} ek */ function g(ek) { let t = 0; let k = START; for (let r = 0; r < HALF / 3; r++) { t = (t * 3 + ek[k++]) | 0; t = (t * 5 + ek[k++]) | 0; } return t; } /** @param {int32} n */ export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50, 60, 70, n])); }"
     When it is translated to Go
     Then the package does not contain "float64(int32("
-    And the package contains "ek[t3]"
+    And the package contains "ek[t2]"
     And "f" of 1 is 9276 and of 9 is 9284
 
   Scenario: A position that begins at a variable of the module something writes stays a float's
