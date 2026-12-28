@@ -64,13 +64,13 @@ public static partial class CppEmitter {
 
     /// <summary>What a constructor of an exception class gives the one it calls, and its other statements.</summary>
     private (string Initializer, IrBlock Body) SplitExceptionConstructor(IrClassType type, IrFunction constructor) {
-      var (index, call) = CppExceptions.FirstCall(constructor)!.Value;
+      var call = CppExceptions.FirstCall(constructor);
       var arguments = call.Arguments.Skip(1).ToList();
       var called = this._classFunctionOwners.GetValueOrDefault(call.Function);
       var initializer = called is not null && !this._exceptions.IsPlain(called)
         ? this.EmitWithArguments(call.Function, 1, arguments, call.Type, passed => $"{this._typeNames[called]}({passed})", isMade: true)
         : $"{this.HeldException(type.Base!, inHeader: false)}({(arguments.Count == 0 ? CppNaming.Literal(CppExceptions.DefaultMessage(type)) : this.EmitMessage(arguments[0]))})";
-      return ($" : {initializer}", new IrBlock([.. constructor.Body.Statements.Where((_, position) => position != index)]) { Origins = constructor.Body.Origins });
+      return ($" : {initializer}", new IrBlock([.. constructor.Body.Statements.Skip(1)]) { Origins = constructor.Body.Origins });
     }
 
     /// <summary>The class C++ keeps and makes an exception as: <c>std::exception</c> itself holds no message.</summary>

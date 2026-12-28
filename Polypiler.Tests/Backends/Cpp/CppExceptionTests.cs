@@ -26,7 +26,44 @@ public sealed class CppExceptionTests {
   [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (X e) { return e is Exception ? n : 0; } }", "(static_cast<void>(e), true)", TestName = "a test the type answers")]
   [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (Exception e) { return ((X)e).V; } }", "dynamic_cast<const X&>(e).v", TestName = "a cast")]
   [TestCase("public static int F(int n) { var e = new Exception(\"kept\"); return e.Message.Length; }", "std::runtime_error e = std::runtime_error(\"kept\");", TestName = "an Exception that is kept has its message")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (X e) { var k = e; return k.V + k.Message.Length; } }", "const X& k = e;", TestName = "a second name")]
+  [TestCase("static int G(Exception e) { var k = e; return k.Message.Length; } public static int F(int n) => G(new X(\"a\"));", "const std::exception& k = e;", TestName = "a second name of a parameter")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (Exception e) { var k = (X)e; return k.V + k.V; } }", "const X& k = dynamic_cast<const X&>(e);", TestName = "a second name of another class")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (X e) { var k = e; if (n > k.V) throw k; return 1; } }", "      throw;", TestName = "the throw of a second name")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (Y e) { Y k = e; if (n > 1) k = new Y(\"b\"); return k.V; } }", "Y k = e;", TestName = "a second name that is given another exception")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (Exception e) { ((X)e).V = n; return ((X)e).V; } }", "dynamic_cast<X&>(e).v = n;", TestName = "a change by way of a cast")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (Y e) { return ((Exception)e).Message.Length; } }", "std::string(e.what())", TestName = "a cast to a base class")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (X e) { return e.V++ * 10 + e.V; } }", "} catch (X& e) {", TestName = "a changed field that is read at once")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (X e) { int t; return (t = e.V + 1) * 10 + t; } }", "e.v", TestName = "an assignment among the operands")]
+  [TestCase("public static int F(int n) { try { throw new X(\"a\"); } catch (Exception e) { if (e is X x) return x.V; return 0; } }", "      const X& x = dynamic_cast<const X&>(e);", TestName = "a pattern")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (Exception e) { return ((Y)(X)e).V; } }", "dynamic_cast<const Y&>(dynamic_cast<const X&>(e)).v", TestName = "a cast by way of another class")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (Exception e) { ((Y)(X)e).V = n; return n; } }", "dynamic_cast<Y&>(dynamic_cast<X&>(e)).v = n;", TestName = "a change by way of two casts")]
+  [TestCase("public class M : Exception { public int K; public M(string m, Exception i) : base(m, i) { this.K = 2; } } public static int F(int n) { try { throw new M(\"b\", new X(\"c\")); } catch (M e) { return e.K; } }", "throw M(\"b\", ", TestName = "a new exception of the module as an inner one")]
   public void AnException_IsNamedByAReference(string member, string expected) => Assert.That(Written(Module(member)), Does.Contain(expected));
+
+  /// <summary>Equivalence classes: every library exception is thrown as the class of <c>std</c> the backend has for it.</summary>
+  [TestCase("Exception", "std::runtime_error")]
+  [TestCase("OverflowException", "std::overflow_error")]
+  [TestCase("DivideByZeroException", "std::domain_error")]
+  [TestCase("IndexOutOfRangeException", "std::out_of_range")]
+  [TestCase("ArgumentOutOfRangeException", "std::out_of_range")]
+  [TestCase("System.Collections.Generic.KeyNotFoundException", "std::out_of_range")]
+  [TestCase("ArgumentException", "std::invalid_argument")]
+  [TestCase("FormatException", "std::invalid_argument")]
+  [TestCase("InvalidOperationException", "std::logic_error")]
+  [TestCase("NotSupportedException", "std::runtime_error")]
+  [TestCase("InvalidCastException", "std::bad_cast")]
+  public void ALibraryException_IsAClassOfStd(string name, string expected)
+    => Assert.That(Written(Module($"public static int F(int n) => n > 1 ? n : throw new {name}();")), Does.Contain($"throw {expected}("));
+
+  /// <summary>Boundaries of a class that only hands its message on: another message, a parameter more, a constant.</summary>
+  [TestCase("public M(string m) : base(m) { }", "explicit M(const std::string& msg) : std::runtime_error(msg) {}")]
+  [TestCase("public M(string m, int k) : base(m) { }", "M(const std::string& m, std::int32_t k);")]
+  [TestCase("public M(string m) : base(\"c\" + m) { }", "explicit M(const std::string& m);")]
+  [TestCase("public M() : base(\"c\") { }", "M();")]
+  [TestCase("public M(string m) : base(m) { } public M(int k) : this(\"k\" + k) { }", "explicit M(std::int32_t k);")]
+  public void AConstructor_IsDeclaredWhereItDoesMore(string constructors, string expected)
+    => Assert.That(Written(Module($"public class M : Exception {{ {constructors} }} public static int F(int n) => n;"), ".hpp"), Does.Contain(expected));
 
   /// <summary>A class that only hands its message on stays one line; every other one declares its fields and constructors.</summary>
   [Test]
@@ -41,12 +78,13 @@ public sealed class CppExceptionTests {
   /// <summary>An inner exception nobody reads has no parameter, through the constructors that hand it on; one a constructor looks into keeps it.</summary>
   [TestCase("public class M : Exception { public int K; public M(string m, Exception i) : base(m, i) { this.K = 2; } } public class N : M { public N(string m, Exception i) : base(m, i) { this.K = 3; } } public static int F(int n) { try { throw new X(\"a\"); } catch (X e) { throw new N(\"b\", e); } }", "N(const std::string& m);")]
   [TestCase("public class M : Exception { public int K; public M(string m, Exception i) : base(m, i) { this.K = i.Message.Length; } } public static int F(int n) { try { throw new X(\"a\"); } catch (X e) { throw new M(\"b\", e); } }", "M(const std::string& m, const std::exception& i);")]
+  [TestCase("public class M : Exception { public int K; public M(string m, Exception i = null) : base(m, i) { this.K = 2; } } public static int F(int n) => n > 1 ? throw new M(\"b\") : throw new M(\"c\", new FormatException(\"d\"));", "explicit M(const std::string& m);")]
   public void AnInnerException_IsLeftOutWhereNobodyReadsIt(string member, string expected) => Assert.That(Written(Module(member), ".hpp"), Does.Contain(expected));
 
   [TestCase("public static int F(int n) { Exception e = new X(\"a\"); return e.Message.Length; }", "an exception kept where its class is not known", TestName = "refused: another class")]
   [TestCase("public static int F(int n) { X e = null; if (n > 1) e = new X(\"a\"); return e == null ? 0 : 1; }", "null for an exception", TestName = "refused: null")]
   [TestCase("public static int F(int n) { try { throw new X(\"a\"); } catch (Exception e) { return e.InnerException == null ? 0 : 1; } }", "the inner exception of an exception", TestName = "refused: the inner exception")]
-  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (X e) { X k = e; return k.V; } }", "an exception kept where its class is not known", TestName = "refused: the exception of a handler of a base class")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (X e) { X k = e; if (n > 1) k = new X(\"b\"); return k.V; } }", "an exception kept where its class is not known", TestName = "refused: the exception of a handler of a base class, in a variable")]
   [TestCase("static void G(X e) { e.V = 3; } public static int F(int n) { var e = new X(\"a\"); G(e); return e.V; }", "a write to an exception that is a parameter", TestName = "refused: a changed parameter")]
   [TestCase("public static int F(int n) { var e = new X(\"a\"); var k = e; k.V = 4; return e.V; }", "a write to an exception with two names", TestName = "refused: a changed copy")]
   [TestCase("public static int F(int n) { try { throw new ArgumentException(\"a\"); } catch (Exception e) { return e is ArgumentException ? 1 : 0; } }", "a test for ArgumentException, which C++ has no class for", TestName = "refused: a test for a class of the library")]
@@ -56,7 +94,6 @@ public sealed class CppExceptionTests {
   [TestCase("class H { public Exception E; } public static int F(int n) { var h = new H(); return n; }", "a field that holds an exception", TestName = "refused: a field")]
   [TestCase("static Exception G(int n) => new X(\"a\"); public static int F(int n) { throw G(n); }", "an exception kept where its class is not known", TestName = "refused: a returned exception of another class")]
   [TestCase("static int G(Exception e) => e == null ? 0 : 1; public static int F(int n) => G(null);", "null for an exception", TestName = "refused: null for a parameter")]
-  [TestCase("public static int F(int n) { try { throw new X(\"a\"); } catch (Exception e) { if (e is X x) return x.V; return 0; } }", "an exception kept where its class is not known", TestName = "refused: a pattern")]
   [TestCase("static void G(Exception e) { throw e; } public static void F(int n) { G(new X(\"a\")); }", "the throw of an exception whose class is not known", TestName = "refused: a thrown parameter")]
   [TestCase("public static int F(int n) { var e = new X(\"a\"); try { throw e; } catch (X x) { x.V = 9; } return e.V; }", "an exception that is thrown and kept where a handler changes it", TestName = "refused: a thrown exception changed by its handler")]
   [TestCase("public class M : Exception { public M(int k) { this.V = k; } public int V; } public class N : M { public N() : base(3) { } } public static int F(int n) => new N().Message.Length;", "a constructor without a message of an exception class with one derived from it", TestName = "refused: a message that names the class")]
@@ -65,6 +102,28 @@ public sealed class CppExceptionTests {
   [TestCase("public static int F(int n) { X e; e = new X(\"a\"); return e.V; }", "a variable for an exception without one", TestName = "refused: a variable without an exception")]
   [TestCase("public static int F(int n) { var e = n > 1 ? new X(\"a\") : new X(\"b\"); return e.V; }", "an exception kept where its class is not known", TestName = "refused: a choice")]
   [TestCase("public static int F(int n) { try { throw new X(\"a\"); } catch (X e) { Func<int> f = () => e.V; return f(); } }", "a closure that keeps an exception", TestName = "refused: a closure over the exception of a handler")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (X e) { var k = e; k.V = 4; return e.V; } }", "a write to an exception with two names", TestName = "refused: a changed second name")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (X e) { e = new X(\"b\"); return e.V; } }", "another exception for a parameter or the variable of a handler", TestName = "refused: another exception for a handler's variable")]
+  [TestCase("public static int F(int n) { Func<int, X> f = k => new X(\"a\" + k); Func<int, X> g = k => new X(\"b\" + k); return (n > 1 ? f : g)(n).V; }", "a closure that returns an exception", TestName = "refused: a closure that makes an exception")]
+  [TestCase("static X G(int n) => new X(\"a\" + n); public static int F(int n) { G(n).V = 3; return n; }", "a write to an exception that is no variable", TestName = "refused: a change of what a call returns")]
+  [TestCase("static int G(Exception e) => e.Message.Length; public class M : Exception { public int K; public M() : base(\"b\") { this.K = G(this); } } public static int F(int n) => throw new M();", "an exception that its constructor hands on", TestName = "refused: a constructor that hands itself on")]
+  [TestCase("public class M : Exception { public int K; public M() : base(\"b\") { M k = this; k = new M(); this.K = k.K; } } public static int F(int n) => throw new M();", "an exception kept where its class is not known", TestName = "refused: a constructor that keeps itself")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (Exception e) { return ((ArgumentException)e).Message.Length; } }", "a cast to ArgumentException, which C++ has no class for", TestName = "refused: a cast to a class of the library")]
+  [TestCase("static int G(Exception e) => e.Message.Length; public static int F(int n) => G(n > 1 ? new X(\"a\") : new X(\"bc\"));", "a choice or a computation of an exception", TestName = "refused: a passed choice")]
+  [TestCase("static X G(int n) => new Y(\"a\" + n); static X H(int n) => n > 1 ? throw G(n) : new X(\"b\"); public static int F(int n) => H(n) is Y ? 1 : 0;", "a test of the class of an exception that is no variable", TestName = "refused: a test of what a call returns")]
+  [TestCase("public interface I { } public static int F(int n) { try { throw new Y(\"a\"); } catch (Exception e) { return e is I ? 1 : 0; } }", "a test of an exception for an interface", TestName = "refused: a test for an interface")]
+  [TestCase("static void G(ref int k) { k = 3; } public static int F(int n) { try { throw new Y(\"a\"); } catch (X e) { G(ref e.V); return e.V; } }", "a reference to a field of an exception", TestName = "refused: a reference to a field")]
+  [TestCase("static X G(int n) => new X(\"a\" + n); public static int F(int n) => throw new Exception(\"b\", G(n));", "an inner exception that is computed", TestName = "refused: a computed inner exception")]
+  [TestCase("static X S = new X(\"a\"); public static int F(int n) => S.V;", "a variable of the module that holds an exception", TestName = "refused: an exception of the module")]
+  [TestCase("static void G(ref X e) { e = new X(\"q\"); } public static int F(int n) { var e = new X(\"a\"); G(ref e); return e.V; }", "an exception passed by reference", TestName = "refused: an exception by reference")]
+  [TestCase("static IEnumerable<int> G(Exception e) { yield return e.Message.Length; } public static int F(int n) { var s = 0; foreach (var k in G(new X(\"a\"))) s += k; return s; }", "an exception passed to a function that runs later", TestName = "refused: an iterator over an exception")]
+  [TestCase("public static int F(List<X> l) => l.Count;", "a container of exceptions", TestName = "refused: a parameter that is a list")]
+  [TestCase("public interface I { } public class M : Exception, I { public M() : base(\"b\") { } } public static int F(int n) => throw new M();", "an exception class with an interface", TestName = "refused: an interface")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (Exception e) { return e.InnerException.Message.Length; } }", "the inner exception of an exception", TestName = "refused: the message of an inner exception")]
+  [TestCase("public class M : Exception { public int K; public M(string m, Exception i) : base(m, i) { this.K = 2; } } public static int F(int n) { try { throw new M(\"b\", new X(\"c\")); } catch (M e) { return e.InnerException == null ? 1 : 0; } }", "the inner exception of an exception", TestName = "refused: an inner exception of its own class")]
+  [TestCase("public static int F(int n) { var e = new X(\"a\"); for (var i = 0; i < n; ++i) { e.V += i; try { if (i > 1) throw e; } catch (X) { } } return e.V; }", "a write to an exception with two names", TestName = "refused: a change in a loop around the throw")]
+  [TestCase("public static int F(int n) { var e = new X(\"a\"); try { if (n > 1) throw e; } catch (X) { } e.V += 3; return e.V; }", "a write to an exception with two names", TestName = "refused: a change behind the throw")]
+  [TestCase("static async System.Threading.Tasks.Task<int> G(Exception e) { return await System.Threading.Tasks.Task.FromResult(e.Message.Length); } public static int F(int n) => n;", "an exception passed to a function that runs later", TestName = "refused: an exception passed to an async function")]
   public void WhatACopyWouldChange_IsRefusedByName(string member, string construct)
     => Assert.That(CppEmitter.Check(Module(member), CppProfile.Cpp20).Select(problem => problem.Message), Has.Some.Contain($"'{construct}'"));
 
@@ -74,7 +133,17 @@ public sealed class CppExceptionTests {
   [TestCase("public static void F(int n) { try { throw new Y(\"a\"); } catch (X e) { throw e; } }", TestName = "written: the throw of what a handler has caught")]
   [TestCase("public static int F(int n) { try { throw new X(\"a\"); } catch (X e) { e.V++; return e.V; } }", TestName = "written: a stepped field")]
   [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch { return 1; } }", TestName = "written: a handler without a variable")]
+  [TestCase("public struct P { public int A; } public static int F(P p) { var e = new X(\"a\"); e.V += p.A; try { if (p.A > 1) throw e; } catch (X x) { return x.V; } return 0; }", TestName = "written: a change in front of the throw")]
+  [TestCase("public class M : Exception { public int K; public M(string m, Exception i) : base(m, i) { this.K = 2; } } static readonly Func<int, int> T = k => k > 1 ? k : throw new M(\"b\", null); public static int F(int n) => T(n);", TestName = "written: an inner exception in the first value of a static field")]
+  [TestCase("static X G(int n) { var e = new X(\"a\" + n); e.V = n; return e; } public static int F(int n) { try { throw G(n); } catch (X e) { return e.V; } }", TestName = "written: a changed copy of what a call returns")]
+  [TestCase("public static int F(int n) { try { throw new Y(\"a\"); } catch (Exception e) { if (n > 1) throw (Y)(X)e; return 1; } }", TestName = "written: a narrowed exception thrown on")]
   public void WhatACopyDoesNotChange_IsWritten(string member) => Assert.That(CppEmitter.Check(Module(member), CppProfile.Cpp20), Is.Empty);
+
+  [Test]
+  public void TheMessageOfAWideModule_IsReadAsUtf16() {
+    var written = Written(Module("public static int F(int n) { try { throw new X(\"\\u2603\" + n); } catch (X e) { return e.Message[0]; } }"));
+    Assert.That(written, Does.Contain("(e.what())").And.Not.Contain("std::string(e.what())"));
+  }
 
   private const string Program = """
     using System;

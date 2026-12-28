@@ -23,6 +23,7 @@ internal sealed class CppExceptions {
 
   private readonly HashSet<IrClassType> _plain = new(ReferenceEqualityComparer.Instance);
   private readonly HashSet<object> _rethrown = new(ReferenceEqualityComparer.Instance);
+  private readonly HashSet<IrDeclare> _named = new(ReferenceEqualityComparer.Instance);
   private readonly HashSet<(string Function, IrLocal Caught)> _changed = [];
   private readonly List<(IrFunction? Function, string Construct)> _refusals = [];
 
@@ -38,6 +39,12 @@ internal sealed class CppExceptions {
 
   /// <summary>The variables of the function that name an exception itself: its parameters and those of its clauses.</summary>
   private readonly HashSet<IrLocal> _views = [];
+
+  /// <summary>The other names of what a parameter or the variable of a handler names, each with that variable.</summary>
+  private readonly Dictionary<IrLocal, IrLocal> _others = [];
+
+  /// <summary>The variables that are given a value behind their declaration, or that a closure keeps.</summary>
+  private readonly HashSet<IrLocal> _moved = [];
 
   /// <summary>The variables that hold an exception of their own, by the loops around their declarations.</summary>
   private readonly Dictionary<IrLocal, int> _held = [];
@@ -103,29 +110,18 @@ internal sealed class CppExceptions {
   /// <param name="node">An <see cref="IrThrow"/> or an <see cref="IrThrowExpression"/>.</param>
   public bool Rethrows(object node) => this._rethrown.Contains(node);
 
+  /// <summary>Whether a variable is only another name of the exception a parameter or a handler names, a reference as they are.</summary>
+  public bool IsName(IrDeclare declare) => this._named.Contains(declare);
+
   /// <summary>Whether a handler writes a field of the exception it has caught.</summary>
   public bool IsChanged(string function, IrLocal caught) => this._changed.Contains((function, caught));
 
   /// <summary>Whether the variable of a function is a reference to an exception, and no exception of its own.</summary>
   public static bool IsException(IrType type) => type.IsObject && type.ClassType is { } declared && IrExceptionClass.IsException(declared);
 
-  /// <summary>The call of another constructor a constructor of an exception class begins with; <see langword="null"/> where it does something else first.</summary>
+  /// <summary>The call of another constructor every constructor of an exception class begins with.</summary>
   /// <param name="constructor">The function of the constructor.</param>
-  public static (int Index, IrCall Call)? FirstCall(IrFunction constructor) {
-    var statements = constructor.Body.Statements;
-    for (var index = 0; index < statements.Count; ++index)
-      switch (statements[index]) {
-        case IrExprStmt { Expression: IrCall { Arguments: [IrLocalRef { Local: var made }, ..] } call } when made == constructor.Parameters[0]:
-          return (index, call);
-        // The initializers of C# run in front of the constructor of the base class, which cannot tell.
-        case IrFieldStore { Target: IrLocalRef { Local: var target }, Value: IrConst or IrStrConst or IrBigConst or IrNull } when target == constructor.Parameters[0]:
-          continue;
-        default:
-          return null;
-      }
-
-    return null;
-  }
+  public static IrCall FirstCall(IrFunction constructor) => (IrCall)((IrExprStmt)constructor.Body.Statements[0]).Expression;
 
   /// <summary>The message a class of the module has where its constructor names none, as .NET words it.</summary>
   public static string DefaultMessage(IrClassType type) {
@@ -177,16 +173,9 @@ internal sealed class CppExceptions {
 
   private void CheckFirst(IrClassType type, IrConstructor constructor) {
     this._function = this._functions[constructor.Function];
-    if (constructor.SkipsBase || FirstCall(this._function) is not { } first) {
-      this.Refuse("an exception class whose constructor does something in front of the one of its base class");
-      return;
-    }
-
-    if (first.Index > 0 && this._constructors.TryGetValue(first.Call.Function, out var called) && called == type)
-      this.Refuse("an exception class whose constructor does something in front of the one of its base class");
     // The object of a class below has a message that names that class.
-    if (first.Call.Arguments.Count == 1 && !this._plain.Contains(type) && this._bases.Contains(type) && type.Lineage.First(other => other.IsLibrary) == IrExceptionClass.Exception
-        && (IsLibrary(first.Call.Function) || this._constructors.TryGetValue(first.Call.Function, out var plain) && this._plain.Contains(plain)))
+    if (this._bases.Contains(type) && !this._plain.Contains(type) && FirstCall(this._function) is { Arguments.Count: 1 } first && this.MakesMessage(constructor.Function, first)
+        && type.Lineage.First(other => other.IsLibrary) == IrExceptionClass.Exception)
       this.Refuse("a constructor without a message of an exception class with one derived from it");
   }
 
@@ -195,6 +184,8 @@ internal sealed class CppExceptions {
   private void Check(IrFunction function) {
     this._function = function;
     this._views.Clear();
+    this._others.Clear();
+    this._moved.Clear();
     this._held.Clear();
     this._copies.Clear();
     this._copied.Clear();
@@ -211,15 +202,20 @@ internal sealed class CppExceptions {
     if (this._views.Count > 0 && (function.IsAsync || IrSequences.IsIterator(function)))
       this.Refuse("an exception passed to a function that runs later");
 
+    var captured = CppInPlace.Captured(function.Body);
+    this._moved.UnionWith(captured);
+    this._moved.UnionWith(Statements(function.Body).OfType<IrAssign>().Select(assign => assign.Local));
     this.Walk(function.Body, null);
 
-    if (CppInPlace.Captured(function.Body).Any(local => this._views.Contains(local)))
+    if (captured.Any(local => this._views.Contains(local)))
       this.Refuse("a closure that keeps an exception");
     // The caller may look at what it has passed.
     if (this._thrown.Any(thrown => this._views.Contains(thrown.Local) || this._read[thrown.Local] > thrown.At || thrown.Loops > this._held.GetValueOrDefault(thrown.Local)))
       this._survived.Add(function);
     foreach (var (local, at, loops) in this._writes) {
-      if (function.Parameters.Contains(local))
+      if (this._others.ContainsKey(local))
+        this.Refuse("a write to an exception with two names");
+      else if (function.Parameters.Contains(local))
         this.Refuse("a write to an exception that is a parameter");
       else if (this._copies.Contains(local) || this._copied.TryGetValue(local, out var first) && (first < at || loops > this._held.GetValueOrDefault(local)))
         this.Refuse("a write to an exception with two names");
@@ -254,6 +250,12 @@ internal sealed class CppExceptions {
           this.Walk(final, null);
         break;
       }
+      case IrDeclare { Initializer: { } first } declare when IsException(declare.Local.Type) && !this._moved.Contains(declare.Local) && Root(first) is { } root && root != this._self && this._views.Contains(root):
+        this.Look(first, caught);
+        this._named.Add(declare);
+        this._views.Add(declare.Local);
+        this._others[declare.Local] = this._others.GetValueOrDefault(root, root);
+        break;
       case IrDeclare declare when IsException(declare.Local.Type):
         this._held[declare.Local] = this._loops;
         this.Give(declare.Local, declare.Initializer, caught);
@@ -291,6 +293,10 @@ internal sealed class CppExceptions {
     }
   }
 
+  /// <summary>Every statement of a function, those of its closures too.</summary>
+  private static IEnumerable<IrStmt> Statements(IrBlock block) => CppInPlace.Statements(block)
+    .Concat(IrTree.Nodes(block).OfType<IrLambda>().SelectMany(lambda => CppInPlace.Statements(lambda.Body)));
+
   /// <summary>A variable is given an exception.</summary>
   private void Give(IrLocal local, IrExpr? value, IrLocal? caught) {
     if (value is null) {
@@ -320,14 +326,12 @@ internal sealed class CppExceptions {
   }
 
   private void Throw(object node, IrExpr value, IrLocal? caught) {
-    if (value is IrLocalRef read && read.Local == caught && this._views.Contains(read.Local)) {
+    if (caught is not null && Root(value) is { } thrown && this._others.GetValueOrDefault(thrown, thrown) == caught && !IsNarrowed(value)) {
       this._rethrown.Add(node);
       return;
     }
 
-    if (value is IrNull)
-      this.Refuse("null for an exception");
-    else if (!this.IsExact(value))
+    if (!this.IsExact(value))
       this.Refuse("the throw of an exception whose class is not known");
     else if (Root(value) is { } local && (this._isTried || this._views.Contains(local))) {
       this._thrown.Add((local, this._at, this._loops));
@@ -335,6 +339,9 @@ internal sealed class CppExceptions {
     } else
       this.Look(value, caught);
   }
+
+  /// <summary>Whether a value has a cast that may fail.</summary>
+  private static bool IsNarrowed(IrExpr value) => value is IrCast cast && (!IsBelow(cast.Value.Type, cast.Type.ClassType!) || IsNarrowed(cast.Value));
 
   private void Write(IrExpr target) {
     if (Root(target) is not { } local) {
@@ -378,21 +385,23 @@ internal sealed class CppExceptions {
         this.Visit(value, caught);
         break;
       default:
-        this.Refuse(value is IrNull ? "null for an exception" : "a choice or a computation of an exception");
+        this.Refuse(Name(value, "a choice or a computation of an exception"));
         break;
     }
   }
+
+  private static string Name(IrExpr value, string other) => value switch {
+    IrNull => "null for an exception",
+    IrFieldLoad load when load.Field == IrExceptionClass.InnerException => "the inner exception of an exception",
+    _ => other
+  };
 
   private static bool IsBelow(IrType type, IrClassType above) => type.ClassType!.DerivesFrom(above);
 
   /// <summary>An operand C++ cannot take an exception for.</summary>
   private void Operand(IrExpr value, IrLocal? caught, bool isDropped = false) {
     if (IsException(value.Type) && !isDropped)
-      this.Refuse(value switch {
-        IrNull => "null for an exception",
-        IrFieldLoad load when load.Field == IrExceptionClass.InnerException => "the inner exception of an exception",
-        _ => "an exception as a value"
-      });
+      this.Refuse(Name(value, "an exception as a value"));
     else
       this.Visit(value, caught);
   }
@@ -416,10 +425,7 @@ internal sealed class CppExceptions {
 
     switch (value) {
       case IrFieldLoad load when IsException(load.Target.Type):
-        if (load.Field == IrExceptionClass.InnerException)
-          this.Refuse("the inner exception of an exception");
-        else
-          this.Look(load.Target, caught);
+        this.Look(load.Target, caught);
         break;
       case IrTypeTest test when IsException(test.Value.Type):
         if (Root(test.Value) is not { } tested || tested == this._self)
@@ -430,9 +436,6 @@ internal sealed class CppExceptions {
           this.Refuse($"a test for {target.Name}, which C++ has no class for");
         else
           this.Look(test.Value, caught);
-        break;
-      case IrStep { Target: IrFieldLoad stepped } when IsException(stepped.Target.Type):
-        this.Write(stepped.Target);
         break;
       case IrRef { Place: IrFieldLoad place } when IsException(place.Target.Type):
         this.Refuse("a reference to a field of an exception");
@@ -461,11 +464,9 @@ internal sealed class CppExceptions {
         (this._isInLambda, this._isTried) = (isInLambda, isTried);
         break;
       }
-      case IrBlockValue block:
-        this.Walk(block.Body, caught);
-        this.Operand(block.Value, caught);
-        break;
       default:
+        if (value is IrBlockValue block)
+          this.Walk(block.Body, caught);
         foreach (var operand in IrTree.Operands(value))
           this.Operand(operand, caught);
         break;

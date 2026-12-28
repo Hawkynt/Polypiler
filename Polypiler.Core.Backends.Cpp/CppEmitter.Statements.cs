@@ -81,6 +81,11 @@ public static partial class CppEmitter {
             break;
           }
 
+          if (this._exceptions.IsName(declare)) {
+            text.Append(pad).Append(unread).Append("const ").Append(this.ExceptionCppType(declare.Local.Type.ClassType!, inHeader: false)).Append("& ").Append(name).Append(" = ").Append(this.EmitAlone(declare.Initializer!)).Append(";\n");
+            break;
+          }
+
           if (this._forms.RowOf(this.FunctionName, declare.Local) is { } row) {
             text.Append(pad).Append(unread).Append(this.RowReference(declare.Local)).Append(' ').Append(name).Append(" = ").Append(this.EmitAlone(row)).Append(";\n");
             break;

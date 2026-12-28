@@ -412,14 +412,13 @@ is written in the header alone.
 | a parameter of an exception class | `const Above& e` |
 | `e is Below`, `((Below)e).Extra` | `dynamic_cast<const Below*>(&e) != nullptr`, `dynamic_cast<const Below&>(e).extra` |
 | the throw of what the handler has caught | `throw;` |
-| a variable, a result | a value: `Above e = Above("m", 3);` |
+| a variable, a result | a value: `Above e = Above("m", 3);`; another name of an exception that a handler or a parameter names is a reference, `const Above& k = e;` |
 
 An assignment copies an exception, while the IR has two names of one object. The backend therefore refuses with
 `PLY1450`, each by name: an exception kept where its class is not known (a copy of it as its base class would lose the
 rest), a write to one that has two names, `null` for an exception, a container or a field that holds one, a closure over
 the exception of a handler, a method, a static field, an interface or a container among the members of an exception
-class, a constructor that does something in front of the one of its base class, and a test for a library class `std` has
-no class of its own for. An inner exception that nobody reads is left out with its parameters; one that is read is refused.
+class, and a test for a library class `std` has no class of its own for. An inner exception that nobody reads is left out with its parameters; one that is read is refused.
 
 ## Perl
 

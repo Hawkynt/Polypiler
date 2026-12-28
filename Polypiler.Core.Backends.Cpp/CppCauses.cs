@@ -27,12 +27,13 @@ internal sealed class CppCauses : CppMapper {
     var causes = new CppCauses();
     foreach (var constructor in constructors)
       causes._dropped.UnionWith(Enumerable.Range(1, constructor.Parameters.Count - 1)
-        .Where(position => constructor.Parameters[position] is { IsReference: false } parameter && CppExceptions.IsException(parameter.Type)).Select(position => (constructor.Name, position)));
+        .Where(position => CppExceptions.IsException(constructor.Parameters[position].Type)).Select(position => (constructor.Name, position)));
     if (causes._dropped.Count == 0)
       return module;
 
-    var nodes = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(module.Globals.SelectMany(global => global.Initializer is { } value ? IrTree.Nodes(value) : [])).ToList();
-    if (nodes.Any(node => node is IrFieldLoad load && load.Field == IrExceptionClass.InnerException || node is IrFunctionRef reference && names.Contains(reference.Function)))
+    var nodes = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).ToList();
+    var first = module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes);
+    if (nodes.Any(node => node is IrFieldLoad load && load.Field == IrExceptionClass.InnerException) || first.Any(node => causes.Given(node).Any()))
       return module;
 
     for (var count = -1; count != causes._dropped.Count;) {
@@ -57,17 +58,17 @@ internal sealed class CppCauses : CppMapper {
   /// <summary>Whether an inner exception can be left out: it is a variable, <c>null</c> or a new exception of such values.</summary>
   /// <param name="value">The value.</param>
   public static bool IsWithoutEffect(IrExpr value) => value switch {
-    IrNull or IrLocalRef => true,
+    IrNull or IrLocalRef or IrStrConst => true,
     IrNew creation => IrExceptionClass.IsLibrary(creation.Constructor) && creation.Arguments.All(IsWithoutEffect),
     _ => IrPurity.IsPure(value)
   };
 
   protected override IrExpr Value(IrExpr expression) => this.Inside(expression switch {
     IrNew creation when this.Given(creation).Any() => creation with { Arguments = [.. creation.Arguments.Where((_, index) => !this._dropped.Contains((creation.Constructor.Function, index + 1)))] },
-    IrCall call when this.Given(call).Any() => call with { Arguments = [.. call.Arguments.Where((_, index) => !this._dropped.Contains((call.Function, index)))] },
     // The variable of a constructor that lost its parameter must not be named any more.
     IrCall { Arguments: [var made, var message, { Type.IsObject: true }] } call when IrExceptionClass.ConstructorOf(call.Function) is { } library
       => call with { Function = IrExceptionClass.Constructor(Owner(library), 1).Function, Arguments = [made, message] },
+    IrCall call when this.Given(call).Any() => call with { Arguments = [.. call.Arguments.Where((_, index) => !this._dropped.Contains((call.Function, index)))] },
     _ => expression
   });
 
