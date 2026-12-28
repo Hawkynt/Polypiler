@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Core.Backends.Go;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -81,7 +82,7 @@ public sealed class GoInitializerSteps {
   public void Translate() => this.TranslateFor(GoProfile.Default);
 
   [When("^it is translated to Go for \"(.*)\"$")]
-  public void Translate(string profile) => this.TranslateFor(GoProfile.Parse(profile)!);
+  public void Translate(string profile) => this.TranslateFor(GoProfile.Parse(profile));
 
   private void TranslateFor(GoProfile profile) {
     this._translation = GoFixtures.Translate(this._module!, profile);
