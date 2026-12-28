@@ -9,7 +9,7 @@ namespace Polypiler.Core.Backends.Cpp;
 /// Copies of the helpers of a module (#4006): one that every call shares, as <c>slice</c> and <c>fill</c> of JavaScript are,
 /// holds words for no call as soon as one gives it something else. Each call gets a copy at first, those inside a copy too;
 /// of the copies that hold the same places as words one is left, and calls that gain nothing go to the helper itself again.
-/// Procedure cloning after Cooper, Hall and Kennedy (ICCL 1992), as in <see cref="CppWordCopies"/>.
+/// Procedure cloning after Cooper, Hall and Kennedy (ICCL 1992), as in <see cref="CppCopies"/>.
 /// </summary>
 internal sealed class CppWordHelpers : CppMapper {
 

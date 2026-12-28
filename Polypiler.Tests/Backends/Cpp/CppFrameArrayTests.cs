@@ -13,8 +13,8 @@ namespace Polypiler.Tests.Backends.Cpp;
 
 /// <summary>
 /// The arrays in the frame of a C++ function: one of a known, small length that never leaves its function (#4038), or only
-/// goes to and comes from functions the module alone calls (#4041), is a <c>std::array</c>, any other one stays a
-/// <c>std::vector</c>, and both give the values of the interpreter.
+/// goes to and comes from functions the module alone calls (#4041), or private copies of those others may call (#4054), is
+/// a <c>std::array</c>, any other one stays a <c>std::vector</c>, and both give the values of the interpreter.
 /// </summary>
 [TestFixture]
 public sealed class CppFrameArrayTests {
@@ -152,10 +152,6 @@ public sealed class CppFrameArrayTests {
     public sealed class Holder { private int[] _kept; public Holder(int[] a) { _kept = a; } public int At(int i) => _kept[i]; public void Set(int i) { _kept = new int[] { i, 2, 3, 4 }; } }
     public static class Leaves {
       private static long[] _state = new long[] { 1, 2 };
-      public static uint[] Make(int i) { var w = new uint[4]; w[1] = (uint)i + 40u; return w; }
-      public static uint FromPublic(int i) => Make(i)[1];
-      public static byte Given(byte[] a) => a[0];
-      public static int ToPublic(int i) => Given(new byte[] { (byte)i });
       private static short[] Value(int i) { short[] a = { (short)i, 2 }; return a; }
       private static int Run(Func<int, short[]> f, int i) => f(i)[0];
       public static int ByValue(int i) => Run(Value, i);
@@ -208,6 +204,150 @@ public sealed class CppFrameArrayTests {
   public void AnArrayOthersThanPrivateFunctionsHold_StaysOnTheHeap([Values] CppStandard standard) {
     var source = Check(Leaving, standard);
     Assert.That(source, Does.Not.Contain("std::array<"));
+  }
+
+  /// <summary>Test design of #4054, 1, 2, 3, 6 and 9: the calls of the module go to copies whose arrays are in a frame.</summary>
+  private const string Copied = """
+    using System;
+    public sealed class Engine {
+      private uint _key;
+      public Engine(uint key) { _key = key; }
+      public uint[] Turn(uint[] s) { uint[] r = { s[1], s[0] * 3u }; return r; }
+      public uint[] Twice(uint[] s) { uint[] r = this.Turn(this.Turn(s)); r[0]++; return r; }
+      public static uint[] Half(uint[] s) { uint[] r = { s[0] >> 1, s[1] >> 1 }; return r; }
+      public uint Run(int i) { var s = this.Twice(new uint[] { (uint)i, 9u }); s = Engine.Half(s); return s[0] * 31 + (s[1] ^ _key); }
+    }
+    public sealed class Secret { private int _x; public Secret(int x) { _x = x; } public static int[] Open(Secret s, int i) { int[] a = { s._x, i }; return a; } }
+    public static class Copies {
+      public static uint[] Add(uint h, uint l, uint k) { var lo = l + k; uint[] r = { h + (lo < l ? 1u : 0u), lo }; return r; }
+      public static uint Scenario(int i) { var a = Add((uint)i, 5u, 4294967295u); var b = Add(a[0], a[1], 7u); return b[0] * 100u + b[1]; }
+      public static int Read(int[] a, int i) => a[i];
+      public static int Reads(int i) { int[] a = { i, 4, 5 }; return Read(a, i) * 10 + Read(new int[] { 7, 8, 9 }, 1); }
+      public static void Write(long[] a) { a[0] += 3; a[1]--; }
+      public static long Writes(int i) { var a = new long[2]; a[0] = i; Write(a); Write(a); return a[0] * 10 + a[1]; }
+      public static byte[] Outer(int i) { var a = Inner(i); a[0] += 2; return a; }
+      public static byte[] Inner(int i) { byte[] a = { (byte)i, 3 }; return a; }
+      public static int Chain(int i) { var a = Outer(i); return a[0] * 10 + a[1]; }
+      public static int Down(float[] a, int i) => i <= 0 ? (int)a[1] : Down(a, i - 1) + (int)a[0];
+      public static int Lent(int i) { var a = new float[2]; a[0] = 1.5f; a[1] = 2.5f; return Down(a, i); }
+      public static int Hidden(int i) => Secret.Open(new Secret(i), 4)[0];
+      public static int Methods(int i) => (int)new Engine(5).Run(i);
+      public static short[] Named(int i) { short[] a = { (short)i, 2 }; return a; }
+      private static int Run(Func<int, short[]> f, int i) => f(i)[0];
+      public static int Value(int i) => Run(Named, i);
+      public static int Beside(int i) => Named(i + 1)[0];
+    }
+    """;
+
+  /// <summary>Test design of #4054, 4: a call that keeps the array stays with the function, the others go to the copy.</summary>
+  private const string Apart = """
+    using System;
+    public sealed class Mixer {
+      public uint[] Raw(int n) => new uint[n];
+      public uint[] Sum(uint[] s) { uint[] r = { s[0], this.Raw(3)[0] }; return r; }
+      public uint Run(int i) => this.Sum(new uint[] { (uint)i, 2u })[0];
+    }
+    public static class Apart {
+      public static double[] Kept(int i) { double[] a = { i, 2 }; return a; }
+      public static double Elements(int i) { var rows = new double[1][]; rows[0] = Kept(i); var b = Kept(i + 1); return rows[0][0] * 10 + b[0]; }
+      public static int First(int[] a) => a[0];
+      public static int Lengths(int i) => First(new int[i + 1]) + First(new int[] { i, 2 });
+      public static uint[] Pair(uint i) { uint[] a = { i, 3u }; return a; }
+      public static uint[] Around(uint i) { var a = Pair(i); a[1]++; return a; }
+      public static uint OnObject(int i) => new Mixer().Run(i);
+      public static uint Nested(int i) { var rows = new uint[1][]; rows[0] = Around((uint)i); return rows[0][1] * 10 + Around(7u)[0]; }
+    }
+    """;
+
+  /// <summary>Test design of #4054, 4, 5 and 7: no copy of these functions would have an array in a frame.</summary>
+  private const string Uncopied = """
+    using System;
+    public abstract class Shape { public abstract int[] Sides(int i); public int First(int i) => Sides(i)[0]; }
+    public sealed class Square : Shape { public override int[] Sides(int i) { int[] a = { i, i }; return a; } }
+    public sealed class Keyed { private long _key; public Keyed(long key) { _key = key; } public long[] Of(long i) { long[] a = { i ^ _key, 1 }; return a; } }
+    public static class Plain {
+      public static uint[] Alone(int i) { uint[] a = { (uint)i, 1u }; return a; }
+      public static byte[] Sized(int i) => new byte[i + 1];
+      public static int Unknown(int i) { var a = Sized(i); a[0] = 4; return a[0] + a.Length; }
+      public static short[] Kept(int i) { short[] a = { (short)i, 2 }; return a; }
+      public static int Element(int i) { var rows = new short[2][]; rows[0] = Kept(i); rows[1] = Kept(i + 1); return rows[0][0] * 10 + rows[1][0]; }
+      public static ushort[] Down(ushort[] a, int i) => i <= 0 ? a : Down(new ushort[] { a[1], (ushort)(a[0] + i) }, i - 1);
+      public static int Recursive(int i) { var a = Down(new ushort[] { 1, 2 }, i); return a[0] * 100 + a[1]; }
+      public static int Overridden(int i) => new Square().First(i);
+      public static long WithObject(int i) => new Keyed(5).Of(i)[0];
+    }
+    """;
+
+  [Test, Category("Slow")]
+  public void AFunctionOthersMayCall_HasACopyWithItsArraysInTheFrame([Values] CppStandard standard) {
+    var source = Check(Copied, standard);
+    Assert.Multiple(() => {
+      Assert.That(source, Does.Contain("static std::array<std::uint32_t, 2> add_frames(std::uint32_t h, std::uint32_t l, std::uint32_t k)"));
+      Assert.That(source, Does.Contain("\nstd::vector<std::uint32_t> add(std::uint32_t h, std::uint32_t l, std::uint32_t k)"), "the function itself keeps its signature");
+      Assert.That(source, Does.Contain("static std::int32_t read_frames(const std::array<std::int32_t, 3>& a, std::int32_t i)").And.Contain("static void write_frames(std::array<std::int64_t, 2>& a)"));
+      Assert.That(source, Does.Contain("a = inner_frames(i);").And.Contain("a = outer_frames(i);").And.Contain("a = inner(i);"), "a copy calls copies, a function others call does not");
+      Assert.That(source, Does.Contain("turn_frames(turn_frames(s))").And.Contain("down_frames(a, "), "a method on its own object, and a function that calls itself");
+      Assert.That(Regex.Count(source, @"\bnamed_frames\("), Is.EqualTo(3), "the function value stays, the call beside it does not");
+    });
+  }
+
+  [Test, Category("Slow")]
+  public void ACallThatKeepsTheArray_LeavesTheOthersTheirCopy([Values] CppStandard standard) {
+    var source = Check(Apart, standard);
+    Assert.Multiple(() => {
+      Assert.That(source, Does.Contain("ply_at(rows, 0) = kept(i);").And.Contain("std::array<double, 2> b = kept_frames("));
+      Assert.That(source, Does.Contain("static std::int32_t first_frames(const std::array<std::int32_t, 2>& a)").And.Match(@"[^_]first\(ply_new_array"));
+      Assert.That(source, Does.Contain("ply_at(rows, 0) = around(").And.Contain("around_frames(7u)[0]").And.Contain("a = pair_frames(i);"));
+      Assert.That(source, Does.Not.Contain("sum_frames").And.Contain("this->raw(3)"), "a copy has no object to call a method on that has no copy");
+    });
+  }
+
+  [Test, Category("Slow")]
+  public void AFunctionWhoseCopyWouldGainNothing_HasNone([Values] CppStandard standard) {
+    var source = Check(Uncopied, standard);
+    Assert.That(source, Does.Not.Contain("_frames").And.Not.Contain("std::array<"));
+  }
+
+  /// <summary>Test design of #4054, 8: a function has a copy up to the limit of nodes, and none above it.</summary>
+  [TestCase(0, true)]
+  [TestCase(1, false)]
+  public void AFunctionOfManyNodes_HasNoCopy(int more, bool isCopied) {
+    var array = IrType.Array(IrType.I32);
+    var n = L("n", IrType.I32);
+    IrStmt end = new IrReturn(new IrIntrinsic(IrIntrinsicOp.ArrayOf, array, [R(n), I(5)]));
+    var made = Function("made", array, [n], [.. Enumerable.Range(0, CppFrameCopies.Limit + more - IrTree.Nodes(Block(end)).Count()).Select(_ => new IrExprStmt(R(n))), end]) with { IsPublic = true };
+    var f = Function("f", IrType.I32, [n], [new IrReturn(new IrArrayLoad(new IrCall("made", array, [R(n)]), I(1)))]) with { IsPublic = true };
+    var module = new IrModule("Nodes", [made, f]);
+    Assert.That(IrTree.Nodes(made.Body).Count(), Is.EqualTo(CppFrameCopies.Limit + more));
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    Assert.That(Source(module, CppProfile.Cpp20).Contains("made_frames", StringComparison.Ordinal), Is.EqualTo(isCopied));
+  }
+
+  /// <summary>Test design of #4054, 8: the copies for one call each take a limited number of nodes; above it a call that keeps the array costs all their copy.</summary>
+  [TestCase(1, true)]
+  [TestCase(40, false)]
+  public void ManyCalls_AreNotToldApart(int calls, bool isCopied) {
+    var body = string.Concat(Enumerable.Repeat("a[0] += i * 3; ", 80));
+    var source = Source(ImportCSharp($$"""
+      public static class Many {
+        public static int[] Made(int i) { int[] a = { i, 2 }; {{body}} return a; }
+        public static int Keeps(int i) { var rows = new int[1][]; rows[0] = Made(i); return rows[0][0]; }
+        public static int Uses(int i) { var sum = 0; {{string.Concat(Enumerable.Range(0, calls).Select(call => $"sum += Made(i + {call})[0]; "))}} return sum; }
+      }
+      """), CppProfile.Cpp20);
+    Assert.That(source.Contains("made_frames", StringComparison.Ordinal), Is.EqualTo(isCopied), source);
+  }
+
+  /// <summary>Test design of #4054, 9: a name that is taken is left alone.</summary>
+  [Test]
+  public void ACopy_TakesAFreeName() {
+    var source = Source(ImportCSharp("""
+      public static class Names {
+        public static int[] Made(int i) { int[] a = { i, 2 }; return a; }
+        public static int MadeFrames(int i) => Made(i)[0];
+      }
+      """), CppProfile.Cpp20);
+    Assert.That(source, Does.Match(@"static std::array<std::int32_t, 2> made_frames_?2\(").And.Contain("std::int32_t made_frames(std::int32_t i)"));
   }
 
   /// <summary>Every operation that takes an array takes one a call has just given, which no variable holds.</summary>

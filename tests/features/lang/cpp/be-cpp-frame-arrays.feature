@@ -29,8 +29,22 @@ Feature: C++ keeps a small array of a function in its frame
       | cpp/cpp20 |
       | cpp/cpp23 |
 
-  Scenario: An array a caller of the module may give or get stays on the heap
-    Given the C# class body "public static uint[] Make(int i) { var w = new uint[4]; w[1] = (uint)i + 40u; return w; } public static uint F(int i) => Make(i)[1];"
+  Scenario Outline: A function others may call has a private copy that gives a std::array
+    Given the C# class body "public static uint[] Add(uint h, uint l, uint k) { var lo = l + k; uint[] r = { h + (lo < l ? 1u : 0u), lo }; return r; } public static uint F(int i) { var a = Add((uint)i, 5u, 4294967295u); var b = Add(a[0], a[1], 7u); return b[0] * 100u + b[1]; }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "static std::array<std::uint32_t, 2> add_frames(std::uint32_t h, std::uint32_t l, std::uint32_t k)"
+    And the C++ contains "std::vector<std::uint32_t> add(std::uint32_t h, std::uint32_t l, std::uint32_t k)"
+    And the C++ contains "std::array<std::uint32_t, 2> b = add_frames(a[0], a[1], 7u);"
+    And the program prints "311" for 2
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A function whose array the module keeps has no copy
+    Given the C# class body "public static uint[] Make(int i) { var w = new uint[4]; w[1] = (uint)i + 40u; return w; } public static uint F(int i) { var rows = new uint[1][]; rows[0] = Make(i); return rows[0][1]; }"
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "std::array"
     And the program prints "42" for 2

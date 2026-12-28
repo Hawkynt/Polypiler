@@ -95,7 +95,7 @@ internal sealed class CppFrameArrays {
     _ => Elements(value).Count
   };
 
-  private static bool IsArray(IrType type) => type is { IsArray: true } or { IsList: true } && IsNumber(type.Element!);
+  public static bool IsArray(IrType type) => type is { IsArray: true } or { IsList: true } && IsNumber(type.Element!);
 
   private static bool IsNumber(IrType type) => type.IsEnum || type.IsNumeric || type.Representation == IrType.Bool;
 
