@@ -641,6 +641,43 @@ public sealed class PerlEcmaOperationsTests {
   }
 
   /// <summary>
+  /// Math::BigInt::Calc keeps decimal limbs: its binary shifts work out <c>2 ** n</c> on every call
+  /// (#4056). A shift divides or multiplies by a power worked out once per count.
+  /// </summary>
+  [Test]
+  public void ShiftOfAMathBigInt_WorksOutEachPowerOfTwoOnce() {
+    var a = L("a", IrType.BigInt);
+    var n = L("n", IrType.I32);
+    var module = new IrModule("Powers", [
+      Function("shr", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftRight, R(a), R(n)))),
+      Function("shl", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftLeft, R(a), R(n))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    RunPerl(Emit(module), "Powers", """
+      my $powers = 0;
+      { no warnings 'redefine'; no strict 'refs';
+        Math::BigInt->bzero();
+        my $lib = Math::BigInt->config('lib');
+        my $pow = \&{"${lib}::_pow"};
+        *{"${lib}::_pow"} = sub { $powers++; goto &$pow }; }
+      sub B { Math::BigInt->new($_[0]) }
+      sub check { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      for (1 .. 2) {
+        check(Powers::shr(B('1329227995784915872903807060280356921'), 32), '309485009821345068724781056', '2^120 + 12345 >> 32');
+        check(Powers::shl(B('1329227995784915872903807060280356921'), 32), '5708990770823839524233143877798033566902255616', '2^120 + 12345 << 32');
+        check(Powers::shr(B('-1329227995784915872903807060280356921'), 32), '-309485009821345068724781057', '-(2^120 + 12345) >> 32 floors');
+        check(Powers::shl(B('-1329227995784915872903807060280356921'), 32), '-5708990770823839524233143877798033566902255616', '-(2^120 + 12345) << 32');
+      }
+      check(Powers::shr(B('-18446744073709551617'), 64), '-2', '-(2^64 + 1) >> 64');
+      check(Powers::shr(B('18446744073709551617'), 1), '9223372036854775808', '2^64 + 1 >> 1');
+      check(Powers::shl(B('-18446744073709551617'), 1), '-36893488147419103234', '-(2^64 + 1) << 1');
+      check(Powers::shr(B('1180591620717411303424'), 200), '0', 'more bits than the value has');
+      check(Powers::shr(B('-1180591620717411303424'), 200), '-1', 'more bits than a negative value has');
+      die "$powers powers of two for 4 counts\n" if $powers > 4;
+      """);
+  }
+
+  /// <summary>
   /// A product beyond 64 bits multiplies the magnitudes in the library of Math::BigInt, without
   /// <c>new</c>, <c>bmul</c> and <c>round</c> (#4057); a result inside the plain bounds stays plain.
   /// </summary>

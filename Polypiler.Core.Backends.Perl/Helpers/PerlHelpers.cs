@@ -804,31 +804,22 @@ internal static class PerlHelpers {
           $value = Math::BigInt->new($value) unless ref($value);
           # The magnitude is shifted by the library itself: the methods of Math::BigInt check, copy and round
           # around one library call at several times its cost (#4046).
-          our $_ply_bi_lib;
+          our ($_ply_bi_lib, %_ply_bi_pow2);
           my $lib = $_ply_bi_lib //= Math::BigInt->config('lib');
           my $sign = $value->{sign};
           my $magnitude = $lib->_copy($value->{value});
+          # Math::BigInt::Calc keeps decimal limbs and works out 2 ** n for every binary shift: the power is
+          # worked out once per count and the magnitude multiplied or divided by it (#4056).
+          my $power = $_ply_bi_pow2{abs $count} //= $lib->_pow($lib->_new(2), $lib->_new(abs $count));
           if ($count >= 0) {
-              $magnitude = $lib->_lsft($magnitude, $lib->_new($count), 2);
+              $magnitude = $lib->_mul($magnitude, $power);
           } elsif ($sign eq '+') {
-              $magnitude = $lib->_rsft($magnitude, $lib->_new(-$count), 2);
+              $magnitude = scalar $lib->_div($magnitude, $power);
           } else {
               # A shift of a negative value floors (#4028): x >> n is -(((-x - 1) >> n) + 1).
-              $magnitude = $lib->_inc($lib->_rsft($lib->_dec($magnitude), $lib->_new(-$count), 2));
+              $magnitude = $lib->_inc(scalar $lib->_div($lib->_dec($magnitude), $power));
           }
           return _ply_bi_of_mag($sign, $magnitude);
-      }
-          # The bounds of _ply_bi_norm, read off the digits of the magnitude.
-          my $digits = $lib->_len($magnitude);
-          if ($digits <= 20) {
-              my $text = $lib->_str($magnitude);
-              if ($sign eq '+') {
-                  return 0 + $text if $digits < 20 || $text le '18446744073709551615';
-              } elsif ($digits < 19 || ($digits == 19 && $text le '9223372036854775807')) {
-                  return 0 + "-$text";
-              }
-          }
-          return bless { sign => $sign, value => $magnitude }, 'Math::BigInt';
       }
       """,
     [BigToInteger] = """
