@@ -42,3 +42,18 @@ entries:
           - { arguments: ['03', '3'], expected: throws, source: 'a count without its byte' }
           - { arguments: ['0307', '4'], expected: throws, source: 'three bytes of four' }
       - { name: Size, decodes: Pairs.Encode, vectors: [] }
+  - id: mini.marked
+    fixture: mini.csharp
+    type: Marked
+    uses: [Runs]
+    methods:
+      - name: Pack
+        values: { marker: ['0', '0xFF'] }
+        vectors:
+          - { arguments: ['0707070707', '0'], expected: '000507', source: 'five times 7 behind the marker' }
+      - name: Unpack
+        throws: true
+        decodes: Marked.Pack
+        values: { marker: ['0', '0xFF'] }
+        vectors:
+          - { arguments: ['000507', '0', '5'], expected: '0707070707', source: 'five times 7 behind the marker' }
