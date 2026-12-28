@@ -158,6 +158,7 @@ public sealed class IdleCheckTests {
   [TestCase("if (x < 0 || x > 99) return 0; b[0] = checked((byte)(x + 12)); return 0;", "b[0] = uint8(x + 12)")]
   [TestCase("if (x < 12 || x > 99) return 0; b[0] = checked((byte)(x - 12)); return 0;", "b[0] = uint8(x - 12)")]
   [TestCase("if (x < 0 || x > 9) return 0; b[0] = checked((byte)(x * 12)); return 0;", "b[0] = uint8(x * 12)")]
+  [TestCase("if (n < 0 || n > 99) return 0; b[0] = checked((byte)(int)n); return 0;", "b[0] = uint8(n)")]
   [TestCase("if (x < -99 || x > 0) return 0; b[0] = checked((byte)-x); return 0;", "b[0] = uint8(-x)")]
   // It may not.
   [TestCase("if (x > 2147483636) return 0; return checked(x + 12);", "return plyAddCheckedInt32(x, 12)")]
