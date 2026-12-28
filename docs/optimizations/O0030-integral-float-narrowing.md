@@ -205,8 +205,9 @@ module, so a recursion that counts down is bounded by its first call; what is be
 A parameter or result that is an `f64` becomes an integer under the rules for a variable: every value is a whole number
 below 2^53, and a conversion or a comparison reads it, on either side of a call or behind further ones. One that is only
 compared stays an `f64` where an argument is computed as a double or the integer would be made a double again. One caller
-that passes a fraction, a `NaN` or a `-0` keeps the double for all. A module that takes more than 2,000,000 visits is
-lowered function by function.
+that passes a fraction, a `NaN` or a `-0` keeps the double for all. A result that has to stay an `f64`, such as a remainder
+that may be `-0`, asks nothing of the parameters it is computed from: `IrIntegralFloats` may still copy the whole function
+with integers. A module that takes more than 2,000,000 visits is lowered function by function.
 
 ```text
 fn sum(a, n: f64) { …; while (f64(i) < n) … }    sum(t, f64(length(t)) - 1.0)      before

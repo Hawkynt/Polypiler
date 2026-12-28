@@ -69,6 +69,8 @@ public sealed class FloatCountersCallsTests {
   [TestCase("function h(x) { return T[x + 1] | 0; } function g(x) { return h(x + 1); }", "g(T.length - 4)", "i32:u8")]
   [TestCase("function g(x) { return x * 2 + 1; }", "T[g(T.length - 6)]", "i32:i64")]
   [TestCase("function h(x) { return x + 1; } function g(x) { return h(x) + h(x + 1); }", "T[g(T.length - 7)]", "i32:i64")]
+  // The remainder may be -0, so the result stays a double: its parameter has no use for an integer then (O0030 copies the function whole).
+  [TestCase("function g(x) { return (x * 13 + 16) % 17; }", "g(n + 9)", "f64:f64")]
   public void WholeNumbers_StayIntegers(string functions, string value, string signature) {
     var lowered = Lowered(Script($"const T = [3, 1, 4, 1, 5, 9, 2, 6, 5]; {functions} export function f(n, d) {{ n = n | 0; d = +d; return ({value}) | 0; }}"));
     Assert.That(Signature(lowered), Is.EqualTo(signature));

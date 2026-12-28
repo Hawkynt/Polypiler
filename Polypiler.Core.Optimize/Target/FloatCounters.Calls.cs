@@ -37,6 +37,9 @@ public static partial class FloatCounters {
 
       public bool Returns { get; set; }
 
+      /// <summary>Whether the result can be an integer.</summary>
+      public bool IsWhole => this is { Returns: true, Result.IsExact: true };
+
       public int Growths { get; set; }
 
     }
@@ -198,7 +201,7 @@ public static partial class FloatCounters {
       var compared = this.Demanded(walk => walk.ComparedLocals, (walk, more) => walk.ComparedFrom(more));
       foreach (var function in this._module.Functions)
         this._lowerings.Add(function.Name, new(function, this._uses[function.Name], this._walks[function.Name], converted[function.Name], compared[function.Name], this));
-      foreach (var function in this._module.Functions.Where(function => function.ReturnType == IrType.F64 && this._own.TryGetValue(function.Name, out var known) && known is { Returns: true, Result.IsExact: true })) {
+      foreach (var function in this._module.Functions.Where(function => function.ReturnType == IrType.F64 && this._own.TryGetValue(function.Name, out var known) && known is { IsWhole: true })) {
         var result = Result(function.Name);
         var isConverted = converted.Values.Any(found => found.Contains(result));
         if (!isConverted && !compared.Values.Any(found => found.Contains(result)))
@@ -232,16 +235,20 @@ public static partial class FloatCounters {
       return isEnd;
     }
 
-    /// <summary>The variables of each function that something reads, on this side of a call or on the other.</summary>
+    /// <summary>
+    /// The variables of each function that something reads, on this side of a call or on the other. A result that stays a
+    /// double asks nothing of what it is computed from: <c>IrIntegralFloats</c> may still compute all of it with integers.
+    /// </summary>
     /// <param name="here">Those a function itself reads.</param>
     /// <param name="from">Those that further parameters and results take their values from.</param>
     private Dictionary<string, IReadOnlySet<IrLocal>> Demanded(Func<Walk, IReadOnlySet<IrLocal>> here, Func<Walk, IEnumerable<IrLocal>, IReadOnlySet<IrLocal>> from) {
       var found = this._walks.ToDictionary(pair => pair.Key, pair => here(pair.Value), StringComparer.Ordinal);
+      var results = this._own.Where(pair => pair.Value.IsWhole).Select(pair => Result(pair.Key)).ToHashSet();
       var crossed = new HashSet<IrLocal>();
       while (true) {
         var more = new HashSet<IrLocal>();
         foreach (var (name, locals) in found) {
-          more.UnionWith(locals.Where(local => local.Name.EndsWith(" result", StringComparison.Ordinal)));
+          more.UnionWith(locals.Where(results.Contains));
           if (this.IsOwn(name))
             more.UnionWith(this.Declared(name).Parameters.Select((parameter, index) => (parameter, index)).Where(pair => locals.Contains(pair.parameter)).Select(pair => Parameter(name, pair.index)));
         }
