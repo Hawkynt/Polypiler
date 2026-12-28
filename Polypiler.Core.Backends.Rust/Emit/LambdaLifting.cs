@@ -9,8 +9,9 @@ namespace Polypiler.Core.Backends.Rust.Emit;
 /// <summary>
 /// Closures that only their own function calls, lifted into functions of the module (#2550): a lambda called where it
 /// is made, <c>(() =&gt; …)()</c>, or held by a variable nothing gives another value, lends or captures, which only calls
-/// it, <c>const s = (i) =&gt; f(iv, i); s(0);</c>. The function takes what the lambda captures before its own parameters,
-/// and each call passes the variables as they are then, which is what the closure reads where it runs. Only a lambda
+/// it, <c>const s = (i) =&gt; f(iv, i); s(0);</c>, or by a function declaration, which JavaScript hoists. The function
+/// takes what the lambda captures after its own parameters, and each call passes the variables as they are once its
+/// arguments are evaluated, which is what the closure reads where it runs. Only a lambda
 /// that captures an array or a collection, which a Rust closure would have to borrow for as long as it lives, and that
 /// gives none of its captures another value - a number it changes is held in an array of one element first; a lambda
 /// inside an async function or an iterator stays.
@@ -41,19 +42,44 @@ internal static class LambdaLifting {
       return function;
 
     // The variables that hold a lambda and are only called: declared with it once, never assigned, named only as a callee.
+    // A function declaration is one too: declared with no value and given its closure once, which JavaScript hoists - the
+    // lifted function runs with the captures as they are where it is called, wherever that is (block/darkcrypt-khufu512.js).
     var statements = ArrayOwnership.Statements(function.Body).ToList();
     var callees = nodes.OfType<IrInvoke>().Select(invoke => invoke.Callee).ToHashSet(ReferenceEqualityComparer.Instance);
     var held = new Dictionary<IrLocal, IrLambda>(ReferenceEqualityComparer.Instance);
     foreach (var declare in statements.OfType<IrDeclare>()) {
-      if (declare is not { Local: var local, Initializer: IrLambda lambda } || !Liftable(lambda)
+      var local = declare.Local;
+      var assigns = statements.OfType<IrAssign>().Where(assign => ReferenceEquals(assign.Local, local)).ToList();
+      var lambda = declare.Initializer switch {
+        IrLambda given when assigns.Count == 0 => given,
+        null when assigns is [{ Value: IrLambda given }] => given,
+        _ => null
+      };
+      if (lambda is null || !Liftable(lambda, calls: true)
           || statements.Count(statement => statement is IrDeclare other && ReferenceEquals(other.Local, local)) != 1
-          || statements.Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, local))
-          || lambdas.Any(other => other.Captures.Contains(local))
           || nodes.Any(node => node is IrLocalRef reference && ReferenceEquals(reference.Local, local) && !callees.Contains(node)))
         continue;
 
       held[local] = lambda;
     }
+
+    // A lambda another lambda captures is lifted only where that one is too and calls it: the lifted caller is given what
+    // the lambda it calls captures, and passes it on. Never where lambdas call each other round; and only a lambda given an
+    // array or a collection that way, as a lambda that captures one is.
+    for (var changed = true; changed;) {
+      changed = false;
+      foreach (var local in held.Keys.ToList())
+        if (lambdas.Any(other => other.Captures.Contains(local) && !held.Values.Contains(other, ReferenceEqualityComparer.Instance))
+            || Reaches(held, held[local], local, new HashSet<IrLambda>(ReferenceEqualityComparer.Instance))
+            || !Given(held[local]).Any(capture => capture.Type.IsArray || capture.Type.IsCollection)) {
+          held.Remove(local);
+          changed = true;
+        }
+    }
+
+    // What a lifted lambda is given: what it captures, and in place of a lambda it calls what that one is given.
+    List<IrLocal> Given(IrLambda lambda)
+      => [.. lambda.Captures.SelectMany(capture => held.TryGetValue(capture, out var called) ? Given(called) : [capture]).Distinct(ReferenceEqualityComparer.Instance).Cast<IrLocal>()];
 
     var made = new Dictionary<IrLambda, string>(ReferenceEqualityComparer.Instance);
     string NameOf(IrLambda lambda) {
@@ -68,15 +94,17 @@ internal static class LambdaLifting {
       }
 
       made[lambda] = name;
-      lifted.Add(new IrFunction(name, false, lambda.ReturnType, [.. lambda.Captures, .. lambda.Parameters], lambda.Locals, lambda.Body));
+      lifted.Add(new IrFunction(name, false, lambda.ReturnType, [.. lambda.Parameters, .. Given(lambda)], lambda.Locals, AliasSpecialization.Rewrite(lambda.Body, Lift)));
       return name;
     }
 
-    var body = AliasSpecialization.Rewrite(function.Body, expression => expression switch {
-      IrInvoke { Callee: IrLambda lambda } invoke when Liftable(lambda) => Call(NameOf(lambda), lambda, invoke),
-      IrInvoke { Callee: IrLocalRef { Local: var local } } invoke when held.TryGetValue(local, out var lambda) => Call(NameOf(lambda), lambda, invoke),
+    IrExpr Lift(IrExpr expression) => expression switch {
+      IrInvoke { Callee: IrLambda lambda } invoke when Liftable(lambda) => Call(NameOf(lambda), Given(lambda), invoke),
+      IrInvoke { Callee: IrLocalRef { Local: var local } } invoke when held.TryGetValue(local, out var lambda) => Call(NameOf(lambda), Given(lambda), invoke),
       _ => expression
-    });
+    };
+
+    var body = AliasSpecialization.Rewrite(function.Body, Lift);
     if (made.Count == 0)
       return function;
 
@@ -86,7 +114,8 @@ internal static class LambdaLifting {
 
   /// <summary>
   /// A function with the numbers a liftable lambda gives new values, <c>si++</c> of <c>const sks = () =&gt; { sk[si++] = …; }</c>,
-  /// held in arrays of one element: the lifted function writes the element, which the function and every closure read.
+  /// held in arrays of one element: the lifted function writes the element, which the function and every closure read. A lambda
+  /// that captures a function value counts, as it may call a lambda that is lifted with it.
   /// Only variables the function declares with a value, outside every loop header.
   /// </summary>
   private static IrFunction Boxed(IrFunction function) {
@@ -99,7 +128,7 @@ internal static class LambdaLifting {
       _ => Enumerable.Empty<IrLocal?>()
     }).OfType<IrLocal>().ToHashSet(ReferenceEqualityComparer.Instance);
     var boxes = new Dictionary<IrLocal, IrLocal>(ReferenceEqualityComparer.Instance);
-    foreach (var lambda in IrTree.Nodes(function.Body).OfType<IrLambda>().Where(lambda => lambda.Captures.Any(capture => capture.Type.IsArray || capture.Type.IsCollection)))
+    foreach (var lambda in IrTree.Nodes(function.Body).OfType<IrLambda>().Where(lambda => lambda.Captures.Any(capture => capture.Type.IsArray || capture.Type.IsCollection || capture.Type.IsFunction)))
       foreach (var capture in Changed(lambda))
         if ((capture.Type.IsInteger || capture.Type.IsFloat) && declared.Contains(capture) && !looped.Contains(capture)
             && statements.Count(statement => statement is IrDeclare other && ReferenceEquals(other.Local, capture)) == 1 && !boxes.ContainsKey(capture))
@@ -145,13 +174,28 @@ internal static class LambdaLifting {
       }))
       .Where(lambda.Captures.Contains).Distinct(ReferenceEqualityComparer.Instance).Cast<IrLocal>();
 
-  /// <summary>The call of a lifted lambda: what it captures, then the arguments.</summary>
-  private static IrCall Call(string name, IrLambda lambda, IrInvoke invoke)
-    => new(name, invoke.Type, [.. lambda.Captures.Select(capture => (IrExpr)new IrLocalRef(capture)), .. invoke.Arguments]);
+  /// <summary>
+  /// The call of a lifted lambda: the arguments, then what it is given. The arguments are evaluated first, as before a call of
+  /// the closure; the captures follow as they are once they are, which is what the closure reads where it runs - an argument
+  /// may change one, or call another lifted lambda that does.
+  /// </summary>
+  private static IrCall Call(string name, IReadOnlyList<IrLocal> given, IrInvoke invoke)
+    => new(name, invoke.Type, [.. invoke.Arguments, .. given.Select(capture => (IrExpr)new IrLocalRef(capture))]);
 
-  /// <summary>Whether a lambda may be a function of the module: it captures an array or a collection, gives no capture another value, and awaits nothing.</summary>
-  private static bool Liftable(IrLambda lambda) {
-    if (!lambda.Captures.Any(capture => capture.Type.IsArray || capture.Type.IsCollection))
+  /// <summary>Whether a held lambda calls, itself or through the held lambdas it captures, the variable that holds one.</summary>
+  private static bool Reaches(IReadOnlyDictionary<IrLocal, IrLambda> held, IrLambda lambda, IrLocal target, HashSet<IrLambda> seen) {
+    if (!seen.Add(lambda))
+      return false;
+
+    return lambda.Captures.Any(capture => ReferenceEquals(capture, target) || held.TryGetValue(capture, out var called) && Reaches(held, called, target, seen));
+  }
+
+  /// <summary>
+  /// Whether a lambda may be a function of the module: it captures an array or a collection - or, where it may call the
+  /// lambdas it captures, a function value -, gives no capture another value, and awaits nothing.
+  /// </summary>
+  private static bool Liftable(IrLambda lambda, bool calls = false) {
+    if (!lambda.Captures.Any(capture => capture.Type.IsArray || capture.Type.IsCollection || calls && capture.Type.IsFunction))
       return false;
 
     var inner = IrTree.Nodes(lambda.Body).ToList();
@@ -160,11 +204,11 @@ internal static class LambdaLifting {
         || node is IrBind bind && lambda.Captures.Contains(bind.Local) || node is IrAwait);
   }
 
-  /// <summary>A block without the declarations of the variables that held the lifted lambdas.</summary>
+  /// <summary>A block without the declarations of the variables that held the lifted lambdas, and the closures given to them.</summary>
   private static IrBlock Without(IrBlock block, IReadOnlyDictionary<IrLocal, IrLambda> held) {
     var statements = new List<IrStmt>();
     foreach (var statement in block.Statements) {
-      if (statement is IrDeclare declare && held.ContainsKey(declare.Local))
+      if (statement is IrDeclare declare && held.ContainsKey(declare.Local) || statement is IrAssign assign && held.ContainsKey(assign.Local))
         continue;
 
       statements.Add(statement switch {

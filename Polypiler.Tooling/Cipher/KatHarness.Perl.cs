@@ -12,17 +12,17 @@ public sealed partial class KatHarness {
   /// </summary>
   private KatTargetResult RunPerl(string folder, KatTarget target, IReadOnlyList<(KatAlgorithm Algorithm, KatVector Vector)> checkable) {
     var ids = KatPerl.Write(folder, checkable);
-    var run = runner.Run([KatPerl.Executable, Path.Combine(folder, KatPerl.Driver)], TestTimeout);
+    var run = this.RunTests([KatPerl.Executable, Path.Combine(folder, KatPerl.Driver)]);
     var results = Path.Combine(folder, KatPerl.Results);
     var outcomes = KatPerl.ReadResults(File.Exists(results) ? File.ReadAllText(results) : "");
     if (outcomes.Count == 0)
-      return new(target.Name, KatStage.BuildFailed, run.TimedOut ? "the tests timed out" : KatPerl.FirstError(run.StandardError + "\n" + run.StandardOutput), 0, []);
+      return new(target.Name, KatStage.BuildFailed, run.TimedOut ? TimedOut(run) : KatPerl.FirstError(run.StandardError + "\n" + run.StandardOutput), 0, []);
 
     var passed = 0;
     var failures = new List<string>();
     for (var index = 0; index < ids.Count; ++index) {
       if (!outcomes.TryGetValue(index, out var outcome))
-        failures.Add($"{ids[index]}: {(run.TimedOut ? "did not run: the tests timed out" : "did not run")}");
+        failures.Add($"{ids[index]}: {(run.TimedOut ? "did not run: " + TimedOut(run) : "did not run")}");
       else if (outcome.Passed)
         ++passed;
       else

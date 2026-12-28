@@ -211,6 +211,7 @@ public static partial class GoEmitter {
     if (Runs(WordAppends, passes))
       tree = GoWordAppends.Run(tree!, profile, detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
 
+    tree = GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(tree!), writer.AsksForClasses));
     var result = GoTargetPasses.Pipeline.Run(tree!, profile, passes);
     return (result with { Applications = [.. appended, .. result.Applications] }, writer.HelperTexts);
   }
@@ -258,6 +259,12 @@ public static partial class GoEmitter {
     var overlays = IrOverlays.Of(module);
     if (overlays.Count > 0)
       return [.. overlays.Select(name => InexpressibleDescriptor.At($"'bit cast or overlay union' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
+    // What is left of the pointers has no form (docs/reference/pointers.md).
+    var pointers = GoPointers.Refusals(module);
+    if (pointers.Count > 0)
+      return [.. pointers.Select(refusal => InexpressibleDescriptor.At($"'{refusal.Problem}' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"function {refusal.Function}" })];
+
     // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
     var packed = IrPackedFields.Of(module);
     if (packed.Count > 0)
@@ -336,8 +343,10 @@ public static partial class GoEmitter {
   /// <returns>The module to emit.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, GoProfile profile, FloatMode mode, GoCapabilities? capabilities = null, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
-    module = GoResourceScopes.Lower(AlternativeSelection.Select(module));
+    module = GoAsyncFunctions.Lower(GoResourceScopes.Lower(AlternativeSelection.Select(module)));
     ArgumentNullException.ThrowIfNull(profile);
+    // In front of all else, which then sees arrays and integers only.
+    module = GoPointers.Run(module);
     // O0030 before the floats are legalized, and again over the helpers of the library the legalization
     // adds, so that a second legalization finds nothing to do.
     passes ??= TargetPassOptions.Default;
