@@ -136,6 +136,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.MakeSingletons();
 
     this.FindWritten(kotlin);
+    this.FindEarlierOperands(kotlin, []);
     this.LowerConstantsFirst(kotlin.Declarations);
     foreach (var declaration in kotlin.Declarations) {
       if (declaration is KProperty { Receiver: null } property && !this._constantsFirst.Contains(property))
