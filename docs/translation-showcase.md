@@ -113570,8 +113570,8 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
+	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
 	}
@@ -113623,8 +113623,8 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
+	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
 	}
@@ -113676,8 +113676,8 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
+	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
 	}
@@ -113729,8 +113729,8 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
+	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
 	}
@@ -113782,8 +113782,8 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
+	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
 	}
@@ -113835,8 +113835,8 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
+	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
 	}
