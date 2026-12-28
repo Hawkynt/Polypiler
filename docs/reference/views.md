@@ -44,6 +44,20 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
   `ViewToArray`, `ViewLength`, `LoadLittle` and `LoadBig`, with the slices and reinterpretations between (#3563).
   Its container counts as read: a parameter is `const std::vector<T>&`, which takes a temporary, and an array
   nothing else writes is a `constexpr std::array`. A view kept in a variable and a volatile one stay as they are.
+- **What keeps the elements.** In .NET a view keeps its array alive. A `std::span` of C++ owns nothing, so an
+  array that nothing else keeps while a view of it is in scope - a new one, what a call returns, a variable of an
+  inner block or one written later - stands in a variable declared beside the view, `p_array` for `p` (#3870). A
+  view given another view takes over its array as a second `std::shared_ptr`; `stackalloc` that is one side of a
+  choice is a new array. A read-only view of constants written down in the source is made of a `static constexpr
+  std::array`, which a function may return a view of. A returned view of any other array the function made, a view
+  assigned inside an expression that would take over another one's array, and a view a call may make of either of
+  two such arrays are refused with `PLY1450`. What a called function writes counts as written there (#3884): a
+  virtual call runs any override, a call through an interface any implementation, a function value any function the
+  module makes a value of, a step of a sequence any function; a constructor that fills its own object replaces
+  nothing. The array of a view that is an argument is held for the call, `lent_array`, where the call itself replaces
+  it. A view a call returns of a field, a global or an element that is replaced while the view is in scope is refused
+  with `PLY1450`, as the caller does not know which array it is. A `Memory<T>` in a field does not hold its array
+  (#3894).
 - **Endian access.** `LoadLittle`, `LoadBig`, `StoreLittle` and `StoreBig` take a view of bytes
   wherever they take a `u8[]`. On a view, a value outside it traps with `ArgumentOutOfRange`, as
   `BinaryPrimitives` on a span throws.
