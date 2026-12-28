@@ -104,6 +104,14 @@ more than the innermost loop becomes a state machine: a loop over a `switch` on 
 per section between labels, with a stack of return states for `GOSUB`. Only the statements that hold
 a jump are taken apart; the others stay structured inside their section.
 
+Under `--dialect pb36` the parser reads `FOR EACH v IN source ... NEXT` (#4134, docs/PB36.md
+"`FOR EACH v IN source … NEXT`"). It lowers the loop as PB-Compiler does, to a counted `FOR`. A range
+`[lo TO hi]` or `lo TO hi [STEP s]` becomes `FOR v = lo TO hi [STEP s]`. For a one-dimensional array
+`a` or `a()`, a hidden counter `PLYEACHn&` runs from `LBOUND(a)` to `UBOUND(a)` and copies the element
+it reaches into `v` before the body. A list of values, a `STEP` inside the brackets and an array of
+more than one dimension are refused, as is any `FOR EACH ... IN` under pb35. `FOR EACH = ...` is a loop
+over a variable named `EACH` in both dialects.
+
 ## Arrays
 
 Arrays are one flat IR array of any rank, the first subscript fastest as PowerBASIC lays them out. Arrays of constant bounds are allocated

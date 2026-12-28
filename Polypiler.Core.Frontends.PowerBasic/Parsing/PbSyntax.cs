@@ -91,6 +91,9 @@ internal sealed record PbCase(IReadOnlyList<PbCaseClause> Clauses, IReadOnlyList
 
 internal sealed record PbSelect(PbExpr Subject, IReadOnlyList<PbCase> Cases, IReadOnlyList<PbStatement>? Else, PbAt At) : PbStatement(At);
 
+/// <summary>The source of pb36's <c>FOR EACH</c>: a range <c>From TO To [STEP Step]</c>, or the elements of <c>Array</c>.</summary>
+internal sealed record PbEachSource(PbExpr? From, PbExpr? To, PbExpr? Step, PbName? Array);
+
 internal sealed record PbFor(PbExpr Counter, PbExpr Start, PbExpr End, PbExpr? Step, IReadOnlyList<PbStatement> Body, PbAt At) : PbStatement(At);
 
 /// <summary>A <c>DO</c> loop, or <c>WHILE … WEND</c> (a pretest while).</summary>
