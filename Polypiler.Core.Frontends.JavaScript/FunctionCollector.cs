@@ -215,8 +215,9 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
     // A variable exported by name is exported as well as one exported where it is declared (#3783).
     var exported = this._exported;
+    // One the module gives no value as it loads is undefined to an importer until a function assigns it, which no member of its type is.
     foreach (var global in this._globals.Where(global => exported.Contains(global.Name)))
-      global.IsExported = true;
+      global.IsExported = !(global.IsUninitialized && !program.Body.Any(statement => ModuleState.Assigns(statement, global.Name))) && !Outdated(program, global.Name);
     for (var index = 0; index < this._constants.Count; ++index)
       if (exported.Contains(this._constants[index].Name))
         this._constants[index] = this._constants[index] with { Constant = this._constants[index].Constant with { IsPublic = true } };
@@ -362,12 +363,30 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   /// <c>export { T }</c>, <c>export default T</c>.
   /// </summary>
   private static IEnumerable<string> Exported(Program program)
+    => Bound(program).Concat(Defaults(program).Select(export => ((Identifier)export.Declaration).Name));
+
+  /// <summary>The names whose bindings an ES module exports, live: an importer reads what the module holds then.</summary>
+  private static IEnumerable<string> Bound(Program program)
     => program.Body.OfType<ExportNamedDeclaration>().Where(export => export.Declaration is null && export.Source is null)
-      .SelectMany(export => export.Specifiers).Select(specifier => specifier.Local)
-      .Concat(program.Body.OfType<ExportDefaultDeclaration>().Select(export => export.Declaration))
-      .OfType<Identifier>().Select(identifier => identifier.Name)
+      .SelectMany(export => export.Specifiers).Select(specifier => specifier.Local).OfType<Identifier>().Select(identifier => identifier.Name)
       .Concat(program.Body.OfType<ExportNamedDeclaration>().Select(export => export.Declaration).OfType<VariableDeclaration>()
         .SelectMany(declaration => declaration.Declarations).Select(declarator => declarator.Id).OfType<Identifier>().Select(identifier => identifier.Name));
+
+  /// <summary>
+  /// The names whose value the file hands out as it is at the export (#3783): those a CommonJS or UMD module hands out and those of
+  /// <c>export default x</c>, unless the module exports the binding itself as well.
+  /// </summary>
+  public IReadOnlyCollection<string> CopiedNames(Program program)
+    => [.. this.Exports, .. Defaults(program).Select(export => ((Identifier)export.Declaration).Name).Except(Bound(program))];
+
+  /// <summary>The exports <c>export default x</c> of a name.</summary>
+  private static IEnumerable<ExportDefaultDeclaration> Defaults(Program program)
+    => program.Body.OfType<ExportDefaultDeclaration>().Where(export => export.Declaration is Identifier);
+
+  /// <summary>Whether the module gives a variable another value after <c>export default</c> handed out the one it had.</summary>
+  private static bool Outdated(Program program, string name)
+    => !Bound(program).Contains(name) && Defaults(program).FirstOrDefault(export => ((Identifier)export.Declaration).Name == name) is { } export
+      && program.Body.Any(statement => statement.Start > export.Start && ModuleState.Assigns(statement, name));
 
   /// <summary>The names of the classes the file declares, wherever it declares them (#2752).</summary>
   private readonly HashSet<string> _classNames = [];

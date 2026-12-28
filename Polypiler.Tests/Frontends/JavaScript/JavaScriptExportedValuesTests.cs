@@ -119,6 +119,81 @@ public sealed class JavaScriptExportedValuesTests {
     Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "bump", [])), Is.EqualTo(2.0));
   }
 
+  /// <summary>
+  /// Error path: <c>module.exports</c> and <c>export default</c> hand out the value a variable has at the export. One the module gives another
+  /// value later would show that value to an importer, where node's keeps the first: it is no member, with a warning by the name of the export.
+  /// </summary>
+  [TestCase("m.js", "let count = 0; function hit() { count = count + 1; return count; } module.exports = { count, hit };", "count")]
+  [TestCase("m.js", "let count = 0; function hit() { count++; return count; } exports.count = count; exports.hit = hit;", "count")]
+  [TestCase("m.js", "let count = 1; function hit() { return count; } module.exports = { count, hit }; count = 5;", "count")]
+  [TestCase("m.js", "let a = 1; function hit() { a += 2; return a; } module.exports = { first: a, hit };", "a")]
+  [TestCase("m.mjs", "let count = 0; export function hit() { count = count + 1; return count; } export default count;", "count")]
+  [TestCase("m.mjs", "let count = 0; export function hit() { return count; } export default count; count = 7;", "count")]
+  public void ACopyOfAVariableWrittenLater_IsAWarning(string file, string source, string name) {
+    var result = JavaScriptFrontend.Import(file, source, read: _ => null);
+    Assert.That(Exported(Imported(result)), Is.Empty);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { $"export '{name}' is not part of the translation" }));
+  }
+
+  /// <summary>Boundary of the case above: a write before the export, a write of another variable of the name, a live binding beside the copy.</summary>
+  [TestCase("m.js", "let lim = 1; lim = lim + 4; function hit() { return lim; } module.exports = { lim, hit };", "lim")]
+  [TestCase("m.js", "let lim = 1; function hit() { let lim = 2; lim = 3; return lim; } module.exports = { lim, hit };", "lim")]
+  [TestCase("m.js", "const T = [1, 2]; function hit() { T[0] = 3; return T[0]; } module.exports = { T, hit };", "T")]
+  [TestCase("m.mjs", "let n = 1; export function hit() { n = n + 1; return n; } export { n }; export default n;", "n")]
+  [TestCase("m.mjs", "const alias = 3; let s = 1; export function hit() { s = s + 1; return s; } export default alias;", "alias")]
+  public void ACopyThatStaysTheValueOfItsVariable_IsExported(string file, string source, string name)
+    => Assert.That(Exported(Imported(JavaScriptFrontend.Import(file, source, read: _ => null))), Is.EqualTo(new[] { name }));
+
+  /// <summary>Error path: an exported variable the module gives no value as it loads is undefined to an importer, which no member shows.</summary>
+  [TestCase("export let last; export function hit() { last = 5; return last; }", "")]
+  [TestCase("export let last; last = 4; export function hit() { last = 5; return last; }", "last")]
+  public void AnExportedVariableWithoutAValue_IsAWarning(string source, string names) {
+    var result = Module(source);
+    Assert.That(string.Join(",", Exported(Imported(result))), Is.EqualTo(names));
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), names.Length > 0 ? Is.Empty : Is.EqualTo(new[] { "export 'last' is not part of the translation" }));
+  }
+
+  /// <summary>
+  /// Equivalence: what a compiler to CommonJS writes in front of the module, <c>exports.a = exports.b = void 0</c>, exports nothing by itself;
+  /// a member that stays undefined is a warning by its own name, and a chain of a value exports each name.
+  /// </summary>
+  [TestCase("exports.X = exports.run = void 0; const X = 5; exports.X = X; function run() { return X; } exports.run = run;", "X", "")]
+  [TestCase("exports.X = void 0; function run() { return 1; } exports.X = 5; exports.run = run;", "X", "")]
+  [TestCase("function run() { return 1; } module.exports = { U: undefined, run };", "", "U")]
+  [TestCase("exports.V = void 0; function run() { return 1; } exports.run = run;", "", "V")]
+  [TestCase("const X = 5; function run() { return 1; } exports.A = exports.B = X; exports.run = run;", "X", "")]
+  public void AMemberSetToUndefined_ExportsNothing(string source, string names, string warned) {
+    var result = Script(source);
+    Assert.That(string.Join(",", Exported(Imported(result))), Is.EqualTo(names));
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), warned.Length == 0 ? Is.Empty : Is.EqualTo(new[] { $"export '{warned}' is not part of the translation" }));
+  }
+
+  /// <summary>
+  /// Equivalence: a value a local of a function has the name of keeps its name for an importer in each format of JavaScript, whatever the
+  /// module calls it.
+  /// </summary>
+  [TestCase("esm", "export { list$g as list };", "export { n$g as n };")]
+  [TestCase("cjs", "exports.list = list$g;", "Object.defineProperty(exports, \"n\"")]
+  [TestCase("iife", "list: list$g", "n: {")]
+  public void AnExportedValueALocalHides_KeepsItsNameInJavaScript(string format, string table, string live) {
+    var path = Path.Combine(this._directory, "m.mjs");
+    File.WriteAllText(path, "export const list = [1, 2]; export let n = 1; export function f(k) { let list = k + 1; let n = list * 2; return n; } export function hit() { n = n + 1; return f(3) + list[1]; }");
+    using var written = new StringWriter();
+    using var error = new StringWriter();
+    string[] global = format == "iife" ? ["--global", "Lib"] : [];
+    Assert.That(Program.Run(["translate", path, "--from", "javascript", "--to", "javascript", "--module", format, "--output", this._directory + "/out", .. global], written, error), Is.Zero, error.ToString());
+    var text = File.ReadAllText(Directory.EnumerateFiles(this._directory + "/out", "m.*").Single(name => !name.EndsWith(".json", StringComparison.Ordinal)));
+    Assert.That(text, Does.Contain(table).And.Contain(live));
+  }
+
+  /// <summary>Boundary: a local whose Perl name is that of an exported value - my_val beside myVal - has another, so that the function reads the value.</summary>
+  [Test]
+  public void ALocalOfTheNameOfAnExportedValue_IsRenamedInPerl() {
+    var (exitCode, error, text) = this.Translate("export let myVal = 1; export function hit() { let my_val = myVal * 2; myVal = my_val + 1; return my_val; }", "m.mjs", "perl");
+    Assert.That(exitCode, Is.Zero, error);
+    Assert.That(text, Does.Contain("our $my_val;").And.Not.Match(@"my \$my_val\b").And.Not.Match(@"my \(?\$my_val[,;) ]"), text);
+  }
+
   /// <summary>A variable nobody exports and nothing reads is no member of the translation: only exports are kept.</summary>
   [Test]
   public void AnUnexportedUnreadVariable_IsNotExported()

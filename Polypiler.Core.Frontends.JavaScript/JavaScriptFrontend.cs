@@ -405,6 +405,7 @@ public static partial class JavaScriptFrontend {
       initializer = null;
     }
 
+    ModuleState.KeepCopies(globals, collector.CopiedNames(program), models.Where(model => model.Candidate != initializer));
     var state = ModuleState.Lower(program, globals, models, inference.Initializers, lowering, diagnostics, classes.SelectMany(owner => owner.Statics.Values),
       initializer is null ? collector.ClassStatements : [.. collector.ClassStatements, .. collector.Effects]);
     if (diagnostics.Count > 0)

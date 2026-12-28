@@ -304,7 +304,7 @@ internal sealed class ModuleGraph {
       line += lines;
     }
 
-    var linked = new LinkedSource(text.ToString(), files) { Exported = [.. entry.Exports.Values.Distinct(StringComparer.Ordinal)], Warnings = entry.Warnings };
+    var linked = new LinkedSource(text.ToString(), files) { Exported = entry.HandedOut, Warnings = entry.Warnings };
     return Reachability.Shake(linked, files[^1]);
   }
 
@@ -760,8 +760,30 @@ internal sealed class ModuleGraph {
     /// <summary>The names the module declares for the values it computes in its exports (#3783).</summary>
     private readonly List<(string Name, Node Node)> _declared = [];
 
-    /// <summary>The exports of values no translation can hand out, each a warning: the import goes on without them (#3783).</summary>
-    public List<Diagnostic> Warnings { get; } = [];
+    /// <summary>The statement or member that exports each name (#3783).</summary>
+    private readonly Dictionary<string, Node> _exportedAt = new(StringComparer.Ordinal);
+
+    /// <summary>The members set to <c>void 0</c>, as a compiler to CommonJS does in front of the module, by name (#3783).</summary>
+    private readonly Dictionary<string, Node> _voided = new(StringComparer.Ordinal);
+
+    private readonly List<Diagnostic> _dropped = [];
+
+    /// <summary>
+    /// The exports of values no translation can hand out, each a warning: the import goes on without them (#3783). So is a member that
+    /// stays <c>undefined</c>, and one whose variable the module gives another value after the export, which an importer never sees.
+    /// </summary>
+    public IReadOnlyList<Diagnostic> Warnings => [.. this._dropped,
+      .. this._voided.Where(voided => !this.Exports.ContainsKey(voided.Key)).Concat(this._exportedAt.Where(export => this.IsOutdated(export.Key))).Select(export => this.Omitted(export.Value, export.Key))];
+
+    /// <summary>The names of the module's declarations it hands out, each with the value it has at the end of the module (#3783).</summary>
+    public IReadOnlyList<string> HandedOut => [.. this.Exports.Where(export => !this.IsOutdated(export.Key)).Select(export => export.Value).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>Whether the module, as it loads, gives the variable of an export another value after the export copied it.</summary>
+    private bool IsOutdated(string key)
+      => this._exportedAt.TryGetValue(key, out var at) && this.Kept.Any(statement => statement.Start > at.Start && ModuleState.Assigns(statement, this.Exports[key]));
+
+    private Diagnostic Omitted(Node at, string key)
+      => JavaScriptFrontend.DroppedExportDescriptor.At($"export '{key}' is not part of the translation", this.Path, at.Location.Start.Line, at.Location.Start.Column + 1);
 
     /// <summary>
     /// Records one member the module exports (#3783): a name of the module, or a value it computes in the export, which becomes a
@@ -769,8 +791,22 @@ internal sealed class ModuleGraph {
     /// that is no plain expression, a warning.
     /// </summary>
     private void Member(string key, Node value, Node at) {
+      // exports.A = exports.B = value exports both names; exports.A = void 0 is what a compiler writes before the export itself.
+      if (value is AssignmentExpression { Operator: Operator.Assignment, Left: MemberExpression { Computed: false, Property: Identifier { Name: var other } } chained, Right: var shared }
+          && IsExportsObject(chained.Object) && Last(shared) is Identifier or UnaryExpression { Operator: Operator.Void }) {
+        this.Member(key, Last(shared), at);
+        this.Member(other, shared, at);
+        return;
+      }
+
+      if (value is UnaryExpression { Operator: Operator.Void, Argument: Literal } or Identifier { Name: "undefined" }) {
+        this._voided[key] = at;
+        return;
+      }
+
       if (value is Identifier { Name: var local }) {
         this.Exports[key] = local;
+        this._exportedAt[key] = at;
         return;
       }
 
@@ -792,8 +828,11 @@ internal sealed class ModuleGraph {
     /// <summary>An export the translation leaves out, as a warning; a module that takes it from this one is refused for it.</summary>
     private void Dropped(Node at, string key) {
       this.Opaque ??= at;
-      this.Warnings.Add(JavaScriptFrontend.DroppedExportDescriptor.At($"export '{key}' is not part of the translation", this.Path, at.Location.Start.Line, at.Location.Start.Column + 1));
+      this._dropped.Add(this.Omitted(at, key));
     }
+
+    /// <summary>The value at the end of a chain of assignments.</summary>
+    private static Node Last(Node value) => value is AssignmentExpression { Operator: Operator.Assignment, Right: var next } ? Last(next) : value;
 
     /// <summary>
     /// Whether an exported value is a plain expression a declaration can hold (#3783): a literal, a list of them, an arithmetic of
