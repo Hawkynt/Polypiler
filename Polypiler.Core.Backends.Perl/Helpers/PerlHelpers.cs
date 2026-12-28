@@ -111,6 +111,8 @@ internal static class PerlHelpers {
     [FloatRemainder] = """
       sub _ply_frem_f64 {
           my ($left, $right) = @_;
+          # x - x is 0 for a finite x alone: finite operands and a divisor other than zero go to fmod at once (#4058).
+          return POSIX::fmod($left, $right) if $right != 0 && $left - $left == 0 && $right - $right == 0;
           return POSIX::NAN() if POSIX::isnan($left) || POSIX::isnan($right) || $right == 0 || POSIX::isinf($left);
           return $left if POSIX::isinf($right);
           return POSIX::fmod($left, $right);

@@ -641,6 +641,41 @@ public sealed class PerlEcmaOperationsTests {
   }
 
   /// <summary>
+  /// The remainder of two finite doubles with a divisor other than zero goes to fmod after one test in
+  /// plain arithmetic, without the four POSIX tests (#4058); the other operands give what node gives.
+  /// </summary>
+  [Test]
+  public void RemainderOfFiniteDoubles_GoesToFmod_WithoutThePosixTests() {
+    var a = L("a", IrType.F64);
+    var b = L("b", IrType.F64);
+    var module = new IrModule("Rems", [
+      Function("modBy", IrType.F64, [a, b], new IrReturn(Bin(IrBinaryOp.Remainder, R(a), R(b))))
+    ]);
+    RunPerl(Emit(module), "Rems", """
+      my $tests = 0;
+      { no warnings 'redefine'; no strict 'refs';
+        for my $name (qw(isnan isinf)) {
+          my $test = \&{"POSIX::$name"};
+          *{"POSIX::$name"} = sub { $tests++; goto &$test };
+        } }
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      sub bits { unpack('H*', pack('d>', $_[0])) }
+      is(Rems::mod_by(7, 3), 1, '7 % 3');
+      is(Rems::mod_by(-7, 3), -1, '-7 % 3');
+      is(Rems::mod_by(5.5, 2), 1.5, '5.5 % 2');
+      die "-0 % 1\n" unless bits(Rems::mod_by(-1e-300 * 1e-300, 1)) eq '8000000000000000';
+      die "$tests POSIX tests for finite operands\n" if $tests;
+      my $inf = 9**9**9;
+      for ([5, 0, 'x % 0'], [$inf, 2, 'Infinity % 2'], [-$inf, 2, '-Infinity % 2'], [$inf - $inf, 1, 'NaN % 1'], [1, $inf - $inf, '1 % NaN']) {
+        my $r = Rems::mod_by($_->[0], $_->[1]);
+        die "$_->[2]: got $r, want NaN\n" unless $r != $r;
+      }
+      is(Rems::mod_by(2, $inf), 2, '2 % Infinity');
+      is(Rems::mod_by(-2, -$inf), -2, '-2 % -Infinity');
+      """);
+  }
+
+  /// <summary>
   /// The remainder of doubles by a finite constant other than zero is C's fmod, written directly; by
   /// zero or by a variable the helper decides. The results are node's of the same operations.
   /// </summary>
