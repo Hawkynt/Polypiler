@@ -6,7 +6,8 @@ namespace Polypiler.Core.Backends.Cpp;
 
 /// <summary>
 /// The variables that only look into a row of an array of arrays (#4075): <c>t = r[1]; t[0] ^= k</c>. C++ makes one a
-/// reference to the row, <c>auto&amp; t = r[1]</c>, which is no second name to count. The row has to stay where it is for as
+/// reference to the row, <c>auto&amp; t = r[1]</c>, which is no second name to count, also where it is passed to a function
+/// that only looks into it (<see cref="CppLookingParameters"/>). The row has to stay where it is for as
 /// long as the variable lives: nothing behind the declaration, and nothing called there, gives a place on the way to
 /// the row another value, changes the length of a list on it or takes the row out for good (<see cref="CppTakenRows"/>).
 /// </summary>
@@ -19,11 +20,12 @@ internal sealed class CppRowReferences {
   /// <param name="module">The module as it is written.</param>
   public CppRowReferences(IrModule module) {
     var writes = new CppCalledWrites(module);
+    var looking = new CppLookingParameters(module, writes);
     foreach (var function in module.Functions) {
       var captured = CppInPlace.Captured(function.Body);
       var bodies = IrTree.Nodes(function.Body).OfType<IrLambda>().Select(lambda => lambda.Body).Prepend(function.Body).ToList();
       // What runs between two steps of an iterator or of an asynchronous function is not in its body.
-      var found = function.IsAsync || IrSequences.IsIterator(function) ? [] : bodies.SelectMany(CppTakenRows.Blocks).SelectMany(block => Of(block, captured, writes)).ToList();
+      var found = function.IsAsync || IrSequences.IsIterator(function) ? [] : bodies.SelectMany(CppTakenRows.Blocks).SelectMany(block => Of(block, captured, writes, looking)).ToList();
       var given = bodies.SelectMany(CppInPlace.Statements).Distinct(ReferenceEqualityComparer.Instance).OfType<IrDeclare>().ToLookup(declare => declare.Local);
       found.RemoveAll(row => given[row.Local].Count() != 1);
 
@@ -61,34 +63,17 @@ internal sealed class CppRowReferences {
 
   private static IrExpr IndexOf(IrExpr row) => IrTree.Operands(row)[1];
 
-  private static IEnumerable<(IrLocal Local, IrExpr Load, IrBlock Behind)> Of(IrBlock block, IReadOnlySet<IrLocal> captured, CppCalledWrites writes) {
+  private static IEnumerable<(IrLocal Local, IrExpr Load, IrBlock Behind)> Of(IrBlock block, IReadOnlySet<IrLocal> captured, CppCalledWrites writes, CppLookingParameters looking) {
     for (var index = 0; index < block.Statements.Count; ++index)
       if (block.Statements[index] is IrDeclare { Local: var local, Initializer: { } load } && CppForm.IsContainer(local.Type) && IsRow(load)) {
         var rest = new IrBlock([.. block.Statements.Skip(index + 1)]);
-        var given = new HashSet<IrLocal>([.. Given(rest), .. captured]);
-        if (!given.Contains(local) && OnlyLooks(rest, local) && Stays(load, given, writes.Of(rest.Statements)))
+        var given = new HashSet<IrLocal>([.. CppLookingParameters.Given(rest), .. captured]);
+        if (!given.Contains(local) && looking.OnlyLooks(rest, local) && Stays(load, given, writes.Of(rest.Statements)))
           yield return (local, load, rest);
       }
   }
 
   private static bool IsRow(IrExpr expression) => expression is IrArrayLoad { Array.Type.IsArray: true } or IrCollection { Op: IrCollectionOp.ListGet };
-
-  /// <summary>The variables a block gives a value, by whatever does it.</summary>
-  private static IEnumerable<IrLocal> Given(IrBlock block) => [
-    .. CppInPlace.Statements(block).SelectMany(statement => statement switch {
-      IrDeclare { Local: var local } => [local],
-      IrAssign { Local: var local } => [local],
-      IrUsing { Resource: var local } => [local],
-      IrForEachSequence { Element: var local } => [local],
-      IrForEachCollection loop => new[] { loop.Element, loop.Value }.OfType<IrLocal>(),
-      _ => Enumerable.Empty<IrLocal>()
-    }),
-    .. IrTree.Nodes(block).Select(node => node switch {
-      IrBind { Local: var local } => local,
-      IrRef { Place: IrLocalRef { Local: var local } } => local,
-      _ => null
-    }).OfType<IrLocal>()
-  ];
 
   /// <summary>Whether the way to a row is one of rows, fields, globals and variables, none of which is given another value.</summary>
   /// <param name="place">The row, or what it is in.</param>
@@ -101,33 +86,6 @@ internal sealed class CppRowReferences {
     _ when CppForm.IsContainer(place.Type) && IsRow(place) && IrTree.Operands(place)[0] is var holder
       => !written.Elements.Contains(place.Type) && !written.Containers.Contains(holder.Type) && !written.Grown.Contains(holder.Type) && Stays(holder, given, written),
     _ => false
-  };
-
-  /// <summary>Whether everything that names a variable works with the elements of its container where they are.</summary>
-  private static bool OnlyLooks(IrBlock rest, IrLocal local) {
-    var nodes = IrTree.Nodes(rest).ToList();
-    var looks = nodes.SelectMany(LookedInto).Concat(CppInPlace.Statements(rest).SelectMany(LookedInto));
-    return nodes.Count(node => Names(node, local)) == looks.Count(node => Names(node, local));
-  }
-
-  private static bool Names(IrExpr node, IrLocal local) => node is IrLocalRef { Local: var named } && named == local;
-
-  private static IEnumerable<IrExpr> LookedInto(IrStmt statement) => statement switch {
-    IrStore store => [store.Array],
-    IrForEachCollection loop => [loop.Collection],
-    _ => []
-  };
-
-  private static IEnumerable<IrExpr> LookedInto(IrExpr node) => node switch {
-    IrArrayLoad load => [load.Array],
-    IrArrayLength length => [length.Array],
-    IrIsNull test => [test.Value],
-    IrCollection { Op: not IrCollectionOp.ListOf, Arguments: [var collection, ..] } => [collection],
-    IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => [copy.Arguments[0], copy.Arguments[2]],
-    IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } work => [work.Arguments[0]],
-    // A view that ends with the operation that reads it.
-    IrIntrinsic operation => CppReadViews.Read(operation).Where(view => view.Op == IrIntrinsicOp.ViewOf).Select(view => view.Arguments[0]),
-    _ => []
   };
 
 }
