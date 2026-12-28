@@ -86,6 +86,56 @@ public sealed class KotlinRegexTemplatesTests {
   public void APatternOfTheProgramsText_MatchesAsUnderKotlinc(string source, string text, string expected)
     => Assert.That(Run(source, text), Is.EqualTo(expected));
 
+  private const string Logged = "var log = \"\"\nfun e(n: Int): Int { log += \"e$n;\"; return n }\nfun t(s: String): String { log += \"$s;\"; return s }\nfun rx(): Regex { log += \"rx;\"; return Regex(\"a\") }\n";
+  private const string OrderEscape = Logged + "fun f(s: String): String = \"${t(\"a\")} ${Regex.escape(t(s))} ${t(\"c\")} $log\"";
+  private const string OrderTwoEscapes = Logged + "fun f(s: String): String = \"\" + Regex(\"${Regex.escape(t(s))}-${Regex.escape(t(\"y\"))}\").matches(\"x-y\") + log";
+  private const string OrderReplace = Logged + "fun f(s: String): String = \"${e(1)} ${s.replace(Regex(\"a\")) { \"\" + e(2) }} ${e(3)} $log\"";
+  private const string OrderVariable = Logged + "fun f(s: String): String { var c = 7; return \"\" + c + s.replace(Regex(\"a\")) { c++; \"\" + c } + c }";
+  private const string OrderRegexReceiver = Logged + "fun f(s: String): String = rx().replace(t(s)) { \"<\" + e(it.range.first) + \">\" } + log";
+  private const string OrderStringReceiver = Logged + "fun f(s: String): String = t(s).replace(rx()) { \"<\" + e(it.range.first) + \">\" } + log";
+  private const string OrderSafeCall = Logged + "fun f(s: String): String { val k: String? = s; return \"\" + e(1) + k?.replace(Regex(\"a\")) { t(\"b\") } + log }";
+  private const string OrderSafeCallOfNull = Logged + "fun f(s: String): String { val k: String? = if (s == \"\") null else s; return \"\" + e(1) + k?.replace(Regex(\"a\")) { t(\"b\") } + e(2) + log }";
+  private const string OrderSmartCast = Logged + "fun f(s: String): String { val k: String? = s; if (k == null) return \"\"; return \"\" + e(1) + k.replace(Regex(\"a\")) { t(\"b\") } + log }";
+  private const string ElvisReplaceNotRun = Logged + "fun f(s: String): String { val k: String? = s; return (k ?: \"a\".replace(Regex(\"a\")) { t(\"no\") }) + log }";
+  private const string ElvisReplaceRun = Logged + "fun f(s: String): String { val k: String? = if (s == \"\") null else s; return (k ?: \"x\".replace(Regex(\"x\")) { t(\"n\") }) + log }";
+  private const string ElvisEscapeNotRun = Logged + "fun f(s: String): String { val k: String? = s; val r = k ?: Regex.escape(t(\"no\")); return \"$r$log\" }";
+  private const string ShortCircuit = Logged + "fun f(s: String): String { val r = s == \"\" && Regex(Regex.escape(t(\"q\"))).matches(\"q\"); return \"$r$log\" }";
+  private const string ChangedAfterVal = Logged + "fun f(s: String): String { var x = s; val p = \"^${Regex.escape(x)}$\"; x = \"zz\"; return \"\" + Regex(p).matches(\"a.\") + x }";
+  private const string NullableEscape = Logged + "fun f(s: String): String { val k: String? = if (s == \"\") null else s; return \"\" + (k != null && Regex(\"a|${Regex.escape(k)}\").matches(\"q\")) }";
+  private const string NullableEscapeOfNull = Logged + "fun f(s: String): String { val k: String? = if (s == \"\") null else s; return \"\" + (k != null && Regex(Regex.escape(k)).matches(\"q\")) }";
+  private const string LambdaThrows = Logged + "fun f(s: String): String = try { \"\" + e(1) + s.replace(Regex(\"b\")) { throw IllegalStateException(\"no \" + it.value) } } catch (x: IllegalStateException) { \"caught \" + x.message + log }";
+  private const string LambdaThrowsNoMatch = Logged + "fun f(s: String): String = s.replace(Regex(\"z\")) { throw IllegalStateException(\"no\") }";
+  private const string LambdaReturns = Logged + "fun f(s: String): String = s.replace(Regex(\"b\")) { return@replace \"q\" }";
+
+  // What stands before Regex.escape, or a replace with a lambda, in its expression is evaluated before it; the right side of
+  // ?: and of && only where Kotlin evaluates it; a lambda that only throws has no result.
+  [TestCase(OrderEscape, "b", "a \\Qb\\E c a;b;c;", TestName = "OrderEscape")]
+  [TestCase(OrderTwoEscapes, "x", "truex;y;", TestName = "OrderTwoEscapes")]
+  [TestCase(OrderReplace, "aba", "1 2b2 3 e1;e2;e2;e3;", TestName = "OrderReplace")]
+  [TestCase(OrderVariable, "aaa", "7891010", TestName = "OrderVariable")]
+  [TestCase(OrderRegexReceiver, "banana", "b<1>n<3>n<5>rx;banana;e1;e3;e5;", TestName = "OrderRegexReceiver")]
+  [TestCase(OrderStringReceiver, "banana", "b<1>n<3>n<5>banana;rx;e1;e3;e5;", TestName = "OrderStringReceiver")]
+  [TestCase(OrderSafeCall, "ca", "1cbe1;b;", TestName = "OrderSafeCall")]
+  [TestCase(OrderSafeCallOfNull, "", "1null2e1;e2;", TestName = "OrderSafeCallOfNull")]
+  [TestCase(OrderSmartCast, "ca", "1cbe1;b;", TestName = "OrderSmartCast")]
+  [TestCase(ElvisReplaceNotRun, "v", "v", TestName = "ElvisReplaceNotRun")]
+  [TestCase(ElvisReplaceRun, "", "nn;", TestName = "ElvisReplaceRun")]
+  [TestCase(ElvisEscapeNotRun, "v", "v", TestName = "ElvisEscapeNotRun")]
+  [TestCase(ShortCircuit, "v", "false", TestName = "ShortCircuit")]
+  [TestCase(ChangedAfterVal, "a.", "truezz", TestName = "ChangedAfterVal")]
+  [TestCase(NullableEscape, "q", "true", TestName = "NullableEscape")]
+  [TestCase(NullableEscapeOfNull, "", "false", TestName = "NullableEscapeOfNull")]
+  [TestCase(LambdaThrows, "ab", "caught no be1;", TestName = "LambdaThrows")]
+  [TestCase(LambdaThrowsNoMatch, "ab", "ab", TestName = "LambdaThrowsNoMatch")]
+  [TestCase(LambdaReturns, "ab", "aq", TestName = "LambdaReturns")]
+  public void APatternAndALambda_RunWhereKotlinRunsThem(string source, string text, string expected)
+    => Assert.That(Run(source, text), Is.EqualTo(expected));
+
+  // Where nothing before it could tell, the loop of a replace stands before its statement and no lambda is called.
+  [Test]
+  public void AReplaceNothingStandsBefore_IsALoopOfItsFunction()
+    => Assert.That(IrPrinter.Print(Import(StartEnd)), Does.Not.Contain("invoke"));
+
   private const string Split = "fun f(s: String): String = \"\" + \"a.b..c\".split(Regex(\"${Regex.escape(s)}+\"))";
   private const string LocalFunction = "fun f(s: String): String {\n  val p = \"<${Regex.escape(s)}>\"\n  fun g(t: String) = Regex(p).containsMatchIn(t)\n  return \"\" + g(\"<a>\") + g(\"<b>\")\n}";
   private const string Lambda = "fun f(s: String): String {\n  val p = \"<${Regex.escape(s)}>\"\n  val g = { t: String -> Regex(p).containsMatchIn(t) }\n  return \"\" + g(\"<a>\") + g(\"<b>\")\n}";
@@ -98,6 +148,7 @@ public sealed class KotlinRegexTemplatesTests {
   private const string AfterBackslash = "fun f(s: String): String = \"\" + Regex(\"\\\\${Regex.escape(s)}\").containsMatchIn(\"\\\\Qx\")";
   private const string NotText = "fun f(s: String): String = Regex.escape(s.length)";
   private const string Mixed = "fun f(s: String): String = \"\" + Regex(\"<${Regex.escape(s)}$s>\").containsMatchIn(\"<aa>\")";
+  private const string ValueInOrder = "fun e(s: String): String = s\nfun f(s: String): String {\n  val p = \"${Regex.escape(s)}b\"\n  return e(s) + \"ab\".replace(Regex(p)) { \"#\" }\n}";
   private const string Raw = "fun f(s: String): String = \"\" + Regex(\"<$s>\").containsMatchIn(\"<a>\")";
   private const string Mutable = "fun f(s: String): String {\n  var p = \"<${Regex.escape(s)}>\"\n  return \"\" + Regex(p).containsMatchIn(\"<a>\")\n}";
 
@@ -125,6 +176,8 @@ public sealed class KotlinRegexTemplatesTests {
   [TestCase(NotText, "Regex.escape takes a String", TestName = "NotText")]
   // kotlinc: "true" of "a"
   [TestCase(Mixed, "a Regex of a pattern known only when the program runs is outside the imported subset", TestName = "Mixed")]
+  // kotlinc: "a#" of "a"
+  [TestCase(ValueInOrder, "a Regex of a pattern known only when the program runs is outside the imported subset", TestName = "ValueInOrder")]
   // kotlinc: "true" of "a"
   [TestCase(Raw, "a Regex of a pattern known only when the program runs is outside the imported subset", TestName = "Raw")]
   // kotlinc: "true" of "a"

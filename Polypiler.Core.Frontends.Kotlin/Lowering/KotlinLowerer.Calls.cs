@@ -542,6 +542,9 @@ internal sealed partial class KotlinLowerer {
     if (this.StaticMemberCall(member, call) is { } staticCall)
       return staticCall;
 
+    if (this.ReplacesWithLambda(member, call) && this.CalledInPlace(call, body => this.InferResult(body, [])) is { } replaced)
+      return replaced;
+
     var raw = this.Expression(member.Receiver, null);
     // An extension of a nullable type takes the value as it is: fun String?.orBlank().
     if (raw.Type.IsOptional && this.ExtensionCall(raw, member, call) is { } nullableCall)

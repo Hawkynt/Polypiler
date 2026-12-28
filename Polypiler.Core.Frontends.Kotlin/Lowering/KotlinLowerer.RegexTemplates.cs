@@ -21,8 +21,11 @@ internal sealed partial class KotlinLowerer {
 
   #region Patterns of the program's text
 
-  /// <summary>A part of a pattern built when the program runs: constant text, or the local that holds the text a <c>Regex.escape</c> quoted.</summary>
-  private sealed record RegexPart(string? Text, IrLocal? Escaped);
+  /// <summary>
+  /// A part of a pattern built when the program runs: constant text, or the local that holds the text a <c>Regex.escape</c>
+  /// quoted and the value that gives it where the call stands, the local itself where a declaration before the statement did.
+  /// </summary>
+  private sealed record RegexPart(string? Text, IrLocal? Escaped, IrExpr? Value);
 
   /// <summary>The values of templates and of <c>Regex.escape</c> that are patterns of constant text and escaped text, by their expression.</summary>
   private readonly Dictionary<IrExpr, IReadOnlyList<RegexPart>> _regexTemplates = new(ReferenceEqualityComparer.Instance);
@@ -32,14 +35,23 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>Regex.escape(text)</c>: Java's <c>Pattern.quote</c>, the text held for the pattern it may stand in.</summary>
   private IrExpr RegexEscape(KExpression argument) {
-    var text = this.Expression(argument, IrType.String);
+    var text = this.Value(this.Expression(argument, IrType.String));
     if (!text.Type.IsString)
       throw Refuse(KotlinFrontend.Memory, argument, "Regex.escape takes a String");
 
-    var held = this.NewLocal("escaped", IrType.String);
-    this._pending.Add(new IrDeclare(held, text));
-    var quoted = Concat(new IrStrConst(@"\Q"), new IrIntrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, [Local(held), new IrStrConst(@"\E"), new IrStrConst(@"\E\\E\Q")]), new IrStrConst(@"\E"));
-    this._regexTemplates[quoted] = [new RegexPart(null, held)];
+    // A text that has no effect and that nothing changes is held before the statement, any other one where the call stands.
+    IrLocal held;
+    IrExpr value;
+    if (text is IrStrConst || text is IrLocalRef && this.IsSettled(new EarlierOperand(argument, false))) {
+      held = this.NewLocal("escaped", IrType.String);
+      this._pending.Add(new IrDeclare(held, text));
+      value = Local(held);
+    } else {
+      (value, held) = this.BoundHere(text, "escaped");
+    }
+
+    var quoted = Concat(new IrStrConst(@"\Q"), new IrIntrinsic(IrIntrinsicOp.StrReplaceAll, IrType.String, [value, new IrStrConst(@"\E"), new IrStrConst(@"\E\\E\Q")]), new IrStrConst(@"\E"));
+    this._regexTemplates[quoted] = [new RegexPart(null, held, value)];
     return quoted;
   }
 
@@ -53,7 +65,7 @@ internal sealed partial class KotlinLowerer {
     var pattern = new List<RegexPart>();
     foreach (var part in parts) {
       if (part is IrStrConst { Value: var text })
-        pattern.Add(new RegexPart(text, null));
+        pattern.Add(new RegexPart(text, null, null));
       else if (this._regexTemplates.TryGetValue(part, out var inner))
         pattern.AddRange(inner);
       else
@@ -67,7 +79,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Remembers a <c>val</c> of a pattern built when the program runs.</summary>
   private void RememberRegexLocal(IrLocal local, IrExpr value, bool mutable) {
     if (!mutable && this._regexTemplates.TryGetValue(value, out var parts))
-      this._regexLocals[local] = parts;
+      this._regexLocals[local] = [.. parts.Select(part => part.Escaped is { } held ? part with { Value = Local(held) } : part)];
   }
 
   /// <summary>The parts of a pattern built when the program runs, where the pattern is one and its locals are this function's; else <see langword="null"/>.</summary>
@@ -81,12 +93,12 @@ internal sealed partial class KotlinLowerer {
   private IrExpr NewRegexOf(IReadOnlyList<RegexPart> parts, bool ignoreCase, KNode at) {
     var text = new StringBuilder();
     var holes = new HashSet<int>();
-    var escaped = new List<IrLocal>();
+    var escaped = new List<IrExpr>();
     foreach (var part in parts) {
-      if (part.Escaped is { } local) {
+      if (part.Value is { } value) {
         holes.Add(text.Length);
         text.Append(KotlinRegexPattern.Hole);
-        escaped.Add(local);
+        escaped.Add(value);
       } else {
         text.Append(part.Text);
       }
@@ -102,18 +114,30 @@ internal sealed partial class KotlinLowerer {
     if (translated.Holes != escaped.Count)
       throw Refuse(KotlinFrontend.Memory, at, "a regular expression with Regex.escape inside a class, after a backslash or in the syntax of a group is outside the imported subset: the quoted text stands as a sequence of its own");
 
-    var filled = escaped.Select(local => this.Once(new IrCall(this.EscapedTextHelper(), IrType.String, [Local(local)]), "quoted")).ToList();
-    IrExpr Filled(string canonical) {
+    // The canonical pattern comes first: it evaluates an escaped text where the call stands, and the other one reads it.
+    var filled = new List<(IrExpr First, IrExpr Again)>();
+    foreach (var value in escaped) {
+      var quoted = new IrCall(this.EscapedTextHelper(), IrType.String, [value]);
+      if (value is IrLocalRef) {
+        var once = this.Once(quoted, "quoted");
+        filled.Add((once, once));
+      } else {
+        var (bind, local) = this.BoundHere(quoted, "quoted");
+        filled.Add((bind, Local(local)));
+      }
+    }
+
+    IrExpr Filled(string canonical, bool again) {
       var pieces = canonical.Split(KotlinRegexPattern.Hole);
       var written = new List<IrExpr> { new IrStrConst(pieces[0]) };
       for (var index = 1; index < pieces.Length; ++index)
-        written.AddRange([filled[index - 1], new IrStrConst(pieces[index])]);
+        written.AddRange([again ? filled[index - 1].Again : filled[index - 1].First, new IrStrConst(pieces[index])]);
 
       return Concat([.. written]);
     }
 
     var type = this.RegexClass(at).Type!;
-    return new IrNew(IrType.Object(type), type.Constructors[0], [Filled(translated.Canonical), Filled(translated.Whole)]);
+    return new IrNew(IrType.Object(type), type.Constructors[0], [Filled(translated.Canonical, false), Filled(translated.Whole, true)]);
   }
 
   /// <summary>Text in the canonical form, which matches it and nothing else: each code unit a <c>\uHHHH</c> escape, an unpaired surrogate kept from the halves of a pair.</summary>
@@ -159,12 +183,18 @@ internal sealed partial class KotlinLowerer {
     });
   }
 
+  /// <summary>Whether a call is <c>replace</c> with a lambda, of a string or of a regular expression.</summary>
+  private bool ReplacesWithLambda(KMember member, KCall call)
+    => member.Name == "replace" && LambdaOf(call) is not null && this.ProbedType(member.Receiver) is { } probed
+      && (probed.IsOptional ? probed.Underlying! : probed) is var held && (held.IsString || this.IsRegex(held));
+
   /// <summary>
   /// <c>replace</c> with a lambda, as Kotlin's <c>Regex.replace(input, transform)</c> writes it: each match's
   /// text replaced by the lambda's, taken literally; after a match that reaches the end of the subject no
-  /// search follows, so no empty match there is replaced.
+  /// search follows, so no empty match there is replaced. <paramref name="regexFirst"/> where the expression is the
+  /// receiver, evaluated before the subject.
   /// </summary>
-  private IrExpr ReplaceWith(IrExpr regex, IrExpr text, KLambda lambda, KCall call) {
+  private IrExpr ReplaceWith(IrExpr regex, IrExpr text, KLambda lambda, bool regexFirst, KCall call) {
     var type = this.MatchType(call);
     var statements = new List<IrStmt>();
     var saved = this._pending.ToList();
@@ -176,8 +206,8 @@ internal sealed partial class KotlinLowerer {
     var start = this.NewLocal("start", IrType.I32);
     var spans = this.NewLocal("spans", IrType.Array(IrType.I32));
     var match = this.NewLocal("match", type);
-    statements.Add(new IrDeclare(subject, text));
-    statements.Add(new IrDeclare(pattern, this.Pattern(regex, false, call)));
+    IrDeclare[] operands = [new(subject, text), new(pattern, this.Pattern(regex, false, call))];
+    statements.AddRange(regexFirst ? operands.Reverse() : operands);
     statements.Add(new IrDeclare(written, new IrStrConst("")));
     statements.Add(new IrDeclare(copied, Integer(0)));
     statements.Add(new IrDeclare(start, Integer(0)));
@@ -186,7 +216,8 @@ internal sealed partial class KotlinLowerer {
       new IrIf(Not(Found(spans)), new IrBlock([new IrBreak()]), null),
       new IrDeclare(match, new IrCall(this.MatchOfHelper(call), type, [Local(spans), Local(subject)]))
     };
-    var result = this.InferResult(lambda, [type], "replace");
+    // A lambda that only throws has no result; its text would be one.
+    var result = this.InferResult(lambda, [type], "replace") is var inferred && inferred == IrType.Void ? IrType.String : inferred;
     var replacement = this.Inline(lambda, "replace", [Local(match)], result, body)!;
     body.Add(new IrAssign(written, Concat(Local(written), Slice(Local(subject), Local(copied), Spans(spans, Integer(0))), this.Text(Local(replacement), lambda))));
     body.Add(new IrAssign(copied, Binary(IrBinaryOp.Add, Spans(spans, Integer(0)), Spans(spans, Integer(1)))));
