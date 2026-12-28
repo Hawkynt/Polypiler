@@ -491,8 +491,8 @@ internal sealed class CppWordFacts {
   /// <summary>The bits of a value of a fixed width that is not negative.</summary>
   private int? Bits(IrExpr value) => value switch {
     IrConst { Type.IsInteger: true, Value: >= 0 } constant => (int)((BigInteger)constant.Value).GetBitLength(),
-    IrConstRef { Type.IsInteger: true, Constant: var named } => Bits(named),
-    IrArrayLoad { Type.IsInteger: true, Array: IrConstRef { Constant: var table } } => Bits(table),
+    IrConstRef { Type: { IsInteger: true, IsEnum: false }, Constant: var named } => Bits(named),
+    IrArrayLoad { Type: { IsInteger: true, IsEnum: false }, Array: IrConstRef { Constant: var table } } => Bits(table),
     IrCall { Type.IsInteger: true } call when this.Masked(call) is { } bits => bits,
     { Type: { IsInteger: true, IsSigned: false, Bits: var bits } } => bits,
     IrBinary { Op: IrBinaryOp.And } mask => this.Bits(mask.Right) ?? this.Bits(mask.Left),

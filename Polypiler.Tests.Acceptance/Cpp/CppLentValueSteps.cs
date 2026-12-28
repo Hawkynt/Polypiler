@@ -55,7 +55,9 @@ public sealed class CppLentValueSteps : IDisposable {
     /** @returns {int32} */
     export function digits() { const words = [1n << 700n]; return Number(clearFirst(words, words[0]) >> 690n); }
     /** @returns {int32} */
-    export function word() { const words = [5n, 2n]; return Number(addWords(clearFirst(words, words[0]), words[0] + words[1])); }
+    export function word() { const words = [-5n, 12n]; return Number(addWords(clearFirst(words, words[0]), words[0] + words[1])); }
+    /** @returns {int32} */
+    export function unsigned64() { const words = [5n, 2n]; return Number(addWords(clearFirst(words, words[0]), words[0] + words[1])); }
     export class Link {
       /** @param {int32} size @param {Link|null} next */
       constructor(size, next) { /** @type {int32} */ this.size = size; /** @type {Link|null} */ this.next = next; }
