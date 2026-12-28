@@ -26,6 +26,8 @@ namespace Polypiler.Core.Optimize.Specialize;
 /// low bits of their operands (the lemma of demanded-bits narrowing). A right shift, a division, a
 /// remainder and a call inside the mask are not low-bit closed: what they compute stays exact, or is
 /// computed in a fixed width only where its own range proves that exact.</item>
+/// <item>A conversion that wraps to an integer of at most 64 bits is a mask too: its operand is computed
+/// modulo 2^32 or 2^64 where it is one of those operations (#3326).</item>
 /// </list>
 /// Everything else stays arbitrary precision, so nothing is ever truncated (PRD §6.2). The pass is
 /// required: it runs at every optimization level unless <c>--disable-opt O0062</c> switches it off.
@@ -402,6 +404,10 @@ public static class PyIntSpecialization {
           when this.RangeOf(conversion.Operand) is var range && TypeFor(range) is { } from
             && (conversion.Contract == IrConversion.Wrap || range.Within(Range.Of(conversion.Type))):
           return Converted(conversion.Type, this.Lower(conversion.Operand, from));
+        case IrConvert { Operand: { Type.IsBigInt: true } cut, Type: { IsInteger: true, Bits: <= 64 }, Contract: IrConversion.Wrap } conversion when IsLowBitClosed(cut):
+          var width = conversion.Type.Bits <= 32 ? IrType.U32 : IrType.U64;
+          this.Report($"applied: a conversion to {conversion.Type} -> {width} [wrap] [proof: range-facts]");
+          return Converted(conversion.Type, this.Low(cut, width));
         case IrConvert { Operand.Type.IsBigInt: true, Type.IsFloat: true } conversion when TypeFor(this.RangeOf(conversion.Operand)) is { } from:
           return new IrConvert(conversion.Type, this.Lower(conversion.Operand, from));
         default:
@@ -519,6 +525,14 @@ public static class PyIntSpecialization {
 
       return TypeFor(this.RangeOf(expression)) is { } exact ? Converted(type, this.Lower(expression, exact)) : Converted(type, this.Rewrite(expression));
     }
+
+    /// <summary>Whether the low bits of an operation depend only on the low bits of its operands, so that <see cref="Low"/> computes it in a fixed width.</summary>
+    private static bool IsLowBitClosed(IrExpr expression) => expression switch {
+      IrUnary => true,
+      IrBinary { Op: IrBinaryOp.ShiftLeft, Right: IrConst { Value: >= 0 } } => true,
+      IrBinary binary => binary.Op is IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor,
+      _ => false
+    };
 
     /// <summary>The operator of the arbitrary-precision type that is not low-bit closed: a right shift, a division or a remainder.</summary>
     private static string Symbol(IrBinaryOp op) => op switch {

@@ -160,17 +160,17 @@ KFile(At: 0:0, Declarations: [
       KName(At: 93:12, Name: "levels")
       KString(At: 93:12, Value: " ")
       KCall(Arguments: [
-        KReference(At: 1:14, Name: "square")], At: 1:13, Callee: KMember(At: 1:7, Name: "sumOf", Receiver: KName(At: 1:1, Name: "values")))]))]), Name: "library", Parameters: [
+        KReference(At: 93:71, Name: "square")], At: 93:70, Callee: KMember(At: 93:64, Name: "sumOf", Receiver: KName(At: 93:58, Name: "values")))]))]), Name: "library", Parameters: [
     KParameter(At: 84:13, Name: "index", Type: KTypeRef(At: 84:20, Name: "Int"))], Result: KTypeRef(At: 84:26, Name: "String"))
   KFunction(At: 96:1, Body: KBlock(At: 96:31, Statements: [
     KVariable(At: 97:5, Initializer: KCall(Arguments: [
       KName(At: 97:23, Name: "index")], At: 97:22, Callee: KName(At: 97:17, Name: "Gauge")), Name: "gauge")
     KReturn(At: 98:5, Value: KTemplate(At: 98:12, Parts: [
-      KMember(At: 1:13, Name: "simpleName", Receiver: KReference(At: 1:6, Name: "class", Receiver: KName(At: 1:1, Name: "Gauge")))
+      KMember(At: 98:27, Name: "simpleName", Receiver: KReference(At: 98:20, Name: "class", Receiver: KName(At: 98:15, Name: "Gauge")))
       KString(At: 98:12, Value: " ")
-      KMember(At: 1:13, Name: "simpleName", Receiver: KReference(At: 1:6, Name: "class", Receiver: KName(At: 1:1, Name: "gauge")))
+      KMember(At: 98:54, Name: "simpleName", Receiver: KReference(At: 98:47, Name: "class", Receiver: KName(At: 98:42, Name: "gauge")))
       KString(At: 98:12, Value: " ")
-      KMember(At: 1:12, Name: "simpleName", Receiver: KReference(At: 1:5, Name: "class", Receiver: KName(At: 1:1, Name: "Span")))
+      KMember(At: 98:80, Name: "simpleName", Receiver: KReference(At: 98:73, Name: "class", Receiver: KName(At: 98:69, Name: "Span")))
       KString(At: 98:12, Value: " ")
-      KMember(At: 1:14, Name: "simpleName", Receiver: KReference(At: 1:7, Name: "class", Receiver: KName(At: 1:1, Name: "Tables")))]))]), Name: "names", Parameters: [
+      KMember(At: 98:108, Name: "simpleName", Receiver: KReference(At: 98:101, Name: "class", Receiver: KName(At: 98:95, Name: "Tables")))]))]), Name: "names", Parameters: [
     KParameter(At: 96:11, Name: "index", Type: KTypeRef(At: 96:18, Name: "Int"))], Result: KTypeRef(At: 96:24, Name: "String"))], Package: "references")

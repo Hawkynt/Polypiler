@@ -35,10 +35,18 @@ internal sealed partial class GoNullness {
     ? new(this.Slot(function), null, number, null)
     : new(function, local, -1, null);
 
-  private Fact ResultOf(string function) => new(this.Slot(function), null, -1, null);
+  /// <summary>The number of a result, which is no parameter.</summary>
+  private const int Result = -1;
+
+  private Fact ResultOf(string function) => new(this.Slot(function), null, Result, null);
 
   /// <summary>A field as itself, a global by its name: a field of a class is one object wherever the module names it.</summary>
   private static Fact Of(object member) => new(null, null, -1, member is IrField field ? new Reference(field) : ((IrGlobal)member).Name);
+
+  /// <summary>A parameter by its number, or the result, of every function value of a type: which function a call runs is not known.</summary>
+  private static Fact Of(IrType signature, int parameter) => new(null, null, parameter, new Signature(signature.ToString()));
+
+  private sealed record Signature(string Text);
 
   private sealed class Reference(object value) {
 
@@ -83,6 +91,9 @@ internal sealed partial class GoNullness {
         case IrForEachCollection loop:
           others.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
           break;
+        case IrForEachSequence loop:
+          others.Add(loop.Element);
+          break;
       }
 
     if (declared.Count == 0)
@@ -122,6 +133,9 @@ internal sealed partial class GoNullness {
     _ => this.IsNullable(function, value) && !this._proven.Contains(value)
   };
 
+  /// <summary>Whether a reference to an object is known not to be <c>null</c> where it is read (#3855).</summary>
+  public bool IsProven(IrExpr value) => this._proven.Contains(value);
+
   private Fact? PlaceOf(string function, IrExpr value) => value switch {
     IrLocalRef reference => this.Of(function, reference.Local),
     IrBind bind => this.Of(function, bind.Local),
@@ -130,6 +144,7 @@ internal sealed partial class GoNullness {
     IrGlobalRef global => Of(global.Global),
     IrCall call => this.ResultOf(call.Function),
     IrMethodCall call => this.ResultOf(call.Method.Function),
+    IrInvoke { Type.IsArray: true } invoke => Of(invoke.Callee.Type, Result),
     IrArrayLoad load => this.ElementsOf(function, load.Array),
     IrRefLoad load => this.Of(function, load.Reference),
     _ => null
@@ -160,9 +175,10 @@ internal sealed partial class GoNullness {
 
     // Every value that enters a place, with the function it stands in.
     var given = new List<(string Function, IrExpr Value, Fact Place)>();
+    var values = new HashSet<(Fact From, Fact To)>();
     foreach (var function in module.Functions) {
       this._proven.Add(function);
-      this.Collect(function, function.Body, false, given);
+      this.Collect(function, function.Body, null, given, values);
     }
 
     foreach (var global in module.Globals)
@@ -191,6 +207,10 @@ internal sealed partial class GoNullness {
       foreach (var (function, value, place) in given)
         if (!this._facts.Contains(place) && this.MayBeNull(function, value))
           changed |= this._facts.Add(place);
+
+      foreach (var (from, to) in values)
+        if (this._facts.Contains(from))
+          changed |= this._facts.Add(to);
     }
   }
 
@@ -206,8 +226,11 @@ internal sealed partial class GoNullness {
     _ => false
   });
 
-  /// <summary>Collects what the statements of a body give to which place, and the places they test.</summary>
-  private void Collect(IrFunction function, IrBlock body, bool isLambda, List<(string, IrExpr, Fact)> given) {
+  /// <summary>
+  /// Collects what the statements of a body give to which place, and the places they test; and for every function value
+  /// made in it that its parameters are given what calls of its type pass, and those its result (#3717).
+  /// </summary>
+  private void Collect(IrFunction function, IrBlock body, IrLambda? closure, List<(string, IrExpr, Fact)> given, HashSet<(Fact, Fact)> values) {
     void Give(IrExpr? value, Fact place) {
       if (value is not null && IsTracked(value.Type))
         given.Add((function.Name, value, place));
@@ -227,9 +250,25 @@ internal sealed partial class GoNullness {
         }
     }
 
+    // Only arrays: a string that may be null is refused where a function value takes or gives it.
+    void Value(IrType signature, IEnumerable<IrLocal> parameters, Func<IrLocal, Fact> place) {
+      foreach (var (parameter, index) in parameters.Select((parameter, index) => (parameter, index)))
+        if (parameter.Type.IsArray)
+          values.Add((Of(signature, index), place(parameter)));
+    }
+
+    void Named(IrType signature, string named, int first) {
+      if (!this._byName.TryGetValue(named, out var target))
+        return;
+
+      Value(signature, target.Parameters.Skip(first), parameter => this.Of(named, parameter));
+      if (target.ReturnType.IsArray)
+        values.Add((this.ResultOf(named), Of(signature, Result)));
+    }
+
     var statements = GoProvenNull.Statements(body).ToList();
-    // The element of a list of strings, a key and a value of a map is never null, so a test of it says nothing about the variable.
-    var elements = statements.OfType<IrForEachCollection>().SelectMany(loop => new[] { loop.Element, loop.Value }).OfType<IrLocal>().Where(element => element.Type.IsString).ToHashSet();
+    // The element of a list or a sequence of strings, a key and a value of a map is never null, so a test of it says nothing about the variable.
+    var elements = statements.OfType<IrForEachCollection>().SelectMany(loop => new[] { loop.Element, loop.Value }).Concat(statements.OfType<IrForEachSequence>().Select(loop => loop.Element)).OfType<IrLocal>().Where(element => element.Type.IsString).ToHashSet();
     foreach (var statement in statements) {
       switch (statement) {
         case IrDeclare declaration:
@@ -250,8 +289,11 @@ internal sealed partial class GoNullness {
         case IrStore store when this.ElementsOf(function.Name, store.Array) is { } stored:
           Give(store.Value, stored);
           break;
-        case IrReturn result when !isLambda:
+        case IrReturn result when closure is null:
           Give(result.Value, this.ResultOf(function.Name));
+          break;
+        case IrReturn { Value.Type.IsArray: true } result:
+          Give(result.Value, Of(closure.Type, Result));
           break;
       }
 
@@ -279,7 +321,20 @@ internal sealed partial class GoNullness {
             this.GiveElements(function.Name, made, given);
             break;
           case IrLambda lambda:
-            this.Collect(function, lambda.Body, true, given);
+            Value(lambda.Type, lambda.Parameters, parameter => this.Of(function.Name, parameter));
+            this.Collect(function, lambda.Body, lambda, given, values);
+            break;
+          case IrFunctionRef reference:
+            Named(reference.Type, reference.Function, 0);
+            break;
+          case IrBoundMethod bound:
+            Named(bound.Type, bound.Method.Function, bound.Receiver is null ? 0 : 1);
+            break;
+          case IrInvoke invoke:
+            foreach (var (argument, index) in invoke.Arguments.Select((argument, index) => (argument, index)))
+              if (argument.Type.IsArray)
+                Give(argument, Of(invoke.Callee.Type, index));
+
             break;
         }
     }
