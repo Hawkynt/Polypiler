@@ -244,7 +244,13 @@ public static partial class PerlEmitter {
         taken.Add(name);
         this._globalNames[global] = name;
       }
+
+      this._exportedNames.UnionWith(module.Constants.Where(constant => constant.IsPublic).Select(constant => this._constNames[constant]));
+      this._exportedNames.UnionWith(module.Globals.Where(global => global.IsPublic).Select(global => this._globalNames[global]));
     }
+
+    /// <summary>The names of the exported values, package variables without the prefix that keeps the module's own ones apart from locals (#3783).</summary>
+    private readonly HashSet<string> _exportedNames = new(StringComparer.Ordinal);
 
     private void AppendExportTags(StringBuilder text, IrModule module) {
       var publicEnums = module.Types.OfType<IrEnumType>().Where(e => e.IsPublic && e.Members.Count > 0).ToList();
@@ -333,7 +339,8 @@ public static partial class PerlEmitter {
       foreach (var local in function.Locals)
         this.CheckType(local.Type, function.Name, isExport: false);
 
-      var taken = new HashSet<string>(StringComparer.Ordinal);
+      // A 'my' of the name of an exported value would hide it from the function (#3783).
+      var taken = new HashSet<string>(this._exportedNames, StringComparer.Ordinal);
       foreach (var parameter in function.Parameters) {
         var name = PerlNaming.Free(PerlNaming.Local(parameter.Name), taken.Contains);
         taken.Add(name);
@@ -574,7 +581,7 @@ public static partial class PerlEmitter {
         return same[0];
       }
 
-      var fresh = "$" + PerlNaming.Free(PerlNaming.Local(local.Name), n => this._locals.Values.Contains("$" + n));
+      var fresh = "$" + PerlNaming.Free(PerlNaming.Local(local.Name), n => this._exportedNames.Contains(n) || this._locals.Values.Contains("$" + n));
       this._locals[local] = fresh;
       return fresh;
     }
