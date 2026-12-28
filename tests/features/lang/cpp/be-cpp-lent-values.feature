@@ -16,10 +16,13 @@ Feature: A C++ parameter keeps what it was passed
       | element    | 45    |
       | digits     | 1024  |
       | word       | 7     |
-      | unsigned64 | 7     |
       | node       | 7     |
       | unlinked   | 9     |
       | hooked     | 5     |
+      | summed     | 13    |
+      | shrunk     | 52    |
+      | ended      | 7     |
+      | unsigned64 | 7     |
 
   Scenario: A function that replaces nothing is passed a reference
     Given the JavaScript functions that replace what they were passed
@@ -45,3 +48,14 @@ Feature: A C++ parameter keeps what it was passed
       | definition                                                       |
       | static std::int32_t size_of(const std::shared_ptr<Link>& link) { |
       | std::int32_t Chain::replace(std::shared_ptr<Link> seen) {        |
+
+  Scenario Outline: A function that changes a list copies only what the list lets go
+    Given the JavaScript functions that replace what they were passed
+    When they are translated to C++
+    Then the source contains "<definition>"
+
+    Examples:
+      | definition                                                                         |
+      | double Rows::sum(const std::shared_ptr<std::vector<std::int32_t>>& seen) {         |
+      | double Rows::shrink(std::shared_ptr<std::vector<std::int32_t>> seen) {             |
+      | std::int32_t LateRows::last(std::shared_ptr<std::vector<std::int32_t>> seen) {     |
