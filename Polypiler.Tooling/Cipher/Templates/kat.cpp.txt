@@ -50,7 +50,7 @@ struct Step;
 
 struct Value {
   std::string kind;
-  std::string text; // a number as it is recorded, the bytes, a byte per code unit of a text, the algorithm of an instance
+  std::string text; // a number as it is recorded, the bytes, a byte per code unit of a text and two of a wide one, the algorithm of an instance
   std::vector<Value> items;
   bool flag = false; // a truth value, or whether an instance is the inverse
   std::vector<Step> steps;
@@ -97,7 +97,7 @@ public:
   Value value() {
     Value value;
     value.kind = word();
-    if (value.kind == "bytes" || value.kind == "string") {
+    if (value.kind == "bytes" || value.kind == "string" || value.kind == "wide-string") {
       value.text = hex();
     } else if (value.kind == "number" || value.kind == "bigint") {
       value.text = word();
@@ -176,6 +176,12 @@ template <>
 struct Shape<std::string> {
   static constexpr bool sequence = false;
   static std::string name() { return "std::string"; }
+};
+
+template <>
+struct Shape<std::u16string> {
+  static constexpr bool sequence = false;
+  static std::string name() { return "std::u16string"; }
 };
 
 template <class T>
@@ -388,6 +394,15 @@ T big(std::string_view digits) {
   return negative ? -number : number;
 }
 
+/// The code units of a text: a byte each, or two of a wide one, the higher byte first.
+std::u16string units_of(const Value& value) {
+  const std::size_t width = value.kind == "wide-string" ? 2 : 1;
+  std::u16string units(value.text.size() / width, u'\0');
+  for (std::size_t i = 0; i < value.text.size(); ++i)
+    units[i / width] = static_cast<char16_t>(units[i / width] << 8 | static_cast<unsigned char>(value.text[i]));
+  return units;
+}
+
 /// A recorded value as the type a field or a parameter of the translation has.
 template <class T>
 T given(const Value& value) {
@@ -400,8 +415,12 @@ T given(const Value& value) {
     if (value.kind == "number" || value.kind == "bigint")
       return number<T>(value);
   } else if constexpr (std::is_same_v<T, std::string>) {
+    // It holds a byte per code unit; a text with a wider one has no such form.
     if (value.kind == "string")
       return value.text;
+  } else if constexpr (std::is_same_v<T, std::u16string>) {
+    if (value.kind == "string" || value.kind == "wide-string")
+      return units_of(value);
   } else if constexpr (BigInt<T>) {
     if (value.kind == "bigint")
       return big<T>(value.text);
@@ -559,6 +578,12 @@ template <class T>
 std::optional<std::string> text_of(const T& value) {
   if constexpr (std::is_same_v<T, std::string>) {
     return value;
+  } else if constexpr (std::is_same_v<T, std::u16string>) {
+    // The names it is compared with are ASCII.
+    std::string text;
+    for (const char16_t unit : value)
+      text.push_back(unit <= 0x7F ? static_cast<char>(unit) : '?');
+    return text;
   } else if constexpr (is<T, std::optional> || is<T, std::shared_ptr>) {
     if (value)
       return text_of(*value);
