@@ -91,6 +91,7 @@ public static partial class CSharpEmitter {
       foreach (var property in type.Properties.Where(property => property.BackingField is not null && this.AutoProperties))
         names[property] = names[property.BackingField!];
 
+      this.NameFaces(type, names);
       return this._classMembers[type] = names;
     }
 
@@ -191,8 +192,10 @@ public static partial class CSharpEmitter {
       if (type.Instance is { } instance)
         members.Add(this.InstanceField(type, instance, functions));
 
-      foreach (var global in type.StaticFields)
-        members.Add(this.Global(global) with { Modifiers = [this.StaticFieldVisibility(type, global), .. Storage(global)], Name = names[global] });
+      foreach (var global in type.StaticFields) {
+        var field = this.Global(global) with { Modifiers = [this.StaticFieldVisibility(type, global), .. Storage(global)], Name = names[global] };
+        members.AddRange(this.IsBehindFace(global, out var face) ? this.Faced(field, global.Type, face, true) : [field]);
+      }
 
       // A static field the initializer of the module assigns has its value once the module's class is initialized,
       // which a use of this class alone does not cause: its static constructor causes it (#2579).
@@ -201,9 +204,11 @@ public static partial class CSharpEmitter {
           [new CsMemberAccess(new CsTypeOf(new CsType(this._class)), "TypeHandle")]))])));
 
       var positional = type.IsRecord && this.Has(CSharpFeature.Record) && this._table.HasApi("IsExternalInit", this._profile) ? this.Positional(type, functions) : null;
-      foreach (var field in type.Fields.Where(field => (type.PropertyOf(field) is null || !this.AutoProperties) && !this.WriteOnly(field)))
-        members.Add(new CsField([type.PropertyOf(field) is null ? Visibility(field.Visibility) : "private", .. field.IsReadOnly ? (string[])["readonly"] : []],
-          new CsType(this.TypeName(field.Type)), names[field], this.EmptyMemory(field.Type)));
+      foreach (var field in type.Fields.Where(field => (type.PropertyOf(field) is null || !this.AutoProperties) && !this.WriteOnly(field))) {
+        var written = new CsField([type.PropertyOf(field) is null ? Visibility(field.Visibility) : "private", .. field.IsReadOnly ? (string[])["readonly"] : []],
+          new CsType(this.TypeName(field.Type)), names[field], this.EmptyMemory(field.Type));
+        members.AddRange(this.IsBehindFace(field, out var face) ? this.Faced(written, field.Type, face, false) : [written]);
+      }
 
       foreach (var property in type.Properties.Where(property => positional is null || property.BackingField is null)) {
         members.Add(this.Property(type, property, functions));
@@ -233,6 +238,11 @@ public static partial class CSharpEmitter {
           (body, expression) = (null, null);
 
         var written = new CsMethod(Unsafe(this.MethodModifiers(method, !type.IsAbstract && !this.Derived(type)), function), new CsType(this.TypeName(function.ReturnType)), names[method], [], parameters, body, expression);
+        if (this.IsBehindFace(method, out var face)) {
+          members.AddRange(this.Faced(written, function.ReturnType, face, method.IsStatic));
+          continue;
+        }
+
         members.Add(written);
         members.AddRange(this.DefaultOverloads(function, written, !method.IsStatic).Where(overload => !SameSignature(members, overload)));
       }

@@ -603,7 +603,8 @@ public sealed partial class TranslateCommand : ICliCommand {
     // A field of such a type is not lowered yet, so every backend refuses it.
     // A write the frontend made as written although outside code may pass a frozen Array into it (#3753) is a warning on every backend
     // that does not give the frozen Arrays the module lets out a read-only type: main made it so too, and the warning names the gap.
-    foreach (var warning in IrFrozenBoundary.Warnings(module, backend.HonoursFrozenBoundary))
+    var honoured = backend.HonoursFrozenBoundary(module, options);
+    foreach (var warning in IrFrozenBoundary.Warnings(module, honoured))
       context.Report(warning);
 
     var refusals = backend.WritesMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name) : IrMissingSets.VariantRefusals(module, backend.Name);
@@ -619,7 +620,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       module = IrMissingSets.ToVariants(module);
 
     // A backend that types no boundary read-only has reported what the marks were for; the passes need not keep them.
-    if (!backend.HonoursFrozenBoundary)
+    if (!honoured)
       module = module with { FrozenBoundary = IrFrozenBoundary.None };
 
     // A reference local - perl's foreach aliasing among them - is written as its place on every target
@@ -1202,7 +1203,9 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => CSharpEmitter.Legalize(module, implementations, CSharpProfileOf(options), FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => CSharpEmitter.Check(module, CSharpProfileOf(options), capabilities),
     (module, options, passes, _) => CSharpEmitter.Emit(module, CSharpProfileOf(options), FloatModeOf(options), options.GetValueOrDefault(Namespace), capabilities, passes),
-    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true };
+    [.. CSharpProfile.All.Select(profile => profile.Name)]) {
+    WritesUnions = true, WritesMissingSets = true, HonoursFrozenBoundary = (module, options) => CSharpEmitter.TypesFrozenBoundary(module, CSharpProfileOf(options), capabilities)
+  };
 
   private static Backend Batch(Func<IrModule> implementations) => new("batch", "cmd", options => options.GetValueOrDefault(Profile, BatchEmitter.Profile), RuleTarget.Neutral,
     [new(Profile, "<cmd|dos622>")],
@@ -1643,11 +1646,12 @@ public sealed partial class TranslateCommand : ICliCommand {
     public bool WritesUnions { get; init; }
 
     /// <summary>
-    /// Whether the backend gives every frozen Array the module lets out a read-only type at the boundary - each marked field, static,
-    /// result and exported constant (#3753) - so that the writes the frontend made on that promise need no refusal. A backend claims it
-    /// only with the test that no marked value of a module prints writable.
+    /// Whether the backend gives every frozen Array a module lets out a read-only type at the boundary with the options given - each
+    /// marked field, static, result and exported constant (#3753) - so that the writes the frontend made on that promise need no
+    /// warning. A backend claims it only with the test that no marked value of a module prints writable: C# where the profile has the
+    /// read-only form of every marked place (#3754), no other backend yet.
     /// </summary>
-    public bool HonoursFrozenBoundary { get; init; }
+    public Func<IrModule, IReadOnlyDictionary<string, string>, bool> HonoursFrozenBoundary { get; init; } = (_, _) => false;
 
     /// <summary>The forms the backend writes a block value in where it stands, which legalization did not take out (#1994).</summary>
     public IrBlockValueForms BlockValueForms { get; init; }
