@@ -9,7 +9,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Cpp;
 
 /// <summary>
-/// The modules of <c>tests/features/lang/cpp/be-cpp-words.feature</c> (#3626): <c>polypiler translate</c>
+/// The modules of <c>tests/features/lang/cpp/be-cpp-words.feature</c> (#3626, #3748): <c>polypiler translate</c>
 /// from JavaScript, the text of the C++, the build with every warning an error and the run.
 /// </summary>
 [Binding, Scope(Feature = "C++ computes the 64-bit words of BigInt in std::uint64_t")]
@@ -19,6 +19,9 @@ public sealed class CppWordSteps : IDisposable {
   private string _standard = "";
 
   private string Source => Path.Combine(this._folder, "out", "words.cpp");
+
+  /// <summary>The header, which declares the fields and the methods of the classes, and the source.</summary>
+  private string Text => File.ReadAllText(Path.ChangeExtension(this.Source, ".hpp")) + File.ReadAllText(this.Source);
 
   public void Dispose() => Directory.Delete(this._folder, true);
 
@@ -34,10 +37,10 @@ public sealed class CppWordSteps : IDisposable {
   }
 
   [Then(@"^the word C\+\+ contains ""(.*)""$")]
-  public void Contains(string text) => Assert.That(File.ReadAllText(this.Source), Does.Contain(text));
+  public void Contains(string text) => Assert.That(this.Text, Does.Contain(text));
 
   [Then(@"^the word C\+\+ does not contain ""(.*)""$")]
-  public void ContainsNot(string text) => Assert.That(File.ReadAllText(this.Source), Does.Not.Contain(text));
+  public void ContainsNot(string text) => Assert.That(this.Text, Does.Not.Contain(text));
 
   [Then(@"^""f"" of the word C\+\+ gives (-?\d+) for (-?\d+) and (-?\d+) for (-?\d+)$")]
   public void Gives(int first, int one, int second, int other) {
