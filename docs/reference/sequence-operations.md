@@ -196,9 +196,13 @@ those functions. Where none may leave, a caller from outside passes none. In the
 caller only gets a frozen Array through what the module exports (#3753). So the module marks every field,
 global, constant and function result a frozen Array may leave by (`IrModule.FrozenBoundary`, the note
 `js-frozen-boundary`), and analyses once more without those routes. A write that may meet a frozen Array
-only through them is lowered as written and listed with the refusal it had before. A backend that gives
-every marked value a read-only type at the boundary (`HonoursFrozenBoundary`) makes the write; every
-other backend refuses it by name, as before. A marked place the IR cannot type refuses them all. A
+only through them is lowered as written, as main lowered it, and listed. A backend that gives every
+marked value a read-only type at the boundary (`HonoursFrozenBoundary`) makes the write; every other
+backend makes it too and warns, `PLY1109` "a store into an element of 's', into which outside code may
+pass a frozen Array: the frozen case is not enforced on this target", naming the Array written. A frozen
+Array the translation itself passes there - `t(Object.freeze([0, 0]))` in the same files - is no
+boundary write: JavaScript throws there in strict code, so the write stays refused by name. A marked
+place the IR cannot type refuses all the writes listed. A
 variable leaves only by an export of its own top-level declaration, or as what a script exports - a
 property of `module.exports` or `exports`, one the global object or the wrapper's root is given, the
 result of its UMD factory - and what reaches a place the file does not follow leaves with it. What a
