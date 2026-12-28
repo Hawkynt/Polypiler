@@ -25,13 +25,13 @@ public sealed class CppWordFieldTests {
 
   private static readonly int[] _numbers = [0, 1, 2, 7, 63, 200];
 
-  private static IrModule Script(string source) {
+  internal static IrModule Script(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", $"const M = {M};\n" + source);
     Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics.Select(diagnostic => diagnostic.Message)));
     return imported.Module! with { Name = "Words" };
   }
 
-  private static string Called(IrModule module, int number) {
+  internal static string Called(IrModule module, int number) {
     var type = module.Functions.Single(function => function.Name == "f").Parameters[0].Type;
     try {
       object[] arguments = [type == IrType.F64 ? (object)(double)number : type == IrType.U32 ? (uint)number : number];
@@ -42,7 +42,7 @@ public sealed class CppWordFieldTests {
   }
 
   /// <summary>The module with its words, well typed and with the results and traps of before.</summary>
-  private static IrModule Same(IrModule module) {
+  internal static IrModule Same(IrModule module) {
     Assert.That(IrVerifier.Verify(module), Is.Empty);
     var words = CppWords.Run(CppOperatorCalls.RunOfAnySize(module));
     Assert.That(IrVerifier.Verify(words), Is.Empty);
@@ -51,9 +51,9 @@ public sealed class CppWordFieldTests {
     return words;
   }
 
-  private static IrType Field(IrModule module, string name) => module.Types.SelectMany(type => type.Fields).First(field => field.Name == name).Type;
+  internal static IrType Field(IrModule module, string name) => module.Types.SelectMany(type => type.Fields).First(field => field.Name == name).Type;
 
-  private static IrFunction? Named(IrModule module, string name) => module.Functions.SingleOrDefault(function => function.Name == name || function.Name.EndsWith("." + name, StringComparison.Ordinal));
+  internal static IrFunction? Named(IrModule module, string name) => module.Functions.SingleOrDefault(function => function.Name == name || function.Name.EndsWith("." + name, StringComparison.Ordinal));
 
   /// <summary>A class with a field that a statement in <c>set</c> writes, whose high bits <c>get</c> reads; <c>#</c> is the field.</summary>
   private static IrModule Cell(string set, string name = "_v") => Script($$"""

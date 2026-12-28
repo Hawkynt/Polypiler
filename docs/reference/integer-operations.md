@@ -342,7 +342,8 @@ parameter or a result of a function that only the module calls are `std::uint64_
 `[0, 2^64)`, or when every read needs the low 64 bits alone. What is computed of them uses the operators of C++,
 and `x >> n | x << 64 - n` is `std::rotr`. A private or internal field, one named with an underscore, a global and
 such a method are held the same way, and the module calls a private copy `<name>Words` of an exported function
-([#3748](https://github.com/Hawkynt/Polypiler/issues/3748)). [O0062](../optimizations/O0062-python-int-specialization.md) has the
+([#3748](https://github.com/Hawkynt/Polypiler/issues/3748)). An array or a list of words that goes through these
+places is a `std::vector<std::uint64_t>` ([#4006](https://github.com/Hawkynt/Polypiler/issues/4006)). [O0062](../optimizations/O0062-python-int-specialization.md) has the
 rules and the cases that stay `PlyBigInt`.
 
 ### Words of 64 bits on the JVM

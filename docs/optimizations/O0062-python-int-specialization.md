@@ -147,8 +147,29 @@ use its object. A copy is made of a function of at most 200 nodes, and only wher
 result is a word. A shift by a count is known where a counted loop bounds it: `state | b << i * 8` with a byte `b`
 and `i` below 8 is a word, with `i` below 9 it is none.
 
-Arrays and lists that go to another function or into a field keep `PlyBigInt`, and so do the fields, the methods and
-the functions a caller of the module may name.
+An array or a list of words is a `std::vector<std::uint64_t>` also where it goes to another function, into such a
+field or into a global ([#4006](https://github.com/Hawkynt/Polypiler/issues/4006)). All places between which the
+module carries a reference are one group: a number that is no word, stored through one of them, keeps
+`PlyBigInt` for all. The state of SipHash, before and after:
+
+```cpp
+void round(std::vector<PlyBigInt>& v);
+
+ply_at(v, 1) = ply_at(v, 1) ^ ply_at(v, 0);
+```
+
+```cpp
+void round(std::vector<std::uint64_t>& v);
+
+ply_at(v, 1) = ply_at(v, 1) ^ ply_at(v, 0);
+```
+
+A helper every call shares, as `slice` and `fill` of JavaScript are, has a copy for the calls that give it words
+where another one does not. A named constant, an element of a table of constants and `And32(x, 255)` are known to
+be as wide as their values.
+
+It does not fire where something else can reach the array: a closure, a reference, a loop over the collection, a
+search in it, or a caller of the module. Fields, methods and functions such a caller may name keep their types.
 
 ## When it must not fire
 

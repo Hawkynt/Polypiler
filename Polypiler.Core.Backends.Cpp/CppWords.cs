@@ -9,7 +9,7 @@ namespace Polypiler.Core.Backends.Cpp;
 /// <summary>
 /// The part of O0062 the C++ backend runs over a whole module (#3626): integers of any size that are words of 64 bits,
 /// as a hash in JavaScript has them that computes with <c>BigInt</c> under a mask, are <c>std::uint64_t</c>.
-/// <see cref="CppWordFacts"/> says which variables, parameters, results, fields, globals (#3748) and arrays are; what is
+/// <see cref="CppWordFacts"/> says which variables, parameters, results, fields, globals (#3748) and elements of arrays (#4006) are; what is
 /// computed of them, and what a mask or a conversion cuts, is computed with the operators of C++, and a rotation is one.
 /// </summary>
 internal sealed class CppWords {
@@ -25,7 +25,7 @@ internal sealed class CppWords {
   /// <summary>The variables of the function that hold a number from 0 to 63 from here on.</summary>
   private readonly HashSet<IrLocal> _counts = [];
 
-  /// <summary>The fields and the globals of words by those of integers of any size.</summary>
+  /// <summary>The fields and the globals of words, or of arrays of them, by those of integers of any size.</summary>
   private readonly Dictionary<IrField, IrField> _fields = new(ReferenceEqualityComparer.Instance);
 
   private readonly Dictionary<string, IrGlobal> _globals = new(StringComparer.Ordinal);
@@ -36,9 +36,9 @@ internal sealed class CppWords {
     // The first value of a global belongs to no function.
     this._function = new("", false, IrType.Void, [], [], new([]));
     foreach (var field in module.Types.SelectMany(type => type.Fields).Where(facts.Holds))
-      this._fields[field] = field with { Type = IrType.U64 };
+      this._fields[field] = field with { Type = CppWordArrays.Narrow(field.Type) };
     foreach (var global in module.Globals.Where(facts.Holds))
-      this._globals[global.Name] = global with { Type = IrType.U64, Initializer = global.Initializer is { } first ? this.Word(first) : null };
+      this._globals[global.Name] = global with { Type = CppWordArrays.Narrow(global.Type), Initializer = global.Initializer is { } first ? this.Stored(first) : null };
   }
 
   /// <summary>The module with its words in <c>u64</c>.</summary>
@@ -93,13 +93,13 @@ internal sealed class CppWords {
   }
 
   private IrFunction Rewritten(IrFunction function) {
-    if (!IrTree.Nodes(function.Body).Any(node => node.Type.IsBigInt) && !function.Parameters.Concat(function.Locals).Any(local => local.Type is { IsBigInt: true } or { IsArray: true, Element.IsBigInt: true }))
+    if (!IrTree.Nodes(function.Body).Any(node => CppWordArrays.Holds(node.Type)) && !function.Parameters.Concat(function.Locals).Any(local => CppWordArrays.Holds(local.Type)))
       return function;
 
     this._function = function;
     this._counts.Clear();
     this._words = function.Parameters.Concat(function.Locals).Distinct().Where(local => this._facts.Holds(function.Name, local))
-      .ToDictionary(local => local, local => local with { Type = local.Type.IsArray ? IrType.Array(IrType.U64) : IrType.U64 });
+      .ToDictionary(local => local, local => local with { Type = CppWordArrays.Narrow(local.Type) });
     var writes = IrBodies.Writes(function.Body);
     var statements = new List<IrStmt>();
     foreach (var statement in function.Body.Statements) {
@@ -115,7 +115,7 @@ internal sealed class CppWords {
     }
 
     return function with {
-      ReturnType = this._facts.Returns(function.Name) ? IrType.U64 : function.ReturnType,
+      ReturnType = this._facts.Returns(function.Name) ? CppWordArrays.Narrow(function.ReturnType) : function.ReturnType,
       Parameters = [.. function.Parameters.Select(this.Local)],
       Locals = [.. function.Locals.Select(this.Local)],
       Body = new(statements) { Origins = function.Body.Origins }
@@ -132,23 +132,20 @@ internal sealed class CppWords {
 
   private IrStmt Statement(IrStmt statement, bool returns = true) {
     IrStmt written = statement switch {
-      IrDeclare { Initializer: { } value } declaration when this._words.TryGetValue(declaration.Local, out var word) => declaration with { Local = word, Initializer = this.Stored(value, word.Type) },
+      IrDeclare { Initializer: { } value } declaration when this._words.TryGetValue(declaration.Local, out var word) => declaration with { Local = word, Initializer = this.Stored(value) },
       IrDeclare declaration => declaration with { Local = this.Local(declaration.Local), Initializer = declaration.Initializer is { } value ? this.Value(value) : null },
-      IrAssign assignment when this._words.TryGetValue(assignment.Local, out var word) => assignment with { Local = word, Value = this.Stored(assignment.Value, word.Type) },
-      IrStore { Array: IrLocalRef { Local: var array } } store when this._words.TryGetValue(array, out var words) => store with { Array = new IrLocalRef(words), Index = this.Value(store.Index), Value = this.Word(store.Value) },
-      IrFieldStore store when this._fields.TryGetValue(store.Field, out var field) => new IrFieldStore(this.Value(store.Target), field, this.Word(store.Value)),
-      IrGlobalAssign assignment when this._globals.TryGetValue(assignment.Global.Name, out var global) => new IrGlobalAssign(global, this.Word(assignment.Value)),
-      IrReturn { Value: { } value } returned when returns && this._facts.Returns(this._function.Name) => returned with { Value = this.Word(value) },
+      IrAssign assignment when this._words.TryGetValue(assignment.Local, out var word) => assignment with { Local = word, Value = this.Stored(assignment.Value) },
+      IrStore store when this._facts.HoldsElements(this._function.Name, store.Array) => store with { Array = this.Value(store.Array), Index = this.Value(store.Index), Value = this.Stored(store.Value) },
+      IrFieldStore store when this._fields.TryGetValue(store.Field, out var field) => new IrFieldStore(this.Value(store.Target), field, this.Stored(store.Value)),
+      IrGlobalAssign assignment when this._globals.TryGetValue(assignment.Global.Name, out var global) => new IrGlobalAssign(global, this.Stored(assignment.Value)),
+      IrReturn { Value: { } value } returned when returns && this._facts.Returns(this._function.Name) => returned with { Value = this.Stored(value) },
       _ => Mapped(statement, this.Value, block => this.Block(block, returns))
     };
     return written.Origins.Count == 0 && statement.Origins.Count > 0 ? written with { Origins = statement.Origins } : written;
   }
 
-  private IrExpr Stored(IrExpr value, IrType type) => value switch {
-    IrNewArray creation => creation with { Type = type, Length = this.Value(creation.Length) },
-    IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal => literal with { Type = type, Arguments = [.. literal.Arguments.Select(this.Word)] },
-    _ => this.Word(value)
-  };
+  /// <summary>What goes to a place of words: the word a number is, or an array, whose elements are words like those of the place.</summary>
+  private IrExpr Stored(IrExpr value) => value.Type.IsBigInt ? this.Word(value) : this.Value(value);
 
   // ---- expressions ----
 
@@ -166,13 +163,28 @@ internal sealed class CppWords {
       IrBinary { Op: >= IrBinaryOp.Equal, Left.Type.IsBigInt: true } comparison when this.IsWord(comparison.Left) && this.IsWord(comparison.Right)
         => comparison with { Left = this.Word(comparison.Left), Right = this.Word(comparison.Right) },
       IrBinary { Op: IrBinaryOp.Or, Type.Kind: IrTypeKind.U64 } joined when this.Rotation(Cut(joined.Left), Cut(joined.Right)) is { } rotation => rotation,
-      IrArrayLength { Array: IrLocalRef { Local: var array } } when this._words.TryGetValue(array, out var words) => new IrArrayLength(new IrLocalRef(words)),
+      _ when CppWordArrays.IsArray(expression.Type) && this._facts.HoldsElements(this._function.Name, expression) => this.Array(expression),
       _ => this.Inside(expression)
     };
     return value.Origins.Count == 0 && expression.Origins.Count > 0 ? value with { Origins = expression.Origins } : value;
   }
 
+  /// <summary>An expression that gives an array of words.</summary>
+  private IrExpr Array(IrExpr expression) => expression switch {
+    IrLocalRef reference => new IrLocalRef(this.Local(reference.Local)),
+    IrFieldLoad load => new IrFieldLoad(this.Value(load.Target), this._fields[load.Field]),
+    IrGlobalRef reference => new IrGlobalRef(this._globals[reference.Global.Name]),
+    IrBind bind => new IrBind(this.Local(bind.Local), this.Value(bind.Value)),
+    IrBlockValue value => new IrBlockValue(this.Block(value.Body), this.Value(value.Value)),
+    IrConditional or IrArrayLoad => IrTree.With(expression, [.. IrTree.Operands(expression).Select(this.Value)]),
+    IrCall or IrMethodCall => this.Call(expression),
+    // A new one, a copy of one, an element of a list, or none.
+    _ => IrTree.With(expression, [.. IrTree.Operands(expression).Select(this.Stored)]) with { Type = CppWordArrays.Narrow(expression.Type) }
+  };
+
   private IrExpr Inside(IrExpr expression) => expression switch {
+    // What is added to a list of words is one.
+    IrCollection { Arguments: [var list, ..] } operation when this._facts.HoldsElements(this._function.Name, list) => operation with { Arguments = [.. operation.Arguments.Select(this.Stored)] },
     IrLambda lambda => lambda with { Body = this.Block(lambda.Body, false) },
     IrBlockValue value => value with { Body = this.Block(value.Body), Value = this.Value(value.Value) },
     IrCall or IrMethodCall => this.Call(expression),
@@ -183,14 +195,15 @@ internal sealed class CppWords {
   private IrExpr Call(IrExpr call) {
     var function = CppWordFacts.Callee(call);
     var parameters = function is null ? null : this._functions.GetValueOrDefault(function)?.Parameters;
-    var written = IrTree.With(call, [.. IrTree.Operands(call).Select((argument, index) => parameters is not null && this._facts.Holds(function!, parameters[index]) ? this.Word(argument) : this.Value(argument))]);
-    return function is not null && this._facts.Returns(function) ? written with { Type = IrType.U64 } : written;
+    var written = IrTree.With(call, [.. IrTree.Operands(call).Select((argument, index) => parameters is not null && this._facts.Holds(function!, parameters[index]) ? this.Stored(argument) : this.Value(argument))]);
+    return function is not null && this._facts.Returns(function) ? written with { Type = CppWordArrays.Narrow(call.Type) } : written;
   }
 
   /// <summary>A place that is held in a word, read as one; <see langword="null"/> for anything else.</summary>
   private IrExpr? Native(IrExpr expression) => expression switch {
     IrLocalRef { Local: var local } when this._words.TryGetValue(local, out var word) => new IrLocalRef(word),
-    IrArrayLoad { Array: IrLocalRef { Local: var array } } load when this._words.TryGetValue(array, out var words) => new IrArrayLoad(new IrLocalRef(words), this.Value(load.Index)),
+    IrArrayLoad load when this._facts.HoldsElements(this._function.Name, load.Array) => new IrArrayLoad(this.Value(load.Array), this.Value(load.Index)),
+    IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, var index] } load when this._facts.HoldsElements(this._function.Name, list) => load with { Type = IrType.U64, Arguments = [this.Value(list), this.Value(index)] },
     IrFieldLoad load when this._fields.TryGetValue(load.Field, out var field) => new IrFieldLoad(this.Value(load.Target), field),
     IrGlobalRef { Global.Name: var name } when this._globals.TryGetValue(name, out var global) => new IrGlobalRef(global),
     _ when CppWordFacts.Callee(expression) is { } function && this._facts.Returns(function) => this.Call(expression),

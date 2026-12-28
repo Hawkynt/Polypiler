@@ -9,7 +9,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Cpp;
 
 /// <summary>
-/// The modules of <c>tests/features/lang/cpp/be-cpp-words.feature</c> (#3626, #3748): <c>polypiler translate</c>
+/// The modules of <c>tests/features/lang/cpp/be-cpp-words.feature</c> (#3626, #3748, #4006): <c>polypiler translate</c>
 /// from JavaScript, the text of the C++, the build with every warning an error and the run.
 /// </summary>
 [Binding, Scope(Feature = "C++ computes the 64-bit words of BigInt in std::uint64_t")]

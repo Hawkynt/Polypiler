@@ -35,7 +35,7 @@ internal sealed class CppWordCopies : CppMapper {
     this._methods = types.SelectMany(type => type.Methods).Where(method => !method.IsVirtual).ToDictionary(method => method.Function, StringComparer.Ordinal);
     var known = CppWordFacts.Internal(module);
     var library = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
-    var chosen = module.Functions.Where(function => (function.ReturnType.IsBigInt || function.Parameters.Any(parameter => parameter.Type.IsBigInt))
+    var chosen = module.Functions.Where(function => (CppWordArrays.Holds(function.ReturnType) || function.Parameters.Any(parameter => CppWordArrays.Holds(parameter.Type)))
       && !known.ContainsKey(function.Name) && !library.Contains(function.Name) && (this._methods.ContainsKey(function.Name) || !members.Contains(function.Name))
       && !IrTree.Nodes(function.Body).Skip(Limit).Any()).ToDictionary(function => function.Name, StringComparer.Ordinal);
     // A method that calls another one on its object needs the object where that one has no copy.
@@ -54,7 +54,8 @@ internal sealed class CppWordCopies : CppMapper {
   public IrModule Run(out CppWordFacts facts) {
     while (true) {
       var module = this._names.Count == 0 ? this._module : this._module with { Functions = [.. this._module.Functions.SelectMany(this.WithCopy)] };
-      var found = facts = new(module);
+      module = CppWordHelpers.Run(module, this._names.Values, out facts);
+      var found = facts;
       var called = module.Functions.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrCall>().Where(call => call.Function != function.Name)).Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
       var useless = this._names.Where(pair => !called.Contains(pair.Value) || !found.Returns(pair.Value)
         && !module.Functions.Single(function => function.Name == pair.Value).Parameters.Any(parameter => found.Holds(pair.Value, parameter))).Select(pair => pair.Key).ToList();
