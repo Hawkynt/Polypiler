@@ -390,6 +390,38 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
+  /// <c>xs.chunked(size)</c> of a list or a set (#4136): a new list of lists of <c>size</c> elements in the order of
+  /// <c>xs</c>, the last one holding what remains, each a copy. A size of 0 or less throws the library's
+  /// <c>IllegalArgumentException</c> before any element is read.
+  /// </summary>
+  private IrExpr Chunked(IrExpr receiver, IrExpr size, KCall call) {
+    var chunk = IrType.List(receiver.Type.Element!);
+    var result = IrType.List(chunk);
+    var name = this.Helper($"chunked {receiver.Type}", result, [new IrLocal("source", receiver.Type), new IrLocal("size", IrType.I32)], parameters => {
+      var chunks = new IrLocal("chunks", result);
+      var current = new IrLocal("chunk", chunk);
+      var element = new IrLocal("element", receiver.Type.Element!);
+      var message = Concat(Concat(new IrStrConst("size "), this.Text(Local(parameters[1]), call)), new IrStrConst(" must be greater than zero."));
+      IrStmt Add(IrLocal list, IrLocal item) => new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(list), Local(item)]));
+      return [
+        new IrIf(new IrBinary(IrBinaryOp.LessOrEqual, Local(parameters[1]), Integer(0)), new IrBlock([new IrThrow(this.NewException(IrExceptionClass.ArgumentException, message))]), null),
+        new IrDeclare(chunks, new IrCollection(IrCollectionOp.ListNew, result, [])),
+        new IrDeclare(current, new IrCollection(IrCollectionOp.ListNew, chunk, [])),
+        new IrForEachCollection(Local(parameters[0]), EnumerationMode.Checked, element, null, new IrBlock([
+          new IrIf(new IrBinary(IrBinaryOp.Equal, Count(Local(current)), Local(parameters[1])), new IrBlock([
+            Add(chunks, current),
+            new IrAssign(current, new IrCollection(IrCollectionOp.ListNew, chunk, []))
+          ]), null),
+          Add(current, element)
+        ])),
+        new IrIf(new IrBinary(IrBinaryOp.Greater, Count(Local(current)), Integer(0)), new IrBlock([Add(chunks, current)]), null),
+        new IrReturn(Local(chunks))
+      ];
+    });
+    return new IrCall(name, result, [receiver, size]);
+  }
+
+  /// <summary>
   /// <c>list.addAll(xs)</c> and <c>set.addAll(xs)</c> of a list or a set of the same elements: each element added in the
   /// order of <c>xs</c>; whether the receiver changed. A list's own elements, added to it, are those it had before.
   /// </summary>
@@ -918,6 +950,10 @@ internal sealed partial class KotlinLowerer {
         return this.AddAll(receiver, this.Value(this.Expression(arguments[0], type)), arguments[0]);
       case ("putAll", 1) when type.IsMap():
         return this.PutAll(receiver, this.Value(this.Expression(arguments[0], type)), arguments[0]);
+      case ("chunked", 1) when !type.IsMap():
+        return call.Trailing is null
+          ? this.Chunked(receiver, Argument(0, IrType.I32), call)
+          : throw Refuse(KotlinFrontend.Memory, call, "chunked with a transform is outside the imported subset: map the chunks, xs.chunked(n).map { … }");
     }
 
     if (type.IsList) {
