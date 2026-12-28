@@ -594,6 +594,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
             && this.Of(flow.Node) is { Kind: JsKind.Array, IsGrowable: false, IsPlain: false } typedArgument && this.Shape(typed, typedArgument, flow.Node))
           | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
           | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } listed && !flow.Missing && this.Listed(listed, this.Of(flow.Node)))
+          | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } nullable && !flow.Missing && this.NullArray(nullable, this.Of(flow.Node)))
           | (called is { Declared.Kind: JsKind.Object } general && !flow.Missing && this.Generalized(general, this.Of(flow.Node)))
           // A view passed for an array of its own is copied where the callee only reads it, or calls a copy for views: no alias (#2839).
           | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(reached), called) && !(this.Of(flow.Node).IsView && !called.Type.IsView)
@@ -789,17 +790,27 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   }
 
   /// <summary>
+  /// A null passed where JSDoc states an array is the absent reference, which JSDoc's array types admit unless they say <c>!</c>
+  /// (#2396): for a stated <c>T[]</c> and for a typed array alike, a null or an array that may be null (#4004), so that the truth of
+  /// the parameter keeps the branch for null (#2912). Says whether the type changed.
+  /// </summary>
+  private bool NullArray(Variable parameter, JsType argument) {
+    if (argument is not { Kind: JsKind.Null or JsKind.Array, MayBeNull: true } || parameter.Declared!.Kind != JsKind.Array || parameter.Entry.MayBeNull)
+      return false;
+
+    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, JsType.Null);
+    this._known.Clear();
+    return true;
+  }
+
+  /// <summary>
   /// Lets an argument decide which array a parameter JSDoc states as <c>T[]</c> is (#1374): an
   /// <c>Array</c>, a list or a typed array of the stated elements, as the calls of the file pass it;
   /// calls of two kinds make a conflict, which the lowering refuses. The elements stay the stated ones.
   /// </summary>
   private bool Shape(Variable parameter, JsType argument, Node node) {
-    // null passed where JSDoc states an array is the absent reference, which JSDoc's array types admit unless they say `!` (#2396).
-    if (argument is { Kind: JsKind.Null, MayBeNull: true } && parameter.Declared!.Kind == JsKind.Array && !parameter.Entry.MayBeNull) {
-      parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, JsType.Null);
-      this._known.Clear();
+    if (argument.Kind == JsKind.Null && this.NullArray(parameter, argument))
       return true;
-    }
 
     if (parameter.Declared!.ShapedAs(argument) is not { } shaped)
       return false;
