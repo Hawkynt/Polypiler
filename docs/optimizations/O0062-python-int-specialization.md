@@ -119,7 +119,15 @@ The Go backend does the same with `uint64` and `*big.Int` (`GoBigWords`,
 [#3924](https://github.com/Hawkynt/Polypiler/issues/3924)), and further through lists, parameters that are arrays,
 and methods no other type can see or override; all arrays that may be one object change together. The module calls a
 copy of a public function, `rotR64nWords`, whose own signature stays. Unexported fields and globals are words too
-([#3936](https://github.com/Hawkynt/Polypiler/issues/3936)): the state of a generator is `s0, s1, s2, s3 uint64`. A rotation is `bits.RotateLeft64(x, -n)`:
+([#3936](https://github.com/Hawkynt/Polypiler/issues/3936)): the state of a generator is `s0, s1, s2, s3 uint64`.
+
+A read needs as many low bits as reach its result ([#3944](https://github.com/Hawkynt/Polypiler/issues/3944)): `n` bits of `x >> k` are `n + k` of `x`, and `x & m` needs
+no more of `x` than `m` has. A variable that is assigned again in its own block has a type for each value
+([#3945](https://github.com/Hawkynt/Polypiler/issues/3945)), and the counter of a loop bounds the counts of its shifts
+([#3946](https://github.com/Hawkynt/Polypiler/issues/3946)). It does not fire where the bits needed pass 64, where a
+count may be negative or 64, or where a lambda or a reference sees the variable.
+
+A rotation is `bits.RotateLeft64(x, -n)`:
 
 ```go
 s1 := bits.RotateLeft64(e, -14) ^ bits.RotateLeft64(e, -18) ^ bits.RotateLeft64(e, -41)

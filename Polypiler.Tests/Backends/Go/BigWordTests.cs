@@ -233,10 +233,9 @@ public sealed partial class BigWordTests {
     Assert.That(Of(Same(module), IrType.BigInt), Is.EqualTo(new[] { "f" }));
   }
 
-  /// <summary>A parameter that is assigned is a variable of its own only where nothing in front of the assignment names it otherwise.</summary>
+  /// <summary>A parameter that is assigned is a variable of its own from there on, but for one a lambda reads; where both are words it is one again.</summary>
   [TestCase("v = v & M; v = v + 1n; return v & M;", true)]
   [TestCase("const b = v; v = v & M; return (b + v) & M;", true)]
-  [TestCase("if (n > 2) v = v * v; v = v & M; return v >> 3n;", false)]
   [TestCase("const s = () => v; v = v & M; return s() >> 3n;", false)]
   [TestCase("v = v & M; for (let i = 0; i < 3; i++) { v = xor(v, v >> 7n); } return v;", true)]
   public void AParameterThatIsMasked_IsAVariableOfItsOwn(string body, bool isSplit) {
@@ -739,7 +738,7 @@ public sealed partial class BigWordTests {
     private string Value(int depth, params string[] names) {
       string Any() => names[random.Next(names.Length)];
       string Inner() => this.Value(depth + 1, names);
-      return random.Next(depth > 3 ? 2 : 15) switch {
+      return random.Next(depth > 3 ? 2 : 17) switch {
         0 => Any(),
         1 => this.Constant(),
         2 or 3 or 4 => $"(({Inner()} {"+-*"[random.Next(3)]} {Inner()}) & M)",
@@ -751,7 +750,8 @@ public sealed partial class BigWordTests {
         10 => $"(({Inner()} << {random.Next(70)}n) & M)",
         11 => $"((~{Inner()}) & 0xFFFFn)",
         12 => $"({Inner()} {(random.Next(2) == 0 ? "/" : "%")} {random.Next(1, 99)}n)",
-        13 => $"({Inner()} {(random.Next(2) == 0 ? "<" : "===")} {Inner()} ? {Any()} : {this.Constant()})",
+        13 or 14 => $"(({Inner()} >> {random.Next(70)}n) & {(System.Numerics.BigInteger.One << random.Next(66)) - 1}n)",
+        15 => $"({Inner()} {(random.Next(2) == 0 ? "<" : "===")} {Inner()} ? {Any()} : {this.Constant()})",
         _ => $"(- {Inner()})"
       };
     }
@@ -764,6 +764,7 @@ public sealed partial class BigWordTests {
       var loop = $"i{this._loops++}";
       return random.Next(depth == 0 ? 4 : 8) switch {
         0 or 1 => $"{target} = {this.Value(0, all)} & M;",
+        2 when random.Next(3) == 0 => $"{target} = {this.Value(1, all)}; {target} = {target} & M; {target} = {this.Value(1, all)} & M;",
         2 => $"{target} = {this.Value(1, all)} & 0xFFFFFFFFFFFFFFFFFFFFn;",
         3 => $"w[{random.Next(4)}] = {this.Value(1, all)} & {(random.Next(8) == 0 ? "0xFFFFFFFFFFFFFFFFFn" : "M")};",
         4 => $"for (let {loop} = 0; {loop} < {random.Next(1, 6)}; {loop}++) {{ {this.Block(depth - 1)} }}",

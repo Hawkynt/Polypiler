@@ -130,6 +130,12 @@ public static partial class GoBigWords {
     /// <summary>The copies something calls that are still to be walked.</summary>
     private readonly Queue<Body> _pending = [];
 
+    /// <summary>The methods that are called on an object, and the constructors: their first parameter is the object.</summary>
+    private readonly HashSet<string> _receiving;
+
+    /// <summary>Whether a function of the module works on an object.</summary>
+    public bool HasReceiver(string function) => this._receiving.Contains(function);
+
     /// <summary>The functions by name.</summary>
     public IReadOnlyDictionary<string, IrFunction> Functions { get; }
 
@@ -140,6 +146,7 @@ public static partial class GoBigWords {
       this._module = module;
       this.Functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
       var classes = module.Types.OfType<IrClassType>().ToList();
+      this._receiving = classes.SelectMany(type => type.Methods.Where(method => !method.IsStatic).Select(method => method.Function).Concat(type.Constructors.Select(constructor => constructor.Function))).ToHashSet(StringComparer.Ordinal);
       var methods = classes.SelectMany(type => type.Methods).ToLookup(method => method.Function, StringComparer.Ordinal);
       // The code of a library stays what its notices name, and a constructor is called by what makes an object.
       var left = module.Implementations.Select(pair => pair.Function).Concat(classes.SelectMany(type => type.Constructors).Select(constructor => constructor.Function)).ToHashSet(StringComparer.Ordinal);
