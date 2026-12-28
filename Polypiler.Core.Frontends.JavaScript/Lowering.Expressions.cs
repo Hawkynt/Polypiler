@@ -1565,6 +1565,11 @@ internal sealed partial class Lowering {
       return into.Count == 0 ? made : new IrBlockValue(new IrBlock(into), made);
     }
 
+    // A new list of arrays a slice or a concat makes where a variable of lists is declared, or of lists where one of arrays is, is a
+    // new one of copies of its rows where nobody writes the rows of the one or the other: nobody sees they are copies (#2810).
+    if (Renests(from, type) && types.OnlyReadsRowsOf(node, this._model))
+      return this.Renested(value.Expr, type);
+
     // Every BigInt is an arbitrary-precision integer.
     if (type.IsBigInt && value.Type.Kind == JsKind.BigInt)
       return Convert(value.Expr, type);
@@ -1591,6 +1596,10 @@ internal sealed partial class Lowering {
     var exact = value.Type.Kind is JsKind.Number or JsKind.BigInt && type.IsNumeric && (type.IsInteger
       ? value.Type.Float == 0 && !value.Type.IsUnbounded && value.Type.Within(type) && from.IsLong == type.IsLong
       : type == IrType.F64 && value.Type.Kind == JsKind.Number);
+    // The undefined of a call that returns nothing, where the IR has no expression for the call and its value.
+    if (from == IrType.Void && value is { Type.Kind: JsKind.Undefined, Expr: not IrNull })
+      throw this.Unsupported(node, $"the undefined of {types.Text(node)} inside an expression");
+
     return exact ? Convert(value.Expr, type) : throw this.Unsupported(node, $"{JsType.Spell(value.Type.Ir ?? from)} where {JsType.Spell(type)} is expected");
   }
 
