@@ -138,6 +138,9 @@ internal static class CppTestHarness {
 
   private static readonly Lazy<string?> _compiler = new(FindCompiler);
 
+  /// <summary>The C++ compiler of this runner, <c>g++</c> or <c>clang++</c>, or null where there is none.</summary>
+  public static string? Compiler => _compiler.Value;
+
   private static string? FindCompiler() {
     if (File.Exists("/usr/bin/g++"))
       return "/usr/bin/g++";

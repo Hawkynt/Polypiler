@@ -14,7 +14,7 @@ using Polypiler.Cli;
 namespace Polypiler.Tests.Globals;
 
 /// <summary>
-/// An array variable of the module that a function replaces (#3938), translated and run on C#, JavaScript, Python and Perl, against node
+/// An array variable of the module that a function replaces (#3938), translated and run on C#, JavaScript, Python, Perl and C++ (#4017), against node
 /// running the source: a store through an alias reaches the global, as it is the same Array, and an alias taken before the replacement
 /// keeps the old Array.
 /// </summary>
@@ -89,6 +89,42 @@ public sealed class JavaScriptReplacedArrayGlobalEndToEndTests {
     } finally {
       context.Unload();
     }
+  }
+
+  /// <summary>Compiles the translated C++ with a driver that prints what each of <paramref name="functions"/> returns, and runs it.</summary>
+  private double[] CompiledCpp(params string[] functions) {
+    var compiler = Backends.Cpp.CppTestHarness.Compiler;
+    if (compiler is null)
+      Assert.Ignore("No C++ compiler (g++/clang++) found on this runner.");
+    var output = this.Translate("cpp");
+    var header = Path.GetFileName(Single(output, "*.hpp"));
+    var space = Path.GetFileNameWithoutExtension(header);
+    var translated = Single(output, "*.cpp");
+    var calls = string.Concat(functions.Select(function => $"  std::printf(\"%.17g\\n\", static_cast<double>({space}::{function}()));\n"));
+    File.WriteAllText(Path.Combine(output, "driver.cpp"), $"#include \"{header}\"\n#include <cstdio>\n\nint main() {{\n{calls}  return 0;\n}}\n");
+    var runner = Path.Combine(output, OperatingSystem.IsWindows() ? "runner.exe" : "runner");
+    Run(compiler!, output, "-std=c++17", "-Wall", "-Wextra", "-Werror", "-o", runner, translated, "driver.cpp");
+    return Numbers(Run(runner, output));
+  }
+
+  [Test]
+  public void Cpp_ReplacesTheArrayAsNodeDoes() {
+    var expected = this.Expected();
+    Assert.That(this.CompiledCpp("alias", "swap"), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// The cases of the IR test on C++: the top level replaces the Array (2), a destructuring target (5), an empty Array (0), a store through
+  /// an alias the global sees before the replacement (399), a loop of the top level that read the Array before (2).
+  /// </summary>
+  [TestCase("let N = [1]; N = [2, 3]; export function f() { return N.length; }", 2.0)]
+  [TestCase("let N = [1, 2]; export function f() { [N] = [[5]]; return N[0]; }", 5.0)]
+  [TestCase("let N = [1, 2]; export function f() { N = []; return N.length; }", 0.0)]
+  [TestCase("let N = [1, 2]; export function f() { const A = N; A[0] = 9; N = [N[0], 3]; return A[0] + N[0] * 10 + N[1] * 100; }", 399.0)]
+  [TestCase("let N = ['a', 'b']; const R = []; function reg(x) { R.push(x); } for (let i = 0; i < N.length; ++i) reg(N[i]); export function f() { N = ['c']; return R.length; }", 2.0)]
+  public void Cpp_EachReplacement_RunsAsNodeDoes(string source, double expected) {
+    File.WriteAllText(Path.Combine(this._directory, "m.mjs"), source);
+    Assert.That(this.CompiledCpp("f"), Is.EqualTo(new[] { expected }));
   }
 
   [Test]
