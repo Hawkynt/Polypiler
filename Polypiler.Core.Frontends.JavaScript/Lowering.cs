@@ -131,7 +131,9 @@ internal sealed partial class Lowering(TypeInference types) {
 
         parameter.Local = new IrLocal(parameter.Name + "$0", type);
         this._locals.Add(parameter.Local);
-        entry.Add(new IrDeclare(parameter.Local, this.To(new Typed(new IrLocalRef(parameter.Parameter), entered), type, parameter.Declaration)));
+        // A null a call passes stays null where the array is copied into the type the function works on.
+        var arrives = entered.Ir is { IsNullable: true } ? entered.AbsentAs(parameter.Entry) : entered;
+        entry.Add(new IrDeclare(parameter.Local, this.To(new Typed(new IrLocalRef(parameter.Parameter), arrives), type, parameter.Declaration)));
       }
 
       this._returnType = model.ReturnType;

@@ -451,6 +451,85 @@ public sealed class JvmBigIntWordSteps {
     }
     """);
 
+  // The step of PCG by Melissa O'Neill (Apache-2.0), as Cipher writes it; the values of the scenarios are those of node.
+  [Given("^the JavaScript module of a generator that hands a state of 128 bits to its methods(| and gives it whole)$")]
+  public void GivenAStateOf128BitsInCalls(string what) => this.Import($$"""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    const W = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFn;
+    export class Generator {
+      /** @param {bigint} seed */
+      constructor(seed) {
+        const word = seed & M;
+        /** @type {bigint} */
+        this._state = ((word << 64n) | (word ^ M)) & W;
+        /** @type {bigint} */
+        this.FACTOR = 0x2360ED051FC65DA44385DF649FCCF645n;
+      }
+      /** @param {bigint} s @returns {bigint} */
+      _step(s) { const next = (s * this.FACTOR + 0x5851F42D4C957F2D14057B7EF767814Fn) & W; return next; }
+      /** @param {bigint} s @returns {bigint} */
+      _mix(s) { const count = Number(s >> 122n); let word = (s ^ (s >> 64n)) & M; if (count > 0) word = ((word >> BigInt(count)) | (word << BigInt(64 - count))) & M; return word; }
+      /** @returns {bigint} */
+      next() { this._state = this._step(this._state); return this._mix(this._state); }
+      {{(what.Length > 0 ? "/** @returns {bigint} */ whole() { return this._state; }" : "")}}
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      const generator = new Generator(BigInt(text));
+      let word = 0n;
+      for (let i = 0; i < 4; i++) word = (word ^ generator.next()) & M;
+      return {{(what.Length > 0 ? "generator.whole()" : "word")}}.toString();
+    }
+    """);
+
+  // Two of the five components of LFSR258 by Pierre L'Ecuyer, as Cipher writes them; the values of the scenarios are those of node.
+  [Given("^the JavaScript module of a generator that checks its seed (word by word|by a difference)$")]
+  public void GivenACheckedState(string what) => this.Import($$"""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    export class Generator {
+      /** @param {bigint} seed */
+      constructor(seed) {
+        /** @type {bigint} */
+        this._a = seed & M;
+        /** @type {bigint} */
+        this._b = (seed ^ 0x9E3779B97F4A7C15n) & M;
+      }
+      /** @returns {boolean} */
+      small() { return {{(what.StartsWith("word", StringComparison.Ordinal) ? "this._a < 2n || this._b < 512n" : "this._a - this._b < -512n")}}; }
+      /** @returns {bigint} */
+      next() {
+        let b = ((this._a << 1n) ^ this._a) >> 53n;
+        this._a = ((this._a & 0xFFFFFFFFFFFFFFFEn) << 10n) ^ b;
+        b = ((this._b << 24n) ^ this._b) >> 50n;
+        this._b = ((this._b & 0xFFFFFFFFFFFFFE00n) << 5n) ^ b;
+        return (this._a ^ this._b) & M;
+      }
+    }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      const generator = new Generator(BigInt(text));
+      let word = generator.small() ? 1n : 2n;
+      for (let i = 0; i < 6; i++) word = ((word * 31n) ^ generator.next()) & M;
+      return (generator.small() ? word ^ 1n : word).toString();
+    }
+    """);
+
+  // The values of the scenarios are those of node.
+  [Given("^the JavaScript module of a mixer that shifts (words|numbers of 80 bits) by any count$")]
+  public void GivenAnyCount(string what) => this.Import($$"""
+    const M = 0xFFFFFFFFFFFFFFFFn;
+    /** @param {bigint} v @returns {bigint} */
+    function cut(v) { let word = v; word = word & M; return word; }
+    /** @param {bigint} z @param {number} n @returns {bigint} */
+    function mix(z, n) { return cut({{(what == "words" ? "z" : "(z * 65537n)")}} >> BigInt(n)) ^ cut(z << BigInt(n + 3)); }
+    /** @param {string} text @returns {string} */
+    export function run(text) {
+      let z = cut(BigInt(text));
+      for (const n of [-70, -64, -5, 0, 7, 60, 63, 64, 90]) z = cut(z * 0x9E3779B97F4A7C15n + mix(z, n) + 1n);
+      return z.toString();
+    }
+    """);
+
   private void Import(string source) {
     var imported = JavaScriptFrontend.Import("Words.mjs", source);
     Assert.That(imported.Diagnostics, Is.Empty);
@@ -501,6 +580,14 @@ public sealed class JvmBigIntWordSteps {
     Assert.That(lines.TakeWhile(line => line != "}"), Has.Some.EqualTo($"public {java} {field};"));
   }
 
+  /// <summary>Looks at the arithmetic of a method; the result it gives others is made of its word by a helper.</summary>
+  [Then("^the method \"(.+)\" of the class computes nothing with \"(.+)\"$")]
+  public void ComputesNothing(string name, string type) {
+    var body = this._code.Split('\n').Select(line => line.Trim()).SkipWhile(line => !line.EndsWith($" {name}();", StringComparison.Ordinal)).Skip(1).TakeWhile(line => line.Length > 0).ToList();
+    Assert.That(body, Has.Some.Contains("lmul"));
+    Assert.That(body.Where(line => line.Contains("invokevirtual", StringComparison.Ordinal) && line.Contains($"Method {type.Replace('.', '/')}.", StringComparison.Ordinal)), Is.Empty);
+  }
+
   [Then("^no method of the class takes or gives \"(.+)\"$")]
   public void TakesNone(string type) => Assert.That(this._methods, Is.Not.Empty.And.None.Contains(type));
 
@@ -519,6 +606,14 @@ public sealed class JvmBigIntWordSteps {
     Assert.That(own, Has.Some.Contains(how == "add" ? " twice(" : " mix("));
     var sums = own.Where(line => line.Contains(type.Replace('.', '/') + ".add:", StringComparison.Ordinal));
     Assert.That(sums, how == "add" ? Is.Not.Empty : Is.Empty);
+  }
+
+  [Then("^the functions of the module (shift|never shift) \"(.+)\"$")]
+  public void Shifts(string how, string type) {
+    var own = this.Own();
+    Assert.That(own, Has.Some.Contains(" mix"));
+    var shifts = own.Where(line => line.Contains(type.Replace('.', '/') + ".shift", StringComparison.Ordinal));
+    Assert.That(shifts, how == "shift" ? Is.Not.Empty : Is.Empty);
   }
 
   /// <summary>The code without the helpers of the backend.</summary>

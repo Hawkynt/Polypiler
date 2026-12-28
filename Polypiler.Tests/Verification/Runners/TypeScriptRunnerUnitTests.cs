@@ -122,7 +122,7 @@ public sealed class TypeScriptRunnerUnitTests {
 
   [Test]
   public void ABuildThatEndsOtherwise_KeepsItsOwnDiagnostics() {
-    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var built = this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: timeout))).Compile(Input(("unit.ts", "")));
 
     Assert.That((built.Outcome, built.Diagnostics.Single().Code), Is.EqualTo((RunOutcome.TimedOut, "PLY0031")));
@@ -297,7 +297,7 @@ public sealed class TypeScriptRunnerUnitTests {
   [Test]
   public void ADriverBuildThatFails_OrARunThatTimesOut_KeepsItsDiagnostics() {
     var rejected = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Rejected("driver.ts(1,1): error TS1005: ';' expected."))).ExecuteFunction(this.Compiled(), "add", _add, [new byte[16]]))!;
-    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var timedOut = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: timeout))).ExecuteFunction(this.Compiled(), "add", _add, [new byte[16]]))!;
 
     Assert.That(rejected.Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY0030", "PLY1991" }));
