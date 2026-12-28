@@ -37,9 +37,10 @@ internal sealed partial class PbLowerer {
     if (this._fileTable.TryGetValue(key, out var array))
       return array;
     var element = PbType.OfSuffix(suffix)!;
-    var global = new IrGlobal(this.ModuleName(name), IrType.Array(element.Ir), this.NewStorage(element, Int32(16)));
+    // 0 is standard input, 1 to 15 the program's files, 16 the line a keyboard INPUT reads (PlyKeyLine)
+    var global = new IrGlobal(this.ModuleName(name), IrType.Array(element.Ir), this.NewStorage(element, Int32(17)));
     this._globals.Add(global);
-    array = new PbArray(new PbSlot(element, null, global), element, 1, [(Int32(0), Int32(15))], null);
+    array = new PbArray(new PbSlot(element, null, global), element, 1, [(Int32(0), Int32(16))], null);
     this._fileTable[key] = array;
     return array;
   }
@@ -75,12 +76,16 @@ internal sealed partial class PbLowerer {
         var named = input.File is null ? input.Line ? "LINE INPUT" : "INPUT" : input.Line ? "LINE INPUT #" : "INPUT #";
         if (input.File is null && (input.Prompt ?? "") + ((input.Prompt is null && !input.Line) || input.Question ? "? " : "") is { Length: > 0 } prompt)
           this.Print(new PbPrint([new PbPrintValue(new PbString(prompt, input.At)), new PbPrintSeparator(false)], input.At), into);
+        // INPUT of the keyboard reads one line and takes its variables from it (#4107)
+        var keys = input.File is null && !input.Line;
+        if (keys)
+          this.Helper(into, "PlyKeyLine");
         foreach (var target in input.Targets) {
           var place = this.Target(target);
           if (place.Fields is not null)
             throw this.Unresolved(target.At, $"{named} reads no record");
-          // standard input is the file 0 of the helpers
-          var file = input.File is null ? new PbValue(Int32(0), PbType.Long) : this.FileNumber(input.File);
+          // standard input is the file 0 of the helpers, the line of a keyboard INPUT the file 16
+          var file = input.File is not null ? this.FileNumber(input.File) : new PbValue(Int32(keys ? 16 : 0), PbType.Long);
           PbValue value;
           if (place.Type.IsString) {
             // A line or a field past the longest string is error 15, read but not stored (#3993).

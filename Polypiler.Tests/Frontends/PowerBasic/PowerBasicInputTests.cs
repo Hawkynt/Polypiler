@@ -4,8 +4,8 @@ namespace Polypiler.Tests.Frontends.PowerBasic;
 
 /// <summary>
 /// The keyboard of a PowerBASIC program (#2353) on the IR interpreter, read from standard input as
-/// PB-Compiler's runtime reads it: <c>INPUT</c> a field at a time as <c>INPUT #</c> reads a file, so that a line
-/// with too few fields goes on to the next, and the end of the input gives empty fields. The programs that
+/// PB-Compiler's runtime reads it, except that <c>INPUT</c> reads one line and takes its variables from it, as
+/// PowerBASIC 3.50 PBC.EXE does (#4107), and the end of the input gives empty fields. The programs that
 /// PB-Compiler's x64 build runs alike are fixtures under <c>tests/fixtures/powerbasic/input</c>; at the end of
 /// the input its <c>INPUT$(n)</c> answers <c>n</c> characters of nothing, where these give the characters left.
 /// </summary>
@@ -17,8 +17,8 @@ public sealed class PowerBasicInputTests {
     ["INPUT a\nLINE INPUT b$\nPRINT a; b$\n", "7\nline\n", "?  7 line"],
     // A prompt and a comma stand alone, a prompt and a semicolon ask; LINE INPUT keeps the blanks.
     ["INPUT \"N\", a%\nLINE INPUT \"L\"; b$\nPRINT a%; \"[\"; b$; \"]\"\n", "3\n  x  \n", "NL?  3 [  x  ]"],
-    // A line with too few fields: the next line gives the rest.
-    ["INPUT a, b, c$\nPRINT a; b; c$\n", "1, 2\n\"q, r\"\n", "?  1  2 q, r"],
+    // A line with too few fields: the variables left are empty, and the next line is the next INPUT's.
+    ["INPUT a, b, c$\nPRINT a; b; \"[\"; c$; \"]\"\nINPUT d$\nPRINT d$\n", "1, 2\n\"q, r\"\n", "?  1  2 []\n? q, r"],
     // A number is truncated as a C cast truncates it, a fixed-length string padded.
     ["DIM f AS STRING * 3\nINPUT n%, f\nPRINT n%; \"[\"; f; \"]\"\n", "-2.75, z\n", "? -2 [z  ]"],
     // At the end of the input every field is empty, INKEY$ too, and INPUT$ gives what is left.
@@ -30,6 +30,17 @@ public sealed class PowerBasicInputTests {
 
   [TestCaseSource(nameof(_cases))]
   public void Program_ReadsStandardInput(string program, string input, string expected)
+    => Assert.That(PowerBasicRun.Normalized(PowerBasicRun.Output("T.BAS", program, null, input)), Is.EqualTo(expected));
+
+  // Typed into PowerBASIC 3.50 PBC.EXE under DOSBox-X with AUTOTYPE (#4107): each INPUT reads one line.
+  [TestCase("INPUT x, y\nPRINT x; y\n", "1\n2\n", "?  1  0")]
+  [TestCase("INPUT x, y\nPRINT x; y\n", "7,8\n", "?  7  8")]
+  [TestCase("INPUT x, y\nPRINT x; y\n", "3,4,5\n", "?  3  4")]
+  [TestCase("INPUT a$, b$, c$\nPRINT \"[\"; a$; \"][\"; b$; \"][\"; c$; \"]\"\n", "plain\n", "? [plain][][]")]
+  [TestCase("INPUT x\nPRINT x\n", "\n9\n", "?  0")]
+  [TestCase("INPUT x, y, z\nPRINT x; y; z\n", "1,,3\n", "?  1  0  3")]
+  [TestCase("INPUT x, y\nINPUT p, q\nPRINT x; y; p; q\n", "1\n2\n", "? ?  1  0  2  0")]
+  public void Input_OfTheKeyboard_TakesItsVariablesFromOneLine(string program, string input, string expected)
     => Assert.That(PowerBasicRun.Normalized(PowerBasicRun.Output("T.BAS", program, null, input)), Is.EqualTo(expected));
 
 }

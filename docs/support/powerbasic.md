@@ -121,6 +121,7 @@ array fields of a `TYPE`,
 `STATIC` dynamic arrays of a procedure and shared dynamic arrays of the main program (#2356);
 the keyboard read from standard input (#2353):
 `INPUT` with its prompts,
+one line for all its variables as in PowerBASIC 3.50 (#4107),
 `LINE INPUT`,
 `INPUT$`,
 `INKEY$` and `INSTAT`;

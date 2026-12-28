@@ -144,7 +144,8 @@ it reads: a BINARY file is error 54, a RANDOM file 62, a negative count 5 and a 
 string 15, the file staying where it is; a count past the end of the file is error 62 with the file at
 its end (#4106). `GET` and `PUT` of a BINARY file name a byte from 0, as `SEEK` does,
 those of a RANDOM file a record from 1; a position below the first is error 63, and `GET$` of a
-negative count error 15 (#4116). They keep a
+negative count error 15 (#4116). `INPUT` of the keyboard reads one line, as `LINE INPUT` does, and takes
+its variables from it: a field the line lacks is empty and one past the last variable is dropped (#4107). They keep a
 table of the file numbers 1 to 15 in global arrays. A file read, or opened for `RANDOM` or `BINARY`,
 is read whole when it is opened - one character per byte, through the host's files as Latin-1 text
 with nothing translated - and written back whole when it is closed if the program wrote to it; one

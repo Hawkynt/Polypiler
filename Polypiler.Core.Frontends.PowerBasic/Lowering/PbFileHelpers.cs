@@ -220,6 +220,9 @@ internal static class PbFileHelpers {
       IF n = 0 THEN
         ' standard input at its end gives an empty field
         IF PlyStdin& = 0 THEN EXIT FUNCTION
+      ELSEIF n = 16 THEN
+        ' and so does the line of a keyboard INPUT
+        IF PLYTPOS&(16) >= LEN(PLYTDATA$(16)) THEN EXIT FUNCTION
       ELSE
         n = PlyFile&(n)
         IF PlySequential&(PLYTMODE&(n)) THEN PlyError 62
@@ -274,6 +277,13 @@ internal static class PbFileHelpers {
       PLYTPOS&(n) = p
       PlyFField$ = t
     END FUNCTION
+
+    ' INPUT of the keyboard: one line, read as LINE INPUT reads it, as the file 16 its variables are read
+    ' from; a field the line does not have is empty, one past the last variable dropped (#4107)
+    SUB PlyKeyLine
+      PLYTDATA$(16) = PlyFField$(0, 1)
+      PLYTPOS&(16) = 0
+    END SUB
 
     ' Standard input as the file 0, read whole on its first use; what is left of it
     FUNCTION PlyStdin&()
