@@ -118,9 +118,17 @@ internal static partial class GoHelpers {
   /// <param name="name">The name.</param>
   /// <returns>The text.</returns>
   /// <exception cref="ArgumentException">No helper has the name.</exception>
-  public static string Text(string name) {
+  public static string Text(string name) => Find(name) ?? throw new ArgumentException($"No helper is named '{name}'.", nameof(name));
+
+  /// <summary>Whether a helper has the name, so that no generated function may take it.</summary>
+  /// <param name="name">The name.</param>
+  /// <returns><see langword="true"/> when one has.</returns>
+  public static bool Has(string name) => Find(name) is not null;
+
+  /// <summary>The Go text of a helper, or <see langword="null"/> when none has the name.</summary>
+  private static string? Find(string name) {
     ArgumentNullException.ThrowIfNull(name);
-    if (_text.TryGetValue(name, out var written) || _searches.TryGetValue(name, out written))
+    if (_text.TryGetValue(name, out var written) || _searches.TryGetValue(name, out written) || _numbers.TryGetValue(name, out written))
       return written;
 
     if (name == Sign)
@@ -177,6 +185,9 @@ internal static partial class GoHelpers {
     if (ExceptionText(name) is { } handling)
       return handling;
 
+    if (SequenceText(name) is { } sequence)
+      return sequence;
+
     if (BigText(name) is { } big)
       return big;
 
@@ -218,7 +229,7 @@ internal static partial class GoHelpers {
           return Body(name, $"v {t}", GoName(to), Range(type, to));
     }
 
-    throw new ArgumentException($"No helper is named '{name}'.", nameof(name));
+    return null;
   }
 
   private static readonly IrType[] Integers = [IrType.I8, IrType.U8, IrType.I16, IrType.U16, IrType.I32, IrType.U32, IrType.I64, IrType.U64];

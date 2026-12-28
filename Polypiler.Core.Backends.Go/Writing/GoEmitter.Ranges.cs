@@ -82,7 +82,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether a block leaves the array or list a place names there, and a list as long as it is.</summary>
     private bool IsKept(IrExpr source, IrBlock block)
-      => !(source.Type.IsList && this.MayChange(IrTree.Nodes(block), source.Type, false)) && this.IsNamed(source, block);
+      => !(source.Type.IsList && this.MayChange(block, source.Type, false)) && this.IsNamed(source, block);
 
     /// <summary>Whether a place names the same array or list while a block runs.</summary>
     private bool IsNamed(IrExpr place, IrBlock block) => place switch {
@@ -106,7 +106,7 @@ public static partial class GoEmitter {
       var open = new Queue<IrBlock>([block]);
       while (open.TryDequeue(out var body)) {
         if (IrTreeStatements(body).Any(statement => statement is IrFieldStore store && store.Field == field || statement is IrGlobalAssign assignment && assignment.Global == global
-          || statement is IrRefStore or IrForEachSequence or IrUsing))
+          || statement is IrRefStore or IrForEachSequence or IrYield or IrYieldFrom or IrUsing))
           return true;
 
         foreach (var node in IrTree.Nodes(body)) {
@@ -124,7 +124,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether a block writes no element an array or a list may share with the one a place names; a struct is not worth the copy.</summary>
     private bool IsUnwritten(IrExpr source, IrBlock block) => !source.Type.Element!.IsStruct
-      && (source.Type.IsList ? !this.MayChange(IrTree.Nodes(block), source.Type, true) : source is IrConstRef || !this.WritesElements(block, source.Type));
+      && (source.Type.IsList ? !this.MayChange(block, source.Type, true) : source is IrConstRef || !this.WritesElements(block, source.Type));
 
     private bool WritesElements(IrBlock block, IrType array)
       => IrEffectQuery.Of(this._module).Statements(block.Statements) is var effects && (effects.WritesEverything || effects.Writes.Any(place => place.Kind == IrPlaceKind.Elements && place.Name == array.Element!.ToString()));

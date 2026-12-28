@@ -507,7 +507,7 @@ public sealed class CppRunnerUnitTests {
 
   [Test]
   public void Compile_OfSourcesThatTimeOut_KeepsTheLimit() {
-    var timedOut = Result(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L));
+    var timedOut = Result(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L));
     var probeTimedOut = this.Runner(new Scripted(timedOut)).Compile(Input());
     Assert.That((probeTimedOut.Outcome, probeTimedOut.Diagnostics.Single().Code), Is.EqualTo((RunOutcome.TimedOut, "PLY0031")));
 
@@ -630,7 +630,7 @@ public sealed class CppRunnerUnitTests {
     var other = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Scripted()).ExecuteFunction(this.Build("sub", "driver-gcc-sanitize"), "add", _ints, Pairs(1)))!;
     Assert.That(other.Diagnostics.Single().Message, Is.EqualTo("the build drives 'sub', not 'add'"));
 
-    var timedOut = Result(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L));
+    var timedOut = Result(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L));
     var limit = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Scripted(timedOut)).ExecuteFunction(this.Build("add", "driver-gcc-sanitize"), "add", _ints, Pairs(1)))!;
     Assert.That(limit.Diagnostics.Single().Code, Is.EqualTo("PLY0031"));
   }
@@ -727,7 +727,7 @@ public sealed class CppRunnerUnitTests {
     Assert.That(rejected.Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY0030", "PLY1491" }));
     Assert.That(failing.Plans[0].Files.Keys, Has.None.EqualTo("polypiler_doctest_main.cpp"));
 
-    var timedOut = Result(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L));
+    var timedOut = Result(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L));
     Assert.That(Assert.Throws<LanguageRunnerException>(() => this.Runner(new Scripted(timedOut), doctest: header).RunTests(project))!.Diagnostics.Single().Code, Is.EqualTo("PLY0031"));
 
     var silent = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Scripted(Result(RunOutcome.Completed, 139, "", "crashed\n")), doctest: header).RunTests(project))!;

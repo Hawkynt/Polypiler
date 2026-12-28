@@ -325,6 +325,7 @@ to `f32`, which would round twice.
 | C# `net2.0`, `net3.5` | none: `PLY1053` |
 | Visual Basic .NET, .NET Framework 4 and later | `System.Numerics.BigInteger` (#3280), a constant past 64 bits a `Private ReadOnly` field of the module; to `Double` the helper `PlyBigToDouble`; `PLY2656` on .NET Framework 2.0 and 3.5 |
 | C++, every profile | the value type `PlyBigInt` (#3239), a sign and 32-bit digits, allocated only where a result needs room for more than 288 bits (#3255), with the operators of C++'s own integers, converted from num-bigint (MIT); a parameter is `const PlyBigInt&` unless the function assigns it or a call may replace the place its argument is read from (#3350); a constant is one of the source file, `/` and `%` throw `std::domain_error` for a zero divisor, `fit<T>()` and `of_double` `std::overflow_error` |
+| VBScript 5.8 | a number up to 2^53 - 1, beyond it an array of the sign and limbs of 24 bits (#3499), the form of `i64` and `u64` as well (#3504); see [the VBScript backend](../architecture/VBSCRIPT-BACKEND.md#integers-past-253) |
 | JavaScript ES2020 and later | `BigInt`; division through `$udiv64`/`$urem64`, a trapping conversion through `$bigfit` |
 | JavaScript below ES2020 | none: `PLY1152` |
 | JVM bytecode, every profile | `java.math.BigInteger` (#2919), a constant a `static final` field of the module's class; the helpers `$bigOfU64` and `$bigToU64`, because it has no unsigned 64-bit conversion (a word from 2^63 on is made of its eight bytes, #3485), and `$bigOfDouble`, which traps for a NaN and an infinity with `ArithmeticException` |
@@ -332,6 +333,15 @@ to `f32`, which would round twice.
 
 [O0062](../optimizations/O0062-python-int-specialization.md) narrows it to a fixed width wherever masks
 and ranges prove that exact.
+
+### Words of 64 bits in C++
+
+The C++ backend continues O0062 over the whole module
+([#3626](https://github.com/Hawkynt/Polypiler/issues/3626)). A variable, an array of the function's own, and a
+parameter or a result of a function that only the module calls are `std::uint64_t` when every value lies in
+`[0, 2^64)`, or when every read needs the low 64 bits alone. What is computed of them uses the operators of C++,
+and `x >> n | x << 64 - n` is `std::rotr`. [O0062](../optimizations/O0062-python-int-specialization.md) has the
+rules and the cases that stay `PlyBigInt`.
 
 ### Words of 64 bits on the JVM
 
@@ -366,8 +376,22 @@ it overrides has no copy, and neither has a constructor.
   most 16 bytes is at its end then.
 - `+`, `-`, `*`, `&`, `|`, `^`, the complement, the negation and `<<` by 0 to 63 are computed modulo 2^64 where
   a mask or a conversion keeps the low bits alone. `>>`, `/`, `%` and comparisons need operands that are words.
+- The count of a shift may be any `int` ([#3882](https://github.com/Hawkynt/Polypiler/issues/3882)): in
+  `cut(s0 ^ (s0 >> BigInt(LBH)))` of `block/hpc`, where nothing bounds `LBH`, a word is shifted as a `long` for a count of
+  0 to 63, to the other side for one of -63 to -1, as BigInt does it, and is 0 for any other one. The class gets a small
+  method for that, `$shiftLeft` or `$shiftRight`. To the left that holds for the low 64 bits of any number, if the count
+  is known not to be negative.
+- `x >> k` needs the low 64 bits of `x` alone where nothing above them is wanted
+  ([#3713](https://github.com/Hawkynt/Polypiler/issues/3713)): in `(x >> k) & 0xffn` for `k` up to 56, in a conversion to
+  32 bits for `k` up to 32. The count must be known to stay below that, as `8 * (7 - i)` in a loop over 8 bytes does. The
+  arithmetic, the shifts, the choices and the values behind an assignment between the shift and the mask hand on how
+  many bits are wanted. `S64$word` of
+  `block/darkcrypt-e2`, which takes its argument apart into bytes, is called with a `long`.
 - A variable that is read by one of those, by a conversion to text or to a `double`, or by a place outside of the
   function, and that may be no word there, stays a `BigInteger`, and so does what is assigned to it.
+- The value of an assignment that is used where it stands, as in `b = rot(b, 46, a += b)`, is read as the variable
+  behind the assignment is ([#3723](https://github.com/Hawkynt/Polypiler/issues/3723)): under a mask or as a parameter that
+  is a `long` its low 64 bits are enough, and `a` is a `long`. As a part of a number that is two `long` it is a `BigInteger`.
 - An array or a list of which every element is a word is a `long[]`, or a list of `long`, when only variables of the
   module's functions, parameters of functions only the module calls and results of such functions hold it
   ([#3420](https://github.com/Hawkynt/Polypiler/issues/3420)). Places between which the program carries a reference
@@ -393,12 +417,28 @@ it overrides has no copy, and neither has a constructor.
   `p$high`. `+`, `-`, `*`, `&`, `|`, `^`, the complement, the negation and `<<` are computed modulo 2^128, which the low 64
   bits of `x >> k` for `k` up to 64 are a part of whatever `x` is; for a larger `k`, and for a `>>` inside of `x`, the number
   shifted must be known to lie in `[0, 2^128)`. Every part has to be a word, a signed `long`, a constant or such a variable.
-  One read of the whole number takes the variable back. Arrays, parameters, results and what a closure computes are never
-  two `long`: the 128 bits `_permute` of `random/pcg` takes are a `BigInteger`.
+  One read of the whole number takes the variable back. Arrays and what a closure computes are never two `long`.
+- `===`, `!==`, `<`, `<=`, `>` and `>=` of two such numbers, or of one and a word, a constant or a field, compare the high
+  words, and the low ones where those are the same ([#3866](https://github.com/Hawkynt/Polypiler/issues/3866)). Both numbers
+  have to be known to lie in `[0, 2^128)`; any other comparison reads the whole numbers.
+- Such a number stays two `long` across the calls inside of the module
+  ([#3645](https://github.com/Hawkynt/Polypiler/issues/3645)). The copy `<name>$word` takes a parameter of 128 bits as
+  `<parameter>$low` and `<parameter>$high`, as `_permute` of `random/pcg` does, where every call gives it a pair. The JVM
+  returns one value, so a function whose results lie in `[0, 2^128)` and are no words, as `_lcgStep` of
+  `random/pcg64-dxsm`, is written where it is called, if it is only declarations and one `return` and has at most 60
+  nodes; any other one gives a `BigInteger`. A field that stays a `BigInteger`, a public one for instance, is split into
+  its two words where a pair is computed with it.
+- A field of BigInt whose name is in capitals, as `MASK_128` of `random/pcg64-dxsm`, is taken for a constant
+  ([#3645](https://github.com/Hawkynt/Polypiler/issues/3645)) where only the constructors write it, all end with the same
+  constant in it, and nothing can read it before: the methods of the object use the number. The Java field stays, but these
+  methods no longer read it, so a number Java code puts there changes nothing for them.
 - An internal field that is read that way is two fields ([#3630](https://github.com/Hawkynt/Polypiler/issues/3630)):
   `_state` of `random/lehmer64` is `_state$low` and `_state$high`, both `public long`, which hold the number modulo 2^128.
   Every number the module stores there has to be computed as such a pair, and the object has to be in a variable, as
-  `this` is, but where the low 64 bits are enough. A field that only gets numbers in `[0, 2^128)` is known to hold one.
+  `this` is, but where the low 64 bits are enough. What a field holds is known as the range of all numbers the module
+  puts there, a word at least ([#3866](https://github.com/Hawkynt/Polypiler/issues/3866)): the components of
+  `random/lfsr258` go up to 93 bits, and shifted to the left they still are below 2^128. A range that has grown eight
+  times goes on in large steps.
   The field stays one `BigInteger` where a class cannot be declared anew (see the next point), where a closure needs more
   than its low 64 bits, and where a field `<name>$low` or `<name>$high` exists already.
 - A global of the module that nothing writes and whose first value is a constant of BigInt, as the mask of 128 bits

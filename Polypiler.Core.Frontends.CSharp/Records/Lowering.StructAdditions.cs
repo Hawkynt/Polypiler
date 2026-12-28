@@ -19,7 +19,7 @@ internal sealed partial class Lowering {
 
     var symbol = model.GetDeclaredSymbol(declaration)!;
     // Emitters declare this as a free function, so its name must be a plain identifier.
-    var name = $"{symbol.ContainingType.Name}_op_Addition{this._structAdditions.Count}";
+    var name = $"{this.TypeName(symbol.ContainingType)}_op_Addition{this._structAdditions.Count}";
     while (model.Inner.Compilation.ContainsSymbolsWithName(name, SymbolFilter.Type | SymbolFilter.Member))
       name += "_";
     this._structAdditions.Add(symbol, (name, path, model, declaration));
@@ -32,9 +32,7 @@ internal sealed partial class Lowering {
       IrFunction body;
       try {
         NoAwaitUsing(declaration);
-        this.RefuseSkipLocalsInit(declaration);
         body = this.Function(name, false, symbol, declaration, declaration.ParameterList.Parameters, null, null, declaration.Body, declaration.ExpressionBody?.Expression);
-        RefuseDangling(body, declaration);
       } catch (UnsupportedException unsupported) {
         this.Report(unsupported);
         continue;

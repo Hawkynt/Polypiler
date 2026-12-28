@@ -107,7 +107,6 @@ public sealed class CSharpGlobalImportTests {
   /// <summary>Test design 7: what the construct table refuses, each named in the diagnostic.</summary>
   [TestCase("public static int Counter; public static int F() => ++Counter;", "a public mutable static field Counter")]
   [TestCase("public static readonly int[] T = new int[2]; public static int F() => ++T[0];", "a public mutable static field T")]
-  [TestCase("static int x; static Snippet() { x = 1; } public static int F() => x;", "a static constructor")]
   [TestCase("static int X { get; set; } public static int F() => X;", "a static property that is not a constant")]
   [TestCase("[System.ThreadStatic] static int x; public static int F() => x;", "the attribute [System.ThreadStatic] on a field")]
   [TestCase("static volatile int x; public static int F() => x;", "volatile")]

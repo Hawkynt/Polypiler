@@ -55,8 +55,10 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Function, argument, "format with a named or spread argument is outside the imported subset");
 
     var values = new List<IrExpr>();
-    foreach (var argument in arguments)
-      values.Add(this.Once(this.Expression(argument, null), "argument"));
+    foreach (var argument in arguments) {
+      var value = this.Expression(argument, null);
+      values.Add(this.Held(this.Once(value, "argument"), this.IsChar(value)));
+    }
 
     IrExpr? text = null;
     void Add(IrExpr part) => text = text is null ? part : Concat(text, part);

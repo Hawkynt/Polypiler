@@ -942,13 +942,13 @@ internal sealed partial class KotlinLowerer {
           var result = Nullable(element, call);
           var list = this.Once(receiver, "list");
           IrExpr at = name == "firstOrNull" ? Integer(0) : new IrBinary(IrBinaryOp.Subtract, Count(list), Integer(1));
-          return new IrConditional(new IrBinary(IrBinaryOp.Equal, Count(list), Integer(0)), new IrNone(result), new IrSome(Get(list, at)));
+          return new IrConditional(new IrBinary(IrBinaryOp.Equal, Count(list), Integer(0)), new IrNone(result), AsNullable(Get(list, at), result));
         }
         case ("getOrNull", 1): {
           var result = Nullable(element, call);
           var list = this.Once(receiver, "list");
           var index = this.Once(Argument(0, IrType.I32), "index");
-          return new IrConditional(Outside(list, index), new IrNone(result), new IrSome(Get(list, index)));
+          return new IrConditional(Outside(list, index), new IrNone(result), AsNullable(Get(list, index), result));
         }
         case ("addLast", 1):
           return Op(IrCollectionOp.ListAdd, IrType.Void, Argument(0, element));

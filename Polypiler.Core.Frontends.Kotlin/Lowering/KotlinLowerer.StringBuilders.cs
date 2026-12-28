@@ -295,6 +295,16 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, call, "buildString with these arguments is outside the imported subset: it takes a capacity and a lambda without parameters");
 
     this.RefuseEscapedBuilder(name, lambda);
+    // Its statements go before the statement it stands in. What Kotlin evaluates earlier there would come after them, so
+    // then the call is a lambda called where it stands, as a try inside an expression is.
+    if (!(this._earlierOperands.TryGetValue(call, out var earlier) && earlier.All(this.IsSettled)) && this._inPlace.Add(call))
+      try {
+        var body = new KLambda([], [new KExpressionStatement(call) { At = call.At }]) { At = call.At };
+        return new IrInvoke(IrType.String, this.LambdaValue(body, IrType.Function(new IrFunctionType([], IrType.String))), []);
+      } finally {
+        this._inPlace.Remove(call);
+      }
+
     var saved = this._pending.ToList();
     this._pending.Clear();
     if (others is [var capacity])
@@ -316,6 +326,83 @@ internal sealed partial class KotlinLowerer {
     this.Restore(saved, statements);
     return this.TextOf(new IrLocalRef(builder));
   }
+
+  /// <summary>An operand evaluated before a <c>buildString</c> in its statement, as a value or as the receiver of a call.</summary>
+  private readonly record struct EarlierOperand(KExpression Value, bool IsReceiver);
+
+  /// <summary>The calls of <c>buildString</c>, each with what Kotlin evaluates before it in the statement it stands in.</summary>
+  private readonly Dictionary<KNode, IReadOnlyList<EarlierOperand>> _earlierOperands = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The calls of <c>buildString</c> being lowered as the body of a lambda called where they stand.</summary>
+  private readonly HashSet<KNode> _inPlace = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>Finds the operands before every <c>buildString</c> below a node, <paramref name="earlier"/> being those before the node.</summary>
+  private void FindEarlierOperands(KNode node, IReadOnlyList<EarlierOperand> earlier) {
+    switch (node) {
+      case KCall call: {
+        if (call.Callee is KName { Name: "buildString" })
+          this._earlierOperands[call] = earlier;
+
+        var receiver = call.Callee switch { KMember member => member.Receiver, KName => null, var callee => callee };
+        if (receiver is not null) {
+          this.FindEarlierOperands(receiver, earlier);
+          earlier = [.. earlier, new(receiver, true)];
+        }
+
+        this.FindInOrder([.. call.Arguments, .. call.Trailing is { } trailing ? [trailing] : (KNode[])[]], earlier);
+        break;
+      }
+      case KIf conditional:
+        this.FindEarlierOperands(conditional.Condition, earlier);
+        this.FindEarlierOperands(conditional.Then, earlier);
+        if (conditional.Else is { } otherwise)
+          this.FindEarlierOperands(otherwise, earlier);
+
+        break;
+      case KAssignment { Operator: "=", Target: KName } assignment:
+        this.FindEarlierOperands(assignment.Value, []);
+        break;
+      case KAssignment assignment:
+        this.FindInOrder([assignment.Target, assignment.Value], []);
+        break;
+      case KExpression and not (KLambda or KObjectExpression or KWhen or KTry or KJumpExpression):
+        this.FindInOrder([.. KotlinAstWalker.Children(node)], earlier);
+        break;
+      case KWhen or KWhenEntry:
+        foreach (var child in KotlinAstWalker.Children(node))
+          this.FindEarlierOperands(child, earlier);
+
+        break;
+      default:
+        foreach (var child in KotlinAstWalker.Children(node))
+          this.FindEarlierOperands(child, []);
+
+        break;
+    }
+  }
+
+  private void FindInOrder(IReadOnlyList<KNode> nodes, IReadOnlyList<EarlierOperand> earlier) {
+    foreach (var node in nodes) {
+      this.FindEarlierOperands(node, earlier);
+      if (node is KExpression value)
+        earlier = [.. earlier, new(value, false)];
+    }
+  }
+
+  /// <summary>
+  /// Whether an operand has no effect and nothing a <c>buildString</c> after it does changes what it is: a literal, a
+  /// <c>val</c> of the function that holds a number, a character or a string, or as a receiver any object, and a text of those.
+  /// </summary>
+  private bool IsSettled(EarlierOperand operand) => operand.Value switch {
+    KInteger or KFloat or KBoolean or KChar or KString or KNull or KLambda => true,
+    KName { Name: "this" } => operand.IsReceiver,
+    KName name => this.Scope.Find(name.Name) is { Mutable: false, Local.Type: var type }
+      && (operand.IsReceiver || (type.IsOptional ? type.Underlying! : type) is { } held && (held.IsNumeric || held.IsString || held == IrType.Bool)),
+    KNamedArgument named => this.IsSettled(new EarlierOperand(named.Value, false)),
+    KTemplate template => template.Parts.All(part => this.IsSettled(new EarlierOperand(part, false))),
+    KBinary { Operator: "+" } sum => this.IsSettled(new EarlierOperand(sum.Left, false)) && this.IsSettled(new EarlierOperand(sum.Right, false)),
+    _ => false
+  };
 
   #endregion
 

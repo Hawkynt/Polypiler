@@ -97,7 +97,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether a list is there whatever happened before: a variable that only ever holds lists made for it, or such a field of the object of the method.</summary>
     private bool IsMade(IrExpr list) => list switch {
-      IrLocalRef { Local: var local } => this._made.Contains(local),
+      IrLocalRef { Local: var local } => this._made.Contains(local) || this._slices.Contains(local),
       IrFieldLoad { Target: IrLocalRef { Local: var holder }, Field: var field } => holder == this._receiver && this._nulls.HoldsMadeLists(field),
       _ => false
     };

@@ -191,7 +191,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether an expression names a static field, a parameter the object keeps, or a field or a property without accessors of its own of <c>this</c>.</summary>
   private bool IsOwnField(ExpressionSyntax expression, ISymbol? symbol) {
-    if (symbol is not IFieldSymbol && !(symbol is IPropertySymbol or IParameterSymbol && this._fields.ContainsKey(symbol)))
+    if (symbol is not IFieldSymbol && !(symbol is IPropertySymbol or IParameterSymbol && this.AccessedField(symbol, expression) is not null))
       return false;
 
     return symbol.IsStatic || expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax };
@@ -223,6 +223,6 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether an expression names a property with accessors of its own.</summary>
   private bool IsComputed(ExpressionSyntax expression)
-    => expression is IdentifierNameSyntax or MemberAccessExpressionSyntax && model.GetSymbolInfo(expression).Symbol is IPropertySymbol property && (this._properties.ContainsKey(property) || this.IsGetter(property));
+    => expression is IdentifierNameSyntax or MemberAccessExpressionSyntax && model.GetSymbolInfo(expression).Symbol is IPropertySymbol property && (this.AccessedProperty(property, expression) is not null || this.IsGetter(property));
 
 }
