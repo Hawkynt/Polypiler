@@ -86,7 +86,7 @@ public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<str
   private string[] Original(CSharpCorpusEntry entry, CSharpCorpusSource source, IReadOnlyList<CSharpCorpusCase> cases, IReadOnlyList<string> files, string folder) {
     CorpusException Problem(string reason) => CSharpCorpusList.Problem($"entry '{entry.Id}': {reason}");
 
-    var (results, run) = this.Run(CSharpCorpusDriver.WriteCSharp(folder, source, files), cases, folder);
+    var (results, run) = this.Run("csharp", CSharpCorpusDriver.WriteCSharp(folder, source, files), cases, folder);
     if (results.Length != cases.Count)
       throw Problem($"the original gives {results.Length} of {cases.Count} results: {Reason("csharp", run)}");
 
@@ -114,7 +114,7 @@ public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<str
     if (translation.ExitCode != 0)
       return new(target.Name, KatStage.Refused, KatHarness.FirstProblem(translation.TimedOut ? "the translation timed out" : translation.StandardError + "\n" + translation.StandardOutput, ": error "), 0, []);
 
-    var (results, run) = this.Run(CSharpCorpusDriver.Write(folder, target.Language, source), cases, folder);
+    var (results, run) = this.Run(target.Language, CSharpCorpusDriver.Write(folder, target.Language, source), cases, folder);
     if (results.Length == 0)
       return new(target.Name, KatStage.BuildFailed, Reason(target.Language, run), 0, []);
 
@@ -143,15 +143,23 @@ public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<str
       : $"expected byte {at + 1} of {expected.Length / 2} to be {expected[(2 * at)..][..2]}, got {(2 * at < given.Length ? given[(2 * at)..][..2] : "the end")}";
   }
 
+  /// <summary>
+  /// Whether the program computes in the process that is started: its processor time limits it then, so that a loaded machine
+  /// does not (#3786). A build has children, whose processor time the runner does not see.
+  /// </summary>
+  private static bool RunsInOneProcess(string language) => language is "python" or "perl";
+
   /// <summary>Runs a program on the cases; one that does not build writes no results.</summary>
-  private (string[] Results, ProcessResult Run) Run(IReadOnlyList<string> argv, IReadOnlyList<CSharpCorpusCase> cases, string folder) {
+  private (string[] Results, ProcessResult Run) Run(string language, IReadOnlyList<string> argv, IReadOnlyList<CSharpCorpusCase> cases, string folder) {
     File.WriteAllText(Path.Combine(folder, CSharpCorpusDriver.Cases), string.Concat(cases.Select(checking => checking.Line + "\n")));
-    var run = runner.Run(argv, KatHarness.TestTimeout);
+    var run = RunsInOneProcess(language) ? runner.Run(argv, KatHarness.TestTimeout, KatHarness.TestWallCeiling) : runner.Run(argv, KatHarness.TestTimeout);
     var results = Path.Combine(folder, CSharpCorpusDriver.Results);
     return (File.Exists(results) ? File.ReadAllLines(results) : [], run);
   }
 
+  private const string _program = "the build and the run";
+
   private static string Reason(string language, ProcessResult run)
-    => run.TimedOut ? "the build and the run timed out" : CSharpCorpusDriver.FirstError(language, run.StandardError + "\n" + run.StandardOutput);
+    => run.TimedOut ? RunsInOneProcess(language) ? KatHarness.TimedOut(run, _program) : $"{_program} timed out" : CSharpCorpusDriver.FirstError(language, run.StandardError + "\n" + run.StandardOutput);
 
 }

@@ -46,6 +46,15 @@ public sealed class CSharpCorpusTests {
     /// <summary>The lines a program writes, by the name of its folder: <c>original</c> or the target.</summary>
     public Func<string, string[], string[]?> Results { get; init; } = (_, cases) => [.. cases.Select(Answer)];
 
+    /// <summary>The processor budgets and wall-clock ceilings of the programs that ran under one.</summary>
+    public List<(TimeSpan Cpu, TimeSpan Wall)> Budgets { get; } = [];
+
+    public ProcessResult Run(IReadOnlyList<string> argv, TimeSpan cpuBudget, TimeSpan wallCeiling) {
+      lock (this.Calls)
+        this.Budgets.Add((cpuBudget, wallCeiling));
+      return this.Run(argv, wallCeiling);
+    }
+
     public ProcessResult Run(IReadOnlyList<string> argv, TimeSpan timeout) {
       lock (this.Calls)
         this.Calls.Add(argv);
@@ -325,6 +334,25 @@ public sealed class CSharpCorpusTests {
     var runner = new FakeRunner { Results = (folder, cases) => folder == "original" ? [.. cases.Select(FakeRunner.Answer)] : null, Program = new(1, output, "", timedOut) };
     var result = this.Check(runner, KatTarget.CSharp);
     Assert.That((result.Stage, result.Reason, result.AllPassed), Is.EqualTo((KatStage.BuildFailed, reason, false)));
+  }
+
+  /// <summary>Python and Perl compute in the process that is started, so its processor time is their limit; a build has children, which nothing counts.</summary>
+  [TestCase("python", 1)]
+  [TestCase("perl", 1)]
+  [TestCase("csharp", 0)]
+  [TestCase("cpp", 0)]
+  public void ProgramOfOneProcess_RunsUnderAProcessorBudget(string target, int budgets) {
+    var runner = new FakeRunner();
+    this.Check(runner, KatTarget.Known[target]);
+    Assert.That(runner.Budgets, Is.EqualTo(Enumerable.Repeat((TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(60)), budgets)));
+  }
+
+  [TestCase(ProcessLimit.Cpu, "the build and the run used their 15 min of CPU time")]
+  [TestCase(ProcessLimit.Wall, "the build and the run outlived their 60 min wall-clock ceiling (hang guard)")]
+  public void ProgramStoppedAtALimitOfItsBudget_NamesTheLimit(ProcessLimit limit, string reason) {
+    var runner = new FakeRunner { Results = (folder, cases) => folder == "original" ? [.. cases.Select(FakeRunner.Answer)] : null, Program = new(-1, "", "", true, limit) };
+    var result = this.Check(runner, KatTarget.Python);
+    Assert.That((result.Stage, result.Reason), Is.EqualTo((KatStage.BuildFailed, reason)));
   }
 
   // --- an original that cannot be trusted (test design 9) ------------------------------------------------
