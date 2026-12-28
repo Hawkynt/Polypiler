@@ -81,13 +81,6 @@ public static partial class CppEmitter {
             break;
           }
 
-          if (this._frames.LengthOf(declare) is { } length) {
-            var elements = this.EmitElements(CppFrameArrays.Elements(declare.Initializer), declare.Initializer!);
-            text.Append(pad).Append(unread).Append(this.FrameArray(this.CppType(declare.Local.Type.Element!, inHeader: false), length)).Append(' ').Append(name)
-              .Append(elements.Length > 0 ? $" = {{{elements}}}" : "{}").Append(";\n");
-            break;
-          }
-
           var type = this.TypeOf(declare.Local);
           var init = declare.Initializer is { } expr ? this.HeldValue(declare.Local, expr) : this.DefaultValue(declare.Local.Type, this._forms.Of(this.FunctionName, declare.Local));
           // std::make_shared names the type already.
@@ -96,6 +89,8 @@ public static partial class CppEmitter {
           if (this._capturedLocals.Contains(declare.Local)) {
             this._sourceIncludes.Add("<memory>");
             text.Append(pad).Append("auto ").Append(name).Append(" = std::make_shared<").Append(type).Append(">(").Append(CppText.Alone(init)).Append(");\n");
+          } else if (declare.Initializer is IrNewArray && init == type + "{}") {
+            text.Append(pad).Append(unread).Append(type).Append(' ').Append(name).Append("{};\n");
           } else {
             text.Append(pad).Append(unread).Append(type).Append(' ').Append(name).Append(" = ").Append(declare.Initializer is IrStrConst or IrConst ? this.EmitGiven(declare.Initializer) : Braced(type, CppText.Alone(init))).Append(";\n");
           }

@@ -32,7 +32,7 @@ public static partial class CppEmitter {
         || this.ElementTypeOf(append.List) != this.ElementTypeOf(append.Source))
         return false;
 
-      var isTable = this._tables.Holds(this.FunctionName, append.Source) || this._frames.LengthOf(this.FunctionName, append.Source) is not null;
+      var isTable = this._tables.Holds(this.FunctionName, append.Source) || this.FormOf(append.Source) is { Length: not null };
       if (isTable && append.From is not null)
         return false;
 

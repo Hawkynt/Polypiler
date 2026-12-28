@@ -121,6 +121,12 @@ internal sealed partial class CppForms {
   /// <param name="value">The expression.</param>
   public CppForm? Of(string function, IrExpr value) => this._values.GetValueOrDefault((function, value));
 
+  /// <summary>The forms of all places and values of the module.</summary>
+  public IEnumerable<CppForm> Every => this._locals.Values.Concat(this._results.Values).Concat(this._members.Values).Concat(this._values.Values).OfType<CppForm>();
+
+  /// <summary>The forms of the fields, the globals and the constants of the module.</summary>
+  public IEnumerable<CppForm> Members => this._members.Values.OfType<CppForm>();
+
   /// <summary>Whether a branch of a conditional is a string its condition has just shown to be no <c>null</c>.</summary>
   /// <param name="function">The function the conditional stands in.</param>
   /// <param name="choice">The conditional.</param>
@@ -156,8 +162,7 @@ internal sealed partial class CppForms {
     this.ShareLent();
     this.ShareBound();
 
-    var every = this._locals.Values.Concat(this._results.Values).Concat(this._members.Values).Concat(this._values.Values)
-      .OfType<CppForm>().SelectMany(form => form.All).Distinct().ToList();
+    var every = this.Every.SelectMany(form => form.All).Distinct().ToList();
     for (var changed = true; changed;) {
       changed = false;
       foreach (var form in every)

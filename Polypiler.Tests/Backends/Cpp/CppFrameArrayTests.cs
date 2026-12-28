@@ -12,8 +12,9 @@ using static Polypiler.Tests.Backends.Cpp.CppTestHarness;
 namespace Polypiler.Tests.Backends.Cpp;
 
 /// <summary>
-/// The arrays in the frame of a C++ function (#4038): one of a known, small length that never leaves its function is a
-/// <c>std::array</c>, any other one stays a <c>std::vector</c>, and both give the values of the interpreter.
+/// The arrays in the frame of a C++ function: one of a known, small length that never leaves its function (#4038), or only
+/// goes to and comes from functions the module alone calls (#4041), is a <c>std::array</c>, any other one stays a
+/// <c>std::vector</c>, and both give the values of the interpreter.
 /// </summary>
 [TestFixture]
 public sealed class CppFrameArrayTests {
@@ -56,12 +57,8 @@ public sealed class CppFrameArrayTests {
     using System.Collections.Generic;
     public sealed class Box { public int[] Kept; public Box(int[] a) { Kept = a; } }
     public static class Heaps {
-      private static int Take(int[] a, int i) => a[i];
       private static void Raise(ref int x) => x += 3;
-      private static int[] Give(int i) { var a = new int[3]; a[1] = i; return a; }
       private static Func<int, int> Make(int i) { var a = new int[3]; a[1] = i; return x => a[x]; }
-      public static int Returned(int i) => Give(i)[1];
-      public static int Passed(int i) { var a = new int[3]; a[1] = i; return Take(a, i); }
       public static int Second(int i) { var a = new int[3]; var b = a; b[1] = 7; return a[i]; }
       public static int Assigned(int i) { var a = new int[3]; if (i > 0) a = new int[4]; a[1] = 4; return a[i]; }
       public static int Captured(int i) => Make(i)(1);
@@ -72,7 +69,7 @@ public sealed class CppFrameArrayTests {
       public static int Computed(int i) { var a = new int[i + 2]; a[1] = 4; return a[i]; }
       public static int Empty(int i) { var a = new int[0]; return a.Length + i; }
       public static int TwoLengths(int i) { var sum = 0; { var a = new int[2]; a[1] = i; sum += a[1]; } { var a = new int[3]; a[2] = i; sum += a[2] * a.Length; } return sum; }
-      public static int OneEscapes(int i) { var sum = 0; { var a = new int[2]; a[1] = i; sum += a[1]; } { var a = new int[2]; a[1] = i; sum += Take(a, 1); } return sum; }
+      public static int OneEscapes(int i) { var sum = 0; { var a = new int[2]; a[1] = i; sum += a[1]; } { var a = new int[2]; a[1] = i; sum += new Box(a).Kept[1]; } return sum; }
       public static int Again(int i) { var a = new int[2]; a[1] = i; return i > 3 ? Again(3) + a[1] : a[1]; }
       public static int There(int i) { var a = new int[2]; a[1] = i; return i > 3 ? Back(i) + a[1] : a[1]; }
       private static int Back(int i) => There(i - 3);
@@ -92,6 +89,150 @@ public sealed class CppFrameArrayTests {
       public static int G(int i) { Span<byte> a = stackalloc byte[@A]; a[1] = 3; return a[1] + i; }
     }
     """;
+
+  /// <summary>Test design of #4041, 1, 2, 3, 5, 7, 9 and 10: every array of these functions is one of a frame, wherever it goes.</summary>
+  private const string Flowing = """
+    using System;
+    public sealed class Engine {
+      private uint _key;
+      public Engine(uint key) { _key = key; }
+      private uint[] Round(uint[] s) { uint[] r = { s[1], s[0] ^ _key }; return r; }
+      public uint Run(int i) { var s = Round(new uint[] { (uint)i, 9u }); s = Round(s); return s[0] * 31 + s[1]; }
+    }
+    public static class Flows {
+      private static uint[] Split(uint x) { var r = new uint[2]; r[0] = x >> 4; r[1] = x & 15u; return r; }
+      private static void Mix(uint[] s, uint k) { s[0] += k; s[1] ^= s[0]; }
+      public static uint Scenario(int i) { var s = Split((uint)i + 40u); Mix(s, 3u); return s[0] * 100u + s[1]; }
+      private static int Take(int[] a, int i) => a[i];
+      private static int Third(int[] a) => a[2] + a.Length;
+      private static int[] Give(int i) { var a = new int[3]; a[1] = i; return a; }
+      private static int[] Again(int i) => Give(i + 1);
+      public static int Returned(int i) => Give(i)[1];
+      public static int ReturnedAt(int i) => Give(i)[i];
+      public static int Outside(int i) => Give(i)[3];
+      public static int Passed(int i) { var a = new int[3]; a[1] = i; return Take(a, i) + Third(a); }
+      public static int PassedNew(int i) => Take(new int[] { i, 5, 6 }, i) + Third(new int[3]);
+      public static int ThroughTwo(int i) { var a = Again(i); return Take(a, 1) * 10 + a[0]; }
+      private static void Raise(double[] a) { a[0] += 0.5; a[2]--; }
+      public static long WrittenNew(int i) { var a = new double[] { i, 2, 3 }; Raise(a); Raise(a); return BitConverter.DoubleToInt64Bits(a[0] * a[2]); }
+      private static byte[] Chosen(int i) => i > 2 ? new byte[] { 1, (byte)i, 3, 4 } : Zeros();
+      private static byte[] Zeros() => new byte[4];
+      public static int Choice(int i) { var a = Chosen(i); return a[i] + a[1] * 10; }
+      private static long[] Next(long[] s, int i) { var n = new long[2]; n[0] = s[1] * 3 + i; n[1] = s[0] - 1; return n; }
+      public static long Assigned(int i) { var s = new long[2]; s[1] = i; for (var k = 0; k < 4; ++k) s = Next(s, k); s = new long[] { s[1], s[0] }; return s[0] * 1000 + s[1]; }
+      private static short[] Cleared(int i) { var a = new short[2]; a[0] = 7; if (i > 1) a = new short[2]; a[1]++; return a; }
+      public static int Emptied(int i) { var a = Cleared(i); return a[0] * 10 + a[1]; }
+      private static ulong[] Kept(ulong[] a) => a;
+      public static ulong Copied(int i) { var a = new ulong[] { (ulong)i, 4 }; var b = Kept(a); return b[0] * 10 + a[1] + b[1]; }
+      public static int Swapped(int i) { int[] l = { i, 1 }, r = { 2, i }; for (var k = 0; k < 3; ++k) { var t = l; l = r; r = t; } return l[0] * 1000 + l[1] * 100 + r[0] * 10 + r[1]; }
+      private static int Last(sbyte[] a) => a[0];
+      public static int One(int i) => Last(new sbyte[] { (sbyte)(i * 100) });
+      private static int Down(float[] a, int i) => i <= 0 ? (int)a[1] : Down(a, i - 1) + (int)a[0];
+      public static int Lent(int i) { var a = new float[2]; a[0] = 1.5f; a[1] = 2.5f; return Down(a, i); }
+      private static ReadOnlySpan<ushort> Tail(ushort[] a) => a.AsSpan(1);
+      public static int Viewed(int i) { ushort[] a = { 1, 2, 3, (ushort)i }; var t = Tail(a); a[1] = 9; var sum = 0; foreach (var x in a) sum = sum * 10 + x; return sum + t[i] * 100000; }
+      private static int Sum(char[] a) { var sum = 0; foreach (var c in a) sum += c; return sum; }
+      private static bool[] Signs(int i) => new[] { i > 0, i > 1, i > 2 };
+      public static int Truths(int i) => (Signs(i)[1] ? 1 : 0) + (Signs(i)[i] ? 2 : 0) + Sum(new char[] { 'a', (char)i });
+      private static int Ordered(int[] a, int b) => a[0] * 10 + b;
+      private static int Change(int[] a) => a[0] += 5;
+      public static int InOrder(int i) { var a = new int[] { i, 0, 0 }; return Ordered(a, Change(a)) + a[0]; }
+      public static int ByFields(int i) => (int)new Engine(5).Run(i);
+    }
+    """;
+
+  /// <summary>Test design of #4041, 4, 6, 7 and 9: no array of these functions is one of a frame.</summary>
+  private const string Leaving = """
+    using System;
+    using System.Collections.Generic;
+    public abstract class Shape { public abstract int[] Sides(int i); public int First(int i) => Sides(i)[0]; }
+    public sealed class Square : Shape { public override int[] Sides(int i) { int[] a = { i, i }; return a; } }
+    public sealed class Holder { private int[] _kept; public Holder(int[] a) { _kept = a; } public int At(int i) => _kept[i]; public void Set(int i) { _kept = new int[] { i, 2, 3, 4 }; } }
+    public static class Leaves {
+      private static long[] _state = new long[] { 1, 2 };
+      public static uint[] Make(int i) { var w = new uint[4]; w[1] = (uint)i + 40u; return w; }
+      public static uint FromPublic(int i) => Make(i)[1];
+      public static byte Given(byte[] a) => a[0];
+      public static int ToPublic(int i) => Given(new byte[] { (byte)i });
+      private static short[] Value(int i) { short[] a = { (short)i, 2 }; return a; }
+      private static int Run(Func<int, short[]> f, int i) => f(i)[0];
+      public static int ByValue(int i) => Run(Value, i);
+      public static int Overridden(int i) => new Square().First(i);
+      public static int Constructed(int i) { var h = new Holder(new int[] { i, 1 }); var a = h.At(0); h.Set(i); return a + h.At(3); }
+      private static long Scaled(long[] a) => a[0] * 10 + a[1];
+      public static long Global(int i) { _state[1] = i; return Scaled(_state) * 100 + Scaled(new long[] { i, 5 }); }
+      private static ulong[] Row(int i) { ulong[] a = { (ulong)i, 5 }; return a; }
+      public static ulong Element(int i) { var rows = new ulong[2][]; rows[0] = Row(i); rows[1] = Row(i + 1); return rows[0][0] * 10 + rows[1][0]; }
+      private static float[] Shared(int i) { float[] a = { i, 5 }; return a; }
+      public static float Captured(int i) { var a = Shared(i); Func<float> f = () => a[0]; a[0]++; return f(); }
+      private static ushort Any(ushort[] a) => a[1];
+      public static int TwoLengths(int i) => Any(new ushort[] { 1, (ushort)i }) * 10 + Any(new ushort[3]);
+      private static int Count(sbyte[] a) => a.Length;
+      public static int None(int i) => Count(new sbyte[0]) + i;
+      private static uint[] Copy(uint[] a) { var b = new uint[2]; Array.Copy(a, b, 2); b[0]++; return b; }
+      public static uint Copied(int i) { uint[] a = { (uint)i, 3 }; return Copy(a)[0] * 10 + a[0]; }
+      private static void Replace(ref double[] a, int i) { a = new double[] { i, i + 1 }; }
+      public static double Reference(int i) { var a = new double[] { 1, 2 }; Replace(ref a, i); return a[1]; }
+      private static byte[] Two(int i) { byte[] a = { (byte)i, 3 }; return a; }
+      public static int Viewed(int i) { var a = Two(i); ReadOnlySpan<byte> v = a; a = Two(7); return v[0] * 10 + a[0]; }
+      private static char[] Down(int i) { var a = new char[2]; a[0] = (char)i; if (i > 0) a[1] = Down(i - 1)[0]; return a; }
+      public static int Recursive(int i) => Down(i)[0] * 10 + Down(i)[1];
+    }
+    """;
+
+  /// <summary>The room two arrays that come from functions need beside one of their caller.</summary>
+  private const string Results = """
+    public static class Rooms {
+      private static byte[] Big(int i) { var a = new byte[@A]; a[0] = (byte)i; return a; }
+      private static double[] Reals(int i) { var a = new double[@B]; a[0] = i; return a; }
+      public static double F(int i) { var a = Big(i); return a[0] + Reals(i)[0]; }
+    }
+    """;
+
+  [Test, Category("Slow")]
+  public void AnArrayThatGoesToAndComesFromPrivateFunctions_IsInTheFrame([Values] CppStandard standard) {
+    var source = Check(Flowing, standard);
+    Assert.Multiple(() => {
+      Assert.That(source, Does.Contain("static std::array<std::uint32_t, 2> split(std::uint32_t x)"));
+      Assert.That(source, Does.Contain("static void mix(std::array<std::uint32_t, 2>& s, std::uint32_t k)"));
+      Assert.That(source, Does.Contain("static std::int32_t third(const std::array<std::int32_t, 3>& a)").And.Contain("static_cast<std::uint32_t>(a[2])"), "a constant index of a parameter needs no test");
+      Assert.That(source, Does.Contain("s = std::array<std::int64_t, 2>{").And.Contain("a = std::array<std::int16_t, 2>{};\n"));
+      Assert.That(source, Does.Contain("ply_at(give(i), 3)"), "an index outside keeps its test");
+      Assert.That(source[source.IndexOf("\n} // namespace\n", StringComparison.Ordinal)..], Does.Not.Contain("std::vector<").And.Not.Contain("std::shared_ptr<std::"), "behind the helpers");
+    });
+  }
+
+  [Test, Category("Slow")]
+  public void AnArrayOthersThanPrivateFunctionsHold_StaysOnTheHeap([Values] CppStandard standard) {
+    var source = Check(Leaving, standard);
+    Assert.That(source, Does.Not.Contain("std::array<"));
+  }
+
+  /// <summary>Test design of #4041, 5: an array with two names of which one is written stays shared.</summary>
+  [Test, Category("Slow")]
+  public void AnArrayWithTwoNames_StaysShared() {
+    var source = Check("""
+      public static class Names {
+        private static int[] Same(int[] a) { a[0]++; return a; }
+        public static int F(int i) { var a = new int[] { i, 1 }; var b = Same(a); b[1] += 4; return a[0] * 10 + a[1]; }
+      }
+      """, CppStandard.Cpp20);
+    Assert.That(source, Does.Not.Contain("std::array<").And.Contain("std::shared_ptr<std::vector<std::int32_t>>"));
+  }
+
+  /// <summary>Test design of #4041, 8: what a function gets from others takes room in its frame, and what has none there has none anywhere.</summary>
+  [TestCase(3096, 125, true, true)]
+  [TestCase(3097, 125, true, false)]
+  [TestCase(4096, 1, true, false)]
+  [TestCase(4097, 512, false, true)]
+  [TestCase(4097, 513, false, false)]
+  public void TheResultsAFunctionGets_TakeAtMostOnePage(int bytes, int reals, bool isBigInFrame, bool areRealsInFrame) {
+    var source = Source(ImportCSharp(Results.Replace("@A", $"{bytes}").Replace("@B", $"{reals}")), CppProfile.Cpp20);
+    Assert.Multiple(() => {
+      Assert.That(Regex.Count(source, $@"std::array<std::uint8_t, {bytes}>"), Is.EqualTo(isBigInFrame ? 4 : 0), source);
+      Assert.That(Regex.Count(source, $@"std::array<double, {reals}>"), Is.EqualTo(areRealsInFrame ? 3 : 0), source);
+    });
+  }
 
   [Test, Category("Slow")]
   public void AnArrayThatNeverLeavesItsFunction_IsInTheFrame([Values] CppStandard standard) {
@@ -146,10 +287,11 @@ public sealed class CppFrameArrayTests {
   [TestCase("each", true)]
   [TestCase("appended", true)]
   [TestCase("part", true)]
+  [TestCase("walked", false)]
   [TestCase("grown", false)]
   [TestCase("address", false)]
   [TestCase("bound", false)]
-  [TestCase("unused", false)]
+  [TestCase("unused", true)]
   [Category("Slow")]
   public void AList_IsInTheFrameWhereItKeepsItsLength(string use, bool isInFrame) {
     var (array, list) = (IrType.Array(IrType.I32), IrType.List(IrType.I32));
@@ -164,6 +306,7 @@ public sealed class CppFrameArrayTests {
     IrStmt[] rest = use switch {
       "list" or "elements" => [set, new IrReturn(Bin(IrBinaryOp.Add, second, new IrCollection(IrCollectionOp.ListCount, IrType.I32, [R(a)])))],
       "each" => [new IrForEachCollection(R(a), EnumerationMode.Live, x, null, Block(new IrAssign(n, Bin(IrBinaryOp.Add, R(n), R(x))))), new IrReturn(R(n))],
+      "walked" => [new IrForEachCollection(R(a), EnumerationMode.Live, x, null, Block(new IrAssign(n, Bin(IrBinaryOp.Add, R(n), R(x))), new IrAssign(a, made))), new IrReturn(R(n))],
       "appended" or "part" => [
         new IrDeclare(b, new IrCollection(IrCollectionOp.ListNew, list, [])), new IrDeclare(i, I(use == "part" ? 1 : 0)), append,
         new IrReturn(Bin(IrBinaryOp.Add, new IrCollection(IrCollectionOp.ListGet, IrType.I32, [R(b), I(1)]), new IrCollection(IrCollectionOp.ListCount, IrType.I32, [R(b)])))
@@ -196,7 +339,7 @@ public sealed class CppFrameArrayTests {
     var name = Regex.Match(text, @"static class (\w+)").Groups[1].Value.ToLowerInvariant();
     var calls = new StringBuilder();
     var expected = new List<string>();
-    foreach (var function in module.Functions.Where(function => function.IsPublic))
+    foreach (var function in module.Functions.Where(function => function is { IsPublic: true, Parameters: [{ Type.Kind: IrTypeKind.I32 }] } && function.ReturnType.IsNumeric))
       for (var index = -1; index <= 9; ++index) {
         calls.Append(CultureInfo.InvariantCulture, $"  show(\"{function.Name} {index}\", [] {{ return {name}::{Regex.Replace(function.Name, "(?<=[a-z])(?=[A-Z])", "_").ToLowerInvariant()}({index}); }});\n");
         expected.Add($"{function.Name} {index}: {Value(module, function.Name, index)}");

@@ -18,6 +18,8 @@ public static partial class CppEmitter {
     private string EmitValue(IrExpr expression) {
       if (expression.Type.IsBigInt && FoldedBig(expression) is { } folded)
         return this.BigConstant(folded);
+      if (CppFrameArrays.IsMade(expression) && this.FormOf(expression) is { Length: not null })
+        return $"{this.HeldTypeOf(expression)}{{{this.EmitElements(CppFrameArrays.Elements(expression), expression)}}}";
 
       return expression switch {
         IrConst constant => this.FormatScalarConstant(constant.Type, constant.Value),
@@ -322,7 +324,7 @@ public static partial class CppEmitter {
 
     /// <summary>An element of an array in the frame at a constant index inside of it, which needs no test; <see langword="null"/> for any other one.</summary>
     private string? FrameElement(IrExpr array, IrExpr index)
-      => index is IrConst { Value: >= 0 and var at } && this._frames.LengthOf(this.FunctionName, array) > at ? string.Create(CultureInfo.InvariantCulture, $"{this.EmitExpr(array)}[{at}]") : null;
+      => index is IrConst { Value: >= 0 and var at } && this.FormOf(array)?.Length > at ? string.Create(CultureInfo.InvariantCulture, $"{this.EmitExpr(array)}[{at}]") : null;
 
     private string EmitArrayLoad(IrArrayLoad load) {
       if (this.FrameElement(load.Array, load.Index) is { } element)

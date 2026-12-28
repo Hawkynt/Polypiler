@@ -263,7 +263,7 @@ public static partial class CppEmitter {
       this._currentThis = fn.Parameters[0];
       this._locals.Clear();
       this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
-      this._unread = CppUnread.Of(fn.Body);
+      this._unread = CppUnread.Of(fn.Body, local => this._forms.Of(fn.Name, local) is { Length: not null });
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;
@@ -341,7 +341,7 @@ public static partial class CppEmitter {
       this._currentThis = method.IsStatic ? null : fn.Parameters[0];
       this._locals.Clear();
       this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
-      this._unread = CppUnread.Of(fn.Body);
+      this._unread = CppUnread.Of(fn.Body, local => this._forms.Of(fn.Name, local) is { Length: not null });
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;

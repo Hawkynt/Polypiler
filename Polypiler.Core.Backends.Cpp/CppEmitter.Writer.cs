@@ -86,8 +86,8 @@ public static partial class CppEmitter {
       var ns = this._namespace = CppNaming.Namespace(module.Name, this._options.Namespace);
 
       this._tables = new(module);
-      this._frames = new(module, this._tables);
       this._forms = CppForms.Of(module, this._tables);
+      this._frames = new(module, this._tables, this._forms);
       this._presence = new(module, this._order.Receivers);
       this._fronts = new(module);
       this._proven = new(module);
@@ -462,7 +462,7 @@ public static partial class CppEmitter {
       this._currentFunction = fn;
       this._locals.Clear();
       this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
-      this._unread = CppUnread.Of(fn.Body);
+      this._unread = CppUnread.Of(fn.Body, local => this._forms.Of(fn.Name, local) is { Length: not null });
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;
@@ -604,8 +604,8 @@ public static partial class CppEmitter {
           this.UseTypeHelper(CppHelpers.PlySet, inHeader);
           return $"PlySet<{elem}, {(type.Order == MapOrder.SlotReuse ? "true" : "false")}>";
         default:
-          (inHeader ? this._headerIncludes : this._sourceIncludes).Add("<vector>");
-          return $"std::vector<{elem}>";
+          (inHeader ? this._headerIncludes : this._sourceIncludes).Add(form?.Length is null ? "<vector>" : "<array>");
+          return form?.Length is { } length ? string.Create(CultureInfo.InvariantCulture, $"std::array<{elem}, {length}>") : $"std::vector<{elem}>";
       }
     }
 

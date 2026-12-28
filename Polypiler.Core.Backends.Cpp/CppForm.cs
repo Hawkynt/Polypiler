@@ -47,8 +47,10 @@ internal sealed class CppForm {
   private readonly bool _isString;
   private CppForm? _united;
   private CppUse _uses;
+  private int? _length;
 
   private CppForm(IrType type) {
+    this.Type = type;
     this._isContainer = IsContainer(type);
     this._isString = IsText(type);
     this._parts = [.. Parts(type).Select(Of)];
@@ -56,6 +58,9 @@ internal sealed class CppForm {
     if (type.IsOptional && this._parts[0] is { _isContainer: true } held)
       held.Mark(CppUse.Identity);
   }
+
+  /// <summary>The type the form was made for.</summary>
+  public IrType Type { get; }
 
   /// <summary>Whether values of a type are containers, which C++ holds by value and the IR by reference.</summary>
   public static bool IsContainer(IrType type) => type.Kind is IrTypeKind.Array or IrTypeKind.List or IrTypeKind.Map or IrTypeKind.Set;
@@ -87,6 +92,19 @@ internal sealed class CppForm {
       return root;
     }
   }
+
+  /// <summary>The form that stands for all forms united with this one.</summary>
+  public CppForm Whole => this.Root;
+
+  /// <summary>
+  /// The number of elements of a container that is a <c>std::array</c> in the frame of a function (<see cref="CppFrameArrays"/>);
+  /// <see langword="null"/> for any other one.
+  /// </summary>
+  public int? Length => this.Root._length;
+
+  /// <summary>Makes a container a <c>std::array</c>.</summary>
+  /// <param name="length">The number of its elements.</param>
+  public void Fix(int length) => this.Root._length = length;
 
   /// <summary>The form of the elements, of what an optional holds, or of the result of a function value.</summary>
   public CppForm? Element => this.Part(0);
