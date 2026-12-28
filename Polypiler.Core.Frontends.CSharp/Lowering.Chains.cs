@@ -258,7 +258,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether C# takes the address of a target before it evaluates the value: the element of a span, and a field of a struct that is an element or lies in an object.</summary>
   private bool IsAddressed(ExpressionSyntax target) => target switch {
-    ElementAccessExpressionSyntax element => this.ViewType(model.GetTypeInfo(element.Expression).Type, element) is not null,
+    ElementAccessExpressionSyntax element => model.GetTypeInfo(element.Expression).Type is INamedTypeSymbol owner && ViewKind(owner) is not null,
     MemberAccessExpressionSyntax member => this.IsStructValue(member.Expression) && this.IsReached(member.Expression),
     _ => false
   };

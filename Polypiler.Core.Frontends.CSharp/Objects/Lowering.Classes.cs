@@ -341,8 +341,8 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// The type of a field of a class: a truth value, a number, a struct, an array of numbers, of truth values or of rows, a reference to an
-  /// object, a string that no record compares, or outside a record a <c>Memory&lt;T&gt;</c> or <c>ReadOnlyMemory&lt;T&gt;</c> of a number type.
+  /// The type of a field of a class: a truth value, a number, a struct, an array of numbers, of truth values or of rows, a collection,
+  /// which in a record holds numbers (#4050), a reference to an object, a string that no record compares, or outside a record a <c>Memory&lt;T&gt;</c> or <c>ReadOnlyMemory&lt;T&gt;</c> of a number type.
   /// </summary>
   private IrType ClassFieldType(ITypeSymbol type, SyntaxNode node) {
     var mapped = this.Map(type, node);
@@ -350,7 +350,7 @@ internal sealed partial class Lowering {
       throw new UnsupportedException(node, $"a field of the type {type.ToDisplayString()} in a record, which compares it");
 
     RefuseCompared(mapped, node);
-    return mapped.IsString && IsCompared(node) || mapped.Element is { IsNumeric: false } element && !(mapped.IsArray && element == IrType.Bool) && !this.IsStandIn(element) && !IsRow(element) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
+    return mapped.IsString && IsCompared(node) || mapped.Element is { IsNumeric: false } element && !(mapped.IsArray && element == IrType.Bool) && !(mapped.IsCollection && !IsCompared(node)) && !this.IsStandIn(element) && !IsRow(element) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
   }
 
   /// <summary>Refuses a field of a record of a type whose values not every target compares as .NET does (#3898): rows, truth values, functions.</summary>
