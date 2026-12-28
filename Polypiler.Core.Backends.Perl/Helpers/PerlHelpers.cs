@@ -55,6 +55,8 @@ internal static class PerlHelpers {
   public const string BigSubtractTwoTo64 = "_ply_bi_sub_2_64";
   public const string BigMultiply = "_ply_bi_mul";
   public const string BigOfMagnitude = "_ply_bi_of_mag";
+  public const string BigParts = "_ply_bi_parts";
+  public const string BigSum = "_ply_bi_sum";
   public const string BigAnd = "_ply_bi_and";
   public const string BigOr = "_ply_bi_or";
   public const string BigXor = "_ply_bi_xor";
@@ -80,7 +82,7 @@ internal static class PerlHelpers {
     ViewSlice, ViewCopy, ViewEqual, TrapKind, TrapMessage, TrapMatches,
     StrTrim, StrPad, TaskFromResult, TaskAwait, TaskWhenAll, FormatFloat, ParseNumberEcma, FormatVisualBasic,
     ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
-    BigNormal, BigOfMagnitude, BigCompare, BigAdd, BigSubtract, BigSubtractTwoTo64, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
+    BigNormal, BigOfMagnitude, BigParts, BigSum, BigCompare, BigAdd, BigSubtract, BigSubtractTwoTo64, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
     BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
     BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure
   ];
@@ -597,7 +599,7 @@ internal static class PerlHelpers {
               my $sum = $left + $right;
               return $sum if $sum > -9223372036854775808 && $sum < 18446744073709549568;
           }
-          return _ply_bi_norm((ref($left) ? $left->copy() : Math::BigInt->new($left))->badd($right));
+          return _ply_bi_sum($left, $right, 0);
       }
       """,
     [BigSubtract] = """
@@ -607,7 +609,7 @@ internal static class PerlHelpers {
               my $difference = $left - $right;
               return $difference if $difference > -9223372036854775808 && $difference < 18446744073709549568;
           }
-          return _ply_bi_norm((ref($left) ? $left->copy() : Math::BigInt->new($left))->bsub($right));
+          return _ply_bi_sum($left, $right, 1);
       }
       """,
     [BigSubtractTwoTo64] = """
@@ -669,17 +671,42 @@ internal static class PerlHelpers {
               return $product if $product > -9223372036854775808 && $product < 18446744073709549568;
           }
           # The magnitudes are multiplied by the library itself: new, bmul and round cost several times its
-          # multiply (#4057). A plain operand that is no integer literal (an exponent) goes through new. Math::BigInt
-          # loads its library with its first value, which two plain operands may not have made yet.
+          # multiply (#4057).
           our $_ply_bi_lib;
           my $lib = $_ply_bi_lib //= do { Math::BigInt->bzero(); Math::BigInt->config('lib') };
-          my @parts = map {
-              ref($_) ? ($_->{sign}, $_->{value})
-                  : "$_" =~ /^(-?)(\d+)\z/ ? ($1 ? '-' : '+', $lib->_new($2))
-                  : do { my $big = Math::BigInt->new($_); ($big->{sign}, $big->{value}) }
-          } $left, $right;
-          my $product = $lib->_mul($lib->_copy($parts[1]), $parts[3]);
-          return _ply_bi_of_mag($parts[0] eq $parts[2] ? '+' : '-', $product);
+          my ($left_sign, $left_magnitude) = _ply_bi_parts($lib, $left);
+          my ($right_sign, $right_magnitude) = _ply_bi_parts($lib, $right);
+          return _ply_bi_of_mag($left_sign eq $right_sign ? '+' : '-', $lib->_mul($lib->_copy($left_magnitude), $right_magnitude));
+      }
+      """,
+    [BigParts] = """
+      sub _ply_bi_parts {
+          my ($lib, $value) = @_;
+          # The sign and the library magnitude of a value, a plain integer through _new (#4057, #4063). Math::BigInt
+          # loads its library with its first value, which plain operands may not have made yet: the callers load it.
+          # A plain operand that is no integer literal (an exponent) goes through new.
+          return ($value->{sign}, $value->{value}) if ref($value);
+          return ($1 ? '-' : '+', $lib->_new($2)) if "$value" =~ /^(-?)(\d+)\z/;
+          my $big = Math::BigInt->new($value);
+          return ($big->{sign}, $big->{value});
+      }
+      """,
+    [BigSum] = """
+      sub _ply_bi_sum {
+          my ($left, $right, $negate) = @_;
+          # A sum, or with $negate a difference, of the magnitudes in the library itself: new, badd, bsub and round
+          # cost several times its add (#4063).
+          our $_ply_bi_lib;
+          my $lib = $_ply_bi_lib //= do { Math::BigInt->bzero(); Math::BigInt->config('lib') };
+          my ($left_sign, $left_magnitude) = _ply_bi_parts($lib, $left);
+          my ($right_sign, $right_magnitude) = _ply_bi_parts($lib, $right);
+          $right_sign = $right_sign eq '+' ? '-' : '+' if $negate;
+          return _ply_bi_of_mag($left_sign, $lib->_add($lib->_copy($left_magnitude), $right_magnitude)) if $left_sign eq $right_sign;
+          my $order = $lib->_acmp($left_magnitude, $right_magnitude);
+          return 0 if $order == 0;
+          return $order > 0
+              ? _ply_bi_of_mag($left_sign, $lib->_sub($lib->_copy($left_magnitude), $right_magnitude))
+              : _ply_bi_of_mag($right_sign, $lib->_sub($lib->_copy($right_magnitude), $left_magnitude));
       }
       """,
     [BigOfMagnitude] = """

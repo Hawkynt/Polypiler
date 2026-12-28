@@ -719,6 +719,54 @@ public sealed class PerlEcmaOperationsTests {
   }
 
   /// <summary>
+  /// A sum or difference beyond 64 bits adds or subtracts the magnitudes in the library of
+  /// Math::BigInt, without <c>new</c>, <c>badd</c>, <c>bsub</c> and <c>round</c> (#4063); a result inside
+  /// the plain bounds stays plain.
+  /// </summary>
+  [Test]
+  public void SumAndDifferenceBeyondSixtyFourBits_UseTheMagnitudes_WithoutTheMethods() {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var module = new IrModule("Sums", [
+      Function("plus", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Add, R(a), R(b)))),
+      Function("minus", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Subtract, R(a), R(b))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    RunPerl(Emit(module), "Sums", """
+      my $methods = 0;
+      { no warnings 'redefine'; no strict 'refs';
+        for my $name (qw(badd bsub new copy)) {
+          my $method = \&{"Math::BigInt::$name"};
+          *{"Math::BigInt::$name"} = sub { $methods++; goto &$method };
+        } }
+      sub check { my ($got, $want, $what, $big) = @_;
+        die "$what: got $got, want $want\n" unless "$got" eq "$want";
+        die "$what: " . (ref $got ? 'a' : 'no') . " Math::BigInt\n" if !!ref($got) != !!$big;
+        die "$what: $methods method calls\n" if $methods; }
+      # The first sum of the run, before Math::BigInt has made a value and loaded its library.
+      my $first = Sums::plus(18446744073709551615, 1);
+      $methods = 0;
+      check($first, '18446744073709551616', '2^64 - 1 + 1 first', 1);
+      my %big = map { $_ => Math::BigInt->new($_) }
+        ('-26584559915698317458076141205606891520', '3987683987354747618711421180841070763', '18446744073709551616');
+      $methods = 0;
+      my ($x, $y) = ($big{'-26584559915698317458076141205606891520'}, $big{'3987683987354747618711421180841070763'});
+      check(Sums::plus($x, $y), '-22596875928343569839364720024765820757', 'opposite signs, the first larger', 1);
+      check(Sums::plus($y, $x), '-22596875928343569839364720024765820757', 'opposite signs, the second larger', 1);
+      check(Sums::minus($x, $y), '-30572243903053065076787562386447962283', 'a difference of opposite signs', 1);
+      check(Sums::minus($y, $x), '30572243903053065076787562386447962283', 'the other way', 1);
+      check(Sums::plus($x, $x), '-53169119831396634916152282411213783040', 'equal signs', 1);
+      check(Sums::plus($x, 12345), '-26584559915698317458076141205606879175', 'a Math::BigInt and a plain integer', 1);
+      check(Sums::minus(-12345, $y), '-3987683987354747618711421180841083108', 'a plain integer and a Math::BigInt', 1);
+      check(Sums::minus($big{'18446744073709551616'}, 1), '18446744073709551615', 'back to plain', 0);
+      check(Sums::minus(-9223372036854775807, 1), '-9223372036854775808', '-2^63 stays a Math::BigInt', 1);
+      check(Sums::minus($x, $x), '0', 'x - x', 0);
+      check(Sums::plus($y, Sums::minus(0, $y)), '0', 'x + -x', 0);
+      check(Sums::plus(6, 7), '13', 'plain', 0);
+      """);
+  }
+
+  /// <summary>
   /// The remainder of two finite doubles with a divisor other than zero goes to fmod after one test in
   /// plain arithmetic, without the four POSIX tests (#4058); the other operands give what node gives.
   /// </summary>
