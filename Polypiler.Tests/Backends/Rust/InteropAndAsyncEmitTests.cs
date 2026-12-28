@@ -123,6 +123,35 @@ public sealed class InteropAndAsyncEmitTests {
     }
   }
 
+  /// <summary>
+  /// Standard streams of a byte per character (#3977): the characters C3 and 89 are the two bytes the harness reads as one
+  /// character of UTF-8, of a string that may be null too; a character above 255 panics.
+  /// </summary>
+  [Test]
+  [Category("ExternalInterop")]
+  public void ByteStreams_WriteAByteForACharacter_OnAllProfiles() {
+    var (text, maybe) = (new IrLocal("text", IrType.String), new IrLocal("maybe", IrType.String));
+    static IrExprStmt Out(IrExpr value) => new(IrHost.Of(IrHostOp.WriteOutput, value));
+    var module = new IrModule("Bytes", [
+      new IrFunction("Say", true, IrType.Void, [text], [], new IrBlock([Out(new IrLocalRef(text)), new IrReturn(null)])),
+      new IrFunction("Run", true, IrType.Void, [], [maybe], new IrBlock([
+        new IrDeclare(maybe, new IrNull(IrType.String)), Out(new IrLocalRef(maybe)),
+        new IrAssign(maybe, new IrStrConst("\u00C3\u0089")), Out(new IrLocalRef(maybe)), new IrReturn(null)]))
+    ]) { StandardStreams = IrTextEncoding.Latin1 };
+    foreach (var profile in RustProfile.All) {
+      var (lib, modRs, modName, _) = EmitAll(module, profile);
+      var driver = $$"""
+        fn main() {
+            crate_under_test::{{modName}}::run();
+            crate_under_test::{{modName}}::say(&[0xC3, 0x89]);
+            let wide = std::panic::catch_unwind(|| crate_under_test::{{modName}}::say(&[0x41, 0x100]));
+            println!("{}", wide.is_err());
+        }
+        """;
+      CompileAndOptionallyRun(lib, modRs, modName, profile, driver, stdout => Assert.That(stdout.Trim(), Is.EqualTo("\u00C9\u00C9true")));
+    }
+  }
+
   [Test]
   [Category("ExternalInterop")]
   public void Showcase16_TasksAndAsync_CompilesAndRunsOnAllProfiles() {

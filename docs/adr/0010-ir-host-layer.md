@@ -205,8 +205,12 @@ standard output or standard error or reads standard input, with `PLY0104`, which
 the backend; a module that uses no standard stream is written as it was. The C# backend writes the
 streams of a byte per character itself: each character is the byte of its code, flushed with every
 write, and a character above 255 is the `IoError` of invalid data; standard input is the text file of
-`latin-1`. Every other backend refuses them for now, the PowerBASIC backend among them, which writes
-no standard stream yet.
+`latin-1`. JavaScript does the same on node. Python, Perl, Go, Rust, the JVM and Visual Basic .NET,
+which have no file system and so refuse standard input as before, write the bytes through a helper that
+ends in an error of the language's own on a character above 255: `UnicodeEncodeError`, `die`, a panic, a
+panic, `IllegalArgumentException` and `EncoderFallbackException`. A C++ string holds a byte for each
+character already, so its streams are written as they were, and it has no character above 255 to refuse.
+The backends that write no standard stream (PowerBASIC, Kotlin, VBScript, Batch, MSIL and ELF) refuse them.
 
 ## Evidence
 

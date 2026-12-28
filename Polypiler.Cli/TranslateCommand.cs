@@ -1171,7 +1171,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => JavaScriptEmitter.Legalize(module, implementations, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities),
     (module, options) => JavaScriptEmitter.Check(module, JavaScriptProfileOf(options).Profile!, capabilities),
     (module, options, passes, _) => JavaScriptEmitter.Emit(module, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
-    JavaScriptProfile.LevelNames) { WritesUnions = true, WritesMissingSets = true };
+    JavaScriptProfile.LevelNames) { WritesUnions = true, WritesMissingSets = true, StandardStreams = ByteStreams };
 
   /// <summary>The JavaScript profile the options of a command line name, or what is wrong with them.</summary>
   private static (JavaScriptProfile? Profile, string? Error) JavaScriptProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -1241,7 +1241,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => JvmEmitter.Legalize(module, implementations, JvmProfileOf(options).Profile!, FloatModeOf(options), PassesOf(options)),
     (module, options) => JvmEmitter.Check(module, JvmProfileOf(options).Profile!),
     (module, options, _, _) => JvmEmitter.EmitTarget(module, JvmProfileOf(options).Profile!),
-    JvmProfile.Names);
+    JvmProfile.Names) { StandardStreams = ByteStreams };
 
   private static (JvmProfile? Profile, string? Error) JvmProfileOf(IReadOnlyDictionary<string, string> options) {
     JvmProfile.TryParse(options.GetValueOrDefault(Profile), options.GetValueOrDefault(PackageFormatOption), out var profile, out var error);
@@ -1260,7 +1260,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options, _, _) => CppEmitter.EmitTarget(module, CppProfileOf(options).Profile!, new CppEmitOptions {
       Namespace = options.GetValueOrDefault(Namespace)
     }),
-    CppProfile.Names) { WritesMissingSets = true };
+    CppProfile.Names) { WritesMissingSets = true, StandardStreams = ByteStreams };
 
   private static (CppProfile? Profile, string? Error) CppProfileOf(IReadOnlyDictionary<string, string> options) {
     CppProfile.TryParse(options.GetValueOrDefault(Profile), out var profile, out var error);
@@ -1290,7 +1290,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => VisualBasicEmitter.Check(module, VisualBasicProfileOf(options).Profile!),
     (module, options, passes, _) => VisualBasicEmitter.Emit(module, VisualBasicProfileOf(options).Profile!, FloatModeOf(options), null, passes),
     VisualBasicProfile.Names,
-    options => VisualBasicEmitter.RuntimeOf(VisualBasicProfileOf(options).Profile!));
+    options => VisualBasicEmitter.RuntimeOf(VisualBasicProfileOf(options).Profile!)) { StandardStreams = ByteStreams };
 
   /// <summary>The PowerBASIC backend; <c>--profile</c> selects <c>powerbasic/pb35</c>, PowerBASIC 3.5 for DOS, or the experimental <c>powerbasic/pb36</c>.</summary>
   private static Backend PowerBasic(Func<IrModule> implementations) => new("powerbasic",
@@ -1337,7 +1337,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       PackageName = layout?.Package,
       TestFunctions = layout?.Tests is { Count: > 0 } tests ? tests.ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal)
     }),
-    PerlProfile.Names);
+    PerlProfile.Names) { StandardStreams = ByteStreams };
 
   private static (PerlProfile? Profile, string? Error) PerlProfileOf(IReadOnlyDictionary<string, string> options) {
     PerlProfile.TryParse(options.GetValueOrDefault(Profile), options.GetValueOrDefault(ByteStorageOption), options.GetValueOrDefault(ObjectModelOption), out var profile, out var error);
@@ -1354,7 +1354,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => GoEmitter.Legalize(module, implementations, GoProfileOf(options).Profile!, FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => GoEmitter.Check(module, GoProfileOf(options).Profile!, capabilities, GoOptionsOf(options)),
     (module, options, passes, _) => GoEmitter.Emit(module, GoProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes, GoOptionsOf(options)),
-    GoProfile.Names);
+    GoProfile.Names) { StandardStreams = ByteStreams };
 
   /// <summary>The Go profile <c>--profile</c> names, the default one without it, or what is wrong with the name.</summary>
   private static (GoProfile? Profile, string? Error) GoProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -1375,7 +1375,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => PythonEmitter.Legalize(module, implementations, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => PythonEmitter.Check(module, PythonProfileOf(options).Profile!, capabilities),
     (module, options, passes, _) => PythonEmitter.Emit(module, PythonProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
-    PythonProfile.Names) { WritesUnions = true, WritesMissingSets = true, BlockValueForms = PythonEmitter.BlockValueForms };
+    PythonProfile.Names) { WritesUnions = true, WritesMissingSets = true, BlockValueForms = PythonEmitter.BlockValueForms, StandardStreams = ByteStreams };
 
   /// <summary>The Kotlin backend; <c>--profile</c> names the language version and, after <c>-jvm</c>, the JVM target (<c>kotlin2.4-jvm17</c>).</summary>
   private static Backend Kotlin(Func<IrModule> implementations) => new("kotlin",
@@ -1417,7 +1417,7 @@ public sealed partial class TranslateCommand : ICliCommand {
       CrateRoot = layout?.Modules.Count > 0,
       TestFunctions = layout?.Tests ?? []
     }),
-    [.. RustProfile.All.Select(profile => profile.Name)]) { WritesMissingSets = true };
+    [.. RustProfile.All.Select(profile => profile.Name)]) { WritesMissingSets = true, StandardStreams = ByteStreams };
 
   /// <summary>The Rust profile the options of a command line name, unsafe code allowed by <c>--allow-unsafe</c>, or what is wrong with them.</summary>
   private static (RustProfile? Profile, string? Error) RustProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -1642,7 +1642,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     /// <summary>Whether the backend writes closed unions (#1596, #1598, #1599), so that the de-dynamicization makes them (ADR 0300 level 5).</summary>
     public bool WritesUnions { get; init; }
 
-    /// <summary>The encodings of the standard streams the backend writes (#3977): UTF-8 everywhere, a byte per character in C#.</summary>
+    /// <summary>The encodings of the standard streams the backend writes (#3977): UTF-8 everywhere, a byte per character too in every backend that writes the streams.</summary>
     public IReadOnlyList<IrTextEncoding> StandardStreams { get; init; } = [IrTextEncoding.Utf8];
 
     /// <summary>The forms the backend writes a block value in where it stands, which legalization did not take out (#1994).</summary>

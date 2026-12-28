@@ -312,6 +312,8 @@ public static partial class VbNetHelpers {
         return [WriteDeclaration()];
       case RandomNumber:
         return [RandomDeclaration()];
+      case WriteBytes:
+        return [WriteBytesDeclaration()];
       case SecureBytes:
         return [SecureBytesDeclaration()];
       case FromCodeUnits:
@@ -433,7 +435,7 @@ public static partial class VbNetHelpers {
   public static IReadOnlyList<string> Order { get; } = [
     .. Integers.Select(Check), .. Integers.Select(Fix), .. Integers.Select(Saturate), Bits, AddBits, MulBits, .. Integers.Select(Wrap),
     "PlyAddChk", "PlySubChk", "PlyMulChk", "PlyNegChk", "PlyAddWrap", "PlySubWrap", "PlyMulWrap", "PlyNegWrap", "PlyShrU", "PlyStep", "PlyStepChk", "PlyStepWrap", "PlyIndex", Discard, Bind, Throw, Repeat, Split, Pad, ReplaceFirst, RoundHalfUp, Min, Max, Clear, Fill, PopValue, Pop, FindValue, Find, TryAdd, "PlyToInt32", "PlyToUInt32", Fixed, FormatEcma, RadixSigned, Radix, ParseInt, Digits, Digit, Space, "PlyIndexOfStrict", "PlyIndexOfEqual",
-    Slice, SliceFrom, ViewIndex, ViewGet, ViewSet, ViewCopy, ViewTryCopy, ViewFill, ViewEqual, ViewToArray, ViewCast, LoadView, StoreView, .. WordWriters, BigToDouble, Write, RandomNumber, SecureBytes, FromCodeUnits, "PlyEquals"
+    Slice, SliceFrom, ViewIndex, ViewGet, ViewSet, ViewCopy, ViewTryCopy, ViewFill, ViewEqual, ViewToArray, ViewCast, LoadView, StoreView, .. WordWriters, BigToDouble, Write, WriteBytes, RandomNumber, SecureBytes, FromCodeUnits, "PlyEquals"
   ];
 
 }

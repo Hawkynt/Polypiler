@@ -58,6 +58,14 @@ public sealed class CppHostTests {
     Assert.That(Source(Statement(IrHost.Of(op, R(s)), s), CppProfile.Default), Does.Contain(statement).And.Contain("#include <iostream>"));
   }
 
+  /// <summary>A C++ string holds a byte for each character, so byte streams (#3977) are written as any others: C3 and 89 are one character of UTF-8 to the harness.</summary>
+  [Test, Category("Slow")]
+  public void ByteStreams_WriteAByteForACharacter() {
+    var target = CppProfile.Default;
+    var module = new IrModule("Host", [Function("say", IrType.Void, [], new IrExprStmt(IrHost.Of(IrHostOp.WriteOutput, new IrStrConst("\u00C3\u0089"))), new IrReturn(null))]) { StandardStreams = IrTextEncoding.Latin1 };
+    Assert.That(CompileAndRun(Legalize(module, target), target, "#include \"host.hpp\"\nint main() { host::say(); }\n").Trim(), Is.EqualTo("\u00C9"));
+  }
+
   [Test]
   public void DroppedValue_IsStillAsked()
     => Assert.That(Source(Statement(IrHost.Of(IrHostOp.Random)), CppProfile.Default), Does.Contain("  ply_random();\n"));

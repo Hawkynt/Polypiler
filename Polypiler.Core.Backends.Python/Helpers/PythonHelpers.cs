@@ -78,6 +78,9 @@ internal static partial class PythonHelpers {
   /// <summary>Writes a string to a stream of <c>sys</c> without a line terminator; a null string writes nothing.</summary>
   public const string Write = "_ply_write";
 
+  /// <summary>Writes a string to a stream of <c>sys</c> as a byte per character (#3977), a <c>UnicodeEncodeError</c> above 255; a null string writes nothing.</summary>
+  public const string WriteOctets = "_ply_write_octets";
+
   /// <summary>A list of as many bytes of <c>os.urandom</c>, the operating system's secure source, as a count says (#2687); a negative count overflows.</summary>
   public const string SecureBytes = "_ply_secure_bytes";
 
@@ -297,6 +300,14 @@ internal static partial class PythonHelpers {
     def _ply_write(stream: object, text: str) -> None:
         if text is not None:
             stream.write(text)
+
+
+    def _ply_write_octets(stream: object, text: str) -> None:
+        if text is not None:
+            data = text.encode("latin-1")
+            stream.flush()
+            stream.buffer.write(data)
+            stream.buffer.flush()
 
 
     def _ply_secure_bytes(count: int) -> list:
