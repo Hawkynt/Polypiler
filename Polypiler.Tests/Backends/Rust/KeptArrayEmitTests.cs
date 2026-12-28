@@ -463,6 +463,45 @@ public sealed class KeptArrayEmitTests {
   [TestCase("new Uint8Array([pub[0], pub.length])", TestName = "AnArrayReadByElement_IsGivenAway")]
   public void AnArrayAnEarlierArgumentOnlyReads(string earlier) => Assert.That(Twice(earlier), Is.Empty);
 
+  /// <summary>
+  /// An array the call reads before in a function that makes a list of it, <c>new HawkKeyPair(EncodePrivate(.., pub), pub)</c>
+  /// where <c>EncodePrivate</c> hashes <c>Shake([pub], n)</c> (#3170, asymmetric/hawk.js): given away where the function the list goes
+  /// to only reads its rows; refused where it hands a row back or keeps one.
+  /// </summary>
+  [TestCase("function summedOf(p) { return summed([p]); }", false, TestName = "AnArrayInAListAFunctionReadsTheRowsOf_IsGivenAway")]
+  [TestCase("function summedOf(p) { return summed([new Uint8Array([7]), p]); }", false, TestName = "AnArrayAfterANewOneInAListAFunctionReadsTheRowsOf_IsGivenAway")]
+  [TestCase("function summedOf(p) { return first([p]); }", true, TestName = "AnArrayInAListAFunctionHandsARowOfBack_IsRefused")]
+  [TestCase("function summedOf(p) { return new Pair(rows([p])[0], new Uint8Array(1)).a; }", true, TestName = "AnArrayInAListAnotherObjectKeeps_IsRefused")]
+  public void AnArrayAnEarlierArgumentReadsThroughAList(string helper, bool refused) {
+    var problems = RustCrates.Check(JavaScriptFrontend.Import("listed.mjs", """
+      class Pair {
+        /** @param {uint8[]} a @param {uint8[]} b */
+        constructor(a, b) { /** @type {uint8[]} */ this.a = a; /** @type {uint8[]} */ this.b = b; }
+      }
+      /** @param {uint8[][]} ps @returns {uint8[]} */
+      function summed(ps) { const r = new Uint8Array(1); for (const p of ps) r[0] = (r[0] + p[0]) & 255; return r; }
+      /** @param {uint8[][]} ps @returns {uint8[]} */
+      function first(ps) { return ps[0]; }
+      /** @param {uint8[][]} ps @returns {uint8[][]} */
+      function rows(ps) { return ps; }
+      /** @param {uint8[]} p @returns {uint8[]} */
+      HELPER
+      /** @param {int32} n @returns {Pair} */
+      function make(n) {
+        for (let r = 0; r < 3; ++r) {
+          const pub = new Uint8Array([n, r]);
+          pub[1] = (n + r) & 255;
+          if (r < 1) continue;
+          return new Pair(summedOf(pub), pub);
+        }
+        return new Pair(new Uint8Array(1), new Uint8Array(2));
+      }
+      /** @param {int32} n @returns {int32} */
+      export function f(n) { const k = make(n); return k.a[0] * 1000 + k.b[1]; }
+      """.Replace("HELPER", helper, System.StringComparison.Ordinal)).Module!).Select(problem => problem.Message).ToArray();
+    Assert.That(problems, refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal), string.Join("\n", problems));
+  }
+
   private static string[] Twice(string earlier) => [.. RustCrates.Check(JavaScriptFrontend.Import("twice.mjs", """
     class Inner { /** @param {uint8[]} p */ constructor(p) { /** @type {uint8[]} */ this.p = p; } }
     class Pair {

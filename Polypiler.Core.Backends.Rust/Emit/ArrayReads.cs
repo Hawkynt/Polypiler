@@ -96,6 +96,8 @@ internal sealed class ArrayReads {
   /// <summary>Whether an expression is a list looked at, or one of two of them.</summary>
   private bool Lists(IrExpr expression) => expression switch {
     IrLocalRef { Local: var local } => this._lists.Contains(local),
+    // A list made of an array looked at holds it, `Shake([pub], n)` of asymmetric/hawk.js (#3170).
+    IrCollection { Op: IrCollectionOp.ListOf } made => made.Arguments.Any(this.Names),
     IrConditional choice => this.Lists(choice.WhenTrue) || this.Lists(choice.WhenFalse),
     _ => false
   };
@@ -116,6 +118,7 @@ internal sealed class ArrayReads {
     _ when !this.Names(expression) && !this.Lists(expression) => this.Reads(expression),
     IrConditional choice => this.Reads(choice.Condition) && this.Place(choice.WhenTrue) && this.Place(choice.WhenFalse),
     IrBind bind => this.Place(bind.Value),
+    IrCollection { Op: IrCollectionOp.ListOf } made => made.Arguments.All(element => this.Names(element) ? this.Place(element) : this.Reads(element)),
     _ => this.First(expression)
   };
 
