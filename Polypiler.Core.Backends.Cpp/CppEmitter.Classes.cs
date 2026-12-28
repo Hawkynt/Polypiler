@@ -413,7 +413,8 @@ public static partial class CppEmitter {
     private string EmitClassFieldLoad(IrFieldLoad load) {
       if (load.Field == IrExceptionClass.Message) {
         this._sourceIncludes.Add("<string>");
-        return $"std::string({CppText.Member(this.EmitExpr(load.Target), "what()")})";
+        var message = CppText.Member(this.EmitExpr(load.Target), "what()");
+        return this._isWide ? $"{this.Helper(CppHelpers.ToUtf16)}({message})" : $"std::string({message})";
       }
 
       var fname = this._fieldNames[load.Field];
@@ -518,6 +519,10 @@ public static partial class CppEmitter {
       this._sourceIncludes.Add("<stdexcept>");
       if (arguments.Count == 0)
         return $"{exType}({CppNaming.Literal(IrExceptionClass.DefaultMessage(cls))})";
+
+      // An exception of the library holds a std::string: the message in UTF-8 where the strings are wide.
+      if (this._isWide)
+        return $"{exType}({(arguments[0] is IrStrConst known && (known.Value.All(char.IsAscii) || this._carried.Contains(known)) ? CppNaming.Literal(Utf8Bytes(known.Value)) : this.Utf8(CppText.Alone(this.EmitText(arguments[0])), isExact: true))})";
 
       return $"{exType}({(arguments[0] is IrStrConst text ? this.EmitLiteral(text) : CppText.Alone(this.EmitHeld(arguments[0])))})";
     }

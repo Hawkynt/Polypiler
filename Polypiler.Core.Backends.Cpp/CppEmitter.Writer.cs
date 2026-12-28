@@ -88,6 +88,8 @@ public static partial class CppEmitter {
 
       this._tables = new(module);
       this._forms = CppForms.Of(module, this._tables);
+      this._carried = new(module, this._forms);
+      this._isWide = CppTextUnits.IsWide(module, this._carried);
       this._frames = new(module, this._tables, this._forms);
       this._presence = new(module, this._order.Receivers);
       this._fronts = new(module);
@@ -151,7 +153,7 @@ public static partial class CppEmitter {
         text.Append('\n');
       text.Append("namespace ").Append(ns).Append(" {\n\n");
       foreach (var helperName in CppHelpers.Order.Where(this._headerHelpers.Contains))
-        text.Append(CppHelpers.Get(helperName).Code).Append("\n\n");
+        text.Append(CppHelpers.Get(helperName, this._isWide).Code).Append("\n\n");
       text.Append(body);
       text.Append("} // namespace ").Append(ns).Append('\n');
       return text.ToString();
@@ -178,7 +180,7 @@ public static partial class CppEmitter {
       if (usedHelpers.Count > 0) {
         text.Append("namespace {\n\n");
         foreach (var helperName in usedHelpers)
-          text.Append(CppHelpers.Get(helperName).Code).Append("\n\n");
+          text.Append(CppHelpers.Get(helperName, this._isWide).Code).Append("\n\n");
         text.Append("} // namespace\n\n");
       }
 
@@ -402,13 +404,13 @@ public static partial class CppEmitter {
         var type = this.CppType(constant.Type, inHeader: false, form);
         if (constant.Type.IsArray) {
           var elem = constant.Type.Element!;
-          var values = "{" + string.Join(", ", CppForm.IsText(elem) ? constant.Strings.Select(CppNaming.Literal) : constant.Values.Select(v => this.FormatGiven(elem, v))) + "}";
+          var values = "{" + string.Join(", ", CppForm.IsText(elem) ? constant.Strings.Select(text => this.ConstantText(constant, text)) : constant.Values.Select(v => this.FormatGiven(elem, v))) + "}";
           var held = this.HeldType(constant.Type, inHeader: false, form);
           text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
             .Append(form is { IsShared: true } ? $"std::make_shared<{held}>({held}{values})" : values).Append(";\n");
         } else if (constant.Type.Representation == IrType.String) {
           text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
-            .Append(CppNaming.Literal(constant.Strings[0])).Append(";\n");
+            .Append(this.ConstantText(constant, constant.Strings[0])).Append(";\n");
         } else {
           text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
             .Append(this.FormatGiven(constant.Type, constant.Values[0])).Append(";\n");
@@ -636,9 +638,9 @@ public static partial class CppEmitter {
         case IrTypeKind.String:
           includes.Add("<string>");
           if (form is not { IsOptionalText: true })
-            return "std::string";
+            return this.TextType;
           includes.Add("<optional>");
-          return "std::optional<std::string>";
+          return $"std::optional<{this.TextType}>";
         case IrTypeKind.Array or IrTypeKind.List or IrTypeKind.Map or IrTypeKind.Set: {
           var held = this.HeldType(type, inHeader, form);
           if (form is not { IsShared: true })
@@ -749,7 +751,7 @@ public static partial class CppEmitter {
     private void UseTypeHelper(string name, bool inHeader) {
       if (inHeader || this._headerHelpers.Contains(name)) {
         if (this._headerHelpers.Add(name))
-          foreach (var header in CppHelpers.Get(name).Headers)
+          foreach (var header in CppHelpers.Get(name, this._isWide).Headers)
             this._headerIncludes.Add(header);
       } else {
         this.UseHelper(name);
@@ -761,7 +763,7 @@ public static partial class CppEmitter {
         this.UseHelper(CppHelpers.PlyTask);
       if (!this._usedHelpers.Add(name))
         return;
-      foreach (var header in CppHelpers.Get(name).Headers)
+      foreach (var header in CppHelpers.Get(name, this._isWide).Headers)
         this._sourceIncludes.Add(header);
     }
 

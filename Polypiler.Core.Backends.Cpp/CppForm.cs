@@ -194,6 +194,9 @@ internal sealed class CppForm {
     return changed;
   }
 
+  /// <summary>The forms a string flows into.</summary>
+  public IEnumerable<CppForm> Targets => this.Root._flows.Select(place => place.Root);
+
   /// <summary>The form and those of its parts.</summary>
   public IEnumerable<CppForm> All => this.Root._parts.OfType<CppForm>().SelectMany(part => part.All).Prepend(this.Root);
 
