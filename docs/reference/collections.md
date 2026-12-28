@@ -172,9 +172,11 @@ and no call (#3502). A length compared with zero is `empty()`.
 A new list that a counted loop appends to is given its capacity in front of the loop (#3604):
 `list.reserve(data.size())`, `list.reserve((data.size() + 3) / 4)` for a step of 4. `CppReserves` asks for the
 number of elements only where the counter ends at the length of an array, a view, a list or a string, at a
-constant up to 65536 or at the smaller of two such, and where nothing leaves the loop early. A number the
-program is only given is not reserved: a loop up to `int.MaxValue` that throws in its third pass must not ask
-for all of that memory.
+constant up to 65536, literal or named, or at the smaller of two such, and where nothing leaves the loop early.
+A number the program is only given, a parameter, a variable or a field, is reserved where the body does nothing
+but append values that cannot throw, `list.reserve(static_cast<std::size_t>(std::max<std::int32_t>(n, 0)))`
+(#3750). In front of any other loop it is not: one up to `int.MaxValue` that throws in its third pass must not
+ask for all of that memory.
 
 A loop that appends the element at one index of a list to another list and removes it there, `k` times, is
 `ply_list_take(taken, list, index, k)` (#3610): one `insert` and one `erase`, so the rest of the list moves
