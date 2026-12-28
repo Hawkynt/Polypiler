@@ -24,8 +24,9 @@ internal static partial class ModuleState {
     Program program, IReadOnlyList<Variable> globals, IReadOnlyList<FunctionModel> models, FunctionModel initializers, Lowering lowering, List<Diagnostic> diagnostics,
     IEnumerable<Variable> owned, IReadOnlyCollection<Node> declarations) {
     var used = models.SelectMany(model => model.Bindings.Values).OfType<Variable>().Where(variable => variable.IsGlobal).ToHashSet();
-    // A static field is a member of its class, whoever uses it.
+    // A static field is a member of its class, whoever uses it; an exported variable is a member of the translation, read or not (#3783).
     used.UnionWith(owned);
+    used.UnionWith(globals.Where(global => global.IsExported));
     // An initializer reads only variables declared before it, so one pass from the last to the first finds them all.
     for (var index = globals.Count - 1; index >= 0; --index)
       if (used.Contains(globals[index]) && globals[index].Initializer is { } initializer)

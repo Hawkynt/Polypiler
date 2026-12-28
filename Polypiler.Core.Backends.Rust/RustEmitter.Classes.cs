@@ -644,9 +644,12 @@ public static partial class RustEmitter {
           continue;
         }
 
+        if (global.IsPublic && !global.Type.IsArray)
+          yield return this.ExportedReader(module, global);
+
         if (Atomic(global.Type) is not { } atomic) {
           if (this.LockedGlobal(global) is { } locked)
-            yield return locked;
+            yield return locked with { Visibility = Visible(global) };
           continue;
         }
 
@@ -656,11 +659,36 @@ public static partial class RustEmitter {
           IrConst constant => Literal(constant),
           _ => this.Refuse("a global with a computed first value")
         };
-        yield return new RsConst(this._globals[global.Name], "", atomic, new RsCall(new RsPath(atomic + "::new"), [initial])) { IsStatic = true };
+        yield return new RsConst(this._globals[global.Name], Visible(global), atomic, new RsCall(new RsPath(atomic + "::new"), [initial])) { IsStatic = true };
       }
     }
 
     private readonly Dictionary<string, string> _globals = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The static of a global the source exports (#3783): an array is public, a shared <c>Mutex</c> a caller of the crate reads and writes
+    /// as an importer reads and writes the elements of an exported Array; any other stays private behind its reader.
+    /// </summary>
+    private static string Visible(IrGlobal global) => global.IsPublic && global.Type.IsArray ? "pub" : "";
+
+    /// <summary>
+    /// The public reader of an exported global that is no array (#3783), <c>pub fn name() -&gt; T</c>: callers of the crate read the value
+    /// the module holds now, a later write of the module included, and cannot write it, as an importer of a JavaScript binding cannot.
+    /// </summary>
+    private RsFunction ExportedReader(IrModule module, IrGlobal global) {
+      var saved = this._function;
+      this._function = new IrFunction("$" + global.Name, false, global.Type, [], [], new IrBlock([]));
+      var value = this.Expression(new IrGlobalRef(global));
+      this._function = saved;
+      var taken = this._functions.Values.ToHashSet(StringComparer.Ordinal);
+      var name = RustNames.Snake(global.Name.TrimStart('_'), this.Edition);
+      while (taken.Contains(name))
+        name += "_value";
+      var statements = new List<RsStatement>();
+      if (module.Initializer is { } initializer && this._functions.ContainsKey(initializer))
+        statements.Add(new RsExpressionStatement(new RsCall(new RsPath(LoadFunction), [])));
+      return new RsFunction(name, "pub", [], this.Type(global.Type), new RsBlock(statements, value)) { Docs = [$"The exported value '{global.Name}' as it is now."] };
+    }
 
     /// <summary>The atomic type of the standard library a global of a type is, or <see langword="null"/>: none for an enum, which is a type of its own.</summary>
     private static string? Atomic(IrType type) => type.IsEnum ? null : type.Kind switch {

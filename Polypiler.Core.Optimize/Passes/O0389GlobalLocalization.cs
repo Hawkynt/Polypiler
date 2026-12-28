@@ -125,6 +125,10 @@ public sealed class O0389GlobalLocalization : IIrPass {
     if (statics.Contains(global.Name) || uses.Initializers.Count > 0)
       return (Shared(global, uses, statics), -1);
 
+    // An exported global is read by callers outside the module, after the function returns (#3783).
+    if (global.IsPublic)
+      return ("exported", -1);
+
     if (!IsScalar(global.Type))
       return ("not scalar", -1);
 

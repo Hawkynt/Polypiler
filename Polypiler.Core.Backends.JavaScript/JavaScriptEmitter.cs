@@ -262,6 +262,11 @@ public static partial class JavaScriptEmitter {
 
   private static JsIdentifier Id(string name) => new(name);
 
+  /// <summary>The descriptor of a property that reads a variable of the module whenever it is read (#3783): <c>{ enumerable: true, get: function () { return name; } }</c>.</summary>
+  private static JsObject Getter(string name)
+    => new([new JsProperty("enumerable", Id("true")), new JsProperty("get", new JsFunctionExpression(null, [], new JsBlock([new JsReturn(Id(name))])))]);
+
+
   /// <summary>A name with the members read from it, such as <c>Math.imul</c> or <c>BigInt.asIntN</c>.</summary>
   private static JsExpression Dotted(string path) {
     var parts = path.Split('.');
@@ -301,6 +306,30 @@ public static partial class JavaScriptEmitter {
     private readonly HashSet<string> _reserved;
     private readonly HashSet<string> _used = [];
     private readonly List<string> _exported = [];
+
+    /// <summary>The exported globals the module writes after loading, which a CommonJS module or a script hands out by a getter, live as an ES binding is (#3783).</summary>
+    private readonly HashSet<string> _live = [];
+
+    /// <summary>
+    /// A declaration of a value of the module as the module exports it (#3783): an ES module's own export, or a name the CommonJS module or
+    /// the script hands out, by a getter where the module writes it after loading.
+    /// </summary>
+    private JsStatement Exporting(bool isPublic, string source, string name, JsStatement declaration, bool live) {
+      if (!isPublic)
+        return declaration;
+
+      if (name != this.Name(source))
+        this._problems.Add(InexpressibleDescriptor.At($"'the exported value {source}, which a parameter or a local of the same name hides' cannot be expressed in JavaScript profile '{this._profile.LevelName}'"));
+
+      if (this._profile.Module == JavaScriptModuleFormat.Esm)
+        return new JsExport(declaration);
+
+      this._exported.Add(name);
+      if (live)
+        this._live.Add(name);
+      return declaration;
+    }
+
     private readonly HashSet<string> _refused = [];
     private readonly List<Diagnostic> _problems = [];
     private readonly Dictionary<string, IrLocal> _taken = [];
@@ -423,7 +452,8 @@ public static partial class JavaScriptEmitter {
       body.AddRange(this.Enums(module));
       foreach (var constant in module.Constants) {
         var keyword = this.Native("const") ? "const" : "var";
-        body.Add(new JsVariableDeclaration(keyword, [new JsDeclarator(this.Name(constant.Name), this.Value(constant))]) {
+        JsStatement declaration = new JsVariableDeclaration(keyword, [new JsDeclarator(this.Name(constant.Name), this.Value(constant))]);
+        body.Add(this.Exporting(constant.IsPublic, constant.Name, this.Name(constant.Name), declaration, false) with {
           Leading = constant == module.Constants[0] ? JsTrivia.Blank : JsTrivia.None
         });
       }
@@ -469,13 +499,18 @@ public static partial class JavaScriptEmitter {
           this.Native("export");
           return new JsProgram(header, body, true);
         case JavaScriptModuleFormat.Cjs:
-          List<JsStatement> exports = [.. this._exported.Select((name, index) => new JsExpressionStatement(new JsAssignment(new JsMember(Id("exports"), name), "=", Id(name))) {
+          List<JsStatement> exports = [.. this._exported.Select((name, index) => new JsExpressionStatement(this._live.Contains(name)
+              ? new JsCall(new JsMember(Id("Object"), "defineProperty"), [Id("exports"), new JsString(name), Getter(name)])
+              : new JsAssignment(new JsMember(Id("exports"), name), "=", Id(name))) {
             Leading = index == 0 ? JsTrivia.Blank : JsTrivia.None
           })];
           return new JsProgram(header, [strict, .. body, .. exports], false);
         default:
           // An empty body still leaves its line, which the blank line before the result follows.
-          var result = new JsReturn(new JsObject([.. this._exported.Select(name => new JsProperty(name, Id(name)))]) { Multiline = true }) {
+          JsExpression members = new JsObject([.. this._exported.Where(name => !this._live.Contains(name)).Select(name => new JsProperty(name, Id(name)))]) { Multiline = true };
+          if (this._live.Count > 0)
+            members = new JsCall(new JsMember(Id("Object"), "defineProperties"), [members, new JsObject([.. this._exported.Where(this._live.Contains).Select(name => new JsProperty(name, Getter(name)))]) { Multiline = true }]);
+          var result = new JsReturn(members) {
             Leading = new JsTrivia(body.Count == 0 ? 2 : 1, [])
           };
           var function = new JsFunctionExpression(null, [], new JsBlock([strict, .. body, result]));

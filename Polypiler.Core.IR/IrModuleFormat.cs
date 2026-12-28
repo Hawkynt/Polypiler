@@ -70,6 +70,12 @@ public static partial class IrModuleFormat {
   /// </summary>
   private const byte PackedTable = 0xF6;
 
+  /// <summary>
+  /// The flag added to the visibility of a global of the module that the module exports (<see cref="IrGlobal.IsPublic"/>, #3783): no
+  /// visibility reaches it, so a global that is not exported keeps the bytes it always had.
+  /// </summary>
+  private const int ExportedGlobal = 16;
+
   /// <summary>The kinds of origin, as the byte before each origin says.</summary>
   private enum OriginKind : byte {
     Span, Address, Synthetic
@@ -266,7 +272,7 @@ public static partial class IrModuleFormat {
         this.Type(global.Type);
         this.Node(global.Initializer);
         this.Count((int)global.Mutability);
-        this.Count((int)global.Visibility);
+        this.Count((int)global.Visibility + (global.IsPublic ? ExportedGlobal : 0));
       }
 
       foreach (var type in classes) {
@@ -1376,8 +1382,11 @@ public static partial class IrModuleFormat {
         this._constants.Add(constant);
         return constant;
       });
-      for (var count = this.Count(); count > 0; --count)
-        this._globals.Add(new IrGlobal(reader.ReadString(), this.Type(), this.OptionalNode<IrExpr>()) { Mutability = this.Enum<IrGlobalMutability>(), Visibility = this.Enum<IrVisibility>() });
+      for (var count = this.Count(); count > 0; --count) {
+        var readGlobal = new IrGlobal(reader.ReadString(), this.Type(), this.OptionalNode<IrExpr>()) { Mutability = this.Enum<IrGlobalMutability>() };
+        var visibilityBits = this.Count();
+        this._globals.Add(readGlobal with { Visibility = Defined((IrVisibility)(visibilityBits & ~ExportedGlobal), visibilityBits), IsPublic = (visibilityBits & ExportedGlobal) != 0 });
+      }
 
       foreach (var type in classes) {
         type.DefineMembers(constructors[type], this.Methods(), properties[type], this.List(() => Of(this._globals, this.Count(), "global")));
@@ -1607,9 +1616,11 @@ public static partial class IrModuleFormat {
 
     private TEnum Enum<TEnum>() where TEnum : struct, Enum {
       var number = this.Count();
-      var value = (TEnum)(object)number;
-      return System.Enum.IsDefined(value) ? value : throw new InvalidDataException($"{number} is no {typeof(TEnum).Name}.");
+      return Defined((TEnum)(object)number, number);
     }
+
+    private static TEnum Defined<TEnum>(TEnum value, int number) where TEnum : struct, Enum
+      => System.Enum.IsDefined(value) ? value : throw new InvalidDataException($"{number} is no {typeof(TEnum).Name}.");
 
     private IReadOnlyList<IrType> Types() => this.List(this.Type);
 

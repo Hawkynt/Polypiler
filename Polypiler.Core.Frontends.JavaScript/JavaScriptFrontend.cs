@@ -101,6 +101,13 @@ public static partial class JavaScriptFrontend {
   [Diagnostic]
   public static readonly DiagnosticDescriptor ReadBeforeAssignmentDescriptor = new(ReadBeforeAssignment, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "javascript.definite-assignment");
 
+  /// <summary>The code of the warning that a CommonJS or UMD module exports a value the translation leaves out (#3783).</summary>
+  public const string DroppedExport = "PLY1108";
+
+  /// <summary>The registered diagnostic of <see cref="DroppedExport"/>: a warning, the import goes on.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor DroppedExportDescriptor = new(DroppedExport, DiagnosticSeverity.Warning, null, "{0}", "javascript.export");
+
   /// <summary>
   /// The code for a thrown value that is no <c>Error</c> where something observes it: a catch that reads
   /// it, or the caller it can leave the function to. A property of the data flow, not of a construct.
@@ -256,19 +263,19 @@ public static partial class JavaScriptFrontend {
   /// <returns>The module, or the diagnostics that explain why there is none.</returns>
   public static ImportResult Import(string path, string source, IReadOnlyCollection<string>? exports = null, System.Func<string, string?>? read = null, bool contracts = false) {
     if (read is null)
-      return Imported(path, source, exports, 0, contracts);
+      return Imported(path, source, exports, 0, contracts, []);
 
     var linked = Modules.ModuleGraph.Link(path, source, read, out var problems);
     if (problems.Count > 0)
       return Refused(problems);
     if (linked is null)
-      return Imported(path, source, exports, 0, contracts);
+      return Imported(path, source, exports, 0, contracts, []);
 
-    var result = Imported(path, linked.Text, exports, linked.Files[^1].FirstLine, contracts);
-    return result with { Diagnostics = [.. result.Diagnostics.Select(linked.Locate)] };
+    var result = Imported(path, linked.Text, exports, linked.Files[^1].FirstLine, contracts, linked.Exported);
+    return result with { Diagnostics = [.. linked.Warnings, .. result.Diagnostics.Select(linked.Locate)] };
   }
 
-  private static ImportResult Imported(string path, string source, IReadOnlyCollection<string>? exports, int entryLine, bool contracts) {
+  private static ImportResult Imported(string path, string source, IReadOnlyCollection<string>? exports, int entryLine, bool contracts, IReadOnlyCollection<string> handedOut) {
     var comments = new List<Comment>();
     if (Parse(source, comments, out var failure) is not { } parsed)
       return Refused([SyntaxErrorDescriptor.At(failure!.Description, path, failure.LineNumber, failure.Column + 1)]);
@@ -284,12 +291,12 @@ public static partial class JavaScriptFrontend {
     // The values of the variables of the module a call computes when it loads, which an import folds, are constants of the next (#2754).
     var folded = new Dictionary<string, object>();
     ImportResult Run(Dictionary<CallSite, (IFunction Function, int Copy)> given, bool regroup, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted) {
-      var run = Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, out wanted, out var computed);
+      var run = Imported(path, source, program, comments, exports, entryLine, contracts, handedOut, given, regroup, folded, out wanted, out var computed);
       if (computed.Count == 0)
         return run;
 
       folded = computed;
-      return Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, out wanted, out _);
+      return Imported(path, source, program, comments, exports, entryLine, contracts, handedOut, given, regroup, folded, out wanted, out _);
     }
 
     var result = Run([], true, out var copies);
@@ -309,12 +316,12 @@ public static partial class JavaScriptFrontend {
   /// and the file has to be imported again.
   /// </summary>
   private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
-      Dictionary<CallSite, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted,
+      IReadOnlyCollection<string> handedOut, Dictionary<CallSite, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted,
       out Dictionary<string, object> computed) {
     wanted = [];
     computed = [];
     var errors = new ErrorLibrary(program);
-    var collector = new FunctionCollector(source, comments) { Errors = errors, EntryLine = entryLine };
+    var collector = new FunctionCollector(source, comments) { Errors = errors, EntryLine = entryLine, Exports = handedOut };
     var candidates = collector.Collect(program);
     var redirects = Copies(candidates, copies, candidate => exports is null ? candidate.IsPublic : exports.Contains(candidate.Name));
     var constants = collector.Constants;
@@ -461,7 +468,7 @@ public static partial class JavaScriptFrontend {
     var module = new IrModule(
       Path.GetFileNameWithoutExtension(path),
       lowered,
-      [.. constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant), .. Lowering.Casing.Constants(casing.Select(function => function.Name).ToHashSet(StringComparer.Ordinal))]) {
+      [.. constants.Where(constant => constant.Constant.IsPublic || lowering.Constants.Contains(constant)).Select(constant => constant.Constant), .. Lowering.Casing.Constants(casing.Select(function => function.Name).ToHashSet(StringComparer.Ordinal))]) {
       Types = [.. enums.Select(named => named.Type).OfType<IrEnumType>(), .. lowering.Structs(lowered, inference.Shapes), .. classes.Select(owner => owner.Ir)],
       Globals = [.. state.Select(global => global.Global!)],
       Initializer = assigning?.Name ?? initializer?.Name,
@@ -523,7 +530,27 @@ public static partial class JavaScriptFrontend {
         "a parameter without a JSDoc type that is used as an array has the type of the arrays the file itself passes to it; "
         + $"JavaScript takes any array, the imported function that one: {arrays}"));
 
-    return new(module, [], caveats, ordered.SelectMany(inference.Explain).ToList());
+    return new(module, Dropped(path, program, collector.ExportedNames, module, candidates), caveats, ordered.SelectMany(inference.Explain).ToList());
+  }
+
+  /// <summary>
+  /// A warning for each name the file exports that the translation has no member for (#3783) - an object of data, a value no type of the
+  /// IR holds - at its declaration: the import goes on without it, never silently.
+  /// </summary>
+  private static List<Diagnostic> Dropped(string path, Program program, IReadOnlyCollection<string> exported, IrModule module, List<Candidate> candidates) {
+    // An object of functions is translated as its functions.
+    var owners = candidates.Where(candidate => candidate.Owner is not null && module.Functions.Any(function => function.Name == candidate.Name))
+      .Select(candidate => candidate.Owner!).ToHashSet(System.StringComparer.Ordinal);
+    bool Present(string name) => owners.Contains(name)
+      || module.Functions.Any(function => function.IsPublic && (function.Name == name || function.Name.StartsWith(name + ".", System.StringComparison.Ordinal)))
+      || module.Globals.Any(global => global.IsPublic && global.Name == name) || module.Constants.Any(constant => constant.IsPublic && constant.Name == name)
+      || module.Types.Any(type => type.Name == name || type.Name.StartsWith(name + ".", System.StringComparison.Ordinal));
+    var declared = program.Body.Select(statement => statement is ExportNamedDeclaration { Declaration: { } inner } ? inner : statement).OfType<VariableDeclaration>()
+      .SelectMany(declaration => declaration.Declarations).Where(declarator => declarator.Id is Identifier).GroupBy(declarator => ((Identifier)declarator.Id).Name)
+      .ToDictionary(group => group.Key, group => (Node)group.First());
+    return [.. exported.Where(name => !Present(name)).Order(System.StringComparer.Ordinal).Select(name => declared.GetValueOrDefault(name) is { } at
+      ? DroppedExportDescriptor.At($"export '{name}' is not part of the translation", path, at.Location.Start.Line, at.Location.Start.Column + 1)
+      : DroppedExportDescriptor.At($"export '{name}' is not part of the translation", path, 1, 1))];
   }
 
   /// <summary>The functions that have parameters of a kind, each as its name and those parameters.</summary>

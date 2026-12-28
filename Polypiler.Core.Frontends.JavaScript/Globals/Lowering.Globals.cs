@@ -51,7 +51,7 @@ internal sealed partial class Lowering {
 
       // A value an earlier import folded is the constant it computes, which is static (#2754).
       if (this.Folded.TryGetValue(global.Name, out var computed) && ModuleState.Constant(type, computed) is { } folded) {
-        global.Global = new IrGlobal(global.Name, type, folded);
+        global.Global = new IrGlobal(global.Name, type, folded) { IsPublic = global.IsExported };
         if (global.IsConstant)
           this._constantGlobals.Add(global.Global);
 
@@ -84,12 +84,12 @@ internal sealed partial class Lowering {
           IrTypeKind.Object => new IrNull(type),
           _ => null
         };
-        global.Global = new IrGlobal(global.Name, type, placeholder);
+        global.Global = new IrGlobal(global.Name, type, placeholder) { IsPublic = global.IsExported };
         this.Deferred.Add(new(global, initializer, [.. this._locals]));
         return;
       }
 
-      global.Global = new IrGlobal(global.Name, type, initializer);
+      global.Global = new IrGlobal(global.Name, type, initializer) { IsPublic = global.IsExported };
       if (global.IsConstant)
         this._constantGlobals.Add(global.Global);
     } catch (Refusal refusal) {

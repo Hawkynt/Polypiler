@@ -217,6 +217,12 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// <summary>Why a variable of the module cannot be imported, whoever uses it, or <see langword="null"/>.</summary>
   public string? Problem { get; set; }
 
+  /// <summary>
+  /// Whether the module exports the variable (#3783) - where it declares it, by name, or as a name of what a CommonJS or UMD module hands
+  /// out - so that it is a member of the translation, read or not.
+  /// </summary>
+  public bool IsExported { get; set; }
+
   /// <summary>The global in the IR, once the variable of the module is lowered.</summary>
   public IrGlobal? Global { get; set; }
 
