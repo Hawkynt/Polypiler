@@ -3,8 +3,13 @@
 // vals with a getter and no backing field of the file and an object that a lazy is written out to.
 // Each public function answers the same whether the state of the file is fresh or left by
 // earlier calls, as the interpreter runs each call on its own and kotlinc runs them all in one.
-// Written for this repository.
+// Observed, vetoable and own delegates (#2566) of the file, an object and a class: the old and the
+// new value, a veto that keeps the old value, the property's name, a delegate made once, and a
+// delegated property read before any write. Written for this repository.
 package delegates
+
+import kotlin.properties.Delegates
+import kotlin.reflect.KProperty
 
 private var runs = 0
 
@@ -76,4 +81,82 @@ fun settings(a: Int): Int {
 fun picture(a: Int): Long {
     val p = Picture(a and 1023)
     return p.area + p.area + p.made
+}
+
+private var log = 0
+
+private var observed: Int by Delegates.observable(1) { _, old, new -> log = old * 10 + new }
+
+private var level: Int by Delegates.vetoable(0) { _, _, new -> new >= 0 }
+
+private var seen = ""
+
+private var named: Int by Delegates.observable(0) { property, _, new -> seen = property.name + new }
+
+private var creations = 0
+
+class Doubling(private var stored: Int) {
+    init {
+        creations++
+    }
+
+    operator fun getValue(thisRef: Any?, property: KProperty<*>): Int = stored + property.name.length
+
+    operator fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) {
+        stored = value * 2
+    }
+}
+
+private var twice: Int by Doubling(1)
+
+object Volume {
+    var hits = 0
+    var level: Int by Delegates.observable(0) { _, old, new -> hits += new - old }
+}
+
+class Gauge(start: Int) {
+    val fixed: Int by Doubling(start)
+    var reading: Int by Delegates.vetoable(0) { _, _, new -> new >= 0 }
+}
+
+fun observedLog(a: Int): Int {
+    observed = 1
+    log = 0
+    observed = a
+    return log
+}
+
+fun vetoed(a: Int): Int {
+    level = a and 1023
+    val first = level
+    level = a
+    return first * 10000 + level
+}
+
+fun propertyName(a: Int): Int {
+    named = a
+    return seen.length * 1000 + seen[0].code
+}
+
+fun delegated(a: Int): Int {
+    twice = 1
+    val before = twice
+    twice = a and 255
+    return before * 1000 + twice
+}
+
+fun volume(a: Int): Int {
+    Volume.level = 0
+    Volume.hits = 0
+    Volume.level = a and 255
+    Volume.level = (a and 255) + 3
+    return Volume.hits
+}
+
+fun gauge(a: Int): Long {
+    val before = creations
+    val g = Gauge(a and 7)
+    val initial = g.reading
+    g.reading = a
+    return (g.fixed + g.fixed) * 1000L + g.reading + initial * 7 + (creations - before) * 100000000L
 }
