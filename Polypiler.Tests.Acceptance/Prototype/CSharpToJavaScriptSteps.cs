@@ -37,6 +37,8 @@ namespace Polypiler.Tests.Acceptance.Prototype;
 [Scope(Feature = "Dictionaries of references in C# sources")]
 [Scope(Feature = "Spans of truth values in C# sources")]
 [Scope(Feature = "Fields that hold collections in C# sources")]
+[Scope(Feature = "Encodings in C# sources")]
+[Scope(Feature = "Loops over a variable the body replaces in C# sources")]
 public sealed class CSharpToJavaScriptSteps(PrototypeScenario scenario) {
 
   private PrototypeCall? _call;

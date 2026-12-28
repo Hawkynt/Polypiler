@@ -61,8 +61,8 @@ interpolation whose holes are strings or chars; `==`, `!=`, `Equals` (also with
 StringComparison.Ordinal)` only against 0; `Substring`; `IndexOf` of a char, or of a string with
 `StringComparison.Ordinal`; `LastIndexOf(char)`; `Contains`; `StartsWith`/`EndsWith` of a char or
 with `StringComparison.Ordinal`; `Replace` of chars and of strings; `Split` at one char or a
-constant string; `string.Join`; `Trim`, `TrimStart`, `TrimEnd` (the `DotNet` set); `PadLeft`,
-`PadRight`; `new string(char, int)` and from a `char[]`; `ToCharArray`; `char.ToString`. A `switch`
+constant string; `string.Join`; `Trim`, `TrimStart`, `TrimEnd` (the `DotNet` set), or
+by one character (#4077), a call of a private function of the module; `PadLeft`, `PadRight`; `new string(char, int)` and from a `char[]`; `ToCharArray`; `char.ToString`. A `switch`
 on a string chooses its section by an index computed from `StrEquals` in source order, so that every
 `break` and `continue` keeps its meaning; `foreach (char c in s)` is a loop over the code units.
 

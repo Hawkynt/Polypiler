@@ -582,8 +582,12 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// </summary>
   private IrBlock ForEach(CommonForEachStatementSyntax loop) {
     var outer = new List<IrStmt>();
-    // The compiler converts the collection to IEnumerable; the loop is over the array itself.
+    // The compiler converts the collection to IEnumerable; the loop is over the array itself, which a
+    // variable of its own holds where the body gives the one it is read from another value (#4051).
+    var moving = this._moving;
+    this._moving = [.. moving, .. this.MovedBy(loop.Statement)];
     var array = this.Once(this.Read(loop.Expression), outer);
+    this._moving = moving;
     var index = this.Local($"$t{this._localBase + this._locals.Count}", IrType.I32);
     outer.Add(new IrDeclare(index, new IrConst(IrType.I32, 0)));
 
@@ -609,6 +613,20 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     IrStmt advance = new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)));
     outer.Add(Loop(condition, body, [advance], loop.Statement));
     return new IrBlock(outer);
+  }
+
+  /// <summary>The variables a statement writes, itself or by a local function or a lambda expression that may run inside it.</summary>
+  private IEnumerable<IrLocal> MovedBy(StatementSyntax statement) {
+    var written = model.Inner.AnalyzeDataFlow(statement)!.WrittenInside.AsEnumerable();
+    if (statement.DescendantNodes().Any(node => node is InvocationExpressionSyntax))
+      written = written.Concat(statement.Ancestors().OfType<MemberDeclarationSyntax>().First().DescendantNodes()
+        .Select(node => node switch {
+          LocalFunctionStatementSyntax function => model.Inner.AnalyzeDataFlow(function),
+          AnonymousFunctionExpressionSyntax lambda => model.Inner.AnalyzeDataFlow(lambda),
+          _ => null
+        }).OfType<DataFlowAnalysis>().SelectMany(flow => flow.WrittenInside));
+
+    return written.Select(symbol => this._variables.GetValueOrDefault(model.Close(symbol)!)).OfType<IrLocal>();
   }
 
   /// <summary>
@@ -1407,6 +1425,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.Decoding(invocation, method, type) is { } decoded)
       return decoded;
+    if (this.EncodingCall(invocation, method, type) is { } encoded)
+      return encoded;
     if (this.RadixParser(invocation, method, type) is { } parsed)
       return parsed;
     if (this.ByteWriter(invocation, method, type) is { } written)

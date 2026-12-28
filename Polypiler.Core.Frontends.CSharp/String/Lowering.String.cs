@@ -240,6 +240,9 @@ internal sealed partial class Lowering {
       case ("Trim" or "TrimStart" or "TrimEnd", false, 0):
         var trim = method.Name switch { "Trim" => IrIntrinsicOp.StrTrim, "TrimStart" => IrIntrinsicOp.StrTrimStart, _ => IrIntrinsicOp.StrTrimEnd };
         return Str(trim, IrType.String, Receiver(), StringOperations.Set(WhitespaceSet.DotNet));
+      // Trimming both ends evaluates the character twice, which a constant or a variable stands.
+      case ("Trim" or "TrimStart" or "TrimEnd", false, 1) when unit && (method.Name != "Trim" || model.GetConstantValue(operands[0]).HasValue || this.VariableOf(operands[0]) is { IsReference: false }):
+        return this.Trimmed(method.Name, Receiver(), Operand(0));
       case ("PadLeft" or "PadRight", false, 1 or 2):
         var filler = operands.Count == 1 ? new IrStrConst(" ") : Text(Operand(1));
         return Str(method.Name == "PadLeft" ? IrIntrinsicOp.StrPadStart : IrIntrinsicOp.StrPadEnd, IrType.String, Receiver(), Operand(0), filler);
