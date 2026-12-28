@@ -85,7 +85,7 @@ internal sealed partial class TypeInference {
     return !element.IsHole && this.Reach(array, JsType.ListOf(JsType.Holed(element)), store);
   }
 
-  /// <summary>Whether a store of a number into an Array built by index alone is not proven at or inside its length.</summary>
+  /// <summary>Whether a store of a number or of an array (#3952) into an Array built by index alone is not proven at or inside its length.</summary>
   /// <param name="model">The function of the store.</param>
   /// <param name="store">The store.</param>
   /// <param name="made">Every value the Array is made as.</param>
@@ -94,7 +94,7 @@ internal sealed partial class TypeInference {
   /// <param name="isArray">Whether an expression reads the Array.</param>
   /// <param name="of">The type of an expression.</param>
   private bool MayLeaveHoles(FunctionModel model, AssignmentExpression store, List<Node> made, List<AssignmentExpression> stores, bool grown, Func<Expression, bool> isArray, Func<Expression, JsType> of) {
-    if (grown || made.Count == 0 || store.Operator != Operator.Assignment || of(store.Right) is not { Kind: JsKind.Number, IsAbsent: false } || store.Left is not MemberExpression { Computed: true, Property: var index })
+    if (grown || made.Count == 0 || store.Operator != Operator.Assignment || of(store.Right) is not { Kind: JsKind.Number or JsKind.Array, IsAbsent: false } || store.Left is not MemberExpression { Computed: true, Property: var index })
       return false;
 
     if (!made.TrueForAll(node => (node is ArrayExpression { Elements: var elements } && elements.All(element => element is not (null or SpreadElement)))
