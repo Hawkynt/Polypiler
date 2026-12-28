@@ -327,10 +327,12 @@ internal static class PbFileHelpers {
       END IF
     END FUNCTION
 
-    ' SEEK #n, position: a position below 0 is 0; a file written in sequence stays at its end
+    ' SEEK #n, position: a position below 0, or below the first record of a RANDOM file, is error 63
+    ' and the file stays where it is; a file written in sequence stays at its end
     SUB PlySeek(BYVAL n AS LONG, BYVAL p AS LONG)
       n = PlyFile&(n)
-      IF p < 0 THEN p = 0
+      IF p < 0 THEN PlyError 63
+      IF p < 1 AND PLYTMODE&(n) = 4 THEN PlyError 63
       IF PlySequential&(PLYTMODE&(n)) = 0 THEN PLYTPOS&(n) = p
     END SUB
 

@@ -70,7 +70,8 @@ and the files (#2352):
 `LOC`,
 `FREEFILE`,
 `MKI$`…`CVD`,
-`MKE$` and `CVE` as the ten bytes of an x87 extended real (#4088),
+`MKE$` and `CVE` as the ten bytes of an x87 extended real (#4088);
+`SEEK` below the first position is error 63 (#4102),
 with PowerBASIC's error numbers,
 and the errors (#2355):
 `ON ERROR GOTO`,
