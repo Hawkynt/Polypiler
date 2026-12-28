@@ -34,7 +34,9 @@ internal sealed partial class Lowering {
     if (this._keyedReads.TryGetValue((owner, result), out var known))
       return known;
 
-    var name = this._keyedReads[(owner, result)] = $"$fieldOf{owner.Name}{(this._keyedReads.Count > 1 ? this._keyedReads.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")}";
+    // One function per class and type of result: the second of a class is numbered (#2955).
+    var made = this._keyedReads.Keys.Count(known => known.Owner == owner);
+    var name = this._keyedReads[(owner, result)] = $"$fieldOf{owner.Name}{(made > 0 ? (made + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : "")}";
     var target = new IrLocal("o", IrType.Object(owner.Ir));
     var key = new IrLocal("k", IrType.String);
     IrExpr Is(string text) => Str(IrIntrinsicOp.StrEquals, IrType.Bool, new IrLocalRef(key), new IrStrConst(text));
@@ -43,8 +45,13 @@ internal sealed partial class Lowering {
     var thrown = new IrThrow(new IrNew(IrType.Object(IrExceptionClass.NullReferenceException), IrExceptionClass.Constructor(IrExceptionClass.NullReferenceException, 1),
       [new IrStrConst($"a member of the prototype of {owner.Name} read by a key")]));
     var body = new List<IrStmt> { new IrIf(inherited, new IrBlock([thrown]), null) };
+    // Fields of several kinds a read that only strict comparisons use takes as one kind: the others read as no value (#2955).
+    var narrowed = result.Kind != IrTypeKind.Variant && owner.Keys.Select(text => owner.Field(text)!.Variable.Type).Aggregate(JsType.UndefinedValue, JsType.Join).Kind == JsKind.Conflict;
     foreach (var text in owner.Keys) {
       var field = owner.Field(text)!;
+      if (narrowed && field.Variable.Type.Kind != types.Of(node).Kind)
+        continue;
+
       var value = this.To(new Typed(Read(new IrFieldLoad(new IrLocalRef(target), field.Ir!)), field.Variable.Type), result, node);
       body.Add(new IrIf(Is(text), new IrBlock([new IrReturn(value)]), null));
     }

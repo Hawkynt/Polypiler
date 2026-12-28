@@ -135,15 +135,75 @@ public sealed class JavaScriptKeyedFieldTests {
     Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [])), Is.EqualTo(1.0));
   }
 
-  /// <summary>Error path: fields of kinds no variant holds - an array beside a number - are refused by name.</summary>
+  /// <summary>Error path: fields of kinds no variant holds - an array beside a number - read for their truth are refused by name.</summary>
   [Test]
   public void FieldsNoVariantHolds_AreRefused() {
     var result = JavaScriptFrontend.Import("m.mjs", """
       class R { constructor() { this.a = 1; this.list = [1, 2]; } }
       /** @param {string} field @returns {number} */
-      export function f(field) { const r = new R(); return r[field] === 1 ? 1 : 0; }
+      export function f(field) { const r = new R(); return r[field] ? 1 : 0; }
       """);
     Assert.That(result.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Message.Contains("read by a key that is no constant")), Is.True, string.Join("; ", result.Diagnostics));
+  }
+
+  private const string Compared = """
+    class S {
+      constructor(name, size, list) { this.name = name; this.size = size; this.list = list; }
+    }
+    const ALL = [new S('3', 3, [3]), new S('x', 4, [4])];
+    /** @param {int32} n @param {string} field @returns {number} */
+    export function viaConst(n, field) {
+      for (let i = 0; i < ALL.length; i++) {
+        /** @type {int32} */
+        const size = ALL[i][field];
+        if (size === n) return i;
+      }
+      return -1;
+    }
+    /** @param {int32} n @param {string} field @returns {number} */
+    export function unequal(n, field) { let c = 0; for (let i = 0; i < ALL.length; i++) if (ALL[i][field] !== n) c++; return c; }
+    /** @param {string} n @param {string} field @returns {number} */
+    export function byName(n, field) { for (let i = 0; i < ALL.length; i++) if (ALL[i][field] === n) return i; return -1; }
+    """;
+
+  /// <summary>
+  /// Happy path and equivalence classes (ADR 0300, asymmetric/dilithium.js's <c>const size = set[field]; if (size === length)</c>): a read
+  /// that only strict comparisons with values of one kind use, directly or through the const it initialises, reads the fields of that
+  /// kind; a field of another kind - the string '3' beside the number 3, an array - equals no such value, as JavaScript has it.
+  /// </summary>
+  [TestCase("viaConst", 3, "size", 0.0)]
+  [TestCase("viaConst", 4, "size", 1.0)]
+  [TestCase("viaConst", 3, "name", -1.0)]
+  [TestCase("viaConst", 3, "list", -1.0)]
+  [TestCase("viaConst", 3, "zz", -1.0)]
+  [TestCase("unequal", 3, "size", 1.0)]
+  [TestCase("unequal", 3, "name", 2.0)]
+  [TestCase("byName", "3", "name", 0.0)]
+  [TestCase("byName", "3", "size", -1.0)]
+  public void AReadOnlyStrictComparisonsUse_ReadsTheFieldsOfTheComparedKind(string function, object n, string field, double expected) {
+    var result = JavaScriptFrontend.Import("m.mjs", Compared);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(result.Module!.Functions.Where(made => made.Name.StartsWith("$fieldOf", System.StringComparison.Ordinal)).Select(made => made.ReturnType.Kind), Has.None.EqualTo(IrTypeKind.Variant));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module, function, [n, field])), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Boundaries: a loose comparison, which takes '3' for 3, a const used for more than a comparison, and a comparison with a value
+  /// that may be undefined keep the variant.
+  /// </summary>
+  [TestCase("return ALL[0][field] == n ? 1 : 0;", "name", 1.0)]
+  [TestCase("const v = ALL[0][field]; return v === n ? 1 : (v ? 2 : 0);", "name", 2.0)]
+  [TestCase("const m = n > 3 ? undefined : n; return ALL[0][field] === m ? 1 : 0;", "size", 1.0)]
+  public void AnyOtherUse_KeepsTheVariant(string body, string field, double expected) {
+    var result = JavaScriptFrontend.Import("m.mjs", """
+      class S { constructor(name, size) { this.name = name; this.size = size; } }
+      const ALL = [new S('3', 3)];
+      /** @param {int32} n @param {string} field @returns {number} */
+      export function f(n, field) { BODY }
+      """.Replace("BODY", body, System.StringComparison.Ordinal));
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(result.Module!.Functions.Where(made => made.Name.StartsWith("$fieldOf", System.StringComparison.Ordinal)).Select(made => made.ReturnType.Kind), Has.Some.EqualTo(IrTypeKind.Variant));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module, "f", [3, field])), Is.EqualTo(expected));
   }
 
 }
