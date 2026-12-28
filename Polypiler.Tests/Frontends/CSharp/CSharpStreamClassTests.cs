@@ -93,7 +93,7 @@ public sealed class CSharpStreamClassTests {
 
   /// <summary>Test design 3 and 4: a stream over an array writes into it and does not grow; a read-only one is not written.</summary>
   [TestCase("var s = new MemoryStream(a); s.Position = n; s.WriteByte(77); T(a[3]); s.Write([1]); Dump(s);"), TestCase("var s = new MemoryStream(a, true); s.Position = 1; s.Write(a, 0, n); foreach (var b in a) T(b); Dump(s);"), TestCase("var s = new MemoryStream(a, writable: false); T(s.ReadByte()); s.WriteByte(1);")]
-  [TestCase("var s = new MemoryStream(a, n > 2); T(s.CanRead ? 1 : 0); T(s.CanSeek ? 1 : 0); T(s.CanWrite ? 1 : 0); s.Write([]); T(6);"), TestCase("var s = new MemoryStream([], n > 2); T(s.ReadByte()); Dump(s);"), TestCase("var s = new MemoryStream(-n); T(s.Length); T(s.ReadByte());")]
+  [TestCase("var s = new MemoryStream(a, n > 2); T(s.CanRead ? 1 : 0); T(s.CanSeek ? 1 : 0); T(s.CanWrite ? 1 : 0); s.Write([]); T(6);"), TestCase("var s = new MemoryStream([], n > 2); T(s.ReadByte()); Dump(s);"), TestCase("var s = new MemoryStream(-n); T(s.Length); T(s.ReadByte());"), TestCase("var s = new MemoryStream(a.Length); T(s.ReadByte()); T(Of(a).Length);")]
   public void Array_IsTheStreamsOwn(string body) => AgreesWithDotNet(body, 0, 2, 3, 4);
 
   /// <summary>Test design 3 and 4: what is left is copied, and only to a stream that can be written.</summary>
@@ -113,9 +113,9 @@ public sealed class CSharpStreamClassTests {
   public void Members_AreThoseUsed() {
     var module = AgreesWithDotNet("var s = Of(a); s.Position = n; T(s.ReadByte());", 1);
     var text = LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content;
-    foreach (var used in new[] { "class Stream", "class MemoryStream : Stream", "ToArray()", "ReadByte()", "void Grow(" })
+    foreach (var used in new[] { "class Stream", "class MemoryStream : Stream", "ToArray()", "ReadByte()", "void Grow(", "void Write(" })
       Assert.That(text, Does.Contain(used));
-    foreach (var unused in new[] { "SetLength", "CopyTo(Stream", "Seek", "ReadAtLeast", "CanWrite", "WriteTo", "EndOfStream(" })
+    foreach (var unused in new[] { "SetLength", "CopyTo(Stream", "Seek", "ReadAtLeast", "CanWrite", "WriteTo", "MemoryStream(byte[]", "MemoryStream(int" })
       Assert.That(text, Does.Not.Contain(unused));
     var call = new PrototypeCall("F", [1]);
     Assert.That(GeneratedCSharp.Compile(text, false).Outcome(call), Is.EqualTo(PrototypeFixture.InterpretedOutcome(module, call)), text);
@@ -134,7 +134,7 @@ public sealed class CSharpStreamClassTests {
 
   /// <summary>Test design 6: what the classes do not have is refused as a use of the class of .NET.</summary>
   [TestCase("Stream s = Stream.Null; T(s.ReadByte());", "System.IO.Stream"), TestCase("Stream s = Of(a); s.ReadAsync(a, 0, 1);", "System.IO.Stream"), TestCase("Stream s = Of(a); T(new BinaryReader(s).ReadByte());", "System.IO.Stream"), TestCase("Stream s = File.OpenRead(\"x\");", "System.IO.Stream")]
-  [TestCase("Stream s = Of(a); IDisposable d = s; d.Dispose();", "System.IDisposable"), TestCase("Stream s = Of(a); object o = s;", "object"), TestCase("Stream s = new Counting(); } sealed class Counting : Stream { public override bool CanRead => true; public override bool CanSeek => true; public override bool CanWrite => true; public override long Length => 1; public override long Position { get; set; } public override void Flush() { } public override int Read(byte[] b, int o, int c) => 0; public override long Seek(long o, SeekOrigin s) => 0; public override void SetLength(long v) { } public override void Write(byte[] b, int o, int c) { }", "System.IO.Stream")]
+  [TestCase("Stream s = Of(a); IDisposable d = s; d.Dispose();", "System.IDisposable"), TestCase("Stream s = Of(a); object o = s;", "object"), TestCase("Stream s = n > 0 ? new MemoryStream(n) : Of(a); T(s.ReadByte());", "new MemoryStream(int) with a capacity that may be negative"), TestCase("Stream s = new Counting(); } sealed class Counting : Stream { public override bool CanRead => true; public override bool CanSeek => true; public override bool CanWrite => true; public override long Length => 1; public override long Position { get; set; } public override void Flush() { } public override int Read(byte[] b, int o, int c) => 0; public override long Seek(long o, SeekOrigin s) => 0; public override void SetLength(long v) { } public override void Write(byte[] b, int o, int c) { }", "System.IO.Stream")]
   public void OtherUses_AreRefusedByName(string body, string message) {
     var result = CSharpFrontend.Import("Snippet.cs", Source(body));
     Assert.That(result.Module, Is.Null);

@@ -131,7 +131,7 @@ internal static class StreamClasses {
         this._position += buffer.Length;
       }
 
-      public void Write(byte[] buffer, int offset, int count) => this.Write(buffer.AsSpan(offset, count));
+      public void Write(byte[] buffer, int offset, int count) => this.Write(new ReadOnlySpan<byte>(buffer, offset, count));
 
       public long Seek(long offset, SeekOrigin origin) {
         var start = origin switch {
@@ -176,7 +176,7 @@ internal static class StreamClasses {
           return;
 
         this._position = this._length;
-        destination.Write(this._data.AsSpan(start, count));
+        destination.Write(new ReadOnlySpan<byte>(this._data, start, count));
       }
 
       public void CopyTo(Stream destination, int bufferSize) {
@@ -196,17 +196,15 @@ internal static class StreamClasses {
     public sealed class MemoryStream : Stream {
       public MemoryStream() : base([], 0, false, false) { }
 
-      public MemoryStream(int capacity) : base(Room(capacity), 0, false, false) { }
+      public MemoryStream(int capacity) : this() { }
 
       public MemoryStream(byte[] buffer) : base(buffer, buffer.Length, true, false) { }
 
       public MemoryStream(byte[] buffer, bool writable) : base(buffer, buffer.Length, true, !writable) { }
 
-      private static byte[] Room(int capacity) => capacity >= 0 ? new byte[capacity] : throw new ArgumentOutOfRangeException(nameof(capacity));
-
       public byte[] ToArray() => this._data.AsSpan(0, this._length).ToArray();
 
-      public void WriteTo(Stream stream) => stream.Write(this._data.AsSpan(0, this._length));
+      public void WriteTo(Stream stream) => stream.Write(new ReadOnlySpan<byte>(this._data, 0, this._length));
     }
     """;
 
@@ -216,12 +214,16 @@ internal static class StreamClasses {
   /// <summary>Whether a syntax node stands in the tree that declares the classes.</summary>
   public static bool Declares(SyntaxNode node) => node.SyntaxTree.FilePath == Path;
 
+  /// <summary>Whether a constructor is the one that takes a capacity, which is there for the compiler alone: many targets tell constructors apart by their number of parameters.</summary>
+  public static bool TakesCapacity(ConstructorDeclarationSyntax constructor)
+    => Declares(constructor) && constructor.ParameterList.Parameters is [{ Type: PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.IntKeyword } }];
+
   /// <summary>
   /// The compilation with the classes its source needs declared, or the same where it names no stream, only
   /// collects output in one, which is a list of bytes, or needs what the classes do not have.
   /// </summary>
   public static CSharpCompilation Of(CSharpCompilation compilation) {
-    if (!compilation.SyntaxTrees.Any(tree => NeedsClasses(compilation.GetSemanticModel(tree))))
+    if (!compilation.SyntaxTrees.Any(tree => tree.ToString().Contains("Stream", StringComparison.Ordinal) && NeedsClasses(compilation.GetSemanticModel(tree))))
       return compilation;
 
     var tree = CSharpSyntaxTree.ParseText(Source, (CSharpParseOptions)compilation.SyntaxTrees[0].Options, Path);
@@ -259,7 +261,8 @@ internal static class StreamClasses {
 
   /// <summary>
   /// The declarations without the members nothing uses. A caller outside the module can always make a
-  /// stream, empty or over an array, and take its bytes.
+  /// stream, fill it, set its position and take its bytes; one over an array, which not every target can
+  /// share with a caller, is there where the source makes one.
   /// </summary>
   private static SyntaxNode Used(CSharpCompilation compilation, SyntaxTree tree) {
     var root = tree.GetRoot();
@@ -267,7 +270,8 @@ internal static class StreamClasses {
     var members = root.DescendantNodes().Where(node => node is BaseMethodDeclarationSyntax or PropertyDeclarationSyntax or EnumDeclarationSyntax)
       .ToDictionary(node => own.GetDeclaredSymbol(node)!, node => node, SymbolEqualityComparer.Default);
     var used = new HashSet<SyntaxNode>();
-    var open = new Stack<SyntaxNode>(members.Values.Where(member => member is ConstructorDeclarationSyntax { ParameterList.Parameters: [] or [{ Type: ArrayTypeSyntax }] } or MethodDeclarationSyntax { Identifier.Text: "ToArray" or "Dispose" }));
+    var open = new Stack<SyntaxNode>(members.Values.Where(member => member is ConstructorDeclarationSyntax { ParameterList.Parameters: [] } or PropertyDeclarationSyntax { Identifier.Text: "Position" }
+      or MethodDeclarationSyntax { Identifier.Text: "ToArray" or "Dispose" } or MethodDeclarationSyntax { Identifier.Text: "Write", ParameterList.Parameters: [_] }));
     foreach (var member in open)
       used.Add(member);
 

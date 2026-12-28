@@ -20,7 +20,7 @@ internal sealed partial class Lowering {
 
   /// <summary>The capacity a creation gives a <c>List</c>, <c>Dictionary</c> or <c>HashSet</c>, or a <c>MemoryStream</c>, as its only argument, or <see langword="null"/>.</summary>
   private ExpressionSyntax? CapacityOf(BaseObjectCreationExpressionSyntax creation)
-    => (CollectionName(model.GetTypeInfo(creation).Type) is "List`1" or "Dictionary`2" or "HashSet`1" || IsMemoryStream(model.GetTypeInfo(creation).Type))
+    => (CollectionName(model.GetTypeInfo(creation).Type) is "List`1" or "Dictionary`2" or "HashSet`1" || StreamClasses.IsStream(model.GetTypeInfo(creation).Type))
       && model.GetSymbolInfo(creation).Symbol is IMethodSymbol { Parameters: [{ Type.SpecialType: SpecialType.System_Int32 }] }
       ? creation.ArgumentList!.Arguments[0].Expression
       : null;
@@ -41,6 +41,8 @@ internal sealed partial class Lowering {
   /// <summary>Whether a creation needs nothing for its capacity where it stands: it was checked in front, or cannot be negative and does nothing.</summary>
   private bool IsSized(BaseObjectCreationExpressionSyntax creation, ExpressionSyntax capacity)
     => this._sized.Contains(creation) || (this.IsNeverNegative(capacity) && DoesNothing(this.Value(capacity)));
+
+  private static string UncheckedCapacity(string creation) => $"{creation} with a capacity that may be negative or has an effect, where it cannot be checked in front of the statement";
 
   /// <summary>Whether evaluating a capacity neither does anything nor traps; the length of an array that is <c>null</c> does.</summary>
   private static bool DoesNothing(IrExpr value) => value switch {

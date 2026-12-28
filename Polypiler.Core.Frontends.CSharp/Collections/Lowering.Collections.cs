@@ -154,7 +154,7 @@ internal sealed partial class Lowering {
     var created = model.GetTypeInfo(creation).Type!;
     var refused = $"new {created.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}({string.Join(", ", arguments.Select(argument => model.GetTypeInfo(argument.Expression).Type?.ToDisplayString()))})";
     if (this.CapacityOf(creation) is not null)
-      throw new UnsupportedException(creation, $"{refused} with a capacity that may be negative or has an effect, where it cannot be checked in front of the statement");
+      throw new UnsupportedException(creation, UncheckedCapacity(refused));
     if (!type.IsList || arguments.Count != 1)
       throw new UnsupportedException(creation, refused);
 

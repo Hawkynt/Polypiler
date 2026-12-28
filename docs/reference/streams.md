@@ -113,8 +113,9 @@ the source, without a virtual member. The members are
 - `Position`, `Length`, `Seek`, `SetLength`, `CopyTo`, `WriteTo`, `ToArray`, `CanRead`, `CanSeek`,
   `CanWrite`; `Flush`, `Close`, `Dispose` and the end of a `using`, which are nothing.
 
-The module holds those its source uses, and always `MemoryStream()`, `MemoryStream(byte[])` and `ToArray`,
-with which a caller makes a stream and takes its bytes. The caveat `cs-memory-stream` says that every stream
+The module holds those its source uses, and always `MemoryStream()`, `Write` of a span, `Position` and
+`ToArray`, with which a caller makes a stream, fills it and takes its bytes. A capacity is checked and not
+kept: many targets tell constructors apart by their number of parameters. The caveat `cs-memory-stream` says that every stream
 is one in memory, that a closed one goes on working, and that `NotSupportedException` stands for .NET's
 `IOException` (a seek in front of the beginning, a stream too long). A source that uses anything else - a
 class derived from `Stream`, an asynchronous member, a `BinaryReader`, a file - is refused with
