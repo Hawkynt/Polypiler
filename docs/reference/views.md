@@ -44,6 +44,20 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
   `ViewToArray`, `ViewLength`, `LoadLittle` and `LoadBig`, with the slices and reinterpretations between (#3563).
   Its container counts as read: a parameter is `const std::vector<T>&`, which takes a temporary, and an array
   nothing else writes is a `constexpr std::array`. A view kept in a variable and a volatile one stay as they are.
+- **What keeps the elements.** In .NET a view keeps its array alive. A `std::span` of C++ owns nothing, so an
+  array that nothing else keeps while a view of it is in scope - a new one, what a call returns, a variable of an
+  inner block or one written later - stands in a variable declared beside the view, `p_array` for `p` (#3870). A
+  view given another view takes over its array as a second `std::shared_ptr`; `stackalloc` that is one side of a
+  choice is a new array. A read-only view of constants written down in the source is made of a `static constexpr
+  std::array`, which a function may return a view of. A returned view of any other array the function made, a view
+  assigned inside an expression that would take over another one's array, and a view a call may make of either of
+  two such arrays are refused with `PLY1450`. What a called function writes counts as written there (#3884): a
+  virtual call runs any override, a call through an interface any implementation, a function value any function the
+  module makes a value of, a step of a sequence any function; a constructor that fills its own object replaces
+  nothing. The array of a view that is an argument is held for the call, `lent_array`, where the call itself replaces
+  it. A view a call returns of a field, a global or an element that is replaced while the view is in scope is refused
+  with `PLY1450`, as the caller does not know which array it is. A `Memory<T>` in a field does not hold its array
+  (#3894).
 - **Endian access.** `LoadLittle`, `LoadBig`, `StoreLittle` and `StoreBig` take a view of bytes
   wherever they take a `u8[]`. On a view, a value outside it traps with `ArgumentOutOfRange`, as
   `BinaryPrimitives` on a span throws.
@@ -109,6 +123,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | `array[a..b]` | `ViewToArray` of the slice: C# copies |
 | `v[i]`, `v[^n]`, `.Length`, `.IsEmpty`, `foreach` | element load and store, `ViewLength` |
 | `stackalloc T[n]` into a span | `StackAlloc` |
+| `stackalloc T[] { … }`, `stackalloc T[n] { … }`, `stackalloc[] { … }` into a span (#3895) | `ViewOf` of an `ArrayOf` of the values, as `[ … ]` |
 | `CopyTo`, `TryCopyTo`, `Fill`, `Clear`, `SequenceEqual`, `ToArray` | `ViewCopy`, `ViewTryCopy`, `ViewFill`, `ViewEqual`, `ViewToArray` |
 | `v.StartsWith(p)`, `v.EndsWith(p)` of two views or arrays (#3454) | `ViewLength(v) >= ViewLength(p)`, then `ViewEqual` of that part of `v` and `p`; the length of a table and of an array of constants is a constant; an operand that is not the same when read again is held in a temporary. The overloads of one value and of a comparer are refused |
 | `MemoryMarshal.Cast<TFrom, TTo>`, `AsBytes` into a read-only span | `Reinterpret` |
@@ -119,7 +134,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 
 The frontend refuses each of these with `PLY1002`, naming it: `MemoryMarshal.GetReference`,
 `CreateSpan` and `CreateReadOnlySpan`; a `ref` local; `==` and `!=` of two spans, which compare addresses; a span of anything but a number; `stackalloc`
-with an initializer; `MemoryMarshal.Cast` and `AsBytes` into a writable span; a cast to a span by an operator the source declares; and any member of the span types the table does not
+with an initializer into a pointer; `MemoryMarshal.Cast` and `AsBytes` into a writable span; a cast to a span by an operator the source declares; and any member of the span types the table does not
 list, such as `MemoryExtensions.Reverse`; a member of the memory types the table does not list, such as
 `Memory<T>.CopyTo`; a memory field of a record and a static memory field. A `[SkipLocalsInit]` method needs unsafe code, which the
 compiler refuses (`PLY1000`).

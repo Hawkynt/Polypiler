@@ -7,9 +7,12 @@ public static class RunnerDiagnostics {
   [Diagnostic]
   public static readonly DiagnosticDescriptor BuildFailed = new("PLY0030", DiagnosticSeverity.Error, ExitCode.TargetBuildFailure, "target build failed: '{0}' exited with {1}", "runner.build");
 
-  /// <summary><c>PLY0031</c>: a step ran longer than its wall-time limit. Argument: the limit in milliseconds.</summary>
+  /// <summary>
+  /// <c>PLY0031</c>: a step ran longer than its wall-time limit, or its process tree used up its processor-time budget (#3836).
+  /// Arguments: the limit, <c>time</c> or <c>processor time</c>, and the limit in milliseconds.
+  /// </summary>
   [Diagnostic]
-  public static readonly DiagnosticDescriptor TimeLimitExceeded = new("PLY0031", DiagnosticSeverity.Error, ExitCode.BudgetExceeded, "time limit of {0} ms exceeded", "runner.time");
+  public static readonly DiagnosticDescriptor TimeLimitExceeded = new("PLY0031", DiagnosticSeverity.Error, ExitCode.BudgetExceeded, "{0} limit of {1} ms exceeded", "runner.time");
 
   /// <summary><c>PLY0032</c>: a step's process tree held more memory than its limit. Argument: the limit in bytes.</summary>
   [Diagnostic]

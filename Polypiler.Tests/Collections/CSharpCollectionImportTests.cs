@@ -77,7 +77,7 @@ public sealed class CSharpCollectionImportTests {
   [TestCase("static int L(System.Collections.Generic.List<int> l) => l.Count; public static int F(int n) { for (; L([.. new int[1], 2]) > n; ++n) { } return n; }", "a spread beside other elements of a collection expression")]
   [TestCase("public static int F() { var d = new " + Dictionary + "<int, B> { [1] = { V = 2 } }; return d.Count; } public sealed class B { public int V; }", "ObjectInitializerExpression")]
   [TestCase("public static int F() { var l = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int, int>>(); foreach (var (k, v) in l) { } return 0; }", "KeyValuePair<int, int>")]
-  [TestCase("public static int F() { var l = new System.Collections.Generic.List<int> { 1 }; return l[0]++; }", "a step of a list element whose value is used")]
+  [TestCase("public static int F() { var l = new System.Collections.Generic.List<int> { 1 }; return l[0] + l[0]++; }", "a step of a list element whose value is used")]
   [TestCase("static int L(System.Collections.Generic.List<int> l) => l.Count; public static int F() => L([1, 2]);", "a collection initializer other than the value of a variable or a return")]
   [TestCase("sealed class B { public System.Collections.Generic.List<int> L; } public static int F() { var b = new B(); b.L = [1, 2]; return b.L.Count; }", "a collection initializer other than the value of a variable or a return")]
   [TestCase("class A { public int V; } sealed class B : A { public System.Collections.Generic.List<int> L = [1]; } public static int F() => new B().L.Count;", "an initializer of a field of a derived class that is not a constant")]

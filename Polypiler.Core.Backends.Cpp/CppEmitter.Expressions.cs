@@ -11,7 +11,8 @@ public static partial class CppEmitter {
   private sealed partial class Writer {
 
     /// <summary>The value of an expression in the form of its place (<see cref="CppForm"/>).</summary>
-    private string EmitExpr(IrExpr expression) => IsNew(expression) ? this.Shared(expression, this.EmitValue(expression)) : this.EmitValue(expression);
+    private string EmitExpr(IrExpr expression) => this.EmitTake(expression) is { } block ? this.Shared(expression, block)
+      : IsNew(expression) ? this.Shared(expression, this.EmitValue(expression)) : this.EmitValue(expression);
 
     /// <summary>An expression as C++ gives it: a new container by value.</summary>
     private string EmitValue(IrExpr expression) {
@@ -430,6 +431,14 @@ public static partial class CppEmitter {
           this.UseHelper(CppHelpers.FloatMax);
           return $"{CppHelpers.FloatMax}({args[0]}, {args[1]})";
 
+        case IrIntrinsicOp.Clamp when HasBounds(intrinsic):
+          this._sourceIncludes.Add("<algorithm>");
+          return $"std::clamp<{this.CppType(type, inHeader: false)}>({args[0]}, {args[1]}, {args[2]})";
+        case IrIntrinsicOp.Clamp:
+          return $"{this.Helper(CppHelpers.Clamp)}<{this.CppType(type, inHeader: false)}>({args[0]}, {args[1]}, {args[2]})";
+        case IrIntrinsicOp.RoundDigits:
+          return $"{this.Helper(CppHelpers.RoundDigits)}<{((IrConst)intrinsic.Arguments[2]).Value}>({args[0]}, {args[1]})";
+
         case IrIntrinsicOp.Sign when intrinsic.Arguments[0].Type.IsFloat:
           this.UseHelper(CppHelpers.FloatSign);
           return $"{CppHelpers.FloatSign}({args[0]})";
@@ -728,6 +737,8 @@ public static partial class CppEmitter {
       var arguments = collection.Arguments;
       if (arguments.Count == 0)
         return [];
+      if (collection.Op == IrCollectionOp.ListCount && this.FrontOf(arguments[0]) is { } front)
+        return [front];
 
       var form = this.FormOf(arguments[0]);
       var isMap = arguments[0].Type.Kind == IrTypeKind.Map;

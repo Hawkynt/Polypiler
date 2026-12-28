@@ -172,7 +172,7 @@ public sealed class CSharpClassImportTests {
   [TestCase("public sealed class D { ~D() { } }", "a finalizer")]
   [TestCase("public partial class D { partial void M(); }", "a partial method")]
   [TestCase("public class D { public extern int M(); }", "a extern method")]
-  [TestCase("public sealed class D { public static int P { get; set; } }", "a static property")]
+  [TestCase("public sealed class D { public static int P { get; set; } }", "a static property that is not a constant")]
   [TestCase("public sealed class D { public int P { get => 1; private set { } } }", "an accessor with an accessibility of its own")]
   [TestCase("public sealed class D { public string S; }", "a string field that may be null, S")]
   [TestCase("public sealed record D { public string S = \"\"; }", "a field of the type str")]
