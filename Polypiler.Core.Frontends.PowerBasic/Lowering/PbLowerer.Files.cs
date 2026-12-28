@@ -80,7 +80,8 @@ internal sealed partial class PbLowerer {
           var file = input.File is null ? new PbValue(Int32(0), PbType.Long) : this.FileNumber(input.File);
           PbValue value;
           if (place.Type.IsString) {
-            value = this.CallHelper("PlyFField", file, new(Int32(input.Line ? 1 : 0), PbType.Long));
+            // A line or a field past the longest string is error 15, read but not stored (#3993).
+            value = this.Limited(this.CallHelper("PlyFField", file, new(Int32(input.Line ? 1 : 0), PbType.Long)).Expr);
           } else if (input.Line) {
             throw this.Unresolved(target.At, $"type mismatch: {named} reads a string");
           } else {
@@ -100,7 +101,8 @@ internal sealed partial class PbLowerer {
         var place = this.Target(get.Target);
         if (!place.Type.IsString || place.Fields is not null)
           throw this.Unresolved(get.Target.At, "type mismatch: GET$ reads into a string");
-        this.Store(place, this.CallHelper("PlyBytes", this.FileNumber(get.File), new(this.Index(get.Count), PbType.Long)), get.At, into);
+        // GET$ past the longest string is error 15 before the variable is stored (#3993).
+        this.Store(place, this.Limited(this.CallHelper("PlyBytes", this.FileNumber(get.File), new(this.Index(get.Count), PbType.Long)).Expr), get.At, into);
         return;
       }
 

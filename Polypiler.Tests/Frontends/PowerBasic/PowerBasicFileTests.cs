@@ -144,11 +144,11 @@ public sealed class PowerBasicFileTests {
     // INPUT # truncates a number for an integer, as a C cast does, and keeps it for a real.
     ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, \"2.7,-2.7,2.7\": CLOSE: OPEN \"A\" FOR INPUT AS #1: INPUT #1, i%, l&, s!: PRINT i%; l&; s!", " 2 -2  2.7 \n"],
     ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, \"&HFF, x\": CLOSE: OPEN \"A\" FOR INPUT AS #1: INPUT #1, i%, j%: PRINT i%; j%", " 255  0 \n"],
-    ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, STRING$(1100, 65): CLOSE: OPEN \"A\" FOR INPUT AS #1: LINE INPUT #1, a$: PRINT LEN(a$)", " 1024 \n"],
-    ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, CHR$(34); STRING$(1100, 65): CLOSE: OPEN \"A\" FOR INPUT AS #1: INPUT #1, a$: PRINT LEN(a$)", " 1024 \n"],
-    ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, \"  \": CLOSE: OPEN \"A\" FOR INPUT AS #1: INPUT #1, a$: PRINT \"[\"; a$; \"]\"; EOF(1)", "[]-1 \n"],
-    ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, \"a\"; CHR$(9); \"b\": CLOSE: OPEN \"A\" FOR INPUT AS #1: INPUT #1, a$: PRINT LEN(a$)", " 3 \n"],
-    ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, CHR$(34); \"a\"; CHR$(10); \"b\": CLOSE: OPEN \"A\" FOR INPUT AS #1: INPUT #1, a$, b$: PRINT a$; b$", "ab\n"],
+    ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, STRING$(1100, 65): CLOSE: OPEN \"A\" FOR INPUT AS #1: LINE INPUT #1, a$: PRINT LEN(a$)", " 1100 \n"],
+    // A quote never closed runs to the end of the file, its line ends kept; a tab in a field is dropped (PBC.EXE 3.50 under DOSBox-X).
+    ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, CHR$(34); STRING$(1100, 65): CLOSE: OPEN \"A\" FOR INPUT AS #1: INPUT #1, a$: PRINT LEN(a$)", " 1102 \n"],
+    ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, \"a\"; CHR$(9); \"b\": CLOSE: OPEN \"A\" FOR INPUT AS #1: INPUT #1, a$: PRINT LEN(a$)", " 2 \n"],
+    ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, CHR$(34); \"a\"; CHR$(10); \"b\": CLOSE: OPEN \"A\" FOR INPUT AS #1: INPUT #1, a$, b$: PRINT a$; b$", "Error 62 \n"],
     // WRITE to the screen ends its line, also where PRINT keeps a column.
     ["PRINT \"a\",: WRITE 1.5, -2: PRINT \"b\", \"c\"", "a             1.5,-2\nb             c\n"],
     // The bytes of numbers: little-endian two's complement, IEEE 754 for reals, zeros for missing bytes.
@@ -184,5 +184,46 @@ public sealed class PowerBasicFileTests {
   [TestCase(255, " 255 | 1 |")]
   public void ALineWrittenByPrint_ReadsBackWhole(int length, string expected)
     => Assert.That(PowerBasicRun.Normalized(PowerBasicRun.Output("T.BAS", $"OPEN \"F.TXT\" FOR OUTPUT AS #1\nPRINT #1, STRING$({length}, \"d\")\nPRINT #1, \"y\"\nCLOSE #1\nOPEN \"F.TXT\" FOR INPUT AS #1\nDO UNTIL EOF(1)\nLINE INPUT #1, a$\nPRINT LEN(a$); \"|\";\nLOOP\n")), Is.EqualTo(expected));
+
+  /// <summary>
+  /// Long lines and fields (#3993), as PowerBASIC 3.50 PBC.EXE reads them under DOSBox-X, the programs
+  /// unmodified but for <c>PRINT</c> going to a file: a line or a field is read whole, however long, the file
+  /// written with <c>PUT$</c>, a carriage return and a line feed after each line.
+  /// </summary>
+  [Test]
+  public void LinesAndFields_AreReadWhole()
+    => Assert.That(PowerBasicRun.Normalized(PowerBasicRun.Output("T.BAS", "e$ = CHR$(13) + CHR$(10)\nOPEN \"F.TXT\" FOR BINARY AS #1\nPUT$ #1, STRING$(300, \"a\") + e$ + \"y\" + e$ + STRING$(255, \"b\") + e$ + \"y\" + e$ + STRING$(256, \"c\") + e$ + \"y\" + e$ + STRING$(254, \"d\") + e$ + \"y\" + e$\nPUT$ #1, STRING$(300, \"e\") + \",z\" + e$ + \"  \" + STRING$(255, \"f\") + \",z\" + e$ + CHR$(34) + STRING$(300, \"g\") + CHR$(34) + \",z\" + e$\nCLOSE #1\nOPEN \"F.TXT\" FOR INPUT AS #1\nFOR i = 1 TO 10\nLINE INPUT #1, a$\nPRINT \"L\"; LEN(a$); LEFT$(a$, 1)\nNEXT\nFOR i = 1 TO 9\nIF EOF(1) THEN EXIT FOR\nINPUT #1, b$\nPRINT \"F\"; LEN(b$); LEFT$(b$, 1)\nNEXT\nCLOSE #1\nPRINT \"END\"\n")),
+      Is.EqualTo("L 300 a\nL 1 y\nL 255 b\nL 1 y\nL 256 c\nL 1 y\nL 254 d\nL 1 y\nL 302 e\nL 259\nF 300 g\nF 1 z\nEND"));
+
+  /// <summary>
+  /// A line ends at a carriage return, which takes the line feed after it along; a line feed elsewhere is part
+  /// of the line. A field drops its tabs and line feeds and ends at a comma or a carriage return (#3993, PBC.EXE 3.50).
+  /// </summary>
+  [TestCase("e$ = CHR$(13) + CHR$(10)\nOPEN \"F.TXT\" FOR BINARY AS #1\nPUT$ #1, \"ab\" + CHR$(13) + \"cd\" + e$ + \"y\" + e$ + STRING$(254, \"d\") + e$ + \"w\" + e$\nCLOSE #1\nOPEN \"F.TXT\" FOR INPUT AS #1\nFOR i = 1 TO 5\nIF EOF(1) THEN EXIT FOR\nLINE INPUT #1, a$\nPRINT \"L\"; LEN(a$); ASC(RIGHT$(CHR$(0) + a$, 1))\nNEXT\nCLOSE #1\nPRINT \"END\"\n", "L 2  98\nL 2  100\nL 1  121\nL 254  100\nL 1  119\nEND")]
+  [TestCase("e$ = CHR$(13) + CHR$(10)\nOPEN \"F.TXT\" FOR BINARY AS #1\nPUT$ #1, \"a\" + CHR$(10) + \"b\" + e$ + \"c\" + CHR$(13) + CHR$(13) + CHR$(10) + \"d\" + CHR$(10) + CHR$(13) + \"e\" + e$\nCLOSE #1\nOPEN \"G.TXT\" FOR BINARY AS #1\nPUT$ #1, \"f\" + CHR$(10) + \"g,h\" + CHR$(13) + \"i\" + e$ + \"j\" + CHR$(9) + \"k \" + CHR$(9) + e$ + \"a\" + CHR$(10) + \"b\" + e$ + \"c\" + CHR$(13) + CHR$(13) + CHR$(10) + \"d\" + CHR$(10) + CHR$(13) + \"e\" + e$\nREM  + CHR$(10) + \"g,h\" + CHR$(13) + \"i\" + e$ + \"j\" + CHR$(9) + \"k \" + CHR$(9) + e$\nCLOSE #1\nOPEN \"F.TXT\" FOR INPUT AS #1\nFOR i = 1 TO 9\nIF EOF(1) THEN EXIT FOR\nLINE INPUT #1, a$\nPRINT \"L\"; LEN(a$);\nFOR j = 1 TO LEN(a$): PRINT ASC(MID$(a$, j, 1)); : NEXT\nPRINT\nNEXT\nCLOSE #1\nOPEN \"G.TXT\" FOR INPUT AS #1\nDO UNTIL EOF(1)\nINPUT #1, a$\nPRINT \"F\"; LEN(a$);\nFOR j = 1 TO LEN(a$): PRINT ASC(MID$(a$, j, 1)); : NEXT\nPRINT\nLOOP\nCLOSE #1\nPRINT \"END\"\n", "L 3  97  10  98\nL 1  99\nL 0\nL 2  100  10\nL 1  101\nF 2  102  103\nF 1  104\nF 1  105\nF 3  106  107  32\nF 2  97  98\nF 1  99\nF 0\nF 1  100\nF 1  101\nEND")]
+  public void ALine_EndsAtACarriageReturn(string program, string real)
+    => Assert.That(PowerBasicRun.Normalized(PowerBasicRun.Output("T.BAS", program)), Is.EqualTo(real));
+
+  /// <summary>An empty or blank line is an empty field, and so is the rest of a line after a comma (#3993, PBC.EXE 3.50).</summary>
+  [TestCase("e$ = CHR$(13) + CHR$(10)\nOPEN \"F.TXT\" FOR BINARY AS #1\nPUT$ #1, \"a\" + e$ + e$ + \"b\" + e$ + \"   \" + e$ + \"c\" + CHR$(10) + CHR$(10) + \"d\" + e$ + e$ + e$ + \"7\" + e$\nCLOSE #1\nOPEN \"F.TXT\" FOR INPUT AS #1\nINPUT #1, x$, y$, z$\nPRINT \"[\"; x$; \"][\"; y$; \"][\"; z$; \"]\"\nINPUT #1, x$, n%\nPRINT \"[\"; x$; \"]\"; n%; EOF(1)\nCLOSE #1\nOPEN \"G.TXT\" FOR BINARY AS #1\nPUT$ #1, \"x\" + e$ + e$\nCLOSE #1\nOPEN \"G.TXT\" FOR INPUT AS #1\nINPUT #1, x$\nPRINT \"[\"; x$; \"]\"; EOF(1)\nON ERROR GOTO T\nINPUT #1, x$\nPRINT \"[\"; x$; \"]\"; EOF(1)\nPRINT \"END\"\nEND\nT:\nPRINT \"ERR\"; ERR\nRESUME NEXT\n", "[a][][b]\n[] 0  0\n[x] 0\n[]-1\nEND")]
+  [TestCase("ON ERROR GOTO T\ne$ = CHR$(13) + CHR$(10)\nOPEN \"F.TXT\" FOR BINARY AS #1\nPUT$ #1, \"  \" + e$\nCLOSE #1\nOPEN \"F.TXT\" FOR INPUT AS #1\na$ = \"old\"\nINPUT #1, a$\nPRINT \"1[\"; a$; \"]\"; EOF(1)\nCLOSE #1\nOPEN \"G.TXT\" FOR BINARY AS #1\nPUT$ #1, \"a,\" + e$ + \"b\" + e$ + \"c\" + e$ + \" , \" + e$ + \"d\" + e$\nCLOSE #1\nOPEN \"G.TXT\" FOR INPUT AS #1\nINPUT #1, x$, y$\nPRINT \"2[\"; x$; \"][\"; y$; \"]\"\nINPUT #1, z$\nPRINT \"3[\"; z$; \"]\"\nINPUT #1, x$, y$\nPRINT \"4[\"; x$; \"][\"; y$; \"]\"\nCLOSE #1\nPRINT \"END\"\nEND\nT:\nPRINT \"ERR\"; ERR\nRESUME NEXT\n", "1[]-1\n2[a][]\n3[b]\n4[c][]\nEND")]
+  public void AnEmptyLine_IsAnEmptyField(string program, string real)
+    => Assert.That(PowerBasicRun.Normalized(PowerBasicRun.Output("T.BAS", program)), Is.EqualTo(real));
+
+  /// <summary>
+  /// A quoted field runs to its closing quote, across line ends, and takes the blanks and the comma or line end
+  /// after it along; anything else after it is the next field. A quote inside a field without quotes is a
+  /// character of it (#3993, PBC.EXE 3.50).
+  /// </summary>
+  [Test]
+  public void AQuotedField_EndsAtItsClosingQuote()
+    => Assert.That(PowerBasicRun.Normalized(PowerBasicRun.Output("T.BAS", "e$ = CHR$(13) + CHR$(10)\nq$ = CHR$(34)\nOPEN \"F.TXT\" FOR BINARY AS #1\nPUT$ #1, q$ + \"a\" + q$ + \",1\" + e$\nPUT$ #1, q$ + \"b\" + q$ + \"   ,2\" + e$\nPUT$ #1, q$ + \"c\" + q$ + \" tail,3\" + e$\nPUT$ #1, q$ + \"d\" + q$ + e$ + \"4\" + e$\nPUT$ #1, q$ + \"e\" + q$ + \"   \" + e$ + \"5\" + e$\nPUT$ #1, \"f\" + q$ + \"g\" + q$ + \",6\" + e$\nPUT$ #1, q$ + \"h, i\" + e$ + \"j\" + q$ + \",7\" + e$\nCLOSE #1\nOPEN \"F.TXT\" FOR INPUT AS #1\nDO UNTIL EOF(1)\nINPUT #1, a$\nPRINT \"[\"; a$; \"]\"\nLOOP\nCLOSE #1\nPRINT \"END\"\n")),
+      Is.EqualTo("[a]\n[1]\n[b]\n[2]\n[c]\n[tail]\n[3]\n[d]\n[4]\n[e]\n[5]\n[f\"g\"]\n[6]\n[h, i\nj]\n[7]\nEND"));
+
+  /// <summary>The keyboard keeps 252 characters of a line and drops the rest of it (#3993): 300 typed into PBC.EXE 3.50 under DOSBox-X give 252.</summary>
+  [Test]
+  public void ALineOfTheKeyboard_KeepsAtMost252Characters()
+    => Assert.That(PowerBasicRun.Normalized(PowerBasicRun.Output("T.BAS", "LINE INPUT k$\nPRINT \"K\"; LEN(k$)\nLINE INPUT k$\nPRINT \"K\"; LEN(k$)\n", input: new string('h', 300) + "\r\nzz\r\n")),
+      Is.EqualTo("K 252\nK 2"));
 
 }
