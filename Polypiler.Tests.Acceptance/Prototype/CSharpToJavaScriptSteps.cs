@@ -23,6 +23,8 @@ namespace Polypiler.Tests.Acceptance.Prototype;
 [Scope(Feature = "Steps of pointers as values in C# sources")]
 [Scope(Feature = "Assignments whose value is used in C# sources")]
 [Scope(Feature = "Buffers and tables written with their values in C# sources")]
+[Scope(Feature = "Memory streams that collect output in C# sources")]
+[Scope(Feature = "Streams in C# sources")]
 [Scope(Feature = "Cloned arrays and scoped parameters in C# sources")]
 [Scope(Feature = "Cursors on the stack in C# sources")]
 [Scope(Feature = "Patterns on scalar values in C# sources")]

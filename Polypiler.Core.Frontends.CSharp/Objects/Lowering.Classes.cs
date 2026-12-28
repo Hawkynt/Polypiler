@@ -257,7 +257,7 @@ internal sealed partial class Lowering {
 
     this.Enter(type);
     this.BorrowedMembers(symbol, type, declared, methods, properties, names);
-    var explicitConstructors = members.OfType<ConstructorDeclarationSyntax>().Where(constructor => !IsStaticConstructor(constructor)).ToList();
+    var explicitConstructors = members.OfType<ConstructorDeclarationSyntax>().Where(constructor => !IsStaticConstructor(constructor) && !StreamClasses.TakesCapacity(constructor)).ToList();
     foreach (var constructor in explicitConstructors) {
       var constructorSymbol = model.GetDeclaredSymbol(constructor)!;
       var creator = new IrConstructor(names.Next("ctor")) { Visibility = this.VisibilityOf(constructorSymbol) };
@@ -567,8 +567,7 @@ internal sealed partial class Lowering {
         if (creation.Initializer is not null)
           throw new UnsupportedException(creation, "an object initializer inside an expression");
 
-        var constructor = (IMethodSymbol)model.GetSymbolInfo(creation).Symbol!;
-        return new IrNew(type, this.CreatorOf(constructor, creation), this.ByValue(constructor, creation.ArgumentList?.Arguments ?? [], creation));
+        return this.Created(creation, type);
       case IsPatternExpressionSyntax { Pattern: ConstantPatternSyntax constant } pattern when IsNull(constant.Expression):
         return this.Identity(pattern.Expression, constant.Expression, pattern);
       case IsPatternExpressionSyntax { Pattern: UnaryPatternSyntax { Pattern: ConstantPatternSyntax constant } } pattern when IsNull(constant.Expression):
@@ -576,6 +575,17 @@ internal sealed partial class Lowering {
       default:
         return this.Conversion(expression, type);
     }
+  }
+
+  /// <summary>An object of a class without the entries of its initializer. The capacity of a stream is only checked: it starts empty and grows.</summary>
+  private IrNew Created(BaseObjectCreationExpressionSyntax creation, IrType type) {
+    var constructor = (IMethodSymbol)model.GetSymbolInfo(creation).Symbol!;
+    if (this.CapacityOf(creation) is not { } capacity)
+      return new IrNew(type, this.CreatorOf(constructor, creation), this.ByValue(constructor, creation.ArgumentList?.Arguments ?? [], creation));
+
+    return this.IsSized(creation, capacity)
+      ? new IrNew(type, this.CreatorOf(constructor.ContainingType.InstanceConstructors.First(empty => empty.Parameters.IsEmpty), creation), [])
+      : throw new UnsupportedException(creation, UncheckedCapacity("new MemoryStream(int)"));
   }
 
   /// <summary>The lowered constructor; a class that is refused - an instantiation of a generic class among them - has none.</summary>
@@ -660,8 +670,7 @@ internal sealed partial class Lowering {
   /// being declared where that is of the class itself, and the entries stored into it one after the other.
   /// </summary>
   private (IrExpr Value, List<IrStmt> After) ObjectInitialized(BaseObjectCreationExpressionSyntax creation, InitializerExpressionSyntax initializer, IrType type, List<IrStmt> into, IrLocal? declared) {
-    var constructor = (IMethodSymbol)model.GetSymbolInfo(creation).Symbol!;
-    var start = new IrNew(type, this.CreatorOf(constructor, creation), this.ByValue(constructor, creation.ArgumentList?.Arguments ?? [], creation));
+    var start = this.Created(creation, type);
     var own = declared?.Type == type ? declared : null;
     var target = own ?? this.Local($"$t{this._localBase + this._locals.Count}", type);
     var stores = new List<IrStmt>();
