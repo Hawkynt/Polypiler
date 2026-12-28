@@ -218,14 +218,14 @@ VariableList[List<PbVariable>]: f=&&(Variable) r=(',' v=&&(Variable) { v })* { G
 
 Variable[PbVariable]: n=&&(IDENT) d=Dimensions? t=('AS' s='SHARED'? r=&&(TypeRef) { new PbAsClause(r, s is not null) })? { Variable(n, d, t) }
 
-# pb36: DIM a%() = { v, lo TO hi, ..arr } or [ ... ] fills the array, auto-sized from 0 without bounds (#4127)
+# pb36: DIM a%() = { v, lo TO hi, ..arr } fills the array, auto-sized from 0 without bounds (#4127)
 ArrayInitializer[List<PbStatement>]: k='DIM' &((?more !'=' ANY)* '=' ('{' | '[')) v=&&(Variable) &&'=' l=&&(Collection) { Initialized(k, v, l) }
 
 Collection[List<PbInitElement>]:
     | '{' '}' { [] }
     | '{' f=&&(InitElement) r=(',' x=&&(InitElement) { x })* &&'}' { Gathered(f, r) }
-    | '[' ']' { [] }
-    | '[' f=&&(InitElement) r=(',' x=&&(InitElement) { x })* &&']' { Gathered(f, r) }
+    # pb36 removed the square-bracket form; PB-Compiler refuses it and asks for braces
+    | k='[' { Bracketed(k) }
 
 InitElement[PbInitElement]:
     | '.' &&'.' n=&&(IDENT) { new PbInitElement(null, null, new PbName(n.Text, n.Suffix, At(n))) }

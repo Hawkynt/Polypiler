@@ -117,6 +117,14 @@ internal sealed partial class PbParser {
     PbExpr Call(string name, PbExpr argument) => new PbCall(new PbName(name, "", at), [argument], at);
     PbStatement Set(PbExpr place, PbExpr value) => new PbAssign(place, value, at);
 
+    // without a suffix or a type the elements give the array its type: a value itself, a range its ends, a
+    // spread an element of its array
+    List<PbExpr>? inferredFrom = variable.Type is null && variable.Suffix.Length == 0
+      ? [.. elements.SelectMany(element => element.Spread is { } spread
+        ? [new PbCall(spread, [Call("LBOUND", spread)], at)]
+        : element.To is { } to ? new[] { element.Value!, to } : [element.Value!])]
+      : null;
+
     var bounds = variable.Bounds;
     if (bounds.Count == 0) {
       // the count of the elements: a value is one, a range its numbers, a spread its array's elements
@@ -132,7 +140,7 @@ internal sealed partial class PbParser {
     PbStatement Store(PbExpr value) => new PbIf([new PbIfBranch(Binary(index, "<=", Call("UBOUND", array)), [Set(new PbCall(array, [index], at), value)])], null, at);
     var next = Set(index, Binary(index, "+", Number(1)));
     var code = new List<PbStatement> {
-      new PbDim(PbDeclareKind.Dim, false, false, [variable with { Bounds = bounds, IsArray = true }], at),
+      new PbDim(PbDeclareKind.Dim, false, false, [variable with { Bounds = bounds, IsArray = true, Elements = inferredFrom }], at),
       Set(index, Call("LBOUND", array))
     };
     foreach (var element in elements) {
@@ -150,6 +158,10 @@ internal sealed partial class PbParser {
 
     return code;
   }
+
+  /// <summary>pb36's removed <c>[ ... ]</c> literal, which PB-Compiler refuses and asks braces for.</summary>
+  private static List<PbInitElement> Bracketed(PbToken bracket)
+    => throw new PbSyntaxException(bracket.File, bracket.Line, "'[ ]' collection literals were removed in pb36: write { ... }");
 
   private static PbAt At(PbToken token) => new(token.File, token.Line);
 
