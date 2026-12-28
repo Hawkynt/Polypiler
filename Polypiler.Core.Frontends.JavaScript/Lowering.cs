@@ -615,6 +615,11 @@ internal sealed partial class Lowering(TypeInference types) {
 
     // A switch on a value of an enum chooses by its members.
     var type = selector.Type.Enum is { } named ? named.Type : text is not null || number is not null || selector.Type.Within(IrType.I32) ? IrType.I32 : IrType.U32;
+    // A switch on an integer with a label that is no constant of its type chooses, as the one on a number does, by the position of the
+    // first label that is === to the value, the labels evaluated in source order and none behind the one that matches (#4129).
+    var word = text is null && number is null && selector.Type.Enum is null
+      && choice.Cases.Any(section => section.Test is { } test && !(this.Label(test) is { } value && value >= IrOperators.Minimum(type) && value <= IrOperators.Maximum(type)))
+      ? this.Once(Convert(selector.Expr, type), into) : null;
     var before = this._assigned;
     var sections = new List<IrSwitchSection>();
     var seen = new HashSet<long>();
@@ -634,23 +639,19 @@ internal sealed partial class Lowering(TypeInference types) {
         group.Add(section.Test is StringLiteral label ? Str(IrIntrinsicOp.StrEquals, IrType.Bool, text, new IrStrConst(label.Value)) : throw this.Unsupported(section.Test, $"the case label {types.Text(section.Test)}"));
         if (labels.Count == 0)
           labels.Add(sections.Count);
-      } else if (number is not null) {
-        var label = types.Of(section.Test);
-        if (!label.IsInteger || !label.IsLiteral || label.Low != label.High)
-          throw this.Unsupported(section.Test, $"the case label {types.Text(section.Test)}");
-
-        group.Add(new IrBinary(IrBinaryOp.Equal, number, new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, (double)label.Low))));
+      } else if (number is not null || word is not null) {
+        group.Add(this.Matches(section.Test, number, word, type));
         if (labels.Count == 0)
           labels.Add(sections.Count);
       } else {
-        var label = types.Of(section.Test);
-        if (!label.IsInteger || !label.IsLiteral || label.Low != label.High || !label.Within(type))
+        // On a value of an enum, a label of its members; on any other integer each label is a constant of its type, or the word above chooses.
+        if (this.Label(section.Test) is not { } label || label < IrOperators.Minimum(type) || label > IrOperators.Maximum(type))
           throw this.Unsupported(section.Test, $"the case label {types.Text(section.Test)}");
 
-        if (!seen.Add((long)label.Low))
-          throw this.Unsupported(section.Test, $"a second case label {label.Low}");
+        if (!seen.Add(label))
+          throw this.Unsupported(section.Test, $"a second case label {label}");
 
-        labels.Add((long)label.Low);
+        labels.Add(label);
       }
 
       var last = index + 1 == choice.Cases.Count;
@@ -689,7 +690,7 @@ internal sealed partial class Lowering(TypeInference types) {
     }
 
     this._assigned = hasDefault && after is not null ? after : before;
-    if (text is null && number is null)
+    if (text is null && number is null && word is null)
       return Fallen(new IrSwitch(Convert(selector.Expr, type), sections));
 
     IrExpr position = I32(-1);
@@ -709,6 +710,39 @@ internal sealed partial class Lowering(TypeInference types) {
       this._assigned = before;
       return new IrBlock([new IrDeclare(entry, I32(sections.Count)), chosen, passes]);
     }
+  }
+
+  /// <summary>
+  /// The integer a case label stands for: a literal, or a member of a frozen object that always holds one (#4129), which a target
+  /// writes as a label of its own switch; <see langword="null"/> for any other label.
+  /// </summary>
+  private long? Label(Expression test) {
+    var label = types.Of(test);
+    return label.IsInteger && label.IsLiteral && label.Low == label.High ? (long)label.Low : types.FrozenConstant(test);
+  }
+
+  /// <summary>
+  /// Whether the value a <c>switch</c> chooses by, as a double or as an integer of <paramref name="type"/>, is <c>===</c> to a label
+  /// (ECMA-262 §14.12.4, CaseClauseIsSelected): an integer label compared as an integer, any other number as a double, so that a NaN
+  /// matches nothing and -0 the label 0. A label that is no number is refused, as is one that may be absent.
+  /// </summary>
+  private IrExpr Matches(Expression test, IrExpr? number, IrExpr? word, IrType type) {
+    var constant = this.Label(test);
+    if (word is not null && constant is { } value && value >= IrOperators.Minimum(type) && value <= IrOperators.Maximum(type))
+      return new IrBinary(IrBinaryOp.Equal, word, new IrConst(type, value));
+
+    if (number is not null && constant is { } whole)
+      return new IrBinary(IrBinaryOp.Equal, number, new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, (double)whole)));
+
+    var label = types.Of(test);
+    if (label.Kind != JsKind.Number || label.IsAbsent)
+      throw this.Unsupported(test, $"the case label {types.Text(test)}");
+
+    var evaluated = this.Evaluate(test);
+    if (word is not null && label.IsInteger && label.Within(type))
+      return new IrBinary(IrBinaryOp.Equal, word, Convert(evaluated.Expr, type));
+
+    return new IrBinary(IrBinaryOp.Equal, number ?? Convert(word!, IrType.F64), this.Float(evaluated, test));
   }
 
   /// <summary>
