@@ -253,7 +253,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A variable, a parameter or a property of the file.</summary>
   private IrExpr Name(KName name) {
     if (this.Scope.Find(name.Name) is { } variable)
-      return new IrLocalRef(variable.Local);
+      return this._operatingSystemNames.Contains(variable.Local) ? throw Refuse(KotlinFrontend.Function, name, PropertyRefused) : new IrLocalRef(variable.Local);
 
     if (this.BuilderName(name) is { } builder)
       return builder;

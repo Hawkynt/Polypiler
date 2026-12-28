@@ -125,10 +125,45 @@ internal sealed partial class KotlinLowerer {
       case ("getProperty", 1) when arguments[0] is KString { Value: "user.dir" }:
         return IrHost.Of(IrHostOp.WorkingDirectory);
       case ("getProperty", _):
-        throw Refuse(KotlinFrontend.Function, member, "System.getProperty of anything but \"line.separator\" or \"user.dir\", or of \"os.name\" but as the receiver of startsWith, is outside the imported subset: the JVM's own properties have no equivalent");
+        throw Refuse(KotlinFrontend.Function, member, PropertyRefused);
       default:
         return null;
     }
+  }
+
+  private const string PropertyRefused = "System.getProperty of anything but \"line.separator\" or \"user.dir\", or of \"os.name\" but as the receiver of startsWith, is outside the imported subset: the JVM's own properties have no equivalent";
+
+  /// <summary>The locals of a <c>val</c> of <c>System.getProperty("os.name")</c>, read only by <c>startsWith</c> (#4085).</summary>
+  private readonly HashSet<IrLocal> _operatingSystemNames = [];
+
+  /// <summary>Whether an expression is <c>System.getProperty("os.name")</c> of the JDK's <c>System</c>.</summary>
+  private bool IsOperatingSystemName(KExpression expression)
+    => expression is KCall { Callee: KMember { Receiver: KName { Name: "System" }, Name: "getProperty" }, Arguments: [KString { Value: "os.name" }], Trailing: null }
+      && this.Scope.Find("System") is null && this.TypeNamed("System") is null;
+
+  /// <summary>Whether a receiver of <c>startsWith</c> is the operating system's name: the call itself, or a <c>val</c> holding it, also with <c>!!</c> (#4085).</summary>
+  private bool HoldsOperatingSystemName(KExpression receiver) {
+    if (this.IsOperatingSystemName(receiver))
+      return true;
+
+    var name = receiver is KPostfix { Operator: "!!", Operand: KName forced } ? forced : receiver as KName;
+    return name is not null && this.Scope.Find(name.Name) is { } held && this._operatingSystemNames.Contains(held.Local);
+  }
+
+  /// <summary>
+  /// <c>val os = System.getProperty("os.name")</c> (#4085): the local holds the host's name of the platform, which no
+  /// read gives out - a read other than as the receiver of <c>startsWith</c> is refused, as the call is - and
+  /// <c>os.startsWith(prefix)</c> is the JVM's answer on the platform, as on the call itself.
+  /// </summary>
+  private bool DeclareOperatingSystemName(KVariable variable, KExpression initializer, List<IrStmt> into) {
+    if (variable.Mutable || !this.IsOperatingSystemName(initializer))
+      return false;
+
+    var held = this.NewLocal(variable.Name, IrType.String);
+    into.Add(new IrDeclare(held, IrHost.Of(IrHostOp.Platform)));
+    this.Scope.Add(variable.Name, new Variable(held, false));
+    this._operatingSystemNames.Add(held);
+    return true;
   }
 
   /// <summary>The JVM's <c>line.separator</c>: <c>\r\n</c> on Windows, <c>\n</c> elsewhere.</summary>
