@@ -107,9 +107,9 @@ public sealed class WholePositionTests {
   public void OtherWrites_EndWhatHolds() => Assert.Multiple(() => {
     var few = Less(R(_i), F64(9));
     Assert.That(TypeOf(While(0, few, Sum(R(_i)), new IrAssign(_i, Add(R(_i), R(_x))), Sum(Next()))), Is.EqualTo("f64"), "a step of any width");
-    Assert.That(TypeOf(While(0, few, new IrWhile(Less(Bin(IrBinaryOp.Multiply, Next(), F64(0.5)), R(_x)), Block(Sum(Next()))))), Is.EqualTo("f64"), "an inner loop that nothing ends by i");
+    Assert.That(TypeOf(While(0, few, new IrWhile(Less(Bin(IrBinaryOp.Multiply, Next(), F64(0.5)), R(_x)), Block(Sum(Next()))))), Is.EqualTo("i64"), "an inner loop that nothing ends by i, but the time it takes");
     var value = new IrBlockValue(Block(new IrWhile(Less(R(_s), I(50)), Block(Sum(Next()), new IrAssign(_s, Add(R(_s), I(1)))))), I(1));
-    Assert.That(TypeOf(While(0, few, new IrAssign(_s, Add(value, R(_s))), Step(_i, 1))), Is.EqualTo("f64"), "a loop in a value");
+    Assert.That(TypeOf(While(0, few, new IrAssign(_s, Add(value, R(_s))), Step(_i, 1))), Is.EqualTo("i64"), "a loop in a value");
   });
 
   /// <summary>Behind <c>&amp;&amp;</c> and <c>?:</c> a test says nothing of a variable stepped on the way.</summary>

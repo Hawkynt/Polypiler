@@ -2,7 +2,7 @@
 Feature: Go backend: whole numbers below bounds, through lengths and behind checks
   The parts of O0030 that find more counters and lengths to be integers: a minimum, a choice and a rounded quotient of
   whole numbers (#3910), a counter below a bound that is a fraction or only given in part (#3909), and one that only the
-  check of a conversion bounds (#3908). The numbers are those Node.js gives.
+  check of a conversion bounds (#3908), or nothing but the time its steps take (#3919). The numbers are those Node.js gives.
 
   Scenario: A loop up to the smaller of two lengths counts with integers
     Given the JavaScript source "/** @param {uint8[]} a */ function g(a) { let t = 0; for (let i = 0; i < Math.min(16, a.length); i++) t = (t * 31 + a[i]) | 0; return t; } export function f(n) { return g(new Uint8Array(n | 0).fill(7)); }"
@@ -44,14 +44,27 @@ Feature: Go backend: whole numbers below bounds, through lengths and behind chec
     And the package does not contain "plyFloatToInt32Checked("
     And "f" of 16 is 947533572 and of 5 is 33
 
-  Scenario: A counter only some passes check stays a float
-    Given the JavaScript source "/** @param {uint8[]} a @param {number} count */ export function g(a, count) { const r = new Uint8Array(8); for (let i = 0; i < count; i++) if (a[0] === 1) r[i] = 9; let t = 0; for (const x of r) t = (t * 31 + x) | 0; return t; } export function f(n) { return g(new Uint8Array([n | 0, 2, 3]), 4.5); }"
+  Scenario: A counter by 16 that only some passes check stays a float
+    Given the JavaScript source "/** @param {uint8[]} a @param {number} count */ export function g(a, count) { const r = new Uint8Array(40); for (let i = 0; i < count; i += 16) if (a[0] === 1) r[i] = 9; let t = 0; for (const x of r) t = (t * 31 + x) | 0; return t; } export function f(n) { return g(new Uint8Array([n | 0, 2, 3]), 36.5); }"
     When it is translated to Go
     Then the package contains "i := float64(0.0)"
-    And "f" of 1 is -1830735465 and of 2 is 0
+    And "f" of 1 is -1828318843 and of 2 is 0
 
   Scenario: A saturated whole number is clamped as an integer
     Given the JavaScript source "/** @param {uint8[]} a */ function g(a, k) { let t = 0; for (let i = 0; i < k; i++) t += a.slice(i * 65536, i * 65536 + 3).length; return t; } export function f(n) { return g(new Uint8Array(65538), n | 0); }"
     When it is translated to Go
     Then the package does not contain "plyFloatToInt32Sat("
     And "f" of 1 is 3 and of 3 is 5
+
+  Scenario: The position of a loop the data ends is an integer
+    Given the JavaScript source "/** @param {uint8[]} data @returns {uint8[]} */ export function unpack(data) { const out = []; let pos = 0; while (true) { const run = data[pos++]; if (run === 0) break; const value = data[pos++]; for (let i = 0; i < run; i++) out.push(value); } return out; } export function f(n) { let t = 0; for (const x of unpack(new Uint8Array([2, 7, n | 0, 9, 1, 4, 0]))) t = (t * 31 + x) | 0; return t; }"
+    When it is translated to Go
+    Then the package does not contain "plyFloatToInt32Checked("
+    And the package contains "pos int64"
+    And "f" of 3 is 207145755 and of 1 is 215547
+
+  Scenario: A position that steps by a number only given stays a float
+    Given the JavaScript source "/** @param {uint8[]} data @param {number} k */ export function g(data, k) { let t = 0; let pos = 0; while (data[pos] !== 0) { t = (t * 31 + data[pos]) | 0; pos += k; } return t; } export function f(n) { return g(new Uint8Array([5, 6, 7, 8, 9, 0, 0]), (n | 0) / 2); }"
+    When it is translated to Go
+    Then the package contains "pos := float64(0.0)"
+    And "f" of 2 is 4803335 and of 4 is 5031

@@ -24,6 +24,12 @@ public static partial class GoFloatCounters {
   /// <summary>The bound of the dividends whose quotients by a whole number are on the side of every whole number they belong to, or equal to it.</summary>
   private const long Exact = 1L << 52;
 
+  /// <summary>
+  /// The most times a program is taken to run one step of a variable: six days and a half at one a nanosecond. A position
+  /// that begins near 0 and steps by less than 16 stays below <c>2^53</c> until then, whatever bounds its loops.
+  /// </summary>
+  private const long MostSteps = 1L << 49;
+
   /// <summary>The most rounds the intervals take to settle before the variables still growing are given up.</summary>
   private const int Rounds = 16;
 
@@ -169,6 +175,9 @@ public static partial class GoFloatCounters {
     /// <summary>The variables whose interval comes from how often their steps run.</summary>
     private readonly HashSet<IrLocal> _positions = [];
 
+    /// <summary>The positions nothing but the time their steps take bounds (<see cref="MostSteps"/>). One is an integer where something reads it as one, not for being a counter.</summary>
+    private readonly HashSet<IrLocal> _timed = [];
+
     /// <summary>The variables only the checks of conversions bound: of any other the conditions say as much, and more.</summary>
     private readonly HashSet<IrLocal> _checked = [];
 
@@ -217,7 +226,7 @@ public static partial class GoFloatCounters {
     /// <returns>Whether that chose any more than the last time.</returns>
     public bool Choose(IEnumerable<IrExpr> passed) {
       var before = this._retyped.Count + this.Wanted.Count;
-      var pending = new Queue<IrLocal>(this._intervals.Keys.Where(local => this._writes[local].Any(write => write.Guards.Any(guard => guard.Local == local) && Leaves(write.Value).Contains(local))));
+      var pending = new Queue<IrLocal>(this._intervals.Keys.Where(local => !this._timed.Contains(local) && this._writes[local].Any(write => write.Guards.Any(guard => guard.Local == local) && Leaves(write.Value).Contains(local))));
       var trees = this._converted.Concat(this._compared).Where(tree => this.Of(tree.Value, tree.Guards) is not null).Select(tree => tree.Value).Concat(passed);
       foreach (var tree in this.Result is null ? trees : trees.Concat(this._returns.Select(write => write.Value)))
         Read(tree);
@@ -321,6 +330,7 @@ public static partial class GoFloatCounters {
     public void Settle() {
       this._positions.Clear();
       this._checked.Clear();
+      this._timed.Clear();
       var open = this._writes.Keys.Where(local => !this._pinned.Contains(local) && (this.Given.ContainsKey(local) || !parameters.Contains(local))).ToHashSet();
       while (open.Count > 0) {
         this._intervals = open.ToDictionary(local => local, this.First);
@@ -357,10 +367,18 @@ public static partial class GoFloatCounters {
           continue;
 
         // The checks last: a counter they alone bound has 64 bits.
-        var let = leaving.Where(local => !this._checked.Contains(local) && this._writes[local].Any(write => write.Guards.Any(guard => guard.IsCheck && guard.Local == local))).ToList();
+        var let = leaving.Where(local => !this._checked.Contains(local) && !this._timed.Contains(local) && this._writes[local].Any(write => write.Guards.Any(guard => guard.IsCheck && guard.Local == local))).ToList();
         this._checked.UnionWith(let);
         this._positions.ExceptWith(let);
-        if (let.Count == 0)
+        if (let.Count > 0)
+          continue;
+
+        // And then the time the steps take.
+        var timed = leaving.Where(local => !this._timed.Contains(local) && this._writes[local].Any(this._strides.ContainsKey)).ToList();
+        this._timed.UnionWith(timed);
+        this._positions.UnionWith(timed);
+        this._checked.ExceptWith(timed);
+        if (timed.Count == 0)
           open.ExceptWith(leaving);
       }
 
@@ -395,7 +413,7 @@ public static partial class GoFloatCounters {
 
     /// <summary>
     /// The interval of a position: the values written to it otherwise, moved by every step as often as the loops
-    /// since its declaration repeat it. <see langword="null"/> where nothing says how often, or it gets too far.
+    /// since its declaration repeat it, or, where nothing says how often, a program can. <see langword="null"/> where it gets too far.
     /// </summary>
     private Interval? Moved(IrLocal local) {
       var before = this._intervals[local];
@@ -415,7 +433,9 @@ public static partial class GoFloatCounters {
 
         Int128 times = 1;
         foreach (var loop in stride.Loops)
-          if (this.Passes(loop) is not { } passes || (times *= passes) >= (Int128)Limit)
+          if (this._timed.Contains(local))
+            times = Int128.Min(times * (this.Passes(loop) ?? MostSteps), MostSteps);
+          else if (this.Passes(loop) is not { } passes || (times *= passes) >= (Int128)Limit)
             return null;
 
         if (by.IsNone)

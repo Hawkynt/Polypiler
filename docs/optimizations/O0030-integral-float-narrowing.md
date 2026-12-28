@@ -353,6 +353,27 @@ for i2 := int64(0); float64(i2) < remaining; i2++ {
 	t2 := (*state)[i2]
 ```
 
+What is left are positions nothing in the program bounds: a decompressor reads until its data says stop. They are bounded
+by time ([#3919](https://github.com/Hawkynt/Polypiler/issues/3919)). **This is an assumption, the only one of this kind here:** no program runs one step of a
+variable more than 2^49 times, which at a step a nanosecond is six days and a half. A position that begins with whole
+numbers near 0 and steps by at most 15 in all is below 2^53 until then, so that the `i64` and the double are the same
+number. It is the last resort, behind conditions, passes and checks, and never gives an `i32`. Such a variable
+is an integer only where something reads it as one or compares it with one: being stepped is no reason, since a counter that is only
+added to a float would be converted in every pass. A step by an `i32` nothing is known of would reach 2^53 in 2^22
+passes, so it stays a float.
+
+```go
+// suffix-tree.js, before
+t6 := uint32((*data)[plyFloatToInt32Checked(pos)])
+t7 := uint32((*data)[plyFloatToInt32Checked(pos+1.0)])
+t10 := uint32((*data)[plyFloatToInt32Checked(pos+2.0)])
+offset := pack32LE(t6, t7, t10, uint32((*data)[plyFloatToInt32Checked(pos+3.0)]))
+pos += 4.0
+// after
+offset := binary.LittleEndian.Uint32((*data)[pos:])
+pos += 4
+```
+
 An `f64` parameter is such a variable too, which the calls of the module write
 ([#3519](https://github.com/Hawkynt/Polypiler/issues/3519)). Its interval is the union of those of its arguments, found
 to a fixed point over the calls; one that still grows after 16 rounds is given up. It becomes an integer where the

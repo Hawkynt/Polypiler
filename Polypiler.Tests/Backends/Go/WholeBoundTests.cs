@@ -56,7 +56,10 @@ public sealed class WholeBoundTests {
   private static IrModule Module(params IrStmt[] body)
     => new("M", [Function("f", IrType.I32, [_n, _x], [new IrDeclare(_s, I(0)), .. body, new IrReturn(R(_s))])]);
 
-  private static IrModule Count(IrExpr condition, params IrStmt[] body) => Module(new IrDeclare(_i, F64(0)), new IrFor(condition, Block(body), Block(Step(_i, 1))));
+  private static IrModule Count(IrExpr condition, params IrStmt[] body) => Count(1, condition, body);
+
+  /// <summary>By 16 a pass nothing but the condition and the checks bounds the counter: the time does not (#3919).</summary>
+  private static IrModule Count(double by, IrExpr condition, params IrStmt[] body) => Module(new IrDeclare(_i, F64(0)), new IrFor(condition, Block(body), Block(Step(_i, by))));
 
   private static string Ran(IrModule module, int number, double given) {
     var ran = IrInterpreter.Run(module, "f", [IrValue.Of(IrType.I32, number), IrValue.Of(given)]);
@@ -172,12 +175,15 @@ public sealed class WholeBoundTests {
 
   /// <summary>A saturation lets everything through, so only the bound says what the counter is.</summary>
   [TestCaseSource(nameof(Bounds))]
-  public void ACounterBelowAFraction(IrExpr condition, string type) => Assert.That(Of(Count(condition, Sum(Near(R(_i)))), _i), Is.EqualTo(type));
+  public void ACounterBelowAFraction(IrExpr condition, string type) => Assert.Multiple(() => {
+    Assert.That(Of(Count(16, condition, Sum(Near(R(_i)))), _i), Is.EqualTo(type));
+    Assert.That(Of(Count(condition, Sum(Near(R(_i)))), _i), Is.EqualTo(type == "f64" ? "i64" : type), "by one");
+  });
 
   /// <summary>A variable that holds a fraction is as good as what is written to it; one written in terms of itself is not.</summary>
   [Test]
   public void AVariable_IsFollowedToItsValues() {
-    IrModule Loop(params IrStmt[] first) => Module([.. first, new IrDeclare(_i, F64(0)), new IrFor(Less(R(_i), R(_m)), Block(Sum(Near(R(_i)))), Block(Step(_i, 1)))]);
+    IrModule Loop(params IrStmt[] first) => Module([.. first, new IrDeclare(_i, F64(0)), new IrFor(Less(R(_i), R(_m)), Block(Sum(Near(R(_i)))), Block(Step(_i, 16)))]);
     Assert.Multiple(() => {
       Assert.That(Of(Loop(new IrDeclare(_m, Over(Few, 4))), _i), Is.EqualTo("i32"));
       Assert.That(Of(Loop(new IrDeclare(_m, Over(Few, 4)), new IrIf(Less(R(_x), F64(1)), Block(new IrAssign(_m, F64(2.5))), null)), _i), Is.EqualTo("f64"), "a fraction itself");
@@ -218,7 +224,7 @@ public sealed class WholeBoundTests {
   /// <summary>The passes of a loop below a fraction bound the position another variable is.</summary>
   [Test]
   public void APosition_IsBoundedByThePassesBelowAFraction() {
-    IrModule Walk(IrExpr bound) => Module(new IrDeclare(_m, F64(0)), new IrDeclare(_i, F64(0)), new IrFor(Less(R(_i), bound), Block(Sum(Near(R(_m))), Step(_m, 4)), Block(Step(_i, 1))));
+    IrModule Walk(IrExpr bound) => Module(new IrDeclare(_m, F64(0)), new IrDeclare(_i, F64(0)), new IrFor(Less(R(_i), bound), Block(Sum(Near(R(_m))), Step(_m, 16)), Block(Step(_i, 1))));
     Assert.Multiple(() => {
       Assert.That(Of(Walk(Over(Few, 4)), _m), Is.EqualTo("i32"));
       Assert.That(Of(Walk(R(_x)), _m), Is.EqualTo("f64"));
@@ -229,10 +235,12 @@ public sealed class WholeBoundTests {
 
   private static readonly IrDeclare _array = new(_a, new IrNewArray(_a.Type, I(40)));
 
-  private static IrFor Given(params IrStmt[] body) => new(Less(R(_i), R(_x)), Block(body), Block(Step(_i, 1)));
+  private static IrFor Given(params IrStmt[] body) => Given(1, body);
+
+  private static IrFor Given(double by, params IrStmt[] body) => new(Less(R(_i), R(_x)), Block(body), Block(Step(_i, by)));
 
   private static IEnumerable<TestCaseData> Checks() {
-    TestCaseData Case(string name, string type, params IrStmt[] body) => new TestCaseData(Module(_array, new IrDeclare(_i, F64(0)), Given(body)), type).SetName($"ACheck_BoundsWhatItLetsThrough({name})");
+    TestCaseData Case(string name, string type, params IrStmt[] body) => new TestCaseData(Module(_array, new IrDeclare(_i, F64(0)), Given(type == "f64" ? 16 : 1, body)), type).SetName($"ACheck_BoundsWhatItLetsThrough({name})");
     var few = Less(R(_n), I(4));
     var once = new IrAssign(_s, Add(R(_s), I(1)));
     yield return Case("an assignment", "i64", Sum(Index(R(_i))));
@@ -296,6 +304,62 @@ public sealed class WholeBoundTests {
       Assert.That(Ran(lowered, 0, more), Is.EqualTo(Ran(module, 0, more)), $"up to {more}");
     Assert.That(Ran(module, 0, 8), Is.Not.EqualTo(Ran(module, 0, 7)).And.Contains("verflow"));
   }
+
+  // ---- Where nothing but time bounds a position (#3919) ----------------------------------------
+
+  /// <summary>A loop nothing says the passes of, which ends behind the fourth.</summary>
+  private static IrModule Endless(IrExpr first, params IrStmt[] body) {
+    var passes = L("p", IrType.I32);
+    return Module(new IrDeclare(passes, I(0)), new IrDeclare(_m, first), new IrWhile(new IrUnary(IrUnaryOp.LogicalNot, Bin(IrBinaryOp.Equal, R(passes), I(4))), Block([new IrAssign(passes, Add(R(passes), I(1))), .. body])));
+  }
+
+  private static IEnumerable<TestCaseData> Positions() {
+    TestCaseData Case(string name, string type, IrExpr first, params IrStmt[] body) => new TestCaseData(Endless(first, body), type).SetName($"APositionNothingBounds({name})");
+    var read = Sum(Near(R(_m)));
+    IrAssign By(IrExpr by) => new(_m, Add(R(_m), by));
+    yield return Case("by 1", "i64", F64(4), read, Step(_m, 1));
+    yield return Case("by 15", "i64", F64(0), read, Step(_m, 15));
+    yield return Case("by 16", "f64", F64(0), read, Step(_m, 16));
+    yield return Case("by -15", "i64", F64(0), read, Step(_m, -15));
+    yield return Case("by -16", "f64", F64(0), read, Step(_m, -16));
+    yield return Case("twice by 7 and 8", "i64", F64(0), read, Step(_m, 7), read, Step(_m, 8));
+    yield return Case("twice by 8", "f64", F64(0), read, Step(_m, 8), read, Step(_m, 8));
+    yield return Case("up by 15 and down by 15", "i64", F64(0), read, Step(_m, 15), Step(_m, -15));
+    yield return Case("by up to 15", "i64", F64(0), read, By(Float(Bin(IrBinaryOp.And, R(_n), I(15)))));
+    yield return Case("by up to 31", "f64", F64(0), read, By(Few));
+    yield return Case("by any number", "f64", F64(0), read, By(Float(R(_n))));
+    yield return Case("by a number given", "f64", F64(0), read, By(R(_x)));
+    yield return Case("by a half", "f64", F64(0), read, Step(_m, 0.5));
+    yield return Case("from a number given", "f64", R(_x), read, Step(_m, 1));
+    yield return Case("from a fraction", "f64", F64(2.5), read, Step(_m, 1));
+    yield return Case("from -0", "f64", F64(-0.0), read, Step(_m, 1));
+    yield return Case("from 2^53 less 15 * 2^49", "f64", F64(562949953421312), read, Step(_m, 15));
+    yield return Case("from one below it", "i64", F64(562949953421311), read, Step(_m, 15));
+    yield return Case("set again", "i64", F64(3), read, Step(_m, 1), new IrIf(Less(R(_s), I(20)), Block(new IrAssign(_m, Few)), null));
+    yield return Case("nothing reads it", "f64", F64(0), Step(_m, 1), new IrIf(Less(R(_m), R(_x)), Block(Sum(I(1))), null));
+    yield return Case("compared with an integer", "i64", F64(0), Step(_m, 1), new IrIf(Less(R(_m), Float(R(_n))), Block(Sum(I(1))), null));
+    yield return Case("a check in every pass", "i64", F64(0), Sum(Index(R(_m))), Step(_m, 1));
+    yield return Case("nested in a few passes", "i64", F64(0), Few8(read, Step(_m, 1)));
+    yield return Case("nested in no pass", "i32", F64(6), Loop(0, read, Step(_m, 1)), read);
+    yield return Case("nested by 16", "f64", F64(0), Few8(read, Step(_m, 16)));
+
+    static IrBlock Few8(params IrStmt[] body) => Loop(8, body);
+    static IrBlock Loop(int passes, params IrStmt[] body) {
+      var k = L("k", IrType.I32);
+      return Block(new IrDeclare(k, I(0)), new IrFor(Less(R(k), I(passes)), Block(body), Block(new IrAssign(k, Add(R(k), I(1))))));
+    }
+  }
+
+  [TestCaseSource(nameof(Positions))]
+  public void APositionNothingBounds(IrModule module, string type) => Assert.That(Of(module, _m), Is.EqualTo(type));
+
+  /// <summary>The conditions first, then the checks: they may give an <c>i32</c>, the time never does.</summary>
+  [Test]
+  public void TheTime_IsTheLastResort() => Assert.Multiple(() => {
+    Assert.That(Of(Count(Less(R(_i), Few), Sum(Near(R(_i)))), _i), Is.EqualTo("i32"));
+    Assert.That(Of(Module(_array, new IrDeclare(_i, F64(0)), Given(Sum(Index(Add(R(_i), F64(2)))))), _i), Is.EqualTo("i32"));
+    Assert.That(Of(Module(_array, new IrDeclare(_i, F64(0)), Given(Sum(Near(Add(R(_i), F64(2)))))), _i), Is.EqualTo("i64"));
+  });
 
   // ---- At random -------------------------------------------------------------------------------
 
