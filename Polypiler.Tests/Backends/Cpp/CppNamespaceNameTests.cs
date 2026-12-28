@@ -48,7 +48,7 @@ public sealed class CppNamespaceNameTests {
   [Test]
   public void Namespace_Given_IsNotChanged() => Assert.That(NamespaceOf("random", "index"), Is.EqualTo("index"));
 
-  [Test]
+  [Test, Category("Slow")]
   public void Module_NamedAsAFunctionOfTheLibrary_CompilesAndRuns() {
     var driver = """
       #include <cstdlib>

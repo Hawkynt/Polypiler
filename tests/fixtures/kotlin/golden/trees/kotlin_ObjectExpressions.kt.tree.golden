@@ -5,7 +5,7 @@ KFile(At: 0:0, Declarations: [
     KFunction(At: 10:5, Expression: KTemplate(At: 10:30, Parts: [
       KName(At: 10:30, Name: "name")
       KString(At: 10:30, Value: " ")
-      KCall(At: 1:5, Callee: KName(At: 1:1, Name: "area"))]), Name: "describe", Result: KTypeRef(At: 10:21, Name: "String"))], Name: "Shape")
+      KCall(At: 10:43, Callee: KName(At: 10:39, Name: "area"))]), Name: "describe", Result: KTypeRef(At: 10:21, Name: "String"))], Name: "Shape")
   KClass(At: 13:1, Constructor: [
     KClassParameter(At: 13:24, Binding: "val", Name: "start", Type: KTypeRef(At: 13:35, Name: "Int"))], Members: [
     KFunction(At: 14:5, Modifiers: [
@@ -59,16 +59,16 @@ KFile(At: 0:0, Declarations: [
       KSupertype(At: 41:27, Type: KTypeRef(At: 41:27, Name: "Shape"))]), Name: "circle")
     KVariable(At: 49:5, Initializer: KCall(At: 49:28, Callee: KMember(At: 49:23, Name: "area", Receiver: KName(At: 49:17, Name: "circle"))), Name: "first")
     KReturn(At: 50:5, Value: KTemplate(At: 50:12, Parts: [
-      KCall(At: 1:16, Callee: KMember(At: 1:7, Name: "describe", Receiver: KName(At: 1:1, Name: "circle")))
+      KCall(At: 50:30, Callee: KMember(At: 50:21, Name: "describe", Receiver: KName(At: 50:15, Name: "circle")))
       KString(At: 50:12, Value: " ")
       KName(At: 50:12, Name: "first")
       KString(At: 50:12, Value: " ")
-      KCall(At: 1:29, Callee: KMember(At: 1:20, Name: "describe", Receiver: KCall(Arguments: [
-        KName(At: 1:11, Name: "index")
-        KInteger(At: 1:18, Value: 2)], At: 1:10, Callee: KName(At: 1:1, Name: "rectangle"))))
+      KCall(At: 50:71, Callee: KMember(At: 50:62, Name: "describe", Receiver: KCall(Arguments: [
+        KName(At: 50:53, Name: "index")
+        KInteger(At: 50:60, Value: 2)], At: 50:52, Callee: KName(At: 50:43, Name: "rectangle"))))
       KString(At: 50:12, Value: " ")
-      KCall(At: 1:37, Callee: KMember(At: 1:28, Name: "describe", Receiver: KCall(Arguments: [
-        KBinary(At: 1:22, Left: KName(At: 1:16, Name: "index"), Operator: "%", Right: KInteger(At: 1:24, Value: 100))], At: 1:15, Callee: KMember(At: 1:8, Name: "square", Receiver: KName(At: 1:1, Name: "Factory")))))]))]), Name: "shapes", Parameters: [
+      KCall(At: 50:113, Callee: KMember(At: 50:104, Name: "describe", Receiver: KCall(Arguments: [
+        KBinary(At: 50:98, Left: KName(At: 50:92, Name: "index"), Operator: "%", Right: KInteger(At: 50:100, Value: 100))], At: 50:91, Callee: KMember(At: 50:84, Name: "square", Receiver: KName(At: 50:77, Name: "Factory")))))]))]), Name: "shapes", Parameters: [
     KParameter(At: 39:12, Name: "index", Type: KTypeRef(At: 39:19, Name: "Int"))], Result: KTypeRef(At: 39:25, Name: "String"))
   KFunction(At: 53:1, Body: KBlock(At: 53:34, Statements: [
     KVariable(At: 54:5, Initializer: KBinary(At: 54:20, Left: KName(At: 54:14, Name: "index"), Operator: "%", Right: KInteger(At: 54:22, Value: 5)), Name: "by")
@@ -90,8 +90,8 @@ KFile(At: 0:0, Declarations: [
         KBinary(At: 60:14, Left: KName(At: 60:8, Name: "index"), Operator: "%", Right: KInteger(At: 60:16, Value: 1000))], At: 58:49, Callee: KName(At: 58:42, Name: "applied")))], Parameters: [
       KParameter(At: 58:37, Name: "k")])), Name: "ops")
     KReturn(At: 61:5, Value: KTemplate(At: 61:12, Parts: [
-      KCall(At: 1:13, Callee: KMember(At: 1:8, Name: "next", Receiver: KName(At: 1:1, Name: "counter")))
+      KCall(At: 61:27, Callee: KMember(At: 61:22, Name: "next", Receiver: KName(At: 61:15, Name: "counter")))
       KString(At: 61:12, Value: " ")
-      KCall(At: 1:11, Callee: KMember(At: 1:4, Name: "sumOf", Receiver: KName(At: 1:1, Name: "ops")), Trailing: KLambda(At: 1:11, Body: [
-        KExpressionStatement(At: 1:13, Expression: KName(At: 1:13, Name: "it"))]))]))]), Name: "counters", Parameters: [
+      KCall(At: 61:43, Callee: KMember(At: 61:36, Name: "sumOf", Receiver: KName(At: 61:33, Name: "ops")), Trailing: KLambda(At: 61:43, Body: [
+        KExpressionStatement(At: 61:45, Expression: KName(At: 61:45, Name: "it"))]))]))]), Name: "counters", Parameters: [
     KParameter(At: 53:14, Name: "index", Type: KTypeRef(At: 53:21, Name: "Int"))], Result: KTypeRef(At: 53:27, Name: "String"))], Package: "objectexpressions")

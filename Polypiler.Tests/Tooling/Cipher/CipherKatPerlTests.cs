@@ -157,6 +157,13 @@ public sealed class CipherKatPerlTests {
       return run ?? new(0, "", "", false);
     }
 
+    public (TimeSpan Cpu, TimeSpan Wall)? Limits { get; private set; }
+
+    public ProcessResult Run(IReadOnlyList<string> argv, TimeSpan cpuBudget, TimeSpan wallCeiling) {
+      this.Limits = (cpuBudget, wallCeiling);
+      return this.Run(argv, wallCeiling);
+    }
+
   }
 
   private KatTargetResult Check(FakePerl runner)
@@ -190,6 +197,27 @@ public sealed class CipherKatPerlTests {
     Assert.That((failed.Stage, failed.Reason, failed.AllPassed), Is.EqualTo((KatStage.BuildFailed, (string?)"Undefined subroutine &Xorsum::f called at Xorsum.pm line 9.", false)));
     var late = this.Check(new FakePerl("", new(-1, "", "", true)));
     Assert.That((late.Stage, late.Reason), Is.EqualTo((KatStage.BuildFailed, (string?)"the tests timed out")));
+  }
+
+  /// <summary>
+  /// #3786: the driver runs under the processor budget of 15 minutes with a wall ceiling of four times that, and a run killed at
+  /// either limit names it - the CPU time used up, or the ceiling of a run that hung.
+  /// </summary>
+  [TestCase(ProcessLimit.Cpu, "did not run: the tests used their 15 min of CPU time")]
+  [TestCase(ProcessLimit.Wall, "did not run: the tests outlived their 60 min wall-clock ceiling (hang guard)")]
+  public void Harness_RunsUnderAProcessorBudget_AndNamesTheLimitThatFired(ProcessLimit limit, string failure) {
+    var runner = new FakePerl("""{"index":0,"passed":true,"message":""}""" + "\n", new(-1, "", "", true, limit));
+    var result = this.Check(runner);
+    Assert.That(runner.Limits, Is.EqualTo(((TimeSpan Cpu, TimeSpan Wall)?)(TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(60))));
+    Assert.That((KatHarness.TestTimeout, KatHarness.TestWallCeiling), Is.EqualTo((TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(60))));
+    Assert.That(result.Failures, Is.EqualTo(new[] { "XorSum-0 #2: " + failure, "XorSum-7 #1: " + failure }));
+  }
+
+  /// <summary>Error path: the text of a killed run refuses a missing run; the build and the tests name themselves as such.</summary>
+  [Test]
+  public void TimedOut_RefusesNull_AndNamesWhatRan() {
+    Assert.That(() => KatHarness.TimedOut(null!), Throws.ArgumentNullException);
+    Assert.That(KatHarness.TimedOut(new(-1, "", "", true, ProcessLimit.Cpu), "the build and the tests"), Is.EqualTo("the build and the tests used their 15 min of CPU time"));
   }
 
   [Test]

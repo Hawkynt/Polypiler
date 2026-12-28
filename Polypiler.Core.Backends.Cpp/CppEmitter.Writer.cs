@@ -29,6 +29,9 @@ public static partial class CppEmitter {
     private readonly Dictionary<IrLocal, string> _locals = new();
     private HashSet<IrLocal> _capturedLocals = [];
 
+    /// <summary>The variables of the function that are never read.</summary>
+    private HashSet<IrLocal> _unread = [];
+
     private IrModule _module = null!;
     private IrFunction? _currentFunction;
     private IrType? _asyncElementType;
@@ -41,6 +44,15 @@ public static partial class CppEmitter {
     /// <summary>What keeps the operands of the module in the order of the IR.</summary>
     private CppOperandOrder _order = null!;
 
+    /// <summary>What is known not to be <c>null</c> where it is read.</summary>
+    private CppPresence _presence = null!;
+
+    /// <summary>The loop being written as one call, in front of which its containers are read.</summary>
+    private IrStmt? _appending;
+
+    /// <summary>What the ranges of the variables prove of its integers.</summary>
+    private CppProvenRanges _proven = null!;
+
     /// <summary>The arrays that are constants of the C++ program.</summary>
     private CppTables _tables = null!;
 
@@ -51,7 +63,11 @@ public static partial class CppEmitter {
 
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
-      module = CppOperandOrder.Keep(module, this._steps, out this._order);
+      module = CppOperandOrder.Keep(CppReadViews.Narrow(module), this._steps, out this._order);
+      module = CppViewOwners.Hold(module, (function, construct) => {
+        this._currentFunction = function;
+        this.ReportUnsupportedConstruct(construct);
+      });
       this._module = module;
       this._functionMap.Clear();
       foreach (var fn in module.Functions)
@@ -64,7 +80,9 @@ public static partial class CppEmitter {
       var ns = this._namespace = CppNaming.Namespace(module.Name, this._options.Namespace);
 
       this._forms = CppForms.Of(module);
+      this._presence = new(module, this._order.Receivers);
       this._tables = new(module);
+      this._proven = new(module);
       this.AssignTypesAndMembers(module);
       this.AssignFunctions(module);
       this.AssignConstantsAndGlobals(module);
@@ -243,7 +261,7 @@ public static partial class CppEmitter {
         var members = this._enumMembers[@enum];
         for (var i = 0; i < @enum.Members.Count; ++i) {
           var m = @enum.Members[i];
-          text.Append("  ").Append(members[m]).Append(" = ").Append(FormatIntLiteral(@enum.Underlying, m.Value));
+          text.Append("  ").Append(members[m]).Append(" = ").Append(FormatNumber(@enum.Underlying, m.Value));
           text.Append(i + 1 < @enum.Members.Count ? ",\n" : "\n");
         }
         text.Append("};\n\n");
@@ -375,16 +393,16 @@ public static partial class CppEmitter {
         var type = this.CppType(constant.Type, inHeader: false, form);
         if (constant.Type.IsArray) {
           var elem = constant.Type.Element!;
-          var values = "{" + string.Join(", ", CppForm.IsText(elem) ? constant.Strings.Select(CppNaming.StringLiteral) : constant.Values.Select(v => this.FormatScalarConstant(elem, v))) + "}";
+          var values = "{" + string.Join(", ", CppForm.IsText(elem) ? constant.Strings.Select(CppNaming.Literal) : constant.Values.Select(v => this.FormatGiven(elem, v))) + "}";
           var held = this.HeldType(constant.Type, inHeader: false, form);
           text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
             .Append(form is { IsShared: true } ? $"std::make_shared<{held}>({held}{values})" : values).Append(";\n");
         } else if (constant.Type.Representation == IrType.String) {
           text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
-            .Append(CppNaming.StringLiteral(constant.Strings[0])).Append(";\n");
+            .Append(CppNaming.Literal(constant.Strings[0])).Append(";\n");
         } else {
           text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
-            .Append(this.FormatScalarConstant(constant.Type, constant.Values[0])).Append(";\n");
+            .Append(this.FormatGiven(constant.Type, constant.Values[0])).Append(";\n");
         }
       }
     }
@@ -401,15 +419,15 @@ public static partial class CppEmitter {
 
         var form = this._forms.Of(global);
         var type = this.CppType(global.Type, inHeader: false, form);
-        var init = global.Initializer is { } expr ? this.EmitAlone(expr) : this.DefaultValue(global.Type, form);
-        text.Append(type).Append(' ').Append(name).Append(" = ").Append(init).Append(";\n");
+        var init = global.Initializer is { } expr ? this.EmitGiven(expr) : this.DefaultValue(global.Type, form);
+        text.Append(type).Append(' ').Append(name).Append(" = ").Append(Braced(type, init)).Append(";\n");
       }
     }
 
     /// <summary>The declaration of a table that is only read (#3351).</summary>
     private string EmitTable(string name, IrType element, IReadOnlyList<long> values) {
       this._sourceIncludes.Add("<array>");
-      var elements = string.Join(", ", values.Select(value => this.FormatScalarConstant(element, value)));
+      var elements = string.Join(", ", values.Select(value => this.FormatGiven(element, value)));
       return $"constexpr std::array<{this.CppType(element, inHeader: false)}, {values.Count}> {name} = {{{elements}}};\n";
     }
 
@@ -436,6 +454,7 @@ public static partial class CppEmitter {
       this._currentFunction = fn;
       this._locals.Clear();
       this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
+      this._unread = CppUnread.Of(fn.Body);
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;
@@ -771,7 +790,7 @@ public static partial class CppEmitter {
     private static string Indent(int level) => new(' ', level * 2);
 
     private static HashSet<IrLocal> CollectReferencedLocals(IrBlock body)
-      => [.. IrClosures.Named(body)];
+      => [.. IrClosures.Named(body), .. CppReferences.Used(body)];
 
   }
 
