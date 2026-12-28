@@ -127,6 +127,8 @@ where `CLS` and `LOCATE` move the cursor `POS` and `CSRLIN` read and `COLOR`,
 `WIDTH`,
 `PALETTE`,
 `BEEP` and `SOUND` do nothing;
+`$STRING` and the longest string,
+error 15 past it (#3985);
 the string,
 environment and directory functions (#2405):
 `TALLY`,

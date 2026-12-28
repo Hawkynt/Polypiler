@@ -287,6 +287,12 @@ mask names and `DIR$` goes on with it, matching names without regard to case, `*
 and `?` any one; a directory counts as an entry like a file. `MKDIR` and `RMDIR` are the host's, failing
 with errors 75 and 76; `CHDIR` to a directory that is there makes it the one relative paths are in.
 
+A string the program builds is at most 32750 bytes, or what `$STRING n` gives, as PB-Compiler's
+Ir/IrModule.cs `StringLengthLimitFor` holds it (#3985): 1006, 2030, 4078, 8174, 16366 and 32750 bytes for 1,
+2, 4, 8, 16 and 32 KB, 32750 for any other value. A concatenation, `STRING$`, `SPACE$`, `REPEAT$` or `INPUT$`
+of a file past it is error 15, "String too long", before the string is stored; a constant within it is not
+checked.
+
 ## ARRAY SORT and ARRAY SCAN
 
 `ARRAY SORT a(start) FOR n` sorts the `n` elements from `start` on, by default the array's lower bound
