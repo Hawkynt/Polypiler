@@ -179,7 +179,8 @@ the call runs - the function, what it calls, an argument evaluated later - may w
 the function keeps the parameter past the call, as a closure that may run later, a generator or an async function
 does. The import follows which arrays each function writes and returns through its parameters, the fields by their
 key, the variables of the module and the arrays other arrays hold, and through the calls of the file. Typed arrays
-and a `DataView` over one made `ArrayBuffer` are one memory there, whatever their elements (#2926). A function of
+and a `DataView` over one made `ArrayBuffer` are one memory there, whatever their elements (#2926), and `o[key]` is the field the key names, or any field of the
+class where the key is known only at run time (#2955). A function of
 the module then takes the view itself, in a copy of it for views. A member of a class, and a function that keeps the
 parameter, has no such copy, and the call is refused with `PLY1102`. Two arrays a caller from outside passes, or
 stores into two fields, are taken as two, as for an Array copied at the boundary (#2431).

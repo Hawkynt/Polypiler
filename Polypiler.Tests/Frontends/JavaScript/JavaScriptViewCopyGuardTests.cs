@@ -321,6 +321,53 @@ public sealed class JavaScriptViewCopyGuardTests {
     /** @returns {int32} */
     export function f() { const m = new ArrayBuffer(4); const a = new Uint8Array(m); const w = new Uint32Array(m); for (let i = 0; i < 4; ++i) a[i] = i + 1; return g(a.subarray(1), w[0] = 0x07070707); }
     """, 7, TestName = "{m}(a wider typed array over the ArrayBuffer written by a later argument)")]
+  [TestCase("""
+    export class K { constructor() { /** @type {Uint8Array} */ this.b = new Uint8Array([1, 2, 3, 4]); /** @type {Uint8Array} */ this.c = new Uint8Array([5, 6, 7, 8]); } }
+    /** @param {Uint8Array} data @param {K} k @param {string} key @returns {int32} */
+    export function g(data, k, key) { k[key][1] = 7; return data[0]; }
+    /** @param {string} n @returns {int32} */
+    export function h(n) { const k = new K(); return g(k.b.subarray(1), k, n); }
+    /** @returns {int32} */
+    export function f() { return h("b"); }
+    """, 7, TestName = "{m}(a field a key known at run time names)")]
+  [TestCase("""
+    export class K { constructor() { /** @type {Uint8Array} */ this.b = new Uint8Array([1, 2, 3, 4]); /** @type {Uint8Array} */ this.c = new Uint8Array([5, 6, 7, 8]); } }
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @param {K} k @param {string} key @returns {Uint8Array} */
+    function at(k, key) { return k[key]; }
+    /** @returns {int32} */
+    export function f() { const k = new K(); return g(k.b.subarray(1), at(k, "b")); }
+    """, 7, TestName = "{m}(a field a function reads by a literal key)")]
+  [TestCase("""
+    export class K { constructor() { /** @type {Uint8Array} */ this.b = new Uint8Array([1, 2, 3, 4]); /** @type {Uint8Array} */ this.c = new Uint8Array([5, 6, 7, 8]); } }
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @param {K} k @param {string} key @returns {Uint8Array} */
+    export function at(k, key) { return k[key]; }
+    /** @param {string} n @returns {int32} */
+    export function h(n) { const k = new K(); return g(k.b.subarray(1), at(k, n)); }
+    /** @returns {int32} */
+    export function f() { return h("b"); }
+    """, 7, TestName = "{m}(a field a function reads by a key known at run time)")]
+  [TestCase("""
+    export class K { constructor() { /** @type {Uint8Array} */ this.b = new Uint8Array([1, 2, 3, 4]); /** @type {Uint8Array} */ this.c = new Uint8Array([5, 6, 7, 8]); } }
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @param {K} k @param {string} key @returns {Uint8Array} */
+    function at(k, key) { return k[key]; }
+    /** @returns {int32} */
+    export function f() { const k = new K(); const a = at(k, "b"); return g(a.subarray(1), k.b); }
+    """, 7, TestName = "{m}(a view of a field read by a key)")]
+  [TestCase("""
+    export class K { constructor() { /** @type {Uint8Array} */ this.b = new Uint8Array([1, 2, 3, 4]); /** @type {Uint8Array} */ this.c = new Uint8Array([5, 6, 7, 8]); } }
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @param {K} k @param {string} key @returns {int32} */
+    function h(k, key) { return g(k[key].subarray(1), k.b); }
+    /** @returns {int32} */
+    export function f() { return h(new K(), "b"); }
+    """, 7, TestName = "{m}(a view of a field read by a key in the call)")]
   public void AViewWrittenDuringTheCall_IsPassedAsTheView(string source, int node) => AssertGives(source, node);
 
   /// <summary>Boundary: nothing the call runs writes the viewed array, so the copy is taken and the function stays the one it is.</summary>

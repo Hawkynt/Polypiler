@@ -287,7 +287,11 @@ internal sealed partial class TypeInference {
   private void Store(FunctionModel model, Node node) {
     switch (node) {
       case AssignmentExpression { Left: MemberExpression target } stored when model.Bindings.GetValueOrDefault(target) is not Variable:
-        this.Hold(Binder.KeyOf(target) is { } key && !IsElement(target) ? new(SourceKind.Field, key) : new(SourceKind.Row), this.Sources(model, stored.Right));
+        if (this.KeyedNames(target) is { } named)
+          foreach (var possible in named)
+            this.Hold(new(SourceKind.Field, possible), this.Sources(model, stored.Right));
+        else
+          this.Hold(Binder.KeyOf(target) is { } key && !IsElement(target) ? new(SourceKind.Field, key) : new(SourceKind.Row), this.Sources(model, stored.Right));
         // A setter of the key is called with the value.
         if (Binder.KeyOf(target) is { } set)
           foreach (var parameter in this.Accessors(MemberKind.Setter, set).SelectMany(setter => setter.Parameters))
@@ -313,6 +317,14 @@ internal sealed partial class TypeInference {
         foreach (var parameter in callee.Parameters)
           this.Hold(new(SourceKind.Passed, parameter), this.Through(reaching, callee, [new(SourceKind.Passed, parameter)]));
   }
+
+  /// <summary>
+  /// The fields <c>o[key]</c> of an object of a class may be (#2955): the one a copy by key binds the key to, or any of the class;
+  /// <see langword="null"/> for every other member.
+  /// </summary>
+  private IReadOnlyCollection<string>? KeyedNames(MemberExpression member)
+    => !IsElement(member) || this.Of(member.Object).Class is not { } holder || this.Of(member.Property).Kind != JsKind.String ? null
+      : this.BoundKey(member) is { } bound ? [bound] : [.. holder.Keys];
 
   private static bool IsElement(MemberExpression member) => member is { Computed: true, Property: not StringLiteral };
 
@@ -471,6 +483,9 @@ internal sealed partial class TypeInference {
         into.Add(new(SourceKind.Field, key));
         foreach (var getter in this.Accessors(MemberKind.Getter, key))
           into.UnionWith(this.EffectsOf(getter).Returns);
+        break;
+      case MemberExpression keyed when this.KeyedNames(keyed) is { } named:
+        into.UnionWith(named.Select(name => new Source(SourceKind.Field, name)));
         break;
       case MemberExpression:
         if (this.MayHold(node))
