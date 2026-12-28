@@ -174,12 +174,15 @@ where a view is expected makes the place an optional memory, which traps on a re
 node throws there (#2848, [ADR 0305](../adr/0305-optional-memory.md)). An array that may be `undefined`
 there is refused with `PLY1102`, and so is a view that genuinely shares a buffer with another, as two
 views over one `ArrayBuffer` do. A view passed where the function only reads an array of its elements is
-the `ViewToArray` copy of them at the call (#2839), except where the copy could be told apart (#2675): where
-another argument of the call names the array a `subarray` is of, or a view of it, where the function is
-declared inside the caller, which reaches its locals, and where the function keeps the parameter past the
-call - in a field, a variable, a list, its result or a closure. A write to the viewed array through a field
-or a module variable while the function runs is not followed, as for an Array copied at the boundary
-(#2431). A view that escapes into a variable of the module or a closure is not imported yet. `for…of` over
+the `ViewToArray` copy of them at the call (#2839), unless the copy could be told from the view (#2675): something
+the call runs - the function, what it calls, an argument evaluated later - may write the array the view is of, or
+the function keeps the parameter past the call, as a closure that may run later, a generator or an async function
+does. The import follows which arrays each function writes and returns through its parameters, the fields by their
+key, the variables of the module and the arrays other arrays hold, and through the calls of the file. A function of
+the module then takes the view itself, in a copy of it for views. A member of a class, and a function that keeps the
+parameter, has no such copy, and the call is refused with `PLY1102`. Two arrays a caller from outside passes, or
+stores into two fields, are taken as two, as for an Array copied at the boundary (#2431).
+A view that escapes into a variable of the module or a closure is not imported yet. `for…of` over
 a plain `Array` is refused.
 
 ## C# backend

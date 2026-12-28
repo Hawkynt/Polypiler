@@ -270,41 +270,6 @@ internal sealed partial class Lowering {
     => value.Type.IsMemory ? AsView(value) : value.Type is { IsOptional: true, Underlying.IsMemory: true } ? AsView(new IrUnwrap(value)) : value;
 
   /// <summary>
-  /// Whether the function a view argument is passed to may write the array the view is of while it reads its copy (#2675): the view
-  /// is a <c>subarray</c> of a local or a parameter of the caller, directly or through a <c>const</c> that holds it, and another
-  /// argument that names that variable or a view of it goes to a parameter the function writes, or the function is nested in the
-  /// caller and reaches its locals. Two views of one array the function only reads are copied each (faest.js's <c>Owf(p, owfKey, 0,
-  /// owfIn, 0)</c>). A function of the file outside the caller reaches its locals only through its arguments. What another holder of
-  /// the array - a field, a module variable - writes is not followed, as for an Array copied at the boundary (#2431).
-  /// </summary>
-  private bool ReachesBacking(Node argument, CallExpression? call, IReadOnlyList<Variable>? parameters, bool inCaller)
-    => this.Backing(argument) is { } backing && (inCaller || call is not null && call.Arguments.Select((other, index) => (other, index)).Any(pair => pair.other != argument
-      && (parameters is null || pair.index >= parameters.Count || !types.OnlyReads(parameters[pair.index])) && this.Names(pair.other, backing)));
-
-  /// <summary>The local or the parameter a view is a <c>subarray</c> of, or <see langword="null"/> where that is no variable of the function.</summary>
-  private Variable? Backing(Node view) => view switch {
-    CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "subarray" }, Object: Identifier held } }
-      => this._model.Bindings.GetValueOrDefault(held) as Variable,
-    Identifier name when this._model.Bindings.GetValueOrDefault(name) is Variable { IsConstant: true } local
-      => this.Initializer(local) is { } init ? this.Backing(init) : null,
-    _ => null
-  };
-
-  /// <summary>The value a <c>const</c> of the function is declared with, or <see langword="null"/>.</summary>
-  private Node? Initializer(Variable local)
-    => (this._model.Candidate.Function as Node)?.DescendantNodes().OfType<VariableDeclarator>().FirstOrDefault(declarator => declarator.Id == local.Declaration)?.Init;
-
-  /// <summary>Whether an argument names a variable, or holds a view of it.</summary>
-  private bool Names(Node argument, Variable variable)
-    => argument.DescendantNodesAndSelf().OfType<Identifier>().Any(name => this._model.Bindings.GetValueOrDefault(name) is Variable named
-      && (named == variable || named.IsConstant && this.Backing(name) == variable));
-
-  /// <summary>Whether a function is declared inside the one being lowered, which reaches its locals.</summary>
-  private bool Nested(FunctionModel target)
-    => this._model.Candidate.Function is Node lowered && target.Candidate.Function != this._model.Candidate.Function
-      && lowered.DescendantNodes().Contains((Node)target.Candidate.Function);
-
-  /// <summary>
   /// A view as the memory a field keeps (#1325): the view of a typed array, or of a memory, or a part of
   /// such a view, made again as a memory of the same elements. A memory read as a span is that memory. A
   /// view that is not made where it is stored - a parameter - is refused: it could be of the stack.

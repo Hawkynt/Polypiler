@@ -203,4 +203,305 @@ public sealed class JavaScriptViewCopyGuardTests {
     var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
     Assert.That(System.Convert.ToDouble(compiled.Method("f").Invoke(null, [])), Is.EqualTo(node));
   }
+
+  /// <summary>
+  /// One case per way the viewed array is written while the function reads the parameter (#2675): the call passes the view itself, to a
+  /// copy of the function for views, and gives node's value in the interpreter and in C#. Main gave the copy's value for each.
+  /// </summary>
+  [TestCase("""
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); const other = buf; return g(buf.subarray(1), other); }
+    """, 7, TestName = "{m}(the array through a const)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); const other = buf; return g(other.subarray(1), buf); }
+    """, 7, TestName = "{m}(a view of the array through a const)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); let v = buf.subarray(0); v = buf.subarray(1); return g(v, buf); }
+    """, 7, TestName = "{m}(a view a let holds)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @param {boolean} c @returns {int32} */
+    export function h(c) { const buf = new Uint8Array([1, 2, 3, 4]); return g(c ? buf.subarray(1) : buf.subarray(2), buf); }
+    /** @returns {int32} */
+    export function f() { return h(true); }
+    """, 7, TestName = "{m}(a choice of views)")]
+  [TestCase("""
+    const M = new Uint8Array([1, 2, 3, 4]);
+    /** @param {Uint8Array} data @returns {int32} */
+    export function g(data) { M[1] = 7; return data[0]; }
+    /** @returns {int32} */
+    export function f() { return g(M.subarray(1)); }
+    """, 7, TestName = "{m}(a variable of the module)")]
+  [TestCase("""
+    const M = new Uint8Array([1, 2, 3, 4]);
+    function w() { M[1] = 7; }
+    /** @param {Uint8Array} data @returns {int32} */
+    export function g(data) { w(); return data[0]; }
+    /** @returns {int32} */
+    export function f() { return g(M.subarray(1)); }
+    """, 7, TestName = "{m}(a function the callee calls)")]
+  [TestCase("""
+    export class K { constructor() { /** @type {Uint8Array} */ this.b = new Uint8Array([1, 2, 3, 4]); } }
+    /** @param {Uint8Array} data @param {K} k @returns {int32} */
+    export function g(data, k) { k.b[1] = 7; return data[0]; }
+    /** @returns {int32} */
+    export function f() { const k = new K(); return g(k.b.subarray(1), k); }
+    """, 7, TestName = "{m}(a field of an argument)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @param {Uint8Array} b @param {Uint8Array} c @returns {int32} */
+    export function h(b, c) { return g(b.subarray(1), c); }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return h(buf, buf); }
+    """, 7, TestName = "{m}(one array for two parameters)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into.set(new Uint8Array([7, 7])); return data[0]; }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return g(buf.subarray(1), buf); }
+    """, 7, TestName = "{m}(set)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into.fill(7); return data[0]; }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return g(buf.subarray(1), buf); }
+    """, 7, TestName = "{m}(fill)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1]++; return data[0]; }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return g(buf.subarray(1), buf); }
+    """, 3, TestName = "{m}(an increment)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {Uint8Array} into @param {int32} n @returns {int32} */
+    export function g(data, into, n) { if (n > 0) return g(data, into, n - 1); into[1] = 7; return data[0]; }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return g(buf.subarray(1), buf, 3); }
+    """, 7, TestName = "{m}(a call to itself)")]
+  [TestCase("""
+    const L = [new Uint8Array(4), new Uint8Array(4)];
+    /** @returns {Uint8Array} */
+    function mk() { return L[0]; }
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @returns {int32} */
+    export function f() { const a = mk(), b = mk(); return g(a.subarray(1), b); }
+    """, 7, TestName = "{m}(a function that gives a kept array)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {int32} x @returns {int32} */
+    export function g(data, x) { return data[0] + x; }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return g(buf.subarray(1), buf[1] = 7); }
+    """, 14, TestName = "{m}(an argument evaluated later)")]
+  public void AViewWrittenDuringTheCall_IsPassedAsTheView(string source, int node) => AssertGives(source, node);
+
+  /// <summary>Boundary: nothing the call runs writes the viewed array, so the copy is taken and the function stays the one it is.</summary>
+  [TestCase("""
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); const o = new Uint8Array(4); return g(buf.subarray(1), o) * 10 + o[1]; }
+    """, 27, TestName = "{m}(another array written)")]
+  [TestCase("""
+    /** @returns {Uint8Array} */
+    function mk() { return new Uint8Array(4); }
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @returns {int32} */
+    export function f() { const a = mk(), b = mk(); a[1] = 5; return g(a.subarray(1), b) * 10 + b[1]; }
+    """, 57, TestName = "{m}(two arrays of one function)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @param {Uint8Array} a @param {Uint8Array} b @returns {int32} */
+    export function h(a, b) { return g(a.subarray(1), b); }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); const o = new Uint8Array(4), p = new Uint8Array(4); return h(buf, o) * 10 + h(o, p); }
+    """, 27, TestName = "{m}(arrays that change places between calls)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @returns {int32} */
+    export function g(data) { let s = 0; [0, 1].forEach(i => { s += data[i]; }); return s; }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return g(buf.subarray(1)); }
+    """, 5, TestName = "{m}(a callback that runs within)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @returns {int32} */
+    export function g(data) { const at = (/** @type {int32} */ i) => data[i]; return at(0) + at(1); }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return g(buf.subarray(1)); }
+    """, 5, TestName = "{m}(a function inside that is only called)")]
+  [TestCase("""
+    export class K {
+      constructor() { /** @type {Uint8Array} */ this.b = new Uint8Array([1, 2, 3, 4]); }
+      /** @param {Uint8Array} data @returns {int32} */
+      up(data) { this.b[1] = 7; return data[0]; }
+      /** @param {Uint8Array} data @returns {int32} */
+      two(data) { return this.up(data.subarray(1)); }
+    }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return new K().two(buf); }
+    """, 2, TestName = "{m}(a method that fills its own buffer)")]
+  [TestCase("""
+    export class K {
+      /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+      g(data, into) { into[1] = 7; return data[0]; }
+    }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); const o = new Uint8Array(4); return new K().g(buf.subarray(1), o) * 10 + o[1]; }
+    """, 27, TestName = "{m}(a method and another array)")]
+  public void AViewNothingWrites_IsCopied(string source, int node) {
+    var module = AssertGives(source, node);
+    Assert.That(module.Functions.Select(function => function.Name), Has.None.Contains("<"));
+  }
+
+  /// <summary>Error paths: a member has no copy for views, and a function that keeps the parameter takes none, so a call whose copy
+  /// could be told from the view is refused by name (#2675).</summary>
+  [TestCase("""
+    export class K {
+      /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+      g(data, into) { into[1] = 7; return data[0]; }
+    }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return new K().g(buf.subarray(1), buf); }
+    """, TestName = "{m}(a method)")]
+  [TestCase("""
+    export class K {
+      /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+      static g(data, into) { into[1] = 7; return data[0]; }
+    }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return K.g(buf.subarray(1), buf); }
+    """, TestName = "{m}(a static method)")]
+  [TestCase("""
+    export class K {
+      /** @param {Uint8Array} data @param {Uint8Array} into */
+      constructor(data, into) { into[1] = 7; /** @type {int32} */ this.v = data[0]; }
+    }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return new K(buf.subarray(1), buf).v; }
+    """, TestName = "{m}(a constructor)")]
+  [TestCase("""
+    export class A {
+      /** @param {Uint8Array} data @param {Uint8Array} into */
+      constructor(data, into) { into[1] = 7; /** @type {int32} */ this.v = data[0]; }
+    }
+    export class K extends A {
+      /** @param {Uint8Array} b */
+      constructor(b) { super(b.subarray(1), b); }
+    }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return new K(buf).v; }
+    """, TestName = "{m}(a constructor of the base)")]
+  [TestCase("""
+    export class A {
+      /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+      g(data, into) { return data[0]; }
+    }
+    export class K extends A {
+      /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+      g(data, into) { into[1] = 7; return data[0]; }
+    }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); /** @type {A} */ const k = new K(); return k.g(buf.subarray(1), buf); }
+    """, TestName = "{m}(an override)")]
+  [TestCase("""
+    export class K {
+      constructor() { /** @type {Uint8Array} */ this.b = new Uint8Array([1, 2, 3, 4]); }
+      /** @param {Uint8Array} data @returns {int32} */
+      g(data) { this.b[1] = 7; return data[0]; }
+      /** @returns {int32} */
+      run() { return this.g(this.b.subarray(1)); }
+    }
+    /** @returns {int32} */
+    export function f() { return new K().run(); }
+    """, TestName = "{m}(a field)")]
+  [TestCase("""
+    export class K {
+      constructor() { /** @type {Uint8Array} */ this.b = new Uint8Array([1, 2, 3, 4]); }
+      /** @param {Uint8Array} data @returns {int32} */
+      g(data) { this.b[1] = 7; return data[0]; }
+      /** @returns {int32} */
+      run() { const b = this.b; return this.g(b.subarray(1)); }
+    }
+    /** @returns {int32} */
+    export function f() { return new K().run(); }
+    """, TestName = "{m}(a field a local names)")]
+  [TestCase("""
+    export class K {
+      constructor() { /** @type {Uint8Array} */ this.b = new Uint8Array([1, 2, 3, 4]); }
+      w() { this.b[1] = 7; }
+      /** @param {Uint8Array} data @returns {int32} */
+      g(data) { this.w(); return data[0]; }
+      /** @returns {int32} */
+      run() { return this.g(this.b.subarray(1)); }
+    }
+    /** @returns {int32} */
+    export function f() { return new K().run(); }
+    """, TestName = "{m}(a field through a method)")]
+  [TestCase("""
+    export class K {
+      constructor() { /** @type {Uint8Array} */ this.b = new Uint8Array([1, 2, 3, 4]); }
+      /** @param {int32} v */
+      set first(v) { this.b[1] = v; }
+      /** @param {Uint8Array} data @returns {int32} */
+      g(data) { this.first = 7; return data[0]; }
+    }
+    /** @returns {int32} */
+    export function f() { const k = new K(); return k.g(k.b.subarray(1)); }
+    """, TestName = "{m}(a field through a setter)")]
+  [TestCase("""
+    export class K {
+      constructor() { /** @type {Uint8Array} */ this.b = new Uint8Array([1, 2, 3, 4]); }
+      /** @param {Uint8Array} data @returns {int32} */
+      up(data) { this.b[1] = 7; return data[0]; }
+      /** @param {Uint8Array} data @returns {int32} */
+      two(data) { return this.up(data.subarray(1)); }
+      /** @returns {int32} */
+      go() { return this.two(this.b); }
+    }
+    /** @returns {int32} */
+    export function f() { return new K().go(); }
+    """, TestName = "{m}(a field handed on)")]
+  [TestCase("""
+    export class K {
+      /** @param {Uint8Array} data @returns {function(): number} */
+      g(data) { return () => data[0]; }
+    }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); const h = new K().g(buf.subarray(1)); buf[1] = 9; return h(); }
+    """, TestName = "{m}(a closure a method returns)")]
+  [TestCase("""
+    /** @param {Uint8Array[]} rows @returns {function(): number} */
+    export function g(rows) { const r = rows[0]; return () => r[0]; }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); const h = g([buf.subarray(1)]); buf[1] = 9; return h(); }
+    """, TestName = "{m}(a row a closure keeps)")]
+  [TestCase("""
+    /** @param {Uint8Array} data */
+    export function* g(data) { yield data[0]; yield data[1]; }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); let s = 0; for (const x of g(buf.subarray(1))) { s = s * 10 + x; buf[2] = 9; } return s; }
+    """, TestName = "{m}(a generator)")]
+  public void AViewACopyCannotStandFor_IsRefused(string source)
+    => Assert.That(Import(source).Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message),
+      Has.Some.Contains("uint8 view where uint8[] is expected"));
+
+  private static IrModule AssertGives(string source, int node) {
+    var module = Imported(source);
+    Assert.That(System.Convert.ToInt32(IrInterpreter.Call(module, "f", [])), Is.EqualTo(node));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(System.Convert.ToInt32(compiled.Method("f").Invoke(null, [])), Is.EqualTo(node));
+    return module;
+  }
+
 }
