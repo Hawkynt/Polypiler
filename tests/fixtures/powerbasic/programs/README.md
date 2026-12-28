@@ -14,9 +14,8 @@ the program built by the pinned PB-Compiler for Linux (`pbc --platform x64`) pri
 `LINKDEMO` links the unit `MATHUNIT.PBU`, which is read from `MATHUNIT.BAS` beside it. `MATHUNIT` is
 the unit itself, a program that prints nothing; PB-Compiler has no expected output for it.
 
-`LOWLEVEL` uses inline assembler, which `pbc --platform x64` does not build. Its `.expected` is what the
-pinned PB-Compiler's DOS target (`pbc -O T.EXE LOWLEVEL.BAS`, the source unmodified) prints under DOSBox-X,
-captured as `T.EXE > OUT.TXT` with the carriage returns removed; it is the same as PB-Compiler's own
-`LOWLEVEL.expected`.
+`LOWLEVEL` uses inline assembler, which `pbc --platform x64` does not build. Its `.expected` is captured
+from PowerBASIC 3.50 PBC.EXE under DOSBox-X (`PBC.EXE -CE T.BAS`), the program's `PRINT` sent to a file and
+the source otherwise unmodified; it is the same as PB-Compiler's own `LOWLEVEL.expected`.
 
 The program of PB-Compiler's `tests` folder that is not here is `INTREG`, which uses `REG`.
