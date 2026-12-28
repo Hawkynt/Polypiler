@@ -111,7 +111,7 @@ public sealed class PointerFrontendTests {
   [TestCase("public static unsafe int F(int[] a) { Func<int> f = () => { int* q = null; return 1; }; return f(); }", "in a lambda or a local function")]
   [TestCase("public static unsafe int F(int[] a) { int* q = null; fixed (int* p = a) { q = p; } return *q; }", "a pointer outlives the block of its region")]
   [TestCase("public static unsafe int F(int[] a) { int* q = null; { int x = 1; q = &x; } return *q; }", "a pointer outlives the block of its region")]
-  [TestCase("public static unsafe int F(int[] a) { fixed (int* p = a) { int* q = p; return *q++; } }", "a step of a pointer whose value is used")]
+  [TestCase("public static unsafe int F(int[] a) { fixed (int* p = a) { int* q = p; return a.Length > 1 && *q++ == 1 ? 1 : 0; } }", "a step of a pointer whose value is used")]
   [TestCase("public static unsafe int F(int[] a, bool c) { fixed (int* p = a) { int* q = c ? p : p + 1; return *q; } }", "a conditional expression of pointers")]
   [TestCase("[SkipLocalsInit] public static unsafe int F() { int* p = stackalloc int[2]; return p[1]; }", "[SkipLocalsInit]")]
   [TestCase("struct S { public int X; } public static unsafe int F() { S s = default; return (&s)->X; }", "a pointer to a struct")]

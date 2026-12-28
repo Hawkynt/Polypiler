@@ -216,8 +216,13 @@ internal sealed partial class Lowering {
     if (strict && type.MayBeNull && type.MayBeUndefined && !(type.Ir is { } both && HoldsBoth(both)))
       throw this.Refuse(other, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(other)}' holds both null and undefined, and the program tells them apart");
 
-    var value = this.Expression(other);
+    // An optional parameter may be undefined, so a test for null alone tells the two apart, as one for undefined does where a call
+    // passes null (#2936); both together are one test (EitherAbsent).
     var isNull = literal is NullLiteral;
+    if (strict && this.TakenAsNull(other) && (isNull || type.MayBeNull) && this._model.Bindings[other] is Variable { Declared.MayBeUndefined: true })
+      throw this.Refuse(other, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(other)}' may be null or undefined, and the program tells them apart");
+
+    var value = this.Expression(other);
     IrExpr test;
     if (this.TakenAsNull(other) && value.Type.IsNullable) {
       // A stated reference its function tests for null or undefined takes either from a caller, and holds both as its null (#2818),
