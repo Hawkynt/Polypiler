@@ -51,7 +51,18 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   /// What a translation refuses of the frozen writes: its errors, and the writes it made on the promise that the target types what it lets
   /// out read-only (#3753), which every target that does not refuses.
   /// </summary>
-  private static IEnumerable<Diagnostic> Refusals(ImportResult result) => [.. result.Diagnostics, .. result.Module?.FrozenBoundary.Writes ?? []];
+  private static IEnumerable<Diagnostic> Refusals(ImportResult result) => [.. result.Diagnostics, .. (result.Module?.FrozenBoundary.Writes ?? []).Select(AsRefusal)];
+
+  /// <summary>
+  /// The refusal a write made on the frozen boundary had before the boundary was marked (#3753), from the warning that names it, so that
+  /// a test asks of either alike that the write is not made silently.
+  /// </summary>
+  private static Diagnostic AsRefusal(Diagnostic warning)
+    => warning with { Message = $"'{warning.Message[..warning.Message.IndexOf(" of '", StringComparison.Ordinal)]} of an Array that may be frozen' is not supported yet" };
+
+  /// <summary>The warning of a write made on the frozen boundary of a target that does not enforce it (#3753).</summary>
+  private static string Unenforced(string write, string array)
+    => $"{write} of '{array}', into which outside code may pass a frozen Array: the frozen case is not enforced on this target";
 
   private static ImportResult Linked(string source) => JavaScriptFrontend.Import("m.js", source, read: _ => null);
 
@@ -337,7 +348,8 @@ public sealed class JavaScriptFrozenArrayWriteTests {
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
     var boundary = result.Module!.FrozenBoundary;
     Assert.That(boundary.Fields.Select(field => field.Name), Is.EqualTo(new[] { "S" }));
-    Assert.That(boundary.Writes.Select(write => write.Message), Is.EqualTo(new[] { "'a store into an element of an Array that may be frozen' is not supported yet" }));
+    Assert.That(boundary.Writes.Select(write => (write.Code, write.Severity, write.Message)),
+      Is.EqualTo(new[] { (JavaScriptFrontend.UnenforcedFreeze, DiagnosticSeverity.Warning, Unenforced("a store into an element", "s")) }));
     Assert.That(boundary.Writes[0].Line, Is.EqualTo(1));
     Assert.That(result.Caveats.Single(caveat => caveat.Id == JavaScriptFrontend.FrozenBoundaryCaveat).Description, Does.StartWith("read-only at the boundary: field G.S; writes safe only so: "));
     Assert.That(IrVerifier.Verify(result.Module), Is.Empty);
@@ -360,6 +372,20 @@ public sealed class JavaScriptFrozenArrayWriteTests {
     Assert.That(marked, Is.EqualTo(1), IrFrozenBoundary.Describe(result.Module));
     Assert.That(boundary.Writes, Has.Count.EqualTo(1));
     Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module, "run", [])), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// #3753 ruling: a frozen Array the translation itself passes into the parameter is no boundary write but a write that may meet a frozen
+  /// Array, refused by name - JavaScript throws TypeError there in strict code, and a write made as written would go through - while the
+  /// unfrozen call of the test above is the boundary warning. A freeze at the call site, and the frozen field handed back, alike.
+  /// </summary>
+  [TestCase("return new G().t(Object.freeze([0, 0]));")]
+  [TestCase("const g = new G(); return g.t(g.S);")]
+  public void AFrozenArrayTheTranslationPassesIntoTheParameter_IsRefusedNotWarned(string body) {
+    var result = Translate("export class G { constructor() { /** @type {number[]} */ this.S = Object.freeze([1, 2]); } /** @param {number[]} s */ t(s) { s[0] = 5; return s[0] + this.S[1]; } } export function run() { " + body + " }");
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => (diagnostic.Code, diagnostic.Message)),
+      Has.Some.EqualTo((JavaScriptFrontend.Unsupported, "'a store into an element of an Array that may be frozen' is not supported yet")), string.Join("; ", result.Diagnostics));
+    Assert.That(result.Module?.FrozenBoundary.Writes ?? [], Is.Empty);
   }
 
   /// <summary>

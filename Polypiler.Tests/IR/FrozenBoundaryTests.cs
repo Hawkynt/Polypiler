@@ -120,8 +120,8 @@ public sealed class FrozenBoundaryTests {
   [Test]
   public void ABackendThatTypesNoBoundary_ReportsTheWrites() {
     var (module, _, _, _) = Module(Everything);
-    Assert.That(IrFrozenBoundary.Refusals(module, honoured: true), Is.Empty);
-    Assert.That(IrFrozenBoundary.Refusals(module, honoured: false), Is.EqualTo(new[] { Write }));
+    Assert.That(IrFrozenBoundary.Warnings(module, honoured: true), Is.Empty);
+    Assert.That(IrFrozenBoundary.Warnings(module, honoured: false), Is.EqualTo(new[] { Write }));
   }
 
   /// <summary>The note names each mark and each write, and a module without any gives none.</summary>

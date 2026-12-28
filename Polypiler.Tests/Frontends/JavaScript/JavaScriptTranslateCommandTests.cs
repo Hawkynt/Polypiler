@@ -148,20 +148,26 @@ public sealed class JavaScriptTranslateCommandTests {
   }
 
   /// <summary>
-  /// #3753: a write the frontend made on the promise that the target types a frozen table it lets out read-only is refused by every backend
-  /// that does not - by name, at the write, exit code 3, nothing written - with the note naming the marked field and the write.
+  /// #3753 ruling: a write the frontend made as written although outside code may pass a frozen Array into it is warned of by every backend
+  /// that does not type the frozen boundary read-only - PLY1109 at the write, naming the Array - and the translation is written, exit code 0,
+  /// with the note naming the marked field and the write. A frozen Array the file itself passes there stays refused: exit code 3, nothing written.
   /// </summary>
   [TestCase("csharp")]
   [TestCase("javascript")]
   [TestCase("python")]
-  public void AWriteMadeOnTheFrozenBoundary_IsRefusedByABackendThatTypesNoBoundary(string target) {
-    var source = "\"use strict\"; class G { constructor() { /** @type {number[]} */ this.S = Object.freeze([1, 2]); } /** @param {number[]} s */ t(s) { s[0] = 5; return s[0] + this.S[1]; } } function make() { return new G(); }";
+  public void AWriteMadeOnTheFrozenBoundary_IsAWarningOfABackendThatTypesNoBoundary(string target) {
+    const string source = "\"use strict\"; class G { constructor() { /** @type {number[]} */ this.S = Object.freeze([1, 2]); } /** @param {number[]} s */ t(s) { s[0] = 5; return s[0] + this.S[1]; } } function make() { return new G(); }";
     var path = Path.Combine(this._directory, "snippet.js");
     File.WriteAllText(path, source);
     var (exitCode, output, error) = Invoke("translate", path, "--from", "javascript", "--to", target, "--output", this._out);
-    Assert.That((exitCode, output), Is.EqualTo((TranslateCommand.UnsupportedConstruct, "")), error);
-    Assert.That(error, Does.Contain("snippet.js(1,").And.Contain("error PLY1102: 'a store into an element of an Array that may be frozen' is not supported yet"));
+    Assert.That((exitCode, output.Length > 0), Is.EqualTo((0, true)), error);
+    Assert.That(error, Does.Contain("snippet.js(1,133): warning PLY1109: a store into an element of 's', into which outside code may pass a frozen Array: the frozen case is not enforced on this target"));
     Assert.That(error, Does.Contain("note js-frozen-boundary: read-only at the boundary: field G.S; writes safe only so: "));
+
+    File.WriteAllText(path, source + " function use() { return make().t(Object.freeze([0, 0])); }");
+    var frozen = Invoke("translate", path, "--from", "javascript", "--to", target, "--output", Path.Combine(this._directory, "frozen"));
+    Assert.That((frozen.ExitCode, frozen.Output), Is.EqualTo((TranslateCommand.UnsupportedConstruct, "")), frozen.Error);
+    Assert.That(frozen.Error, Does.Contain("snippet.js(1,133): error PLY1102: 'a store into an element of an Array that may be frozen' is not supported yet").And.Not.Contain("PLY1109"));
   }
 
   /// <summary>A command line that cannot be carried out is PLY0003, exit code 2, and names what exists.</summary>
