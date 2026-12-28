@@ -40,7 +40,8 @@ public static partial class JavaScriptEmitter {
         var name = this._globals[global];
         this._construct = $"the global '{global.Name}'";
         this.Describe(global.Type);
-        var keyword = global.Type.IsArray && this.Native("const") ? "const" : this.Let;
+        // An array is never replaced, a read-only global never assigned again (#3783): a const where the profile has one.
+        var keyword = (global.Type.IsArray || global.Mutability != IrGlobalMutability.Mutable) && this.Native("const") ? "const" : this.Let;
         // An exported Array the source lists stays a plain Array, as the source made it, where the module only reads and writes its elements (#3783).
         var value = global.Initializer is IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } listed && global.IsPublic && OnlyElements(module, global) ? new JsArray([.. listed.Arguments.Select(this.Value)])
           : global.Initializer is { } initializer ? this.Value(initializer)

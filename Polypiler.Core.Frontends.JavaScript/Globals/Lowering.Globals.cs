@@ -51,7 +51,7 @@ internal sealed partial class Lowering {
 
       // A value an earlier import folded is the constant it computes, which is static (#2754).
       if (this.Folded.TryGetValue(global.Name, out var computed) && ModuleState.Constant(type, computed) is { } folded) {
-        global.Global = new IrGlobal(global.Name, type, folded) { IsPublic = global.IsExported };
+        global.Global = new IrGlobal(global.Name, type, folded) { IsPublic = global.IsExported, Mutability = Handed(global) };
         if (global.IsConstant)
           this._constantGlobals.Add(global.Global);
 
@@ -89,13 +89,19 @@ internal sealed partial class Lowering {
         return;
       }
 
-      global.Global = new IrGlobal(global.Name, type, initializer) { IsPublic = global.IsExported };
+      global.Global = new IrGlobal(global.Name, type, initializer) { IsPublic = global.IsExported, Mutability = Handed(global) };
       if (global.IsConstant)
         this._constantGlobals.Add(global.Global);
     } catch (Refusal refusal) {
       diagnostics.Add(refusal.Diagnostic);
     }
   }
+
+  /// <summary>
+  /// How an exported variable is handed out (#3783): a const, which nothing assigns again, read-only, so that a target names and writes it as
+  /// the constant it is, a list of rows as much as an array; any other variable as the module's own, which it may write.
+  /// </summary>
+  private static IrGlobalMutability Handed(Variable global) => global is { IsExported: true, IsConstant: true } ? IrGlobalMutability.ReadOnly : IrGlobalMutability.Mutable;
 
   /// <summary>The values of the variables of the module an earlier import of the file folded, by name (#2754).</summary>
   public IReadOnlyDictionary<string, object> Folded { get; init; } = new Dictionary<string, object>();
