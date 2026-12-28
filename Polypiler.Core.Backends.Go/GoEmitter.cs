@@ -214,6 +214,9 @@ public static partial class GoEmitter {
       tree = GoWordAppends.Run(tree!, profile, detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
 
     tree = GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(tree!), writer.AsksForClasses));
+    if ((capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile))
+      tree = GoNewValues.Run(tree);
+
     var result = GoTargetPasses.Pipeline.Run(tree!, profile, passes);
     return (result with { Applications = [.. appended, .. result.Applications] }, writer.HelperTexts);
   }

@@ -1,8 +1,8 @@
 @EndToEnd @Layer.go
 Feature: Go backend: strings and arrays that may be null
   A place of a string that may be null is a pointer to a string, and a null array the nil slice, whose
-  length is taken only behind a test. An array of strings with null in it holds pointers. The
-  values are .NET's, of the C# compiler's build of the same source, and node's.
+  length is taken only behind a test. An array of strings with null in it holds pointers. A pointer
+  to a value is made by new from go1.26. The values are .NET's, of the C# compiler's build of the same source, and node's.
 
   Scenario Outline: Null arrays give what .NET gives
     Given the C# classes with arrays that may be null
@@ -59,6 +59,20 @@ Feature: Go backend: strings and arrays that may be null
     Given the C# source "public static class S { public static int F(byte[] d, int n) { if (d == null) n = 1; if (n > 1) n = d.Length; return d.Length + n; } }"
     When it is translated to Go for "go1.27"
     Then the package contains "len(plyNotNilUint8s(d))"
+
+  Scenario Outline: A pointer to a value is made the way the version has
+    Given the JavaScript source "class C { constructor() { this.year = null; this.name = null; } } /** @param {string} s */ export function f(s) { const c = new C(); c.year = 2001; if (s.length > 1) c.name = s; return (c.year === null ? 0 : c.year) + (c.name === null ? 0 : c.name.length); }"
+    When it is translated to Go for "<profile>"
+    Then the package contains "<form>"
+    And the package does not contain "<other>"
+    And f of "abc" gives 2004
+    And f of "a" gives 2001
+
+    Examples:
+      | profile | form            | other           |
+      | go1.25  | &[]int32{2001}  | new(            |
+      | go1.26  | new(int32(2001) | &[]int32{       |
+      | go1.27  | new(int32(2001) | &[]int32{       |
 
   Scenario: A string that may be null as an element of a list is refused
     Given a function that puts a string it has tested for null into a list
