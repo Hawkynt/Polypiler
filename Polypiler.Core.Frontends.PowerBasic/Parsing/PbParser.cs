@@ -160,30 +160,41 @@ internal sealed partial class PbParser {
   }
 
   /// <summary>pb36's removed <c>[ ... ]</c> literal, which PB-Compiler refuses and asks braces for.</summary>
-  private static List<PbInitElement> Bracketed(PbToken bracket)
-    => throw new PbSyntaxException(bracket.File, bracket.Line, "'[ ]' collection literals were removed in pb36: write { ... }");
+  private static List<PbInitElement> Bracketed(PbToken bracket) => throw BracketsRemoved(bracket);
 
-  /// <summary>The loops of <see cref="ForEach"/> over arrays so far, which number their hidden counters.</summary>
+  /// <summary>PB-Compiler's refusal of the removed <c>[ ... ]</c> literal.</summary>
+  private static PbSyntaxException BracketsRemoved(PbToken bracket)
+    => new(bracket.File, bracket.Line, "'[ ]' collection literals were removed in pb36: write { ... }");
+
+  /// <summary>The loops of <see cref="ForEach"/> so far, which number their hidden counters.</summary>
   private int _eaches;
 
   /// <summary>
-  /// pb36's <c>FOR EACH v IN source ... NEXT</c> (#4134) as the counted loop PB-Compiler lowers it to: over a range
-  /// <c>FOR v = lo TO hi [STEP s]</c>; over an array a hidden counter from its <c>LBOUND</c> to its <c>UBOUND</c>
-  /// that copies the element it reaches into <c>v</c> before the body.
+  /// pb36's <c>FOR EACH v IN array ... NEXT</c> (#4134) as the counted loop PB-Compiler lowers it to: a hidden
+  /// counter from the array's <c>LBOUND</c> to its <c>UBOUND</c> that copies the element it reaches into <c>v</c>
+  /// before the body.
   /// </summary>
-  private PbFor ForEach(PbToken keyword, PbExpr variable, PbEachSource source, List<PbStatement> body) {
+  private PbFor ForEach(PbToken keyword, PbExpr variable, PbName array, List<PbStatement> body) {
     if (!this._pb36)
       throw new PbSyntaxException(keyword.File, keyword.Line, "FOR EACH ... IN needs the pb36 dialect");
     var at = At(keyword);
-    if (source.Array is not { } array)
-      return new PbFor(variable, source.From!, source.To!, source.Step, body, at);
-
     var index = new PbName(EachIndex + ++this._eaches, "&", at);
     PbExpr Bound(string name) => new PbCall(new PbName(name, "", at), [array], at);
     return new PbFor(index, Bound("LBOUND"), Bound("UBOUND"), null, [new PbAssign(variable, new PbCall(array, [index], at), at), .. body], at);
   }
 
-  /// <summary>The stem of the hidden counters of <see cref="ForEach"/> over arrays.</summary>
+  /// <summary>A <c>FOR EACH</c> over a range, which pb36 no longer counts over (PB-Compiler's message).</summary>
+  private PbName EachRange(PbToken at)
+    => throw new PbSyntaxException(at.File, at.Line, this._pb36 ? "FOR EACH no longer counts over a range in pb36: write FOR v = lo TO hi [STEP s]" : "FOR EACH ... IN needs the pb36 dialect");
+
+  /// <summary>A <c>FOR EACH</c> over a list of values, which is no source in pb36 (PB-Compiler's message).</summary>
+  private PbName EachList(PbToken at)
+    => throw new PbSyntaxException(at.File, at.Line, this._pb36 ? "FOR EACH expects an array, a slice or a generator" : "FOR EACH ... IN needs the pb36 dialect");
+
+  /// <summary>A <c>FOR EACH</c> over the removed <c>[ ... ]</c> literal.</summary>
+  private static PbName EachBracketed(PbToken bracket) => throw BracketsRemoved(bracket);
+
+  /// <summary>The stem of the hidden counters of <see cref="ForEach"/>.</summary>
   private const string EachIndex = "PLYEACH";
 
   private static PbAt At(PbToken token) => new(token.File, token.Line);

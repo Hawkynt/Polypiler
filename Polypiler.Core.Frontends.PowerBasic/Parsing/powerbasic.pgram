@@ -211,11 +211,13 @@ Argument[PbExpr]: 'BYVAL' e=&&(Expression) { new PbParenthesized(e, e.At, true) 
 
 # A variable, an element or a field, as INCR, SWAP, READ and FOR name it.
 Target[PbExpr]: &&(Postfix)
-# what pb36's FOR EACH runs over: a range in brackets, an array, or a bare range with an optional STEP
-EachSource[PbEachSource]:
-    | '[' a=&&(Expression) &&'TO' b=&&(Expression) &&']' { new PbEachSource(a, b, null, null) }
-    | n=IDENT ('(' ')')? &(LINEEND | ':') { new PbEachSource(null, null, null, new PbName(n.Text, n.Suffix, At(n))) }
-    | a=&&(Expression) &&'TO' b=&&(Expression) s=('STEP' e=&&(Expression) { e })? { new PbEachSource(a, b, s, null) }
+# what pb36's FOR EACH runs over: an array. A range, a list and the removed brackets are refused with pbc's messages.
+EachSource[PbName]:
+    | k='[' { EachBracketed(k) }
+    | k='{' Expression 'TO' { this.EachRange(k) }
+    | k='{' { this.EachList(k) }
+    | n=IDENT ('(' ')')? &(LINEEND | ':') { new PbName(n.Text, n.Suffix, At(n)) }
+    | a=&&(Expression) k=&&'TO' { this.EachRange(k) }
 
 Counter[PbExpr]: n=&&(IDENT) { new PbName(n.Text, n.Suffix, At(n)) }
 
