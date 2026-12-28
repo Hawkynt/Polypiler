@@ -32,6 +32,7 @@ internal sealed class CppFronts {
   private readonly Dictionary<IrField, bool> _alone = new(ReferenceEqualityComparer.Instance);
   private readonly Dictionary<IrStmt, CppFront> _fronts = new(ReferenceEqualityComparer.Instance);
   private readonly HashSet<string> _emptied = new(StringComparer.Ordinal);
+  private readonly HashSet<(string Function, IrLocal Name)> _followed = [];
 
   /// <summary>Finds the loops of a module.</summary>
   /// <param name="module">The module as it is written.</param>
@@ -121,8 +122,11 @@ internal sealed class CppFronts {
     if (takes.Count == 0 || nodes.Count(node => IsSame(node, list)) != takes.Count + lengths || IsWritten(function, holder))
       return null;
 
-    // Another variable may hold the list, unless it was given a new one that is not stored in the field.
+    // Another variable may hold the list, unless it was given a new one that is not stored in the field. Variables of
+    // one name and type in two blocks are equal, so one of the loop counts as its own where nothing else declares it.
     var inside = body.OfType<IrDeclare>().Select(declare => declare.Local).ToHashSet();
+    inside.ExceptWith(function.Parameters);
+    inside.ExceptWith(Statements(function).OfType<IrDeclare>().Except(body.OfType<IrDeclare>(), ReferenceEqualityComparer.Instance).Cast<IrDeclare>().Select(declare => declare.Local));
     var others = nodes.OfType<IrLocalRef>().Select(read => read.Local).Where(local => local.Type == list.Type && local != holder && !inside.Contains(local)).Distinct();
     var field = (list as IrFieldLoad)?.Field;
     if (!others.All(local => this.IsNew(function, local) && !Statements(function).Any(statement => statement is IrFieldStore { Value: var value } store && ReferenceEquals(store.Field, field) && Is(value, local))))
@@ -148,10 +152,13 @@ internal sealed class CppFronts {
 
   private static bool Stores(IReadOnlyList<IrStmt> statements, IrField field) => CppInPlace.Statements(new(statements)).Any(statement => statement is IrFieldStore store && ReferenceEquals(store.Field, field));
 
-  /// <summary>Whether a variable is given a new list where it is declared and keeps it.</summary>
-  private bool IsNew(IrFunction function, IrLocal local)
+  /// <summary>Whether a variable, and every other one of its name, is given a new list where it is declared and keeps it.</summary>
+  private bool IsNew(IrFunction function, IrLocal local) => IsGiven(function, local, this.IsMade);
+
+  private static bool IsGiven(IrFunction function, IrLocal local, Func<IrExpr, bool> isMade)
     => !function.Parameters.Contains(local) && !IsWritten(function, local)
-      && Statements(function).OfType<IrDeclare>().Where(declare => declare.Local == local).ToList() is [{ Initializer: { } made }] && this.IsMade(made);
+      && Statements(function).OfType<IrDeclare>().Where(declare => declare.Local == local).ToList() is { Count: > 0 } declared
+      && declared.All(declare => declare.Initializer is { } made && isMade(made));
 
   /// <summary>Whether an expression makes a list nobody else has.</summary>
   private bool IsMade(IrExpr value) => value switch {
@@ -161,8 +168,8 @@ internal sealed class CppFronts {
 
   /// <summary>Whether a function returns a list it made and gave to nothing else.</summary>
   private bool GivesNew(IrFunction function)
-    => Statements(function).OfType<IrReturn>().ToList() is [{ Value: IrLocalRef { Local: var returned } }] && !IsWritten(function, returned)
-      && Statements(function).Any(statement => statement is IrDeclare { Initializer: IrCollection { Op: IrCollectionOp.ListNew } } declare && declare.Local == returned)
+    => Statements(function).OfType<IrReturn>().ToList() is [{ Value: IrLocalRef { Local: var returned } }]
+      && IsGiven(function, returned, made => made is IrCollection { Op: IrCollectionOp.ListNew })
       && this.IsKept(function, node => Is(node, returned), null, isReturned: true);
 
   private static bool IsWritten(IrFunction function, IrLocal local) => CppInPlace.Captured(function.Body).Contains(local) || IrReferences.Bound(function).Contains(local)
@@ -190,7 +197,7 @@ internal sealed class CppFronts {
     // A use no parent or statement below accounts for is one that is not known.
     return nodes.Count(names) == nodes.Sum(node => IrTree.Operands(node).Where((operand, index) => names(operand) && this.IsWork(node, index)).Count())
       + Statements(function).Count(statement => statement switch {
-        IrDeclare { Initializer: { } value } declare => names(value) && !IsWritten(function, declare.Local) && this.IsKept(function, node => Is(node, declare.Local), field),
+        IrDeclare { Initializer: { } value } declare => names(value) && !IsWritten(function, declare.Local) && this.IsFollowed(function, declare.Local, field),
         IrForEachCollection each => names(each.Collection),
         IrFieldStore store => field is not null && ReferenceEquals(store.Field, field) && names(store.Value),
         IrReturn { Value: { } value } => isReturned && names(value),
@@ -198,10 +205,22 @@ internal sealed class CppFronts {
       });
   }
 
+  /// <summary>Whether every use of a second name of a list only works with it. Names that are given each other, in two blocks, do not count.</summary>
+  private bool IsFollowed(IrFunction function, IrLocal name, IrField? field) {
+    if (!this._followed.Add((function.Name, name)))
+      return false;
+
+    var kept = this.IsKept(function, node => Is(node, name), field);
+    this._followed.Remove((function.Name, name));
+    return kept;
+  }
+
   /// <summary>Whether a node only works with the list that is its operand.</summary>
   private bool IsWork(IrExpr node, int operand) => node switch {
-    IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet or IrCollectionOp.ListSet or IrCollectionOp.ListAdd or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt
-      or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear or IrCollectionOp.ListCopyToArray } => operand == 0,
+    IrCollection {
+      Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet or IrCollectionOp.ListSet or IrCollectionOp.ListAdd or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt
+      or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear or IrCollectionOp.ListCopyToArray
+    } => operand == 0,
     IrIsNull => true,
     IrCall call => this.IsLent(call.Function, operand),
     // The object is the first operand and the first parameter; a static method has neither.

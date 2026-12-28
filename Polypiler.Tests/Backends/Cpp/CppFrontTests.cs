@@ -141,8 +141,14 @@ public sealed class CppFrontTests {
     yield return Case("a variable of a function that keeps the list", $"public void Run() {{ var list = this.Some(); {OfVariable} }} private List<int> Some() {{ var r = new List<int>(); this._other = r; return r; }}");
     yield return Case("a variable of a function that changes its mind", $"public void Run() {{ var list = this.Some(); {OfVariable} }} private List<int> Some() {{ var r = new List<int>(); r = this._other; return r; }}");
     yield return Case("a variable of a function that returns a second name", $"public void Run() {{ var list = this.Some(); {OfVariable} }} private List<int> Some() {{ var r = this._other; r.Add(1); return r; }}");
+    yield return Case("a variable of a function with two variables of one name", $"public void Run() {{ var list = Some(this._other); {OfVariable} }} private static List<int> Some(List<int> l) {{ {{ var r = new List<int>(); r.Add(1); l.Add(r.Count); }} {{ var r = l; r.Add(2); return r; }} }}");
+    yield return Case("two second names that swap theirs", $"public void Run() {{ {Loop} }} public void Swap(int n) {{ if (n > 3) {{ var r = this._buffer; r.Add(1); var s = r; s.Add(n); r.Add(2); }} else {{ var s = this._buffer; s.Add(1); var r = s; r.Add(n); s.Add(2); }} }}");
     yield return Case("a variable of a function that returns one of two", $"public void Run() {{ var list = this.Some(3); {OfVariable} }} private List<int> Some(int n) {{ if (n > this._sum) return this._other; return new List<int>(); }}");
   }
+
+  [Test]
+  public void TwoLoopsWithVariablesOfOneName_AreBothTakenFromTheFront()
+    => Assert.That(Emitted(Class($"public void Run() {{ {Loop} this._buffer.Add(1); {Loop} }}")).Split("for (PlyFront<"), Has.Length.EqualTo(3));
 
   [TestCaseSource(nameof(Seen))]
   public void AListSomethingElseMaySee_IsShortenedBlockByBlock(string members) => Assert.That(Emitted(Class(members)), Does.Not.Contain("PlyFront"));
