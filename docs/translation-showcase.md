@@ -61715,30 +61715,8 @@ public class StaticsShowcase {
 ```cpp
 #include "statics_showcase.hpp"
 #include <array>
-#include <cstddef>
-#include <stdexcept>
 
 namespace statics_showcase {
-
-namespace {
-
-[[noreturn]] void ply_throw_index() {
-  throw std::out_of_range("index out of range");
-}
-template <typename C>
-inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    ply_throw_index();
-  return arr[static_cast<std::size_t>(index)];
-}
-template <typename C>
-inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    ply_throw_index();
-  return arr[static_cast<std::size_t>(index)];
-}
-
-} // namespace
 
 namespace {
 
@@ -61750,7 +61728,7 @@ std::int32_t ply_g_counter = 1;
 
 std::int32_t next_weighted(std::int32_t index) {
   std::int32_t slot = index & 3;
-  std::int32_t value = static_cast<std::int32_t>((static_cast<std::uint32_t>(ply_g_counter) * static_cast<std::uint32_t>(ply_at(ply_c_weights, slot))) + 7u);
+  std::int32_t value = static_cast<std::int32_t>((static_cast<std::uint32_t>(ply_g_counter) * static_cast<std::uint32_t>(ply_c_weights[slot])) + 7u);
   ply_g_counter += 1u;
   return value;
 }
