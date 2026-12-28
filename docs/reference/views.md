@@ -123,6 +123,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | `array[a..b]` | `ViewToArray` of the slice: C# copies |
 | `v[i]`, `v[^n]`, `.Length`, `.IsEmpty`, `foreach` | element load and store, `ViewLength` |
 | `stackalloc T[n]` into a span | `StackAlloc` |
+| `stackalloc T[] { … }`, `stackalloc T[n] { … }`, `stackalloc[] { … }` into a span (#3895) | `ViewOf` of an `ArrayOf` of the values, as `[ … ]` |
 | `CopyTo`, `TryCopyTo`, `Fill`, `Clear`, `SequenceEqual`, `ToArray` | `ViewCopy`, `ViewTryCopy`, `ViewFill`, `ViewEqual`, `ViewToArray` |
 | `v.StartsWith(p)`, `v.EndsWith(p)` of two views or arrays (#3454) | `ViewLength(v) >= ViewLength(p)`, then `ViewEqual` of that part of `v` and `p`; the length of a table and of an array of constants is a constant; an operand that is not the same when read again is held in a temporary. The overloads of one value and of a comparer are refused |
 | `MemoryMarshal.Cast<TFrom, TTo>`, `AsBytes` into a read-only span | `Reinterpret` |
@@ -133,7 +134,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 
 The frontend refuses each of these with `PLY1002`, naming it: `MemoryMarshal.GetReference`,
 `CreateSpan` and `CreateReadOnlySpan`; a `ref` local; `==` and `!=` of two spans, which compare addresses; a span of anything but a number; `stackalloc`
-with an initializer; `MemoryMarshal.Cast` and `AsBytes` into a writable span; a cast to a span by an operator the source declares; and any member of the span types the table does not
+with an initializer into a pointer; `MemoryMarshal.Cast` and `AsBytes` into a writable span; a cast to a span by an operator the source declares; and any member of the span types the table does not
 list, such as `MemoryExtensions.Reverse`; a member of the memory types the table does not list, such as
 `Memory<T>.CopyTo`; a memory field of a record and a static memory field. A `[SkipLocalsInit]` method needs unsafe code, which the
 compiler refuses (`PLY1000`).

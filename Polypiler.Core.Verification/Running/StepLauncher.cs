@@ -16,6 +16,9 @@ public enum StepEnd {
   /// <summary>The wall-time limit was reached.</summary>
   TimedOut,
 
+  /// <summary>The process tree used up its processor-time budget (#3836).</summary>
+  CpuExceeded,
+
   /// <summary>The memory limit was exceeded.</summary>
   MemoryExceeded,
 
@@ -217,6 +220,11 @@ public static class StepLauncher {
 
         if (capture.Exceeded) {
           end = StepEnd.OutputExceeded;
+          break;
+        }
+
+        if (limits.CpuTime is { } budget && cpu > budget) {
+          end = StepEnd.CpuExceeded;
           break;
         }
 
