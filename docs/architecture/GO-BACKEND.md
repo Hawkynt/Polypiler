@@ -77,8 +77,8 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | `Add` `Sub` `Mul`, bitwise | Go's operator; on a narrow type widened and narrowed back, the operator of the narrow type |
 | wrapping conversion of a computation (#3106) | on the type it ends in where that takes fewer conversions, `uint32(int32(a) ^ int32(b))` is `a ^ b` and `uint8(int32(w>>8) & 255)` is `uint8(w >> 8)`: the low bits of sums, differences, products, bitwise operators, `<<` and, at one width, `ShrLogical` depend on the low bits of the operands alone. `Shr`, `Div`, `Rem` and checked operations stay on their type, and so does a computation with a constant the type does not hold |
 | `Shl` `Shr` `ShrLogical` | the count masked to the IR's width, `a << (n & 31)`; a logical shift of a signed value through its unsigned type |
-| signed `Div`/`Rem` | Go's where the divisor is a constant other than 0 and -1, else `plyDivInt32`, which traps on `MinInt / -1` where Go wraps |
-| checked arithmetic, negation, conversion | `plyAddCheckedInt32` …, `math/bits` on 64 bits |
+| signed `Div`/`Rem` | Go's where the divisor is a constant other than 0 and -1, or where the dividend is never the smallest value or the divisor never -1 (#3856): `8 / bits`, `i % int32(len(buffer))`, `x / w` behind `if w <= 0 { panic(…) }`. Else `plyDivInt32`, which traps on `MinInt / -1` where Go wraps. The ranges are those of `GoKnownBounds`, part of [O0008](../optimizations/O0008-range-and-known-bits-simplification.md): off by `--opt none`. Go leaves open whether an operator panics in front of a call beside it, so a quotient whose divisor may be 0 goes into a variable there |
+| checked arithmetic, negation, conversion | `plyAddCheckedInt32` …, `math/bits` on 64 bits; Go's own where the ranges of `GoKnownBounds` show that the number always fits (#3920): `x + 12` behind `if x > 99 { return 0 }`, `int32(n)`, off by `--opt none` |
 | float `+`/`-` of a product | `float64(a*b) + c`: the conversion forbids fusion |
 | float to integer | `plyFloatToInt32Sat`, `plyFloatToInt32Checked`: Go leaves an out-of-range conversion to the implementation |
 | float to `int32` behind the test of an index (#3152) | `int32(x)`: `if uint32(len(a)) > uint32(int32(x)) && float64(int32(x)) == x { t = a[int32(x)] }`. Whichever integer Go gives for a number outside the type, it is not that number, so the test fails as it should, and where it holds the conversion was exact. `GoExactIndexes` finds the conversions: the two in the test, and those of the same number in the branch of `if` and `? :` and to the right of `&&`, up to a write of a variable in it. A sum of integers is that integer, `a[count-1]`, not a float made of it. The number is made of variables, constants and arithmetic, or computed in the test itself; one of a field, or of a variable a closure captures, keeps the helper |
@@ -217,7 +217,9 @@ as the pointer to its own class, since a pointer to an embedded struct has lost 
 
 A direct call on a reference that may be `nil` is checked by `plyNotNil<T>(x)` where the body would not
 read a field of its object first, or where arguments with effects would run before it does: Go calls a
-method on `nil`, the IR traps before the arguments. An object without fields gets the field `_ byte` where
+method on `nil`, the IR traps before the arguments. A body that starts with a call of its own object reads what
+that method reads, `ReadBool` a field through `ReadBit` (#3855). A variable is no longer checked behind a call on
+it, a field read or written through it or a test for `null`, until something may write it (`GoProvenNull`). An object without fields gets the field `_ byte` where
 the module compares objects, since Go may give two values without a size one address.
 
 A local of a union written as an interface is declared with its type, `var u Int32OrString = …`, and
@@ -607,6 +609,8 @@ may come first: a module that asks for a class of the library ([exceptions](#exc
 Go indexes with an integer of any type and panics on every value outside the slice. An array of the IR has at most
 2147483647 elements, so an index the IR checks to be an `i32` is Go's index as it is computed (#3461), without
 `plyConvInt64ToInt32`: `x[int64(i)*4+1]`, also of a list, a view, a step, a write and the word at `b[int64(i)*4:]`.
+Where the ranges show the index to be an `i32` it is computed on 32 bits if that takes no conversion (#3920):
+`x[i*4+1]` in a loop over `i`.
 Go's panic is then `index out of range` for `integer overflow`. The conversion stays
 
 - in a module that asks for a class of the library ([exceptions](#exceptions)), which can tell the two;
@@ -700,7 +704,7 @@ nothing was stored into the `nil` slice:
 | `ViewEqual` | `slices.Equal(a, b)` of integers from 1.21; otherwise, of bytes and of floating-point numbers, where a NaN equals a NaN, `plySlicesEqualFloat64(a, b)` |
 | `ViewToArray` | `append([]T{}, v...)`, which is never `nil` |
 | `Reinterpret` of a read-only view | `plyViewUint8AsUint32(v)`, a copy, the lowest byte first on every host |
-| endian loads and stores on a view | `plyLoadLittleUint32(v, i)`, `plyStoreBigUint16(v, i, x)`: `encoding/binary` once the bytes are known to lie in the view |
+| endian loads and stores on a view | `plyLoadLittleUint32(v, i)`, `plyStoreBigUint16(v, i, x)`: `encoding/binary` once the bytes are known to lie in the view. Of a part that runs to the end of the view, or ends where the number does, it is the access to the view itself (#3857): `plyLoadLittleUint32(h, 5)` for `ReadUInt32LittleEndian(h.Slice(5))` |
 
 A volatile view is `PLY2150`, as Go has no volatile access, and a `Reinterpret` of a writable view, which
 would need `unsafe`, `PLY2151`.

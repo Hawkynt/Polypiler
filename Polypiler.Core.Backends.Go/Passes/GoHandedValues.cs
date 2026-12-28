@@ -56,6 +56,8 @@ public static class GoHandedValues {
       output.RemoveRange(at, 2);
       output.InsertRange(at, joined);
       output.RemoveAt(declared);
+      // The list lost up to two statements: at its end the next place lies further in front.
+      at = Math.Min(at, output.Count - 1);
     }
 
     return [.. output.Select(Chained)];

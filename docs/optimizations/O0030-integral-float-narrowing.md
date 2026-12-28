@@ -150,6 +150,34 @@ let i: f64 = f64(n) - 1.0; while (i >= 0.0) { …; i = i - 1.0 }        before
 let i: i64 = i64(n) - 1;   while (i >= 0)   { …; i = i - 1 }          after
 ```
 
+`Math.min` and `Math.max` of whole numbers are whole ([#3701](https://github.com/Hawkynt/Polypiler/issues/3701)): the
+smaller of two integers bounds the counter below it, and is itself an integer where a counter it is compared with is one.
+Of a number that may be a fraction, `-0` or `NaN` it stays the minimum of doubles.
+
+```text
+let limit: f64 = min(f64(n), f64(m) - f64(at)); while (i < limit) { …; i = i + 1.0 }                        before
+let limit: i64 = min(i64(n), i64(m) - i64(at)); while (i < limit) { …; i = i + 1 }                          after
+```
+
+A variable that no conversion reads is an integer too when it is only compared with whole numbers, or copied to one of
+its kind ([#3905](https://github.com/Hawkynt/Polypiler/issues/3905)): the bound of a search, or a counter of passes. It must
+not cost a conversion: one that is read as a double anywhere, or takes a value computed as one, stays a double.
+
+```text
+let start: f64 = max(0.0, f64(n) - 3.0); while (f64(k) >= start) { … }                                      before
+let start: i64 = max(0, i64(n) - 3);     while (i64(k) >= start) { … }                                      after
+```
+
+An access that did not trap bounds its index like a condition ([#3907](https://github.com/Hawkynt/Polypiler/issues/3907)):
+behind `data[p + 15]` the position is at most 2^31 - 17, so a step of 16 leaves an `i32`, though the loop only counts what
+is left. So does a conversion that traps. An access on one way of a branch, inside a `try`, or one that gives a value for
+an index outside the array, bounds nothing behind it.
+
+```text
+let p: f64 = 0.0; while (left > 16.0) { … data[trap i32(p + 15.0)] …; p = p + 16.0; left = left - 16.0 }     before
+let p: i32 = 0;   while (left > 16)   { … data[p + 15] …;             p = p + 16;   left = left - 16 }       after
+```
+
 ### On the JVM
 
 `JvmEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the helpers of

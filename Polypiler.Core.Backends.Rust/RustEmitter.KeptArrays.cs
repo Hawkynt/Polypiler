@@ -65,7 +65,8 @@ public static partial class RustEmitter {
     /// <summary>Whether an argument is an array its caller, or the caller's caller, names after the call while one side writes it.</summary>
     private bool Diverges(IrFunction caller, IrStmt call, IrExpr argument, IrField field, HashSet<(string, int)> seen) {
       switch (argument) {
-        case IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } or IrCall or IrMethodCall or IrNull:
+        // A copy a view makes is a new array too, `v.slice(0, n)` of a typed array (#3904, asymmetric/hqc.js).
+        case IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf or IrIntrinsicOp.ViewToArray } or IrCall or IrMethodCall or IrNull:
           return false;
         case IrConditional choice:
           return this.Diverges(caller, call, choice.WhenTrue, field, seen) || this.Diverges(caller, call, choice.WhenFalse, field, seen);
