@@ -568,4 +568,53 @@ public sealed class RustPrinterLayoutTests {
     var text = Body(new RsLet("w", false, "f64", new RsIndex(new RsMethodCall(P(target), "borrow", []), index)));
     Assert.That(text, Does.Contain(string.Format(System.Globalization.CultureInfo.InvariantCulture, expected, target)), text);
   }
+
+  private static readonly string[] _shortArguments = ["name", "logn", "pk_size", "sig_size", "salt_len", "max_norm", "l2low", "d0high", "bits", "lows", "c", "d"];
+
+  private static RsExpression Argument(string text) => text switch {
+    "&name" => new RsReference(false, P("name")),
+    "&mut q" => new RsReference(true, P("q")),
+    "-logn" => new RsUnary("-", P("logn")),
+    "*r" => new RsUnary("*", P("r")),
+    "x as u8" => new RsCast(P("x"), "u8"),
+    "s.sig" => new RsField(P("s"), "sig"),
+    "a[i]" => new RsIndex(P("a"), P("i")),
+    "t?" => new RsTry(P("t")),
+    "f(x)" => new RsCall(P("f"), [P("x")]),
+    "(x)" => new RsParenthesized(P("x")),
+    _ when char.IsAsciiDigit(text[0]) || text[0] == '"' => L(text),
+    _ => P(text)
+  };
+
+  /// <summary>
+  /// The arguments of a call too wide for its line that are all simple and short fill the lines, as many on each as hold
+  /// them with their commas (#4092, asymmetric/hawk.js; rustfmt 1.99.0's mixed tactic): a line of exactly the width holds
+  /// them, one more column wraps the last.
+  /// </summary>
+  [TestCase("", "    init(\n        name, logn, pk_size, sig_size, salt_len, max_norm, l2low, d0high, bits, lows, c, d,\n    );\n", TestName = "ShortArguments_FillOneLine")]
+  [TestCase("eeeeeee", "    init(\n        name, logn, pk_size, sig_size, salt_len, max_norm, l2low, d0high, bits, lows, c, d, eeeeeee,\n    );\n", TestName = "ShortArguments_FillALineToTheWidth")]
+  [TestCase("eeeeeeee", "    init(\n        name, logn, pk_size, sig_size, salt_len, max_norm, l2low, d0high, bits, lows, c, d,\n        eeeeeeee,\n    );\n", TestName = "ShortArguments_WrapAColumnPastTheWidth")]
+  [TestCase("&name|-logn|x as u8|s.sig|a[i]|1u8|\"x\"|&mut q|*r|t?|1.5", "    init(\n        name, logn, pk_size, sig_size, salt_len, max_norm, l2low, d0high, bits, lows, c, d, &name,\n        -logn, x as u8, s.sig, a[i], 1u8, \"x\", &mut q, *r, t?, 1.5,\n    );\n", TestName = "SimpleArgumentsOfEveryKind_FillTheLines")]
+  public void ShortSimpleArgumentsOfACall_FillTheLines(string extra, string expected) {
+    var arguments = _shortArguments.Concat(extra.Length == 0 ? [] : extra.Split('|')).Select(Argument).ToList();
+    Assert.That(Body(new RsExpressionStatement(new RsCall(P("init"), arguments))), Does.Contain(expected));
+  }
+
+  [Test]
+  public void ShortArgumentsOfAMethod_FillTheLine() {
+    var call = new RsMethodCall(P("this"), "init", [.. _shortArguments.Take(10).Select(Argument)]);
+    Assert.That(Body(new RsExpressionStatement(call)), Does.Contain("    this.init(\n        name, logn, pk_size, sig_size, salt_len, max_norm, l2low, d0high, bits, lows,\n    );\n"));
+  }
+
+  /// <summary>An argument wider than a short element, or one that is not simple - a call, a path of two segments, parentheses - puts every argument on a line of its own (rustfmt 1.99.0).</summary>
+  [TestCase("lows_eleven")]
+  [TestCase("f(x)")]
+  [TestCase("a::b")]
+  [TestCase("(x)")]
+  public void AnArgumentThatIsNotShortAndSimple_PutsEachOnALine(string last) {
+    var arguments = _shortArguments.Take(9).Append(last).Select(Argument).ToList();
+    var text = Body(new RsExpressionStatement(new RsCall(P("init"), arguments)));
+    Assert.That(text, Does.Contain("    init(\n        name,\n        logn,\n"), text);
+    Assert.That(text, Does.Contain("        " + last + ",\n    );\n"), text);
+  }
 }
