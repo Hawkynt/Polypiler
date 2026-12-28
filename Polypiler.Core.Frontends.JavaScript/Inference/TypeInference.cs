@@ -600,6 +600,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
             && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
           | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
+          | (called is { Declared: not null } nulled && !flow.Missing && this.Nulled(nulled, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
     }
   }
@@ -718,7 +719,27 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return false;
 
     var absence = argument.MayBeNull && argument.MayBeUndefined ? JsType.Join(JsType.Null, JsType.UndefinedValue) : argument.MayBeNull ? JsType.Null : JsType.UndefinedValue;
-    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, absence);
+    // A string both reach is a variant, which holds either already (#2029).
+    var entry = JsType.Join(parameter.Entry, absence);
+    if (entry == parameter.Entry)
+      return false;
+
+    parameter.Type = parameter.Entry = entry;
+    this._known.Clear();
+    return true;
+  }
+
+  /// <summary>
+  /// An optional parameter, <c>[name]</c>, is its stated type or undefined (#2936). A null an argument may be is one more absent value
+  /// of it, also where the function is called from outside, so that what tells null from undefined sees both. Says whether a type
+  /// changed.
+  /// </summary>
+  private bool Nulled(Variable parameter, JsType argument) {
+    if (parameter.Declared is not { MayBeUndefined: true } || !argument.MayBeNull || parameter.Entry.MayBeNull || parameter.Entry.Kind == JsKind.Conflict)
+      return false;
+
+    parameter.Entry = parameter.Entry.OrNull();
+    parameter.Type = parameter.Type.Kind == JsKind.Conflict ? parameter.Type : parameter.Type.OrNull();
     this._known.Clear();
     return true;
   }
@@ -757,10 +778,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   }
 
   private bool Absent(Variable parameter) {
-    if (parameter.Entry.MayBeUndefined)
+    // A string null reaches as well is a variant, which holds undefined already (#2029).
+    var entry = JsType.Join(parameter.Entry, JsType.UndefinedValue);
+    if (parameter.Entry.MayBeUndefined || entry == parameter.Entry)
       return false;
 
-    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, JsType.UndefinedValue);
+    parameter.Type = parameter.Entry = entry;
     this._known.Clear();
     return true;
   }

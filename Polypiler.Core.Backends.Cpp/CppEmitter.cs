@@ -88,6 +88,11 @@ public static partial class CppEmitter {
     // The conditions first, so that fewer statements stand inside an expression; what they leave without a use once none does.
     var decides = Runs(DecidedConditions, passes ?? TargetPassOptions.Default);
     module = decides ? CppDecidedConditions.Decide(module) : module;
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default)) {
+      var missing = CppMissingWords.Of(module);
+      var conversions = CppConversionCalls.Of(module, missing);
+      module = CppOperatorCalls.WithoutEmptied(module, LibraryLegalization.Lower(module, implementations, (expression, _) => missing.Rewrite(expression) ?? conversions.Rewrite(expression)));
+    }
     // Integers have ranges that decide what the floats they were did not.
     if (IntegralFloatNarrowing.Run(FloatCounters.Run(module, passes), IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
       module = decides ? CppDecidedConditions.Decide(narrowed) : narrowed;

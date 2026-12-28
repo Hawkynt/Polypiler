@@ -141,6 +141,44 @@ public sealed class FloatLegalizationTests {
     }
   }
 
+  /// <summary><c>F(n)</c> returns the power <paramref name="op"/> of the constant 2 to the integer <c>n</c> of the type given, made a float.</summary>
+  private static IrModule IntegerPower(IrIntrinsicOp op, IrType integer) {
+    var n = new IrLocal("n", integer);
+    var power = new IrIntrinsic(op, IrType.F64, [new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 2.0)), new IrConvert(IrType.F64, new IrLocalRef(n))]);
+    return new IrModule("M", [new IrFunction("F", true, IrType.F64, [n], [], new IrBlock([new IrReturn(power)]))]);
+  }
+
+  /// <summary>
+  /// Happy path and boundaries of #3245: 2 to an int32 made a float is ScaleB(1, n), no Exp2 and no pow, with the bits of the
+  /// power from below the least subnormal to past the largest normal power and at the ends of the int32.
+  /// </summary>
+  [TestCase(IrIntrinsicOp.Pow), TestCase(IrIntrinsicOp.PowEcma)]
+  public void APowerOfTwoToAnInt32_IsScaleB(IrIntrinsicOp op) {
+    var lowered = FloatLegalization.Lower(IntegerPower(op, IrType.I32), FloatImplementations.Module, _ => false);
+    Assert.That(IrVerifier.Verify(lowered), Is.Empty);
+    var names = lowered.Functions.Select(function => function.Name).ToList();
+    Assert.That(names, Does.Contain("FloatScaleB"));
+    Assert.That(names.Where(name => name.StartsWith("FloatExp2", StringComparison.Ordinal) || name.StartsWith("FloatPow", StringComparison.Ordinal)), Is.Empty);
+    foreach (var n in new[] { int.MinValue, -1076, -1075, -1074, -1073, -1022, -1, 0, 1, 7, 1023, 1024, int.MaxValue }) {
+      var expected = FloatOperations.Pow(2.0, n);
+      Assert.That(BitConverter.DoubleToInt64Bits((double)IrInterpreter.Call(lowered, "F", [n])!), Is.EqualTo(BitConverter.DoubleToInt64Bits(expected)), $"2^{n}");
+    }
+  }
+
+  /// <summary>Equivalence classes of the exponent's type: i8, i16 and u8 are ScaleB of their int32; u32 and i64, which the int32 does not hold, stay Exp2.</summary>
+  [TestCase(IrTypeKind.I8, true), TestCase(IrTypeKind.I16, true), TestCase(IrTypeKind.U8, true), TestCase(IrTypeKind.U16, true)]
+  [TestCase(IrTypeKind.U32, false), TestCase(IrTypeKind.I64, false)]
+  public void TheExponentsType_DecidesScaleB(IrTypeKind kind, bool scaled) {
+    var integer = kind switch { IrTypeKind.I8 => IrType.I8, IrTypeKind.I16 => IrType.I16, IrTypeKind.U8 => IrType.U8, IrTypeKind.U16 => IrType.U16, IrTypeKind.U32 => IrType.U32, _ => IrType.I64 };
+    var power = (IrIntrinsic)((IrReturn)IntegerPower(IrIntrinsicOp.PowEcma, integer).Functions[0].Body.Statements[0]).Value!;
+    Assert.That(FloatLegalization.PowerOfTwo(power)!.Op, Is.EqualTo(scaled ? IrIntrinsicOp.ScaleB : IrIntrinsicOp.Exp2));
+    var lowered = FloatLegalization.Lower(IntegerPower(IrIntrinsicOp.PowEcma, integer), FloatImplementations.Module, _ => false);
+    Assert.That(IrVerifier.Verify(lowered), Is.Empty);
+    var argument = kind switch { IrTypeKind.I8 => (object)(sbyte)-3, IrTypeKind.I16 => (short)-3, IrTypeKind.U8 => (byte)3, IrTypeKind.U16 => (ushort)3, IrTypeKind.U32 => 3u, _ => -3L };
+    var exponent = Convert.ToDouble(argument);
+    Assert.That((double)IrInterpreter.Call(lowered, "F", [argument])!, Is.EqualTo(FloatOperations.Pow(2.0, exponent)));
+  }
+
   /// <summary>The equivalence class of binary32: <c>pow(2f, y)</c> becomes <c>Exp2F</c> and keeps its bits.</summary>
   [Test]
   public void APowerOfTwoInSingle_BecomesExp2F() {
