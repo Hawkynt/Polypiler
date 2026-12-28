@@ -104,6 +104,11 @@ public static partial class PerlEmitter {
         case IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig:
           return this.EmitEndianStore(intrinsic.Op == IrIntrinsicOp.StoreLittle, intrinsic.Arguments[2].Type, intrinsic.Arguments[0].Type, args[0], args[1], args[2]);
 
+        // A memory is the view it keeps already, the buffer, the offset and the length (#2848).
+        case IrIntrinsicOp.ViewOf when intrinsic.Arguments[0].Type.IsMemory:
+          return intrinsic.Arguments.Count == 1 ? args[0]
+            : $"{this.HelperCall(PerlHelpers.ViewSlice)}({args[0]}, {args[1]}, {(intrinsic.Arguments.Count == 2 ? "undef" : args[2])})";
+
         case IrIntrinsicOp.ViewOf:
           if (intrinsic.Arguments.Count == 1)
             return $"do {{ my $_s = {args[0]}; [$_s, 0, scalar(@$_s)] }}";

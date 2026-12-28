@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "fixture": "x86.oracle.push",
+  "isa": "x86",
+  "provenance": {
+    "kind": "published",
+    "producer": "hand",
+    "source": "push.s: PUSH r32 lowers ESP by 4 and stores the register there; ESP is reported as its change, hand-derived from the Intel SDM, volumes 1 and 2 (#941 self-test)"
+  },
+  "observe": {
+    "registers": [
+      "eax",
+      "ebx",
+      "esp"
+    ],
+    "flags": [],
+    "memory": [],
+    "events": [],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "vectors": [
+    {
+      "name": "push",
+      "initial": {
+        "registers": {
+          "eax": "0xCAFEBABE",
+          "ebx": "0x0"
+        },
+        "flags": {},
+        "memory": []
+      },
+      "expected": {
+        "registers": {
+          "eax": "0xCAFEBABE",
+          "ebx": "0xCAFEBABE",
+          "esp": "0xFFFFFFFC"
+        },
+        "flags": {},
+        "memory": [],
+        "events": [],
+        "outcome": "returned"
+      }
+    }
+  ]
+}

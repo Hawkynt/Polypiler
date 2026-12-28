@@ -16,7 +16,7 @@ using Reqnroll;
 
 namespace Polypiler.Tests.Acceptance.Formats.Jvm;
 
-/// <summary>The steps of <c>tests/features/formats/fmt-jvm-views.feature</c> (#3279): the emitted class listed by javap and called by a Java program.</summary>
+/// <summary>The steps of <c>tests/features/formats/fmt-jvm-views.feature</c> (#3279, #3736): the emitted class listed by javap and called by a Java program.</summary>
 [Binding, Scope(Feature = "Accesses to a view on the JVM")]
 public sealed class JvmViewSteps {
 
@@ -48,6 +48,14 @@ public sealed class JvmViewSteps {
     var lines = JvmTools.Listing(work, ["-c", "-p", "Views.class"]).Split('\n');
     var last = lines.SkipWhile(line => !line.Contains($" {method}(", StringComparison.Ordinal)).Skip(2).TakeWhile(line => line.Contains(": ", StringComparison.Ordinal)).Last();
     Assert.That(int.Parse(last.Split(':')[0], CultureInfo.InvariantCulture) + 1, Is.LessThanOrEqualTo(most));
+  });
+
+  [Then(@"^the method (\w+) makes (a|no) view$")]
+  public void MakesAView(string method, string view) => this.InDirectory(work => {
+    var lines = JvmTools.Listing(work, ["-c", "-p", "Views.class"]).Split('\n');
+    var code = lines.SkipWhile(line => !line.Contains($" {method}(", StringComparison.Ordinal)).Skip(2).TakeWhile(line => line.Contains(": ", StringComparison.Ordinal)).ToList();
+    Assert.That(code, Is.Not.Empty);
+    Assert.That(code.Any(line => line.Contains("$Span_", StringComparison.Ordinal)), Is.EqualTo(view == "a"));
   });
 
   private void Calls(string method, int index, string result, string bytes) => this.InDirectory(work => {

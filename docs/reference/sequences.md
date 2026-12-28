@@ -113,6 +113,27 @@ moved. A sequence parameter is `impl Iterator<Item = T> + Clone`, or a generic o
 struct; an array or a string an iterator takes is borrowed for the struct's lifetime. Other forms are
 refused with `PLY1558` naming them ([the Rust backend](../architecture/RUST-BACKEND.md#lazy-sequences)).
 
+## Go backend
+
+An iterator function returns an iterator of Go: a function that hands every value to `yield` and stops where
+`yield` gives `false`. It runs its body anew each time it is called.
+
+| IR | from `go1.23` | below |
+| --- | --- | --- |
+| `seq<T>` | `iter.Seq[T]` | `func(yield func(T) bool)` |
+| `IrYield(v)` | `if !yield(v) { return }`; `yield(v)` where nothing follows | the same |
+| `IrYieldFrom(s)` | a loop that yields every value; `s(yield)` where nothing follows | the same |
+| `IrForEachSequence` | `for v := range s` | `s(func(v T) bool { … return true })`: `continue` is `return true`, `break` is `return false`, a `return` sets a flag that is read behind the call |
+| `IrArraySequence(a)` | `for _, v := range a`; as a value `slices.Values(a)` | the same loop; `plyValues(a)` |
+| a generator object that is kept or passed on | `plySinglePass(s)`, one enumeration by `iter.Pull` for all loops over it | `PLY2151` |
+
+A generator object that a loop goes over where it is made needs no state. A `finally` around a `yield` is a `defer`,
+which runs when the consumer leaves, since `yield` then gives `false`. A parameter the body writes is copied inside the
+returned function, so every enumeration starts with the arguments of the call. A checked loop over a list that yields
+is `PLY2160` where a consumer or another iterator of the module may change a list of the type; a caller outside the
+package that changes the list while it ranges is not noticed, where .NET throws
+([the Go backend](../architecture/GO-BACKEND.md#lazy-sequences)).
+
 ## Cursors
 
 A cursor (#1870), `cursor<T>` (`IrTypeKind.Cursor`), is a reference to one position in a sequence

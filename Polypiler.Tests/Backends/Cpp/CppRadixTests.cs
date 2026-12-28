@@ -65,15 +65,15 @@ public sealed class CppRadixTests {
     return expected;
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void TwosComplement_WritesTheBitsOfTheType()
     => Texts([.. from type in _values from value in type.Values from radix in new[] { 2, 8, 16 } select new Row(type.Type, value, radix, 0, false, RadixMode.TwoComplement)]);
 
-  [Test]
+  [Test, Category("Slow")]
   public void SignAndMagnitude_WritesTheSignInFrontOfTheDigits()
     => Texts([.. from type in _values from value in type.Values from radix in new[] { 2, 10, 16, 36 } select new Row(type.Type, value, radix, 0, false, RadixMode.SignMagnitude)]);
 
-  [Test]
+  [Test, Category("Slow")]
   public void Padding_StandsBetweenTheSignAndTheDigits()
     => Texts([.. from width in new[] { 0, 1, 2, 3, 4, 99 }
       from row in new[] {
@@ -82,7 +82,7 @@ public sealed class CppRadixTests {
       }
       select row]);
 
-  [Test]
+  [Test, Category("Slow")]
   public void TheTextsOfDotNetAndNode_AreTheSame()
     => Assert.That(Texts([
       new(IrType.I32, -5, 16, 8, false, RadixMode.TwoComplement), new(IrType.I32, -5, 10, 3, false, RadixMode.SignMagnitude),

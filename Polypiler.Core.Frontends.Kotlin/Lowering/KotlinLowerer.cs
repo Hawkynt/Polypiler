@@ -136,6 +136,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.MakeSingletons();
 
     this.FindWritten(kotlin);
+    this.FindEarlierOperands(kotlin, []);
     this.LowerConstantsFirst(kotlin.Declarations);
     foreach (var declaration in kotlin.Declarations) {
       if (declaration is KProperty { Receiver: null } property && !this._constantsFirst.Contains(property))
@@ -189,6 +190,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     switch (declaration) {
       case KUnsupportedDeclaration unsupported:
         throw Refuse(KotlinFrontend.Type, unsupported, $"the {unsupported.Kind} '{unsupported.Name}' is outside the imported subset");
+      case KTypeAlias alias when this.CyclicAliases.Contains(alias.Name):
+        throw Refuse(KotlinFrontend.Type, alias, $"the typealias '{alias.Name}' stands for itself");
       case KFunction function:
         this.DeclareFunction(function, this._file, instance: false);
         break;
@@ -226,6 +229,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this._localNames.UnionWith(this._initializationLocals.Select(local => local.Name));
     this._container = container;
     var value = this.Expression(property.Initializer, type);
+    var isChar = property.Type is { } written ? Unqualified(written.Name) == "Char" : this.IsChar(value);
     type ??= value.Type;
     value = this.Coerce(value, type, property.Initializer);
     var irName = container.Type is { } owner ? this.TakeName($"{owner.Name}.{property.Name}")
@@ -236,6 +240,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       // A const val is a constant of the language, any other val a value its callers read where they run (#2601).
       constant = constant with { IsPublic = !isPrivate && !container.IsPrivate, IsValue = !isConst };
       this._constants.Add(constant);
+      if (isChar)
+        this._charStatics.Add(constant);
+
       container.Properties[property.Name] = new Property(type, constant, null, false) { IsPrivate = isPrivate };
       return;
     }
@@ -249,6 +256,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     var global = initialized ? this.InitializedGlobal(irName, type, value, property, visibility) : new IrGlobal(irName, type, value) { Mutability = mutability, Visibility = visibility, IsVolatile = IsVolatile(property.Annotations) };
     if (property.Modifiers.Contains("const"))
       this._constantGlobals.Add(global);
+
+    if (isChar)
+      this._charStatics.Add(global);
 
     this._globals.Add(global);
     container.StaticFields.Add(global);

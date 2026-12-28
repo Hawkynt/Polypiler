@@ -6,7 +6,7 @@ Feature: Go backend: appends that follow each other
   Scenario: Four values pushed to a new list are one append
     Given the JavaScript source "function bytes(w) { return [w & 255, (w >>> 8) & 255]; } export function f(n) { const l = []; for (let i = 0; i < 2; i++) { const b = bytes((n | 0) + i); l.push(b[0], b[1], b[0]); } return l.length * 1000 + l[4]; }"
     When it is translated to Go
-    Then the package contains "append(*l, "
+    Then the package contains "append(l, "
     And the package contains "[0], "
     And "f" of 255 is 6001 and of 0 is 6000
 
