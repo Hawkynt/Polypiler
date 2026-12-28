@@ -178,6 +178,18 @@ let p: f64 = 0.0; while (left > 16.0) { … data[trap i32(p + 15.0)] …; p = p 
 let p: i32 = 0;   while (left > 16)   { … data[p + 15] …;             p = p + 16;   left = left - 16 }       after
 ```
 
+The passes of a loop bound what each of them adds to ([#3951](https://github.com/Hawkynt/Polypiler/issues/3951)). The walk
+keeps what the pass at hand has added to every variable the loop steps. One that begins at 2^31 - 1 at most, loses 16 or
+more in each pass and is above 16 behind the test allows 2^27 - 2 passes in front of the last one, so another one that
+begins at 0 and gains 16 a pass stays an `i32`, though no access or condition names it. The ways through a pass join,
+`continue` among them, and an inner loop adds to the outer pass what its own passes add. A pass that may take
+nothing away, a variable written in another way, inside a `try` or by a sum that may wrap or be rounded, counts nothing.
+
+```text
+let p: f64 = 0.0; while (left > 16) { … inside(p + f64(i)) ? data[…] : 0 …; p = p + 16.0; left = left - 16 }   before
+let p: i32 = 0;   while (left > 16) { … inside(p + i) ? data[…] : 0 …;      p = p + 16;   left = left - 16 }   after
+```
+
 ### On the JVM
 
 `JvmEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the helpers of

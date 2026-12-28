@@ -19,7 +19,7 @@ namespace Polypiler.Core.Optimize.Target;
 /// Inside <c>±2^53</c> a double holds each of them exactly, so no operation on doubles rounded.
 /// </para>
 /// </summary>
-public static class FloatCounters {
+public static partial class FloatCounters {
 
   /// <summary>The most expressions the search for the fixed points visits in a function; behind it a loop knows nothing of its variables.</summary>
   private const int Budget = 200_000;
@@ -89,15 +89,15 @@ public static class FloatCounters {
   }
 
   /// <summary>The whole numbers from one to another, without a negative zero; one end may be open.</summary>
-  private readonly record struct Interval(Int128 Low, Int128 High) {
+  internal readonly record struct Interval(Int128 Low, Int128 High) {
 
     private static readonly Int128 Open = Int128.One << 120;
 
     /// <summary>From here on a double skips integers.</summary>
     private static readonly Int128 Limit = Int128.One << 53;
 
-    /// <summary>The ends a growing interval goes to before it is open: every index, a step behind the last one, and more.</summary>
-    private static readonly Int128[] _ends = [int.MaxValue, (Int128.One << 31) + (1 << 20), Int128.One << 40, Open];
+    /// <summary>The ends a growing interval goes to before it is open: every index, a step behind the last one, and more; behind 2^52 a step may still be exact.</summary>
+    private static readonly Int128[] _ends = [int.MaxValue, (Int128.One << 31) + (1 << 20), Int128.One << 40, Int128.One << 52, Open];
 
     /// <summary>What a condition that is no whole number's leaves: everything.</summary>
     public static Interval All { get; } = new(-Open, Open);
@@ -187,6 +187,9 @@ public static class FloatCounters {
     /// <summary>The variables something else than a declaration, an assignment, a binding or a step may write, or a closure sees.</summary>
     public HashSet<IrLocal> Placed { get; } = [];
 
+    /// <summary>The variables that some write adds something to, or takes it away.</summary>
+    public HashSet<IrLocal> Stepped { get; } = [];
+
     /// <summary>The variables each block writes, the blocks and expressions inside it included.</summary>
     private readonly Dictionary<IrBlock, HashSet<IrLocal>> _written = new(ReferenceEqualityComparer.Instance);
 
@@ -203,6 +206,7 @@ public static class FloatCounters {
             break;
           case IrAssign assign:
             written.Add(assign.Local);
+            this.Stepping(assign.Local, assign.Value);
             break;
           case IrForEachCollection loop:
             this.Placed.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
@@ -221,13 +225,22 @@ public static class FloatCounters {
       outer.UnionWith(written);
     }
 
+    private void Stepping(IrLocal local, IrExpr value) {
+      while (value is IrConvert or IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 })
+        value = IrTree.Operands(value)[0];
+      if (value is IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.AddChecked or IrBinaryOp.Subtract or IrBinaryOp.SubtractChecked } sum && IrTree.Nodes(sum).Any(node => node is IrLocalRef reference && reference.Local == local))
+        this.Stepped.Add(local);
+    }
+
     private void Visit(IrExpr expression, HashSet<IrLocal> written) {
       switch (expression) {
         case IrStep { Target: IrLocalRef target }:
           written.Add(target.Local);
+          this.Stepped.Add(target.Local);
           break;
         case IrBind bind:
           written.Add(bind.Local);
+          this.Stepping(bind.Local, bind.Value);
           break;
         case IrRef { Place: IrLocalRef place }:
           this.Placed.Add(place.Local);
@@ -276,7 +289,7 @@ public static class FloatCounters {
   /// One walk over a function in the order it runs. It collects the intervals written to the variables, and rebuilds
   /// the function with some of them made integers.
   /// </summary>
-  private sealed class Walk(Uses uses, IReadOnlyDictionary<IrLocal, (IrLocal Integer, Interval Range)> retyped) {
+  private sealed partial class Walk(Uses uses, IReadOnlyDictionary<IrLocal, (IrLocal Integer, Interval Range)> retyped) {
 
     private static readonly ImmutableDictionary<IrLocal, Interval> _nothing = ImmutableDictionary<IrLocal, Interval>.Empty;
 
@@ -402,7 +415,7 @@ public static class FloatCounters {
     /// <summary>Takes a value for a variable, and gives the value to write.</summary>
     private IrExpr Assigned(IrLocal local, IrExpr expression) {
       var value = this.Visit(expression);
-      this.Write(local, value.Range);
+      this.Write(local, value.Range, this.Gain(local, expression));
       if (local.Type == IrType.F64)
         this.Read(expression, read => this._links.Add((local, read)));
       if (!retyped.TryGetValue(local, out var integer))
@@ -422,10 +435,15 @@ public static class FloatCounters {
         ? new IrBinary(step.Op, new IrLocalRef(integer) { Origins = counter.Origins }, To(integer.Type, amount)) { Origins = expression.Origins }
         : null;
 
-    private void Write(IrLocal local, Interval? range) {
+    /// <summary>Writes a variable.</summary>
+    /// <param name="local">The variable.</param>
+    /// <param name="range">Its values from here on; <see langword="null"/> where they may be anything.</param>
+    /// <param name="gain">What the write adds to the value in front of it; <see langword="null"/> where it does something else.</param>
+    private void Write(IrLocal local, Interval? range, Interval? gain = null) {
       if (this._state is null || uses.Placed.Contains(local))
         return;
 
+      this.Gained(local, gain);
       this._state = range is { } known ? this._state.SetItem(local, known) : this._state.Remove(local);
       if (!this._searching)
         this.Written[local] = this.Written.TryGetValue(local, out var before) ? before is { } some && range is { } more ? some.With(more) : null : range;
@@ -472,7 +490,7 @@ public static class FloatCounters {
 
       var body = this.Block(attempt.Body);
       var after = this._state;
-      var caught = entry?.RemoveRange(uses.Written([attempt.Body]));
+      var caught = this.Without(entry, uses.Written([attempt.Body]));
       var filters = new List<IrExpr>();
       foreach (var clause in attempt.Catches) {
         this._state = caught;
@@ -493,9 +511,9 @@ public static class FloatCounters {
       }
 
       this._frames.RemoveAt(this._frames.Count - 1);
-      this._state = entry?.RemoveRange(uses.Written([attempt.Body, .. attempt.Catches.Select(clause => clause.Body)]));
+      this._state = this.Without(entry, uses.Written([attempt.Body, .. attempt.Catches.Select(clause => clause.Body)]));
       var last = this.Block(final);
-      this._state = this._state is null ? null : after?.RemoveRange(uses.Written([final]));
+      this._state = this._state is null ? null : this.Without(after, uses.Written([final]));
       return IrTree.With(attempt, filters, [body, .. handlers, last]);
     }
 
@@ -504,7 +522,7 @@ public static class FloatCounters {
       for (var index = this._frames.Count - 1; ; --index) {
         var frame = this._frames[index];
         if (frame.Finally is { } written)
-          this._state = this._state?.RemoveRange(written);
+          this._state = this.Without(this._state, written);
         if (frame.Finally is not null || (continues && !frame.IsLoop))
           continue;
 
@@ -521,30 +539,38 @@ public static class FloatCounters {
 
     /// <summary>A loop: its condition, if it has one, and its blocks, the step last.</summary>
     private (IrExpr? Condition, List<IrBlock> Bodies) Loop(IrExpr? condition, IReadOnlyList<IrBlock> blocks, bool runsFirst) {
+      var gains = this.GainsOf(blocks);
+      this._loops.Add(gains);
+      Func<ImmutableDictionary<IrLocal, Interval>, ImmutableDictionary<IrLocal, Interval>>? tested = null;
       if (this._state is { } entry) {
         var searching = this._searching;
         this._searching = true;
-        this._state = this.Head(entry, () => this.Pass(condition, blocks, runsFirst));
+        (this._state, var passed) = this.Head(entry, () => this.Pass(condition, blocks, runsFirst));
         this._searching = searching;
+        if (passed is not null)
+          tested = state => this.Bounded(state, entry, passed, state);
       }
 
-      var (rebuilt, bodies, after) = this.Pass(condition, blocks, runsFirst);
-      this._state = after;
+      var (rebuilt, bodies, after) = this.Pass(condition, blocks, runsFirst, tested);
+      this._loops.RemoveAt(this._loops.Count - 1);
+      this._state = after?.RemoveRange(gains.Values);
       return (rebuilt, bodies);
     }
 
-    /// <summary>What holds whenever a pass begins.</summary>
-    private ImmutableDictionary<IrLocal, Interval> Head(ImmutableDictionary<IrLocal, Interval> entry, Func<object> pass) {
+    /// <summary>What holds whenever a pass begins, and at the end of one that another follows; <see langword="null"/> where none does, or that is not known.</summary>
+    private (ImmutableDictionary<IrLocal, Interval> Head, ImmutableDictionary<IrLocal, Interval>? Passed) Head(ImmutableDictionary<IrLocal, Interval> entry, Func<object> pass) {
+      ImmutableDictionary<IrLocal, Interval>? passed = null;
       ImmutableDictionary<IrLocal, Interval> Next(ImmutableDictionary<IrLocal, Interval> head) {
         this._state = head;
         pass();
-        return Join(entry, this._state)!;
+        passed = this._state;
+        return passed is null ? entry : this.Bounded(Join(entry, passed)!, entry, passed, passed);
       }
 
       var head = entry;
       while (true) {
         if (this._visits > Budget)
-          return _nothing;
+          return (_nothing, null);
 
         var next = Next(head);
         if (IsIn(next, head))
@@ -554,11 +580,17 @@ public static class FloatCounters {
 
       // Narrower, if that holds of a further pass as well.
       var narrower = Next(head);
-      return IsIn(Next(narrower), narrower) ? narrower : head;
+      var wide = passed;
+      return IsIn(Next(narrower), narrower) ? (narrower, passed) : (head, wide);
     }
 
     /// <summary>One pass from the state at the head: it leaves the state at its end, and gives the one behind the loop.</summary>
-    private (IrExpr? Condition, List<IrBlock> Bodies, ImmutableDictionary<IrLocal, Interval>? After) Pass(IrExpr? condition, IReadOnlyList<IrBlock> blocks, bool runsFirst) {
+    /// <param name="condition">The condition, if the loop has one.</param>
+    /// <param name="blocks">The blocks, the step last.</param>
+    /// <param name="runsFirst">Whether the condition is tested behind them.</param>
+    /// <param name="tested">What more is known behind a test in front of them that held.</param>
+    private (IrExpr? Condition, List<IrBlock> Bodies, ImmutableDictionary<IrLocal, Interval>? After) Pass(IrExpr? condition, IReadOnlyList<IrBlock> blocks, bool runsFirst, Func<ImmutableDictionary<IrLocal, Interval>, ImmutableDictionary<IrLocal, Interval>>? tested = null) {
+      this._state = this._state?.SetItems(this._loops[^1].Values.Select(gained => KeyValuePair.Create(gained, new Interval(0, 0))));
       var frame = new Frame { IsLoop = true };
       this._frames.Add(frame);
       IrExpr? rebuilt = null;
@@ -566,12 +598,14 @@ public static class FloatCounters {
       void Test() {
         if (condition is null)
           return;
-        var (tested, holds, fails) = this.Condition(condition);
-        (rebuilt, this._state, after) = (tested.Expression, holds, fails);
+        var (value, holds, fails) = this.Condition(condition);
+        (rebuilt, this._state, after) = (value.Expression, holds, fails);
       }
 
       if (!runsFirst)
         Test();
+      if (!runsFirst && tested is not null && this._state is { } begun)
+        this._state = tested(begun);
       var bodies = new List<IrBlock> { this.Block(blocks[0]) };
       this._state = Join(this._state, frame.Continued);
       if (runsFirst)
@@ -882,7 +916,9 @@ public static class FloatCounters {
         after = Fitted(after ?? Interval.Of(step.Type), step.Type, step.Trap);
       else
         after = after?.Rounded();
-      this.Write(target.Local, after);
+      // One that wraps, or that a double rounds, has added something else.
+      var gain = before.Range is { } values && (step.Trap || Holds(step.Type, step.Increment ? values + one : values - one)) ? step.Increment ? one : -one : (Interval?)null;
+      this.Write(target.Local, after, gain);
       var value = step.Postfix ? before.Range : after;
       if (!retyped.TryGetValue(target.Local, out var integer))
         return new(step, value);
