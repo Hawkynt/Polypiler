@@ -33,6 +33,16 @@ public sealed class HawkLintEmitTests {
     }
     """;
 
+  private const string Sums = """
+    public static class Sums {
+      static double Next(double[] lo) { lo[0] = 1.0; return 2.0; }
+      public static double Element(double[] lo, double a, double b) { lo[0] = a + b + lo[0]; lo[1] = a * lo[1]; return lo[0] + lo[1]; }
+      public static double Local(double x, double a) { x = a + x; return x; }
+      public static double Difference(double[] lo, double x, double a) { lo[0] = a - lo[0]; x = a - x; return lo[0] + x; }
+      public static double Effect(double[] lo) { lo[0] = Next(lo) + lo[0]; return lo[0]; }
+    }
+    """;
+
 
   private static string Body(string text, string function) {
     var start = text.IndexOf("fn " + function + "(", System.StringComparison.Ordinal);
@@ -67,5 +77,31 @@ public sealed class HawkLintEmitTests {
   [TestCase("narrow", "2147483647", TestName = "ThirtyOneBitsOfAU32_Stay")]
   [TestCase("wide", "4294967295", TestName = "ThirtyTwoBitsOfAnI64_Stay")]
   public void AMaskShortOfItsWidth_Stays(string function, string mask) => Assert.That(Body(CSharp(Widths), function), Does.Contain("& " + mask));
+
+  [Test]
+  public void AnElementOnTheRightOfAnAdditionOrAProduct_IsACompoundAssignment() {
+    var body = Body(CSharp(Sums), "element");
+    Assert.That(body, Does.Contain("lo[0] += a + b;"), body);
+    Assert.That(body, Does.Contain("lo[1] *= a;"), body);
+  }
+
+  [Test]
+  public void AVariableOnTheRightOfAnAddition_IsACompoundAssignment() {
+    var body = Body(CSharp(Sums), "local");
+    Assert.That(body, Does.Contain("x += a;"), body);
+  }
+
+  [Test]
+  public void ADifference_StaysAnAssignment() {
+    var body = Body(CSharp(Sums), "difference");
+    Assert.That(body, Does.Contain("lo[0] = a - lo[0];"), body);
+    Assert.That(body, Does.Contain("x = a - x;"), body);
+  }
+
+  [Test]
+  public void AnOperandWithAnEffect_StaysAnAssignment() {
+    var body = Body(CSharp(Sums), "effect");
+    Assert.That(body, Does.Not.Contain("+="), body);
+  }
 
 }

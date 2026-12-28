@@ -425,6 +425,14 @@ public static partial class RustEmitter {
         return;
       }
 
+      // The element as the right operand of an operator that commutes, lo[0] = tl + yl + lo[0] of asymmetric/hawk.js's two_sum: the same compound form,
+      // where the other operand has no effect that could write the element.
+      if (store.Value is IrBinary { Right: IrArrayLoad other } swapped && Same(other.Array, store.Array) && Same(other.Index, store.Index) && store.Index is IrLocalRef or IrConst
+        && Compound(swapped) is "&" or "|" or "^" or "+" or "*" && !HasEffect(swapped.Left)) {
+        into.Add(new RsExpressionStatement(new RsAssign(element, Compound(swapped) + "=", this.Operand(this.Expression(swapped.Left), 2))));
+        return;
+      }
+
       into.Add(new RsExpressionStatement(new RsAssign(element, "=", this.ElementValue(store.Value))));
     }
 
