@@ -170,6 +170,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
   public List<Candidate> Collect(Program program) {
     this.Escapes(program, null, null);
+    this._errorNameObserved = ErrorNameObserved(program);
     this._classNames.UnionWith(ClassNames(program));
     this.ReadInFunctions(program, null, false);
     this.ReadByState(program);
@@ -226,6 +227,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     }
 
     this.Initialize(program);
+    this.Early();
     return this._candidates.OrderBy(candidate => candidate.Anchor.Start).ToList();
   }
 
@@ -292,7 +294,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
     foreach (var declarator in declaration.Declarations)
       if (declarator is { Id: Identifier { Name: var name }, Init: { } value } && !name.Contains('$') && (ConstantOf(name, value) ?? this.Alias(name, value)) is { } constant)
-        this._constants.Add(constant);
+        this._constants.Add(constant with { Declaration = declarator });
   }
 
   /// <summary>

@@ -88,6 +88,11 @@ public static partial class CppEmitter {
     // The conditions first, so that fewer statements stand inside an expression; what they leave without a use once none does.
     var decides = Runs(DecidedConditions, passes ?? TargetPassOptions.Default);
     module = decides ? CppDecidedConditions.Decide(module) : module;
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default)) {
+      var missing = CppMissingWords.Of(module);
+      var conversions = CppConversionCalls.Of(module, missing);
+      module = CppOperatorCalls.WithoutEmptied(module, LibraryLegalization.Lower(module, implementations, (expression, _) => missing.Rewrite(expression) ?? conversions.Rewrite(expression)));
+    }
     // Integers have ranges that decide what the floats they were did not.
     if (IntegralFloatNarrowing.Run(FloatCounters.Run(module, passes), IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
       module = decides ? CppDecidedConditions.Decide(narrowed) : narrowed;
@@ -173,6 +178,10 @@ public static partial class CppEmitter {
     return new(files, []);
   }
 
+  /// <summary>Whether a number is clamped to two constants the right way round, which <c>std::clamp</c> asks for.</summary>
+  private static bool HasBounds(IrIntrinsic clamp) => clamp.Arguments is [_, IrConst low, IrConst high]
+    && (clamp.Type.IsFloat ? IrOperators.Float(clamp.Type, low.Value) <= IrOperators.Float(clamp.Type, high.Value) : IrOperators.Number(clamp.Type, low.Value) <= IrOperators.Number(clamp.Type, high.Value));
+
   private static bool NeedsIntegerLibrary(IrIntrinsic intrinsic) {
     if (intrinsic.Arguments.Count == 0 || !IntegerLibrary.Operand(intrinsic).IsInteger)
       return false;
@@ -183,6 +192,7 @@ public static partial class CppEmitter {
         or IrIntrinsicOp.LeadingZeroCount or IrIntrinsicOp.TrailingZeroCount or IrIntrinsicOp.ByteSwap
         or IrIntrinsicOp.ParallelBitExtract or IrIntrinsicOp.ParallelBitDeposit => false,
       IrIntrinsicOp.HighWord or IrIntrinsicOp.JoinWords => false,
+      IrIntrinsicOp.Clamp => false,
       IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig => false,
       _ => true
     };

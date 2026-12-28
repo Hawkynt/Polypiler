@@ -90,7 +90,7 @@ public static partial class GoEmitter {
     }
 
     /// <summary>Whether an operand is the address of a variable, which nothing evaluated behind it changes.</summary>
-    private bool IsFixed(IrExpr operand) => operand is IrRef { Place: var place } reference && (this._copied.ContainsKey(reference) || place is IrGlobalRef || IrReferences.Root(place) is not null);
+    private bool IsFixed(IrExpr operand) => operand is IrLocalRef { Local: var list } && this._slices.Contains(list) || operand is IrRef { Place: var place } reference && (this._copied.ContainsKey(reference) || place is IrGlobalRef || IrReferences.Root(place) is not null);
 
     /// <summary>
     /// Whether an operand reads a variable a later one passes by reference, or passes one a later one reads: Go

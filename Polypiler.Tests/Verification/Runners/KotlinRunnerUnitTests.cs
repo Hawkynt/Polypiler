@@ -239,7 +239,7 @@ public sealed class KotlinRunnerUnitTests {
 
   [Test]
   public void ExecuteFunction_PassesOnAFailedRun() {
-    var runner = new KotlinRunner(new Scripted(Result(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 3000))), this._workspace);
+    var runner = new KotlinRunner(new Scripted(Result(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 3000))), this._workspace);
     var error = Assert.Throws<LanguageRunnerException>(() => runner.ExecuteFunction(this.Built(), "add", _ints, [[2, 0, 0, 0, 3, 0, 0, 0]]));
     Assert.That(error!.Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY0031" }));
   }

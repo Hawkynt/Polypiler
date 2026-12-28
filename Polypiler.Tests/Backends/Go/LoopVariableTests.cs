@@ -21,7 +21,7 @@ public sealed class LoopVariableTests {
   [TestCase("for (let i = 0; i < (n | 0); i++) fs.push(() => i * 2);", Before, "i++ {\n\t\ti := i\n", TestName = "ACounter_IsCopied_BeforeGo122")]
   [TestCase("for (let i = 0, j = 10; i < (n | 0); i++) fs.push(() => i * 100 + j);", Since, "i := i\n", TestName = "ACounterBesideTheClause_IsCopied")]
   [TestCase("for (let i = 0, j = 10; i < (n | 0); i++) fs.push(() => i * 100 + j);", Before, "j := j\n", TestName = "TheCounterOfTheClause_IsCopiedToo_BeforeGo122")]
-  [TestCase("for (let i = 0, j = 10; i < (n | 0); i++, j--) fs.push(() => i * 100 + j);", Since, "\t\t\t{\n\t\t\t\ti := i\n\t\t\t\tj := j\n\t\t\t\t*fs = append(*fs, func() float64 {\n\t\t\t\t\treturn float64(i*100.0) + j\n\t\t\t\t})\n\t\t\t}\n\t\t\ti += 1.0\n", TestName = "TwoSteps_StandBehindTheBlockOfTheCopies")]
+  [TestCase("for (let i = 0, j = 10; i < (n | 0); i++, j--) fs.push(() => i * 100 + j);", Since, "\t\t\t{\n\t\t\t\ti := i\n\t\t\t\tj := j\n\t\t\t\tfs = append(fs, func() float64 {\n\t\t\t\t\treturn float64(i*100.0) + j\n\t\t\t\t})\n\t\t\t}\n\t\t\ti += 1.0\n", TestName = "TwoSteps_StandBehindTheBlockOfTheCopies")]
   [TestCase("for (let i = 0; i < (n | 0); i++) { fs.push(() => i * 100); i++; }", Since, "for i := ", TestName = "AWrittenCounter_IsTheOneOfTheClause_SinceGo122")]
   public void ACapturedCounter(string loop, string profile, string expected) => Assert.That(Emitted(loop, profile), Does.Contain(expected));
 
