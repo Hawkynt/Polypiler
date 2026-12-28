@@ -324,7 +324,9 @@ gives, every such call may give (#3717). An exported parameter
 the module does not test is taken to be given a value; a caller passes an empty array as an empty slice,
 since `nil` is `null`. `GoProvenNull` walks each function once for what a test or an earlier read has
 shown: behind `x != nil &&`, in the arm of an `if`, after an `if x == nil` that leaves; until the variable, or
-the field of any object, may be written, which for fields and globals is every call.
+the field of any object, may be written, which for fields and globals is every call. What is shown holds
+for one place of the module, so `GoSingleNodes` first copies every node of the IR that stands in two: a pass
+that uses a tree twice does not leave the check of its first read on the second.
 
 | IR | Go |
 | --- | --- |

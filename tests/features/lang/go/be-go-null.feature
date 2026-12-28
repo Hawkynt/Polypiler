@@ -46,6 +46,20 @@ Feature: Go backend: strings and arrays that may be null
     Then the package contains "make([]string, 3)"
     And the package does not contain "*string"
 
+  Scenario: The text of a string that may be null is a string
+    Given the JavaScript source "function g(name, n) { if (n > 5) throw new Error(`no ${name} of ${n}`); return n; } /** @param {string} s */ export function f(s) { return g(s.length > 7 ? null : s, s.length); }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "t = "null""
+    And the package does not contain "{"null"}"
+    And f of "abcdef" fails with "no abcdef of 6"
+    And f of "abcdefgh" fails with "no null of 8"
+    And f of "ab" gives 2
+
+  Scenario: An array one of two branches has shown is checked behind both
+    Given the C# source "public static class S { public static int F(byte[] d, int n) { if (d == null) n = 1; if (n > 1) n = d.Length; return d.Length + n; } }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "len(plyNotNilUint8s(d))"
+
   Scenario: A string that may be null as an element of a list is refused
     Given a function that puts a string it has tested for null into a list
     When it is checked for Go

@@ -131,8 +131,9 @@ public sealed class ExactIndexTests {
     Unproven(Written(new IrWhile(Test(R(_x)), Block(Mix(read)))), "the condition of a loop");
     Unproven(Written(Mix(new IrConditional(Test(R(_x)), I(0), read))), "the other value");
     Unproven(Written(Tested(Mix(Read(Clamp(R(_y)))))), "another variable");
-    // The text of a node is written once for each place it stands in, and one of them is not behind the test.
-    Assert.That(Count(Written(Tested(Mix(read)), Mix(read)), Clamped), Is.EqualTo(2), "one node in both places");
+    // One node in two places is two reads (#3941): the one behind the test is exact, the other keeps the helper.
+    var both = Written(Tested(Mix(read)), Mix(read));
+    Assert.That((Count(both, "a[int32(x)]"), Count(both, "a[" + Clamped)), Is.EqualTo((1, 1)), $"one node in both places\n{both}");
   });
 
   [Test]

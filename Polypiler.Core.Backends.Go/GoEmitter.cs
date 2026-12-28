@@ -200,6 +200,8 @@ public static partial class GoEmitter {
     if (Runs(KnownBounds, passes))
       module = GoKnownBounds.Run(GoSaturatedClamps.Run(module));
 
+    // Behind the last pass over the module: what the writer proves holds for a node in one place.
+    module = GoSingleNodes.Run(module);
     var problems = IrVerifier.Verify(module).Concat(Settings(module, options)).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options)) { ReadsWords = Runs(WordCalls, passes) };
     var tree = problems.Count > 0 ? null : writer.Module(module);
