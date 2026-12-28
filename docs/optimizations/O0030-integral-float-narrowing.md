@@ -1,7 +1,7 @@
 # O0030 — Narrow f64 values proven integral to integer types
 
 <!-- status: implemented (prototype) -->
-> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust, Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)), the JVM ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)) and C++ ([#3480](https://github.com/Hawkynt/Polypiler/issues/3480)), all five with `i64`: the 32-bit or 64-bit integer that holds each interval, run it, C#, Rust, the JVM and C++ once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
+> **Status: implemented (prototype), the expression trees, the webs of variables, the calls and the constant fields.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust, Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)), the JVM ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)) and C++ ([#3480](https://github.com/Hawkynt/Polypiler/issues/3480)), all five with `i64`: the 32-bit or 64-bit integer that holds each interval, run it, C#, Rust, the JVM and C++ once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
 
 ## What runs today
 
@@ -214,6 +214,21 @@ fn sum(a, n: f64) { …; while (f64(i) < n) … }    sum(t, f64(length(t)) - 1.0
 fn sum(a, n: i32) { …; while (i < n) … }         sum(t, length(t) - 1)             after
 ```
 
+The backend may name fields that nobody but the module writes as well
+([#3987](https://github.com/Hawkynt/Polypiler/issues/3987), `FloatCounters.Fields.cs`). A field holds a zero, as in a new
+object, or what the stores of the module write, whichever object they write to; the fixed point finds these values with
+those of the calls. The field keeps its type. Where the module converts or compares the `f64` it reads, it computes with the
+integer that is. A store in a lambda, or a reference to the field, leaves it as it was.
+
+An interval also knows a number that divides its values: 16, 24 and 32 are multiples of 8, and a position that starts at 0
+and goes in steps of 4 is one of 4. So the quotient by a constant above zero is whole where the constant divides that number.
+
+```text
+self.RATE_WORDS = f64(config.RATE_BYTES) / 4.0      // 0, 4, 6 or 8
+while (f64(i) < self.RATE_WORDS / 2.0)              before
+while (i < i32(self.RATE_WORDS) / 2)                after
+```
+
 ### On the JVM
 
 `JvmEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the helpers of
@@ -293,6 +308,12 @@ i2d; invokestatic sundaeGiftAeadMac:(LGIFT128KeySchedule;[B[BI[BD)V
 // after
 i2l; invokestatic sundaeGiftAeadMac$whole:(LGIFT128KeySchedule;[B[BI[BJ)V
 ```
+
+The fields it follows ([#3987](https://github.com/Hawkynt/Polypiler/issues/3987)) are those of classes that are private or
+read-only, and those whose names are words in capitals, as JavaScript marks a constant. The class file has them as public
+fields of the type they had; Java code that writes another number to one of them gets the whole part of it where the module
+expects an integer. A name with a single capital letter, such as `X`, may be a coordinate and is not followed, nor is a
+property or a field of a record.
 
 ## What it does
 

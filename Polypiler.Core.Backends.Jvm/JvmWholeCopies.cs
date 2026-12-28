@@ -47,14 +47,29 @@ internal sealed class JvmWholeCopies : JvmCopies {
   public static IrModule Run(IrModule module, TargetPassOptions? passes) {
     // Each round takes at least one function out, so there is a last one.
     var useless = new HashSet<string>(StringComparer.Ordinal);
+    var fields = OwnFields(module);
     while (true) {
       var copies = new JvmWholeCopies(module, useless);
-      var lowered = FloatCounters.Run(copies.IsEmpty ? module : copies.AddTo(module), passes, calls: true);
+      var lowered = FloatCounters.Run(copies.IsEmpty ? module : copies.AddTo(module), passes, calls: true, fields);
       // The bodies know what the calls pass, so a call cannot go back to the function: the module is lowered anew.
       if (!copies.FindUseless(lowered))
         return lowered;
     }
   }
+
+  /// <summary>
+  /// The fields only the module writes (#3987): those of classes that are private or read-only, and those whose names are
+  /// words in capitals, as JavaScript marks a constant. The latter are public, but Java code has no business writing them, as
+  /// with the fields of <c>BigInteger</c> (#3645); it may well write the <c>X</c> of a point.
+  /// </summary>
+  private static HashSet<string> OwnFields(IrModule module) {
+    var fields = module.Types.SelectMany(type => type.Fields.Select(field => (Type: type, Field: field))).ToList();
+    var others = fields.Where(pair => pair.Type is not IrClassType { IsRecord: false, IsShape: false, IsLibrary: false } owner || owner.PropertyOf(pair.Field) is not null || !IsOwn(pair.Field)).Select(pair => pair.Field.Name);
+    return fields.Select(pair => pair.Field.Name).Except(others).ToHashSet(StringComparer.Ordinal);
+  }
+
+  private static bool IsOwn(IrField field)
+    => field.IsReadOnly || field.Visibility == IrVisibility.Private || (JvmWords.FieldConstants.IsNamedAsConstant(field.Name) && field.Name.Count(char.IsAsciiLetterUpper) > 1);
 
   /// <summary>Notes the copies that take and give what their functions do; whether there is one.</summary>
   private bool FindUseless(IrModule lowered) {

@@ -15,7 +15,7 @@ namespace Polypiler.Core.Optimize.Target;
 public static partial class FloatCounters {
 
   /// <summary>What is known of the functions of a module that only its calls reach.</summary>
-  private sealed class Calls {
+  private sealed partial class Calls {
 
     /// <summary>The most expressions the walks over a module visit until its values settle; behind it nothing is known of its calls.</summary>
     private const int ModuleBudget = 2_000_000;
@@ -60,15 +60,17 @@ public static partial class FloatCounters {
     /// <summary>The parameters and results whose integers cost a conversion where the last function was rebuilt.</summary>
     private readonly HashSet<IrLocal> _costs = [];
 
-    private Calls(IrModule module, HashSet<string> own) {
+    private Calls(IrModule module, HashSet<string> own, HashSet<string> fields) {
       this._module = module;
+      this._fields = fields.ToDictionary(field => field, _ => new Kept(), StringComparer.Ordinal);
       this._declared = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
       this._own = module.Functions.Where(function => own.Contains(function.Name)).ToDictionary(function => function.Name, function => new Known(function), StringComparer.Ordinal);
       this._uses = module.Functions.ToDictionary(function => function.Name, function => new Uses(function.Body), StringComparer.Ordinal);
     }
 
-    /// <summary>What is known of a module; <see langword="null"/> where it has no such function, or is too large to tell.</summary>
-    public static Calls? Of(IrModule module) => Own(module) is { Count: > 0 } own && new Calls(module, own) is var calls && calls.Settle() ? calls : null;
+    /// <summary>What is known of a module; <see langword="null"/> where it has no such function or field, or is too large to tell.</summary>
+    public static Calls? Of(IrModule module, IReadOnlySet<string>? fields)
+      => (Own(module), Followed(module, fields)) is var (own, followed) && own.Count + followed.Count > 0 && new Calls(module, own, followed) is var calls && calls.Settle() ? calls : null;
 
     /// <summary>
     /// The functions nothing but a call in the body of a function names. A call in a lambda runs when nobody knows, and a
@@ -115,7 +117,7 @@ public static partial class FloatCounters {
 
     /// <summary>Whether a function gives an integer, or calls one that takes or gives one.</summary>
     public bool HasIntegers(IrFunction function)
-      => this._results.ContainsKey(function.Name) || this._walks[function.Name].Called.Any(called => this._results.ContainsKey(called) || Enumerable.Range(0, this.Declared(called).Parameters.Count).Any(index => this.TypeOf(called, index) is not null));
+      => this._results.ContainsKey(function.Name) || this._walks[function.Name].Fields.Any(field => this.ValuesOf(field) is { IsExact: true }) || this._walks[function.Name].Called.Any(called => this._results.ContainsKey(called) || Enumerable.Range(0, this.Declared(called).Parameters.Count).Any(index => this.TypeOf(called, index) is not null));
 
     public void Cost(IEnumerable<IrLocal> costs) => this._costs.UnionWith(costs);
 
@@ -126,6 +128,7 @@ public static partial class FloatCounters {
     /// <summary>Walks over the functions until no call and no return adds a value; <see langword="false"/> where that takes too long.</summary>
     private bool Settle() {
       var callers = this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrCall>().Select(call => (Called: call.Function, Caller: function.Name)).Distinct()).ToLookup(pair => pair.Called, pair => pair.Caller, StringComparer.Ordinal);
+      var readers = this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrFieldLoad>().Where(load => this.IsFollowed(load.Field)).Select(load => (Field: load.Field.Name, Reader: function.Name)).Distinct()).ToLookup(pair => pair.Field, pair => pair.Reader, StringComparer.Ordinal);
       var waiting = new Queue<string>(this._module.Functions.Select(function => function.Name).Where(name => !this.IsOwn(name)));
       var queued = waiting.ToHashSet(StringComparer.Ordinal);
       void Again(string function) {
@@ -143,6 +146,10 @@ public static partial class FloatCounters {
         foreach (var (called, arguments) in walk.Handed)
           if (this.Takes(called, arguments))
             Again(called);
+        foreach (var (field, values) in walk.Kept)
+          if (this._fields[field].Takes(values))
+            foreach (var reader in readers[field])
+              Again(reader);
         if (this._own.TryGetValue(name, out var known) && walk.Returns && Gives(known, walk.Given))
           foreach (var caller in callers[name])
             Again(caller);
@@ -165,7 +172,7 @@ public static partial class FloatCounters {
       var known = this._own[called];
       var grows = !known.IsCalled;
       for (var index = 0; index < arguments.Length; ++index) {
-        var joined = known.IsCalled ? Joined(known, known.Arguments[index], arguments[index]) : arguments[index];
+        var joined = known.IsCalled ? Joined(known.Growths, known.Arguments[index], arguments[index]) : arguments[index];
         grows |= joined != known.Arguments[index];
         known.Arguments[index] = joined;
       }
@@ -178,7 +185,7 @@ public static partial class FloatCounters {
 
     /// <summary>Adds the values a function returns. Whether they are new.</summary>
     private static bool Gives(Known known, Interval? values) {
-      var joined = known.Returns ? Joined(known, known.Result, values) : values;
+      var joined = known.Returns ? Joined(known.Growths, known.Result, values) : values;
       if (known.Returns && joined == known.Result)
         return false;
 
@@ -187,10 +194,10 @@ public static partial class FloatCounters {
       return true;
     }
 
-    private static Interval? Joined(Known known, Interval? before, Interval? more)
+    private static Interval? Joined(int growths, Interval? before, Interval? more)
       => before is not { } old || more is not { } further ? null
         : further.IsIn(old) ? old
-        : known.Growths < Patience ? old.With(further)
+        : growths < Patience ? old.With(further)
         : old.Widened(further);
 
     // The integers.

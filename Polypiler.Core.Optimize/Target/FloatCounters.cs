@@ -32,14 +32,15 @@ public static partial class FloatCounters {
   /// <param name="module">The module, its alternatives selected.</param>
   /// <param name="passes">Which passes run; <see cref="TargetPassOptions.Default"/> when <see langword="null"/>.</param>
   /// <param name="calls">Whether the parameters and results of the functions only the module calls become integers too (#3957).</param>
+  /// <param name="fields">With <paramref name="calls"/>, the names of the fields of numbers nobody but the module writes, whose values are found as well (#3987).</param>
   /// <returns>The module rebuilt, or itself where no function has one.</returns>
-  public static IrModule Run(IrModule module, TargetPassOptions? passes = null, bool calls = false) {
+  public static IrModule Run(IrModule module, TargetPassOptions? passes = null, bool calls = false, IReadOnlySet<string>? fields = null) {
     ArgumentNullException.ThrowIfNull(module);
     passes ??= TargetPassOptions.Default;
     if (passes.Level == OptimizationLevel.None || passes.Disabled.Contains(IntegralFloatNarrowing.Entry.Id))
       return module;
 
-    var functions = (calls ? Calls.Of(module)?.Lowered() : null) ?? [.. module.Functions.Select(Lowered)];
+    var functions = (calls ? Calls.Of(module, fields)?.Lowered() : null) ?? [.. module.Functions.Select(Lowered)];
     return functions.Zip(module.Functions).All(pair => ReferenceEquals(pair.First, pair.Second)) ? module : module with { Functions = functions };
   }
 
@@ -153,6 +154,15 @@ public static partial class FloatCounters {
   /// <summary>The whole numbers from one to another, without a negative zero; one end may be open.</summary>
   internal readonly record struct Interval(Int128 Low, Int128 High) {
 
+    /// <summary>One less than what divides the values, so that an interval that says nothing of it needs no word of it.</summary>
+    private readonly Int128 _divisor;
+
+    /// <summary>A number that divides each of the values (#3987): 8 for one of 16, 24 and 32. That of a single value is the value, and 0 is divided by all.</summary>
+    public Int128 Divisor {
+      get => this.Low == this.High ? Int128.Abs(this.Low) : this._divisor + 1;
+      init => this._divisor = this.Low == this.High ? 0 : value - 1;
+    }
+
     private static readonly Int128 Open = Int128.One << 120;
 
     /// <summary>From here on a double skips integers.</summary>
@@ -180,18 +190,25 @@ public static partial class FloatCounters {
 
     public bool IsIn(IrType type) => this.IsIn(Of(type));
 
-    public bool IsIn(Interval other) => this.Low >= other.Low && this.High <= other.High;
+    public bool IsIn(Interval other) => this.Low >= other.Low && this.High <= other.High && Common(this.Divisor, other.Divisor) == other.Divisor;
 
-    public Interval With(Interval other) => new(Int128.Min(this.Low, other.Low), Int128.Max(this.High, other.High));
+    public Interval With(Interval other) => new(Int128.Min(this.Low, other.Low), Int128.Max(this.High, other.High)) { Divisor = Common(this.Divisor, other.Divisor) };
+
+    /// <summary>The largest number that divides two.</summary>
+    private static Int128 Common(Int128 left, Int128 right) {
+      while (right != 0)
+        (left, right) = (right, left % right);
+      return left;
+    }
 
     /// <summary>The smaller ones of two numbers.</summary>
-    public Interval Least(Interval other) => new(Int128.Min(this.Low, other.Low), Int128.Min(this.High, other.High));
+    public Interval Least(Interval other) => new(Int128.Min(this.Low, other.Low), Int128.Min(this.High, other.High)) { Divisor = Common(this.Divisor, other.Divisor) };
 
     /// <summary>The larger ones of two numbers.</summary>
-    public Interval Most(Interval other) => new(Int128.Max(this.Low, other.Low), Int128.Max(this.High, other.High));
+    public Interval Most(Interval other) => new(Int128.Max(this.Low, other.Low), Int128.Max(this.High, other.High)) { Divisor = Common(this.Divisor, other.Divisor) };
 
     /// <summary>What both hold; <see langword="null"/> for nothing.</summary>
-    public Interval? And(Interval other) => new Interval(Int128.Max(this.Low, other.Low), Int128.Min(this.High, other.High)) is var both && both.Low <= both.High ? both : null;
+    public Interval? And(Interval other) => new Interval(Int128.Max(this.Low, other.Low), Int128.Min(this.High, other.High)) { Divisor = Int128.Max(this.Divisor, other.Divisor) } is var both && both.Low <= both.High ? both : null;
 
     /// <summary>The interval, or the one of a type where some value lies outside it.</summary>
     public Interval Wrapped(IrType type) => this.IsIn(type) ? this : Of(type);
@@ -199,10 +216,10 @@ public static partial class FloatCounters {
     /// <summary>An interval that holds this one and a further one, and that grows only a few times.</summary>
     public Interval Widened(Interval other) => new(
       other.Low >= this.Low ? this.Low : -_ends.First(end => -end <= other.Low),
-      other.High <= this.High ? this.High : _ends.First(end => end >= other.High));
+      other.High <= this.High ? this.High : _ends.First(end => end >= other.High)) { Divisor = Common(this.Divisor, other.Divisor) };
 
     /// <summary>The values the doubles nearest to these are: those a double rounds have no bound.</summary>
-    public Interval Rounded() => new(this.Low <= -Limit ? -Open : this.Low, this.High >= Limit ? Open : this.High);
+    public Interval Rounded() => this.IsExact ? this : new(this.Low <= -Limit ? -Open : this.Low, this.High >= Limit ? Open : this.High);
 
     /// <summary>The values <c>x</c> with <c>x op y</c> for some <c>y</c> of this interval.</summary>
     public Interval Bound(IrBinaryOp op, Interval current) => op switch {
@@ -218,11 +235,11 @@ public static partial class FloatCounters {
 
     private static Int128 Shifted(Int128 end, Int128 by) => Int128.Abs(end) >= Open ? end : end + by;
 
-    public static Interval operator +(Interval left, Interval right) => new(Sum(left.Low, right.Low), Sum(left.High, right.High));
+    public static Interval operator +(Interval left, Interval right) => new(Sum(left.Low, right.Low), Sum(left.High, right.High)) { Divisor = Common(left.Divisor, right.Divisor) };
 
     public static Interval operator -(Interval left, Interval right) => left + -right;
 
-    public static Interval operator -(Interval value) => new(-value.High, -value.Low);
+    public static Interval operator -(Interval value) => new(-value.High, -value.Low) { Divisor = value.Divisor };
 
     /// <summary>The products; everything where a factor is too large for them.</summary>
     public static Interval operator *(Interval left, Interval right) {
@@ -230,13 +247,17 @@ public static partial class FloatCounters {
         return All;
 
       Int128[] products = [left.Low * right.Low, left.Low * right.High, left.High * right.Low, left.High * right.High];
-      return new(products.Min(), products.Max());
+      return new(products.Min(), products.Max()) { Divisor = left.Divisor * right.Divisor };
     }
+
+    /// <summary>The quotients by a number above zero that divides each value; <see langword="null"/> where it is no such number.</summary>
+    public static Interval? operator /(Interval left, Interval right)
+      => left.IsExact && right.Low == right.High && right.Low > 0 && left.Divisor % right.Low == 0 ? new(left.Low / right.Low, left.High / right.Low) { Divisor = left.Divisor / right.Low } : null;
 
     /// <summary>The remainders of a dividend and a divisor that is not zero: smaller than the divisor, with the sign of the dividend.</summary>
     public static Interval operator %(Interval left, Interval right) {
       var most = Int128.Max(Int128.Abs(right.Low), Int128.Abs(right.High)) - 1;
-      return new(left.Low >= 0 ? 0 : Int128.Max(left.Low, -most), left.High <= 0 ? 0 : Int128.Min(left.High, most));
+      return new(left.Low >= 0 ? 0 : Int128.Max(left.Low, -most), left.High <= 0 ? 0 : Int128.Min(left.High, most)) { Divisor = Common(left.Divisor, right.Divisor) };
     }
 
     private static Int128 Sum(Int128 left, Int128 right) => Int128.Abs(left) >= Open ? left : Shifted(right, left);
@@ -466,6 +487,8 @@ public static partial class FloatCounters {
           return statement;
         case IrReturn { Value: not null } given when calls is not null:
           return this.Return(given);
+        case IrFieldStore store when calls?.IsFollowed(store.Field) == true:
+          return this.Stored(store);
         default: {
           // A scope of a resource, whose block runs once, among them.
           var expressions = IrTree.Expressions(statement).Select(expression => this.Visit(expression).Expression).ToList();
@@ -931,6 +954,8 @@ public static partial class FloatCounters {
           return this.Nearer(nearer, first, second);
         case IrCall call when calls?.IsOwn(call.Function) == true:
           return this.Call(call);
+        case IrFieldLoad load when calls?.IsFollowed(load.Field) == true:
+          return this.Loaded(load);
         case IrBlockValue value: {
           var body = this.Block(value.Body);
           return Opaque(value with { Body = body, Value = this.Visit(value.Value).Expression });
@@ -1092,6 +1117,7 @@ public static partial class FloatCounters {
         // A zero times a negative number is a negative zero, and so is the remainder of a negative multiple.
         IrBinaryOp.Multiply when a.IsExact && b.IsExact && !(a.And(zero) is not null && b.Low < 0) && !(b.And(zero) is not null && a.Low < 0) => a * b,
         IrBinaryOp.Remainder when a.Low >= 0 && a.IsExact && b.IsExact && b.And(zero) is null => a % b,
+        IrBinaryOp.Divide => a / b,
         _ => null
       };
       if (result?.Rounded() is not { } range)

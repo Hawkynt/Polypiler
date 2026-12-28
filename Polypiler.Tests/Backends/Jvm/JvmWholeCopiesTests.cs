@@ -4,6 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Cli;
 using Polypiler.Core.Backends.Jvm;
+using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Core.Optimize;
@@ -76,6 +77,37 @@ public sealed class JvmWholeCopiesTests {
       + "sum() { let t = 0; for (let p = 0; p < this.data.length; p += 2) t = (t * 31 + this.at(p)) | 0; return t; } } export function f(n) { n = n | 0; return new Reader().sum() + n; }"));
     var copy = legalized.Functions.Single(function => function.Name.Contains("$whole", StringComparison.Ordinal));
     Assert.That((copy.IsPublic, copy.Parameters.Count, copy.Parameters[1].Type), Is.EqualTo((false, 2, IrType.I32)));
+  }
+
+  /// <summary>#3987, test design 1 and 3: the method reads a field in capitals as an integer; Java code may write a coordinate, and any other field.</summary>
+  [TestCase("WORDS", true)]
+  [TestCase("DX", true)]
+  [TestCase("X", false)]
+  [TestCase("X1", false)]
+  [TestCase("Words", false)]
+  public void AFieldInCapitals_IsReadAsAnInteger(string name, bool isWhole) {
+    var legalized = Same(Script($"const T = new Int32Array([3, 1, 4, 1, 5, 9, 2, 6, 5]); class Sized {{ constructor(k) {{ this.{name} = (k === 0 ? 16 : 24) / 4; }} "
+      + $"sum() {{ let t = 0; for (let i = 0; i < this.{name}; ++i) t = (t * 31 + T[i]) | 0; return t; }} }} export function f(n) {{ n = n | 0; return new Sized(n & 1).sum(); }}"));
+    var sum = legalized.Functions.Single(function => function.Name.Contains("sum", StringComparison.Ordinal));
+    Assert.That(IrTree.Nodes(sum.Body).OfType<IrBinary>().Any(binary => binary.Left.Type == IrType.F64), Is.EqualTo(!isWhole));
+  }
+
+  /// <summary>#3987, test design 3: a private or read-only field of C# is the module's own; one that others may write, a property and a record are not.</summary>
+  [TestCase("class", "private double words;", true)]
+  [TestCase("class", "public readonly double words;", true)]
+  [TestCase("class", "public double words;", false)]
+  [TestCase("class", "internal double words;", false)]
+  [TestCase("class", "public double words { get; set; }", false)]
+  [TestCase("record", "private double words;", false)]
+  public void AFieldOfCSharp_IsReadAsAnIntegerWhereOthersCannotWriteIt(string kind, string field, bool isWhole) {
+    var imported = CSharpFrontend.Import("Copied.cs", $"public sealed {kind} Sized {{ {field} public Sized(int k) {{ this.words = k == 0 ? 4.0 : 6.0; }} public int Sum() {{ int t = 0; for (int i = 0; i < this.words; ++i) t = t * 31 + i; return t; }} }} "
+      + "public static class Copied { public static int f(int n) { return new Sized(n & 1).Sum(); } }");
+    Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics.Select(diagnostic => diagnostic.Message)));
+    var legalized = Legalized(imported.Module!);
+    foreach (var n in _arguments)
+      Assert.That(FloatCountersTests.Called(legalized, "f", n), Is.EqualTo(FloatCountersTests.Called(imported.Module!, "f", n)), $"n = {n}");
+    var sum = legalized.Functions.Single(function => function.Name.Contains("Sum", StringComparison.Ordinal));
+    Assert.That(IrTree.Nodes(sum.Body).OfType<IrBinary>().Any(binary => binary.Left.Type == IrType.F64), Is.EqualTo(!isWhole));
   }
 
   /// <summary>Test design 5: a function of more nodes than the limit has no copy.</summary>
