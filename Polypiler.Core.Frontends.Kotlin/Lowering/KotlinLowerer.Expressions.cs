@@ -179,9 +179,9 @@ internal sealed partial class KotlinLowerer {
         return template.Parts.Select(part => this.Text(this.Expression(part, null), part)).Aggregate((left, right) => Concat(left, right));
       case KName name:
         return this.Name(name);
-      case KCall or KMember when Caught(expression) is { } caught:
+      case KCall or KMember when this.Caught(expression) is { } caught:
         return this.TryValue(caught, expected);
-      case KCall defaulting when Defaulted(defaulting) is { } defaulted:
+      case KCall defaulting when this.Defaulted(defaulting) is { } defaulted:
         return this.EagerDefault(defaulted.Run, defaulted.Fallback, defaulting, expected);
       case KMember member:
         return this.Member(member);

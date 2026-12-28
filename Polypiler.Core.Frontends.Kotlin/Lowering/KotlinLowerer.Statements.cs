@@ -129,7 +129,7 @@ internal sealed partial class KotlinLowerer {
       return;
     }
 
-    if (Branching(variable.Initializer) && (declared ?? this.BranchType(variable.Initializer)) is { } branchType) {
+    if (this.Branching(variable.Initializer) && (declared ?? this.BranchType(variable.Initializer)) is { } branchType) {
       var target = this.NewLocal(variable.Name, branchType);
       into.Add(new IrDeclare(target, null));
       this.Assigned(variable.Initializer, target, into);
@@ -150,9 +150,9 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>Whether a value is an <c>if</c> or a <c>when</c> whose branches hold more than one expression, or a <c>try</c>, which lowers to statements.</summary>
-  private static bool Branching(KExpression value) => (Caught(value) ?? value) switch {
+  private bool Branching(KExpression value) => (this.Caught(value) ?? value) switch {
     KIf { Else: not null } conditional => IsStatements(conditional.Then) || IsStatements(conditional.Else)
-      || conditional.Else is KExpressionStatement { Expression: var inner } && inner is KIf or KWhen && Branching(inner),
+      || conditional.Else is KExpressionStatement { Expression: var inner } && inner is KIf or KWhen && this.Branching(inner),
     KWhen or KTry => true,
     _ => false
   };
@@ -162,7 +162,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The type of the value of a branching <c>if</c> or <c>when</c>: the nearest supertype its branches of objects share, else that of its first branch that has one.</summary>
   private IrType? BranchType(KExpression value) {
-    value = Caught(value) ?? value;
+    value = this.Caught(value) ?? value;
     var branches = value switch {
       KIf conditional => new[] { conditional.Then, conditional.Else! },
       KWhen choice => [.. choice.Entries.Select(entry => entry.Body)],
@@ -182,7 +182,7 @@ internal sealed partial class KotlinLowerer {
         continue;
       }
 
-      if (Branching(last)) {
+      if (this.Branching(last)) {
         if (this.BranchType(last) is { } inner)
           found.Add(inner);
 
@@ -244,14 +244,14 @@ internal sealed partial class KotlinLowerer {
   /// assignment of its last expression; a branch that ends in a jump or a throw assigns nothing.
   /// </summary>
   private void Assigned(KExpression value, IrLocal target, List<IrStmt> into) {
-    value = Caught(value) ?? value;
+    value = this.Caught(value) ?? value;
     void Branch(KNode branch, List<IrStmt> statements) => this.Scoped(() => {
       var block = branch as KBlock ?? new KBlock([(KStatement)branch]);
       foreach (var statement in block.Statements.Take(block.Statements.Count - 1))
         this.Statement(statement, statements);
 
       switch (block.Statements.LastOrDefault()) {
-        case KExpressionStatement { Expression: var last } when Branching(last):
+        case KExpressionStatement { Expression: var last } when this.Branching(last):
           this.Assigned(last, target, statements);
           break;
         case KExpressionStatement { Expression: var raise } when Throws(raise):
@@ -316,7 +316,7 @@ internal sealed partial class KotlinLowerer {
       case KTry attempt:
         into.Add(this.Try(attempt, (body, statements) => statements.AddRange(this.Body(body).Statements)));
         return;
-      case KCall or KMember when (Ignored(expression) ?? Caught(expression)) is { } attempt:
+      case KCall or KMember when (Ignored(expression) ?? this.Caught(expression)) is { } attempt:
         this.ExpressionStatement(attempt, into);
         return;
       case KThrowExpression raise:
@@ -434,7 +434,7 @@ internal sealed partial class KotlinLowerer {
       return;
     }
 
-    if (Branching(value)) {
+    if (this.Branching(value)) {
       var target = this.NewLocal("result", result);
       into.Add(new IrDeclare(target, null));
       this.Assigned(value, target, into);
@@ -469,7 +469,7 @@ internal sealed partial class KotlinLowerer {
       case KName name: {
         var (type, store) = this.Place(name);
         IrExpr value;
-        if (op is null && Branching(assignment.Value) && this.Scope.Find(name.Name) is { } variable) {
+        if (op is null && this.Branching(assignment.Value) && this.Scope.Find(name.Name) is { } variable) {
           this.Assigned(assignment.Value, variable.Local, into);
           return;
         }
