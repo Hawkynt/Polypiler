@@ -524,6 +524,47 @@ public sealed class PerlEcmaOperationsTests {
   }
 
   /// <summary>
+  /// <c>x - 2^64</c>, the second half of <c>BigInt.asIntN(64, x)</c> as <c>OpCodes.ToLong</c> writes it (#4027): of a
+  /// plain integer at or above 2^63 the difference fits 64 bits, so no <c>Math::BigInt</c> is made; of anything else
+  /// it is the exact difference as before. A constant that fits 64 bits is plain and subtracts natively anyway.
+  /// </summary>
+  [Test]
+  public void MinusTwoToTheSixtyFour_OfAPlainIntegerAtOrAboveTwoToTheSixtyThree_MakesNoMathBigInt() {
+    var a = L("a", IrType.BigInt);
+    var module = new IrModule("Longs", [
+      Function("long", IrType.BigInt, [a], new IrReturn(Bin(IrBinaryOp.Subtract, R(a), new IrBigConst(BigInteger.Pow(2, 64))))),
+      Function("half", IrType.BigInt, [a], new IrReturn(Bin(IrBinaryOp.Subtract, R(a), new IrBigConst(BigInteger.Pow(2, 63))))),
+      Function("beyond", IrType.BigInt, [a], new IrReturn(Bin(IrBinaryOp.Subtract, R(a), new IrBigConst(BigInteger.Pow(2, 64) + 1))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("return _ply_bi_sub_2_64($a_, $_ply_big_0);"), "x - 2^64");
+    Assert.That(source, Does.Contain("return _ply_bi_sub($a_, 9223372036854775808);"), "a constant that fits is plain");
+    Assert.That(source, Does.Contain("return _ply_bi_sub($a_, $_ply_big_1);"), "any other constant beyond 64 bits");
+    RunPerl(source, "Longs", """
+      my $made = 0;
+      { no warnings 'redefine'; my $new = \&Math::BigInt::new; *Math::BigInt::new = sub { $made++; goto &$new }; }
+      sub B { my $value = Math::BigInt->new($_[0]); $made = 0; $value }
+      sub check { my ($got, $want, $what, $big, $makes) = @_;
+        die "$what: got $got, want $want\n" unless "$got" eq "$want";
+        die "$what: " . (ref $got ? 'a' : 'no') . " Math::BigInt\n" if !!ref($got) != !!$big;
+        die "$what: $made Math::BigInt made\n" if $made && !$makes;
+        $made = 0; }
+      check(Longs::long(18446744073709551615), '-1', '2^64 - 1', 0, 0);
+      check(Longs::long(9223372036854775808), '-9223372036854775808', '2^63', 0, 0);
+      check(Longs::long(9223372036854775809), '-9223372036854775807', 'just above 2^63', 0, 0);
+      check(Longs::long(9223372036854775807), '-9223372036854775809', 'just below 2^63', 1, 1);
+      check(Longs::long(0), '-18446744073709551616', 'zero', 1, 1);
+      check(Longs::long(-5), '-18446744073709551621', 'a negative integer', 1, 1);
+      check(Longs::long(B('36893488147419103232')), '18446744073709551616', 'a Math::BigInt beyond', 1, 1);
+      check(Longs::long(B('18446744073709551617')), '1', 'a Math::BigInt that fits after', 0, 1);
+      check(Longs::half(18446744073709551615), '9223372036854775807', '2^63 subtracted', 0, 0);
+      check(Longs::half(0), '-9223372036854775808', '2^63 from zero: -2^63 stays a Math::BigInt, as the native bounds and _ply_bi_norm keep it out', 1, 1);
+      check(Longs::beyond(18446744073709551615), '-2', '2^64 + 1 subtracted', 0, 1);
+      """);
+  }
+
+  /// <summary>
   /// The remainder of doubles by a finite constant other than zero is C's fmod, written directly; by
   /// zero or by a variable the helper decides. The results are node's of the same operations.
   /// </summary>

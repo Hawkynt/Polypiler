@@ -52,6 +52,7 @@ internal static class PerlHelpers {
   public const string BigNormal = "_ply_bi_norm";
   public const string BigAdd = "_ply_bi_add";
   public const string BigSubtract = "_ply_bi_sub";
+  public const string BigSubtractTwoTo64 = "_ply_bi_sub_2_64";
   public const string BigMultiply = "_ply_bi_mul";
   public const string BigAnd = "_ply_bi_and";
   public const string BigOr = "_ply_bi_or";
@@ -78,7 +79,7 @@ internal static class PerlHelpers {
     ViewSlice, ViewCopy, ViewEqual, TrapKind, TrapMessage, TrapMatches,
     StrTrim, StrPad, TaskFromResult, TaskAwait, TaskWhenAll, FormatFloat, ParseNumberEcma, FormatVisualBasic,
     ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
-    BigNormal, BigCompare, BigAdd, BigSubtract, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
+    BigNormal, BigCompare, BigAdd, BigSubtract, BigSubtractTwoTo64, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
     BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
     BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure
   ];
@@ -604,6 +605,15 @@ internal static class PerlHelpers {
               return $difference if $difference > -9223372036854775808 && $difference < 18446744073709549568;
           }
           return _ply_bi_norm((ref($left) ? $left->copy() : Math::BigInt->new($left))->bsub($right));
+      }
+      """,
+    [BigSubtractTwoTo64] = """
+      sub _ply_bi_sub_2_64 {
+          my ($value, $power) = @_;
+          # x - 2^64, the second half of BigInt.asIntN(64, x) (#4027): of a plain integer at or above 2^63 the difference
+          # is from -2^63 to -1, which two steps of perl's integer arithmetic compute exactly, with no Math::BigInt.
+          return ($value - 9223372036854775808) - 9223372036854775808 if !ref($value) && $value >= 9223372036854775808;
+          return _ply_bi_sub($value, $power);
       }
       """,
     [BigShiftLow] = """
