@@ -117,6 +117,11 @@ public static partial class CppEmitter {
           break;
 
         case IrWhile @while:
+          if (this._fronts.Of(@while) is { } front) {
+            this.EmitFront(@while, front, text, indent);
+            break;
+          }
+
           text.Append(pad).Append("while (").Append(this.EmitCondition(@while.Condition)).Append(") {\n");
           this.EmitBlockStatements(@while.Body, text, indent + 1);
           text.Append(pad).Append("}\n");

@@ -146,7 +146,7 @@ internal sealed partial class CppForms {
       this._foreign[function.Name] = function;
 
     this.FindSlots(module);
-    this._places = new(module, this._functions, this._slots.SelectMany(slot => new[] { slot.First, slot.Second }));
+    this._places = new(module, this._functions, this._slots);
     foreach (var global in module.Globals)
       this.Initialize(global);
     foreach (var type in module.Types.OfType<IrClassType>())

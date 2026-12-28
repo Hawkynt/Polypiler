@@ -56,6 +56,9 @@ public static partial class CppEmitter {
     /// <summary>The arrays that are constants of the C++ program.</summary>
     private CppTables _tables = null!;
 
+    /// <summary>The loops that take blocks from the front of a list (#3749).</summary>
+    private CppFronts _fronts = null!;
+
     /// <summary>The constructors of the classes made in two steps.</summary>
     private IReadOnlySet<string> _steps = null!;
 
@@ -82,13 +85,14 @@ public static partial class CppEmitter {
       this._tables = new(module);
       this._forms = CppForms.Of(module, this._tables);
       this._presence = new(module, this._order.Receivers);
+      this._fronts = new(module);
       this._proven = new(module);
       this.AssignTypesAndMembers(module);
       this.AssignFunctions(module);
       this.AssignConstantsAndGlobals(module);
 
       var freeFunctions = module.Functions
-        .Where(f => !this._classFunctionOwners.ContainsKey(f.Name) && !this._interfaceFunctionNames.Contains(f.Name))
+        .Where(f => !this._classFunctionOwners.ContainsKey(f.Name) && !this._interfaceFunctionNames.Contains(f.Name) && !this._fronts.IsEmptied(f))
         .ToList();
 
       // Emit header declarations
