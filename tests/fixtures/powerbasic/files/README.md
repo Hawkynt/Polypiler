@@ -29,3 +29,6 @@ a file: `MKE$` is the ten bytes of an x87 extended real (#4088).
 a file. Its record is 15 bytes, the width of its three windows: a window past the end of the record is
 error 50 (#4103). It does not print the windows before the first `PUT`, which PBC.EXE leaves as whatever
 the buffer held.
+
+`RND.expected` is the x64 output with `LOC` after the `PUT #1, , a` that follows `GET #1, 1` as PBC.EXE
+3.50 prints it: 2, the record the `PUT` wrote (#4105).

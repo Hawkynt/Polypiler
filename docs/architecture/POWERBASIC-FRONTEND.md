@@ -136,7 +136,10 @@ error 5 on fewer than ten bytes. The positions follow PowerBASIC 3.50 too: `SEEK
 record 1 of a RANDOM file, is error 63 and leaves the file where it is (#4102). A `FIELD` window past the end of the record is error 50, the windows
 before it in the statement bound (#4103). `EOF` of a file written in sequence (OUTPUT or APPEND) is error 54
 and its `LOC` is 0, while `SEEK` is its length; `LOC` of a file read in sequence counts the 128-byte
-blocks read (#4104). They keep a
+blocks read (#4104). A RANDOM file counts records: `SEEK #n, r` goes to the start of
+record r, `SEEK(n)` is the next record and `LOC(n)` the last one read or written, and a `GET` or `PUT`
+leaves the file at the start of the record after the one it reached, whatever the size of the value
+(#4105). They keep a
 table of the file numbers 1 to 15 in global arrays. A file read, or opened for `RANDOM` or `BINARY`,
 is read whole when it is opened - one character per byte, through the host's files as Latin-1 text
 with nothing translated - and written back whole when it is closed if the program wrote to it; one

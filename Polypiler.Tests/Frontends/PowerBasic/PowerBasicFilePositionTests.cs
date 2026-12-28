@@ -65,4 +65,33 @@ public sealed class PowerBasicFilePositionTests {
       + $"a$ = INPUT$({count}, #1)\nPRINT LOC(1); SEEK(1)\n";
     Assert.That(Run(program), Is.EqualTo(expected));
   }
+
+  private const string Random = "OPEN \"R.DAT\" FOR RANDOM AS #1 LEN = 4\nFIELD #1, 4 AS a$\n";
+
+  [TestCase("", " 0  1")]
+  [TestCase("LSET a$ = \"aaaa\": PUT #1, 1", " 1  2")]
+  [TestCase("PUT #1, 1: PUT #1", " 2  3")]
+  [TestCase("PUT #1, 5", " 5  6")]
+  [TestCase("PUT #1, 5: GET #1, 2", " 2  3")]
+  [TestCase("PUT #1, 5: GET #1, 2: GET #1", " 3  4")]
+  [TestCase("PUT #1, 5: GET #1, 2: GET #1: SEEK #1, 4", " 3  4")]
+  public void Loc_OfARandomFile_IsTheLastRecord_AndSeekTheNext(string statements, string expected)
+    => Assert.That(Run(Random + statements + "\nPRINT LOC(1); SEEK(1)\n"), Is.EqualTo(expected));
+
+  [Test]
+  public void PutAndGet_OfARandomFile_GoToTheRecordsTheyName() {
+    const string program = Random + "LSET a$ = \"aaaa\": PUT #1, 1\nLSET a$ = \"bbbb\": PUT #1\nLSET a$ = \"dddd\": PUT #1, 5\nGET #1, 2\n"
+      + "PRINT a$; LOF(1)\nSEEK #1, 1\nGET #1\nPRINT a$; LOC(1)\n";
+    Assert.That(Run(program), Is.EqualTo("bbbb 20\naaaa 1"));
+  }
+
+  [Test]
+  public void APutWithoutARecord_AfterAShorterValue_WritesTheNextRecord() {
+    const string program = "OPEN \"R.DAT\" FOR RANDOM AS #1 LEN = 40\nx% = 1\nGET #1, 1, x%\nPUT #1, , x%\nPRINT LOF(1); LOC(1)\n";
+    Assert.That(Run(program), Is.EqualTo(" 42  2"));
+  }
+
+  [Test]
+  public void Loc_OfABinaryFile_IsItsPosition()
+    => Assert.That(Run("OPEN \"B.DAT\" FOR BINARY AS #1\nPUT$ #1, \"xyz\"\nPRINT LOC(1); SEEK(1)\n"), Is.EqualTo(" 3  3"));
 }
