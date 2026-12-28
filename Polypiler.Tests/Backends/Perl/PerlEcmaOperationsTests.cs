@@ -641,6 +641,47 @@ public sealed class PerlEcmaOperationsTests {
   }
 
   /// <summary>
+  /// A product beyond 64 bits multiplies the magnitudes in the library of Math::BigInt, without
+  /// <c>new</c>, <c>bmul</c> and <c>round</c> (#4057); a result inside the plain bounds stays plain.
+  /// </summary>
+  [Test]
+  public void ProductBeyondSixtyFourBits_MultipliesTheMagnitudes_WithoutTheMethods() {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var module = new IrModule("Products", [
+      Function("mul", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Multiply, R(a), R(b))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    RunPerl(Emit(module), "Products", """
+      my $methods = 0;
+      { no warnings 'redefine'; no strict 'refs';
+        for my $name (qw(bmul new copy)) {
+          my $method = \&{"Math::BigInt::$name"};
+          *{"Math::BigInt::$name"} = sub { $methods++; goto &$method };
+        } }
+      sub check { my ($got, $want, $what, $big) = @_;
+        die "$what: got $got, want $want\n" unless "$got" eq "$want";
+        die "$what: " . (ref $got ? 'a' : 'no') . " Math::BigInt\n" if !!ref($got) != !!$big;
+        die "$what: $methods method calls\n" if $methods; }
+      # The first product of the run, before Math::BigInt has made a value and loaded its library.
+      my $first = Products::mul(4611686018427387904, -5764607523034234880);
+      $methods = 0;
+      check($first, '-26584559915698317458076141205606891520', '2^62 * -(5 * 2^60) first', 1);
+      check(Products::mul(4611686018427387904, -5764607523034234880), '-26584559915698317458076141205606891520', '2^62 * -(5 * 2^60)', 1);
+      my %big = map { $_ => Math::BigInt->new($_) } ('-1180591620717411303424', '1329227995784915872903807060280356921');
+      $methods = 0;
+      check(Products::mul(3, $big{'1329227995784915872903807060280356921'}), '3987683987354747618711421180841070763', 'plain times a Math::BigInt', 1);
+      check(Products::mul(4294967296, 4294967296), '18446744073709551616', '2^32 * 2^32', 1);
+      check(Products::mul(-4294967296, 2147483648), '-9223372036854775808', '-2^63 stays a Math::BigInt', 1);
+      check(Products::mul(4294967296, 4294967295), '18446744069414584320', 'below 2^64 stays plain', 0);
+      check(Products::mul($big{'-1180591620717411303424'}, $big{'-1180591620717411303424'}), '1393796574908163946345982392040522594123776', 'Math::BigInt times Math::BigInt', 1);
+      check(Products::mul(0, $big{'-1180591620717411303424'}), '0', 'zero times a negative Math::BigInt', 0);
+      check(Products::mul($big{'1329227995784915872903807060280356921'}, -1), '-1329227995784915872903807060280356921', 'Math::BigInt times -1', 1);
+      check(Products::mul(6, 7), '42', 'plain', 0);
+      """);
+  }
+
+  /// <summary>
   /// The remainder of two finite doubles with a divisor other than zero goes to fmod after one test in
   /// plain arithmetic, without the four POSIX tests (#4058); the other operands give what node gives.
   /// </summary>

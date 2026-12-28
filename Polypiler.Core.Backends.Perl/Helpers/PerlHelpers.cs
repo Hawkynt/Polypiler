@@ -54,6 +54,7 @@ internal static class PerlHelpers {
   public const string BigSubtract = "_ply_bi_sub";
   public const string BigSubtractTwoTo64 = "_ply_bi_sub_2_64";
   public const string BigMultiply = "_ply_bi_mul";
+  public const string BigOfMagnitude = "_ply_bi_of_mag";
   public const string BigAnd = "_ply_bi_and";
   public const string BigOr = "_ply_bi_or";
   public const string BigXor = "_ply_bi_xor";
@@ -79,7 +80,7 @@ internal static class PerlHelpers {
     ViewSlice, ViewCopy, ViewEqual, TrapKind, TrapMessage, TrapMatches,
     StrTrim, StrPad, TaskFromResult, TaskAwait, TaskWhenAll, FormatFloat, ParseNumberEcma, FormatVisualBasic,
     ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
-    BigNormal, BigCompare, BigAdd, BigSubtract, BigSubtractTwoTo64, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
+    BigNormal, BigOfMagnitude, BigCompare, BigAdd, BigSubtract, BigSubtractTwoTo64, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
     BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
     BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure
   ];
@@ -667,7 +668,37 @@ internal static class PerlHelpers {
               my $product = $left * $right;
               return $product if $product > -9223372036854775808 && $product < 18446744073709549568;
           }
-          return _ply_bi_norm((ref($left) ? $left->copy() : Math::BigInt->new($left))->bmul($right));
+          # The magnitudes are multiplied by the library itself: new, bmul and round cost several times its
+          # multiply (#4057). A plain operand that is no integer literal (an exponent) goes through new. Math::BigInt
+          # loads its library with its first value, which two plain operands may not have made yet.
+          our $_ply_bi_lib;
+          my $lib = $_ply_bi_lib //= do { Math::BigInt->bzero(); Math::BigInt->config('lib') };
+          my @parts = map {
+              ref($_) ? ($_->{sign}, $_->{value})
+                  : "$_" =~ /^(-?)(\d+)\z/ ? ($1 ? '-' : '+', $lib->_new($2))
+                  : do { my $big = Math::BigInt->new($_); ($big->{sign}, $big->{value}) }
+          } $left, $right;
+          my $product = $lib->_mul($lib->_copy($parts[1]), $parts[3]);
+          return _ply_bi_of_mag($parts[0] eq $parts[2] ? '+' : '-', $product);
+      }
+      """,
+    [BigOfMagnitude] = """
+      sub _ply_bi_of_mag {
+          my ($sign, $magnitude) = @_;
+          # A sign and a magnitude of the library of Math::BigInt as a value, plain within the bounds of
+          # _ply_bi_norm, which it reads off the digits of the magnitude (#4046, #4057).
+          our $_ply_bi_lib;
+          my $lib = $_ply_bi_lib //= Math::BigInt->config('lib');
+          my $digits = $lib->_len($magnitude);
+          if ($digits <= 20) {
+              my $text = $lib->_str($magnitude);
+              if ($sign eq '+' || $text eq '0') {
+                  return 0 + $text if $digits < 20 || $text le '18446744073709551615';
+              } elsif ($digits < 19 || ($digits == 19 && $text le '9223372036854775807')) {
+                  return 0 + "-$text";
+              }
+          }
+          return bless { sign => $sign, value => $magnitude }, 'Math::BigInt';
       }
       """,
     [BigAnd] = """
@@ -785,6 +816,8 @@ internal static class PerlHelpers {
               # A shift of a negative value floors (#4028): x >> n is -(((-x - 1) >> n) + 1).
               $magnitude = $lib->_inc($lib->_rsft($lib->_dec($magnitude), $lib->_new(-$count), 2));
           }
+          return _ply_bi_of_mag($sign, $magnitude);
+      }
           # The bounds of _ply_bi_norm, read off the digits of the magnitude.
           my $digits = $lib->_len($magnitude);
           if ($digits <= 20) {
