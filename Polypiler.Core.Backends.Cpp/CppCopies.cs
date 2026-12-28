@@ -162,8 +162,13 @@ internal abstract class CppCopies : CppMapper {
       this._bound.Add(function.Name);
     bool IsKept(IrLocal local) => local != receiver;
     return function with {
-      Name = name, IsPublic = false, Defaults = [], OverloadOf = null,
-      Parameters = [.. function.Parameters.Where(IsKept)], Locals = [.. function.Locals.Where(IsKept)], Body = body
+      Name = name,
+      IsPublic = false,
+      Defaults = [],
+      OverloadOf = null,
+      Parameters = [.. function.Parameters.Where(IsKept)],
+      Locals = [.. function.Locals.Where(IsKept)],
+      Body = body
     };
   }
 
