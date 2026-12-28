@@ -183,6 +183,21 @@ A loop that appends the element at one index of a list to another list and remov
 once and not `k` times. `splice` of JavaScript arrives as this loop. A range that ends outside the list, or two
 names for one list, runs the loop as it was.
 
+A `while` that takes block after block from the front of a list of numbers or truth values, `splice(0, n)` until
+the buffer is too short, would still move the rest once a block. Where nothing else in the loop can see the list,
+C++ reads it from an offset (#3749):
+
+```cpp
+for (PlyFront<std::uint8_t> ply_front1(*this->input_buffer); static_cast<std::int32_t>(ply_front1.size()) >= 16;) {
+  std::vector<std::uint8_t> block = ply_front1.take(16);
+```
+
+`PlyFront` erases what was taken in its destructor, so the list is shortened behind the loop, a `break`, a
+`return` and an exception alike. `CppFronts` asks for a loop that uses the list for its length and its blocks
+only, and for a list without a second name: a field that is only ever given new lists, is handed to nothing that
+keeps it and is named by no function the loop may call, or a variable with a new list of its own. A loop that
+calls a function value, an iterator or an asynchronous function stays as it is.
+
 A write of JavaScript at the length of a list appends, so the frontend gives a test of the index with an
 append on one side. Where the index is known to be inside, `CppListStores` leaves the write alone, and what
 only the test and the two writes shared is written in its place (#3495): `ply_at(x, a) = ply_at(x, a) ^ t`.
