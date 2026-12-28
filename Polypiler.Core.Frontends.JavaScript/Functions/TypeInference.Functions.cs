@@ -41,6 +41,8 @@ internal sealed partial class TypeInference {
       for (var index = 0; index < call.Arguments.Count && index < parameters.Count; ++index)
         if (parameters[index] is { Declared: null } parameter)
           changed |= this.Pass(parameter, this.Of(call.Arguments[index]), call.Arguments[index]) | this.Alias(model, call.Arguments[index], parameter.Type);
+        else
+          changed |= this.Nulled(parameters[index], this.Of(call.Arguments[index]));
     }
 
     return changed;

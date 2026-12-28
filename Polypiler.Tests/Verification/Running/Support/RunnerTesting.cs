@@ -57,9 +57,9 @@ internal static class RunnerTesting {
     => new(ProbeFiles, build, execute, limits ?? RunLimits.Default, trust);
 
   /// <summary>Limits with one value changed from the defaults.</summary>
-  public static RunLimits Limits(TimeSpan? wallTime = null, long? memoryBytes = null, long? outputBytes = null, int? processes = null) {
+  public static RunLimits Limits(TimeSpan? wallTime = null, long? memoryBytes = null, long? outputBytes = null, int? processes = null, TimeSpan? cpuTime = null) {
     var defaults = RunLimits.Default;
-    return new(wallTime ?? defaults.WallTime, memoryBytes ?? defaults.MemoryBytes, outputBytes ?? defaults.OutputBytes, processes ?? defaults.Processes);
+    return new(wallTime ?? defaults.WallTime, memoryBytes ?? defaults.MemoryBytes, outputBytes ?? defaults.OutputBytes, processes ?? defaults.Processes, cpuTime ?? defaults.CpuTime);
   }
 
   /// <summary>Every file of a fixture project, by its name relative to the project.</summary>
