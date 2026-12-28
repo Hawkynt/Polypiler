@@ -768,12 +768,32 @@ internal static class PerlHelpers {
                   return $value << $count;
               }
           }
-          $value = Math::BigInt->new($value);
-          return _ply_bi_norm($value->blsft($count)) if $count >= 0;
-          return _ply_bi_norm($value->brsft(-$count)) unless $value->is_negative();
-          # brsft of a negative value makes a binary string of it, quadratic in its length (#4028); the floor of
-          # x / 2^n is -((-x - 1) >> n) - 1, a shift of a value that is not negative.
-          return _ply_bi_norm($value->bneg()->bdec()->brsft(-$count)->binc()->bneg());
+          $value = Math::BigInt->new($value) unless ref($value);
+          # The magnitude is shifted by the library itself: the methods of Math::BigInt check, copy and round
+          # around one library call at several times its cost (#4046).
+          our $_ply_bi_lib;
+          my $lib = $_ply_bi_lib //= Math::BigInt->config('lib');
+          my $sign = $value->{sign};
+          my $magnitude = $lib->_copy($value->{value});
+          if ($count >= 0) {
+              $magnitude = $lib->_lsft($magnitude, $lib->_new($count), 2);
+          } elsif ($sign eq '+') {
+              $magnitude = $lib->_rsft($magnitude, $lib->_new(-$count), 2);
+          } else {
+              # A shift of a negative value floors (#4028): x >> n is -(((-x - 1) >> n) + 1).
+              $magnitude = $lib->_inc($lib->_rsft($lib->_dec($magnitude), $lib->_new(-$count), 2));
+          }
+          # The bounds of _ply_bi_norm, read off the digits of the magnitude.
+          my $digits = $lib->_len($magnitude);
+          if ($digits <= 20) {
+              my $text = $lib->_str($magnitude);
+              if ($sign eq '+') {
+                  return 0 + $text if $digits < 20 || $text le '18446744073709551615';
+              } elsif ($digits < 19 || ($digits == 19 && $text le '9223372036854775807')) {
+                  return 0 + "-$text";
+              }
+          }
+          return bless { sign => $sign, value => $magnitude }, 'Math::BigInt';
       }
       """,
     [BigToInteger] = """

@@ -598,6 +598,49 @@ public sealed class PerlEcmaOperationsTests {
   }
 
   /// <summary>
+  /// A shift of a <c>Math::BigInt</c> shifts its magnitude with the library behind it, <c>_lsft</c> or <c>_rsft</c>, and
+  /// makes the result once (#4046): through the methods each step pays <c>objectify</c>, the NaN and infinity tests and
+  /// <c>round</c>, many times the cost of the shift itself.
+  /// </summary>
+  [Test]
+  public void ShiftOfAMathBigInt_ShiftsItsMagnitude_WithoutTheMethods() {
+    var a = L("a", IrType.BigInt);
+    var n = L("n", IrType.I32);
+    var module = new IrModule("Shifts", [
+      Function("shr", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftRight, R(a), R(n)))),
+      Function("shl", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftLeft, R(a), R(n))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    RunPerl(Emit(module), "Shifts", """
+      my $methods = 0;
+      { no warnings 'redefine';
+        for my $name (qw(brsft blsft bneg bdec binc)) {
+          my $method = \&{"Math::BigInt::$name"};
+          no strict 'refs';
+          *{"Math::BigInt::$name"} = sub { $methods++; goto &$method };
+        } }
+      sub B { Math::BigInt->new($_[0]) }
+      sub check { my ($got, $want, $what, $big) = @_;
+        die "$what: got $got, want $want\n" unless "$got" eq "$want";
+        die "$what: " . (ref $got ? 'a' : 'no') . " Math::BigInt\n" if !!ref($got) != !!$big;
+        die "$what: $methods method calls\n" if $methods; }
+      check(Shifts::shr(B('1329227995784915872903807060280356921'), 32), '309485009821345068724781056', '2^120 + 12345 >> 32', 1);
+      check(Shifts::shl(B('1329227995784915872903807060280356921'), 32), '5708990770823839524233143877798033566902255616', '2^120 + 12345 << 32', 1);
+      check(Shifts::shr(B('-1329227995784915872903807060280356921'), 32), '-309485009821345068724781057', '-(2^120 + 12345) >> 32 floors', 1);
+      check(Shifts::shl(B('-1329227995784915872903807060280356921'), 32), '-5708990770823839524233143877798033566902255616', '-(2^120 + 12345) << 32', 1);
+      check(Shifts::shr(B('-1'), 5), '-1', '-1 >> 5', 0);
+      check(Shifts::shr(B('-18446744073709551616'), 64), '-1', '-2^64 >> 64', 0);
+      check(Shifts::shr(B('-18446744073709551617'), 64), '-2', '-(2^64 + 1) >> 64', 0);
+      check(Shifts::shr(B('1180591620717411303424'), 200), '0', 'more bits than the value has', 0);
+      check(Shifts::shr(B('-1180591620717411303424'), 200), '-1', 'more bits than a negative value has', 0);
+      check(Shifts::shr(B('1180591620717411303424'), 0), '1180591620717411303424', 'by nothing', 1);
+      check(Shifts::shl(1, 64), '18446744073709551616', '1 << 64', 1);
+      check(Shifts::shl(-1, 70), '-1180591620717411303424', '-1 << 70', 1);
+      check(Shifts::shr(-5, 1), '-3', 'a plain negative integer', 0);
+      """);
+  }
+
+  /// <summary>
   /// The remainder of doubles by a finite constant other than zero is C's fmod, written directly; by
   /// zero or by a variable the helper decides. The results are node's of the same operations.
   /// </summary>
