@@ -39,8 +39,8 @@ public sealed class FloatCounterTests {
 
   private static IrAssign Step(IrLocal local, double by) => new(local, Add(R(local), F64(by)));
 
-  /// <summary><c>s = s * 3 + i</c>, which tells the order and the values of the passes.</summary>
-  private static IrAssign Sum(IrExpr value) => new(_s, Add(Bin(IrBinaryOp.Multiply, R(_s), I(3)), Index(value)));
+  /// <summary><c>s = s * 3 + i</c>, which tells the order and the values of the passes. The conversion lets every number through: a check would bound it (#3908).</summary>
+  private static IrAssign Sum(IrExpr value) => new(_s, Add(Bin(IrBinaryOp.Multiply, R(_s), I(3)), new IrConvert(IrType.I32, value, IrConversion.Saturate)));
 
   private static IrModule Module(params IrStmt[] body)
     => new("M", [Function("f", IrType.I32, [_n, _x], [new IrDeclare(_s, I(0)), .. body, new IrReturn(R(_s))])]);
@@ -157,7 +157,7 @@ public sealed class FloatCounterTests {
     Assert.Multiple(() => {
       Assert.That(Converted(Index(next)), Is.InstanceOf<IrConvert>().With.Property("Contract").EqualTo(IrConversion.Trap).And.Property("Operand").Property("Type").EqualTo(IrType.I64));
       Assert.That(Converted(new IrIntrinsic(IrIntrinsicOp.ToInt32, IrType.I32, [next])), Is.InstanceOf<IrConvert>().With.Property("Contract").EqualTo(IrConversion.Wrap).And.Property("Operand").Property("Type").EqualTo(IrType.I64));
-      Assert.That(Converted(new IrConvert(IrType.I32, next, IrConversion.Saturate)), Is.InstanceOf<IrConvert>().With.Property("Operand").Property("Type").EqualTo(IrType.F64), "a saturation is a float's");
+      Assert.That(Converted(new IrConvert(IrType.I32, next, IrConversion.Saturate)), Is.InstanceOf<IrConvert>().With.Property("Operand").Property("Type").EqualTo(IrType.I64), "a saturation is of the integer");
       Assert.That(Converted(new IrConvert(IrType.I32, Bin(IrBinaryOp.Multiply, R(_i), F64(0)), IrConversion.Saturate)), Is.InstanceOf<IrConvert>().With.Property("Operand").Property("Type").EqualTo(IrType.I64), "one that fits is not");
       Assert.That(Converted(Index(Add(next, R(_x)))), Is.InstanceOf<IrConvert>().With.Property("Operand").Property("Type").EqualTo(IrType.F64), "with a float");
     });
@@ -175,7 +175,7 @@ public sealed class FloatCounterTests {
     yield return Case("from a parameter", R(_x), bound, Step(_i, 1));
     yield return Case("halved", F64(3), Bin(IrBinaryOp.Greater, R(_i), F64(1)), new IrAssign(_i, Bin(IrBinaryOp.Divide, R(_i), F64(2))));
     yield return Case("a condition that compares nothing", F64(0), new IrUnary(IrUnaryOp.LogicalNot, Bin(IrBinaryOp.GreaterOrEqual, R(_i), F64(4))), Step(_i, 1), Sum(R(_i)));
-    yield return Case("a second write", F64(0), bound, Step(_i, 1), Step(_i, 1));
+    yield return Case("a second write", F64(0), bound, Step(_i, 1), new IrIf(Less(R(_s), I(9)), Block(Step(_i, 1)), null));
     yield return Case("the other bound", F64(3), Bin(IrBinaryOp.LogicalAnd, bound, Bin(IrBinaryOp.Greater, Add(R(_i), F64(0)), F64(0))), Step(_i, -1));
     yield return Case("a write in a value", F64(0), bound, new IrAssign(_s, new IrBlockValue(Block(Step(_i, 1)), I(1))));
     yield return Case("-0 of a product", F64(1), bound, new IrAssign(_i, Bin(IrBinaryOp.Multiply, Add(R(_i), F64(3)), Bin(IrBinaryOp.Multiply, F64(0), Add(Float(new IrBinary(IrBinaryOp.And, R(_n), I(0))), F64(-1))))), new IrIf(Bin(IrBinaryOp.Equal, R(_i), F64(0)), Block(new IrBreak()), null));
@@ -627,7 +627,7 @@ public sealed class FloatCounterTests {
   public void AnotherTest_StaysAsItIs(IrExpr condition) {
     var module = Module([.. Array, new IrDeclare(_i, F64(0)), For(Less(R(_i), Float(R(_n))), Step(_i, 2), Mix(new IrConditional(condition, I(1), I(2))))]);
     Assert.That(Counter(module, 0, 1, 5, 9), Is.EqualTo(IrType.I64));
-    Assert.That(IrTree.Nodes(IrTree.Nodes(Lowered(module).Body).OfType<IrConditional>().Single().Condition).OfType<IrConvert>().Any(node => node.Contract == IrConversion.Saturate), Is.True);
+    Assert.That(IrTree.Nodes(IrTree.Nodes(Lowered(module).Body).OfType<IrConditional>().Single().Condition).Any(node => node is IrConvert { Contract: IrConversion.Saturate } or IrIntrinsic { Op: IrIntrinsicOp.Min }), Is.True, "still saturates");
   }
 
   /// <summary>What a condition says of a variable holds in the branch it chooses, up to the write of the variable.</summary>

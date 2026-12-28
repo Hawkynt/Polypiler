@@ -1,0 +1,57 @@
+@EndToEnd @Layer.go
+Feature: Go backend: whole numbers below bounds, through lengths and behind checks
+  The parts of O0030 that find more counters and lengths to be integers: a minimum, a choice and a rounded quotient of
+  whole numbers (#3910), a counter below a bound that is a fraction or only given in part (#3909), and one that only the
+  check of a conversion bounds (#3908). The numbers are those Node.js gives.
+
+  Scenario: A loop up to the smaller of two lengths counts with integers
+    Given the JavaScript source "/** @param {uint8[]} a */ function g(a) { let t = 0; for (let i = 0; i < Math.min(16, a.length); i++) t = (t * 31 + a[i]) | 0; return t; } export function f(n) { return g(new Uint8Array(n | 0).fill(7)); }"
+    When it is translated to Go
+    Then the package does not contain "plyFloatToInt32Checked("
+    And the package contains "min("
+    And "f" of 17 is -1402214656 and of 3 is 6951
+
+  Scenario: A length a choice gives and half of it are integers
+    Given the JavaScript source "/** @param {uint8[]} a */ function g(a) { const m = a.length > 8 ? 8 : a.length; const h = Math.floor(m / 2); let t = 0; for (let i = 0; i < h; i++) t = (t * 31 + a[i] + a[m - 1 - i]) | 0; return t; } export function f(n) { return g(new Uint8Array(n | 0).fill(5)); }"
+    When it is translated to Go
+    Then the package does not contain "plyFloatToInt32Checked("
+    And the package contains "h := m >> 1"
+    And "f" of 12 is 307840 and of 5 is 320
+
+  Scenario: A third of a number that may be negative stays a float
+    Given the JavaScript source "/** @param {uint8[]} a */ function g(a) { const h = Math.floor((a.length - 3) / 3); return h < 0 ? h : a[h]; } export function f(n) { return g(new Uint8Array([4, 5, 6, 7, 8, 9]).slice(0, n | 0)); }"
+    When it is translated to Go
+    Then the package contains "math.Floor("
+    And "f" of 6 is 5 and of 2 is -1
+
+  Scenario: A loop up to a quarter of a length counts with integers
+    Given the JavaScript source "/** @param {uint8[]} a */ function g(a) { let t = 0; for (let i = 0; i < a.length / 4; i++) t = (t * 31 + a[i * 4]) | 0; return t; } export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, n | 0)); }"
+    When it is translated to Go
+    Then the package does not contain "plyFloatToInt32Checked("
+    And the package contains "int64(i)*4 < int64(len(a))"
+    And "f" of 9 is 1125 and of 8 is 36
+
+  Scenario: A counter that steps by a half stays a float
+    Given the JavaScript source "/** @param {uint8[]} a */ function g(a) { let t = 0; for (let x = 0; x < a.length / 4; x += 0.5) t = (t * 31 + a[x * 2]) | 0; return t; } export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, n | 0)); }"
+    When it is translated to Go
+    Then the package contains "x += 0.5"
+    And "f" of 8 is 31810 and of 5 is 1026
+
+  Scenario: A loop up to a number that is only given counts with integers
+    Given the JavaScript source "/** @param {number[]} a @param {number} count */ export function g(a, count) { let t = 0; for (let i = 0; i < count; i++) { a[i] = i & 3; t = (t * 31 + a[i]) | 0; } return t; } export function f(n) { return g([1, 2, 3, 4, 5, 6, 7, 8], (n | 0) / 2); }"
+    When it is translated to Go
+    Then the package contains "i := int64(0)"
+    And the package does not contain "plyFloatToInt32Checked("
+    And "f" of 16 is 947533572 and of 5 is 33
+
+  Scenario: A counter only some passes check stays a float
+    Given the JavaScript source "/** @param {uint8[]} a @param {number} count */ export function g(a, count) { const r = new Uint8Array(8); for (let i = 0; i < count; i++) if (a[0] === 1) r[i] = 9; let t = 0; for (const x of r) t = (t * 31 + x) | 0; return t; } export function f(n) { return g(new Uint8Array([n | 0, 2, 3]), 4.5); }"
+    When it is translated to Go
+    Then the package contains "i := float64(0.0)"
+    And "f" of 1 is -1830735465 and of 2 is 0
+
+  Scenario: A saturated whole number is clamped as an integer
+    Given the JavaScript source "/** @param {uint8[]} a */ function g(a, k) { let t = 0; for (let i = 0; i < k; i++) t += a.slice(i * 65536, i * 65536 + 3).length; return t; } export function f(n) { return g(new Uint8Array(65538), n | 0); }"
+    When it is translated to Go
+    Then the package does not contain "plyFloatToInt32Sat("
+    And "f" of 1 is 3 and of 3 is 5

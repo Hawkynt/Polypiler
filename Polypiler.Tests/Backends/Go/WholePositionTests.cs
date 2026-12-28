@@ -252,7 +252,8 @@ public sealed class WholePositionTests {
     Assert.That(Of(Add(six, F64(2))), Is.EqualTo("8"));
     Assert.That(Of(six, IrConversion.Saturate), Is.EqualTo("6"));
     Assert.That(Of(Bin(IrBinaryOp.Multiply, six, F64(1e9))), Is.EqualTo("Trap 6000000000"), "still traps");
-    Assert.That(Of(Bin(IrBinaryOp.Multiply, six, F64(1e9)), IrConversion.Saturate), Does.StartWith("Saturate IrBinary"), "still saturates");
+    Assert.That(Of(Bin(IrBinaryOp.Multiply, six, F64(1e9)), IrConversion.Saturate), Is.EqualTo("2147483647"), "the nearest");
+    Assert.That(Of(Bin(IrBinaryOp.Multiply, six, F64(-1e9)), IrConversion.Saturate), Is.EqualTo("-2147483648"), "the nearest");
     Assert.That(Of(Bin(IrBinaryOp.Multiply, six, F64(0.25))), Does.StartWith("Trap IrBinary"), "a fraction");
     Assert.That(Of(Bin(IrBinaryOp.Divide, six, F64(0))), Does.StartWith("Trap IrBinary"), "infinite");
     Assert.That(Of(Bin(IrBinaryOp.Multiply, six, F64(1e300))), Does.StartWith("Trap IrBinary"), "past 2^53");
@@ -268,7 +269,7 @@ public sealed class WholePositionTests {
   public void ARemainderOfWholeNumbers_IsAnInteger() => Assert.Multiple(() => {
     Assert.That(TypeOf(Remainders(F64(0), Add(R(_i), F64(3)), Mod(Add(R(_i), F64(1)), F64(4)))), Is.EqualTo("i32"), "of a position");
     var number = Float(Bin(IrBinaryOp.And, R(_n), I(7)));
-    Assert.That(TypeOf(Remainders(F64(0), Mod(Add(R(_i), F64(1)), F64(5)), Float(new IrConditional(Less(R(_i), number), I(1), I(2))))), Is.EqualTo("f64"), "a ring nothing reads as an integer");
+    Assert.That(TypeOf(Remainders(F64(0), Mod(Add(R(_i), F64(1)), F64(5)), Float(new IrConditional(Less(R(_i), R(L("x", IrType.F64))), I(1), I(2))))), Is.EqualTo("f64"), "a ring nothing reads as an integer");
     var read = Lowered(Remainders(F64(0), Add(R(_i), F64(3)), Mod(Add(R(_i), F64(1)), F64(4))));
     Assert.That(IrTree.Nodes(read.Body).Any(node => node.Type.IsFloat), Is.False, "no float is left");
   });
