@@ -122,6 +122,12 @@ from 1E7 (`SINGLE`) or 1E15 (`DOUBLE`) on. The helpers that do this - `LEFT$`, `
 the number layout, the zones - are written in PowerBASIC in `Lowering/PbHelpers.cs`, after
 PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program where it calls them.
 
+The module's standard streams are a byte per character (`IrModule.StandardStreams` is `Latin1`, the
+amendment of [ADR 0010](../adr/0010-ir-host-layer.md) for #3977): `PRINT CHR$(201)` writes the byte
+`C9`, as the DOS program does, and `LINE INPUT` of the bytes `C9 CD` reads `CHR$(201) + CHR$(205)`.
+The C# backend writes them so; every other backend refuses a program that prints or
+reads the keyboard with `PLY0104` until it writes them too.
+
 ## Files
 
 `OPEN` in every mode (`INPUT`, `OUTPUT`, `APPEND`, `RANDOM` with its `LEN`, `BINARY`, and the older

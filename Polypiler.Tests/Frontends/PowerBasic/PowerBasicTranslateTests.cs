@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Cli;
+using Polypiler.Core.IR;
 using Polypiler.Backends.Testing;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.IR;
@@ -95,6 +96,48 @@ public sealed class PowerBasicTranslateTests {
   [Test]
   public void SyntaxError_IsExitCode4()
     => Assert.That(this.Translate("PRINT 1 +\n").Status, Is.EqualTo(4));
+
+  /// <summary>A PowerBASIC string is bytes, and so are its standard streams (#3977).</summary>
+  [Test]
+  public void StandardStreams_AreAByteForACharacter()
+    => Assert.That(PowerBasicRun.Module("T.BAS", "PRINT 1\n").StandardStreams, Is.EqualTo(IrTextEncoding.Latin1));
+
+  /// <summary>Error path: a target that writes no byte per character refuses a program that prints, by name (#3977).</summary>
+  [Test]
+  public void StandardStreams_OfATargetWithoutBytes_AreRefused() {
+    var source = Path.Combine(this._workspace.FullName, "PROG.BAS");
+    File.WriteAllText(source, "PRINT 1\n");
+    using var error = new StringWriter();
+    var status = Program.Run(["translate", source, "--from", "powerbasic", "--to", "javascript", "--output", Path.Combine(this._workspace.FullName, "js")], TextWriter.Null, error);
+    Assert.That(status, Is.EqualTo(3));
+    Assert.That(error.ToString(), Does.StartWith("polypiler: error PLY0104: standard streams of a byte per character (latin1) cannot be written by the javascript backend" + Environment.NewLine));
+  }
+
+  /// <summary>
+  /// <c>PRINT CHR$(201)</c> writes the byte <c>C9</c>, and <c>LINE INPUT</c> of the bytes <c>C9 CD</c> reads
+  /// the characters 201 and 205, as the DOS program does (#3977).
+  /// </summary>
+  [Test, Category("EndToEnd")]
+  public void CSharp_StandardStreamBytesAboveAscii_RoundTrip() {
+    const string program = "LINE INPUT a$\nPRINT ASC(a$); ASC(MID$(a$, 2)); LEN(a$)\nPRINT CHR$(201); CHR$(205)\n";
+    File.WriteAllBytes(Path.Combine(this._workspace.FullName, "PROG.BAS"), System.Text.Encoding.ASCII.GetBytes(program));
+    var output = Path.Combine(this._workspace.FullName, "out");
+    Assert.That(Program.Run(["translate", Path.Combine(this._workspace.FullName, "PROG.BAS"), "--from", "powerbasic", "--to", "csharp", "--output", output], TextWriter.Null, TextWriter.Null), Is.Zero);
+    var build = Directory.CreateDirectory(Path.Combine(this._workspace.FullName, "run")).FullName;
+    var built = HostFilesEndToEndTests.BuildProgram(File.ReadAllText(Directory.EnumerateFiles(output, "*.cs").Single()), build);
+    var start = new ProcessStartInfo("dotnet", [built]) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = build };
+    using var process = Process.Start(start)!;
+    var error = process.StandardError.ReadToEndAsync();
+    process.StandardInput.BaseStream.Write([0xC9, 0xCD, 0x0A]);
+    process.StandardInput.Close();
+    using var bytes = new MemoryStream();
+    process.StandardOutput.BaseStream.CopyTo(bytes);
+    process.WaitForExit();
+    Assert.That((process.ExitCode, error.Result), Is.EqualTo((0, "")));
+    var text = System.Text.Encoding.Latin1.GetString(bytes.ToArray());
+    Assert.That(PowerBasicRun.Normalized(text), Is.EqualTo(" 201  205  2\n\u00C9\u00CD"));
+    Assert.That(bytes.ToArray().Where(value => value >= 0x80), Is.EqualTo(new byte[] { 0xC9, 0xCD }));
+  }
 
   /// <summary>The C# program chains to itself by the name it runs under, <c>files.dll</c>, and keeps its <c>COMMON</c> variables.</summary>
   [Test, Category("EndToEnd")]
