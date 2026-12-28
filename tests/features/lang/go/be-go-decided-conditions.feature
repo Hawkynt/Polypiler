@@ -65,7 +65,7 @@ Feature: Go backend: conditions the types decide
     And "f" of 1 is 7 and of 20 is 7
 
   Scenario: The kind of a text that may be missing is the test for nil
-    Given the JavaScript source "class Item { constructor(name) { this.name = name; } } export function f(k) { const item = new Item(k === 0 ? null : k === 1 ? '' : 'AES'); if (!item.name || typeof item.name !== 'string') return -1; return item.name.length; }"
+    Given the JavaScript source "class Item { constructor(name) { this.name = name; } } export function f(k) { k = k | 0; const item = new Item(k === 0 ? null : k === 1 ? '' : 'AES'); if (!item.name || typeof item.name !== 'string') return -1; return item.name.length; }"
     When it is translated to Go
     Then the package does not contain "object"
     And the package does not contain "item.Name == nil"
