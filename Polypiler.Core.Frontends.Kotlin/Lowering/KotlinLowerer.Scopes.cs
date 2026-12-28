@@ -209,6 +209,9 @@ internal sealed partial class KotlinLowerer {
     if (this.JavaNioTypeNamed(type) is { } nio)
       return nio;
 
+    if (this.JavaRandomTypeNamed(type) is { } random)
+      return random;
+
     if (this.LibraryType(type) is { } library)
       return library;
 
