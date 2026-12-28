@@ -13,11 +13,14 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 /// </summary>
 internal sealed partial class KotlinLowerer {
 
+  /// <summary>Whether <c>java</c> at the start of a qualified name is the package: a variable, a property, an object or a class of that name the body sees hides it (#3829).</summary>
+  private bool JavaIsThePackage => this.Scope.Find("java") is null && !this.IsValueName("java") && this.TypeNamed("java") is null;
+
   /// <summary>A call of <c>Integer.f(…)</c>, <c>Long.f(…)</c> or <c>System.arraycopy(…)</c>; <see langword="null"/> where the receiver names no such class.</summary>
   private IrExpr? JavaStatic(KMember member, KCall call) {
     var owner = member.Receiver switch {
       KName { Name: var name } when this.Scope.Find(name) is null && this.TypeNamed(name) is null => name,
-      KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: var qualified } => qualified,
+      KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: var qualified } when this.JavaIsThePackage => qualified,
       _ => null
     };
     if (owner is null || call.Trailing is not null)
@@ -214,7 +217,6 @@ internal sealed partial class KotlinLowerer {
     return new IrConditional(new IrBinary(IrBinaryOp.Equal, rounded, zero), zero, rounded);
   }
 
-
   /// <summary>
   /// <c>Integer.toHexString</c> and <c>Long.toHexString</c> (#3829): the value read as unsigned, in lower-case
   /// hexadecimal digits without leading zeros, one digit for zero.
@@ -240,4 +242,5 @@ internal sealed partial class KotlinLowerer {
       new IrReturn(Local(written))
     ];
   });
+
 }

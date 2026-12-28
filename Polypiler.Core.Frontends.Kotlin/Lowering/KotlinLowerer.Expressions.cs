@@ -303,7 +303,7 @@ internal sealed partial class KotlinLowerer {
     if (member.Receiver is KName { Name: var owner } && Scalar(owner) is { } type && this.Scope.Find(owner) is null)
       return this.TypeConstant(type, member);
 
-    if (member.Receiver is KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: var boxed } && this.Scope.Find("java") is null)
+    if (member.Receiver is KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: var boxed } && this.JavaIsThePackage)
       return this.JavaLangConstant(boxed, member);
 
     if (this.SingletonValue(member) is { } instance)

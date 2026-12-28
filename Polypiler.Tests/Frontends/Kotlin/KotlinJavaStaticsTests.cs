@@ -94,9 +94,23 @@ public sealed class KotlinJavaStaticsTests {
     });
   }
 
-  [Test]
-  public void ALocalNamedJava_IsNoPackage() {
-    const string Source = "class Lang(val Double: Box)\nclass Box(val MIN_NORMAL: Int)\nclass J(val lang: Lang)\nfun f(a: Int): Int {\n  val java = J(Lang(Box(a)))\n  return java.lang.Double.MIN_NORMAL\n}";
-    Assert.That(Run(Source, 6), Is.EqualTo("6"));
-  }
+  private const string OwnJava = "class Box(val MIN_NORMAL: Int)\nclass Whole { fun toHexString(x: Int): String = \"own$x\" }\nclass Lang(val Double: Box, val Integer: Whole)\nclass J(val lang: Lang)\nfun made(a: Int): J = J(Lang(Box(a), Whole()))\n";
+
+  /// <summary>Whatever the program itself names <c>java</c> hides the package, for a constant and for a call, as kotlinc resolves the name.</summary>
+  [TestCase("fun f(a: Int): String {\n  val java = made(a)\n  return \"${java.lang.Double.MIN_NORMAL} \" + java.lang.Integer.toHexString(a)\n}")]
+  [TestCase("fun g(java: J, a: Int): String = \"${java.lang.Double.MIN_NORMAL} \" + java.lang.Integer.toHexString(a)\nfun f(a: Int): String = g(made(a), a)")]
+  [TestCase("val java = made(6)\nfun f(a: Int): String = \"${java.lang.Double.MIN_NORMAL} \" + java.lang.Integer.toHexString(a)")]
+  [TestCase("class K(val java: J) {\n  fun g(a: Int): String = \"${java.lang.Double.MIN_NORMAL} \" + java.lang.Integer.toHexString(a)\n}\nfun f(a: Int): String = K(made(a)).g(a)")]
+  [TestCase("class K(val java: J)\nfun K.g(a: Int): String = \"${java.lang.Double.MIN_NORMAL} \" + java.lang.Integer.toHexString(a)\nfun f(a: Int): String = K(made(a)).g(a)")]
+  [TestCase("object java {\n  val lang = Lang(Box(6), Whole())\n}\nfun f(a: Int): String = \"${java.lang.Double.MIN_NORMAL} \" + java.lang.Integer.toHexString(a)")]
+  public void ANameOfTheProgramCalledJava_HidesThePackage(string source)
+    => Assert.That(Run(OwnJava + source, 6), Is.EqualTo("6 own6"));
+
+  [TestCase("private fun hex(value: Long) = java.lang.Long.toHexString(value)\nfun f(a: Int): String = hex(a.toLong())", 255, "ff")]
+  [TestCase("const val EPS = java.lang.Double.MIN_NORMAL\nprivate val T = IntArray(java.lang.Integer.SIZE)\nfun f(a: Int): String = \"${EPS.toRawBits()} ${T.size}\"", 0, "4503599627370496 32")]
+  [TestCase("fun f(a: Int): String {\n  var x = 1\n  fun t(): Int { x = 9; return a }\n  return \"$x\" + java.lang.Integer.toHexString(t()) + \"$x\"\n}", 171, "1ab9")]
+  [TestCase("fun g(x: Long?): String = if (x != null) java.lang.Long.toHexString(x) else \"none\"\nfun f(a: Int): String = g(a.toLong()) + g(null)", 26, "1anone")]
+  public void ConstantsAndHexText_WhereProgramsUseThem(string source, int a, string expected)
+    => Assert.That(Run(source, a), Is.EqualTo(expected));
+
 }
