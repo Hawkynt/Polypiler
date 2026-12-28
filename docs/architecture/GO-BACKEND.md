@@ -545,6 +545,14 @@ A struct Go's `==` compares so is left to `slices`, and so is the literal `null`
 since Go compares no slices. JavaScript's `indexOf` finds no NaN among numbers, and neither it nor `includes` compares the fields of a record. A search among elements of `bigint`, among
 arrays of a struct without fields, or by `Equals` among those of an interface some record implements is `PLY2151`.
 
+A variable that only ever names the list made for it needs no pointer (#3853, `Writing/GoSliceLists.cs`): it is the
+slice, `l := []int32{}`, `l = append(l, v)`, `l[i]`, and its address, `&l`, is the list to every other holder - an
+argument, a field, an element, a result. That address never changes, since the variable is declared once and given no
+other list; one that is assigned again, bound in an expression, passed by reference, or that no operation of the
+function works on stays a pointer. The array of such a list that is returned, `return l`, is the slice itself where
+operations alone ever named the list, no closure captures it, the function has no `try` whose handler could read it
+behind the `return`, and no module compares the identity of such arrays; anywhere else it is a copy.
+
 ## Indexes
 
 Go indexes with an integer of any type and panics on every value outside the slice. An array of the IR has at most
@@ -594,6 +602,25 @@ removed entry keeps the way back to the one in front of it. The slots of .NET ha
 long as nothing is removed; a loop over such a map in a module that removes from one of the type is
 `PLY2160`, and so is a checked loop whose body may insert. The identity of two maps is `PLY2151`.
 O0501 removes the methods of `plyOrderedMap` nothing calls.
+
+A test for a key and the reads of its value behind it are one lookup of Go's own `map` (#3854, `Writing/GoEmitter.Lookups.cs`):
+
+| IR | Go |
+| --- | --- |
+| `if` on the test, plain or negated | `if _, ok := m[k]; ok { … }`, `!ok` |
+| with reads of the key's value where it is present | `if value, ok := m[k]; ok { … value … }`, by the name of the variable that holds it: `if v, ok := m[k]; ok` |
+| C#'s `TryGetValue(k, out var v)` | the same with `v`, which is zero in the other branch; `v, ok := m[k]` in front of the `if` where `v` is read behind it; `v := m[k]` where no branch does anything |
+| a choice, assigned, returned or in an expression | the clause at the `if` it is written as |
+| a choice of the value and zero | `m[k]` |
+| the insertion of a key known to be absent | `m[k] = v` |
+| `if` on the insertion into a set | `if _, ok := s[k]; !ok { s[k] = struct{}{}; … }` |
+
+The map and the key are variables no closure writes, constants, globals, fields of those or a conversion of one: `m[int32(b)]`.
+A read is answered up to
+the first statement of the branch that may change a map of the type, in itself or in what it calls, or give the
+variable, the field or the key another value; the operands of that statement still are. Behind it, in a loop that
+changes the map and in a closure the read is `plyMapGet`. A `BigInteger` has a zero of its own, so its two branches stay.
+Tests inside `&&` and `||` and maps that keep their order have the forms of the table above.
 
 ## Lazy sequences
 

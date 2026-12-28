@@ -63,6 +63,9 @@ public static partial class GoEmitter {
     /// overflows its type or divides by zero.
     /// </summary>
     private GoExpr Expression(IrExpr expression) {
+      if (this._found.TryGetValue(expression, out var found))
+        return found;
+
       if (expression is IrUnary or IrBinary or IrConvert && IsConstant(expression) && Fold(this._module, expression) is { } folded)
         expression = folded;
 
@@ -79,6 +82,7 @@ public static partial class GoEmitter {
         IrStrConst text => this.Text(text.Value),
         IrBigConst integer => this.Big(integer.Value),
         IrConstRef reference => Name(this._constants[reference.Constant.Name]),
+        IrLocalRef { Local: var list } when this._slices.Contains(list) => new GoUnary("&", Name(this.LocalName(list))),
         IrLocalRef local => Name(this.LocalName(local.Local)),
         IrGlobalRef global => Name(this._globals[global.Global]),
         IrUnary unary => this.Unary(unary),
@@ -263,7 +267,7 @@ public static partial class GoEmitter {
     private bool Calls(IrExpr expression) => IrTree.Nodes(expression).Any(node => node switch {
       IrCall or IrMethodCall or IrStep or IrInvoke or IrBind or IrHost => true,
       IrNew created => this._makers.ContainsKey(created.Constructor.Function),
-      IrCollection { Op: IrCollectionOp.MapGet } => true,
+      IrCollection { Op: IrCollectionOp.MapGet } => !this._found.ContainsKey(node),
       IrCollection operation => IrCollections.Kind(operation.Op) != IrTypeKind.List && IrCollections.Mutates(operation.Op),
       IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => (binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt) && !this._fitting.ContainsKey(binary),
       IrUnary { Op: IrUnaryOp.NegateChecked } => !this._fitting.ContainsKey(node),
@@ -276,7 +280,7 @@ public static partial class GoEmitter {
     });
 
     /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global, a list, a view, what a reference names, a byte of a string, the method of an interface.</summary>
-    private bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => this.IsOfBytes(node) || node is IrBoundMethod { Receiver.Type.ClassType: null } or IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrCollection or IrRefLoad || (node is IrIntrinsic operation && ReadsElements(operation))
+    private bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => this.IsOfBytes(node) || node is IrBoundMethod { Receiver.Type.ClassType: null } or IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrRefLoad || (node is IrCollection && !this._found.ContainsKey(node)) || (node is IrIntrinsic operation && ReadsElements(operation))
         // The order of a panic of an operator and a call is open in Go (#3856).
         || (node is IrBinary division && this._fitting.TryGetValue(division, out var isNeverZero) && !isNeverZero && this.NeverOverflows(division)));
 
@@ -495,18 +499,21 @@ public static partial class GoEmitter {
 
     /// <summary>The conditional: a variable assigned in the arm that runs, since Go has no conditional expression.</summary>
     private GoExpr Conditional(IrConditional choice) {
-      var condition = this.Expression(choice.Condition);
-      var (whenTrue, truePrelude) = this.Capture(this.As(choice.WhenTrue, choice.Type));
-      var (whenFalse, falsePrelude) = this.Capture(this.As(choice.WhenFalse, choice.Type));
+      if (this.IsLookup(choice)) {
+        var place = this.MapOperands(this.KeyTestOf(choice.Condition)!.Operation);
+        return new GoIndex(place[0], place[1]);
+      }
+
+      var (clause, condition, ((whenTrue, truePrelude), (whenFalse, falsePrelude))) = this.Chosen(choice, () => (this.Capture(this.As(choice.WhenTrue, choice.Type)), this.Capture(this.As(choice.WhenFalse, choice.Type))));
       var name = Name(this.Temporary());
       if (choice.WhenFalse is IrConst or IrConstRef or IrStrConst && falsePrelude.Count == 0) {
         this._prelude.Add(new GoVarStmt(new GoValueSpec([name.Name], this.TypeOf(choice.Type), IsZero(choice.WhenFalse) ? [] : [whenFalse])));
-        this._prelude.Add(new GoIf(null, condition, new GoBlock([.. truePrelude, new GoAssign([name], "=", [whenTrue])]), null));
+        this._prelude.Add(new GoIf(clause, condition, new GoBlock([.. truePrelude, new GoAssign([name], "=", [whenTrue])]), null));
         return name;
       }
 
       this._prelude.Add(new GoVarStmt(new GoValueSpec([name.Name], this.TypeOf(choice.Type), [])));
-      this._prelude.Add(new GoIf(null, condition,
+      this._prelude.Add(new GoIf(clause, condition,
         new GoBlock([.. truePrelude, new GoAssign([name], "=", [whenTrue])]),
         new GoBlockStmt(new GoBlock([.. falsePrelude, new GoAssign([name], "=", [whenFalse])]))));
       return name;
