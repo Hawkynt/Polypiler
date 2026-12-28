@@ -14,7 +14,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-known-lengths.feature</c> (#3923): tests of the length of an array,
+/// The steps of <c>tests/features/lang/go/be-go-known-lengths.feature</c> (#3923, #3927): tests of the length of an array or a list,
 /// vetted, built and run by the pinned go, and compared with the C# compiler's build of the same source.
 /// </summary>
 [Binding, Scope(Feature = "Go backend: lengths of arrays that are known")]
@@ -22,11 +22,21 @@ public sealed class GoKnownLengthSteps {
 
   private IrModule? _module;
   private GoTranslation? _translation;
+  private string? _source;
+  private IReadOnlyList<PrototypeCall> _calls = [];
 
   private string Text => string.Join("\n", this._translation!.Files!.Select(file => file.Content));
 
   [Given("^the C# methods that ask for lengths$")]
-  public void TheMethods() => this._module = PrototypeFixture.Import("Lengths.cs", GoKnownLengthCases.Source);
+  public void TheMethods() => this.Take(GoKnownLengthCases.Source, GoKnownLengthCases.Calls);
+
+  [Given("^the C# methods that ask for lengths in fields$")]
+  public void TheFields() => this.Take(GoKnownLengthCases.Fields, GoKnownLengthCases.FieldCalls);
+
+  [Given("^the C# source \"(.*)\"$")]
+  public void TheSharpSource(string source) => this.Take(source, []);
+
+  private void Take(string source, IReadOnlyList<PrototypeCall> calls) => (this._source, this._calls, this._module) = (source, calls, PrototypeFixture.Import("Lengths.cs", source));
 
   [Given("^the JavaScript source \"(.*)\"$")]
   public void TheSource(string source) {
@@ -50,10 +60,10 @@ public sealed class GoKnownLengthSteps {
   [Then("^every call gives what .NET gives$")]
   public void GivesDotNets() {
     new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
-    var compiled = GeneratedCSharp.CompileSource(GoKnownLengthCases.Source);
-    var expected = GoKnownLengthCases.Calls.Select(call => $"{call}: {PrototypeFixture.InvokedOutcome(compiled.Method(call.Method), call)}").ToList();
-    var outcomes = GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, GoKnownLengthCases.Calls);
-    Assert.That(outcomes.Zip(GoKnownLengthCases.Calls, (outcome, call) => $"{call}: {outcome}"), Is.EqualTo(expected), this.Text);
+    var compiled = GeneratedCSharp.CompileSource(this._source!);
+    var expected = this._calls.Select(call => $"{call}: {PrototypeFixture.InvokedOutcome(compiled.Method(call.Method), call)}").ToList();
+    var outcomes = GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, this._calls);
+    Assert.That(outcomes.Zip(this._calls, (outcome, call) => $"{call}: {outcome}"), Is.EqualTo(expected), this.Text);
   }
 
 }

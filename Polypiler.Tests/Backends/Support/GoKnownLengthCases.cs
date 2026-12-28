@@ -62,6 +62,81 @@ internal static class GoKnownLengthCases {
     }
     """;
 
+  /// <summary>
+  /// The same for arrays and lists in fields, for lists in variables and for tests of <c>null</c> (#3927): fields and lists
+  /// written by the statement, by another object, by calls, in branches, loops and <c>try</c>.
+  /// </summary>
+  public const string Fields = """
+    using System;
+    using System.Collections.Generic;
+    public class Box {
+      public uint[] K; public byte[] B; public List<int> L; public int N;
+      public Box(int n) { this.K = new uint[4]; if (this.K.Length > 0) this.K[0] = 1; if (this.K.Length > 3) this.K[3] = (uint)n; if (this.K.Length > 4) this.K[4] = 9; this.N = this.K.Length; }
+      public virtual void Turn(int n) { if (n > 2) this.K = new uint[2]; }
+      public void Far(int n) { this.Near(n); }
+      private void Near(int n) { if (n > 2) this.K = new uint[1]; else this.N += 1; }
+      public void Grow(int n) { for (var i = 0; i < n; ++i) this.L.Add(i); }
+      public void Quiet() { this.N += 7; }
+      public void Fail(int n) { this.K = new uint[1]; if (n > 1) throw new InvalidOperationException("no"); this.K = new uint[8]; }
+      public int Own(int n) { this.K = new uint[4]; this.Turn(n); return this.K.Length > 3 ? 1 : 2; }
+      public int Both(int n) { this.K = new uint[4]; this.Quiet(); return this.K.Length > 3 ? this.N : 2; }
+      public int Loop(int n) { this.K = new uint[4]; var s = 0; for (var i = 0; i < n; ++i) { if (this.K.Length > 3) s += 1; if (i == 2) this.K = new uint[3]; } return s; }
+      public int Items() { var s = 0; for (var i = 0; i < this.L.Count; ++i) { if ((uint)i < (uint)this.L.Count) s = s * 3 + this.L[i]; this.L[i] = s; } return s; }
+      public int Eaten() { var s = 0; for (var i = 0; i < this.L.Count; ++i) { this.L.RemoveAt(0); if (i < this.L.Count) s = s * 3 + this.L[i] + 1; } return s; }
+    }
+    public sealed class Other : Box {
+      public Other(int n) : base(n) { this.N += this.K.Length > 3 ? 100 : 200; }
+      public override void Turn(int n) { if (n > 1) this.K = new uint[3]; }
+    }
+    public static class Places {
+      public static int Made(int n) { var b = new Box(n); return (b.K.Length > 3 ? (int)b.K[3] : -1) + b.N * 100; }
+      public static int Derived(int n) { var b = new Other(n); return b.N + b.Own(n); }
+      public static int Virtual(int n) { Box b = new Box(n); if (n > 0) b = new Other(n); return b.Own(n); }
+      public static int Same(int n) { var b = new Box(n); b.Own(n); return b.Both(n) * 10 + b.Loop(n); }
+      public static int Aliased(int n) { var b = new Box(n); var c = n > 1 ? b : new Box(n); b.K = new uint[5]; c.K = new uint[2]; return (b.K.Length > 4 ? 1 : 2) + (c.K.Length > 1 ? 10 : 20); }
+      public static int Replaced(int n) { var b = new Box(n); b.K = new uint[5]; if (n > 1) b = new Box(n); return b.K.Length > 4 ? 1 : 2; }
+      public static int Called(int n) { var b = new Box(n); b.K = new uint[4]; b.Far(n); return b.K.Length > 3 ? 1 : 2; }
+      public static int Behind(int n) { var b = new Box(n); b.K = new uint[4]; if (n > 0) b.Far(n); var t = b.K; return t.Length > 3 ? 1 : t.Length; }
+      private static int Change(Box b, int n) { b.K = new uint[n]; return n; }
+      public static int Inside(int n) { var b = new Box(n); b.K = new uint[4]; return (b.K.Length > 3 && Change(b, n & 7) > 1 && b.K.Length > 3) ? 1 : 2; }
+      public static int Condition(int n) { var b = new Box(n); b.K = new uint[4]; if (b.K.Length > 3 && Change(b, n & 7) > 1) return b.K.Length > 3 ? 1 : 2; return b.K.Length > 3 ? 3 : 4; }
+      public static int While(int n) { var b = new Box(n); b.K = new uint[4]; var s = 0; while (Change(b, (n & 7) + s) < 6) { s += b.K.Length > 3 ? 2 : 1; } return s * 10 + (b.K.Length > 6 ? 1 : 0); }
+      public static int Read(int n) { var b = new Box(n); b.K = new uint[n & 7]; var x = b.K[3]; b.Quiet(); return b.K.Length > 3 ? (int)x + 1 : 5; }
+      public static int Null(int n) { var b = new Box(n); b.K = null; if (n > 1) b.K = new uint[4]; return b.K.Length > 3 ? 1 : 2; }
+      public static int NoBox(int n) { Box b = null; if (n > 1) b = new Box(n); return b.K.Length > 3 ? 1 : 2; }
+      public static int Tried(int n) { var b = new Box(n); b.K = new uint[4]; try { b.Fail(n); if (b.K.Length > 7) return 7; } catch (InvalidOperationException) { return b.K.Length > 3 ? 1 : 2; } return b.K.Length > 3 ? 3 : 4; }
+      public static int Closure(int n) { var b = new Box(n); b.K = new uint[4]; Action f = () => b.K = new uint[n & 7]; f(); return b.K.Length > 3 ? 1 : 2; }
+      public static int Value(int n) { var b = new Box(n); Action<Box> f = x => x.K = new uint[n & 7]; b.K = new uint[4]; f(b); return b.K.Length > 3 ? 1 : 2; }
+      private static void Put(ref uint[] a, int n) { a = new uint[n & 7]; }
+      public static int Reference(int n) { var b = new Box(n); b.K = new uint[4]; Put(ref b.K, n); return b.K.Length > 3 ? 1 : 2; }
+      public static int Switch(int n) { var b = new Box(n); b.K = new uint[4]; switch (Change(b, n & 7)) { case 1: return b.K.Length > 3 ? 1 : 2; case 5: return b.K.Length > 3 ? 3 : 4; default: return b.K.Length; } }
+      public static int Field(int n) { var b = new Box(n); var l = new List<int> { 1, 2, 3 }; b.L = l; if (b.L.Count > 2) b.L[2] = n; if (b.L.Count > 3) b.L[3] = 1; return b.Items(); }
+      public static int Shrunk(int n) { var b = new Box(n); var l = new List<int> { 1, 2, 3, 4, 5 }; b.L = l; return b.Eaten(); }
+      public static int Grown(int n) { var b = new Box(n); var l = new List<int> { 1, 2, 3 }; b.L = l; b.Grow(n & 7); return (b.L.Count > 3 ? b.L[3] : -1) + (b.L.Count > 2 ? 100 : 200); }
+      public static int Cleared(int n) { var l = new List<int> { 1, 2, 3 }; var m = l; if (n > 1) m.Clear(); return l.Count > 2 ? l[2] : -1; }
+      public static int Kept(int n) { var l = new List<int> { 1, 2, 3 }; var m = new List<string>(); m.Add("x"); l[1] = n; if (l.Contains(n)) l[0] = 5; return l.Count > 2 ? l[0] + m.Count : -1; }
+      public static int Removed(int n) { var l = new List<int> { 1, 2, 3 }; l.RemoveAt(l.Count - 1); return l.Count > 2 ? 1 : l.Count; }
+      public static int Inserted(int n) { var l = new List<int>(); if (l.Count > 0) return -1; l.Insert(0, n); return l.Count > 0 ? l[0] : -2; }
+      public static int Got(int n) { var l = new List<int>(); for (var i = -4; i < n; ++i) l.Add(i); var x = l[2]; return l.Count > 2 ? x : -1; }
+      private static int Asked(List<int> l) { return l.Count > 2 ? l[2] : l.Count; }
+      public static int Passed(int n) { var l = new List<int> { 4, 5, 6 }; var m = new List<int> { 4, 5, 6, 7 }; return Asked(l) + Asked(m); }
+      private static int Drained(List<int> l) { var c = l.Count > 2 ? 1 : 2; l.Clear(); return l.Count > 2 ? 10 : 20 + c; }
+      public static int Twice(int n) { var l = new List<int> { 1, 2, 3 }; return Drained(l) * 100 + Drained(l); }
+      private static int Cut(List<int> l) { l.Clear(); return 1; }
+      private static int Second(int x, List<int> l) { return l.Count > 2 ? x : -x; }
+      public static int Order(int n) { var l = new List<int> { 1, 2, 3 }; return Second(Cut(l), l); }
+      public static int NullList(int n) { var b = new Box(n); var l = new List<int> { 1 }; if (n > 1) b.L = l; return b.L.Count > 0 ? 1 : 2; }
+      private static int Fed(Box b, byte[] a) { if (a.Length == 0) return -1; for (var i = 0; i < a.Length; ++i) b.L.Add(a[i]); return b.L.Count; }
+      public static int Feed(int n) { var b = new Box(n); var l = new List<int> { 1 }; if (n > 1) b.L = l; return Fed(b, new byte[n & 3]); }
+      private static int Unfed(Box b, byte[] a) { if (a.Length == 1) return -1; for (var i = 0; i < a.Length; ++i) b.L.Add(a[i]); return 7; }
+      public static int Unfeed(int n) { var b = new Box(n); var l = new List<int> { 1 }; if (n > 1) b.L = l; return Unfed(b, new byte[n & 3]); }
+      private static int Tested(byte[] a) { if (a is null || a.Length == 0) return -1; if (a.Length > 0) return a[0]; return -2; }
+      public static int Nulls(int n) { byte[] a = null; if (n > 1) a = new byte[0]; if (n > 2) a = new byte[] { 5, 6 }; return Tested(a); }
+      private static int Late(byte[] a, int n) { if (n > 2 && a is null) return -1; return a.Length > 0 ? 1 : 2; }
+      public static int LateNull(int n) { byte[] a = null; if (n > 1 && n < 4) a = new byte[1]; return Late(a, n); }
+    }
+    """;
+
   private static readonly byte[][] _arrays = [[], [1], [1, 2, 3], [1, 2, 3, 4], [1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6, 7]];
 
   /// <summary>The calls: every method with numbers at the limits, or with arrays shorter and longer than what it asks for.</summary>
@@ -72,6 +147,14 @@ internal static class GoKnownLengthCases {
     }.SelectMany(method => new[] { -1, 0, 1, 2, 3, 4, 5, 9, 15, 16 }.Select(number => new PrototypeCall(method, [number]))),
     .. new[] { "Read", "Stored", "Guarded" }.SelectMany(method => _arrays.Select(array => new PrototypeCall(method, [array.ToArray()]))),
     .. new[] { "Index", "Maybe" }.SelectMany(method => _arrays.SelectMany(array => new[] { -1, 0, 2, 3, 5, 6 }.Select(index => new PrototypeCall(method, [array.ToArray(), index]))))
+  ];
+
+  /// <summary>The calls of <see cref="Fields"/>.</summary>
+  public static IReadOnlyList<PrototypeCall> FieldCalls { get; } = [
+    .. new[] {
+      "Made", "Derived", "Virtual", "Same", "Aliased", "Replaced", "Called", "Behind", "Inside", "Condition", "While", "Read", "Null", "NoBox", "Tried", "Closure", "Value", "Reference", "Switch",
+      "Field", "Shrunk", "Grown", "Cleared", "Kept", "Removed", "Inserted", "Got", "Passed", "Twice", "Order", "NullList", "Feed", "Unfeed", "Nulls", "LateNull"
+    }.SelectMany(method => Enumerable.Range(-1, 8).Select(number => new PrototypeCall(method, [number])))
   ];
 
 }
