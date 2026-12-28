@@ -356,6 +356,9 @@ internal sealed partial class KotlinLowerer {
           this._earlierOperands[call] = earlier;
 
         var receiver = call.Callee switch { KMember member => member.Receiver, KName => null, var callee => callee };
+        if (IsReceiverScope(call))
+          this._earlierOperands[call] = earlier;
+
         if (receiver is not null) {
           this.FindEarlierOperands(receiver, earlier);
           earlier = [.. earlier, new(receiver, true)];
@@ -370,6 +373,11 @@ internal sealed partial class KotlinLowerer {
         if (conditional.Else is { } otherwise)
           this.FindEarlierOperands(otherwise, earlier);
 
+        break;
+      // The right of an elvis runs only where the left is null, so the elvis itself, never settled, stands before it.
+      case KBinary { Operator: "?:" } elvis:
+        this.FindEarlierOperands(elvis.Left, earlier);
+        this.FindEarlierOperands(elvis.Right, [.. earlier, new(elvis, false)]);
         break;
       case KAssignment { Operator: "=", Target: KName } assignment:
         this.FindEarlierOperands(assignment.Value, []);
