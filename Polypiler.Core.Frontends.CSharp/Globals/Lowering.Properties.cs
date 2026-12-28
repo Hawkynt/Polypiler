@@ -9,7 +9,7 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Frontends.CSharp;
 
 /// <summary>
-/// The static properties of the static classes that are constants (#3034): one whose getter gives a
+/// The static properties of the static classes, and of the classes that hold objects (#3896), that are constants (#3034): one whose getter gives a
 /// constant, and a <c>ReadOnlySpan&lt;T&gt;</c> over a list of constants or a UTF-8 literal, which the C#
 /// compiler keeps as data. Each is a constant of the module; a table whose value is used as a whole is an
 /// array of the module instead, made once and never written, since a constant table has no value.
@@ -74,6 +74,30 @@ internal sealed partial class Lowering {
     this._stateFields.Add(symbol);
     this._globals[symbol] = global;
     this._initialized.Add((global, path, value));
+  }
+
+  /// <summary>The static properties of the classes that hold objects (#3896), with where they are declared.</summary>
+  private readonly List<(string Path, BoundModel Model, PropertyDeclarationSyntax Property)> _classConstants = [];
+
+  /// <summary>Names a static property of a class, <c>Coder_Steps</c>, which is a constant of the module as one of a static class is.</summary>
+  private void ClassConstant(PropertyDeclarationSyntax property, IrClassType owner) {
+    if (owner.Origin is not null)
+      throw new UnsupportedException(property, "a static property of a generic class");
+
+    this._qualified[model.GetDeclaredSymbol(property)!] = this.Unused($"{owner.Name}_{property.Identifier.ValueText}");
+    this._classConstants.Add((path, model, property));
+  }
+
+  /// <summary>Takes note of the static properties of the classes, once it is known which tables are used as a whole.</summary>
+  private void ClassConstants() {
+    foreach (var (file, semantics, property) in this._classConstants) {
+      (path, model) = (file, semantics);
+      try {
+        this.ConstantProperty(property);
+      } catch (UnsupportedException unsupported) {
+        this.Report(unsupported);
+      }
+    }
   }
 
   private static UnsupportedException NotConstant(PropertyDeclarationSyntax property) => new(property, "a static property that is not a constant");

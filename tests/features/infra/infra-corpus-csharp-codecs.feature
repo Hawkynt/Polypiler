@@ -9,6 +9,14 @@ Feature: C# codecs of the corpus are held against the original run by dotnet
     And the call "Decode 0307 3" gave "070707"
     And the original and "csharp" both throw on "Decode 03 3"
 
+  Scenario: A codec with a parameter of its own and a second class gives the bytes of the original
+    Given the C# corpus of "tests/fixtures/infra/csharp-mini"
+    When the entry "mini.marked" is checked on "csharp"
+    Then every case of "csharp" passes
+    And the call "Pack 0707070707 0" gave "000507"
+    And the call "Unpack 000507 0 5" gave "0707070707"
+    And the original and "csharp" both throw on "Unpack ff01 255 1"
+
   Scenario: A translation that accepts what the original rejects fails
     Given the C# corpus of "tests/fixtures/infra/csharp-mini"
     And the translation has ">" in place of the first "!="

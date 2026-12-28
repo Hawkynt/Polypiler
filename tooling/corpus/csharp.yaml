@@ -7,6 +7,9 @@
 # number otherwise. `throws: true` says that the original rejects some inputs, by an exception, and a
 # translation has to reject the same ones; `expected: throws` is a published one of them. `decodes` names
 # the encoder in the fixture's files whose streams are the inputs, whole and, with `throws`, damaged (#2944).
+# `values` lists the arguments of a parameter that does not take any value - the size of a hash, a key, an
+# escape byte -, each of which goes with every other input; an encoder gets those of its decoder. `uses`
+# names the other types of the fixture's files the class needs, which are translated with it (#3858).
 schema: 1
 entries:
   - id: checksum.adler
@@ -622,3 +625,413 @@ entries:
         vectors:
           - { arguments: ['00'], expected: '', source: 'google/snappy, format_description.txt: the preamble of no bytes is the varint 0' }
           - { arguments: ['051068656C6C6F'], expected: '68656C6C6F', source: 'google/snappy, format_description.txt: the length 5 and a literal of five bytes' }
+  - id: hash.blake
+    fixture: cwb.hashing.blake
+    type: Blake
+    methods:
+      - name: Compute224
+        vectors:
+          - { arguments: [''], expected: '7DC5313B1C04512A174BD6503B89607AECBEE0903D40A8A569C94EED', source: 'CompressionWorkbench, Compression.Tests/Hashing/BlakeTests.cs' }
+          - { arguments: ['54686520717569636B2062726F776E20666F78206A756D7073206F76657220746865206C617A7920646F67'], expected: 'C8E92D7088EF87C1530AEE2AD44DC720CC10589CC2EC58F95A15E51B', source: 'CompressionWorkbench, Compression.Tests/Hashing/BlakeTests.cs' }
+      - name: Compute256
+        vectors:
+          - { arguments: [''], expected: '716F6E863F744B9AC22C97EC7B76EA5F5908BC5B2F67C61510BFC4751384EA7A', source: 'CompressionWorkbench, Compression.Tests/Hashing/BlakeTests.cs' }
+          - { arguments: ['424C414B45'], expected: '07663E00CF96FBC136CF7B1EE099C95346BA3920893D18CC8851F22EE2E36AA6', source: 'CompressionWorkbench, Compression.Tests/Hashing/BlakeTests.cs' }
+      - name: Compute384
+        vectors:
+          - { arguments: [''], expected: 'C6CBD89C926AB525C242E6621F2F5FA73AA4AFE3D9E24AED727FAAADD6AF38B620BDB623DD2B4788B1C8086984AF8706', source: 'CompressionWorkbench, Compression.Tests/Hashing/BlakeTests.cs' }
+      - name: Compute512
+        vectors:
+          - { arguments: [''], expected: 'A8CFBBD73726062DF0C6864DDA65DEFE58EF0CC52A5625090FA17601E1EECD1B628E94F396AE402A00ACC9EAB77B4D4C2E852AAAA25A636D80AF3FC7913EF5B8', source: 'CompressionWorkbench, Compression.Tests/Hashing/BlakeTests.cs' }
+  - id: hash.blake2s
+    fixture: cwb.hashing.blake2s
+    type: Blake2s
+    uses: [Blake2sCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '69217A3079908094E11121D042354A7C1F55B6482CA1A51E1B250DFD1ED0EEF9', source: 'RFC 7693, appendix B, and CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+          - { arguments: ['616263'], expected: '508C5E8C327C14E2E1A72BA34EEB452F37458B209ED63A294D999B4C86675982', source: 'RFC 7693, appendix B, and CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.blake2xs
+    fixture: cwb.hashing.blake2s
+    type: Blake2xs
+    uses: [Blake2sCore]
+    methods:
+      - name: Compute
+        values: { outputBytes: ['1', '32', '65'] }
+        vectors:
+          - { arguments: ['000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F404142434445464748494A4B4C4D4E4F505152535455565758595A5B5C5D5E5F606162636465666768696A6B6C6D6E6F707172737475767778797A7B7C7D7E7F808182838485868788898A8B8C8D8E8F909192939495969798999A9B9C9D9E9FA0A1A2A3A4A5A6A7A8A9AAABACADAEAFB0B1B2B3B4B5B6B7B8B9BABBBCBDBEBFC0C1C2C3C4C5C6C7C8C9CACBCCCDCECFD0D1D2D3D4D5D6D7D8D9DADBDCDDDEDFE0E1E2E3E4E5E6E7E8E9EAEBECEDEEEFF0F1F2F3F4F5F6F7F8F9FAFBFCFDFEFF', '32'], expected: '91CAB802B466092897C7639A02ACF529CA61864E5E8C8E422B3A9381A95154D1', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.blake3
+    fixture: cwb.hashing.blake3
+    type: Blake3
+    uses: [Blake3Core]
+    methods:
+      - name: Compute
+        values: { outputBytes: ['32', '131'] }
+        vectors:
+          - { arguments: ['', '32'], expected: 'AF1349B9F5F9A1A6A0404DEA36DCC9499BCB25C9ADC112B7CC9A93CAE41F3262', source: 'BLAKE3-team/BLAKE3, test_vectors.json, as in CompressionWorkbench, Compression.Tests/Hashing/SkeinAndBlake3Tests.cs' }
+          - { arguments: ['000102', '32'], expected: 'E1BE4D7A8AB5560AA4199EEA339849BA8E293D55CA0A81006726D184519E647F', source: 'BLAKE3-team/BLAKE3, test_vectors.json, as in CompressionWorkbench, Compression.Tests/Hashing/SkeinAndBlake3Tests.cs' }
+  - id: hash.cityhash
+    fixture: cwb.hashing.cityhash
+    type: CityHash
+    methods:
+      - name: Compute64
+        vectors:
+          - { arguments: [''], expected: '0x9AE16A3B2F90404F', source: 'CompressionWorkbench, Compression.Tests/Hashing/AdditionalExoticHashTests.cs' }
+          - { arguments: ['68656C6C6F'], expected: '0xB48BE5A931380CE8', source: 'CompressionWorkbench, Compression.Tests/Hashing/AdditionalExoticHashTests.cs' }
+          - { arguments: ['000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F20'], expected: '0x71AE2692BDCB0F71', source: 'CompressionWorkbench, Compression.Tests/Hashing/AdditionalExoticHashTests.cs' }
+          - { arguments: ['000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F40'], expected: '0xAC589C990483DD2E', source: 'CompressionWorkbench, Compression.Tests/Hashing/AdditionalExoticHashTests.cs' }
+      - name: Compute
+        vectors:
+          - { arguments: ['616263'], expected: '24A5B3A074E7F369', source: 'CompressionWorkbench, Compression.Tests/Hashing/AdditionalExoticHashTests.cs' }
+  - id: hash.darkcrypt-md6
+    fixture: cwb.hashing.darkcrypt-md6
+    type: DarkCryptMd6
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: 'E3BDE7F708D2006335B09D95A0E8648A87F782E7A1EF17D676D84CC91FE006331749FCF14BF2A4C80AE1AEB52ED0799C8FC9420C59344D4731690E18F7A2CEF3', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+          - { arguments: ['616263'], expected: '1C6233A806832E2C711A5595CDC355B04B81A3F547FFF89E40391399BB925BC845A0CCE9ECC3D1B0439450E079DF51A23D9FDAFE99A85E72D1562BBAE6A1EB46', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.darkcrypt-skein
+    fixture: cwb.hashing.darkcrypt-skein
+    type: DarkCryptSkein
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: 'D3F7263A09837F4CE5C8EF70A5DDFFAC7B92D6C2ACE5A12265BD5B593260A3FF20D8B4B4C5494E945448B37ABB1FC526F6B46089208FDE938D7F23724C4BDFB7', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+          - { arguments: ['616263'], expected: 'C52438C670F3D580DC4CB8D085141A19643668F82A6AD5F4ECB9292F04B8F38F1B9DCC8DC4108F72E6EC81FC6CBCD6EDF1867FC4F0BEAFA692957A4ADC1183E3', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.darkcrypt-keccak
+    fixture: cwb.hashing.exotic-hashes
+    type: DarkCryptKeccak
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '8596F8DF2E856EC888823DA8CCC914139F31BAEE6AA5C37DBE30BDDBFD75C63CDC205F15F30FAA348E27B5F90495B339A606E3C84BFCDCD55E88B0E178B56FEB', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+          - { arguments: ['616263'], expected: '4A2E21878D2785DFFB751BB0C635E1F5780152922FFE7EF5342F7442D877754A3F866CD5B2D9F2711B02B24F64E437E4484A8D24B7878D288E9C550729FF954E', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.gimli24
+    fixture: cwb.hashing.exotic-hashes
+    type: Gimli24Hash
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['00010203'], expected: 'AC9BC82B68FE1FC51DB80C67F6751A09F432D0C7E78239C0697468F54AE3F5AA', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.chc
+    fixture: cwb.hashing.exotic-hashes
+    type: ChcHash
+    uses: [Aes128Primitive]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['68656C6C6F20776F726C64'], expected: 'CF579DC30A0EEA610D5447C43C06F54E', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.mdc2
+    fixture: cwb.hashing.exotic-hashes
+    type: Mdc2
+    uses: [DesPrimitive]
+    methods:
+      - name: Compute
+        values: { paddingType: ['1', '2'] }
+        vectors:
+          - { arguments: ['4E6F77206973207468652074696D6520666F7220616C6C20', '1'], expected: '42E50CD224BACEBA760BDD2BD409281A', source: 'OpenSSL, test/mdc2test.c, as in CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+          - { arguments: ['4E6F77206973207468652074696D6520666F7220616C6C20', '2'], expected: '2E4679B5ADD9CA7535D87AFEAB33BEE2', source: 'OpenSSL, test/mdc2test.c, as in CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.murmur3
+    fixture: cwb.hashing.fast-hashes
+    type: MurmurHash3
+    methods:
+      - name: Compute32
+        vectors:
+          - { arguments: ['', '0'], expected: '0', source: 'aappleby/smhasher, MurmurHash3.cpp: no block and the seed 0' }
+      - name: Compute128Bytes
+        vectors: []
+  - id: hash.siphash24
+    fixture: cwb.hashing.fast-hashes
+    type: SipHash24
+    methods:
+      - name: Compute
+        values: { key: ['000102030405060708090A0B0C0D0E0F', 'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF'] }
+        vectors:
+          - { arguments: ['000102030405060708090A0B0C0D0E', '000102030405060708090A0B0C0D0E0F'], expected: '0xA129CA6149BE45E5', source: 'Aumasson and Bernstein, SipHash, appendix A: the bytes 0 to 14' }
+  - id: hash.gost3411-94
+    fixture: cwb.hashing.gost3411
+    type: Gost3411_94
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '981E5F3CA30C841487830F84FB433E13AC1101569B9C13584AC483234CD656C0', source: 'Bouncy Castle, as in CompressionWorkbench, Compression.Tests/Hashing/Gost3411Tests.cs' }
+          - { arguments: ['54686973206973206D6573736167652C206C656E6774683D3332206279746573'], expected: '2CEFC2F7B7BDC514E18EA57FA74FF357E7FA17D652C75F69CB1BE7893EDE48EB', source: 'Bouncy Castle, as in CompressionWorkbench, Compression.Tests/Hashing/Gost3411Tests.cs' }
+  - id: hash.groestl256
+    fixture: cwb.hashing.groestl
+    type: Groestl256
+    uses: [GroestlCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '1A52D11D550039BE16107F9C58DB9EBCC417F16F736ADB2502567119F0083467', source: 'CompressionWorkbench, Compression.Tests/Hashing/GroestlTests.cs' }
+          - { arguments: ['54686520717569636B2062726F776E20666F78206A756D7073206F76657220746865206C617A7920646F67'], expected: '8C7AD62EB26A21297BC39C2D7293B4BD4D3399FA8AFAB29E970471739E28B301', source: 'CompressionWorkbench, Compression.Tests/Hashing/GroestlTests.cs' }
+  - id: hash.groestl512
+    fixture: cwb.hashing.groestl
+    type: Groestl512
+    uses: [GroestlCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '6D3AD29D279110EEF3ADBD66DE2A0345A77BAEDE1557F5D099FCE0C03D6DC2BA8E6D4A6633DFBD66053C20FAA87D1A11F39A7FBE4A6C2F009801370308FC4AD8', source: 'CompressionWorkbench, Compression.Tests/Hashing/GroestlTests.cs' }
+  - id: hash.kangaroo-twelve
+    fixture: cwb.hashing.kangaroo-twelve
+    type: KangarooTwelve
+    methods:
+      - name: Compute
+        values: { outputBytes: ['32', '200'], personalization: ['', '0102'] }
+        vectors:
+          - { arguments: ['', '32', ''], expected: '1AC2D450FC3B4205D19DA7BFCA1B37513C0803577AC7167F06FE2CE1F0EF39E5', source: 'RFC 9861, section 5' }
+          - { arguments: ['', '64', ''], expected: '1AC2D450FC3B4205D19DA7BFCA1B37513C0803577AC7167F06FE2CE1F0EF39E54269C056B8C82E48276038B6D292966CC07A3D4645272E31FF38508139EB0A71', source: 'RFC 9861, section 5' }
+  - id: hash.md2
+    fixture: cwb.hashing.legacy-hashes
+    type: Md2
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '8350E5A3E24C153DF2275C9F80692773', source: 'RFC 1319, appendix A.5' }
+          - { arguments: ['616263'], expected: 'DA853B0D3F88D99B30283A69E6DED6BB', source: 'RFC 1319, appendix A.5' }
+  - id: hash.md4
+    fixture: cwb.hashing.legacy-hashes
+    type: Md4
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '31D6CFE0D16AE931B73C59D7E0C089C0', source: 'RFC 1320, appendix A.5' }
+          - { arguments: ['616263'], expected: 'A448017AAF21D8525FC10AE87AA6729D', source: 'RFC 1320, appendix A.5' }
+  - id: hash.md5
+    fixture: cwb.hashing.md5
+    type: Md5
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: 'D41D8CD98F00B204E9800998ECF8427E', source: 'RFC 1321, appendix A.5' }
+          - { arguments: ['616263'], expected: '900150983CD24FB0D6963F7D28E17F72', source: 'RFC 1321, appendix A.5' }
+  - id: hash.sm3
+    fixture: cwb.hashing.legacy-hashes
+    type: Sm3
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['616263'], expected: '66C7F0F462EEEDD9D1F2D46BDC10E4E24167C4875CF2F7A2297DA02B8F4BA8E0', source: 'GB/T 32905-2016, appendix A.1' }
+  - id: hash.luffa256
+    fixture: cwb.hashing.luffa
+    type: Luffa256
+    uses: [LuffaCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: 'DBB8665871F4154D3E4396AEFBBA417CB7837DD683C332BA6BE87E02A2712D6F', source: 'CompressionWorkbench, Compression.Tests/Hashing/LuffaTests.cs' }
+  - id: hash.luffa512
+    fixture: cwb.hashing.luffa
+    type: Luffa512
+    uses: [LuffaCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '6E7DE4501189B3CA58F3AC114916654BBCD4922024B4CC1CD764ACFE8AB4B7805DF133EAB345FFDB1C414564C924F48E0A301824E2AC4C34BD4EFDE2E43DA90E', source: 'CompressionWorkbench, Compression.Tests/Hashing/LuffaTests.cs' }
+  - id: hash.radiogatun32
+    fixture: cwb.hashing.radiogatun
+    type: RadioGatun32
+    methods:
+      - name: Compute
+        values: { outputBytes: ['32', '100'] }
+        vectors:
+          - { arguments: ['', '32'], expected: 'F30028B54AFAB6B3E55355D277711109A19BEDA7091067E9A492FB5ED9F20117', source: 'CompressionWorkbench, Compression.Tests/Hashing/RadioGatunTests.cs' }
+  - id: hash.ripemd128
+    fixture: cwb.hashing.ripemd
+    type: Ripemd128
+    uses: [RipemdCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: 'CDF26213A150DC3ECB610F18F6B38B46', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+          - { arguments: ['616263'], expected: 'C14A12199C66E4BA84636B0F69144C77', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+  - id: hash.ripemd160
+    fixture: cwb.hashing.ripemd
+    type: Ripemd160
+    uses: [RipemdCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '9C1185A5C5E9FC54612808977EE8F548B2258D31', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+          - { arguments: ['616263'], expected: '8EB208F7E05D987A9B044A8E98C6B087F15A0BFC', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+  - id: hash.ripemd256
+    fixture: cwb.hashing.ripemd
+    type: Ripemd256
+    uses: [RipemdCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '02BA4C4E5F8ECD1877FC52D64D30E37A2D9774FB1E5D026380AE0168E3C5522D', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+          - { arguments: ['616263'], expected: 'AFBD6E228B9D8CBBCEF5CA2D03E6DBA10AC0BC7DCBE4680E1E42D2E975459B65', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+  - id: hash.ripemd320
+    fixture: cwb.hashing.ripemd
+    type: Ripemd320
+    uses: [RipemdCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '22D65D5661536CDC75C1FDF5C6DE7B41B9F27325EBC61E8557177D705A0EC880151C3A32A00899B8', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+          - { arguments: ['616263'], expected: 'DE4C01B3054F8930A79D09AE738E92301E5A17085BEFFDC1B8D116713E74F82FA942D64CDBC4682D', source: 'Dobbertin, Bosselaers and Preneel, RIPEMD-160, the test values' }
+  - id: hash.shabal256
+    fixture: cwb.hashing.shabal
+    type: Shabal256
+    uses: [ShabalCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['616263'], expected: '16FCE961D2912AABBB68666C4AD6CC33A10FCB5242BF202835B3F630135E7E1A', source: 'CompressionWorkbench, Compression.Tests/Hashing/ShabalTests.cs' }
+  - id: hash.shabal512
+    fixture: cwb.hashing.shabal
+    type: Shabal512
+    uses: [ShabalCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '5D96AFA391E772147EA97C86B7E62F699C559D0D5FBC8A3CBA11BF2E856398232C7033C163A058778F9FFC7576AD72BE95AB38475D5940F748CA99C8A3D5BA55', source: 'CompressionWorkbench, Compression.Tests/Hashing/ShabalTests.cs' }
+  - id: hash.skein512
+    fixture: cwb.hashing.skein
+    type: Skein512
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: 'BC5B4C50925519C290CC634277AE3D6257212395CBA733BBAD37A4AF0FA06AF41FCA7903D06564FEA7A2D3730DBDB80C1F85562DFCC070334EA4D1D9E72CBA7A', source: 'CompressionWorkbench, Compression.Tests/Hashing/SkeinAndBlake3Tests.cs' }
+  - id: hash.streebog256
+    fixture: cwb.hashing.streebog
+    type: Streebog256
+    uses: [StreebogCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132'], expected: '9D151EEFD8590B89DAA6BA6CB74AF9275DD051026BB149A452FD84E5E57B5500', source: 'RFC 6986, section 10.1.2' }
+  - id: hash.streebog512
+    fixture: cwb.hashing.streebog
+    type: Streebog512
+    uses: [StreebogCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['303132333435363738393031323334353637383930313233343536373839303132333435363738393031323334353637383930313233343536373839303132'], expected: '1B54D01A4AF5B9D5CC3D86D68D285462B19ABC2475222F35C085122BE4BA1FFA00AD30F8767B3A82384C6574F024C311E2A481332B08EF7F41797891C1646F48', source: 'RFC 6986, section 10.1.1' }
+  - id: hash.whirlpool
+    fixture: cwb.hashing.whirlpool
+    type: Whirlpool
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '19FA61D75522A4669B44E39C1D2E1726C530232130D407F89AFEE0964997F7A73E83BE698B288FEBCF88E3E03C4F0757EA8964E59B63D93708B138CC42A66EB3', source: 'ISO/IEC 10118-3, the reference test vectors' }
+          - { arguments: ['616263'], expected: '4E2448A4C6F486BB16B6562C73B4020BF3043E3A731BCE721AE1B303D97E6D4C7181EEBDB6C57E277D0E34957114CBD6C797FC9D95D8B582D225292076D4EEF5', source: 'ISO/IEC 10118-3, the reference test vectors' }
+  - id: hash.ascon
+    fixture: cwb.hashing.ascon
+    type: AsconHash
+    uses: [AsconPermutation]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '7346BC14F036E87AE03D0997913088F5F68411434B3CF8B54FA796A80D251F91', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.ascon-xof
+    fixture: cwb.hashing.ascon
+    type: AsconXof
+    uses: [AsconPermutation, AsconHash]
+    methods:
+      - name: Compute
+        values: { outputBytes: ['32', '100'] }
+        vectors:
+          - { arguments: ['', '32'], expected: '5D4CBDE6350EA4C174BD65B5B332F8408F99740B81AA02735EAEFBCF0BA0339E', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.cubehash256
+    fixture: cwb.hashing.cubehash
+    type: CubeHash256
+    uses: [CubeHashCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: [''], expected: '44C6DE3AC6C73C391BF0906CB7482600EC06B216C7C54A2A8688A6A42676577D', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.xoodyak
+    fixture: cwb.hashing.xoodyak
+    type: XoodyakHash
+    uses: [XoodooPermutation]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['00'], expected: '27921F8DDF392894460B70B3ED6C091E6421B7D2147DCD6031D7EFEBAD3030CC', source: 'CompressionWorkbench, Compression.Tests/Hashing/ExoticHashTests.cs' }
+  - id: hash.lsh256
+    fixture: cwb.hashing.lsh256
+    type: Lsh256
+    uses: [Lsh256Core]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['CE'], expected: '862F86DB654094840D86DF7881732FD69B7227EE4F7943868162FEB733A9CA5B', source: 'Crypto++, as in CompressionWorkbench, Compression.Tests/Hashing/LshTests.cs' }
+  - id: hash.lsh512
+    fixture: cwb.hashing.lsh512
+    type: Lsh512
+    uses: [Lsh512Core]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['41'], expected: '32E896B21BEC19C15254F7A1F089F748E05918A68E6D829FB1A62B7D5822AD98B7DE274F7DC6C73E6F52C5F0B7633666DBE6048661351D811105EE015B9DCAC9', source: 'Crypto++, as in CompressionWorkbench, Compression.Tests/Hashing/LshTests.cs' }
+  - id: hash.echo256
+    fixture: cwb.hashing.echo
+    type: Echo256
+    uses: [EchoCore, HarakaCore]
+    methods:
+      - name: Compute
+        vectors:
+          - { arguments: ['CC'], expected: '01C382B5B9D7D10EC36C98785C27EACCFB2F772A7E58B6B97BF62212B8584AE5', source: 'sphlib, as in CompressionWorkbench, Compression.Tests/Hashing/EchoTests.cs' }
+  - id: hash.haraka256
+    fixture: cwb.hashing.haraka
+    type: Haraka256
+    uses: [HarakaCore]
+    methods:
+      - name: Compute
+        values: { data: ['000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F', 'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF'] }
+        vectors:
+          - { arguments: ['000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F'], expected: '8027CCB87949774B78D0545FB72BF70C695C2A0923CBD47BBA1159EFBF2B2C1C', source: 'CompressionWorkbench, Compression.Tests/Hashing/HarakaTests.cs' }
+  - id: image.fun-painter-rle
+    fixture: png.funpainter.rle
+    type: FunPainterRle
+    methods:
+      - name: ChooseEscape
+        vectors: []
+      - name: Pack
+        values: { escape: ['0', '0xFF'] }
+        vectors:
+          - { arguments: ['0505050505', '0'], expected: '000505', source: 'arithmetic: the escape byte, the count and the byte' }
+      - name: Unpack
+        throws: true
+        decodes: FunPainterRle.Pack
+        values: { escape: ['0', '0xFF'] }
+        vectors:
+          - { arguments: ['000505', '0', '5'], expected: '0505050505', source: 'arithmetic: the escape byte, the count and the byte' }
+          - { arguments: ['0005', '0', '5'], expected: 'throws', source: 'arithmetic: the escape byte, the count and the byte' }
+  - id: image.public-painter-rle
+    fixture: png.publicpainter.rle
+    type: PublicPainterCompressor
+    methods:
+      - name: ChooseEscape
+        vectors: []
+      - name: Compress
+        values: { escape: ['0', '0xFF'] }
+        vectors:
+          - { arguments: ['0505050505', '0'], expected: '000405', source: 'arithmetic: the escape byte, the count less one and the byte' }
+      - name: Decompress
+        throws: true
+        decodes: PublicPainterCompressor.Compress
+        values: { escape: ['0', '0xFF'] }
+        vectors:
+          - { arguments: ['000405', '0', '5'], expected: '0505050505', source: 'arithmetic: the escape byte, the count less one and the byte' }
+  - id: image.tga-rle
+    fixture: png.tga.rle
+    type: TgaRleCompressor
+    methods:
+      - name: Compress
+        values: { bytesPerPixel: ['1', '3', '4'] }
+        vectors:
+          - { arguments: ['010203010203', '3'], expected: '81010203', source: 'Truevision TGA 2.0, run-length packets: 80 + the count less one and the pixel' }
+      - name: Decompress
+        throws: true
+        decodes: TgaRleCompressor.Compress
+        values: { bytesPerPixel: ['1', '3', '4'] }
+        vectors:
+          - { arguments: ['81010203', '2', '3'], expected: '010203010203', source: 'Truevision TGA 2.0, run-length packets: 80 + the count less one and the pixel' }
