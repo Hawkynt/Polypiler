@@ -468,6 +468,11 @@ public static partial class JavaScriptFrontend {
       DynamicSemantics = lowering.Helpers.Count > 0 ? Semantics.Language : null
     };
 
+    // A module of no function, no type and no constant it hands out would be written as an empty one, which the importer would find without
+    // the values the file hands out: refused by name instead (#4146).
+    if (module is { Functions.Count: 0, Types.Count: 0 } && !module.Constants.Any(constant => constant.IsPublic))
+      diagnostics.Add(UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1));
+
     // An overridden method called on the object a constructor is making would run before the fields of the derived class have their values in C#'s order and after it in JavaScript's.
     foreach (var (_, call) in IrConstruction.VirtualCalls(module))
       diagnostics.Add(inference.Diagnose(lowering.Sites[call], UnsupportedDescriptor, "'a call of an overridden method on 'this' during construction' is not supported yet"));
