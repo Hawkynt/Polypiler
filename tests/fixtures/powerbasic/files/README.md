@@ -13,9 +13,8 @@ the rules of `RANDOM` access, and checked by hand.
 
 `PRINT #` and `WRITE #` end a line with a carriage return and a line feed, as PowerBASIC 3.50 PBC.EXE
 writes it under DOSBox-X (#4080); the x64 build writes a line feed alone. `LEG.expected` is captured from
-PBC.EXE, the program's `PRINT` sent to a file. `SEQ.expected` is the x64 output with the six line ends
-counted at two bytes each; PBC.EXE stops that program at `EOF` of a file opened `FOR APPEND`, error 54
-(#4088).
+PBC.EXE, the program's `PRINT` sent to a file. `SEQ.expected` is captured from PBC.EXE too; the program
+no longer asks for `EOF` of the file opened `FOR APPEND`, which is error 54 (#4104).
 
 `WRT.expected` is captured from PowerBASIC 3.50 PBC.EXE under DOSBox-X (#3993), the program's `PRINT` sent
 to a file and `s2$` in its `DIM` list written `s2 AS STRING`, which PBC.EXE requires: a field without quotes

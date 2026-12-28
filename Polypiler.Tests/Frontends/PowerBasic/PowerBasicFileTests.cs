@@ -56,7 +56,8 @@ public sealed class PowerBasicFileTests {
     ["KILL \"D\\NONE\"", "Error 76 \n", 3],
     ["OPEN \"NODIR\\A\" FOR OUTPUT AS #1", "Error 76 \n", 3],
     ["FOR i = 1 TO 16: OPEN \"F\" + STR$(i) FOR OUTPUT AS FREEFILE: NEXT", "Error 67 \n", 3],
-    ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, \"x\": PRINT EOF(1); LOF(1): OPEN \"NONE\" FOR INPUT AS #2", "-1  3 \nError 53 \n", 3],
+    ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, \"x\": PRINT LOF(1): OPEN \"NONE\" FOR INPUT AS #2", " 3 \nError 53 \n", 3],
+    ["OPEN \"A\" FOR OUTPUT AS #1: PRINT EOF(1)", "Error 54 \n", 3],
     ["NAME \"NONE\" AS \"B\"", "Error 53 \n", 3],
     ["OPEN \"A\" FOR OUTPUT AS #1: PUT$ #1, \"x\": GET$ #1, 1, a$: PRINT \"[\"; a$; \"]\"", "[]\nafter\n", null],
     ["OPEN \"A\" FOR OUTPUT AS #1: SEEK #1, 5: PUT$ #1, \"x\": PRINT SEEK(1)", " 1 \nafter\n", null]

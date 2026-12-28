@@ -279,9 +279,12 @@ internal sealed partial class PbLowerer {
       case "LOF":
         Arity(1);
         return this.CallHelper("PlyLof", this.FileNumber(arguments[0]));
-      case "LOC" or "SEEK":
+      case "LOC":
         Arity(1);
         return this.CallHelper("PlyLoc", this.FileNumber(arguments[0]));
+      case "SEEK":
+        Arity(1);
+        return this.CallHelper("PlySeekAt", this.FileNumber(arguments[0]));
       case "FREEFILE":
         Arity(0);
         return this.CallHelper("PlyFreeFile");

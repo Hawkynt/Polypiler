@@ -302,11 +302,11 @@ internal static class PbFileHelpers {
       PlyFNumber# = PlyVal#(PlyFField$(n, 0))
     END FUNCTION
 
-    ' EOF: true once every byte has been read, and always of a file written in sequence
+    ' EOF: true once every byte has been read; of a file written in sequence error 54
     FUNCTION PlyEof%(BYVAL n AS LONG)
       n = PlyFile&(n)
       IF PlySequential&(PLYTMODE&(n)) THEN
-        PlyEof% = -1
+        PlyError 54
       ELSEIF PLYTPOS&(n) >= LEN(PLYTDATA$(n)) THEN
         PlyEof% = -1
       END IF
@@ -317,12 +317,25 @@ internal static class PbFileHelpers {
       PlyLof& = PLYTBASE&(n) + LEN(PLYTDATA$(n))
     END FUNCTION
 
-    ' SEEK(n) and LOC(n): where the file is, in bytes from 0
-    FUNCTION PlyLoc&(BYVAL n AS LONG)
+    ' SEEK(n): where the file is, in bytes from 0; a file written in sequence is at its end
+    FUNCTION PlySeekAt&(BYVAL n AS LONG)
       n = PlyFile&(n)
       IF PlySequential&(PLYTMODE&(n)) THEN
-        PlyLoc& = PLYTBASE&(n) + LEN(PLYTDATA$(n))
+        PlySeekAt& = PLYTBASE&(n) + LEN(PLYTDATA$(n))
       ELSE
+        PlySeekAt& = PLYTPOS&(n)
+      END IF
+    END FUNCTION
+
+    ' LOC(n): where the file is, in bytes from 0; of a file read in sequence the 128-byte blocks read,
+    ' of a file written in sequence 0
+    FUNCTION PlyLoc&(BYVAL n AS LONG)
+      DIM m AS LONG
+      n = PlyFile&(n)
+      m = PLYTMODE&(n)
+      IF m = 1 THEN
+        PlyLoc& = PLYTPOS&(n) \ 128
+      ELSEIF PlySequential&(m) = 0 THEN
         PlyLoc& = PLYTPOS&(n)
       END IF
     END FUNCTION

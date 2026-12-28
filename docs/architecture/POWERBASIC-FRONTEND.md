@@ -134,7 +134,9 @@ are the ten bytes of an x87 extended real, as PowerBASIC 3.50 PBC.EXE writes and
 exponent 32767 - and `CVE` rounds the 64-bit significand to the nearest double, ties to even, and is
 error 5 on fewer than ten bytes. The positions follow PowerBASIC 3.50 too: `SEEK` below 0, or below
 record 1 of a RANDOM file, is error 63 and leaves the file where it is (#4102). A `FIELD` window past the end of the record is error 50, the windows
-before it in the statement bound (#4103). They keep a
+before it in the statement bound (#4103). `EOF` of a file written in sequence (OUTPUT or APPEND) is error 54
+and its `LOC` is 0, while `SEEK` is its length; `LOC` of a file read in sequence counts the 128-byte
+blocks read (#4104). They keep a
 table of the file numbers 1 to 15 in global arrays. A file read, or opened for `RANDOM` or `BINARY`,
 is read whole when it is opened - one character per byte, through the host's files as Latin-1 text
 with nothing translated - and written back whole when it is closed if the program wrote to it; one

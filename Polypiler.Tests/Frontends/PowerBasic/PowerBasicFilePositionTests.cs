@@ -39,4 +39,30 @@ public sealed class PowerBasicFilePositionTests {
       + $"\nON ERROR RESUME NEXT\nSEEK #1, {position}\nPRINT ERR\n";
     Assert.That(Run(program), Is.EqualTo(expected));
   }
+
+  private const string Written = "OPEN \"A.TXT\" FOR OUTPUT AS #1\nPRINT #1, \"abc\"\n";
+
+  [TestCase("", " 54  0")]
+  [TestCase("CLOSE #1\nOPEN \"A.TXT\" FOR APPEND AS #1\n", " 54  0")]
+  [TestCase("CLOSE #1\nOPEN \"A.TXT\" FOR APPEND AS #1\nPRINT #1, \"de\"\n", " 54  0")]
+  public void Eof_OfAFileWrittenInSequence_IsError54(string then, string expected)
+    => Assert.That(Run(Written + then + "ON ERROR RESUME NEXT\nx% = EOF(1)\nPRINT ERR; x%\n"), Is.EqualTo(expected));
+
+  [TestCase("", " 0  5  5")]
+  [TestCase("CLOSE #1\nOPEN \"A.TXT\" FOR APPEND AS #1\n", " 0  5  5")]
+  [TestCase("CLOSE #1\nOPEN \"A.TXT\" FOR APPEND AS #1\nPRINT #1, \"de\"\n", " 0  9  9")]
+  [TestCase("CLOSE #1\nOPEN \"E.TXT\" FOR APPEND AS #1\n", " 0  0  0")]
+  public void Loc_OfAFileWrittenInSequence_IsZero_AndSeekItsEnd(string then, string expected)
+    => Assert.That(Run(Written + then + "PRINT LOC(1); SEEK(1); LOF(1)\n"), Is.EqualTo(expected));
+
+  [TestCase(5, " 0  5")]
+  [TestCase(127, " 0  127")]
+  [TestCase(128, " 1  128")]
+  [TestCase(512, " 4  512")]
+  [TestCase(600, " 4  600")]
+  public void Loc_OfAFileReadInSequence_CountsBlocksOf128Bytes(int count, string expected) {
+    var program = "OPEN \"F.TXT\" FOR OUTPUT AS #1\nPRINT #1, STRING$(600, \"x\");\nCLOSE #1\nOPEN \"F.TXT\" FOR INPUT AS #1\n"
+      + $"a$ = INPUT$({count}, #1)\nPRINT LOC(1); SEEK(1)\n";
+    Assert.That(Run(program), Is.EqualTo(expected));
+  }
 }

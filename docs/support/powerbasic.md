@@ -73,6 +73,8 @@ and the files (#2352):
 `MKE$` and `CVE` as the ten bytes of an x87 extended real (#4088);
 `SEEK` below the first position is error 63 (#4102),
 a `FIELD` past the end of the record error 50 (#4103),
+`EOF` of a file written in sequence error 54 and its `LOC` 0,
+`LOC` of a file read in sequence its 128-byte blocks (#4104),
 with PowerBASIC's error numbers,
 and the errors (#2355):
 `ON ERROR GOTO`,
