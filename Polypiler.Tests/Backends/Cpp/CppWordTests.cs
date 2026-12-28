@@ -92,7 +92,7 @@ public sealed class CppWordTests {
     var words = Same(F(Hash));
     Assert.That(Of(words, IrType.U64), Is.SupersetOf(new[] { "f.w", "f.v", "f.a", "f.e", "f.s", "f.x", "rotr", "rotr.v", "rotl", "rotl.v" }));
     Assert.That(words.Functions.Where(function => function.Name is "f" or "rotr" or "rotl").SelectMany(function => IrTree.Nodes(function.Body)).Where(node => node is IrBinary { Type.IsBigInt: true }), Is.Empty);
-    Assert.That(Text(F(Hash)), Does.Contain("std::rotr(").And.Contain("std::rotl(").And.Contain("std::vector<std::uint64_t> w = "));
+    Assert.That(Text(F(Hash)), Does.Contain("std::rotr(").And.Contain("std::rotl(").And.Contain("std::array<std::uint64_t, 4> w{};"));
   }
 
   // What is shifted right is read whole: only the values given decide.
