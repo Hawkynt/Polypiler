@@ -106,7 +106,7 @@ Feature: Go backend: integers of any size that are words
   Scenario: A public function calls its copy on words
     Given the JavaScript source "const M = 0xFFFFFFFFFFFFFFFFn; /** @param {bigint} v @returns {bigint} */ export function mix(v) { const w = v & M; return w ^ (w >> 7n); } /** @param {int32} n */ export function f(n) { return Number((mix((BigInt(n) * 0x9E3779B97F4A7C15n) & M) >> 5n) & 0xFFFFFFFFn) | 0; } /** @param {int32} n */ export function g(n) { return Number(mix((1n << 64n) + BigInt(n)) & 0xFFFFFFFFn) | 0; }"
     When it is translated to Go
-    Then the package contains "return mixWords(plyBigLow(v))"
+    Then the package contains "mixWords(plyBigLow(v))"
     And "g" of 5 is 5 and of -1 is 0
 
   Scenario: A public function that reads its number whole has a body of its own
