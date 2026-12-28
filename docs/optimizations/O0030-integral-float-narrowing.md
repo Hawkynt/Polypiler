@@ -141,8 +141,8 @@ A step such as `i += 2` grows without end when nobody looks at the condition of 
 (`Polypiler.Core.Optimize/Target`, [#3593](https://github.com/Hawkynt/Polypiler/issues/3593)) looks: it follows the
 statements of a function, keeps the interval of each variable at each point and narrows it by the comparisons in the
 branch they choose. An `f64` variable whose every write is bounded, and that a conversion to an integer reads, becomes
-an `i32` or an `i64`. It is the pass of the JVM below, for every backend with integers of 32 and 64 bits, which runs it in
-front of `IntegralFloatNarrowing`; both are switched off as O0030. A counter of 64 bits steps in `i64` even where its
+an `i32` or an `i64`. It is for every backend with integers of 32 and 64 bits; C++ and the JVM run it in front of
+`IntegralFloatNarrowing`; both are switched off as O0030. A counter of 64 bits steps in `i64` even where its
 condition shows an `i32`, so that a loop still ends with the step of its counter.
 
 ```text
@@ -171,14 +171,15 @@ iload_3; i2l; ldc2_w 4l; lmul; l2i; baload
 The block function of `hash/sha256.js` does 134 MB/s of CPU time after and 74 MB/s before (jdk 27, the best of 12
 rounds of 100,000 blocks).
 
-In front of it runs a pass of the backend that reads conditions ([#3198](https://github.com/Hawkynt/Polypiler/issues/3198),
-`JvmCounters.cs`). It follows the statements of a function and keeps the interval of each variable at each point. A
-comparison narrows the variables on both sides of it in the branch it chooses, through `v + c`, `v - c` and conversions
-that keep the value. The interval at the head of a loop is a fixed point: a bound that grows goes to 2^31 - 1, a little
-above 2^31, 2^40 and then none, and is narrowed as far as another pass confirms. Behind an exception nothing is known of
-what the statements in front of it wrote. An `f64` variable whose every write is bounded, and that a conversion to an
-integer reads, becomes an `int` or a `long`; a read a test keeps below 2^31 is an `int` again. A variable a closure
-captures stays a `double`, as does a position only the number of passes bounds and a value that may be `-0`.
+In front of it runs `FloatCounters`, which reads conditions ([#3198](https://github.com/Hawkynt/Polypiler/issues/3198),
+[#3598](https://github.com/Hawkynt/Polypiler/issues/3598)). It follows the statements of a function and keeps the
+interval of each variable at each point. A comparison narrows the variables on both sides of it in the branch it
+chooses, through `v + c`, `v - c` and conversions that keep the value. The interval at the head of a loop is a fixed
+point: a bound that grows goes to 2^31 - 1, a little above 2^31, 2^40 and then none, and is narrowed as far as another
+pass confirms. Behind an exception nothing is known of what the statements in front of it wrote. An `f64` variable whose
+every write is bounded, and that a conversion to an integer reads, becomes an `int` or a `long`; a read a test keeps
+below 2^31 is an `int` again. A variable a closure captures stays a `double`, as does a position only the number of
+passes bounds and a value that may be `-0`.
 
 ```text
 // while (p < s.length && t < 1000) { t = (t * 7 + (s[p] | 0)) | 0; p += 2; }, the read of s[p], before
