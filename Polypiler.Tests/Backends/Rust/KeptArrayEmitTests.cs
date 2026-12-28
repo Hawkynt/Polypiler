@@ -466,10 +466,11 @@ public sealed class KeptArrayEmitTests {
   /// <summary>
   /// An array the call reads before in a function that makes a list of it, <c>new HawkKeyPair(EncodePrivate(.., pub), pub)</c>
   /// where <c>EncodePrivate</c> hashes <c>Shake([pub], n)</c> (#3170, asymmetric/hawk.js): given away where the function the list goes
-  /// to only reads its rows; refused where it hands a row back or keeps one.
+  /// to only reads its rows, also as a list copy of it where other calls pass lists; refused where it hands a row back or keeps one.
   /// </summary>
   [TestCase("function summedOf(p) { return summed([p]); }", false, TestName = "AnArrayInAListAFunctionReadsTheRowsOf_IsGivenAway")]
   [TestCase("function summedOf(p) { return summed([new Uint8Array([7]), p]); }", false, TestName = "AnArrayAfterANewOneInAListAFunctionReadsTheRowsOf_IsGivenAway")]
+  [TestCase("function summedOf(p) { return summed([p]); }\n      /** @param {int32} n @returns {int32} */\n      export function g(n) { const m = []; m.push(n & 255); return summed([m])[0]; }", false, TestName = "AnArrayCopiedIntoAListOfListsAFunctionReadsTheRowsOf_IsGivenAway")]
   [TestCase("function summedOf(p) { return first([p]); }", true, TestName = "AnArrayInAListAFunctionHandsARowOfBack_IsRefused")]
   [TestCase("function summedOf(p) { return new Pair(rows([p])[0], new Uint8Array(1)).a; }", true, TestName = "AnArrayInAListAnotherObjectKeeps_IsRefused")]
   public void AnArrayAnEarlierArgumentReadsThroughAList(string helper, bool refused) {

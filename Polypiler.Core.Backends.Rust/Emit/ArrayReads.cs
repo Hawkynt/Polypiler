@@ -142,6 +142,8 @@ internal sealed class ArrayReads {
       case IrLambda lambda when lambda.Captures.Any(captured => this._arrays.Contains(captured) || this._lists.Contains(captured)):
         return false;
       case IrArrayLoad or IrArrayLength or IrIsNull:
+      // A list copy of the array reads it, `Shake([pub], n)` where other calls pass lists of numbers (#3170, asymmetric/hawk.js).
+      case IrCollection { Op: IrCollectionOp.ListFromArray }:
       case IrCollection {
         Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount or IrCollectionOp.ListSet or IrCollectionOp.ListAdd or IrCollectionOp.ListInsert
         or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListClear
