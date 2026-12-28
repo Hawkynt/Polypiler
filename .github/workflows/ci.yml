@@ -118,9 +118,11 @@ jobs:
   # Polypiler.Tests (#1779): one run took 1734 s and outgrew its budget (#1778). Each named shard runs
   # the namespaces of its `namespaces`; the shard `rest` runs every test of a namespace that SHARDED
   # does not name, so every test runs in a shard, of every category the filter keeps, and a new
-  # namespace lands in `rest` by itself. SHARDED is the namespaces of the named shards, which
-  # CoverageShardTests holds to the matrix. The shards are balanced by the test times of run
-  # 47298693774 (Backends 633 s, Recognize 609 s, Frontends and Verification 312 s, the rest 450 s).
+  # namespace lands in `rest` by itself. SHARDED is the top-level namespaces of the named shards. A
+  # shard may name a nested namespace (`Backends.Cpp`), which the shard of its parent then names in
+  # `without`. CoverageShardTests holds the matrix to all of it. The shards are balanced by the test
+  # times of run 52143997881 (Linux, CPU seconds: Backends 1786, of these C++ and C# 887; Recognize
+  # 729; Frontends and Verification 807; Analysis, DataFlow, Integer and Optimize 1206).
   coverage-shard:
     name: coverage shard ${{ matrix.shard }}
     if: ${{ inputs.tier != 'push' }}
@@ -130,18 +132,24 @@ jobs:
         include:
           - shard: backends
             namespaces: Backends
+            without: Backends.Cpp Backends.CSharp
+          - shard: backends-cpp-csharp
+            namespaces: Backends.Cpp Backends.CSharp
           - shard: recognize
             namespaces: Recognize
           - shard: frontends
             namespaces: Frontends Verification
+          - shard: passes
+            namespaces: Analysis DataFlow Integer Optimize
           - shard: rest
             namespaces: ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
-      SHARDED: Backends Recognize Frontends Verification
+      SHARDED: Backends Recognize Frontends Verification Analysis DataFlow Integer Optimize
       NAMESPACES: ${{ matrix.namespaces }}
+      WITHOUT: ${{ matrix.without }}
     defaults:
       run:
         shell: bash
@@ -166,7 +174,7 @@ jobs:
           kept="TestCategory!=Sweep&TestCategory!=Exhaustive"
           if [ -n "$NAMESPACES" ]; then
             selected=$(for space in $NAMESPACES; do printf '|FullyQualifiedName~Polypiler.Tests.%s.' "$space"; done)
-            filter="(${selected#|})&$kept"
+            filter="(${selected#|})&$(for space in $WITHOUT; do printf 'FullyQualifiedName!~Polypiler.Tests.%s.&' "$space"; done)$kept"
           else
             filter="$(for space in $SHARDED; do printf 'FullyQualifiedName!~Polypiler.Tests.%s.&' "$space"; done)$kept"
           fi
@@ -192,7 +200,7 @@ jobs:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
       MIN_LINE: '95'
       MIN_BRANCH: '95'
-      SHARDS: '4'
+      SHARDS: '6'
     steps:
       - name: shards
         if: ${{ needs.coverage-shard.result != 'success' }}
@@ -231,11 +239,13 @@ jobs:
   # files, this workflow, the test categories and the tests to each other (tooling/ci/categories.yaml).
   # The toolchains come at the versions tooling/toolchains.lock pins, as `ci env` prints them; format,
   # spec validation and the audit read nothing that differs per runner and run on Linux only, in the
-  # acceptance part, the shortest. Each OS runs the tests as four parts side by side: the unit tests,
-  # the acceptance tests, and of these the end-to-end suites of the prototype (category Prototype) and
-  # the scenarios that run 20 times under a CPU load (category UnderLoad, #1347) on runners of their
-  # own - run together on one runner they compete for its cores and take twice as long, and a load
-  # test slows every test beside it. The full target sweep (category Sweep) runs once, in
+  # acceptance part, the shortest. Each OS runs the tests as five parts side by side: the unit tests in
+  # two halves of about the same time (#3486; `unit-backends` runs the namespaces Backends and Recognize,
+  # `unit` every other one, a new one too), the acceptance tests, and of these the end-to-end suites of
+  # the prototype (category Prototype) and the scenarios that run 20 times under a CPU load (category
+  # UnderLoad, #1347) on runners of their own - run together on one runner they compete for its cores
+  # and take twice as long, and a load test slows every test beside it. CoreUnitPartTests holds the two
+  # halves to every unit test, each in one. The full target sweep (category Sweep) runs once, in
   # target-sweep; its representative slice runs here.
   layer-core:
     # Keep the Windows check names required by main's branch protection.
@@ -245,9 +255,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-2025]
-        part: [unit, acceptance, acceptance-prototype, acceptance-load]
+        part: [unit, unit-backends, acceptance, acceptance-prototype, acceptance-load]
         include:
           - part: unit
+            project: Polypiler.Tests/Polypiler.Tests.csproj
+          - part: unit-backends
             project: Polypiler.Tests/Polypiler.Tests.csproj
           - part: acceptance
             project: Polypiler.Tests.Acceptance/Polypiler.Tests.Acceptance.csproj
@@ -307,7 +319,10 @@ jobs:
         run: dotnet format Polypiler.slnx --verify-no-changes --no-restore --exclude tests/fixtures
       - name: test
         if: matrix.part == 'unit' || matrix.part == 'acceptance'
-        run: dotnet test ${{ matrix.project }} -c Release --no-build --filter "(TestCategory!~Layer.|TestCategory=Layer.core)&TestCategory!=Sweep&TestCategory!=Prototype&TestCategory!=UnderLoad" --logger "trx;LogFileName=tests.trx"
+        run: dotnet test ${{ matrix.project }} -c Release --no-build --filter "FullyQualifiedName!~Polypiler.Tests.Backends.&FullyQualifiedName!~Polypiler.Tests.Recognize.&(TestCategory!~Layer.|TestCategory=Layer.core)&TestCategory!=Sweep&TestCategory!=Prototype&TestCategory!=UnderLoad" --logger "trx;LogFileName=tests.trx"
+      - name: test-backends
+        if: matrix.part == 'unit-backends'
+        run: dotnet test ${{ matrix.project }} -c Release --no-build --filter "(FullyQualifiedName~Polypiler.Tests.Backends.|FullyQualifiedName~Polypiler.Tests.Recognize.)&(TestCategory!~Layer.|TestCategory=Layer.core)&TestCategory!=Sweep&TestCategory!=Prototype&TestCategory!=UnderLoad" --logger "trx;LogFileName=tests.trx"
       - name: test-prototype
         if: matrix.part == 'acceptance-prototype'
         run: dotnet test ${{ matrix.project }} -c Release --no-build --filter "(TestCategory!~Layer.|TestCategory=Layer.core)&TestCategory!=Sweep&TestCategory=Prototype&TestCategory!=UnderLoad" --logger "trx;LogFileName=tests.trx"
@@ -845,7 +860,7 @@ jobs:
         env:
           KOTLINC: ${{ steps.env.outputs.kotlinc }}
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/kotlinc.zip" "https://github.com/JetBrains/kotlin/releases/download/v$KOTLINC/kotlin-compiler-$KOTLINC.zip"
+          curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors -o "$RUNNER_TEMP/kotlinc.zip" "https://github.com/JetBrains/kotlin/releases/download/v$KOTLINC/kotlin-compiler-$KOTLINC.zip"
           sudo unzip -q "$RUNNER_TEMP/kotlinc.zip" -d /opt
           echo /opt/kotlinc/bin >> "$GITHUB_PATH"
       - name: install junit
@@ -853,7 +868,7 @@ jobs:
           JUNIT: ${{ steps.env.outputs.junit }}
         run: |
           sudo mkdir -p /opt/junit/bin
-          sudo curl -fsSL -o /opt/junit/junit-platform-console-standalone.jar "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/$JUNIT/junit-platform-console-standalone-$JUNIT.jar"
+          sudo curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors -o /opt/junit/junit-platform-console-standalone.jar "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/$JUNIT/junit-platform-console-standalone-$JUNIT.jar"
           printf '#!/bin/sh\nexec "$JAVA_HOME/bin/java" -jar "$(dirname "$0")/../junit-platform-console-standalone.jar" "$@"\n' | sudo tee /opt/junit/bin/junit > /dev/null
           sudo chmod +x /opt/junit/bin/junit
           echo JUNIT_HOME=/opt/junit >> "$GITHUB_ENV"
@@ -956,6 +971,7 @@ jobs:
           pacman -U --noconfirm "$qemu_file"
           qemu_bin=$(mktemp -d /tmp/polypiler-qemu-bin.XXXXXX)
           ln -s /usr/bin/qemu-x86_64-static "$qemu_bin/qemu-x86_64"
+          ln -s /usr/bin/qemu-i386-static "$qemu_bin/qemu-i386"
           echo "$qemu_bin" >> "$GITHUB_PATH"
       - name: archive cache save
         if: runner.os == 'Linux' && steps.pacman-cache.outputs.cache-hit != 'true'
@@ -1131,7 +1147,7 @@ jobs:
           ruby-version: ${{ steps.env.outputs.ruby }}
       - name: perl distribution
         run: |
-          curl -sSfL -o "$RUNNER_TEMP/perl.tar.gz" "https://www.cpan.org/src/5.0/perl-${{ steps.env.outputs.perl }}.tar.gz"
+          curl -sSfL --retry 3 --retry-delay 5 --retry-all-errors -o "$RUNNER_TEMP/perl.tar.gz" "https://www.cpan.org/src/5.0/perl-${{ steps.env.outputs.perl }}.tar.gz"
           echo "1137740985837b5cdf15f0cfab932279dcb4352f912fed6fc144e8b4f0823627  $RUNNER_TEMP/perl.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/perl-dist"
           tar xzf "$RUNNER_TEMP/perl.tar.gz" -C "$RUNNER_TEMP/perl-dist" --strip-components=1

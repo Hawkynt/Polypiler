@@ -502,9 +502,10 @@ internal sealed partial class KotlinLowerer {
         container.AssignedInInit.Add(property.Name);
       }
 
-      var fieldType = property.Type is { } explicitType ? this.TypeOf(explicitType) : this.InitializerType(container, type, property);
+      var isChar = property.Type is { Name: var typeName } && Unqualified(typeName) == "Char";
+      var fieldType = property.Type is { } explicitType ? this.TypeOf(explicitType) : this.InitializerType(container, type, property, out isChar);
       this.AddMember(container, property.Name, fieldType, property.Mutable, property.Modifiers.Contains("private"), property.Setter?.Modifiers.Contains("private") == true, property, property.Modifiers);
-      if (property.Type is { Name: var typeName } && Unqualified(typeName) == "Char")
+      if (isChar)
         this._charFields.Add(container.Fields[^1]);
     }
 
@@ -560,9 +561,11 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// The type of a property of a class without a declared type: that of its initializer, which is
-  /// lowered for its type alone in the scope of the constructor, where the plain parameters are visible.
+  /// lowered for its type alone in the scope of the constructor, where the plain parameters are visible;
+  /// and whether the value is a character, which its type does not say (#3187).
   /// </summary>
-  private IrType InitializerType(Container container, KClass type, KProperty property) {
+  private IrType InitializerType(Container container, KClass type, KProperty property, out bool isChar) {
+    isChar = false;
     if (this.ConstructedType(property.Initializer!) is { } constructed)
       return constructed;
 
@@ -571,15 +574,21 @@ internal sealed partial class KotlinLowerer {
     this._this = this.NewLocal("this", IrType.Object(container.Type!), declare: false);
     this._typingFields = true;
     try {
-      return this.Probe(() => this.Scoped(() => {
-        foreach (var parameter in type.Constructor ?? [])
-          this.Scope.Add(parameter.Name, new Variable(this.NewLocal(parameter.Name, this.TypeOf(parameter.Type), declare: false), false));
+      (var result, isChar) = this.Probe(() => this.Scoped(() => {
+        foreach (var parameter in type.Constructor ?? []) {
+          var local = this.NewLocal(parameter.Name, this.TypeOf(parameter.Type), declare: false);
+          this.MarkChar(local, parameter.Type);
+          this.Scope.Add(parameter.Name, new Variable(local, false));
+        }
 
         // Array(n) { … }: the type of the elements alone, so that the length may be a constant declared later.
-        return property.Initializer is KCall { Callee: KName { Name: "Array" }, Arguments.Count: 1, Trailing: { } elements, TypeArguments.Count: 0 }
-          ? this.Arrayed(this.InitializedType(elements), property.Initializer)
-          : this.Expression(property.Initializer!, null).Type;
+        if (property.Initializer is KCall { Callee: KName { Name: "Array" }, Arguments.Count: 1, Trailing: { } elements, TypeArguments.Count: 0 })
+          return (this.Arrayed(this.InitializedType(elements), property.Initializer), false);
+
+        var value = this.Expression(property.Initializer!, null);
+        return (value.Type, this.IsChar(value));
       }));
+      return result;
     } finally {
       this._typingFields = false;
     }
@@ -722,10 +731,16 @@ internal sealed partial class KotlinLowerer {
 
       foreach (var unsupported in type.Members.OfType<KUnsupportedDeclaration>())
         this.Guard(unsupported, () => throw Refuse(KotlinFrontend.Type, unsupported, $"the {unsupported.Kind} of the class '{type.Name}' is outside the imported subset"));
+
+      foreach (var alias in type.Members.OfType<KTypeAlias>())
+        this.Guard(alias, () => throw NestedAlias(alias));
     }
 
     foreach (var unsupported in container.Statics.OfType<KUnsupportedDeclaration>())
       this.Guard(unsupported, () => throw Refuse(KotlinFrontend.Type, unsupported, $"the {unsupported.Kind} '{unsupported.Name}' is outside the imported subset"));
+
+    foreach (var alias in container.Statics.OfType<KTypeAlias>())
+      this.Guard(alias, () => throw NestedAlias(alias));
 
     foreach (var nested in container.Nested.Values)
       this.DeclareFunctions(nested);
@@ -857,9 +872,12 @@ internal sealed partial class KotlinLowerer {
     yield return new KFunction("copy", copied, new KTypeRef(type.Name, [], false) { At = type.At }, null, made) { At = type.At };
   }
 
-  /// <summary>The data class a type names, or null for any other type.</summary>
+  /// <summary>
+  /// The data class a type names, or null for any other type and for a data class that was refused: its
+  /// properties are missing, and its refusal already stands where they are declared (#3516).
+  /// </summary>
   private Container? DataClassOf(IrType type)
-    => this.ContainerOf(type) is { Class: { } declared } container && declared.Modifiers.Contains("data") ? container : null;
+    => this.ContainerOf(type) is { Class: { } declared, Failed: false } container && declared.Modifiers.Contains("data") ? container : null;
 
   /// <summary>
   /// Whether two instances of a data class are equal as Kotlin's generated <c>equals</c> says: every
@@ -1447,6 +1465,9 @@ internal sealed partial class KotlinLowerer {
     if (this.IsProgression(receiver.Type) && member.Name == "isEmpty" && call is { Arguments.Count: 0, Trailing: null })
       return this.ProgressionEmpty(receiver);
 
+    if (this.IsProgression(receiver.Type) && this.ProgressionCall(receiver, member, call) is { } progressed)
+      return progressed;
+
     if (this.IsRegex(receiver.Type))
       return this.RegexCall(receiver, member, call);
 
@@ -1462,6 +1483,13 @@ internal sealed partial class KotlinLowerer {
 
     if (this.IsByteOrder(receiver.Type))
       return this.ByteOrderCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaNioMemberRefused(call, "ByteOrder", member.Name);
+
+    if (this.IsStringBuilder(receiver.Type))
+      return this.StringBuilderCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw StringBuilderMemberRefused(call, member.Name);
+
+    if (this.IsCharset(receiver.Type))
+      return this.CharsetCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call)
+        ?? throw Refuse(KotlinFrontend.Function, call, $"the member '{member.Name}' of java.nio.charset.Charset is outside the imported subset");
 
     if (container.Nested.TryGetValue(member.Name, out var inner) && this.IsInner(inner) && this.MethodsOf(container, member.Name) is null)
       return this.Construct(inner, call, receiver);
@@ -1623,4 +1651,8 @@ internal sealed partial class KotlinLowerer {
 
   #endregion
 
+
+  /// <summary>A type alias inside a class or an object, which only the top of a file declares here (#3830).</summary>
+  private static KotlinRefusal NestedAlias(KTypeAlias alias)
+    => Refuse(KotlinFrontend.Type, alias, $"the typealias '{alias.Name}' inside a class or an object is outside the imported subset: one at the top of a file is in it");
 }

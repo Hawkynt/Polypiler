@@ -39,7 +39,7 @@ public sealed class ToolchainOracleTests {
   [TestCase("adler32.js", RunOutcome.Completed, 0, "checksum", "vector 'a': the output 'checksum' is not hexadecimal", 1)]
   [TestCase("adler32.js", RunOutcome.Completed, 0, "abc", "vector 'a': the output 'abc' is not hexadecimal", 1)]
   public async Task AFailingReference_IsPLY0050(string program, RunOutcome outcome, int exitCode, string stdout, string cause, int runs) {
-    var diagnostics = outcome == RunOutcome.TimedOut ? new[] { Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 30000L) } : [];
+    var diagnostics = outcome == RunOutcome.TimedOut ? new[] { Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 30000L) } : [];
     var runner = new ScriptedRunner(Run(outcome, exitCode, stdout, "boom\n", diagnostics));
     var oracle = new ToolchainOracle("node", OracleKind.SourceToolchain, Scripted(runner, program));
     var result = await oracle.EvaluateAsync(new OracleRequest("cipher.adler32", _two));
