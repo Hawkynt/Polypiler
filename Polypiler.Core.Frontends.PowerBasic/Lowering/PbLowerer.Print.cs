@@ -39,6 +39,8 @@ internal sealed partial class PbLowerer {
     void Flush() {
       if (pieces.Count == 0)
         return;
+      // what the pieces evaluated first comes before their write
+      output.AddRange(this.TakePending());
       var text = new PbValue(pieces.Aggregate(Concat), PbType.String);
       pieces.Clear();
       output.Add(file is { } target ? new IrExprStmt(this.CallHelper("PlyFOut", target, text).Expr)
@@ -64,8 +66,9 @@ internal sealed partial class PbLowerer {
             pieces.Add(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, new IrStrConst(" "), Clamped(this.Index(argument))));
           break;
         case PbPrintValue value:
-          // POS and CSRLIN read the cursor the items before them moved.
-          if (Descendants(value.Value).Any(ReadsCursor))
+          // POS and CSRLIN read the cursor the items before them moved, and the items before one that may
+          // raise an error are written before it: PowerBASIC 3.50 prints an item at a time (#4104).
+          if (Descendants(value.Value).Any(ReadsCursor) || this.MayRaise(value.Value))
             Flush();
           pieces.Add(this.PrintText(this.Expression(value.Value)));
           break;
@@ -84,6 +87,16 @@ internal sealed partial class PbLowerer {
     into.AddRange(this.TakePending());
     into.AddRange(output);
   }
+
+  /// <summary>
+  /// Whether a <c>PRINT</c> item may raise a run-time error: anything but a literal and a variable, so a call,
+  /// an element, a function, a pointer or an operation.
+  /// </summary>
+  private bool MayRaise(PbExpr value) => value switch {
+    PbInteger or PbFloat or PbString => false,
+    PbName name => !this.IsVariable(name),
+    _ => true,
+  };
 
   /// <summary>The text <c>PRINT</c> writes of a value: a number with the space after it.</summary>
   private IrExpr PrintText(PbValue value) {

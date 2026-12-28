@@ -48,6 +48,11 @@ public sealed class PowerBasicFilePositionTests {
   public void Eof_OfAFileWrittenInSequence_IsError54(string then, string expected)
     => Assert.That(Run(Written + then + "ON ERROR RESUME NEXT\nx% = EOF(1)\nPRINT ERR; x%\n"), Is.EqualTo(expected));
 
+  // SEQ.BAS under PBC.EXE: the items before the one that raises the error are printed.
+  [TestCase("CLOSE #1\nOPEN \"A.TXT\" FOR APPEND AS #1\nPRINT LOF(1); LOC(1); SEEK(1); EOF(1)\n", " 5  0  5 Error 54")]
+  public void Print_WritesTheItemsBeforeAnError(string print, string expected)
+    => Assert.That(Run(Written + print), Is.EqualTo(expected));
+
   [TestCase("", " 0  5  5")]
   [TestCase("CLOSE #1\nOPEN \"A.TXT\" FOR APPEND AS #1\n", " 0  5  5")]
   [TestCase("CLOSE #1\nOPEN \"A.TXT\" FOR APPEND AS #1\nPRINT #1, \"de\"\n", " 0  9  9")]
