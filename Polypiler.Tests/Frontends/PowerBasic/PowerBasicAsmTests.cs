@@ -139,6 +139,11 @@ public sealed class PowerBasicAsmTests {
   [TestCase("!MOV AX, 3 + \n", "is no operand of MOV")]
   [TestCase("!MOV 3, AX\n", "a number is no place an instruction can write")]
   [TestCase("!MOV [BX], 3\n", "the width of the operands is not known")]
+  [TestCase("!MOV AL, BX\n", "MOV of operands of 8 and 16 bits")]
+  [TestCase("!ADD AX, BYTE PTR [BX]\n", "ADD of operands of 16 and 8 bits")]
+  [TestCase("!XCHG AX, BL\n", "XCHG of operands of 16 and 8 bits")]
+  [TestCase("!PUSH AL\n", "PUSH of 8 bits")]
+  [TestCase("!POP BYTE PTR [BX]\n", "POP of 8 bits")]
   [TestCase("!JNZ Nowhere\n", "Nowhere")]
   [TestCase("!MOV AX, &HZZ\n", "is no operand")]
   [TestCase("!MOV AX, ES:\n", "is no operand")]
@@ -162,6 +167,30 @@ public sealed class PowerBasicAsmTests {
   [TestCase("!MOV AX, 1\n!JMP over\n!MOV AX, 2\n!over:\n!MOV n%, AX\nPRINT n%\n", " 1")]
   public void Operands_OfEveryForm_AreRead(string program, string expected)
     => Assert.That(Run(program), Is.EqualTo(expected));
+
+  /// <summary>The values are those PB-Compiler's DOS build prints under DOSBox-X.</summary>
+  [TestCase("DIM w AS WORD\nw = &HC3FE\n!MOV AX, &H1234\n!MOV w, AL\nPRINT w\n", " 49972")]
+  [TestCase("DIM w AS WORD\nw = &HC3FE\n!MOV BYTE PTR w, 7\nPRINT w\n", " 49927")]
+  [TestCase("DIM w AS WORD\nw = &HC3FE\n!ADD BYTE PTR w, 200\nPRINT w\n", " 50118")]
+  [TestCase("DIM w AS WORD\nw = &HC3FE\n!INC BYTE PTR w\nPRINT w\n", " 50175")]
+  [TestCase("DIM i AS INTEGER\ni = -2\n!MOV BYTE PTR i, 5\nPRINT i\n", "-251")]
+  [TestCase("DIM b AS BYTE\nb = 7\n!INC WORD PTR b\nPRINT b\n", " 8")]
+  public void AByte_WrittenToAWord_LeavesItsHighByte(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  [Test]
+  public void AParameterByValue_IsAVariable()
+    => Assert.That(Run("CALL V(7)\nPRINT F%(4)\nEND\nSUB V(BYVAL a%)\n!MOV AX, a%\n!ADD AX, 10\n!MOV a%, AX\nPRINT a%\nEND SUB\nFUNCTION F%(BYVAL a%)\n!MOV AX, a%\n!ADD AX, AX\n!MOV F%, AX\nEND FUNCTION\n"), Is.EqualTo(" 17\n 8"));
+
+  [TestCase("!MOV AX, a%")]
+  [TestCase("!MOV a%, AX")]
+  [TestCase("!INC WORD PTR a%")]
+  public void AParameterByReference_IsRefused(string line)
+    => Refused($"q% = 7\nCALL V(q%)\nPRINT q%\nEND\nSUB V(a%)\n{line}\nEND SUB\n", "PLY1201", "inline assembler on a%, a parameter passed by reference");
+
+  [Test]
+  public void AVariableNamedAsAParameterOfAnotherType_IsNotTheParameter()
+    => Assert.That(Run("q& = 7\nCALL V(q&)\nEND\nSUB V(a&)\n!MOV AX, 3\n!MOV a%, AX\nPRINT a%; a&\nEND SUB\n"), Is.EqualTo(" 3  7"));
 
   [Test]
   public void Memory_AtANegativeDisplacement_IsBelowTheBase()

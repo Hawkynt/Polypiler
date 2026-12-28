@@ -394,7 +394,8 @@ the flags, AX to DI, BP, DS, ES, and SP. The helpers compute every instruction a
 Architectures Software Developer's Manual, vol. 2, gives it: `MOV`, `XCHG`, `ADD`, `ADC`, `SUB`, `SBB`, `CMP`,
 `AND`, `OR`, `XOR`, `TEST`, `INC`, `DEC`, `NEG`, `NOT`, the shifts and rotations, `MUL`, `IMUL`, `DIV`, `IDIV`,
 `CBW`, `CWD`, `PUSH`, `POP`, `CLC`, `STC`, `CMC` and `NOP`. They set CF, PF, ZF, SF and OF. A variable may be
-a `BYTE`, an `INTEGER` or a `WORD`. A place in memory is the memory `PEEK` and `POKE` see, and a place
+a `BYTE`, an `INTEGER` or a `WORD`; a byte written to a word leaves its high byte as it is. A parameter
+passed by reference is refused with PLY1201: its name is the slot of a far pointer there. A place in memory is the memory `PEEK` and `POKE` see, and a place
 through `BP`, like the stack of `PUSH` and `POP`, lies in segment &H9000. A jump, `LOOP` and `JCXZ`
 become an `IF` with a `GOTO`, so their targets are the labels of the program. `INT` asks the services
 `CALL INTERRUPT` answers. A division by zero, or one whose quotient does not fit, is error 11, as
@@ -402,7 +403,7 @@ PB-Compiler's lifted targets give it; that is a hypothesis, since the processor 
 PowerBASIC 3.5's run time does with it, error 11 or DOS's "Divide overflow" abort, is not established. Ports,
 `CLI`, `STI`, `HLT`, `PUSHF` and `POPF`, the coprocessor, the vector units, far jumps, `INT` of another
 vector and any other instruction are refused with PLY1201 naming the instruction. A malformed line, or
-one whose width is unknown, is PLY1202.
+one whose width is unknown or whose operands are of two widths, is PLY1202.
 
 ## Not imported yet
 

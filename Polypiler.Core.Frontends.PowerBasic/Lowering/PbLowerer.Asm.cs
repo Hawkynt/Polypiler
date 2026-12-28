@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Polypiler.Core.Frontends.PowerBasic.Parsing;
 using Polypiler.Core.IR;
 
@@ -30,6 +32,8 @@ internal sealed partial class PbLowerer {
       throw this.Unresolved(at, error);
     if (operands.Count != AsmArity(mnemonic))
       throw this.Unresolved(at, $"{mnemonic} takes {AsmArity(mnemonic)} operand(s), not {operands.Count}");
+    if (mnemonic is "PUSH" or "POP" && operands[0].Bits == 8)
+      throw this.Unresolved(at, $"{mnemonic} of 8 bits: the stack holds words");
     PbValue Long(IrExpr value) => new(value, PbType.Long);
     switch (mnemonic) {
       case "NOP":
@@ -54,7 +58,7 @@ internal sealed partial class PbLowerer {
         return;
     }
 
-    var bits = this.AsmBits(_asmOperations.TryGetValue(mnemonic, out var shift) && shift >= 10 ? [operands[0]] : operands, at);
+    var bits = this.AsmBits(_asmOperations.TryGetValue(mnemonic, out var shift) && shift >= 10 ? [operands[0]] : operands, mnemonic, at);
     switch (mnemonic) {
       case "MOV":
         this.AsmWrite(operands[0], this.AsmRead(operands[1], bits, at, into), bits, at, into);
@@ -84,10 +88,12 @@ internal sealed partial class PbLowerer {
   }
 
   /// <summary>The width of an instruction's operands: a register's, else <c>BYTE PTR</c>'s or <c>WORD PTR</c>'s, else a variable's.</summary>
-  private int AsmBits(IReadOnlyList<PbAsmOperand> operands, PbAt at) {
-    foreach (var operand in operands)
-      if (operand is { Kind: PbAsmOperandKind.Register } || operand.Bits != 0)
-        return operand.Bits;
+  private int AsmBits(IReadOnlyList<PbAsmOperand> operands, string mnemonic, PbAt at) {
+    var stated = operands.Select(operand => operand.Bits).Where(bits => bits != 0).ToList();
+    if (stated.Distinct().Count() > 1)
+      throw this.Unresolved(at, $"{mnemonic} of operands of {stated[0]} and {stated[1]} bits");
+    if (stated.Count > 0)
+      return stated[0];
     foreach (var operand in operands)
       if (operand is { Kind: PbAsmOperandKind.Variable, Variable: { } variable })
         return this.AsmVariableBits(variable, at);
@@ -96,12 +102,24 @@ internal sealed partial class PbLowerer {
 
   /// <summary>The width of a variable an instruction names: a <c>BYTE</c> is 8 bits, an <c>INTEGER</c> or a <c>WORD</c> 16; any other is refused.</summary>
   private int AsmVariableBits(PbExpr variable, PbAt at) {
-    var type = this.Target(variable).Type;
+    var type = this.AsmTarget(variable, at).Type;
     return type.Kind switch {
       PbKind.Byte => 8,
       PbKind.Integer or PbKind.Word => 16,
       _ => throw this.Unsupported(at, $"inline assembler on a {type} variable")
     };
+  }
+
+  /// <summary>
+  /// The variable an instruction names. A parameter passed by reference is refused: its name is the slot
+  /// of a far pointer on the stack there, not the value, and PB-Compiler binds no such name either.
+  /// </summary>
+  private PbPlace AsmTarget(PbExpr variable, PbAt at) {
+    var place = this.Target(variable);
+    if (variable is PbName name && this._scope.Signature is { IsDefFn: false } signature
+      && signature.Parameters.Any(parameter => !parameter.Source.ByVal && parameter.Type == place.Type && parameter.Source.Name.Equals(name.Name, StringComparison.OrdinalIgnoreCase)))
+      throw this.Unsupported(at, $"inline assembler on {name.Name}{name.Suffix}, a parameter passed by reference");
+    return place;
   }
 
   /// <summary>The offset of a place in memory: its displacement and the base registers, in 16 bits.</summary>
@@ -147,8 +165,11 @@ internal sealed partial class PbLowerer {
         this.Helper(into, "PlyAsmPoke", Long(this.AsmSegment(operand)), Long(this.AsmOffset(operand)), Long(value), Long(Int32(bits)));
         return;
       default: {
-        var place = this.Target(operand.Variable!);
+        var place = this.AsmTarget(operand.Variable!, at);
         var width = this.AsmVariableBits(operand.Variable!, at);
+        // a byte written to a word is its low one
+        if (bits < width)
+          value = new IrBinary(IrBinaryOp.Or, new IrBinary(IrBinaryOp.And, this.AsmRead(operand, width, at, into), Int32(0xFF00)), new IrBinary(IrBinaryOp.And, value, Int32(0xFF)));
         // the bits of the register, as the variable's type reads them
         var stored = place.Type.Kind == PbKind.Integer ? this.CallHelper("PlyAsmSigned", Long(value), Long(Int32(width))) : Long(new IrBinary(IrBinaryOp.And, value, Int32(width == 8 ? 0xFF : 0xFFFF)));
         this.Store(place, stored, at, into);
