@@ -272,6 +272,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     this._variables.Clear();
     this._locals.Clear();
     this._stepped.Clear();
+    this._parts.Clear();
     this._read.Clear();
     this._nested.Clear();
     this._localBase = 0;
@@ -305,20 +306,32 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var parameters = receiver is null ? new List<IrLocal>() : [receiver];
     var syntax = declared.ToList();
     var defaults = new List<IrExpr>();
+    var handed = new List<IrLocal>();
     for (var index = 0; index < symbol.Parameters.Length; ++index) {
       var parameterSymbol = symbol.Parameters[index];
       if (index < syntax.Count) {
         var parameter = syntax[index];
-        if (parameter.Modifiers.Count > 0 && !this.TakesByReference(symbol, receiver, parameter, parameterSymbol))
-          throw new UnsupportedException(parameter, parameter.Modifiers[0].Text);
+        if (PassingOf(parameter) is [var passing, ..] && !this.TakesByReference(symbol, receiver, parameter, parameterSymbol))
+          throw new UnsupportedException(parameter, passing.Text);
 
         if (parameterSymbol.IsOptional)
           Declare(defaults, this.DefaultOf(parameterSymbol, (SyntaxNode?)parameter.Default ?? parameter));
       }
 
+      if (this.HandedCursor(parameterSymbol) is { } cursor) {
+        handed.AddRange(this.HandedFields(cursor, parameterSymbol, node, handed));
+        continue;
+      }
+
       var variable = new IrLocal(parameterSymbol.Name, this.Map(parameterSymbol.Type, index < syntax.Count ? syntax[index] : node)) { Mode = ModeOf(parameterSymbol.RefKind) };
       this._variables[parameterSymbol] = variable;
       parameters.Add(variable);
+    }
+
+    // The fields of a cursor are read behind the arguments, as C# passes where it is.
+    if (handed.Count > 0) {
+      parameters.AddRange(handed);
+      defaults.Clear();
     }
 
     var statements = prologue?.Invoke() ?? [];
@@ -606,15 +619,17 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// is the scope the switch had: the next switch may declare the same names.
   /// </summary>
   private void Switch(SwitchStatementSyntax choice, List<IrStmt> into) {
-    var value = this.Value(choice.Expression);
+    // A tuple is tested part by part, so it is no value.
+    var isTuple = Bare(choice.Expression) is TupleExpressionSyntax;
+    var value = isTuple ? null : this.Value(choice.Expression);
     var before = new List<IrStmt>();
-    var isPattern = choice.Sections.Any(section => section.Labels.Any(label => label is CasePatternSwitchLabelSyntax));
-    var byPosition = isPattern || value.Type.IsString;
+    var isPattern = isTuple || choice.Sections.Any(section => section.Labels.Any(label => label is CasePatternSwitchLabelSyntax));
+    var byPosition = isPattern || value!.Type.IsString;
     if (isPattern)
       value = this.PatternSelector(choice, value, before);
     else if (byPosition)
-      value = this.StringSelector(choice, value, before);
-    else if (!value.Type.IsInteger)
+      value = this.StringSelector(choice, value!, before);
+    else if (!value!.Type.IsInteger)
       throw new UnsupportedException(choice.Expression, $"a switch on the type {value.Type}");
 
     var sections = new List<IrSwitchSection>();
@@ -643,7 +658,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       sections.Add(new IrSwitchSection(labels, isDefault, new IrBlock(body)));
     }
 
-    IrStmt lowered = this.Chained(choice, value, sections, before);
+    IrStmt lowered = this.Chained(choice, value!, sections, before);
     into.Add(shared.Count == 0 && before.Count == 0 ? lowered : new IrBlock([.. shared, .. before, lowered]));
   }
 
@@ -1059,6 +1074,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.DelegateOperator(expression) is { } operation)
       return operation;
+
+    if (this.ArrayClone(expression, type) is { } clone)
+      return clone;
 
     if (this.GenericNatural(expression, type) is { } generic)
       return generic;

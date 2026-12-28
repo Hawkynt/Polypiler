@@ -102,6 +102,8 @@ become IR operations instead of imported functions.
 | `bool[]` | An array of truth values wherever an array of numbers may stand (#3194). `Array.Fill(a, v)` and `Array.Clear(a)` are a loop of stores (`Collections/Lowering.TruthArrays.cs`), as the IR fills and copies numbers only; `Array.Copy`, `CopyTo`, `Buffer.BlockCopy`, a fill or a clear of a part, and `Span<bool>` are refused |
 | `a & b`, `a \| b`, `a ^ b` of truth values, `ok &= x == y` | Both operands are evaluated (`Lowering.TruthOperators.cs`, #3195). `^` is `!=`. `&` and `\|` are `&&` and `\|\|` where the right operand neither traps nor does anything, or with the operands exchanged where that holds of the left one and the right one cannot change it; otherwise the operation on 1 and 0. Operands of the type `bool?` are refused |
 | `T[][]` of any depth over numbers, truth values or strings | Arrays whose elements are references to rows. An array is made with its rows, or `new T[n][]` is given all of them before one can be read: by a `for` over all rows or stores at the constant indices 0, 1, 2 … behind it, for a field in every constructor (`Collections/RowFill.cs`, #3122). Any other `new T[n][]`, whose missing rows .NET fills with `null`, and `Array.Fill`, `Array.Clear` and `Array.Copy` on whole rows are refused |
+| `(T[])a.Clone()`, `a.Clone() as T[]`, also of a choice between two arrays | A new array with the elements: of numbers `ViewToArray` of the whole array, the copy each target has; of others that of `Enumerable.ToArray`, whose rows are shared (`Collections/Lowering.ArrayClones.cs`, #3916). The call without the cast, a cast to another type and arrays of several dimensions are refused |
+| `scoped` before a parameter | Nothing: only the C# compiler reads it (#3915) |
 | `"RIFF"u8` as a value, `"…"u8.ToArray()` | One constant table of the module per text (`Utf8_RIFF`, #3128), viewed where it is used; the copy is a new array, and as the value of a `static readonly` field a table by the rules for a list of constants |
 | `Convert.FromHexString(s)`, `Convert.FromBase64String(s)` | Of a constant text the bytes, as a list of constants: a `static readonly` field of one is a constant table (`String/Lowering.TextDecoders.cs`, #3134). A `static` method of the source that only hands its parameter on, `Hex("0A1B")`, is read as the call it stands for. Of any other text a call of a private function of the module that decodes it and throws `FormatException` with the message of .NET. The overloads that take a span are refused |
 | `Convert.ToInt32(s, 2)`, `Convert.ToInt64(s, 8)`, `Convert.ToUInt64(s, 16)` and the other integers of 8 to 64 bits, of a constant base 2, 8 or 16 | A call of a private function of the module, one per type and base, that reads the digits as the bits of the value and throws what .NET throws, with its message (`String/Lowering.RadixParsers.cs`, #3173). Base 10, a base that is no constant and the overloads without one are refused |
@@ -113,7 +115,7 @@ become IR operations instead of imported functions.
 | Supported classes, record classes and interfaces | IR object identity, constructors, members and dispatch; [classes](../reference/classes.md) |
 | Nullable values and null-aware operators | Explicit optional operations; [optional values](../reference/optional-values.md) |
 | Enums | Named integer types and their operations; [enums](../reference/enums.md) |
-| `is`, `switch` expressions and pattern labels on scalars | Comparisons in the order of the source; [patterns](#patterns) |
+| `is`, `switch` expressions and pattern labels on scalars and on tuples written there | Comparisons in the order of the source; [patterns](#patterns) |
 | `goto` forward, `goto case`, `goto default` | `break`, `continue`, flags and tests of the value; [jumps](#jumps) |
 | Delegates, lambdas and local functions | Function references and closures; [functions and closures](../reference/functions-and-closures.md) |
 | Generic methods and supported generic types | Closed instantiations, not open generic IR; [generics](../reference/generics.md) |
@@ -144,8 +146,13 @@ static int Window(int level) => level switch { 1 => 32, 2 or 3 => 64, >= 4 and <
 - A `switch` expression becomes a chain of conditional expressions whose last arm has no test. The compiler decides whether the
   arms cover every value (`CS8509`, `CS8524`, `CS8846`, also where the source suppresses them); an expression that leaves
   some out, for which .NET throws `SwitchExpressionException`, is refused.
+- `(x, y) switch { (0, > 1) => …, _ => … }`, also in `is` and a `switch` statement, makes no tuple: a pattern is the tests of its
+  parts, joined with `&&` (`Patterns/Lowering.TuplePatterns.cs`, #3917). C# evaluates every part once before the first test, so
+  one that does something, may trap or may change is evaluated into a variable in front of the statement; where none can stand
+  there, as behind `&&`, it is refused, and so is a variable another part changes.
 - `not > c` stays the negation of the comparison, which a NaN tells from `<= c`.
-- Refused by name (`PLY1002`): type, declaration, `var`, property, positional and list patterns inside these forms, a NaN,
+- Refused by name (`PLY1002`): type, declaration, `var`, property and list patterns inside these forms, positional ones on
+  anything but a tuple written there, a NaN,
   `null` beside other patterns, patterns on a nullable value, an operand with work of its own that no pattern reads, and an
   argument of `base(…)` or `this(…)` that would need a temporary.
 
