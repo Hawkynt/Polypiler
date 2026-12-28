@@ -315,6 +315,20 @@ public sealed class JavaScriptFrontendTests {
     => Assert.That(Import(source).Functions[0].Parameters.Single().Type, Is.EqualTo(IrType.F64));
 
   /// <summary>
+  /// A case label that is no literal of the selector's type is compared with === as node compares it (#4129), no longer refused: one of
+  /// another integer type, a fraction, a number beyond the selector's range and a computed one, matched or not.
+  /// </summary>
+  [TestCase("switch (a) { case u: return 1; } return a;", 5, 5u, 3, 1)]
+  [TestCase("switch (a) { case u: return 1; } return a;", -1, 4294967295u, 3, -1)]
+  [TestCase("switch (a) { case 0.5: return 1; } return a;", 0, 0u, 3, 0)]
+  [TestCase("switch (a) { case 4294967295: return 1; } return a;", -1, 0u, 3, -1)]
+  [TestCase("switch (u) { case -1: return 1; } return a;", 7, 4294967295u, 3, 7)]
+  [TestCase("switch (c) { case 1 + 1: return 1; } return a;", 9, 0u, 2, 1)]
+  [TestCase("switch (c) { case 1 + 1: return 1; } return a;", 9, 0u, 3, 9)]
+  public void ALabelOfAnotherNumber_IsComparedAsNodeDoes(string body, int a, uint u, int c, int expected)
+    => Assert.That(IrInterpreter.Call(Import(WithBody(body)), "f", [a, u, (byte)c, false, new byte[] { 1, 2 }]), Is.EqualTo(expected));
+
+  /// <summary>
   /// The body of Cipher's RotL32, node for node: the self-coercion of a <c>uint32</c> leaves nothing
   /// to do, the masking is an ordinary and, and each operator has the type JavaScript gives it.
   /// </summary>
@@ -614,11 +628,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("function g(x = 1) { return x; } return g();", "a call of g with 0 arguments for 1 parameters")]
   [TestCase("switch (d) { } return a;", "a switch on uint8[]")]
   [TestCase("switch (t) { } return a;", "a switch on boolean")]
-  [TestCase("switch (a) { case u: return 1; } return a;", "the case label u")]
-  [TestCase("switch (a) { case 0.5: return 1; } return a;", "the case label 0.5")]
-  [TestCase("switch (a) { case 4294967295: return 1; } return a;", "the case label 4294967295")]
-  [TestCase("switch (u) { case -1: return 1; } return a;", "the case label -1")]
-  [TestCase("switch (c) { case 1 + 1: return 1; } return a;", "the case label 1 + 1")]
   [TestCase("switch (a) { case 1: return 1; case 1: return 2; } return a;", "a second case label 1")]
   [TestCase("return g();", "a call of g")]
   public void UnsupportedConstruct_IsRefusedWithItsPosition(string body, string what) {
