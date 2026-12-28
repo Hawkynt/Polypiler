@@ -350,12 +350,12 @@ internal sealed partial class Lowering {
       throw new UnsupportedException(node, $"a field of the type {type.ToDisplayString()} in a record, which compares it");
 
     RefuseCompared(mapped, node);
-    return mapped.IsString && IsCompared(node) || mapped.Element is { IsNumeric: false } element && !(mapped.IsArray && element == IrType.Bool) && !(mapped.IsCollection && !IsCompared(node)) && !this.IsStandIn(element) && !IsRow(element) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
+    return mapped.IsString && IsCompared(node) || mapped.Element is { IsNumeric: false } element && !(mapped.IsArray && element == IrType.Bool) && !(mapped.IsCollection && !IsCompared(node)) && !this.IsStandIn(element) && !IsRow(element) && !(this.IsHeldTuple(element) && !IsCompared(node)) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
   }
 
   /// <summary>Refuses a field of a record of a type whose values not every target compares as .NET does (#3898): rows, truth values, functions.</summary>
-  private static void RefuseCompared(IrType type, SyntaxNode node) {
-    if ((type.IsFunction || type.IsArray && (type.Element == IrType.Bool || IsRow(type.Element!))) && IsCompared(node))
+  private void RefuseCompared(IrType type, SyntaxNode node) {
+    if ((type.IsFunction || this.IsHeldTuple(type) || type.IsArray && (type.Element == IrType.Bool || IsRow(type.Element!) || this.IsHeldTuple(type.Element!))) && IsCompared(node))
       throw new UnsupportedException(node, $"a field of the type {type} in a record, which compares it");
   }
 
@@ -563,6 +563,8 @@ internal sealed partial class Lowering {
         return this.Site(new IrMethodCall(type, called, target, this.ByValue(method, invocation.ArgumentList.Arguments, invocation)) {
           Kind = this.CallKind(invocation.Expression, called)
         }, invocation);
+      case BaseObjectCreationExpressionSyntax creation when this.IsHeldTuple(type):
+        throw NoDefault(type, creation);
       case BaseObjectCreationExpressionSyntax creation when type.IsObject:
         if (this._stepped.TryGetValue(creation, out var made))
           return made;

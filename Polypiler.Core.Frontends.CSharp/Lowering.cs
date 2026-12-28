@@ -153,6 +153,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     functions.AddRange(this.DisposableSignature());
     functions.AddRange(this._added.Values);
     functions = this.Instantiations(functions);
+    functions.AddRange(this._tupleMakers);
     if (this._diagnostics.Count == 0)
       this.RequireTypes(parts);
     if (this._diagnostics.Count == 0)
@@ -441,7 +442,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (type is IArrayTypeSymbol { Rank: 1 } array) {
       var element = this.Map(array.ElementType, node);
-      if (element.IsNumeric || element == IrType.Bool || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element) || IsRow(element))
+      if (element.IsNumeric || element == IrType.Bool || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element) || IsRow(element) || this.IsHeldTuple(element))
         return IrType.Array(element);
     }
 
@@ -1176,7 +1177,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return this.SwitchExpression(choice, type);
       case CastExpressionSyntax cast when this.EnumCast(cast, type) is { } listed:
         return listed;
-      case CastExpressionSyntax cast when type.IsStruct && Bare(cast.Expression) is TupleExpressionSyntax literal:
+      case CastExpressionSyntax cast when (type.IsStruct || this.IsHeldTuple(type)) && Bare(cast.Expression) is TupleExpressionSyntax literal:
         return this.TupleCast(literal, type, this.IsChecked(cast));
       case CastExpressionSyntax cast when type.IsView || type.IsMemory:
         return this.ViewCast(Bare(cast.Expression), type);
@@ -1226,6 +1227,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return this.Creation(creation, type);
       case DefaultExpressionSyntax or LiteralExpressionSyntax when type.IsStruct:
         return this.Default(type, expression);
+      case DefaultExpressionSyntax or LiteralExpressionSyntax when this.IsHeldTuple(type):
+        throw NoDefault(type, expression);
       case WithExpressionSyntax:
         throw new UnsupportedException(expression, "a with expression");
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Length" } member when model.GetTypeInfo(member.Expression).Type is IArrayTypeSymbol:
@@ -1241,7 +1244,11 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         if (type.Element!.IsStruct)
           this.Default(type.Element, creation);
 
-        return new IrNewArray(type, this.ArrayLength(creation.Type.RankSpecifiers[0].Sizes[0]));
+        var size = this.ArrayLength(creation.Type.RankSpecifiers[0].Sizes[0]);
+        if (size is not IrConst { Value: 0 })
+          this.RefuseDefault(type.Element!, creation);
+
+        return new IrNewArray(type, size);
       case ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax:
         return this.ArrayOf(type, expression);
       case InvocationExpressionSyntax invocation:
@@ -1460,6 +1467,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case ("System.Array", "Fill", 2):
         return new IrIntrinsic(IrIntrinsicOp.ArrayFill, type, [this.Written(operands[0]), this.Value(operands[1])]);
       case ("System.Array", "Clear", 1):
+        this.RefuseDefault(this.Map(model.GetTypeInfo(operands[0]).Type, operands[0]).Element!, operands[0]);
         return new IrIntrinsic(IrIntrinsicOp.ArrayClear, type, [this.Written(operands[0])]);
       case ("System.Math" or "System.MathF", "Round", 2) when method.Parameters[1].Type.Name == "MidpointRounding":
         // The mode has to be one of the two the IR has, written as a constant.

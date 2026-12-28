@@ -49,6 +49,9 @@ internal sealed partial class Lowering {
         return null;
     }
 
+    if ((collection.Key ?? (collection.Kind == IrTypeKind.Set ? collection.Element : null)) is { } key)
+      this.RefuseComparison(key, node, "a key that is");
+
     return collection.IsStorable ? collection : throw new UnsupportedException(node, type!.ToDisplayString());
   }
 
@@ -184,6 +187,9 @@ internal sealed partial class Lowering {
     };
     if (methods.TryGetValue(name, out var op) && arguments.Count == IrCollections.Signature(op, owner).Operands.Count
         && arguments.All(argument => argument.RefKindKeyword.IsKind(SyntaxKind.None))) {
+      if (op is IrCollectionOp.ListContains or IrCollectionOp.ListIndexOfEquals)
+        this.RefuseComparison(owner.Element!, invocation, $"{name} of");
+
       var target = this.Read(member.Expression);
       return CollectionOp(op, owner, [target, .. arguments.Select(argument => this.Value(argument.Expression))]);
     }
@@ -331,9 +337,9 @@ internal sealed partial class Lowering {
     }
 
     IrStmt[] found = [new IrAssign(variable, CollectionOp(IrCollectionOp.MapGet, map, collection, lookup))];
-    var isNulled = value.IsString || value.IsArray || value.IsCollection;
+    var isNulled = value.IsString || value.IsArray || value.IsCollection || this.IsHeldTuple(value);
     if (isNulled && this.IsReadWhereMissing(symbol, conditional, negated ? conditional.Statement : conditional.Else?.Statement))
-      throw new UnsupportedException(output, $"TryGetValue of {(value.IsString ? "a string" : value.IsArray ? "an array" : "a collection")} that is read where the key is missing, which .NET sets to null");
+      throw new UnsupportedException(output, $"TryGetValue of {(value.IsString ? "a string" : value.IsArray ? "an array" : value.IsObject ? "a tuple with a text or a collection" : "a collection")} that is read where the key is missing, which .NET sets to null");
 
     IrStmt[] missing = isNulled ? [] : [new IrAssign(variable, this.Defaulted(value, output))];
     var then = this.Body(conditional.Statement).Statements;
@@ -384,10 +390,12 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>The default value of a type, as .NET gives it to an out variable: zero, false, the default struct, null.</summary>
-  private IrExpr Defaulted(IrType type, SyntaxNode node)
-    => type.IsStruct ? this.Default(type, node)
+  private IrExpr Defaulted(IrType type, SyntaxNode node) {
+    this.RefuseDefault(type, node);
+    return type.IsStruct ? this.Default(type, node)
       : type.IsObject ? new IrNull(type)
       : new IrConst(type, type.IsFloat ? IrOperators.Bits(type, 0.0) : 0);
+  }
 
   /// <summary>
   /// A <c>foreach</c> over a collection: a checked loop, as .NET's enumerators check for changes. The
@@ -424,8 +432,8 @@ internal sealed partial class Lowering {
         default:
           throw new UnsupportedException(loop, "a foreach over a dictionary that deconstructs its entry into anything but two new variables");
       }
-    } else if (loop is ForEachVariableStatementSyntax parts && part is null && type.Element!.StructType is { } tuple && this._tuples.Any(made => made.Type == tuple)) {
-      element = this.Local($"$t{this._locals.Count}", type.Element);
+    } else if (loop is ForEachVariableStatementSyntax parts && part is null && this.IsTuple(type.Element!)) {
+      element = this.Local($"$t{this._locals.Count}", type.Element!);
       this.DeconstructElement(parts, element, body);
     } else if (loop is not ForEachStatementSyntax single) {
       // A deconstruction of an element, which no element type of the IR has, is refused as the statement it is.

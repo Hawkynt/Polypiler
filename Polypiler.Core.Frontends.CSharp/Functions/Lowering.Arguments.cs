@@ -70,6 +70,7 @@ internal sealed partial class Lowering {
       throw new UnsupportedException(node, "an attribute on a parameter with a default value");
 
     var type = this.Map(parameter.Type, node);
+    this.RefuseDefault(type, node);
     return parameter.ExplicitDefaultValue switch {
       string text when type.IsString => new IrStrConst(text),
       null when type.IsOptional => new IrNone(type),
