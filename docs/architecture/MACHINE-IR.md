@@ -184,6 +184,39 @@ the stack and instruction pointer. The supported projection covers full-width ge
 registers other than RSP, and the seven modeled flags. ABI calls, memory and event observations,
 and instruction or cycle limits are outside the profile.
 
+### x86 emulator oracle
+
+`X86EmulatorOracle` (#941) is the x86 reference of PRD §23.1: the original bytes run by `qemu-i386 -cpu
+max` (toolchain `qemu-i386`, the same pinned QEMU package as `qemu-user`) in the isolated runner, one
+process per vector. It is an `IEmulatorOracle` for a `protected32` image and, bound to a fixture with
+`Bind`, the `emulator` verification oracle of that fixture. `X86OracleHarness` writes the program of a
+vector - a freestanding i386 Linux executable assembled by `clang` and linked by `lld` with a linker
+script - and reads its capture back; nothing in it computes an expected value.
+
+- The code under test is assembly text in the LLVM Intel syntax, included as it is at `0x7E000000`, or an
+  image placed at its load address and entered at its entry. Shape `Snippet` jumps to it and captures when
+  it falls through; shape `Call` calls it under `cdecl`, `stdcall` or `fastcall` (`X86CallContract`) with
+  the vector's integer arguments and captures when it returns.
+- Before the code: the vector's memory is mapped with `mmap2` in whole pages, its initial bytes copied,
+  the seven modelled flags set with `PUSH imm32`/`POPFD` and EAX, ECX, EDX, EBX, EBP, ESI and EDI with
+  `MOV`. After it: the registers are stored and EFLAGS taken with `PUSHFD` on the harness's own stack
+  before anything else changes; ESP is reported as its change, after the caller's cleanup under `cdecl`.
+- A trap reaches a handler on an alternate stack that exits with 128 + the signal: SIGILL is
+  `undefined-instruction`, SIGTRAP `breakpoint`, SIGFPE `divide-error`, SIGSEGV `access-fault` (which a
+  page fault and a general protection fault, `OUT` and `HLT` among them, both deliver).
+- An external call the vector's expected trace names with a convention and a result is a stub that logs
+  its arguments and returns that scripted result; the log becomes the `external` events.
+- A projection of device events, memory writes as events, cycles, instruction counts or a register other
+  than the general registers and their 16- and 8-bit views is `PLY3730`; memory below `0x10000`, over the
+  harness at `0x7E000000..0x7FFFFFFF` or over the code under test is `PLY3731`. A build failure, a time-out
+  or a missing toolchain is `PLY0050` with the cause.
+- With `POLYPILER_NATIVE_ORACLE=1` on an x86 or x64 Linux host each program also runs directly, and any
+  difference of outcome, exit status or capture is `PLY3732`.
+
+`polypiler-tooling machine vectors --isa x86 --fixture <dir>` checks every `*.mvec.json` of a folder
+against the emulator, and with `--write` records the produced traces with the provenance `reference-run`
+by `qemu-user`. [Fixtures and commands](../../tests/fixtures/native/x86/oracle/README.md)
+
 ## Binary input
 
 A binary enters as a `BinaryImage` (sections with permissions, symbols, relocations, imports, entries,
@@ -332,6 +365,36 @@ is the `IDisassembler` of the ISA `mos6502`, mode `nmos`.
   all 256 rows of the table to the same mnemonic, mode and length. The matrix also equals PB-Compiler's
   (`pb-compiler-matrix.txt`), and the fuzz target `mos6502-decode` checks that any bytes give
   instructions or one decoder diagnostic.
+
+`Z80Decoder` (`Polypiler.Core.MachineSemantics.Z80`, [#1052](https://github.com/Hawkynt/Polypiler/issues/1052))
+is the `IDisassembler` of the ISA `z80`, mode `nmos`.
+- **Table.** `Z80OpcodeTable` is `spec/binary/z80/instructions.yaml`, embedded in the assembly at build
+  time: the 698 documented encodings of Zilog's UM0080 (unprefixed 252, `CB` 248, `ED` 58, `DD` and `FD`
+  39 each, `DD CB` and `FD CB` 31 each) with mnemonic, operands in Zilog syntax, mode, length and the flags
+  affected, and 102 undocumented rows (`SLL`, the `IXH`/`IXL`/`IYH`/`IYL` forms) that are named only to be
+  refused.
+- **Decoding.** `Decode` turns the bytes at an address into a `Z80Instruction`: its bytes, the
+  `Z80Mnemonic` and up to two typed `Z80Operand`s (`Reg8`, `Reg16`, `Imm8`, `Imm16`, `MemReg16`,
+  `MemIndexed`, `MemAbs`, `Port8`, `PortC`, `Condition`, `BitIndex`, `RstVector`, `InterruptMode`), with
+  the target of `JR` and `DJNZ` modulo 65536. A `DD` or `FD` prefix turns `HL` into `IX` or `IY` and `(HL)`
+  into `(IX+d)` with a signed displacement, which in `DD CB d op` precedes the last opcode byte. `Sweep`
+  decodes one instruction after another and stops at the first diagnostic.
+- **Port.** `Disassemble` maps `JP nn` and `JR e` to `Jump`, their conditional forms and `DJNZ` to
+  `ConditionalJump`, `CALL` and `RST` to `Call`, `RET`, `RETI` and `RETN` to `Return` (a conditional `RET`
+  may fall through), `JP (HL)`/`(IX)`/`(IY)` to `IndirectJump`, `HALT` to `Trap` (an interrupt resumes after
+  it) and everything else to `Sequential`.
+- **Text.** `Z80Formatter` writes `LD (IY-$03),$2A`, `DJNZ $8000`, `EX AF,AF'`.
+- **Diagnostics.** `PLY3501`: an undocumented encoding, by its bytes. `PLY3502`: the bytes end inside an
+  instruction. `PLY3503`: a `DD` or `FD` prefix before another prefix or before an opcode it does not
+  change. `PLY3412`: no byte at the address.
+- **Checks.** `z88dk-z80asm` assembles `all-documented.asm`, every documented encoding once; the decoder's
+  text must match the source and the listing of `z88dk-dis`, line by line (with the `A,` z88dk-dis leaves
+  out of 8-bit `ADD`, `ADC` and `SBC` put back). `z88dk-dis` also decodes every undocumented row to the same
+  text and length, and the fuzz target `z80-decode` checks that any bytes give instructions or one decoder
+  diagnostic.
+
+A machine profile of a CPU with a port address space names its ports: `ports` is a list of named ranges
+up to `$FFFF` (`PortRange`), each name once.
 
 `Mos6502Semantics` ([#1027](https://github.com/Hawkynt/Polypiler/issues/1027)) is the `IInstructionSemantics`
 of `mos6502`. It gives 54 of the 56 documented mnemonics their meaning in MachineIR; `ADC` and `SBC` with the

@@ -140,7 +140,7 @@ public sealed class TextEmissionTests {
   }
 
   [Test]
-  public void ShortestDigitsOfDotNet_StayRefused()
-    => Assert.That(Problems(Returning(IrType.String, [_x], new IrIntrinsic(IrIntrinsicOp.FormatDotNet, IrType.String, [R(_x)]))), Has.One.Contains("PLY2151").And.One.Contains("FormatDotNet of f64"));
+  public void TextOfVisualBasic_StaysRefused()
+    => Assert.That(Problems(Returning(IrType.String, [_x], NumberTextOperations.VisualBasic(R(_x), '.'))), Has.One.Contains("PLY2151").And.One.Contains("FormatVisualBasic of f64"));
 
 }

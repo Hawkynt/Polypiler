@@ -14,13 +14,10 @@ public static partial class VBScriptEmitter {
       for (var i = 0; i < block.Statements.Count; ++i) {
         var stmt = block.Statements[i];
 
-        // Emit idiomatic VBScript `For i = start To bound ... Next` for simple counted loops outside try blocks.
-        if (this._tryBodyDepth == 0
-            && stmt is IrDeclare { Initializer: not null } decl
-            && i + 1 < block.Statements.Count
-            && block.Statements[i + 1] is IrFor nextFor
-            && this.TryEmitForToNext(decl, nextFor, text, indent)) {
-          ++i;
+        // Under On Error Resume Next an error in the head of a For goes on with its body.
+        if (this._tryBodyDepth == 0 && this.CountedAt(block.Statements, i) is { } counted) {
+          this.EmitCounted(counted, block.Statements.Skip(i + 1).Take(counted.Position - i - 1), text, indent);
+          i = counted.Position;
           continue;
         }
 
@@ -64,6 +61,11 @@ public static partial class VBScriptEmitter {
         }
 
         case IrGlobalAssign globalAssign: {
+          this.RefuseArrayCopy(globalAssign, globalAssign.Value, globalAssign.Global.Name, globalAssign.Global);
+          if (this.IsShared(globalAssign.Global)) {
+            text.Append(SetHolder(this._globalNames[globalAssign.Global], this.EmitHolder(globalAssign.Value, text, indent), pad));
+            break;
+          }
           var value = this.CopyIfStruct(globalAssign.Global.Type, this.EmitExpr(globalAssign.Value, text, indent), text, indent);
           text.Append(this.Store(globalAssign.Global.Type, this._globalNames[globalAssign.Global], value, pad));
           break;
@@ -231,7 +233,7 @@ public static partial class VBScriptEmitter {
     /// the unwrap of anything else is refused.
     /// </summary>
     private IrExpr StoredInto(IrExpr array, StringBuilder text, int indent) {
-      if (array is not IrUnwrap unwrap)
+      if (array is not IrUnwrap unwrap || this.MayBeShared(array))
         return array;
       if (unwrap.Value is not (IrLocalRef or IrGlobalRef)) {
         this.ReportConstruct("an element stored through the unwrap of an optional that is no variable, which VBScript would store into a copy");
@@ -269,13 +271,12 @@ public static partial class VBScriptEmitter {
           return;
         }
 
-        var args = this.EmitCallArguments(call.Arguments, this.ParameterSlots(this._functionMap.GetValueOrDefault(call.Function), call.Arguments.Count, 0), text, indent);
-        text.Append(pad).Append("Call ").Append(this.ResolveFunctionName(call.Function)).Append('(').Append(args).Append(")\n");
+        EmitCallStatement(this.EmitCall(call, text, indent), text, pad);
         return;
       }
       if (expr is IrMethodCall methodCall) {
-        var callText = this.EmitMethodCallCore(methodCall, text, indent, isStatement: true);
-        text.Append(pad).Append("Call ").Append(callText).Append('\n');
+        var callText = this.EmitMethodCallCore(methodCall, text, indent);
+        EmitCallStatement(callText, text, pad);
         return;
       }
       if (expr is IrInvoke invoke) {
@@ -377,36 +378,7 @@ public static partial class VBScriptEmitter {
       }
     }
 
-    private bool TryEmitForToNext(IrDeclare initDecl, IrFor @for, StringBuilder text, int indent) {
-      var iv = initDecl.Local;
-      if (iv.Type.Representation != IrType.I32 || @for.PerIteration.Count > 0 || this._boxedLocals.Contains(iv) || this._addrBoxedLocals.Contains(iv))
-        return false;
-      if (@for.Condition is not IrBinary { Left: IrLocalRef { Local: var condLocal } } cmp || condLocal != iv)
-        return false;
-      if (cmp.Op is not (IrBinaryOp.Less or IrBinaryOp.LessOrEqual))
-        return false;
-
-      var isPlusOne = @for.Step.Statements switch {
-        [IrExprStmt { Expression: IrStep { Target: IrLocalRef { Local: var s }, Increment: true, Trap: false } }] when s == iv => true,
-        [IrAssign { Local: var s, Value: IrBinary { Op: IrBinaryOp.Add, Left: IrLocalRef { Local: var l }, Right: IrConst { Value: 1 } } }] when s == iv && l == iv => true,
-        _ => false
-      };
-      if (!isPlusOne || ContainsDirectJump(@for.Body, wantBreak: false) || IsLocalModified(@for.Body, iv))
-        return false;
-
-      var pad = Indent(indent);
-      var start = this.EmitExpr(initDecl.Initializer!, text, indent);
-      var bound = this.EmitExpr(cmp.Right, text, indent);
-      var limit = cmp.Op == IrBinaryOp.Less ? $"({bound}) - 1" : bound;
-
-      text.Append(pad).Append("For ").Append(this.LocalName(iv)).Append(" = ").Append(start).Append(" To ").Append(limit).Append('\n');
-      this._loops.Push(new(null, null, IsForLoop: true, this._tryFrames.Count, IsSwitch: false));
-      this.EmitBlock(@for.Body, text, indent + 1);
-      this._loops.Pop();
-      text.Append(pad).Append("Next\n");
-      return true;
-    }
-
+    /// <summary>The statements of a block, those of its nested blocks and of its block values included, not those of its lambdas.</summary>
     private void EmitGeneralFor(IrFor @for, StringBuilder text, int indent) {
       var pad = Indent(indent);
       var hasContinue = ContainsDirectJump(@for.Body, wantBreak: false);
@@ -437,7 +409,7 @@ public static partial class VBScriptEmitter {
       var cell = this.LocalName(local);
       var tmp = this.NewTemp("ply_nc");
       text.Append(pad).Append("Set ").Append(tmp).Append(" = New ply_Cell\n");
-      text.Append(pad).Append(AssignPrefix(local.Type)).Append(tmp).Append(".Val = ").Append(cell).Append(".Val\n");
+      text.Append(pad).Append(this.IsShared(local) ? "Set " : AssignPrefix(local.Type)).Append(tmp).Append(".Val = ").Append(cell).Append(".Val\n");
       text.Append(pad).Append("Set ").Append(cell).Append(" = ").Append(tmp).Append('\n');
     }
 
@@ -497,9 +469,9 @@ public static partial class VBScriptEmitter {
         pad = Indent(indent);
       }
 
-      text.Append(pad).Append("Select Case ").Append(sel).Append('\n');
+      text.Append(pad).Append("Select Case ").Append(selType.IsLong ? this.EmitBigText(sel) : sel).Append('\n');
       foreach (var section in cleanedSections.Where(s => !s.IsDefault)) {
-        var labels = string.Join(", ", section.Labels.Select(v => FormatIntLiteral(selType, v)));
+        var labels = string.Join(", ", section.Labels.Select(v => CaseLabel(selType, v)));
         text.Append(Indent(indent + 1)).Append("Case ").Append(labels).Append('\n');
         this.EmitBlock(section.Body, text, indent + 2);
       }
@@ -564,6 +536,8 @@ public static partial class VBScriptEmitter {
         var frame = this._tryFrames.Peek();
         if (value is not null && frame.ReturnValue is not null)
           text.Append(this.ReturnStore(ret.Value!.Type, frame.ReturnValue, value, pad));
+        // A value that raised returns nothing: the body is left for its catch (#3442).
+        this.LeaveOnRaise(text, pad);
         text.Append(pad).Append(frame.ReturnFlag).Append(" = True\n");
         text.Append(pad).Append("Exit Do\n");
         return;
@@ -601,6 +575,7 @@ public static partial class VBScriptEmitter {
 
       if (value is not null && valueType is not null) {
         text.Append(this.ReturnStore(valueType, this._currentFunctionVbsName, value, pad));
+        this.LeaveOnRaise(text, pad);
         this.EmitArrayParamSyncs(text, indent);
         text.Append(pad).Append("Exit Function\n");
       } else {
@@ -776,22 +751,11 @@ public static partial class VBScriptEmitter {
     private static bool ContainsReturn(IrBlock block)
       => AllStatements(block).Any(s => s is IrReturn or IrYieldBreak);
 
-    private static bool IsLocalModified(IrBlock block, IrLocal local) {
-      foreach (var stmt in AllStatements(block)) {
-        if (stmt is IrAssign a && a.Local == local)
-          return true;
-        if (IrTree.Expressions(stmt).OfType<IrStep>().Any(s => s.Target is IrLocalRef r && r.Local == local))
-          return true;
-        if (IrTree.Expressions(stmt).OfType<IrBind>().Any(b => b.Local == local))
-          return true;
-      }
-      return false;
-    }
-
+    /// <summary>The statements of a block, those of its nested blocks and of its block values included, not those of its lambdas.</summary>
     private static IEnumerable<IrStmt> AllStatements(IrBlock block) {
       foreach (var stmt in block.Statements) {
         yield return stmt;
-        foreach (var child in IrTree.Blocks(stmt))
+        foreach (var child in InPlaceBodies(stmt).Concat(IrTree.Blocks(stmt)))
           foreach (var nested in AllStatements(child))
             yield return nested;
       }
