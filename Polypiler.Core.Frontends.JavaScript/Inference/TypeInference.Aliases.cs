@@ -98,7 +98,7 @@ internal sealed partial class TypeInference {
         written.Add(new(new(SourceKind.Unknown), null));
       foreach (var later in Inside(call).Where(later => later.Start >= argument.End))
         this.Write(caller, later, written);
-      return this.Meets(caller, viewed, [.. written.Where(write => write.Element is null || element is null || write.Element == element).Select(write => write.Source)], []);
+      return this.Meets(caller, viewed, [.. written.Where(write => write.Element is null || element is null || write.Element == element || IsBuffer(write.Source)).Select(write => write.Source)], []);
     } finally {
       this._scope = asking;
     }
@@ -512,7 +512,8 @@ internal sealed partial class TypeInference {
       case NewExpression creation:
         into.Add(new(SourceKind.Made, node));
         // A typed array or a DataView of a buffer is a view of it.
-        if (creation.Arguments.Count > 0 && creation.Callee is Identifier { Name: var made } && (TypedArrays.ContainsKey(made) || made == "DataView") && this.Of(creation.Arguments[0]).Kind is not (JsKind.Number or JsKind.Array))
+        if (creation.Arguments.Count > 0 && creation.Callee is Identifier { Name: var made } && (TypedArrays.ContainsKey(made) || made == "DataView")
+            && (this.Of(creation.Arguments[0]).Kind is not (JsKind.Number or JsKind.Array) || this.IsBuffer(model, creation.Arguments[0], [])))
           this.Trace(model, creation.Arguments[0], into, seen);
         break;
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } invoked }:
@@ -530,6 +531,21 @@ internal sealed partial class TypeInference {
         break;
     }
   }
+
+  /// <summary>
+  /// Whether an expression is a buffer, whose bytes a typed array made of it shares (#2926): the type of a made <c>ArrayBuffer</c>
+  /// is that of an array of bytes, of which a typed array takes a copy.
+  /// </summary>
+  private bool IsBuffer(FunctionModel model, Node node, HashSet<Variable> seen) => node switch {
+    NewExpression => IsBuffer(new Source(SourceKind.Made, node)),
+    MemberExpression { Computed: false, Property: Identifier { Name: "buffer" } } memory => this.Of(memory.Object).Class is null,
+    Identifier name => model.Bindings.GetValueOrDefault(name) is Variable variable && seen.Add(variable)
+      && this._assigned.GetValueOrDefault(variable, []).Exists(assigned => this.IsBuffer(assigned.Model, assigned.Value, seen)),
+    _ => false
+  };
+
+  /// <summary>Whether an array is the memory of a made <c>ArrayBuffer</c>, which typed arrays of any element write.</summary>
+  private static bool IsBuffer(Source source) => source is { Kind: SourceKind.Made, Of: NewExpression { Callee: Identifier { Name: "ArrayBuffer" } } };
 
   private void Trace(object? bound, Node use, HashSet<Source> into, HashSet<Variable> seen) {
     switch (bound) {

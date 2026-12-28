@@ -178,7 +178,8 @@ the `ViewToArray` copy of them at the call (#2839), unless the copy could be tol
 the call runs - the function, what it calls, an argument evaluated later - may write the array the view is of, or
 the function keeps the parameter past the call, as a closure that may run later, a generator or an async function
 does. The import follows which arrays each function writes and returns through its parameters, the fields by their
-key, the variables of the module and the arrays other arrays hold, and through the calls of the file. A function of
+key, the variables of the module and the arrays other arrays hold, and through the calls of the file. Typed arrays
+and a `DataView` over one made `ArrayBuffer` are one memory there, whatever their elements (#2926). A function of
 the module then takes the view itself, in a copy of it for views. A member of a class, and a function that keeps the
 parameter, has no such copy, and the call is refused with `PLY1102`. Two arrays a caller from outside passes, or
 stores into two fields, are taken as two, as for an Array copied at the boundary (#2431).

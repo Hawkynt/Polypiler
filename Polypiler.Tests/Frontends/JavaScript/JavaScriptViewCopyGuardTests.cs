@@ -309,6 +309,18 @@ public sealed class JavaScriptViewCopyGuardTests {
     /** @returns {int32} */
     export function f() { const buf = new Uint8Array([1, 2, 3, 4]); g(buf, () => { buf[0] = 5; }); return g(buf.subarray(1), () => { buf[1] = 7; }); }
     """, 7, TestName = "{m}(a closure of the caller)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @returns {int32} */
+    export function f() { const m = new ArrayBuffer(4); const a = new Uint8Array(m); const b = new Uint8Array(m); for (let i = 0; i < 4; ++i) a[i] = i + 1; return g(a.subarray(1), b); }
+    """, 7, TestName = "{m}(two typed arrays over one ArrayBuffer)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {int32} x @returns {int32} */
+    export function g(data, x) { return data[0] + (x & 0); }
+    /** @returns {int32} */
+    export function f() { const m = new ArrayBuffer(4); const a = new Uint8Array(m); const w = new Uint32Array(m); for (let i = 0; i < 4; ++i) a[i] = i + 1; return g(a.subarray(1), w[0] = 0x07070707); }
+    """, 7, TestName = "{m}(a wider typed array over the ArrayBuffer written by a later argument)")]
   public void AViewWrittenDuringTheCall_IsPassedAsTheView(string source, int node) => AssertGives(source, node);
 
   /// <summary>Boundary: nothing the call runs writes the viewed array, so the copy is taken and the function stays the one it is.</summary>
@@ -381,6 +393,18 @@ public sealed class JavaScriptViewCopyGuardTests {
     /** @returns {int32} */
     export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return h(buf); }
     """, 52, TestName = "{m}(an array the function makes)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @returns {int32} */
+    export function f() { const m = new ArrayBuffer(4); const a = new Uint8Array(m); const n = new ArrayBuffer(4); const b = new Uint8Array(n); for (let i = 0; i < 4; ++i) a[i] = i + 1; return g(a.subarray(1), b) * 10 + b[1]; }
+    """, 27, TestName = "{m}(typed arrays over two ArrayBuffers)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @returns {int32} */
+    export function f() { const m = new ArrayBuffer(4); const a = new Uint8Array(m); const b = new Uint8Array(a); for (let i = 0; i < 4; ++i) a[i] = i + 1; return g(a.subarray(1), b) * 10 + b[1]; }
+    """, 27, TestName = "{m}(a typed array made of the elements of another)")]
   public void AViewNothingWrites_IsCopied(string source, int node) {
     var module = AssertGives(source, node);
     Assert.That(module.Functions.Select(function => function.Name), Has.None.Contains("<"));
@@ -514,6 +538,14 @@ public sealed class JavaScriptViewCopyGuardTests {
     /** @returns {int32} */
     export function f() { const buf = new Uint8Array([1, 2, 3, 4]); let s = 0; for (const x of g(buf.subarray(1))) { s = s * 10 + x; buf[2] = 9; } return s; }
     """, TestName = "{m}(a generator)")]
+  [TestCase("""
+    export class K {
+      /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+      g(data, into) { into[1] = 7; return data[0]; }
+    }
+    /** @returns {int32} */
+    export function f() { const m = new ArrayBuffer(4); const a = new Uint8Array(m); const b = new Uint8Array(m); for (let i = 0; i < 4; ++i) a[i] = i + 1; return new K().g(a.subarray(1), b); }
+    """, TestName = "{m}(a method and two typed arrays over one ArrayBuffer)")]
   public void AViewACopyCannotStandFor_IsRefused(string source)
     => Assert.That(Import(source).Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message),
       Has.Some.Contains("uint8 view where uint8[] is expected"));
