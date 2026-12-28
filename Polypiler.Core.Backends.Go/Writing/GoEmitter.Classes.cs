@@ -392,8 +392,8 @@ public static partial class GoEmitter {
       while (this._objects.RemoveWhere(local => values[local].Any(value => value is null || !this.IsObject(value))) > 0) { }
     }
 
-    /// <summary>Whether a value of a class is known to be an object: the receiver of a member, a new object or a local that holds nothing else.</summary>
-    private bool IsObject(IrExpr value) => value switch {
+    /// <summary>Whether a value of a class is known to be an object: the receiver of a member, a new object, a local that holds nothing else, or a read behind an access or a test that has shown it (#3855).</summary>
+    private bool IsObject(IrExpr value) => this._nulls.IsProven(value) || value switch {
       IrLocalRef reference => reference.Local == this._receiver || this._objects.Contains(reference.Local),
       IrNew => true,
       IrCast cast => this.IsObject(cast.Value),
@@ -518,7 +518,13 @@ public static partial class GoEmitter {
     }
 
     /// <summary>Whether a method reads or writes a field of its object before it does anything else that can be observed, so that Go panics on a <c>nil</c> one where the IR traps.</summary>
-    private bool ReadsReceiverFirst(IrFunction function) {
+    private bool ReadsReceiverFirst(IrFunction function) => this.ReadsReceiverFirst(function, []);
+
+    /// <summary>The same with the methods followed already: one that comes back to them reads nothing first.</summary>
+    private bool ReadsReceiverFirst(IrFunction function, HashSet<string> followed) {
+      if (!followed.Add(function.Name))
+        return false;
+
       var self = function.Parameters[0];
       bool IsSelf(IrExpr expression) => expression is IrLocalRef reference && reference.Local == self;
       bool Reads(IrExpr expression) => expression switch {
@@ -532,13 +538,37 @@ public static partial class GoEmitter {
 
       // An element of another array could be out of range before the field is read.
       bool Harmless(IrExpr expression) => !this.Calls(expression) && !IrTree.Nodes(expression).Any(node => node is IrArrayLoad { Array: not IrFieldLoad } or IrNewArray or IrIntrinsic or IrBlockValue);
-      return function.Body.Statements is [var first, ..] && first switch {
-        IrFieldStore store => Harmless(store.Value) && (IsSelf(store.Target) || Reads(store.Target) || Reads(store.Value)),
-        IrReturn { Value: { } value } => Harmless(value) && Reads(value),
-        IrDeclare { Initializer: { } value } => Harmless(value) && Reads(value),
-        IrIf branch => Harmless(branch.Condition) && Reads(branch.Condition),
+
+      // The first thing the expression does that can be observed is a call of the same object that reads a field first (#3855).
+      bool CallsFirst(IrExpr expression) => expression switch {
+        IrMethodCall { Target: { } target } call => IsSelf(target) && call.Arguments.All(Harmless) && this.ReadsReceiverFirst(call, followed),
+        IrUnary or IrConvert => CallsFirst(IrTree.Operands(expression)[0]),
+        IrConditional choice => CallsFirst(choice.Condition),
+        IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } binary => CallsFirst(binary.Left),
+        IrBinary binary => CallsFirst(binary.Left) || (Harmless(binary.Left) && CallsFirst(binary.Right)),
         _ => false
       };
+
+      bool First(IrExpr expression) => (Harmless(expression) && Reads(expression)) || CallsFirst(expression);
+      return function.Body.Statements.SkipWhile(statement => statement is IrDeclare { Initializer: null or IrConst }).FirstOrDefault() switch {
+        IrFieldStore store => (Harmless(store.Value) && (IsSelf(store.Target) || Reads(store.Target) || Reads(store.Value))) || (IsSelf(store.Target) && CallsFirst(store.Value)),
+        IrReturn { Value: { } value } => First(value),
+        IrDeclare { Initializer: { } value } => First(value),
+        IrAssign assignment => First(assignment.Value),
+        IrExprStmt { Expression: var value } => First(value),
+        IrIf branch => First(branch.Condition),
+        IrWhile loop => First(loop.Condition),
+        _ => false
+      };
+    }
+
+    /// <summary>Whether the method a call on the receiver runs reads a field first; one selected by the class of the object is found through the object.</summary>
+    private bool ReadsReceiverFirst(IrMethodCall call, HashSet<string> followed) {
+      if (call.Kind == IrMethodCallKind.Base || !this._members.ContainsKey(call.Method.Function) || this._contractMethods.ContainsKey(call.Method.Function))
+        return false;
+
+      var body = call.Kind == IrMethodCallKind.Virtual ? this.OnlyBody(call.Method, call.Target!.Type.ClassType!) : call.Method;
+      return body is null || this.ReadsReceiverFirst(this._byName[body.Function], followed);
     }
 
   }

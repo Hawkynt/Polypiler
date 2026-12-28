@@ -17,7 +17,7 @@ public static partial class GoEmitter {
     /// </summary>
     /// <param name="conversion">A conversion to an integer type no wider than that of its operand.</param>
     /// <returns>The computation on the type itself, or on the unsigned one of the width it has with the conversion around it; the conversion where neither saves one.</returns>
-    private static IrExpr Fewest(IrConvert conversion) {
+    private IrExpr Fewest(IrConvert conversion) {
       var to = conversion.Type;
       var operand = Unmasked(conversion.Operand, to);
       IrExpr best = conversion with { Operand = operand };
@@ -29,11 +29,20 @@ public static partial class GoEmitter {
       return Conversions(unsigned) < Conversions(best) ? unsigned : best;
     }
 
-    /// <summary>An expression of a type with the low bits of a value that is no narrower.</summary>
-    private static IrExpr LowBits(IrExpr value, IrType type) {
+    /// <summary>An expression of a type with the low bits of a value that is no narrower. A checked operation that always fits (#3920) is the one that wraps.</summary>
+    private IrExpr LowBits(IrExpr value, IrType type) {
       value = Unmasked(value, type);
       if (value.Type == type)
         return value;
+
+      if (this._fitting.ContainsKey(value))
+        value = value switch {
+          IrConvert checkedConversion => checkedConversion with { Contract = IrConversion.Wrap },
+          IrBinary { Op: IrBinaryOp.AddChecked } sum => sum with { Op = IrBinaryOp.Add },
+          IrBinary { Op: IrBinaryOp.SubtractChecked } difference => difference with { Op = IrBinaryOp.Subtract },
+          IrBinary { Op: IrBinaryOp.MultiplyChecked } product => product with { Op = IrBinaryOp.Multiply },
+          _ => value
+        };
 
       var sameWidth = value.Type.Bits == type.Bits;
       switch (value) {
