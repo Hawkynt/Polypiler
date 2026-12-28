@@ -38,6 +38,8 @@ public sealed class KotlinPropertiesReceiverTests {
   private const string Loaded = "fun f(p: String): String {\n  val q = Properties().apply { ByteArrayInputStream(p.toByteArray()).use { load(it) } }\n  return q.getProperty(\"a\") + \" \" + q.getProperty(\"b\")\n}";
   private const string FromFile = "fun f(p: String): String {\n  val file = File(p, \"s.properties\")\n  val before = Properties().apply { if (file.exists()) file.inputStream().use { load(it) } }.size\n  File(p).mkdirs()\n  file.writeText(\"k=v\")\n  val after = Properties().apply { if (file.exists()) file.inputStream().use { load(it) } }\n  return \"$before ${after.getProperty(\"k\")}\"\n}";
   private const string Branches = "fun f(p: String): String {\n  val opt: String? = if (p.isEmpty()) null else p\n  val q = Properties().apply {\n    if (p.length > 1) setProperty(\"x\", \"y\")\n    opt?.also { setProperty(\"o\", it) }\n  }\n  return \"${q.getProperty(\"x\")} ${q.getProperty(\"o\")} ${q.size}\"\n}";
+  private const string BranchesLet = "fun f(p: String): String {\n  val opt: String? = if (p.isEmpty()) null else p\n  val q = Properties().apply {\n    if (p.length > 1) setProperty(\"x\", \"y\")\n    opt?.let { setProperty(\"o\", it) }\n  }\n  return \"${q.getProperty(\"x\")} ${q.getProperty(\"o\")} ${q.size}\"\n}";
+  private const string Cache = "fun f(p: String): String {\n  val message: String? = if (p.length > 1) p else null\n  val q = Properties().apply {\n    setProperty(\"title\", \"t\")\n    message?.let { setProperty(\"message\", it) }\n  }\n  return \"${q.getProperty(\"message\")} ${q.size}\"\n}";
   private const string RunWith = "fun f(p: String): String {\n  val q = Properties()\n  q.setProperty(\"a\", p)\n  val r = q.run { getProperty(\"a\") + size }\n  val w = with(q) { containsKey(\"a\") && !isEmpty() }\n  return \"$r $w\"\n}";
   private const string This = "fun f(p: String): String {\n  val q = Properties().apply {\n    this.setProperty(\"t\", p)\n    this@apply.remove(\"t\")\n  }\n  return \"${q.getProperty(\"t\")} ${q.isEmpty()}\"\n}";
   private const string Names = "fun f(p: String): String = Properties().run {\n  setProperty(\"b\", p)\n  setProperty(\"a\", p)\n  stringPropertyNames().sortedBy { it }.joinToString()\n}";
@@ -52,6 +54,11 @@ public sealed class KotlinPropertiesReceiverTests {
   [TestCase(FromFile, "/fixed/pr", "0 v", TestName = "{m}(FromFile)")]
   [TestCase(Branches, "ab", "y ab 2", TestName = "{m}(Branches, two)")]
   [TestCase(Branches, "", "null null 0", TestName = "{m}(Branches, empty)")]
+  [TestCase(BranchesLet, "ab", "y ab 2", TestName = "{m}(BranchesLet, ab)")]
+  [TestCase(BranchesLet, "", "null null 0", TestName = "{m}(BranchesLet, empty)")]
+  [TestCase(BranchesLet, "x", "null x 1", TestName = "{m}(BranchesLet, x)")]
+  [TestCase(Cache, "ab", "ab 2", TestName = "{m}(Cache, ab)")]
+  [TestCase(Cache, "", "null 1", TestName = "{m}(Cache, empty)")]
   [TestCase(RunWith, "1", "11 true", TestName = "{m}(RunWith)")]
   [TestCase(This, "v", "null true", TestName = "{m}(This)")]
   [TestCase(Names, "1", "a, b", TestName = "{m}(Names)")]
