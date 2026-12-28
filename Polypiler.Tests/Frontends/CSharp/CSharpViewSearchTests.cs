@@ -81,17 +81,45 @@ public sealed class CSharpViewSearchTests {
     Assert.That(module.Functions.Where(function => function.Name.StartsWith("IndexOf")).Select(function => (function.Name, function.IsPublic)), Is.EquivalentTo(new[] { ("IndexOfByte", false), ("IndexOfRunByte", false), ("IndexOfInt32", false) }));
   }
 
-  /// <summary>The fixture of the folder of spans, with the values of its C# build.</summary>
+  /// <summary>Searches as codecs and file systems use them, one function each.</summary>
   [Test]
-  public void Fixture_ComputesWhatDotNetComputes() {
-    var module = SpanFixtures.Imported("SpanSearches");
+  public void Searches_ComputeWhatDotNetComputes() {
+    const string source = """
+    using System;
+    public static class SpanSearches {
+
+      // The length of the match of the data at two places, no longer than the rest behind the second.
+      public static int MatchLength(byte[] data, int candidate, int position) {
+        ReadOnlySpan<byte> all = data;
+        return all[candidate..].CommonPrefixLength(all[position..]);
+      }
+
+      // The length of a name that zeros fill up.
+      public static int NameLength(byte[] field) {
+        var end = field.AsSpan().IndexOf((byte)0);
+        return end < 0 ? field.Length : end;
+      }
+
+      // Where the padding at the end begins, and -1 for a field of padding alone.
+      public static int LastUsed(byte[] field) => field.AsSpan().Contains((byte)1) ? field.AsSpan().LastIndexOf((byte)1) : -1;
+
+      // The first opcode of a call or a jump.
+      public static int Branch(byte[] code, int from) => code.AsSpan(from).IndexOfAny((byte)0xE8, (byte)0xE9);
+
+      // Whether anything but zeros is there.
+      public static bool IsBlank(byte[] sector) => sector.AsSpan().IndexOfAnyExcept((byte)0) < 0;
+
+    }
+    """;
+    var module = PrototypeFixture.Import("SpanSearches.cs", source);
+    var built = GeneratedCSharp.Compile(source, false);
     byte[] data = [1, 2, 3, 1, 2, 3, 1, 0xE9, 0, 0];
     foreach (var call in new PrototypeCall[] {
       new("MatchLength", [data, 0, 3]), new("MatchLength", [data, 1, 1]), new("MatchLength", [data, 0, 11]),
       new("NameLength", [data]), new("NameLength", [new byte[] { 1 }]), new("LastUsed", [data]), new("LastUsed", [new byte[3]]),
       new("Branch", [data, 2]), new("Branch", [data, 8]), new("IsBlank", [data]), new("IsBlank", [new byte[3]])
     })
-      Assert.That(PrototypeFixture.InterpretedOutcome(module, call), Is.EqualTo(SpanFixtures.DotNet("SpanSearches", call)), call.ToString());
+      Assert.That(PrototypeFixture.InterpretedOutcome(module, call), Is.EqualTo(SpanFixtures.Outcome(built.Method(call.Method), call)), call.ToString());
   }
 
   /// <summary>Test design 6: what stays refused, by name.</summary>

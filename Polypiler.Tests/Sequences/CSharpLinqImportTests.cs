@@ -65,7 +65,7 @@ internal sealed class CSharpLinqImportTests {
   [TestCase("public static int F(int[] a) => (from x in a group x by x into g select g.Key).Count();", "into of a query")]
   [TestCase("public static int F() => Enumerable.Empty<int>().Count();", "Enumerable.Empty")]
   [TestCase("public sealed class Box { public Box Select(Func<int, int> f) => this; } public static int F(Box b) { var q = from x in b select x + 1; return 0; }", "a query over Box")]
-  [TestCase("public static bool F(int[] a) { ReadOnlySpan<int> s = a; return s.Contains(1); }", "MemoryExtensions.Contains")]
+  [TestCase("public static bool F(float[] a) { ReadOnlySpan<float> s = a; return s.Contains(1); }", "MemoryExtensions.Contains")]
   public void Construct_IsRefusedByName(string methods, string what) {
     var result = Import(methods);
     Assert.That(result.Module, Is.Null);
