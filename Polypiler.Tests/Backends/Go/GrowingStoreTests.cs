@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Backends.Go.Passes;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
 using Polypiler.Backends.Testing;
 using static Polypiler.Tests.Backends.Go.GoIr;
 
@@ -132,6 +134,19 @@ public sealed class GrowingStoreTests {
     Assert.That(Asks([Call("clears", Three())], clears), Is.False, "another one changed");
     Assert.That(Asks([Call("again", R(_l)), Call("clears", Three())], again, clears), Is.True, "a function that calls itself may keep it");
   });
+
+  /// <summary>Methods that make a list and look at one are followed as functions are.</summary>
+  [TestCase("m.Clear();", false)]
+  [TestCase("this.Look(l); m.Clear();", false)]
+  [TestCase("this.Keep(l); m.Clear();", false)]
+  [TestCase("this.Keep(l); this._kept.Clear();", true)]
+  [TestCase("this.Cut(l);", true)]
+  [TestCase("l.Clear();", true)]
+  public void AListOfAMethod_IsItsOwn(string between, bool stays) {
+    var module = PrototypeFixture.Import("S.cs", "using System.Collections.Generic; public class C { private List<int> _kept = new List<int>(); private List<int> Made() { return new List<int> { 1, 2, 3 }; } private int Look(List<int> l) { return l[0]; } "
+      + "private void Keep(List<int> l) { this._kept = l; } private void Cut(List<int> l) { l.Clear(); } public int F() { var l = this.Made(); var m = this.Made(); " + between + " return l.Count > 2 ? 1 : 0; } }");
+    Assert.That(string.Join("\n", GoFixtures.Translate(module).Files!.Select(file => file.Content)).Contains("> 2", StringComparison.Ordinal), Is.EqualTo(stays));
+  }
 
   /// <summary>The length of a list a function gives is that of each of its returns.</summary>
   [TestCase(3, 3, false)]
