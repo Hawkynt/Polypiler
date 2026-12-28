@@ -46,6 +46,7 @@ public sealed class CSharpObjectChoiceTests {
   [TestCase("Base b = n > 1 ? new One() : new Two(n); return b.N();")]
   [TestCase("Base b = n switch { 1 => new One(), 2 => new Two(n), 3 => new Eleven(), _ => new Two(0) }; return b.N();")]
   [TestCase("Base b; b = n > 1 ? new Two(n) : new One(); return b.N();")]
+  [TestCase("Base b = n > 1 ? (Base)new One() : new Two(n); return b.N();")]
   [TestCase("return Of(n > 1 ? new Two(n) : new One()) * 10 + Of(n switch { 1 => new One(), _ => new Two(3) });")]
   [TestCase("INamed b = n > 1 ? new One() : new Two(n); return b.Name();")]
   [TestCase("One b = n > 1 ? new One() : new Eleven(); return b.N();")]
