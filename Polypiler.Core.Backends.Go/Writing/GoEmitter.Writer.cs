@@ -36,6 +36,12 @@ public static partial class GoEmitter {
     /// <summary>Whether a call that makes a word of consecutive bytes is written as the load of the word (<see cref="GoWordCalls"/>).</summary>
     public bool ReadsWords { get; init; }
 
+    /// <summary>Whether a division (#3856) or a checked operation (#3920) the ranges show not to overflow is Go's own.</summary>
+    public bool KnowsRanges { get; init; }
+
+    /// <summary>The divisions and checked operations that never overflow, with whether they never trap: a divisor may be 0.</summary>
+    private Dictionary<IrExpr, bool> _fitting = [];
+
     /// <summary>The helpers and library functions the package carries, their texts still empty; none before <see cref="Module"/> ran.</summary>
     public IReadOnlyList<HelperText> HelperTexts { get; private set; } = [];
 
@@ -88,6 +94,9 @@ public static partial class GoEmitter {
       this._module = module;
       this.Reserve();
       this._nulls = GoNullness.Of(module);
+      if (this.KnowsRanges)
+        this._fitting = GoKnownBounds.Fitting(module, this._nulls);
+
       this.FindComparedArrays(module);
       this.FindMaps(module);
       this.FindLibraryClasses(module);
