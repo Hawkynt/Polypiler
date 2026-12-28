@@ -68,6 +68,7 @@ public sealed class LateDeclarationTests {
   [TestCase("var t int32\nfor a > 3 {\n\ta--\n\tfor a > 5 {\n\t\ta--\n\t\tt += a\n\t}\n}\nreturn a", TestName = "Inner declaration stays: a loop in a loop reads it first")]
   [TestCase("var t int32\nfor a > 3 {\n\ta--\n\tfor i := range b {\n\t\tt += b[i]\n\t}\n}\nreturn a", TestName = "Inner declaration stays: a range in a loop reads it first")]
   [TestCase("var t int32\nfor a > 3 {\n\ta--\n\tswitch a {\n\tcase 1:\n\t\tt += a\n\t}\n}\nreturn a", TestName = "Inner declaration stays: a clause in a loop reads it first")]
+  [TestCase("var t int32\nif a > 3 {\n\tvar t int32 = 5\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration stays: another variable of its name, declared with a type")]
   [TestCase("var t int32\nfor t := range b {\n\tb[0] = int32(t)\n}\nreturn a", TestName = "Inner declaration stays: a range declares its name")]
   [TestCase("var t int32\nswitch t := x.(type) {\ncase int32:\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration stays: a type switch declares its name")]
   [TestCase("var t int32\nfor i := range b[t:] {\n\tt = b[i]\n}\nreturn a", TestName = "Inner declaration stays: what a range runs over")]

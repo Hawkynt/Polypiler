@@ -12,6 +12,8 @@ namespace Polypiler.Core.Backends.Go.Passes;
 /// </summary>
 public static class GoHandedValues {
 
+  private static readonly HashSet<string> _integers = ["int", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"];
+
   /// <summary>A package without the temporaries between a choice and its variable.</summary>
   /// <param name="tree">The package, helpers and declarations in one file; the helpers stay as they are written.</param>
   /// <returns>The package.</returns>
@@ -63,7 +65,7 @@ public static class GoHandedValues {
   private static GoExpr? Held(GoValueSpec spec) => spec switch {
     { Values: [GoInt or GoFloat or GoString or GoUnary { Operand: GoInt or GoFloat } or GoIdent { Name: "true" or "false" or "nil" }] } => spec.Values[0],
     { Values.Count: > 0 } => null,
-    { SpecType: GoIdent { Name: "int" or "int8" or "int16" or "int32" or "int64" or "uint8" or "uint16" or "uint32" or "uint64" } } => new GoInt(0),
+    { SpecType: GoIdent type } when _integers.Contains(type.Name) => new GoInt(0),
     { SpecType: GoIdent { Name: "float32" or "float64" } } => new GoFloat("0.0"),
     { SpecType: GoIdent { Name: "string" } } => new GoString(""),
     { SpecType: GoIdent { Name: "bool" } } => new GoIdent("false"),
