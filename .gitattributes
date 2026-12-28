@@ -91,3 +91,6 @@ tests/fixtures/powerbasic/**/*.IN text eol=lf
 tests/fixtures/java/syntax/** -text
 # The syntax trees of the Java fixtures are sealed golden files; their hashes are over LF bytes.
 tests/fixtures/java/golden/trees/* text eol=lf
+# The syntax trees of the x86 assembler fixtures (#1684) are sealed golden files; their hashes are over LF bytes.
+tests/fixtures/x86-asm/golden/* text eol=lf
+tests/fixtures/x86-asm/golden/trees/* text eol=lf
