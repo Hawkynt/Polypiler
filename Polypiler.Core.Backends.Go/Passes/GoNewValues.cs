@@ -20,11 +20,13 @@ public static class GoNewValues {
   public static GoFile Run(GoFile tree) {
     ArgumentNullException.ThrowIfNull(tree);
     var constants = tree.Declarations.OfType<GoConstDecl>().Where(constant => constant.Spec.SpecType is null).SelectMany(constant => constant.Spec.Names).ToHashSet(StringComparer.Ordinal);
-    return tree with { Declarations = [.. tree.Declarations.Select(declaration => declaration switch {
-      GoFuncDecl function => function with { Body = Rewritten(function.Body) },
-      GoVarDecl variable => variable with { Spec = Rewritten(variable.Spec) },
-      _ => declaration
-    })] };
+    return tree with {
+      Declarations = [.. tree.Declarations.Select(declaration => declaration switch {
+        GoFuncDecl function => function with { Body = Rewritten(function.Body) },
+        GoVarDecl variable => variable with { Spec = Rewritten(variable.Spec) },
+        _ => declaration
+      })]
+    };
 
     T Rewritten<T>(T node) where T : GoNode => (T)GoSyntaxRewriter.Replace(node, expression => Made(expression));
 

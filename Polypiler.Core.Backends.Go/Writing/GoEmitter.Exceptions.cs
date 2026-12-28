@@ -151,7 +151,7 @@ public static partial class GoEmitter {
     /// <summary>A <c>return</c> with a value from inside a literal: the value is stored, then the literal left.</summary>
     private IEnumerable<GoStmt> LeaveWith(IrExpr value) {
       var target = Name(this._enclosed!.Result!);
-      return [.. value is IrConditional choice ? this.AssignChoice(target, choice) : [new GoAssign([target], "=", [this.Expression(value)])], .. this.Leave(Way.Return)];
+      return [.. value is IrConditional choice ? this.AssignChoice(target, choice, choice.Type) : [new GoAssign([target], "=", [this.Expression(value)])], .. this.Leave(Way.Return)];
     }
 
     /// <summary>The ways out of a block, in the order of <see cref="Way"/>.</summary>

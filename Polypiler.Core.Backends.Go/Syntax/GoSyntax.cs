@@ -26,6 +26,9 @@ public sealed record GoTrivia(int BlankLines, IReadOnlyList<string> Comments) {
   /// <summary>One blank line, which gofmt keeps between declarations.</summary>
   public static GoTrivia Blank { get; } = new(1, []);
 
+  /// <summary>Whether nothing stands in front.</summary>
+  public bool IsNone => this.BlankLines == 0 && this.Comments.Count == 0;
+
 }
 
 #region Expressions

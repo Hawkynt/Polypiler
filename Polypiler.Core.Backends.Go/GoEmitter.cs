@@ -213,7 +213,8 @@ public static partial class GoEmitter {
     if (Runs(WordAppends, passes))
       tree = GoWordAppends.Run(tree!, profile, detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
 
-    tree = GoLateDeclarations.Run(GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(tree!), writer.AsksForClasses)));
+    tree = GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(tree!), writer.AsksForClasses));
+    tree = GoOutdentedElse.Run(GoLateDeclarations.Run(GoHandedValues.Run(tree)));
     if ((capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile))
       tree = GoNewValues.Run(tree);
 

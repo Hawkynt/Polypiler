@@ -410,7 +410,7 @@ public static partial class GoEmitter {
 
       if (initializer is IrConditional choice && !this.IsLookup(choice)) {
         // The variable is zero as it is declared: only the other arm assigns it.
-        var choiceStatements = this.AssignChoice(Name(name), choice, IsZero(choice.WhenFalse));
+        var choiceStatements = this.AssignChoice(Name(name), choice, this.PlaceType(local), IsZero(choice.WhenFalse));
         return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(this.PlaceType(local)), [])), .. choiceStatements];
       }
 
@@ -454,7 +454,7 @@ public static partial class GoEmitter {
       value = this.As(value, this.PlaceType(local));
       var target = Name(this.LocalName(local));
       if (value is IrConditional choice && !this.IsLookup(choice)) {
-        var written = this.AssignChoice(target, choice).ToList();
+        var written = this.AssignChoice(target, choice, this.PlaceType(local)).ToList();
         return written is [GoIf { Else: null } kept] && GoSyntaxRewriter.Names(kept).Count(name => name == target.Name) == 1 ? [kept, .. this.OnlyUse(local)] : written;
       }
 
@@ -524,21 +524,32 @@ public static partial class GoEmitter {
     /// <summary>The conditional assigned to a place: the place assigned in the arm that runs.</summary>
     /// <param name="target">The place.</param>
     /// <param name="choice">The conditional.</param>
+    /// <param name="type">The type of the place.</param>
     /// <param name="isHeld">Whether the place holds the value of the second arm already.</param>
-    private IEnumerable<GoStmt> AssignChoice(GoExpr target, IrConditional choice, bool isHeld = false) {
+    private IEnumerable<GoStmt> AssignChoice(GoExpr target, IrConditional choice, IrType type, bool isHeld = false) {
       var (clause, condition, ((whenTrue, truePrelude), (whenFalse, falsePrelude))) = this.Chosen(choice, () => (this.Capture(this.As(choice.WhenTrue, choice.Type)), this.Capture(this.As(choice.WhenFalse, choice.Type))));
       // An arm that keeps the variable as it is has nothing to assign: go vet reports the self-assignment.
       static bool Keeps(GoExpr target, GoExpr value, List<GoStmt> prelude) => prelude.Count == 0 && IsItself(target, value);
       if (isHeld || Keeps(target, whenFalse, falsePrelude))
-        return [new GoIf(clause, condition, new GoBlock([.. truePrelude, new GoAssign([target], "=", [whenTrue])]), null)];
+        return [new GoIf(clause, condition, new GoBlock([.. truePrelude, Assigned(whenTrue, choice.WhenTrue)]), null)];
 
       if (Keeps(target, whenTrue, truePrelude))
-        return [new GoIf(clause, Not(condition), new GoBlock([.. falsePrelude, new GoAssign([target], "=", [whenFalse])]), null)];
+        return [new GoIf(clause, Not(condition), new GoBlock([.. falsePrelude, Assigned(whenFalse, choice.WhenFalse)]), null)];
 
       return [new GoIf(clause, condition,
-        new GoBlock([.. truePrelude, new GoAssign([target], "=", [whenTrue])]),
-        new GoBlockStmt(new GoBlock([.. falsePrelude, new GoAssign([target], "=", [whenFalse])])))];
+        new GoBlock([.. truePrelude, Assigned(whenTrue, choice.WhenTrue)]),
+        new GoBlockStmt(new GoBlock([.. falsePrelude, Assigned(whenFalse, choice.WhenFalse)])))];
+
+      GoAssign Assigned(GoExpr value, IrExpr arm) => Arm(target, value, arm, choice.Type == type ? type : null);
     }
+
+    /// <summary>What an arm of a choice assigns to a place, marked where a variable declared with the value would have the type of the place.</summary>
+    /// <param name="target">The place.</param>
+    /// <param name="value">The value as it is written.</param>
+    /// <param name="arm">The value.</param>
+    /// <param name="type">The type of the place, or <see langword="null"/> where the choice has another.</param>
+    private static GoAssign Arm(GoExpr target, GoExpr value, IrExpr arm, IrType? type)
+      => new([target], "=", [value]) { GivesType = type is not null && !NeedsDeclaredType(type) && !IsConstant(value) && arm is not (IrConstRef or IrStrConst) };
 
     /// <summary><c>return c ? a : b</c> as <c>if c { return a }</c> and <c>return b</c>.</summary>
     private IEnumerable<GoStmt> ReturnChoice(IrConditional choice) {
