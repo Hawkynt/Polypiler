@@ -769,7 +769,11 @@ internal static class PerlHelpers {
               }
           }
           $value = Math::BigInt->new($value);
-          return _ply_bi_norm($count >= 0 ? $value->blsft($count) : $value->brsft(-$count));
+          return _ply_bi_norm($value->blsft($count)) if $count >= 0;
+          return _ply_bi_norm($value->brsft(-$count)) unless $value->is_negative();
+          # brsft of a negative value makes a binary string of it, quadratic in its length (#4028); the floor of
+          # x / 2^n is -((-x - 1) >> n) - 1, a shift of a value that is not negative.
+          return _ply_bi_norm($value->bneg()->bdec()->brsft(-$count)->binc()->bneg());
       }
       """,
     [BigToInteger] = """

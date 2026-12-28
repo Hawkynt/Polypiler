@@ -565,6 +565,39 @@ public sealed class PerlEcmaOperationsTests {
   }
 
   /// <summary>
+  /// A shift to the right of a negative <c>Math::BigInt</c> floors (#4028) as <c>-((-x - 1) &gt;&gt; n) - 1</c>, a shift of
+  /// a value that is not negative: <c>brsft</c> of a negative value goes through <c>to_bin</c>, a binary string of the
+  /// whole number, which is quadratic in its length.
+  /// </summary>
+  [Test]
+  public void ShiftRightOfANegativeMathBigInt_Floors_WithoutItsBinaryString() {
+    var a = L("a", IrType.BigInt);
+    var n = L("n", IrType.I32);
+    var module = new IrModule("Shifts", [
+      Function("shr", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftRight, R(a), R(n))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    RunPerl(Emit(module), "Shifts", """
+      my $strings = 0;
+      { no warnings 'redefine'; my $to_bin = \&Math::BigInt::to_bin; *Math::BigInt::to_bin = sub { $strings++; goto &$to_bin }; }
+      sub B { Math::BigInt->new($_[0]) }
+      sub check { my ($got, $want, $what, $big) = @_;
+        die "$what: got $got, want $want\n" unless "$got" eq "$want";
+        die "$what: " . (ref $got ? 'a' : 'no') . " Math::BigInt\n" if !!ref($got) != !!$big;
+        die "$what: $strings binary strings\n" if $strings; }
+      check(Shifts::shr(B('-1180591620717411303429'), 3), '-147573952589676412929', '-(2^70 + 5) >> 3 floors', 1);
+      check(Shifts::shr(B('-1'), 5), '-1', '-1 >> 5', 0);
+      check(Shifts::shr(B('-18446744073709551616'), 64), '-1', '-2^64 >> 64', 0);
+      check(Shifts::shr(B('-18446744073709551617'), 64), '-2', '-(2^64 + 1) >> 64', 0);
+      check(Shifts::shr(B('-1180591620717411303424'), 200), '-1', 'more bits than the value has', 0);
+      check(Shifts::shr(B('-1180591620717411303424'), 0), '-1180591620717411303424', 'by nothing', 1);
+      check(Shifts::shr(B('-1180591620717411303424'), -2), '-4722366482869645213696', 'a negative count shifts left', 1);
+      check(Shifts::shr(B('1180591620717411303429'), 3), '147573952589676412928', 'a value that is not negative', 1);
+      check(Shifts::shr(-5, 1), '-3', 'a plain negative integer', 0);
+      """);
+  }
+
+  /// <summary>
   /// The remainder of doubles by a finite constant other than zero is C's fmod, written directly; by
   /// zero or by a variable the helper decides. The results are node's of the same operations.
   /// </summary>
