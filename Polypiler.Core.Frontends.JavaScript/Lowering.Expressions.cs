@@ -1573,6 +1573,10 @@ internal sealed partial class Lowering {
     var exact = value.Type.Kind is JsKind.Number or JsKind.BigInt && type.IsNumeric && (type.IsInteger
       ? value.Type.Float == 0 && !value.Type.IsUnbounded && value.Type.Within(type) && from.IsLong == type.IsLong
       : type == IrType.F64 && value.Type.Kind == JsKind.Number);
+    // The undefined of a call that returns nothing, where the IR has no expression for the call and its value.
+    if (from == IrType.Void && value is { Type.Kind: JsKind.Undefined, Expr: not IrNull })
+      throw this.Unsupported(node, $"the undefined of {types.Text(node)} inside an expression");
+
     return exact ? Convert(value.Expr, type) : throw this.Unsupported(node, $"{JsType.Spell(value.Type.Ir ?? from)} where {JsType.Spell(type)} is expected");
   }
 

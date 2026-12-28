@@ -533,7 +533,7 @@ internal sealed partial class Lowering(TypeInference types) {
     }
 
     if (this._returnType != IrType.Void) {
-      into.Add(new IrReturn(this.Value(result.Argument, this._returnType)));
+      into.Add(new IrReturn(this.UndefinedOf(result.Argument, this._returnType, into) ?? this.Value(result.Argument, this._returnType)));
       return;
     }
 
@@ -907,11 +907,10 @@ internal sealed partial class Lowering(TypeInference types) {
           throw this.Unsupported(assignment, $"an assignment to the constant {name}");
 
         var place = Read(variable);
-        // undefined from a call of a function that returns nothing, into a variant: the call, then the value (#1593).
-        if (compound is null && place.Type == IrType.Variant && assignment.Right is CallExpression && types.Of(assignment.Right).Kind == JsKind.Undefined) {
+        // undefined from a call of a function that returns nothing: the call, then the value (#1593).
+        if (compound is null && this.UndefinedOf(assignment.Right, place.Type, into) is { } undefined) {
           this._assigned = [.. this._assigned, variable];
-          into.Add(new IrExprStmt(this.Expression(assignment.Right)));
-          into.Add(Write(variable, new IrVariantOf(IrVariantTag.Undefined, null)));
+          into.Add(Write(variable, undefined));
           break;
         }
 
