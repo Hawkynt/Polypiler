@@ -215,7 +215,7 @@ public static partial class GoEmitter {
 
     tree = GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(tree!), writer.AsksForClasses));
     tree = GoLateDeclarations.Run(GoOwnValues.Run(GoJoinedArms.Run(GoHandedValues.Run(tree))));
-    tree = GoPlainDeclarations.Run(GoPlainConditions.Run(GoCopiedNames.Run(GoHeldPlaces.Run(GoOutdentedElse.Run(tree)))));
+    tree = GoPlainDeclarations.Run(GoCopiedNames.Run(GoNamedCasts.Run(GoPlainConditions.Run(GoCopiedNames.Run(GoHeldPlaces.Run(GoOutdentedElse.Run(tree)))))));
     if ((capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile))
       tree = GoNewValues.Run(tree);
 

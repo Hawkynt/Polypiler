@@ -16,12 +16,18 @@ public static class GoCopiedNames {
   /// <summary>A package without such variables.</summary>
   /// <param name="tree">The package, helpers and declarations in one file; the helpers stay as they are written.</param>
   /// <returns>The package.</returns>
-  public static GoFile Run(GoFile tree) {
+  public static GoFile Run(GoFile tree) => Bodies(tree, (body, own) => (GoBlock)GoSyntaxRewriter.Replace(body, expression => expression as GoFuncLit, statements => Named(statements, own)));
+
+  /// <summary>A package with other bodies of its functions and closures, each written with the variables only it reaches.</summary>
+  /// <param name="tree">The package; the helpers stay as they are written.</param>
+  /// <param name="write">The body of a function or a closure, whose own closures are done and stay, with its variables no closure and no address reaches.</param>
+  /// <returns>The package.</returns>
+  internal static GoFile Bodies(GoFile tree, Func<GoBlock, IReadOnlySet<string>, GoBlock> write) {
     ArgumentNullException.ThrowIfNull(tree);
     var globals = tree.Declarations.OfType<GoVarDecl>().SelectMany(variable => variable.Spec.Names).ToHashSet(StringComparer.Ordinal);
     return tree with {
       Declarations = [.. tree.Declarations.Select(declaration => declaration is GoFuncDecl { IsHelper: false } function
-        ? function with { Body = Of(function.Body, function.Signature, function.Receiver, globals) }
+        ? function with { Body = Of(function.Body, function.Signature, function.Receiver, globals, write) }
         : declaration)]
     };
   }
@@ -31,11 +37,12 @@ public static class GoCopiedNames {
   /// <param name="signature">Its parameters and results.</param>
   /// <param name="receiver">The receiver of a method.</param>
   /// <param name="outer">The names from outside of it, which others may write.</param>
-  private static GoBlock Of(GoBlock body, GoFuncType signature, GoField? receiver, IReadOnlySet<string> outer) {
+  /// <param name="write">What writes a body.</param>
+  private static GoBlock Of(GoBlock body, GoFuncType signature, GoField? receiver, IReadOnlySet<string> outer, Func<GoBlock, IReadOnlySet<string>, GoBlock> write) {
     var nodes = GoSyntaxRewriter.DescendantsAndSelf(body).ToList();
     var shared = nodes.SelectMany(node => node switch {
       GoFuncLit literal => GoSyntaxRewriter.Names(literal.Body),
-      GoUnary { Op: "&", Operand: not GoComposite } address => GoSyntaxRewriter.Names(address.Operand),
+      GoUnary { Op: "&", Operand: var place } when RootOf(place) is { } root => [root],
       // The name of a field of a literal, which is none of a variable.
       GoKeyValue { Key: GoIdent key } => [key.Name],
       _ => []
@@ -44,8 +51,17 @@ public static class GoCopiedNames {
     var own = Outside(body).SelectMany(node => GoSyntaxRewriter.Declared(node, false)).Concat(parameters).ToHashSet(StringComparer.Ordinal);
     var inside = own.Concat(outer).Concat(signature.Results.SelectMany(result => result.Names)).ToHashSet(StringComparer.Ordinal);
     own.ExceptWith(shared);
-    return (GoBlock)GoSyntaxRewriter.Replace(body, expression => expression is GoFuncLit literal ? literal with { Body = Of(literal.Body, literal.Signature, null, inside) } : null, statements => Named(statements, own));
+    return write((GoBlock)GoSyntaxRewriter.Replace(body, expression => expression is GoFuncLit literal ? literal with { Body = Of(literal.Body, literal.Signature, null, inside, write) } : null), own);
   }
+
+  /// <summary>The variable a place is a part of, which an address of the place reaches; <see langword="null"/> for a part of what a call or a literal gives.</summary>
+  private static string? RootOf(GoExpr place) => place switch {
+    GoIdent { Name: var name } => name,
+    GoSelector { Target: var target } => RootOf(target),
+    GoIndex { Target: var target } => RootOf(target),
+    GoStar { Operand: var operand } => RootOf(operand),
+    _ => null
+  };
 
   /// <summary>The nodes of a body that stand in no closure of it.</summary>
   private static IEnumerable<GoNode> Outside(GoNode node) => node is GoFuncLit ? [] : GoSyntaxRewriter.Children(node).SelectMany(Outside).Prepend(node);
@@ -124,7 +140,7 @@ public static class GoCopiedNames {
   }
 
   /// <summary>Whether a statement gives a variable another value or declares one of its name.</summary>
-  private static bool Writes(GoStmt statement, string name) => GoSyntaxRewriter.Declared(statement).Contains(name) || GoSyntaxRewriter.DescendantsAndSelf(statement).Any(node => node switch {
+  internal static bool Writes(GoStmt statement, string name) => GoSyntaxRewriter.Declared(statement).Contains(name) || GoSyntaxRewriter.DescendantsAndSelf(statement).Any(node => node switch {
     GoAssign assignment => assignment.Left.Any(left => IsNamed(left, name)),
     GoIncDec step => IsNamed(step.Target, name),
     GoRange range => IsNamed(range.Key, name) || IsNamed(range.Value, name),

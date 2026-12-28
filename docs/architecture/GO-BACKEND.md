@@ -191,7 +191,11 @@ another one holds is that one (#3994, `Passes/GoCopiedNames.cs`): `x = a[k]`, `k
 `key := v` for `t := v` and a later `key := t`; not where a closure, an address or a write in between could tell. A
 negation goes inside its condition where that asks for no further `!`, `a == nil || *a == ""`, and not into an order
 of floats, which `NaN` would answer differently; a truth value is not compared with `true`; an `if` around nothing is
-not written where its condition neither writes nor traps (#3995, #3996, `Passes/GoPlainConditions.cs`). A constant, `nil` among them, waits in no
+not written where its condition neither writes nor traps (#3995, #3996, `Passes/GoPlainConditions.cs`). The class of
+an object is asked for once (#4043, `Passes/GoNamedCasts.cs`): `if dog := plyAnimalAsDog(a); dog != nil { … dog.Name … }`
+for a test whose block casts `a` again, and `dog := plyAnimalToDog(a)` in front of statements that repeat that cast, where
+it is the first thing the statement evaluates, up to the next write to `a`; not for a variable a closure or an address
+reaches, nor in a function with a `goto`. A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
 is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`
