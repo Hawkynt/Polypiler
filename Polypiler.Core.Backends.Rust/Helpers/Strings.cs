@@ -258,6 +258,11 @@ internal static partial class Strings {
           index as usize
       }
       """, []),
+    ["ply_list_row"] = ("""
+      fn ply_list_row<T>(list: &[T], index: i32) -> &T {
+          &list[ply_list_index(index, list.len())]
+      }
+      """, ["ply_list_index"]),
     ["ply_list_row_mut"] = ("""
       fn ply_list_row_mut<T>(list: &mut [T], index: i32) -> &mut T {
           let at = ply_list_index(index, list.len());
