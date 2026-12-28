@@ -342,8 +342,6 @@ public static partial class JavaScriptFrontend {
     List<Candidate> chosen;
     if (exports is null) {
       chosen = candidates;
-      if (candidates.Count == 0)
-        diagnostics.Add(UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1));
     } else {
       chosen = [];
       foreach (var name in exports) {
@@ -475,6 +473,10 @@ public static partial class JavaScriptFrontend {
       Initializer = assigning?.Name ?? initializer?.Name,
       DynamicSemantics = lowering.Helpers.Count > 0 ? Semantics.Language : null
     };
+
+    // A module of no function, no type and no value it hands out would be written as an empty one: refused by name instead (#4140).
+    if (module is { Functions.Count: 0, Types.Count: 0 } && !module.Globals.Any(global => global.IsPublic) && !module.Constants.Any(constant => constant.IsPublic))
+      diagnostics.Add(UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1));
 
     // An overridden method called on the object a constructor is making would run before the fields of the derived class have their values in C#'s order and after it in JavaScript's.
     foreach (var (_, call) in IrConstruction.VirtualCalls(module))
