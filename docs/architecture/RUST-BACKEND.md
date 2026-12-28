@@ -448,7 +448,13 @@ a function capture:
   writes by a copy of its own - only where the closure is the argument of a call whose callee does
   nothing with it but call it, or is called where it is made (the branch of a conditional that needs
   statements, block/magma.js's key schedule, #2870), so that no one can write the array while the
-  copy lives (any other captured array is refused); one that may be null stays an `Option`. An array
+  copy lives; one that may be null stays an `Option`. An array written before the closure is
+  made is copied the same way, where nothing writes it while the closure lives - neither the closure,
+  nor the statement that holds it (the array a sort orders), nor anything after it or in a loop around
+  it - and the callee only calls the closure or passes it on to a callee that does (#4135, the
+  comparator of asymmetric/ntru.js and asymmetric/classic-mceliece.js); a shared list is captured by
+  its `Rc` there (the copy a typed array's sort makes, compression/lzwl.js). Any other captured array
+  is refused. An array
   a closure called where it is made gives back is a new one where the closure makes every array it
   returns (a getter's `this._key ? new Uint8Array(this._key) : null`, aead/gift-cofb.js, #2872). A variable declared in a loop's body is a new one each pass, as `let`
   in Rust is;
@@ -678,7 +684,7 @@ held by two of them or passed on where no variable holds it, an array a shared l
 another array while it lives, or gives the array away whole, a function value that takes or gives more than values, other function values, arrays and shared lists,
 one that writes the array it is given, two function values
 compared with each other, an array a closure captures that is
-written, or a variable other than a value that is assigned, collections (`Collection`), `using`, a global
+written while the closure lives, or a variable other than a value that is assigned, collections (`Collection`), `using`, a global
 array without a first value of a known length or used as a whole (passed on, iterated as a slice) unless it is a
 table nothing writes, a global function value without a first value, a module initializer that lets an exception out, a record with a floating-point field,
 a method that passes on the object of a hierarchy; an array safe Rust cannot own (written and shared by two variables while both live, or a parameter and a new
