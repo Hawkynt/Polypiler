@@ -148,6 +148,7 @@ public sealed class CppFrameArrayTests {
   [TestCase("part", true)]
   [TestCase("grown", false)]
   [TestCase("address", false)]
+  [TestCase("bound", false)]
   [TestCase("unused", false)]
   [Category("Slow")]
   public void AList_IsInTheFrameWhereItKeepsItsLength(string use, bool isInFrame) {
@@ -167,6 +168,7 @@ public sealed class CppFrameArrayTests {
         new IrDeclare(b, new IrCollection(IrCollectionOp.ListNew, list, [])), new IrDeclare(i, I(use == "part" ? 1 : 0)), append,
         new IrReturn(Bin(IrBinaryOp.Add, new IrCollection(IrCollectionOp.ListGet, IrType.I32, [R(b), I(1)]), new IrCollection(IrCollectionOp.ListCount, IrType.I32, [R(b)])))
       ],
+      "bound" => [new IrReturn(Bin(IrBinaryOp.Add, second, new IrCollection(IrCollectionOp.ListGet, IrType.I32, [new IrBind(a, new IrCollection(IrCollectionOp.ListFromArray, list, [numbers])), I(2)])))],
       "grown" => [new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [R(a), I(4)])), new IrReturn(second)],
       _ => [new IrReturn(R(n))]
     };
@@ -174,6 +176,7 @@ public sealed class CppFrameArrayTests {
     if (use == "address")
       module = ImportCSharp("public static class Lists { public static unsafe int F(int n) { int[] a = { n, 5, 6 }; fixed (int* p = &a[1]) *p += n; return a[1]; } }");
 
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
     module = Legalize(module, CppProfile.Cpp20);
     var source = Source(module, CppProfile.Cpp20);
     Assert.That(source.Contains("std::array<std::int32_t, 3> a = {", StringComparison.Ordinal), Is.EqualTo(isInFrame), source);

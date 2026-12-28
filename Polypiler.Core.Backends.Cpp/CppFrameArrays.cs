@@ -99,18 +99,14 @@ internal sealed class CppFrameArrays {
         IrForEachCollection each => each.Collection,
         _ => null
       }).OfType<IrExpr>()));
-    // Whoever has the address of an element has the array.
+    // Whoever has a reference to an element has the array.
     var kept = nodes.Select(node => node switch {
       IrBind bind => bind.Local,
-      IrRef { Place: var place } => HolderOf(place),
-      IrIntrinsic { Op: IrIntrinsicOp.AddressOf, Arguments: [var place] } => HolderOf(place),
+      IrRef { Place: var place } when IrTree.Operands(place) is [IrLocalRef { Local: var array }, ..] => array,
       _ => null
     }).OfType<IrLocal>().Concat(statements.OfType<IrAssign>().Select(assign => assign.Local)).Concat(CppInPlace.Captured(function.Body)).ToHashSet();
     return local => !kept.Contains(local) && named.TryGetValue(local, out var count) && count == works.GetValueOrDefault(local);
   }
-
-  /// <summary>The variable whose array an element is one of.</summary>
-  private static IrLocal? HolderOf(IrExpr place) => IrTree.Operands(place) is [IrLocalRef { Local: var array }, ..] ? array : null;
 
   private static Dictionary<IrLocal, int> Counted(IEnumerable<IrExpr> expressions)
     => expressions.OfType<IrLocalRef>().GroupBy(reference => reference.Local).ToDictionary(reads => reads.Key, reads => reads.Count());
