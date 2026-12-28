@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Polypiler.Core.Backends.Cpp;
@@ -164,7 +167,28 @@ public sealed class CppRowTests {
     if (use == "read behind")
       rest = [other];
     var body = Block([new IrDeclare(r, Made()), .. before, new IrDeclare(a, load), .. rest, new IrReturn(new IrCollection(IrCollectionOp.ListGet, IrType.I32, [R(a), I(1)]))]);
-    Assert.That(CppTakenRows.Of(body, new System.Collections.Generic.HashSet<IrLocal>()), isTaken ? Is.EqualTo(new[] { ((IrExpr)load, r) }) : Is.Empty);
+    Assert.That(CppTakenRows.Of(body, new HashSet<IrLocal>()), isTaken ? Is.EqualTo(new[] { ((IrExpr)load, r) }) : Is.Empty);
+  }
+
+  /// <summary>Test design 2: a loop over the rows of a list, as JavaScript's <c>for</c> … <c>of</c> is, whose variable takes room beside them.</summary>
+  [TestCase(341, true)]
+  [TestCase(342, false)]
+  [Category("Slow")]
+  public void TheRowsOfAList_AreWalkedOver(int length, bool isInFrame) {
+    var (row, rows) = (IrType.List(IrType.I32), IrType.List(IrType.List(IrType.I32)));
+    var (n, r, a, x) = (L("n", IrType.I32), L("r", rows), L("a", row), L("x", IrType.I32));
+    IrExpr Row(int first) => new IrCollection(IrCollectionOp.ListOf, row, [R(n), .. Enumerable.Range(first, length - 1).Select(value => I(value))]);
+    var sum = new IrAssign(n, Bin(IrBinaryOp.Add, R(n), R(x)));
+    var module = new IrModule("Walks", [Function("f", IrType.I32, [n], [
+      new IrDeclare(r, new IrCollection(IrCollectionOp.ListOf, rows, [Row(1), Row(5)])),
+      new IrForEachCollection(R(r), EnumerationMode.Live, a, null, Block(new IrForEachCollection(R(a), EnumerationMode.Live, x, null, Block(sum)))),
+      new IrReturn(R(n))
+    ]) with { IsPublic = true }]);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var source = Source(module, CppProfile.Cpp20);
+    Assert.That(source.Contains($"std::array<std::array<std::int32_t, {length}>, 2> r", StringComparison.Ordinal), Is.EqualTo(isInFrame), source);
+    Assert.That(CompileAndRun(module, CppProfile.Cpp20, "#include \"walks.hpp\"\n#include <iostream>\nint main() { std::cout << walks::f(9); }\n"),
+      Is.EqualTo(Convert.ToString(Eval(module, "f", 9), CultureInfo.InvariantCulture)));
   }
 
 }
