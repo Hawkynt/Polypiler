@@ -13,7 +13,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-idle-checks.feature</c> (#3855, #3856, #3857): checks whose
+/// The steps of <c>tests/features/lang/go/be-go-idle-checks.feature</c> (#3855, #3856, #3857, #3920): checks whose
 /// answer is known, vetted, built and run by the pinned go, and compared with the C# compiler's build of the same source.
 /// </summary>
 [Binding, Scope(Feature = "Go backend: checks that cannot fail")]
@@ -30,6 +30,9 @@ public sealed class GoIdleCheckSteps {
 
   [Given("^the C# divisions of numbers at the limits$")]
   public void TheDivisions() => this.Compile("Divisions", GoIdleCheckCases.Divisions, GoIdleCheckCases.DivisionCalls);
+
+  [Given("^the C# checked operations at the limits$")]
+  public void TheCheckedOperations() => this.Compile("Checked", GoIdleCheckCases.Checked, GoIdleCheckCases.CheckedCalls);
 
   [Given("^the C# loads and stores in parts of views$")]
   public void TheParts() {

@@ -11,7 +11,7 @@ using static Polypiler.Tests.Backends.Go.GoIr;
 namespace Polypiler.Tests.Backends.Go;
 
 /// <summary>
-/// A check whose answer is known is not written: of a receiver (#3855), of a signed division (#3856), of a part of a
+/// A check whose answer is known is not written: of a receiver (#3855), of a signed division (#3856), of a checked operation (#3920), of a part of a
 /// view in front of a load (#3857). <c>be-go-idle-checks.feature</c> compares what the packages compute with .NET.
 /// </summary>
 [TestFixture]
@@ -140,6 +140,60 @@ public sealed class IdleCheckTests {
       Assert.That(Text(module), Does.Contain("return 8 / x\n"));
       Assert.That(Text(module, TargetPassOptions.None), Does.Contain("return plyDivInt32(8, x)\n"));
       Assert.That(Text(module, new() { Disabled = new HashSet<string> { GoEmitter.KnownBounds.Id } }), Does.Contain("return plyDivInt32(8, x)\n"));
+    });
+  }
+
+  // The number fits.
+  [TestCase("if (x > 2147483635) return 0; return checked(x + 12);", "return x + 12")]
+  [TestCase("if (x < -2147483636) return 0; return checked(x - 12);", "return x - 12")]
+  [TestCase("if (x < -536870912 || x > 536870911) return 0; return checked(x * 4);", "return x * 4")]
+  [TestCase("if (x < -2147483647) return 0; return checked(-x);", "return -x")]
+  [TestCase("if (n < -2147483648 || n > 2147483647) return 0; return checked((int)n);", "return int32(n)")]
+  [TestCase("if (x < 0 || x > 255) return 0; return checked((byte)x);", "return int32(uint8(x))")]
+  [TestCase("if (x < 0) return 0; return (int)(checked((uint)x) >> 1);", "uint32(x)")]
+  [TestCase("for (var i = 0; i < 8; ++i) y += checked((int)((long)i + 12)); return y;", "y += i + 12")]
+  [TestCase("for (var i = 0; i < 8; ++i) y += a[checked((int)((long)i + 12))]; return y;", "a[i+12]")]
+  [TestCase("if (n < 0 || n > 9) return 0; return a[checked((int)n)];", "return a[n]")]
+  [TestCase("a[checked((int)n)] = a[1]; return 0;", "a[n] = a[1]")]
+  // It may not.
+  [TestCase("if (x > 2147483636) return 0; return checked(x + 12);", "return plyAddCheckedInt32(x, 12)")]
+  [TestCase("if (x < -2147483637) return 0; return checked(x - 12);", "return plySubCheckedInt32(x, 12)")]
+  [TestCase("if (x < -536870912 || x > 536870912) return 0; return checked(x * 4);", "return plyMulCheckedInt32(x, 4)")]
+  [TestCase("return checked(-x);", "return plyNegCheckedInt32(x)")]
+  [TestCase("if (n < -2147483648 || n > 2147483648) return 0; return checked((int)n);", "return plyConvInt64ToInt32(n)")]
+  [TestCase("if (x < 0 || x > 256) return 0; return checked((byte)x);", "plyConvInt32ToUint8(x)")]
+  [TestCase("if (x < -1) return 0; return (int)(checked((uint)x) >> 1);", "plyConvInt32ToUint32(x)")]
+  [TestCase("System.Action raise = () => x = int.MaxValue; if (x > 5) return 0; raise(); return checked(x + 12);", "plyAddCheckedInt32(x, 12)")]
+  [TestCase("a[checked((int)n)] = Next(); return 0;", "plyConvInt64ToInt32(n)")]
+  public void ACheckedOperation_IsGosWhereItsNumberFits(string body, string expected)
+    => Assert.That(Text(PrototypeFixture.Import("S.cs", "public static class S { static int _n; static int Next() { _n = _n + 1; return _n; } public static int F(int x, int y, long n, int[] a) { " + body + " } }")), Does.Contain(expected));
+
+  [Test]
+  public void ACheckedProductOfUnsignedLongs_StaysWithTheHelper()
+    => Assert.That(Text(PrototypeFixture.Import("S.cs", "public static class S { public static ulong F(ulong x, ulong y) => checked(x * y); }")), Does.Contain("return plyMulCheckedUint64(x, y)"));
+
+  [Test]
+  public void AnIndexOfAListBesideAReadOfOne_IsGosOwnUnlessAClassIsAskedFor() => Assert.Multiple(() => {
+    string Written(string body) => Text(PrototypeFixture.Import("S.cs", "using System; using System.Collections.Generic; public static class S { public static void F(List<int> l, long n) { " + body + " } }"));
+    Assert.That(Written("l[checked((int)n)] = l[1] + 1;"), Does.Contain("(*l)[n] = (*l)[1] + 1"));
+    Assert.That(Written("try { l[checked((int)n)] = l[1] + 1; } catch (OverflowException) { l.Clear(); }"), Does.Contain("plyConvInt64ToInt32(n)"));
+  });
+
+  [Test]
+  public void ACheckedOperationThatStandsTwice_IsGosWhereItFitsInBothPlaces() {
+    var sum = Bin(IrBinaryOp.AddChecked, R(_x), I(12));
+    string Written(int second) => Text(new("M", [Function("f", IrType.I32, [_x, _y], new IrIf(Bin(IrBinaryOp.Less, R(_x), I(9)), Block(new IrReturn(sum)), null), new IrAssign(_x, I(second)), new IrReturn(sum))]));
+    Assert.That(Written(5), Does.Not.Contain("plyAddCheckedInt32("));
+    Assert.That(Written(int.MaxValue), Does.Contain("plyAddCheckedInt32(").And.Not.Contain("return x + 12"));
+  }
+
+  [Test]
+  public void TheCheckedOperations_ArePartOfO0008() {
+    var module = PrototypeFixture.Import("S.cs", "public static class S { public static int F(int x) { if (x > 99) return 0; return checked(x + 12); } }");
+    Assert.Multiple(() => {
+      Assert.That(Text(module), Does.Contain("return x + 12\n"));
+      Assert.That(Text(module, TargetPassOptions.None), Does.Contain("return plyAddCheckedInt32(x, 12)\n"));
+      Assert.That(Text(module, new() { Disabled = new HashSet<string> { GoEmitter.KnownBounds.Id } }), Does.Contain("return plyAddCheckedInt32(x, 12)\n"));
     });
   }
 

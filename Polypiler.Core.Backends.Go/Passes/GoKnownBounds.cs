@@ -30,8 +30,8 @@ public sealed class GoKnownBounds {
   /// <summary>What holds in front of a statement; <see langword="null"/> in a function whose variables change where no assignment stands.</summary>
   private (RangeAnalysis Ranges, RelationalAnalysis Relations)? _facts;
 
-  /// <summary>What is told every division and where it stands; <see langword="null"/> where the pass asks for bounds alone.</summary>
-  private Action<IrBinary, ProgramPoint?>? _divided;
+  /// <summary>What is told every operation that may trap and where it stands; <see langword="null"/> where the pass asks for bounds alone.</summary>
+  private Action<IrExpr, ProgramPoint?>? _asked;
 
   private GoKnownBounds(IrFunction function, Lazy<GoNullness> nulls) {
     this._mayBeNull = local => nulls.Value.MayBeNull(function.Name, local);
@@ -62,30 +62,68 @@ public sealed class GoKnownBounds {
     return Same(functions, module.Functions) ? module : module with { Functions = functions };
   }
 
-  /// <summary>The divisions of signed integers that never overflow (#3856), each with whether its divisor is never 0 either.</summary>
+  /// <summary>
+  /// The operations on integers whose result always is one of their type: divisions of signed ones that never overflow
+  /// (#3856), each with whether its divisor is never 0 either, and checked conversions, sums, differences, products and
+  /// negations (#3920).
+  /// </summary>
   /// <param name="module">The module as it is written.</param>
   /// <param name="nulls">Which strings of it may be <c>null</c>.</param>
-  /// <returns>The divisions by their nodes; one that stands in several places is there where it holds in all of them.</returns>
-  internal static Dictionary<IrBinary, bool> Divisions(IrModule module, GoNullness nulls) {
-    var found = new Dictionary<IrBinary, bool>(ReferenceEqualityComparer.Instance);
-    var open = new HashSet<IrBinary>(ReferenceEqualityComparer.Instance);
-    foreach (var function in module.Functions.Where(function => IrTree.Nodes(function.Body).Any(IsDivision))) {
+  /// <returns>The operations by their nodes, <see langword="true"/> for one that never traps; one that stands in several places is there where it holds in all of them.</returns>
+  internal static Dictionary<IrExpr, bool> Fitting(IrModule module, GoNullness nulls) {
+    var found = new Dictionary<IrExpr, bool>(ReferenceEqualityComparer.Instance);
+    var open = new HashSet<IrExpr>(ReferenceEqualityComparer.Instance);
+    foreach (var function in module.Functions.Where(function => IrTree.Nodes(function.Body).Any(node => IsDivision(node) || IsChecked(node)))) {
       var bounds = new GoKnownBounds(function, new(() => nulls));
-      bounds._divided = (division, point) => {
-        var (dividend, divisor) = (bounds.Range(division.Left, point), bounds.Range(division.Right, point));
-        if (dividend.Min > ValueRange.Of(division.Type).Min || divisor.Min > -1 || divisor.Max < -1)
-          found[division] = (divisor.Min > 0 || divisor.Max < 0) && found.GetValueOrDefault(division, true);
+      bounds._asked = (operation, point) => {
+        if (bounds.Fits(operation, point) is { } neverTraps)
+          found[operation] = neverTraps && found.GetValueOrDefault(operation, true);
         else
-          open.Add(division);
+          open.Add(operation);
       };
       bounds.Block(function.Body, true);
     }
 
-    foreach (var division in open)
-      found.Remove(division);
+    foreach (var operation in open)
+      found.Remove(operation);
 
     return found;
   }
+
+  /// <summary>Whether an operation whose result always is one of its type never traps at all; <see langword="null"/> where the result may be none.</summary>
+  private bool? Fits(IrExpr operation, ProgramPoint? point) {
+    var operands = IrTree.Operands(operation).Select(operand => this.Range(operand, point)).ToList();
+    var type = ValueRange.Of(operation.Type);
+    if (!IsDivision(operation))
+      return type.Covers(operation is IrConvert ? operands[0] : operation is IrBinary binary ? Exact(binary.Op, operands[0], operands[1]) : new(-operands[0].Max, -operands[0].Min)) ? true : null;
+
+    var (dividend, divisor) = (operands[0], operands[1]);
+    return dividend.Min > type.Min || divisor.Min > -1 || divisor.Max < -1 ? divisor.Min > 0 || divisor.Max < 0 : null;
+  }
+
+  /// <summary>The interval of a sum, a difference or a product before it is brought into its type.</summary>
+  private static ValueRange Exact(IrBinaryOp op, ValueRange left, ValueRange right) {
+    switch (op) {
+      case IrBinaryOp.Add or IrBinaryOp.AddChecked:
+        return new(left.Min + right.Min, left.Max + right.Max);
+      case IrBinaryOp.Subtract or IrBinaryOp.SubtractChecked:
+        return new(left.Min - right.Max, left.Max - right.Min);
+      // Two numbers of more than 63 bits may leave the 128 the interval is counted in.
+      case var _ when left.Max > long.MaxValue || right.Max > long.MaxValue:
+        return new(Int128.MinValue, Int128.MaxValue);
+      default:
+        Int128[] corners = [left.Min * right.Min, left.Min * right.Max, left.Max * right.Min, left.Max * right.Max];
+        return new(corners.Min(), corners.Max());
+    }
+  }
+
+  /// <summary>Whether an expression traps where the result is no integer of its type, of at most 64 bits.</summary>
+  private static bool IsChecked(IrExpr expression) => expression is { Type: { IsInteger: true, IsBigInt: false, Bits: <= 64 } } && expression switch {
+    IrConvert { Contract: IrConversion.Trap, Operand.Type: { IsInteger: true, IsBigInt: false, Bits: <= 64 } } => true,
+    IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked } => true,
+    IrUnary { Op: IrUnaryOp.NegateChecked } => true,
+    _ => false
+  };
 
   private static bool IsDivision(IrExpr expression)
     => expression is IrBinary { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder, Type: { IsInteger: true, IsSigned: true } };
@@ -124,8 +162,8 @@ public sealed class GoKnownBounds {
     if (expression is IrLambda lambda)
       return this.Block(lambda.Body, false) is var body && ReferenceEquals(body, lambda.Body) ? lambda : lambda with { Body = body };
 
-    if (this._divided is { } divided && IsDivision(expression))
-      divided((IrBinary)expression, point);
+    if (this._asked is { } asked && (IsDivision(expression) || IsChecked(expression)))
+      asked(expression, point);
 
     var operands = IrTree.Operands(expression);
     var written = operands.Select(operand => this.Expression(operand, point)).ToList();
@@ -181,8 +219,7 @@ public sealed class GoKnownBounds {
         var (left, right) = (this.Range(first, point), this.Range(second, point));
         return bound.Op == IrIntrinsicOp.Min ? new(Int128.Min(left.Min, right.Min), Int128.Min(left.Max, right.Max)) : new(Int128.Max(left.Min, right.Min), Int128.Max(left.Max, right.Max));
       case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract } sum:
-        var (one, other) = (this.Range(sum.Left, point), this.Range(sum.Right, point));
-        var exact = sum.Op == IrBinaryOp.Add ? new ValueRange(one.Min + other.Min, one.Max + other.Max) : new ValueRange(one.Min - other.Max, one.Max - other.Min);
+        var exact = Exact(sum.Op, this.Range(sum.Left, point), this.Range(sum.Right, point));
         return type.Covers(exact) ? exact : type;
       case IrConst constant:
         return ValueRange.Of(IrOperators.Number(constant.Type, constant.Value));

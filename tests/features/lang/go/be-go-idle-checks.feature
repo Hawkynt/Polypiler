@@ -14,6 +14,8 @@ Feature: Go backend: checks that cannot fail
       | calls on objects that may be missing | go1.27  |
       | divisions of numbers at the limits   | go1.18  |
       | divisions of numbers at the limits   | go1.27  |
+      | checked operations at the limits     | go1.18  |
+      | checked operations at the limits     | go1.27  |
       | loads and stores in parts of views   | go1.18  |
       | loads and stores in parts of views   | go1.27  |
 
@@ -39,6 +41,18 @@ Feature: Go backend: checks that cannot fail
       | if (y <= 0) throw new System.Exception(); return x / y; | return x / y                 |
       | return x / y;                                           | return plyDivInt32(x, y)     |
       | return int.MinValue / x;                                | plyDivInt32(-2147483648, x)  |
+
+  Scenario Outline: What a checked operation is written as
+    Given the C# source "public static class S { public static int F(int x, long n) { <body> } }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "<text>"
+
+    Examples:
+      | body                                                     | text                             |
+      | if (x > 99) return 0; return checked(x + 12);            | return x + 12                    |
+      | if (n < 0 \|\| n > 9) return 0; return checked((int)n);  | return int32(n)                  |
+      | return checked(x + 12);                                  | return plyAddCheckedInt32(x, 12) |
+      | return checked((int)n);                                  | return plyConvInt64ToInt32(n)    |
 
   Scenario Outline: What a load from a part is written as
     Given the C# source "using System; using System.Buffers.Binary; public static class S { public static uint F(ReadOnlySpan<byte> h, int i) => BinaryPrimitives.ReadUInt32LittleEndian(<part>); }"

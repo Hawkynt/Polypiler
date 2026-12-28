@@ -265,9 +265,9 @@ public static partial class GoEmitter {
       IrNew created => this._makers.ContainsKey(created.Constructor.Function),
       IrCollection { Op: IrCollectionOp.MapGet } => true,
       IrCollection operation => IrCollections.Kind(operation.Op) != IrTypeKind.List && IrCollections.Mutates(operation.Op),
-      IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt,
-      IrUnary { Op: IrUnaryOp.NegateChecked } => true,
-      IrConvert { Contract: not IrConversion.Wrap } => !this._exact.ContainsKey(node) && !this._indexes.Contains(node),
+      IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => (binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt) && !this._fitting.ContainsKey(binary),
+      IrUnary { Op: IrUnaryOp.NegateChecked } => !this._fitting.ContainsKey(node),
+      IrConvert { Contract: not IrConversion.Wrap } => !this._exact.ContainsKey(node) && !this._indexes.Contains(node) && !this._fitting.ContainsKey(node),
       IrIntrinsic operation => ChangesElements(operation) || MayLeaveView(operation) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
       IrArrayLength length => this.MayBeNull(length.Array),
       IrBoundMethod { Receiver: { } receiver } => !this.IsObject(receiver),
@@ -278,14 +278,14 @@ public static partial class GoEmitter {
     /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global, a list, a view, what a reference names, a byte of a string, the method of an interface.</summary>
     private bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => this.IsOfBytes(node) || node is IrBoundMethod { Receiver.Type.ClassType: null } or IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrCollection or IrRefLoad || (node is IrIntrinsic operation && ReadsElements(operation))
         // The order of a panic of an operator and a call is open in Go (#3856).
-        || (node is IrBinary division && this._divisions.TryGetValue(division, out var isNeverZero) && !isNeverZero && this.NeverOverflows(division)));
+        || (node is IrBinary division && this._fitting.TryGetValue(division, out var isNeverZero) && !isNeverZero && this.NeverOverflows(division)));
 
     private GoExpr Unary(IrUnary unary) {
       if (unary.Type.IsBigInt)
         return NewBig(unary.Op == IrUnaryOp.BitNot ? "Not" : "Neg", this.Expression(unary.Operand));
 
       switch (unary.Op) {
-        case IrUnaryOp.NegateChecked when unary.Type.IsInteger:
+        case IrUnaryOp.NegateChecked when unary.Type.IsInteger && !this._fitting.ContainsKey(unary):
           return this.CallHelper(GoHelpers.Negated(unary.Type), unary.Type, this.Expression(unary.Operand));
         case IrUnaryOp.Negate or IrUnaryOp.NegateChecked:
           return new GoUnary("-", this.Expression(unary.Operand)) { Type = unary.Type };
@@ -365,7 +365,7 @@ public static partial class GoEmitter {
         return this.Inexpressible($"{binary.Op} of {type}");
 
       switch (binary.Op) {
-        case IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked when type.IsInteger: {
+        case IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked when type.IsInteger && !this._fitting.ContainsKey(binary): {
           var operands = this.Operands(binary.Left, binary.Right);
           return this.CallHelper(GoHelpers.Checked(binary.Op, type), type, operands);
         }
@@ -438,7 +438,7 @@ public static partial class GoEmitter {
     }
 
     /// <summary>Whether a signed division never overflows. One by constants alone stays with the helper: Go refuses to compile it where they are 0.</summary>
-    private bool NeverOverflows(IrBinary binary) => this._divisions.ContainsKey(binary) && IrTree.Nodes(binary.Right).Any(node => node is not (IrConst or IrConstRef or IrConvert or IrUnary or IrBinary));
+    private bool NeverOverflows(IrBinary binary) => this._fitting.ContainsKey(binary) && IrTree.Nodes(binary.Right).Any(node => node is not (IrConst or IrConstRef or IrConvert or IrUnary or IrBinary));
 
     /// <summary>The value of a constant or of one of the module, widened or not; <see langword="null"/> for any other expression.</summary>
     private static long? Constant(IrExpr expression) => expression switch {
@@ -599,9 +599,12 @@ public static partial class GoEmitter {
       if (this._exact.TryGetValue(conversion, out var exact))
         return exact.Type.IsInteger ? this.Convert(new(to, exact, IrConversion.Wrap)) : this.Conversion(to, this.Expression(exact));
 
+      if (this._fitting.ContainsKey(conversion))
+        conversion = conversion with { Contract = IrConversion.Wrap };
+
       var narrows = conversion.Contract == IrConversion.Wrap && from.IsInteger && to.IsInteger && to.Bits <= from.Bits && GoHelpers.GoName(from) != GoHelpers.GoName(to);
       if (narrows) {
-        var fewest = Fewest(conversion);
+        var fewest = this.Fewest(conversion);
         // What is left may be no conversion, or one of a BigInt or a double, which is written another way.
         if (fewest is not IrConvert { Operand.Type.IsInteger: true } remaining)
           return this.Expression(fewest);

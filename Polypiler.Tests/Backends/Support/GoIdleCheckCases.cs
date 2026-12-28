@@ -6,7 +6,7 @@ using Polypiler.Prototype.Testing;
 namespace Polypiler.Backends.Testing;
 
 /// <summary>
-/// Checks whose answer is known: of a receiver (#3855), of a signed division (#3856) and of a part of a view in front
+/// Checks whose answer is known: of a receiver (#3855), of a signed division (#3856), of a checked operation (#3920) and of a part of a view in front
 /// of a load (#3857), in C# the C# compiler builds as well, whose results and traps are the expected ones.
 /// </summary>
 internal static class GoIdleCheckCases {
@@ -135,6 +135,53 @@ internal static class GoIdleCheckCases {
     .. from method in new[] { "Any", "AnyLeft", "Positive", "NotNegative", "FromMinusOne", "BelowMinusOne", "Dividend", "Compound", "OrderOfTwo", "Captured" } from x in _numbers from y in _numbers select new PrototypeCall(method, [x, y]),
     .. from method in new[] { "Length", "Loop", "OrderOfTraps", "OrderOfTrapsTurned" } from a in _arrays from x in new[] { int.MinValue, -1, 0, 1, 4 } select new PrototypeCall(method, [a, x]),
     .. from x in new[] { -1, 0, 3 } from a in _arrays select new PrototypeCall("Order", [x, a])
+  ];
+
+  /// <summary>Checked operations whose numbers may leave their type, or are known not to.</summary>
+  public const string Checked = """
+    using System;
+    using System.Collections.Generic;
+
+    public static class Checked {
+      private static int _log;
+      private static int Log(int x) { _log = _log * 10 + x; return x; }
+      public static int Sum(int x) { if (x > 2147483635) return 0; return checked(x + 12); }
+      public static int SumOver(int x) { if (x > 2147483636) return 0; return checked(x + 12); }
+      public static int Difference(int x) { if (x < -2147483636) return 0; return checked(x - 12); }
+      public static int DifferenceOver(int x) { if (x < -2147483637) return 0; return checked(x - 12); }
+      public static int Product(int x) { if (x < -536870912 || x > 536870911) return 0; return checked(x * 4); }
+      public static int ProductOver(int x) { if (x < -536870912 || x > 536870912) return 0; return checked(x * 4); }
+      public static int Negation(int x) { if (x == int.MinValue) return 0; return checked(-x); }
+      public static int NegationFrom(int x) { if (x < -2147483647) return 0; return checked(-x); }
+      public static int NegationAny(int x) => checked(-x);
+      public static byte Byte(int x) { if (x < 0 || x > 255) return 7; return checked((byte)x); }
+      public static byte ByteOver(int x) { if (x < 0 || x > 256) return 7; return checked((byte)x); }
+      public static uint Unsigned(int x) { if (x < 0) return 7; return checked((uint)x); }
+      public static uint UnsignedUnder(int x) { if (x < -1) return 7; return checked((uint)x); }
+      public static int Narrow(long x) { if (x < int.MinValue || x > int.MaxValue) return 7; return checked((int)x); }
+      public static int NarrowOver(long x) { if (x < int.MinValue || x > 2147483648) return 7; return checked((int)x); }
+      public static long Long(long x) { if (x < -1000000 || x > 1000000) return 7; return checked(x * x * 3 - x); }
+      public static ulong Huge(ulong x) => checked(x * x);
+      public static int Closure(int x) { Action raise = () => x = int.MaxValue; if (x > 5) return 0; raise(); return checked(x + 12); }
+      public static int Loop(int[] a) { var s = 0; for (var i = 0; i < 20; ++i) s = checked(s + a[checked((int)((long)i * 3 % 4))] + checked(i * 4 + 1)); return s; }
+      public static int[] Stretch(int[] a) { for (var i = 0; i < 4; ++i) a[checked((int)((long)i + 4))] = a[checked((int)((long)i + 4))] ^ a[i]; return a; }
+      public static int[] Store(int[] a, long n) { a[checked((int)n)] = a[1] + 1; return a; }
+      public static int StoreLogged(int[] a, long n) { _log = 0; try { a[checked((int)n)] = Log(3); return _log; } catch (Exception) { return -_log - 1; } }
+      public static int List(int[] a, long n) { var l = new List<int>(a); _log = 0; try { l[checked((int)n)] = l[1] + 1; return l[0] * 100 + l[1]; } catch (Exception) { return -1; } }
+      public static int Order(int x) { _log = 0; if (x > 9) return 0; try { return checked(x + 12) + Log(3) + checked(x - 2147483647); } catch (Exception) { return -_log - 1; } }
+    }
+    """;
+
+  private static readonly int[] _edges = [int.MinValue, int.MinValue + 1, -2147483637, -2147483636, -536870913, -536870912, -1, 0, 1, 5, 9, 10, 255, 256, 257, 536870911, 536870912, 2147483635, 2147483636, 2147483637, int.MaxValue];
+
+  /// <summary>The calls of <see cref="Checked"/>.</summary>
+  public static IEnumerable<PrototypeCall> CheckedCalls { get; } = [
+    .. from method in new[] { "Sum", "SumOver", "Difference", "DifferenceOver", "Product", "ProductOver", "Negation", "NegationFrom", "NegationAny", "Byte", "ByteOver", "Unsigned", "UnsignedUnder", "Closure", "Order" } from x in _edges select new PrototypeCall(method, [x]),
+    .. from method in new[] { "Narrow", "NarrowOver", "Long" } from x in new[] { long.MinValue, -2147483649, -2147483648, -1000001, -1000000, 0, 1000000, 1000001, 2147483647, 2147483648, 2147483649, long.MaxValue } select new PrototypeCall(method, [x]),
+    .. from x in new ulong[] { 0, 4294967295, 4294967296, ulong.MaxValue } select new PrototypeCall("Huge", [x]),
+    .. from method in new[] { "Loop", "Stretch" } from a in new[] { new[] { 1, 2, 3, 4, 5, 6, 7, 8 }, [int.MaxValue, 1, 1, 1, 1, 1, 1, 1] } select new PrototypeCall(method, [a]),
+    .. from n in new[] { 0L, 1, 2 } select new PrototypeCall("Store", [new[] { 5, 7, 9 }, n]),
+    .. from method in new[] { "StoreLogged", "List" } from n in new[] { long.MinValue, -1, 0, 1, 2, 3, 2147483648, 4294967296, long.MaxValue } select new PrototypeCall(method, [new[] { 5, 7, 9 }, n])
   ];
 
   /// <summary>Numbers read from and written to parts of views.</summary>

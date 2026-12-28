@@ -50,7 +50,7 @@ public static partial class GoEmitter {
       var table = IrEffectQuery.Of(this._module);
       var own = this.EffectsOfNode(expression, table);
       return expression is IrBlockValue or IrLambda or IrThrowExpression ? new(own, false)
-        : IrTree.Operands(expression).Aggregate(new Doing(own, expression is IrArrayLoad || !own.MayTrap), (doing, operand) => doing.With(this.DoingOf(operand, withoutCalls)));
+        : IrTree.Operands(expression).Aggregate(new Doing(own, expression is IrArrayLoad || !own.MayTrap || (!this._asksForClasses && expression is IrCollection { Op: IrCollectionOp.ListGet })), (doing, operand) => doing.With(this.DoingOf(operand, withoutCalls)));
     }
 
     /// <summary>Whether Go writes an expression as the call of a function of the package and nothing behind it: a string may come as a pointer that is read behind the call.</summary>
@@ -67,7 +67,7 @@ public static partial class GoEmitter {
       IrLambda or IrThrowExpression => table.Expression(node),
       IrFieldLoad load when load.Target.Type.IsObject && this.IsObject(load.Target) => table.Node(node) with { MayTrap = false },
       IrArrayLength length when !this.MayBeNull(length.Array) => IrEffects.None,
-      IrBinary division when this._divisions.TryGetValue(division, out var isNeverZero) && isNeverZero => IrEffects.None,
+      IrBinary or IrUnary or IrConvert when this._fitting.TryGetValue(node, out var neverTraps) && neverTraps => IrEffects.None,
       // A method of an object is taken of one that is there, or panics.
       IrBoundMethod { Receiver: { } receiver } => table.Node(node) with { MayTrap = !this.IsObject(receiver) },
       IrNew created when this._literals.ContainsKey(created.Constructor.Function) => IrEffects.None with { Allocates = true },
