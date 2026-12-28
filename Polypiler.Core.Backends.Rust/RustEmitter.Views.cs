@@ -70,6 +70,8 @@ public static partial class RustEmitter {
     private RsExpression ViewCopy(IrExpr source, IrExpr target) {
       if (this.ViewRootOf(source) is { } from && from == this.ViewRootOf(target))
         return this.CopyWithin(source, target) ?? this.Refuse("a view copied onto a view of the same array");
+      if (this.SharedRowCopy(source, target) is { } copied)
+        return copied;
 
       var value = this.ViewSource(source, false);
       if (value is RsPath) {
@@ -84,6 +86,27 @@ public static partial class RustEmitter {
       var into = this.HelperCall("ply_view_mut", target.Type, [this.ViewSource(target, true), new RsLiteral("0"), measured]);
       var statements = new List<RsStatement>();
       statements.Add(new RsLet(name, false, null, this.Guarded(value, statements)));
+      return new RsBlockExpression(new RsBlock(statements, new RsMethodCall(into, "copy_from_slice", [bound])));
+    }
+
+    /// <summary>
+    /// A copy into a whole row of a shared list, <c>octets[k].set(rawSeed)</c> of block/darkcrypt-khufu512.js: the source is bound
+    /// first, then the position, and the list is borrowed exclusive for the copy alone - <c>list.borrow_mut()[at]</c> - which only a
+    /// source that names the list, or calls what might, could find held; such a source keeps the copy refused.
+    /// </summary>
+    private RsExpression? SharedRowCopy(IrExpr source, IrExpr target) {
+      if (target is not IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, _] } row] }
+          || !this.IsSharedCollection(list.Type) || !IsFieldPath(list) && !this.IsSharedRowPath(list)
+          || IrTree.Nodes(source).Any(node => node is IrCall or IrMethodCall or IrInvoke or IrStep or IrBind or IrCollection || node.Equals(list)))
+        return null;
+
+      var statements = new List<RsStatement>();
+      var name = this.Temporary("source");
+      statements.Add(new RsLet(name, false, null, this.Guarded(this.ViewSource(source, false), statements)));
+      var place = this.SharedListTarget(row, statements)!;
+      var bound = new RsPath(name) { Type = source.Type };
+      var measured = this.Cast(new RsMethodCall(bound, "len", []) { Type = IrType.U64 }, IrType.I32);
+      var into = this.HelperCall("ply_view_mut", target.Type, [new RsReference(true, place) { Type = row.Type }, new RsLiteral("0"), measured]);
       return new RsBlockExpression(new RsBlock(statements, new RsMethodCall(into, "copy_from_slice", [bound])));
     }
 

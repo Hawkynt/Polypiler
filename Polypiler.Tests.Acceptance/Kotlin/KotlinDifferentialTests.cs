@@ -18,7 +18,8 @@ namespace Polypiler.Tests.Acceptance.Kotlin;
 /// with a diagnostic of its own that names the construct. The expected outcome of a call is never
 /// computed here: it is the C# compiler's build, the bit-by-bit reference of the integer operations,
 /// or, for floating point, the interpreter, which runs the same portable implementations the Kotlin
-/// file carries. All fixtures compile in one run of the compiler; each then runs in a JVM of its own.
+/// file carries. All fixtures compile in one run of the compiler; each then runs, with a class loader of
+/// its own, in a JVM that stays alive between them (#3692).
 /// </summary>
 [TestFixture, Layer("jvm")]
 [Category("EndToEnd")]

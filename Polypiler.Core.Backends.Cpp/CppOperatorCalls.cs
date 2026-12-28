@@ -72,7 +72,7 @@ internal sealed class CppOperatorCalls {
   /// The module without the functions the operators took the last call of: g++ reports one that is left, and O0381 may be off.
   /// What nothing reached before stays with what it calls, as a test does whose module this is.
   /// </summary>
-  private static IrModule WithoutEmptied(IrModule before, IrModule after) {
+  public static IrModule WithoutEmptied(IrModule before, IrModule after) {
     var reached = ModuleReachability.Compute(before).LiveFunctions;
     var roots = before.Functions.Where(function => !reached.Contains(function)).Select(function => function.Name);
     var kept = ModuleReachability.Compute(after, roots).LiveFunctions;

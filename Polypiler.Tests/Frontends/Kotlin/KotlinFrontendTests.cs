@@ -345,7 +345,7 @@ public sealed class KotlinFrontendTests {
     Assert.Multiple(() => {
       Assert.That(file.Package, Is.EqualTo("a.b"));
       Assert.That(file.Imports, Is.EqualTo(new[] { "kotlin.math.*", "kotlin.math.abs as absolute" }));
-      Assert.That(file.Declarations.Select(declaration => declaration.GetType().Name), Is.EqualTo(new[] { "KFunction", "KClass", "KObject", "KUnsupportedDeclaration", "KProperty", "KFunction" }));
+      Assert.That(file.Declarations.Select(declaration => declaration.GetType().Name), Is.EqualTo(new[] { "KFunction", "KClass", "KObject", "KTypeAlias", "KProperty", "KFunction" }));
       Assert.That(file.Declarations[0].Modifiers, Is.EqualTo(new[] { "private", "inline" }));
       Assert.That(KotlinAstWalker.Descendants(file).Count(), Is.GreaterThan(5));
       Assert.Throws<KotlinSyntaxException>(() => KotlinParser.ParseExpression("1 2", default));
