@@ -19,6 +19,9 @@ internal sealed partial class Lowering {
         || invocation is not { Expression: MemberAccessExpressionSyntax { Expression: var copied }, ArgumentList.Arguments: [{ NameColon: null } to, { NameColon: null } at] })
       return false;
 
+    if (IsGrid(model.GetTypeInfo(copied).Type) || IsGrid(model.GetTypeInfo(to.Expression).Type))
+      throw new UnsupportedException(invocation, "Array.CopyTo of an array of several dimensions");
+
     this.RefuseWholeRows(method, [copied]);
     RefuseTruthBlock(model, method, [copied]);
     // C# evaluates the source first, so a variable the arguments assign is copied as well.

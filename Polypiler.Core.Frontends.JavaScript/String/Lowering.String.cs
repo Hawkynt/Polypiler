@@ -186,6 +186,11 @@ internal sealed partial class Lowering {
 
   /// <summary>A comparison of two strings: equality by code unit, order by the sign of the ordinal comparison (ECMA-262 §7.2.13).</summary>
   private IrExpr StringComparison(Operator op, Node left, Node right) {
+    // null === undefined is false, but both are the one null of a string here: where one may meet the other, they are told apart (#2936).
+    if (op is Operator.StrictEquality or Operator.StrictInequality && types.Of(left) is var one && types.Of(right) is var other
+        && (one.MayBeNull && other.MayBeUndefined || one.MayBeUndefined && other.MayBeNull))
+      throw this.Refuse(left, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(left)}' and '{types.Text(right)}' may be null and undefined, and the program tells them apart");
+
     var (first, second) = (this.Expression(left), this.Expression(right));
     // Two constants, as typeof of a known kind and a literal are, compare when the module is imported (#1372).
     if (first is IrStrConst { Value: var a } && second is IrStrConst { Value: var b } && op is Operator.Equality or Operator.StrictEquality or Operator.Inequality or Operator.StrictInequality)

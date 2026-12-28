@@ -88,6 +88,7 @@ public static partial class GoEmitter {
       var operands = this.MapOperands(operation);
       GoStmt Of(string method) => new GoExprStmt(Call(new GoSelector(operands[0], method), operands[1..]));
       switch (operation.Op) {
+        case IrCollectionOp.MapAdd when this._missing.Contains(operation):
         case IrCollectionOp.MapPut:
           return [isOrdered ? Of("put") : new GoAssign([new GoIndex(operands[0], operands[1])], "=", [operands[2]])];
         case IrCollectionOp.MapAdd:
@@ -121,7 +122,7 @@ public static partial class GoEmitter {
       if (type.Order == MapOrder.SlotReuse && (this._emptied.Contains((type, false)) || (!isChecked && this._emptied.Contains((type, true)))))
         this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'a loop in the order of .NET's slots over a {type} the module removes from' cannot be emitted as Go in profile '{profile.Name}'");
 
-      if (isChecked && this.MayChange(IrTree.Nodes(loop.Body), type, false))
+      if (isChecked && this.MayChange(loop.Body, type, false))
         this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'a checked loop over a {type} whose body may insert into such a one' cannot be emitted as Go in profile '{profile.Name}'");
 
       var map = this.Expression(loop.Collection);
