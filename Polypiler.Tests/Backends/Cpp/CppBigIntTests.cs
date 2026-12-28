@@ -151,8 +151,8 @@ public sealed class CppBigIntTests {
       Function("h", IrType.BigInt, [], new IrReturn(Bin(IrBinaryOp.Add, new IrGlobalRef(total), new IrGlobalRef(start))))
     ]) { Globals = [total, start] };
     var source = Emit(module).Source;
-    Assert.That(source, Does.Contain("PlyBigInt v = PlyBigInt{};").And.Contain("ply_new_array<PlyBigInt>(n)"));
-    Assert.That(source, Does.Contain("const PlyBigInt ply_big_7(7LL);\nPlyBigInt ply_g_total = PlyBigInt{};\nPlyBigInt ply_g_start = ply_big_7;\n"));
+    Assert.That(source, Does.Contain("PlyBigInt v = {};").And.Contain("ply_new_array<PlyBigInt>(n)"));
+    Assert.That(source, Does.Contain("const PlyBigInt ply_big_7(7LL);\nPlyBigInt ply_g_total = {};\nPlyBigInt ply_g_start = ply_big_7;\n"));
   }
 
   [Test]

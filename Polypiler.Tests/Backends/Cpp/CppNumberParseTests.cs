@@ -183,11 +183,11 @@ public sealed class CppNumberParseTests {
     }
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void ATextOfEcma262_GivesWhatNodeGives()
     => Gives([.. _ecma.SelectMany(row => new[] { ("number", row.Text, row.Number), ("parse_float", row.Text, row.ParseFloat) })]);
 
-  [Test]
+  [Test, Category("Slow")]
   public void ATextOfDotNet_GivesWhatDotNetGives()
     => Gives([.. from type in _net from text in _netTexts select ($"net_{type.Name.ToLowerInvariant()}", text, DotNet(type.Name, text))]);
 
@@ -220,6 +220,7 @@ public sealed class CppNumberParseTests {
   [TestCase("ParseFloat", "12px", "4028000000000000")]
   [TestCase("NetDouble", "12", "4028000000000000")]
   [TestCase("NetInt32", "12", "12")]
+  [Category("Slow")]
   public void EachOperation_CompilesByItself(string name, string text, string outcome)
     => Gives([(CppNaming.Snake(name), text, outcome)], new("Parses", [.. _module.Functions.Where(function => function.Name == name)]));
 

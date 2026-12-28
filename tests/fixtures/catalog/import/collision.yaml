@@ -1,0 +1,20 @@
+# A second family that defines demo.checksum.fletcher16 again, from the reference implementation (#600,
+# scenario 5): with merge none it is refused with PLY0905; with merge alternate the file joins the alternates.
+schema: 1
+family: demo-collision
+repository: Hawkynt/Polypiler
+issue: CAT-IMPORT-TOOL
+take: [identity, vectors]
+entries:
+  - id: demo.checksum.fletcher16
+    title: Fletcher-16
+    summary: Fletcher-16 checksum, the two running sums modulo 255
+    path: tests/fixtures/catalog/import/fletcher16_ref.py
+    language: python
+    exports: [{name: Fletcher16, signature: "(bytes: u8[]) -> u16"}]
+    determinism: deterministic
+    exactness: bit-exact
+    merge: none
+    vectors:
+      - {extractor: published, export: Fletcher16, reference: "J. G. Fletcher, An Arithmetic Checksum for Serial Transmissions, IEEE Trans. Commun. 30(1), 1982; worked example",
+         values: [{input: "6162636465", output: "C8F0"}]}

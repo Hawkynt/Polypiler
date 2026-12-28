@@ -103,7 +103,7 @@ public sealed class JvmWordPairFieldsTests {
     yield return Of("Read_ByAComplementAndANegation", Reads(Cut, "cut((~a._x ^ -a._x) >> 60n)"), Pair);
     yield return Of("Read_IntoAVariable", $"class A {{ constructor(n) {{ this._x = {Cut}; }} }}\nexport function f(n) {{ const a = new A(n); let v = a._x; v = v ^ 1n; return cut(v >> 9n).toString(); }}", Pair);
     yield return Of("Read_Whole", Reads(Cut, "a._x"), Big);
-    yield return Of("Read_ByAComparison", Reads(Cut, "cut(a._x >> 64n) + (a._x > 5n ? 1n : 2n)"), Big);
+    yield return Of("Read_ByAComparison", Reads(Cut, "cut(a._x >> 64n) + (a._x > 5n ? 1n : 2n)"), Pair);
     yield return Of("Read_ByADivision", Reads(Cut, "cut(a._x / 3n)"), Big);
     yield return Of("Read_OfAnObjectThatIsNoVariable", $"class A {{ constructor(n) {{ this._x = {Cut}; }} }}\nexport function f(n) {{ return cut(new A(n)._x >> 9n).toString(); }}", Big);
     yield return Of("Read_LowOfAnObjectThatIsNoVariable", Reads(Cut, "cut(a._x >> 9n) + cut(new A(3)._x)"), Pair);
@@ -118,6 +118,7 @@ public sealed class JvmWordPairFieldsTests {
     // Test design 5: names, classes and closures.
     yield return Of("APublicName", Reads(Cut, "cut(a._x >> 64n)").Replace("_x", "x", StringComparison.Ordinal), "A.x:big");
     yield return Of("ANameThatIsTaken_Low", $"class A {{ constructor(n) {{ this._x = {Cut}; this._x$low = n; }} }}\nexport function f(n) {{ const a = new A(n); return cut(a._x >> 64n).toString() + a._x$low; }}", Big);
+    yield return Of("ANameThatIsTaken_InAPair", $"class A {{ constructor(n) {{ this._x = {Cut}; this._x$low = n; }} }}\nexport function f(n) {{ const a = new A(n); return cut((a._x + 1n) >> 60n).toString() + a._x$low; }}", Big);
     yield return Of("ANameThatIsTaken_High", $"class A {{ constructor(n) {{ this._x = {Cut}; this._x$high = n; }} }}\nexport function f(n) {{ const a = new A(n); return cut(a._x >> 64n).toString() + a._x$high; }}", Big);
     yield return Of("TwoClasses", $"class A {{ constructor(n) {{ this._x = {Cut}; }} }}\nclass B {{ constructor(n) {{ this._x = ({Wide} + 1n) & W; }} }}\nexport function f(n) {{ const a = new A(n), b = new B(n); return cut((a._x + b._x) >> 64n).toString(); }}", Pair + " B._x$low:word B._x$high:word");
     yield return Of("ADerivedClass", $"class A {{ constructor(n) {{ this._x = {Cut}; }} }}\nclass B extends A {{ constructor(n) {{ super(n); this.k = 1; }} high() {{ return cut(this._x >> 64n); }} }}\nexport function f(n) {{ return new B(n).high().toString(); }}", Pair);

@@ -100,11 +100,13 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 | a function or getter whose every `return` is `null`, `@returns {uint8[]\|null}` (#2389) | a result of the stated reference type | supported; without a stated reference type `PLY1102` |
 | `typeof x` of a value of a known kind (#1372) | the constant; of a value an absent value reaches, a test of absence | supported |
 | an `if` on `typeof x === 'k'` (`==`, `!==`, `!=`, under `!`) that the type of `x` decides (#2875) | the branch never taken is not lowered (#2373), and what it assigns, stores or pushes says nothing of the types | supported |
+| an `if` on the truth of an array, object, Map or Set, or on `typeof x.length === 'number'` of an array or a string, alone or in `&&` and `\|\|` of such tests, that the inferred type of `x` decides (#2912) | the branch never taken is not lowered, and what it pushes says nothing of the types; a caller of the file that passes `null` or another kind keeps the branch | supported |
 | a string that `undefined` alone reaches besides its strings - a function that returns one or `undefined`, a property a test vector leaves out (#2505) | `string` that may be null, whose null the types read as `undefined`: written as `undefined`, `typeof` `'undefined'`, `=== undefined` and `== null` true, `=== null` false | supported |
 | a parameter JSDoc states, of a function the file alone calls, that an argument may pass `null` or `undefined` (#2505) | the stated type with the absent value besides, as for a missing argument (#2407) | supported |
 | the undefined of a string from a collection (`pop`, `Map.get`, `find`), `obj?.[key]`, `f?.()`, an object literal that may be absent | - | `PLY1102` naming it |
 | a string both absent values reach (#2029) | `variant`: a reference has one `null`, the variant a tag for each | supported |
 | `a ?? b` of a variant | `b` where its tag is `null` or `undefined` | supported |
+| a `const` of `a && b` or `a \|\| b` read only as a condition - `const useHmac = salt && salt.length > 0; if (useHmac)` (#2930) | `bool`, the truth of its value, which an array or `null` beside a boolean has no other place for | supported; a `let` and a const whose value is read keep the value |
 
 A parameter the function compares with `null` or `undefined` is one a caller may pass them as. A
 test proves a variable present in its branch, its `else`, and behind `&&` and `||`, unless the
@@ -197,16 +199,32 @@ Places a container flows between have one form, and so have an overriding method
 overrides. Reading an element or the length of `null` throws `std::runtime_error` "null reference".
 
 A string is a `std::optional<std::string>` where it may be `null`, and a `std::string` elsewhere. A
-string and a function value cannot be changed, and an object is a `std::shared_ptr` already, so a copy
-of theirs cannot be told apart from the reference. A parameter that is a string is a `const std::string&`,
-and a `std::string` of its own where the function is called with a field, a global, an element or a
-captured variable it may replace, or with a part of an object or a list it may let go (#3226): the module
-gives a place on the way to the argument another value, and the effect summary of the function names it.
+string and a function value cannot be changed, and an object or an array that is shared is a
+`std::shared_ptr`, so a copy of theirs cannot be told apart from the reference. A parameter that is one of
+them is a `const std::string&`, a `const std::shared_ptr<T>&` or a `const std::function<F>&` (#3578), so that
+a call counts no references and copies no closure. It is a value of its own where the function gives it
+another one, and where the function is called with a field, a global, an element or a captured variable it
+may replace, or with a part of an object or a list it may let go (#3226): the module gives a place on the
+way to the argument another value, and the effect summary of the function names it.
 
 A method runs on the object its place held at the call. Where the method may give that place another object,
 by the same rule, the call holds the object in a `std::shared_ptr` of its own until the method returns:
 `ply_nonnull(std::shared_ptr<Tree>(this->tree))->drop(…)`. A function value called through a place the module
 gives another value is held alike, as it may do anything (#3297).
+
+A reference is tested once (#3471). Behind a test for `null`, behind a use that threw if it was, and behind an
+assignment of something new, the place - a variable, a field of the object a variable holds, or a global - is
+written `p->m` or `*p`, without `ply_nonnull` or `ply_deref`:
+
+```cpp
+ply_nonnull(cell)->value = 1;
+return cell->value;
+```
+
+It is tested again behind an assignment, behind a store into that field of any object, and behind a call whose
+effect summary names the field or the global. A loop starts without what its passes write. C++ leaves the
+order of operands open, so both sides of `a->x + a->y` are tested; the next statement is not. A variable that a
+closure shares and something assigns is tested at every use.
 
 **The Perl frontend.** A sub without a result contract whose every return gives one reference
 type, beside a bare `return`, returns that reference. A map has no `null`, so a hash reference and

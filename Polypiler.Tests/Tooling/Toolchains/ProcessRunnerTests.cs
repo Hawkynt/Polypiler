@@ -45,7 +45,7 @@ public sealed class ProcessRunnerTests {
   public void ProcessOutlivingItsTime_IsKilled() {
     var clock = Stopwatch.StartNew();
     var result = Run(TimeSpan.FromMilliseconds(200), "fake 1.2.3", "out", OutlivingSeconds.ToString(CultureInfo.InvariantCulture));
-    Assert.That(result, Is.EqualTo(new ProcessResult(-1, "", "", true)));
+    Assert.That(result, Is.EqualTo(new ProcessResult(-1, "", "", true, ProcessLimit.Wall)));
     Assert.That(clock.Elapsed, Is.LessThan(TimeSpan.FromSeconds(OutlivingSeconds)));
   }
 
@@ -55,6 +55,83 @@ public sealed class ProcessRunnerTests {
     using var load = new CpuLoad(CpuLoad.TwiceTheProcessors);
     for (var run = 0; run < 20; ++run)
       this.ProcessOutlivingItsTime_IsKilled();
+  }
+
+  /// <summary>A command that computes without end: the shell's own busy loop, or PowerShell's on Windows.</summary>
+  private static string[] Busy()
+    => OperatingSystem.IsWindows() ? ["powershell", "-NoProfile", "-NonInteractive", "-Command", "while ($true) { }"] : ["sh", "-c", "while :; do :; done"];
+
+  /// <summary>#3786, error path: a process that computes past its processor budget is killed at the CPU limit, long before its wall ceiling.</summary>
+  [Test]
+  public void ProcessUsingUpItsProcessorTime_IsKilledAtTheCpuLimit() {
+    var clock = Stopwatch.StartNew();
+    var result = new ProcessRunner().Run(Busy(), TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(OutlivingSeconds));
+    Assert.That(result, Is.EqualTo(new ProcessResult(-1, "", "", true, ProcessLimit.Cpu)));
+    Assert.That(clock.Elapsed, Is.LessThan(TimeSpan.FromSeconds(OutlivingSeconds)));
+  }
+
+  /// <summary>#3786, error path: a process that waits without computing is killed at its wall ceiling, the hang guard.</summary>
+  [Test]
+  public void ProcessHangingWithoutComputing_IsKilledAtTheWallCeiling() {
+    var clock = Stopwatch.StartNew();
+    var result = new ProcessRunner().Run([_fakeTool, "fake 1.2.3", "out", OutlivingSeconds.ToString(CultureInfo.InvariantCulture)], TimeSpan.FromSeconds(OutlivingSeconds), TimeSpan.FromMilliseconds(400));
+    Assert.That(result, Is.EqualTo(new ProcessResult(-1, "", "", true, ProcessLimit.Wall)));
+    Assert.That(clock.Elapsed, Is.LessThan(TimeSpan.FromSeconds(OutlivingSeconds)));
+  }
+
+  /// <summary>#3786, happy path: a process that ends within both limits keeps its output and its exit code, and no limit fired.</summary>
+  [Test]
+  public void ProcessEndingInTime_UnderABudget_IsReported()
+    => Assert.That(new ProcessRunner().Run([_fakeTool, "fake 1.2.3", "out", "0", "3"], TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60)),
+      Is.EqualTo(new ProcessResult(3, "fake 1.2.3" + Environment.NewLine, "", false)));
+
+  /// <summary>
+  /// #3786, boundaries of the loop: the budget reached exactly is the CPU limit, one tick below it waits on; the wall ceiling
+  /// reached exactly is the wall limit; a wait is never longer than a sampling interval nor than what is left; a reading after the
+  /// process ended waits again.
+  /// </summary>
+  [Test]
+  public void TheWatch_TakesEachLimitAtItsBoundary() {
+    var budget = TimeSpan.FromSeconds(1);
+    var ceiling = TimeSpan.FromSeconds(4);
+    Assert.That(ProcessRunner.Watch(_ => false, () => budget, () => TimeSpan.Zero, budget, ceiling), Is.EqualTo(ProcessLimit.Cpu));
+    var now = TimeSpan.Zero;
+    var waits = new System.Collections.Generic.List<TimeSpan>();
+    Assert.That(ProcessRunner.Watch(wait => { waits.Add(wait); now += wait; return false; }, () => budget - TimeSpan.FromTicks(1), () => now, budget, ceiling), Is.EqualTo(ProcessLimit.Wall));
+    Assert.That(now, Is.EqualTo(ceiling));
+    Assert.That(waits, Has.All.LessThanOrEqualTo(ProcessRunner.Sampling));
+    var readings = new System.Collections.Generic.Queue<TimeSpan?>([null, null]);
+    var ended = 0;
+    Assert.That(ProcessRunner.Watch(_ => ++ended == 3, () => readings.Dequeue(), () => TimeSpan.Zero, budget, ceiling), Is.EqualTo(ProcessLimit.None));
+    Assert.That(ProcessRunner.Watch(_ => true, () => null, () => ceiling, budget, ceiling), Is.EqualTo(ProcessLimit.Wall));
+  }
+
+  /// <summary>Error path: the watch and the reading refuse a missing argument; the reading of a process that ended is none where the system keeps no record of it.</summary>
+  [Test]
+  public void TheWatch_AndTheReading_RefuseNull_AndAnEndedProcessReadsNoneOrItsTime() {
+    Assert.That(() => ProcessRunner.Watch(null!, () => null, () => TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero), Throws.ArgumentNullException);
+    Assert.That(() => ProcessRunner.Watch(_ => true, null!, () => TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero), Throws.ArgumentNullException);
+    Assert.That(() => ProcessRunner.Watch(_ => true, () => null, null!, TimeSpan.Zero, TimeSpan.Zero), Throws.ArgumentNullException);
+    Assert.That(() => ProcessRunner.Used(null!), Throws.ArgumentNullException);
+    using var ended = Process.Start(new ProcessStartInfo(_fakeTool, "x") { RedirectStandardOutput = true, UseShellExecute = false })!;
+    ended.WaitForExit();
+    Assert.That(ProcessRunner.Used(ended), Is.Null.Or.GreaterThanOrEqualTo(TimeSpan.Zero));
+  }
+
+  /// <summary>A runner that does not read the processor time - a stand-in of the tests - runs to the wall ceiling alone.</summary>
+  [Test]
+  public void ARunnerWithoutABudget_RunsToTheWallCeiling() {
+    var asked = TimeSpan.Zero;
+    IProcessRunner standIn = new Recording(timeout => asked = timeout);
+    standIn.Run(["x"], TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(4));
+    Assert.That(asked, Is.EqualTo(TimeSpan.FromSeconds(4)));
+  }
+
+  private sealed class Recording(Action<TimeSpan> record) : IProcessRunner {
+    public ProcessResult Run(System.Collections.Generic.IReadOnlyList<string> argv, TimeSpan timeout) {
+      record(timeout);
+      return new(0, "", "", false);
+    }
   }
 
   [Test]

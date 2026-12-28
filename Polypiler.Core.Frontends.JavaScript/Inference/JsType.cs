@@ -225,6 +225,12 @@ internal sealed record JsType {
   /// </summary>
   public JsType OrUndefined() => this with { MayBeUndefined = true };
 
+  /// <summary>
+  /// The type of an optional parameter null reaches as well (#2936): its stated type still, also a string's, whose caller from
+  /// outside passes a string. What tells the two absent values apart sees that both reach it.
+  /// </summary>
+  public JsType OrNull() => this with { MayBeNull = true };
+
   /// <summary>The type with the absent values that reach another place.</summary>
   public JsType AbsentAs(JsType other) => this with { MayBeNull = other.MayBeNull, MayBeUndefined = other.MayBeUndefined };
 

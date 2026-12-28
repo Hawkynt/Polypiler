@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "fixture": "x86.oracle.endless",
+  "isa": "x86",
+  "provenance": {
+    "kind": "published",
+    "producer": "hand",
+    "source": "endless.s: never falls through; the runner's time limit ends it, hand-derived from the Intel SDM, volumes 1 and 2 (#941 self-test)"
+  },
+  "observe": {
+    "registers": [
+      "eax"
+    ],
+    "flags": [],
+    "memory": [],
+    "events": [],
+    "cycles": false,
+    "mode": "semantic"
+  },
+  "vectors": [
+    {
+      "name": "spin",
+      "initial": {
+        "registers": {},
+        "flags": {},
+        "memory": []
+      },
+      "expected": {
+        "registers": {},
+        "flags": {},
+        "memory": [],
+        "events": [],
+        "outcome": "returned"
+      }
+    }
+  ]
+}
