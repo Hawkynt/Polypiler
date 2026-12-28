@@ -37,7 +37,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0028](PLY0028.md) | error | 1 (EnvironmentError) | `vectors '<path>' lack independent provenance: <reason>` | INFRA-INTEGRITY |
 | [PLY0029](PLY0029.md) | error | 8 (LicenseBlocker) | `'<path>': no licence could be determined[: <reason>]` | INFRA-LICENSES |
 | [PLY0030](PLY0030.md) | error | 6 (TargetBuildFailure) | `target build failed: '<toolchain> <arguments>' exited with <code>` | INFRA-RUNNER |
-| [PLY0031](PLY0031.md) | error | 10 (BudgetExceeded) | `time limit of <milliseconds> ms exceeded` | INFRA-RUNNER |
+| [PLY0031](PLY0031.md) | error | 10 (BudgetExceeded) | `<limit> limit of <milliseconds> ms exceeded` | INFRA-RUNNER |
 | [PLY0032](PLY0032.md) | error | 10 (BudgetExceeded) | `memory limit of <bytes> bytes exceeded` | INFRA-RUNNER |
 | [PLY0033](PLY0033.md) | error | 10 (BudgetExceeded) | `output limit of <bytes> bytes exceeded` | INFRA-RUNNER |
 | [PLY0034](PLY0034.md) | error | 1 (EnvironmentError) | `isolation is unavailable on this host; untrusted input was not executed` | INFRA-RUNNER |

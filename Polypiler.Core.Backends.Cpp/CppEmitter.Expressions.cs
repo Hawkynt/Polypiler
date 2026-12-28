@@ -430,6 +430,14 @@ public static partial class CppEmitter {
           this.UseHelper(CppHelpers.FloatMax);
           return $"{CppHelpers.FloatMax}({args[0]}, {args[1]})";
 
+        case IrIntrinsicOp.Clamp when HasBounds(intrinsic):
+          this._sourceIncludes.Add("<algorithm>");
+          return $"std::clamp<{this.CppType(type, inHeader: false)}>({args[0]}, {args[1]}, {args[2]})";
+        case IrIntrinsicOp.Clamp:
+          return $"{this.Helper(CppHelpers.Clamp)}<{this.CppType(type, inHeader: false)}>({args[0]}, {args[1]}, {args[2]})";
+        case IrIntrinsicOp.RoundDigits:
+          return $"{this.Helper(CppHelpers.RoundDigits)}<{((IrConst)intrinsic.Arguments[2]).Value}>({args[0]}, {args[1]})";
+
         case IrIntrinsicOp.Sign when intrinsic.Arguments[0].Type.IsFloat:
           this.UseHelper(CppHelpers.FloatSign);
           return $"{CppHelpers.FloatSign}({args[0]})";
