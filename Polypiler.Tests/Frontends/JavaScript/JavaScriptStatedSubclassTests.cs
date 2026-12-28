@@ -228,4 +228,36 @@ public sealed class JavaScriptStatedSubclassTests {
       }
     });
   }
+
+  /// <summary>
+  /// Equivalence class (#2753 with #2936): an optional parameter of a method and of its override, which one call passes null for and
+  /// another an object of the class above, is null in both and holds the class above in both.
+  /// </summary>
+  [Test]
+  public void ANullAndAnObjectOfTheClassAbove_ReachAnOptionalParameterOfEveryOverride() {
+    const string source = Hierarchy + """
+      class Taker {
+        /** @param {B} [b] @returns {int32} */
+        Take(b) { return b === null ? 5 : b.Base(); }
+      }
+      class OwnTaker extends Taker {
+        /** @param {B} [b] @returns {int32} */
+        Take(b) { return b === null ? 15 : b.Own(); }
+      }
+      /** @param {int32} k @returns {int32} */
+      export function f(k) { try { return new Taker().Take(null) * 100 + new OwnTaker().Take(make(k)); } catch (e) { return -1; } }
+      /** @param {int32} k @returns {int32} */
+      export function g(k) { try { return new OwnTaker().Take(null) * 100 + new Taker().Take(make(k)); } catch (e) { return -1; } }
+      """;
+    var imported = JavaScriptFrontend.Import("m.mjs", source);
+    Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics));
+    Assert.That(IrVerifier.Verify(imported.Module!), Is.Empty);
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content, false);
+    Assert.Multiple(() => {
+      foreach (var (function, k, expected) in new[] { ("f", 0, "-1"), ("f", 1, "508"), ("f", 2, "510"), ("g", 0, "1501"), ("g", 1, "1501"), ("g", 2, "1501") }) {
+        Assert.That(PrototypeFixture.InterpretedOutcome(imported.Module!, new PrototypeCall(function, [k])), Is.EqualTo(expected), $"interpreted, {function}({k})");
+        Assert.That(PrototypeFixture.InvokedOutcome(compiled.Method(function), new PrototypeCall(function, [k])), Is.EqualTo(expected), $"C#, {function}({k})");
+      }
+    });
+  }
 }
