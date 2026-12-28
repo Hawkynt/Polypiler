@@ -38,9 +38,11 @@ public sealed class PowerBasicStringLimitTests {
   public void AConcatenationOrARepetitionPastTheLimit_IsError15(string statement, string expected)
     => Assert.That(Trapped("$STRING 1\n", statement), Is.EqualTo(expected));
 
-  [Test]
-  public void ARead_PastTheLimit_IsError15()
-    => Assert.That(Run("$STRING 1\nOPEN \"F.TXT\" FOR OUTPUT AS #1\nPRINT #1, SPACE$(1006); SPACE$(1006)\nCLOSE #1\nON ERROR GOTO T\nOPEN \"F.TXT\" FOR BINARY AS #1\na$ = INPUT$(1007, #1)\nPRINT LEN(a$)\nEND\nT:\nPRINT ERR\nEND\n"), Is.EqualTo(" 15"));
+  /// <summary><c>INPUT$</c> of a file opened for <c>INPUT</c>, one byte within and one past the limit, as PowerBASIC 3.50 PBC.EXE reads it under DOSBox-X.</summary>
+  [TestCase(1006, " 1006")]
+  [TestCase(1007, " 15")]
+  public void ARead_PastTheLimit_IsError15(int count, string expected)
+    => Assert.That(Run($"$STRING 1\nOPEN \"F.TXT\" FOR OUTPUT AS #1\nPRINT #1, SPACE$(1006); SPACE$(1006)\nCLOSE #1\nON ERROR GOTO T\nOPEN \"F.TXT\" FOR INPUT AS #1\na$ = INPUT$({count}, #1)\nPRINT LEN(a$)\nEND\nT:\nPRINT ERR\nEND\n"), Is.EqualTo(expected));
 
   [Test]
   public void WithoutAHandler_TheProgramEndsWithError15()
