@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.IR;
 using Polypiler.Core.Verification.Running;
 using Polypiler.Prototype.Testing;
@@ -36,7 +38,10 @@ internal sealed record KotlinUnit(string Source, string Package, IrModule Module
 /// <c>docs/reference/exceptions.md</c> ("Kotlin"), read back by its class and, for the
 /// <c>ArithmeticException</c> the JVM throws itself, its message; any other exception ends the driver,
 /// which fails the test. Many units compile in one run of the compiler, each in a folder named after
-/// its package, and the jar is run once per batch of calls.
+/// its package. A batch of calls runs in a <see cref="JvmWorker"/> that stays alive with the options a
+/// <c>java</c> of its own would have, <c>-Xss64m</c> among them, and loads the jar afresh for each batch
+/// (#3692): starting a JVM per batch cost a minute of the jvm layer. A batch that ends the JVM, by
+/// <c>System.exit</c>, a crash or a kill, fails alone; the next batch gets a worker of its own.
 /// </summary>
 internal static class KotlinDriver {
 
@@ -228,26 +233,50 @@ internal static class KotlinDriver {
     return (null, string.Join("\n", result.Diagnostics.Select(diagnostic => $"{diagnostic.Code}: {diagnostic.Message}\n{diagnostic.Cause}")) + "\n" + Encoding.UTF8.GetString(result.Stderr.Span));
   }
 
+  /// <summary>The options of the JVM that runs the drivers: those a <c>java</c> of its own had, so that deep recursion meets the same limit.</summary>
+  private static readonly string[] Options = [JvmCommands.NoPerfData, "-Xss64m"];
+
+  /// <summary>The <c>java</c> of the pinned JDK, or the one on the path.</summary>
+  private static string Java => Commands.JdkHome is { } home ? Path.Combine(home, "bin", OperatingSystem.IsWindows() ? "java.exe" : "java") : JvmCommands.Java;
+
   /// <summary>Runs calls of a unit in a jar <see cref="BuildAsync"/> made and returns one outcome per call.</summary>
   /// <param name="jar">The jar.</param>
   /// <param name="package">The package of the unit.</param>
   /// <param name="calls">The calls, by the IR names of the functions.</param>
   /// <returns>The outcomes, in the order of the calls.</returns>
   public static async Task<IReadOnlyList<string>> OutcomesAsync(ReadOnlyMemory<byte> jar, string package, IReadOnlyList<PrototypeCall> calls) {
-    var files = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal) {
-      [JvmCommands.Jar] = jar,
-      ["calls.txt"] = Encoding.UTF8.GetBytes(string.Concat(calls.Select(call => Line(call) + "\n")))
-    };
-    // The driver of every unit is the file class of its PolypilerDriver.kt, in the unit's package.
-    var execute = new ProcessSpec(JvmCommands.Java, JvmCommands.NoPerfData, "-Xss64m", "-cp", JvmCommands.Jar, package + ".PolypilerDriverKt", "calls.txt");
-    var limits = new RunLimits(TimeSpan.FromMinutes(5), RunLimits.Default.MemoryBytes, RunLimits.Default.OutputBytes, RunLimits.Default.Processes);
-    var result = await Commands.RunAsync(new RunPlan(files, [], execute, limits, TrustLevel.Trusted), Host);
-    var stdout = Encoding.UTF8.GetString(result.Stdout.Span);
-    Assert.That((result.Outcome, result.ExitCode), Is.EqualTo((RunOutcome.Completed, 0)),
-      $"java failed: {string.Join("; ", result.Diagnostics.Select(diagnostic => $"{diagnostic}: {diagnostic.Cause}"))}\n{Encoding.UTF8.GetString(result.Stderr.Span)}");
-    var outcomes = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-    Assert.That(outcomes, Has.Length.EqualTo(calls.Count), $"the driver printed {outcomes.Length} outcomes for {calls.Count} calls");
-    return outcomes;
+    var (outcomes, failure) = await TryOutcomesAsync(jar, package, calls);
+    if (failure is not null)
+      Assert.Fail(failure);
+
+    return outcomes!;
+  }
+
+  /// <summary>Runs calls as <see cref="OutcomesAsync"/> does without failing the test.</summary>
+  /// <inheritdoc cref="OutcomesAsync"/>
+  /// <returns>The outcomes, in the order of the calls, or <see langword="null"/> and why there are none.</returns>
+  public static async Task<(IReadOnlyList<string>? Outcomes, string? Failure)> TryOutcomesAsync(ReadOnlyMemory<byte> jar, string package, IReadOnlyList<PrototypeCall> calls) {
+    var directory = Path.Combine(Path.GetTempPath(), "polypiler-kotlin-driver-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(directory);
+    JvmRun run;
+    try {
+      var jarFile = Path.Combine(directory, JvmCommands.Jar);
+      var callsFile = Path.Combine(directory, "calls.txt");
+      await File.WriteAllBytesAsync(jarFile, jar);
+      await File.WriteAllTextAsync(callsFile, string.Concat(calls.Select(call => Line(call) + "\n")));
+      // The driver of every unit is the file class of its PolypilerDriver.kt, in the unit's package.
+      run = await Task.Run(() => JvmWorker.ExecuteOn(Java, Options, package + ".PolypilerDriverKt", jarFile, [callsFile]));
+    } catch (JvmWorkerFailure failure) {
+      return (null, $"java failed: {failure.Message}");
+    } finally {
+      Directory.Delete(directory, true);
+    }
+
+    if (run.ExitCode != 0)
+      return (null, $"java failed: the driver ended with exit code {run.ExitCode}\n{run.Errors}");
+
+    var outcomes = run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    return outcomes.Length == calls.Count ? (outcomes, null) : (null, $"the driver printed {outcomes.Length} outcomes for {calls.Count} calls");
   }
 
 }

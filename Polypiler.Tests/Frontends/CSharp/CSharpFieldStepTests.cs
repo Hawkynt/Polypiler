@@ -90,10 +90,14 @@ public sealed class CSharpFieldStepTests {
   [TestCase("O[_p++] = _d[Q++]; return 1;"), TestCase("return Pair(_p++, _p++);"), TestCase("return Pair(_p++, ++Q) + _p;"), TestCase("return _p++ * 100 + _p++ * 10 + _p--;"), TestCase("O[_p++] = _p++; return 1;"), TestCase("return Q << 8 | _p++;"), TestCase("return Q + _s + _d[_p++];"), TestCase("return Pair(_p++, Read()) + Peek();")]
   public void SeveralSteps_RunInOrder(string body) => AgreesWithDotNet(Source(G(body)), 0, 1, 2);
 
-  /// <summary>Test design 6: a step taken sometimes or again, one behind what it could change or what could trap, and one of another object.</summary>
+  /// <summary>#3859: a step of a field of another object.</summary>
+  [TestCase("var other = new Reader(_d, 2); return other._p++ + _p + other._p * 10;"), TestCase("return new Reader(_d, 2).Q++;")]
+  public void StepOfAnotherObject_RunsInFront(string body) => AgreesWithDotNet(Source(G(body)), 0, 1, 2);
+
+  /// <summary>Test design 6: a step taken sometimes or again, and one behind what it could change or what could trap, also of another object.</summary>
   [TestCase("var x = Q > 0 ? _p++ : 0; return x;"), TestCase("return Q > 0 && this._p++ > 0 ? 1 : 0;"), TestCase("do Q++; while (_p++ < 5); return Q;")]
   [TestCase("return _d[_p++] | _d[_p++] << 8;"), TestCase("return _p + _p++;"), TestCase("return Peek() + _p++;"), TestCase("return Read() + this._p++;"), TestCase("_p += _p++; return _p;"), TestCase("O[_p] = _d[_p++]; return 1;")]
-  [TestCase("var other = new Reader(_d, 2); return other._p++;"), TestCase("return new Reader(_d, 2).Q++;")]
+  [TestCase("var other = new Reader(_d, 2); return other._p + other._p++;"), TestCase("var other = new Reader(_d, 2); return Q > 0 ? 1 + other._p++ : 0;")]
   public void OtherSteps_AreRefusedByName(string body) {
     var result = CSharpFrontend.Import("Snippet.cs", Source(G(body)));
     Assert.That(result.Module, Is.Null);

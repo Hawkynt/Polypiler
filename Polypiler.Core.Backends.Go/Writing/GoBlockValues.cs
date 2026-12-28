@@ -72,6 +72,7 @@ internal static class GoBlockValues {
         IrAssign assignment => assignment with { Local = this.Of(assignment.Local) },
         IrFor loop => loop with { PerIteration = [.. loop.PerIteration.Select(this.Of)] },
         IrForEachCollection loop => loop with { Element = loop.Element is { } element ? this.Of(element) : null, Value = loop.Value is { } value ? this.Of(value) : null },
+        IrForEachSequence loop => loop with { Element = this.Of(loop.Element) },
         IrTry attempt => attempt with { Catches = [.. attempt.Catches.Select(clause => clause with { Local = clause.Local is { } caught ? this.Of(caught) : null })] },
         var other => other
       };
