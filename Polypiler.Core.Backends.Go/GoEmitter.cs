@@ -190,6 +190,9 @@ public static partial class GoEmitter {
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
     module = ReferenceLegalization.PlaceForm(SequenceFusion.Run(GoResourceScopes.Lower(module)));
+    if (Runs(KnownBounds, passes))
+      module = GoKnownLengths.Run(module);
+
     // Once more: the passes over the legalized module put constants where a function is only ever called with one.
     if (Runs(DecidedConditions, passes))
       module = GoDecidedConditions.Run(module);
@@ -201,7 +204,7 @@ public static partial class GoEmitter {
       module = GoKnownBounds.Run(GoSaturatedClamps.Run(module));
 
     var problems = IrVerifier.Verify(module).Concat(Settings(module, options)).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
-    var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options)) { ReadsWords = Runs(WordCalls, passes) };
+    var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options)) { ReadsWords = Runs(WordCalls, passes), KnowsRanges = Runs(KnownBounds, passes) };
     var tree = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
