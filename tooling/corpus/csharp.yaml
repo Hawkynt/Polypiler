@@ -10,6 +10,9 @@
 # `values` lists the arguments of a parameter that does not take any value - the size of a hash, a key, an
 # escape byte -, each of which goes with every other input; an encoder gets those of its decoder. `uses`
 # names the other types of the fixture's files the class needs, which are translated with it (#3858).
+# `adapter` is C#, the members of a public static class named by `type`: it calls the classes of `uses` where a
+# driver cannot - overloads, objects, streams, tuples -, is compiled with the original and translated with the
+# used types, and only calls; what a translation gets wrong is not repaired in it (#4042).
 schema: 1
 entries:
   - id: checksum.adler
@@ -1035,3 +1038,205 @@ entries:
         values: { bytesPerPixel: ['1', '3', '4'] }
         vectors:
           - { arguments: ['81010203', '2', '3'], expected: '010203010203', source: 'Truevision TGA 2.0, run-length packets: 80 + the count less one and the pixel' }
+  - id: codec.snappy
+    fixture: cwb.dictionary.snappy
+    type: SnappyBlock
+    uses: [SnappyCompressor, SnappyDecompressor, SnappyConstants]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => SnappyCompressor.Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => SnappyDecompressor.Decompress(data);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['616263'], expected: '0308616263', source: 'Snappy, format_description.txt: the length 3, a literal of three bytes' }
+      - name: Decompress
+        throws: true
+        decodes: SnappyBlock.Compress
+        vectors:
+          - { arguments: ['0C086162631503'], expected: '616263616263616263616263', source: 'Snappy, format_description.txt: three literals and a copy of nine bytes from three before' }
+          - { arguments: ['03086162'], expected: 'throws', source: 'Snappy, format_description.txt: a literal without its last byte' }
+  - id: codec.lz4-block
+    fixture: cwb.dictionary.lz4
+    type: Lz4Block
+    uses: [Lz4BlockCompressor, Lz4HcCompressor, Lz4BlockDecompressor, Lz4Constants, Lz4CompressionLevel]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => Lz4BlockCompressor.Compress(data);
+      public static byte[] CompressHigh(ReadOnlySpan<byte> data) => Lz4BlockCompressor.Compress(data, Lz4CompressionLevel.Hc);
+      public static byte[] CompressMax(ReadOnlySpan<byte> data) => Lz4BlockCompressor.Compress(data, Lz4CompressionLevel.Max);
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length) => Lz4BlockDecompressor.Decompress(data, length);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['616263'], expected: '30616263', source: 'LZ4, lz4_Block_format.md: a last sequence of three literals' }
+      - { name: CompressHigh, vectors: [] }
+      - { name: CompressMax, vectors: [] }
+      - name: Decompress
+        throws: true
+        decodes: Lz4Block.CompressHigh
+        vectors:
+          - { arguments: ['3561626303005068656C6C6F', '17'], expected: '61626361626361626361626368656C6C6F', source: 'LZ4, lz4_Block_format.md: three literals, a match of nine bytes at offset 3, five last literals; liblz4 gives the same' }
+          - { arguments: ['3561626304005068656C6C6F', '17'], expected: 'throws', source: 'LZ4, lz4_Block_format.md: an offset in front of the block' }
+  - id: codec.yaz0
+    fixture: cwb.archives.yaz0
+    type: Yaz0Bytes
+    uses: [Yaz0Stream]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) {
+        using var input = new MemoryStream(data.ToArray());
+        using var output = new MemoryStream();
+        Yaz0Stream.Compress(input, output);
+        return output.ToArray();
+      }
+
+      public static byte[] Decompress(ReadOnlySpan<byte> data) {
+        using var input = new MemoryStream(data.ToArray());
+        using var output = new MemoryStream();
+        Yaz0Stream.Decompress(input, output);
+        return output.ToArray();
+      }
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: [''], expected: '59617A30000000000000000000000000', source: 'CompressionWorkbench, Yaz0Stream.cs: the documented header, the magic, the length and eight zeros' }
+      - name: Decompress
+        throws: true
+        decodes: Yaz0Bytes.Compress
+        vectors:
+          - { arguments: ['59617A30000000060000000000000000E06162631002'], expected: '616263616263', source: 'CompressionWorkbench, Yaz0Stream.cs: the documented format, three literals and three bytes from three before' }
+          - { arguments: ['59617A31000000000000000000000000'], expected: 'throws', source: 'CompressionWorkbench, Yaz0Stream.cs: another magic' }
+  - id: entropy.rans
+    fixture: cwb.entropy.rans
+    type: RansBlock
+    uses: [RansEncoder, RansDecoder]
+    adapter: |
+      // The decoder takes the table of frequencies the encoder makes: it stands in front of the stream.
+      public static byte[] Encode(ReadOnlySpan<byte> data) {
+        if (data.Length == 0)
+          return [];
+
+        var counts = new uint[256];
+        foreach (var value in data)
+          ++counts[value];
+        var table = RansEncoder.NormalizeFrequencies(counts, data.Length);
+        var stream = new RansEncoder().Encode(data);
+        var output = new byte[512 + stream.Length];
+        for (var i = 0; i < 256; ++i) {
+          output[2 * i] = (byte)table[i];
+          output[2 * i + 1] = (byte)(table[i] >> 8);
+        }
+
+        stream.CopyTo(output, 512);
+        return output;
+      }
+
+      public static byte[] Decode(ReadOnlySpan<byte> data, int length) {
+        if (length == 0)
+          return [];
+
+        var table = new uint[256];
+        for (var i = 0; i < 256; ++i)
+          table[i] = (uint)(data[2 * i] | data[2 * i + 1] << 8);
+        return new RansDecoder().Decode(data[512..], length, table);
+      }
+    methods:
+      - { name: Encode, vectors: [] }
+      - { name: Decode, throws: true, decodes: RansBlock.Encode, vectors: [] }
+  - id: entropy.arithmetic
+    fixture: cwb.entropy.arithmetic
+    type: ArithmeticBits
+    uses: [ArithmeticEncoder, ArithmeticDecoder]
+    adapter: |
+      public static byte[] Encode(ReadOnlySpan<byte> data, int zero) {
+        using var output = new MemoryStream();
+        var encoder = new ArithmeticEncoder(output);
+        foreach (var value in data)
+          for (var bit = 7; bit >= 0; --bit)
+            encoder.EncodeBit(value >> bit & 1, zero);
+        encoder.Finish();
+        return output.ToArray();
+      }
+
+      public static byte[] Decode(ReadOnlySpan<byte> data, int zero, int length) {
+        using var input = new MemoryStream(data.ToArray());
+        var decoder = new ArithmeticDecoder(input);
+        var output = new byte[length];
+        for (var i = 0; i < length; ++i)
+          for (var bit = 0; bit < 8; ++bit)
+            output[i] = (byte)(output[i] << 1 | decoder.DecodeBit(zero));
+        return output;
+      }
+    methods:
+      - name: Encode
+        values: { zero: ['32768', '60000'] }
+        vectors: []
+      - name: Decode
+        throws: true
+        decodes: ArithmeticBits.Encode
+        values: { zero: ['32768', '60000'] }
+        vectors: []
+  - id: entropy.huffman-lengths
+    fixture: cwb.entropy.deterministic-huffman
+    type: HuffmanLengths
+    uses: [DeterministicHuffman]
+    adapter: |
+      // The lengths of the bytes that occur, in the order of the bytes.
+      public static byte[] Of(ReadOnlySpan<byte> data) {
+        Span<int> weights = stackalloc int[256];
+        weights.Clear();
+        foreach (var value in data)
+          ++weights[value];
+        var lengths = DeterministicHuffman.BuildCodeLengths(weights);
+        var output = new List<byte>();
+        for (var i = 0; i < lengths.Length; ++i)
+          if (weights[i] > 0)
+            output.Add((byte)lengths[i]);
+        return output.ToArray();
+      }
+    methods:
+      - name: Of
+        vectors:
+          - { arguments: ['61616161626263'], expected: '010202', source: 'arithmetic: the weights 4, 2 and 1 merge 1 with 2, then 3 with 4' }
+  - id: image.icns-rle
+    fixture: png.icns.rle
+    type: IcnsPlanes
+    uses: [IcnsRleCompressor]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => IcnsRleCompressor.Compress(data.ToArray(), data.Length / 3);
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int pixels) => IcnsRleCompressor.Decompress(data.ToArray(), pixels);
+    methods:
+      - name: Compress
+        throws: true
+        vectors:
+          - { arguments: ['050607050607050607'], expected: '800580068007', source: 'PNGCrushCS, IcnsRleCompressor.cs: the documented runs, three times the byte is 80, per plane' }
+      - name: Decompress
+        throws: true
+        vectors:
+          - { arguments: ['800580068007', '3'], expected: '050607050607050607', source: 'PNGCrushCS, IcnsRleCompressor.cs: the documented runs, three times the byte is 80, per plane' }
+        values: { pixels: ['1', '3', '64', '1000', '-1'] }
+  - id: image.jxl-bits
+    fixture: png.jxl.bit-writer
+    type: JxlBits
+    uses: [JxlBitWriter]
+    adapter: |
+      public static byte[] Fields(ReadOnlySpan<byte> data, int bits) {
+        var writer = new JxlBitWriter();
+        foreach (var value in data)
+          writer.WriteBits(value, bits);
+        writer.ZeroPadToByte();
+        return writer.ToArray();
+      }
+
+      public static byte[] Numbers(ulong value, uint small) {
+        var writer = new JxlBitWriter();
+        writer.WriteU64(value);
+        writer.WriteBool((small & 1) != 0);
+        writer.WriteBits(small, 32);
+        writer.ZeroPadToByte();
+        return writer.ToArray();
+      }
+    methods:
+      - name: Fields
+        values: { bits: ['1', '5', '8', '32'] }
+        vectors:
+          - { arguments: ['010001', '1'], expected: '05', source: 'ISO/IEC 18181-1, u(n): the lowest bit first' }
+      - { name: Numbers, vectors: [] }

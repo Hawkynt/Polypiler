@@ -11,6 +11,41 @@
     {
       "repository": "Hawkynt/CompressionWorkbench",
       "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Dictionary/Lz4/Lz4BlockCompressor.cs",
+      "sha256": "d4f438ce3bb3b40169dacebca7e7c010f018000d2c1de8c1083608498af81ce3",
+      "bytes": 6625
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Dictionary/Lz4/Lz4BlockDecompressor.cs",
+      "sha256": "059bd0326176bcf75be77c74bec95d4814a466d929666e6cde6c5b39219e25c3",
+      "bytes": 4124
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Dictionary/Lz4/Lz4CompressionLevel.cs",
+      "sha256": "15b74bf67f3b3f5daa22530861cefd9f3a0c50b8b169522896b04247a0e65e77",
+      "bytes": 413
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Dictionary/Lz4/Lz4Constants.cs",
+      "sha256": "feb2d358cf79ac9dc8a48cf3ef0c105cad0a418dba1d704d5b3dbdfffa503d99",
+      "bytes": 1497
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Dictionary/Lz4/Lz4HcCompressor.cs",
+      "sha256": "a26ba3c7ad94d236d4126e92b1e83734c8f7dcbc54125a33282423cd2ca7c8ff",
+      "bytes": 5853
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
       "path": "Compression.Core/Dictionary/Lzav/LzavCodec.cs",
       "sha256": "d4c92a0b580fef43604f62bedb9019aa15d075024193e0cc7fb307259734aba9",
       "bytes": 13012
@@ -81,9 +116,65 @@
     {
       "repository": "Hawkynt/CompressionWorkbench",
       "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Dictionary/Snappy/SnappyCompressor.cs",
+      "sha256": "db9f691b004f5ba56b3845c119dcb309f6d12fe2fd0834afa2bb629c8d13b621",
+      "bytes": 7355
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Dictionary/Snappy/SnappyConstants.cs",
+      "sha256": "e1fcb3699ee41ac42af0b498c2dd4a9354dd57283b4aab890b562b5eb64f2531",
+      "bytes": 1655
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Dictionary/Snappy/SnappyDecompressor.cs",
+      "sha256": "c10627a1f115ed9c6a2b8037a85b63161453e7855d398ac49c75afc5f8d66137",
+      "bytes": 4787
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Entropy/Ans/RansDecoder.cs",
+      "sha256": "f54850c38ea72d661a3cfc3016acb207c7b370e603ee45a40a0cd228aa4ec2a6",
+      "bytes": 1674
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Entropy/Ans/RansEncoder.cs",
+      "sha256": "9d1c80098d3e3905f8a833a57a7468b82719cc14c8e8e10cd816d93d613ac298",
+      "bytes": 3323
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Entropy/Arithmetic/ArithmeticDecoder.cs",
+      "sha256": "6af742b50917a3b22dab6b40b369292f7f2ed88b622affe24f6fcff02bed76de",
+      "bytes": 4113
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Entropy/Arithmetic/ArithmeticEncoder.cs",
+      "sha256": "fac6c7aa64216aab46684e824770b0e22693e79c9567fe8af7e7c82b41be728f",
+      "bytes": 4151
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
       "path": "Compression.Core/Entropy/ContextMixing/Logistic.cs",
       "sha256": "64fccd2b114244c873fa3537d811e10464726d37dc37b39a4f73123996f50792",
       "bytes": 3878
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Entropy/Huffman/DeterministicHuffman.cs",
+      "sha256": "cd4fd41b1f936febec26020d525cee33c22fa5717c73451818465a24091052b4",
+      "bytes": 9152
     },
     {
       "repository": "Hawkynt/CompressionWorkbench",
@@ -350,6 +441,13 @@
       "path": "Hawkynt.FileFormats.Archives/FileFormats/FileFormat.Rar/RarRecoveryMath.cs",
       "sha256": "251984f9aea5538742e84188e6980a5691bfce77f484c33eba98d768bf536e6f",
       "bytes": 6885
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Hawkynt.FileFormats.Archives/FileFormats/FileFormat.Yaz0/Yaz0Stream.cs",
+      "sha256": "77eb8752fac867de4fd76d6fe94f7cae67ee68c39ddf600cb53ef161f49e9dab",
+      "bytes": 7779
     },
     {
       "repository": "Hawkynt/CompressionWorkbench",
@@ -7620,9 +7718,23 @@
     {
       "repository": "Hawkynt/PNGCrushCS",
       "commit": "9d8117695e12457bf0c1158d1fc6ebccc53acc45",
+      "path": "Hawkynt.FileFormats.Images/Formats/Icns/IcnsRleCompressor.cs",
+      "sha256": "2f80b0faf035c26dbb65d620514cbe371a3b4779efc9983b83bb9c1062f03ab0",
+      "bytes": 4307
+    },
+    {
+      "repository": "Hawkynt/PNGCrushCS",
+      "commit": "9d8117695e12457bf0c1158d1fc6ebccc53acc45",
       "path": "Hawkynt.FileFormats.Images/Formats/Ilbm/ByteRun1Compressor.cs",
       "sha256": "e5f503c7530cb62ceb38e87bcf285a5588c52be18c86138e4628de95828bcf9c",
       "bytes": 2099
+    },
+    {
+      "repository": "Hawkynt/PNGCrushCS",
+      "commit": "9d8117695e12457bf0c1158d1fc6ebccc53acc45",
+      "path": "Hawkynt.FileFormats.Images/Formats/JpegXl/Codec/JxlBitWriter.cs",
+      "sha256": "d6f48c6b11babc024e4e60cd33c4ba05f97f64a0e6fc18f3e2744e6336a8aeb3",
+      "bytes": 4075
     },
     {
       "repository": "Hawkynt/PNGCrushCS",

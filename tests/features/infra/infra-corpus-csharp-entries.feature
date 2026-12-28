@@ -8,13 +8,15 @@ Feature: Entries of the pinned C# corpus are held against the original run by do
     And the call "<call>" gave "<result>"
 
     Examples:
-      | entry                 | call                                 | result                                   |
-      | checksum.fnv          | Compute1A_32 666f6f626172 2166136261 | 3214735720                               |
-      | codec.lzf-decompress  | Decompress 016a75 2                  | 6a75                                     |
-      | codec.lzav            | Compress 6d6f64656c2062726f          | 35096d6f64656c2062726f                   |
-      | image.pcx-rle         | Decompress c4050a 5                  | 050505050a                               |
-      | hash.ripemd160        | Compute 616263                       | 8eb208f7e05d987a9b044a8e98c6b087f15a0bfc |
-      | image.fun-painter-rle | Unpack 000505 0 5                    | 0505050505                               |
+      | entry                 | call                                   | result                                   |
+      | checksum.fnv          | Compute1A_32 666f6f626172 2166136261   | 3214735720                               |
+      | codec.lzf-decompress  | Decompress 016a75 2                    | 6a75                                     |
+      | codec.lzav            | Compress 6d6f64656c2062726f            | 35096d6f64656c2062726f                   |
+      | image.pcx-rle         | Decompress c4050a 5                    | 050505050a                               |
+      | hash.ripemd160        | Compute 616263                         | 8eb208f7e05d987a9b044a8e98c6b087f15a0bfc |
+      | image.fun-painter-rle | Unpack 000505 0 5                      | 0505050505                               |
+      | codec.snappy          | Decompress 0c086162631503              | 616263616263616263616263                 |
+      | codec.lz4-block       | Decompress 3561626303005068656c6c6f 17 | 61626361626361626361626368656c6c6f       |
 
   Scenario: An input the original rejects is rejected by the translation
     Given the pinned C# corpus
