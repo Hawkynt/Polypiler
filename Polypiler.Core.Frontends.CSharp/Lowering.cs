@@ -73,7 +73,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var name = this._class?.Name ?? alone;
     this.FindTuples(parts);
     this.DeclareEnums(enums);
-    this.DeclareStructs([.. structs.Where(part => !IsRefStruct(part.Type))]);
+    this.FindStackedStructs(parts, structs);
+    this.DeclareStructs([.. structs.Where(part => !this.IsCursor(part))]);
     this.DeclareClasses(objects);
     this.DeclareCursors(structs);
     // A delegate type beside the class is checked once the types it may name are declared.
@@ -412,7 +413,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return async;
 
     if (type is INamedTypeSymbol stacked && this._cursors.ContainsKey(stacked))
-      throw new UnsupportedException(node, $"the ref struct {stacked.Name} as a value");
+      throw new UnsupportedException(node, $"{this._cursors[stacked].Described} as a value");
 
     if (type is INamedTypeSymbol named && this._structs.TryGetValue(named, out var declared))
       return IrType.Struct(declared);
