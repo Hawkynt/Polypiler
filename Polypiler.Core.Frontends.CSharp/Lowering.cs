@@ -162,7 +162,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     var module = new IrModule(name, functions, [.. this._constants.Values, .. this.TupleColumns, .. this._literals.Values]) {
       Initializer = this._initializer, Types = [.. this._types], Globals = [.. this._initialized.Select(entry => entry.Global)],
-      Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[], .. this._rents ? [CSharpFrontend.RentedArray] : (string[])[], .. this._disposesBuffers ? [CSharpFrontend.DisposedStream] : (string[])[]],
+      Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[], .. this._rents ? [CSharpFrontend.RentedArray] : (string[])[], .. this._disposesBuffers ? [CSharpFrontend.DisposedStream] : (string[])[], .. parts.Any(part => StreamClasses.Declares(part.Root)) ? [CSharpFrontend.MemoryStream] : (string[])[]],
       ForeignFunctions = this.ForeignFunctions, ScopeFunctions = this.ScopeFunctions(functions)
     };
     if (this._diagnostics.Count == 0)

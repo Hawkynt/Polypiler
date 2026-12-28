@@ -21,16 +21,20 @@ internal sealed partial class Lowering {
   /// <summary>Whether a buffer is disposed that something may still write to, which .NET refuses and a list does not.</summary>
   private bool _disposesBuffers;
 
-  private static bool IsMemoryStream(ITypeSymbol? type) => type is { Name: "MemoryStream" } && type.ContainingNamespace.ToDisplayString() == "System.IO";
+  /// <summary>Whether a type is the <c>MemoryStream</c> of .NET, not the class a module declares for a stream that is more than a buffer (#3950).</summary>
+  private static bool IsMemoryStream(ITypeSymbol? type) => type is { Name: "MemoryStream", DeclaringSyntaxReferences.IsEmpty: true } && StreamClasses.IsStream(type);
 
   /// <summary>Whether an expression is a buffer.</summary>
   private bool IsBuffer(ExpressionSyntax expression) => IsMemoryStream(model.GetTypeInfo(expression).Type);
 
-  /// <summary>Whether a declaration declares buffers, whose <c>using</c> does nothing.</summary>
-  private bool DeclaresBuffers(VariableDeclarationSyntax declaration) => IsMemoryStream(model.GetTypeInfo(declaration.Type).Type);
+  /// <summary>Whether a declaration declares buffers or streams, whose <c>using</c> does nothing.</summary>
+  private bool DeclaresBuffers(VariableDeclarationSyntax declaration) => StreamClasses.IsStream(model.GetTypeInfo(declaration.Type).Type);
 
   /// <summary>Notes the buffers a <c>using</c> ends while something else may hold them: one that is handed on, or that a function of its own uses, which can run later.</summary>
   private void EndOfBuffers(VariableDeclarationSyntax declaration) {
+    if (!this.IsBuffer(declaration.Type))
+      return;
+
     var member = declaration.Ancestors().OfType<MemberDeclarationSyntax>().First();
     var held = declaration.Variables.Select(variable => model.GetDeclaredSymbol(variable)).ToHashSet(SymbolEqualityComparer.Default);
     this._disposesBuffers |= declaration.Variables.Any(variable => Bare(variable.Initializer!.Value) is not BaseObjectCreationExpressionSyntax)

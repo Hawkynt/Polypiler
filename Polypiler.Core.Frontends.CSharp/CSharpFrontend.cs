@@ -77,6 +77,13 @@ public static class CSharpFrontend {
   /// </summary>
   public const string DisposedStream = "cs-disposed-stream";
 
+  /// <summary>
+  /// The caveat of a module that declares <c>System.IO.Stream</c> and <c>MemoryStream</c> as classes of its own:
+  /// every stream is one in memory, closing one is nothing, and where .NET throws <c>IOException</c> -
+  /// a seek in front of the beginning, a stream too long - it throws <c>NotSupportedException</c>.
+  /// </summary>
+  public const string MemoryStream = "cs-memory-stream";
+
   private static readonly Lazy<MetadataReference> _coreLibrary = new(() => Loaded(typeof(object).Assembly));
   private static readonly Lazy<MetadataReference> _runtime = new(() => Loaded(System.Reflection.Assembly.Load("System.Runtime")));
   private static readonly Lazy<MetadataReference> _console = new(() => Loaded(typeof(Console).Assembly));
@@ -185,7 +192,7 @@ public static class CSharpFrontend {
     if (errors.Count > 0)
       return new(null, errors);
 
-    compilation = ScalarPaths.Of(compilation);
+    compilation = ScalarPaths.Of(StreamClasses.Of(compilation));
     var model = new BoundModel(compilation.GetSemanticModel(compilation.SyntaxTrees[0]));
     var parts = compilation.SyntaxTrees.Select(tree => (tree.FilePath, model.Of(tree), tree.GetCompilationUnitRoot())).ToList();
     return new Lowering(parts[0].FilePath, model) { Requested = instantiations, Intrinsics = intrinsics }.Run(parts);

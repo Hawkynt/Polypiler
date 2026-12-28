@@ -89,7 +89,7 @@ public sealed class CSharpHeldBufferTests {
   public void Stream_IsEvaluatedFirst(string body) => AgreesWithDotNet("", body, 0, 2);
 
   /// <summary>Test design 3: a stream disposed by a call, or by a <c>using</c> while others hold it, gives its bytes, and the module says that .NET would refuse a write.</summary>
-  [TestCase("var m = Made(n); m.Dispose(); return m.ToArray();", true), TestCase("var m = Made(n); m.Close(); return m.ToArray();", true), TestCase("using var m = new MemoryStream(); Put(m, n); return m.ToArray();", true), TestCase("using (var m = Made(n)) return m.ToArray();", true)]
+  [TestCase("var m = Made(n); m.Dispose(); return m.ToArray();", true), TestCase("var m = Made(n); m.Close(); return m.ToArray();", true), TestCase("using var m = new MemoryStream(); Put(m, n); return m.ToArray();", true), TestCase("using (var m = Made(n)) return m.ToArray();", true), TestCase("var m = Made(n); using (m) { m.WriteByte(1); } return m.ToArray();", true), TestCase("using (Made(n)) { } return a;", true)]
   [TestCase("using var m = new MemoryStream(); m.WriteByte(1); m.Flush(); return m.ToArray();", false), TestCase("using MemoryStream m = new(), o = new(); m.WriteByte(1); m.WriteTo(o); return o.ToArray();", false), TestCase("var m = Made(n); m.Flush(); return m.ToArray();", false)]
   public void Disposed_IsACaveat(string body, bool isCaveat)
     => Assert.That(AgreesWithDotNet("", body, 0, 1).Caveats, isCaveat ? Is.EqualTo(new[] { CSharpFrontend.DisposedStream }) : Is.Empty);
@@ -113,7 +113,8 @@ public sealed class CSharpHeldBufferTests {
   [TestCase("private readonly MemoryStream _out = new([1, 2]);", "a MemoryStream over an array"), TestCase("private readonly MemoryStream _out = new() { Capacity = 3 };", "a MemoryStream with an object initializer"), TestCase("private readonly Stream _out = new MemoryStream();", "System.IO.Stream")]
   [TestCase("public static void Copy(MemoryStream m, Stream s) { m.WriteTo(s); }", "System.IO.Stream"), TestCase("public static Stream Plain(MemoryStream m) => m;", "System.IO.Stream"), TestCase("private MemoryStream? _out; public void Start() { this._out = null; }", "NullLiteralExpression")]
   public void OtherUses_AreRefusedByName(string members, string message) {
-    var result = CSharpFrontend.Import("Snippet.cs", Source(members, "return a;"));
+    // With a member the classes of a module's own streams have not (#3950), a stream is a buffer or nothing.
+    var result = CSharpFrontend.Import("Snippet.cs", Source(members + " public static byte[] Raw(MemoryStream m) => m.GetBuffer();", "return a;"));
     Assert.That(result.Module, Is.Null);
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(message), string.Join("; ", result.Diagnostics));
   }
