@@ -47,7 +47,7 @@ public sealed class CppFrontTests {
 
     {{TakeOf(type)}}
     }
-    """;
+    """.ReplaceLineEndings("\n");
 
   private static string SourceOf(IrModule module, CppProfile? profile = null)
     => CppEmitter.Emit(module, profile ?? CppProfile.Cpp20).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
@@ -66,7 +66,7 @@ public sealed class CppFrontTests {
       Assert.That(SourceOf(Legalize(module, profile), profile), Does.Contain("""
           for (PlyFront<std::int32_t> ply_front1(this->buffer); static_cast<std::int32_t>(ply_front1.size()) >= 3;) {
             std::vector<std::int32_t> block = ply_front1.take(3);
-        """));
+        """.ReplaceLineEndings("\n")));
   }
 
   private static readonly string[] _taken = [
@@ -281,7 +281,7 @@ public sealed class CppFrontTests {
             }
         std::cout << checked;
       }
-      """, flags: ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-g0"]);
+      """, flags: OperatingSystem.IsLinux() ? ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-g0"] : []);
     Assert.That(output, Is.EqualTo("175"));
   }
 
