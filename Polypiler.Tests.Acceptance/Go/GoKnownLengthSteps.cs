@@ -1,0 +1,59 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core.Backends.Go;
+using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
+using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tooling.Toolchains;
+using Reqnroll;
+
+namespace Polypiler.Tests.Acceptance.Go;
+
+/// <summary>
+/// The steps of <c>tests/features/lang/go/be-go-known-lengths.feature</c> (#3923): tests of the length of an array,
+/// vetted, built and run by the pinned go, and compared with the C# compiler's build of the same source.
+/// </summary>
+[Binding, Scope(Feature = "Go backend: lengths of arrays that are known")]
+public sealed class GoKnownLengthSteps {
+
+  private IrModule? _module;
+  private GoTranslation? _translation;
+
+  private string Text => string.Join("\n", this._translation!.Files!.Select(file => file.Content));
+
+  [Given("^the C# methods that ask for lengths$")]
+  public void TheMethods() => this._module = PrototypeFixture.Import("Lengths.cs", GoKnownLengthCases.Source);
+
+  [Given("^the JavaScript source \"(.*)\"$")]
+  public void TheSource(string source) {
+    var imported = JavaScriptFrontend.Import("module.js", source);
+    this._module = imported.Module;
+    Assert.That(this._module, Is.Not.Null, string.Join("; ", imported.Diagnostics));
+  }
+
+  [When("^it is translated to Go for \"(.*)\"$")]
+  public void Translate(string profile) {
+    this._translation = GoFixtures.Translate(this._module!, GoProfile.Parse(profile));
+    Assert.That(this._translation.Problems, Is.Empty);
+  }
+
+  [Then("^the package contains \"(.*)\"$")]
+  public void Contains(string text) => Assert.That(this.Text, Does.Contain(text));
+
+  [Then("^the package does not contain \"(.*)\"$")]
+  public void Lacks(string text) => Assert.That(this.Text, Does.Not.Contain(text));
+
+  [Then("^every call gives what .NET gives$")]
+  public void GivesDotNets() {
+    new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+    var compiled = GeneratedCSharp.CompileSource(GoKnownLengthCases.Source);
+    var expected = GoKnownLengthCases.Calls.Select(call => $"{call}: {PrototypeFixture.InvokedOutcome(compiled.Method(call.Method), call)}").ToList();
+    var outcomes = GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, GoKnownLengthCases.Calls);
+    Assert.That(outcomes.Zip(GoKnownLengthCases.Calls, (outcome, call) => $"{call}: {outcome}"), Is.EqualTo(expected), this.Text);
+  }
+
+}
