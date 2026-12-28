@@ -124,6 +124,8 @@ internal sealed partial class KotlinLowerer {
         return java;
       case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "io" } } member when this.QualifiedJavaIo(member, call) is { } io:
         return io;
+      case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "util" }, Name: "Properties" } when this.Scope.Find("java") is null:
+        return this.NewJavaProperties(call);
       case KMember member when this.ReceiverInvoke(member, call) is { } invoked:
         return invoked;
       case KMember member:
@@ -196,6 +198,8 @@ internal sealed partial class KotlinLowerer {
     switch (name) {
       case "String" when arguments.Count is 1 or 3 && call.Trailing is null && arguments.All(argument => argument is not (KNamedArgument or KSpread)) && this.TypeNamed(name) is null:
         return this.StringOfCodeUnits(arguments, call);
+      case "Properties" when this.IsJavaPropertiesConstructor(name):
+        return this.NewJavaProperties(call);
       case "File" when this.IsJavaFileConstructor(name):
         return this.NewJavaFile(call);
       case "FileInputStream" or "FileOutputStream" or "ByteArrayInputStream" or "ByteArrayOutputStream" when this.IsJavaStreamConstructor(name):
