@@ -71,6 +71,27 @@ public sealed class JavaScriptReplacedArrayGlobalTests {
     Assert.That(Convert.ToDouble(compiled.Method(function).Invoke(null, [])), Is.EqualTo(expected));
   }
 
+  /// <summary>
+  /// The order of ECMA-262: the Array a variable of the module holds is taken before an index, a value, a position, a separator or an
+  /// argument runs the function that replaces it, a <c>for…of</c> goes on over the Array it began with, and a loop the length of the
+  /// Array bounds proves no access to the one that replaced it. The expected values are node's.
+  /// </summary>
+  [TestCase("let N = [1, 2]; function swap() { N = [7, 8]; return 5; } export function f() { const A = N; N[0] += swap(); return A[0] * 100 + N[0]; }", 607.0)]
+  [TestCase("let N = [1, 2, 3]; function swap() { N = [7]; return 1; } export function f() { return N[swap()]; }", 2.0)]
+  [TestCase("let N = [1, 2, 3]; function swap() { N = [7, 8, 9]; return 2; } export function f() { const A = N; const v = (N[0] = swap()); return A[0] * 100 + N[0] * 10 + v; }", 272.0)]
+  [TestCase("let L = [1, 2, 3]; function swap() { L = [7, 8, 9]; L.push(1); return 2; } export function f() { const A = L; const v = (L[0] = swap()); return A[0] * 100 + L[0] * 10 + v; }", 272.0)]
+  [TestCase("let N = [1, 2, 3]; export function f() { let s = 0; for (const x of N) { s = s * 10 + x; N = [9]; } return s * 10 + N.length; }", 1231.0)]
+  [TestCase("let N = [1, 2, 3]; function swap() { N = [7]; return 1; } export function f() { return N.slice(swap(), 3).length * 10 + N.length; }", 21.0)]
+  [TestCase("let N = ['a', 'b']; function swap() { N = ['c']; return '--'; } export function f() { return N.join(swap()).length * 10 + N.join('+').length; }", 41.0)]
+  [TestCase("let N = new Uint8Array([1, 2, 3, 4]); function swap() { N = new Uint8Array([9, 9]); return new Uint8Array([6, 6]); } export function f() { const A = N; N.set(swap(), 1); return A[1] * 10 + N[1]; }", 69.0)]
+  [TestCase("let N = new Uint8Array(4); function shrink() { N = new Uint8Array(1); } export function f() { let s = 0; for (let i = 0; i < N.length; i++) { if (i === 0) N[3] = 1; s += 1; shrink(); N[i] = 5; } return N[0] * 10 + s; }", 51.0)]
+  public void TheArrayIsTakenBeforeWhatReplacesIt(string source, double expected) {
+    var module = Imported(source);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "f", [])), Is.EqualTo(expected));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(Convert.ToDouble(compiled.Method("f").Invoke(null, [])), Is.EqualTo(expected));
+  }
+
   /// <summary>Equivalence: an Array only written element by element, or never, is not replaced, and keeps the form of one array.</summary>
   [TestCase("let N = [1, 2]; export function f(k) { N[0] = k; return N[0]; }")]
   [TestCase("const N = [1, 2]; export function f() { return N[1]; }")]
@@ -111,12 +132,47 @@ public sealed class JavaScriptReplacedArrayGlobalTests {
     Assert.That(text, Does.Contain(declared), text);
   }
 
+  /// <summary>
+  /// Exception: Rust keeps the Array in a vector behind a lock, so it refuses by name what would need the old one after the replacement,
+  /// or an Array that something else may hold.
+  /// </summary>
+  [TestCase("let N = [1, 2, 3]; function swap() { N = [7]; return 1; } export function f() { return N[swap()]; }", "the global array 'N' used with an operand that replaces it")]
+  [TestCase("let N = [1, 2]; function swap() { N = [7, 8, 9]; return 5; } export function f() { N[0] = swap(); return N[0]; }", "the global array 'N' used with an operand that replaces it")]
+  [TestCase("let N = [1, 2]; function reset(a) { N = a; } export function f() { const b = [3, 4]; reset(b); b[0] = 9; return N[0]; }", "the global array 'N' given an array another variable, field or function may hold")]
+  [TestCase("let N = [1, 2]; export function f() { const b = [3, 4]; N = b; b[0] = 9; return N[0]; }", "the global array 'N' given an array another variable, field or function may hold")]
+  [TestCase("class C { constructor() { this.a = [1, 2]; } } let N = [1]; export function f() { const c = new C(); N = c.a; c.a[0] = 9; return N[0]; }", "the global array 'N' given an array another variable, field or function may hold")]
+  public void Rust_RefusesWhatItsVectorCannotShare(string source, string reason) {
+    var (exitCode, error, _) = this.Translate(source, "rust");
+    Assert.That(exitCode, Is.EqualTo(3), error);
+    Assert.That(error, Does.Contain("PLY1550").And.Contain(reason));
+  }
+
+  /// <summary>Equivalence: Rust moves an Array nothing else holds into the global - one a local made and used no more, one a function made, one of a choice.</summary>
+  [TestCase("let N = [1, 2]; export function f() { const b = [3, 4]; b[1] = 6; N = b; return N[0]; }", "ply_with(&N, |n| *n = b);")]
+  [TestCase("let N = [1, 2]; function make(k) { const r = [k, k + 1]; return r; } export function f() { N = make(4); return N[1]; }", "*n = value);")]
+  [TestCase("let N = [1, 2]; export function f(k) { N = k > 1 ? [3] : [4, 5]; return N[0]; }", "vec![4, 5]")]
+  public void Rust_MovesAnArrayNothingElseHolds(string source, string expected) {
+    var (exitCode, error, text) = this.Translate(source, "rust");
+    Assert.That(exitCode, Is.EqualTo(0), error);
+    Assert.That(text, Does.Contain(expected), text);
+  }
+
   /// <summary>Exception: a backend without the form refuses the module by name, exit code 3, PLY0174.</summary>
   [Test]
   public void ABackendWithoutTheForm_RefusesByName() {
     var (exitCode, error, _) = this.Translate(Swap, "go");
     Assert.That(exitCode, Is.EqualTo(3));
     Assert.That(error, Does.Contain("error PLY0174: the replaced array global N cannot be written by the go backend yet"));
+  }
+
+  /// <summary>Exception: so is a replacement that stands inside an expression.</summary>
+  [TestCase("go")]
+  [TestCase("cpp")]
+  [TestCase("jvm")]
+  public void ABackendWithoutTheForm_RefusesAReplacementInsideAnExpression(string target) {
+    var (exitCode, error, _) = this.Translate("let N = [1, 2, 3]; export function f() { return N[0] + (N = [5, 6])[1]; }", target);
+    Assert.That(exitCode, Is.EqualTo(3));
+    Assert.That(error, Does.Contain($"error PLY0174: the replaced array global N cannot be written by the {target} backend yet"));
   }
 
 }

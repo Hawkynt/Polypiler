@@ -834,8 +834,10 @@ internal sealed partial class Lowering(TypeInference types) {
     }
 
     try {
-      // A variable a nested function writes is copied as well: the value may call that function.
-      foreach (var part in links.SelectMany(link => Parts(link.Left)).Where(part => !this.Settled(part))) {
+      // A variable a nested function writes is copied as well: the value may call that function; and so is a variable of the module
+      // the file assigns, where the value runs code (#3938).
+      var runs = Contains(links[^1].Right, part => part is CallExpression or NewExpression or AssignmentExpression or UpdateExpression or AwaitExpression or YieldExpression or TaggedTemplateExpression);
+      foreach (var part in links.SelectMany(link => Parts(link.Left)).Where(part => !this.Settled(part, runs))) {
         var read = this.Expression(part);
         var copy = new IrLocal($"$t{this._locals.Count}", read.Type);
         this._locals.Add(copy);
@@ -869,15 +871,16 @@ internal sealed partial class Lowering(TypeInference types) {
 
   /// <summary>
   /// Whether an expression reads only what nothing evaluated after it can change (#2424): a variable no nested
-  /// function writes, <c>this</c>, a literal, and arithmetic of them.
+  /// function writes, <c>this</c>, a literal, and arithmetic of them; where what follows <paramref name="runs"/> code, no variable of
+  /// the module the file assigns.
   /// </summary>
-  private bool Settled(Node node) => node switch {
-    Identifier name => this._model.Bindings.GetValueOrDefault(name) is Variable variable && !this.WrittenInside(variable),
+  private bool Settled(Node node, bool runs) => node switch {
+    Identifier name => this._model.Bindings.GetValueOrDefault(name) is Variable variable && !this.WrittenInside(variable) && !(runs && variable.IsGlobal && types.IsReassigned(variable)),
     ThisExpression or Acornima.Ast.Literal => true,
-    BinaryExpression binary => this.Settled(binary.Left) && this.Settled(binary.Right),
+    BinaryExpression binary => this.Settled(binary.Left, runs) && this.Settled(binary.Right, runs),
     // ++ and -- are unary expressions of the parser too, and they write.
     UpdateExpression => false,
-    UnaryExpression unary => this.Settled(unary.Argument),
+    UnaryExpression unary => this.Settled(unary.Argument, runs),
     _ => false
   };
 
@@ -1073,8 +1076,8 @@ internal sealed partial class Lowering(TypeInference types) {
   /// anything more than a variable or a constant goes into a temporary.
   /// </summary>
   private IrExpr Once(IrExpr expression, List<IrStmt> into) {
-    // An array of the module is one array for good; any other variable of the module may change meanwhile.
-    if (expression is IrLocalRef or IrConst or IrGlobalRef { Type.IsArray: true })
+    // An array of the module no statement replaces is one array for good; any other variable of the module may change meanwhile.
+    if (expression is IrLocalRef or IrConst || this.IsOneArray(expression))
       return expression;
 
     var temporary = new IrLocal($"$t{this._locals.Count}", expression.Type);

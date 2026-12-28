@@ -67,6 +67,8 @@ internal sealed partial class Lowering {
 
         // An Array whose elements are of the typed array's element type gives them as they are (ECMA-262 §23.2.3.26.1), a list
         // through a copy of them (#2653).
+        var held = new List<IrStmt>();
+        view = AsView(this.HeldBefore(source, arguments, held));
         var copied = this.Expression(arguments[0]);
         if (copied.Type is { IsList: true } listed && listed.Element == element)
           copied = ListOp(IrCollectionOp.ListCopyToArray, listed, copied);
@@ -74,7 +76,8 @@ internal sealed partial class Lowering {
           throw this.Unsupported(arguments[0], $"set of {types.Of(arguments[0]).Describe()} into {receiver.Describe()}");
 
         IrExpr target = arguments.Count == 1 ? view : new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, Word(this.Position(arguments[1]))]);
-        return new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [AsView(copied), target]);
+        var set = new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [AsView(copied), target]);
+        return held.Count == 0 ? set : new IrBlockValue(new IrBlock(held), set);
       case "fill":
         if (arguments.Count is < 1 or > 3)
           throw this.Unsupported(call, $"fill with {arguments.Count} arguments");

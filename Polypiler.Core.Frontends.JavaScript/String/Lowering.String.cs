@@ -502,16 +502,16 @@ internal sealed partial class Lowering {
       throw this.Unsupported(call, $"join with {call.Arguments.Count} arguments");
 
     var element = types.Of(callee.Object).Element!;
-    var parts = this.Array(callee.Object);
+    var held = new List<IrStmt>();
+    var parts = this.HeldBefore(this.Array(callee.Object), call.Arguments, held);
     // A list of strings, an Array that grows by push, is joined as the array of its elements (#2413).
     if (parts.Type.Kind == IrTypeKind.List)
       parts = ListOp(IrCollectionOp.ListCopyToArray, parts.Type, parts);
 
     var separator = call.Arguments.Count == 0 ? new IrStrConst(",") : this.Text(call.Arguments[0], "the separator of join");
-    if (element.Kind == JsKind.String && !element.IsAbsent)
-      return Str(IrIntrinsicOp.StrJoin, _str, separator, parts);
-
-    return new IrCall(this.Joiner(call, parts.Type, element), _str, [parts, separator]);
+    IrExpr joined = element.Kind == JsKind.String && !element.IsAbsent ? Str(IrIntrinsicOp.StrJoin, _str, separator, parts)
+      : new IrCall(this.Joiner(call, parts.Type, element), _str, [parts, separator]);
+    return held.Count == 0 ? joined : new IrBlockValue(new IrBlock(held), joined);
   }
 
   private readonly Dictionary<string, string> _joiners = [];

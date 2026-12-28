@@ -31,7 +31,9 @@ public static class IrReplacedGlobals {
   /// <param name="module">The module.</param>
   /// <returns>The names; empty where no array global is replaced.</returns>
   public static IReadOnlySet<string> Of(IrModule module)
-    => module.Functions.SelectMany(function => IrClosures.Within(function.Body)).OfType<IrGlobalAssign>()
+    => module.Functions.SelectMany(function => IrClosures.Within(function.Body)
+        // An assignment that is a value stands in the block of a block value.
+        .Concat(IrTree.Nodes(function.Body).OfType<IrBlockValue>().SelectMany(value => IrClosures.Within(value.Body)))).OfType<IrGlobalAssign>()
       .Where(assign => assign.Global.Type.IsArray).Select(assign => assign.Global.Name).ToHashSet(System.StringComparer.Ordinal);
 
 }

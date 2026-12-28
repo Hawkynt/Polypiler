@@ -94,8 +94,27 @@ internal sealed partial class Lowering {
         this._constantGlobals.Add(global.Global);
     } catch (Refusal refusal) {
       diagnostics.Add(refusal.Diagnostic);
+    } finally {
+      if (global.Global is { Type.IsArray: true } made && types.IsReassigned(global))
+        this._replacedArrays.Add(made);
     }
   }
+
+  /// <summary>The array variables of the module a statement gives another Array (#3938).</summary>
+  private readonly HashSet<IrGlobal> _replacedArrays = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// Whether an expression is an array of the module that holds one array for good: no statement replaces it (#3938), so it is read
+  /// again rather than held.
+  /// </summary>
+  private bool IsOneArray(IrExpr expression) => expression is IrGlobalRef { Type.IsArray: true, Global: var global } && !this._replacedArrays.Contains(global);
+
+  /// <summary>
+  /// The array a method reads after its arguments, which JavaScript evaluates before them: a replaced array of the module (#3938) held
+  /// in a local where an argument runs code that may replace it, any other as it is.
+  /// </summary>
+  private IrExpr HeldBefore(IrExpr receiver, IReadOnlyList<Node> arguments, List<IrStmt> into)
+    => receiver is IrGlobalRef { Global: var global } && this._replacedArrays.Contains(global) && Changeable(receiver, arguments) ? this.Once(receiver, into) : receiver;
 
   /// <summary>The values of the variables of the module an earlier import of the file folded, by name (#2754).</summary>
   public IReadOnlyDictionary<string, object> Folded { get; init; } = new Dictionary<string, object>();
