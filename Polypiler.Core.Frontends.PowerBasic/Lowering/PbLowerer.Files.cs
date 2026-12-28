@@ -146,7 +146,7 @@ internal sealed partial class PbLowerer {
         continue;
       }
 
-      var text = value.Type.IsInteger && value.Type.Kind != PbKind.Quad ? this.NumberText(value) : this.CallHelper("PlyStrDouble", value);
+      var text = value.Type.IsInteger && (value.Type.Kind != PbKind.Quad || this.ExactText) ? this.NumberText(value) : this.CallHelper("PlyStrDouble", value);
       pieces.Add(this.CallHelper("PlyLtrim", text).Expr);
     }
 

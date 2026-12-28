@@ -138,7 +138,7 @@ public static class PowerBasicFrontend {
       return new(null, diagnostics);
     }
 
-    var module = new PbLowerer(fileName, diagnostics, new PbReporting(UnsupportedConstruct, UnresolvedSymbol)).Lower(program, ModuleName(fileName));
+    var module = new PbLowerer(fileName, diagnostics, new PbReporting(UnsupportedConstruct, UnresolvedSymbol)) { Pb36 = options.Dialect == "pb36" }.Lower(program, ModuleName(fileName));
     if (diagnostics.Count > 0 || module is null)
       return new(null, diagnostics);
 
