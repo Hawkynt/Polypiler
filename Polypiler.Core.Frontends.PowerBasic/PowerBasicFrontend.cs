@@ -129,7 +129,7 @@ public static class PowerBasicFrontend {
     var diagnostics = new List<Diagnostic>();
     PbProgram program;
     try {
-      program = PbParser.Parse(PbLexer.Tokenize(fileName, source, options.Include ?? (_ => null)));
+      program = PbParser.Parse(PbLexer.Tokenize(fileName, source, options.Include ?? (_ => null)), options.Dialect == "pb36");
     } catch (PbIncludeException missing) {
       diagnostics.Add(Diagnostic.Create(IncludeNotFound, At(missing.File, missing.Line), missing.Message));
       return new(null, diagnostics);

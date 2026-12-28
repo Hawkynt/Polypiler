@@ -186,6 +186,11 @@ Integer `+`,
 `-` and `*` keep their full value and print as the `SINGLE` or `DOUBLE` PowerBASIC types them,
 and a `QUAD` prints as a real.
 Twenty golden programs of PB-Compiler print the same text as C#.
+Under `--dialect pb36` (PB-Compiler's superset) it reads array initializer literals,
+`DIM a%() = {10,
+20 TO 25,
+..b}` and `[ ...
+]` (#4127).
 Not yet:
 devices,
 `ON KEY`,

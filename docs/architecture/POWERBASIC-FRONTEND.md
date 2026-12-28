@@ -113,6 +113,13 @@ array and gives a static one its first values. `OPTION BASE` sets the lower boun
 not give in the `DIM`, `REDIM` and `TYPE` statements after it in the source, up to the next one. `DATA` of the whole program, procedures included, is one table of strings with a read
 position; `READ` converts as `VAL` does, `RESTORE label` moves to the first item after the label.
 
+Under `--dialect pb36` the parser reads PB-Compiler's array initializer literals (#4127, docs/PB36.md
+"Array initializer literals" and "Bracketed collection / range literal"): `DIM a%() = { ... }` or
+`[ ... ]` of values, ranges `lo TO hi` (counting down where `hi` is below `lo`) and spreads `..arr`. It
+lowers them as PB-Compiler does, to the `DIM` - from 0 to the count of the elements less one where the
+statement gives no bounds - and one store per element through the counters `PLYINITK&` and `PLYINITT&`;
+elements past the upper bound are dropped. Under pb35 the literal is a syntax error that names pb36.
+
 ## Output
 
 `PRINT` writes a number as `STR$` does, with a space after it; `;` and `,` separators, `TAB` and `SPC`

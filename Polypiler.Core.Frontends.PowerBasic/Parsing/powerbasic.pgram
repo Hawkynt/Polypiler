@@ -58,6 +58,7 @@ Blanks[object]: (EOL | ':')+
 # The statements of one logical piece of a line: a label in front, then one statement, ended by the end of the line or ':'.
 Statements[List<PbStatement>]:
     | l=Label &LINEEND { [l] }
+    | s=ArrayInitializer &&(StatementTail) { s }
     | l=Label s=&&(Statement) &&(StatementTail) { [l, s] }
     | s=&&(Statement) &&(StatementTail) { [s] }
 
@@ -216,6 +217,19 @@ Counter[PbExpr]: n=&&(IDENT) { new PbName(n.Text, n.Suffix, At(n)) }
 VariableList[List<PbVariable>]: f=&&(Variable) r=(',' v=&&(Variable) { v })* { Gathered(f, r) }
 
 Variable[PbVariable]: n=&&(IDENT) d=Dimensions? t=('AS' s='SHARED'? r=&&(TypeRef) { new PbAsClause(r, s is not null) })? { Variable(n, d, t) }
+
+# pb36: DIM a%() = { v, lo TO hi, ..arr } or [ ... ] fills the array, auto-sized from 0 without bounds (#4127)
+ArrayInitializer[List<PbStatement>]: k='DIM' &((?more !'=' ANY)* '=' ('{' | '[')) v=&&(Variable) &&'=' l=&&(Collection) { Initialized(k, v, l) }
+
+Collection[List<PbInitElement>]:
+    | '{' '}' { [] }
+    | '{' f=&&(InitElement) r=(',' x=&&(InitElement) { x })* &&'}' { Gathered(f, r) }
+    | '[' ']' { [] }
+    | '[' f=&&(InitElement) r=(',' x=&&(InitElement) { x })* &&']' { Gathered(f, r) }
+
+InitElement[PbInitElement]:
+    | '.' &&'.' n=&&(IDENT) { new PbInitElement(null, null, new PbName(n.Text, n.Suffix, At(n))) }
+    | a=&&(Expression) b=('TO' e=&&(Expression) { e })? { new PbInitElement(a, b, null) }
 
 Dimensions[PbDimensions]:
     | '(' ')' { new PbDimensions([]) }

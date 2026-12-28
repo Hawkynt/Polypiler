@@ -55,6 +55,12 @@ internal sealed record PbDim(PbDeclareKind Kind, bool Shared, bool Preserve, IRe
 
 }
 
+/// <summary>
+/// An element of a pb36 array initializer literal: a value (<see cref="Value"/>), a range <c>lo TO hi</c>
+/// (<see cref="Value"/> and <see cref="To"/>) or the spread <c>..arr</c> of an array (<see cref="Spread"/>).
+/// </summary>
+internal sealed record PbInitElement(PbExpr? Value, PbExpr? To, PbName? Spread);
+
 /// <summary><c>DEF SEG [= segment]</c>: the segment <c>PEEK</c> and <c>POKE</c> reach, 0 without one.</summary>
 internal sealed record PbDefSeg(PbExpr? Segment, PbAt At) : PbStatement(At);
 
