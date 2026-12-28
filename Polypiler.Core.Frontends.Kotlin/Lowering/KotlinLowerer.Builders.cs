@@ -199,16 +199,20 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>An unqualified call in a builder's lambda of a member of its receiver: the member on the innermost builder; <see langword="null"/> where it is none or a variable hides it.</summary>
   private IrExpr? BuilderCall(string name, KCall call) {
-    if (this._builders.Count == 0 || !AnyReceiverMember(name) || this.Scope.Find(name) is not null)
+    if (this._builders.Count == 0 || !(AnyReceiverMember(name) || this._builders.Any(builder => LacksFunction(builder, name, call))) || this.Scope.Find(name) is not null)
       return null;
 
     // The innermost builder that has the member: append in a buildList inside a buildString is the text's (#3395);
-    // toString() and hashCode(), which every receiver has, the innermost's alone (#3760).
+    // toString() and hashCode(), which every receiver has, the innermost's alone (#3760). A member the subset lacks is
+    // refused, since a receiver further out or a declaration of the file would be another function.
     var builder = OfEveryObject(name)
       ? this._builders[^1] is { Kind: IrTypeKind.Object or IrTypeKind.String } innermost ? innermost : null
-      : this._builders.LastOrDefault(builder => MembersOf(builder).Contains(name));
+      : this._builders.LastOrDefault(builder => MembersOf(builder).Contains(name) || LacksFunction(builder, name, call));
     if (builder is null)
       return null;
+
+    if (!OfEveryObject(name) && !MembersOf(builder).Contains(name))
+      throw builder.Kind == IrTypeKind.Object ? JavaFileMemberRefused(call, name) : StringBuilderMemberRefused(call, name);
 
     if (builder.Kind == IrTypeKind.Object)
       return this.JavaFileCall(new IrLocalRef(this.LocalOf(builder)!), new KMember(new KName("this") { At = call.At }, name, false) { At = call.At }, call)
@@ -233,6 +237,12 @@ internal sealed partial class KotlinLowerer {
 
     if (this.FileReceiverProperty(name) is { } property)
       return property;
+
+    if (_lackingFileProperties.Contains(name.Name) && this._builders.Any(builder => builder.Kind == IrTypeKind.Object))
+      throw JavaFileMemberRefused(name, name.Name);
+
+    if (_lackingTextProperties.Contains(name.Name) && this._builders.Any(builder => builder.Kind == IrTypeKind.String))
+      throw StringBuilderMemberRefused(name, name.Name);
 
     var builder = name.Name == "size" ? this._builders.LastOrDefault(builder => builder.Kind is not (IrTypeKind.String or IrTypeKind.Object)) : this.ThisBuilder(name);
     return builder switch {

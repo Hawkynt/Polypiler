@@ -71,6 +71,86 @@ public sealed class KotlinScopeReceiversTests {
   public void TheReceiverOfTheLambda_IsItsThis_AsUnderKotlinc(string source, string path, string expected)
     => Assert.That(Run(source, path), Is.EqualTo(expected));
 
+  private const string Logged = "var log = \"\"\nfun tr(s: String): String { log += s; return s }\nfun nul(b: Boolean): File? = if (b) null else File(\"nn/k.t\")\n";
+  private const string RunAfter = Logged + "fun f(p: String): String { val r = tr(\"a\") + File(tr(p)).run { tr(\"c\"); name } + tr(\"d\"); return r + log }";
+  private const string RunBetween = "fun f(p: String): String { var x = 1; val r = x + StringBuilder(p).run { x = 10; length } + x; return r.toString() }";
+  private const string WithBetween = "fun f(p: String): String { var x = 1; val r = x + with(StringBuilder(p)) { x = 10; length } + x; return r.toString() }";
+  private const string ApplyBetween = "fun f(p: String): String { val l = mutableListOf(1); val r = l.size + StringBuilder(p).apply { l.add(3) }.length + l.size; return r.toString() }";
+  private const string RunArgument = Logged + "fun f(p: String): String = File(tr(p), File(tr(\"q\")).run { tr(\"r\"); name }).path + log";
+  private const string SafeBetween = Logged + "fun f(p: String): String = tr(\"a\") + nul(p.isEmpty())?.run { tr(\"b\"); name } + tr(\"c\") + log";
+  private const string CharBetween = Logged + "fun f(p: String): String = tr(\"a\") + StringBuilder(p).run { tr(\"b\"); get(1) } + log";
+  private const string NullBetween = Logged + "fun f(p: String): String = tr(\"a\") + File(p).run { tr(\"b\"); parent } + log";
+  private const string NullResult = "fun f(p: String): String { val s: String? = File(p).run { parent }; return s ?: \"none\" }";
+  private const string NullFile = "fun f(p: String): String = (File(p).run { parentFile }?.run { name } ?: \"np\") + (with(File(\"z/a\")) { parentFile }?.run { name } ?: \"np\")";
+  private const string Proven = Logged + "fun f(p: String): String { val f = nul(p.isEmpty()); if (f != null) return f.run { name } + with(f) { this.path }; return \"none\" }";
+  private const string WrongCount = "fun reversed(a: Int, b: Int) = a + b\nfun canRead(n: Int) = n\nfun f(p: String): String = StringBuilder(p).run { reversed(1, 2) }.toString() + File(p).run { canRead(4) }";
+
+  private const string RightOfElvis = Logged + "fun f(p: String): String { val n: String? = if (p.isEmpty()) null else p; return (n ?: File(\"a\").run { tr(\"x\"); name }) + log }";
+
+  [TestCase(RightOfElvis, "v", "v", TestName = "RightOfElvis")]
+  [TestCase(RightOfElvis, "", "ax", TestName = "RightOfElvisNull")]
+  [TestCase(RunAfter, "b", "abdabcd", TestName = "RunAfter")]
+  [TestCase(RunBetween, "ab", "13", TestName = "RunBetween")]
+  [TestCase(WithBetween, "ab", "13", TestName = "WithBetween")]
+  [TestCase(ApplyBetween, "ab", "5", TestName = "ApplyBetween")]
+  [TestCase(RunArgument, "p", "p/qpqr", TestName = "RunArgument")]
+  [TestCase(SafeBetween, "x", "ak.tcabc", TestName = "SafeBetween")]
+  [TestCase(SafeBetween, "", "anullcac", TestName = "SafeBetweenNull")]
+  [TestCase(CharBetween, "xy", "ayab", TestName = "CharBetween")]
+  [TestCase(NullBetween, "d", "anullab", TestName = "NullBetween")]
+  public void TheLambda_RunsWhereItStandsInItsExpression(string source, string path, string expected)
+    => Assert.That(Run(source, path), Is.EqualTo(expected));
+
+  private const string ProvenText = "fun f(p: String): String { val b: StringBuilder? = if (p.isEmpty()) null else StringBuilder(p); if (b != null) return b.run { append(\"!\"); \"$this$length\" } + with(b) { length }; return \"none\" }";
+
+  [TestCase(ProvenText, "ab", "ab!33", TestName = "ProvenText")]
+  [TestCase(NullResult, "a", "none", TestName = "NullResult")]
+  [TestCase(NullResult, "b/a", "b", TestName = "NullResultSome")]
+  [TestCase(NullFile, "a", "npz", TestName = "NullFile")]
+  [TestCase(Proven, "x", "k.tnn/k.t", TestName = "Proven")]
+  [TestCase(Proven, "", "none", TestName = "ProvenNull")]
+  public void ANullTheLambdaGives_StaysNull(string source, string path, string expected)
+    => Assert.That(Run(source, path), Is.EqualTo(expected));
+
+  [Test]
+  public void AFunctionOfTheFile_TakesACallNoMemberOfTheReceiverHasTheArgumentsOf() => Assert.That(Run(WrongCount, "ab"), Is.EqualTo("34"));
+
+  private const string OwnWith = "class Box { fun with(f: File, g: () -> String) = \"own\" + g()\n fun g(p: String): String = with(File(p)) { \"!\" } }\nfun f(p: String): String = Box().g(p)";
+
+  [Test]
+  public void AFunctionOfTheProgramNamedWith_IsCalled() => Assert.That(Run(OwnWith, "a"), Is.EqualTo("own!"));
+
+  private const string FileFunction = "fun canRead(): String = \"top\"\nfun f(p: String): String = File(p).run { canRead().toString() }";
+  private const string FileExtension = "fun resolve(s: String): String = s\nfun f(p: String): String = with(File(p)) { resolve(\"y\").toString() }";
+  private const string FileProperty = "val freeSpace = 9L\nfun f(p: String): String = File(p).run { freeSpace.toString() }";
+  private const string TextFunction = "fun substring(a: Int): String = \"top\"\nfun f(p: String): String = StringBuilder(p).run { substring(1) }";
+  private const string TextProperty = "val lastIndex = 9\nfun f(p: String): String = StringBuilder(p).run { lastIndex.toString() }";
+  private const string TextTrailing = "fun count(g: (Char) -> Boolean): Int = 9\nfun f(p: String): String = StringBuilder(p).run { count { it == 'a' }.toString() }";
+  private const string ClassFunction = "class Box { fun canWrite() = \"box\"\n fun g(p: String): String = File(p).run { canWrite().toString() } }\nfun f(p: String): String = Box().g(p)";
+  private const string BuiltText = "fun substring(a: Int): String = \"top\"\nfun f(p: String): String = buildString { append(p); append(substring(1)) }";
+  private const string OuterMember = "fun f(p: String): String = File(p).run { StringBuilder(p).run { startsWith(\"a\") } }.toString()";
+
+  [TestCase(FileFunction, "the member 'canRead' of java.io.File is outside the imported subset", TestName = "FileFunction")]
+  [TestCase(FileExtension, "the member 'resolve' of java.io.File is outside the imported subset", TestName = "FileExtension")]
+  [TestCase(FileProperty, "the member 'freeSpace' of java.io.File is outside the imported subset", TestName = "FileProperty")]
+  [TestCase(TextFunction, "the member 'substring' of StringBuilder is outside the imported subset", TestName = "TextFunction")]
+  [TestCase(TextProperty, "the member 'lastIndex' of StringBuilder is outside the imported subset", TestName = "TextProperty")]
+  [TestCase(TextTrailing, "the member 'count' of StringBuilder is outside the imported subset", TestName = "TextTrailing")]
+  [TestCase(ClassFunction, "the member 'canWrite' of java.io.File is outside the imported subset", TestName = "ClassFunction")]
+  [TestCase(BuiltText, "the member 'substring' of StringBuilder is outside the imported subset", TestName = "BuiltText")]
+  [TestCase(OuterMember, "the member 'startsWith' of StringBuilder is outside the imported subset", TestName = "OuterMember")]
+  public void AMemberOfTheReceiverTheSubsetDoesNotHave_IsRefusedAndNotTakenFromOutside(string source, string named)
+    => Assert.That(Diagnostics(source), Does.Contain(named));
+
+  private const string MaybeCall = Logged + "fun f(p: String): String = with(nul(p.isEmpty())) { this?.name ?: \"none\" }";
+  private const string MaybeName = Logged + "fun f(p: String): String { val g = nul(p.isEmpty()); return g.run { this?.name ?: \"none\" } }";
+  private const string MaybeUnused = Logged + "val name = \"top\"\nfun f(p: String): String { val g = nul(p.isEmpty()); return with(g) { name } }";
+
+  [TestCase(MaybeCall, "with of a receiver that may be null is outside the imported subset", TestName = "MaybeCall")]
+  [TestCase(MaybeName, "run of a receiver that may be null is outside the imported subset", TestName = "MaybeName")]
+  [TestCase(MaybeUnused, "with of a receiver that may be null is outside the imported subset", TestName = "MaybeUnused")]
+  public void AReceiverThatMayBeNull_IsRefusedByName(string source, string named) => Assert.That(Diagnostics(source), Does.Contain(named));
+
   private const string ClassReceiver = "class Box(val v: Int)\nfun f(p: String): String = Box(1).apply { }.v.toString()";
   private const string IntReceiver = "fun f(p: String): String = 3.run { toString() }";
   private const string Parameter = "fun f(p: String): String = with(File(p)) { x -> name }";
