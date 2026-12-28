@@ -145,6 +145,10 @@ internal sealed partial class PbLowerer {
             continue;
           }
 
+          // DIM x = value takes the type of its value, which the lowering learns where it reaches the DIM
+          if (source.Inferred)
+            continue;
+
           if (dim.Kind == PbDeclareKind.ReDim && this.SharedFromMain(source, body) is { } shared) {
             this.Arrays.TryAdd(shared, owner._main.Arrays[shared]);
             this.DeclaredArrays.TryAdd(source.Name, shared);

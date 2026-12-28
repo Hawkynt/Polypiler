@@ -514,7 +514,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbBitStatement bit => [bit.Target, bit.Bit],
     PbField field => field.Items.SelectMany(item => new[] { item.Width, item.Target }).Prepend(field.File),
     PbArrayStatement array => new PbExpr?[] { array.Start, array.Count }.Concat(array.Options.SelectMany(option => option.Kind == "TAGARRAY" ? [option.Other] : new[] { option.Value, option.Other })).OfType<PbExpr>(),
-    PbDim dim => dim.Variables.SelectMany(variable => variable.Bounds).SelectMany(bound => bound.Lower is { } lower ? [lower, bound.Upper] : new[] { bound.Upper }).Concat(dim.Segment is { } segment ? [segment] : []),
+    PbDim dim => dim.Variables.SelectMany(variable => variable.Bounds).SelectMany(bound => bound.Lower is { } lower ? [lower, bound.Upper] : new[] { bound.Upper }).Concat(dim.Segment is { } segment ? [segment] : []).Concat(dim.Variables.Select(variable => variable.Initializer).OfType<PbExpr>()),
     PbDefSeg { Segment: { } segment } => [segment],
     _ => []
   };

@@ -196,7 +196,8 @@ and reads array initializer literals `DIM a%() = {10,
 20 TO 25,
 ..b}`,
 typing an array without suffix or type from its widest element (#4127),
-and `FOR EACH v IN` an array (#4134).
+and `FOR EACH v IN` an array (#4134),
+`DIM x [AS type] = value` with the type inferred as PB-Compiler infers it and `FUNCTION f(...) = expression` (#4143).
 Not yet:
 devices,
 `ON KEY`,

@@ -73,7 +73,7 @@ Statement[PbStatement]:
     # DIM ... AT lays an array over memory at a segment
     | k='DIM' &((?more !'AT' ANY)* 'AT') ('DYNAMIC' | 'STATIC' | 'HUGE' | 'VIRTUAL')? s='SHARED'? v=&&(Variable) &&'AT' e=&&(Expression) { DimAt(k, s is not null, v, e) }
     # DYNAMIC, STATIC and HUGE name how DOS keeps an array, which a program does not see; VIRTUAL puts it in EMS, which FRE(-11) sees
-    | k='DIM' ('DYNAMIC' | 'STATIC' | 'HUGE')? m='VIRTUAL'? s='SHARED'? v=&&(VariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v, m is not null) }
+    | k='DIM' ('DYNAMIC' | 'STATIC' | 'HUGE')? m='VIRTUAL'? s='SHARED'? v=&&(DimVariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v, m is not null) }
     | k='REDIM' p='PRESERVE'? v=&&(VariableList) { Dim(k, PbDeclareKind.ReDim, false, p is not null, v) }
     | k='STATIC' v=&&(VariableList) { Dim(k, PbDeclareKind.Static, false, false, v) }
     | k='LOCAL' v=&&(VariableList) { Dim(k, PbDeclareKind.Local, false, false, v) }
@@ -125,6 +125,7 @@ Statement[PbStatement]:
     | m=META { new PbMeta(m.Text, m.Rest, At(m)) }
     | a=ASM { new PbUnsupported("inline assembler", At(a)) }
     | k='SUB' n=&&(IDENT) p=Parameters? Modifier* &&(EndStatement) b=&&(SubBlock) { this.Procedure(k, false, false, n, p, null, b) }
+    | k='FUNCTION' &(IDENT (?more !'=' !EOL !EOF ANY)* '=') n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* '=' e=&&(Expression) { this.ExpressionBodied(k, n, p, r, e) }
     | k='FUNCTION' n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* &&(EndStatement) b=&&(FunctionBlock) { this.Procedure(k, true, false, n, p, r, b) }
     | k='DEF' 'SEG' e=('=' s=&&(Expression) { s })? { new PbDefSeg(e, At(k)) }
     | k='DEF' n=&&(IDENT) p=Parameters? r=&&(DefBody) { this.DefFn(k, n, p, r) }
@@ -224,6 +225,10 @@ Counter[PbExpr]: n=&&(IDENT) { new PbName(n.Text, n.Suffix, At(n)) }
 # ---------------------------------------------------------------- Declarations
 
 VariableList[List<PbVariable>]: f=&&(Variable) r=(',' v=&&(Variable) { v })* { Gathered(f, r) }
+
+# pb36: DIM x [AS type] = value declares and sets the variable (#4143)
+DimVariableList[List<PbVariable>]: f=&&(DimVariable) r=(',' v=&&(DimVariable) { v })* { Gathered(f, r) }
+DimVariable[PbVariable]: v=&&(Variable) i=('=' e=&&(Expression) { e })? { this.WithInitializer(v, i) }
 
 Variable[PbVariable]: n=&&(IDENT) d=Dimensions? t=('AS' s='SHARED'? r=&&(TypeRef) { new PbAsClause(r, s is not null) })? { Variable(n, d, t) }
 
