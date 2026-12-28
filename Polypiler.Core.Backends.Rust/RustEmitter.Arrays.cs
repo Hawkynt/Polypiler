@@ -159,7 +159,8 @@ public static partial class RustEmitter {
 
     /// <summary>The array a function returns: a vector it owns, or the borrow of a parameter.</summary>
     private RsExpression ArrayResult(IrFunction function, IrExpr value)
-      => this._arrayNulls.ReturnsNull(function.Name) ? this.NullableArray(value, this._arrayFacts.Result == ArrayHolder.Borrowed)
+      => ReturnsField(value) && this.ResultWritten(function.Name, new HashSet<string>(StringComparer.Ordinal)) ? this.Refuse("a field's array returned to a caller that writes it")
+        : this._arrayNulls.ReturnsNull(function.Name) ? this.NullableArray(value, this._arrayFacts.Result == ArrayHolder.Borrowed)
         : this._arrayFacts.Result == ArrayHolder.Owned ? this.Vector(value, true) : this.Borrow(value, ResultIsMutable(function, this._arrayFacts));
 
     /// <summary>
