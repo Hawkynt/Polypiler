@@ -105,7 +105,10 @@ public sealed class RoundTripShapeEmitTests {
   [Test]
   public void OptionReadAfterwards_KeepsTheTest() {
     var text = CSharp("public static int? F(int? a) { if (a == null) return null; var v = a.Value; return v + (a ?? 0); }");
-    Assert.That(text, Does.Not.Contain("?;"));
+    // The test stays a test of the option, written as clippy's question_mark has it, and a is still read (#2897).
+    Assert.That(text, Does.Not.Contain("= a?;"));
+    Assert.That(text, Does.Contain("    a.as_ref()?;\n"));
+    Assert.That(text, Does.Contain("a.unwrap_or(0)"));
   }
 
   [Test]

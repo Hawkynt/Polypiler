@@ -22,12 +22,12 @@ public sealed partial class KatHarness {
 
     var results = Path.Combine(folder, KatJvm.Results);
     var java = KatJvm.Executable(Environment.GetEnvironmentVariable(KatJvm.HomeVariable));
-    var run = runner.Run([java, Path.Combine(folder, KatJvm.Driver), jar, Path.Combine(folder, KatJvm.Vectors), results], TestTimeout);
+    var run = this.RunTests([java, Path.Combine(folder, KatJvm.Driver), jar, Path.Combine(folder, KatJvm.Vectors), results]);
     var outcomes = KatJvm.ReadResults(File.Exists(results) ? File.ReadAllText(results) : "");
     if (outcomes.Count == 0)
-      return new(target.Name, KatStage.BuildFailed, run.TimedOut ? "the build and the tests timed out" : KatJvm.FirstError(run.StandardError + "\n" + run.StandardOutput), 0, []);
+      return new(target.Name, KatStage.BuildFailed, run.TimedOut ? TimedOut(run, "the build and the tests") : KatJvm.FirstError(run.StandardError + "\n" + run.StandardOutput), 0, []);
 
-    var stopped = run.TimedOut ? ": the tests timed out" : "";
+    var stopped = run.TimedOut ? ": " + TimedOut(run) : "";
     var passed = 0;
     var failures = new List<string>();
     for (var index = 0; index < ids.Count; ++index) {

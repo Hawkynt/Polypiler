@@ -52,7 +52,7 @@ internal sealed partial class Lowering {
         _ => false
       });
       foreach (var group in members.GroupBy(member => member.Name)) {
-        var name = this.Unused($"{symbol.Name}_{group.Key}");
+        var name = this.Unused($"{this.TypeName(symbol)}_{group.Key}");
         foreach (var member in group)
           this._qualified[member] = name;
       }
@@ -103,11 +103,8 @@ internal sealed partial class Lowering {
     }
 
     NoAwaitUsing(method);
-    this.RefuseSkipLocalsInit(method);
     var symbol = model.GetDeclaredSymbol(method)!;
-    var function = this.StructFunction(symbol, symbol, method, method.ParameterList.Parameters, method.Body, method.ExpressionBody?.Expression);
-    RefuseDangling(function, method);
-    return function;
+    return this.StructFunction(symbol, symbol, method, method.ParameterList.Parameters, method.Body, method.ExpressionBody?.Expression);
   }
 
   /// <summary>The function a property computes its value with; <see langword="null"/> for one that is a field or a constant of the module.</summary>
@@ -170,13 +167,16 @@ internal sealed partial class Lowering {
   };
 
   /// <summary>The name of the parameter that takes the struct: <c>value</c>, or with the first number from 2 on that the member does not use.</summary>
-  private static string ReceiverName(MemberDeclarationSyntax member) {
-    var used = member.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText).ToHashSet();
-    var name = "value";
-    for (var number = 2; used.Contains(name); ++number)
-      name = $"value{number}";
+  private static string ReceiverName(MemberDeclarationSyntax member) => FreeName(member, "value");
 
-    return name;
+  /// <summary>A name, or that name with the first number from 2 on, that a member does not use.</summary>
+  private static string FreeName(MemberDeclarationSyntax member, string name) {
+    var used = member.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText).ToHashSet();
+    var free = name;
+    for (var number = 2; used.Contains(free); ++number)
+      free = $"{name}{number}";
+
+    return free;
   }
 
   /// <summary>Whether a property of a struct is computed by a function of the module.</summary>

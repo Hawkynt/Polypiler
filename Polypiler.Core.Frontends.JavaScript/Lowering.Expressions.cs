@@ -158,6 +158,8 @@ internal sealed partial class Lowering {
     switch (this._model.Bindings.GetValueOrDefault(identifier)) {
       case Variable variable when this._views.ContainsKey(variable):
         throw this.Unsupported(identifier, $"the DataView '{identifier.Name}' used other than by its methods get… and set…");
+      case Variable variable when this._typedViews.ContainsKey(variable):
+        throw this.Unsupported(identifier, $"the typed array '{identifier.Name}' over an ArrayBuffer used other than for its elements and its length");
       case Variable variable:
         // An array or an object read only for a member of it - x.length, x[i], x.m() - throws a TypeError in JavaScript while x
         // is still undefined, as the IR's null it then starts as traps where it is read (#2659); any other read of it is refused.
@@ -509,6 +511,12 @@ internal sealed partial class Lowering {
 
     if (!member.Computed && types.Of(member.Object).Shape is { } shape)
       return this.FieldOf(member, shape);
+
+    // An element of a typed array over a buffer of the function is the load of its bytes, and its length theirs by the width (#2926).
+    if (this.ElementsOver(member.Object) is { } over)
+      return member.Computed ? Read(LoadOver(over, this.Index(member.Property)))
+        : member.Property is Identifier { Name: "length" } ? new IrBinary(IrBinaryOp.Divide, new IrArrayLength(over.Bytes), I32(over.Element.Size))
+        : throw this.Unsupported(member, types.Text(member));
 
     if (member.Computed) {
       var array = this.Array(member.Object);
@@ -908,6 +916,10 @@ internal sealed partial class Lowering {
     if (name == "ArrayBuffer" && this._viewedBuffers.Contains(creation) && arguments is [not SpreadElement])
       return new IrNewArray(IrType.Array(IrType.U8), this.Length(this.Evaluate(arguments[0]), arguments[0]));
 
+    // A Uint8Array over a buffer of the function is its bytes; any other typed array over one is read only for its elements (#2926).
+    if (this.BufferView(creation) is { } over)
+      return over.Element == IrType.U8 ? over.Bytes : throw this.Unsupported(creation, $"new {name} over an ArrayBuffer used other than for its elements and its length");
+
     if (name is null || !TypeInference.TypedArrays.TryGetValue(name, out var element))
       throw this.Unsupported(creation, $"new {types.Text(creation.Callee)}");
 
@@ -1240,6 +1252,22 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrExpr Argument(Node argument, Variable parameter, IrType? stated = null) {
     var type = stated ?? parameter.Parameter?.Type ?? this.Storable(parameter.Entry, argument);
+    // A view passed for an array of the same elements that the function only reads is a copy of the view: nobody writes the copy,
+    // so nobody sees it is one (#2839).
+    if (type is { IsArray: true, Element: { } stored } && types.Of(argument) is { IsView: true } && types.OnlyReads(parameter)
+        && Spanned(this.Expression(argument)) is { Type.IsView: true, Type.Element: var viewed } view && viewed == stored)
+      return new IrIntrinsic(IrIntrinsicOp.ViewToArray, type, [view]);
+
+    // So is each view of an array literal passed for arrays of those elements that the function only reads, and their arrays (#2839).
+    if (type is { IsArray: true } or { IsList: true } && type.Element is { IsArray: true, Element: { } parts } inner && argument is ArrayExpression ofViews
+        && ofViews.Elements.All(item => item is not null and not SpreadElement) && ofViews.Elements.Any(item => types.Of(item!).IsView)
+        && types.OnlyReadsElements(parameter)) {
+      var made = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(inner), ofViews.Elements.Select(item => types.Of(item!).IsView
+        && Spanned(this.Expression(item!)) is { Type.IsView: true, Type.Element: var part } partView && part == parts
+        ? new IrIntrinsic(IrIntrinsicOp.ViewToArray, inner, [partView]) : this.Value(item!, inner)).ToList());
+      return type.IsList ? ListOp(IrCollectionOp.ListFromArray, type, made) : made;
+    }
+
     if (parameter.IsCoercedOnly && type.IsWord && types.Of(argument) is { IsWord: true, Enum: null } given && !given.Within(type))
       // A value that may be null is ToInt32's 0 there, as the type says once a test has ruled null out (#2642).
       return new IrConvert(type, this.Present(this.Evaluate(argument), argument).Expr, IrConversion.Wrap);
@@ -1278,6 +1306,18 @@ internal sealed partial class Lowering {
       if (argument is ArrayExpression { Elements: var items } literal && type.IsList && items.Any(item => item is SpreadElement))
         return this.SpreadList(literal, type, true);
 
+      // A literal of Arrays another place may hold, each a row of a list the function only reads, takes copies of them: nobody
+      // writes a copy, so nobody sees it is one (#3827, Shake([pub], n) of asymmetric/hawk.js).
+      if (argument is ArrayExpression { Elements: var rows } && type.IsList && rows.All(item => item is not null and not SpreadElement)) {
+        var copying = this._copiedRows;
+        this._copiedRows = new HashSet<Node>(rows.OfType<Node>(), ReferenceEqualityComparer.Instance);
+        try {
+          return this.Value(argument, type);
+        } finally {
+          this._copiedRows = copying;
+        }
+      }
+
       if (argument is not ArrayExpression && types.Of(argument).Ir is { } nesting && Renests(nesting, type) && this.Expression(argument) is var nested && Renests(nested.Type, type))
         return this.Renested(nested, type);
     }
@@ -1307,6 +1347,9 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether an argument is lowered, which a function may write through: no copy of wider numbers is taken of it (#2519).</summary>
   private bool _passing;
+
+  /// <summary>The elements of a literal given where a list of rows the callee only reads is expected, which a copy may take (#3827).</summary>
+  private HashSet<Node> _copiedRows = [];
 
   /// <summary>Whether the elements of an array of one type hold every element of another, as a number of a wider type does, an optional one too (#2732).</summary>
   private static bool Holds(IrType array, JsType given)
@@ -1404,6 +1447,8 @@ internal sealed partial class Lowering {
       return this.Memoried(value.Expr, type, node);
 
     // A typed array where a view of its elements is expected is the view of all of it, through which a write reaches the array (#2757).
+    // One that may be null reaches a view that may be none instead (#2848); one that may be undefined has no such view, and as a view
+    // of no elements a test for undefined would miss it.
     if (from.IsArray && (type.IsView || type.IsMemory) && from.Element == type.Element && value.Expr is not IrNull) {
       if (value.Type.IsAbsent)
         throw this.Unsupported(node, $"{value.Type.Describe()} where a view is expected");
@@ -1496,7 +1541,7 @@ internal sealed partial class Lowering {
       // A typed array enters a list as a copy only where no other holder writes it after (#2688): a write through the copy would
       // be seen through the typed array in JavaScript. An array JSDoc states, which its calls may give as either, is copied as an
       // Array is (#2571).
-      if (type.IsList && value.Type is { Kind: JsKind.Array, IsPlain: false, IsStated: false } && !this.IsFresh(node) && !this.IsMoved(node))
+      if (type.IsList && value.Type is { Kind: JsKind.Array, IsPlain: false, IsStated: false } && !this.IsFresh(node) && !this.IsMoved(node) && !this._copiedRows.Contains(node))
         throw this.Unsupported(node, $"{value.Type.Describe()} another place may hold where a list is expected");
 
       this.CopiesArray = true;

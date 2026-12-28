@@ -10,7 +10,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// <summary>
 /// The unsafe subset of C# as bounded pointers (#1331): <c>unsafe</c> methods, classes and blocks, pointers to the
 /// number types and <c>void*</c>, <c>fixed</c> over an array, an element of one or a span, <c>&amp;</c> of a
-/// local, <c>*p</c>, <c>p[i]</c>, the arithmetic and comparisons of pointers, casts between pointer types and
+/// local, <c>*p</c>, <c>p[i]</c>, the arithmetic, steps and comparisons of pointers, casts between pointer types and
 /// <c>stackalloc</c> into a pointer. Whatever reads a machine address - a cast between a pointer and an integer -
 /// and whatever would let a pointer outlive its region is refused by name; <c>docs/reference/pointers.md</c>.
 /// </summary>
@@ -18,7 +18,7 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// The IR type of a C# pointer type: a pointer to a number type other than <c>char</c>, or <c>void*</c>, held
-  /// in a local or a parameter of a method that is not public. <see langword="null"/> for any other type.
+  /// in a local or a parameter of a member no other module can call. <see langword="null"/> for any other type.
   /// </summary>
   private IrType? PointerType(ITypeSymbol? type, SyntaxNode node) {
     if (type is IFunctionPointerTypeSymbol)
@@ -41,14 +41,17 @@ internal sealed partial class Lowering {
 
     foreach (var place in node.AncestorsAndSelf())
       switch (place) {
-        case FieldDeclarationSyntax or PropertyDeclarationSyntax:
+        case FieldDeclarationSyntax:
+        case PropertyDeclarationSyntax property when property.Type.Contains(node):
           throw new UnsupportedException(node, $"the pointer {spelled} stored in a field");
         case AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or DelegateDeclarationSyntax:
           throw new UnsupportedException(node, $"the pointer {spelled} in a lambda or a local function");
         case MethodDeclarationSyntax method when method.ReturnType == node:
           throw new UnsupportedException(node, $"the pointer {spelled} returned");
-        case ParameterSyntax { Parent.Parent: MethodDeclarationSyntax method } when method.Modifiers.Any(SyntaxKind.PublicKeyword):
-          throw new UnsupportedException(node, $"the pointer {spelled} as a parameter of a public method");
+        case ParameterSyntax { Parent.Parent: TypeDeclarationSyntax }:
+          throw new UnsupportedException(node, $"the pointer {spelled} as a parameter of a primary constructor");
+        case ParameterSyntax { Parent.Parent: BaseMethodDeclarationSyntax member } when model.GetDeclaredSymbol(member) is { DeclaredAccessibility: not (Accessibility.Private or Accessibility.Internal) and var seen }:
+          throw new UnsupportedException(node, $"the pointer {spelled} as a parameter of a {(seen == Accessibility.Public ? "public" : "protected")} {(member is ConstructorDeclarationSyntax ? "constructor" : "method")}");
       }
 
     return IrType.Pointer(element);
@@ -73,7 +76,7 @@ internal sealed partial class Lowering {
       case ElementAccessExpressionSyntax { ArgumentList.Arguments: [var argument] } element when this.IsPointer(element.Expression):
         return Load(Moved(this.Value(element.Expression), this.Count(argument.Expression)));
       case PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax when type.IsPointer:
-        throw new UnsupportedException(expression, "a step of a pointer whose value is used");
+        return this._stepped.TryGetValue(expression, out var stepped) ? stepped : throw new UnsupportedException(expression, "a step of a pointer whose value is used");
       case ConditionalExpressionSyntax when type.IsPointer:
         throw new UnsupportedException(expression, "a conditional expression of pointers");
       case CastExpressionSyntax cast when type.IsPointer || this.IsPointer(cast.Expression):
@@ -103,8 +106,18 @@ internal sealed partial class Lowering {
     return count.Type == IrType.I32 ? count : Convert(count, IrType.I32);
   }
 
-  /// <summary><c>&amp;x</c> of a local of a number type, which then lives in a region of one element.</summary>
+  /// <summary>
+  /// <c>&amp;x</c> of a local of a number type, which then lives in a region of one element, or the pointer
+  /// <c>&amp;p[i]</c> and <c>&amp;*p</c> name (#3722), <c>p</c> moved by <c>i</c> or as it is, which reads nothing.
+  /// </summary>
   private IrExpr AddressOf(PrefixUnaryExpressionSyntax address) {
+    switch (Bare(address.Operand)) {
+      case ElementAccessExpressionSyntax { ArgumentList.Arguments: [var argument] } element when this.IsPointer(element.Expression):
+        return Moved(this.Value(element.Expression), this.Count(argument.Expression));
+      case PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PointerIndirectionExpression } indirection:
+        return this.Value(indirection.Operand);
+    }
+
     if (address.Operand is not IdentifierNameSyntax || this.Value(address.Operand) is not IrLocalRef { Type.IsNumeric: true } local)
       throw new UnsupportedException(address, $"the address of {address.Operand}");
 
@@ -271,11 +284,15 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// A <c>[SkipLocalsInit]</c> leaves what <c>stackalloc</c> gives unspecified, which the IR fixes as zeros: it is
-  /// refused on the method, its class and the module.
+  /// refused on the member, its accessor, its class and the module.
   /// </summary>
-  private void RefuseSkipLocalsInit(BaseMethodDeclarationSyntax method) {
-    var attributes = method.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().SelectMany(member => member.AttributeLists)
-      .Concat(method.SyntaxTree.GetCompilationUnitRoot().AttributeLists)
+  private static void RefuseSkipLocalsInit(SyntaxNode node) {
+    var attributes = node.AncestorsAndSelf().SelectMany(outer => outer switch {
+      MemberDeclarationSyntax member => member.AttributeLists,
+      AccessorDeclarationSyntax accessor => accessor.AttributeLists,
+      _ => []
+    })
+      .Concat(node.SyntaxTree.GetCompilationUnitRoot().AttributeLists)
       .SelectMany(list => list.Attributes);
     if (attributes.FirstOrDefault(attribute => attribute.Name.ToString().Split('.')[^1] is "SkipLocalsInit" or "SkipLocalsInitAttribute") is { } skipped)
       throw new UnsupportedException(skipped, "[SkipLocalsInit]");

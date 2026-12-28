@@ -7,7 +7,8 @@ namespace Polypiler.Core.Backends.Jvm;
 /// The low 32 bits of 64-bit arithmetic, computed on <c>int</c> (#3259). A sum, a difference, a product, a bit
 /// operation and a shift to the left carry nothing from a higher bit into a lower one, so the index
 /// <c>(int) (i * 4L + 1L)</c> is <c>i * 4 + 1</c>, whatever wraps around. A quotient, a remainder and a shift to the
-/// right do, as does whatever traps: they stay on <c>long</c>.
+/// right do: they are computed on <c>int</c> where the range of the operands shows that they fit one (#3731), and stay
+/// on <c>long</c> elsewhere, as does whatever traps.
 /// </content>
 public static partial class JvmEmitter {
 
@@ -45,6 +46,12 @@ public static partial class JvmEmitter {
           => Over(this.LowWordOf(shift.Left), low => new IrBinary(IrBinaryOp.ShiftLeft, low, shift.Right)),
         IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary
           => this.LowWordOf(binary),
+        IrBinary { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder } quotient
+          when this.IsInt(quotient.Left) && this.IsInt(quotient.Right) && this.NeverOverflows(IrType.I32, quotient.Left, quotient.Right) => this.LowWordOf(quotient),
+        // Above bit 31 of an int stand copies of its sign, or zeros of a number that has none.
+        IrBinary { Op: IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical, Right: IrConst { Value: var count } } shift
+          when this.IsInt(shift.Left) && (shift.Op == IrBinaryOp.ShiftRight || this._bounds.IsNeverNegative(shift.Left))
+          => Over(this.LowWordOf(shift.Left), low => new IrBinary(IrBinaryOp.ShiftRight, low, new IrConst(IrType.I32, Math.Min((int)count & 63, 31)))),
         IrConditional choice when this.LowWordOf(choice.WhenTrue) is { Cuts: 0 } whenTrue && this.LowWordOf(choice.WhenFalse) is { Cuts: 0 } whenFalse
           => new(new IrConditional(choice.Condition, whenTrue.Value, whenFalse.Value), 0),
         _ => Cut(value)
@@ -61,6 +68,16 @@ public static partial class JvmEmitter {
           ? left
           : new(new IrBinary(binary.Op, left.Value, right.Value), left.Cuts + right.Cuts);
       }
+
+      /// <summary>Whether an <c>int</c> holds every value of an integer.</summary>
+      private bool IsInt(IrExpr value) => this._bounds.Fits(value, IrType.I32);
+
+      /// <summary>A comparison of two 64-bit integers as one of <c>int</c>s where both fit and are no <c>long</c> yet; any other as it is.</summary>
+      private IrBinary OnInt(IrBinary comparison)
+        => comparison.Left.Type.Integral is { IsInteger: true, IsLong: true } && this.IsInt(comparison.Left) && this.IsInt(comparison.Right)
+          && this.LowWordOf(comparison.Left) is { Cuts: 0 } left && this.LowWordOf(comparison.Right) is { Cuts: 0 } right
+          ? new(comparison.Op, left.Value, right.Value)
+          : comparison;
 
       /// <summary>Whether a conversion to a 64-bit integer gives its operand and never traps.</summary>
       private bool KeepsLowBits(IrConvert convert)

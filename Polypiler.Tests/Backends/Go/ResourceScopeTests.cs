@@ -37,7 +37,7 @@ public sealed class ResourceScopeTests {
   [TestCase("using (var r = new R(k)) using (var q = new R(2)) { k = r.Next(); } return k;", "\tfunc() {\n\t\tr := NewR(k)\n\t\tdefer r.Dispose()\n\t\tq := NewR(2)\n\t\tdefer q.Dispose()\n\t\tk = r.Next()\n\t}()\n\treturn k", TestName = "Go using: two in one literal")]
   [TestCase("while (k > 3) { using var r = new R(k); if (k == 7) break; k -= r.Next(); } return k;", "\t\tvar broke bool\n\t\tfunc() {\n\t\t\tr := NewR(k)\n\t\t\tdefer r.Dispose()\n\t\t\tif k == 7 {\n\t\t\t\tbroke = true\n\t\t\t\treturn\n\t\t\t}\n", TestName = "Go using: in a loop")]
   [TestCase("try { using var r = new R(k); return r.Next(); } catch (Exception) { return 2; }", "\tvar result int32\n\tif err := plyTry(func() {\n\t\tr := NewR(k)\n\t\tdefer r.Dispose()\n\t\tresult = r.Next()\n\t}); err != nil {", TestName = "Go using: at the end of a try")]
-  [TestCase("Func<int, int> f = x => { using var r = new R(x); return r.Next(); }; return f(k);", "\tf := func(x int32) int32 {\n\t\tr := NewR(x)\n\t\tif r != nil {\n\t\t\tdefer r.Dispose()\n\t\t}\n\t\treturn r.Next()\n\t}\n", TestName = "Go using: in a closure")]
+  [TestCase("Func<int, int> f = x => { using var r = new R(x); return r.Next(); }; return f(k);", "\tf := func(x int32) int32 {\n\t\tr := NewR(x)\n\t\tdefer r.Dispose()\n\t\treturn r.Next()\n\t}\n", TestName = "Go using: in a closure")]
   // Row 4: what the resource is.
   [TestCase("using var r = Make(k); return k;", "\tr := make_(k)\n\tif r != nil {\n\t\tdefer r.Dispose()\n\t}\n\treturn k", TestName = "Go using: a resource that may be null")]
   [TestCase("using (_held) { return k; }", "\tt0 := held\n\tif t0 != nil {\n\t\tdefer t0.Dispose()\n\t}\n\treturn k", TestName = "Go using: an expression")]

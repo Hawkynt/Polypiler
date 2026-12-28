@@ -95,10 +95,4 @@ public sealed class CSharpExplicitMemberTests {
   public void Implementation_OverAMemberOfItsName_IsRefused(string types)
     => Assert.That(Refusals(types), Has.Some.EqualTo("'new member hiding' is not supported yet"));
 
-  /// <summary>Test design 8: an automatic property stays refused, explicit or not.</summary>
-  [TestCase("public sealed class A : I { int I.P { get; set; } }")]
-  [TestCase("public sealed class A : I { public int P { get; set; } }")]
-  public void AutomaticProperty_IsRefused(string type)
-    => Assert.That(Refusals(_counter + type), Has.Some.EqualTo("'an auto-property that implements a property of an interface' is not supported yet"));
-
 }

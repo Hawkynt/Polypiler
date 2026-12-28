@@ -46,6 +46,8 @@ public static partial class RustEmitter {
     public RustCrate Crate(IrModule module) {
       this._source = module;
       module = LowerUsing(module);
+      // A private function that only makes an exception, thrown where it is called, is the throw of its construction (#3798).
+      module = Polypiler.Core.Backends.Rust.Emit.ErrorMakers.Run(module);
       module = this.GeneralizedClasses(this.Generalized(module));
       // Closures only their own function calls become functions of the module before the other passes see them (#2550).
       module = Polypiler.Core.Backends.Rust.Emit.LambdaLifting.Run(module);

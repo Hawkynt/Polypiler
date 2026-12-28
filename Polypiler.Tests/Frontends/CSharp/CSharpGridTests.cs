@@ -175,20 +175,13 @@ public sealed class CSharpGridTests {
   [TestCase("var s = n; foreach (var x in T) s = s * 7 + x; return s;")]
   public void SizesAndElements(string body) => AgreesWithDotNet(Table + $"public static int F(int n) {{ {body} }}", "", Each(0, 5));
 
-  /// <summary>Test design 9: what is no table of constants that is only read is refused by name.</summary>
-  [TestCase("private static readonly byte[,] T = { { 1 } }; public static void F() { T[0, 0] = 2; }", "byte")]
-  [TestCase("private static readonly byte[,] T = { { 1 } }; public static void F() { T[0, 0]++; }", "byte")]
-  [TestCase("private static readonly byte[,] T = { { 1 } }; private static int G(byte[,] t) => t[0, 0]; public static int F() => G(T);", "byte")]
-  [TestCase("private static readonly byte[,] T = { { 1 } }; public static int F() { var t = T; return t[0, 0]; }", "byte")]
-  [TestCase("private static readonly int[,] T = Make(); private static int[,] Make() => new int[2, 2]; public static int F() => T[0, 0];", "int")]
-  [TestCase("private static readonly int[,] T = new int[2, 2]; public static int F() => T[0, 0];", "int")]
-  [TestCase("private static int[,] T = { { 1 } }; public static int F() => T[0, 0];", "int")]
-  public void OtherUses_AreRefusedByName(string members, string element)
-    => Refuses(members, $"the array T of the type {element}[*,*], which is no table of constants that is only read");
+  /// <summary>Test design 9: a table whose array is handed on is refused by name.</summary>
+  [TestCase("private static readonly byte[,] T = { { 1 } }; private static int G(byte[,] t) => t[0, 0]; public static int F() => G(T);", "byte[*,*]")]
+  [TestCase("private static readonly byte[,] T = { { 1 } }; public static int F() { var t = T; return t[0, 0]; }", "the array t of the type byte[*,*], which is not made with constant sizes")]
+  public void HandedOn_IsRefusedByName(string members, string what) => Refuses(members, what);
 
   [TestCase("public static readonly byte[,] T = { { 1 } }; public static int F() => T[0, 0];", "the public table T of the type byte[*,*]")]
   [TestCase("private static readonly bool[,] T = { { true } }; public static bool F() => T[0, 0];", "bool[*,*]")]
-  [TestCase("public static int F() { var t = new int[2, 2]; return t.Length; }", "int[*,*]")]
   [TestCase("private static int[,] P => null!; public static int F() => P[0, 0];", "int[*,*]")]
   [TestCase("private static readonly byte[,] T = { { 1 } }; public static int F(int d) => T.GetLength(d);", "GetLength of a dimension that is not a constant one of the array")]
   [TestCase("private static readonly byte[,] T = { { 1 } }; public static int F() => T.GetLength(2);", "GetLength of a dimension that is not a constant one of the array")]

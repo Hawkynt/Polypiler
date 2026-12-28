@@ -128,7 +128,10 @@ public sealed class TestCommandTests {
     Assert.That((result.ExitCode, result.Output, result.Error), Is.EqualTo((1, "", "polypiler-tooling: error PLY0004: 'nowhere.txt' cannot be read: the file does not exist\n")));
   }
 
-  /// <summary>Test design 1 and 2: committed, uncommitted and untracked changes since the merge base all count; the base's own later commits do not.</summary>
+  /// <summary>
+  /// Test design 1 and 2: committed, uncommitted and untracked changes since the merge base all count; the base's own later commits do not.
+  /// The Kotlin frontend selects every backend folder (#3641), which holds Backends/Rust: the notice counts the untracked file.
+  /// </summary>
   [Test]
   public void Git_ChangedSinceTheMergeBase_CommittedUncommittedAndUntracked() {
     using var tree = Tree();
@@ -148,7 +151,7 @@ public sealed class TestCommandTests {
 
     var result = Invoke(tree.Root, ["focus", "--base", "main", "--print-filter"]);
     Assert.That(result.ExitCode, Is.EqualTo(0), result.Error);
-    Assert.That(result.Output, Is.EqualTo("(FullyQualifiedName~Polypiler.Tests.Frontends.Kotlin.|FullyQualifiedName~Polypiler.Tests.Backends.Rust.|FullyQualifiedName~Polypiler.Tests.Architecture.)&TestCategory!=Sweep&TestCategory!=UnderLoad\n"));
+    Assert.That(result.Output, Is.EqualTo("(FullyQualifiedName~Polypiler.Tests.Frontends.Kotlin.|FullyQualifiedName~Polypiler.Tests.Backends.|FullyQualifiedName~Polypiler.Tests.Architecture.)&TestCategory!=Sweep&TestCategory!=UnderLoad\n"));
     Assert.That(result.Error, Does.Match(@"^polypiler-tooling: notice: 3 changed paths against [0-9a-f]{12}, the merge base of main and HEAD\n"));
   }
 
@@ -169,7 +172,7 @@ public sealed class TestCommandTests {
     Assert.That(File.ReadAllText(Path.Combine(tree.Root, "Polypiler.Tests", "Backends", "Rust", "RustTests.cs")), Is.EqualTo("class RustTests {}\r\n"), "checked out as Windows would");
     tree.Write("Polypiler.Core.Frontends.Kotlin/Lexer.cs", "class Lexer { }\r\n");
     var result = Invoke(tree.Root, ["focus", "--base", "main", "--print-filter"]);
-    Assert.That(result.Output, Is.EqualTo("(FullyQualifiedName~Polypiler.Tests.Frontends.Kotlin.|FullyQualifiedName~Polypiler.Tests.Architecture.)&TestCategory!=Sweep&TestCategory!=UnderLoad\n"));
+    Assert.That(result.Output, Is.EqualTo("(FullyQualifiedName~Polypiler.Tests.Frontends.Kotlin.|FullyQualifiedName~Polypiler.Tests.Backends.|FullyQualifiedName~Polypiler.Tests.Architecture.)&TestCategory!=Sweep&TestCategory!=UnderLoad\n"));
     Assert.That(result.Error, Does.Contain(": notice: 1 changed paths against "));
   }
 

@@ -16,4 +16,9 @@
     <ProjectReference Include="..\Polypiler.Core.IR\Polypiler.Core.IR.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- For tests that compare the bound model with the compiler's own answers. -->
+    <InternalsVisibleTo Include="Polypiler.Tests" />
+  </ItemGroup>
+
 </Project>

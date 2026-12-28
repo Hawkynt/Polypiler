@@ -80,13 +80,13 @@ KFile(At: 0:0, Declarations: [
     KParameter(At: 55:22, Name: "b", Type: KTypeRef(At: 55:25, Name: "Int"))], Result: KTypeRef(At: 55:31, Name: "Int"))
   KFunction(At: 66:1, Expression: KTemplate(At: 66:33, Parts: [
     KCall(Arguments: [
-      KName(At: 1:7, Name: "index")], At: 1:6, Callee: KName(At: 1:1, Name: "parse"))
+      KName(At: 66:42, Name: "index")], At: 66:41, Callee: KName(At: 66:36, Name: "parse"))
     KString(At: 66:33, Value: "/")
     KCall(Arguments: [
-      KName(At: 1:6, Name: "index")], At: 1:5, Callee: KName(At: 1:1, Name: "word"))
+      KName(At: 66:57, Name: "index")], At: 66:56, Callee: KName(At: 66:52, Name: "word"))
     KString(At: 66:33, Value: "/")
     KCall(Arguments: [
-      KBinary(At: 1:12, Left: KName(At: 1:6, Name: "index"), Operator: "-", Right: KInteger(At: 1:14, Value: 1))], At: 1:5, Callee: KName(At: 1:1, Name: "mode"))]), Name: "texts", Parameters: [
+      KBinary(At: 66:78, Left: KName(At: 66:72, Name: "index"), Operator: "-", Right: KInteger(At: 66:80, Value: 1))], At: 66:71, Callee: KName(At: 66:67, Name: "mode"))]), Name: "texts", Parameters: [
     KParameter(At: 66:11, Name: "index", Type: KTypeRef(At: 66:18, Name: "Int"))], Result: KTypeRef(At: 66:24, Name: "String"))
   KFunction(At: 68:1, Body: KBlock(At: 68:29, Statements: [
     KVariable(At: 69:5, Initializer: KNull(At: 69:23), Mutable: true, Name: "head", Type: KTypeRef(At: 69:15, Name: "Node", Nullable: true))
