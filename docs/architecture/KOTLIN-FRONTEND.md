@@ -125,7 +125,7 @@ properties and the bodies - with Kotlin's meaning:
 | a nullable value where its value is needed: an operand, a receiver, an argument of a parameter that is not nullable, a condition | the value it holds (`IrUnwrap`): kotlinc compiled the source, so a smart cast proved it holds one there |
 | `x == null`, `x != null`, `==` of nullable values | a test for none; two nones are equal, a none differs from a value, two values compare as their type does; both operands are evaluated, left first |
 | `x?.p`, `x?.f(…)`, chains | the receiver bound once; none where it holds none, else the access as a nullable value; the arguments evaluated only where it holds one |
-| `a ?: b`, `?: throw`, `?: return`, `?: break`, `?: continue` | `IrCoalesce` (the fallback evaluated only for none); a jump tests the value before the statement and jumps |
+| `a ?: b`, `?: throw`, `?: return`, `?: break`, `?: continue` | `IrCoalesce` (the fallback evaluated only for none, with the statements it needs, the body of an inlined `also` or `let`, in an `IrBlockValue` of its own, #3991); a jump tests the value before the statement and jumps |
 | `x!!` | the value, or the throw of a `NullPointerException` |
 | `"$x"` of a nullable value | `null` for none, else the value's text |
 | `val (a, b) = p`, `var (_, b) = p` | a temporary and `component1()`, `component2()` … of a data class; `_` skips its component |
