@@ -31,52 +31,110 @@ public static partial class FloatCounters {
   /// <summary>The module with those variables made integers when the options let O0030 run; the module itself otherwise.</summary>
   /// <param name="module">The module, its alternatives selected.</param>
   /// <param name="passes">Which passes run; <see cref="TargetPassOptions.Default"/> when <see langword="null"/>.</param>
+  /// <param name="calls">Whether the parameters and results of the functions only the module calls become integers too (#3957).</param>
   /// <returns>The module rebuilt, or itself where no function has one.</returns>
-  public static IrModule Run(IrModule module, TargetPassOptions? passes = null) {
+  public static IrModule Run(IrModule module, TargetPassOptions? passes = null, bool calls = false) {
     ArgumentNullException.ThrowIfNull(module);
     passes ??= TargetPassOptions.Default;
     if (passes.Level == OptimizationLevel.None || passes.Disabled.Contains(IntegralFloatNarrowing.Entry.Id))
       return module;
 
-    var functions = module.Functions.Select(Lowered).ToList();
+    var functions = (calls ? Calls.Of(module)?.Lowered() : null) ?? [.. module.Functions.Select(Lowered)];
     return functions.Zip(module.Functions).All(pair => ReferenceEquals(pair.First, pair.Second)) ? module : module with { Functions = functions };
   }
 
   private static IrFunction Lowered(IrFunction function) {
-    var names = function.Locals.Concat(function.Parameters).ToLookup(local => local.Name, local => local.Type, StringComparer.Ordinal);
-    var taken = names.Select(name => name.Key).ToHashSet(StringComparer.Ordinal);
-    var floats = function.Locals.Where(local => local.Type == IrType.F64 && !local.IsReference && !function.Parameters.Contains(local)).ToHashSet();
-    if (floats.Count == 0)
+    if (!function.Locals.Any(local => local.Type == IrType.F64))
       return function;
 
     var uses = new Uses(function.Body);
-    floats.ExceptWith(uses.Placed);
-    var search = new Walk(uses, new Dictionary<IrLocal, (IrLocal, Interval)>());
+    var search = new Walk(uses, _none);
     search.Body(function.Body);
-    var retyped = new Dictionary<IrLocal, (IrLocal Integer, Interval Range)>();
-    // A name says nothing of a variable that other code does not see: beside an integer of the same name it gets one of its own (#3956).
-    bool Retype(IrLocal local) => search.Written.GetValueOrDefault(local) is { IsExact: true } range && !retyped.ContainsKey(local)
-      && retyped.TryAdd(local, (new IrLocal(names[local.Name].Contains(range.Storage) ? IrPassSupport.Fresh(local.Name, taken) : local.Name, range.Storage), range));
-    foreach (var local in search.Converted(floats))
-      Retype(local);
+    var lowering = new Lowering(function, uses, search, search.ConvertedLocals, search.ComparedLocals, null);
+    while (!lowering.Attempt()) { }
+    return lowering.Result;
+  }
 
-    // Those no conversion reads, but whose integers cost none either: they are only compared, or copied to one of their kind (#3905).
-    var compared = search.Compared(floats).Where(Retype).ToHashSet();
-    for (var attempt = 1; retyped.Count > 0; ++attempt) {
-      var walk = new Walk(uses, retyped);
-      var body = walk.Body(function.Body);
-      var dear = compared.Intersect(walk.Forced.Union(Floats(body, retyped))).ToList();
-      if (dear.Count == 0)
-        return function with { Locals = [.. function.Locals.Select(local => retyped.TryGetValue(local, out var integer) ? integer.Integer : local)], Body = body };
+  private static readonly Dictionary<IrLocal, (IrLocal Integer, Interval Range)> _none = [];
 
-      if (attempt == Attempts)
-        dear = [.. compared];
-      compared.ExceptWith(dear);
-      foreach (var local in dear)
-        retyped.Remove(local);
+  /// <summary>One function whose variables become integers: the ones a conversion reads, and those only compared as long as that costs none.</summary>
+  private sealed class Lowering {
+
+    private readonly IrFunction _function;
+    private readonly Uses _uses;
+    private readonly Calls? _calls;
+    private readonly Dictionary<IrLocal, (IrLocal Integer, Interval Range)> _retyped = [];
+
+    /// <summary>Those that no conversion reads, but whose integers cost none either: they are only compared, or copied to one of their kind (#3905).</summary>
+    private readonly HashSet<IrLocal> _compared;
+
+    private int _attempts;
+
+    /// <param name="function">The function.</param>
+    /// <param name="uses">What it does with its variables.</param>
+    /// <param name="search">The walk that found the values.</param>
+    /// <param name="converted">The variables a conversion reads.</param>
+    /// <param name="compared">The variables a comparison reads.</param>
+    /// <param name="calls">What is known of the calls of the module, if they are followed.</param>
+    public Lowering(IrFunction function, Uses uses, Walk search, IReadOnlySet<IrLocal> converted, IReadOnlySet<IrLocal> compared, Calls? calls) {
+      (this._function, this._uses, this._calls, this.Result) = (function, uses, calls, function);
+      var names = function.Locals.Concat(function.Parameters).ToLookup(local => local.Name, local => local.Type, StringComparer.Ordinal);
+      var taken = names.Select(name => name.Key).ToHashSet(StringComparer.Ordinal);
+      var parameters = function.Parameters.ToHashSet();
+      var isOwn = calls?.IsOwn(function.Name) == true;
+      var floats = function.Locals.Where(local => !parameters.Contains(local)).Concat(isOwn ? function.Parameters : []).Where(local => local.Type == IrType.F64 && !local.IsReference && !uses.Placed.Contains(local)).Distinct().ToList();
+      // A name says nothing of a variable that other code does not see: beside an integer of the same name it gets one of its own (#3956).
+      bool Retype(IrLocal local) => search.Written.GetValueOrDefault(local) is { IsExact: true } range && !this._retyped.ContainsKey(local)
+        && this._retyped.TryAdd(local, (new IrLocal(names[local.Name].Contains(range.Storage) ? IrPassSupport.Fresh(local.Name, taken) : local.Name, range.Storage), range));
+      foreach (var local in floats.Where(converted.Contains))
+        Retype(local);
+      this._compared = floats.Where(compared.Contains).Where(Retype).ToHashSet();
     }
 
-    return function;
+    /// <summary>The function with its integers, as the last attempt left it.</summary>
+    public IrFunction Result { get; private set; }
+
+    /// <summary>The integer a variable has become; <see langword="null"/> for one that stays what it is.</summary>
+    public IrType? TypeOf(IrLocal local) => this._retyped.TryGetValue(local, out var integer) ? integer.Integer.Type : null;
+
+    /// <summary>Rebuilds the function. Whether that is the end: no variable went back to a double because its integer cost a conversion.</summary>
+    public bool Attempt() {
+      if (this._retyped.Count == 0 && this._calls?.HasIntegers(this._function) != true) {
+        this.Result = this._function;
+        return true;
+      }
+
+      var walk = new Walk(this._uses, this._retyped, this._calls, this._function);
+      var body = walk.Body(this._function.Body);
+      this.Result = this._function with {
+        ReturnType = this._calls?.ResultOf(this._function.Name) ?? this._function.ReturnType,
+        Parameters = [.. this._function.Parameters.Select(this.Renamed)],
+        Locals = [.. this._function.Locals.Select(this.Renamed)],
+        Body = body
+      };
+      var forced = walk.Forced.Union(Floats(body, this._retyped)).ToList();
+      this._calls?.Cost(forced.Concat(Calls.Floats(body)));
+      return !this.Drop(forced);
+    }
+
+    private IrLocal Renamed(IrLocal local) => this._retyped.TryGetValue(local, out var integer) ? integer.Integer : local;
+
+    /// <summary>Makes those variables doubles again that are only compared; behind the last attempt all of them.</summary>
+    /// <param name="forced">Variables whose integers cost a conversion.</param>
+    /// <returns>Whether there was one.</returns>
+    public bool Drop(IEnumerable<IrLocal> forced) {
+      var dear = this._compared.Intersect(forced).ToList();
+      if (dear.Count == 0)
+        return false;
+
+      if (++this._attempts == Attempts)
+        dear = [.. this._compared];
+      this._compared.ExceptWith(dear);
+      foreach (var local in dear)
+        this._retyped.Remove(local);
+      return true;
+    }
+
   }
 
   /// <summary>The variables made integers that are made a double again where they are read.</summary>
@@ -293,7 +351,7 @@ public static partial class FloatCounters {
   /// One walk over a function in the order it runs. It collects the intervals written to the variables, and rebuilds
   /// the function with some of them made integers.
   /// </summary>
-  private sealed partial class Walk(Uses uses, IReadOnlyDictionary<IrLocal, (IrLocal Integer, Interval Range)> retyped) {
+  private sealed partial class Walk(Uses uses, IReadOnlyDictionary<IrLocal, (IrLocal Integer, Interval Range)> retyped, Calls? calls = null, IrFunction? function = null) {
 
     private static readonly ImmutableDictionary<IrLocal, Interval> _nothing = ImmutableDictionary<IrLocal, Interval>.Empty;
 
@@ -325,20 +383,25 @@ public static partial class FloatCounters {
     /// <summary>Whether the values of an operand that was visited are asked for.</summary>
     private bool _asks;
 
-    public IrBlock Body(IrBlock body) => this.Block(body);
+    public IrBlock Body(IrBlock body) {
+      this.Enter();
+      var walked = this.Block(body);
+      this.Returns |= this._state is not null;
+      return walked;
+    }
 
-    /// <summary>The variables among some that a conversion to an integer reads, those they are computed from or compared with included.</summary>
-    public IReadOnlyList<IrLocal> Converted(IReadOnlySet<IrLocal> among) => this.Reached(this._converted, among);
+    /// <summary>The variables that a conversion to an integer reads, those they are computed from or compared with included.</summary>
+    public IReadOnlySet<IrLocal> ConvertedLocals => this.Reached(this._converted);
 
-    /// <summary>The variables among some that a comparison reads, those they are computed from included.</summary>
-    public IReadOnlyList<IrLocal> Compared(IReadOnlySet<IrLocal> among) => this.Reached(this._compared, among);
+    /// <summary>The variables that a comparison reads, those they are computed from included.</summary>
+    public IReadOnlySet<IrLocal> ComparedLocals => this.Reached(this._compared);
 
-    private IReadOnlyList<IrLocal> Reached(IEnumerable<IrLocal> from, IReadOnlySet<IrLocal> among) {
+    private HashSet<IrLocal> Reached(IEnumerable<IrLocal> from) {
       var found = new HashSet<IrLocal>(from);
       while (true) {
         var more = this._links.Where(link => found.Contains(link.Reader)).Select(link => link.Read).Except(found).ToList();
         if (more.Count == 0)
-          return [.. among.Where(found.Contains)];
+          return found;
         found.UnionWith(more);
       }
     }
@@ -401,12 +464,15 @@ public static partial class FloatCounters {
         case IrContinue:
           this.Leave(true);
           return statement;
+        case IrReturn { Value: not null } given when calls is not null:
+          return this.Return(given);
         default: {
           // A scope of a resource, whose block runs once, among them.
           var expressions = IrTree.Expressions(statement).Select(expression => this.Visit(expression).Expression).ToList();
           var blocks = IrTree.Blocks(statement).Select(this.Block).ToList();
           if (statement is IrStore store)
             this.Accessed(store.Index, store.Value);
+          this.Returns |= statement is IrReturn && this._state is not null;
           if (statement is IrReturn or IrThrow or IrRethrow or IrYieldBreak)
             this._state = null;
           return IrTree.With(statement, expressions, blocks);
@@ -774,6 +840,9 @@ public static partial class FloatCounters {
         case IrLocalRef { Type.Kind: IrTypeKind.F64 } reference:
           found(reference.Local);
           break;
+        case IrCall { Type.Kind: IrTypeKind.F64 } call when calls?.IsOwn(call.Function) == true:
+          found(Calls.Result(call.Function));
+          break;
         case IrStep { Type.Kind: IrTypeKind.F64, Target: IrLocalRef stepped }:
           found(stepped.Local);
           break;
@@ -860,6 +929,8 @@ public static partial class FloatCounters {
         }
         case IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Arguments: [var first, var second] } nearer:
           return this.Nearer(nearer, first, second);
+        case IrCall call when calls?.IsOwn(call.Function) == true:
+          return this.Call(call);
         case IrBlockValue value: {
           var body = this.Block(value.Body);
           return Opaque(value with { Body = body, Value = this.Visit(value.Value).Expression });

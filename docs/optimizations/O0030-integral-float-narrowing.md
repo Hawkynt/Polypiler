@@ -193,6 +193,26 @@ let p: i32 = 0;   while (left > 16) { … inside(p + i) ? data[…] : 0 …;    
 The integer has the name of the double. Where the function has an integer of that name, as of two loops over `i`, it is
 `i2` ([#3956](https://github.com/Hawkynt/Polypiler/issues/3956)).
 
+### Whole numbers across calls
+
+A backend may ask `FloatCounters` to follow the calls of the module as well
+([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `FloatCounters.Calls.cs`); the JVM does. It follows the functions
+that nothing but a call in the body of a function names: not a public one, a member of a class, one with defaults, a
+function value, or one a lambda, the initial value of a global or a library calls. A parameter of such a function holds what
+the calls that run pass, a result what the returns give. Both are found together, from nothing to a fixed point over the
+module, so a recursion that counts down is bounded by its first call; what is behind a call that never returns never runs.
+
+A parameter or result that is an `f64` becomes an integer under the rules for a variable: every value is a whole number
+below 2^53, and a conversion or a comparison reads it, on either side of a call or behind further ones. One that is only
+compared stays an `f64` where an argument is computed as a double or the integer would be made a double again. One caller
+that passes a fraction, a `NaN` or a `-0` keeps the double for all. A module that takes more than 2,000,000 visits is
+lowered function by function.
+
+```text
+fn sum(a, n: f64) { …; while (f64(i) < n) … }    sum(t, f64(length(t)) - 1.0)      before
+fn sum(a, n: i32) { …; while (i < n) … }         sum(t, length(t) - 1)             after
+```
+
 ### On the JVM
 
 `JvmEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the helpers of
@@ -257,6 +277,20 @@ conversion that traps or saturates, the body of a lambda and a sum handed to a b
 iload_1; i2d; …; ifle; getstatic K; iload_1; iaload; i2l; ldc2_w 4294967295l; land; l2d; goto; ldc2_w NaNd; dadd; invokestatic ToUint32
 // after
 iconst_m1; istore_2; iload_1; …; ifle; getstatic K; iload_1; iaload; goto; iconst_0; …; istore_2; …; iadd; iload_2; iand
+```
+
+Java code may give a public method any number, so its signature stays. The calls inside the module go to a copy of it,
+`<name>$whole`, where that takes or gives an integer in place of a `double`
+([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `JvmWholeCopies.cs`). A static method has one, and one called on the
+caller's own object that no class overrides; a constructor, a method that calls its base class and a function of more than
+500 nodes have none. What a public method calls with numbers of others has a copy too, so that those numbers do not
+reach the calls of the module.
+
+```text
+// sundae-gift: the calls of sundaeGiftAeadMac inside the module, before
+i2d; invokestatic sundaeGiftAeadMac:(LGIFT128KeySchedule;[B[BI[BD)V
+// after
+i2l; invokestatic sundaeGiftAeadMac$whole:(LGIFT128KeySchedule;[B[BI[BJ)V
 ```
 
 ## What it does

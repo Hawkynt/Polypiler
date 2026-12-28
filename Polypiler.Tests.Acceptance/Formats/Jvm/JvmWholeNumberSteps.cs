@@ -43,15 +43,15 @@ public sealed class JvmWholeNumberSteps {
   public void Clean() => this._work?.Delete(true);
 
   private int FloatingInstructions(string method) {
-    var code = JvmTools.Listing(this._work!.FullName, "-p", "-c", "Whole.class").Split("\n\n").Single(part => part.Contains($" {method}(int)", StringComparison.Ordinal));
+    var code = JvmTools.Listing(this._work!.FullName, "-p", "-c", "Whole.class").Split("\n\n").Single(part => part.Contains($" {method}(", StringComparison.Ordinal));
     Assert.That(code, Does.Contain("return"));
     return _floating.Count(code);
   }
 
-  [Then(@"^the method (\w+) has no floating-point instruction$")]
+  [Then(@"^the method ([\w$]+) has no floating-point instruction$")]
   public void Integers(string method) => Assert.That(this.FloatingInstructions(method), Is.Zero);
 
-  [Then(@"^the method (\w+) has floating-point instructions$")]
+  [Then(@"^the method ([\w$]+) has floating-point instructions$")]
   public void Doubles(string method) => Assert.That(this.FloatingInstructions(method), Is.Positive);
 
   [Then(@"^java prints ""(.*)"" for (\w+) of (-?\d+) to (-?\d+), as node does$")]
