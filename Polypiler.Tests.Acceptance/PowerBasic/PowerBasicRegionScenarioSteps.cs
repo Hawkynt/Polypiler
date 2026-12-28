@@ -37,6 +37,10 @@ public sealed class PowerBasicRegionScenarioSteps : IDisposable {
       public int Value;
       public Item(int value) { this.Value = value; }
     }
+    public sealed class Counters {
+      public uint[] Cells;
+      public Counters(int count) { var cells = new uint[count]; this.Cells = cells; }
+    }
     public static class Snippet {
       private static List<Item> Log = new List<Item>();
       public static int Instance(uint seed) { var t = new Table(seed); t.Feed(3); return t.Result(); }
@@ -49,6 +53,14 @@ public sealed class PowerBasicRegionScenarioSteps : IDisposable {
         var sum = 0;
         foreach (var item in Snippet.Log) sum += item.Value;
         return sum * 10 + Snippet.Log.Count;
+      }
+      public static int Counted(uint seed) { var c = new Counters(4); c.Cells[1] += seed; return (int)(c.Cells[1] + c.Cells[3]); }
+      public static int CountedTwice() { var first = Snippet.Counted(5); return first * 100 + Snippet.Counted(5); }
+      public static void Put(List<Item> given, int value) { if (value > 0) given = Snippet.Log; given.Add(new Item(value)); }
+      public static int PutOne(int value) { var own = new List<Item>(); Snippet.Put(own, value); return own.Count; }
+      public static int Redirected() {
+        Snippet.PutOne(7); Snippet.PutOne(8); Snippet.PutOne(0);
+        return Snippet.Log[0].Value * 100 + Snippet.Log[1].Value * 10 + Snippet.Log.Count;
       }
     }
     """;
@@ -83,10 +95,17 @@ public sealed class PowerBasicRegionScenarioSteps : IDisposable {
   [Given("^a static list \"Log\" and \"Remember\\(\\)\" that adds a new object holding 9 to it$")]
   public void LogAndRemember() => this._call = "Remembered";
 
+  [Given("^\"Counted\\(seed\\)\" that adds to one element of a new array of 4 DWORDs, and \"CountedTwice\\(\\)\" that calls it twice$")]
+  public void CountedTwice() => this._call = "CountedTwice";
+
+  [Given("^\"Put\\(given, value\\)\" that adds to the static list \"Log\" instead of the list it is given, and \"PutOne\\(value\\)\" that gives it a new one$")]
+  public void PutOne() => this._call = "Redirected";
+
   [When("^the module is translated to PowerBASIC (\\w+) and Loop is called with (\\d+) under PB-Compiler and DOSBox-X$")]
   public void LoopCalled(string dialect, int count) => this.Run(dialect, TargetPassOptions.Default, new PrototypeCall("Loop", [count]));
 
-  [When("^Both is called$")]
+  [When("^(?:Both|CountedTwice) is called$")]
+  [When("^\"Redirected\\(\\)\" calls PutOne with 7, 8 and 0 and reads Log$")]
   [When("^\"Remembered\\(\\)\" calls Remember three times and sums the values of Log$")]
   public void Called() => this.Run("pb35", TargetPassOptions.Default, new PrototypeCall(this._call, []));
 

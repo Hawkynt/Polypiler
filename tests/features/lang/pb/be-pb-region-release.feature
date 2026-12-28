@@ -36,3 +36,15 @@ Feature: PowerBASIC region release of allocations that die with their call
     When "Remembered()" calls Remember three times and sums the values of Log
     Then the outcome is 273
     And the opt report lists "region: Remember kept: grows a list older than the call"
+
+  Scenario: A new array starts at zero in space a call released
+    Given "Counted(seed)" that adds to one element of a new array of 4 DWORDs, and "CountedTwice()" that calls it twice
+    When CountedTwice is called
+    Then the outcome is 505
+    And the opt report lists "region: Counted released"
+
+  Scenario: A list a parameter is pointed to stays readable
+    Given "Put(given, value)" that adds to the static list "Log" instead of the list it is given, and "PutOne(value)" that gives it a new one
+    When "Redirected()" calls PutOne with 7, 8 and 0 and reads Log
+    Then the outcome is 782
+    And the opt report lists "region: PutOne kept: calls 'Put', which grows a list older than the call"

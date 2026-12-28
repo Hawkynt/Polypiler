@@ -47,8 +47,8 @@ public static partial class PowerBasicEmitter {
     /// <summary>
     /// The tops a region marks and rolls back, each with what restores it: the objects of each pool
     /// through the procedure that zeroes their records and empties their strings, the elements of a
-    /// store of strings through one that empties them, and the elements of any other store and the
-    /// table of sequences by setting the top back.
+    /// store whose released elements must be blank through one that empties or zeroes them, and the
+    /// elements of any other store and the table of sequences by setting the top back.
     /// </summary>
     private List<(string Top, string Mark, Func<PbExpression, PbStatement> Restore)> Tops() {
       var tops = new List<(string, string, Func<PbExpression, PbStatement>)>();
@@ -66,7 +66,7 @@ public static partial class PowerBasicEmitter {
 
       foreach (var store in this._stores.Values) {
         var top = store.Names["{Top}"];
-        if (store.Storage == "STRING") {
+        if (store.Blank) {
           if (!this._releases.TryGetValue(store.Names["{A}"], out var release))
             this._releases[store.Names["{A}"]] = release = this.Take("PlyLFree" + store.Stem);
           tops.Add((top, MarkOf(top), mark => new PbCallStatement(release, [mark])));
@@ -186,7 +186,8 @@ public static partial class PowerBasicEmitter {
     /// <summary>
     /// The procedures that release from a mark on: for a pool, each record's members set to 0 and each
     /// of its strings emptied, then the top set back, so the allocator hands out a zeroed record again;
-    /// for a store of strings, each string emptied, then the top set back.
+    /// for a store whose released elements must be blank, each string emptied or number set to 0, then
+    /// the top set back.
     /// </summary>
     private IEnumerable<PbProcedure> ReleaseProcedures() {
       foreach (var pool in this._poolList) {
@@ -207,7 +208,7 @@ public static partial class PowerBasicEmitter {
         yield return new PbProcedure(release, [new(true, "m", new("LONG"))], null, [
           new PbDoLoop(new(false, new PbBinary(top, ">", new PbName("m"))), null, [
             new PbAssign(top, new PbBinary(top, "-", new PbInteger(1))),
-            new PbAssign(new PbCall(new PbName(store.Names["{A}"]), [top]), new PbString(""))
+            new PbAssign(new PbCall(new PbName(store.Names["{A}"]), [top]), store.Storage == "STRING" ? new PbString("") : new PbInteger(0))
           ])
         ]) { IsHelper = true };
       }

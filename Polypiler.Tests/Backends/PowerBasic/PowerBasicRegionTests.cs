@@ -123,6 +123,25 @@ public sealed class PowerBasicRegionTests {
   public void AReleasedString_IsEmptied()
     => Assert.That(Text, Does.Contain("SUB PlyLFreeStr(BYVAL m AS LONG)\n  DO WHILE PlyEStrTop > m\n    PlyEStrTop = PlyEStrTop - 1\n    PlyEStr(PlyEStrTop) = \"\"\n  LOOP\nEND SUB"));
 
+  /// <summary>A new array takes its elements as the store has them, so what a region releases of a store that makes one is set to 0 again.</summary>
+  [Test]
+  public void AReleasedNumber_IsZeroed_WhereAnArrayOfTheStoreIsMadeByItsLength() {
+    var text = Emitted("""
+      public sealed class Buffer {
+        public uint[] Data;
+        public List<int> Fed = new List<int>();
+        public Buffer(int n) { var data = new uint[n]; this.Data = data; }
+      }
+      public static class Demo {
+        public static int Sum(uint v) { var b = new Buffer(4); b.Data[0] += v; b.Fed.Add(1); return (int)b.Data[0]; }
+      }
+      """);
+    Assert.That(text, Does.Contain("SUB PlyLFreeDword(BYVAL m AS LONG)\n  DO WHILE PlyEDwordTop > m\n    PlyEDwordTop = PlyEDwordTop - 1\n    PlyEDword(PlyEDwordTop) = 0\n  LOOP\nEND SUB"));
+    Assert.That(text, Does.Contain("  CALL PlyLFreeDword(PlyMarkEDwordTop)\n"));
+    // the elements of a list are written before they are read
+    Assert.That(text, Does.Contain("  PlyELongTop = PlyMarkELongTop\n").And.Not.Contain("PlyLFreeLong"));
+  }
+
   [Test]
   public void AProcedureWithATry_SetsTheTopsBack_OnTheWayAnErrorLeavesIt() {
     var body = Procedure("CaughtBody&");

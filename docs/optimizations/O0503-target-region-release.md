@@ -21,7 +21,10 @@ before each `EXIT FUNCTION`/`EXIT SUB` and at its end:
 - an object pool through `PlyFree<Root>(mark)`, which zeroes each released record and empties its
   strings, so that the allocator hands out a zeroed record again and the string heap is released;
 - a store of strings through `PlyLFree<Type>(mark)`, which empties each released string;
-- a store of numbers or references and the table of sequences by assigning the mark.
+- a store of numbers or references through the same procedure, which sets each released element to 0,
+  where the module makes an array of that store by its length alone (`new uint[n]`): such an array takes
+  its elements as they are, so the space above a top has to read as 0;
+- any other store of numbers or references and the table of sequences by assigning the mark.
 
 Rolling back frees what callees allocated too, so the analysis looks at the whole call subtree. A value
 is *young* - allocated during the current call - only where that is proven: an allocation, `null`, a

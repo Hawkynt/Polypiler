@@ -252,6 +252,7 @@ public static partial class PowerBasicEmitter {
             this._out.Add(new PbIf([new(new PbBinary(length, "<", new PbInteger(0)), [new PbError(new PbInteger(ErrorNumbers[IrTrap.IntegerOverflow]))])], null));
           }
 
+          store.Blank = true;
           return new PbCall(new PbName(this.StoreProcedure(store, "{New}")), [length]);
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } made:
           var elements = this.Sequence(made.Arguments);
