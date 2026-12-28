@@ -13,6 +13,9 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 /// </summary>
 internal sealed partial class KotlinLowerer {
 
+  /// <summary>Whether <c>java</c> at the start of a qualified name is the package: a variable, a property, an object or a class of that name the body sees hides it (#3829).</summary>
+  private bool JavaIsThePackage => this.Scope.Find("java") is null && !this.IsValueName("java") && this.TypeNamed("java") is null;
+
   /// <summary>A call of <c>Integer.f(…)</c>, <c>Long.f(…)</c> or <c>System.arraycopy(…)</c>; <see langword="null"/> where the receiver names no such class.</summary>
   private IrExpr? JavaStatic(KMember member, KCall call) {
     var owner = member.Receiver switch {

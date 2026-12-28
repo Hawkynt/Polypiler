@@ -69,6 +69,37 @@ public sealed class KotlinJavaTimeTests {
     Assert.That(Run(Source, a), Is.EqualTo(expected));
   }
 
+  private const string Own = "class N { fun toEpochMilli(): Long = 43L }\nclass M { fun toInstant(zone: Int): N = N() }\n"
+    + "class L { fun of(y: Int, mo: Int, d: Int, h: Int, mi: Int): M = M() }\nclass Z { val UTC: Int = 1 }\n"
+    + "class T { val LocalDateTime: L = L()\n val ZoneOffset: Z = Z() }\nclass J { val time: T = T() }\n";
+
+  private const string OwnObjects = "object LocalDateTime { fun of(y: Int, mo: Int, d: Int, h: Int, mi: Int): M = M() }\nobject ZoneOffset { val UTC: Int = 1 }\n";
+
+  private const string OwnValues = "val LocalDateTime: L = L()\nval ZoneOffset: Z = Z()\n";
+
+  private const string FullName = "java.time.LocalDateTime.of(2024, 1, 2, 3, a).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()";
+
+  private const string SimpleName = "LocalDateTime.of(2024, 1, 2, 3, a).toInstant(ZoneOffset.UTC).toEpochMilli()";
+
+  private const string ByName = "import java.time.LocalDateTime\nimport java.time.ZoneOffset\n";
+
+  private const string ByPackage = "import java.time.*\n";
+
+  [TestCase("", "object java { val time: T = T() }\nfun f(a: Int): Long = " + FullName, "43", TestName = "AnObjectNamedJava_HidesThePackage")]
+  [TestCase("", "val java: J = J()\nfun f(a: Int): Long = " + FullName, "43", TestName = "APropertyNamedJava_HidesThePackage")]
+  [TestCase("", "class C { val java: J = J()\n fun g(a: Int): Long = " + FullName + " }\nfun f(a: Int): Long = C().g(a)", "43", TestName = "AMemberNamedJava_HidesThePackage")]
+  [TestCase("", "class C { companion object { val java: J = J() }\n fun g(a: Int): Long = " + FullName + " }\nfun f(a: Int): Long = C().g(a)", "43", TestName = "ACompanionsPropertyNamedJava_HidesThePackage")]
+  [TestCase("", "fun g(java: J, a: Int): Long = " + FullName + "\nfun f(a: Int): Long = g(J(), a)", "43", TestName = "AParameterNamedJava_HidesThePackage")]
+  [TestCase(ByName, OwnValues + "fun f(a: Int): Long = " + SimpleName, "43", TestName = "AProperty_HidesTheClassImportedByName")]
+  [TestCase(ByPackage, OwnValues + "fun f(a: Int): Long = " + SimpleName, "43", TestName = "AProperty_HidesTheClassImportedWithThePackage")]
+  [TestCase(ByName, "class C { " + OwnValues + " fun g(a: Int): Long = " + SimpleName + " }\nfun f(a: Int): Long = C().g(a)", "43", TestName = "AMember_HidesTheClassImportedByName")]
+  [TestCase(ByName, "class C { " + OwnObjects + " fun g(a: Int): Long = " + SimpleName + " }\nfun f(a: Int): Long = C().g(a)", "43", TestName = "ANestedObject_HidesTheClassImportedByName")]
+  [TestCase(ByPackage, OwnObjects + "fun f(a: Int): Long = " + SimpleName, "43", TestName = "AnObjectOfTheFile_HidesTheClassImportedWithThePackage")]
+  [TestCase(ByName, OwnObjects + "fun f(a: Int): Long = " + SimpleName, "1704164640000", TestName = "TheClassImportedByName_HidesAnObjectOfTheFile")]
+  [TestCase(ByPackage, "fun f(a: Int): Long = " + SimpleName, "1704164640000", TestName = "TheClassImportedWithThePackage_IsTheJdks")]
+  public void ANameOfTheProgram_IsReadAsKotlinResolvesIt(string imports, string body, string expected)
+    => Assert.That(Run(imports + Own + body, 4), Is.EqualTo(expected));
+
   [TestCase(Qualified + "fun f(): Long = 0", "")]
   [TestCase("fun f(): Long = java.time.LocalDateTime.of(2024, 1, 2).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()", "LocalDateTime.of but of a year")]
   [TestCase("fun f(): Long = LocalDateTime.of(2024, 1, 2, 3, 4).toInstant(ZoneOffset.UTC).toEpochMilli()", "LocalDateTime")]

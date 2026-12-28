@@ -13,11 +13,18 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 /// </summary>
 internal sealed partial class KotlinLowerer {
 
-  /// <summary>Whether an expression names a class of <c>java.time</c>: by its full name, or imported by name or with the package.</summary>
+  /// <summary>
+  /// Whether an expression names a class of <c>java.time</c>: by its full name, or imported by name or with the
+  /// package. A variable or a property of the first name hides it, as does a class or an object of the program: one
+  /// nested around the body always, one at the top of a file only a class imported with the package.
+  /// </summary>
   private bool IsJavaTime(KExpression expression, string name) => expression switch {
-    KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "time" }, Name: var named } => named == name && this.Scope.Find("java") is null,
-    KName { Name: var named } => named == name && this.Scope.Find(name) is null && this.TypeNamed(name) is null
-      && this._imports.Any(import => import == "java.time." + name || import == "java.time.*"),
+    KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "time" }, Name: var named } => named == name && this.JavaIsThePackage,
+    KName { Name: var named } => named == name && this.Scope.Find(name) is null && !this.IsValueName(name) && this.TypeNamed(name) switch {
+      null => this._imports.Any(import => import == "java.time." + name || import == "java.time.*"),
+      { Outer.Outer: null } => this._imports.Contains("java.time." + name),
+      _ => false
+    },
     _ => false
   };
 
