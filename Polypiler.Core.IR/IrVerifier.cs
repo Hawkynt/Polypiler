@@ -230,7 +230,6 @@ public static partial class IrVerifier {
           break;
         case IrGlobalAssign assign:
           this.Global(assign.Global);
-          this.Require(!assign.Global.Type.IsArray, $"the array global '{assign.Global.Name}' is assigned");
           this.Value(assign.Value, assign.Global.Type, $"the value assigned to '{assign.Global.Name}'");
           break;
         case IrStore store:

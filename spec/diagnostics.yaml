@@ -971,6 +971,15 @@ codes:
     area: ir
     owner: IR-STRING
     surfaces: "IrVerifier.Verify, for a StrLiteral of a validated encoded string type whose code units are ill formed in the encoding; the index is the first code unit of the first maximal subpart that is ill formed. A constant of a type marked [unvalidated] may hold any units"
+  - code: PLY0174
+    severity: error
+    exit: UnsupportedConstruct
+    title: replaced array global the target does not write
+    message: "the replaced array global <name> cannot be written by the <backend> backend yet"
+    rule: ir.replaced-array-global
+    area: ir
+    owner: "#3938"
+    surfaces: "standard error of polypiler translate, for a module in which a statement assigns another array to an array global, for a target other than csharp, javascript, python, perl and rust, which write such a global as they write a reassignable array local"
   - code: PLY0200
     severity: error
     exit: InvalidSource

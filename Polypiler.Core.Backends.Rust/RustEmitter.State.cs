@@ -116,18 +116,29 @@ public static partial class RustEmitter {
 
     /// <summary>
     /// A global that has no atomic form, as a static of the process behind a <c>Mutex</c> (Rust 1.63 made
-    /// <c>Mutex::new</c> const): an array as the fixed array it always is, <c>Mutex&lt;[u32; 4]&gt;</c>, a
+    /// <c>Mutex::new</c> const): an array as the fixed array it always is, <c>Mutex&lt;[u32; 4]&gt;</c>, one a statement replaces as
+    /// <c>Mutex&lt;Vec&lt;u32&gt;&gt;</c> (#3938), a
     /// string as <c>Mutex&lt;Vec&lt;u16&gt;&gt;</c>, a floating-point number and an enum as themselves. A first value
     /// Rust cannot make in a constant - a string that is not empty - is made on first use by a
     /// <c>LazyLock</c> (Rust 1.80). A <c>thread_local!</c> would give each thread a global of its own,
     /// where .NET has one for the process.
     /// </summary>
+    /// <summary>The array globals of the module a statement replaces (#3938), once asked for.</summary>
+    private IReadOnlySet<string>? _replaced;
+
     private RsConst? LockedGlobal(IrGlobal global) {
       string type;
       RsExpression initial;
       var lazy = false;
       var first = this.FirstValue(global);
-      if (global.Type.IsArray && global.Type.Element is { } element && (IsValue(element) || element.IsString)) {
+      if (global.Type.IsArray && global.Type.Element is { } replacedElement && (IsValue(replacedElement) || replacedElement.IsString)
+          && (this._replaced ??= IrReplacedGlobals.Of(this._module)).Contains(global.Name)) {
+        // An array a statement replaces with another of any length (#3938) is the Vec a reassignable array local is, made on first use
+        // where it starts with elements, as vec! is no constant.
+        type = $"Vec<{this.Type(replacedElement)}>";
+        initial = first is null or IrNewArray { Length: IrConst { Value: 0 } } ? new RsCall(new RsPath("Vec::new"), []) : this.Expression(first);
+        lazy = initial is not RsCall { Callee: RsPath { Name: "Vec::new" } };
+      } else if (global.Type.IsArray && global.Type.Element is { } element && (IsValue(element) || element.IsString)) {
         var elementType = this.Type(element);
         List<RsExpression> values;
         switch (first) {
