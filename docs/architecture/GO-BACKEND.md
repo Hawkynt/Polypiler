@@ -616,6 +616,9 @@ Go indexes with an integer of any type and panics on every value outside the sli
 `plyConvInt64ToInt32`: `x[int64(i)*4+1]`, also of a list, a view, a step, a write and the word at `b[int64(i)*4:]`.
 Where the ranges show the index to be an `i32` it is computed on 32 bits if that takes no conversion (#3920):
 `x[i*4+1]` in a loop over `i`.
+A remainder of whole numbers is an index as well (#4168): `key[i%int32(len(key))]`, `w[(int64(p)+1)%int64(n)]`. By 0 it is
+NaN, whose conversion panicked; now Go's division does, with `integer divide by zero`. Outside of an index it is Go's `%`
+only where the divisor is shown to be above 0.
 Go's panic is then `index out of range` for `integer overflow`. The conversion stays
 
 - in a module that asks for a class of the library ([exceptions](#exceptions)), which can tell the two;
