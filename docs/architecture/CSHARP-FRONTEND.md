@@ -278,12 +278,12 @@ its value cannot trap, because C# runs it before the constructor of the base cla
 
 `ref`, `out` and `in` parameters are imported on methods of the static classes, on private and internal
 methods of other classes that are not generic, and on local functions that use nothing of the function around them only
-([storage references](../reference/storage-references.md)), `params` nowhere, and a default value not
-on a lambda or a positional record class. A static constructor that shows when it runs, unsupported static
+([storage references](../reference/storage-references.md)), a `params` array but no other `params` parameter,
+and a default value not on a lambda or a positional record class. A static constructor that shows when it runs, unsupported static
 property, unknown BCL call or unsupported type is not silently omitted. Family-specific diagnostics are
 listed in the [error catalogue](../errors/README.md).
 
-For example, a host method taking `params int[] x` is valid C# but receives `PLY1002`; a source that fails
+For example, a host method taking `params ReadOnlySpan<int> x` is valid C# but receives `PLY1002`; a source that fails
 Roslyn binding receives `PLY1000` instead. Neither result produces a usable imported module.
 
 ## Verification
