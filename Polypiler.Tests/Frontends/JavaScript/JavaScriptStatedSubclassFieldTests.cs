@@ -140,6 +140,29 @@ public sealed class JavaScriptStatedSubclassFieldTests {
       Assert.That(PrototypeFixture.InterpretedOutcome(import.Result.Module!, new PrototypeCall(function, [k])), Is.EqualTo(expected), $"{function}({k})");
   }
 
+  /// <summary>
+  /// Equivalence class: of two errors of the file, the name is the native error's own (#3703) and a field only the class below has
+  /// reads undefined of an object of the class above, in one body.
+  /// </summary>
+  [TestCase(0, "Error:undefined:a")]
+  [TestCase(1, "Error:9:b")]
+  public void AnErrorOfTheClassAbove_HasItsNameAndReadsUndefined(int k, string expected) {
+    const string source = """
+      class Above extends Error { constructor(m) { super(m); this.code = 7; } }
+      class Below extends Above { constructor(m) { super(m); this.extra = 9; } }
+      /** @param {int32} k @returns {Above} */
+      function make(k) { if (k > 0) return new Below("b"); return new Above("a"); }
+      /** @param {int32} k @returns {string} */
+      export function told(k) { const e = make(k); return e.name + ":" + e.extra + ":" + e.message; }
+      """;
+    var import = JavaScriptFrontend.Import("m.mjs", source);
+    Assert.That(import.Module, Is.Not.Null, string.Join("; ", import.Diagnostics));
+    Assert.That(IrVerifier.Verify(import.Module!), Is.Empty);
+    Assert.That(PrototypeFixture.InterpretedOutcome(import.Module!, new PrototypeCall("told", [k])), Is.EqualTo(expected), "interpreted");
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(import.Module!, CSharpProfile.Default)[0].Content, false);
+    Assert.That(PrototypeFixture.InvokedOutcome(compiled.Method("told"), new PrototypeCall("told", [k])), Is.EqualTo(expected), "C#");
+  }
+
   /// <summary>Python, Perl and Rust write the module.</summary>
   [Test]
   public void EveryTarget_WritesTheModule() {
