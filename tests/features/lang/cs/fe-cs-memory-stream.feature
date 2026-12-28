@@ -5,7 +5,7 @@ Feature: Memory streams that collect output in C# sources
 
   @EndToEnd
   Scenario: A memory stream kept in a field and handed to a helper
-    Given the file "Snippet.cs" with content "using System.IO; public static class Snippet { public static int F(int n) { var w = new Writer(); w.Two(n); var s = 0; foreach (var b in w.Finish()) s += b; return s; } } public sealed class Writer { private readonly MemoryStream _out = new(); public void Two(int v) { Put(this._out, v); Put(this._out, v + 1); } private static void Put(MemoryStream m, int v) { m.WriteByte((byte)v); } public byte[] Finish() => this._out.ToArray(); }"
+    Given the C# method "public static int F(int n) { var w = new Writer(); w.Two(n); var s = 0; foreach (var b in w.Finish()) s += b; return s; } public sealed class Writer { private readonly System.IO.MemoryStream _out = new(); public void Two(int v) { Put(this._out, v); Put(this._out, v + 1); } private static void Put(System.IO.MemoryStream m, int v) { m.WriteByte((byte)v); } public byte[] Finish() => this._out.ToArray(); }"
     When it is translated and node calls F(3)
     Then the result is 7
 

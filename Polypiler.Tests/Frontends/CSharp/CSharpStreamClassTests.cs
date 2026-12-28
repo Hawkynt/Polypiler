@@ -91,6 +91,25 @@ public sealed class CSharpStreamClassTests {
   [TestCase("var s = Of(a); T(s.Seek(2147483647L + n, SeekOrigin.Begin));", -1, 0, 1), TestCase("var s = Of(a); s.SetLength(2147483648L + n);", 0, 1)]
   public void Position_IsSet(string body, params int[] numbers) => AgreesWithDotNet(body, numbers);
 
+  /// <summary>Test design 3: each way to write the position asks for the classes on its own; one that is only read leaves the list of bytes.</summary>
+  [TestCase("s.Position = 1;", true), TestCase("s.Position -= 1;", true), TestCase("s.Position++;", true), TestCase("s.Position--;", true), TestCase("++s.Position;", true), TestCase("--s.Position;", true)]
+  [TestCase("(s.Position, r) = (1, 5);", true), TestCase("s = new MemoryStream { Position = 2 };", true)]
+  [TestCase("r = s.Position;", false), TestCase("r = -s.Position;", false), TestCase("r = s.Position!;", false), TestCase("r = Math.Max(s.Position, 1);", false), TestCase("(r, _) = (s.Position, 1);", false), TestCase("r = s.Position + 1;", false)]
+  public void Position_AsksForTheClassesWhereItIsWritten(string body, bool classes) {
+    var source = $$"""
+      using System;
+      using System.IO;
+      public static class Snippet {
+        public static long F(int n) { var s = new MemoryStream(); long r = n; s.WriteByte(7); s.WriteByte(8); {{body}} s.WriteByte(9); foreach (var b in s.ToArray()) r = r * 31 + b; return r; }
+      }
+      """;
+    var module = PrototypeFixture.Import("Snippet.cs", source);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    Assert.That(module.Caveats.Contains(CSharpFrontend.MemoryStream), Is.EqualTo(classes));
+    var call = new PrototypeCall("F", [3]);
+    Assert.That(PrototypeFixture.InterpretedOutcome(module, call), Is.EqualTo(GeneratedCSharp.Compile(source, false).Outcome(call)));
+  }
+
   /// <summary>Test design 3 and 4: a stream over an array writes into it and does not grow; a read-only one is not written.</summary>
   [TestCase("var s = new MemoryStream(a); s.Position = n; s.WriteByte(77); T(a[3]); s.Write([1]); Dump(s);"), TestCase("var s = new MemoryStream(a, true); s.Position = 1; s.Write(a, 0, n); foreach (var b in a) T(b); Dump(s);"), TestCase("var s = new MemoryStream(a, writable: false); T(s.ReadByte()); s.WriteByte(1);")]
   [TestCase("var s = new MemoryStream(a, n > 2); T(s.CanRead ? 1 : 0); T(s.CanSeek ? 1 : 0); T(s.CanWrite ? 1 : 0); s.Write([]); T(6);"), TestCase("var s = new MemoryStream([], n > 2); T(s.ReadByte()); Dump(s);"), TestCase("var s = new MemoryStream(-n); T(s.Length); T(s.ReadByte());"), TestCase("var s = new MemoryStream(a.Length); T(s.ReadByte()); T(Of(a).Length);")]
