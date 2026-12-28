@@ -185,9 +185,10 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// The type of the result of a lambda: that of the last expression of its body, lowered to find out;
-  /// with <paramref name="charElement"/> its last parameter is a character, an element of a string.
+  /// with <paramref name="charElement"/> its last parameter is a character, an element of a string; with
+  /// <paramref name="nullable"/> a nullable value stays nullable, as a selector of <c>compareBy</c> takes it (#3191).
   /// </summary>
-  private IrType InferResult(KLambda lambda, IReadOnlyList<IrType> types, string? name = null, bool charElement = false) => this.Probe(() => this.Scoped(() => {
+  private IrType InferResult(KLambda lambda, IReadOnlyList<IrType> types, string? name = null, bool charElement = false, bool nullable = false) => this.Probe(() => this.Scoped(() => {
     var parameters = this.BindParameters(lambda, types, declare: true);
     if (charElement && parameters.Count > 0)
       this._charLocals.Add(parameters[^1]);
@@ -206,7 +207,7 @@ internal sealed partial class KotlinLowerer {
         // A variable is the value kotlinc proved it holds, a smart cast of a nullable one included; any
         // other expression keeps its type, which no smart cast reaches: a safe call, { x?.let(::C) } a C?
         // (#2740), and a call, an index or a member read, { m.put(k, it) } the previous value or null (#4087).
-        KExpressionStatement { Expression: KName last } => this.Value(this.Expression(last, null)).Type,
+        KExpressionStatement { Expression: KName last } when !nullable => this.Value(this.Expression(last, null)).Type,
         KExpressionStatement { Expression: var last } => this.Expression(last, null).Type,
         _ => IrType.Void
       };
@@ -431,7 +432,7 @@ internal sealed partial class KotlinLowerer {
     var others = call.Trailing is null ? call.Arguments.Take(call.Arguments.Count - 1).ToList() : call.Arguments.ToList();
     switch (member.Name) {
       case "let" or "also" or "run" or "apply" or "takeIf" or "takeUnless" when others.Count == 0:
-        return this.Scoping(member, lambda, expected);
+        return this.Scoping(member, lambda, call, expected);
       case "use" when others.Count == 0:
         return this.Used(member, lambda);
       // A safe call is the call of the map its receiver holds, which the safe call lowers (#2798).
@@ -867,15 +868,23 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// <c>let</c>, <c>also</c>, <c>run</c>, <c>apply</c>, <c>takeIf</c>, <c>takeUnless</c>: the receiver
-  /// evaluated once, the lambda inlined with it as <c>it</c> (or as <c>this</c>, which the subset
-  /// refuses), the result the lambda's or the receiver.
+  /// evaluated once, the lambda inlined with it as <c>it</c> (or as <c>this</c>, for <c>run</c> and
+  /// <c>apply</c>, #3760), the result the lambda's or the receiver.
   /// </summary>
-  private IrExpr Scoping(KMember member, KLambda lambda, IrType? expected) {
-    if (member.Name is "run" or "apply")
-      throw Refuse(KotlinFrontend.Function, member, $"{member.Name}, whose lambda sees its receiver as this, is outside the imported subset");
+  private IrExpr Scoping(KMember member, KLambda lambda, KCall call, IrType? expected) {
+    if (member.Name is "run" or "apply" && this.ScopeInPlace(call) is { } inPlace)
+      return inPlace;
 
     if (member.Safe)
-      return this.Safe(member.Receiver, receiver => new KCall(member with { Receiver = receiver, Safe = false }, [], lambda) { At = member.At }, expected);
+      return this.Safe(member.Receiver, receiver => {
+        // Only the null test stands before the call the safe one becomes, and Safe keeps its statements behind that.
+        var held = new KCall(member with { Receiver = receiver, Safe = false }, [], lambda) { At = member.At };
+        this._earlierOperands[held] = [];
+        return held;
+      }, expected);
+
+    if (member.Name is "run" or "apply")
+      return this.ReceiverScope(member.Name, member.Receiver, lambda, member);
 
     var receiver = this.Once(this.Value(this.Expression(member.Receiver, null)), "receiver");
     var statements = new List<IrStmt>();
