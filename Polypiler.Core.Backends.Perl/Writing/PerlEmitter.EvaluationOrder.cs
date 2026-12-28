@@ -16,22 +16,25 @@ public static partial class PerlEmitter {
 
     /// <summary>Finds the reads of globals that an operand evaluated after them may write.</summary>
     private void FindCopiedReads(IrModule module) {
-      if (module.Globals.Count == 0)
+      // A global nothing assigns, steps or passes by reference once it has its first value is the same wherever it is read.
+      var written = module.Functions.SelectMany(function => IrClosures.Within(function.Body).OfType<IrGlobalAssign>().Select(assign => assign.Global.Name)
+        .Concat(IrTree.Nodes(function.Body).Select(node => (node as IrStep)?.Target ?? (node as IrRef)?.Place).OfType<IrGlobalRef>().Select(place => place.Global.Name))).ToHashSet();
+      if (written.Count == 0)
         return;
 
       var effects = IrEffectQuery.Of(module);
       foreach (var function in module.Functions) {
         foreach (var statement in IrClosures.Within(function.Body))
-          this.CopyReads(IrTree.Expressions(statement), effects);
+          this.CopyReads(IrTree.Expressions(statement), effects, written);
 
         foreach (var expression in IrTree.Nodes(function.Body))
-          this.CopyReads(IrTree.Operands(expression), effects);
+          this.CopyReads(IrTree.Operands(expression), effects, written);
       }
     }
 
-    private void CopyReads(IReadOnlyList<IrExpr> operands, IrEffectTable effects) {
+    private void CopyReads(IReadOnlyList<IrExpr> operands, IrEffectTable effects, IReadOnlySet<string> written) {
       for (var at = 0; at < operands.Count - 1; ++at)
-        foreach (var read in Aliased(operands[at])) {
+        foreach (var read in Aliased(operands[at]).Where(read => written.Contains(read.Global.Name))) {
           var place = new IrPlace(IrPlaceKind.Global, read.Global.Name);
           if (operands.Skip(at + 1).Select(effects.Expression).Any(later => later.WritesEverything || later.Writes.Contains(place)))
             this._copiedReads.Add(read);
