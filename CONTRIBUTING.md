@@ -546,6 +546,14 @@ generator as an analyzer (the build step in [grammars](docs/architecture/GRAMMAR
 dotnet run --project Polypiler.Tooling -c Release -- grammar generate <path/to/grammar.pgram>   # the same text, written beside a grammar no project builds
 ```
 
+### Unpaired surrogates in test arguments
+
+An attribute stores its strings as UTF-8, which cannot hold an unpaired surrogate: `[TestCase("\uD83D")]`
+runs with U+FFFD. A `const` does not help, since the attribute copies its value. Pass such text through
+`[TestCaseSource]` of a static field or property, or build it inside the snippet from a valid pair
+(`s.substring(0, 1)`), as `KotlinRegexTemplatesTests` does. `AttributeTextTests` reports the file and line
+of every attribute argument that breaks this.
+
 ## Commit conventions
 
 - One concern per commit, with a descriptive body.
