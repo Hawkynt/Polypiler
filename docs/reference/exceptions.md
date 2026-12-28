@@ -399,6 +399,28 @@ follows the scope, otherwise of a function literal ([Go backend](../architecture
   (recovering `using` from it is O0257). A `using` or `await using` declaration is the parser's syntax
   error (`PLY1100`), a `[Symbol.dispose]` or `[Symbol.asyncDispose]` method of a class `PLY1102`.
 
+## C++
+
+C++ throws an exception as a value and a handler names it by a reference (#4095). An exception class of the module is a
+class with its base class, its fields and its constructors: `Above` over `Exception` derives from `std::runtime_error`,
+one over a library class from the class of `std` the backend throws for that one. A class that only hands its message on
+is written in the header alone.
+
+| IR | C++ |
+| --- | --- |
+| `catch Above e` | `catch (const Above& e)`; without `const` where the handler writes a field |
+| a parameter of an exception class | `const Above& e` |
+| `e is Below`, `((Below)e).Extra` | `dynamic_cast<const Below*>(&e) != nullptr`, `dynamic_cast<const Below&>(e).extra` |
+| the throw of what the handler has caught | `throw;` |
+| a variable, a result | a value: `Above e = Above("m", 3);` |
+
+An assignment copies an exception, while the IR has two names of one object. The backend therefore refuses with
+`PLY1450`, each by name: an exception kept where its class is not known (a copy of it as its base class would lose the
+rest), a write to one that has two names, `null` for an exception, a container or a field that holds one, a closure over
+the exception of a handler, a method, a static field, an interface or a container among the members of an exception
+class, a constructor that does something in front of the one of its base class, and a test for a library class `std` has
+no class of its own for. An inner exception that nobody reads is left out with its parameters; one that is read is refused.
+
 ## Perl
 
 **The runner** ([#440](https://github.com/Hawkynt/Polypiler/issues/440), `PerlTrapTable`) classifies what

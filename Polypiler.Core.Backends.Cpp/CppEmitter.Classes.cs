@@ -33,12 +33,9 @@ public static partial class CppEmitter {
         }
       }
 
-      foreach (var exCls in module.Types.OfType<IrClassType>().Where(c => !c.IsLibrary && IrExceptionClass.IsException(c)))
-        foreach (var ctor in exCls.Constructors)
-          this._classFunctionOwners[ctor.Function] = exCls;
-
       var classes = OrderClassesByHierarchy(module.Types.OfType<IrClassType>().Where(IsUserClass).ToList());
       this._memberNames.Clear();
+      this.PrepareExceptions();
       foreach (var cls in classes) {
         var clsName = this._typeNames[cls];
         // C++ has one scope for the fields and the methods of a class, and a name in it hides that of a base class: the class's
@@ -117,7 +114,6 @@ public static partial class CppEmitter {
     private void EmitHeaderClassesAndInterfaces(IrModule module, StringBuilder text) {
       var interfaces = module.Types.OfType<IrInterfaceType>().ToList();
       var classes = OrderClassesByHierarchy(module.Types.OfType<IrClassType>().Where(IsUserClass).ToList());
-      var userExceptions = module.Types.OfType<IrClassType>().Where(c => !c.IsLibrary && IrExceptionClass.IsException(c)).ToList();
       this.FindSkippedClasses(classes);
 
       foreach (var iface in interfaces)
@@ -141,16 +137,7 @@ public static partial class CppEmitter {
         text.Append("};\n\n");
       }
 
-      foreach (var exCls in userExceptions) {
-        this._headerIncludes.Add("<stdexcept>");
-        this._headerIncludes.Add("<string>");
-        var name = this._typeNames[exCls];
-        text.Append("class ").Append(name).Append(" : public std::runtime_error {\npublic:\n");
-        text.Append("  explicit ").Append(name).Append("(const std::string& msg) : std::runtime_error(msg) {}\n");
-        text.Append("  ").Append(name).Append("() : std::runtime_error(").Append(CppNaming.Literal(IrExceptionClass.DefaultMessage(exCls))).Append(") {}\n");
-        text.Append("};\n\n");
-      }
-
+      this.EmitHeaderExceptions(text);
       foreach (var cls in classes) {
         this._headerIncludes.Add("<memory>");
         var name = this._typeNames[cls];
@@ -229,6 +216,7 @@ public static partial class CppEmitter {
 
     private string EmitClassDefinitions(IrModule module) {
       var text = new StringBuilder();
+      this.EmitExceptionDefinitions(text);
       var classes = OrderClassesByHierarchy(module.Types.OfType<IrClassType>().Where(IsUserClass).ToList());
       foreach (var cls in classes) {
         this._currentClass = cls;
@@ -284,9 +272,10 @@ public static partial class CppEmitter {
       this._variableNames = taken;
       var startIndex = 0;
       var isTwoSteps = this._twoSteps.TryGetValue(cls, out var steps);
-      var initList = isTwoSteps ? "" : this.SkippingInitializer(cls);
+      var isException = IrExceptionClass.IsException(cls);
+      var (initList, body) = isException ? this.SplitExceptionConstructor(cls, fn) : (isTwoSteps ? "" : this.SkippingInitializer(cls), fn.Body);
       // One made in two steps calls the other constructor as it calls any function.
-      if (!isTwoSteps && fn.Body.Statements.Count > 0 &&
+      if (!isTwoSteps && !isException && fn.Body.Statements.Count > 0 &&
           fn.Body.Statements[0] is IrExprStmt { Expression: IrCall ctorCall } &&
           ctorCall.Arguments.Count >= 1 &&
           ctorCall.Arguments[0] is IrLocalRef firstRef &&
@@ -327,7 +316,7 @@ public static partial class CppEmitter {
         this._locals[p] = cell;
         text.Append("  auto ").Append(cell).Append(" = std::make_shared<").Append(this.TypeOf(p)).Append(">(").Append(orig).Append(");\n");
       }
-      this.EmitBlockStatements(fn.Body, text, 1, startIndex);
+      this.EmitBlockStatements(body, text, 1, startIndex);
       text.Append("}\n\n");
 
       this._variableNames = [];
@@ -411,11 +400,8 @@ public static partial class CppEmitter {
     }
 
     private string EmitClassFieldLoad(IrFieldLoad load) {
-      if (load.Field == IrExceptionClass.Message) {
-        this._sourceIncludes.Add("<string>");
-        var message = CppText.Member(this.EmitExpr(load.Target), "what()");
-        return this._isWide ? $"{this.Helper(CppHelpers.ToUtf16)}({message})" : $"std::string({message})";
-      }
+      if (CppExceptions.IsException(load.Target.Type))
+        return this.EmitExceptionFieldLoad(load);
 
       var fname = this._fieldNames[load.Field];
       if (load.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis))
@@ -425,14 +411,17 @@ public static partial class CppEmitter {
     }
 
     private void EmitClassFieldStore(IrFieldStore store, StringBuilder text, int indent) {
-      var target = store.Target is IrLocalRef r && ReferenceEquals(r.Local, this._currentThis) ? "this" : this.EmitPresent(store.Target, this.EmitAlone(store.Target));
-      text.Append(Indent(indent)).Append(this.EmitAssignment($"{target}->{this._fieldNames[store.Field]}", new IrFieldLoad(store.Target, store.Field), store.Value)).Append(";\n");
+      var name = this._fieldNames[store.Field];
+      var place = CppExceptions.IsException(store.Target.Type)
+        ? this.EmitExceptionMember(store.Target, name)
+        : $"{(this.IsSelf(store.Target) ? "this" : this.EmitPresent(store.Target, this.EmitAlone(store.Target)))}->{name}";
+      text.Append(Indent(indent)).Append(this.EmitAssignment(place, new IrFieldLoad(store.Target, store.Field), store.Value)).Append(";\n");
     }
 
     private string EmitObjectNew(IrNew objNew) {
       var cls = objNew.Type.ClassType!;
       if (IrExceptionClass.IsException(cls))
-        return this.EmitExceptionConstruction(cls, objNew.Arguments);
+        return this.EmitExceptionConstruction(objNew);
 
       this._sourceIncludes.Add("<memory>");
       return this.EmitWithArguments(objNew.Constructor.Function, 1, objNew.Arguments, objNew.Type, arguments => this._twoSteps.TryGetValue(cls, out var steps)
@@ -480,6 +469,9 @@ public static partial class CppEmitter {
     }
 
     private string EmitTypeTest(IrTypeTest test) {
+      if (CppExceptions.IsException(test.Value.Type))
+        return this.EmitExceptionTest(test);
+
       this._sourceIncludes.Add("<memory>");
       var targetName = this._typeNames[test.Target.Declaration!];
       return $"(std::dynamic_pointer_cast<{targetName}>({this.EmitAlone(test.Value)}) != nullptr)";
@@ -492,6 +484,9 @@ public static partial class CppEmitter {
     }
 
     private string EmitCast(IrCast cast) {
+      if (CppExceptions.IsException(cast.Type))
+        return this.EmitExceptionCast(cast);
+
       this.UseHelper(CppHelpers.Cast);
       var targetName = this._typeNames[cast.Type.Declaration!];
       return $"{CppHelpers.Cast}<{targetName}>({this.EmitAlone(cast.Value)})";
@@ -501,52 +496,6 @@ public static partial class CppEmitter {
       var l = this.EmitAlone(equals.Left);
       var r = this.EmitAlone(equals.Right);
       return $"[&]() {{ auto ply_l = {l}; auto ply_r = {r}; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }}()";
-    }
-
-    private string EmitExceptionValue(IrExpr exception) {
-      if (exception is IrNew { Type.ClassType: { } cls } n && IrExceptionClass.IsException(cls))
-        return this.EmitExceptionConstruction(cls, n.Arguments);
-      return this.EmitExpr(exception);
-    }
-
-    private string EmitExceptionConstruction(IrClassType cls, IReadOnlyList<IrExpr> arguments) {
-      var exType = cls == IrExceptionClass.Exception ? "std::runtime_error" : this.ExceptionCppType(cls, inHeader: false);
-      if (cls == IrExceptionClass.InvalidCastException) {
-        this._sourceIncludes.Add("<typeinfo>");
-        return "std::bad_cast()";
-      }
-
-      this._sourceIncludes.Add("<stdexcept>");
-      if (arguments.Count == 0)
-        return $"{exType}({CppNaming.Literal(IrExceptionClass.DefaultMessage(cls))})";
-
-      // An exception of the library holds a std::string: the message in UTF-8 where the strings are wide.
-      if (this._isWide)
-        return $"{exType}({(arguments[0] is IrStrConst known && (known.Value.All(char.IsAscii) || this._carried.Contains(known)) ? CppNaming.Literal(Utf8Bytes(known.Value)) : this.Utf8(CppText.Alone(this.EmitText(arguments[0])), isExact: true))})";
-
-      return $"{exType}({(arguments[0] is IrStrConst text ? this.EmitLiteral(text) : CppText.Alone(this.EmitHeld(arguments[0])))})";
-    }
-
-    private string ExceptionCppType(IrClassType cls, bool inHeader) {
-      var includes = inHeader ? this._headerIncludes : this._sourceIncludes;
-      if (!cls.IsLibrary)
-        return this._typeNames[cls];
-
-      if (cls == IrExceptionClass.InvalidCastException) {
-        includes.Add("<typeinfo>");
-        return "std::bad_cast";
-      }
-
-      includes.Add("<stdexcept>");
-      return cls.Name switch {
-        "Exception" => "std::exception",
-        "OverflowException" => "std::overflow_error",
-        "DivideByZeroException" => "std::domain_error",
-        "IndexOutOfRangeException" or "ArgumentOutOfRangeException" or "KeyNotFoundException" => "std::out_of_range",
-        "ArgumentException" or "FormatException" => "std::invalid_argument",
-        "InvalidOperationException" or "AssertionException" => "std::logic_error",
-        _ => "std::runtime_error"
-      };
     }
 
   }

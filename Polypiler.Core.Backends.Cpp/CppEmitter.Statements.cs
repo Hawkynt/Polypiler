@@ -184,7 +184,7 @@ public static partial class CppEmitter {
           break;
 
         case IrThrow @throw:
-          text.Append(pad).Append("throw ").Append(this.EmitExceptionValue(@throw.Exception)).Append(";\n");
+          text.Append(pad).Append(this.EmitThrow(@throw, @throw.Exception)).Append(";\n");
           break;
 
         case IrRethrow:
@@ -346,7 +346,7 @@ public static partial class CppEmitter {
       this.EmitBlockStatements(@try.Body, text, indent + 1);
       foreach (var @catch in @try.Catches) {
         var exType = this.ExceptionCppType(@catch.Class, inHeader: false);
-        text.Append(pad).Append("} catch (const ").Append(exType).Append('&');
+        text.Append(pad).Append("} catch (").Append(@catch.Local is { } caught && this._exceptions.IsChanged(this.FunctionName, caught) ? "" : "const ").Append(exType).Append('&');
         if (@catch.Local is not null)
           text.Append(' ').Append(this.LocalName(@catch.Local));
         text.Append(") {\n");

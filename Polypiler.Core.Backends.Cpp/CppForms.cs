@@ -235,7 +235,7 @@ internal sealed partial class CppForms {
 
   /// <summary>A field a constructor does not set in every run holds <c>null</c> after it. The fields of a shape are stored right after it is made.</summary>
   private void FindUnset(IrClassType type) {
-    if (type.IsLibrary || type.IsShape || IrExceptionClass.IsException(type))
+    if (type.IsLibrary || type.IsShape)
       return;
 
     foreach (var field in type.Fields)

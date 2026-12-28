@@ -67,7 +67,7 @@ public static partial class CppEmitter {
         IrCoalesce coalesce => this.EmitCoalesce(coalesce),
         IrIsNull isNull => this.EmitIsNull(isNull.Value),
         IrCollection collection => this.EmitCollection(collection),
-        IrThrowExpression throwExpr => $"[&]() -> {this.TypeOf(throwExpr)} {{ throw {this.EmitExceptionValue(throwExpr.Exception)}; }}()",
+        IrThrowExpression throwExpr => $"[&]() -> {this.TypeOf(throwExpr)} {{ {this.EmitThrow(throwExpr, throwExpr.Exception)}; }}()",
         IrTypeTest typeTest => this.EmitTypeTest(typeTest),
         IrCast cast => this.EmitCast(cast),
         IrAsCast asCast => this.EmitAsCast(asCast),

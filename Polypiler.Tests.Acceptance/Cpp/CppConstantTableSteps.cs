@@ -13,7 +13,8 @@ namespace Polypiler.Tests.Acceptance.Cpp;
 /// <c>be-cpp-frame-arrays.feature</c> (#4038): <c>polypiler translate</c> from C#, the text of the C++, the build with every warning an error and the run.
 /// </summary>
 [Binding, Scope(Feature = "C++ keeps a table that is only read as a constant"), Scope(Feature = "C++ keeps a small array of a function in its frame"), Scope(Feature = "C++ names a row by a reference"),
- Scope(Feature = "C++ passes a row by the reference that names it"), Scope(Feature = "C++ methods of one slot write into the array of the caller")]
+ Scope(Feature = "C++ passes a row by the reference that names it"), Scope(Feature = "C++ methods of one slot write into the array of the caller"),
+ Scope(Feature = "C++ keeps the fields and the base class of an exception class")]
 public sealed class CppConstantTableSteps : IDisposable {
 
   private readonly string _folder = Directory.CreateTempSubdirectory("polypiler-cpp-tables-").FullName;

@@ -21,12 +21,14 @@ internal sealed class CppCarriedTexts {
   private readonly List<(CppForm Target, CppForm Source)> _joins = [];
   private readonly HashSet<object> _carried = new(ReferenceEqualityComparer.Instance);
   private readonly bool _readsMessages;
+  private readonly CppExceptions _exceptions;
 
   /// <summary>Follows the constants of a module.</summary>
   /// <param name="module">The module as it is written.</param>
   /// <param name="forms">The forms of its places.</param>
-  public CppCarriedTexts(IrModule module, CppForms forms) {
-    this._forms = forms;
+  /// <param name="exceptions">Its exceptions.</param>
+  public CppCarriedTexts(IrModule module, CppForms forms, CppExceptions exceptions) {
+    (this._forms, this._exceptions) = (forms, exceptions);
     var nodes = module.Functions.SelectMany(function => IrTree.Nodes(function.Body).Select(node => (Function: function.Name, Node: node)))
       .Concat(module.Globals.SelectMany(global => global.Initializer is { } value ? IrTree.Nodes(value).Select(node => (Function: "", Node: node)) : []))
       .ToList();
@@ -72,6 +74,10 @@ internal sealed class CppCarriedTexts {
   /// <summary>Notes the texts an expression looks into.</summary>
   private void Read(string function, IrExpr node) {
     switch (node) {
+      // The constructor of an exception class makes the UTF-8 of a message out of its text (#4095).
+      case IrCall { Arguments: [_, var message, ..] } call when this._exceptions.MakesMessage(function, call):
+        this.Read(this._forms.Of(function, message));
+        break;
       // They hand on what they are given, along the flows of the forms.
       case IrCall or IrMethodCall or IrInvoke or IrConditional or IrBind or IrCoalesce or IrSome or IrUnwrap or IrIsNone or IrIsNull
         or IrStructNew or IrUnionOf or IrUnionValue or IrUnionTagOf or IrFieldLoad or IrArrayLoad or IrArrayLength or IrBlockValue

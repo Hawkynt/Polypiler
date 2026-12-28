@@ -69,13 +69,23 @@ public static partial class CppEmitter {
 
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
-      module = CppFrameCopies.Run(module, this._steps);
+      module = CppFrameCopies.Run(CppCauses.Drop(module), this._steps);
       module = CppOperandOrder.Keep(CppReadViews.Narrow(module), this._steps, out this._order);
       module = CppViewOwners.Hold(module, (function, construct) => {
         this._currentFunction = function;
         this.ReportUnsupportedConstruct(construct);
       });
       this._module = module;
+      this._exceptions = new(module);
+      foreach (var (function, construct) in this._exceptions.Refusals) {
+        this._currentFunction = function;
+        this.ReportUnsupportedConstruct(construct);
+      }
+
+      this._currentFunction = null;
+      if (this._exceptions.Refusals.Any())
+        return [];
+
       this._functionMap.Clear();
       foreach (var fn in module.Functions)
         this._functionMap[fn.Name] = fn;
@@ -88,7 +98,7 @@ public static partial class CppEmitter {
 
       this._tables = new(module);
       this._forms = CppForms.Of(module, this._tables);
-      this._carried = new(module, this._forms);
+      this._carried = new(module, this._forms, this._exceptions);
       this._isWide = CppTextUnits.IsWide(module, this._carried);
       this._frames = new(module, this._tables, this._forms);
       this._presence = new(module, this._order.Receivers);
@@ -585,6 +595,10 @@ public static partial class CppEmitter {
     }
 
     private string FormatParamType(IrFunction fn, IrLocal parameter, ParamMode mode, bool inHeader) {
+      // The parameter names the exception of the caller, whatever its class is.
+      if (CppExceptions.IsException(parameter.Type))
+        return $"const {this.ExceptionCppType(parameter.Type.ClassType!, inHeader)}&";
+
       var baseType = this.CppType(parameter.Type, inHeader, this._forms.Of(fn.Name, parameter));
       return mode switch {
         ParamMode.ConstRef => $"const {baseType}&",
@@ -657,7 +671,7 @@ public static partial class CppEmitter {
           return this._typeNames[type.StructType!];
         case IrTypeKind.Object:
           if (type.ClassType is { } cls && IrExceptionClass.IsException(cls))
-            return this.ExceptionCppType(cls, inHeader);
+            return this.HeldException(cls, inHeader);
           // A class the module does not declare - the root object of the dynamic type's references (#1901) - has no C++ class.
           if (!this._typeNames.TryGetValue(type.Declaration!, out var declared)) {
             this.ReportUnsupportedType(type);
