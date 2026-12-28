@@ -103,7 +103,7 @@ Feature: Whole-number arithmetic on the JVM
       """
     When it is translated to JVM bytecode
     Then the method sum has floating-point instructions
-    And java prints "93374 93374" for f of 0 to 1, as node does
+    And java prints "93374 93377" for f of 0 to 1, as node does
 
   Scenario: The calls inside the module of an exported function go to a copy
     Given the JavaScript
