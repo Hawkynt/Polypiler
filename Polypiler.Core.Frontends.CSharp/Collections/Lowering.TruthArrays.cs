@@ -13,7 +13,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// </summary>
 internal sealed partial class Lowering {
 
-  private static bool IsTruthArray(ITypeSymbol? type) => type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Boolean };
+  private static bool IsTruthArray(ITypeSymbol? type) => type is IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_Boolean };
 
   /// <summary>Lowers <c>Array.Fill(array, value)</c> and <c>Array.Clear(array)</c> of truth values as a statement; <see langword="false"/> for any other call.</summary>
   private bool TruthFill(InvocationExpressionSyntax invocation, List<IrStmt> into) {

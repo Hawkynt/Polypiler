@@ -142,6 +142,23 @@ public sealed class ObjectEmitTests {
     Assert.That(text, Does.Contain("ply_view_from(d, 1).to_vec()"));
   }
 
+  /// <summary>
+  /// A view variable handed to a function that writes its view, directly or through another such function, is an exclusive
+  /// borrow (#2861), as <c>aead/orange.js</c> hands <c>state.subarray(16, 32)</c> to <c>orangeBlockDouble</c>; one handed to a
+  /// reader stays a shared one.
+  /// </summary>
+  [Test]
+  public void AViewHandedToAWriter_IsAnExclusiveBorrow() {
+    var text = Emitted("using System; public static class S { static void Twice(Span<byte> b) { b[0] = (byte)(b[0] * 2); } "
+      + "static void Again(Span<byte> b) => Twice(b); "
+      + "static int First(Span<byte> b) => b[0]; "
+      + "public static int F(byte[] d) { Span<byte> half = d.AsSpan(1, 2); Again(half); Span<byte> read = d.AsSpan(0, 1); return First(read) + half[0]; } }");
+    Assert.That(text, Does.Contain("fn again(b: &mut [u8])"));
+    Assert.That(text, Does.Contain("let half: &mut [u8] = ply_view_mut(d, 1, 2)"));
+    Assert.That(text, Does.Contain("let read: &[u8] = ply_view(d, 0, 1)"));
+    Assert.That(text, Does.Contain("fn first(b: &[u8])"));
+  }
+
   [Test]
   public void FieldNothingTouches_IsLeftOut_AndOneOnlyWritten_Stays() {
     var text = Emitted("public sealed class T { private int _count; private int _last; private int _never; public int Pub; public int Add(int v) { _count++; _last = v; return _count; } } "

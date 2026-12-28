@@ -220,7 +220,8 @@ internal sealed partial class KotlinLowerer {
         if (!left.Type.IsNumeric)
           throw Refuse(KotlinFrontend.Scalar, call, $"{name} of a {left.Type}");
 
-        return Extreme(name == "minOf" ? IrIntrinsicOp.Min : IrIntrinsicOp.Max, left, right);
+        var extreme = Extreme(name == "minOf" ? IrIntrinsicOp.Min : IrIntrinsicOp.Max, left, right);
+        return this.IsChar(left) ? this.Char(extreme) : extreme;
       }
       case "Char" when arguments.Count == 1:
         return this.Char(new IrConvert(IrType.U16, this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0])));
