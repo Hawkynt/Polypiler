@@ -146,7 +146,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | function of the program that is one operator, `Add32(a, b)` (#3282) | the operator where it is called: `bits.RotateLeft32(e, -6) ^ bits.RotateLeft32(e, -11)` for `Xor32(RotR32(e, 6), RotR32(e, 11))`. `GoOperatorCalls` runs last in the legalization, over functions of integers whose body comes to one operator; conversions and what reduces the count of a shift are not counted. A call stays where its arguments would run in another order or another number of times. Part of [O0006](../optimizations/O0006-inlining.md): off by `--opt none` and `--disable-opt O0006` |
 | the initializer of the module (#2888) | `func init()`, which Go runs once when the package is loaded, after the variables have their values; a trap in it is a panic while loading. Nothing else of the package is named `init`: a function, a global or a constant of that name takes the next free one, `init2` |
 | optional of a slice, a map, a function value or an exception (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
-| optional of a string, a number or a truth value | `*string`, `*int32`, …; some `&[]string{x}[0]`, unwrap `*x` |
+| optional of a string, a number or a truth value | `*string`, `*int32`, …; some `new(x)`, of a constant of another type than its default `new(int32(8))`, up to go1.25 `&[]string{x}[0]` (#3942); unwrap `*x` |
 | class with methods or a base class ([classes](../reference/classes.md), #2898) | a struct held through a pointer, the struct of the base class embedded first; methods with a receiver, `func (c *Counter) Next() int32`, the getter of `p` `P()` and its setter `SetP(v)`; a static method and a static field a function and a variable of the package; `NewCounter(start)` makes the object and holds the body of the constructor, which has a function of its own, `counterCtor(c, start)`, where another constructor calls it or it returns early |
 | a new object in `New…` (#3590) | the stores the body begins with are in the literal, those into fields of a base class in the literal of its struct: `&TestCase{LinkItem: LinkItem{Text: text}, Input: input}`; `return &T{F: x}` where nothing else is left. A field whose value is the zero of its Go type is left out, also where `counterCtor(c, start)` begins with it. The first store whose value reads the object, or whose order a program could tell, stays a statement with everything behind it: Go leaves open whether a variable is read before or after a call beside it |
 | method some class overrides (#2898) | the exported method of the class that declares it calls the override, `return a.self.fee(amount)`: `self` holds the object itself as an interface of these methods, `accountMethods`, and `New…` sets it; each body is an unexported method, `fee` |
@@ -175,7 +175,15 @@ panic in front of one that writes, panics or may never end, except where both ca
 outside an array, which is one trap: `t[2] = xor32(t[2], add32(t[1], t[0]))`. `x op= y` is written where `y` does not
 write `x`, `a[i] op= y` where `y` writes nothing (#3044); what is narrowed or joined on the way, `state[0] ^= 80` and
 `x ^= a ^ b`, is made a step in the finished tree (#3901, `Passes/GoUpdates.cs`), while `x + a + b` stays, since floats
-are not associative. A constant, `nil` among them, waits in no
+are not associative. A variable without a first value, `var t *string`, which for one the IR only binds inside an
+expression stands at the top of the function, is declared with the value it gets, `t := a.Name`, where that assignment
+is the first statement to name it and stands among the same ones
+(#3949, `Passes/GoLateDeclarations.cs`), or in the one arm, clause or loop that names it; behind any other first use
+`var t *string` stands right in front of it (#3960). It stays outside a loop whose pass may read what one before wrote,
+or that keeps its address or a closure of it. A choice inside a value sets the variable itself: where nothing but
+`r = t` reads the temporary of an `if`, its arms set `r`, and an `else` that holds one `if` alone is `else if`
+(#3959, `Passes/GoHandedValues.cs`). An `else` behind an arm that returns, panics or jumps is left out and its
+statements follow outdented, unless they declare a name of the block around (#3961, `Passes/GoOutdentedElse.cs`). A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
 is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`
@@ -331,11 +339,13 @@ gives, every such call may give (#3717). An exported parameter
 the module does not test is taken to be given a value; a caller passes an empty array as an empty slice,
 since `nil` is `null`. `GoProvenNull` walks each function once for what a test or an earlier read has
 shown: behind `x != nil &&`, in the arm of an `if`, after an `if x == nil` that leaves; until the variable, or
-the field of any object, may be written, which for fields and globals is every call.
+the field of any object, may be written, which for fields and globals is every call. What is shown holds
+for one place of the module, so `GoSingleNodes` first copies every node of the IR that stands in two: a pass
+that uses a tree twice does not leave the check of its first read on the second.
 
 | IR | Go |
 | --- | --- |
-| a string stored in such a place | the pointer it already is; `&[]string{s}[0]` of any other |
+| a string stored in such a place | the pointer it already is; `new(s)` of any other, up to go1.25 `&[]string{s}[0]` |
 | such a string read as a string | `*x`, whose panic for `nil` is the trap |
 | `null`, the test for it | `nil`, `x == nil`; `false` of a string that is never `null` |
 | equality of strings | `==`; `x != nil && *x == s` where one may be `null`; `plyEqualText(a, b)` where both may |
@@ -351,7 +361,7 @@ stored, or a function is called.
 | IR | Go |
 | --- | --- |
 | `keys[slot] !== null && keys[slot] !== key` | `keys[slot] != nil && *keys[slot] != key` |
-| `keys[slot] = key`, `= null` | `keys[slot] = &[]string{key}[0]`, `= nil` |
+| `keys[slot] = key`, `= null` | `keys[slot] = new(key)`, `= nil` |
 | `new Array(n)` of strings, whose elements are empty | `make([]string, n)`; `plyEmptyTexts(n)` where they are `[]*string`, whose elements share one empty string |
 
 The class of an array that goes to an operation of the library, a closure or function value, into another
