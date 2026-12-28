@@ -100,6 +100,7 @@ public sealed class GoNullSteps {
   public void Fails(string text, string message) => this.Runs(text, "exception: " + message);
 
   [Then("^f of \"(.*)\" gives (\\d+)$")]
+  [Then("^f of \"(.*)\" gives \"(.*)\"$")]
   public void Gives(string text, string value) => this.Runs(text, value);
 
   private void Runs(string text, string outcome) {
