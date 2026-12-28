@@ -2,7 +2,7 @@
 Feature: Go backend: conditions the types decide
   A test whose answer the types give is not written, nor the code it switches off (#3113); a test that
   calls a function runs all the same. The length of null is 0 and answers the test for null (#3402). A slice just made is not copied again (#3114).
-  A return nothing reaches is not written (#3493).
+  A return nothing reaches is not written (#3493). The kind of a text that may be missing is a test for nil, and no test is asked twice (#4034).
 
   Scenario: A test of an array that always is one is not written
     Given the JavaScript source "class B { constructor() { this.b = []; } feed(n) { if (!this.b) this.b = []; this.b.push(n | 0); } size() { return this.b ? this.b.length : 0; } } export function f(n) { n = n | 0; const x = new B(); x.feed(n); x.feed(n); return x.size() + n; }"
@@ -63,3 +63,16 @@ Feature: Go backend: conditions the types decide
     When it is translated to Go
     Then the package contains "return 7"
     And "f" of 1 is 7 and of 20 is 7
+
+  Scenario: The kind of a text that may be missing is the test for nil
+    Given the JavaScript source "class Item { constructor(name) { this.name = name; } } export function f(k) { const item = new Item(k === 0 ? null : k === 1 ? '' : 'AES'); if (!item.name || typeof item.name !== 'string') return -1; return item.name.length; }"
+    When it is translated to Go
+    Then the package does not contain "object"
+    And the package does not contain "item.Name == nil"
+    And "f" of 0 is -1 and of 2 is 3
+
+  Scenario: What a call may have changed is asked again
+    Given the JavaScript source "let state = 0; function next() { state = state + 1; return state; } export function f(n) { state = n | 0; return state === 0 && next() === 1 && state !== 0 ? 1 : 2; }"
+    When it is translated to Go
+    Then the package contains "state != 0"
+    And "f" of 0 is 1 and of 3 is 2
