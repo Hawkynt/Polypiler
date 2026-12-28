@@ -98,7 +98,7 @@ public sealed class ReferenceTests {
       Assert.That(Using(new IrDeclare(_i, R(_k)), new IrReturn(Next(To(_i)))), Does.Contain("return Next(&i)"));
       Assert.That(Using(made, new IrReturn(Next(new IrRef(new IrArrayLoad(R(a), R(_k)))))), Does.Contain("return Next(&a[k])"));
       Assert.That(stored, Does.Contain("return Next(&count)"));
-      Assert.That(Written("move"), Does.Contain("moved.X = moved.X + k").And.Contain("bump(&moved.Y)"));
+      Assert.That(Written("move"), Does.Contain("moved.X += k").And.Contain("bump(&moved.Y)"));
       Assert.That(Written("Struct"), Does.Contain("move(&p, k)").And.Contain("bump(&p.X)").And.Contain("other := p"));
       Assert.That(Written("Structs"), Does.Contain("move(&ps[k], 7)").And.Contain("bump(&ps[1].X)"));
     });

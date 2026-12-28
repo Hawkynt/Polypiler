@@ -165,6 +165,9 @@ internal sealed partial class KotlinLowerer {
     if (!mathOnly && this.Scope.Find(name) is null && this.Built(name, call, expected) is { } built)
       return built;
 
+    if (!mathOnly && this.Scope.Find(name) is null && this.BuiltString(name, call) is { } text)
+      return text;
+
     if (!mathOnly && this.ContainerCall(name, folded) is { } called)
       return called;
 
@@ -196,8 +199,10 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' of kotlin.math or java.lang.Math is outside the imported subset");
 
     switch (name) {
-      case "String" when arguments.Count is 1 or 3 && call.Trailing is null && arguments.All(argument => argument is not (KNamedArgument or KSpread)) && this.TypeNamed(name) is null:
+      case "String" when arguments.Count is >= 1 and <= 4 && call.Trailing is null && arguments.All(argument => argument is not (KNamedArgument or KSpread)) && this.TypeNamed(name) is null:
         return this.StringOfCodeUnits(arguments, call);
+      case "StringBuilder" when this.IsStringBuilderConstructor(name):
+        return this.NewStringBuilder(call);
       case "File" when this.IsJavaFileConstructor(name):
         return this.NewJavaFile(call);
       case "FileInputStream" or "FileOutputStream" or "ByteArrayInputStream" or "ByteArrayOutputStream" when this.IsJavaStreamConstructor(name):
@@ -508,6 +513,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A call of a member: a conversion, a bit function, a function of a string or an array.</summary>
   private IrExpr Method(KMember member, KCall call, IrType? expected) {
     this.NoteReadView(member);
+    if (this.IsStringFormat(member))
+      return this.StringFormat(call);
+
     if (this.GeneratedSequence(member, call) is { } sequence)
       return sequence;
 
@@ -546,6 +554,11 @@ internal sealed partial class KotlinLowerer {
       var unwrapped = new IrUnwrap(text) { IsTested = true };
       return new IrBinary(IrBinaryOp.LogicalOr, new IrIsNone(text), this.StringMember(member.Name == "isNullOrEmpty" ? "isEmpty" : "isBlank", unwrapped, [], call)!);
     }
+
+    // toString() of a character, a number, a boolean or a string is its text in a template; of a nullable one, null where it holds none.
+    if (member.Name == "toString" && arguments.Count == 0 && call.Trailing is null && (raw.Type.IsOptional ? raw.Type.Underlying! : raw.Type) is { } primitive
+        && (primitive.IsNumeric || primitive.IsString || primitive == IrType.Bool))
+      return this.Text(raw, member);
 
     var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
     if (this.ResultValue(receiver.Type) is not null)
@@ -683,6 +696,8 @@ internal sealed partial class KotlinLowerer {
         return Extreme(IrIntrinsicOp.Max, receiver, Argument(type));
       case "coerceAtMost" when arguments.Count == 1:
         return Extreme(IrIntrinsicOp.Min, receiver, Argument(type));
+      case "toString" when arguments.Count == 1 && type.IsSigned:
+        return new IrCall(this.RadixText(), IrType.String, [Widen(receiver, IrType.I64), Argument(IrType.I32)]);
       default:
         throw Refuse(KotlinFrontend.Scalar, call, $"the member '{name}' of a {type} is outside the imported subset");
     }
@@ -800,6 +815,12 @@ internal sealed partial class KotlinLowerer {
           : new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [text]);
         return new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [text, start, new IrBinary(IrBinaryOp.Subtract, end, start)]);
       }
+      case "toByteArray" when arguments.Count <= 1:
+        return arguments.Count == 0 ? this.Encoded(receiver, Charset.Utf8) : this.EncodedIn(receiver, arguments[0]);
+      case "format" when call.Trailing is null:
+        return this.Formatted(receiver, arguments, false, call);
+      case "encodeToByteArray" when arguments.Count == 0:
+        return this.Encoded(receiver, Charset.Utf8);
       default:
         return this.StringMember(name, receiver, arguments, call)
           ?? throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of a String is outside the imported subset");
@@ -819,6 +840,9 @@ internal sealed partial class KotlinLowerer {
 
     if (receiver.Type.IsMap())
       return this.MapValue(receiver, this.Expression(index.Index, receiver.Type.Key), index.Index);
+
+    if (this.IsStringBuilder(receiver.Type))
+      return this.BuilderGet(receiver, index.Index, index);
 
     var position = this.Coerce(this.Expression(index.Index, IrType.I32), IrType.I32, index.Index);
     if (receiver.Type.IsString)

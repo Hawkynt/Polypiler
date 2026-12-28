@@ -23,7 +23,7 @@ internal sealed partial class Lowering {
     constructors.Add(creator);
     this._creators[primary] = creator;
 
-    var uses = this.ParameterUses(type, primary);
+    var uses = this.ParameterUses(symbol, primary);
     var kept = new List<(IrField Field, IParameterSymbol Parameter)>();
     foreach (var parameter in primary.Parameters) {
       var (early, late) = (uses[parameter].Where(IsInitializing).ToList(), uses[parameter].Where(use => !IsInitializing(use)).ToList());
@@ -54,9 +54,9 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>The names in a class that are parameters of its primary constructor, but for those <c>nameof</c> only names.</summary>
-  private ILookup<ISymbol, IdentifierNameSyntax> ParameterUses(TypeDeclarationSyntax type, IMethodSymbol primary) {
+  private ILookup<ISymbol, IdentifierNameSyntax> ParameterUses(INamedTypeSymbol type, IMethodSymbol primary) {
     var names = primary.Parameters.Select(parameter => parameter.Name).ToHashSet();
-    return type.DescendantNodes().OfType<IdentifierNameSyntax>()
+    return PartsOf(type).SelectMany(part => part.DescendantNodes()).OfType<IdentifierNameSyntax>()
       .Where(name => names.Contains(name.Identifier.ValueText) && !name.Ancestors().OfType<InvocationExpressionSyntax>().Any(call => model.GetConstantValue(call).HasValue))
       .Select(name => (Name: name, model.GetSymbolInfo(name).Symbol))
       .Where(use => use.Symbol is IParameterSymbol { ContainingSymbol: var owner } && SymbolEqualityComparer.Default.Equals(owner, primary))

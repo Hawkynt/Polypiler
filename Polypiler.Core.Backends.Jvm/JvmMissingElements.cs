@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.Jvm;
 
@@ -9,7 +10,7 @@ namespace Polypiler.Core.Backends.Jvm;
 /// The part of O0030 for elements that may be missing (#3463): <c>ToInt32(a + (inside ? k[i] : NaN))</c>, what
 /// JavaScript's <c>(a + k[i]) | 0</c> is. An operation with a NaN gives a NaN, and ECMA-262's <c>ToInt32</c> and
 /// <c>ToUint32</c> give 0 for it, so the conversion is <c>ToInt32(a + (inside ? k[i] : (m := 0))) &amp; m</c> with an
-/// <c>m</c> that is -1 in front of the statement, whose sum <see cref="JvmCounters"/> and <see cref="IrIntegralFloats"/>
+/// <c>m</c> that is -1 in front of the statement, whose sum <see cref="FloatCounters"/> and <see cref="IrIntegralFloats"/>
 /// compute with integers. Every operand stays where it was evaluated, so that no effect and no trap changes its place.
 /// </summary>
 internal static class JvmMissingElements {

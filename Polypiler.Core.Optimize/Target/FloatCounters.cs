@@ -4,13 +4,14 @@ using System.Collections.Immutable;
 using System.Linq;
 using Polypiler.Core.IR;
 
-namespace Polypiler.Core.Backends.Jvm;
+namespace Polypiler.Core.Optimize.Target;
 
 /// <summary>
-/// The part of O0030 that reads conditions (#3198): an <c>f64</c> variable that the conditions around its writes
+/// The part of O0030 that reads conditions (#3593): an <c>f64</c> variable that the conditions around its writes
 /// bound, such as <c>offset</c> in <c>while (offset &lt; data.length) … data[offset++]</c>, holds the whole numbers of
 /// an interval and becomes an <c>i32</c> or <c>i64</c>; the conversions and comparisons that read it are computed on
-/// integers. <see cref="IrIntegralFloats"/>, which runs behind it, takes the trees without such a variable.
+/// integers. <see cref="IntegralFloatNarrowing"/>, which runs behind it, takes the trees without such a variable.
+/// Converted from the pass of the JVM backend (#3198) for every backend whose integers have 32 and 64 bits.
 /// <para>
 /// The intervals follow the statements: each point of a function has one for every variable known there, a
 /// comparison narrows it in the branch it chooses, and the one at the head of a loop is a fixed point, widened
@@ -18,15 +19,24 @@ namespace Polypiler.Core.Backends.Jvm;
 /// Inside <c>±2^53</c> a double holds each of them exactly, so no operation on doubles rounded.
 /// </para>
 /// </summary>
-internal static class JvmCounters {
+public static class FloatCounters {
 
   /// <summary>The most expressions the search for the fixed points visits in a function; behind it a loop knows nothing of its variables.</summary>
   private const int Budget = 200_000;
 
-  /// <summary>The module with those variables made integers.</summary>
+  /// <summary>How often a function is rebuilt to find the variables that are only compared; behind the last time they all stay doubles.</summary>
+  private const int Attempts = 4;
+
+  /// <summary>The module with those variables made integers when the options let O0030 run; the module itself otherwise.</summary>
   /// <param name="module">The module, its alternatives selected.</param>
+  /// <param name="passes">Which passes run; <see cref="TargetPassOptions.Default"/> when <see langword="null"/>.</param>
   /// <returns>The module rebuilt, or itself where no function has one.</returns>
-  public static IrModule Run(IrModule module) {
+  public static IrModule Run(IrModule module, TargetPassOptions? passes = null) {
+    ArgumentNullException.ThrowIfNull(module);
+    passes ??= TargetPassOptions.Default;
+    if (passes.Level == OptimizationLevel.None || passes.Disabled.Contains(IntegralFloatNarrowing.Entry.Id))
+      return module;
+
     var functions = module.Functions.Select(Lowered).ToList();
     return functions.Zip(module.Functions).All(pair => ReferenceEquals(pair.First, pair.Second)) ? module : module with { Functions = functions };
   }
@@ -42,13 +52,40 @@ internal static class JvmCounters {
     var search = new Walk(uses, new Dictionary<IrLocal, (IrLocal, Interval)>());
     search.Body(function.Body);
     var retyped = new Dictionary<IrLocal, (IrLocal Integer, Interval Range)>();
+    bool Retype(IrLocal local) => search.Written.GetValueOrDefault(local) is { IsExact: true } range && new IrLocal(local.Name, range.Storage) is var integer && !taken.Contains(integer) && retyped.TryAdd(local, (integer, range));
     foreach (var local in search.Converted(floats))
-      if (search.Written.GetValueOrDefault(local) is { IsExact: true } range && new IrLocal(local.Name, range.Storage) is var integer && !taken.Contains(integer))
-        retyped[local] = (integer, range);
+      Retype(local);
 
-    return retyped.Count == 0
-      ? function
-      : function with { Locals = [.. function.Locals.Select(local => retyped.TryGetValue(local, out var integer) ? integer.Integer : local)], Body = new Walk(uses, retyped).Body(function.Body) };
+    // Those no conversion reads, but whose integers cost none either: they are only compared, or copied to one of their kind (#3905).
+    var compared = search.Compared(floats).Where(Retype).ToHashSet();
+    for (var attempt = 1; retyped.Count > 0; ++attempt) {
+      var walk = new Walk(uses, retyped);
+      var body = walk.Body(function.Body);
+      var dear = compared.Intersect(walk.Forced.Union(Floats(body, retyped))).ToList();
+      if (dear.Count == 0)
+        return function with { Locals = [.. function.Locals.Select(local => retyped.TryGetValue(local, out var integer) ? integer.Integer : local)], Body = body };
+
+      if (attempt == Attempts)
+        dear = [.. compared];
+      compared.ExceptWith(dear);
+      foreach (var local in dear)
+        retyped.Remove(local);
+    }
+
+    return function;
+  }
+
+  /// <summary>The variables made integers that are made a double again where they are read.</summary>
+  private static IEnumerable<IrLocal> Floats(IrBlock body, Dictionary<IrLocal, (IrLocal Integer, Interval Range)> retyped) {
+    var read = IrTree.Nodes(body).OfType<IrConvert>().Where(convert => convert.Type == IrType.F64)
+      .Select(convert => convert.Operand is IrConvert { Operand: var wide } ? wide : convert.Operand)
+      .Select(operand => operand switch {
+        IrLocalRef reference => reference.Local,
+        IrStep { Target: IrLocalRef target } => target.Local,
+        IrBind bind => bind.Local,
+        _ => null
+      }).ToHashSet();
+    return retyped.Where(pair => read.Contains(pair.Value.Integer)).Select(pair => pair.Key);
   }
 
   /// <summary>The whole numbers from one to another, without a negative zero; one end may be open.</summary>
@@ -68,10 +105,13 @@ internal static class JvmCounters {
     /// <summary>The lengths of arrays, strings and lists.</summary>
     public static Interval Length { get; } = new(0, int.MaxValue);
 
+    /// <summary>The indices of their elements.</summary>
+    public static Interval Index { get; } = new(0, int.MaxValue - 1);
+
     /// <summary>Whether a double holds each value exactly.</summary>
     public bool IsExact => this.Low > -Limit && this.High < Limit;
 
-    /// <summary>The type of the JVM that holds each value of an exact interval.</summary>
+    /// <summary>The integer type that holds each value of an exact interval.</summary>
     public IrType Storage => this.IsIn(IrType.I32) ? IrType.I32 : IrType.I64;
 
     public static Interval Of(IrType type) => new(IrOperators.Minimum(type), IrOperators.Maximum(type));
@@ -81,6 +121,12 @@ internal static class JvmCounters {
     public bool IsIn(Interval other) => this.Low >= other.Low && this.High <= other.High;
 
     public Interval With(Interval other) => new(Int128.Min(this.Low, other.Low), Int128.Max(this.High, other.High));
+
+    /// <summary>The smaller ones of two numbers.</summary>
+    public Interval Least(Interval other) => new(Int128.Min(this.Low, other.Low), Int128.Min(this.High, other.High));
+
+    /// <summary>The larger ones of two numbers.</summary>
+    public Interval Most(Interval other) => new(Int128.Max(this.Low, other.Low), Int128.Max(this.High, other.High));
 
     /// <summary>What both hold; <see langword="null"/> for nothing.</summary>
     public Interval? And(Interval other) => new Interval(Int128.Max(this.Low, other.Low), Int128.Min(this.High, other.High)) is var both && both.Low <= both.High ? both : null;
@@ -237,8 +283,14 @@ internal static class JvmCounters {
     /// <summary>The intervals written to each variable; <see langword="null"/> where one is unknown.</summary>
     public Dictionary<IrLocal, Interval?> Written { get; } = [];
 
+    /// <summary>The variables made integers that take a double somewhere, which is converted there.</summary>
+    public HashSet<IrLocal> Forced { get; } = [];
+
     /// <summary>The variables a conversion to an integer reads.</summary>
     private readonly HashSet<IrLocal> _converted = [];
+
+    /// <summary>The variables a comparison reads.</summary>
+    private readonly HashSet<IrLocal> _compared = [];
 
     /// <summary>The variables whose values a variable takes, or that it is compared with.</summary>
     private readonly HashSet<(IrLocal Reader, IrLocal Read)> _links = [];
@@ -253,11 +305,19 @@ internal static class JvmCounters {
 
     private int _visits;
 
+    /// <summary>Whether the values of an operand that was visited are asked for.</summary>
+    private bool _asks;
+
     public IrBlock Body(IrBlock body) => this.Block(body);
 
     /// <summary>The variables among some that a conversion to an integer reads, those they are computed from or compared with included.</summary>
-    public IReadOnlyList<IrLocal> Converted(IReadOnlySet<IrLocal> among) {
-      var found = new HashSet<IrLocal>(this._converted);
+    public IReadOnlyList<IrLocal> Converted(IReadOnlySet<IrLocal> among) => this.Reached(this._converted, among);
+
+    /// <summary>The variables among some that a comparison reads, those they are computed from included.</summary>
+    public IReadOnlyList<IrLocal> Compared(IReadOnlySet<IrLocal> among) => this.Reached(this._compared, among);
+
+    private IReadOnlyList<IrLocal> Reached(IEnumerable<IrLocal> from, IReadOnlySet<IrLocal> among) {
+      var found = new HashSet<IrLocal>(from);
       while (true) {
         var more = this._links.Where(link => found.Contains(link.Reader)).Select(link => link.Read).Except(found).ToList();
         if (more.Count == 0)
@@ -291,6 +351,11 @@ internal static class JvmCounters {
           return declare with { Local = this.Renamed(declare.Local), Initializer = this.Assigned(declare.Local, declare.Initializer) };
         case IrAssign assign:
           return assign with { Local = this.Renamed(assign.Local), Value = this.Assigned(assign.Local, assign.Value) };
+        case IrExprStmt { Expression: IrStep step } discarded: {
+          // Nobody reads what the step gives, so it need not be a double.
+          var value = this.Visit(step);
+          return discarded with { Expression = value.Whole ?? value.Expression };
+        }
         case IrIf choice:
           return this.If(choice);
         case IrWhile loop: {
@@ -323,6 +388,8 @@ internal static class JvmCounters {
           // A scope of a resource, whose block runs once, among them.
           var expressions = IrTree.Expressions(statement).Select(expression => this.Visit(expression).Expression).ToList();
           var blocks = IrTree.Blocks(statement).Select(this.Block).ToList();
+          if (statement is IrStore store)
+            this.Accessed(store.Index, store.Value);
           if (statement is IrReturn or IrThrow or IrRethrow or IrYieldBreak)
             this._state = null;
           return IrTree.With(statement, expressions, blocks);
@@ -338,8 +405,22 @@ internal static class JvmCounters {
       this.Write(local, value.Range);
       if (local.Type == IrType.F64)
         this.Read(expression, read => this._links.Add((local, read)));
-      return retyped.TryGetValue(local, out var integer) ? Whole(value, integer.Integer.Type) : value.Expression;
+      if (!retyped.TryGetValue(local, out var integer))
+        return value.Expression;
+
+      if (value.Whole is null)
+        this.Forced.Add(local);
+      return Stepped(integer.Integer, local, expression, value) ?? Whole(value, integer.Integer.Type);
     }
+
+    /// <summary>
+    /// The step of a counter in the counter's own type, <c>i = i - 1</c>, where a condition shows that the numbers fit a
+    /// narrower one: a loop that ends with it is still one a target writes as <c>for</c>. <see langword="null"/> for any other value.
+    /// </summary>
+    private static IrBinary? Stepped(IrLocal integer, IrLocal local, IrExpr expression, Visited value)
+      => expression is IrBinary { Left: IrLocalRef counter, Right: IrConst } && counter.Local == local && value.Whole is IrBinary { Right: var amount } step && step.Type != integer.Type
+        ? new IrBinary(step.Op, new IrLocalRef(integer) { Origins = counter.Origins }, To(integer.Type, amount)) { Origins = expression.Origins }
+        : null;
 
     private void Write(IrLocal local, Interval? range) {
       if (this._state is null || uses.Placed.Contains(local))
@@ -604,6 +685,27 @@ internal static class JvmCounters {
       }
     }
 
+    /// <summary>
+    /// The state behind an access to an element: it traps for an index outside the array or list, so the index was inside
+    /// (#3907). Nothing evaluated behind the index may write a variable the index reads.
+    /// </summary>
+    private void Accessed(IrExpr index, params IEnumerable<IrExpr> behind) {
+      if (!behind.Any(Writes))
+        this.Passed(index, Interval.Index);
+    }
+
+    /// <summary>The state behind an expression that traps, or whose user does, for every value but some.</summary>
+    private void Passed(IrExpr expression, Interval values) {
+      // An index made of accesses would ask for theirs again at each level.
+      if (this._state is null || this._asks || Writes(expression))
+        return;
+
+      this._asks = true;
+      if (this.Values(expression) is { } range)
+        this._state = this.Narrowed(this._state, expression, range, values);
+      this._asks = false;
+    }
+
     /// <summary>The values that saturate to some of a type.</summary>
     private static Interval Unsaturated(Interval values, Interval type) => new(values.Low > type.Low ? values.Low : Interval.All.Low, values.High < type.High ? values.High : Interval.All.High);
 
@@ -618,7 +720,8 @@ internal static class JvmCounters {
     private static bool IsPure(IrExpr expression) => expression switch {
       IrConst or IrLocalRef => true,
       IrConvert { Contract: not IrConversion.Trap } or IrConditional or IrUnary { Op: not IrUnaryOp.NegateChecked }
-        or IrBinary { Op: not (IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder) } => IrTree.Operands(expression).All(IsPure),
+        or IrBinary { Op: not (IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder) }
+        or IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max } => IrTree.Operands(expression).All(IsPure),
       _ => false
     };
 
@@ -639,7 +742,7 @@ internal static class JvmCounters {
         case IrBind { Type.Kind: IrTypeKind.F64 } bind:
           found(bind.Local);
           break;
-        case IrUnary { Type.Kind: IrTypeKind.F64 } or IrBinary { Type.Kind: IrTypeKind.F64 }:
+        case IrUnary { Type.Kind: IrTypeKind.F64 } or IrBinary { Type.Kind: IrTypeKind.F64 } or IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Type.Kind: IrTypeKind.F64 }:
           foreach (var operand in IrTree.Operands(expression))
             this.Read(operand, found);
           break;
@@ -650,11 +753,14 @@ internal static class JvmCounters {
       }
     }
 
-    private void Link(IrBinary comparison)
-      => this.Read(comparison.Left, left => this.Read(comparison.Right, right => {
+    private void Link(IrBinary comparison) {
+      this.Read(comparison.Left, left => this._compared.Add(left));
+      this.Read(comparison.Right, right => this._compared.Add(right));
+      this.Read(comparison.Left, left => this.Read(comparison.Right, right => {
         this._links.Add((left, right));
         this._links.Add((right, left));
       }));
+    }
 
     /// <summary>
     /// An integer expression as one of <c>i32</c> or <c>i64</c>, whose value the type holds, or that never runs: a
@@ -714,6 +820,8 @@ internal static class JvmCounters {
             ? new(whole.Type == expression.Type ? whole : new IrConvert(expression.Type, whole) { Origins = expression.Origins }, range.Wrapped(expression.Type), null, true)
             : Opaque(IrTree.With(expression, [value.Expression]));
         }
+        case IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Arguments: [var first, var second] } nearer:
+          return this.Nearer(nearer, first, second);
         case IrBlockValue value: {
           var body = this.Block(value.Body);
           return Opaque(value with { Body = body, Value = this.Visit(value.Value).Expression });
@@ -722,6 +830,10 @@ internal static class JvmCounters {
           var operands = IrTree.Operands(expression).Select(operand => this.Visit(operand).Expression).ToList();
           if (expression is IrThrowExpression)
             this._state = null;
+          if (expression is IrArrayLoad load)
+            this.Accessed(load.Index);
+          else if (expression is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListSet, Arguments: [_, var index, ..] } access)
+            this.Accessed(index, access.Arguments.Skip(2));
           return Opaque(IrTree.With(expression, operands));
         }
       }
@@ -819,6 +931,8 @@ internal static class JvmCounters {
       if (value.Range is not { } range)
         return new(rebuilt, every);
 
+      if (convert.Contract == IrConversion.Trap)
+        this.Passed(convert.Operand, every);
       var result = range.IsIn(every) || convert.Contract == IrConversion.Wrap ? range.Wrapped(type)
         : convert.Contract == IrConversion.Trap ? Fitted(range, type, true)
         : new(Int128.Clamp(range.Low, every.Low, every.High), Int128.Clamp(range.High, every.Low, every.High));
@@ -876,6 +990,24 @@ internal static class JvmCounters {
 
       var storage = range.With(a).With(b).Storage;
       return new(rebuilt, range, new IrBinary(binary.Op, To(storage, x), To(storage, y)) { Origins = binary.Origins }, left.Counts || right.Counts);
+    }
+
+    /// <summary>
+    /// The smaller or the larger of two numbers (#3701): of two whole numbers it is one of them. Neither is a negative zero
+    /// or no number, for which a double has rules of its own.
+    /// </summary>
+    private Visited Nearer(IrIntrinsic nearer, IrExpr first, IrExpr second) {
+      var (left, right) = (this.Visit(first), this.Visit(second));
+      var rebuilt = IrTree.With(nearer, [left.Expression, right.Expression]);
+      if (left.Range is not { } a || right.Range is not { } b)
+        return Opaque(rebuilt);
+
+      var range = nearer.Op == IrIntrinsicOp.Min ? a.Least(b) : a.Most(b);
+      if (nearer.Type != IrType.F64 || left.Whole is not { } x || right.Whole is not { } y)
+        return new(rebuilt, range, null, left.Counts || right.Counts);
+
+      var storage = a.With(b).Storage;
+      return new(rebuilt, range, new IrIntrinsic(nearer.Op, storage, [To(storage, x), To(storage, y)]) { Origins = nearer.Origins }, left.Counts || right.Counts);
     }
 
     /// <summary>Whether two ends are not both open to opposite sides, where two infinities would give no number.</summary>

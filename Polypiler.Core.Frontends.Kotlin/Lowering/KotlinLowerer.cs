@@ -136,6 +136,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.MakeSingletons();
 
     this.FindWritten(kotlin);
+    this.FindEarlierOperands(kotlin, []);
     this.LowerConstantsFirst(kotlin.Declarations);
     foreach (var declaration in kotlin.Declarations) {
       if (declaration is KProperty { Receiver: null } property && !this._constantsFirst.Contains(property))
@@ -189,6 +190,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     switch (declaration) {
       case KUnsupportedDeclaration unsupported:
         throw Refuse(KotlinFrontend.Type, unsupported, $"the {unsupported.Kind} '{unsupported.Name}' is outside the imported subset");
+      case KTypeAlias alias when this.CyclicAliases.Contains(alias.Name):
+        throw Refuse(KotlinFrontend.Type, alias, $"the typealias '{alias.Name}' stands for itself");
       case KFunction function:
         this.DeclareFunction(function, this._file, instance: false);
         break;
