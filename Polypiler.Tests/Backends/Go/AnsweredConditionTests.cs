@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
@@ -163,6 +164,66 @@ public sealed class AnsweredConditionTests {
       """;
     var text = string.Join("\n", GoFixtures.Translate(JavaScriptFrontend.Import("Names.mjs", source).Module!).Files!.Select(file => file.Content));
     Assert.That(text, Does.Not.Contain("\"object\"").And.Not.Contain("\"string\"").And.Not.Contain("a.Name == nil"));
+  }
+
+  /// <summary>
+  /// Drawn conditions of a few tests that repeat, of calls that change what they ask, bindings and choices of texts: each
+  /// answers, and leaves the variables behind, as it did.
+  /// </summary>
+  [Test]
+  public void DrawnConditions_AnswerAsBefore() {
+    var draw = new Random(4034);
+    var state = new IrGlobal("state", IrType.I32, I(0));
+    var changed = 0;
+    for (var round = 0; round < 120; ++round) {
+      // Every other round has one test twice, with something that may change its answer between them.
+      var test = Condition(0);
+      var condition = round % 2 == 0 ? Condition(3) : Or(Or(And(test, Condition(1)), test), And(Between(), Not(test)));
+      var answer = L("answer", IrType.I32);
+      var module = new IrModule("M", [
+        Function("f", IrType.I32, [_x, _y, _t], new IrGlobalAssign(state, R(_x)), new IrDeclare(answer, Choice(condition, I(1000), I(0))),
+          new IrReturn(Bin(IrBinaryOp.Add, R(answer), Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, R(_x), I(100)), Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, R(_y), I(10)), new IrGlobalRef(state)))))),
+        Function("next", IrType.I32, [], new IrGlobalAssign(state, Bin(IrBinaryOp.And, Bin(IrBinaryOp.Add, new IrGlobalRef(state), I(1)), I(3))), new IrReturn(new IrGlobalRef(state)))
+      ]) { Globals = [state] };
+      Assert.That(IrVerifier.Verify(module), Is.Empty);
+      var decided = GoDecidedConditions.Run(module);
+      Assert.That(IrVerifier.Verify(decided), Is.Empty);
+      if (ReferenceEquals(decided, module))
+        continue;
+
+      ++changed;
+      for (var arguments = 0; arguments < 18; ++arguments) {
+        object[] given = [arguments % 3, arguments / 3 % 3, arguments >= 9];
+        Assert.That(IrInterpreter.Call(decided, "f", given), Is.EqualTo(IrInterpreter.Call(module, "f", given)), $"{round}: {string.Join(", ", given)}\n{IrPrinter.Print(module)}");
+      }
+    }
+
+    Assert.That(changed, Is.GreaterThan(25));
+
+    IrExpr Condition(int depth) => draw.Next(depth > 0 ? 9 : 3) switch {
+      0 => Bin(draw.Next(2) == 0 ? IrBinaryOp.Equal : IrBinaryOp.NotEqual, Number(), I(draw.Next(2))),
+      1 => R(_t),
+      2 => Bin(IrBinaryOp.Equal, new IrGlobalRef(state), I(draw.Next(2))),
+      3 => Not(Condition(depth - 1)),
+      4 => Same(Choice(Condition(depth - 1), Text("a"), Choice(R(_t), Text("b"), Text("c"))), Text(draw.Next(2) == 0 ? "b" : "c")),
+      5 or 6 => And(Condition(depth - 1), Condition(depth - 1)),
+      _ => Or(Condition(depth - 1), Condition(depth - 1))
+    };
+
+    IrExpr Between() => Bin(IrBinaryOp.LessOrEqual, draw.Next(4) switch {
+      0 => new IrCall("next", IrType.I32, []),
+      1 => new IrBind(_x, R(_y)),
+      2 => new IrBind(_y, new IrGlobalRef(state)),
+      _ => R(_x)
+    }, I(3));
+
+    IrExpr Number() => draw.Next(12) switch {
+      0 => new IrCall("next", IrType.I32, []),
+      1 => new IrBind(_x, R(_y)),
+      2 => new IrBind(_y, new IrGlobalRef(state)),
+      < 8 => R(_x),
+      _ => R(_y)
+    };
   }
 
 }
