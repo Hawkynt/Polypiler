@@ -7,10 +7,11 @@ using Polypiler.Prototype.Testing;
 namespace Polypiler.Tests.Backends.Rust;
 
 /// <summary>
-/// A field's array a method gives back is a copy in Rust, as the field's vector is cloned out (#4086): where a caller writes the
-/// result - through the call, through a variable given it, or through a caller that gives it back in turn - the write would miss
-/// the field, which JavaScript and .NET share with the caller, so the translation is refused. A result only read, and an array the
-/// method makes, stay as they were.
+/// A field's array a method gives back is a copy in Rust, as the field's vector is cloned out (#4086). A write through the call,
+/// through a variable given it, or a fill of it, writes the field itself: the call runs, then the field is read where the result
+/// was (#4119). A result lent to a function that writes it, or given back by another method first, would miss the field, which
+/// JavaScript and .NET share with the caller, so the translation is refused. A result only read, and an array the method makes,
+/// stay as they were.
 /// </summary>
 [TestFixture]
 public sealed class ReturnedFieldArrayEmitTests {
@@ -31,11 +32,15 @@ public sealed class ReturnedFieldArrayEmitTests {
   private static string[] Problems(string user)
     => [.. RustCrates.Check(JavaScriptFrontend.Import("returned.mjs", Holder + user).Module!).Select(problem => problem.Message)];
 
-  [TestCase("/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; d.r()[1] = 9; return c.keep[1]; }", TestName = "AWriteThroughTheCall_IsRefused")]
-  [TestCase("/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; const l = d.r(); l[1] = 9; return c.keep[1]; }", TestName = "AWriteThroughAVariableGivenTheCall_IsRefused")]
-  [TestCase("/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; const l = d.r(); l.fill(0); return c.keep[1]; }", TestName = "AFillOfTheResult_IsRefused")]
+  [TestCase("/** @param {int32[]} a */\nfunction zero(a) { a[0] = 0; }\n/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; zero(d.r()); return c.keep[0]; }", TestName = "AResultLentToAWriter_IsRefused")]
   [TestCase("/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; d.wrapped()[0] = 1; return c.keep[0]; }", TestName = "AWriteThroughACallerThatGivesItBack_IsRefused")]
-  public void AFieldsArrayACallerWrites(string user) => Assert.That(Problems(user), Has.Some.Contain(Refusal));
+  [TestCase("/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; d.r()[d.r().length - 1] = 9; return c.keep[2]; }", TestName = "AWriteWhosePositionCalls_IsRefused")]
+  public void AFieldsArrayACallerWritesOtherwise(string user) => Assert.That(Problems(user), Has.Some.Contain(Refusal));
+
+  [TestCase("/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; d.r()[1] = 9; return c.keep[1]; }", TestName = "AWriteThroughTheCall_WritesTheField")]
+  [TestCase("/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; const l = d.r(); l[1] = 9; return c.keep[1]; }", TestName = "AWriteThroughAVariableGivenTheCall_WritesTheField")]
+  [TestCase("/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; d.r().fill(0); return c.keep[1]; }", TestName = "AFillOfTheResult_FillsTheField")]
+  public void AFieldsArrayACallerWritesInPlace(string user) => Assert.That(Problems(user), Is.Empty);
 
   [TestCase("/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; return d.r()[1] + d.r().length + c.n; }", TestName = "AResultOnlyRead_IsACopy")]
   [TestCase("/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; const l = d.made(); l[1] = 9; return l[1] + c.keep[1]; }", TestName = "AnArrayTheMethodMakes_IsTheCallersOwn")]
@@ -66,9 +71,9 @@ public sealed class ReturnedFieldArrayEmitTests {
     Assert.That(RustCrates.Check(JavaScriptFrontend.Import("typed.mjs", Typed + User).Module!), Is.Not.Empty);
   }
 
-  /// <summary>A C# property that gives back its field's array, written by the caller: refused, as .NET shares the one array.</summary>
+  /// <summary>A C# property that gives back its field's array, written by the caller: the field is written, as .NET shares the one array (#4119).</summary>
   [Test]
-  public void ACSharpPropertyWhoseArrayACallerWrites_IsRefused() {
+  public void ACSharpPropertyWhoseArrayACallerWrites_WritesTheField() {
     var module = PrototypeFixture.Import("Key.cs", """
       public sealed class K {
         private readonly int[] _key = { 1, 2 };
@@ -79,7 +84,7 @@ public sealed class ReturnedFieldArrayEmitTests {
         public static int Run() { var k = new K(); k.Key[0] = 9; return k.First(); }
       }
       """);
-    Assert.That(RustCrates.Check(module).Select(problem => problem.Message), Has.Some.Contain(Refusal));
+    Assert.That(RustCrates.Check(module), Is.Empty);
   }
 
 }
