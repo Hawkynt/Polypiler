@@ -216,7 +216,7 @@ public sealed class CppEcmaNumberTests {
     }
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void Program_GivesWhatNodeGives_InEveryStandard() {
     var driver = new StringBuilder("""
       #include "numbers.hpp"
@@ -251,7 +251,7 @@ public sealed class CppEcmaNumberTests {
   }
 
   /// <summary><c>Math.round</c> of a binary32 number stays one: the sum of a floor and 1 is exact below 2^23, and nothing above has a fraction.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void RoundHalfUp_OfABinary32_GivesWhatTheInterpreterGives() {
     var x = L("x", IrType.F32);
     var module = new IrModule("Rounds", [Function("roundSingle", IrType.F32, [x], new IrReturn(new IrIntrinsic(IrIntrinsicOp.RoundHalfUp, IrType.F32, [R(x)])))]);

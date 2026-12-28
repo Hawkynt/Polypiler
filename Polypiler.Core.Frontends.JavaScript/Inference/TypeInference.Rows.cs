@@ -194,13 +194,29 @@ internal sealed partial class TypeInference {
   /// </summary>
   private (Variable Parameter, FunctionModel Model)? Receiving(FunctionModel model, CallExpression call, Node argument) {
     var index = call.Arguments.TakeWhile(item => item != argument).Count();
-    var callee = model.Flows.FirstOrDefault(flow => flow.Kind == FlowKind.Argument && flow.Node == argument)?.Callee
-      ?? (call.Callee is MemberExpression invoked && this.Of(invoked.Object).Class is { } owner && Binder.KeyOf(invoked) is { } key ? this.MethodOf(owner, key) : null);
+    var callee = model.Flows.FirstOrDefault(flow => flow.Kind == FlowKind.Argument && flow.Node == argument)?.Callee ?? this.MethodCalled(model, call);
     if (callee is null or { IsOverridden: true })
       return null;
 
     var target = this.ModelOf(callee);
     return index < target.Parameters.Count ? (target.Parameters[index], target) : null;
+  }
+
+  /// <summary>
+  /// The method of a class of the file a call names on a receiver, typed in the function that makes the call, whichever function
+  /// asks (#3827): <c>sc.Inject(parts[i])</c> asked about from a caller of the function that holds <c>sc</c>.
+  /// </summary>
+  private Candidate? MethodCalled(FunctionModel model, CallExpression call) {
+    if (call.Callee is not MemberExpression invoked || Binder.KeyOf(invoked) is not { } key)
+      return null;
+
+    var asking = this._scope;
+    this.Enter(model);
+    try {
+      return this.Of(invoked.Object).Class is { } owner ? this.MethodOf(owner, key) : null;
+    } finally {
+      this._scope = asking;
+    }
   }
 
   /// <summary>Whether a member is read rather than written, stepped, deleted, called or destructured into.</summary>

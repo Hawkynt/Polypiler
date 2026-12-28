@@ -113,6 +113,7 @@ in one place are `PLY1105`.
 | `[...rows, x, ...more]` of a list of arrays, objects or collections (#2737) | a new list, each value and each element of a list or array of the same element type added left to right | supported; a spread of elements of another type is refused |
 | Rows that are arrays where a parameter takes rows that are lists, or lists where it takes arrays: `this._s2v([...this.aad, this.inputBuffer])`, `this.findPosition(this.square1, c)` (#2759) | a new list or array of copies of the rows, each copied into the kind the parameter takes, its numbers widened where the parameter takes wider ones, null kept null; a literal that spreads such rows spreads the copies | supported where the function reads the parameter and its rows only: an element or the length nobody writes, a null test, `slice` and the other methods that write nothing, a spread or a `for…of` of a row, a local or a parameter of a function of the file read the same way; a function that writes a row, itself or through one it hands it to, or a method a class below replaces, is refused |
 | A fresh copy of rows that are arrays a variable of rows that are lists takes, as a list is added to it: `const s2vInput = aadArray.slice(); s2vInput.push(plaintext);` (#2810) | a new list of copies of the rows, each copied into the kind the variable takes, its numbers widened where it takes wider ones | supported for a `slice` or a `concat` of variables that a declaration takes, where every other use of the variable reads its rows only or adds, stores or shortens the list, every other use of what it copies reads its rows only, and nothing between the copy and its last use writes a member or calls a function that does not take the copy; a row written through the copy, the original or another name while the copy is in use, or handed to a function that writes it, a second `slice` or an `indexOf` of the copy, a copy of a field, and a copy an assignment takes are refused |
+| A literal of arrays another place may hold - a parameter, one that may be null, a field, a call result - where a parameter takes rows that are lists: `Shake([seed, Le32(attempt), pub], n)` (#3827) | a new list of copies of the rows, null kept null; a method the rows are handed to is found on its receiver as the function that calls it types it | supported where the function, and every function or method it hands a row to, reads the rows only, as for #2759; one that writes, steps or fills a row stays `PLY1102` |
 | `indexOf`, `includes`, `[]`, `new Array()`, `[...a]`, `for…of` | `IndexOfStrict`, `IncludesSameValueZero`, a new list, a copy, `Live` | supported |
 | a new array nothing else holds where a list is expected (#2387): a literal, `new Array(n)`, one filled, a copy (`slice`, `concat`, `map`, `filter`, `Array.from`), `null`, a choice between such, or the result of a function, of a method of `this` or of a function called where it is written whose every `return` is one or a local such an expression starts that the function only indexes, measures, grows, copies, loops over and returns | `ListFromArray` of it, `null` staying `null`; no one else sees the copy | supported |
 | such a new array of integers of another element type where an array or list of integers is expected, every element of a known range the expected element holds (#2391): `new Array(n).fill(0x61)` where bytes are, or an array a function called where it is written builds | a new array of the expected element type the elements are copied into, then `ListFromArray` where a list is; a copy of an array a parameter holds, or of elements of no known range, stays refused | supported |
@@ -162,6 +163,32 @@ Rows: `Map`, `Set`, `.entries`, `.keys`, `.values`, `.next` (2015, `$Keyed`), `.
 `.delete`, `.clear`, `.add`, `.push`, `.pop`, `.splice`, `.slice`, `.map` (5), `.includes of an
 array` (2016, `$lincludes`).
 
+## C++ backend
+
+A list is a `std::vector`, by value where it has one name and as a `std::shared_ptr` where it is shared
+([optional values](optional-values.md)). An element is read and written through `ply_at`, which throws
+`std::out_of_range` outside the list; its test is inlined and throws in a function of its own, so a loop holds a comparison
+and no call (#3502). A length compared with zero is `empty()`.
+
+A new list that a counted loop appends to is given its capacity in front of the loop (#3604):
+`list.reserve(data.size())`, `list.reserve((data.size() + 3) / 4)` for a step of 4. `CppReserves` asks for the
+number of elements only where the counter ends at the length of an array, a view, a list or a string, at a
+constant up to 65536 or at the smaller of two such, and where nothing leaves the loop early. A number the
+program is only given is not reserved: a loop up to `int.MaxValue` that throws in its third pass must not ask
+for all of that memory.
+
+A loop that appends the element at one index of a list to another list and removes it there, `k` times, is
+`ply_list_take(taken, list, index, k)` (#3610): one `insert` and one `erase`, so the rest of the list moves
+once and not `k` times. `splice` of JavaScript arrives as this loop. A range that ends outside the list, or two
+names for one list, runs the loop as it was.
+
+A write of JavaScript at the length of a list appends, so the frontend gives a test of the index with an
+append on one side. Where the index is known to be inside, `CppListStores` leaves the write alone, and what
+only the test and the two writes shared is written in its place (#3495): `ply_at(x, a) = ply_at(x, a) ^ t`.
+It is known behind a read or write of the element, behind the append itself, and where a condition compared
+the index with the length; it is forgotten when a variable, field or global it names is written or a list of
+the type may get shorter, also in a function that is called.
+
 ## Go backend
 
 A list is a pointer to a slice, `*[]T`, which `append`, the index, `range` and the package `slices`
@@ -192,7 +219,7 @@ map or a set whose loops may change it, or whose slots are used again, is a tabl
 
 | IR | list of numbers | list of references |
 | --- | --- | --- |
-| `ListNew`, `ListOf`, `ListFromArray` | `new`, `of(T...)`, which keeps the array, `copyOf(T[])` | `new ArrayList()`, `add` |
+| `ListNew`, `ListOf`, `ListFromArray` | `new`, `of(T...)`, which keeps the array, `copyOf(T[])` of an array something else may name (below) | `new ArrayList()`, `add` |
 | `ListGet`, `ListSet`, `ListAdd`, `ListInsert`, `ListRemoveAt`, `ListClear`, `ListCount` | `get`, `set`, `add`, `insert`, `removeAt`, `clear`, `size` | the methods of `ArrayList` |
 | `ListCopyToArray` | `toArray()` | a loop |
 | `ListIndexOfStrict` | `indexOf`, by `==` | `indexOf`, by `equals` |
@@ -206,6 +233,13 @@ An index outside the list throws `IndexOutOfBoundsException`, or the module's ow
 `ConcurrentModificationException`, or `IllegalStateException` where a handler asks for
 `InvalidOperationException`. Java code makes such a list with `Module$IntList.of(1, 2, 3)` and
 reads it with `toArray()`.
+
+A list keeps the array it is made of where nothing else names that array
+([#3699](https://github.com/Hawkynt/Polypiler/issues/3699)): `new T[n]`, an array literal, the copy of
+a list or a view, the code units of a string, and the result of a function that returns only such
+arrays, also one a local held while the function filled it. The array of a local is kept too where the
+list is what the function returns, unless a `finally` or a `using` runs after that. Any other array is
+copied: a parameter, a global, a field, an element, a local with a second name.
 
 The iterator of an `ArrayList` sees neither a `set` nor a removal in the last pass but one. So a list
 type of references is a **counted list**, `<Module>$CountedList`, where the module has a checked loop
