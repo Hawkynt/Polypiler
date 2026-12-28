@@ -145,6 +145,21 @@ public sealed class CppExceptionTests {
     Assert.That(written, Does.Contain("(e.what())").And.Not.Contain("std::string(e.what())"));
   }
 
+  /// <summary>An optional that is given a new exception holds the only one; what it holds is no exception to work with.</summary>
+  [TestCase(false, null, TestName = "an optional of a new exception is written")]
+  [TestCase(true, "a choice or a computation of an exception", TestName = "refused: the message of what an optional holds")]
+  public void AnOptional_HoldsANewException(bool isRead, string? construct) {
+    var made = new IrNew(IrType.Object(IrExceptionClass.Exception), IrExceptionClass.Constructor(IrExceptionClass.Exception, 1), [new IrStrConst("a")]);
+    var held = new IrLocal("held", IrType.Optional(made.Type));
+    IrExpr answer = isRead ? new IrFieldLoad(new IrUnwrap(new IrLocalRef(held)), IrExceptionClass.Message) : new IrStrConst("b");
+    var module = new IrModule("M", [new IrFunction("F", true, IrType.String, [], [held], new IrBlock([new IrDeclare(held, new IrSome(made)), new IrReturn(answer)]))]);
+    var problems = CppEmitter.Check(Legalize(module, CppProfile.Cpp20), CppProfile.Cpp20).Select(problem => problem.Message).ToList();
+    if (construct is null)
+      Assert.That(problems, Is.Empty);
+    else
+      Assert.That(problems, Has.Some.Contain($"'{construct}'"));
+  }
+
   private const string Program = """
     using System;
     public sealed class Named : Exception { public int Id; public Named(int id) { this.Id = id; } }

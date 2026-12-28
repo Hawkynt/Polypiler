@@ -418,7 +418,8 @@ An assignment copies an exception, while the IR has two names of one object. The
 `PLY1450`, each by name: an exception kept where its class is not known (a copy of it as its base class would lose the
 rest), a write to one that has two names, `null` for an exception, a container or a field that holds one, a closure over
 the exception of a handler, a method, a static field, an interface or a container among the members of an exception
-class, and a test for a library class `std` has no class of its own for. An inner exception that nobody reads is left out with its parameters; one that is read is refused.
+class, and a test for a library class `std` has no class of its own for. An inner exception that nobody reads is left out with its parameters; one that is read is refused. An
+optional may be given a new exception and be tested for one; what it holds cannot be worked with.
 
 ## Perl
 

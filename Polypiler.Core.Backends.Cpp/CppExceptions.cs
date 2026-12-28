@@ -452,6 +452,10 @@ internal sealed class CppExceptions {
       case IrNew creation:
         this.PassToConstructor(creation.Constructor.Function, creation.Arguments, caught);
         break;
+      // The optional holds the only one; whatever takes it out again is refused.
+      case IrSome { Value: IrNew made } when IsException(made.Type):
+        this.Visit(made, caught);
+        break;
       case IrMethodCall call:
         if (call.Target is { } receiver)
           this.Operand(receiver, caught);

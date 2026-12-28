@@ -20,5 +20,5 @@ Feature: C++ keeps the fields and the base class of an exception class
   Scenario: A handler changes the exception it throws on
     Given the C# class body "public sealed class Above : System.Exception { public int Code; public Above(int code) : base(code.ToString()) { this.Code = code; } } public static int F(int i) { try { try { throw new Above(i); } catch (Above e) { e.Code += 5; throw; } } catch (Above e) { return e.Code; } }"
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
-    Then the C++ contains "catch (Above& e)"
+    Then the C++ contains "catch (Above& e_2)"
     And the program prints "7" for 2
