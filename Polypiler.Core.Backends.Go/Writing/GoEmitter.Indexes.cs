@@ -78,7 +78,7 @@ public static partial class GoEmitter {
       bool IsIndex(IrExpr index) => IsCheckedInteger(index) && others[index] == 0;
       this._indexes.UnionWith(reads.Where(IsIndex));
       foreach (var (index, value) in writes)
-        if (IsIndex(index) && !new Doing(IrEffects.None with { MayTrap = true }, true).Hides(this.DoingOf(value)))
+        if (IsIndex(index) && !new Doing(IrEffects.None with { MayTrap = true }, true).Hides(this.DoingOf(value, withLists: true)))
           this._indexes.Add(index);
 
       // The element a reference is bound to, or a field is written of: what stands behind it may run before Go tests the index.

@@ -155,6 +155,10 @@ public sealed class IdleCheckTests {
   [TestCase("for (var i = 0; i < 8; ++i) y += a[checked((int)((long)i + 12))]; return y;", "a[i+12]")]
   [TestCase("if (n < 0 || n > 9) return 0; return a[checked((int)n)];", "return a[n]")]
   [TestCase("a[checked((int)n)] = a[1]; return 0;", "a[n] = a[1]")]
+  [TestCase("if (x < 0 || x > 99) return 0; b[0] = checked((byte)(x + 12)); return 0;", "b[0] = uint8(x + 12)")]
+  [TestCase("if (x < 12 || x > 99) return 0; b[0] = checked((byte)(x - 12)); return 0;", "b[0] = uint8(x - 12)")]
+  [TestCase("if (x < 0 || x > 9) return 0; b[0] = checked((byte)(x * 12)); return 0;", "b[0] = uint8(x * 12)")]
+  [TestCase("if (x < -99 || x > 0) return 0; b[0] = checked((byte)-x); return 0;", "b[0] = uint8(-x)")]
   // It may not.
   [TestCase("if (x > 2147483636) return 0; return checked(x + 12);", "return plyAddCheckedInt32(x, 12)")]
   [TestCase("if (x < -2147483637) return 0; return checked(x - 12);", "return plySubCheckedInt32(x, 12)")]
@@ -166,7 +170,7 @@ public sealed class IdleCheckTests {
   [TestCase("System.Action raise = () => x = int.MaxValue; if (x > 5) return 0; raise(); return checked(x + 12);", "plyAddCheckedInt32(x, 12)")]
   [TestCase("a[checked((int)n)] = Next(); return 0;", "plyConvInt64ToInt32(n)")]
   public void ACheckedOperation_IsGosWhereItsNumberFits(string body, string expected)
-    => Assert.That(Text(PrototypeFixture.Import("S.cs", "public static class S { static int _n; static int Next() { _n = _n + 1; return _n; } public static int F(int x, int y, long n, int[] a) { " + body + " } }")), Does.Contain(expected));
+    => Assert.That(Text(PrototypeFixture.Import("S.cs", "public static class S { static int _n; static int Next() { _n = _n + 1; return _n; } public static int F(int x, int y, long n, int[] a, byte[] b) { " + body + " } }")), Does.Contain(expected));
 
   [Test]
   public void ACheckedProductOfUnsignedLongs_StaysWithTheHelper()

@@ -41,16 +41,17 @@ public static partial class GoEmitter {
     /// <summary>
     /// What evaluating an expression of the function being written may do, with what the writer knows: objects and arrays
     /// that are there, conversions that are exact, reads of lists. Without what is in order anyhow: a function, whose
-    /// arguments Go evaluates first, is called in front of those behind it.
+    /// arguments Go evaluates first, is called in front of those behind it. With lists, the read of an element of one
+    /// counts as an index outside an array (#3920), though the list may be missing.
     /// </summary>
-    private Doing DoingOf(IrExpr expression, bool withoutCalls = false) {
+    private Doing DoingOf(IrExpr expression, bool withoutCalls = false, bool withLists = false) {
       if (withoutCalls && this.IsCalled(expression))
         return new(IrEffects.None, true);
 
       var table = IrEffectQuery.Of(this._module);
       var own = this.EffectsOfNode(expression, table);
       return expression is IrBlockValue or IrLambda or IrThrowExpression ? new(own, false)
-        : IrTree.Operands(expression).Aggregate(new Doing(own, expression is IrArrayLoad || !own.MayTrap || (!this._asksForClasses && expression is IrCollection { Op: IrCollectionOp.ListGet })), (doing, operand) => doing.With(this.DoingOf(operand, withoutCalls)));
+        : IrTree.Operands(expression).Aggregate(new Doing(own, expression is IrArrayLoad || !own.MayTrap || (withLists && expression is IrCollection { Op: IrCollectionOp.ListGet })), (doing, operand) => doing.With(this.DoingOf(operand, withoutCalls, withLists)));
     }
 
     /// <summary>Whether Go writes an expression as the call of a function of the package and nothing behind it: a string may come as a pointer that is read behind the call.</summary>

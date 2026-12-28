@@ -95,11 +95,13 @@ public sealed class GoKnownBounds {
     var operands = IrTree.Operands(operation).Select(operand => this.Range(operand, point)).ToList();
     var type = ValueRange.Of(operation.Type);
     if (!IsDivision(operation))
-      return type.Covers(operation is IrConvert ? operands[0] : operation is IrBinary binary ? Exact(binary.Op, operands[0], operands[1]) : new(-operands[0].Max, -operands[0].Min)) ? true : null;
+      return type.Covers(operation is IrConvert ? operands[0] : operation is IrBinary binary ? Exact(binary.Op, operands[0], operands[1]) : Negated(operands[0])) ? true : null;
 
     var (dividend, divisor) = (operands[0], operands[1]);
     return dividend.Min > type.Min || divisor.Min > -1 || divisor.Max < -1 ? divisor.Min > 0 || divisor.Max < 0 : null;
   }
+
+  private static ValueRange Negated(ValueRange range) => new(-range.Max, -range.Min);
 
   /// <summary>The interval of a sum, a difference or a product before it is brought into its type.</summary>
   private static ValueRange Exact(IrBinaryOp op, ValueRange left, ValueRange right) {
@@ -218,9 +220,12 @@ public sealed class GoKnownBounds {
       case IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Arguments: [var first, var second] } bound:
         var (left, right) = (this.Range(first, point), this.Range(second, point));
         return bound.Op == IrIntrinsicOp.Min ? new(Int128.Min(left.Min, right.Min), Int128.Min(left.Max, right.Max)) : new(Int128.Max(left.Min, right.Min), Int128.Max(left.Max, right.Max));
-      case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract } sum:
+      case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked } sum:
         var exact = Exact(sum.Op, this.Range(sum.Left, point), this.Range(sum.Right, point));
         return type.Covers(exact) ? exact : type;
+      case IrUnary { Op: IrUnaryOp.Negate or IrUnaryOp.NegateChecked, Type: { IsInteger: true, Bits: <= 64 } } negation:
+        var opposite = Negated(this.Range(negation.Operand, point));
+        return type.Covers(opposite) ? opposite : type;
       case IrConst constant:
         return ValueRange.Of(IrOperators.Number(constant.Type, constant.Value));
       default:
