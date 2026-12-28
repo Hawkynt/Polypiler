@@ -162,7 +162,7 @@ public sealed class CSharpRunnerUnitTests {
   [TestCase(RunOutcome.TimedOut)]
   [TestCase(RunOutcome.Refused)]
   public void ABuildThatDidNotEnd_KeepsTheRunnerDiagnostics(RunOutcome outcome) {
-    var limit = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000);
+    var limit = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000);
     var result = this.Runner(new Replay(Result(outcome, -1, diagnostics: limit))).Compile(Input());
 
     Assert.That((result.Outcome, result.Diagnostics.Single().Code), Is.EqualTo((outcome, "PLY0031")));
@@ -202,7 +202,7 @@ public sealed class CSharpRunnerUnitTests {
 
   [Test]
   public void ADriverThatTimesOut_KeepsTheTimeLimitDiagnostic() {
-    var replay = new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 5000)));
+    var replay = new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 5000)));
     var error = Assert.Throws<LanguageRunnerException>(() => this.Runner(replay).ExecuteFunction(this.BuiltDirectory(), "T.F", _add, [new byte[8]]));
 
     Assert.That(error!.Diagnostics.Single().Code, Is.EqualTo("PLY0031"));
@@ -328,7 +328,7 @@ public sealed class CSharpRunnerUnitTests {
 
   [Test]
   public void ATestRunThatDidNotEnd_IsAFailure() {
-    var replay = new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000)));
+    var replay = new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000)));
     var error = Assert.Throws<LanguageRunnerException>(() => this.Runner(replay, this.Packages()).RunTests(this.Project()));
 
     Assert.That(error!.Diagnostics.Single().Code, Is.EqualTo("PLY0031"));

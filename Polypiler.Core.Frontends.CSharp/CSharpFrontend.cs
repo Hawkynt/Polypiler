@@ -174,8 +174,9 @@ public static class CSharpFrontend {
       return new(null, errors);
 
     compilation = ScalarPaths.Of(compilation);
-    var parts = compilation.SyntaxTrees.Select(tree => (tree.FilePath, new BoundModel(compilation.GetSemanticModel(tree)), tree.GetCompilationUnitRoot())).ToList();
-    return new Lowering(parts[0].FilePath, parts[0].Item2) { Requested = instantiations, Intrinsics = intrinsics }.Run(parts);
+    var model = new BoundModel(compilation.GetSemanticModel(compilation.SyntaxTrees[0]));
+    var parts = compilation.SyntaxTrees.Select(tree => (tree.FilePath, model.Of(tree), tree.GetCompilationUnitRoot())).ToList();
+    return new Lowering(parts[0].FilePath, model) { Requested = instantiations, Intrinsics = intrinsics }.Run(parts);
   }
 
   /// <summary>
