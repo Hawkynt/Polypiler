@@ -1106,6 +1106,10 @@ public sealed partial class TranslateCommand : ICliCommand {
   public static IReadOnlyList<(string Backend, IReadOnlyList<string> Profiles)> SupportedTargets()
     => [.. _backends.Select(backend => (backend.Name, backend.Profiles))];
 
+  /// <summary>The source languages <c>--from</c> takes.</summary>
+  /// <returns>Their names, in the order they are registered.</returns>
+  public static IReadOnlyList<string> SupportedSources() => [.. _frontends.Select(frontend => frontend.Name)];
+
   /// <summary>
   /// What <c>translate</c> legalizes for the backend and the options of a command line: the module after
   /// the optionals of several missing values became variants where the backend writes none, lowered by
