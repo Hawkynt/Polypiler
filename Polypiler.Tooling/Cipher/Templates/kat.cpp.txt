@@ -579,10 +579,10 @@ std::optional<std::string> text_of(const T& value) {
   if constexpr (std::is_same_v<T, std::string>) {
     return value;
   } else if constexpr (std::is_same_v<T, std::u16string>) {
-    // The names it is compared with are ASCII.
+    // A recorded name is a byte per code unit, those above 0x7F too; none has a wider unit.
     std::string text;
     for (const char16_t unit : value)
-      text.push_back(unit <= 0x7F ? static_cast<char>(unit) : '?');
+      text.push_back(unit <= 0xFF ? static_cast<char>(unit) : '?');
     return text;
   } else if constexpr (is<T, std::optional> || is<T, std::shared_ptr>) {
     if (value)

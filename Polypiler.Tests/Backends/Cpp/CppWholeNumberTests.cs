@@ -202,7 +202,7 @@ public sealed class CppWholeNumberTests {
     yield return Row("at most itself, widened", Bin(IrBinaryOp.LessOrEqual, Wide(_i), Wide(_i)), "true");
     yield return Row("at least itself, a tree", Bin(IrBinaryOp.GreaterOrEqual, Add(Wide(_i), I64(1)), Add(Wide(_i), I64(1))), "true");
     yield return Row("a sum of itself is computed", Bin(IrBinaryOp.And, R(_i), R(_i)), "i & i");
-    yield return Row("a remainder", Bin(IrBinaryOp.Remainder, Wide(_i), I64(8)), "ply_rem<std::int64_t>(static_cast<std::int64_t>(i), 8LL)");
+    yield return Row("a remainder", Bin(IrBinaryOp.Remainder, Wide(_i), I64(8)), "static_cast<std::int64_t>(i) % 8");
   }
 
   [TestCaseSource(nameof(Texts))]
