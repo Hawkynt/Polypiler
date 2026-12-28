@@ -385,7 +385,7 @@ procedure, or of a label of another procedure, is refused with PLY1201.
 
 ## Inline assembler
 
-A line `! instruction` is read as PB-Compiler's text assembler reads it
+A line `! instruction`, or a statement `ASM instruction`, is read as PB-Compiler's text assembler reads it
 (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, Asm/TextAssembler.cs): a mnemonic, operands
 split by commas, registers by name, `BYTE PTR` and `WORD PTR`, `ES:` or `DS:` before a place, a place in
 brackets of `BX`, `BP`, `SI`, `DI` and a displacement, numbers in PowerBASIC's radixes or with an `h`, a `;`

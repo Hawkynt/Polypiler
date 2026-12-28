@@ -107,6 +107,17 @@ public sealed class PowerBasicAsmTests {
   public void Int21_WritesACharacter()
     => Assert.That(Run("!MOV AH, 2\n!MOV DL, 66 ; a B\nPRINT\n!INT &H21\n"), Is.EqualTo("\nB"));
 
+  /// <summary>PB-Compiler reads no <c>ASM</c>; the statement is the issue's (#2776), another way to write <c>!</c>.</summary>
+  [TestCase("ASM MOV AX, 3 ' three\nASM MOV n%, AX\nPRINT n%\n", " 3")]
+  [TestCase("n% = 1 : asm\tadd n%, 4\nPRINT n%\n", " 5")]
+  [TestCase("asm% = 3\nPRINT asm%\n", " 3")]
+  public void Asm_IsAnotherWayToWriteTheExclamationMark(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  [Test]
+  public void Asm_OfAPort_IsRefusedByName()
+    => Refused("ASM OUT DX, AL\n", "PLY1201", "'OUT'");
+
   [Test]
   public void Nop_AndAnEmptyLine_DoNothing()
     => Assert.That(Run("!NOP\n!\nPRINT 1\n"), Is.EqualTo(" 1"));
