@@ -104,7 +104,7 @@ public sealed class CSharpTypeModuleTests {
   [TestCase("public ref struct Reader { int _at; public int Next() => _at++; }", "a file of types that take their form from a use, such as a generic class")]
   [TestCase("public ref struct Reader { int _at; public int Next() => _at < 9 ? _at++ : throw new System.IO.InvalidDataException(\"end\"); }", "a file of types that take their form from a use, such as a generic class")]
   [TestCase("public sealed class A { ~A() { } }", "a finalizer")]
-  [TestCase("public partial class A { }", "a partial class")]
+  [TestCase("public partial class A { partial void M(); }", "a partial method")]
   public void File_IsRefusedByName(string source, string what) {
     var result = CSharpFrontend.Import("Snippet.cs", "#pragma warning disable\n" + source);
     Assert.That(result.Module, Is.Null);

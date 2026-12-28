@@ -274,6 +274,7 @@ public sealed class JvmWordsTests {
   [TestCase("return ((z ^ (~z * 3n)) & M).toString();")]
   [TestCase("return ((-z) & M).toString();")]
   [TestCase("return ((z << 63n) & M).toString();")]
+  [TestCase("return ((z << 64n) & M).toString();")]
   [TestCase("return BigInt.asUintN(64, z).toString();")]
   [TestCase("return BigInt.asUintN(32, z).toString() + BigInt.asIntN(64, z).toString();")]
   [TestCase("return ((n > 2 ? z : -z) & M).toString();")]
@@ -285,7 +286,6 @@ public sealed class JvmWordsTests {
   public void ANumberCutWhereItIsRead_IsHeldInALong(string body) => Assert.That(Of(Same(Script(Cutting + Cut(body))), IrType.BigInt), Does.Not.Contain("f.z").And.Not.Contain("f.y"));
 
   /// <summary>#3357, test design 2 and 5: one read that needs more keeps the number whole.</summary>
-  [TestCase("return ((z << 64n) & M).toString();")]
   [TestCase("return ((z >> 1n) & M).toString();")]
   [TestCase("return ((z / 3n) & M).toString();")]
   [TestCase("return ((z % 1000n) & M).toString();")]

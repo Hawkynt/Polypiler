@@ -75,7 +75,7 @@ public sealed class CppOptionalReferenceTests {
     var list = new IrLocal("list", ints);
     var module = new IrModule("M", [new IrFunction("F", true, IrType.Bool, [list], [], new IrBlock([
       new IrReturn(new IrIsNone(new IrSome(new IrLocalRef(list))))]))]);
-    Assert.That(Emit(module), Does.Contain("bool f(std::shared_ptr<std::vector<std::int32_t>> list) {").And.Contain("return list == nullptr;"));
+    Assert.That(Emit(module), Does.Contain("bool f(const std::shared_ptr<std::vector<std::int32_t>>& list) {").And.Contain("return list == nullptr;"));
   }
 
   /// <summary>A shared optional declared without a value is <c>nullptr</c>; <c>??</c> of two of them tests for <c>nullptr</c>.</summary>
@@ -89,7 +89,7 @@ public sealed class CppOptionalReferenceTests {
       new IrReturn(new IrCoalesce(new IrLocalRef(held), new IrLocalRef(other)))]))]);
     var text = Emit(module);
     Assert.That(text, Does.Contain("std::shared_ptr<std::vector<std::int32_t>> held = nullptr;")
-      .And.Contain("return ply_opt != nullptr ? ply_opt : other;"), text);
+      .And.Contain("return held != nullptr ? held : other;"), text);
   }
 
   /// <summary>Every kind compiled by g++ and run: some is not none, none is.</summary>

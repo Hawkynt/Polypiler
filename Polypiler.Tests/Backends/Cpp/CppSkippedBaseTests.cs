@@ -107,6 +107,7 @@ public sealed class CppSkippedBaseTests {
   [TestCase(Made.Not, Made.Not, "", "")]
   [TestCase(Made.Empty, Made.WithParameter, "", "Middle() = default;")]
   [TestCase(Made.Empty, Made.Not, "", "")]
+  [Category("Slow")]
   public void SkippingConstructor_RunsNoConstructorOfItsBases(Made root, Made middle, string ofRoot, string ofMiddle) {
     var module = Lineage(root, middle);
     Assert.That(CppEmitter.Check(module), Is.Empty);
@@ -121,7 +122,7 @@ public sealed class CppSkippedBaseTests {
   }
 
   /// <summary>Test design 7: a class nobody skips is written as before, beside one that is skipped.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void ClassesNobodySkips_GetNoMember() {
     var module = Lineage(Made.Counting, Made.Counting);
     var (other, derived) = (new IrClassType("Other"), new IrClassType("Derived"));

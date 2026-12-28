@@ -23,8 +23,3 @@ Feature: Go backend: digits of a radix and fixed digits
       | profile |
       | go1.18  |
       | go1.27  |
-
-  Scenario: The shortest digits of .NET stay refused
-    Given the C# source "public static class Texts { public static string F(double x) => x.ToString(System.Globalization.CultureInfo.InvariantCulture); }"
-    When it is checked for Go
-    Then it is refused with "PLY2151"

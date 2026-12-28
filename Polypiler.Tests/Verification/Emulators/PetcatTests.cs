@@ -56,7 +56,7 @@ public sealed class PetcatTests {
   [TestCase(RunOutcome.Completed, 0, "", "\nError: line 10 - something\n", "Error: line 10 - something")]
   [TestCase(RunOutcome.TimedOut, -1, "", "", "PLY0031: time limit of 5 ms exceeded")]
   public async Task AFailingPetcat_IsPLY3936(RunOutcome outcome, int exitCode, string stdout, string stderr, string cause) {
-    var diagnostics = outcome == RunOutcome.TimedOut ? new[] { Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 5L) } : [];
+    var diagnostics = outcome == RunOutcome.TimedOut ? new[] { Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 5L) } : [];
     var petcat = new Petcat(new ScriptedRunner(Run(outcome, exitCode, stdout, stderr, diagnostics)));
     var listed = await petcat.DetokenizeAsync(_hello, "vic20-basic-v2");
     var tokenized = await petcat.TokenizeAsync("10 END", "vic20-basic-v2", 0x1001);

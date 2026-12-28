@@ -211,6 +211,7 @@ public static partial class GoEmitter {
     if (Runs(WordAppends, passes))
       tree = GoWordAppends.Run(tree!, profile, detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
 
+    tree = GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(tree!), writer.AsksForClasses));
     var result = GoTargetPasses.Pipeline.Run(tree!, profile, passes);
     return (result with { Applications = [.. appended, .. result.Applications] }, writer.HelperTexts);
   }
@@ -342,7 +343,7 @@ public static partial class GoEmitter {
   /// <returns>The module to emit.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, GoProfile profile, FloatMode mode, GoCapabilities? capabilities = null, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
-    module = GoResourceScopes.Lower(AlternativeSelection.Select(module));
+    module = GoAsyncFunctions.Lower(GoResourceScopes.Lower(AlternativeSelection.Select(module)));
     ArgumentNullException.ThrowIfNull(profile);
     // In front of all else, which then sees arrays and integers only.
     module = GoPointers.Run(module);

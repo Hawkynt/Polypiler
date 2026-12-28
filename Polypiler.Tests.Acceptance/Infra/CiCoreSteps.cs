@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using NUnit.Framework;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Prototype;
@@ -25,7 +28,10 @@ public sealed class CiCoreSteps(ScenarioWorkspace workspace, CommandLog log) {
 
   private static readonly string _root = PrototypeFixture.RepositoryRoot;
 
+  private const string RunSettings = "tests/polypiler.runsettings";
+
   private string _project = "";
+  private string _marker = "";
   private string _source = "";
   private byte[] _hash = [];
 
@@ -63,14 +69,46 @@ public sealed class CiCoreSteps(ScenarioWorkspace workspace, CommandLog log) {
 
   /// <summary>Runs a command of the .NET SDK on the project of the scenario, in the project's folder.</summary>
   [When("^\"dotnet (build|format)\" runs on it with " + StepText.Quoted + "$")]
-  public void RunSdk(string command, string option) {
+  public void RunSdk(string command, string option)
+    => this.Sdk([command, Path.GetFileName(this._project), option, .. command == "build" ? (string[])["-nodeReuse:false", "-p:UseSharedCompilation=false"] : []]);
+
+  /// <summary>
+  /// Runs the tests of the project with a filter, with the run settings of the repository or with none;
+  /// the test beside the selection leaves the marker file of the scenario when it runs.
+  /// </summary>
+  [When("^\"dotnet test\" runs on it with the filter " + StepText.Quoted + " and (the repository's|no) run settings$")]
+  public void RunTests(string filter, string settings) {
+    this._marker = workspace.Resolve("outside.ran");
+    string[] chosen = settings == "no" ? [] : ["--settings", Path.Combine(_root, RunSettings)];
+    this.Sdk(["test", Path.GetFileName(this._project), "--filter", filter, "-nodeReuse:false", "-p:UseSharedCompilation=false", .. chosen], ("SELECT_LIMIT_MARKER", this._marker));
+  }
+
+  /// <summary>Checks the count of passed tests the summary of <c>dotnet test</c> reports.</summary>
+  [Then(@"^(\d+) tests passed$")]
+  public void TestsPassed(int count) {
+    var summary = Regex.Match(log.Last.Stdout, @"Passed:\s+(\d+)");
+    Assert.That(summary.Success ? int.Parse(summary.Groups[1].Value, CultureInfo.InvariantCulture) : -1, Is.EqualTo(count), log.Last.Output);
+  }
+
+  /// <summary>Checks whether the test beside the selection ran: it leaves the marker file when it does.</summary>
+  [Then("^the test outside the filter (ran|did not run)$")]
+  public void OutsideRan(string ran) => Assert.That(File.Exists(this._marker), Is.EqualTo(ran == "ran"), log.Last.Output);
+
+  /// <summary>Checks that the shared build properties point every project at the run settings of the scenario.</summary>
+  [Then("^every test project of the repository runs with those settings$")]
+  public void ProjectsUseRunSettings() {
+    var property = XDocument.Load(Path.Combine(_root, "Directory.Build.props")).Descendants("RunSettingsFilePath").Single();
+    Assert.That(property.Value, Is.EqualTo("$(MSBuildThisFileDirectory)" + RunSettings));
+  }
+
+  private void Sdk(string[] arguments, params (string Name, string Value)[] environment) {
     var start = new ProcessStartInfo("dotnet") {
       WorkingDirectory = Path.GetDirectoryName(this._project)!,
       RedirectStandardOutput = true,
       RedirectStandardError = true,
       UseShellExecute = false
     };
-    foreach (var argument in new[] { command, Path.GetFileName(this._project), option }.Concat(command == "build" ? ["-nodeReuse:false", "-p:UseSharedCompilation=false"] : []))
+    foreach (var argument in arguments)
       start.ArgumentList.Add(argument);
 
     // The test host's own MSBuild settings must not leak into the SDK the scenario starts.
@@ -78,10 +116,10 @@ public sealed class CiCoreSteps(ScenarioWorkspace workspace, CommandLog log) {
       start.Environment.Remove(name);
     start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
     start.Environment["DOTNET_NOLOGO"] = "1";
+    foreach (var (name, value) in environment)
+      start.Environment[name] = value;
     var process = ChildProcess.Run(start);
-    var error = process.Stderr;
-    var output = process.Stdout;
-    log.Add(new CommandResult(process.ExitCode, output, error));
+    log.Add(new CommandResult(process.ExitCode, process.Stdout, process.Stderr));
   }
 
   /// <summary>Checks that the last command failed.</summary>
