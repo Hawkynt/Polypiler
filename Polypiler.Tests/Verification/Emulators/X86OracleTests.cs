@@ -329,7 +329,7 @@ public sealed class X86OracleTests {
 
   private static RunResult Failure(string key) => key switch {
     "build-cause" => Run(RunOutcome.BuildFailed, -1, "", "", Diagnostic.Create(RunnerDiagnostics.BuildFailed, null, "clang", 1) with { Cause = "harness.s:3: error: unknown token\n" }),
-    "timeout" => Run(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 2000)),
+    "timeout" => Run(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 2000)),
     "limited" => Run(RunOutcome.Completed, 0, Regs() + "ext=\n"),
     "sigbus" => Ok("ext=\n", 135),
     "map-no-pages" => Ok("", 3),
