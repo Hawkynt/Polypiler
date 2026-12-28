@@ -25,3 +25,8 @@ the `LINE INPUT` after it reads.
 
 `MKCV.expected` is captured from PowerBASIC 3.50 PBC.EXE under DOSBox-X, the program's `PRINT` sent to
 a file: `MKE$` is the ten bytes of an x87 extended real (#4088).
+
+`FIELDS.expected` is captured from PowerBASIC 3.50 PBC.EXE under DOSBox-X, the program's `PRINT` sent to
+a file. Its record is 15 bytes, the width of its three windows: a window past the end of the record is
+error 50 (#4103). It does not print the windows before the first `PUT`, which PBC.EXE leaves as whatever
+the buffer held.

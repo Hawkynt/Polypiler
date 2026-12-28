@@ -394,18 +394,20 @@ internal static class PbFileHelpers {
 
     ' FIELD: a window of a width on the record of a file, after the windows before it in the statement;
     ' PLYTFIELD$ keeps each window as the number of its variable, its offset and its width; the variable
-    ' is a blank string of the width
+    ' is a blank string of the width; a window past the end of the record is error 50, the windows
+    ' before it in the statement kept
     FUNCTION PlyFieldAdd$(BYVAL n AS LONG, BYVAL size AS LONG, BYVAL id AS LONG, BYVAL first AS LONG)
       n = PlyFile&(n)
       IF size < 0 OR size > 32767 THEN PlyError 5
       IF first THEN PLYTFEND&(n) = 0
+      IF PLYTFEND&(n) + size > PLYTREC&(n) THEN PlyError 50
       PLYTFIELD$(n) = PLYTFIELD$(n) + MKL$(id) + MKL$(PLYTFEND&(n)) + MKL$(size)
       PLYTFEND&(n) = PLYTFEND&(n) + size
       PlyFieldAdd$ = SPACE$(size)
     END FUNCTION
 
-    ' The window of a FIELD variable: its offset times 65536 plus its width cut at the end of the
-    ' record, the last FIELD of the variable counting; -1 for none
+    ' The window of a FIELD variable: its offset times 65536 plus its width, the last FIELD of the
+    ' variable counting; -1 for none
     FUNCTION PlyFieldAt&(BYVAL n AS LONG, BYVAL id AS LONG)
       DIM t AS STRING, i AS LONG, o AS LONG, w AS LONG
       t = PLYTFIELD$(n)
@@ -414,7 +416,6 @@ internal static class PbFileHelpers {
         IF CVL(t, i) = id THEN
           o = CVL(t, i + 4)
           w = CVL(t, i + 8)
-          IF w > PLYTREC&(n) - o THEN w = PLYTREC&(n) - o
           IF w > 0 THEN PlyFieldAt& = o * 65536 + w
           EXIT FUNCTION
         END IF
