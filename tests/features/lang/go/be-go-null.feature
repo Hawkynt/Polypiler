@@ -134,6 +134,26 @@ Feature: Go backend: strings and arrays that may be null
     And f of "abc" gives "abc3"
     And f of "ab" gives "a1"
 
+  Scenario: The rows of a table do not name their type
+    Given the JavaScript source "const ROWS = [[1, 2, 3], [4, 5, 6]]; /** @param {string} s */ export function f(s) { return ROWS[s.length][1] * 10 + ROWS[1][s.length]; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "{1, 2, 3},"
+    And the package contains "{4, 5, 6},"
+    And f of "" gives 24
+    And f of "a" gives 55
+
+  Scenario: A row alone does not get a line of its own
+    Given the JavaScript source "const ROWS = [[1, 2, 3]]; /** @param {string} s */ export function f(s) { return ROWS[0][s.length] * 10 + ROWS.length; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "{{1, 2, 3}}"
+    And f of "ab" gives 31
+
+  Scenario: An object in a list leaves out its type, a field names it
+    Given the JavaScript source "class Size { constructor(min, max) { this.min = min; this.max = max; } } class A { constructor(k) { this.sizes = [new Size(k, 2), new Size(3, k + 4)]; } } /** @param {string} s */ export function f(s) { const a = new A(s.length); return a.sizes[0].min * 100 + a.sizes[1].min * 10 + a.sizes[1].max; }"
+    When it is translated to Go for "go1.27"
+    Then the package does not contain "&Size{Min"
+    And f of "ab" gives 236
+
   Scenario: An element is appended to the list itself
     Given the JavaScript source "const all = []; class A { constructor() { this.held = []; } } function put(a, n) { all.push(n); a.held.push(n + 1); return all.length * 10 + a.held.length; } /** @param {string} s */ export function f(s) { const a = new A(); put(a, s.length); return put(a, 1); }"
     When it is translated to Go for "go1.27"

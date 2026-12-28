@@ -219,6 +219,9 @@ public static partial class GoEmitter {
     if ((capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile))
       tree = GoNewValues.Run(tree);
 
+    // Behind every pass that reads the type of a literal.
+    tree = GoPlainElements.Run(tree);
+
     var result = GoTargetPasses.Pipeline.Run(tree!, profile, passes);
     return (result with { Applications = [.. appended, .. result.Applications] }, writer.HelperTexts);
   }
