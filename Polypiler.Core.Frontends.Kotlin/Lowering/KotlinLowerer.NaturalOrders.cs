@@ -33,19 +33,42 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, call, $"{name} of a {Spelled(type)} is outside the imported subset: the subset has the natural order of numbers, strings, booleans and enum entries");
 
     var listType = IrType.List(element);
-    var items = name is "sort" or "sortDescending" ? this.Once(receiver, "items") : this.Once(this.Copy(receiver, listType), "items");
     if (name is "max" or "min" or "maxOrNull" or "minOrNull") {
       var orNull = name.EndsWith("OrNull", StringComparison.Ordinal);
-      return new IrCall(this.NaturalExtreme(listType, name.StartsWith("max", StringComparison.Ordinal), orNull, call), orNull ? Nullable(element, call) : element, [items]);
+      return new IrCall(this.NaturalExtreme(listType, name.StartsWith("max", StringComparison.Ordinal), orNull, call), orNull ? Nullable(element, call) : element,
+        [type.IsList ? receiver : this.Copy(receiver, listType)]);
     }
 
-    var keys = element.IsInteger && element.EnumType is null || element.IsString ? items : this.Once(new IrCall(this.NaturalKeys(listType), IrType.List(KeyOf(element)), [items]), "keys");
-    var sort = new IrCall(this.StableSort(listType, keys.Type, name is "sortedDescending" or "sortDescending"), IrType.Void, [items, keys]);
-    if (name is "sort" or "sortDescending")
-      return sort;
+    var descending = name is "sortedDescending" or "sortDescending";
+    return name is "sort" or "sortDescending" ? new IrCall(this.NaturalSort(listType, descending), IrType.Void, [receiver])
+      : new IrCall(this.NaturalSorted(type, descending), listType, [receiver]);
+  }
 
-    this._pending.Add(new IrExprStmt(sort));
-    return items;
+  /// <summary><c>sort()</c> and <c>sortDescending()</c> of a list in place: the stable sort by the elements themselves, or by the integers that order them.</summary>
+  private string NaturalSort(IrType listType, bool descending) {
+    var element = listType.Element!;
+    var own = element.IsInteger && element.EnumType is null || element.IsString;
+    var keysType = own ? listType : IrType.List(KeyOf(element));
+    var keysOf = own ? null : this.NaturalKeys(listType);
+    var stable = this.StableSort(listType, keysType, descending);
+    return this.Helper($"natural sort {listType} {(descending ? "descending" : "ascending")}", IrType.Void, [new IrLocal("items", listType)], parameters => {
+      var items = Local(parameters[0]);
+      return [new IrExprStmt(new IrCall(stable, IrType.Void, [items, keysOf is null ? items : new IrCall(keysOf, keysType, [items])]))];
+    });
+  }
+
+  /// <summary><c>sorted()</c> and <c>sortedDescending()</c> of a list or a set: a new list, sorted; a function of the module, so that it runs where the call stands.</summary>
+  private string NaturalSorted(IrType type, bool descending) {
+    var listType = IrType.List(type.Element!);
+    var sort = this.NaturalSort(listType, descending);
+    return this.Helper($"natural sorted {type} {(descending ? "descending" : "ascending")}", listType, [new IrLocal("source", type)], parameters => {
+      var items = new IrLocal("items", listType);
+      return [
+        new IrDeclare(items, this.Copy(Local(parameters[0]), listType)),
+        new IrExprStmt(new IrCall(sort, IrType.Void, [Local(items)])),
+        new IrReturn(Local(items))
+      ];
+    });
   }
 
   /// <summary>The integer that orders an element that is no integer and no string: the bits of <see cref="FloatOrder"/>, a boolean as 0 or 1, an enum entry's ordinal.</summary>

@@ -25,6 +25,9 @@ internal sealed partial class KotlinLowerer {
     return this.IsChar(value) ? this.Char(unwrapped) : unwrapped;
   }
 
+  /// <summary>A value where one of a type goes: as it is where the type is nullable, so that a null stays one, else as <see cref="Value"/> gives it.</summary>
+  private IrExpr ValueFor(IrExpr value, IrType type) => type.IsOptional ? value : this.Value(value);
+
   /// <summary>
   /// A value evaluated once where it stands: a local the statement declares, assigned by the node
   /// that is the value. Unlike <see cref="Once"/>, nothing is evaluated before the statement.

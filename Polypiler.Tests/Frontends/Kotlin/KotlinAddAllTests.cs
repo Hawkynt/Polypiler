@@ -43,6 +43,10 @@ public sealed class KotlinAddAllTests {
   [TestCase("fun f(a: Int): String { val raw = mutableListOf(1, 2); raw -= raw; val s = mutableSetOf(1, 2); s += s; val e = mutableListOf<Int>(); e += emptyList(); e -= listOf(1); return \"$raw $s $e\" }", "[] [1, 2] []")]
   // a set's addAll and removeAll.
   [TestCase("fun f(n: Int): String { val s = mutableSetOf(1); val a = s.addAll(listOf(1)); val b = s.addAll(listOf(2)); val c = s.removeAll(listOf(5)); return \"$a $b $c $s\" }", "false true false [1, 2]")]
+  // a null is an element of a list of nullable elements.
+  [TestCase("fun f(a: Int): String { val l = mutableListOf<Int?>(1); l += null; l.add(null); val x: Int? = null; l += x; l += 4; return \"$l\" }", "[1, null, null, null, 4]")]
+  [TestCase("fun f(a: Int): String { val l = mutableListOf<Int?>(1, null, 2, null); l -= listOf<Int?>(null, 1); return \"$l ${l.addAll(listOf(null, 5))} $l ${l.removeAll(listOf<Int?>(5))} $l\" }", "[2] true [2, null, 5] true [2, null]")]
+  [TestCase("fun f(a: Int): String { val l = mutableListOf<Int?>(1, null, 2, null); val x: Int? = null; val r = l.remove(x); l -= x; l[0] = null; return \"$l $r ${l.contains(x)} ${l.indexOf(x)} ${l.contains(2)}\" }", "[null, 2] true true 0 true")]
   public void ManyElements_ChangeTheCollectionInPlace(string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected));
 

@@ -20,6 +20,9 @@ public sealed class KotlinNaturalOrdersTests {
   private const string Prelude = """
     enum class Kind { POSTER, FANART, NFO }
     data class P(val x: Int)
+    var log = ""
+    fun e(n: Int): Int { log += "e$n;"; return n }
+    fun g(): List<Int> { log += "g;"; return listOf(2, 3, 1) }
     fun t(d: Double): String = if (d.isNaN()) "NaN" else if (d == 0.0) (if (1.0 / d < 0.0) "-0" else "0") else "${d.toInt()}"
     fun ds(): List<Double> = listOf(1.0, Double.NaN, -0.0, 0.0, -1.0, 0.0)
 
@@ -50,12 +53,18 @@ public sealed class KotlinNaturalOrdersTests {
   [TestCase("listOf(1).sorted().joinToString(\",\") + \"|\" + emptyList<Long>().sorted().joinToString(\",\") + \"|\" + listOf(7).min()", "1||7")]
   [TestCase("try { emptyList<Int>().max(); \"no\" } catch (e: NoSuchElementException) { \"nse\" }", "nse")]
   [TestCase("try { emptyList<String>().min(); \"no\" } catch (e: NoSuchElementException) { \"nse\" }", "nse")]
+  // Where the call stands in its expression, not before it; the integers the IR compares only widened.
+  [TestCase("\"${e(1)} ${g().sorted()} ${e(3)} $log\"", "1 [1, 2, 3] 3 e1;g;e3;")]
+  [TestCase("\"${listOf(5.toByte(), (-1).toByte()).sorted()} ${listOf(300.toShort(), (-300).toShort()).sortedDescending()} ${listOf(5, -1, 200).sortedBy { it.toByte() }} ${setOf((-3).toByte(), 7.toByte()).max()}\"", "[-1, 5] [300, -300] [200, -1, 5] 7")]
+  [TestCase("\"${e(1)} ${g().maxOrNull()} ${g().min()} $log\"", "1 3 1 e1;g;g;")]
   public void TheNaturalOrder_IsKotlins(string body, string expected)
     => Assert.That(PrototypeFixture.InterpretedOutcome(Import(body), new PrototypeCall("f", [])), Is.EqualTo(expected));
 
   // The C# translation gives the same.
   [TestCase("ds().sorted().joinToString(\",\") { t(it) }")]
   [TestCase("\"${t(listOf(1.0, Double.NaN).max())} ${t(listOf(-0.0, 0.0).min())} ${listOf(\"b\", \"B\", \"a\").sorted()} ${listOf(3L, 1L).minOrNull()}\"")]
+  [TestCase("\"${e(1)} ${g().sorted()} ${e(3)} $log\"")]
+  [TestCase("\"${listOf(5.toByte(), (-1).toByte()).sorted()} ${listOf(300.toShort(), (-300).toShort()).sortedDescending()} ${listOf(5, -1, 200).sortedBy { it.toByte() }} ${setOf((-3).toByte(), 7.toByte()).max()}\"")]
   public void TheCSharp_GivesTheSame(string body) {
     var module = Import(body);
     var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Net100)[0].Content, false);

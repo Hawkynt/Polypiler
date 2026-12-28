@@ -400,38 +400,6 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(name, target, [source, .. java ? (IrExpr[])[Integer(capacity)] : []]);
   }
 
-  /// <summary>
-  /// <c>list.addAll(xs)</c> and <c>set.addAll(xs)</c> of a list or a set of the same elements: each element added in the
-  /// order of <c>xs</c>; whether the receiver changed. A list's own elements, added to it, are those it had before.
-  /// </summary>
-  private IrExpr AddAll(IrExpr target, IrExpr source, KExpression at) {
-    if (source.Type.IsMap() || !source.Type.IsCollection || source.Type.Element != target.Type.Element)
-      throw Refuse(KotlinFrontend.Memory, at, $"addAll of a {Spelled(source.Type)} to a {Spelled(target.Type)} is outside the imported subset: it takes a list or a set of the same elements");
-
-    var name = this.Helper($"addAll {target.Type} {source.Type}", IrType.Bool, [new IrLocal("target", target.Type), new IrLocal("source", source.Type)], parameters => {
-      var element = target.Type.Element!;
-      var changed = new IrLocal("changed", IrType.Bool);
-      IrStmt Add(IrExpr value) => target.Type.IsList
-        ? new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(parameters[0]), value]))
-        : new IrIf(new IrCollection(IrCollectionOp.SetAdd, IrType.Bool, [Local(parameters[0]), value]), new IrBlock([new IrAssign(changed, new IrConst(IrType.Bool, 1))]), null);
-      List<IrStmt> body = [new IrDeclare(changed, target.Type.IsList ? new IrBinary(IrBinaryOp.NotEqual, Count(Local(parameters[1])), Integer(0)) : new IrConst(IrType.Bool, 0))];
-      if (source.Type.IsList) {
-        var (count, index) = (new IrLocal("count", IrType.I32), new IrLocal("index", IrType.I32));
-        body.Add(new IrDeclare(count, Count(Local(parameters[1]))));
-        body.Add(new IrDeclare(index, Integer(0)));
-        body.Add(new IrFor(new IrBinary(IrBinaryOp.Less, Local(index), Local(count)), new IrBlock([Add(Get(Local(parameters[1]), Local(index)))]),
-          new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, Local(index), Integer(1)))])));
-      } else {
-        var item = new IrLocal("element", element);
-        body.Add(new IrForEachCollection(Local(parameters[1]), EnumerationMode.Checked, item, null, new IrBlock([Add(Local(item))])));
-      }
-
-      body.Add(new IrReturn(Local(changed)));
-      return body;
-    });
-    return new IrCall(name, IrType.Bool, [target, source]);
-  }
-
   /// <summary><c>map.putAll(other)</c> of a map of the same keys and values: each entry put in the order of <c>other</c>.</summary>
   private IrExpr PutAll(IrExpr target, IrExpr source, KExpression at) {
     if (source.Type != target.Type)
@@ -533,7 +501,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary><c>value in collection</c>: an element of a list or a set, a key of a map.</summary>
   private IrExpr CollectionContains(IrExpr collection, IrExpr value, KNode at) {
     var key = collection.Type.Key ?? collection.Type.Element!;
-    value = this.Coerce(this.Value(value), key, at);
+    value = this.Coerce(this.ValueFor(value, key), key, at);
     return collection.Type.Kind switch {
       IrTypeKind.List => new IrBinary(IrBinaryOp.GreaterOrEqual, this.IndexOf(collection, value), Integer(0)),
       IrTypeKind.Set => new IrCollection(IrCollectionOp.SetContains, IrType.Bool, [collection, value]),
@@ -1080,7 +1048,7 @@ internal sealed partial class KotlinLowerer {
     var type = receiver.Type;
     var element = type.Element!;
     var key = type.Key ?? element;
-    IrExpr Argument(int index, IrType wanted) => this.Coerce(this.Value(this.Expression(arguments[index], wanted)), wanted, arguments[index]);
+    IrExpr Argument(int index, IrType wanted) => this.Coerce(this.ValueFor(this.Expression(arguments[index], wanted), wanted), wanted, arguments[index]);
     IrExpr Op(IrCollectionOp op, IrType result, params IrExpr[] operands) => new IrCollection(op, result, [receiver, .. operands]);
     if (this.NaturalOrder(name, receiver, arguments, call) is { } natural)
       return natural;
@@ -1109,8 +1077,6 @@ internal sealed partial class KotlinLowerer {
         return this.Copy(receiver, IrType.List(element));
       case ("toSet" or "toMutableSet", 0) when !type.IsMap():
         return this.Copy(receiver, this.Checked(IrType.Set(element, MapOrder.Insertion), call));
-      case ("addAll", 1) when !type.IsMap():
-        return this.AddAll(receiver, this.Value(this.Expression(arguments[0], type)), arguments[0]);
       case ("putAll", 1) when type.IsMap():
         return this.PutAll(receiver, this.Value(this.Expression(arguments[0], type)), arguments[0]);
     }
@@ -1302,7 +1268,7 @@ internal sealed partial class KotlinLowerer {
       return true;
     }
 
-    IrExpr Added() => this.Coerce(this.Value(this.Expression(assignment.Value, element)), element, assignment.Value);
+    IrExpr Added() => this.Coerce(this.ValueFor(this.Expression(assignment.Value, element), element), element, assignment.Value);
     var change = (assignment.Operator, collection.Type.IsList) switch {
       ("+=", true) => new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [collection, Added()]),
       ("+=", false) => new IrCollection(IrCollectionOp.SetAdd, IrType.Bool, [collection, Added()]),

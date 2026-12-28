@@ -300,7 +300,9 @@ internal sealed partial class KotlinLowerer {
     if (name is not ("sortedWith" or "minWithOrNull" or "maxWithOrNull") || call is not { Arguments: [var argument], Trailing: null } || argument is KNamedArgument or KSpread)
       return null;
 
-    if (this.ProbedType(member.Receiver) is not { } type || !(type.IsList || type.IsArray || type.Kind == IrTypeKind.Set))
+    var probedType = this.ProbedType(member.Receiver);
+    // The receiver of xs?.sortedWith(…) is known to hold a value here.
+    if ((probedType is { IsOptional: true } ? probedType.Underlying : probedType) is not { } type || !(type.IsList || type.IsArray || type.Kind == IrTypeKind.Set))
       return null;
 
     var element = type.Element!;
@@ -308,19 +310,19 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Type, call, $"{name} of Char elements is outside the imported subset: the IR's list holds their codes");
 
     var listType = this.Checked(IrType.List(element), call);
-    var statements = new List<IrStmt>();
-    var saved = this._pending.ToList();
-    this._pending.Clear();
-    var items = this.NewLocal("items", listType);
-    statements.Add(new IrDeclare(items, new IrCollection(IrCollectionOp.ListNew, listType, [])));
-    this.Each(member.Receiver, statements, (value, _, body) => body.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(items), value]))));
+    var source = this.Value(this.Expression(member.Receiver, null));
+    var items = type.IsArray ? new IrCollection(IrCollectionOp.ListFromArray, listType, [source]) : this.Copy(source, listType);
+    var before = this._pending.Count;
     var comparator = this.ComparatorArgument(argument, element, name);
-    this.Flush(statements);
-    IrExpr result = name == "sortedWith"
-      ? new IrCall(this.SortedWith(listType), listType, [new IrLocalRef(items), comparator])
-      : new IrCall(this.Extreme(listType, name == "maxWithOrNull"), Nullable(element, call), [new IrLocalRef(items), comparator]);
-    this.Restore(saved, statements);
-    return result;
+    // What the comparator needs evaluated goes before the statement, and the receiver before that; a lambda alone evaluates nothing.
+    if (this._pending.Skip(before).Any(statement => statement is not IrDeclare { Initializer: IrLambda })) {
+      var gathered = this.NewLocal("items", listType);
+      this._pending.Insert(before, new IrDeclare(gathered, items));
+      items = new IrLocalRef(gathered);
+    }
+
+    return name == "sortedWith" ? new IrCall(this.SortedWith(listType), listType, [items, comparator])
+      : new IrCall(this.Extreme(listType, name == "maxWithOrNull"), Nullable(element, call), [items, comparator]);
   }
 
   /// <summary>
@@ -362,7 +364,9 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private string Extreme(IrType listType, bool greatest) {
     var element = listType.Element!;
-    return this.Helper($"{(greatest ? "max" : "min")} with {listType}", IrType.Optional(element), [new IrLocal("items", listType), new IrLocal("comparator", ComparatorType(element))], parameters => {
+    // The least of nullable elements may be the null itself, which is the result's null.
+    var result = element.IsOptional ? element : IrType.Optional(element);
+    return this.Helper($"{(greatest ? "max" : "min")} with {listType}", result, [new IrLocal("items", listType), new IrLocal("comparator", ComparatorType(element))], parameters => {
       var (items, comparator) = (parameters[0], parameters[1]);
       var i = new IrLocal("i", IrType.I32);
       var best = new IrLocal("best", element);
@@ -371,7 +375,7 @@ internal sealed partial class KotlinLowerer {
       IrExpr Count() => new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrLocalRef(items)]);
       var replaced = new IrBinary(greatest ? IrBinaryOp.Less : IrBinaryOp.Greater, new IrInvoke(IrType.I32, new IrLocalRef(comparator), [new IrLocalRef(best), new IrLocalRef(next)]), new IrConst(IrType.I32, 0));
       return [
-        new IrIf(new IrBinary(IrBinaryOp.Equal, Count(), new IrConst(IrType.I32, 0)), new IrBlock([new IrReturn(new IrNone(IrType.Optional(element)))]), null),
+        new IrIf(new IrBinary(IrBinaryOp.Equal, Count(), new IrConst(IrType.I32, 0)), new IrBlock([new IrReturn(new IrNone(result))]), null),
         new IrDeclare(best, At(new IrConst(IrType.I32, 0))),
         new IrDeclare(i, new IrConst(IrType.I32, 1)),
         new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(i), Count()), new IrBlock([
@@ -379,7 +383,7 @@ internal sealed partial class KotlinLowerer {
           new IrIf(replaced, new IrBlock([new IrAssign(best, new IrLocalRef(next))]), null),
           new IrAssign(i, new IrBinary(IrBinaryOp.Add, new IrLocalRef(i), new IrConst(IrType.I32, 1)))
         ])),
-        new IrReturn(new IrSome(new IrLocalRef(best)))
+        new IrReturn(AsNullable(new IrLocalRef(best), result))
       ];
     });
   }

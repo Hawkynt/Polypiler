@@ -38,6 +38,11 @@ public sealed class KotlinComparatorsTests {
     }
     val bestFirst: Comparator<Item> = compareByDescending<Item> { it.year ?: 0 }.thenByDescending { it.size ?: 0L }.thenBy { it.name }
     fun sizeOf(item: Item): Long? = item.size
+    var log = ""
+    fun e(n: Int): Int { log += "e$n;"; return n }
+    fun g(): List<Int> { log += "g;"; return listOf(2, 3, 1) }
+    class Down : Comparator<Int> { init { log += "down;" }; override fun compare(a: Int, b: Int): Int = b - a }
+    fun down(l: List<Int>?): String = "${l?.sortedWith(Down())}"
 
     """;
 
@@ -87,6 +92,11 @@ public sealed class KotlinComparatorsTests {
   [TestCase("\"${compareValues(\"a\", \"e\")} ${compareValues(1.5, 1.5)} ${compareBy<Byte> { it }.compare(1, 5)} ${compareBy<Kind> { it }.compare(Kind.POSTER, Kind.NFO)} ${compareBy<Int?> { it }.compare(5, null)} ${compareBy<Boolean> { it }.compare(true, false)} ${compareBy<Long> { it }.compare(1L, 9L)}\"", "-4 0 -4 -2 1 1 -1")]
   [TestCase("names(items().sortedWith(compareBy<Item> { it.name }.then(compareByDescending { it.year })))", "a,a,b,c,d")]
   [TestCase("\"${listOf(3f, 1.5f, 2f).minWithOrNull(compareBy<Float> { kotlin.math.abs(it - 1f) - if (it > 1f) 0.5f else 0f })?.let { (it * 10f).toInt() }}\"", "15")]
+  // Where the call stands in its expression, the receiver before the comparator; nullable elements; a safe call.
+  [TestCase("\"${e(1)} ${g().sortedWith(compareBy { it })} ${g().maxWithOrNull(compareBy { it })} ${e(3)} $log\"", "1 [1, 2, 3] 3 3 e1;g;g;e3;")]
+  [TestCase("\"${g().sortedWith(Down())} $log\"", "[3, 2, 1] g;down;")]
+  [TestCase("\"${listOf<Int?>(3, null, 1).minWithOrNull(compareBy { it })} ${listOf<Int?>(3, null, 1).maxWithOrNull(compareBy { it })} ${listOf<Int?>().maxWithOrNull(compareBy { it })}\"", "null 3 null")]
+  [TestCase("down(null) + down(g())", "null[3, 2, 1]")]
   public void TheComparator_OrdersAsKotlinDoes(string body, string expected)
     => Assert.That(Run(body), Is.EqualTo(expected));
 
@@ -95,6 +105,9 @@ public sealed class KotlinComparatorsTests {
   [TestCase("words().sortedWith(ByLength().reversed()).joinToString(\",\")")]
   [TestCase("names(items().sortedWith(by(true) { it.size }))")]
   [TestCase("\"${items().minWithOrNull(compareBy(Folded) { it.name })?.size}\"")]
+  [TestCase("\"${e(1)} ${g().sortedWith(compareBy { it })} ${g().maxWithOrNull(compareBy { it })} ${e(3)} $log\"")]
+  [TestCase("\"${g().sortedWith(Down())} $log\"")]
+  [TestCase("\"${listOf<Int?>(3, null, 1).minWithOrNull(compareBy { it })} ${listOf<Int?>(3, null, 1).maxWithOrNull(compareBy { it })} ${listOf<Int?>().maxWithOrNull(compareBy { it })}\"")]
   public void TheCSharp_SortsTheSame(string body) {
     var module = Import(body);
     var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Net100)[0].Content, false);
