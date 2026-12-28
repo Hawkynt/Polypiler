@@ -61,6 +61,12 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>The methods that hide an inherited method of the same key with another number of parameters (#2371).</summary>
   public IReadOnlyList<Candidate> Hiders { get; init; } = [];
 
+  /// <summary>
+  /// Whether the module may hold an object of exactly a class (#4165): one it makes with <c>new</c> or exports, which outside code
+  /// may make; any class where it makes objects of a class it computes.
+  /// </summary>
+  public Func<ClassModel, bool> MayHold { get; init; } = _ => true;
+
   /// <summary>Every statement of the body of <see cref="ModuleInitializer"/> as lowered, with the statement of the source it comes from.</summary>
   public Dictionary<IrStmt, Node> ModuleSites { get; } = new(ReferenceEqualityComparer.Instance);
 

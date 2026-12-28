@@ -110,10 +110,13 @@ internal sealed partial class Lowering {
         if (Binder.KeyOf(callee) is not { } key || types.MethodOf(owner, key, call) is not { } invoked)
           throw this.Unsupported(callee, $"the method {types.Text(callee.Property)} of {owner.Name}, which it does not have");
 
-        // A method a class below declares is called of the object as one of that class (#2619).
+        // A method a class below declares is called of the object as one of that class (#2619); of one of that class or none where
+        // the module may hold an object without it, whose call throws the TypeError node throws rather than trap on a cast (#4165).
         var below = owner.Member(MemberKind.Method, key) is null ? types.DeclaringMethod(owner, key) : null;
         this.Hidden(call, callee, below ?? owner, invoked);
-        var target = below is null ? this.Expression(callee.Object) : new IrCast(IrType.Object(below.Ir), this.Expression(callee.Object));
+        var target = below is null ? this.Expression(callee.Object)
+          : this.Always(owner, below) ? new IrCast(IrType.Object(below.Ir), this.Expression(callee.Object))
+          : new IrAsCast(IrType.Object(below.Ir), this.Expression(callee.Object));
         var reached = ClassModel.MethodOf(invoked);
         return this.Site(new IrMethodCall(types.ModelOf(invoked).ReturnType, reached, target, this.Arguments(call, call.Arguments, invoked)) { Kind = Dispatch(reached) }, call);
       case MemberExpression { Object: MemberExpression { Property: Identifier { Name: "prototype" } } } member:
@@ -237,14 +240,25 @@ internal sealed partial class Lowering {
     if (owner.Member(MemberKind.Getter, key) is { } getter)
       return this.Site(new IrMethodCall(types.ModelOf(getter).ReturnType, ClassModel.MethodOf(getter), (held ?? this.Expression(member.Object)), []) { Kind = Dispatch(ClassModel.MethodOf(getter)) }, member);
 
-    // A property a class below declares is read of the object as one of that class (#2437).
+    // A property a class below declares is read of the object as one of that class (#2437), where every object of the class the
+    // module may hold is one, or every store of the field read stores one; of any other, node reads undefined, which no cast
+    // gives, so the read is refused (#4165).
     if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declaring(owner, key) is { } below)
-      return this.Property(member, below, new IrCast(IrType.Object(below.Ir), this.Expression(member.Object)));
+      return this.Always(owner, below) || this.Stored(member.Object, below)
+        ? this.Property(member, below, new IrCast(IrType.Object(below.Ir), this.Expression(member.Object)))
+        : throw this.Unsupported(member, $"the property {key} of {owner.Name}, which only some objects of it have");
 
     throw this.Unsupported(member, owner.Member(MemberKind.Method, key) is not null
       ? "a method taken from its object"
       : owner.Member(MemberKind.Setter, key) is not null ? $"a read of the property {key}, which has no getter" : $"the property {key} of {owner.Name}, which it does not have");
   }
+
+  /// <summary>
+  /// Whether every object of a class or of a class below it that the module may hold is one of <paramref name="below"/> (#4165):
+  /// then a cast to it cannot trap.
+  /// </summary>
+  private bool Always(ClassModel owner, ClassModel below)
+    => types.Classes.Values.Where(type => type.Lineage.Contains(owner) && this.MayHold(type)).All(type => type.Lineage.Contains(below));
 
   /// <summary>
   /// An assignment to a property: a static field of a class, a field of an object, or the setter of
