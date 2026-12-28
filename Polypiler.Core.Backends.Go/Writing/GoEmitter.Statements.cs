@@ -24,6 +24,12 @@ public static partial class GoEmitter {
     /// <summary>The appends of the function being written to lists nothing but their variable can reach yet.</summary>
     private readonly HashSet<IrStmt> _private = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The lists that are the slice variable itself (#3853).</summary>
+    private readonly HashSet<IrLocal> _slices = [];
+
+    /// <summary>The arrays of such lists the function returns, which are the slices themselves.</summary>
+    private readonly HashSet<IrExpr> _handedOver = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The conversions of a float in the function being written that a test proves to be exact, and the number each converts.</summary>
     private readonly Dictionary<IrExpr, IrExpr> _exact = new(ReferenceEqualityComparer.Instance);
 
@@ -44,6 +50,11 @@ public static partial class GoEmitter {
       this._shared.Clear();
       this._made.Clear();
       this._private.Clear();
+      this._slices.Clear();
+      this._handedOver.Clear();
+      this._found.Clear();
+      this._missing.Clear();
+      this._ok = null;
       this._exact.Clear();
       this._indexes.Clear();
       this._ascii = function is null ? GoAsciiTexts.None : GoAsciiTexts.Of(function);
@@ -96,6 +107,8 @@ public static partial class GoEmitter {
 
       this._made.UnionWith(GoNullness.MadeLists(function));
       this._private.UnionWith(GoPrivateLists.Appends(function));
+      this._slices.UnionWith(GoSliceLists.Variables(function));
+      this._handedOver.UnionWith(GoSliceLists.Returned(function, this._slices));
       foreach (var (conversion, number) in GoExactIndexes.Conversions(function))
         this._exact[conversion] = number;
 
@@ -262,6 +275,11 @@ public static partial class GoEmitter {
           continue;
         }
 
+        if (index + 1 < statements.Count && this.LookedUp(statements, index, output, ends)) {
+          ++index;
+          continue;
+        }
+
         if (this.Joined(statements, index) is var count and > 1) {
           this.AppendJoined([.. statements.Skip(index).Take(count)], output);
           index += count - 1;
@@ -357,7 +375,7 @@ public static partial class GoEmitter {
         case IrReturn { Value: { } value } when this.Leaves(Way.Return):
           return this.LeaveWith(this.As(value, this._result));
         case IrReturn result:
-          return this.As(result.Value, this._result) is IrConditional chosen ? this.ReturnChoice(chosen) : [new GoReturn([this.Expression(this.As(result.Value, this._result))])];
+          return this.As(result.Value, this._result) is IrConditional chosen && !this.IsLookup(chosen) ? this.ReturnChoice(chosen) : [new GoReturn([this.Expression(this.As(result.Value, this._result))])];
         case IrThrow thrown:
           return [this.Panic(thrown.Exception)];
         case IrRethrow:
@@ -385,9 +403,12 @@ public static partial class GoEmitter {
       if (declaration.Initializer is not { } given)
         return [this.Unset(local)];
 
+      if (this._slices.Contains(local))
+        return [new GoAssign([Name(name)], ":=", [this.MadeItems((IrCollection)given)])];
+
       var initializer = this.As(given, this.PlaceType(local));
 
-      if (initializer is IrConditional choice) {
+      if (initializer is IrConditional choice && !this.IsLookup(choice)) {
         // The variable is zero as it is declared: only the other arm assigns it.
         var choiceStatements = this.AssignChoice(Name(name), choice, IsZero(choice.WhenFalse));
         return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(this.PlaceType(local)), [])), .. choiceStatements];
@@ -428,7 +449,7 @@ public static partial class GoEmitter {
 
       value = this.As(value, this.PlaceType(local));
       var target = Name(this.LocalName(local));
-      if (value is IrConditional choice) {
+      if (value is IrConditional choice && !this.IsLookup(choice)) {
         var written = this.AssignChoice(target, choice).ToList();
         return written is [GoIf { Else: null } kept] && GoSyntaxRewriter.Names(kept).Count(name => name == target.Name) == 1 ? [kept, .. this.OnlyUse(local)] : written;
       }
@@ -500,28 +521,24 @@ public static partial class GoEmitter {
     /// <param name="choice">The conditional.</param>
     /// <param name="isHeld">Whether the place holds the value of the second arm already.</param>
     private IEnumerable<GoStmt> AssignChoice(GoExpr target, IrConditional choice, bool isHeld = false) {
-      var condition = this.Expression(choice.Condition);
-      var (whenTrue, truePrelude) = this.Capture(this.As(choice.WhenTrue, choice.Type));
-      var (whenFalse, falsePrelude) = this.Capture(this.As(choice.WhenFalse, choice.Type));
+      var (clause, condition, ((whenTrue, truePrelude), (whenFalse, falsePrelude))) = this.Chosen(choice, () => (this.Capture(this.As(choice.WhenTrue, choice.Type)), this.Capture(this.As(choice.WhenFalse, choice.Type))));
       // An arm that keeps the variable as it is has nothing to assign: go vet reports the self-assignment.
       static bool Keeps(GoExpr target, GoExpr value, List<GoStmt> prelude) => prelude.Count == 0 && IsItself(target, value);
       if (isHeld || Keeps(target, whenFalse, falsePrelude))
-        return [new GoIf(null, condition, new GoBlock([.. truePrelude, new GoAssign([target], "=", [whenTrue])]), null)];
+        return [new GoIf(clause, condition, new GoBlock([.. truePrelude, new GoAssign([target], "=", [whenTrue])]), null)];
 
       if (Keeps(target, whenTrue, truePrelude))
-        return [new GoIf(null, Not(condition), new GoBlock([.. falsePrelude, new GoAssign([target], "=", [whenFalse])]), null)];
+        return [new GoIf(clause, Not(condition), new GoBlock([.. falsePrelude, new GoAssign([target], "=", [whenFalse])]), null)];
 
-      return [new GoIf(null, condition,
+      return [new GoIf(clause, condition,
         new GoBlock([.. truePrelude, new GoAssign([target], "=", [whenTrue])]),
         new GoBlockStmt(new GoBlock([.. falsePrelude, new GoAssign([target], "=", [whenFalse])])))];
     }
 
     /// <summary><c>return c ? a : b</c> as <c>if c { return a }</c> and <c>return b</c>.</summary>
     private IEnumerable<GoStmt> ReturnChoice(IrConditional choice) {
-      var condition = this.Expression(choice.Condition);
-      var (whenTrue, truePrelude) = this.Capture(this.As(choice.WhenTrue, choice.Type));
-      var (whenFalse, falsePrelude) = this.Capture(this.As(choice.WhenFalse, choice.Type));
-      return [new GoIf(null, condition, new GoBlock([.. truePrelude, new GoReturn([whenTrue])]), null), .. falsePrelude, new GoReturn([whenFalse])];
+      var (clause, condition, ((whenTrue, truePrelude), (whenFalse, falsePrelude))) = this.Chosen(choice, () => (this.Capture(this.As(choice.WhenTrue, choice.Type)), this.Capture(this.As(choice.WhenFalse, choice.Type))));
+      return [new GoIf(clause, condition, new GoBlock([.. truePrelude, new GoReturn([whenTrue])]), null), .. falsePrelude, new GoReturn([whenFalse])];
     }
 
     /// <summary>
@@ -617,6 +634,9 @@ public static partial class GoEmitter {
     /// <c>if</c> outdented, as Go is written, unless it declares a name the enclosing block could have.
     /// </summary>
     private IEnumerable<GoStmt> If(IrIf conditional, bool ends) {
+      if (this.KeyTestOf(conditional.Condition) is { } test)
+        return this.LookUp(conditional, test, ends);
+
       var condition = this.Expression(conditional.Condition);
       var then = this.Statements(conditional.Then.Statements, ends: ends);
       if (conditional.Else is not { } otherwise)
@@ -629,12 +649,15 @@ public static partial class GoEmitter {
       }
 
       if (otherwise.Statements is [IrIf chained]) {
-        var (_, prelude) = this.Capture(chained.Condition);
-        if (prelude.Count == 0) {
+        if (this.KeyTestOf(chained.Condition) is not null || this.Capture(chained.Condition).Prelude.Count == 0) {
+          var saved = this._prelude;
+          this._prelude = [];
           this._scopes.Add([]);
           var inner = this.If(chained, ends).ToList();
           this._scopes.RemoveAt(this._scopes.Count - 1);
-          if (inner is [GoIf elseIf])
+          var ahead = this._prelude;
+          this._prelude = saved;
+          if (inner is [GoIf elseIf] && ahead.Count == 0)
             return [new GoIf(null, condition, new GoBlock(then), elseIf)];
         }
       }

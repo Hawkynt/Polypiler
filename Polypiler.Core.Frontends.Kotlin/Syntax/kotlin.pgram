@@ -172,8 +172,9 @@ MemberDeclaration[KDeclaration]:
 EnumEntrySeq[List<KEnumEntry>]: e=EnumEntry es=(',' !';' !'}' x=&&(EnumEntry) { x })* tc=[','] { Gathered(e, es) }
 EnumEntry[KEnumEntry]: an=Annotations at=HERE n=NAME a=[?same_line '(' x=&&(Arguments) { x }] b=[BraceTree] { new KEnumEntry(n.Text, a ?? [], b is not null) { At = at.At } }
 
-# An interface or type alias: read to its body, which is skipped, and refused by name.
+# A type alias of one type (#3830); a generic one, or one of a suspending function type, is read to its end and refused by name.
 Unsupported[KDeclaration]:
+    | ?alias_ahead at='typealias' n=NAME '=' t=&&(Type) { new KTypeAlias(n.Text, t) { At = at.At } }
     | at='typealias' n=[NAME] r=UnsupportedRest body=[BraceTree] { new KUnsupportedDeclaration(this.UnsupportedKind(at.Text), n?.Text ?? "") { At = at.At } }
 UnsupportedRest: (!'{' !'}' !END u=UnsupportedPiece)*
 UnsupportedPiece: t=ParenTree { t } | ?not_decl_boundary x=NOTEND { x }
@@ -184,7 +185,7 @@ Type[KTypeRef]:
     | ?parenthesized_type at='(' t=&&(Type) &&')' q=[?same_line m='?' { m }] { t with { Nullable = t.Nullable || q is not null } }
     | at='(' ps=[!')' x=FunctionTypeParameters { x }] &&')' &&'->' r=&&(Type) { new KTypeRef("->", [.. ps ?? [], r], false) { At = at.At, IsFunction = true } }
     | ?receiver_type_ahead at=HERE rc=ReceiverType '(' ps=[!')' x=FunctionTypeParameters { x }] &&')' &&'->' r=&&(Type) { new KTypeRef("->", [.. ps ?? [], r], false) { At = at.At, IsFunction = true, Receiver = rc } }
-    | at=HERE n=&&(QualifiedDotName) a=['<' u=&&(TypeArgs) &&'>' { u }] q=[?same_line m='?' { m }] { new KTypeRef(n, a ?? [], q is not null) { At = at.At } }
+    | at=HERE n=&&(QualifiedDotName) a=['<' u=&&(TypeArgs) &&'>' { u }] q=[?same_line m='?' { m }] { this.Aliased(new KTypeRef(n, a ?? [], q is not null) { At = at.At }) }
 # The receiver of a function type with one (spec: functionType), Outer.Inner.() -> Unit, and the dot after it.
 ReceiverType[KTypeRef]:
     | at=HERE n=QualifiedDotName a=['<' u=&&(TypeArgs) &&'>' { u }] q=['?'] '.' { new KTypeRef(n, a ?? [], q is not null) { At = at.At } }
@@ -196,7 +197,7 @@ TypeArgs[List<KTypeRef>]: t=TypeArg ts=(',' t=&&(TypeArg) { t })* { Gathered(t, 
 TypeArg[KTypeRef]: t='*' { new KTypeRef("*", [], true) { At = t.At } } | t=&&(Type) { t }
 
 # The type as a speculation reads it: a function type fails it where Type refuses.
-TypeSoft[KTypeRef]: at=HERE h=NAME t=('.' n=NAME { n })* a=['<' u=TypeArgsSoft '>' { u }] q=[?same_line m='?' { m }] { new KTypeRef(this.Dotted(h, t), a ?? [], q is not null) { At = at.At } }
+TypeSoft[KTypeRef]: at=HERE h=NAME t=('.' n=NAME { n })* a=['<' u=TypeArgsSoft '>' { u }] q=[?same_line m='?' { m }] { this.Aliased(new KTypeRef(this.Dotted(h, t), a ?? [], q is not null) { At = at.At }) }
 TypeArgsSoft[List<KTypeRef>]: t=TypeArgSoft ts=(',' t=TypeArgSoft { t })* { Gathered(t, ts) }
 TypeArgSoft[KTypeRef]: t='*' { new KTypeRef("*", [], true) { At = t.At } } | t=TypeSoft { t }
 
@@ -307,7 +308,7 @@ Primary[KExpression]:
     | TryExpression
     | at='object' st=[Supertypes] b=&&(ClassBody) { new KObjectExpression(st ?? [], b.Members) { At = at.At } }
     | ?this_label_ahead t=NAME '@' n=NAME { new KName("this@" + n.Text) { At = t.At } }
-    | t=NAME { new KName(t.Text) { At = t.At } }
+    | t=NAME { this.NameOf(t) }
     | t='::' n=&&(NAME) { new KReference(null, n.Text) { At = t.At } }
     | h=HERE { throw this.Error("an expression expected, found " + this.Found()) }
 

@@ -5,7 +5,7 @@
 `Polypiler.Core.Backends.Go` writes one Go module per IR module: `go.mod`, the package file and
 `polyrt.go` with the helpers the package calls. As every backend it builds a syntax tree
 (`Syntax/GoSyntax.cs`, shaped after `go/ast`), runs its target passes (`Passes/GoWordAppends.cs`:
-O0141, appended words; `Passes/GoTargetPasses.cs`: O0501, unused helper removal) and prints the tree (`Printing/GoPrinter.cs`). `GoSyntaxReader` reads
+O0141, appended words; `Passes/GoUpdates.cs`, `Passes/GoListCapacities.cs`; `Passes/GoTargetPasses.cs`: O0501, unused helper removal) and prints the tree (`Printing/GoPrinter.cs`). `GoSyntaxReader` reads
 the printed subset back for the parse-back sweep and reads the Go text of the helpers into the tree.
 
 ```mermaid
@@ -168,7 +168,9 @@ effect summaries of the module (#3414): `(*s.h)[4] = add32((*s.h)[4], e)` needs 
 writes nothing, `t + next()` does where `next` writes what `t` was read from. So does an operand that may
 panic in front of one that writes, panics or may never end, except where both can only panic for an index
 outside an array, which is one trap: `t[2] = xor32(t[2], add32(t[1], t[0]))`. `x op= y` is written where `y` does not
-write `x`, `a[i] op= y` where `y` writes nothing (#3044). A constant, `nil` among them, waits in no
+write `x`, `a[i] op= y` where `y` writes nothing (#3044); what is narrowed or joined on the way, `state[0] ^= 80` and
+`x ^= a ^ b`, is made a step in the finished tree (#3901, `Passes/GoUpdates.cs`), while `x + a + b` stays, since floats
+are not associative. A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
 is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`
@@ -471,7 +473,7 @@ typed ones of the slice, none boxed; the operations are Go's own on the slice, w
 | IR | Go |
 | --- | --- |
 | a new list; of elements | `&[]T{}`; `&[]T{a, b}` |
-| of an array; an array of a list | `t := slices.Clone(a)` and `&t`; `slices.Clone(*l)`; before 1.21 `append([]T{}, a...)`, which is never `nil`. An array made in place is not copied, nor is a slice the expression itself makes, `append([]T{}, x...)` (#3114) |
+| of an array; an array of a list | `t := slices.Clone(a)` and `&t`; `slices.Clone(*l)`; before 1.21 `append([]T{}, a...)`, which is never `nil`. An array made in place is not copied, nor is a slice the expression itself makes, `append([]T{}, x...)` (#3114), nor what nobody else holds (#3906, below) |
 | count, get, set | `int32(len(*l))`, `(*l)[i]`, `(*l)[i] = v`, `(*l)[i] ^= v`, `(*l)[i]++` |
 | add, clear | `*l = append(*l, v)`, `*l = (*l)[:0]` |
 | insert | `*l = slices.Insert(*l, int(i), v)`, before 1.21 `*l = append((*l)[:i], append([]T{v}, (*l)[i:]...)...)` |
@@ -543,6 +545,36 @@ A struct Go's `==` compares so is left to `slices`, and so is the literal `null`
 since Go compares no slices. JavaScript's `indexOf` finds no NaN among numbers, and neither it nor `includes` compares the fields of a record. A search among elements of `bigint`, among
 arrays of a struct without fields, or by `Equals` among those of an interface some record implements is `PLY2151`.
 
+A variable that only ever names the list made for it needs no pointer (#3853, `Writing/GoSliceLists.cs`): it is the
+slice, `l := []int32{}`, `l = append(l, v)`, `l[i]`, and its address, `&l`, is the list to every other holder - an
+argument, a field, an element, a result. That address never changes, since the variable is declared once and given no
+other list; one that is assigned again, bound in an expression, passed by reference, or that no operation of the
+function works on stays a pointer. The array of such a list that is returned, `return l`, is the slice itself where
+operations alone ever named the list, no closure captures it, the function has no `try` whose handler could read it
+behind the `return`, and no module compares the identity of such arrays; anywhere else it is a copy.
+
+Such a slice made empty has room for what is appended to it, `result := make([]uint8, 0, 16)` or
+`l := make([]int32, 0, 2+2*len(a))`, where every append is counted (#3900, `Passes/GoListCapacities.cs`, over the finished
+tree): appends of elements and of words in the block of the declaration, and in loops there that a constant or a length
+bounds and nothing leaves early. The declaration then stands in front of the first statement that names the slice, behind
+the length it asks for. An end the program is only given does not count - all of the memory is asked for at once, and the
+loop may panic long before that end - nor does a constant above 65536 elements, or more than 256 for one of a length. A slice with one more append under a
+condition, or whose address a function or a variable is given, is made without a capacity, and so is one with a single
+append, which allocates once by itself.
+
+A copy between the two is left out where nobody needs it (#3906, `Passes/GoIdleCopies.cs`, over the finished tree):
+
+| Go before | Go after | where |
+| --- | --- | --- |
+| `slices.Clone(*hexToBytes(s))` | `*hexToBytes(s)` | the function gives only slices it has made, or a parameter that was made for it (`Passes/GoOwnedSlices.cs`) |
+| `t := make([]T, n)`, `u := slices.Clone(t)` | `u := make([]T, n)` | nobody else holds `t`, and nothing names it again |
+| `t := slices.Clone(*p)`, `*l = append(*l, t...)` | `*l = append(*l, *p...)` | the next statement alone reads the copy |
+| `concat0(slices.Clone(*p), b)` | `concat0(*p, b)` | the function writes nothing but what it made, and neither keeps nor gives back the parameter |
+
+A slice is held by whoever is given it as a field, an element or a variable, by a closure, by `defer`, by a method and by
+a function value, which may be any. The last two rows evaluate a source later than its copy, so another trap of the statement
+may come first: a module that asks for a class of the library ([exceptions](#exceptions)) keeps those copies.
+
 ## Indexes
 
 Go indexes with an integer of any type and panics on every value outside the slice. An array of the IR has at most
@@ -590,6 +622,25 @@ removed entry keeps the way back to the one in front of it. The slots of .NET ha
 long as nothing is removed; a loop over such a map in a module that removes from one of the type is
 `PLY2160`, and so is a checked loop whose body may insert. The identity of two maps is `PLY2151`.
 O0501 removes the methods of `plyOrderedMap` nothing calls.
+
+A test for a key and the reads of its value behind it are one lookup of Go's own `map` (#3854, `Writing/GoEmitter.Lookups.cs`):
+
+| IR | Go |
+| --- | --- |
+| `if` on the test, plain or negated | `if _, ok := m[k]; ok { … }`, `!ok` |
+| with reads of the key's value where it is present | `if value, ok := m[k]; ok { … value … }`, by the name of the variable that holds it: `if v, ok := m[k]; ok` |
+| C#'s `TryGetValue(k, out var v)` | the same with `v`, which is zero in the other branch; `v, ok := m[k]` in front of the `if` where `v` is read behind it; `v := m[k]` where no branch does anything |
+| a choice, assigned, returned or in an expression | the clause at the `if` it is written as |
+| a choice of the value and zero | `m[k]` |
+| the insertion of a key known to be absent | `m[k] = v` |
+| `if` on the insertion into a set | `if _, ok := s[k]; !ok { s[k] = struct{}{}; … }` |
+
+The map and the key are variables no closure writes, constants, globals, fields of those or a conversion of one: `m[int32(b)]`.
+A read is answered up to
+the first statement of the branch that may change a map of the type, in itself or in what it calls, or give the
+variable, the field or the key another value; the operands of that statement still are. Behind it, in a loop that
+changes the map and in a closure the read is `plyMapGet`. A `BigInteger` has a zero of its own, so its two branches stay.
+Tests inside `&&` and `||` and maps that keep their order have the forms of the table above.
 
 ## Lazy sequences
 

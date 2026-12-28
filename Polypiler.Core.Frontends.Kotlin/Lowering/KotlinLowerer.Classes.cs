@@ -701,10 +701,16 @@ internal sealed partial class KotlinLowerer {
 
       foreach (var unsupported in type.Members.OfType<KUnsupportedDeclaration>())
         this.Guard(unsupported, () => throw Refuse(KotlinFrontend.Type, unsupported, $"the {unsupported.Kind} of the class '{type.Name}' is outside the imported subset"));
+
+      foreach (var alias in type.Members.OfType<KTypeAlias>())
+        this.Guard(alias, () => throw NestedAlias(alias));
     }
 
     foreach (var unsupported in container.Statics.OfType<KUnsupportedDeclaration>())
       this.Guard(unsupported, () => throw Refuse(KotlinFrontend.Type, unsupported, $"the {unsupported.Kind} '{unsupported.Name}' is outside the imported subset"));
+
+    foreach (var alias in container.Statics.OfType<KTypeAlias>())
+      this.Guard(alias, () => throw NestedAlias(alias));
 
     foreach (var nested in container.Nested.Values)
       this.DeclareFunctions(nested);
@@ -1712,4 +1718,8 @@ internal sealed partial class KotlinLowerer {
 
   #endregion
 
+
+  /// <summary>A type alias inside a class or an object, which only the top of a file declares here (#3830).</summary>
+  private static KotlinRefusal NestedAlias(KTypeAlias alias)
+    => Refuse(KotlinFrontend.Type, alias, $"the typealias '{alias.Name}' inside a class or an object is outside the imported subset: one at the top of a file is in it");
 }
