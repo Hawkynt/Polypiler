@@ -11,7 +11,8 @@ using static Polypiler.Tests.Backends.Go.GoIr;
 namespace Polypiler.Tests.Backends.Go;
 
 /// <summary>
-/// Variables declared where they get their value (#3949). <c>be-go-null.feature</c> runs a package with them.
+/// Variables declared where they get their value (#3949) and in the block that uses them (#3960).
+/// <c>be-go-null.feature</c> runs a package with them.
 /// </summary>
 [TestFixture]
 public sealed class LateDeclarationTests {
@@ -36,6 +37,45 @@ public sealed class LateDeclarationTests {
   [TestCase("switch a {\ncase 1:\n\tvar t int32\n\tt = a\n\treturn t\n}\nreturn a", "switch a {\ncase 1:\n\tt := a\n\treturn t\n}\nreturn a", TestName = "Late declaration: in a clause")]
   public void TheFirstAssignment_IsTheDeclaration(string body, string expected) => Assert.That(Joined(body), Is.EqualTo(expected));
 
+  [TestCase("var t int32\na++\nif a > 3 {\n\tt = a\n\tb[0] = t\n}\nreturn a", "a++\nif a > 3 {\n\tt := a\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration: an arm")]
+  [TestCase("var t int32\nif a > 3 {\n\ta++\n} else {\n\tt = a\n\tb[0] = t\n}\nreturn a", "if a > 3 {\n\ta++\n} else {\n\tt := a\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration: the other arm")]
+  [TestCase("var t int32\nif a > 3 {\n\ta++\n} else if a > 2 {\n\tt = a\n\tb[0] = t\n}\nreturn a", "if a > 3 {\n\ta++\n} else if a > 2 {\n\tt := a\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration: an arm of a chain")]
+  [TestCase("var t int32\nif a > 3 {\n\ta++\n\tif a > 5 {\n\t\tt = a\n\t} else {\n\t\tt = 1\n\t}\n\tb[0] = t\n}\nreturn a", "if a > 3 {\n\ta++\n\tvar t int32\n\tif a > 5 {\n\t\tt = a\n\t} else {\n\t\tt = 1\n\t}\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration: in front of a choice")]
+  [TestCase("var t int32\nif a > 3 {\n\tt += a\n\tb[0] = t\n}\nreturn a", "if a > 3 {\n\tvar t int32\n\tt += a\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration: its zero is read in an arm")]
+  [TestCase("var t int32\nfor a > 3 {\n\ta--\n\tt = b[a]\n\tb[0] += t\n}\nreturn a", "for a > 3 {\n\ta--\n\tt := b[a]\n\tb[0] += t\n}\nreturn a", TestName = "Inner declaration: a loop")]
+  [TestCase("var t int32\nfor i := range b {\n\tif i > 3 {\n\t\tt = b[i]\n\t\tb[0] += t\n\t}\n}\nreturn a", "for i := range b {\n\tif i > 3 {\n\t\tt := b[i]\n\t\tb[0] += t\n\t}\n}\nreturn a", TestName = "Inner declaration: an arm in a loop")]
+  [TestCase("var t []int32\nfor a > 3 {\n\ta--\n\tt = b\n\tkeep(t[1:])\n}\nreturn a", "for a > 3 {\n\ta--\n\tt := b\n\tkeep(t[1:])\n}\nreturn a", TestName = "Inner declaration: a loop takes a part of a slice")]
+  [TestCase("var t int32\nswitch a {\ncase 1:\n\tt = a\n\tb[0] = t\n}\nreturn a", "switch a {\ncase 1:\n\tt := a\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration: a clause")]
+  [TestCase("var t int32\n{\n\tt = a\n\tb[0] = t\n}\nreturn a", "{\n\tt := a\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration: a block")]
+  [TestCase("{\n\tvar t int32\nL:\n\tfor {\n\t\tt = b[a]\n\t\tif t > 3 {\n\t\t\tbreak L\n\t\t}\n\t\ta++\n\t}\n}\nreturn a", "{\nL:\n\tfor {\n\t\tt := b[a]\n\t\tif t > 3 {\n\t\t\tbreak L\n\t\t}\n\t\ta++\n\t}\n}\nreturn a", TestName = "Inner declaration: a loop with a label")]
+  [TestCase("var t int32\na++\nb[0] = a\nif a > 3 {\n\tt = a\n}\nreturn t", "a++\nb[0] = a\nvar t int32\nif a > 3 {\n\tt = a\n}\nreturn t", TestName = "Inner declaration: next to the first use")]
+  [TestCase("var t int32\nvar u int32\nif a > 3 {\n\tt = a\n\tu = t\n}\nreturn t + u", "var t int32\nvar u int32\nif a > 3 {\n\tt = a\n\tu = t\n}\nreturn t + u", TestName = "Inner declaration: two keep their order")]
+  [TestCase("var t int32\nvar u int32\na++\nif a > 3 {\n\tt = a\n\tu = t\n}\nreturn t + u", "a++\nvar t int32\nvar u int32\nif a > 3 {\n\tt = a\n\tu = t\n}\nreturn t + u", TestName = "Inner declaration: two move and keep their order")]
+  public void TheBlockThatUsesIt_DeclaresIt(string body, string expected) => Assert.That(Joined(body), Is.EqualTo(expected));
+
+  [TestCase("var t int32\nif a > 3 {\n\tt = a\n} else {\n\tt = 1\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration stays: both arms")]
+  [TestCase("var t int32\nif t < a {\n\tt = a\n}\nreturn a", TestName = "Inner declaration stays: the condition")]
+  [TestCase("var t int32\nif t = a; a > 3 {\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration stays: the statement in front of a condition")]
+  [TestCase("var t int32\nfor t < a {\n\tt = b[t]\n}\nreturn a", TestName = "Inner declaration stays: the condition of a loop")]
+  [TestCase("var t int32\nfor a > 3 {\n\ta--\n\tt += a\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration stays: a loop adds to it")]
+  [TestCase("var t int32\nfor a > 3 {\n\ta--\n\tif a > 5 {\n\t\tt = a\n\t}\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration stays: a pass reads what one before wrote")]
+  [TestCase("var t int32\nfor a > 3 {\n\ta--\n\tif a > 5 {\n\t\tb[0] = t\n\t\tt = a\n\t}\n}\nreturn a", TestName = "Inner declaration stays: read first in an arm of a loop")]
+  [TestCase("var t int32\nfor a > 3 {\n\ta--\n\tt = a\n\tkeep(&t)\n}\nreturn a", TestName = "Inner declaration stays: a loop takes its address")]
+  [TestCase("var t int32\nfor a > 3 {\n\ta--\n\tt = a\n\tkeep(func() int32 {\n\t\treturn t\n\t})\n}\nreturn a", TestName = "Inner declaration stays: a loop makes a closure of it")]
+  [TestCase("var t [4]int32\nfor a > 3 {\n\ta--\n\tt = four(a)\n\tkeep(t[:])\n}\nreturn a", TestName = "Inner declaration stays: a loop takes a part of an array")]
+  [TestCase("var t Block\nfor a > 3 {\n\ta--\n\tt = four(a)\n\tkeep(t[:])\n}\nreturn a", TestName = "Inner declaration stays: a loop takes a part of a named array")]
+  [TestCase("var t int32\nfor t = range b {\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration stays: the variable of a range")]
+  [TestCase("var t int32\nswitch t {\ncase 1:\n\tt = a\n}\nreturn a", TestName = "Inner declaration stays: the tag of a switch")]
+  [TestCase("var t int32\nswitch a {\ncase t:\n\tt = a\n}\nreturn a", TestName = "Inner declaration stays: a value of a clause")]
+  [TestCase("var t int32\nswitch a {\ncase 1:\n\tt = a\n\tb[0] = t\ncase 2:\n\tt = 2\n\tb[1] = t\n}\nreturn a", TestName = "Inner declaration stays: two clauses")]
+  [TestCase("var t int32\nif a > 3 {\n\tt := a\n\tb[0] = t\n}\nreturn a", TestName = "Inner declaration stays: another variable of its name")]
+  [TestCase("var t T\nif a > 3 {\n\tT := a\n\tt = make2(T)\n\tkeep(t)\n}\nreturn a", TestName = "Inner declaration stays: a variable with the name of its type")]
+  [TestCase("{\n\tvar t int32\n\tif a > 3 {\n\t\tgoto L\n\t}\n\tif a > 2 {\n\t\tt = a\n\t\tb[0] = t\n\t}\nL:\n\ta++\n}\nreturn a", TestName = "Inner declaration stays: a function with a goto")]
+  public void WhereAnotherPlaceMayNeedIt_ItStays(string body) => Assert.That(Joined(body), Is.EqualTo(body));
+
+  [Test]
+  public void AValueOfAnotherType_StandsInTheDeclaration() => Assert.That(Joined("var t int32\nif a > 3 {\n\tt = 5\n\tb[0] = t\n}\nreturn a", givesType: false), Is.EqualTo("if a > 3 {\n\tvar t int32 = 5\n\tb[0] = t\n}\nreturn a"));
+
   [TestCase("var t int32\nif a > 3 {\n\tt = a\n}\nreturn t", TestName = "Late declaration stays: assigned in a branch")]
   [TestCase("var t int32\nfor a > 3 {\n\tt = a\n\ta--\n}\nreturn t", TestName = "Late declaration stays: assigned in a loop")]
   [TestCase("var t int32\nb[0] = t\nt = a\nreturn t", TestName = "Late declaration stays: read before")]
@@ -51,7 +91,7 @@ public sealed class LateDeclarationTests {
   public void AnotherFirstUse_LeavesIt(string body) => Assert.That(Joined(body), Is.EqualTo(body));
 
   [Test]
-  public void AValueOfAnotherType_LeavesIt() => Assert.That(Joined("var t int32\nt = 5\nreturn t", givesType: false), Is.EqualTo("var t int32\nt = 5\nreturn t"));
+  public void AValueOfAnotherType_KeepsTheTypeWritten() => Assert.That(Joined("var t int32\nt = 5\nreturn t", givesType: false), Is.EqualTo("var t int32 = 5\nreturn t"));
 
   [Test]
   public void AHelper_StaysAsItIsWritten() => Assert.That(Joined("var t int32\nt = a\nreturn t", isHelper: true), Is.EqualTo("var t int32\nt = a\nreturn t"));
@@ -70,7 +110,7 @@ public sealed class LateDeclarationTests {
     var product = Bin(IrBinaryOp.Multiply, R(_n), R(_n));
     Assert.That(Written(new IrDeclare(_t, null), new IrAssign(_t, product), new IrReturn(R(_t))), Does.Contain("\tt := n * n\n").And.Not.Contain("var t"));
     Assert.That(Written(new IrDeclare(_t, null), new IrReturn(Bin(IrBinaryOp.Add, new IrBind(_t, product), R(_t)))), Does.Contain("\tt := n * n\n").And.Not.Contain("var t"), "an assignment that is a value");
-    Assert.That(Written(new IrDeclare(_t, null), new IrAssign(_t, I(5)), new IrReturn(R(_t))), Does.Contain("\tvar t int32\n\tt = 5\n"), "a constant would be an int");
+    Assert.That(Written(new IrDeclare(_t, null), new IrAssign(_t, I(5)), new IrReturn(R(_t))), Does.Contain("\tvar t int32 = 5\n"), "a constant would be an int");
   });
 
 }

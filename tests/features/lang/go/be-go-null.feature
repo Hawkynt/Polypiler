@@ -82,6 +82,33 @@ Feature: Go backend: strings and arrays that may be null
     And f of "abc" gives 3
     And f of "abcd" gives 0
 
+  Scenario: A choice in a choice sets the variable itself
+    Given the JavaScript source "/** @param {string} s */ export function f(s) { const n = s.length > 3 ? 'long' : s.length > 2 ? s : s + '!'; return n + n.length; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "} else if "
+    And the package does not contain "n = t"
+    And f of "abcd" gives "long4"
+    And f of "abc" gives "abc3"
+    And f of "ab" gives "ab!3"
+
+  Scenario: A variable one arm uses alone is declared there
+    Given the JavaScript source "class A { constructor(n) { this.name = n; } } function g(a, k) { if (k > 2) { if (!a.name) return 0; return a.name.length + k; } return k; } /** @param {string} s */ export function f(s) { return g(new A(s.length > 3 ? null : s), s.length); }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "t0 := a.Name"
+    And the package does not contain "var t0"
+    And f of "ab" gives 2
+    And f of "abc" gives 6
+    And f of "abcd" gives 0
+
+  Scenario: What follows an arm that leaves is outdented, declarations too
+    Given the JavaScript source "/** @param {string} s */ export function f(s) { if (s.length > 3) { return 'long'; } else { const n = s + s; return n + n.length; } }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "n := s + s"
+    And the package does not contain "} else {"
+    And f of "abcd" gives "long"
+    And f of "ab" gives "abab4"
+    And f of "a" gives "aa2"
+
   Scenario: A string that may be null as an element of a list is refused
     Given a function that puts a string it has tested for null into a list
     When it is checked for Go

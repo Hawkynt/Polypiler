@@ -173,7 +173,12 @@ write `x`, `a[i] op= y` where `y` writes nothing (#3044); what is narrowed or jo
 are not associative. A variable without a first value, `var t *string`, which for one the IR only binds inside an
 expression stands at the top of the function, is declared with the value it gets, `t := a.Name`, where that assignment
 is the first statement to name it and stands among the same ones
-(#3949, `Passes/GoLateDeclarations.cs`). A constant, `nil` among them, waits in no
+(#3949, `Passes/GoLateDeclarations.cs`), or in the one arm, clause or loop that names it; behind any other first use
+`var t *string` stands right in front of it (#3960). It stays outside a loop whose pass may read what one before wrote,
+or that keeps its address or a closure of it. A choice inside a value sets the variable itself: where nothing but
+`r = t` reads the temporary of an `if`, its arms set `r`, and an `else` that holds one `if` alone is `else if`
+(#3959, `Passes/GoHandedValues.cs`). An `else` behind an arm that returns, panics or jumps is left out and its
+statements follow outdented, unless they declare a name of the block around (#3961, `Passes/GoOutdentedElse.cs`). A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
 is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`
