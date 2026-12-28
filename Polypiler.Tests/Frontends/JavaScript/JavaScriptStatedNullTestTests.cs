@@ -100,13 +100,14 @@ public sealed class JavaScriptStatedNullTestTests {
     Assert.That(_compiled.Value.Method("text").Invoke(null, [text]), Is.EqualTo(node), "C#");
   }
 
-  /// <summary>Equivalence class: a stated number, which holds no null of its own, takes one where its function tests for undefined.</summary>
+  /// <summary>Equivalence class: a stated number, which holds no absent value of its own, takes undefined where its function tests for it.</summary>
   [TestCase(null, -1)]
   [TestCase(4, 5)]
   public void AStatedNumber_AdmitsNull(int? k, int node) {
     // The interpreter holds a missing number as a value of its own, which a call from outside cannot pass: C# takes the null.
     Assert.That(Module.Functions.Single(function => function.Name == "count").Parameters[0].Type.IsOptional, Is.True);
-    Assert.That(Convert.ToDouble(_compiled.Value.Method("count").Invoke(null, [k])), Is.EqualTo(node), "C#");
+    // A number undefined reaches is the double undefined + 1 makes a NaN of.
+    Assert.That(Convert.ToDouble(_compiled.Value.Method("count").Invoke(null, [(double?)k])), Is.EqualTo(node), "C#");
   }
 
   /// <summary>Boundary: calls of the file leave the argument out and pass null, which the strict tests both see as the null it holds, as cshake's copyBytes does.</summary>
@@ -176,6 +177,99 @@ public sealed class JavaScriptStatedNullTestTests {
     Assert.That(result.Module, Is.Not.Null, string.Join("; ", result.Diagnostics));
     Assert.That(result.Module!.Functions.Single(function => function.Name == "doubled").Parameters[0].Type, Is.EqualTo(IrType.I32));
     Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module, "doubled", [4])), Is.EqualTo(8));
+  }
+
+  /// <summary>
+  /// Happy path (#2864): a stated number that strict tests tell null from undefined keeps the two apart, whatever reaches it - a
+  /// call that passes null, one that leaves it out, one that passes a number. node gives -120 for k of 0 and -117 for 3.
+  /// </summary>
+  [TestCase(0, -120)]
+  [TestCase(3, -117)]
+  public void StrictTestsOfAStatedNumber_TellNullFromUndefined(int k, int node) {
+    var module = Imported("""
+      /** @param {int32} k @returns {int32} */
+      function kinds(k) { if (k === null) return -1; if (k === undefined) return -2; return k; }
+      /** @param {int32} k @returns {int32} */
+      export function runKinds(k) { return kinds(null) * 100 + kinds() * 10 + kinds(k); }
+      """);
+    // The C# of an optional of both absent values is the struct the command writes, which the missing-set tests run.
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "runKinds", [k])), Is.EqualTo(node));
+  }
+
+  /// <summary>
+  /// Equivalence class (#2864): a stated number of an entry point that strict tests tell apart holds both absent values, each tested
+  /// for itself, never one for the other.
+  /// </summary>
+  [Test]
+  public void AStatedNumberOfAnEntryPoint_HoldsBothAbsentValues() {
+    var module = Imported("""
+      /** @param {int32} k @returns {int32} */
+      export function kinds(k) { if (k === null) return -1; if (k === undefined) return -2; return k; }
+      """);
+    var parameter = module.Functions.Single(function => function.Name == "kinds").Parameters[0].Type;
+    Assert.That(parameter.IsOptional, Is.True);
+    Assert.That(parameter.Missing, Is.EqualTo(IrMissing.Null | IrMissing.Undefined));
+    Assert.That(module.Functions.Single(function => function.Name == "kinds").Body.Statements.SelectMany(IrTree.Nodes).OfType<IrIsNone>().Select(test => test.Missing),
+      Is.EquivalentTo(new[] { IrMissing.Null, IrMissing.Undefined }));
+  }
+
+  /// <summary>
+  /// Boundaries (#2864): the guard of both absent values in the other order, with the operands swapped and with !== and &amp;&amp;, is
+  /// the loose test it is; node gives -110 for k of 0 and -107 for 3.
+  /// </summary>
+  [TestCase("d === undefined || d === null", 0, -110)]
+  [TestCase("null === d || undefined === d", 3, -107)]
+  [TestCase("!(d !== null && d !== undefined)", 3, -107)]
+  public void TheGuardOfBothAbsentValues_IsTheLooseTest(string guard, int k, int node) {
+    var module = Imported($$"""
+      /** @param {uint8[]} d @returns {int32} */
+      function lens(d) { if ({{guard}}) return -1; return d.length; }
+      /** @param {int32} k @returns {int32} */
+      export function runLens(k) { return lens() * 100 + lens(null) * 10 + lens(new Uint8Array(k)); }
+      """);
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "runLens", [k])), Is.EqualTo(node));
+  }
+
+  /// <summary>
+  /// Error paths (#2864): a stated array that strict tests tell null from undefined is refused, as an unstated one is; a guard of two
+  /// variables, or of the same absent value twice, is no guard of both and stays strict.
+  /// </summary>
+  [TestCase("if (d === null) return -1; if (d === undefined) return -2;")]
+  [TestCase("if (d === null || e === undefined) return -1; if (d === undefined) return -2;")]
+  [TestCase("if (d === null || d === null) return -1; if (d === undefined) return -2;")]
+  public void StrictTestsOfAStatedArray_ThatTellNullFromUndefined_AreRefused(string tests) {
+    var result = JavaScriptFrontend.Import("k.mjs", $$"""
+      /** @param {uint8[]} d @param {uint8[]} e @returns {int32} */
+      export function lens(d, e) { {{tests}} return d.length; }
+      """);
+    Assert.That(result.Module, Is.Null);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("holds both null and undefined, and the program tells them apart"));
+  }
+
+  /// <summary>
+  /// Happy path and boundary: a stated string its function tests with <c>=== null || === undefined</c> stays a string that may be
+  /// null, as hash/xxhash3.js's <c>setSeed</c>, and its methods are called on it; node gives 0 for null and the hex digits' count.
+  /// </summary>
+  [TestCase(null, 0)]
+  [TestCase("", 0)]
+  [TestCase("a-b c", 3)]
+  public void AStatedStringTestedForBoth_StaysAString(string? seed, int node) {
+    var module = Imported("""
+      /** @param {string} seed @returns {int32} */
+      export function digits(seed) {
+        if (seed === null || seed === undefined) return 0;
+        return seed.replace(/[^0-9a-fA-F]/g, '').length;
+      }
+      """);
+    Assert.That(module.Functions.Single(function => function.Name == "digits").Parameters.Single().Type, Is.EqualTo(IrType.String));
+    Assert.That(Convert.ToInt32(IrInterpreter.Call(module, "digits", [seed!])), Is.EqualTo(node));
+  }
+
+  private static IrModule Imported(string source) {
+    var result = JavaScriptFrontend.Import("k.mjs", source);
+    Assert.That(result.Module, Is.Not.Null, string.Join("; ", result.Diagnostics));
+    Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
+    return result.Module!;
   }
 
   /// <summary>Error path: a parameter its function does not test is read as it is, and null fails there as in node (a TypeError).</summary>

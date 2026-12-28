@@ -61,7 +61,7 @@ public static partial class JvmEmitter {
   /// <param name="implementations">Supplies the precomputed float and integer helper library module.</param>
   /// <param name="profile">The target JVM profile, or <see langword="null"/> for default.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
-  /// <param name="passes">Whether <see cref="IntegralFloats"/> runs; it does by default.</param>
+  /// <param name="passes">Whether <see cref="IntegralFloats"/> and <see cref="OperatorCalls"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, JvmProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
@@ -70,18 +70,31 @@ public static partial class JvmEmitter {
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
     module = JvmReferences.Lower(module);
+    // In front of all that asks for a length or an index: those of an array are known better than those of a view (#3736).
+    if ((passes ?? TargetPassOptions.Default).Level != OptimizationLevel.None)
+      module = JvmWholeViews.Run(module);
+
     module = JvmWords.Run(module);
     // O0030 before the floats are legalized, in int and long; and again over the helpers of the library the
-    // legalization adds, so that a second legalization finds nothing to do. What conditions bound comes first (#3198).
-    if ((passes ?? TargetPassOptions.Default) is var options && options.Level != OptimizationLevel.None && !options.Disabled.Contains(IntegralFloats.Id))
-      module = JvmCounters.Run(module);
+    // legalization adds, so that a second legalization finds nothing to do. What conditions bound comes first (#3198),
+    // behind the calls that only convert a number (#3460) and the elements that may be missing (#3463).
+    if ((passes ?? TargetPassOptions.Default) is var options && options.Level != OptimizationLevel.None && !options.Disabled.Contains(IntegralFloats.Id)) {
+      var conversions = JvmConversionCalls.Of(module);
+      module = FloatCounters.Run(JvmMissingElements.Run(LibraryLegalization.Lower(module, implementations, (expression, _) => conversions.Rewrite(expression))), passes);
+    }
+
     module = IntegralFloatNarrowing.Run(module, IrType.I64, passes);
+    // Behind the floats: an index that is an integer now has a range (#3666).
+    if ((passes ?? TargetPassOptions.Default).Level != OptimizationLevel.None)
+      module = JvmKnownLengths.Run(module);
+
     var floats = FloatLegalization.Rewrite(intrinsic => floatMode == FloatMode.Accurate && JvmLibrary.WritesFloat(intrinsic));
     var ecma = JvmLibrary.EcmaRewrite();
     var integers = JvmLibrary.IntegerRewrite();
     var legalized = LibraryLegalization.Lower(SequenceFusion.Run(LowerBlockValues(module)), implementations,
       (expression, calls) => floats(expression, calls) ?? ecma(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
-    return IntegralFloatNarrowing.Run(legalized, IrType.I64, passes);
+    // Last: O0030 knows the functions of its results by their calls.
+    return OperatorCalls.Run(IntegralFloatNarrowing.Run(legalized, IrType.I64, passes), passes);
   }
 
   /// <summary>The classfile version of Java 9, the first with <c>java.lang.invoke.VarHandle</c> (#2049).</summary>

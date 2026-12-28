@@ -218,7 +218,7 @@ itself to Go; a panic is compared by its message, without the `runtime error: ` 
 | IR class (trap) | Go panics with |
 | --- | --- |
 | `DivideByZeroException` (`DivideByZero`) | Go's own `integer divide by zero` of `/` and `%`; `division by zero` of `math/big` for an integer of any size |
-| `OverflowException` (`IntegerOverflow`) | `"integer overflow"`: the checked arithmetic, negation and conversions and the signed division of `MinInt` by -1 (`polyrt.go`), and Go's own `makeslice: len out of range` of a negative length |
+| `OverflowException` (`IntegerOverflow`) | `"integer overflow"`: the checked arithmetic, negation and conversions and the signed division of `MinInt` by -1 (`polyrt.go`), and Go's own `makeslice: len out of range` of a negative length. An index checked to be an `i32` is left to Go's own test, `index out of range`, where the module does not ask for a class of the library ([indexes](../architecture/GO-BACKEND.md#indexes), #3461) |
 | `IndexOutOfRangeException` (`IndexOutOfRange`) | Go's own `index out of range [i] with length n` |
 | `ArgumentOutOfRangeException` (`ArgumentOutOfRange`) of a list's index | Go's own `index out of range` or `slice bounds out of range`, which does not tell a list from an array |
 | `ArgumentOutOfRangeException` (`ArgumentOutOfRange`) of a [view](views.md) | `"argument out of range"`: a part, a copy or an endian access outside it (`polyrt.go`) |
@@ -292,10 +292,18 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   and those derived from it among them, since a host operation throws `IoError` -
   and any other member of an exception are refused by name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
-  `super(m)` and `super(m, { cause })` (their `this.name = '…'` is dropped: every backend names the
-  class it writes), `new Error(m)`, `new Error(m, { cause })`, `new RangeError(…)` and `new TypeError(…)`
+  `super(m)` and `super(m, { cause })`, such a class without a constructor down to `Error`, whose implicit
+  `constructor(...args) { super(...args); }` hands `new E()`, `new E(m)` and `new E(m, { cause })` on as
+  `super` would, through every class between (#3677), `new Error(m)`, `new Error(m, { cause })`, `new RangeError(…)` and `new TypeError(…)`
   of the same arguments, each the library exception its class stands for (#2499), `e.message`,
-  `e.cause`, and `instanceof` a class of the file, `Error` (every exception), `RangeError` (the
+  `e.cause`, the name of an error (#3703) - `e.name`, `String(e)`, `e.toString()`, a template hole and
+  `'…' + e` give node's `name: message`, the name alone for an empty message and the message alone for an
+  empty name; `this.name = '…'` and `e.name = '…'` are a field of the topmost class over `Error`, which starts
+  as `Error`, where the file may see the name (a read of it, the text of a caught error, or a throw no `try`
+  catches when the name is not the class's own), and are dropped elsewhere; a class without a store reads
+  `Error`; a class with the field has its text as its own (`IrClassType.Text`), which C# writes as `ToString`,
+  the text .NET prints for an unhandled exception; Rust (#3764), Perl (#3765) and Python (#3766) print their
+  own uncaught text as before; `console.log(e)` stays refused, as node writes the stack -, and `instanceof` a class of the file, `Error` (every exception), `RangeError` (the
   arithmetic family: besides one the source throws, only a `BigInt` division by zero and an invalid
   array length raise it) and `TypeError` (`NullReferenceException`: besides one the source throws, in a
   typed import only a member access on `null` raises it). An error made without a message has the
@@ -376,6 +384,9 @@ resource implements it and that nothing assigns the resource.
 
 No JavaScript level a profile targets has Explicit Resource Management, so `try`/`finally`
 (ECMAScript 3) is the only form; the `const`/`var` choice is the row `const`.
+
+Go writes a scope as a deferred call, `r := NewReader(n)` and `defer r.Dispose()`, of the function where nothing
+follows the scope, otherwise of a function literal ([Go backend](../architecture/GO-BACKEND.md#exceptions), #3653).
 
 - **C# frontend:** `using (T r = e) S`, `using (T a = e1, b = e2) S`, `using (e) S` (the value held in
   a hidden local, so assigning the variable `e` names inside `S` changes nothing), stacked statements,
@@ -564,7 +575,7 @@ deepest first, so the first clause whose JVM class matches runs:
 | `Throwable`, `Exception` | every class |
 | `RuntimeException` | every class but `IoError` (#2720) |
 | `IOException` | `IoError` (#2720) |
-| `FileNotFoundException` | `IoError` of the kind `NotFound`, `IsADirectory` or `PermissionDenied`, the kinds `FileInputStream` and `File.readText` throw it for (#2720) |
+| `FileNotFoundException` | `IoError` of the kind `NotFound`, `IsADirectory` or `PermissionDenied`, the kinds `FileInputStream`, `FileOutputStream` and `File.readText` throw it for (#2720, #2745) |
 | `ArithmeticException` | `ArithmeticException` (a division by zero, an overflow) |
 | `IllegalArgumentException` | `ArgumentException`, `FormatException`, not `ArgumentOutOfRangeException` |
 | `NumberFormatException` | `FormatException` |

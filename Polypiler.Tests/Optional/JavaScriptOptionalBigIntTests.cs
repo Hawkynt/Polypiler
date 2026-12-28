@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
@@ -49,9 +52,9 @@ public sealed class JavaScriptOptionalBigIntTests {
     return result.Module!;
   }
 
-  private static readonly System.Lazy<IrModule> _module = new(Imported);
+  private static readonly Lazy<IrModule> _module = new(Imported);
 
-  private static readonly System.Lazy<GeneratedCSharp> _compiled
+  private static readonly Lazy<GeneratedCSharp> _compiled
     = new(() => GeneratedCSharp.Compile(LegalizedCSharp.Emit(_module.Value, CSharpProfile.Default)[0].Content, false));
 
   private static void AssertText(string function, double n, string expected) {
@@ -129,6 +132,89 @@ public sealed class JavaScriptOptionalBigIntTests {
     var text = RustCrates.ModuleText(RustCrates.Emit(_module.Value));
     Assert.That(text, Does.Contain("fn ply_value_cloned<T: Clone>(value: &Option<T>) -> T {\n    value.as_ref().expect(\"MissingValue\").clone()\n}"));
     Assert.That(text, Does.Contain("ply_value_cloned(&x.clone())"));
+  }
+
+  /// <summary>
+  /// Equivalence classes: what node computes of a BigInt that may be absent without a TypeError - the comparisons, which take null as 0,
+  /// the truth of it - and the count of a shift, which throws where it is null.
+  /// </summary>
+  [TestCase("let x = null; if (n > 0) x = BigInt(n); return String(x < 1n) + String(x >= 0n) + String(1n > x);", 0.0, "truetruetrue")]
+  [TestCase("let x = null; if (n > 0) x = BigInt(n); return String(x < 1n) + String(x >= 0n) + String(1n > x);", 1.0, "falsetruefalse")]
+  [TestCase("let x = null; if (n > 0) x = BigInt(n - 1); return x ? \"true\" : \"false\";", 0.0, "false")]
+  [TestCase("let x = null; if (n > 0) x = BigInt(n - 1); return x ? \"true\" : \"false\";", 1.0, "false")]
+  [TestCase("let x = null; if (n > 0) x = BigInt(n - 1); return x ? \"true\" : \"false\";", 2.0, "true")]
+  [TestCase("let x = undefined; if (n > 0) x = BigInt(n); return !x ? \"none\" : \"some\";", 0.0, "none")]
+  [TestCase("let x = undefined; if (n > 0) x = BigInt(n); return !x ? \"none\" : \"some\";", 1.0, "some")]
+  [TestCase("let x = null; if (n > 0) x = BigInt(n); if (n > 1) x = undefined; return x ? \"some\" : \"none\";", 1.0, "some")]
+  [TestCase("let x = null; if (n > 0) x = BigInt(n); if (n > 1) x = undefined; return x ? \"some\" : \"none\";", 2.0, "none")]
+  [TestCase("let x = null; if (n > 0) x = BigInt(n); try { return String(1n << x); } catch (e) { return \"TypeError\"; }", 0.0, "TypeError")]
+  [TestCase("let x = null; if (n > 0) x = BigInt(n); try { return String(1n << x); } catch (e) { return \"TypeError\"; }", 3.0, "8")]
+  [TestCase("let x = null; if (n > 0) x = BigInt(n); return x === null ? \"none\" : String(1n << x);", 3.0, "8")]
+  public void ABigIntThatMayBeAbsent_ComparesAndTestsAsNodeDoes(string body, double n, string expected)
+    => Assert.That(IrInterpreter.Call(Of(body), "f", [n]), Is.EqualTo(expected));
+
+  /// <summary>Error path: undefined is a NaN to a comparison, which no BigInt is, so the comparison is refused by name.</summary>
+  [Test]
+  public void AComparisonOfABigIntThatMayBeUndefined_IsRefusedByName()
+    => Assert.That(JavaScriptFrontend.Import("refused.mjs", Function("let x = undefined; if (n > 0) x = BigInt(n); return String(x < 1n);")).Diagnostics.Select(diagnostic => diagnostic.Message),
+      Has.Some.Contains("x as a number, which may be undefined"));
+
+  /// <summary>
+  /// Boundaries of the proof an early return gives: a strict test of the absent value that never reaches the variable proves nothing,
+  /// and neither does any test of a variable that a closure or a pattern assigns after it. The Numbers were read right before the
+  /// guard narrowed them, and node makes a NaN of undefined + 1.
+  /// </summary>
+  [TestCase("let x = undefined; if (n > 0) x = n; if (x === null) return \"none\"; return String(x + 1);", 0.0, "NaN")]
+  [TestCase("let x = undefined; if (n > 0) x = n; if (x === null) return \"none\"; return String(x + 1);", 1.0, "2")]
+  [TestCase("let x = undefined; if (n > 0) x = n; return x === null ? \"none\" : String(x + 1);", 0.0, "NaN")]
+  [TestCase("let x = undefined; if (n > 0) x = n; if (x === undefined) return \"none\"; g(); return String(x + 1); function g() { x = undefined; }", 1.0, "NaN")]
+  [TestCase("let x = undefined; const g = () => { x = undefined; return 1; }; if (n > 0) x = n; return x !== undefined ? String(g() + x) : \"none\";", 1.0, "NaN")]
+  [TestCase("let x = undefined; const g = () => { const h = () => { x = undefined; }; h(); return 1; }; if (n > 0) x = n; return x !== undefined ? String(g() + x) : \"none\";", 1.0, "NaN")]
+  [TestCase("let x = undefined; let y = 0; if (n > 0) x = n; if (x === undefined) return \"none\"; [x, y] = [undefined, 1]; return String(x + y);", 1.0, "NaN")]
+  [TestCase("let x = undefined; if (n > 0) x = n; if (x === undefined) return \"none\"; return String(x + 1);", 0.0, "none")]
+  [TestCase("let x = undefined; if (n > 0) x = n; if (x === undefined) return \"none\"; return String(x + 1);", 1.0, "2")]
+  public void AGuardProvesOnlyWhatItTests(string body, double n, string expected)
+    => Assert.That(IrInterpreter.Call(Of(body), "f", [n]), Is.EqualTo(expected));
+
+  /// <summary>Error path: a BigInt that is null where a strict test asks for undefined is not proven present, and traps beside 1n.</summary>
+  [Test]
+  public void ATestOfTheOtherAbsentValue_LeavesTheTrap() {
+    var module = Of("let x = null; if (n > 0) x = BigInt(n); if (x === undefined) return \"none\"; return String(x + 1n);");
+    Assert.That(IrInterpreter.Call(module, "f", [1.0]), Is.EqualTo("2"));
+    Assert.That(() => IrInterpreter.Call(module, "f", [0.0]), Throws.Exception);
+    Assert.That(IrTree.Nodes(module.Functions.Single(function => function.Name == "f").Body).OfType<IrUnwrap>().Where(unwrap => unwrap.Type.IsBigInt), Is.Not.Empty.And.All.Property(nameof(IrUnwrap.IsTested)).False);
+  }
+
+  /// <summary>
+  /// Error path: a BigInt both null and undefined reach has no struct to hold it yet, so a target that needs one refuses it by name;
+  /// JavaScript, which holds both itself, writes it.
+  /// </summary>
+  [TestCase("csharp", false)]
+  [TestCase("python", false)]
+  [TestCase("rust", false)]
+  [TestCase("cpp", false)]
+  [TestCase("javascript", true)]
+  public void ABigIntBothAbsentValuesReach_IsWrittenOrRefusedByName(string target, bool written) {
+    var directory = Path.Combine(Path.GetTempPath(), "polypiler-" + Guid.NewGuid().ToString("N"));
+    try {
+      using var error = new StringWriter();
+      var module = Of("let x = null; if (n > 0) x = BigInt(n); if (n > 1) x = undefined; if (x == null) return \"none\"; return String(x + 1n);");
+      var options = new Dictionary<string, string> { ["--to"] = target, ["--output"] = directory };
+      Assert.That(TranslateCommand.Emit(module, options, TextWriter.Null, error), Is.EqualTo(written ? 0 : TranslateCommand.UnsupportedConstruct));
+      Assert.That(error.ToString(), written ? Is.Empty : Does.Contain($"PLY0103: 'bigint?{{null|undefined}}', an optional of several missing values, cannot be written by the {target} backend"));
+    } finally {
+      if (Directory.Exists(directory))
+        Directory.Delete(directory, true);
+    }
+  }
+
+  private static string Function(string body) => "/** @param {number} n */\nexport function f(n) { " + body + " }\n";
+
+  private static IrModule Of(string body) {
+    var result = JavaScriptFrontend.Import("snippet.mjs", Function(body));
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
+    return result.Module!;
   }
 
   /// <summary>Python, Perl and Rust write the module.</summary>

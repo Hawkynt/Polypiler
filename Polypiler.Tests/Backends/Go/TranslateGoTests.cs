@@ -35,8 +35,8 @@ public sealed class TranslateGoTests {
     return (exitCode, output.ToString(), error.ToString());
   }
 
-  private string Source(string text) {
-    var path = Path.Combine(this._directory, "Calc.cs");
+  private string Source(string text, string name = "Calc.cs") {
+    var path = Path.Combine(this._directory, name);
     File.WriteAllText(path, text);
     return path;
   }
@@ -70,10 +70,10 @@ public sealed class TranslateGoTests {
 
   [Test]
   public void AConstructOutsideTheSubset_IsRefusedWithTheCodeOfTheBackend() {
-    var source = this.Source("public interface IBox { int Get(); } public sealed class Box : IBox { public int Get() => 1; } public static class Calc { public static int Get() { IBox box = new Box(); return box.Get(); } }");
-    var (exitCode, _, error) = Invoke("translate", source, "--from", "csharp", "--to", "go", "--output", this._out);
+    var source = this.Source("def first(n: int) -> int:\n    return next(iter(range(n)))\n", "calc.py");
+    var (exitCode, _, error) = Invoke("translate", source, "--from", "python", "--to", "go", "--output", this._out);
     Assert.That(exitCode, Is.EqualTo((int)ExitCode.UnsupportedConstruct));
-    Assert.That(error, Does.Contain("PLY2150"));
+    Assert.That(error, Does.Contain("PLY2151"));
   }
 
   [Test]

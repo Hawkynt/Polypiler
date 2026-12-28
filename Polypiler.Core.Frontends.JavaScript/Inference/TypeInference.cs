@@ -19,6 +19,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>The shapes of the object literals of the file, which become its structs.</summary>
   public Shapes Shapes { get; } = new();
 
+  /// <summary>The fields of both Arrays and typed arrays that Array.isArray tells apart, which carry the kind of their value (#2792).</summary>
+  public KindTags Kinds { get; } = new();
+
   /// <summary>The enum objects of the file by name, which every function sees wherever no local, constant or variable of the module hides them.</summary>
   public IReadOnlyDictionary<string, EnumObject> Enums { get; init; } = new Dictionary<string, EnumObject>();
 
@@ -40,7 +43,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   private static bool IsStatedLong(JsType stated) => stated is { Kind: JsKind.BigInt, IsStated: true };
 
   /// <summary>The copy of a function each call that the import gave one calls instead of the function, by the callee of the call.</summary>
-  public IReadOnlyDictionary<Node, Candidate> Redirects { get; init; } = new Dictionary<Node, Candidate>();
+  public IReadOnlyDictionary<CallSite, Candidate> Redirects { get; init; } = new Dictionary<CallSite, Candidate>();
 
   /// <summary>Whether a JSDoc integer type of a parameter is a contract rather than a hint (#2450).</summary>
   public bool Contracts { get; init; }
@@ -286,6 +289,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       }
     } while (this.Promote([.. this.Flowing(models)]));
 
+    this.SettleShapes();
+
     // A parameter with a computed default that every call leaves out enters as the default's type or undefined (#2422).
     foreach (var parameter in models.SelectMany(model => model.Parameters).Where(parameter => parameter.Computed is not null && parameter.Entry is { MayBeUndefined: true, Present.Kind: JsKind.Unknown or JsKind.Null }))
       parameter.Entry = JsType.Join(parameter.Type, JsType.UndefinedValue);
@@ -372,13 +377,19 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           parameter.Type = parameter.Entry = stated.IsSigned ? JsType.I32 : JsType.U32;
       }
 
-      // One the function compares with null or undefined is one a caller may pass as either (#2818). A string, an array or an
-      // object holds that as its null already; any other type takes the null of its type, unless the function assigns the
-      // parameter - value = value !== undefined ? value : 0 replaces the absent value, which the variable then never holds -
-      // or a call of the file reaches it, whose arguments say what it takes (special/rc2wrap.js's getRC2Cipher).
-      if (!passed && parameter.ComparedWithAbsent && !parameter.Type.IsAbsent && parameter.Type.Ir is { IsNullable: false }
-          && !model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step))
-        parameter.Type = parameter.Entry = JsType.Join(parameter.Type, JsType.Null);
+      // One the function compares with null or undefined is one a caller may pass them as (#2818), each it tests for, as for one
+      // JSDoc does not state (#1322): === null admits null, === undefined undefined and == both, which strict tests then tell
+      // apart (#2864). A number or a truth value admits none where the function assigns the parameter - value = value !== undefined
+      // ? value : 0 replaces the absent value, which the variable then never holds - or where a call of the file reaches it, whose
+      // arguments say what it takes (special/rc2wrap.js's getRC2Cipher).
+      // A string, an array or an object holds both as its one null, which the tests then test for (#2818).
+      if (parameter.ComparedWithAbsent && !parameter.Type.IsAbsent && parameter.Type.Ir is { IsNullable: false }
+          && !passed && !model.Flows.Exists(flow => flow.Target == parameter && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step)) {
+        if (parameter.ComparedWithNull)
+          parameter.Type = parameter.Entry = JsType.Join(parameter.Type, JsType.Null);
+        if (parameter.ComparedWithUndefined)
+          parameter.Type = parameter.Entry = JsType.Join(parameter.Type, JsType.UndefinedValue);
+      }
 
       return;
     }
@@ -440,15 +451,38 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// (#2650), as the lowering leaves that branch out. Types only widen, so a branch skipped while the variable is decided is taken
   /// up once it no longer is.
   /// </summary>
-  private static bool Reached(Flow flow)
-    => flow.Guards.All(guard => (guard.Typeof is null ? IsArray(guard.Tested.Type) : Typeof(guard.Tested.Type) is { } kind ? kind == guard.Typeof : null) != !guard.Holds);
+  private static bool Reached(Flow flow) => flow.Guards.All(Reached);
+
+  /// <summary>
+  /// Whether a branch a guard sets may run: unless the type the inference gives its variable - the join of what its callers pass, or
+  /// for a function nobody of the file calls the type it is translated with, which its signature enforces - decides the test
+  /// against it; an &amp;&amp; or || where all or any of its parts may.
+  /// </summary>
+  private static bool Reached(KindGuard guard) {
+    if (guard.Parts is { } parts)
+      return guard.All ? parts.All(Reached) : parts.Any(Reached);
+
+    var type = guard.Tested.Type;
+    var decided = guard.Truth ? Truthy(type)
+      : guard.Typeof is null ? IsArray(type)
+      : (guard.Member is null ? Typeof(type) : TypeofLength(type)) is { } kind ? kind == guard.Typeof : null;
+    return decided != !guard.Holds;
+  }
+
+  /// <summary>The truth of a value of a type (ECMA-262 §7.1.2, ToBoolean): true of an array, an object, a Map, a Set or a function no absent value reaches; <see langword="null"/> where the type does not decide it.</summary>
+  internal static bool? Truthy(JsType type)
+    => type is { MayBeNull: false, MayBeUndefined: false, Kind: JsKind.Array or JsKind.Record or JsKind.Object or JsKind.Map or JsKind.Set or JsKind.Function } ? true : null;
+
+  /// <summary>What <c>typeof</c> says of the <c>length</c> of a value of a type: <c>number</c> of an array or a string no absent value reaches; <see langword="null"/> where the type does not decide it.</summary>
+  internal static string? TypeofLength(JsType type)
+    => type is { MayBeNull: false, MayBeUndefined: false, Kind: JsKind.Array or JsKind.String } ? "number" : null;
 
   /// <summary>
   /// What <c>typeof</c> says of a value of a type (ECMA-262 §13.5.3): <c>object</c> of an array - an Array, a typed array or either - an
   /// object, a Map or a Set, which <c>null</c> is as well, and the kind of a number, a string, a boolean, a BigInt or a function no absent value reaches; <see langword="null"/> where
   /// the type does not decide it.
   /// </summary>
-  private static string? Typeof(JsType type) => type switch {
+  internal static string? Typeof(JsType type) => type switch {
     { MayBeUndefined: true } => null,
     { Kind: JsKind.Array or JsKind.Record or JsKind.Object or JsKind.Map or JsKind.Set } => "object",
     { MayBeNull: true } => null,
@@ -461,7 +495,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   };
 
   /// <summary>What <c>Array.isArray</c> of a value of a type is: true of an <c>Array</c> no absent value reaches, false of a number, a string, a boolean or a BigInt; <see langword="null"/> where the type does not decide it.</summary>
-  private static bool? IsArray(JsType type) => type switch {
+  internal static bool? IsArray(JsType type) => type switch {
     { IsMixed: true } => null,
     { Kind: JsKind.Array, IsPlain: true, IsAbsent: false } => true,
     { Kind: JsKind.Number or JsKind.String or JsKind.Boolean or JsKind.BigInt } => false,
@@ -472,7 +506,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   private bool Apply(FunctionModel model, Flow flow) {
     switch (flow.Kind) {
       case FlowKind.Assign:
-        return this.Reach(flow.Target!, Fresh(flow.Target!.Stated, flow.Node, this.Of(flow.Node)), flow.Node) | this.Alias(model, flow.Node, flow.Target!.Type);
+        // A const read only as a condition holds the truth of its value (#2930).
+        var assigned = this.IsTruth(flow.Target!) ? JsType.Boolean : this.Of(flow.Node);
+        return this.Reach(flow.Target!, Fresh(flow.Target!.Stated, flow.Node, assigned), flow.Node) | this.Alias(model, flow.Node, flow.Target!.Type);
       case FlowKind.Grow:
         return this.Grow(model, flow);
       case FlowKind.FieldGrow:
@@ -556,12 +592,19 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
         return (called is { Declared: null } parameter && this.Pass(parameter, flow.Missing ? JsType.UndefinedValue : this.Of(flow.Node), flow.Node))
           | (called is { Declared.IsStated: true } stated && !flow.Missing && this.Shape(stated, this.Of(flow.Node), flow.Node))
+          // A view passed for a typed array JSDoc states is the view the parameter is, as for a stated T[], and a typed array passed beside
+          // it the typed array, which the copies tell apart (#2839).
+          | (called is { Declared: { IsStated: false, Kind: JsKind.Array, IsGrowable: false, IsView: false, IsPlain: false } } typed && !flow.Missing
+            && this.Of(flow.Node) is { Kind: JsKind.Array, IsGrowable: false, IsPlain: false } typedArgument && this.Shape(typed, typedArgument, flow.Node))
           | (called is { Declared: not null } hinted && !flow.Missing && this.Hint(hinted, this.Of(flow.Node)))
           | (called is { Declared: { Kind: JsKind.Array, IsStated: false } } listed && !flow.Missing && this.Listed(listed, this.Of(flow.Node)))
           | (called is { Declared.Kind: JsKind.Object } general && !flow.Missing && this.Generalized(general, this.Of(flow.Node)))
-          | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(reached), called) && this.Alias(model, flow.Node, called.Type))
+          // A view passed for an array of its own is copied where the callee only reads it, or calls a copy for views: no alias (#2839).
+          | (called is not null && !flow.Missing && !this.IsCopiedPerArray(this.ModelOf(reached), called) && !(this.Of(flow.Node).IsView && !called.Type.IsView)
+            && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
           | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
+          | (called is { Declared: not null } nulled && !flow.Missing && this.Nulled(nulled, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
     }
   }
@@ -670,15 +713,37 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// A parameter JSDoc states a string or an object of, of a function the file alone calls, takes the absent values an argument may
   /// be besides the stated type, as it takes the undefined of a missing argument (#2407, #2505): a test of the parameter for null or
   /// undefined then sees them, where the IR's null of the type holds them. An array takes null where JSDoc's array types admit it
-  /// (<see cref="Shape"/>); a number keeps the stated type, which the call converts the argument to.
+  /// (<see cref="Shape"/>); a number keeps the stated type, which the call converts the argument to, unless the function tests it for
+  /// an absent value.
   /// </summary>
   private bool Absent(Variable parameter, JsType argument) {
-    if (!argument.IsAbsent || parameter.Declared!.Kind is not (JsKind.String or JsKind.Object)
+    // A number or a truth value the function tests for null or undefined takes them as well, which its tests tell apart (#2864).
+    if (!argument.IsAbsent || parameter.Declared!.Kind is not (JsKind.String or JsKind.Object) && !(parameter.ComparedWithAbsent && parameter.Declared.Kind is JsKind.Number or JsKind.Boolean)
         || (!argument.MayBeNull || parameter.Entry.MayBeNull) && (!argument.MayBeUndefined || parameter.Entry.MayBeUndefined))
       return false;
 
     var absence = argument.MayBeNull && argument.MayBeUndefined ? JsType.Join(JsType.Null, JsType.UndefinedValue) : argument.MayBeNull ? JsType.Null : JsType.UndefinedValue;
-    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, absence);
+    // A string both reach is a variant, which holds either already (#2029).
+    var entry = JsType.Join(parameter.Entry, absence);
+    if (entry == parameter.Entry)
+      return false;
+
+    parameter.Type = parameter.Entry = entry;
+    this._known.Clear();
+    return true;
+  }
+
+  /// <summary>
+  /// An optional parameter, <c>[name]</c>, is its stated type or undefined (#2936). A null an argument may be is one more absent value
+  /// of it, also where the function is called from outside, so that what tells null from undefined sees both. Says whether a type
+  /// changed.
+  /// </summary>
+  private bool Nulled(Variable parameter, JsType argument) {
+    if (parameter.Declared is not { MayBeUndefined: true } || !argument.MayBeNull || parameter.Entry.MayBeNull || parameter.Entry.Kind == JsKind.Conflict)
+      return false;
+
+    parameter.Entry = parameter.Entry.OrNull();
+    parameter.Type = parameter.Type.Kind == JsKind.Conflict ? parameter.Type : parameter.Type.OrNull();
     this._known.Clear();
     return true;
   }
@@ -717,10 +782,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   }
 
   private bool Absent(Variable parameter) {
-    if (parameter.Entry.MayBeUndefined)
+    // A string null reaches as well is a variant, which holds undefined already (#2029).
+    var entry = JsType.Join(parameter.Entry, JsType.UndefinedValue);
+    if (parameter.Entry.MayBeUndefined || entry == parameter.Entry)
       return false;
 
-    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, JsType.UndefinedValue);
+    parameter.Type = parameter.Entry = entry;
     this._known.Clear();
     return true;
   }
@@ -739,6 +806,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     }
 
     if (parameter.Declared!.ShapedAs(argument) is not { } shaped)
+      return false;
+
+    // A function called from outside keeps the array it states: the calls that pass a view call a copy of it for views (#2839).
+    if (shaped.IsView && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { IsPublic: true })
       return false;
 
     // An Array or a list of wider numbers than JSDoc states is that array, which holds what it holds: the stated elements are a hint (ADR 0300, #2428).
@@ -793,13 +864,21 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
     var reads = parameter.IsParameter
       && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.OnlyRead(owner, parameter)
-      && this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(owner.Parameters.IndexOf(parameter)) is { } overriding && this.OnlyReads(overriding));
+      && this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(owner.Parameters.IndexOf(parameter)) is { } overriding && this.OnlyReads(overriding))
+      && !this.IsOpen(owner);
     this._reading.Remove(parameter);
     if (!reads || this._reading.Count == 0)
       this._readOnly[parameter] = reads;
 
     return reads;
   }
+
+  /// <summary>
+  /// Whether a method is one outside code is meant to implement (#2849): of a public class, its body only throws, and no override of
+  /// the file implements it. What an implementation from outside does with an array is not known, so it reads none.
+  /// </summary>
+  private bool IsOpen(FunctionModel model)
+    => model.Candidate.Class is { IsPublic: true } && model.Candidate.Function.Body is FunctionBody { Body: [ThrowStatement] } && this.OverridesOf(model).Count == 0;
 
   /// <summary>
   /// The functions of the methods that override the method of a function, directly or further down: a call of the method may reach any
@@ -833,16 +912,64 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (index < 0 || call.Arguments.Take(index + 1).Any(item => item is SpreadElement))
       return null;
 
-    if (this.Names.Callee(call.Callee) is { } callee)
-      return this.ModelOf(callee).Parameters.ElementAtOrDefault(index);
+    // The callee is named and its receiver typed in the function that hands the argument on, whichever function asks (#2849).
+    var asking = this._scope;
+    this.Enter(scope);
+    try {
+      if (this.Names.Callee(call.Callee) is { } callee)
+        return this.ModelOf(callee).Parameters.ElementAtOrDefault(index);
 
-    return call.Callee is MemberExpression { Computed: false } member && this.Of(member.Object).Class is { } type && Binder.KeyOf(member) is { } name
-      && this.MethodOf(type, name) is { } method ? this.ModelOf(method).Parameters.ElementAtOrDefault(index) : null;
+      return call.Callee is MemberExpression { Computed: false } member && this.Of(member.Object).Class is { } type && Binder.KeyOf(member) is { } name
+        && this.MethodOf(type, name) is { } method ? this.ModelOf(method).Parameters.ElementAtOrDefault(index) : null;
+    } finally {
+      this._scope = asking;
+    }
+  }
+
+  /// <summary>
+  /// Whether its function only reads a parameter that holds arrays and only reads the arrays it holds as well (#2839): every
+  /// element it takes goes into a variable it only reads, and the parameter is only read besides.
+  /// </summary>
+  public bool OnlyReadsElements(Variable parameter) {
+    if (this._elementsReadOnly.TryGetValue(parameter, out var reads))
+      return reads;
+
+    // A parameter handed on in a cycle of calls reads nothing for certain there.
+    this._elementsReadOnly[parameter] = false;
+    return this._elementsReadOnly[parameter] = this.OnlyReads(parameter)
+      && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.ElementsRead(owner, parameter);
+  }
+
+  private readonly Dictionary<Variable, bool> _elementsReadOnly = new(ReferenceEqualityComparer.Instance);
+
+  private bool ElementsRead(FunctionModel model, Variable parameter) {
+    bool Reads(Node node, Node? parent, Node? above, FunctionModel scope) {
+      if (node is IFunction nested && node != model.Candidate.Function && this._binders.Keys.FirstOrDefault(inner => inner.Candidate.Function == nested) is { } inner)
+        scope = inner;
+
+      if (node is Identifier { Name: var name } && name == parameter.Name && scope.Bindings.GetValueOrDefault(node) is var bound && (bound is not Variable || bound == parameter))
+        return parent switch {
+          MemberExpression { Computed: false } named when named.Property == node => true,
+          MemberExpression { Computed: false, Property: Identifier { Name: "length" } } counted when counted.Object == node => true,
+          MemberExpression { Computed: true } element when element.Object == node => above is VariableDeclarator { Id: Identifier held } declared && declared.Init == parent
+            && scope.Bindings.GetValueOrDefault(held) is Variable local && this.OnlyRead(scope, local)
+            || above is CallExpression handing && this.HandedTo(scope, handing, element) is { } next && this.OnlyReads(next),
+          // Handed on whole, the function it is handed to has to read only the arrays as well; whatever else it does with the
+          // parameter, OnlyReads tells it is a read.
+          CallExpression handing => this.HandedTo(scope, handing, node) is { } next && this.OnlyReadsElements(next),
+          _ => true
+        };
+
+      return node.ChildNodes.All(child => Reads(child, node, parent, scope));
+    }
+
+    return Reads(model.Candidate.Function.Body, null, null, model);
   }
 
   /// <summary>
   /// Whether the function only reads the elements and the length of a parameter (#2431): every use of it takes an element
-  /// that nothing writes, or its length. Handing it on, calling a method of it, or writing an element of it is no read.
+  /// that nothing writes, or its length, or hands it on to a parameter of a function or a method of the file that only reads it (#2839). Calling a method of it,
+  /// or writing an element of it, is no read.
   /// </summary>
   private bool OnlyRead(FunctionModel model, Variable parameter) {
     // A nested function reads its own names: one it declares itself is another variable.
@@ -858,6 +985,18 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         // Handed on to a function or a method of the file that only reads it there, it is read (#2756).
         if (parent is CallExpression handing && handing.Callee != node && this.HandedTo(scope, handing, node) is { } handed)
           return this.OnlyReads(handed);
+        // A variable of the function's own is declared there; what it starts as is no use of it (#2839).
+        if (parent is VariableDeclarator { Id: var declared } && declared == node && !parameter.IsParameter)
+          return true;
+
+
+        // Its elements appended to a list, l.push(...a) or l.push.apply(l, a), are read (#2849): the list holds the elements, not a.
+        // Elements that are references stay shared, and a write through the list's reaches the caller's: those are kept, not read.
+        if ((parameter.Declared ?? parameter.Entry) is { Kind: JsKind.Array, Element.Kind: JsKind.Number or JsKind.BigInt or JsKind.Boolean or JsKind.String }
+          && (parent is SpreadElement && above is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "push" or "unshift" } } }
+            || parent is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "apply" }, Object: MemberExpression { Computed: false, Property: Identifier { Name: "push" or "unshift" } } }, Arguments: [_, var appended] }
+              && appended == node))
+          return true;
 
         // A test of the reference, !a or a == null, and a typed array or an Array made of its elements read it as well (#2611).
         if (parent is UnaryExpression { Operator: Acornima.Operator.LogicalNot }

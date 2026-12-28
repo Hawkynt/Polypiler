@@ -26,6 +26,9 @@ public sealed record GoTrivia(int BlankLines, IReadOnlyList<string> Comments) {
   /// <summary>One blank line, which gofmt keeps between declarations.</summary>
   public static GoTrivia Blank { get; } = new(1, []);
 
+  /// <summary>Whether nothing stands in front.</summary>
+  public bool IsNone => this.BlankLines == 0 && this.Comments.Count == 0;
+
 }
 
 #region Expressions
@@ -145,8 +148,8 @@ public sealed record GoFuncType(IReadOnlyList<GoField> Parameters, IReadOnlyList
 /// <param name="Fields">The fields, in declaration order.</param>
 public sealed record GoStructType(IReadOnlyList<GoField> Fields) : GoExpr;
 
-/// <summary><c>interface { method(parameters) results; … }</c>: an interface type of methods alone.</summary>
-/// <param name="Methods">The methods, each a field of one name whose type is its signature.</param>
+/// <summary><c>interface { Base; method(parameters) results; … }</c>: an interface type of methods and embedded interfaces.</summary>
+/// <param name="Methods">The methods, each a field of one name whose type is its signature, and the interfaces embedded, each a field without a name.</param>
 public sealed record GoInterfaceType(IReadOnlyList<GoField> Methods) : GoExpr;
 
 /// <summary><c>x.(T)</c>: the type assertion, which panics when the interface holds another type.</summary>
@@ -183,7 +186,12 @@ public sealed record GoExprStmt(GoExpr Expression) : GoStmt;
 /// <param name="Left">The places, or the names declared.</param>
 /// <param name="Op">The token.</param>
 /// <param name="Right">The values.</param>
-public sealed record GoAssign(IReadOnlyList<GoExpr> Left, string Op, IReadOnlyList<GoExpr> Right) : GoStmt;
+public sealed record GoAssign(IReadOnlyList<GoExpr> Left, string Op, IReadOnlyList<GoExpr> Right) : GoStmt {
+
+  /// <summary>Whether the value gives a variable declared with it the type the variable has: <c>:=</c> could stand in place of <c>=</c>.</summary>
+  public bool GivesType { get; init; }
+
+}
 
 /// <summary><c>target++</c> or <c>target--</c>.</summary>
 /// <param name="Target">The place.</param>

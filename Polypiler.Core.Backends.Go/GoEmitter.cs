@@ -189,18 +189,40 @@ public static partial class GoEmitter {
   private static (TargetPipelineResult<GoFile> Result, IReadOnlyList<HelperText> Helpers) Built(IrModule module, GoProfile profile, FloatMode mode, GoCapabilities? capabilities, TargetPassOptions passes, GoEmitOptions? options) {
     ArgumentNullException.ThrowIfNull(profile);
     ArgumentNullException.ThrowIfNull(passes);
-    module = ReferenceLegalization.PlaceForm(SequenceFusion.Run(module));
+    module = ReferenceLegalization.PlaceForm(SequenceFusion.Run(GoResourceScopes.Lower(module)));
+    if (Runs(KnownBounds, passes))
+      module = GoKnownLengths.Run(module);
+
     // Once more: the passes over the legalized module put constants where a function is only ever called with one.
     if (Runs(DecidedConditions, passes))
       module = GoDecidedConditions.Run(module);
 
+    // The lengths first: a variable is what a test in front of a bound can be read for.
+    if (Runs(LoopLengths, passes))
+      module = GoLoopLengths.Run(module);
+    if (Runs(KnownBounds, passes))
+      module = GoKnownBounds.Run(GoSaturatedClamps.Run(module));
+
+    // Behind the last pass over the module: what the writer proves holds for a node in one place.
+    module = GoSingleNodes.Run(module);
     var problems = IrVerifier.Verify(module).Concat(Settings(module, options)).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
-    var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options));
+    var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options)) { ReadsWords = Runs(WordCalls, passes), KnowsRanges = Runs(KnownBounds, passes) };
     var tree = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
 
-    return (GoTargetPasses.Pipeline.Run(tree!, profile, passes), writer.HelperTexts);
+    // Not of the pipeline: its number is a rule's as well, and the registry of the passes takes one stage for each.
+    var appended = new List<TargetPassApplication>();
+    if (Runs(WordAppends, passes))
+      tree = GoWordAppends.Run(tree!, profile, detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
+
+    tree = GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(tree!), writer.AsksForClasses));
+    tree = GoOutdentedElse.Run(GoLateDeclarations.Run(GoHandedValues.Run(tree)));
+    if ((capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile))
+      tree = GoNewValues.Run(tree);
+
+    var result = GoTargetPasses.Pipeline.Run(tree!, profile, passes);
+    return (result with { Applications = [.. appended, .. result.Applications] }, writer.HelperTexts);
   }
 
   /// <summary>What is wrong with the settings of the layout: a module path the <c>go</c> command would refuse.</summary>
@@ -231,7 +253,7 @@ public static partial class GoEmitter {
 
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
-    module = SequenceFusion.Run(module);
+    module = SequenceFusion.Run(GoResourceScopes.Lower(module));
     var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
@@ -246,6 +268,12 @@ public static partial class GoEmitter {
     var overlays = IrOverlays.Of(module);
     if (overlays.Count > 0)
       return [.. overlays.Select(name => InexpressibleDescriptor.At($"'bit cast or overlay union' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
+    // What is left of the pointers has no form (docs/reference/pointers.md).
+    var pointers = GoPointers.Refusals(module);
+    if (pointers.Count > 0)
+      return [.. pointers.Select(refusal => InexpressibleDescriptor.At($"'{refusal.Problem}' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"function {refusal.Function}" })];
+
     // The packed records and packed loads and stores of #377 have no target form yet (docs/reference/packed-bit-fields.md).
     var packed = IrPackedFields.Of(module);
     if (packed.Count > 0)
@@ -270,6 +298,12 @@ public static partial class GoEmitter {
     return writer.Problems;
   }
 
+  /// <summary>The part of O0140 the writer runs (#3360): calls that make a word of consecutive bytes (<see cref="GoWordCalls"/>).</summary>
+  public static PassEntry WordCalls { get; } = new("O0140", "endian load from byte loads", PassStage.Target, PassKind.Optional);
+
+  /// <summary>The part of O0141 that runs over the tree (#3453): bytes of a word a function gives and a caller appends (<see cref="GoWordAppends"/>).</summary>
+  public static PassEntry WordAppends { get; } = new("O0141", "endian store from byte stores", PassStage.Target, PassKind.Optional);
+
   /// <summary>
   /// Whether the backend writes a floating-point operation of the table itself: only those that have
   /// no portable implementation - the square root, which <c>math.Sqrt</c> rounds correctly, the
@@ -283,6 +317,12 @@ public static partial class GoEmitter {
     return !FloatLegalization.IsReplaceable(intrinsic);
   }
 
+  /// <summary>The part of O0012 that runs in front of the writer (#3335): lengths of strings a loop asks for (<see cref="GoLoopLengths"/>).</summary>
+  public static PassEntry LoopLengths { get; } = new("O0012", "loop-invariant code motion", PassStage.Target, PassKind.Optional);
+
+  /// <summary>The part of O0008 that runs in front of the writer (#3334): minima and maxima whose answer is known (<see cref="GoKnownBounds"/>), and clamps a saturating conversion makes idle (#3670, <see cref="GoSaturatedClamps"/>).</summary>
+  public static PassEntry KnownBounds { get; } = new("O0008", "range and known-bits simplification", PassStage.Target, PassKind.Optional);
+
   /// <summary>
   /// O0030 as Go's legalization runs it (#3097): the expressions of integral floats converted to an
   /// integer or compared, the <c>float64</c> variables they write and the functions of their results,
@@ -292,6 +332,9 @@ public static partial class GoEmitter {
 
   /// <summary>The part of O0005 Go's legalization runs over every function (#3113): conditions that are constants (<see cref="GoDecidedConditions"/>).</summary>
   public static PassEntry DecidedConditions { get; } = new("O0005", "dead-code removal", PassStage.Target, PassKind.Optional);
+
+  /// <summary>The part of O0062 Go's legalization runs over a whole module (#3924): integers of any size that are words of 64 bits (<see cref="GoBigWords"/>).</summary>
+  public static PassEntry BigWords { get; } = new("O0062", "Python int specialization", PassStage.Target, PassKind.Optional);
 
   /// <summary>The part of O0006 Go's legalization runs over the functions of the program (#3282): calls of functions that are one operator (<see cref="GoOperatorCalls"/>).</summary>
   public static PassEntry OperatorCalls { get; } = new("O0006", "inlining", PassStage.Target, PassKind.Optional);
@@ -308,27 +351,36 @@ public static partial class GoEmitter {
   /// <param name="profile">The profile.</param>
   /// <param name="mode">The floating-point mode; Go writes the same in both.</param>
   /// <param name="capabilities">The capability table; the standard one when <see langword="null"/>.</param>
-  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/> and <see cref="OperatorCalls"/> run; they do by default.</param>
+  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="BigWords"/> and <see cref="OperatorCalls"/> run; they do by default.</param>
   /// <returns>The module to emit.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, GoProfile profile, FloatMode mode, GoCapabilities? capabilities = null, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
-    module = AlternativeSelection.Select(module);
+    module = GoAsyncFunctions.Lower(GoResourceScopes.Lower(AlternativeSelection.Select(module)));
     ArgumentNullException.ThrowIfNull(profile);
+    // In front of all else, which then sees arrays and integers only.
+    module = GoPointers.Run(module);
     // O0030 before the floats are legalized, and again over the helpers of the library the legalization
     // adds, so that a second legalization finds nothing to do.
     passes ??= TargetPassOptions.Default;
     var narrows = Runs(IntegralFloats, passes);
     // In front of the conditions: an interval decides some of them.
     if (narrows) {
-      var (conversions, unchanged) = (GoConversionCalls.Of(module), GoUnchangedCalls.Of(module));
-      module = GoFloatCounters.Run(LibraryLegalization.Lower(module, implementations, (expression, _) => conversions.Rewrite(expression) ?? unchanged.Rewrite(expression)));
+      var missing = GoMissingWords.Of(module);
+      var (conversions, unchanged) = (GoConversionCalls.Of(module, missing), GoUnchangedCalls.Of(module));
+      module = GoFloatCounters.Run(LibraryLegalization.Lower(module, implementations, (expression, _) => missing.Rewrite(expression) ?? conversions.Rewrite(expression) ?? unchanged.Rewrite(expression)));
     }
 
     if (Runs(DecidedConditions, passes))
       module = GoDecidedConditions.Run(module);
 
+    // The words behind the trees: what is left of the floats is read as a word or is none. The next O0030 computes with them.
     if (narrows)
       module = IrIntegralFloats.Lower(module, IrType.I64);
+    // Behind the integers, whose ranges it asks, and in front of the words of the floats, which are made of its own.
+    if (Runs(BigWords, passes))
+      module = GoBigWords.WithoutEmptied(module, GoBigWords.Run(Runs(OperatorCalls, passes) ? GoOperatorCalls.RunOfAnySize(module) : module));
+    if (narrows)
+      module = GoWordNumbers.Run(module);
 
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = GoLibrary.Rewrite();

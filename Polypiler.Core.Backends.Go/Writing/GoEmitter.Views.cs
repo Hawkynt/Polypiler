@@ -89,22 +89,54 @@ public static partial class GoEmitter {
     private static GoExpr Position(GoExpr position) => IsUntyped(position) ? position : new GoCall(Name("int"), [position]);
 
     /// <summary>
+    /// An access to a part of a view as one to the view (#3857): <c>h.Slice(5)</c> read at 0 is <c>h</c> read at 5. The
+    /// part runs to the end of the view, or ends where the number does, so that both checks have one answer;
+    /// <see langword="null"/> for any other access, and for a store whose value could be told to run behind the check.
+    /// </summary>
+    private IrIntrinsic? WithoutPart(IrIntrinsic access) {
+      if (access.Arguments[0] is not IrIntrinsic { Op: IrIntrinsicOp.Slice or IrIntrinsicOp.ViewOf, Arguments: [var source, var start, ..] } part || access.Arguments[1] is not IrConst { Value: >= 0 and var at })
+        return null;
+
+      var stored = access.Arguments.Skip(2).FirstOrDefault();
+      if (part.Arguments.Count > 2 && !(part.Arguments[2] is IrConst { Value: var length } && length == at + (stored?.Type ?? access.Type).Size))
+        return null;
+
+      if (stored is not null && (this.Calls(stored) || this.DoingOf(stored).Ends))
+        return null;
+
+      IrExpr position;
+      if (at == 0)
+        position = start;
+      else if (start is IrConst { Value: >= 0 and var first } && first + at <= int.MaxValue)
+        position = new IrConst(IrType.I32, first + at);
+      else
+        return null;
+
+      var whole = part.Op == IrIntrinsicOp.Slice ? source : new IrIntrinsic(IrIntrinsicOp.ViewOf, part.Type, [source]);
+      return access with { Arguments = [whole, position, .. access.Arguments.Skip(2)] };
+    }
+
+    /// <summary>
     /// A number loaded from or stored into an array or a view of bytes, as the unsigned integer of its width:
     /// <c>binary.LittleEndian.Uint32(b[i:])</c> of an array, whose range Go itself tests before it writes a
-    /// byte (#3081); of a view a helper, since leaving one is another trap.
+    /// byte (#3081), or of a list, <c>(*l)[i:]</c> (#3360); of a view a helper, since leaving one is another trap.
     /// </summary>
     private GoExpr EndianAccess(IrIntrinsic access) {
-      var operands = this.Operands(access.Arguments);
+      while (this.WithoutPart(access) is { } whole)
+        access = whole;
+
+      var operands = this.Operands([.. access.Arguments.Select((argument, index) => index == 1 ? this.Unclamped(argument) : argument)]);
       var little = access.Op is IrIntrinsicOp.LoadLittle or IrIntrinsicOp.StoreLittle;
       var load = access.Op is IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig;
       var type = load ? access.Type : access.Arguments[2].Type;
       var pattern = type.Size switch { 2 => IrType.U16, 4 => IrType.U32, _ => IrType.U64 };
       var name = "Float" + (8 * type.Size);
-      var isArray = access.Arguments[0].Type.IsArray;
+      var isList = access.Arguments[0].Type.IsList;
+      var isArray = isList || access.Arguments[0].Type.IsArray;
       GoExpr Order(string method, params GoExpr[] value) {
         // Go refuses a negative constant as an index.
         var start = access.Arguments[1] is IrConst { Value: < 0 } ? this.Hoist(operands[1], access.Arguments[1].Type) : operands[1];
-        var array = this.Measured(access.Arguments[0], operands[0]);
+        var array = isList ? Items(operands[0]) : this.Measured(access.Arguments[0], operands[0]);
         return Call(new GoSelector(Member("binary", little ? "LittleEndian" : "BigEndian"), method), [start is GoInt { Value.IsZero: true } ? array : new GoSliceExpr(array, start, null), .. value]);
       }
 

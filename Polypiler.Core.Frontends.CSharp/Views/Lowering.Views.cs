@@ -55,6 +55,14 @@ internal sealed partial class Lowering {
   private static IrExpr ToView(IrExpr value, IrType view)
     => value.Type == view ? value : new IrIntrinsic(IrIntrinsicOp.ViewOf, view, [value]);
 
+  /// <summary>
+  /// <c>(ReadOnlySpan&lt;T&gt;)x</c> and the casts to the other view types (#3403): the view that <c>x</c> converted
+  /// without a cast is. A table of the module stays a constant under a read-only one.
+  /// </summary>
+  private IrExpr ViewCast(ExpressionSyntax source, IrType view)
+    => this.LiteralView(source, view)
+       ?? ToView(view.Kind is IrTypeKind.ReadOnlySpan or IrTypeKind.ReadOnlyMemory && this.TableOf(source) is { } table ? table : this.Value(source), view);
+
   /// <summary>An expression as a view of its elements: a view, an array as a writable view of the whole of it, or a table of the module as a read-only one.</summary>
   private IrExpr AsView(ExpressionSyntax expression) {
     if (model.GetTypeInfo(expression).ConvertedType is IArrayTypeSymbol && this.TableOf(expression) is { } table)
@@ -64,13 +72,18 @@ internal sealed partial class Lowering {
     return value.Type.IsArray ? ToView(value, IrType.Span(value.Type.Element!)) : value;
   }
 
-  /// <summary><c>stackalloc T[n]</c> made a view: a run of zeros the length of <c>n</c>. An initializer is refused.</summary>
-  private IrExpr StackAlloc(StackAllocArrayCreationExpressionSyntax creation, ITypeSymbol? converted) {
-    if (creation.Initializer is not null || creation.Type is not ArrayTypeSyntax { RankSpecifiers: [{ Sizes: [var size] }] } || size is OmittedArraySizeExpressionSyntax)
-      throw new UnsupportedException(creation, "stackalloc with an initializer");
-
+  /// <summary>
+  /// <c>stackalloc T[n]</c> made a view: a run of zeros the length of <c>n</c>, or with an initializer an array of
+  /// its values (#3895), which is refused into a pointer.
+  /// </summary>
+  private IrExpr StackAlloc(ExpressionSyntax creation, ITypeSymbol? converted) {
     // Into a pointer (#1331) the result is the pointer to the first of the zeros.
     var view = this.PointerType(converted, creation) ?? this.ViewType(converted, creation)!;
+    if (creation is not StackAllocArrayCreationExpressionSyntax { Initializer: null, Type: ArrayTypeSyntax { RankSpecifiers: [{ Sizes: [var size] }] } })
+      return view.IsPointer
+        ? throw new UnsupportedException(creation, "stackalloc with an initializer")
+        : ToView(this.ArrayOf(IrType.Array(view.Element!), creation), view);
+
     return new IrIntrinsic(IrIntrinsicOp.StackAlloc, view.IsPointer ? view : IrType.Span(view.Element!), [this.Index(size)]);
   }
 
@@ -169,6 +182,10 @@ internal sealed partial class Lowering {
         return Node(IrIntrinsicOp.ViewFill, IrType.Void, cleared, Zero(cleared.Type.Element!));
       case "SequenceEqual":
         return Node(IrIntrinsicOp.ViewEqual, IrType.Bool, this.AsView(arguments[0]), this.AsView(arguments[1]));
+      case "StartsWith" or "EndsWith" when method.OriginalDefinition.Parameters[^1].Type is INamedTypeSymbol sought && ViewKind(sought) is not null:
+        return this.ViewEnds(arguments[0], arguments[1], method.Name == "StartsWith");
+      case "StartsWith" or "EndsWith":
+        throw new UnsupportedException(invocation, $"{name} of one value");
       case "ToArray":
         return Utf8(arguments[0]) is { } bytes ? BytesOf(type, bytes) : Node(IrIntrinsicOp.ViewToArray, type, this.Value(arguments[0]));
       case "Cast" or "AsBytes":

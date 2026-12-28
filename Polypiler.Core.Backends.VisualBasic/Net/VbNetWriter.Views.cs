@@ -87,21 +87,17 @@ internal sealed partial class VbNetWriter {
       : Call(AsSpan, [this.Expression(view), .. position]);
 
   /// <summary>
-  /// A number read from or written to a view of bytes: <c>BinaryPrimitives</c> on the span from the index
-  /// on, a helper byte by byte below. A floating-point number goes by its bits. A value that may trap or
+  /// A number read from or written to a view or an array of bytes: <c>BinaryPrimitives</c> on the span from
+  /// the index on, a helper byte by byte below, where an array is the library's (<see cref="WritesInteger"/>). A floating-point number goes by its bits. A value that may trap or
   /// has an effect is written through <c>PlyWrite…</c>, whose arguments are evaluated before the place is checked.
   /// </summary>
-  private VnExpression EndianOnView(IrIntrinsic intrinsic) {
+  private VnExpression EndianAccess(IrIntrinsic intrinsic) {
     var isStore = intrinsic.Op is IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig;
     var little = intrinsic.Op is IrIntrinsicOp.LoadLittle or IrIntrinsicOp.StoreLittle;
     var (view, index) = (intrinsic.Arguments[0], intrinsic.Arguments[1]);
     var type = isStore ? intrinsic.Arguments[2].Type : intrinsic.Type;
-    if (type.IsFloat) {
-      var bits = Signed(8 * type.Size);
-      return isStore
-        ? this.EndianOnView(new IrIntrinsic(intrinsic.Op, intrinsic.Type, [view, index, new IrIntrinsic(IrIntrinsicOp.FloatBits, bits, [intrinsic.Arguments[2]])]))
-        : this.Expression(new IrIntrinsic(IrIntrinsicOp.BitsFloat, type, [new IrIntrinsic(intrinsic.Op, bits, [view, index])]));
-    }
+    if (type.IsFloat)
+      return this.Expression(OfBits(intrinsic));
 
     var size = Literal(IrType.I32, type.Size);
     var order = new VnLiteral(little ? "True" : "False");
@@ -114,7 +110,8 @@ internal sealed partial class VbNetWriter {
     if (!this.Spans)
       return new VnInvoke(this.Helper(VbNetHelpers.StoreView), [this.Expression(view), this.Index(index), this.Convert(type, IrType.U64, this.Expression(value), IrConversion.Wrap), size, order]);
 
-    return IrPurity.IsPure(value)
+    // The bits of a number throw nothing either.
+    return IrPurity.IsPure(value is IrIntrinsic { Op: IrIntrinsicOp.FloatBits } bits ? bits.Arguments[0] : value)
       ? Call(Primitives + "Write" + member, this.SpanOf(view, this.Index(index)), this.Expression(value))
       : new VnInvoke(this.Helper(VbNetHelpers.WordWriter(member)), [this.Expression(view), this.Index(index), this.Expression(value)]);
   }

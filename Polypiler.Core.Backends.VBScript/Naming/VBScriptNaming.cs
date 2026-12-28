@@ -13,11 +13,11 @@ internal static class VBScriptNaming {
 
   /// <summary>VBScript keywords, future-reserved words, operators, constants and built-in functions (case-insensitive).</summary>
   public static IReadOnlySet<string> Reserved { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-    "Abs", "And", "Array", "As", "Asc", "AscB", "AscW", "Atn", "Attribute", "Base", "ByRef", "ByVal",
+    "Abs", "And", "Array", "As", "Asc", "AscB", "AscW", "Atn", "Attribute", "Base", "Boolean", "ByRef", "Byte", "ByVal",
     "Call", "Case", "CBool", "CByte", "CCur", "CDate", "CDbl", "Chr", "ChrB", "ChrW", "CInt", "Class",
     "CLng", "Compare", "Const", "Cos", "CreateObject", "CSng", "CStr", "Currency", "Date", "DateAdd",
     "DateDiff", "DatePart", "DateSerial", "DateValue", "Day", "Debug", "Decimal", "Declare", "Default",
-    "Dim", "Do", "Double", "Each", "Else", "ElseIf", "Empty", "End", "Enum", "Eqv", "Erase", "Err",
+    "Dim", "Do", "Double", "Each", "Else", "ElseIf", "Empty", "End", "EndIf", "Enum", "Eqv", "Erase", "Err",
     "Error", "Eval", "Event", "Execute", "ExecuteGlobal", "Exit", "Exp", "Explicit", "False", "Filter",
     "Fix", "For", "FormatCurrency", "FormatDateTime", "FormatNumber", "FormatPercent", "Friend",
     "Function", "Get", "GetLocale", "GetObject", "GetRef", "Global", "GoSub", "GoTo", "Hex", "Hour",
@@ -28,7 +28,7 @@ internal static class VBScriptNaming {
     "MsgBox", "New", "Next", "Not", "Nothing", "Now", "Null", "Object", "Oct", "On", "Option",
     "Optional", "Or", "ParamArray", "Preserve", "Private", "Property", "Public", "RaiseEvent",
     "Randomize", "ReDim", "Rem", "Replace", "Resume", "Return", "RGB", "Right", "RightB", "Rnd",
-    "Round", "RSet", "RTrim", "ScriptEngine", "Second", "Select", "Set", "SetLocale", "Sgn", "Sin",
+    "Round", "RSet", "RTrim", "ScriptEngine", "Second", "Select", "Set", "SetLocale", "Sgn", "Shared", "Sin",
     "Single", "Space", "Split", "Sqr", "Static", "Step", "Stop", "StrComp", "String", "StrReverse",
     "Sub", "Tan", "Then", "Time", "Timer", "TimeSerial", "TimeValue", "To", "Trim", "True", "Type",
     "TypeName", "TypeOf", "UBound", "UCase", "Until", "Variant", "VarType", "Weekday", "WeekdayName",

@@ -81,6 +81,15 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper of the larger of two doubles below Go 1.21, a NaN where one is.</summary>
   public const string FloatMaximum = "plyMaxFloat64";
 
+  /// <summary>The name of the helper of a clamp of floating-point numbers, which keeps the sign of a zero, ignores a bound that is a NaN and traps on crossed ones.</summary>
+  public static string Clamp(IrType type) => "plyClamp" + Title(type);
+
+  /// <summary>The name of the helper of the order of two integers of 32 or 64 bits, two doubles or two truth values.</summary>
+  public static string Compare(IrType type) => "plyCompare" + (type == IrType.Bool ? "Bool" : Title(type));
+
+  /// <summary>The name of the helper of the equality of two doubles where a NaN equals a NaN.</summary>
+  public const string EqualNumbers = "plyEqualFloat64";
+
   /// <summary>The name of the helper of the sign of a floating-point number.</summary>
   public const string Sign = "plySign";
 
@@ -109,9 +118,17 @@ internal static partial class GoHelpers {
   /// <param name="name">The name.</param>
   /// <returns>The text.</returns>
   /// <exception cref="ArgumentException">No helper has the name.</exception>
-  public static string Text(string name) {
+  public static string Text(string name) => Find(name) ?? throw new ArgumentException($"No helper is named '{name}'.", nameof(name));
+
+  /// <summary>Whether a helper has the name, so that no generated function may take it.</summary>
+  /// <param name="name">The name.</param>
+  /// <returns><see langword="true"/> when one has.</returns>
+  public static bool Has(string name) => Find(name) is not null;
+
+  /// <summary>The Go text of a helper, or <see langword="null"/> when none has the name.</summary>
+  private static string? Find(string name) {
     ArgumentNullException.ThrowIfNull(name);
-    if (_text.TryGetValue(name, out var written) || _searches.TryGetValue(name, out written))
+    if (_text.TryGetValue(name, out var written) || _searches.TryGetValue(name, out written) || _numbers.TryGetValue(name, out written))
       return written;
 
     if (name == Sign)
@@ -133,6 +150,21 @@ internal static partial class GoHelpers {
     if (name is FloatMinimum or FloatMaximum)
       return Body(name, "a, b float64", "float64", ["if a != a {", "\treturn a", "}", "if b != b {", "\treturn b", "}", $"return math.{(name == FloatMinimum ? "Min" : "Max")}(a, b)"]);
 
+    foreach (var type in new[] { IrType.F32, IrType.F64 })
+      if (name == Clamp(type))
+        return Body(name, "x, low, high " + GoName(type), GoName(type),
+          ["if low > high {", "\tpanic(\"invalid operation\")", "}", "if x < low {", "\treturn low", "}", "if x > high {", "\treturn high", "}", "return x"]);
+
+    if (name == EqualNumbers)
+      return Body(name, "a, b float64", "bool", ["return a == b || a != a && b != b"]);
+
+    if (name == Compare(IrType.Bool))
+      return Body(name, "a, b bool", "int32", ["if a == b {", "\treturn 0", "}", "if b {", "\treturn -1", "}", "return 1"]);
+
+    // A NaN is below every number and equal to a NaN.
+    if (name == Compare(IrType.F64))
+      return Body(name, "a, b float64", "int32", ["if a < b || a != a && b == b {", "\treturn -1", "}", "if a > b || a == a && b != b {", "\treturn 1", "}", "return 0"]);
+
     if (name == RoundHalfUp)
       return """
         func plyRoundHalfUp(x float64) float64 {
@@ -152,6 +184,9 @@ internal static partial class GoHelpers {
 
     if (ExceptionText(name) is { } handling)
       return handling;
+
+    if (SequenceText(name) is { } sequence)
+      return sequence;
 
     if (BigText(name) is { } big)
       return big;
@@ -182,6 +217,8 @@ internal static partial class GoHelpers {
 
       if (name == "plyMin" + title || name == "plyMax" + title)
         return Body(name, $"a, b {t}", t, [$"if b {(name.StartsWith("plyMin", StringComparison.Ordinal) ? "<" : ">")} a {{", "\treturn b", "}", "return a"]);
+      if (name == Compare(type))
+        return Body(name, $"a, b {t}", "int32", ["if a < b {", "\treturn -1", "}", "if a > b {", "\treturn 1", "}", "return 0"]);
       if (name == "plyFloatTo" + title + "Sat")
         return Body(name, "x float64", t, Saturated(type));
       if (name == "plyFloatTo" + title + "Checked")
@@ -192,7 +229,7 @@ internal static partial class GoHelpers {
           return Body(name, $"v {t}", GoName(to), Range(type, to));
     }
 
-    throw new ArgumentException($"No helper is named '{name}'.", nameof(name));
+    return null;
   }
 
   private static readonly IrType[] Integers = [IrType.I8, IrType.U8, IrType.I16, IrType.U16, IrType.I32, IrType.U32, IrType.I64, IrType.U64];

@@ -129,7 +129,7 @@ internal sealed partial class KotlinLowerer {
       return;
     }
 
-    if (Branching(variable.Initializer) && (declared ?? this.BranchType(variable.Initializer)) is { } branchType) {
+    if (this.Branching(variable.Initializer) && (declared ?? this.BranchType(variable.Initializer)) is { } branchType) {
       var target = this.NewLocal(variable.Name, branchType);
       into.Add(new IrDeclare(target, null));
       this.Assigned(variable.Initializer, target, into);
@@ -150,9 +150,9 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>Whether a value is an <c>if</c> or a <c>when</c> whose branches hold more than one expression, or a <c>try</c>, which lowers to statements.</summary>
-  private static bool Branching(KExpression value) => (Caught(value) ?? value) switch {
+  private bool Branching(KExpression value) => (this.Caught(value) ?? value) switch {
     KIf { Else: not null } conditional => IsStatements(conditional.Then) || IsStatements(conditional.Else)
-      || conditional.Else is KExpressionStatement { Expression: var inner } && inner is KIf or KWhen && Branching(inner),
+      || conditional.Else is KExpressionStatement { Expression: var inner } && inner is KIf or KWhen && this.Branching(inner),
     KWhen or KTry => true,
     _ => false
   };
@@ -160,9 +160,9 @@ internal sealed partial class KotlinLowerer {
   private static bool IsStatements(KNode? branch)
     => branch is KBlock { Statements.Count: not 1 } or KBlock { Statements: [not KExpressionStatement] } or KReturn or KBreak or KContinue;
 
-  /// <summary>The type of the value of a branching <c>if</c> or <c>when</c>: that of its first branch that has one.</summary>
+  /// <summary>The type of the value of a branching <c>if</c> or <c>when</c>: the nearest supertype its branches of objects share, else that of its first branch that has one.</summary>
   private IrType? BranchType(KExpression value) {
-    value = Caught(value) ?? value;
+    value = this.Caught(value) ?? value;
     var branches = value switch {
       KIf conditional => new[] { conditional.Then, conditional.Else! },
       KWhen choice => [.. choice.Entries.Select(entry => entry.Body)],
@@ -171,6 +171,7 @@ internal sealed partial class KotlinLowerer {
     };
     // A branch of null anywhere makes the value nullable: if (c) x else null.
     var nullable = branches.Any(branch => Last(branch) is KNull);
+    var found = new List<IrType>();
     foreach (var branch in branches) {
       if (Last(branch) is not { } last || Throws(last) || last is KJumpExpression)
         continue;
@@ -181,8 +182,12 @@ internal sealed partial class KotlinLowerer {
         continue;
       }
 
-      if (Branching(last))
-        return this.BranchType(last) is { } inner && nullable ? Nullable(inner, value) : this.BranchType(last);
+      if (this.Branching(last)) {
+        if (this.BranchType(last) is { } inner)
+          found.Add(inner);
+
+        continue;
+      }
 
       // Typing the last expression must leave nothing behind: no local, no statement.
       var type = this.Probe(() => this.Scoped(() => {
@@ -201,10 +206,24 @@ internal sealed partial class KotlinLowerer {
 
         return this.Expression(last, null).Type;
       }));
-      return nullable ? Nullable(type, value) : type;
+      found.Add(type);
+
+      // Branches of objects have the nearest supertype they share (#2921); other branches the first one's type.
+      if (!type.IsObject && !(type.IsOptional && type.Underlying!.IsObject))
+        break;
     }
 
-    return null;
+    if (found.Count == 0)
+      return null;
+
+    var plain = found.Select(type => type.IsOptional ? type.Underlying! : type).ToList();
+    var common = plain.All(type => type.IsObject) ? this.CommonType(plain) : plain[0];
+    if (!plain.All(type => type.IsAssignableTo(common)))
+      common = plain[0];
+
+    var optional = found.FirstOrDefault(type => type.IsOptional);
+    var result = optional is null ? common : optional.Underlying == common ? optional : IrType.Optional(common, optional.Missing);
+    return nullable && !result.IsOptional ? Nullable(result, value) : result;
   }
 
   /// <summary>Whether an expression always throws: <c>throw e</c>, <c>error(message)</c>.</summary>
@@ -225,14 +244,14 @@ internal sealed partial class KotlinLowerer {
   /// assignment of its last expression; a branch that ends in a jump or a throw assigns nothing.
   /// </summary>
   private void Assigned(KExpression value, IrLocal target, List<IrStmt> into) {
-    value = Caught(value) ?? value;
+    value = this.Caught(value) ?? value;
     void Branch(KNode branch, List<IrStmt> statements) => this.Scoped(() => {
       var block = branch as KBlock ?? new KBlock([(KStatement)branch]);
       foreach (var statement in block.Statements.Take(block.Statements.Count - 1))
         this.Statement(statement, statements);
 
       switch (block.Statements.LastOrDefault()) {
-        case KExpressionStatement { Expression: var last } when Branching(last):
+        case KExpressionStatement { Expression: var last } when this.Branching(last):
           this.Assigned(last, target, statements);
           break;
         case KExpressionStatement { Expression: var raise } when Throws(raise):
@@ -297,7 +316,7 @@ internal sealed partial class KotlinLowerer {
       case KTry attempt:
         into.Add(this.Try(attempt, (body, statements) => statements.AddRange(this.Body(body).Statements)));
         return;
-      case KCall or KMember when (Ignored(expression) ?? Caught(expression)) is { } attempt:
+      case KCall or KMember when (Ignored(expression) ?? this.Caught(expression)) is { } attempt:
         this.ExpressionStatement(attempt, into);
         return;
       case KThrowExpression raise:
@@ -388,10 +407,18 @@ internal sealed partial class KotlinLowerer {
     into.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, condition), new IrBlock([new IrThrow(this.NewException(type, message))]), null));
   }
 
-  /// <summary><c>repeat(n) { … }</c>: a loop over <c>0 until n</c> whose variable is the lambda's parameter, <c>it</c> by default.</summary>
+  /// <summary><c>repeat(n) { … }</c>: a loop over <c>0 until n</c> whose variable is the lambda's parameter, <c>it</c> by default; with a <c>return@repeat</c> or a return to its label, the action inlined in each pass, which the return leaves.</summary>
   private void Repeat(KCall call, KLambda body, List<IrStmt> into) {
     if (body.Parameters.Count > 1)
       throw Refuse(KotlinFrontend.Function, body, "the action of repeat takes one parameter, the index");
+
+    // A return to the action leaves one pass (#3418): the action is then inlined as the lambda of forEach is.
+    var label = body.Label ?? "repeat";
+    if (KotlinAstWalker.Descendants(body).Any(pair => pair.Node is KReturn { Label: var target } && target == label)) {
+      var range = new KBinary(new KInteger(0, false, false) { At = call.At }, "until", call.Arguments[0]) { At = call.At };
+      this.Each(range, into, (value, _, statements) => this.Inline(body, "repeat", [value], IrType.Void, statements));
+      return;
+    }
 
     var name = body.Parameters.Count == 1 ? body.Parameters[0].Name : "it";
     var loop = new KFor(null, name, new KBinary(new KInteger(0, false, false) { At = call.At }, "until", call.Arguments[0]) { At = call.At }, new KBlock(body.Body) { At = body.At }) { At = call.At };
@@ -407,7 +434,7 @@ internal sealed partial class KotlinLowerer {
       return;
     }
 
-    if (Branching(value)) {
+    if (this.Branching(value)) {
       var target = this.NewLocal("result", result);
       into.Add(new IrDeclare(target, null));
       this.Assigned(value, target, into);
@@ -442,7 +469,7 @@ internal sealed partial class KotlinLowerer {
       case KName name: {
         var (type, store) = this.Place(name);
         IrExpr value;
-        if (op is null && Branching(assignment.Value) && this.Scope.Find(name.Name) is { } variable) {
+        if (op is null && this.Branching(assignment.Value) && this.Scope.Find(name.Name) is { } variable) {
           this.Assigned(assignment.Value, variable.Local, into);
           return;
         }

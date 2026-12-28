@@ -8,7 +8,7 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Frontends.Jvm;
 using Polypiler.Tests.Acceptance.Infra;
-using Polypiler.Tests.Acceptance.VolatileAccess;
+using Polypiler.Tests.Acceptance.Support.Jvm;
 using Polypiler.Tooling.Toolchains;
 using Reqnroll;
 
@@ -66,27 +66,21 @@ public sealed class JvmStaticArraySteps {
     try {
       File.WriteAllText(Path.Combine(work, "Made.java"), this._source);
       File.WriteAllText(Path.Combine(work, "Harness.java"), "public class Harness { public static void main(String[] args) { System.out.println(Made.sum()); } }\n");
-      Succeeds("javac", ["Made.java"], work);
+      JvmTools.Compile(work, "Made.java");
       var imported = JvmFrontend.Import("Made.class", File.ReadAllBytes(Path.Combine(work, "Made.class")));
       this._diagnostics = imported.Diagnostics;
       if (!run)
         return;
 
       Assert.That(imported.Diagnostics, Is.Empty);
-      this._java = Succeeds("java", ["-XX:-UsePerfData", "-cp", ".", "Harness.java"], work);
+      this._java = JvmTools.Harness(work);
       var jar = JvmEmitter.Emit(imported.Module!).Single();
       this._jar = jar.BinaryContent!;
       File.WriteAllBytes(Path.Combine(work, "translated.jar"), this._jar);
-      this._translated = Succeeds("java", ["-Xverify:all", "-XX:-UsePerfData", "-cp", "translated.jar", "Harness.java"], work);
+      this._translated = JvmTools.Harness(work, Path.Combine(work, "translated.jar"));
     } finally {
       Directory.Delete(work, true);
     }
-  }
-
-  private static string Succeeds(string tool, string[] arguments, string work) {
-    var (exitCode, output, error) = VolatileSource.Run(tool, arguments, work);
-    Assert.That(exitCode, Is.Zero, error);
-    return output.Trim();
   }
 
   [Then("^the translation returns what java returns$")]

@@ -260,7 +260,7 @@ public sealed class ClassTests {
   [TestCase("l.Add(x);", "append(*l, plyBAsA(x))")]
   [TestCase("l.Insert(0, x);", "slices.Insert(*l, 0, plyBAsA(x))")]
   [TestCase("l[0] = x;", "(*l)[0] = plyBAsA(x)")]
-  [TestCase("l = new System.Collections.Generic.List<A> { x, new B() };", "append(*t2, plyBAsA(x), &NewB().A)")]
+  [TestCase("l = new System.Collections.Generic.List<A> { x, new B() };", "append(t2, plyBAsA(x), &NewB().A)")]
   [TestCase("seen = l.Contains(x);", "slices.Contains(*l, plyBAsA(x))")]
   [TestCase("at = l.IndexOf(x);", "slices.Index(*l, plyBAsA(x))")]
   public void AList_TakesAnElementOfADerivedClass(string statement, string form) {
@@ -280,18 +280,6 @@ public sealed class ClassTests {
     else
       Assert.That(GoIr.Problems(module), Has.Some.Contains(GoEmitter.ControlUnsupported));
   }
-
-  /// <summary>What an interface method changes is not known: the loop is refused beside the interface, and nothing looks for a body the method has not.</summary>
-  [Test]
-  public void ACheckedLoopThatCallsAnInterface_IsRefused() {
-    var problems = GoIr.Problems(PrototypeFixture.Import("S.cs", "public interface I { int M(); } public class A : I { public int M() => 1; } public static class S { static int Of(I i) => i.M(); "
-      + "public static int F(System.Collections.Generic.List<int> l, I i) { var sum = 0; foreach (var x in l) sum += x + i.M() + Of(i); return sum; } }"));
-    Assert.That(problems, Has.Some.Contains(GoEmitter.TypeUnsupported).And.Some.Contains(GoEmitter.ControlUnsupported));
-  }
-
-  [TestCase("public interface I { int M(); } public class A : I { public int M() => 1; } public static class S { public static int F() { I i = new A(); return i.M(); } }", GoEmitter.TypeUnsupported)]
-  public void WhatHasNoFormYet_IsRefused(string source, string code)
-    => Assert.That(GoIr.Problems(PrototypeFixture.Import("S.cs", source)), Has.Some.Contains(code));
 
   [Test]
   public void ATestWrittenTwice_IsWrittenOnce() {

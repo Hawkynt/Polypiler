@@ -38,6 +38,26 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
   its source. Below that, and in JavaScript, it is a copy taken when it is made. The C# frontend
   therefore accepts `MemoryMarshal.Cast`/`AsBytes` only into a read-only span. A copy behaves
   differently only when the source changes while the result is still read.
+- **Views that are only read.** Frontends write the source of a copy as a writable view: `a.AsSpan().CopyTo(r)`,
+  `r.set(a)`. C++ makes it a read-only one, `std::span<const T>`, where the operation it stands in reads it and
+  keeps nothing of it: the source of `ViewCopy` and `ViewTryCopy`, both sides of `ViewEqual`, the operand of
+  `ViewToArray`, `ViewLength`, `LoadLittle` and `LoadBig`, with the slices and reinterpretations between (#3563).
+  Its container counts as read: a parameter is `const std::vector<T>&`, which takes a temporary, and an array
+  nothing else writes is a `constexpr std::array`. A view kept in a variable and a volatile one stay as they are.
+- **What keeps the elements.** In .NET a view keeps its array alive. A `std::span` of C++ owns nothing, so an
+  array that nothing else keeps while a view of it is in scope - a new one, what a call returns, a variable of an
+  inner block or one written later - stands in a variable declared beside the view, `p_array` for `p` (#3870). A
+  view given another view takes over its array as a second `std::shared_ptr`; `stackalloc` that is one side of a
+  choice is a new array. A read-only view of constants written down in the source is made of a `static constexpr
+  std::array`, which a function may return a view of. A returned view of any other array the function made, a view
+  assigned inside an expression that would take over another one's array, and a view a call may make of either of
+  two such arrays are refused with `PLY1450`. What a called function writes counts as written there (#3884): a
+  virtual call runs any override, a call through an interface any implementation, a function value any function the
+  module makes a value of, a step of a sequence any function; a constructor that fills its own object replaces
+  nothing. The array of a view that is an argument is held for the call, `lent_array`, where the call itself replaces
+  it. A view a call returns of a field, a global or an element that is replaced while the view is in scope is refused
+  with `PLY1450`, as the caller does not know which array it is. A `Memory<T>` in a field does not hold its array
+  (#3894).
 - **Endian access.** `LoadLittle`, `LoadBig`, `StoreLittle` and `StoreBig` take a view of bytes
   wherever they take a `u8[]`. On a view, a value outside it traps with `ArgumentOutOfRange`, as
   `BinaryPrimitives` on a span throws.
@@ -93,6 +113,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | --- | --- |
 | `Span<T>`, `ReadOnlySpan<T>` of `sbyte` … `double` | the view types (`char` waits for strings, #1314) |
 | an array converted to a span, a span to a read-only span | `ViewOf` |
+| a cast to a span or a memory, `(ReadOnlySpan<T>)array`, `(ReadOnlySpan<T>)[a, b]`, `(ReadOnlySpan<T>)Table` (#3403) | what the conversion without the cast is |
 | a `static readonly` table of constants converted to a read-only span or memory, `Table.AsSpan(…)` where one is expected, `Table.CopyTo(span)`, `Table.ToArray()`, `BinaryPrimitives.Read…(Table)` (#3080) | `ViewOf` of the constant table: it stays a constant, and no array is made for it |
 | `default`, `default(T)`, `null`, `new()`, `T.Empty` as a span or a memory (#3128) | `ViewOf` of an array of no elements, as `[]` |
 | `"RIFF"u8`, also joined with `+`, as a value (#3128) | `ViewOf` of a constant table, one per text: `Utf8_RIFF`, or `Utf8_2`, the number of the table, for more than 16 bytes, for other characters than ASCII letters and digits and for a text that differs from another in case alone |
@@ -102,7 +123,9 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | `array[a..b]` | `ViewToArray` of the slice: C# copies |
 | `v[i]`, `v[^n]`, `.Length`, `.IsEmpty`, `foreach` | element load and store, `ViewLength` |
 | `stackalloc T[n]` into a span | `StackAlloc` |
+| `stackalloc T[] { … }`, `stackalloc T[n] { … }`, `stackalloc[] { … }` into a span (#3895) | `ViewOf` of an `ArrayOf` of the values, as `[ … ]` |
 | `CopyTo`, `TryCopyTo`, `Fill`, `Clear`, `SequenceEqual`, `ToArray` | `ViewCopy`, `ViewTryCopy`, `ViewFill`, `ViewEqual`, `ViewToArray` |
+| `v.StartsWith(p)`, `v.EndsWith(p)` of two views or arrays (#3454) | `ViewLength(v) >= ViewLength(p)`, then `ViewEqual` of that part of `v` and `p`; the length of a table and of an array of constants is a constant; an operand that is not the same when read again is held in a temporary. The overloads of one value and of a comparer are refused |
 | `MemoryMarshal.Cast<TFrom, TTo>`, `AsBytes` into a read-only span | `Reinterpret` |
 | `MemoryMarshal.Read<T>`, `Write<T>` of a number of more than one byte; `BinaryPrimitives.Read…`/`Write…` on any span of bytes | `LoadLittle`, `StoreLittle`, … |
 | `Memory<T>`, `ReadOnlyMemory<T>` of the same number types as locals, parameters, results and fields of a class that is no record | the memory types |
@@ -111,7 +134,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 
 The frontend refuses each of these with `PLY1002`, naming it: `MemoryMarshal.GetReference`,
 `CreateSpan` and `CreateReadOnlySpan`; a `ref` local; `==` and `!=` of two spans, which compare addresses; a span of anything but a number; `stackalloc`
-with an initializer; a cast into a writable span; and any member of the span types the table does not
+with an initializer into a pointer; `MemoryMarshal.Cast` and `AsBytes` into a writable span; a cast to a span by an operator the source declares; and any member of the span types the table does not
 list, such as `MemoryExtensions.Reverse`; a member of the memory types the table does not list, such as
 `Memory<T>.CopyTo`; a memory field of a record and a static memory field. A `[SkipLocalsInit]` method needs unsafe code, which the
 compiler refuses (`PLY1000`).
@@ -146,10 +169,12 @@ A typed array and a view of the same elements that reach one place - a parameter
 a conditional - make it a view, and the typed array goes in as the view of all of it (#2757): a write
 through the parameter is seen by the array, as it is in node, and no copy is made. A parameter JSDoc
 states as `uint8[]` and its kin is a view where a view of the stated elements reaches it. Two views that
-reach one place join what they view, whichever comes first. An array that may be `null` or `undefined`
-where a view is expected is refused with `PLY1102`, and so is a view that genuinely shares a buffer with
-another, as two views over one `ArrayBuffer` do. A view that escapes into a variable of the module
-or a closure is not imported yet. `for…of` over a plain `Array` is refused.
+reach one place join what they view, whichever comes first. An array or a view that may be `null`
+where a view is expected makes the place an optional memory, which traps on a read where it holds none, as
+node throws there (#2848, [ADR 0305](../adr/0305-optional-memory.md)). An array that may be `undefined`
+there is refused with `PLY1102`, and so is a view that genuinely shares a buffer with another, as two
+views over one `ArrayBuffer` do. A view that escapes into a variable of the module or a closure is not
+imported yet. `for…of` over a plain `Array` is refused.
 
 ## C# backend
 

@@ -104,7 +104,7 @@ public sealed class ListTests {
       Assert.That(Text([List, Index], null, Do(IrCollectionOp.ListSet, R(List), R(Index), Bin(IrBinaryOp.Add, Get(R(Index)), I(1)))), Is.EqualTo("(*l)[i]++"));
       Assert.That(Text([List], null, Do(IrCollectionOp.ListSet, R(List), I(0), Bin(IrBinaryOp.Subtract, Get(I(0)), I(1)))), Is.EqualTo("(*l)[0]--"));
       Assert.That(Text([List, Index, other], null, Do(IrCollectionOp.ListSet, R(List), R(Index), Bin(IrBinaryOp.Add, Get(R(other)), I(1)))), Is.EqualTo("(*l)[i] = (*l)[k] + 1"), "another element");
-      Assert.That(Text([List, Index, Value], null, Do(IrCollectionOp.ListSet, R(List), R(Index), Bin(IrBinaryOp.ShiftLeft, Get(R(Index)), R(Value)))), Is.EqualTo("(*l)[i] = (*l)[i] << (v & 31)"));
+      Assert.That(Text([List, Index, Value], null, Do(IrCollectionOp.ListSet, R(List), R(Index), Bin(IrBinaryOp.ShiftLeft, Get(R(Index)), R(Value)))), Is.EqualTo("(*l)[i] <<= v & 31"));
       Assert.That(Text([List, Index], null, new IrExprStmt(Get(R(Index)))), Is.EqualTo("_ = (*l)[i]"), "a read that may panic");
     });
   }
@@ -130,7 +130,7 @@ public sealed class ListTests {
     Assert.Multiple(() => {
       Assert.That(Text([List], null, new IrExprStmt(Op(IrCollectionOp.ListRemoveLast, IrType.Optional(IrType.I32), R(List)))), Is.EqualTo("if n := len(*l); n > 0 {\n\t*l = (*l)[:n-1]\n}"));
       Assert.That(Returned(Op(IrCollectionOp.ListRemoveLast, IrType.Optional(IrType.I32), R(List)), null, List),
-        Is.EqualTo("var t *int32\nif n := len(*l); n > 0 {\n\tt = &[]int32{(*l)[n-1]}[0]\n\t*l = (*l)[:n-1]\n}\nreturn t"));
+        Is.EqualTo("var t *int32\nif n := len(*l); n > 0 {\n\tt = new((*l)[n-1])\n\t*l = (*l)[:n-1]\n}\nreturn t"));
     });
   }
 
@@ -264,6 +264,8 @@ public sealed class ListTests {
       return Problems(module with { Functions = [module.Functions[0] with { Locals = [element] }, .. module.Functions.Skip(1)] });
     }
 
+    var none = new IrStructType("None");
+    none.Define([]);
     IReadOnlyList<string> Search(IrType type, params IrTypeDeclaration[] types) {
       var (list, value) = (L("l", IrType.List(type)), L("v", type));
       return Problems(new IrModule("M", [Function("f", IrType.Bool, [list, value], new IrReturn(Op(IrCollectionOp.ListContains, IrType.Bool, R(list), R(value))))]) { Types = types });
@@ -274,13 +276,14 @@ public sealed class ListTests {
       Assert.That(Checked(Do(IrCollectionOp.ListSet, R(List), I(0), I(1))), Has.One.Contains("PLY2160"), ".NET counts a written element as a change");
       Assert.That(Checked(new IrExprStmt(Call("deep"))), Has.One.Contains("PLY2160"));
       Assert.That(Checked(new IrExprStmt(Call("first"))), Is.Empty);
-      Assert.That(Search(IrType.Array(IrType.U8)), Has.One.Contains("PLY2151"));
-      Assert.That(Search(IrType.Struct(box), box), Has.One.Contains("PLY2151"));
+      Assert.That(Search(IrType.BigInt), Has.One.Contains("PLY2151"));
+      Assert.That(Search(IrType.Array(IrType.Struct(none)), none), Has.One.Contains("PLY2151"), "arrays of what has no size have no address");
+      Assert.That(Search(IrType.Array(IrType.Struct(box)), box), Is.Empty);
     });
   }
 
   [Test]
-  public void ASearchOfObjects_IsByIdentity_AndOfRecordsByEqualsRefused() {
+  public void ASearchOfObjects_IsByIdentity_AndOfRecordsByEqualsOfTheirFields() {
     IrModule Module(bool isRecord, IrCollectionOp op) {
       var type = new IrClassType("Box") { IsRecord = isRecord };
       type.Define([new IrField("Value", IrType.I32, false)]);
@@ -292,7 +295,7 @@ public sealed class ListTests {
     Assert.Multiple(() => {
       Assert.That(BodyOf(Module(false, IrCollectionOp.ListContains)), Is.EqualTo("return slices.Contains(*l, v)"));
       Assert.That(BodyOf(Module(true, IrCollectionOp.ListIncludesSameValueZero)), Is.EqualTo("return slices.Contains(*l, v)"));
-      Assert.That(Problems(Module(true, IrCollectionOp.ListContains)), Has.Some.Contains("PLY2151"));
+      Assert.That(BodyOf(Module(true, IrCollectionOp.ListContains)), Is.EqualTo("t := false\nfor _, x := range *l {\n\tif plyEqualBox(x, v) {\n\t\tt = true\n\t\tbreak\n\t}\n}\nreturn t"));
     });
   }
 

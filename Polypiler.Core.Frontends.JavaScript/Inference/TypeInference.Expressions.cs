@@ -235,6 +235,9 @@ internal sealed partial class TypeInference {
       // A computed read of a table of strings is the string at the key, undefined where the table has none (#2825).
       case MemberExpression { Computed: true } looked when this.IsTable(looked.Object) && this.Of(looked.Object) is { Kind: JsKind.Map, Element: { } entry }:
         return JsType.Join(entry, JsType.UndefinedValue);
+      // o[key] of a string key that is no constant over an object of a class: any of its fields, or undefined (#2955).
+      case MemberExpression { Computed: true } named when this.KeyedField(named) is { } field:
+        return field;
       case MemberExpression member:
         var array = this.Of(member.Object);
         if (array.Kind != JsKind.Array)
@@ -382,8 +385,9 @@ internal sealed partial class TypeInference {
         return JsType.ArrayOf(copied.Element!, true);
       // A list joined, or joined to, is a new Array of the elements as well (#2410). An array JSDoc states as T[] that nothing
       // has decided is an Array there too (#2665): concat would append a typed array as one element, of no type T[] holds.
+      // So is a receiver JSDoc states as T[] (#2849): concat is no method of a typed array, which the stated array therefore is not.
       case null when call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "concat" } } member
-        && this.Of(member.Object) is { Kind: JsKind.Array, IsPlain: true, IsView: false } first:
+        && this.Of(member.Object) is { Kind: JsKind.Array, IsView: false } first && (first.IsPlain || first.IsStated):
         return call.Arguments.Select(argument => this.Of(argument)).Aggregate(JsType.ArrayOf(first.Element!, true), (joined, next) => joined.Kind == JsKind.Array && next is { Kind: JsKind.Array, IsView: false } && (next.IsPlain || next.IsStated)
           ? JsType.ArrayOf(JsType.Join(joined.Element!, next.Element!), true) : JsType.Unknown);
       // A field of the object is the function value it holds, which hides a method of the same key (#1408).
