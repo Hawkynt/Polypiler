@@ -58,6 +58,11 @@ public sealed class FloatCountersFieldsTests {
   [TestCase("this.RATE = kind === 0 ? 16 : 18; this.WORDS = this.RATE / 4;", "f64")]
   [TestCase("this.RATE = kind === 0 ? 16 : 24; this.WORDS = this.RATE / -4;", "f64")]
   [TestCase("this.WORDS = kind === 0 ? 4 : 7.5;", "f64")]
+  [TestCase("this.WORDS = 16 / 4; if (kind === 0) this.WORDS = 24 / 4;", "i32")]
+  [TestCase("this.WORDS = 16 / 4; if (kind === 0) this.WORDS = 7.5;", "f64")]
+  [TestCase("this.WORDS = 7.5; if (kind === 0) this.WORDS = 16 / 4;", "f64")]
+  [TestCase("this.WORDS = kind !== 5 ? 6 / 2 : 9007199254740991;", "i64")]
+  [TestCase("this.WORDS = kind !== 5 ? 6 / 2 : 9007199254740992;", "f64")]
   [TestCase("this.WORDS = kind === 0 ? 4 : -0;", "f64")]
   [TestCase("this.WORDS = kind === 0 ? 4 : NaN;", "f64")]
   public void TheStores_DecideHowAFieldIsRead(string constructor, string read)
