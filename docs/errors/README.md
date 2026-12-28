@@ -37,7 +37,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0028](PLY0028.md) | error | 1 (EnvironmentError) | `vectors '<path>' lack independent provenance: <reason>` | INFRA-INTEGRITY |
 | [PLY0029](PLY0029.md) | error | 8 (LicenseBlocker) | `'<path>': no licence could be determined[: <reason>]` | INFRA-LICENSES |
 | [PLY0030](PLY0030.md) | error | 6 (TargetBuildFailure) | `target build failed: '<toolchain> <arguments>' exited with <code>` | INFRA-RUNNER |
-| [PLY0031](PLY0031.md) | error | 10 (BudgetExceeded) | `time limit of <milliseconds> ms exceeded` | INFRA-RUNNER |
+| [PLY0031](PLY0031.md) | error | 10 (BudgetExceeded) | `<limit> limit of <milliseconds> ms exceeded` | INFRA-RUNNER |
 | [PLY0032](PLY0032.md) | error | 10 (BudgetExceeded) | `memory limit of <bytes> bytes exceeded` | INFRA-RUNNER |
 | [PLY0033](PLY0033.md) | error | 10 (BudgetExceeded) | `output limit of <bytes> bytes exceeded` | INFRA-RUNNER |
 | [PLY0034](PLY0034.md) | error | 1 (EnvironmentError) | `isolation is unavailable on this host; untrusted input was not executed` | INFRA-RUNNER |
@@ -544,6 +544,14 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3432](PLY3432.md) | error | 70 (InternalError) | `label '<label>' is not defined` | ISA-6502-ENCODE |
 | [PLY3433](PLY3433.md) | error | 70 (InternalError) | `label '<label>' is defined twice` | ISA-6502-ENCODE |
 | [PLY3450](PLY3450.md) | error | 7 (OracleFailure) | `fixture '<fixture>' cannot be run by the <oracle> oracle: <reason>` | ISA-6502-ORACLE |
+
+## PLY3500–PLY3599 · z80-8080-68000
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY3501](PLY3501.md) | error | 3 (UnsupportedConstruct) | `$<address>: <bytes> is an undocumented Z80 encoding` | #1052 |
+| [PLY3502](PLY3502.md) | error | 4 (InvalidSource) | `$<address>: instruction is truncated after <count> byte(s)` | #1052 |
+| [PLY3503](PLY3503.md) | error | 3 (UnsupportedConstruct) | `$<address>: prefix $<prefix> has no documented effect on $<byte>` | #1052 |
 
 ## PLY3600–PLY3699 · x86-16
 

@@ -154,7 +154,7 @@ public sealed class RebuildCommandTests {
   /// <summary>Test designs 16 and 17: a runner diagnostic passes through with its own exit code.</summary>
   [Test]
   public void Check_PassesARunnerDiagnosticThrough() {
-    this._runner = new(ScriptedRebuildRunner.Ended(RunOutcome.TimedOut, -1, diagnostics: Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L)));
+    this._runner = new(ScriptedRebuildRunner.Ended(RunOutcome.TimedOut, -1, diagnostics: Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L)));
     var (exitCode, output, error) = this.Run(Check("--output", "out"));
     Assert.That((exitCode, output, error), Is.EqualTo((10, "", "polypiler-tooling: error PLY0031: time limit of 1000 ms exceeded\n")));
     this._runner = new(ScriptedRebuildRunner.Ended(RunOutcome.Completed, 1, stderr: "nope"));
