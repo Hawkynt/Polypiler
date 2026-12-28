@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Acornima;
@@ -1184,14 +1185,40 @@ internal sealed partial class Lowering {
   /// The exponent of a power of the constant 2: a whole double that is never NaN and that the int32 holds is computed as a double, as
   /// before, and only its result is that integer made a float again, so that the legalization makes the power <c>ScaleB(1, n)</c> rather
   /// than the exponential (#3401). <c>bitPos % 8</c> stays the remainder of the double, rounded as it is past 2^53; its -0 is the 0 that
-  /// gives the same power. Any other exponent, and the exponent of any other base, is the double.
+  /// gives the same power. Any other exponent, and the exponent of any other base, is the double; so is one that <see cref="Magnitude"/>
+  /// does not prove finite: its type is that of the integers alone, where a remainder of an infinity or an element past the end is a NaN.
   /// </summary>
   private IrExpr Exponent(IrExpr raised, Typed value, Node node) {
     var exponent = this.Float(value, node);
     return raised is IrConst { Type: var type } two && type == IrType.F64 && two.Value == IrOperators.Bits(IrType.F64, 2.0)
-      && value.Type is { IsWhole: true, IsAbsent: false, MayBeNaN: false } whole && whole.Within(IrType.I32)
+      && value.Type is { IsWhole: true, IsAbsent: false, MayBeNaN: false } whole && whole.Within(IrType.I32) && this.Magnitude(exponent) is not null
         ? Convert(new IrConvert(IrType.I32, exponent, IrConversion.Saturate), IrType.F64)
         : exponent;
+  }
+
+  /// <summary>The bits below which the constants of a function that hold a finite double stay, by the very local: one of another function may have its name (<see cref="Magnitude"/>).</summary>
+  private readonly Dictionary<IrLocal, int> _magnitudes = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// The number of bits below whose power of 2 a double stays, whatever the program does, or <see langword="null"/> where it may be an
+  /// infinity or a NaN (#3401): integers made doubles and finite constants, their sums, differences and products as long as they stay
+  /// below 2^1023, remainders by a constant that is not 0, and constants of the function that hold one of these.
+  /// </summary>
+  private int? Magnitude(IrExpr value) {
+    var bits = value switch {
+      IrConst { Type.Kind: IrTypeKind.F64 } constant => Finite(constant),
+      IrConvert { Operand.Type: { IsInteger: true, Bits: var width } } => width,
+      IrLocalRef { Local: var local } => this._magnitudes.TryGetValue(local, out var held) ? held : null,
+      IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Left: var left, Right: var right } => this.Magnitude(left) is { } a && this.Magnitude(right) is { } b ? int.Max(a, b) + 1 : null,
+      IrBinary { Op: IrBinaryOp.Multiply, Left: var left, Right: var right } => this.Magnitude(left) + this.Magnitude(right),
+      IrBinary { Op: IrBinaryOp.Remainder, Left: var left, Right: IrConst divisor } => this.Magnitude(left) is not null && Finite(divisor) is > 0 and var below ? below : null,
+      _ => (int?)null
+    };
+    return bits < 1023 ? bits : null;
+
+    // An integer divisor other than 0 has a bit at least; a fraction below 1 has none and proves nothing here.
+    static int? Finite(IrConst constant)
+      => BitConverter.Int64BitsToDouble(constant.Value) is var number && !double.IsFinite(number) ? null : number == 0 ? 0 : int.Max(0, Math.ILogB(number) + 1);
   }
 
   /// <summary>A Number where an integer is required, as a double: itself where it has no fraction, else a <c>RangeError</c>.</summary>
