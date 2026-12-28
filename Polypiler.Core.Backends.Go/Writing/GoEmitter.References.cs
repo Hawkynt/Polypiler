@@ -83,7 +83,7 @@ public static partial class GoEmitter {
 
       var target = this.Through(reference);
       return this.As(store.Value, this.PlaceType(reference)) switch {
-        IrConditional choice => this.AssignChoice(target, choice),
+        IrConditional choice => this.AssignChoice(target, choice, this.PlaceType(reference)),
         IrBinary binary when Reads(binary.Left) && Compound(binary) is { } op && this.WritesNothing(binary.Right) => [this.Updated(target, binary, op)],
         var value => [new GoAssign([target], "=", [this.Expression(value)])]
       };

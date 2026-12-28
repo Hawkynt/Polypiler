@@ -172,6 +172,12 @@ a frozen object of object literals of one shape (`Object.freeze({ HASH: { name: 
 and a loop over it,
 are its keys,
 written out once per key;
+`o[key]` of an object of a class and a string key parameter is a copy of the function per literal key the file passes,
+named after the key,
+that reads the field,
+and for a key from outside a dispatch over the object's fields that reads `undefined` for a key naming none,
+their common type or the variant - the fields of one kind where only `===` and `!==` with values of that kind use the read,
+`const size = set[field]; if (size === length)` - and refuses a key of the prototype (#2955);
 an object literal that reaches a place objects of a class reach is an object of a class made for its shape,
 which runs no constructor and which `instanceof` of the class does not take,
 and keys copied from it into a `new C` make that `new` one of a class with them as fields ([records](../reference/records.md#records-where-objects-of-a-class-are-kept-1388));
@@ -432,6 +438,8 @@ closures that share the variables they capture,
 a top-level function as a value and calls of function values,
 typed from the calls through them - a `for (let …)` gives every pass a variable of its own,
 a `for (var …)` shares one;
+one that returns nothing beside one that returns a value at the same parameter returns undefined,
+and so does a nested function that ends without its value or returns a call that returns nothing (#2999);
 `arguments`,
 `this` in a function expression,
 `new` of a function value and `call`/`apply`/`bind` are refused by name.
@@ -672,6 +680,7 @@ Rows that are arrays go where a function that reads them only takes rows that ar
 and lists where it takes arrays,
 as copies,
 their numbers widened (#2759).
+So does a fresh `slice` or `concat` of such rows that a variable takes where a list joins them and nobody writes a row (#2810).
 `a.length = n` shortens a list from the end or lengthens it with the elements `new Array(n)` holds (#2738).
 `join` of numbers,
 truth values and BigInts writes each element as ToString does (#2739).
@@ -863,4 +872,8 @@ by the types the callers pass (#2912);
 behind `for (;;)` and `while (true)` what every `break` assigned is assigned (#2915);
 `x === null || x === undefined` is the loose test of both absent values (#2876);
 `Object.freeze` of an object of a class that nothing writes afterwards is the object,
-and an optional parameter JSDoc states as a class is that class or `undefined` (#2879).
+and an optional parameter JSDoc states as a class is that class or `undefined` (#2879);
+a `BigInt` that may be `null` or `undefined` is an optional `BigInt`,
+read where a test of `null` or an early `if (x === null) return` proves it present,
+and beside a present `BigInt` one that may be absent traps where node throws its TypeError,
+while two that may both be absent are refused (#2850).

@@ -235,6 +235,9 @@ internal sealed partial class TypeInference {
       // A computed read of a table of strings is the string at the key, undefined where the table has none (#2825).
       case MemberExpression { Computed: true } looked when this.IsTable(looked.Object) && this.Of(looked.Object) is { Kind: JsKind.Map, Element: { } entry }:
         return JsType.Join(entry, JsType.UndefinedValue);
+      // o[key] of a string key that is no constant over an object of a class: any of its fields, or undefined (#2955).
+      case MemberExpression { Computed: true } named when this.KeyedField(named) is { } field:
+        return field;
       case MemberExpression member:
         var array = this.Of(member.Object);
         if (array.Kind != JsKind.Array)
@@ -636,6 +639,11 @@ internal sealed partial class TypeInference {
   private Operation DecideBig(Operator op, Node left, Node right, Coercion coercion) {
     var wide = Wide(coercion);
     var count = right is BigIntLiteral { Value: var places } && places >= 0 && places <= 63;
+
+    // A BigInt that may be absent, tested against null or undefined, is a truth value, as a Number is: the test of presence (#2850).
+    if (op is Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality
+        && (this.Of(left).Kind == JsKind.Null || this.Of(right).Kind == JsKind.Null))
+      return new(Plan.Invalid, JsType.Boolean);
 
     // A BigInt and a number do not mix: JavaScript throws a TypeError, and there is nothing to compute.
     if (this.Of(left).Kind is not (JsKind.BigInt or JsKind.Unknown) || this.Of(right).Kind is not (JsKind.BigInt or JsKind.Unknown))

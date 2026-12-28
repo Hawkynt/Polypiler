@@ -169,7 +169,7 @@ internal sealed class JvmWordFacts {
 
   /// <summary>Whether an expression reads what an array, a list, a map, a field or a global holds.</summary>
   public static bool IsLoad(IrExpr expression)
-    => expression is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListRemoveLast or IrCollectionOp.MapGet };
+    => expression is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet };
 
   /// <summary>The walk over a function, or <see langword="null"/> for one that never runs.</summary>
   public JvmWordWalk? WalkOf(string function) => this._walks.GetValueOrDefault(function);

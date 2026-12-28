@@ -92,7 +92,7 @@ and native interop across all supported text and disassembled binary backends �
 | [Python](docs/support/python.md) | Frontend: Python 3.8 to 3.14 by `--python-version` (default 3.14), tokenized, parsed and compile-checked by the frontend itself as CPython does - no Python installed. Backend, by `--profile`: `py3.8` to `py3.14` (the default) | ⚠️ | ⚠️ | `py3.8` … `py3.14` (7) |
 | [TypeScript](docs/support/typescript.md) | current | — | — |  |
 | [Java](docs/support/java.md) | JDK 17 / 21 | — | — |  |
-| [Go](docs/support/go.md) | Frontend: Go 1 up to 1.27 (a `//go:build` line sets a file's version), parsed and type-checked by the frontend's own scanner, parser (generated from the specification's grammar) and type checker - no Go installed; go/parser and go/types are only the oracle of the Go layer. Backend, by `--profile`: `go1.18` to `go1.27` (`go/1`, the default), `--go-module <path>` | ⚠️ | ⚠️ | `go1.18` … `go1.27` (5) |
+| [Go](docs/support/go.md) | Frontend: Go 1 up to 1.27 (a `//go:build` line sets a file's version), parsed and type-checked by the frontend's own scanner, parser (generated from the specification's grammar) and type checker - no Go installed; go/parser and go/types are only the oracle of the Go layer. Backend, by `--profile`: `go1.18` to `go1.27` (`go/1`, the default), `--go-module <path>` | ⚠️ | ⚠️ | `go1.18` … `go1.27` (6) |
 | [Delphi / Object Pascal](docs/support/delphi-object-pascal.md) | Free Pascal in Delphi mode | — | — |  |
 | [FreeBASIC](docs/support/freebasic.md) | `-lang fb`, `-lang qb` | — | — |  |
 | [PHP](docs/support/php.md) | 8.x | — | — |  |
