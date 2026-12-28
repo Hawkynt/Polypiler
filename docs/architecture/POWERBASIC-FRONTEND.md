@@ -136,7 +136,8 @@ written in sequence is appended to the host's file in pieces. `END`, the end of 
 an error close every file. A record is laid out as PowerBASIC lays it out in memory: integers
 little-endian, reals in IEEE 754, `STRING * n` as its characters, `ASCIIZ * n` as its characters
 followed by NULs up to n bytes; read back, it ends at its first NUL, or takes all n bytes where they
-hold none, as PB-Compiler's build reads it. A line ends with a line feed;
+hold none, as PB-Compiler's build reads it. A line `PRINT #` or `WRITE #` writes ends with a carriage
+return and a line feed, as PowerBASIC 3.50 PBC.EXE writes it (#4080), and a trailing `;` or `,` ends none;
 `LINE INPUT #` drops carriage returns. A path's backslashes are the host's slashes.
 
 `FIELD #n, width AS name$, ...` makes each variable a blank string of its width and registers its window
