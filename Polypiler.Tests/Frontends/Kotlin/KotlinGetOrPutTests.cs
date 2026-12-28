@@ -34,9 +34,16 @@ public sealed class KotlinGetOrPutTests {
   [TestCase("fun f(a: Int): String { var k = 0; val m = mutableMapOf<Int, Int>(); m.getOrPut(++k) { k * 10 }; m.getOrPut(++k) { k * 10 }; return \"$m\" }", "{1=10, 2=20}")]
   // a HashMap.
   [TestCase("fun f(a: Int): String { val m = HashMap<String, Int>(); m.getOrPut(\"q\") { 1 }; m.getOrPut(\"a\") { 2 }; return \"${m[\"q\"]} ${m[\"a\"]} ${m.size}\" }", "1 2 2")]
+  // What stands before it in the statement is evaluated before it.
+  [TestCase("var log = \"\"\nfun e(n: Int): Int { log += \"e$n;\"; return n }\nfun f(a: Int): String { val m = mutableMapOf<String, Int>(); return \"${e(1)} ${m.getOrPut(\"a\" + e(2)) { e(3) }} ${e(4)} $log\" }", "1 3 4 e1;e2;e3;e4;")]
+  [TestCase("fun f(a: Int): String { val m = mutableMapOf<String, Int>(); var x = 1; val s = x + m.getOrPut(\"a\") { x = 5; 2 }; return \"$s $x\" }", "3 5")]
+  [TestCase("fun f(a: Int): String { val m = mutableMapOf<String, Int>(); val b = m.size > 0 && m.getOrPut(\"a\") { 1 } == 1; return \"$b $m\" }", "false {}")]
+  [TestCase("var log = \"\"\nfun e(n: Int): Int { log += \"e$n;\"; return n }\nfun f(a: Int): String { val m: MutableMap<String, Int>? = mutableMapOf(); return \"${e(1)} ${m?.getOrPut(\"a\") { e(2) }} $log\" }", "1 2 e1;e2;")]
   public void TheValue_IsPutOnce(string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected));
 
+  // A return out of the function in a lambda called where it stands.
+  [TestCase("fun e(n: Int): Int = n\nfun f(a: Int): Int { val m = mutableMapOf<Int, Int>(); return e(1) + m.getOrPut(a) { return 3 } }", "a return inside a lambda that is no argument of an inline function")]
   // A lambda with a parameter; a map of nullable values, whose null getOrPut counts as missing (kotlinc: a b {x=a, y=b}).
   [TestCase("fun f(a: Int): String {\n  val n = mutableMapOf<String, String?>(\"x\" to null)\n  return \"${n.getOrPut(\"x\") { \"a\" }}\"\n}", "of nullable elements is outside the imported subset")]
   [TestCase("fun f(a: Int): Int = mutableMapOf(1 to 2).getOrPut(a) { x -> 3 }", "the lambda of getOrPut takes 0 parameters")]

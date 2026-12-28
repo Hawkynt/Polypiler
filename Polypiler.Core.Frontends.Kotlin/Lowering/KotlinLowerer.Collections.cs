@@ -966,7 +966,8 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// <c>m.getOrPut(key) { value }</c> of a mutable map (#3428), inlined as the library inlines it: the key
-  /// evaluated once, the value it maps to where it has one, else the lambda's value, put and given; the
+  /// evaluated once, the value it maps to where it has one, else the lambda's value, put and given - inside a lambda
+  /// called where it stands where something evaluated before it could tell (<see cref="CalledInPlace"/>); the
   /// lambda runs only then, and a lambda that throws puts nothing. A key new to the map comes last in its
   /// order. A map of nullable values, whose null Kotlin counts as missing, is refused where it is made.
   /// </summary>

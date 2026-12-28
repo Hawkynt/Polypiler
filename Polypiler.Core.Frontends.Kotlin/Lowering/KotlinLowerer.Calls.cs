@@ -534,6 +534,10 @@ internal sealed partial class KotlinLowerer {
     if (this.ComparedElements(member, call) is { } compared)
       return compared;
 
+    if (member.Name == "getOrPut" && call is { Arguments.Count: 1, Trailing: not null } && this.ProbedReceiver(member)?.IsMap() == true
+        && this.CalledInPlace(call, body => this.InferResult(body, [])) is { } put)
+      return put;
+
     var arguments = call.Arguments;
     if (member.Receiver is KName { Name: "Double" or "Float" } owner && this.Scope.Find(owner.Name) is null && member.Name == "fromBits" && arguments.Count == 1) {
       var floating = owner.Name == "Double" ? IrType.F64 : IrType.F32;

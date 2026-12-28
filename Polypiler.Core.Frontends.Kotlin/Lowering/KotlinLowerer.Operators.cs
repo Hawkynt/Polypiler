@@ -190,6 +190,9 @@ internal sealed partial class KotlinLowerer {
     }
   }
 
+  /// <summary>The type of the receiver of a call as the call takes it, <see langword="null"/> where it is no value: that of <c>xs?.f()</c> holds a value here.</summary>
+  private IrType? ProbedReceiver(KMember member) => this.ProbedType(member.Receiver) is { } type ? type.IsOptional ? type.Underlying : type : null;
+
   /// <summary>A value in a variable of its own, declared before the statement: unlike <see cref="Once"/>, also of a variable, whose later value it does not follow.</summary>
   private IrExpr Copy(IrExpr value, string name) {
     var temporary = this.NewLocal(name, value.Type);

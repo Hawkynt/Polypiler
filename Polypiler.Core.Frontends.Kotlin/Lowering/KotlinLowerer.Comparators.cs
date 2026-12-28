@@ -300,9 +300,7 @@ internal sealed partial class KotlinLowerer {
     if (name is not ("sortedWith" or "minWithOrNull" or "maxWithOrNull") || call is not { Arguments: [var argument], Trailing: null } || argument is KNamedArgument or KSpread)
       return null;
 
-    var probedType = this.ProbedType(member.Receiver);
-    // The receiver of xs?.sortedWith(…) is known to hold a value here.
-    if ((probedType is { IsOptional: true } ? probedType.Underlying : probedType) is not { } type || !(type.IsList || type.IsArray || type.Kind == IrTypeKind.Set))
+    if (this.ProbedReceiver(member) is not { } type || !(type.IsList || type.IsArray || type.Kind == IrTypeKind.Set))
       return null;
 
     var element = type.Element!;
