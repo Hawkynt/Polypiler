@@ -63,7 +63,7 @@ public sealed record IrFrozenBoundary(IReadOnlyList<IrField> Fields, IReadOnlyLi
     if (boundary.IsEmpty)
       return "";
 
-    var owners = module.Types.SelectMany(type => type.Fields.Select(field => (Field: field, Owner: type.Name))).ToList();
+    var owners = module.Types.Where(type => type.IsDefined).SelectMany(type => type.Fields.Select(field => (Field: field, Owner: type.Name))).ToList();
     var marked = boundary.Fields.Select(field => $"field {owners.FirstOrDefault(owned => ReferenceEquals(owned.Field, field)).Owner ?? "?"}.{field.Name}")
       .Concat(boundary.Globals.Select(global => $"global {global.Name}"))
       .Concat(boundary.Constants.Select(constant => $"constant {constant.Name}"))

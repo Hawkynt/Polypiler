@@ -12,14 +12,14 @@ public static partial class IrVerifier {
   private static void FrozenBoundary(IrModule module, IReadOnlyDictionary<string, IrFunction> functions, List<Diagnostic> diagnostics) {
     var boundary = module.FrozenBoundary;
     static bool Holds(IrType type) => IrFrozenBoundary.Holds(type);
-    var fields = module.Types.SelectMany(type => type.Fields).ToHashSet(ReferenceEqualityComparer.Instance);
+    var fields = module.Types.Where(type => type.IsDefined).SelectMany(type => type.Fields).ToHashSet(ReferenceEqualityComparer.Instance);
     foreach (var field in boundary.Fields)
       if (!fields.Contains(field))
         diagnostics.Add(Error(field.Name, "the frozen boundary marks a field of no type of the module"));
       else if (!Holds(field.Type))
         diagnostics.Add(Error(field.Name, $"the frozen boundary marks a field of the type {field.Type}, which holds no Array"));
 
-    var globals = module.Globals.Concat(module.Types.OfType<IrClassType>().SelectMany(type => type.StaticFields)).ToHashSet(ReferenceEqualityComparer.Instance);
+    var globals = module.Globals.Concat(module.Types.OfType<IrClassType>().Where(type => type.IsDefined).SelectMany(type => type.StaticFields)).ToHashSet(ReferenceEqualityComparer.Instance);
     foreach (var global in boundary.Globals)
       if (!globals.Contains(global))
         diagnostics.Add(Error(global.Name, "the frozen boundary marks a global that is not the module's"));
