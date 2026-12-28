@@ -264,7 +264,9 @@ copy, for example `the array a assigned to o`. An array made by an expression, a
 `Set` reference are written.
 
 **MSIL and the JVM.** The CLR has no `Nullable<T>` of a reference type, and the JVM no box of one:
-both write an optional reference as the reference itself, as the C# backend does.
+both write an optional reference as the reference itself, as the C# backend does. The JVM backend
+writes an optional `bigint` (#2850) the same way, as a `BigInteger` that is `null` for none; the MSIL
+backend refuses it.
 
 **Visual Basic.** Visual Basic .NET writes an optional reference as C# does. Visual Basic 6 and VBA
 have no `Nothing` for a string or an array, so their optional is a `Variant` that starts `Empty`.
