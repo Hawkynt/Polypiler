@@ -40,7 +40,7 @@ Feature: Go backend: the module initializer
     And "f" of 1 is 1 and of 2 is 4
 
   Scenario: A variable of the package that is a constant number keeps its type
-    Given the JavaScript source "let count = 5; export function f(n) { const before = count; count = (count + n) | 0; const r = count; count = before; return r; }"
+    Given the JavaScript source "let count = 5; export function f(n) { const before = count; count = (count + (n | 0)) | 0; const r = count; count = before; return r; }"
     When it is translated to Go
     Then the package contains "var count int32 = 5"
     And "f" of 1 is 6 and of -7 is -2
