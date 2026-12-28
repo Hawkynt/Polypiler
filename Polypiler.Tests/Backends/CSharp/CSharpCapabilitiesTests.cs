@@ -165,6 +165,7 @@ public sealed class CSharpCapabilitiesTests {
     ("*p = v", "net2.0"),
     ("(U*)p", "net2.0"),
     ("List<T>", "net2.0"),
+    ("IReadOnlyList<T>", "net4.6"),
     ("Array.prototype.pop of ECMA-262 on a List<T> of values", "net2.0"),
     ("Array.prototype.pop of ECMA-262 on a List<T> of references", "net2.0"),
     ("Array.prototype.includes of ECMA-262 on a List<T> of references", "net2.0"),

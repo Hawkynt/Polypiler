@@ -152,22 +152,51 @@ public sealed class JavaScriptTranslateCommandTests {
   /// that does not type the frozen boundary read-only - PLY1109 at the write, naming the Array - and the translation is written, exit code 0,
   /// with the note naming the marked field and the write. A frozen Array the file itself passes there stays refused: exit code 3, nothing written.
   /// </summary>
-  [TestCase("csharp")]
-  [TestCase("javascript")]
-  [TestCase("python")]
-  public void AWriteMadeOnTheFrozenBoundary_IsAWarningOfABackendThatTypesNoBoundary(string target) {
+  [TestCase("csharp", "net2.0", "List<int[]>")]
+  [TestCase("javascript", null, null)]
+  [TestCase("python", null, null)]
+  public void AWriteMadeOnTheFrozenBoundary_IsAWarningOfABackendThatTypesNoBoundary(string target, string? profile, string? rows) {
+    // C# types the boundary of one level on every profile (#3754), of nested rows from .NET Framework 4.5 on: rows before it.
+    var source = rows is null
+      ? "\"use strict\"; class G { constructor() { /** @type {number[]} */ this.S = Object.freeze([1, 2]); } /** @param {number[]} s */ t(s) { s[0] = 5; return s[0] + this.S[1]; } } function make() { return new G(); }"
+      : "\"use strict\"; class G { constructor() { /** @type {number[][]} */ this.S = Object.freeze([Object.freeze([1, 2])]); } /** @param {number[]} s */ t(s) { s[0] = 5; return s[0] + this.S[0][1]; } } function make() { return new G(); }";
+    var path = Path.Combine(this._directory, "snippet.js");
+    File.WriteAllText(path, source);
+    string[] chosen = profile is null ? [] : ["--profile", profile];
+    var (exitCode, output, error) = Invoke(["translate", path, "--from", "javascript", "--to", target, .. chosen, "--output", this._out]);
+    Assert.That((exitCode, output.Length > 0), Is.EqualTo((0, true)), error);
+    var column = source.IndexOf("s[0] = 5", System.StringComparison.Ordinal) + 1;
+    Assert.That(error, Does.Contain($"snippet.js(1,{column}): warning PLY1109: a store into an element of 's', into which outside code may pass a frozen Array: the frozen case is not enforced on this target"));
+    Assert.That(error, Does.Contain("note js-frozen-boundary: read-only at the boundary: field G.S; writes safe only so: "));
+
+    if (rows is not null)
+      Assert.That(File.ReadAllText(Path.Combine(this._out, "snippet.cs")), Does.Contain($"public global::System.Collections.Generic.{rows} S;"));
+
+    File.WriteAllText(path, source + " function use() { return make().t(Object.freeze([0, 0])); }");
+    var frozen = Invoke(["translate", path, "--from", "javascript", "--to", target, .. chosen, "--output", Path.Combine(this._directory, "frozen")]);
+    Assert.That((frozen.ExitCode, frozen.Output), Is.EqualTo((TranslateCommand.UnsupportedConstruct, "")), frozen.Error);
+    Assert.That(frozen.Error, Does.Contain($"snippet.js(1,{column}): error PLY1102: 'a store into an element of an Array that may be frozen' is not supported yet").And.Not.Contain("PLY1109"));
+  }
+
+  /// <summary>
+  /// #3754: C# types the frozen boundary read-only, so the write made on its promise is no warning; a frozen Array the file itself passes
+  /// there stays refused as on every backend.
+  /// </summary>
+  [TestCase("net10.0", "public global::System.Collections.Generic.IReadOnlyList<int> S => this.SMutable;")]
+  [TestCase("net2.0", "public global::System.Collections.ObjectModel.ReadOnlyCollection<int> S {")]
+  public void AWriteMadeOnTheFrozenBoundary_IsNoWarningWhereCSharpTypesTheBoundary(string profile, string declaration) {
     const string source = "\"use strict\"; class G { constructor() { /** @type {number[]} */ this.S = Object.freeze([1, 2]); } /** @param {number[]} s */ t(s) { s[0] = 5; return s[0] + this.S[1]; } } function make() { return new G(); }";
     var path = Path.Combine(this._directory, "snippet.js");
     File.WriteAllText(path, source);
-    var (exitCode, output, error) = Invoke("translate", path, "--from", "javascript", "--to", target, "--output", this._out);
+    var (exitCode, output, error) = Invoke("translate", path, "--from", "javascript", "--to", "csharp", "--profile", profile, "--output", this._out);
     Assert.That((exitCode, output.Length > 0), Is.EqualTo((0, true)), error);
-    Assert.That(error, Does.Contain("snippet.js(1,133): warning PLY1109: a store into an element of 's', into which outside code may pass a frozen Array: the frozen case is not enforced on this target"));
-    Assert.That(error, Does.Contain("note js-frozen-boundary: read-only at the boundary: field G.S; writes safe only so: "));
+    Assert.That(error, Does.Not.Contain("PLY1109").And.Contain("note js-frozen-boundary: read-only at the boundary: field G.S; writes safe only so: "));
+    Assert.That(File.ReadAllText(Path.Combine(this._out, "snippet.cs")), Does.Contain(declaration));
 
     File.WriteAllText(path, source + " function use() { return make().t(Object.freeze([0, 0])); }");
-    var frozen = Invoke("translate", path, "--from", "javascript", "--to", target, "--output", Path.Combine(this._directory, "frozen"));
+    var frozen = Invoke("translate", path, "--from", "javascript", "--to", "csharp", "--profile", profile, "--output", Path.Combine(this._directory, "frozen"));
     Assert.That((frozen.ExitCode, frozen.Output), Is.EqualTo((TranslateCommand.UnsupportedConstruct, "")), frozen.Error);
-    Assert.That(frozen.Error, Does.Contain("snippet.js(1,133): error PLY1102: 'a store into an element of an Array that may be frozen' is not supported yet").And.Not.Contain("PLY1109"));
+    Assert.That(frozen.Error, Does.Contain("error PLY1102: 'a store into an element of an Array that may be frozen' is not supported yet"));
   }
 
   /// <summary>A command line that cannot be carried out is PLY0003, exit code 2, and names what exists.</summary>
