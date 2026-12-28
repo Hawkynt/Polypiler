@@ -22,6 +22,8 @@ public static partial class CppEmitter {
         // std::vector<bool> packs its elements into bits, which no reference names.
         case IrArrayLoad { Type.Representation: var element } when element == IrType.Bool:
           return this.ReportUnsupportedConstruct("reference to an element of an array of bool");
+        case IrArrayLoad load when this.KnownElement(load.Array, load.Index) is { } element:
+          return element;
         case IrArrayLoad load:
           this.UseHelper(CppHelpers.ArrayAt);
           return $"{CppHelpers.ArrayAt}({CppText.Alone(this.EmitHolder(load.Array, called))}, {this.EmitAlone(load.Index)})";

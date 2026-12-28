@@ -62,8 +62,11 @@ internal abstract class CppRangeWalk {
       var statement = block.Statements[index];
       // The condition of a loop and the filter of a catch are asked where the state in front of the statement no longer holds.
       var isHere = statement is not (IrWhile or IrDoWhile or IrFor or IrTry);
-      foreach (var expression in IrTree.Expressions(statement))
-        this.Add(expression, isHere && TreeDataflow<ValueRange>.Writes(expression).Count == 0 ? ranges.StateAt(new ProgramPoint(block, index)) : null);
+      var expressions = IrTree.Expressions(statement).ToList();
+      // Nor does it behind a write beside it: in `rows[m++][m] = v` the second index is another one.
+      var state = isHere && expressions.All(expression => TreeDataflow<ValueRange>.Writes(expression).Count == 0) ? ranges.StateAt(new ProgramPoint(block, index)) : null;
+      foreach (var expression in expressions)
+        this.Add(expression, state);
       foreach (var inner in statement is IrBlock nested ? [nested] : IrTree.Blocks(statement))
         this.Block(inner, ranges);
     }
@@ -100,8 +103,15 @@ internal abstract class CppRangeWalk {
       case IrBinary { Op: IrBinaryOp.And } mask:
         var (left, right) = (RangeOf(mask.Left, state), RangeOf(mask.Right, state));
         return left.Min < 0 && right.Min < 0 ? type : new(0, left.Min < 0 ? right.Max : right.Min < 0 ? left.Max : Int128.Min(left.Max, right.Max));
-      case IrBinary { Op: IrBinaryOp.Remainder, Right: IrConst { Value: > 0 } divisor } remainder when RangeOf(remainder.Left, state) is var dividend && dividend.Min >= 0:
-        return new(0, Int128.Min(dividend.Max, divisor.Value - 1));
+      case IrBinary { Op: IrBinaryOp.Remainder, Right: IrConst { Value: > 0 } divisor } remainder when RangeOf(remainder.Left, state) is { IsEmpty: false } dividend:
+        return new(Int128.Clamp(dividend.Min, 1 - divisor.Value, 0), Int128.Clamp(dividend.Max, 0, divisor.Value - 1));
+      case IrBinary { Op: IrBinaryOp.Divide, Right: IrConst { Value: > 0 } divisor } quotient when RangeOf(quotient.Left, state) is { IsEmpty: false } divided:
+        return new(divided.Min / divisor.Value, divided.Max / divisor.Value);
+      case IrBinary { Op: IrBinaryOp.Or or IrBinaryOp.Xor } bits:
+        var (one, other) = (RangeOf(bits.Left, state), RangeOf(bits.Right, state));
+        return one.IsEmpty || other.IsEmpty || one.Min < 0 || other.Min < 0 ? type : new(0, Filled(Int128.Max(one.Max, other.Max)));
+      case IrBinary { Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical, Right: IrConst count } shift when RangeOf(shift.Left, state) is { IsEmpty: false } shifted:
+        return Shifted(shift.Op, shifted, (int)(count.Value & (shift.Type.Bits - 1)), type);
       // So large as two u64 can be, their product is no Int128.
       case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply, Type.Kind: not IrTypeKind.U64 } sum:
         var exact = Exact(sum, state);
@@ -109,6 +119,22 @@ internal abstract class CppRangeWalk {
       default:
         return type;
     }
+  }
+
+  /// <summary>The largest number of as many bits as a number from 0 on has.</summary>
+  private static Int128 Filled(Int128 most) => (Int128.One << (128 - (int)Int128.LeadingZeroCount(most))) - 1;
+
+  /// <summary>What a shift by a constant gives; all of the type where bits get lost or one below zero is moved as bits.</summary>
+  private static ValueRange Shifted(IrBinaryOp op, ValueRange value, int count, ValueRange type) {
+    if (op == IrBinaryOp.ShiftRight)
+      return new(value.Min >> count, value.Max >> count);
+    if (value.Min < 0)
+      return type;
+    if (op == IrBinaryOp.ShiftRightLogical)
+      return new(value.Min >> count, value.Max >> count);
+
+    var moved = new ValueRange(value.Min << count, value.Max << count);
+    return type.Covers(moved) ? moved : type;
   }
 
   /// <summary>What a sum, a difference or a product of at most 63 bits and a sign is before it is cut to its type.</summary>

@@ -145,6 +145,8 @@ public static partial class CppEmitter {
         return this.EmitIntegerBinary(binary);
       if (binary.Op == IrBinaryOp.ShiftRight && binary.Type.IsInteger)
         return this.EmitArithmeticShift(binary);
+      if (IsDividedByConstant(binary))
+        return this.EmitDivision(binary);
 
       if (this.EmitAnswer(binary) is { } answer)
         return answer;
@@ -332,12 +334,25 @@ public static partial class CppEmitter {
       return $"static_cast<std::int32_t>({CppText.Member(this.EmitHeld(length.Array), "size()")})";
     }
 
-    /// <summary>An element of an array in the frame at a constant index inside of it, which needs no test; <see langword="null"/> for any other one.</summary>
-    private string? FrameElement(IrExpr array, IrExpr index)
-      => index is IrConst { Value: >= 0 and var at } && this.FormOf(array)?.Length > at ? string.Create(CultureInfo.InvariantCulture, $"{this.EmitExpr(array)}[{at}]") : null;
+    /// <summary>
+    /// An element of a table or of an array in the frame at an index inside of it, which needs no test (#4128);
+    /// <see langword="null"/> for any other one.
+    /// </summary>
+    private string? KnownElement(IrExpr array, IrExpr index) {
+      if ((this._tables.LengthOf(this.FunctionName, array) ?? this.FormOf(array)?.Length) is not { } length)
+        return null;
+      if (index is IrConst { Value: >= 0 and var at } && at < length)
+        return string.Create(CultureInfo.InvariantCulture, $"{this.EmitExpr(array)}[{at}]");
+
+      return this._proven.IsInside(index, length) ? $"{this.EmitExpr(array)}[{CppText.Alone(this.EmitSubscript(index))}]" : null;
+    }
+
+    /// <summary>An index that is known to be inside: a subscript takes a number of any type, so the last conversion is left out.</summary>
+    private string EmitSubscript(IrExpr index)
+      => index is IrConvert { Operand: { Type: { IsInteger: true, IsEnum: false } } operand } && !this._proven.IsNarrow(index) ? this.EmitExpr(operand) : this.EmitInt(index);
 
     private string EmitArrayLoad(IrArrayLoad load) {
-      if (this.FrameElement(load.Array, load.Index) is { } element)
+      if (this.KnownElement(load.Array, load.Index) is { } element)
         return element;
 
       this.UseHelper(CppHelpers.ArrayAt);
@@ -791,7 +806,7 @@ public static partial class CppEmitter {
         case IrCollectionOp.ListCount:
           this._sourceIncludes.Add("<cstdint>");
           return $"static_cast<std::int32_t>({CppText.Member(args[0], "size()")})";
-        case IrCollectionOp.ListGet when this.FrameElement(collection.Arguments[0], collection.Arguments[1]) is { } known:
+        case IrCollectionOp.ListGet when this.KnownElement(collection.Arguments[0], collection.Arguments[1]) is { } known:
           return known;
         case IrCollectionOp.ListGet:
           this.UseHelper(CppHelpers.ArrayAt);
