@@ -249,7 +249,7 @@ public sealed class ControlEmissionTests {
       .And.Contain("return q == Pair{}")
       .And.Contain("p.X = 3")
       .And.Contain("var counter int32 = 5")
-      .And.Contain("counter = counter + 1")
+      .And.Contain("counter++")
       .And.Contain("var table = []uint32{\n\t1, 2, 3,\n}")
       .And.Contain("const prime uint32 = 0x1000193")
       .And.Contain("return table[i] * prime")
@@ -354,7 +354,8 @@ public sealed class ControlEmissionTests {
     Assert.That(shared, Does.Contain("\tvar hold func() int32\n\tvar i int32\n\tfor ; i < 3; i++ {"));
     var own = Emit(new IrModule("M", [Function("f", IrType.I32, [], Loop([_i]))]), "go1.22");
     Assert.That(own, Does.Contain("\tfor i := int32(0); i < 3; i++ {"));
-    Assert.That(Problems(new IrModule("M", [Function("f", IrType.I32, [], Loop([_i]))]), "go1.21"), Has.Some.Contains("PLY2160").And.Some.Contains("per-iteration loop variable i"));
+    var before = Emit(new IrModule("M", [Function("f", IrType.I32, [], Loop([_i]))]), "go1.21");
+    Assert.That(before, Does.Contain("\tfor i := int32(0); i < 3; i++ {\n\t\ti := i\n\t\thold = func() int32 {"));
   }
 
   [Test]

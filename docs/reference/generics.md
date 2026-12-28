@@ -135,6 +135,12 @@ typed array's own type, and asks for no copy: `f([1])` and `f(new Uint8Array(1))
 would be one signature twice, which a target that overloads by types cannot tell apart, so
 `Array.isArray` and `ArrayBuffer.isView` of that parameter stay refused.
 
+A **view** passed for an array JSDoc states (`subarray` for a `Uint8Array`) is passed as a copy of its
+elements where the function only reads the array (#2839). Where the function writes it, the parameter of
+a function only the file calls is a view, and a function a caller outside the file may call keeps its
+array and gets a copy for views, which the calls that pass one call; the calls such a copy makes with
+its views call copies for views in turn. A function may have copies per shape and copies for views.
+
 JSDoc `@template T` with `@param {T[]} arr` states no more than that `arr` is an array (#1411): the
 parameter takes what the calls of the file pass, as a parameter without JSDoc does, so calls passing a
 `Uint32Array`, a `Uint8Array` and an `Array` of doubles to a function that is not exported each call a

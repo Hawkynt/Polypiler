@@ -15,6 +15,7 @@ namespace Polypiler.TestProbe;
 /// <list type="bullet">
 ///   <item><c>echo</c> copies standard input to standard output, byte for byte.</item>
 ///   <item><c>sleep &lt;ms&gt;</c> waits.</item>
+///   <item><c>spin &lt;ms&gt;</c> computes for that long by the clock, using processor time all the while.</item>
 ///   <item><c>alloc &lt;MiB&gt;</c> allocates and touches that much memory, then holds it for 10 s.</item>
 ///   <item><c>spew &lt;bytes&gt; [stderr|both]</c> writes that many bytes to standard output, to standard error, or to each in turns
 ///   of 8 KiB.</item>
@@ -38,6 +39,7 @@ internal static class Program {
     return args[0] switch {
       "echo" when args.Length == 1 => Echo(),
       "sleep" when args.Length == 2 => Sleep(Number(args[1])),
+      "spin" when args.Length == 2 => Spin(Number(args[1])),
       "alloc" when args.Length == 2 => Allocate(Number(args[1])),
       "spew" when args.Length == 2 => Spew(Number(args[1]), Console.OpenStandardOutput()),
       "spew" when args.Length == 3 && args[2] == "stderr" => Spew(Number(args[1]), Console.OpenStandardError()),
@@ -53,7 +55,7 @@ internal static class Program {
   }
 
   private static int Usage() {
-    Console.Error.WriteLine("usage: polypiler-probe echo | sleep <ms> | alloc <MiB> | spew <bytes> [stderr|both] | stall <bytes> | connect <host> <port> | write <path> | spawn <n> [detach] | exit <code>");
+    Console.Error.WriteLine("usage: polypiler-probe echo | sleep <ms> | spin <ms> | alloc <MiB> | spew <bytes> [stderr|both] | stall <bytes> | connect <host> <port> | write <path> | spawn <n> [detach] | exit <code>");
     return 2;
   }
 
@@ -69,6 +71,15 @@ internal static class Program {
   private static int Sleep(long milliseconds) {
     Thread.Sleep(TimeSpan.FromMilliseconds(milliseconds));
     return 0;
+  }
+
+  private static int Spin(long milliseconds) {
+    var clock = Stopwatch.StartNew();
+    var sum = 0L;
+    while (clock.ElapsedMilliseconds < milliseconds)
+      sum += clock.ElapsedTicks & 1;
+
+    return sum < 0 ? 1 : 0;
   }
 
   private static int Allocate(long mebibytes) {

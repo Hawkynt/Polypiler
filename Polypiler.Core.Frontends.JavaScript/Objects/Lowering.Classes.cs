@@ -74,6 +74,9 @@ internal sealed partial class Lowering {
       case NullLiteral:
         // null takes the type of the place it goes to (see To) or of what it is compared with.
         return new IrNull(IrType.Void);
+      case NewExpression creation when types.Names.ClassNamed(creation.Callee) is { Forwards: true } forwarding && types.Shapes.Classes.ExtensionsOf(creation) is null:
+        var (forwarded, given) = this.Forwarded(forwarding, creation, creation.Arguments);
+        return new IrNew(IrType.Object(forwarding.Ir), forwarded, given);
       case NewExpression creation when types.Names.ClassNamed(creation.Callee) is { } created:
         return types.Shapes.Classes.ExtensionsOf(creation) is { } extension
           ? this.Extended(extension)
@@ -225,6 +228,12 @@ internal sealed partial class Lowering {
     if (owner.Field(key) is { } field)
       return Read(new IrFieldLoad((held ?? this.Expression(member.Object)), field.Ir!));
 
+    // The name of an error no store of its class names: of a class below that has one, or Error.prototype.name (#3703).
+    if (key == "name" && held is null && owner.Lineage.Any(ancestor => ancestor.IsLibrary) && (member.Object is Identifier or ThisExpression || this.NamedBelow(owner).Count > 0)) {
+      var (first, again) = this.Bound(this.Expression(member.Object));
+      return this.ErrorName(first, again, owner);
+    }
+
     if (owner.Member(MemberKind.Getter, key) is { } getter)
       return this.Site(new IrMethodCall(types.ModelOf(getter).ReturnType, ClassModel.MethodOf(getter), (held ?? this.Expression(member.Object)), []) { Kind = Dispatch(ClassModel.MethodOf(getter)) }, member);
 
@@ -331,6 +340,11 @@ internal sealed partial class Lowering {
       if (this._model.Candidate.Member != MemberKind.Constructor)
         throw this.Unsupported(node, "a call of the constructor of the base class outside a constructor");
 
+      if (reference.Owner.Forwards) {
+        var (forwarded, given) = this.Forwarded(reference.Owner, node, reference.Arguments);
+        return new IrCall(forwarded.Function, IrType.Void, [self, .. given]);
+      }
+
       return reference.Owner.IsLibrary ? this.LibraryConstructor(reference, node, self)
         : new IrCall(reference.Owner.Creator!.Function, IrType.Void, [self, .. this.Arguments(node, reference.Arguments, reference.Member)]);
     }
@@ -402,6 +416,9 @@ internal sealed partial class Lowering {
     // A member of a frozen object is made anew where it is read: its identity is not kept (#1371).
     if (new[] { left, right }.Select(node => types.Of(node)).FirstOrDefault(type => type.Class?.Frozen is not null) is { } frozen)
       throw this.Unsupported(whole, $"a comparison of members of the frozen object {frozen.Class!.Name} by identity");
+
+    if (this.IsBytesOver(left) || this.IsBytesOver(right))
+      throw this.Unsupported(whole, "a comparison of a typed array over an ArrayBuffer by identity");
 
     var first = this.Expression(left);
     var second = this.Expression(right);

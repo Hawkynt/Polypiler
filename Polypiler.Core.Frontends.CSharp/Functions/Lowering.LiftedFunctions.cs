@@ -110,7 +110,6 @@ internal sealed partial class Lowering {
       (path, model) = (next.Path, next.Model);
       try {
         var function = this.Function(this._lifted[next.Symbol], false, next.Symbol, next.Syntax, next.Syntax.ParameterList.Parameters, null, null, next.Syntax.Body, next.Syntax.ExpressionBody?.Expression);
-        RefuseDangling(function, next.Syntax);
         functions.Add(function);
       } catch (UnsupportedException unsupported) {
         this.Report(unsupported);
