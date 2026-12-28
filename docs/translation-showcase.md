@@ -87942,9 +87942,8 @@ End Module
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -87982,9 +87981,8 @@ go 1.18
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -88022,9 +88020,8 @@ go 1.21
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -88062,9 +88059,8 @@ go 1.22
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -88102,9 +88098,8 @@ go 1.23
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -88142,9 +88137,8 @@ go 1.26
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
