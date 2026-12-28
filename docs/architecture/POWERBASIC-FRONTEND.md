@@ -128,7 +128,11 @@ PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program where it
 `OPEN "O", #1, path`), `CLOSE`, `RESET`, `PRINT #`, `WRITE [#]`, `INPUT #`, `LINE INPUT #`, `GET` and
 `PUT` of a variable, an element or a whole record, `GET$`, `PUT$`, `SEEK`, `KILL` and `NAME`, and the
 functions `EOF`, `LOF`, `LOC`, `SEEK`, `FREEFILE`, `INPUT$(n, #f)` and `MKI$` to `CVD`, are calls of
-the helpers in `Lowering/PbFileHelpers.cs`, which follow PB-Compiler's portable runtime. They keep a
+the helpers in `Lowering/PbFileHelpers.cs`, which follow PB-Compiler's portable runtime. `MKE$` and `CVE`
+are the ten bytes of an x87 extended real, as PowerBASIC 3.50 PBC.EXE writes and reads them (#4088): an
+`EXT` is a double here, so `MKE$` widens it exactly - a subnormal normalised, an infinity or a NaN with
+exponent 32767 - and `CVE` rounds the 64-bit significand to the nearest double, ties to even, and is
+error 5 on fewer than ten bytes. They keep a
 table of the file numbers 1 to 15 in global arrays. A file read, or opened for `RANDOM` or `BINARY`,
 is read whole when it is opened - one character per byte, through the host's files as Latin-1 text
 with nothing translated - and written back whole when it is closed if the program wrote to it; one

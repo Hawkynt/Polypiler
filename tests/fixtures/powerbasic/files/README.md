@@ -22,3 +22,6 @@ to a file and `s2$` in its `DIM` list written `s2 AS STRING`, which PBC.EXE requ
 keeps its trailing blanks (`plain field  `), the blanks before a quoted field are skipped (` q, x `), the
 text after a closing quote is the next field (`tail`, so `l` is 0), and the `7` left on that line is what
 the `LINE INPUT` after it reads.
+
+`MKCV.expected` is captured from PowerBASIC 3.50 PBC.EXE under DOSBox-X, the program's `PRINT` sent to
+a file: `MKE$` is the ten bytes of an x87 extended real (#4088).

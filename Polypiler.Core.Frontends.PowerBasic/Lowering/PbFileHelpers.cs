@@ -507,6 +507,86 @@ internal static class PbFileHelpers {
     FUNCTION PlyCvq&&(BYVAL s AS STRING, BYVAL at AS LONG)
       PlyCvq&& = PlyCv&&(s, at + 4, 4, -1) * 4294967296 + PlyCv&&(s, at, 4, 0)
     END FUNCTION
+
+    ' MKE$ (#4088): the ten bytes of the x87 extended real a double's bits widen to exactly - the 64-bit
+    ' significand with its integer bit, the lowest byte first, then the sign and the 15-bit exponent, biased
+    ' by 16383; a subnormal double is normalised, an infinity or a NaN keeps exponent 32767
+    FUNCTION PlyMkE$(BYVAL b AS QUAD)
+      DIM sign AS QUAD, e AS QUAD, m AS QUAD, t AS QUAD, hi AS QUAD
+      IF b < 0 THEN
+        sign = 32768
+        b = b + 9223372036854775807 + 1
+      END IF
+      e = b \ 4503599627370496
+      m = b - e * 4503599627370496
+      IF e = 0 AND m = 0 THEN
+        PlyMkE$ = STRING$(8, 0) + PlyMk$(sign, 2)
+        EXIT FUNCTION
+      END IF
+      IF e = 0 THEN
+        e = 1
+        DO WHILE m < 4503599627370496
+          m = m * 2
+          DECR e
+        LOOP
+        m = m - 4503599627370496
+      END IF
+      IF e = 2047 THEN e = 32767 ELSE e = e + 15360
+      t = m * 2048
+      hi = t \ 4294967296
+      PlyMkE$ = PlyMk$(t - hi * 4294967296, 4) + PlyMk$(hi + 2147483648, 4) + PlyMk$(sign + e, 2)
+    END FUNCTION
+
+    ' CVE (#4088): the double nearest the x87 extended real of ten bytes from a position, ties to even;
+    ' fewer than ten bytes are error 5. The significand becomes a double in one rounding, and the scaling by the
+    ' exponent is exact but for the last step into the subnormals, which rounds once more only there.
+    FUNCTION PlyCvE#(BYVAL s AS STRING, BYVAL at AS LONG)
+      DIM lo AS QUAD, hi AS QUAD, e AS LONG, v AS DOUBLE, n AS LONG
+      IF LEN(s) - at < 10 THEN PlyError 5
+      lo = PlyCv&&(s, at, 4, 0)
+      hi = PlyCv&&(s, at + 4, 4, 0)
+      e = PlyCv&&(s, at + 8, 2, 0)
+      IF e >= 32768 THEN e = e - 32768
+      IF e = 32767 THEN
+        IF hi = 2147483648 AND lo = 0 THEN
+          v = CVD(PlyMk$(9218868437227405312, 8))
+        ELSE
+          v = CVD(PlyMk$(9221120237041090560, 8))
+        END IF
+      ELSE
+        v = hi * 4294967296# + lo
+        IF e = 0 THEN n = 1 - 16446 ELSE n = e - 16446
+        DO WHILE n > 0 AND v <> 0
+          IF n > 960 THEN
+            v = v * 2# ^ 960
+            n = n - 960
+          ELSE
+            v = v * 2# ^ n
+            n = 0
+          END IF
+        LOOP
+        IF n < 0 AND v <> 0 THEN
+          ' bring the significand to [1, 2) first, so that only the last step rounds
+          DO WHILE v >= 2
+            v = v / 2
+            INCR n
+          LOOP
+          DO WHILE v < 1
+            v = v * 2
+            DECR n
+          LOOP
+          IF n < -1075 THEN
+            v = 0
+          ELSEIF n < -1022 THEN
+            v = (v * 2# ^ (n + 1074)) * 2# ^ (-1074)
+          ELSE
+            v = v * 2# ^ n
+          END IF
+        END IF
+      END IF
+      IF PlyCv&&(s, at + 9, 1, 0) >= 128 THEN v = -v
+      PlyCvE# = v
+    END FUNCTION
     """;
 
 }

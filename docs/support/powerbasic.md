@@ -70,6 +70,7 @@ and the files (#2352):
 `LOC`,
 `FREEFILE`,
 `MKI$`…`CVD`,
+`MKE$` and `CVE` as the ten bytes of an x87 extended real (#4088),
 with PowerBASIC's error numbers,
 and the errors (#2355):
 `ON ERROR GOTO`,

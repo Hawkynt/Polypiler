@@ -307,8 +307,11 @@ internal sealed partial class PbLowerer {
         return Mk(PbType.Dword);
       case "MKS$":
         return this.CallHelper("PlyMk", new(new IrConvert(IrType.I64, Intrinsic(IrIntrinsicOp.FloatBits, IrType.I32, Number(PbType.Single).Expr)), PbType.Quad), new(Int32(4), PbType.Long));
-      case "MKD$" or "MKE$":
+      case "MKD$":
         return this.CallHelper("PlyMk", new(Intrinsic(IrIntrinsicOp.FloatBits, IrType.I64, Number(PbType.Double).Expr), PbType.Quad), new(Int32(8), PbType.Long));
+      case "MKE$":
+        // the ten bytes of the x87 extended real the double widens to exactly (#4088)
+        return this.CallHelper("PlyMkE", new PbValue(Intrinsic(IrIntrinsicOp.FloatBits, IrType.I64, Number(PbType.Double).Expr), PbType.Quad));
       case "CVI":
         return Cv(PbType.Integer, true);
       case "CVL":
@@ -323,8 +326,10 @@ internal sealed partial class PbLowerer {
         return this.CallHelper("PlyCvq", Bytes(), Zero());
       case "CVS":
         return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F32, new IrConvert(IrType.I32, this.CallHelper("PlyCv", Bytes(), Zero(), new(Int32(4), PbType.Long), new(Int32(-1), PbType.Long)).Expr)), PbType.Single);
-      case "CVD" or "CVE":
+      case "CVD":
         return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F64, this.CallHelper("PlyCvq", Bytes(), Zero()).Expr), PbType.Double);
+      case "CVE":
+        return this.CallHelper("PlyCvE", Bytes(), Zero());
       default:
         return null;
     }
