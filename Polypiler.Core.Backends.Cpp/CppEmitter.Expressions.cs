@@ -32,6 +32,7 @@ public static partial class CppEmitter {
     private string EmitRead(IrExpr expression) {
       return expression switch {
         IrConst constant => this.FormatScalarConstant(constant.Type, constant.Value),
+        IrStrConst str when this.IsUtf8(str) => this.EmitStringLiteral(Utf8Bytes(str.Value)),
         IrStrConst str => this.EmitStringLiteral(str.Value),
         IrConstRef constRef => this._constNames[constRef.Constant],
         IrLocalRef localRef => this.EmitLocalRef(localRef),
@@ -97,7 +98,7 @@ public static partial class CppEmitter {
 
     private string EmitStringLiteral(string value) {
       this._sourceIncludes.Add("<string>");
-      return CppNaming.StringLiteral(value);
+      return CppNaming.StringLiteral(value, this._isWide);
     }
 
     private string EmitLocalRef(IrLocalRef localRef) {
@@ -496,15 +497,15 @@ public static partial class CppEmitter {
           return $"static_cast<std::uint32_t>({CppHelpers.ToInt32}({args[0]}))";
         case IrIntrinsicOp.ParseIntEcma:
           this.UseHelper(CppHelpers.ParseIntEcma);
-          return $"{CppHelpers.ParseIntEcma}({args[0]}, {(args.Length > 1 ? args[1] : "0")})";
+          return $"{CppHelpers.ParseIntEcma}({this.NumberText(args[0], WhitespaceSet.Ecma)}, {(args.Length > 1 ? args[1] : "0")})";
         case IrIntrinsicOp.ParseNumberEcma:
-          return $"{this.Helper(CppHelpers.ParseIntEcma, CppHelpers.DecimalEnd, CppHelpers.DecimalValue, CppHelpers.ParseRealEcma, CppHelpers.ParseNumberEcma)}({args[0]})";
+          return $"{this.Helper(CppHelpers.ParseIntEcma, CppHelpers.DecimalEnd, CppHelpers.DecimalValue, CppHelpers.ParseRealEcma, CppHelpers.ParseNumberEcma)}({this.NumberText(args[0], WhitespaceSet.Ecma)})";
         case IrIntrinsicOp.ParseFloatEcma:
-          return $"{this.Helper(CppHelpers.DecimalEnd, CppHelpers.DecimalValue, CppHelpers.ParseRealEcma, CppHelpers.ParseFloatEcma)}({args[0]})";
+          return $"{this.Helper(CppHelpers.DecimalEnd, CppHelpers.DecimalValue, CppHelpers.ParseRealEcma, CppHelpers.ParseFloatEcma)}({this.NumberText(args[0], WhitespaceSet.Ecma)})";
         case IrIntrinsicOp.ParseDotNet when type.IsFloat:
-          return $"{this.Helper(CppHelpers.DecimalEnd, CppHelpers.DecimalValue, CppHelpers.NetNumber, CppHelpers.ParseRealNet)}<{this.CppType(type, inHeader: false)}>({args[0]})";
+          return $"{this.Helper(CppHelpers.DecimalEnd, CppHelpers.DecimalValue, CppHelpers.NetNumber, CppHelpers.ParseRealNet)}<{this.CppType(type, inHeader: false)}>({this.NumberText(args[0], WhitespaceSet.DotNet)})";
         case IrIntrinsicOp.ParseDotNet:
-          return $"{this.Helper(CppHelpers.NetNumber, CppHelpers.ParseNet)}<{this.CppType(type, inHeader: false)}>({args[0]})";
+          return $"{this.Helper(CppHelpers.NetNumber, CppHelpers.ParseNet)}<{this.CppType(type, inHeader: false)}>({this.NumberText(args[0], WhitespaceSet.DotNet)})";
         case IrIntrinsicOp.CopySign:
           this._sourceIncludes.Add("<cmath>");
           return $"std::copysign({args[0]}, {args[1]})";
@@ -585,20 +586,20 @@ public static partial class CppEmitter {
           if (argType.IsFloat) {
             this.UseHelper(CppHelpers.FormatFloat);
             var dotnet = intrinsic.Op == IrIntrinsicOp.FormatDotNet ? "true" : "false";
-            return $"{CppHelpers.FormatFloat}<{this.CppType(argType, inHeader: false)}, {dotnet}>({args[0]})";
+            return this.Ascii($"{CppHelpers.FormatFloat}<{this.CppType(argType, inHeader: false)}, {dotnet}>({args[0]})");
           }
           this._sourceIncludes.Add("<string>");
-          return $"std::to_string({args[0]})";
+          return this.Ascii($"std::to_string({args[0]})");
         }
 
         case IrIntrinsicOp.FixedEcma:
           this.UseHelper(CppHelpers.FormatFloat);
           this.UseHelper(CppHelpers.ToFixed);
-          return $"{CppHelpers.ToFixed}({args[0]}, {args[1]})";
+          return this.Ascii($"{CppHelpers.ToFixed}({args[0]}, {args[1]})");
 
         case IrIntrinsicOp.FixedDotNet:
           this.UseHelper(CppHelpers.FixedNet);
-          return $"{CppHelpers.FixedNet}({args[0]}, {args[1]})";
+          return this.Ascii($"{CppHelpers.FixedNet}({args[0]}, {args[1]})");
 
         case IrIntrinsicOp.FormatRadix: {
           var (radix, digits, upper, mode) = NumberTextOperations.RadixOf(intrinsic)!.Value;
@@ -609,16 +610,16 @@ public static partial class CppEmitter {
             parameters += ", " + Math.Max(digits, 1).ToString(CultureInfo.InvariantCulture) + (upper ? ", true" : "");
           // Two's complement writes the bits of the type, which are the digits of the unsigned one.
           var value = mode == RadixMode.TwoComplement && integer.IsSigned ? $"static_cast<{this.UnsignedCppType(integer)}>({args[0]})" : args[0];
-          return $"{CppHelpers.ToRadix}<{parameters}>({value})";
+          return this.Ascii($"{CppHelpers.ToRadix}<{parameters}>({value})");
         }
 
         case IrIntrinsicOp.FormatBoolDotNet:
           this._sourceIncludes.Add("<string>");
-          return $"({this.EmitExpr(intrinsic.Arguments[0])} ? std::string(\"True\") : std::string(\"False\"))";
+          return $"({this.EmitExpr(intrinsic.Arguments[0])} ? {this.EmitStringLiteral("True")} : {this.EmitStringLiteral("False")})";
 
         case IrIntrinsicOp.FormatBoolEcma:
           this._sourceIncludes.Add("<string>");
-          return $"({this.EmitExpr(intrinsic.Arguments[0])} ? std::string(\"true\") : std::string(\"false\"))";
+          return $"({this.EmitExpr(intrinsic.Arguments[0])} ? {this.EmitStringLiteral("true")} : {this.EmitStringLiteral("false")})";
 
         default:
           return this.ReportUnsupportedIntrinsic(intrinsic.Op);
@@ -630,7 +631,7 @@ public static partial class CppEmitter {
         if (intrinsic.Arguments[index].Type.Representation == IrType.String)
           return args[index];
         this._sourceIncludes.Add("<string>");
-        return $"std::string(1, static_cast<char>({args[index]}))";
+        return this.TextOfUnit(args[index]);
       }
 
       switch (intrinsic.Op) {
@@ -642,7 +643,7 @@ public static partial class CppEmitter {
           return $"{CppHelpers.StrCodeUnitAt}({args[0]}, {args[1]})";
         case IrIntrinsicOp.StrFromCodeUnit:
           this._sourceIncludes.Add("<string>");
-          return $"std::string(1, static_cast<char>({args[0]}))";
+          return this.TextOfUnit(args[0]);
         case IrIntrinsicOp.StrFromCodeUnits when args.Length == 1:
           this.UseHelper(CppHelpers.StrOfCodeUnits);
           return $"{CppHelpers.StrOfCodeUnits}({args[0]})";
@@ -680,7 +681,7 @@ public static partial class CppEmitter {
           this.UseHelper(CppHelpers.StrEndsWith);
           return $"{CppHelpers.StrEndsWith}({args[0]}, {AsString(1)})";
         case IrIntrinsicOp.StrContains:
-          return $"({CppText.Member(args[0], $"find({AsString(1)})")} != std::string::npos)";
+          return $"({CppText.Member(args[0], $"find({AsString(1)})")} != {this.TextType}::npos)";
         case IrIntrinsicOp.StrReplaceAll:
           this.UseHelper(CppHelpers.StrReplaceAll);
           return $"{CppHelpers.StrReplaceAll}({args[0]}, {AsString(1)}, {AsString(2)})";
@@ -695,13 +696,13 @@ public static partial class CppEmitter {
           return $"{CppHelpers.StrJoin}({this.EmitText(intrinsic.Arguments[0])}, {args[1]})";
         case IrIntrinsicOp.StrTrim:
           this.UseHelper(CppHelpers.StrTrim);
-          return $"{CppHelpers.StrTrim}({args[0]}, true, true)";
+          return $"{CppHelpers.StrTrim}({args[0]}, {this.Whitespace(intrinsic.Arguments[1])}, true, true)";
         case IrIntrinsicOp.StrTrimStart:
           this.UseHelper(CppHelpers.StrTrim);
-          return $"{CppHelpers.StrTrim}({args[0]}, true, false)";
+          return $"{CppHelpers.StrTrim}({args[0]}, {this.Whitespace(intrinsic.Arguments[1])}, true, false)";
         case IrIntrinsicOp.StrTrimEnd:
           this.UseHelper(CppHelpers.StrTrim);
-          return $"{CppHelpers.StrTrim}({args[0]}, false, true)";
+          return $"{CppHelpers.StrTrim}({args[0]}, {this.Whitespace(intrinsic.Arguments[1])}, false, true)";
         case IrIntrinsicOp.StrPadStart:
           this.UseHelper(CppHelpers.StrPad);
           return $"{CppHelpers.StrPad}({args[0]}, {args[1]}, {args[2]}, true)";
@@ -735,19 +736,19 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.EnumNames:
           this._sourceIncludes.Add("<string>");
           this._sourceIncludes.Add("<vector>");
-          return $"std::vector<{this.ElementTypeOf(intrinsic)}>{{{string.Join(", ", enumType.Ordered.Select(m => CppNaming.StringLiteral(m.Name)))}}}";
+          return $"std::vector<{this.ElementTypeOf(intrinsic)}>{{{string.Join(", ", enumType.Ordered.Select(m => this.EmitStringLiteral(m.Name)))}}}";
         case IrIntrinsicOp.EnumValues:
           this._sourceIncludes.Add("<vector>");
           return $"std::vector<{enumName}>{{{string.Join(", ", enumType.Ordered.Select(m => $"{enumName}::{memberNames[m]}"))}}}";
         case IrIntrinsicOp.EnumToString: {
           this._sourceIncludes.Add("<string>");
-          var cases = string.Join(" ", enumType.Members.Select(m => $"case {enumName}::{memberNames[m]}: return {CppNaming.StringLiteral(m.Name)};"));
-          return $"[&]() -> std::string {{ auto ply_e = {args[0]}; switch (ply_e) {{ {cases} default: return std::to_string(static_cast<{underlyingCpp}>(ply_e)); }} }}()";
+          var cases = string.Join(" ", enumType.Members.Select(m => $"case {enumName}::{memberNames[m]}: return {this.EmitStringLiteral(m.Name)};"));
+          return $"[&]() -> {this.TextType} {{ auto ply_e = {args[0]}; switch (ply_e) {{ {cases} default: return {this.Ascii($"std::to_string(static_cast<{underlyingCpp}>(ply_e))")}; }} }}()";
         }
         default: {
           this._sourceIncludes.Add("<stdexcept>");
           this._sourceIncludes.Add("<string>");
-          var checks = string.Join(" ", enumType.Members.Select(m => $"if (ply_s == {CppNaming.StringLiteral(m.Name)}) return {enumName}::{memberNames[m]};"));
+          var checks = string.Join(" ", enumType.Members.Select(m => $"if (ply_s == {this.EmitStringLiteral(m.Name)}) return {enumName}::{memberNames[m]};"));
           return $"[&]() -> {enumName} {{ const auto& ply_s = {args[0]}; {checks} throw std::invalid_argument(\"unknown enum member\"); }}()";
         }
       }
@@ -1193,6 +1194,8 @@ public static partial class CppEmitter {
         }
 
         case IrMarshalKind.String:
+          if (this._isWide)
+            return marshal.Encoding == IrStringEncoding.Unicode ? CppText.Member(expr, "c_str()") : $"{this.Utf8(expr, isExact: false)}.c_str()";
           if (marshal.Encoding == IrStringEncoding.Unicode) {
             this.UseHelper(CppHelpers.ToUtf16);
             return $"{CppHelpers.ToUtf16}({expr}).c_str()";

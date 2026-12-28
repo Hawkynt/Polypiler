@@ -221,7 +221,7 @@ public static partial class CppEmitter {
 
         case IrWriteLine write:
           this._sourceIncludes.Add("<iostream>");
-          text.Append(pad).Append("std::cout << ").Append(this.EmitText(write.Value)).Append(" << '\\n';\n");
+          text.Append(pad).Append("std::cout << ").Append(this.EmitWritten(write.Value)).Append(" << '\\n';\n");
           break;
 
         default:
