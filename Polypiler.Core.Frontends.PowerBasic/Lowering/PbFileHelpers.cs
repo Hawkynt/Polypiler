@@ -418,6 +418,24 @@ internal static class PbFileHelpers {
       PLYTPOS&(n) = p + count
     END FUNCTION
 
+    ' INPUT$(count, #n): that many bytes of a file read in sequence, checked before any is read: of a
+    ' BINARY file error 54, of a RANDOM file 62, a count below 0 error 5 and one past the longest string
+    ' 15, the file staying where it is; past the end of the file error 62, the file at its end
+    FUNCTION PlyFInput$(BYVAL n AS LONG, BYVAL count AS LONG, BYVAL limit AS LONG)
+      DIM m AS LONG
+      n = PlyFile&(n)
+      m = PLYTMODE&(n)
+      IF m = 5 THEN PlyError 54
+      IF m = 4 THEN PlyError 62
+      IF count < 0 THEN PlyError 5
+      IF count > limit THEN PlyError 15
+      IF m = 1 AND count > LEN(PLYTDATA$(n)) - PLYTPOS&(n) THEN
+        PLYTPOS&(n) = LEN(PLYTDATA$(n))
+        PlyError 62
+      END IF
+      PlyFInput$ = PlyBytes$(n, count)
+    END FUNCTION
+
     ' GET: the bytes of a value of a size, zeros past the end of the file
     FUNCTION PlyGet$(BYVAL n AS LONG, BYVAL record AS LONG, BYVAL size AS LONG)
       DIM t AS STRING

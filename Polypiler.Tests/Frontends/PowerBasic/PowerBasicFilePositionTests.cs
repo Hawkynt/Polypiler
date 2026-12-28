@@ -94,4 +94,47 @@ public sealed class PowerBasicFilePositionTests {
   [Test]
   public void Loc_OfABinaryFile_IsItsPosition()
     => Assert.That(Run("OPEN \"B.DAT\" FOR BINARY AS #1\nPUT$ #1, \"xyz\"\nPRINT LOC(1); SEEK(1)\n"), Is.EqualTo(" 3  3"));
+
+  private const string Long = "$STRING 1\nOPEN \"F.TXT\" FOR OUTPUT AS #1\nPRINT #1, STRING$(1000, \"x\"); STRING$(10, \"x\"); \"tail\"\nCLOSE #1\n"
+    + "OPEN \"F.TXT\" FOR INPUT AS #1\nON ERROR GOTO T\n";
+
+  private const string Trap = "END\nT:\ne% = ERR\nRESUME NEXT\n";
+
+  [Test]
+  public void InputOfAFile_PastTheLongestString_IsError15_AndReadsNothing() {
+    const string program = Long + "a$ = INPUT$(1006, #1)\nPRINT e%; LEN(a$); LOC(1)\na$ = \"old\"\na$ = INPUT$(1007, #1)\nPRINT e%; a$; LOC(1)\n"
+      + "e% = 0\na$ = INPUT$(4, #1)\nPRINT e%; a$; LOC(1)\n" + Trap;
+    Assert.That(Run(program), Is.EqualTo(" 0  1006  7\n 15 old 7\n 0 xxxx 7"));
+  }
+
+  [Test]
+  public void InputOfAFile_PastTheLongestString_First_LeavesTheFileAtItsStart() {
+    const string program = Long + "a$ = \"old\"\na$ = INPUT$(1007, #1)\nPRINT e%; a$; LOC(1)\ne% = 0\na$ = INPUT$(4, #1)\nPRINT e%; a$; SEEK(1)\n" + Trap;
+    Assert.That(Run(program), Is.EqualTo(" 15 old 0\n 0 xxxx 4"));
+  }
+
+  [TestCase("0", " 0  0")]
+  [TestCase("-1", " 5  3")]
+  [TestCase("1014", " 15  3")]
+  public void InputOfAFile_OfACount_ChecksItFirst(string count, string expected)
+    => Assert.That(Run(Long + $"a$ = \"old\"\na$ = INPUT$({count}, #1)\nPRINT e%; LEN(a$)\n" + Trap), Is.EqualTo(expected));
+
+  [TestCase(9, " 0  0  10")]
+  [TestCase(10, " 0  62  10")]
+  [TestCase(11, " 62  62  10")]
+  [TestCase(512, " 62  62  10")]
+  [TestCase(1014, " 15  0  1")]
+  public void InputOfAFile_PastItsEnd_IsError62_AndTheFileIsAtItsEnd(int count, string expected) {
+    var program = "$STRING 1\nOPEN \"F.TXT\" FOR OUTPUT AS #1\nPRINT #1, STRING$(10, \"x\");\nCLOSE #1\nOPEN \"F.TXT\" FOR INPUT AS #1\nON ERROR GOTO T\n"
+      + $"a$ = INPUT$({count}, #1)\nf% = e%\ne% = 0\na$ = INPUT$(1, #1)\nPRINT f%; e%; SEEK(1)\n" + Trap;
+    Assert.That(Run(program), Is.EqualTo(expected));
+  }
+
+  [TestCase("BINARY", " 54 old")]
+  [TestCase("RANDOM", " 62 old")]
+  public void InputOfAFile_OfAnotherAccess_IsAnError(string mode, string expected) {
+    var program = "OPEN \"B.DAT\" FOR OUTPUT AS #1\nPRINT #1, \"abcdef\"\nCLOSE #1\n"
+      + $"OPEN \"B.DAT\" FOR {mode} AS #1\nSEEK #1, 1\nON ERROR GOTO T\na$ = \"old\"\na$ = INPUT$(2, #1)\nPRINT e%; a$\n" + Trap;
+    Assert.That(Run(program), Is.EqualTo(expected));
+  }
 }

@@ -9,7 +9,9 @@ SEEK #1, 20
 PUT$ #1, "X"
 PRINT LOF(1)
 SEEK #1, 8
-PRINT INPUT$(100, #1); "|"; LEN(INPUT$(3, 1)); EOF(1)
+GET$ #1, 100, t$
+GET$ #1, 3, u$
+PRINT t$; "|"; LEN(u$); EOF(1)
 x& = -1
 PUT #1, 2, x&
 GET #1, 1, y&

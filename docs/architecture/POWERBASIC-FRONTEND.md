@@ -139,7 +139,10 @@ and its `LOC` is 0, while `SEEK` is its length; `LOC` of a file read in sequence
 blocks read (#4104). A RANDOM file counts records: `SEEK #n, r` goes to the start of
 record r, `SEEK(n)` is the next record and `LOC(n)` the last one read or written, and a `GET` or `PUT`
 leaves the file at the start of the record after the one it reached, whatever the size of the value
-(#4105). They keep a
+(#4105). `INPUT$(n, #f)` reads only a file opened for INPUT and checks before
+it reads: a BINARY file is error 54, a RANDOM file 62, a negative count 5 and a count past the longest
+string 15, the file staying where it is; a count past the end of the file is error 62 with the file at
+its end (#4106). They keep a
 table of the file numbers 1 to 15 in global arrays. A file read, or opened for `RANDOM` or `BINARY`,
 is read whole when it is opened - one character per byte, through the host's files as Latin-1 text
 with nothing translated - and written back whole when it is closed if the program wrote to it; one

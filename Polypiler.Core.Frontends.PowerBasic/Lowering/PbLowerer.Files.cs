@@ -289,7 +289,7 @@ internal sealed partial class PbLowerer {
         Arity(0);
         return this.CallHelper("PlyFreeFile");
       case "INPUT$" when arguments.Count == 2:
-        return this.Limited(this.CallHelper("PlyBytes", this.FileNumber(arguments[1]), new(this.Index(arguments[0]), PbType.Long)).Expr);
+        return this.CallHelper("PlyFInput", this.FileNumber(arguments[1]), new(this.Index(arguments[0]), PbType.Long), new(Int32(this._stringLimit), PbType.Long));
       case "INPUT$":
         Arity(1);
         return this.CallHelper("PlyKeys", new PbValue(this.Index(arguments[0]), PbType.Long));
