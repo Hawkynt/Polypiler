@@ -80,6 +80,7 @@ a `FIELD` past the end of the record error 50 (#4103),
 62 of a RANDOM one or past the end,
 5 for a negative count,
 15 past the longest string (#4106),
+`GET` and `PUT` of a BINARY file at a byte from 0 (#4116),
 with PowerBASIC's error numbers,
 and the errors (#2355):
 `ON ERROR GOTO`,

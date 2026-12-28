@@ -29,6 +29,9 @@ internal sealed partial class PbLowerer {
   private PbSlot? _ioStatus;
 
   /// <summary>An array of the file table: its sixteen slots, the file numbers 1 to 15 and 0, which no file has.</summary>
+  /// <summary>The position of a <c>GET</c> or <c>PUT</c> that names none: the file stays where it is (PlyRecord).</summary>
+  private static PbValue NoPosition() => new(Int32(int.MinValue), PbType.Long);
+
   private PbArray FileTable(string name, string suffix) {
     var key = name + suffix;
     if (this._fileTable.TryGetValue(key, out var array))
@@ -107,7 +110,7 @@ internal sealed partial class PbLowerer {
       }
 
       case PbPutBytes put:
-        this.Helper(into, "PlyPut", this.FileNumber(put.File), new(Int32(0), PbType.Long), this.String(put.Value));
+        this.Helper(into, "PlyPut", this.FileNumber(put.File), NoPosition(), this.String(put.Value));
         return;
       case PbSeek seek:
         this.Helper(into, "PlySeek", this.FileNumber(seek.File), new(this.Index(seek.Position), PbType.Long));
@@ -173,7 +176,7 @@ internal sealed partial class PbLowerer {
   /// <summary><c>GET</c> and <c>PUT</c> of a variable: its bytes as PowerBASIC lays it out in memory, a record field by field.</summary>
   private void RecordIo(PbRecordIo io, List<IrStmt> into) {
     var file = this.FileNumber(io.File);
-    var record = io.Record is { } number ? new PbValue(this.Index(number), PbType.Long) : new PbValue(Int32(0), PbType.Long);
+    var record = io.Record is { } number ? new PbValue(this.Index(number), PbType.Long) : NoPosition();
     if (io.Variable is null) {
       this.FieldIo(io, file, record, into);
       return;

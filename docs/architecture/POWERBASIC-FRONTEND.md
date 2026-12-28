@@ -142,7 +142,9 @@ leaves the file at the start of the record after the one it reached, whatever th
 (#4105). `INPUT$(n, #f)` reads only a file opened for INPUT and checks before
 it reads: a BINARY file is error 54, a RANDOM file 62, a negative count 5 and a count past the longest
 string 15, the file staying where it is; a count past the end of the file is error 62 with the file at
-its end (#4106). They keep a
+its end (#4106). `GET` and `PUT` of a BINARY file name a byte from 0, as `SEEK` does,
+those of a RANDOM file a record from 1; a position below the first is error 63, and `GET$` of a
+negative count error 15 (#4116). They keep a
 table of the file numbers 1 to 15 in global arrays. A file read, or opened for `RANDOM` or `BINARY`,
 is read whole when it is opened - one character per byte, through the host's files as Latin-1 text
 with nothing translated - and written back whole when it is closed if the program wrote to it; one

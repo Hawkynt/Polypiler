@@ -50,7 +50,7 @@ public sealed class PowerBasicFileTests {
     ["OPEN \"A\" FOR OUTPUT AS #1: CLOSE: OPEN \"A\" FOR INPUT AS #1: PRINT #1, 1: PRINT LOF(1)", " 0 \nafter\n", null],
     ["OPEN \"A\" FOR OUTPUT AS #1: INPUT #1, a", "Error 62 \n", 3],
     ["OPEN \"A\" FOR APPEND AS #1: LINE INPUT #1, a$", "Error 62 \n", 3],
-    ["OPEN \"A\" FOR BINARY AS #1: GET #1, -1, a%: PRINT a%; LOC(1)", " 0  0 \nafter\n", null],
+    ["OPEN \"A\" FOR BINARY AS #1: GET #1, -1, a%: PRINT a%; LOC(1)", "Error 63 \n", 3],
     ["OPEN \"A\" FOR OUTPUT AS #1: CLOSE: NAME \"A\" AS \"A\": PRINT LOF(0)", "Error 52 \n", 3],
     ["KILL \"NONE\"", "Error 53 \n", 3],
     ["KILL \"D\\NONE\"", "Error 76 \n", 3],

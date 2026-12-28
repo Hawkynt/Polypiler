@@ -49,13 +49,13 @@ PRINT h.c.b(0); h.c.b(1); h.c.p.lo; h.tag; h.tail
 g.d = 1
 PRINT g.q \ 4294967296
 OPEN "U.DAT" FOR BINARY AS #1
-PUT #1, 1, h
+PUT #1, 0, h
 SEEK #1, 0
 GET$ #1, 7, t$
 FOR i = 1 TO LEN(t$): PRINT ASC(MID$(t$, i, 1)); : NEXT
 PRINT
 DIM h2 AS Holder
-GET #1, 1, h2
+GET #1, 0, h2
 PRINT h2.c.l; h2.tail
 CLOSE #1
 KILL "U.DAT"

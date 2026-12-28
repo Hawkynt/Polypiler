@@ -18,7 +18,7 @@ GET #1, 1, y&
 PRINT y&
 PUT #1, , x&
 PRINT LOF(1)
-GET$ #1, -1, s$
+GET$ #1, 0, s$
 PRINT "["; s$; "]"
 CLOSE #1
 OPEN "B.DAT" FOR BINARY AS #1

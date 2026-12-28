@@ -32,3 +32,7 @@ the buffer held.
 
 `RND.expected` is the x64 output with `LOC` after the `PUT #1, , a` that follows `GET #1, 1` as PBC.EXE
 3.50 prints it: 2, the record the `PUT` wrote (#4105).
+
+`BIN.expected` is captured from PowerBASIC 3.50 PBC.EXE under DOSBox-X, the program's `PRINT` sent to a
+file. The program seeks to 0 rather than -5 (error 63, #4102), reads with `GET$` rather than `INPUT$`
+(error 54 of a BINARY file, #4106) and asks `GET$` for 0 bytes rather than -1 (error 15, #4116).

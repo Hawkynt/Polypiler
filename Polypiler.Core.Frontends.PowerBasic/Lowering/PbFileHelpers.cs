@@ -372,15 +372,20 @@ internal static class PbFileHelpers {
       PLYTDIRTY&(n) = 1
     END SUB
 
-    ' GET and PUT at a record: a BINARY file's record is a byte, a RANDOM file's its record length,
-    ' any other's the size of the value; a record below 1 leaves the file where it is
+    ' GET and PUT at a position: of a BINARY file a byte from 0, as SEEK counts it, of a RANDOM file a
+    ' record from 1, of any other a value of its size from 1; below the first is error 63, and the
+    ' smallest LONG, the position of a GET or PUT that names none, leaves the file where it is
     SUB PlyRecord(BYVAL n AS LONG, BYVAL record AS LONG, BYVAL size AS LONG)
       DIM m AS LONG
-      IF record < 1 THEN EXIT SUB
+      IF record = -2147483647 - 1 THEN EXIT SUB
       m = PLYTMODE&(n)
       IF m = 5 THEN
-        PLYTPOS&(n) = record - 1
-      ELSEIF m = 4 THEN
+        IF record < 0 THEN PlyError 63
+        PLYTPOS&(n) = record
+        EXIT SUB
+      END IF
+      IF record < 1 THEN PlyError 63
+      IF m = 4 THEN
         PLYTPOS&(n) = (record - 1) * PLYTREC&(n)
       ELSE
         PLYTPOS&(n) = (record - 1) * size
@@ -405,14 +410,15 @@ internal static class PbFileHelpers {
       IF PLYTMODE&(n) = 4 THEN PLYTPOS&(n) = PLYTLAST&(n) * PLYTREC&(n)
     END SUB
 
-    ' GET$ and INPUT$: up to that many bytes, fewer at the end of the file
+    ' GET$ and INPUT$: up to that many bytes, fewer at the end of the file; a count below 0 is error 15
     FUNCTION PlyBytes$(BYVAL n AS LONG, BYVAL count AS LONG)
       DIM d AS STRING, p AS LONG
       n = PlyFile&(n)
+      IF count < 0 THEN PlyError 15
       IF PlySequential&(PLYTMODE&(n)) THEN EXIT FUNCTION
       d = PLYTDATA$(n)
       p = PLYTPOS&(n)
-      IF count < 0 OR p >= LEN(d) THEN EXIT FUNCTION
+      IF p >= LEN(d) THEN EXIT FUNCTION
       IF count > LEN(d) - p THEN count = LEN(d) - p
       PlyBytes$ = PLYSUB$(d, p, count)
       PLYTPOS&(n) = p + count

@@ -5,7 +5,7 @@ namespace Polypiler.Tests.Frontends.PowerBasic;
 /// <summary>
 /// Where a file is: <c>SEEK</c> (#4102), <c>EOF</c> and <c>LOC</c> of a file written in sequence (#4104),
 /// <c>LOC</c> and <c>SEEK</c> of a RANDOM file in records (#4105) and <c>INPUT$</c> of the files it does not
-/// read (#4106). Every expected value below is PowerBASIC 3.50 PBC.EXE's own, captured under DOSBox-X.
+/// read (#4106), and the positions of <c>GET</c> and <c>PUT</c> (#4116). Every expected value below is PowerBASIC 3.50 PBC.EXE's own, captured under DOSBox-X.
 /// </summary>
 [TestFixture]
 public sealed class PowerBasicFilePositionTests {
@@ -137,4 +137,35 @@ public sealed class PowerBasicFilePositionTests {
       + $"OPEN \"B.DAT\" FOR {mode} AS #1\nSEEK #1, 1\nON ERROR GOTO T\na$ = \"old\"\na$ = INPUT$(2, #1)\nPRINT e%; a$\n" + Trap;
     Assert.That(Run(program), Is.EqualTo(expected));
   }
+
+  private const string Digits = "OPEN \"B.DAT\" FOR BINARY AS #1\nPUT$ #1, \"0123456789\"\nON ERROR RESUME NEXT\n";
+
+  [TestCase(-1, " 63 0")]
+  [TestCase(0, " 0 3130 2")]
+  [TestCase(1, " 0 3231 3")]
+  [TestCase(2, " 0 3332 4")]
+  public void GetOfABinaryFile_CountsBytesFromZero(int position, string expected) {
+    var program = Digits + $"y% = 0\nGET #1, {position}, y%\nIF ERR THEN PRINT ERR; HEX$(y%) ELSE PRINT ERR; HEX$(y%); SEEK(1)\n";
+    Assert.That(Run(program), Is.EqualTo(expected));
+  }
+
+  [Test]
+  public void GetOfABinaryFile_WithoutAPosition_ReadsWhereTheFileIs()
+    => Assert.That(Run(Digits + "SEEK #1, 5\nGET #1, , y%\nPRINT HEX$(y%); SEEK(1)\n"), Is.EqualTo("3635 7"));
+
+  [Test]
+  public void PutOfABinaryFile_AtZero_WritesTheFirstBytes()
+    => Assert.That(Run(Digits + "x% = &H4141\nPUT #1, 0, x%\nPRINT SEEK(1)\nSEEK #1, 0\nGET$ #1, 10, s$\nPRINT s$\n"), Is.EqualTo(" 2\nAA23456789"));
+
+  [TestCase("GET #1, -1, y%")]
+  [TestCase("GET #1, 0, y%")]
+  [TestCase("PUT #1, -1, x%")]
+  [TestCase("PUT #1, 0, x%")]
+  public void GetAndPutOfARandomFile_BelowRecord1_AreError63(string statement)
+    => Assert.That(Run($"OPEN \"R.DAT\" FOR RANDOM AS #1 LEN = 2\nx% = 1\nON ERROR RESUME NEXT\n{statement}\nPRINT ERR\n"), Is.EqualTo(" 63"));
+
+  [TestCase(-1, " 15 [old]")]
+  [TestCase(0, " 0 []")]
+  public void GetBytes_OfANegativeCount_IsError15(int count, string expected)
+    => Assert.That(Run(Digits + $"SEEK #1, 0\ns$ = \"old\"\nGET$ #1, {count}, s$\nPRINT ERR; \"[\"; s$; \"]\"\n"), Is.EqualTo(expected));
 }
