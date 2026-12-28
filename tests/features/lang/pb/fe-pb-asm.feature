@@ -28,4 +28,4 @@ Feature: PowerBASIC inline assembler lifted to the IR
   Scenario: A string the string manager hands out is refused by name
     Given the PowerBASIC line "! call GetStrAlloc"
     When it is imported
-    Then the import fails with PLY1201 naming "GETSTRALLOC"
+    Then the import fails with PLY1201 naming "CALL GETSTRALLOC, a handle no variable owns"

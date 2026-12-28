@@ -137,7 +137,7 @@ internal sealed partial class PbLowerer {
         this.Helper(into, "PlyAsmStrings", new PbValue(Int32(name.EndsWith("LOC", StringComparison.Ordinal) ? 1 : 0), PbType.Long));
         return;
       case "GETSTRALLOC" or "GET$ALLOC" or "RLSSTRALLOC" or "RLS$ALLOC":
-        throw this.Unsupported(at, $"CALL {name}: a string handle the string manager hands out, which no variable owns");
+        throw this.Unsupported(at, $"CALL {name}, a handle no variable owns");
       default:
         throw this.Unsupported(at, $"CALL {(name.Length > 0 ? name : "of a place")}");
     }
