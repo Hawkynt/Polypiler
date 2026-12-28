@@ -38,6 +38,9 @@ public static partial class GoEmitter {
     /// <summary>Whether the module asks whether an exception is of a class of the library.</summary>
     private bool _asksForClasses;
 
+    /// <summary>Whether the module can tell the traps of Go apart: it asks for a class of the library.</summary>
+    public bool AsksForClasses => this._asksForClasses;
+
     /// <summary>The texts of the traps of reading a number and an enum from a text (#3734, #3735), where the module does neither: no panic has them.</summary>
     private readonly HashSet<string> _unraised = [GoHelpers.InvalidFormat, GoHelpers.UnknownName];
 
