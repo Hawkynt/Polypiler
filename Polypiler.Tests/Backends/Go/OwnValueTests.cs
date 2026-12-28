@@ -159,6 +159,48 @@ public sealed class OwnValueTests {
   [TestCase("var t string")]
   public void AnotherDeclaration_Stays(string body) => Assert.That(Passed(GoPlainDeclarations.Run, body), Is.EqualTo(body));
 
+  /// <summary>A declaration of a package beside a function, a method and a generic function behind the pass.</summary>
+  private static string Declared(string declaration, bool isHelper = false) {
+    const string others = "\n\nfunc table(n int) []uint32 {\n\treturn nil\n}\n\nfunc named() (r *Item) {\n\treturn r\n}\n\nfunc pair() (int32, int32) {\n\treturn 1, 2\n}\n\nfunc none() {\n}\n\nfunc like[T any](x T) []uint32 {\n\treturn nil\n}\n\nfunc (i *Item) own() []uint32 {\n\treturn nil\n}\n";
+    var read = GoSyntaxReader.ReadFile("package p\n\n" + declaration + others);
+    var tree = read with { Declarations = [read.Declarations[0] with { IsHelper = isHelper }, .. read.Declarations.Skip(1)] };
+    return GoPrinter.Print(GoPlainDeclarations.Run(tree).Declarations[0]).TrimEnd('\n');
+  }
+
+  /// <summary>A variable of the package does not name the type its value has (#4036).</summary>
+  [TestCase("var x []uint32 = []uint32{1, 2}", "var x = []uint32{1, 2}", TestName = "Plain global: a slice")]
+  [TestCase("var x [2]uint32 = [2]uint32{1, 2}", "var x = [2]uint32{1, 2}", TestName = "Plain global: an array")]
+  [TestCase("var x *[]*Item = &[]*Item{}", "var x = &[]*Item{}", TestName = "Plain global: the address of a slice")]
+  [TestCase("var x *Item = &Item{A: 1}", "var x = &Item{A: 1}", TestName = "Plain global: the address of a struct")]
+  [TestCase("var x map[string]int32 = map[string]int32{}", "var x = map[string]int32{}", TestName = "Plain global: a map")]
+  [TestCase("var x []int32 = make([]int32, 4)", "var x = make([]int32, 4)", TestName = "Plain global: made")]
+  [TestCase("var x []uint32 = table(4)", "var x = table(4)", TestName = "Plain global: a function of the package")]
+  [TestCase("var x *Item = named()", "var x = named()", TestName = "Plain global: a function whose result has a name")]
+  [TestCase("var x string = \"a\"", "var x = \"a\"", TestName = "Plain global: a string")]
+  [TestCase("var x bool = true", "var x = true", TestName = "Plain global: a truth value")]
+  [TestCase("var x float64 = 2.5", "var x = 2.5", TestName = "Plain global: a number")]
+  public void AValueOfTheType_DeclaresTheGlobal(string declaration, string expected) => Assert.That(Declared(declaration), Is.EqualTo(expected));
+
+  [TestCase("var x Shape = &Item{}", TestName = "Global stays: an interface")]
+  [TestCase("var x Words = []uint32{1}", TestName = "Global stays: a named type")]
+  [TestCase("var x int32 = 96", TestName = "Global stays: an untyped constant")]
+  [TestCase("var x float32 = 2.5", TestName = "Global stays: another float")]
+  [TestCase("var x *Item = nil", TestName = "Global stays: nil")]
+  [TestCase("var x *Item", TestName = "Global stays: no value")]
+  [TestCase("var x = table(4)", TestName = "Global stays: no type")]
+  [TestCase("var x, y []uint32 = table(4), table(5)", TestName = "Global stays: two names")]
+  [TestCase("var x []uint32 = like(4)", TestName = "Global stays: a generic function")]
+  [TestCase("var x []uint32 = own()", TestName = "Global stays: a method's name")]
+  [TestCase("var x []uint32 = other(4)", TestName = "Global stays: an unknown function")]
+  [TestCase("var x int32 = pair()", TestName = "Global stays: a function of two results")]
+  [TestCase("var x []uint32 = none()", TestName = "Global stays: a function without a result")]
+  [TestCase("var x []uint32 = p.table(4)", TestName = "Global stays: a function of another package")]
+  public void AnotherGlobal_Stays(string declaration) => Assert.That(Declared(declaration), Is.EqualTo(declaration));
+
+  [Test]
+  public void AHelpersGlobal_StaysAsItIsWritten()
+    => Assert.That(Declared("var x []uint32 = []uint32{1}", true), Is.EqualTo("var x []uint32 = []uint32{1}"));
+
   #endregion
 
   #region an element appended to the list itself

@@ -183,7 +183,8 @@ between a variable or a field and the constant it equals, `if u != "" { r = u } 
 `return u` for `if u != nil { return u }` in front of `return nil` (#3972, `Passes/GoOwnValues.cs`); not of floats, where
 `-0.0` equals `0.0`, nor where an interface holds the `nil`. Two arms in a row that do the same are one, `a || b`
 (#3973, `Passes/GoJoinedArms.cs`). A string, a truth value or an `f64` is declared without its type, `t := "a"`
-(#3974, `Passes/GoPlainDeclarations.cs`). An element is appended to the list itself, `*h.Nodes = append(*h.Nodes, x)`,
+(#3974, `Passes/GoPlainDeclarations.cs`), and a variable of the package without the one its literal, its `make` or the
+function of the package that gives it has, `var items = &[]*Item{}` (#4036); a constant number keeps `int32`. An element is appended to the list itself, `*h.Nodes = append(*h.Nodes, x)`,
 where a variable would only hold the pointer for it and no call or other panic of `x` could tell
 (#3975, `Passes/GoHeldPlaces.cs`). A variable that only holds what
 another one holds is that one (#3994, `Passes/GoCopiedNames.cs`): `x = a[k]`, `k++` for `t := k`, `k++`, `x = a[t]`, and
