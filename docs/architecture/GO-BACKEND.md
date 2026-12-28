@@ -696,7 +696,8 @@ nothing was stored into the `nil` slice:
 
 | IR | Go |
 | --- | --- |
-| the whole of an array; a part | `a`; `plySliceFromUint8(v, start)`, `plySliceUint8(v, start, n)`, which panic with `argument out of range`: Go's `v[a:b]` reaches up to the capacity, not the length |
+| the whole of an array; a part | `a`; `plySliceFromUint8(v, start)`, `plySliceUint8(v, start, n)`, which panic with `argument out of range`: Go's `v[a:b]` reaches up to the capacity, not the length. A part whose positions lie in the array is `v[a:b]` itself (#4066), below |
+| a part whose positions are clamped to the array, as JavaScript's `slice(0, 6)`, `slice(8, 16)`, `slice(-4)` (#4066) | `data[:min(6, len(data))]`, `data[min(8, len(data)):min(16, len(data))]`, `data[max(len(data)-4, 0):]`; `data[s:max(e, s)]` where the end may lie in front of the start, `data` for the whole. A position lies in the array where it is 0, the length of the same array, the lower of the length and a number not below 0, the length less something and not below 0, or a choice between such by the sign of a number. A floating-point number that is converted with saturation counts too, `NaN` as 0. A position that calls or writes keeps the helper. `GoKnownBounds.Parts.cs`, part of [O0008](../optimizations/O0008-range-and-known-bits-simplification.md): off by `--opt none` |
 | length, element load, store and step | `int32(len(v))`, `v[i]`, `v[i] = x`, `v[i]++` |
 | `StackAlloc` | `make([]T, n)`; Go keeps it on the stack where it can |
 | `ViewCopy`, `ViewTryCopy` | `plyCopyUint8(source, target)`, `plyTryCopyUint8(source, target)`: Go's `copy`, which moves like memmove, once the target is known to be long enough |
