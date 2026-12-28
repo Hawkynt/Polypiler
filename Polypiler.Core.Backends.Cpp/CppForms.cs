@@ -71,6 +71,9 @@ internal sealed partial class CppForms {
   /// <summary>The views that end with the operation that reads them.</summary>
   private readonly HashSet<IrExpr> _passing = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The forms of the containers whose rows are taken out for good, by the loads that take them (#4055).</summary>
+  private readonly Dictionary<(string Function, object Load), CppForm> _taken = new(ByFunctionAndNode.Instance);
+
   private string _function = "";
   private HashSet<IrLocal> _captured = [];
   private HashSet<IrLocal> _parameters = [];
@@ -136,6 +139,14 @@ internal sealed partial class CppForms {
       && IsStable(tested) && tested.Equals(whenTrue ? choice.WhenTrue : choice.WhenFalse) && CppForm.IsText(tested.Type)
       && this.Of(function, tested) is { IsOptionalText: true };
 
+  /// <summary>Whether a load takes a row out of a container nothing reads that row from afterwards: it may be moved.</summary>
+  /// <param name="function">The function the load stands in.</param>
+  /// <param name="load">The load.</param>
+  public bool IsTaken(string function, IrExpr load) => this._taken.TryGetValue((function, load), out var container) && !HasOtherName(container);
+
+  /// <summary>Whether a second name of a container may be there, which reaches its rows too.</summary>
+  private static bool HasOtherName(CppForm container) => container.IsCopied || container.IsShared;
+
   /// <summary>How C++ passes the parameters of a function.</summary>
   public ParamMode[] Modes(IrFunction function) => this._modes[function.Name];
 
@@ -167,6 +178,9 @@ internal sealed partial class CppForms {
       changed = false;
       foreach (var form in every)
         changed |= form.Settle();
+      foreach (var ((function, load), container) in this._taken)
+        if (HasOtherName(container))
+          changed |= this._values[(function, load)]!.MarkContainers(CppUse.Copied);
     }
 
     this.FindModes(module);
@@ -239,6 +253,8 @@ internal sealed partial class CppForms {
     this._function = function.Name;
     this._captured = CppInPlace.Captured(function.Body);
     this._parameters = [.. function.Parameters];
+    foreach (var (load, container) in CppTakenRows.Of(function.Body, this._captured))
+      this._taken[(function.Name, load)] = this.Local(container)!;
     var result = this.ResultOf(function);
     this._result = function.IsAsync || IrSequences.IsIterator(function) ? result?.Element : result;
     // The body of an iterator runs when it is enumerated, on what its parameters held at the call; a parameter a closure captures moves into a cell.
@@ -378,7 +394,7 @@ internal sealed partial class CppForms {
       return;
 
     form.FlowInto(place);
-    if (!isLast && IsPlace(value))
+    if (!isLast && IsPlace(value) && !this._taken.ContainsKey((this._function, value)))
       form.MarkContainers(CppUse.Copied);
   }
 

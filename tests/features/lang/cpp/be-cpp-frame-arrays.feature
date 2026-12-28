@@ -48,3 +48,23 @@ Feature: C++ keeps a small array of a function in its frame
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "std::array"
     And the program prints "42" for 2
+
+  Scenario Outline: Rows a function gives back are arrays of the frame
+    Given the C# class body "static uint[][] Turn(uint[] a, uint[] b) { return new[] { new[] { a[1], b[0] ^ 5u }, new[] { b[1] + 1u, a[0] } }; } public static uint F(int i) { uint[] x = { (uint)i, 2u }, y = { 3u, 4u }; for (var k = 0; k < 3; ++k) { var r = Turn(x, y); x = r[0]; y = r[1]; x[0] += 1u; } return x[0] * 1000u + x[1] * 100u + y[0] * 10u + y[1]; }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "static std::array<std::array<std::uint32_t, 2>, 2> turn("
+    And the C++ contains "x = r[0];"
+    And the C++ does not contain "std::vector"
+    And the program prints "1647" for 2
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A row that is read again keeps both of its names
+    Given the C# class body "public static uint F(int i) { var r = new[] { new[] { (uint)i, 2u }, new[] { 3u, 4u } }; var x = r[0]; x[0] += 40u; return r[0][0]; }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "std::array"
+    And the program prints "42" for 2

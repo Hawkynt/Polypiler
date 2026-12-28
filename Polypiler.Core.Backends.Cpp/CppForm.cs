@@ -128,6 +128,9 @@ internal sealed class CppForm {
   /// <summary>Whether a container is written in place, or a view of its storage is taken.</summary>
   public bool IsWritten => this.Has(CppUse.Written);
 
+  /// <summary>Whether a second name of a container exists while the first one is still used.</summary>
+  public bool IsCopied => this.Has(CppUse.Copied);
+
   private bool Has(CppUse use) => (this.Root._uses & use) != 0;
 
   /// <summary>Records what is done with the value.</summary>

@@ -496,10 +496,10 @@ public sealed class CppFrameArrayTests {
   /// <summary>The new arrays on the heap.</summary>
   private static List<string> Vectors(string source) => [.. Regex.Matches(source, @"^ +std::vector<.*$", RegexOptions.Multiline).Select(match => match.Value).Where(line => !line.Contains("return", StringComparison.Ordinal))];
 
-  private static string Source(IrModule module, CppProfile profile) => CppEmitter.Emit(module, profile).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
+  internal static string Source(IrModule module, CppProfile profile) => CppEmitter.Emit(module, profile).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
 
   /// <summary>Calls every public function of a source with indices around the bounds of its arrays, and gives the C++.</summary>
-  private static string Check(string text, CppStandard standard) {
+  internal static string Check(string text, CppStandard standard) {
     var profile = AllProfiles.Single(candidate => candidate.Standard == standard);
     var module = Legalize(ImportCSharp(text), profile);
     var name = Regex.Match(text, @"static class (\w+)").Groups[1].Value.ToLowerInvariant();

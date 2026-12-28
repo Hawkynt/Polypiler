@@ -7,10 +7,11 @@ namespace Polypiler.Core.Backends.Cpp;
 
 /// <summary>
 /// The arrays C++ keeps in the frames of its functions (#4038, #4041): a new array, or a new list, of a known number of
-/// numbers whose every use works with the elements where they are, and the memory of a <c>stackalloc</c> of a known
-/// length. It is a <c>std::array</c>, which asks for no memory and whose length the compiler knows. The places it flows
-/// between - variables, and the parameters and results of functions only the module calls - are the ones
-/// <see cref="CppForm"/> unites: all of them are arrays of one length, or none is. The rules are those of O0340: a
+/// numbers whose every use works with the elements where they are, one written with its rows, which are such arrays
+/// themselves (#4055), and the memory of a <c>stackalloc</c> of a known length. It is a <c>std::array</c>, which asks
+/// for no memory and whose length the compiler knows. The places it flows between - variables, and the parameters and
+/// results of functions only the module calls - are the ones <see cref="CppForm"/> unites: all of them are arrays of
+/// one length, or none is. The rules are those of O0340: a
 /// function that may call itself keeps its arrays on the heap, and all arrays of a function fit into
 /// <see cref="MaxFrameBytes"/>.
 /// </summary>
@@ -38,11 +39,14 @@ internal sealed class CppFrameArrays {
   /// <summary>The forms of the containers that stay on the heap.</summary>
   private readonly HashSet<CppForm> _heap = [];
 
-  /// <summary>The forms of the variables that are given another container after they are declared.</summary>
+  /// <summary>The forms of the variables that are given another container after they are declared, and of the rows that are taken out of theirs.</summary>
   private readonly HashSet<CppForm> _replaced = [];
 
   /// <summary>The forms of the containers something walks over or has a view of: it goes on with the one it began with.</summary>
   private readonly HashSet<CppForm> _walked = [];
+
+  /// <summary>The forms of the arrays of arrays.</summary>
+  private readonly List<CppForm> _nested = [];
 
   /// <summary>The function that is looked at.</summary>
   private string _name = "";
@@ -58,13 +62,22 @@ internal sealed class CppFrameArrays {
     foreach (var function in module.Functions)
       this.Add(function, known.ContainsKey(function.Name));
 
-    foreach (var form in forms.Members.Concat(forms.Every.SelectMany(form => form.All.Skip(1))))
+    // The rows of an array go where it goes; what anything else holds stays on the heap.
+    var every = forms.Every.SelectMany(form => form.All).Distinct().ToList();
+    this._nested.AddRange(every.Where(form => IsArray(form.Type) && !IsNumber(form.Type.Element!)));
+    foreach (var form in forms.Members.Concat(every.Where(form => !IsArray(form.Type)).SelectMany(form => form.All.Skip(1))))
       this.Leave(form);
-    this._heap.UnionWith(this._lengths.Keys.Where(form => form.IsShared || this.BytesOf(form) > MaxFrameBytes));
+    foreach (var form in this._replaced.ToList())
+      this._replaced.UnionWith(form.All);
+    this._heap.UnionWith(this._lengths.Keys.Where(form => form.IsShared));
     this._heap.UnionWith(this._replaced.Intersect(this._walked));
+    this.LeaveRows();
+    this._heap.UnionWith(this._lengths.Keys.Where(form => this.IsInFrame(form) && this.BytesOf(form) > MaxFrameBytes));
+    this.LeaveRows();
     this.LeaveRecursive(module);
-    while (!this.Fits()) {
-    }
+    do
+      this.LeaveRows();
+    while (!this.Fits());
 
     foreach (var (form, length) in this._lengths)
       if (!this._heap.Contains(form))
@@ -95,7 +108,9 @@ internal sealed class CppFrameArrays {
     _ => Elements(value).Count
   };
 
-  public static bool IsArray(IrType type) => type is { IsArray: true } or { IsList: true } && IsNumber(type.Element!);
+  /// <summary>Whether values of a type are arrays or lists of numbers, or of such arrays.</summary>
+  /// <param name="type">The type.</param>
+  public static bool IsArray(IrType type) => type is { IsArray: true } or { IsList: true } && (IsNumber(type.Element!) || IsArray(type.Element!));
 
   private static bool IsNumber(IrType type) => type.IsEnum || type.IsNumeric || type.Representation == IrType.Bool;
 
@@ -152,16 +167,26 @@ internal sealed class CppFrameArrays {
       case IrAssign { Local: var local } when IsArray(local.Type):
         this._replaced.Add(this._forms.Of(this._name, local)!.Whole);
         break;
-      case IrForEachCollection { Collection: var walked } when IsArray(walked.Type):
+      case IrForEachCollection { Collection: var walked, Element: var row } when IsArray(walked.Type):
         this.Walk(walked);
+        if (row is not null && IsArray(row.Type))
+          rooms.Add(new(null, this._forms.Of(this._name, row)!.Whole));
         break;
     }
+
+    // A row that is taken out moves into the variable: a view of it would go on with the one in the container.
+    if (statement is IrDeclare or IrAssign && IrTree.Expressions(statement) is [var given] && IsRow(given))
+      this._replaced.Add(this.FormOf(given)!.Whole);
 
     foreach (var expression in IrTree.Expressions(statement))
       this.Expression(expression, rooms, statement is IrDeclare or IrAssign or IrReturn or IrExprStmt or IrForEachCollection || (statement is IrStore store && ReferenceEquals(expression, store.Array)), statement is IrDeclare or IrReturn);
     foreach (var block in IrTree.Blocks(statement))
       this.Block(block, rooms);
   }
+
+  private static bool IsRow(IrExpr expression) => IsArray(expression.Type) && IsLoad(expression);
+
+  private static bool IsLoad(IrExpr expression) => expression is IrArrayLoad or IrCollection { Op: IrCollectionOp.ListGet };
 
   private void Walk(IrExpr array) {
     if (this.FormOf(array) is { } form)
@@ -200,13 +225,20 @@ internal sealed class CppFrameArrays {
         break;
     }
 
+    // The rows an array is written with are made in its own room.
+    if (IsArray(expression.Type) && Elements(expression) is { Count: > 0 } elements) {
+      foreach (var element in elements)
+        this.Expression(element, rooms, true, true);
+      return;
+    }
+
     var operands = IrTree.Operands(expression);
     for (var index = 0; index < operands.Count; ++index)
       this.Expression(operands[index], rooms, this.IsWork(expression, index), hasPlace && expression is IrConditional);
   }
 
-  /// <summary>Whether the form of an expression says all of the array it gives: a variable, a new array, a call of a function of the module or a choice of those.</summary>
-  private bool IsFollowed(IrExpr expression) => expression is IrLocalRef or IrConditional or IrBlockValue || IsMade(expression) || this.IsOfModule(expression);
+  /// <summary>Whether the form of an expression says all of the array it gives: a variable, a row, a new array, a call of a function of the module or a choice of those.</summary>
+  private bool IsFollowed(IrExpr expression) => expression is IrLocalRef or IrConditional or IrBlockValue || IsLoad(expression) || IsMade(expression) || this.IsOfModule(expression);
 
   private bool IsOfModule(IrExpr call) => CppWordFacts.Callee(call) is { } name && this._functions.Contains(name);
 
@@ -219,16 +251,25 @@ internal sealed class CppFrameArrays {
     IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet or IrCollectionOp.ListSet } => true,
     IrIntrinsic {
       Op: IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig or IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear
-    } => true,
-    IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsMemory: false } => true,
+    } or IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsMemory: false } => IsNumber(IrTree.Operands(node)[0].Type.Element!),
     _ => false
   };
 
   // ---- the room in the frames ----
 
-  private long BytesOf(CppForm form) => Bytes(form.Type.Element!, this._lengths[form]);
+  private long BytesOf(CppForm form) => IsNumber(form.Type.Element!) ? Bytes(form.Type.Element!, this._lengths[form]) : this._lengths[form] * this.BytesOf(form.Element!.Whole);
 
   private bool IsInFrame(CppForm form) => this._lengths.ContainsKey(form) && !this._heap.Contains(form);
+
+  /// <summary>Leaves an array of arrays on the heap where its rows are, and its rows where it is.</summary>
+  private void LeaveRows() {
+    for (var changed = true; changed;) {
+      changed = false;
+      foreach (var form in this._nested)
+        if (!this.IsInFrame(form.Whole) || !this.IsInFrame(form.Element!.Whole))
+          changed |= this._heap.Add(form.Whole) | this._heap.Add(form.Element!.Whole);
+    }
+  }
 
   /// <summary>Leaves the arrays of the functions that may call themselves on the heap.</summary>
   private void LeaveRecursive(IrModule module) {

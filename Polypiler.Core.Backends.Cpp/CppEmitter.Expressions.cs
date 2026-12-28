@@ -21,6 +21,15 @@ public static partial class CppEmitter {
       if (CppFrameArrays.IsMade(expression) && this.FormOf(expression) is { Length: not null })
         return $"{this.HeldTypeOf(expression)}{{{this.EmitElements(CppFrameArrays.Elements(expression), expression)}}}";
 
+      if (this._forms.IsTaken(this.FunctionName, expression) && this.FormOf(expression) is { IsShared: false, Length: null }) {
+        this._sourceIncludes.Add("<utility>");
+        return $"std::move({CppText.Alone(this.EmitRead(expression))})";
+      }
+
+      return this.EmitRead(expression);
+    }
+
+    private string EmitRead(IrExpr expression) {
       return expression switch {
         IrConst constant => this.FormatScalarConstant(constant.Type, constant.Value),
         IrStrConst str => this.EmitStringLiteral(str.Value),
