@@ -105,7 +105,9 @@ public sealed class FloatCountersTests {
   [TestCase(1048576.0, 0, Long)]
   [TestCase(1048578.0, 0, Long)]
   [TestCase(1048579.0, 0, Long)]
-  [TestCase(1099511627776.0, 0, Double)]
+  [TestCase(1099511627776.0, 0, Long)]
+  [TestCase(4503599627370496.0, 0, Long)]
+  [TestCase(9007199254740992.0, 0, Double)]
   public void TheLastValue_DecidesTheType(double by, int below, string type)
     => Assert.That(TypeOf(Module(new IrWhile(Less(Plus(R(_p), F64(below)), F(R(_n))), Block(Take(_p), Step(_p, by)))), "p"), Is.EqualTo(type));
 
@@ -116,7 +118,7 @@ public sealed class FloatCountersTests {
     Holds(Long, Module(Set(_p, Plus(F(R(_n)), F64(limit - 2147483648.0))), Take(_p)));
     Holds(Double, Module(Set(_p, Plus(F(R(_n)), F64(limit - 2147483647.0))), Take(_p)));
     Holds(Double, Module(Set(_p, F64(limit)), Take(_p)));
-    Holds(Double, Module(new IrWhile(Bin(IrBinaryOp.Greater, F(R(_n)), F64(0)), Block(Take(_p), Step(_p, 1), Set(_n, Bin(IrBinaryOp.Subtract, R(_n), I(1)))))));
+    Holds(Double, Module(new IrWhile(Bin(IrBinaryOp.Greater, F(R(_n)), F64(0)), Block(Take(_p), Step(_p, 1), Set(_n, Bin(IrBinaryOp.ShiftRight, R(_n), I(1)))))));
   }
 
   private static IEnumerable<TestCaseData> Tests() {
@@ -297,13 +299,36 @@ public sealed class FloatCountersTests {
     Assert.That(FloatCounters.Run(module), Is.SameAs(module));
   }
 
-  /// <summary>Test design 10: the variable of the name and the type the integer would have.</summary>
-  [Test]
-  public void ANamesake_KeepsTheDouble() {
-    var namesake = L("p", IrType.I32);
-    var module = Module(Set(_p, F64(3)), new IrDeclare(namesake, I(4)), Take(_p), Set(_t, Plus(R(_t), R(namesake))));
-    Assert.That(FloatCounters.Run(module), Is.SameAs(module));
+  /// <summary>Test design 10: beside a variable of its name and the type of the integer, that has a name of its own (#3956).</summary>
+  [TestCase("p", "i32", 3.0, "p2", Whole)]
+  [TestCase("p2", "i32", 3.0, "p", Whole)]
+  [TestCase("p", "i64", 3.0, "p", Whole)]
+  [TestCase("p", "i32", 4294967296.0, "p", Long)]
+  [TestCase("p", "i32", 0.5, "p", Double)]
+  public void ANamesake_KeepsItsName(string taken, string takenType, double value, string name, string type) {
+    var namesake = L(taken, takenType == Whole ? IrType.I32 : IrType.I64);
+    var module = Module(Set(_p, F64(value)), new IrDeclare(namesake, new IrConst(namesake.Type, 4)), Take(_p), Set(_t, Plus(R(_t), Int(F(R(namesake))))));
+    var locals = FloatCounters.Run(module).Functions[0].Locals;
+    Assert.That(locals.Select(local => $"{local.Name} {local.Type}".ToLowerInvariant()), Is.EquivalentTo(new[] { "t i32", $"{taken} {takenType}", $"{name} {type}" }));
+    Same(module);
   }
+
+  /// <summary>The name of a parameter is taken too, and so is the next one (#3956).</summary>
+  [Test]
+  public void ANameTakenTwice_IsPassedOver() {
+    var (parameter, second) = (L("p", IrType.I32), L("p2", IrType.F64));
+    var module = new IrModule("Counters", [Function("f", IrType.I32, [parameter, _d], [
+      new IrDeclare(_t, I(0)), new IrDeclare(_p, F64(7)), new IrDeclare(second, R(_d)), Take(_p), new IrReturn(Plus(R(_t), Int(Plus(F(R(parameter)), R(second)))))
+    ])]);
+    Assert.That(FloatCounters.Run(module).Functions[0].Locals.Select(local => local.Name), Is.EquivalentTo(new[] { "t", "p3", "p2" }));
+    Same(module);
+  }
+
+  /// <summary>Two loops over one name, of which the frontend makes one a double (#3956).</summary>
+  [Test]
+  public void TwoLoopsOverOneName_CountIntegers()
+    => Assert.That(FloatCounters.Run(Script("let t = 0; const s = new Uint8Array(41); s[9] = 5; let left = Math.min(n, 20); for (let i = 0; i < 16; ++i) t ^= s[i]; for (let i = left + 1; i < 16; ++i) t = (t * 7 + (s[i] | 0)) | 0; return t;")).Functions
+      .Single(function => function.Name == "f").Locals.Where(local => local.Name.StartsWith('i')).Select(local => local.Type), Is.All.EqualTo(IrType.I32));
 
   /// <summary>Test design 11: the pass is a part of O0030 and is switched off with it.</summary>
   [Test]
@@ -433,11 +458,11 @@ public sealed class FloatCountersTests {
     IrExpr At(double behind) => Int(Plus(p, F64(behind)), IrConversion.Trap);
     IrExpr Element(IrExpr index) => new IrArrayLoad(R(array), index);
     IrAssign Take(IrExpr value) => Set(_t, Plus(Bin(IrBinaryOp.Multiply, R(_t), I(31)), value));
-    // The rest of the length is what the loop counts down, so that no condition says anything of p.
+    // Half of the number is left behind each pass, so that neither a condition nor the passes say anything of p.
     TestCaseData Case(string name, string type, params IrStmt[] pass) => new(name, type, Module(
       new IrDeclare(array, new IrNewArray(IrType.Array(IrType.I32), I(41))), new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, list.Type, [])),
       new IrStore(R(array), I(3), I(7)), new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [R(list), I(5)])),
-      new IrWhile(Bin(IrBinaryOp.Greater, R(_n), I(0)), Block([.. pass, Set(_n, Bin(IrBinaryOp.Subtract, R(_n), I(4)))])), Set(_t, Plus(R(_t), Int(p)))));
+      new IrWhile(Bin(IrBinaryOp.Greater, R(_n), I(0)), Block([.. pass, Set(_n, Bin(IrBinaryOp.ShiftRight, R(_n), I(1)))])), Set(_t, Plus(R(_t), Int(p)))));
     yield return Case("the last element of a block", Whole, Take(Element(At(0))), Take(Element(At(3))), Step(_p, 4));
     yield return Case("the element in front of the last", Whole, Take(Element(At(2))), Step(_p, 3));
     yield return Case("two steps behind the element", Long, Take(Element(At(0))), Step(_p, 2));
@@ -459,11 +484,73 @@ public sealed class FloatCountersTests {
   [TestCaseSource(nameof(Accesses))]
   public void AnAccess_BoundsItsIndex(string _, string type, IrModule module) => Holds(type, module);
 
-  /// <summary>The walk over blocks of a message, whose condition only counts what is left (#3907); an element that may be missing bounds nothing.</summary>
+  /// <summary>The walk over blocks of a message, whose condition only counts what is left: an access bounds the position (#3907), and so do the passes (#3951).</summary>
   [TestCase("let t = 0; const s = new Uint8Array(41); s[9] = 5; let left = s.length; let p = 0; while (left > 16) { const x = s[p]; const y = s[p + 15]; t = (t * 7 + x + y) | 0; p += 16; left -= 16; } return t;", "p", Whole)]
-  [TestCase("let t = 0; const s = new Uint8Array(41); s[9] = 5; let left = s.length; let p = 0; while (left > 16) { t ^= s[p] ^ s[p + 15]; p += 16; left -= 16; } return t;", "p", Double)]
-  [TestCase("let t = 0; const s = new Uint8Array(41); s[9] = 5; let left = s.length; let p = 0; while (left > 16) { t = (t * 7 + 1) | 0; p += 16; left -= 16; } return t + (p | 0);", "p", Double)]
+  [TestCase("let t = 0; const s = new Uint8Array(41); s[9] = 5; let left = s.length; let p = 0; while (left > 16) { t ^= s[p] ^ s[p + 15]; p += 16; left -= 16; } return t;", "p", Whole)]
+  [TestCase("let t = 0; const s = new Uint8Array(41); s[9] = 5; let left = s.length; let p = 0; while (left > 16) { t = (t * 7 + 1) | 0; p += 16; left -= 16; } return t + (p | 0);", "p", Whole)]
   public void ABlockOfAMessage_BoundsItsPosition(string body, string local, string type) => Holds(type, Script(body), local);
+
+  private static IEnumerable<TestCaseData> Passes() {
+    var (n, p, q, m) = (R(_n), R(_p), R(_q), L("m", IrType.I32));
+    var positive = Bin(IrBinaryOp.Greater, n, I(0));
+    // Another end of the loop, which says nothing of its passes.
+    var few = FloatCountersTests.Less(R(_t), I(100));
+    var another = Set(_t, Bin(IrBinaryOp.Or, Bin(IrBinaryOp.ShiftLeft, R(_t), I(1)), I(1)));
+    IrAssign Less(IrLocal local, int by) => Set(local, Bin(IrBinaryOp.Subtract, R(local), I(by)));
+    TestCaseData Loop(string name, string type, params IrStmt[] body) => new(name, type, Module([new IrDeclare(_q, F64(0)), .. body, Take(_p)]));
+    TestCaseData While(string name, string type, IrExpr condition, params IrStmt[] pass) => Loop(name, type, new IrWhile(condition, Block(pass)));
+
+    // The least and the most a pass adds, whichever way it goes.
+    yield return While("a count down", Whole, positive, Step(_p, 1), Less(_n, 1));
+    yield return While("a count up", Whole, FloatCountersTests.Less(n, I(50)), Step(_p, 1), Set(_n, Plus(n, I(7))));
+    yield return While("a position that falls", Whole, positive, Step(_p, -1), Less(_n, 1));
+    yield return While("a count of doubles", Whole, Bin(IrBinaryOp.LogicalAnd, FloatCountersTests.Less(q, F64(40)), Bin(IrBinaryOp.NotEqual, n, I(3))), Step(_q, 4), Step(_p, 1000));
+    yield return While("two steps on two ways", Whole, positive, new IrIf(FloatCountersTests.Less(n, I(5)), Block(Step(_p, 3), Less(_n, 3)), Block(Step(_p, 1), Less(_n, 4))), Less(_n, 1));
+    yield return While("a sum with the variable behind", Whole, positive, Set(_p, Plus(F64(1), p)), Less(_n, 1));
+    yield return While("a step by what another variable holds", Long, positive, Set(_p, Plus(p, F(Bin(IrBinaryOp.And, n, I(7))))), Less(_n, 1));
+    yield return While("a step with an operator", Whole, positive, new IrExprStmt(new IrStep(p, true, true, false)), new IrExprStmt(new IrStep(n, false, false, false)));
+    yield return While("a step that traps", Whole, positive, Step(_p, 1), Set(_n, Bin(IrBinaryOp.SubtractChecked, n, I(1))));
+    yield return While("a count in a double and back", Whole, positive, Step(_p, 1), Set(_n, Int(Plus(F(n), F64(-1)))));
+    yield return While("a count cut to 32 bits", Whole, positive, Step(_p, 1), Set(_n, new IrIntrinsic(IrIntrinsicOp.ToInt32, IrType.I32, [Plus(F(n), F64(-1))])));
+    yield return While("a count in the condition", Double, Bin(IrBinaryOp.Greater, new IrStep(n, false, true, false), I(0)), Step(_p, 1));
+    yield return While("a pass cut short", Whole, positive, Less(_n, 1), Step(_p, 1), new IrIf(FloatCountersTests.Less(n, I(3)), Block(new IrContinue()), null), Step(_p, -1));
+    yield return While("the last pass left", Whole, positive, Step(_p, 1), new IrIf(FloatCountersTests.Less(n, I(3)), Block(new IrBreak()), null), Less(_n, 1));
+    yield return While("an end in the middle", Whole, B(true), new IrIf(FloatCountersTests.Less(n, I(3)), Block(new IrBreak()), null), Step(_p, 1), Less(_n, 1));
+    yield return Loop("a loop tested behind", Whole, new IrIf(positive, Block(new IrDoWhile(Block(Step(_p, 1), Less(_n, 1)), positive)), null));
+    yield return Loop("a loop with a step", Whole, new IrFor(positive, Block(Less(_n, 1)), Block(Step(_p, 1))));
+    yield return While("a loop inside", Whole, positive, new IrDeclare(m, I(4)), new IrWhile(Bin(IrBinaryOp.Greater, R(m), I(0)), Block(Step(_p, 1), Less(m, 1))), Less(_n, 5));
+    var shared = Block(Step(_p, 1), Less(m, 1));
+    var inner = new IrWhile(Bin(IrBinaryOp.Greater, R(m), I(0)), shared);
+    yield return Loop("a block of two loops", Whole, new IrDeclare(m, I(4)), inner, new IrWhile(positive, Block(Set(m, I(4)), inner, Less(_n, 5))));
+    yield return While("a loop inside whose passes are not known", Double, positive, Set(_t, n), new IrWhile(Bin(IrBinaryOp.Greater, R(_t), I(0)), Block(Step(_p, 1), Set(_t, Bin(IrBinaryOp.ShiftRight, R(_t), I(1))))), Less(_n, 1));
+
+    // The last value: 2^31 - 1 passes at most.
+    yield return While("to 2^31 - 1, and one more", Long, positive, Step(_p, 1), Less(_n, 1), Step(_p, 1), Step(_p, -1));
+    yield return Loop("from 1 to 2^31", Long, Set(_p, F64(1)), new IrWhile(positive, Block(Step(_p, 1), Less(_n, 1))));
+    yield return Loop("to 2^52", Long, new IrWhile(positive, Block(Step(_p, 2097152), Less(_n, 1))));
+    yield return Loop("to 2^53", Double, Set(_p, F64(4194304)), new IrWhile(positive, Block(Step(_p, 4194304), Less(_n, 1))));
+
+    // What says nothing of the passes.
+    yield return While("a way without the count", Double, positive, Step(_p, 1), new IrIf(FloatCountersTests.Less(n, I(3)), Block(Less(_n, 1)), Block(Set(_n, Bin(IrBinaryOp.ShiftRight, n, I(1))))));
+    yield return While("a count that may stand still", Double, Bin(IrBinaryOp.LogicalAnd, positive, few), Step(_p, 1), Set(_n, Bin(IrBinaryOp.Subtract, n, Bin(IrBinaryOp.And, n, I(8)))), another);
+    yield return While("a count written anew", Double, positive, Step(_p, 1), Less(_n, 1), Set(_n, Bin(IrBinaryOp.ShiftRight, n, I(1))));
+    yield return While("a count from something else", Double, positive, Step(_p, 1), Set(_n, Bin(IrBinaryOp.Subtract, I(0), n)));
+    yield return While("a count that may wrap", Double, Bin(IrBinaryOp.LogicalAnd, Bin(IrBinaryOp.NotEqual, n, I(0)), few), Step(_p, 1), Less(_n, 1 << 30), another);
+    yield return While("a step of an unknown double", Double, positive, Set(_p, Plus(p, R(_d))), Less(_n, 1));
+    yield return While("a position doubled", Double, positive, Step(_p, 1), Set(_p, Plus(p, p)), Less(_n, 1));
+    yield return While("a count that is caught", Double, positive, Step(_p, 1), new IrTry(Block(Less(_n, 1)), [new IrCatch(IrExceptionClass.Exception, null, null, Block())], null));
+    yield return While("a count a finally writes", Double, positive, new IrTry(Block(Less(_n, 1)), [], Block(Step(_p, 1), Set(_n, Bin(IrBinaryOp.ShiftRight, n, I(1))))));
+  }
+
+  /// <summary>What each pass takes from one variable bounds the passes, and they bound what each of them adds to another one (#3951).</summary>
+  [TestCaseSource(nameof(Passes))]
+  public void ThePassesOfALoop_BoundItsVariables(string _, string type, IrModule module) => Holds(type, module);
+
+  /// <summary>The loops over a message whose reads give nothing behind its end, as ciphers write them (#3951).</summary>
+  [TestCase("let t = 0; const s = new Uint8Array(41); s[9] = 5; let left = s.length; let p = 0; while (left > 16) { for (let k = 0; k < 16; ++k) t = (t * 7 + (s[p + k] | 0)) | 0; p += 16; left -= 16; } for (let k = 0; k < left; ++k) t ^= s[p + k]; return t;", Whole)]
+  [TestCase("let t = 0; const s = new Uint8Array(41); s[9] = 5; let left = s.length; let p = 0; while (left > 0) { const size = Math.min(left, 16); for (let k = 0; k < size; ++k) t ^= s[p + k]; p += size; left -= size; } return t;", Long)]
+  [TestCase("let t = 0; const s = new Uint8Array(41); s[9] = 5; let left = s.length; let p = 0; while (left > 16) { t ^= s[p] ^ s[p + 15]; p += 16; if (t !== 5) left -= 16; } return t;", Double)]
+  public void AMessageReadPastItsEnd_BoundsItsPosition(string body, string type) => Holds(type, Script(body));
 
   /// <summary>Test design 12: a module without such a variable, and one the pass has seen, are left as they are.</summary>
   [Test]
