@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using Polypiler.Core.IR;
@@ -23,6 +24,12 @@ public static partial class CppEmitter {
       }
 
       (this._depth, this._before) = (outer, before);
+    }
+
+    /// <summary>The type of an array in the frame of its function (<see cref="CppFrameArrays"/>).</summary>
+    private string FrameArray(string element, int length) {
+      this._sourceIncludes.Add("<array>");
+      return string.Create(CultureInfo.InvariantCulture, $"std::array<{element}, {length}>");
     }
 
     private void EmitStatement(IrStmt statement, StringBuilder text, int indent) {
@@ -51,12 +58,18 @@ public static partial class CppEmitter {
           }
 
           if (declare.Initializer is IrIntrinsic { Op: IrIntrinsicOp.StackAlloc } sa) {
-            this.UseHelper(CppHelpers.NewArray);
             var elemCpp = this.CppType(sa.Type.Element!, inHeader: false);
             var buf = this.Temp("ply_sa");
-            text.Append(pad).Append("std::vector<").Append(elemCpp).Append("> ").Append(buf)
-              .Append(" = ").Append(CppHelpers.NewArray).Append('<').Append(elemCpp).Append(">(")
-              .Append(this.EmitAlone(sa.Arguments[0])).Append(");\n");
+            text.Append(pad);
+            if (this._frames.LengthOf(declare) is { } known) {
+              text.Append(this.FrameArray(elemCpp, known)).Append(' ').Append(buf).Append("{};\n");
+            } else {
+              this.UseHelper(CppHelpers.NewArray);
+              text.Append("std::vector<").Append(elemCpp).Append("> ").Append(buf)
+                .Append(" = ").Append(CppHelpers.NewArray).Append('<').Append(elemCpp).Append(">(")
+                .Append(this.EmitAlone(sa.Arguments[0])).Append(");\n");
+            }
+
             if (sa.Type.IsPointer) {
               text.Append(pad).Append(unread).Append(elemCpp).Append("* ").Append(name).Append(" = ")
                 .Append(buf).Append(".empty() ? nullptr : ").Append(buf).Append(".data();\n");
@@ -65,6 +78,13 @@ public static partial class CppEmitter {
               text.Append(pad).Append(unread).Append(spanType).Append(' ').Append(name).Append('(')
                 .Append(buf).Append(".data(), ").Append(buf).Append(".size());\n");
             }
+            break;
+          }
+
+          if (this._frames.LengthOf(declare) is { } length) {
+            var elements = this.EmitElements(CppFrameArrays.Elements(declare.Initializer), declare.Initializer!);
+            text.Append(pad).Append(unread).Append(this.FrameArray(this.CppType(declare.Local.Type.Element!, inHeader: false), length)).Append(' ').Append(name)
+              .Append(elements.Length > 0 ? $" = {{{elements}}}" : "{}").Append(";\n");
             break;
           }
 

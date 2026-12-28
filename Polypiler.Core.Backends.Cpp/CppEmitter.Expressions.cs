@@ -320,7 +320,14 @@ public static partial class CppEmitter {
       return $"static_cast<std::int32_t>({CppText.Member(this.EmitHeld(length.Array), "size()")})";
     }
 
+    /// <summary>An element of an array in the frame at a constant index inside of it, which needs no test; <see langword="null"/> for any other one.</summary>
+    private string? FrameElement(IrExpr array, IrExpr index)
+      => index is IrConst { Value: >= 0 and var at } && this._frames.LengthOf(this.FunctionName, array) > at ? string.Create(CultureInfo.InvariantCulture, $"{this.EmitExpr(array)}[{at}]") : null;
+
     private string EmitArrayLoad(IrArrayLoad load) {
+      if (this.FrameElement(load.Array, load.Index) is { } element)
+        return element;
+
       this.UseHelper(CppHelpers.ArrayAt);
       return $"{CppHelpers.ArrayAt}({CppText.Alone(this.EmitHeld(load.Array))}, {this.EmitAlone(load.Index)})";
     }
@@ -772,6 +779,8 @@ public static partial class CppEmitter {
         case IrCollectionOp.ListCount:
           this._sourceIncludes.Add("<cstdint>");
           return $"static_cast<std::int32_t>({CppText.Member(args[0], "size()")})";
+        case IrCollectionOp.ListGet when this.FrameElement(collection.Arguments[0], collection.Arguments[1]) is { } known:
+          return known;
         case IrCollectionOp.ListGet:
           this.UseHelper(CppHelpers.ArrayAt);
           return $"{CppHelpers.ArrayAt}({held}, {args[1]})";

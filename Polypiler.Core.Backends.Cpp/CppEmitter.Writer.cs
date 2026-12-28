@@ -56,6 +56,9 @@ public static partial class CppEmitter {
     /// <summary>The arrays that are constants of the C++ program.</summary>
     private CppTables _tables = null!;
 
+    /// <summary>The arrays in the frames of their functions.</summary>
+    private CppFrameArrays _frames = null!;
+
     /// <summary>The loops that take blocks from the front of a list (#3749).</summary>
     private CppFronts _fronts = null!;
 
@@ -83,6 +86,7 @@ public static partial class CppEmitter {
       var ns = this._namespace = CppNaming.Namespace(module.Name, this._options.Namespace);
 
       this._tables = new(module);
+      this._frames = new(module, this._tables);
       this._forms = CppForms.Of(module, this._tables);
       this._presence = new(module, this._order.Receivers);
       this._fronts = new(module);
