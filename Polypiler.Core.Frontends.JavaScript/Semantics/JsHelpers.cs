@@ -80,19 +80,24 @@ public static class JsHelpers {
 
   /// <summary>
   /// <c>(str, str) → i32</c>: <c>a.localeCompare(b)</c> with no locales or options (#3007), -1, 0 or 1 as V8 returns it: the
-  /// <see cref="CollationKey"/> of both strings compared by code unit.
+  /// weights of both strings under CLDR's root collation, alternate non-ignorable (<see cref="JsCollation"/>), the primary ones
+  /// over the whole strings first, then the secondary, then the tertiary.
   /// </summary>
   public const string LocaleCompare = "PlyJsLocaleCompare";
 
   /// <summary>
-  /// <c>str → str</c>: the sort key of an ASCII string under CLDR's root collation, alternate non-ignorable
-  /// (<see cref="JsCollation"/>): the primary weights of its code units, the separator 1, the secondary weights, the separator,
-  /// the tertiary weights, each weight a code unit and a weight of 0 left out. A code unit beyond U+007F raises a
+  /// <c>str → i32</c>: the length of a string <see cref="LocaleCompare"/> can order. A code unit beyond U+007F raises a
   /// <c>NotSupportedException</c> with <see cref="CollationMessage"/>.
   /// </summary>
-  public const string CollationKey = "PlyJsCollationKey";
+  public const string CollationLength = "PlyJsCollationLength";
 
-  /// <summary>The message of the error <see cref="CollationKey"/> raises for a string beyond ASCII.</summary>
+  /// <summary>
+  /// <c>(str, i32, i32, i32) → i32</c>: the position of the first code unit of a string of the given length, from the given
+  /// position on, whose weight at the given level is not 0; the length where none follows.
+  /// </summary>
+  public const string CollationNext = "PlyJsCollationNext";
+
+  /// <summary>The message of the error <see cref="CollationLength"/> raises for a string beyond ASCII.</summary>
   public const string CollationMessage = "localeCompare of a string beyond ASCII, whose collation is not built in";
 
   /// <summary>The message of the <c>RangeError</c> <see cref="Integer"/> raises.</summary>
@@ -132,12 +137,12 @@ public static class JsHelpers {
     return [.. needed.Select(name => All[name])];
   }
 
-  /// <summary>The tables some helpers read: the weights of the collation where <see cref="CollationKey"/> is among them.</summary>
+  /// <summary>The tables some helpers read: the weights of the collation where <see cref="LocaleCompare"/> is among them.</summary>
   /// <param name="names">The names of the functions a module holds.</param>
   /// <returns>The tables.</returns>
   public static IReadOnlyList<IrModuleConst> Constants(IEnumerable<string> names) {
     ArgumentNullException.ThrowIfNull(names);
-    return names.Contains(CollationKey, StringComparer.Ordinal) ? [JsCollation.Weights] : [];
+    return names.Contains(LocaleCompare, StringComparer.Ordinal) ? [JsCollation.Weights] : [];
   }
 
   #region The vocabulary
@@ -215,7 +220,7 @@ public static class JsHelpers {
     IrFunction[] functions = [
       BuildToPrimitive(), BuildObjectText(), BuildToNumber(), BuildToString(), BuildTruthy(), BuildTypeOf(),
       BuildAdd(), BuildArithmetic(), BuildBits(), BuildNegate(), BuildBitNot(), BuildCompare(),
-      BuildStrictEqual(), BuildLooseEqual(), BuildEquality(), BuildInteger(), BuildCollationKey(), BuildLocaleCompare()
+      BuildStrictEqual(), BuildLooseEqual(), BuildEquality(), BuildInteger(), BuildCollationLength(), BuildCollationNext(), BuildLocaleCompare()
     ];
     return functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
   }
@@ -393,44 +398,70 @@ public static class JsHelpers {
       Return(Ref(v)));
   }
 
-  /// <summary>
-  /// The sort key of <see cref="CollationKey"/>, the UCA's (UTS #10 §7.3) for strings of single collation elements: every weight
-  /// is 0x0002 or more, so the separator 1 orders a string whose weights at a level are a prefix of another's first, and the
-  /// key's order by code unit is the collation's to the tertiary level. The weights are below the surrogates, so every target
-  /// compares them as code points too.
-  /// </summary>
-  private static IrFunction BuildCollationKey() {
-    var s = Local("s", IrType.String);
-    var levels = new[] { Local("primary", IrType.String), Local("secondary", IrType.String), Local("tertiary", IrType.String) };
-    var (i, c, weight) = (Local("i", IrType.I32), Local("c", IrType.I32), Local("weight", IrType.I32));
-    IrExpr Binary(IrBinaryOp op, IrExpr left, IrExpr right) => new IrBinary(op, left, right);
-    IrStmt[] Weigh(int level) => [
-      Assign(weight, new IrArrayLoad(new IrConstRef(JsCollation.Weights), Binary(IrBinaryOp.Add, Binary(IrBinaryOp.Multiply, Ref(c), I32(3)), I32(level)))),
-      If(Binary(IrBinaryOp.NotEqual, Ref(weight), I32(0)),
-        Assign(levels[level], Concat(Ref(levels[level]), Intrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, new IrConvert(IrType.U16, Ref(weight))))))
-    ];
-    var separator = new IrStrConst("\u0001");
-    return Function(CollationKey, IrType.String, [s], [
-      .. levels.Select(level => Declare(level, new IrStrConst(""))),
+  private static IrExpr CodeUnit(IrLocal text, IrLocal index)
+    => new IrConvert(IrType.I32, Intrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, Ref(text), Ref(index)));
+
+  /// <summary>The weight of a code unit of an ASCII string at a level, 0 to 2.</summary>
+  private static IrExpr Weight(IrLocal text, IrLocal index, IrLocal level)
+    => new IrArrayLoad(new IrConstRef(JsCollation.Weights), new IrBinary(IrBinaryOp.Add, new IrBinary(IrBinaryOp.Multiply, CodeUnit(text, index), I32(3)), Ref(level)));
+
+  /// <summary><see cref="CollationLength"/>: every code unit is looked at, so no order comes from the ASCII start of a string.</summary>
+  private static IrFunction BuildCollationLength() {
+    var (s, length, i) = (Local("s", IrType.String), Local("length", IrType.I32), Local("i", IrType.I32));
+    return Function(CollationLength, IrType.I32, [s],
+      Declare(length, Intrinsic(IrIntrinsicOp.StrLength, IrType.I32, Ref(s))),
       Declare(i, I32(0)),
-      Declare(weight, I32(0)),
-      new IrWhile(Binary(IrBinaryOp.Less, Ref(i), Intrinsic(IrIntrinsicOp.StrLength, IrType.I32, Ref(s))), new IrBlock([
-        Declare(c, new IrConvert(IrType.I32, Intrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, Ref(s), Ref(i)))),
-        If(Binary(IrBinaryOp.Greater, Ref(c), I32(0x7F)),
+      new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(i), Ref(length)), new IrBlock([
+        If(new IrBinary(IrBinaryOp.Greater, CodeUnit(s, i), I32(0x7F)),
           new IrThrow(new IrNew(IrType.Object(IrExceptionClass.NotSupportedException), IrExceptionClass.Constructor(IrExceptionClass.NotSupportedException, 1), [new IrStrConst(CollationMessage)]))),
-        .. Weigh(0), .. Weigh(1), .. Weigh(2),
-        Assign(i, Binary(IrBinaryOp.Add, Ref(i), I32(1)))
+        Assign(i, new IrBinary(IrBinaryOp.Add, Ref(i), I32(1)))
       ])),
-      Return(Concat(Concat(Concat(Concat(Ref(levels[0]), separator), Ref(levels[1])), separator), Ref(levels[2])))]);
+      Return(Ref(length)));
   }
 
-  /// <summary><see cref="LocaleCompare"/>: the keys of both strings by code unit, the difference as its sign.</summary>
+  /// <summary><see cref="CollationNext"/>: a weight of 0 counts for nothing at its level (UTS #10 §7.3).</summary>
+  private static IrFunction BuildCollationNext() {
+    var (s, length, from, level) = (Local("s", IrType.String), Local("length", IrType.I32), Local("from", IrType.I32), Local("level", IrType.I32));
+    var i = Local("i", IrType.I32);
+    return Function(CollationNext, IrType.I32, [s, length, from, level],
+      Declare(i, Ref(from)),
+      new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(i), Ref(length)), new IrBlock([
+        If(new IrBinary(IrBinaryOp.NotEqual, Weight(s, i, level), I32(0)), Return(Ref(i))),
+        Assign(i, new IrBinary(IrBinaryOp.Add, Ref(i), I32(1)))
+      ])),
+      Return(Ref(length)));
+  }
+
+  /// <summary>
+  /// <see cref="LocaleCompare"/>: level by level the weights that are not 0 side by side, the first difference decides and a
+  /// string that ends first is the lesser (UTS #10 §8). The weights stay numbers: a target whose strings are bytes, C++ for one,
+  /// cannot hold them in a sort key.
+  /// </summary>
   private static IrFunction BuildLocaleCompare() {
-    var (a, b, order) = (Local("a", IrType.String), Local("b", IrType.String), Local("order", IrType.I32));
+    var (a, b) = (Local("a", IrType.String), Local("b", IrType.String));
+    var (lengthA, lengthB, level) = (Local("lengthA", IrType.I32), Local("lengthB", IrType.I32), Local("level", IrType.I32));
+    var (i, j, order) = (Local("i", IrType.I32), Local("j", IrType.I32), Local("order", IrType.I32));
+    IrExpr Less(IrLocal left, IrExpr right) => new IrBinary(IrBinaryOp.Less, Ref(left), right);
+    IrExpr Next(IrLocal text, IrLocal length, IrExpr from) => Call(CollationNext, IrType.I32, Ref(text), Ref(length), from, Ref(level));
+    IrExpr After(IrLocal index) => new IrBinary(IrBinaryOp.Add, Ref(index), I32(1));
     return Function(LocaleCompare, IrType.I32, [a, b],
-      Declare(order, Intrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, Call(CollationKey, IrType.String, Ref(a)), Call(CollationKey, IrType.String, Ref(b)))),
-      If(new IrBinary(IrBinaryOp.Less, Ref(order), I32(0)), Return(I32(-1))),
-      If(new IrBinary(IrBinaryOp.Greater, Ref(order), I32(0)), Return(I32(1))),
+      Declare(lengthA, Call(CollationLength, IrType.I32, Ref(a))),
+      Declare(lengthB, Call(CollationLength, IrType.I32, Ref(b))),
+      Declare(level, I32(0)),
+      new IrWhile(Less(level, I32(3)), new IrBlock([
+        Declare(i, Next(a, lengthA, I32(0))),
+        Declare(j, Next(b, lengthB, I32(0))),
+        new IrWhile(new IrBinary(IrBinaryOp.LogicalAnd, Less(i, Ref(lengthA)), Less(j, Ref(lengthB))), new IrBlock([
+          Declare(order, new IrBinary(IrBinaryOp.Subtract, Weight(a, i, level), Weight(b, j, level))),
+          If(Less(order, I32(0)), Return(I32(-1))),
+          If(new IrBinary(IrBinaryOp.Greater, Ref(order), I32(0)), Return(I32(1))),
+          Assign(i, Next(a, lengthA, After(i))),
+          Assign(j, Next(b, lengthB, After(j)))
+        ])),
+        If(Less(i, Ref(lengthA)), Return(I32(1))),
+        If(Less(j, Ref(lengthB)), Return(I32(-1))),
+        Assign(level, After(level))
+      ])),
       Return(I32(0)));
   }
 

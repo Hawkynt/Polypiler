@@ -8,6 +8,7 @@ using System.Text.Json;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core;
+using Polypiler.Core.Backends.Cpp;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.Perl;
 using Polypiler.Core.Backends.Python;
@@ -15,6 +16,7 @@ using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.Frontends.JavaScript.Semantics;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
+using Polypiler.Tests.Backends.Cpp;
 
 namespace Polypiler.Tests.Frontends.JavaScript;
 
@@ -196,11 +198,40 @@ public sealed class JavaScriptLocaleCompareTests {
     Assert.That(thrown.InnerException!.Message, Is.EqualTo(JsHelpers.CollationMessage));
   }
 
-  /// <summary>The module takes the two functions of the collation and its table, and the targets accept them.</summary>
+  /// <summary>
+  /// The C++ written, whose strings are bytes, gives node's results on 200 of the recorded pairs and raises the named error beyond
+  /// ASCII: the weights, most of them beyond a byte, are compared as numbers and never put into a string.
+  /// </summary>
+  [Test, Category("EndToEnd")]
+  public void CppWritten_GivesWhatNodeGave() {
+    var pairs = Pairs(File.ReadLines(Path.Combine(Fixture, "golden", "pairs.golden"))).Take(200).ToList();
+    static string Text(string text) => "std::string({" + string.Join(", ", text.Select(unit => $"char({(int)unit})")) + "})";
+    var driver = $$"""
+      #include "collate.hpp"
+      #include <iostream>
+      #include <stdexcept>
+      #include <string>
+      int main() {
+        const std::string pairs[][2] = {{{string.Join(", ", pairs.Select(pair => $"{{{Text(pair.A)}, {Text(pair.B)}}}"))}}};
+        for (const auto& pair : pairs) std::cout << collate::compare(pair[0], pair[1]) << ';';
+        try { collate::compare("a", "\xC3\xA9"); } catch (const std::exception& error) { std::cout << error.what(); }
+      }
+      """;
+    Assert.That(CppTestHarness.CompileAndRun(CppTestHarness.Legalize(_imported.Module!, CppProfile.Cpp17), CppProfile.Cpp17, driver).Trim(), Is.EqualTo(string.Concat(pairs.Select(pair => pair.Node + ";")) + JsHelpers.CollationMessage));
+  }
+
+  /// <summary>Boundary: a code unit beyond ASCII behind the first difference raises too, the order never comes from half a string.</summary>
+  [TestCase("a\u00e9", "b")]
+  [TestCase("b", "a\u00e9")]
+  [TestCase("", "\u0080")]
+  public void BeyondAscii_BehindTheFirstDifference_Raises(string a, string b)
+    => Assert.That(() => IrInterpreter.Call(_imported.Module!, "compare", [a, b]), Throws.Exception.With.Message.Contains(JsHelpers.CollationMessage));
+
+  /// <summary>The module takes the functions of the collation and its table, and the targets accept them.</summary>
   [Test]
   public void Module_TakesTheCollation_AndPythonAcceptsIt() {
     var module = _imported.Module!;
-    Assert.That(module.Functions.Select(function => function.Name), Is.EquivalentTo(new[] { "compare", JsHelpers.LocaleCompare, JsHelpers.CollationKey }));
+    Assert.That(module.Functions.Select(function => function.Name), Is.EquivalentTo(new[] { "compare", JsHelpers.LocaleCompare, JsHelpers.CollationLength, JsHelpers.CollationNext }));
     Assert.That(module.Constants.Select(constant => constant.Name), Is.EqualTo(new[] { "PlyJsCollationWeights" }));
     Assert.That(module.Constants[0].Values, Has.Count.EqualTo(128 * 3));
     Assert.That(PythonEmitter.Check(IrBlockValues.Lower(module, PythonEmitter.BlockValueForms), PythonProfile.Default), Is.Empty);

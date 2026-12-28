@@ -119,8 +119,9 @@ primary weights over the whole string decide first, then the secondary, then the
 before upper, `"a" < "A" < "b"` - and the control characters U+0000 to U+0008, U+000E to U+001F and
 U+007F, all of whose weights are 0, count for nothing. Punctuation and digits sort before the letters in
 the file's order (`_` before `-`, `$` last before `0`). The result is -1, 0 or 1, as V8 returns it. A
-function of the module builds a key of each string whose order by code unit is the collation's, so every
-target computes the same order and none uses its own collation; a comparator of `sort` may call it. A code unit beyond U+007F raises a
+function of the module compares the weights level by level, as numbers and never as text, so every target
+computes the same order, the byte strings of C++ included, and none uses its own collation; a comparator
+of `sort` may call it. A code unit beyond U+007F raises a
 `NotSupportedException` by name where JavaScript returns its order: the caveat `js-locale-compare`
 announces it.
 
