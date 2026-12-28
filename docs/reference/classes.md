@@ -117,6 +117,7 @@ holds an object.
 | `this`, `null`, `==`/`!=`/`is null`/`is not null`/`ReferenceEquals` on references | `IrLocalRef` of the receiver, `IrNull`, `IrReferenceEquals` | supported |
 | `==`, `!=`, `Equals(T)` of a record | `IrStructEquals` | supported |
 | `new C(…) { P = v }` in a declaration, an assignment or a `return` | `IrNew`, then the stores into the object | supported |
+| `f(new C(…) { P = v })`, inside an expression that always makes the object, and makes it before anything that could trap or that it could change (#4079) | a temporary in front of the statement with the `IrNew` and the stores | supported; refused anywhere else |
 | `class B : A`, `abstract class`, `abstract`/`virtual`/`override`/`sealed override` methods | `Base`, `IrMethod.Dispatch` | supported |
 | `interface I { … }` with methods and properties, `class C : A, I`, implicit and explicit implementation, interface inheritance | `IrInterfaceType`, `Interface` calls | supported |
 | `T I.M() …`, `T I.P => …`, `T I.P { get … set … }`: explicit implementations | a public method or property with the name of the member of the interface (#3313) | supported |

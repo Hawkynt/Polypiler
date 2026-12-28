@@ -564,6 +564,9 @@ internal sealed partial class Lowering {
           Kind = this.CallKind(invocation.Expression, called)
         }, invocation);
       case BaseObjectCreationExpressionSyntax creation when type.IsObject:
+        if (this._stepped.TryGetValue(creation, out var made))
+          return made;
+
         if (creation.Initializer is not null)
           throw new UnsupportedException(creation, "an object initializer inside an expression");
 
@@ -679,7 +682,9 @@ internal sealed partial class Lowering {
           || model.GetSymbolInfo(name).Symbol is not { } member)
         throw new UnsupportedException(expression, "an object initializer entry other than a member and its value");
 
-      var value = this.Value(entry.Right);
+      // What an entry needs in front of it stands behind the entries before it, as C# evaluates them.
+      this.StepsInFront(entry.Right, stores);
+      var value = this.Initialized(entry.Right, stores).Value;
       if (this.AccessedProperty(member, name) is { } computed)
         stores.Add(computed.Setter is { } setter
           ? new IrExprStmt(new IrMethodCall(IrType.Void, setter, new IrLocalRef(target), [value]) { Kind = setter.IsVirtual ? IrMethodCallKind.Virtual : IrMethodCallKind.Direct })

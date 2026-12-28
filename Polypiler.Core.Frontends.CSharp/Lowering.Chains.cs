@@ -237,10 +237,13 @@ internal sealed partial class Lowering {
             ? this.IsFieldOfCursor(expression) && !effects.AnyField && !effects.Fields.Contains(symbol!)
             : !effects.Variables.Contains(variable);
 
-        return symbol is INamespaceOrTypeSymbol || (this.IsOwnField(expression, symbol) && !effects.AnyField && !effects.Fields.Contains(symbol!));
+        return symbol is INamespaceOrTypeSymbol || (this.IsOwnField(expression, symbol) && !(effects.AnyField && !IsKept(symbol)) && !effects.Fields.Contains(symbol!));
       default:
         return false;
     }
+
+    // Code that is called cannot give a read-only field of this object another value.
+    static bool IsKept(ISymbol? symbol) => symbol is IFieldSymbol { IsStatic: false, IsReadOnly: true } or IPropertySymbol { IsStatic: false, SetMethod: null };
 
     static bool IsWrapping(SyntaxKind kind) => kind is SyntaxKind.AddExpression or SyntaxKind.SubtractExpression or SyntaxKind.MultiplyExpression
       or SyntaxKind.LeftShiftExpression or SyntaxKind.RightShiftExpression or SyntaxKind.BitwiseAndExpression or SyntaxKind.BitwiseOrExpression;

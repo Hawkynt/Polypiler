@@ -240,14 +240,17 @@ internal sealed partial class Lowering {
 
     var target = declared ?? (start as IrLocalRef)?.Local ?? this.Local($"$t{this._locals.Count}", type);
     var reference = new IrLocalRef(target);
-    var adds = elements.Select(element => (IrStmt)new IrExprStmt(type.Kind switch {
-      IrTypeKind.List => CollectionOp(IrCollectionOp.ListAdd, type, reference, this.Value(element)),
-      IrTypeKind.Set => CollectionOp(IrCollectionOp.SetAdd, type, reference, this.Value(element)),
-      // The compiler takes nothing else in the initializer of a dictionary: { k, v } calls Add, [k] = v sets the indexer.
-      _ => element is InitializerExpressionSyntax { Expressions: [var key, var entry] }
-        ? CollectionOp(IrCollectionOp.MapAdd, type, reference, this.Value(key), this.Value(entry))
-        : this.IndexerEntry((AssignmentExpressionSyntax)element, type, reference)
-    })).ToList();
+    var adds = new List<IrStmt>();
+    foreach (var element in elements)
+      adds.Add(new IrExprStmt(type.Kind switch {
+        IrTypeKind.List => CollectionOp(IrCollectionOp.ListAdd, type, reference, Element(element)),
+        IrTypeKind.Set => CollectionOp(IrCollectionOp.SetAdd, type, reference, Element(element)),
+        // The compiler takes nothing else in the initializer of a dictionary: { k, v } calls Add, [k] = v sets the indexer.
+        _ => element is InitializerExpressionSyntax { Expressions: [var key, var entry] }
+          ? CollectionOp(IrCollectionOp.MapAdd, type, reference, this.Value(key), this.IsStill(key, this.EffectsOf(entry)) ? Element(entry) : this.Value(entry))
+          : this.IndexerEntry((AssignmentExpressionSyntax)element, type, reference)
+      }));
+
     if (declared is not null)
       return (start, [.. copied, .. adds]);
 
@@ -256,6 +259,9 @@ internal sealed partial class Lowering {
 
     into.AddRange(adds);
     return (new IrLocalRef(target), []);
+
+    // An object with entries is made between the elements before it and its own addition.
+    IrExpr Element(ExpressionSyntax element) => this.IsFilled(element) ? this.Initialized(element, adds).Value : this.Value(element);
   }
 
   /// <summary>An entry <c>[k] = v</c> of the initializer of a dictionary: the indexer set.</summary>
