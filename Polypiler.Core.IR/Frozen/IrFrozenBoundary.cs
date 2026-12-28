@@ -6,17 +6,17 @@ namespace Polypiler.Core.IR;
 /// <summary>
 /// The frozen Arrays a module hands to code outside it, and the writes that are safe only while that code cannot write them back (#3753):
 /// a JavaScript Array <c>Object.freeze</c> froze that a field, a global or the result of a function lets out. Outside code - the target
-/// language's caller - can then pass one back into a parameter the module writes through, where JavaScript throws. A backend that gives
-/// every marked place a read-only type at the boundary closes that route, and the writes listed are made as written; any other backend
-/// reports each of them, as the frontend reported them before the mark existed.
+/// language's caller - can then pass one back into a parameter the module writes through, where JavaScript throws. Every write listed is
+/// made as written. A backend that gives every marked place a read-only type at the boundary closes that route; any other backend warns of
+/// each write, whose frozen case it does not enforce.
 /// </summary>
 /// <param name="Fields">The fields of the module's types that may let a frozen Array out, at any level of their elements.</param>
 /// <param name="Globals">The globals and static fields that may.</param>
 /// <param name="Constants">The constants that may, as an exported table frozen where it is declared.</param>
 /// <param name="Results">The names of the functions whose result may.</param>
 /// <param name="Writes">
-/// The refusals of the writes that only an Array outside code passed back could make throw, each the diagnostic the frontend gives such a
-/// write; a backend that does not type the boundary reports them.
+/// The warnings of the writes that only an Array outside code passed back could make throw, each naming the Array written; a backend that
+/// does not type the boundary reports them.
 /// </param>
 public sealed record IrFrozenBoundary(IReadOnlyList<IrField> Fields, IReadOnlyList<IrGlobal> Globals, IReadOnlyList<IrModuleConst> Constants, IReadOnlyList<string> Results, IReadOnlyList<Diagnostic> Writes) {
 
@@ -43,12 +43,13 @@ public sealed record IrFrozenBoundary(IReadOnlyList<IrField> Fields, IReadOnlyLi
   public bool Marks(IrFunction function) => this.Results.Contains(function.Name);
 
   /// <summary>
-  /// What a backend reports of a module: nothing where it types every marked place read-only, the writes listed where it does not.
+  /// What a backend reports of a module: nothing where it types every marked place read-only, the warnings of the writes listed where it
+  /// does not.
   /// </summary>
   /// <param name="module">The module.</param>
   /// <param name="honoured">Whether the backend gives every marked place a read-only type.</param>
-  /// <returns>The refusals; empty where there is none to report.</returns>
-  public static IReadOnlyList<Diagnostic> Refusals(IrModule module, bool honoured) => honoured ? [] : module.FrozenBoundary.Writes;
+  /// <returns>The warnings; empty where there is none to report.</returns>
+  public static IReadOnlyList<Diagnostic> Warnings(IrModule module, bool honoured) => honoured ? [] : module.FrozenBoundary.Writes;
 
   /// <summary>Whether a type holds an Array, or none: the only values a mark may name.</summary>
   /// <param name="type">The type.</param>

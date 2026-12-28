@@ -102,6 +102,17 @@ public static partial class JavaScriptFrontend {
   public static readonly DiagnosticDescriptor ReadBeforeAssignmentDescriptor = new(ReadBeforeAssignment, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "javascript.definite-assignment");
 
   /// <summary>
+  /// The code of the warning that a write is made as written although outside code may pass a frozen Array into the place it writes, where
+  /// JavaScript throws: the target does not type the frozen boundary read-only (#3753). A frozen Array the translation itself passes there
+  /// stays a refusal.
+  /// </summary>
+  public const string UnenforcedFreeze = "PLY1109";
+
+  /// <summary>The registered diagnostic of <see cref="UnenforcedFreeze"/>: a warning, the translation goes on.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor UnenforcedFreezeDescriptor = new(UnenforcedFreeze, DiagnosticSeverity.Warning, null, "{0}", "javascript.frozen-boundary");
+
+  /// <summary>
   /// The code for a thrown value that is no <c>Error</c> where something observes it: a catch that reads
   /// it, or the caller it can leave the function to. A property of the data flow, not of a construct.
   /// </summary>
@@ -137,7 +148,7 @@ public static partial class JavaScriptFrontend {
 
   /// <summary>
   /// The caveat that names the frozen Arrays the module lets out and the writes made on the promise that the target types them read-only
-  /// at the boundary (#3753); a target that does not refuses those writes.
+  /// at the boundary (#3753); a target that does not makes those writes and warns of each.
   /// </summary>
   public const string FrozenBoundaryCaveat = "js-frozen-boundary";
 
@@ -533,7 +544,7 @@ public static partial class JavaScriptFrontend {
     // IR has no counterpart of breaks that promise: its writes are refused here.
     var boundary = FrozenBoundary(module, inference, functions, shapes, classes, state, constants);
     if (boundary is null)
-      return Refused([.. inference.BoundaryWrites]);
+      return Refused([.. inference.BoundaryRefusals]);
 
     module = module with { FrozenBoundary = boundary };
     var caveats = new List<ImportCaveat>();

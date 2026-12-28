@@ -601,11 +601,12 @@ public sealed partial class TranslateCommand : ICliCommand {
     // An optional of several missing values (#2029) is written natively or as a struct where the target
     // writes it, and as a variant, which holds the missing values as tags of their own, everywhere else.
     // A field of such a type is not lowered yet, so every backend refuses it.
-    // A write the frontend made only on the promise that outside code gets the frozen Arrays the module lets out read-only (#3753) is
-    // refused by every backend that does not give them a read-only type, as the frontend refused it before.
-    var refusals = IrFrozenBoundary.Refusals(module, backend.HonoursFrozenBoundary);
-    if (refusals.Count == 0)
-      refusals = backend.WritesMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name) : IrMissingSets.VariantRefusals(module, backend.Name);
+    // A write the frontend made as written although outside code may pass a frozen Array into it (#3753) is a warning on every backend
+    // that does not give the frozen Arrays the module lets out a read-only type: main made it so too, and the warning names the gap.
+    foreach (var warning in IrFrozenBoundary.Warnings(module, backend.HonoursFrozenBoundary))
+      context.Report(warning);
+
+    var refusals = backend.WritesMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name) : IrMissingSets.VariantRefusals(module, backend.Name);
 
     if (refusals.Count > 0) {
       foreach (var refusal in refusals)

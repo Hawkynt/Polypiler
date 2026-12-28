@@ -78,7 +78,7 @@ internal sealed partial class Lowering {
       case Freezing.Possible:
         throw this.Unsupported(node, $"{write} of an Array that may be frozen");
       case Freezing.Boundary:
-        this.BoundaryWrite(node, write);
+        this.BoundaryWrite(node, array, write);
         return null;
     }
 
@@ -95,7 +95,7 @@ internal sealed partial class Lowering {
       if (this.FrozenTarget(assignment) is var (array, write))
         switch (types.FreezingOf(this._model, array, assignment)) {
           case Freezing.Boundary:
-            this.BoundaryWrite(assignment, write);
+            this.BoundaryWrite(assignment, array, write);
             break;
           case Freezing.Known or Freezing.Possible:
             throw this.Unsupported(assignment, $"{write} of an Array that may be frozen");
@@ -103,13 +103,18 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// A write only an Array outside code passed back may make throw (#3753): made as written, with the refusal it had before the boundary
-  /// was marked, which a backend that does not type the boundary read-only reports.
+  /// A write only an Array outside code passed back may make throw (#3753): made as written, as it is on a target that does not type the
+  /// boundary read-only. Such a target reports the warning, which names the Array written; the refusal is kept for a module whose marks
+  /// the IR cannot hold, which is refused as before the mark existed.
   /// </summary>
-  private void BoundaryWrite(Node node, string write) {
-    var refusal = types.Diagnose(node, JavaScriptFrontend.UnsupportedDescriptor, $"'{write} of an Array that may be frozen' is not supported yet");
-    if (!types.BoundaryWrites.Contains(refusal))
-      types.BoundaryWrites.Add(refusal);
+  private void BoundaryWrite(Node node, Node array, string write) {
+    var warning = types.Diagnose(node, JavaScriptFrontend.UnenforcedFreezeDescriptor,
+      $"{write} of '{types.Text(array)}', into which outside code may pass a frozen Array: the frozen case is not enforced on this target");
+    if (types.BoundaryWrites.Contains(warning))
+      return;
+
+    types.BoundaryWrites.Add(warning);
+    types.BoundaryRefusals.Add(types.Diagnose(node, JavaScriptFrontend.UnsupportedDescriptor, $"'{write} of an Array that may be frozen' is not supported yet"));
   }
 
   private IrExpr? FrozenThrow(Node node, Node array) {
