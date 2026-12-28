@@ -22,14 +22,19 @@ internal sealed partial class Lowering {
   private readonly Dictionary<string, FieldStores?> _stores = [];
 
   /// <summary>
-  /// Whether every object the field <paramref name="read"/> reads, <c>holder.key</c>, is one of <paramref name="below"/> or none
-  /// (#4165): for each class at or below the holder's class that the module may hold objects of, the last store the constructor
-  /// nearest it in its lineage makes of the key at its top level stores one of <paramref name="below"/>, and so does every other
-  /// store that can reach an object of the class - in a method of the class or of one above it, or of an object that is not
-  /// <c>this</c>. A store of a value whose class is not known, or one of the key the program makes in a way not seen here, proves
-  /// nothing.
+  /// Whether every object the field <paramref name="read"/> reads, <c>holder.key</c>, or the constant that holds it, is one of
+  /// <paramref name="below"/> or none (#4165): for each class at or below the holder's class that the module may hold objects of,
+  /// the last store the constructor nearest it in its lineage makes of the key at its top level stores one of
+  /// <paramref name="below"/>, and so does every other store that can reach an object of the class - in a method of the class or
+  /// of one above it, or of an object that is not <c>this</c>. A store of a value whose class is not known, or one of the key the
+  /// program makes in a way not seen here, proves nothing.
   /// </summary>
   private bool Stored(Expression read, ClassModel below) {
+    // A constant of the function holds what its initializer gives, /** @type {LakeKeyak} */ const alg = this.algorithm.
+    if (read is Identifier && this._model.Bindings.GetValueOrDefault(read) is Variable { IsConstant: true } local
+        && FieldStores.Within(this._model.Candidate.Function.Body, true).OfType<VariableDeclarator>().FirstOrDefault(declarator => declarator.Id == local.Declaration) is { Init: { } initializer })
+      return this.Stored(initializer, below);
+
     if (read is not MemberExpression { Computed: false, Property: Identifier { Name: var key } } field || types.Of(field.Object).Class is not { } holder
         || this.StoresOf(key) is not { } stores)
       return false;
@@ -103,6 +108,65 @@ internal sealed partial class Lowering {
     return calls is [{ Arguments: var arguments }] && position < arguments.Count && arguments.Take(position + 1).All(argument => argument is not SpreadElement)
       ? (arguments[position], caller, from) : null;
   }
+
+  /// <summary>
+  /// Whether node goes on to fail on what a read gives where it is <c>undefined</c>, with nothing done in between (#4165): the
+  /// read is the object of a member read or call, <c>a.sizes.length</c>, or it initializes a constant that the next statement
+  /// that does anything dereferences before anything else, <c>const s = a.sizes; let m = 0; for (let i = 0; i &lt; s.length; …)</c>.
+  /// Its TypeError then comes at the read rather than there, which nothing can tell apart.
+  /// </summary>
+  private bool Dereferenced(MemberExpression read) {
+    var body = this._model.Candidate.Function.Body;
+    var parent = FieldStores.Within(body, true).FirstOrDefault(node => node.ChildNodes.Contains(read));
+    if (parent is MemberExpression { Optional: false } outer && outer.Object == read)
+      return !outer.Computed || outer.Property is Identifier or Acornima.Ast.Literal;
+    if (parent is not VariableDeclarator { Id: Identifier constant } declarator || declarator.Init != read
+        || this._model.Bindings.GetValueOrDefault(constant) is not Variable { IsConstant: true }
+        || FieldStores.Within(body, true).FirstOrDefault(node => node is VariableDeclaration declaration && declaration.Declarations.Contains(declarator)) is not VariableDeclaration statement
+        || FieldStores.Within(body, true).OfType<BlockStatement>().FirstOrDefault(block => block.Body.Contains(statement)) is not { } block)
+      return false;
+
+    foreach (var next in block.Body.SkipWhile(item => item != statement).Skip(1)) {
+      if (Inert(next, constant.Name))
+        continue;
+
+      return Leading(next) is { } first && LeadsWith(first, constant.Name);
+    }
+
+    return false;
+  }
+
+  /// <summary>Whether a statement does nothing node could tell: declarations of literals and of other variables, or nothing.</summary>
+  private static bool Inert(Statement statement, string name) => statement switch {
+    EmptyStatement => true,
+    VariableDeclaration declaration => declaration.Declarations.All(declarator => declarator.Id is Identifier
+      && (declarator.Init is null or Acornima.Ast.Literal || declarator.Init is Identifier { Name: var other } && other != name)),
+    _ => false
+  };
+
+  /// <summary>The expression a statement evaluates first, after declarations that do nothing; <see langword="null"/> for any other statement.</summary>
+  private static Expression? Leading(Statement statement) => statement switch {
+    ExpressionStatement expression => expression.Expression,
+    ReturnStatement { Argument: { } returned } => returned,
+    VariableDeclaration { Declarations: [{ Id: Identifier, Init: { } initializer }, ..] } => initializer,
+    IfStatement test => test.Test,
+    WhileStatement loop => loop.Test,
+    ForStatement { Init: null or VariableDeclaration, Test: { } test } loop when loop.Init is not VariableDeclaration declaration || Inert(declaration, "") => test,
+    _ => null
+  };
+
+  /// <summary>Whether the first thing an expression does is to dereference a variable: read a member of it, nothing with an effect before.</summary>
+  private static bool LeadsWith(Expression expression, string name) => expression switch {
+    MemberExpression { Optional: false, Object: Identifier { Name: var read } } member => read == name && (!member.Computed || member.Property is Identifier or Acornima.Ast.Literal),
+    MemberExpression { Optional: false } member => LeadsWith(member.Object, name),
+    CallExpression { Optional: false } call => LeadsWith(call.Callee, name),
+    // A logical operator may not evaluate its right side.
+    LogicalExpression => false,
+    BinaryExpression binary when binary.Left is Acornima.Ast.Literal || binary.Left is Identifier { Name: var left } && left != name => LeadsWith(binary.Right, name),
+    BinaryExpression binary => LeadsWith(binary.Left, name),
+    AssignmentExpression { Left: Identifier } assignment => LeadsWith(assignment.Right, name),
+    _ => false
+  };
 
   /// <summary>The stores of a key, found once; <see langword="null"/> where the program may store it in a way not looked at here.</summary>
   private FieldStores? StoresOf(string key) {
@@ -189,7 +253,7 @@ internal sealed partial class Lowering {
     /// The nodes of a body, with <paramref name="nested"/> those of a function or class nested in it, whose <c>this</c> is another,
     /// and without them otherwise; arrows, whose <c>this</c> is that of the body, are looked into.
     /// </summary>
-    private static IEnumerable<Node> Within(Node root, bool nested) {
+    public static IEnumerable<Node> Within(Node root, bool nested) {
       var pending = new Stack<Node>([root]);
       while (pending.TryPop(out var node)) {
         yield return node;

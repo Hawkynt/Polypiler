@@ -242,10 +242,12 @@ internal sealed partial class Lowering {
 
     // A property a class below declares is read of the object as one of that class (#2437), where every object of the class the
     // module may hold is one, or every store of the field read stores one; of any other, node reads undefined, which no cast
-    // gives, so the read is refused (#4165).
+    // gives, so the read is refused (#4165) unless node goes on to fail on it.
     if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declaring(owner, key) is { } below)
       return this.Always(owner, below) || this.Stored(member.Object, below)
         ? this.Property(member, below, new IrCast(IrType.Object(below.Ir), this.Expression(member.Object)))
+        // A read node goes on to fail on throws its TypeError at the read, of the object as one of the class or none.
+        : this.Dereferenced(member) ? this.Property(member, below, new IrAsCast(IrType.Object(below.Ir), this.Expression(member.Object)))
         : throw this.Unsupported(member, $"the property {key} of {owner.Name}, which only some objects of it have");
 
     throw this.Unsupported(member, owner.Member(MemberKind.Method, key) is not null
