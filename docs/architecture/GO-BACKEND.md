@@ -178,7 +178,14 @@ is the first statement to name it and stands among the same ones
 or that keeps its address or a closure of it. A choice inside a value sets the variable itself: where nothing but
 `r = t` reads the temporary of an `if`, its arms set `r`, and an `else` that holds one `if` alone is `else if`
 (#3959, `Passes/GoHandedValues.cs`). An `else` behind an arm that returns, panics or jumps is left out and its
-statements follow outdented, unless they declare a name of the block around (#3961, `Passes/GoOutdentedElse.cs`). A constant, `nil` among them, waits in no
+statements follow outdented, unless they declare a name of the block around (#3961, `Passes/GoOutdentedElse.cs`). A choice
+between a variable or a field and the constant it equals, `if u != "" { r = u } else { r = "" }`, is `r = u`, and
+`return u` for `if u != nil { return u }` in front of `return nil` (#3972, `Passes/GoOwnValues.cs`); not of floats, where
+`-0.0` equals `0.0`, nor where an interface holds the `nil`. Two arms in a row that do the same are one, `a || b`
+(#3973, `Passes/GoJoinedArms.cs`). A string, a truth value or an `f64` is declared without its type, `t := "a"`
+(#3974, `Passes/GoPlainDeclarations.cs`). An element is appended to the list itself, `*h.Nodes = append(*h.Nodes, x)`,
+where a variable would only hold the pointer for it and no call or other panic of `x` could tell
+(#3975, `Passes/GoHeldPlaces.cs`). A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
 is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`

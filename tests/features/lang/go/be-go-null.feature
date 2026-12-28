@@ -109,6 +109,37 @@ Feature: Go backend: strings and arrays that may be null
     And f of "ab" gives "abab4"
     And f of "a" gives "aa2"
 
+  Scenario: A choice between a value and what it equals is the value
+    Given the JavaScript source "class A { constructor(n) { this.name = n; } } function g(a) { const n = a.name || ''; return n + n.length; } /** @param {string} s */ export function f(s) { return g(new A(s)); }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "n := a.Name"
+    And the package does not contain "} else {"
+    And f of "ab" gives "ab2"
+    And f of "" gives "0"
+
+  Scenario: Two arms in a row that do the same are one
+    Given the JavaScript source "/** @param {string} s */ export function f(s) { let r = 0; if (s.length > 5) { r = s.length * 3; } else if (s === 'ab') { r = s.length * 3; } else { r = 1; } return r; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains " || s == "ab" {"
+    And the package does not contain "} else if "
+    And f of "abcdef" gives 18
+    And f of "ab" gives 6
+    And f of "abc" gives 1
+
+  Scenario: A variable whose value has its type is declared without it
+    Given the JavaScript source "/** @param {string} s */ export function f(s) { let t = 'a'; if (s.length > 2) t = s; return t + t.length; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "t := "a""
+    And the package does not contain "string = "
+    And f of "abc" gives "abc3"
+    And f of "ab" gives "a1"
+
+  Scenario: An element is appended to the list itself
+    Given the JavaScript source "const all = []; class A { constructor() { this.held = []; } } function put(a, n) { all.push(n); a.held.push(n + 1); return all.length * 10 + a.held.length; } /** @param {string} s */ export function f(s) { const a = new A(); put(a, s.length); return put(a, 1); }"
+    When it is translated to Go for "go1.27"
+    Then the package does not contain "t0"
+    And f of "ab" gives 22
+
   Scenario: A string that may be null as an element of a list is refused
     Given a function that puts a string it has tested for null into a list
     When it is checked for Go
