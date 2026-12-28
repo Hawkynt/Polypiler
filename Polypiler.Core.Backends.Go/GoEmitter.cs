@@ -219,6 +219,8 @@ public static partial class GoEmitter {
     if ((capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile))
       tree = GoNewValues.Run(tree);
 
+    tree = GoArrayValues.Run(tree);
+
     // Behind every pass that reads the type of a literal.
     tree = GoPlainElements.Run(tree);
 

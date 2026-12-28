@@ -187,7 +187,12 @@ between a variable or a field and the constant it equals, `if u != "" { r = u } 
 function of the package that gives it has, `var items = &[]*Item{}` (#4036); a constant number keeps `int32`. A literal inside the
 literal of a slice, an array or a map leaves out the type that one states, as `gofmt -s` has it, and a table of such
 literals has a row to a line (#4093, `Passes/GoPlainElements.cs`): `[]*Size{{Min: 1}}`; a field and an element of an
-interface name theirs. An element is appended to the list itself, `*h.Nodes = append(*h.Nodes, x)`,
+interface name theirs. A small array a function makes and gives back is a value (#4100, `Passes/GoArrayValues.cs`):
+`func mix(s []uint32) [4]uint32` and `state = mix(state[:])`, where each result as a slice would be on the heap. It has a
+constant length, numbers or truth values as elements and at most 1024 bytes. A function that is exported, or that somebody
+needs as a slice, keeps its signature and calls the one of values: `out := g.sbox(state); return out[:]`. A variable
+stays a slice where a second name could tell a write, where its address, a closure or a `defer` holds it, where it may be
+`nil`, and where a function that may keep it gets it. An element is appended to the list itself, `*h.Nodes = append(*h.Nodes, x)`,
 where a variable would only hold the pointer for it and no call or other panic of `x` could tell
 (#3975, `Passes/GoHeldPlaces.cs`). A variable that only holds what
 another one holds is that one (#3994, `Passes/GoCopiedNames.cs`): `x = a[k]`, `k++` for `t := k`, `k++`, `x = a[t]`, and
