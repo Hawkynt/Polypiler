@@ -417,9 +417,24 @@ is written in the header alone.
 An assignment copies an exception, while the IR has two names of one object. The backend therefore refuses with
 `PLY1450`, each by name: an exception kept where its class is not known (a copy of it as its base class would lose the
 rest), a write to one that has two names, `null` for an exception, a container or a field that holds one, a closure over
-the exception of a handler, a method, a static field, an interface or a container among the members of an exception
-class, and a test for a library class `std` has no class of its own for. An inner exception that nobody reads is left out with its parameters; one that is read is refused. An
+the exception of a handler, and a method, a static field, an interface or a container among the members of an exception
+class. An inner exception that nobody reads is left out with its parameters; one that is read is refused. An
 optional may be given a new exception and be tested for one; what it holds cannot be worked with.
+
+The classes of `std` are fewer than those of the IR and derive from each other in another way, so that `std::out_of_range`
+is thrown for three library classes and `std::logic_error` is above most others (#4139). A library class a clause, a test
+or a cast asks for is therefore a class of the module, `class KeyNotFoundException : public std::out_of_range`, which the
+operations throw as well; the caller of the module still catches the class of `std`. A module that asks for none has none.
+`OverflowException`, `DivideByZeroException` and `InvalidCastException` have a class of `std` each and keep it.
+
+| IR | C++ |
+| --- | --- |
+| `catch InvalidOperationException` | `catch (const InvalidOperationException&)` |
+| `catch ArithmeticException`, `catch ArgumentException`, whose library classes derive from other classes of `std` | `catch (const std::exception& e)` that tests for each and throws on what is none; a parameter is `const std::exception& e` |
+| a filter in front of a clause that may take the same exception | one `catch (const std::exception& ply_caught1)` that tries the clauses in their order, `if (const auto* e = dynamic_cast<const Below*>(&ply_caught1); e != nullptr && e->code > 3)`, and ends in `else { throw; }` |
+| any other filter | `if (!filter) throw;` at the start of the handler |
+
+A filter runs after the `finally` blocks inside the `try`, not before them as in .NET.
 
 ## Perl
 

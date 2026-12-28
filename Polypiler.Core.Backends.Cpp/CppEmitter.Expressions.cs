@@ -764,7 +764,7 @@ public static partial class CppEmitter {
           this._sourceIncludes.Add("<stdexcept>");
           this._sourceIncludes.Add("<string>");
           var checks = string.Join(" ", enumType.Members.Select(m => $"if (ply_s == {this.EmitStringLiteral(m.Name)}) return {enumName}::{memberNames[m]};"));
-          return $"[&]() -> {enumName} {{ const auto& ply_s = {args[0]}; {checks} throw std::invalid_argument(\"unknown enum member\"); }}()";
+          return $"[&]() -> {enumName} {{ const auto& ply_s = {args[0]}; {checks} {this.LibraryThrown(IrExceptionClass.ArgumentException, "unknown enum member")}; }}()";
         }
       }
     }
@@ -809,8 +809,7 @@ public static partial class CppEmitter {
         case IrCollectionOp.ListGet when this.KnownElement(collection.Arguments[0], collection.Arguments[1]) is { } known:
           return known;
         case IrCollectionOp.ListGet:
-          this.UseHelper(CppHelpers.ArrayAt);
-          return $"{CppHelpers.ArrayAt}({held}, {args[1]})";
+          return $"{this.Helper(this.ListElement)}({held}, {args[1]})";
         case IrCollectionOp.ListAdd:
           return CppText.Member(args[0], $"push_back({(collection.Arguments[1] is IrConst number ? this.EmitGiven(number) : args[1])})");
         case IrCollectionOp.ListInsert:

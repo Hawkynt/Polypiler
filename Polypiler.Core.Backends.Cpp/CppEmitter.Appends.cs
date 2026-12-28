@@ -61,9 +61,9 @@ public static partial class CppEmitter {
         text.Append(pad).Append($"if ({from} < {end})\n").Append(Indent(indent + 1));
       else
         text.Append(pad);
-      this.UseHelper(CppHelpers.ArrayAt);
-      this.UseHelper(CppHelpers.Append);
-      text.Append($"{CppHelpers.Append}({CppText.Alone(list)}, {CppText.Alone(source)}, {CppText.Alone(from)}, {CppText.Alone(end)});\n");
+      var element = append.Source.Type.IsList ? this.ListElement : CppHelpers.ArrayAt;
+      var helper = this.Helper(element, element == CppHelpers.ListItem ? CppHelpers.AppendItems : CppHelpers.Append);
+      text.Append($"{helper}({CppText.Alone(list)}, {CppText.Alone(source)}, {CppText.Alone(from)}, {CppText.Alone(end)});\n");
       return true;
     }
 

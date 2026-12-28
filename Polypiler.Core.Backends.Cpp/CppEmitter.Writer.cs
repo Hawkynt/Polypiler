@@ -156,14 +156,16 @@ public static partial class CppEmitter {
 
     private string BuildHeader(string ns, SortedSet<string> includes, StringBuilder body) {
       var text = new StringBuilder();
+      var library = this.LibraryExceptions();
       text.Append("#pragma once\n\n");
       foreach (var inc in includes)
         text.Append("#include ").Append(inc).Append('\n');
       if (includes.Count > 0)
         text.Append('\n');
       text.Append("namespace ").Append(ns).Append(" {\n\n");
+      text.Append(library);
       foreach (var helperName in CppHelpers.Order.Where(this._headerHelpers.Contains))
-        text.Append(CppHelpers.Get(helperName, this._isWide).Code).Append("\n\n");
+        text.Append(this.HelperCode(helperName)).Append("\n\n");
       text.Append(body);
       text.Append("} // namespace ").Append(ns).Append('\n');
       return text.ToString();
@@ -190,7 +192,7 @@ public static partial class CppEmitter {
       if (usedHelpers.Count > 0) {
         text.Append("namespace {\n\n");
         foreach (var helperName in usedHelpers)
-          text.Append(CppHelpers.Get(helperName, this._isWide).Code).Append("\n\n");
+          text.Append(this.HelperCode(helperName)).Append("\n\n");
         text.Append("} // namespace\n\n");
       }
 
@@ -241,6 +243,7 @@ public static partial class CppEmitter {
         }
       }
 
+      this.AssignLibraryExceptions(takenTypes);
       this.PrepareClassesAndInterfaces(module);
     }
 
@@ -597,7 +600,7 @@ public static partial class CppEmitter {
     private string FormatParamType(IrFunction fn, IrLocal parameter, ParamMode mode, bool inHeader) {
       // The parameter names the exception of the caller, whatever its class is.
       if (CppExceptions.IsException(parameter.Type))
-        return $"const {this.ExceptionCppType(parameter.Type.ClassType!, inHeader)}&";
+        return $"const {this.ReferredException(parameter.Type.ClassType!, inHeader)}&";
 
       var baseType = this.CppType(parameter.Type, inHeader, this._forms.Of(fn.Name, parameter));
       return mode switch {

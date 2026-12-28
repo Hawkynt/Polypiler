@@ -121,7 +121,7 @@ internal static partial class CppHelpers {
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, NumberText, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
-    LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy, TableCopy, Append, AppendAll,
+    LoadEndian, StoreEndian, NewArray, ArrayAt, ListItem, ArrayCopy, TableCopy, Append, AppendItems, AppendAll,
     Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, ScopeGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
@@ -142,6 +142,7 @@ internal static partial class CppHelpers {
     [PreIncrement] = StepOf(PreIncrement, '+', isPostfix: false),
     [PreDecrement] = StepOf(PreDecrement, '-', isPostfix: false),
     [Append] = AppendSpec,
+    [AppendItems] = AppendItemsSpec,
     [AppendAll] = AppendAllSpec,
     [ListTake] = ListTakeSpec,
     [ListFront] = ListFrontSpec,
@@ -615,7 +616,7 @@ internal static partial class CppHelpers {
       template <typename T>
       std::int32_t ply_fsign(T a) {
         if (std::isnan(a))
-          throw std::domain_error("NaN has no sign");
+          throw std::runtime_error("NaN has no sign");
         return a < T{0} ? -1 : (a > T{0} ? 1 : 0);
       }
       """, ["<cmath>", "<cstdint>", "<stdexcept>"]),
@@ -1963,6 +1964,6 @@ internal static partial class CppHelpers {
   /// <summary>The definition of a helper.</summary>
   /// <param name="name">Its name.</param>
   /// <param name="isWide">Whether the strings of the module are <c>std::u16string</c>.</param>
-  public static HelperSpec Get(string name, bool isWide = false) => isWide ? Wide(name, _specs[name]) : _specs[name];
+  public static HelperSpec Get(string name, bool isWide = false) => name == ListItem ? ListItemSpec(_specs[ArrayAt]) : isWide ? Wide(name, _specs[name]) : _specs[name];
 
 }

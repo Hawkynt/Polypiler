@@ -82,7 +82,7 @@ public static partial class CppEmitter {
           }
 
           if (this._exceptions.IsName(declare)) {
-            text.Append(pad).Append(unread).Append("const ").Append(this.ExceptionCppType(declare.Local.Type.ClassType!, inHeader: false)).Append("& ").Append(name).Append(" = ").Append(this.EmitAlone(declare.Initializer!)).Append(";\n");
+            text.Append(pad).Append(unread).Append("const ").Append(this.ReferredException(declare.Local.Type.ClassType!, inHeader: false)).Append("& ").Append(name).Append(" = ").Append(this.EmitAlone(declare.Initializer!)).Append(";\n");
             break;
           }
 
@@ -343,23 +343,6 @@ public static partial class CppEmitter {
       }
 
       this.EmitTryCatches(@try, text, indent);
-    }
-
-    private void EmitTryCatches(IrTry @try, StringBuilder text, int indent) {
-      var pad = Indent(indent);
-      text.Append(pad).Append("try {\n");
-      this.EmitBlockStatements(@try.Body, text, indent + 1);
-      foreach (var @catch in @try.Catches) {
-        var exType = this.ExceptionCppType(@catch.Class, inHeader: false);
-        text.Append(pad).Append("} catch (").Append(@catch.Local is { } caught && this._exceptions.IsChanged(this.FunctionName, caught) ? "" : "const ").Append(exType).Append('&');
-        if (@catch.Local is not null)
-          text.Append(' ').Append(this.LocalName(@catch.Local));
-        text.Append(") {\n");
-        if (@catch.Filter is { } filter)
-          text.Append(Indent(indent + 1)).Append("if (").Append(CppText.Alone(CppText.Not(this.EmitExpr(filter)))).Append(") throw;\n");
-        this.EmitBlockStatements(@catch.Body, text, indent + 1);
-      }
-      text.Append(pad).Append("}\n");
     }
 
     private void EmitForEachCollection(IrForEachCollection each, StringBuilder text, int indent) {
