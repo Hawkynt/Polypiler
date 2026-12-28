@@ -144,6 +144,11 @@ public sealed class AllocationEscapeTests {
       public static IEnumerable<int> Numbers() { var l = new List<int> { 1 }; yield return l.Count; }
       public static int Mutual(int n) { var l = new List<int> { 1 }; return n <= 0 ? l.Count : Edge.Other(n - 1); }
       public static int Other(int n) => Edge.Mutual(n - 1) + 1;
+      private static List<int> Log = new List<int>();
+      public static void Redirected(List<int> given, int v) { if (v > 0) given = Edge.Log; given.Add(v); }
+      public static int Redirects(int v) { var l = new List<int>(); Edge.Redirected(l, v); return l.Count; }
+      public static void Renewed(List<int> given, int v) { if (v > 0) given = new List<int>(); given.Add(v); }
+      public static int Renews(int v) { var l = new List<int>(); Edge.Renewed(l, v); return l.Count; }
     }
     """;
 
@@ -156,6 +161,7 @@ public sealed class AllocationEscapeTests {
   [TestCase("Chosen")]
   [TestCase("Plain")]
   [TestCase("Caught")]
+  [TestCase("Renews")]
   [TestCase("Mutual")]
   [TestCase("Other")]
   public void AnEdgeWhoseAllocationsDieWithTheCall_IsARegion(string function)
@@ -173,6 +179,9 @@ public sealed class AllocationEscapeTests {
   [TestCase("Numbers", "is a generator")]
   [TestCase("Pieces", "grows a list older than the call")]
   [TestCase("Reassigned", "grows a list older than the call")]
+  [TestCase("Redirected", "grows a list older than the call")]
+  [TestCase("Redirects", "calls 'Redirected', which grows a list older than the call")]
+  [TestCase("Renewed", "stores into an object reachable from parameter 'given'")]
   [TestCase("Pick", "returns a reference")]
   [TestCase("Picked", "grows a list older than the call")]
   [TestCase("Either", "grows a list older than the call")]
@@ -197,6 +206,31 @@ public sealed class AllocationEscapeTests {
     var analysis = AllocationEscape.Of(module);
     Assert.That(analysis.Reason("Outside"), Is.EqualTo("calls 'Missing', which is not in the module"));
     Assert.That(analysis.Reason("Hosted"), Is.EqualTo("passes a reference to 'IrHost', whose effect on it is not known"));
+  }
+
+  /// <summary>
+  /// A variable an expression assigns - by a bind, or in the statements of a block value - names what
+  /// it was given: the global list here, whose growth outlives the call.
+  /// </summary>
+  [TestCase(true, false, "grows a list older than the call")]
+  [TestCase(false, false, "grows a list older than the call")]
+  [TestCase(true, true, null)]
+  [TestCase(false, true, null)]
+  public void AVariableAnExpressionAssigns_IsAsOldAsWhatItIsGiven(bool bind, bool fresh, string? reason) {
+    var type = IrType.List(IrType.I32);
+    var log = new IrGlobal("Log", type, new IrCollection(IrCollectionOp.ListNew, type, []));
+    var list = new IrLocal("l", type);
+    IrExpr given = fresh ? new IrCollection(IrCollectionOp.ListNew, type, []) : new IrGlobalRef(log);
+    IrExpr assigned = bind ? new IrBind(list, given) : new IrBlockValue(new IrBlock([new IrAssign(list, given)]), new IrLocalRef(list));
+    var module = new IrModule("Hand", [
+      new("Grow", true, IrType.I32, [], [list], new IrBlock([
+        new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, type, [])),
+        new IrExprStmt(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [assigned])),
+        new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), new IrConst(IrType.I32, 1)])),
+        new IrReturn(new IrConst(IrType.I32, 0))
+      ]))
+    ]) { Globals = [log] };
+    Assert.That(AllocationEscape.Of(module).Reason("Grow"), Is.EqualTo(reason));
   }
 
   [Test]

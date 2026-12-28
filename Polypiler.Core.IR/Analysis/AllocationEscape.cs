@@ -129,6 +129,19 @@ public sealed class AllocationEscape {
   /// <summary>Every expression node of a function's body.</summary>
   private static IEnumerable<IrExpr> Nodes(IrFunction function) => function.Body.Statements.SelectMany(IrTree.Nodes);
 
+  /// <summary>Every statement of a function, then those an expression of it runs: the body of a block value or a lambda, which <see cref="IrTree.Blocks"/> leaves out.</summary>
+  private static IEnumerable<IrStmt> Statements(IrFunction function)
+    => Statements(function.Body).Concat(Nodes(function).SelectMany(node => node switch {
+      IrBlockValue value => Statements(value.Body),
+      IrLambda lambda => Statements(lambda.Body),
+      _ => []
+    }));
+
+  /// <summary>Every value a function gives one of its locals after its declaration, by a statement or inside an expression.</summary>
+  private static IEnumerable<(IrLocal Local, IrExpr Value)> Assignments(IrFunction function)
+    => Statements(function).OfType<IrAssign>().Select(assign => (assign.Local, assign.Value))
+      .Concat(Nodes(function).OfType<IrBind>().Select(bind => (bind.Local, bind.Value)));
+
   /// <summary>
   /// The greatest fixpoint of the young locals, the owned fields and the functions that return young
   /// values: everything starts young and owned and loses it at the first assignment, store or return
@@ -137,7 +150,7 @@ public sealed class AllocationEscape {
   private void Ages(IrModule module) {
     foreach (var function in module.Functions) {
       var assignedOtherwise = new HashSet<IrLocal>(function.Parameters);
-      foreach (var statement in Statements(function.Body)) {
+      foreach (var statement in Statements(function)) {
         switch (statement) {
           case IrForEachCollection loop:
             if (loop.Element is { } element)
@@ -174,13 +187,13 @@ public sealed class AllocationEscape {
       changed = false;
       foreach (var function in module.Functions) {
         var young = this._young[function.Name];
-        foreach (var statement in Statements(function.Body)) {
+        foreach (var (local, value) in Assignments(function))
+          if (young.Contains(local) && !this.IsYoung(function, value))
+            changed |= young.Remove(local);
+        foreach (var statement in Statements(function)) {
           switch (statement) {
             case IrDeclare { Initializer: { } value } declared when young.Contains(declared.Local) && !this.IsYoung(function, value):
               changed |= young.Remove(declared.Local);
-              break;
-            case IrAssign assign when young.Contains(assign.Local) && !this.IsYoung(function, assign.Value):
-              changed |= young.Remove(assign.Local);
               break;
             case IrFieldStore store when this._owned.Contains(store.Field) && !this.IsYoung(function, store.Value):
               changed |= this._owned.Remove(store.Field);
@@ -245,6 +258,8 @@ public sealed class AllocationEscape {
   /// <summary>Where one function lets allocations reach, given what is known of its callees.</summary>
   private Sinks SinksOf(IrFunction function) {
     var sinks = new Sinks();
+    // A parameter given another value than a young one no longer names only what the caller passed.
+    var redirected = Assignments(function).Where(assignment => !this.IsYoung(function, assignment.Value)).Select(assignment => assignment.Local).ToHashSet();
 
     // Where a write into the object an expression names lands: nowhere older for a young one, a parameter's objects for one reached from it by owned fields, anywhere else otherwise.
     void Into(IrExpr target, string what) {
@@ -262,7 +277,7 @@ public sealed class AllocationEscape {
           break;
       }
 
-      if (root is IrLocalRef { Local: var local } && IndexOf(function.Parameters, local) is var index and >= 0)
+      if (root is IrLocalRef { Local: var local } && !redirected.Contains(local) && IndexOf(function.Parameters, local) is var index and >= 0)
         sinks.Parameters.Add(index);
       else
         sinks.Global ??= what;
@@ -286,7 +301,7 @@ public sealed class AllocationEscape {
           Into(arguments[parameter - skipped], $"passes a value older than the call to '{name}', which stores into it");
     }
 
-    foreach (var statement in Statements(function.Body)) {
+    foreach (var statement in Statements(function)) {
       switch (statement) {
         case IrFieldStore store:
           if (Carries(store.Value.Type))
