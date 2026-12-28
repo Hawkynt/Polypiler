@@ -20,6 +20,6 @@ KFile(At: 0:0, Declarations: [
       KName(At: 9:12, Name: "zero")
       KString(At: 9:12, Value: "/")
       KCall(Arguments: [
-        KName(At: 1:20, Name: "amplitude")], At: 1:19, Callee: KMember(At: 1:12, Name: "period", Receiver: KName(At: 1:1, Name: "BurnInDrift")))]))]), Name: "probeDrift", Parameters: [
+        KName(At: 9:57, Name: "amplitude")], At: 9:56, Callee: KMember(At: 9:49, Name: "period", Receiver: KName(At: 9:38, Name: "BurnInDrift")))]))]), Name: "probeDrift", Parameters: [
     KParameter(At: 5:16, Name: "time", Type: KTypeRef(At: 5:22, Name: "Int"))
     KParameter(At: 5:27, Name: "height", Type: KTypeRef(At: 5:35, Name: "Int"))], Result: KTypeRef(At: 5:41, Name: "String"))], Package: "com.hawkynt.mediadroyd.player")

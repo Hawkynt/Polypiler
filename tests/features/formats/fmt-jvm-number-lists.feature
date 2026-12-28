@@ -25,3 +25,15 @@ Feature: Lists of numbers on the JVM
     When it is translated to JVM bytecode
     Then java prints "3" for At of 2
     And At of 3 throws java.lang.IndexOutOfBoundsException with "Index 3 out of bounds for length 3"
+
+  Scenario: A list made of new numbers keeps their array
+    Given a module whose function makes a list of the array literal 3, n, 5, writes 9 to its first element and returns the sum
+    When it is translated to JVM bytecode
+    Then java prints "18" for Run of 4
+    And the class of the module never calls "copyOf"
+
+  Scenario: A list made of a parameter copies it
+    Given a module whose function makes a list of its array parameter, writes 9 to the first element of the list and returns the first of the array
+    When it is translated to JVM bytecode
+    Then java prints 1 for Run of an array of 1 and 2
+    And the class of the module calls "copyOf"

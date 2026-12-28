@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -21,7 +22,10 @@ internal sealed partial class Lowering {
   /// Takes the steps of parameters passed by reference and of fields of <c>this</c> in an expression, the checks of the capacities of
   /// collections, the collections joined of spreads and elements and those copied from another in front of the statement that begins with it. The first step that cannot be moved ends this, and is refused where its value is read.
   /// </summary>
-  private void StepsInFront(ExpressionSyntax root, List<IrStmt> into) {
+  /// <param name="root">The expression.</param>
+  /// <param name="into">The statements in front of it.</param>
+  /// <param name="behind">Receives the steps of pointers the caller takes behind the statement, or <see langword="null"/> where nothing can stand there.</param>
+  private void StepsInFront(ExpressionSyntax root, List<IrStmt> into, List<ExpressionSyntax>? behind = null) {
     var candidates = root.DescendantNodesAndSelf(node => node is not AnonymousFunctionExpressionSyntax && !(node is CollectionExpressionSyntax joined && IsJoined(joined))).OfType<ExpressionSyntax>()
       .Where(node => node is BaseObjectCreationExpressionSyntax || StepOf(node) is not null || IsJoined(node))
       .OrderBy(node => node.Span.End); // a step in a capacity comes before its check
@@ -35,10 +39,17 @@ internal sealed partial class Lowering {
       if (StepOf(step) is not { } operand || !this.IsSteppedInFront(operand))
         continue;
 
+      if (this.VariableOf(operand) is { Type.IsPointer: true } pointer) {
+        if (!this.PointerStepBeside(step, pointer, root, into, behind))
+          return;
+
+        continue;
+      }
+
       if (!this.RunsFirst(step, root, this.EffectsOf(step)))
         return;
 
-      var increment = step.Kind() is SyntaxKind.PreIncrementExpression or SyntaxKind.PostIncrementExpression;
+      var increment = IsIncrement(step);
       if (step is PrefixUnaryExpressionSyntax)
         this.Step(operand, increment, into);
 
@@ -50,10 +61,10 @@ internal sealed partial class Lowering {
     }
   }
 
-  /// <summary>Whether a step of an operand is a store of its own: a number behind a reference, or in a field of <c>this</c>.</summary>
+  /// <summary>Whether a step of an operand is a store of its own: a number behind a reference, or in a field of <c>this</c>, or a pointer.</summary>
   private bool IsSteppedInFront(ExpressionSyntax operand) {
     if (this.VariableOf(operand) is { } variable)
-      return variable.IsReference && IsNumber(variable.Type);
+      return variable.IsReference ? IsNumber(variable.Type) : variable.Type.IsPointer;
 
     return this.IsFieldOfThis(operand) && IsNumber(this.Map(model.GetTypeInfo(operand).Type, operand));
 
@@ -71,45 +82,53 @@ internal sealed partial class Lowering {
     _ => null
   };
 
+  private static bool IsIncrement(ExpressionSyntax step) => step.Kind() is SyntaxKind.PreIncrementExpression or SyntaxKind.PostIncrementExpression;
+
   /// <summary>Whether an expression evaluates a step in it always, once, and after nothing the step could change or that could trap.</summary>
-  private bool RunsFirst(ExpressionSyntax step, ExpressionSyntax root, Effects effects) {
+  private bool RunsFirst(ExpressionSyntax step, ExpressionSyntax root, Effects effects)
+    => this.RunsFirst(step, root, part => this.IsStill(part, effects), place => !this.IsAddressed(place));
+
+  /// <summary>Whether an expression evaluates a step in it always, once, and after nothing but what may as well come after the step.</summary>
+  /// <param name="step">The step.</param>
+  /// <param name="root">The expression.</param>
+  /// <param name="isStill">Whether an expression may be evaluated after the step.</param>
+  /// <param name="isPlaceStill">Whether the place of an assignment may be found after the step, the expressions in it aside.</param>
+  private bool RunsFirst(ExpressionSyntax step, ExpressionSyntax root, Func<ExpressionSyntax, bool> isStill, Func<ExpressionSyntax, bool> isPlaceStill) {
     for (SyntaxNode child = step; child != root; child = child.Parent!)
       if (!Before(child.Parent!, child))
         return false;
 
     return true;
 
-    bool Still(ExpressionSyntax expression) => this.IsStill(expression, effects);
-
     bool Before(SyntaxNode parent, SyntaxNode child) => parent switch {
       ParenthesizedExpressionSyntax or CastExpressionSyntax or CheckedExpressionSyntax or PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax
         or ArgumentSyntax or ExpressionElementSyntax or MemberAccessExpressionSyntax or IsPatternExpressionSyntax => true,
       BinaryExpressionSyntax binary => child == binary.Left
-        || (binary.Kind() is not (SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression or SyntaxKind.CoalesceExpression) && Still(binary.Left)),
+        || (binary.Kind() is not (SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression or SyntaxKind.CoalesceExpression) && isStill(binary.Left)),
       ConditionalExpressionSyntax choice => child == choice.Condition,
       SwitchExpressionSyntax choice => child == choice.GoverningExpression,
-      AssignmentExpressionSyntax assignment => child == assignment.Left || this.IsTargetStill(assignment, effects),
-      BaseArgumentListSyntax list => list.Arguments.TakeWhile(argument => argument != child).All(argument => Still(argument.Expression)),
+      AssignmentExpressionSyntax assignment => child == assignment.Left || IsTargetStill(assignment, isStill, isPlaceStill),
+      BaseArgumentListSyntax list => list.Arguments.TakeWhile(argument => argument != child).All(argument => isStill(argument.Expression)),
       // The elements of an argument may be lowered one by one, each with what goes in front of it.
-      CollectionExpressionSyntax { Parent: not (ArgumentSyntax or ParenthesizedExpressionSyntax) } list => list.Elements.TakeWhile(element => element != child).All(element => element is ExpressionElementSyntax plain && Still(plain.Expression)),
-      ElementAccessExpressionSyntax element => child == element.Expression || Still(element.Expression),
-      InvocationExpressionSyntax call => child == call.Expression || this.IsReceiverStill(call.Expression, effects),
+      CollectionExpressionSyntax { Parent: not (ArgumentSyntax or ParenthesizedExpressionSyntax) } list => list.Elements.TakeWhile(element => element != child).All(element => element is ExpressionElementSyntax plain && isStill(plain.Expression)),
+      ElementAccessExpressionSyntax element => child == element.Expression || isStill(element.Expression),
+      InvocationExpressionSyntax call => child == call.Expression || this.IsReceiverStill(call.Expression, isStill),
       BaseObjectCreationExpressionSyntax creation => child == creation.ArgumentList,
       _ => false
     };
   }
 
   /// <summary>Whether what an assignment evaluates of its target before its right side can as well be evaluated after a step.</summary>
-  private bool IsTargetStill(AssignmentExpressionSyntax assignment, Effects effects) => assignment.Kind() switch {
-    SyntaxKind.SimpleAssignmentExpression => WrittenPlaces(assignment).All(place => !this.IsAddressed(place) && Parts(place).All(part => this.IsStill(part, effects))),
+  private static bool IsTargetStill(AssignmentExpressionSyntax assignment, Func<ExpressionSyntax, bool> isStill, Func<ExpressionSyntax, bool> isPlaceStill) => assignment.Kind() switch {
+    SyntaxKind.SimpleAssignmentExpression => WrittenPlaces(assignment).All(place => isPlaceStill(place) && Parts(place).All(isStill)),
     SyntaxKind.CoalesceAssignmentExpression => false,
-    _ => this.IsStill(assignment.Left, effects)
+    _ => isStill(assignment.Left)
   };
 
   /// <summary>Whether the object or the delegate a call is made on can as well be evaluated after a step; a static method has none.</summary>
-  private bool IsReceiverStill(ExpressionSyntax called, Effects effects)
+  private bool IsReceiverStill(ExpressionSyntax called, Func<ExpressionSyntax, bool> isStill)
     => model.GetSymbolInfo(called).Symbol is IMethodSymbol method
-      ? method is { IsStatic: true } or { MethodKind: MethodKind.LocalFunction } || called is not MemberAccessExpressionSyntax access || this.IsStill(access.Expression, effects)
-      : this.IsStill(called, effects);
+      ? method is { IsStatic: true } or { MethodKind: MethodKind.LocalFunction } || called is not MemberAccessExpressionSyntax access || isStill(access.Expression)
+      : isStill(called);
 
 }

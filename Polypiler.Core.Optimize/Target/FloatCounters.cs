@@ -4,13 +4,14 @@ using System.Collections.Immutable;
 using System.Linq;
 using Polypiler.Core.IR;
 
-namespace Polypiler.Core.Backends.Jvm;
+namespace Polypiler.Core.Optimize.Target;
 
 /// <summary>
-/// The part of O0030 that reads conditions (#3198): an <c>f64</c> variable that the conditions around its writes
+/// The part of O0030 that reads conditions (#3593): an <c>f64</c> variable that the conditions around its writes
 /// bound, such as <c>offset</c> in <c>while (offset &lt; data.length) … data[offset++]</c>, holds the whole numbers of
 /// an interval and becomes an <c>i32</c> or <c>i64</c>; the conversions and comparisons that read it are computed on
-/// integers. <see cref="IrIntegralFloats"/>, which runs behind it, takes the trees without such a variable.
+/// integers. <see cref="IntegralFloatNarrowing"/>, which runs behind it, takes the trees without such a variable.
+/// Converted from the pass of the JVM backend (#3198) for every backend whose integers have 32 and 64 bits.
 /// <para>
 /// The intervals follow the statements: each point of a function has one for every variable known there, a
 /// comparison narrows it in the branch it chooses, and the one at the head of a loop is a fixed point, widened
@@ -18,15 +19,21 @@ namespace Polypiler.Core.Backends.Jvm;
 /// Inside <c>±2^53</c> a double holds each of them exactly, so no operation on doubles rounded.
 /// </para>
 /// </summary>
-internal static class JvmCounters {
+public static class FloatCounters {
 
   /// <summary>The most expressions the search for the fixed points visits in a function; behind it a loop knows nothing of its variables.</summary>
   private const int Budget = 200_000;
 
-  /// <summary>The module with those variables made integers.</summary>
+  /// <summary>The module with those variables made integers when the options let O0030 run; the module itself otherwise.</summary>
   /// <param name="module">The module, its alternatives selected.</param>
+  /// <param name="passes">Which passes run; <see cref="TargetPassOptions.Default"/> when <see langword="null"/>.</param>
   /// <returns>The module rebuilt, or itself where no function has one.</returns>
-  public static IrModule Run(IrModule module) {
+  public static IrModule Run(IrModule module, TargetPassOptions? passes = null) {
+    ArgumentNullException.ThrowIfNull(module);
+    passes ??= TargetPassOptions.Default;
+    if (passes.Level == OptimizationLevel.None || passes.Disabled.Contains(IntegralFloatNarrowing.Entry.Id))
+      return module;
+
     var functions = module.Functions.Select(Lowered).ToList();
     return functions.Zip(module.Functions).All(pair => ReferenceEquals(pair.First, pair.Second)) ? module : module with { Functions = functions };
   }
@@ -71,7 +78,7 @@ internal static class JvmCounters {
     /// <summary>Whether a double holds each value exactly.</summary>
     public bool IsExact => this.Low > -Limit && this.High < Limit;
 
-    /// <summary>The type of the JVM that holds each value of an exact interval.</summary>
+    /// <summary>The integer type that holds each value of an exact interval.</summary>
     public IrType Storage => this.IsIn(IrType.I32) ? IrType.I32 : IrType.I64;
 
     public static Interval Of(IrType type) => new(IrOperators.Minimum(type), IrOperators.Maximum(type));
@@ -338,8 +345,17 @@ internal static class JvmCounters {
       this.Write(local, value.Range);
       if (local.Type == IrType.F64)
         this.Read(expression, read => this._links.Add((local, read)));
-      return retyped.TryGetValue(local, out var integer) ? Whole(value, integer.Integer.Type) : value.Expression;
+      return retyped.TryGetValue(local, out var integer) ? Stepped(integer.Integer, local, expression, value) ?? Whole(value, integer.Integer.Type) : value.Expression;
     }
+
+    /// <summary>
+    /// The step of a counter in the counter's own type, <c>i = i - 1</c>, where a condition shows that the numbers fit a
+    /// narrower one: a loop that ends with it is still one a target writes as <c>for</c>. <see langword="null"/> for any other value.
+    /// </summary>
+    private static IrBinary? Stepped(IrLocal integer, IrLocal local, IrExpr expression, Visited value)
+      => expression is IrBinary { Left: IrLocalRef counter, Right: IrConst } && counter.Local == local && value.Whole is IrBinary { Right: var amount } step && step.Type != integer.Type
+        ? new IrBinary(step.Op, new IrLocalRef(integer) { Origins = counter.Origins }, To(integer.Type, amount)) { Origins = expression.Origins }
+        : null;
 
     private void Write(IrLocal local, Interval? range) {
       if (this._state is null || uses.Placed.Contains(local))

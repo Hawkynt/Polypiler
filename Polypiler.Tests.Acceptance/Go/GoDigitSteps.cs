@@ -23,7 +23,6 @@ public sealed class GoDigitSteps {
 
   private IrModule? _module;
   private GoTranslation? _translation;
-  private IReadOnlyList<string> _problems = [];
   private List<(PrototypeCall Call, string Value)> _cases = [];
 
   [Given("^the JavaScript functions that write digits$")]
@@ -41,17 +40,11 @@ public sealed class GoDigitSteps {
     this._cases = [.. GoDigitCases.Calls.Select(call => (call, PrototypeFixture.InvokedOutcome(compiled.Method(call.Method), call)))];
   }
 
-  [Given("^the C# source \"(.*)\"$")]
-  public void TheSource(string source) => this._module = PrototypeFixture.Import("S.cs", source);
-
   [When("^they are translated to Go for \"(.*)\"$")]
   public void Translate(string profile) {
     this._translation = GoFixtures.Translate(this._module!, GoProfile.Parse(profile));
     Assert.That(this._translation.Problems, Is.Empty);
   }
-
-  [When("^it is checked for Go$")]
-  public void Check() => this._problems = GoFixtures.Translate(this._module!).Problems;
 
   [Then("^every call gives what (?:.NET|node) gives$")]
   public void GivesAll() {
@@ -62,8 +55,5 @@ public sealed class GoDigitSteps {
     var outcomes = GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, calls);
     Assert.That(outcomes.Zip(calls, (outcome, call) => $"{call}: {outcome}"), Is.EqualTo(values), string.Join("\n", this._translation.Files!.Select(file => file.Content)));
   }
-
-  [Then("^it is refused with \"(.*)\"$")]
-  public void Refused(string code) => Assert.That(this._problems, Has.Some.Contains(code));
 
 }
