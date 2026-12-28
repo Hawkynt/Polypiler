@@ -472,6 +472,225 @@ public sealed class BigWordTests {
     Assert.That(GoBigWords.WithoutEmptied(module, module), Is.SameAs(module));
   }
 
+  private static IrExpr Drawn64() => Bin(IrBinaryOp.Multiply, Big(R(_count)), new IrBigConst(0x9E3779B97F4A7C15));
+
+  /// <summary>A loop gathers a word by every step and every test that count its passes, and by no other.</summary>
+  [TestCase("up", IrBinaryOp.Less, 0, 8, true)]
+  [TestCase("up", IrBinaryOp.LessOrEqual, 0, 7, true)]
+  [TestCase("up", IrBinaryOp.LessOrEqual, 0, 8, false)]
+  [TestCase("down", IrBinaryOp.Greater, 8, 0, true)]
+  [TestCase("down", IrBinaryOp.GreaterOrEqual, 7, 0, true)]
+  [TestCase("down", IrBinaryOp.GreaterOrEqual, 8, 0, false)]
+  [TestCase("up", IrBinaryOp.NotEqual, 0, 8, false)]
+  [TestCase("add", IrBinaryOp.Less, 0, 8, true)]
+  [TestCase("add checked", IrBinaryOp.Less, 0, 8, true)]
+  [TestCase("add minus", IrBinaryOp.Greater, 8, 0, true)]
+  [TestCase("subtract", IrBinaryOp.Greater, 8, 0, true)]
+  [TestCase("subtract checked", IrBinaryOp.Greater, 8, 0, true)]
+  [TestCase("or", IrBinaryOp.Less, 0, 1, false)]
+  [TestCase("two", IrBinaryOp.Less, 0, 8, false)]
+  [TestCase("other read", IrBinaryOp.Less, 0, 1, false)]
+  [TestCase("other stepped", IrBinaryOp.Less, 0, 0, false)]
+  [TestCase("other written", IrBinaryOp.Less, 0, 0, false)]
+  [TestCase("declared", IrBinaryOp.Less, 0, 0, false)]
+  public void TheStepOfALoop_CountsItsPasses(string step, IrBinaryOp test, int first, int limit, bool isWord) {
+    var (z, i, j) = (L("z", IrType.BigInt), L("i", IrType.I32), L("j", IrType.I32));
+    IrStmt Steps(IrLocal target, bool isUp) => new IrExprStmt(new IrStep(R(target), isUp, true, false));
+    IrStmt Sets(IrLocal target, IrBinaryOp op, IrLocal read, long by) => new IrAssign(target, Bin(op, R(read), I(by)));
+    var stepped = step switch {
+      "up" => Steps(i, true),
+      "down" => Steps(i, false),
+      "add" => Sets(i, IrBinaryOp.Add, i, 1),
+      "add checked" => Sets(i, IrBinaryOp.AddChecked, i, 1),
+      "add minus" => Sets(i, IrBinaryOp.Add, i, -1),
+      "subtract" => Sets(i, IrBinaryOp.Subtract, i, 1),
+      "subtract checked" => Sets(i, IrBinaryOp.SubtractChecked, i, 1),
+      "or" => Sets(i, IrBinaryOp.Or, i, 1),
+      "two" => Sets(i, IrBinaryOp.Add, i, 2),
+      "other read" => Sets(i, IrBinaryOp.Add, j, 1),
+      "other stepped" => Steps(j, true),
+      "other written" => Sets(j, IrBinaryOp.Add, i, 1),
+      _ => new IrExprStmt(R(i))
+    };
+    var gathered = new IrAssign(z, Bin(IrBinaryOp.Or, Bin(IrBinaryOp.ShiftLeft, R(z), I(8)), Big(Bin(IrBinaryOp.And, Bin(IrBinaryOp.Add, R(_count), I(77)), I(255)))));
+    foreach (var isFor in new[] { true, false }) {
+      IrStmt loop = isFor ? new IrFor(Bin(test, R(i), I(limit)), Block(gathered), Block(stepped)) : new IrWhile(Bin(test, R(i), I(limit)), Block(gathered, stepped));
+      var words = Kept(new IrDeclare(z, null), new IrDeclare(i, I(first)), new IrDeclare(j, I(0)), loop, new IrReturn(Bin(IrBinaryOp.ShiftRight, R(z), I(3))));
+      Assert.That(Of(words, IrType.U64).Contains("f.z"), Is.EqualTo(isWord), isFor ? "for" : "while");
+    }
+  }
+
+  /// <summary>A <c>continue</c> of the loop itself leaves out the step behind the body; one of a loop inside does not.</summary>
+  [TestCase("own", false)]
+  [TestCase("block", false)]
+  [TestCase("inner", true)]
+  public void AContinue_LeavesOutTheStep(string where, bool isWord) {
+    var (z, i) = (L("z", IrType.BigInt), L("i", IrType.I32));
+    var never = Bin(IrBinaryOp.Greater, R(i), I(100));
+    IrStmt part = where switch {
+      "own" => new IrIf(never, Block(new IrContinue()), null),
+      "block" => Block(new IrIf(never, Block(new IrContinue()), null)),
+      _ => new IrWhile(never, Block(new IrContinue()))
+    };
+    var words = Kept(new IrDeclare(z, new IrBigConst(0)), new IrDeclare(i, I(0)),
+      new IrWhile(Bin(IrBinaryOp.Less, R(i), I(8)), Block(part, new IrAssign(z, Bin(IrBinaryOp.Add, Bin(IrBinaryOp.ShiftLeft, R(z), I(8)), Big(Bin(IrBinaryOp.And, R(_count), I(255))))), new IrAssign(i, Bin(IrBinaryOp.Add, R(i), I(1))))),
+      new IrReturn(Bin(IrBinaryOp.ShiftRight, R(z), I(3))));
+    Assert.That(Of(words, IrType.U64).Contains("f.z"), Is.EqualTo(isWord));
+  }
+
+  /// <summary>The interval of a count: masks of either sign, conversions, and whole numbers held in floats.</summary>
+  [TestCase("mask right", true)]
+  [TestCase("mask left", true)]
+  [TestCase("masks", true)]
+  [TestCase("signed", false)]
+  [TestCase("wide", true)]
+  [TestCase("narrow", false)]
+  [TestCase("sum", true)]
+  [TestCase("product", true)]
+  [TestCase("large", false)]
+  [TestCase("inexact", false)]
+  [TestCase("fraction", false)]
+  [TestCase("length", false)]
+  [TestCase("constant", true)]
+  public void ACount_IsKnownByWhatMakesIt(string kind, bool isKnown) {
+    var x = L("x", IrType.BigInt);
+    IrExpr Float(IrExpr value) => new IrConvert(IrType.F64, value);
+    IrExpr Whole(IrExpr value) => new IrConvert(IrType.I32, value, IrConversion.Trap);
+    var small = Bin(IrBinaryOp.And, R(_count), I(15));
+    var huge = new IrConvert(IrType.F64, new IrConvert(IrType.I64, R(_count)));
+    IrExpr count = kind switch {
+      "mask right" => Bin(IrBinaryOp.And, Bin(IrBinaryOp.Multiply, R(_count), I(-3)), I(31)),
+      "mask left" => Bin(IrBinaryOp.And, I(31), Bin(IrBinaryOp.Multiply, R(_count), I(-3))),
+      "masks" => Bin(IrBinaryOp.And, Bin(IrBinaryOp.And, R(_count), I(31)), I(7)),
+      "signed" => Bin(IrBinaryOp.And, R(_count), I(-2)),
+      "wide" => new IrConvert(IrType.I32, new IrConvert(IrType.I64, small)),
+      "narrow" => new IrConvert(IrType.I32, new IrConvert(IrType.I8, R(_count))),
+      "sum" => Whole(Bin(IrBinaryOp.Add, Float(small), F64(3))),
+      "product" => Whole(Bin(IrBinaryOp.Multiply, Float(small), F64(4))),
+      "large" => Whole(Bin(IrBinaryOp.Subtract, Bin(IrBinaryOp.Multiply, huge, F64(1)), F64(0))),
+      "inexact" => Whole(Bin(IrBinaryOp.Multiply, new IrConvert(IrType.F64, new IrConvert(IrType.U64, R(_count))), F64(1))),
+      "fraction" => Whole(Bin(IrBinaryOp.Multiply, Float(small), F64(0.5))),
+      "length" => new IrArrayLength(R(_words)),
+      _ => new IrConvert(IrType.I32, new IrConvert(IrType.I64, I(9)))
+    };
+    var words = Kept(Three(), new IrDeclare(x, Masked(Drawn64())), new IrReturn(Bin(IrBinaryOp.Xor, Bin(IrBinaryOp.ShiftRight, R(x), count), Bin(IrBinaryOp.ShiftRight, new IrArrayLoad(R(_words), I(0)), I(1)))));
+    Assert.That(IrTree.Nodes(words.Functions[0].Body).Any(node => node is IrBinary { Op: IrBinaryOp.ShiftRight, Type.IsBigInt: true }), Is.EqualTo(!isKnown));
+  }
+
+  /// <summary>An element a reference is bound to keeps the numbers.</summary>
+  [Test]
+  public void AnElementBoundToAReference_KeepsItsNumbers() {
+    var by = L("by", IrType.BigInt) with { Mode = IrLocalMode.Ref };
+    var set = Own("set", IrType.Void, [by], new IrRefStore(by, new IrBigConst(-3)));
+    var element = new IrArrayLoad(R(_words), I(0));
+    var f = Function("f", IrType.BigInt, [_count], Three(), new IrExprStmt(new IrCall("set", IrType.Void, [new IrRef(element)])), new IrReturn(Bin(IrBinaryOp.ShiftRight, element, I(1))));
+    Assert.That(Of(Same(new IrModule("Words", [f, set])), IrType.U64), Is.Empty);
+  }
+
+  /// <summary>The masks that cut nothing off a word: on either side, in a variable, converted.</summary>
+  [TestCase("left"), TestCase("right"), TestCase("converted"), TestCase("variable")]
+  public void AFullMask_IsNotWritten(string kind) {
+    var (x, m) = (L("x", IrType.BigInt), L("m", IrType.U64));
+    IrExpr mask = kind switch { "converted" => Big(C(IrType.U64, -1)), "variable" => Big(R(m)), _ => _mask };
+    var cut = kind == "left" ? Bin(IrBinaryOp.And, mask, Drawn64()) : Bin(IrBinaryOp.And, Drawn64(), mask);
+    var words = Kept(new IrDeclare(m, C(IrType.U64, -1)), new IrDeclare(x, cut), new IrReturn(Bin(IrBinaryOp.ShiftRight, R(x), I(1))));
+    Assert.That(Of(words, IrType.U64), Does.Contain("f.x"));
+    Assert.That(IrTree.Nodes(words.Functions[0].Body).Any(node => node is IrBinary { Op: IrBinaryOp.And }), Is.False);
+  }
+
+  /// <summary>Arrays through a choice, a block that is a value and an assignment inside an expression are followed.</summary>
+  [Test]
+  public void AnArrayThroughAnExpression_IsFollowed() {
+    var (other, third) = (L("u", _words.Type), L("t", _words.Type));
+    var words = Kept(Three(), new IrDeclare(other, new IrBlockValue(Block(new IrExprStmt(R(_count))), R(_words))), new IrDeclare(third, new IrNull(third.Type)),
+      new IrStore(new IrBind(third, R(other)), I(1), Masked(Drawn64())),
+      new IrReturn(Bin(IrBinaryOp.ShiftRight, new IrArrayLoad(new IrConditional(Bin(IrBinaryOp.Less, R(_count), I(5)), R(third), R(_words)), I(1)), I(1))));
+    Assert.That(Of(words, IrType.U64), Is.SupersetOf(new[] { "f.w", "f.u", "f.t" }));
+  }
+
+  /// <summary>A name the module has already is not given to a copy.</summary>
+  [Test]
+  public void ACopy_GetsANameOfItsOwn() {
+    var v = L("v", IrType.BigInt);
+    var step = Function("step", IrType.BigInt, [v], new IrReturn(Masked(Bin(IrBinaryOp.Multiply, R(v), new IrBigConst(3)))));
+    var taken = Own("step$words", IrType.BigInt, [v], new IrReturn(R(v)));
+    var second = Own("step$words2", IrType.BigInt, [v], new IrReturn(R(v)));
+    var f = Function("f", IrType.BigInt, [_count], new IrReturn(Bin(IrBinaryOp.ShiftRight, new IrCall("step", IrType.BigInt, [Big(R(_count))]), I(1))));
+    var words = GoBigWords.Run(new IrModule("Words", [f, step, taken, second]));
+    Assert.That(IrVerifier.Verify(words), Is.Empty);
+    Assert.That(words.Functions.Select(function => function.Name), Is.EqualTo(new[] { "f", "step", "step$words3", "step$words", "step$words2" }));
+  }
+
+  /// <summary>A public function that gives an array, and one with a value a caller may leave out, keep their signature.</summary>
+  [Test]
+  public void AFunctionWithDefaultsOrALambda_KeepsItsSignature() {
+    var (v, k) = (L("v", IrType.BigInt), L("k", IrType.I32));
+    var type = IrType.Function(IrType.BigInt, IrType.I32);
+    var g = Own("g", IrType.BigInt, [v], new IrReturn(Masked(Bin(IrBinaryOp.Multiply, R(v), new IrBigConst(3)))));
+    var lambda = new IrLambda(type, [], [k], [], Block(new IrReturn(new IrCall("g", IrType.BigInt, [Big(R(k))]))));
+    var f = Function("f", IrType.BigInt, [_count], new IrReturn(Bin(IrBinaryOp.Add, new IrInvoke(IrType.BigInt, lambda, [R(_count)]), new IrCall("g", IrType.BigInt, [new IrBigConst(5)]))));
+    var words = Same(new IrModule("Words", [f, g]));
+    Assert.That(words.Functions.Single(function => function.Name == "g").Parameters[0].Type, Is.EqualTo(IrType.BigInt));
+  }
+
+  /// <summary>A shift of a number of any size by a count known by now names the count.</summary>
+  [Test]
+  public void AKnownCountOfANumber_IsAConstant() {
+    var (x, y) = (L("x", IrType.BigInt), L("y", IrType.BigInt));
+    var words = Kept(new IrDeclare(x, Bin(IrBinaryOp.Multiply, Drawn64(), Drawn64())), new IrDeclare(y, Masked(Drawn64())),
+      new IrReturn(Bin(IrBinaryOp.Xor, R(y), Bin(IrBinaryOp.ShiftRight, R(x), new IrConvert(IrType.I32, new IrConvert(IrType.I64, I(70)))))));
+    Assert.That(IrTree.Nodes(words.Functions[0].Body).OfType<IrBinary>().Single(node => node.Op == IrBinaryOp.ShiftRight).Right, Is.EqualTo(I(70)));
+  }
+
+  /// <summary>The count of a shift in a function that is one operator goes without the conversions that keep it; one of them that may not stays.</summary>
+  [TestCase("float", true)]
+  [TestCase("test", true)]
+  [TestCase("wider", true)]
+  [TestCase("any size", true)]
+  [TestCase("byte", false)]
+  [TestCase("single", false)]
+  [TestCase("unsigned", true)]
+  [TestCase("long", false)]
+  [TestCase("other", false)]
+  public void TheCountInAnOperator_GoesWithoutItsConversions(string kind, bool isInlined) {
+    var (v, k, l, number) = (L("v", IrType.BigInt), L("k", IrType.I32), L("l", IrType.I64), L("number", IrType.F64));
+    var thrown = new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArgumentException), IrExceptionClass.Constructor(IrExceptionClass.ArgumentException, 1), [new IrStrConst("fraction")]));
+    var whole = Own("whole", IrType.F64, [number], new IrIf(Bin(IrBinaryOp.NotEqual, new IrIntrinsic(IrIntrinsicOp.Truncate, IrType.F64, [R(number)]), R(number)), Block(thrown), null), new IrReturn(R(number)));
+    var other = Own("other", IrType.F64, [number], new IrReturn(Bin(IrBinaryOp.Add, R(number), F64(1))));
+    IrExpr Through(IrType type) => new IrConvert(type, R(k));
+    IrExpr held = kind switch {
+      "float" => Through(IrType.F64),
+      "test" or "other" => new IrCall(kind == "test" ? "whole" : "other", IrType.F64, [Through(IrType.F64)]),
+      "wider" => Through(IrType.I64),
+      "any size" => Through(IrType.BigInt),
+      "byte" => Through(IrType.I8),
+      "single" => Through(IrType.F32),
+      "unsigned" => Through(IrType.U32),
+      _ => new IrConvert(IrType.F64, R(l))
+    };
+    var shift = Own("shift", IrType.BigInt, [v, kind == "long" ? l : k], new IrReturn(Bin(IrBinaryOp.ShiftRight, R(v), new IrConvert(IrType.I32, held, held.Type.IsFloat ? IrConversion.Trap : IrConversion.Wrap))));
+    var by = Bin(IrBinaryOp.And, R(_count), I(63));
+    var f = Function("f", IrType.BigInt, [_count], new IrReturn(new IrCall("shift", IrType.BigInt, [Masked(Drawn64()), kind == "long" ? new IrConvert(IrType.I64, by) : by])));
+    var module = new IrModule("Words", [f, shift, whole, other]);
+    _ = Same(module);
+    var shifts = IrTree.Nodes(GoOperatorCalls.RunOfAnySize(module).Functions[0].Body).OfType<IrBinary>().Where(node => node.Op == IrBinaryOp.ShiftRight).ToList();
+    Assert.That(shifts.Any(node => !IrTree.Nodes(node.Right).Any(part => part is IrConvert or IrCall)), Is.EqualTo(isInlined));
+  }
+
+  /// <summary>The values of a map are not followed: a loop over them gives numbers of any size.</summary>
+  [TestCase(true), TestCase(false)]
+  public void AValueOfAMap_KeepsItsNumber(bool isKeyRead) {
+    var type = IrType.Map(IrType.I32, IrType.BigInt, MapOrder.Insertion);
+    var (map, key, value, sum) = (L("map", type), L("key", IrType.I32), L("value", IrType.BigInt), L("sum", IrType.BigInt));
+    var f = Function("f", IrType.BigInt, [_count],
+      new IrDeclare(map, new IrCollection(IrCollectionOp.MapNew, type, [])), new IrDeclare(sum, new IrBigConst(0)),
+      new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [R(map), I(3), Bin(IrBinaryOp.Subtract, Big(R(_count)), new IrBigConst(9))])),
+      new IrForEachCollection(R(map), EnumerationMode.Live, isKeyRead ? key : null, value, Block(new IrAssign(sum, Bin(IrBinaryOp.Add, R(sum), R(value))))),
+      new IrReturn(Bin(IrBinaryOp.ShiftRight, R(sum), I(1))));
+    f = f with { Locals = [.. f.Locals.Append(value).Distinct()] };
+    Assert.That(Of(Same(new IrModule("Words", [f])), IrType.U64), Is.Empty);
+  }
+
   /// <summary>Programs drawn at random give what they gave before.</summary>
   [TestCase(0, 10)]
   [TestCase(10, 80, Category = "Slow")]

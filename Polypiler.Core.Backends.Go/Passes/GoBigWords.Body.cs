@@ -159,10 +159,14 @@ public static partial class GoBigWords {
 
         foreach (var changed in IrBodies.Writes(new([statement])).Keys)
           known.Remove(changed);
-        if (statement is IrDeclare or IrAssign && Target(statement) is var (local, value) && (value is null ? BigInteger.Zero : Constant(value)) is { } constant)
+        if (statement is not (IrDeclare or IrAssign))
+          continue;
+
+        var (local, value) = Target(statement);
+        if ((value is null ? BigInteger.Zero : Constant(value)) is { } constant)
           known[local] = constant;
-        else if (statement is IrDeclare declared)
-          known.Remove(declared.Local);
+        else
+          known.Remove(local);
       }
     }
 
@@ -170,7 +174,13 @@ public static partial class GoBigWords {
     private readonly HashSet<IrStmt> _gathered = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The variable an assignment or a declaration writes, and the value.</summary>
-    private static (IrLocal Local, IrExpr? Value) Target(IrStmt statement) => statement is IrAssign assignment ? (assignment.Local, assignment.Value) : ((IrDeclare)statement).Local is var local ? (local, ((IrDeclare)statement).Initializer) : default;
+    private static (IrLocal Local, IrExpr? Value) Target(IrStmt statement) {
+      if (statement is IrAssign assignment)
+        return (assignment.Local, assignment.Value);
+
+      var declaration = (IrDeclare)statement;
+      return (declaration.Local, declaration.Initializer);
+    }
 
     /// <summary>Notes what a statement writes itself.</summary>
     private void Written(IrStmt statement, IReadOnlyList<IrExpr> expressions) {
@@ -279,10 +289,9 @@ public static partial class GoBigWords {
             this.Flow(called._locals.GetValueOrDefault(parameter), argument);
           return;
         // The place itself: it is written as well.
-        case IrStep or IrRef or IrIntrinsic { Op: >= IrIntrinsicOp.Pin and <= IrIntrinsicOp.PointerCast }:
-          foreach (var operand in operands)
-            if (this.PlaceOf(operand) is { } place)
-              place.IsPinned = true;
+        case IrRef { Place: var bound }:
+          if (this.PlaceOf(bound) is { } place)
+            place.IsPinned = true;
           return;
       }
 
