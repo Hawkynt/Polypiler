@@ -78,6 +78,36 @@ public sealed record CSharpCorpusSource(string Namespace, string Type, IReadOnly
     return new(name, entry.Type, methods, cut);
   }
 
+  /// <summary>
+  /// The file of an entry's adapter (#4042): a public static class with the members the entry writes, in the
+  /// namespace of the first file of the fixture, which sees the namespaces of the others. It is compiled with
+  /// the original and translated in front of the types it uses, so both programs run the same calls.
+  /// </summary>
+  /// <param name="entry">The entry.</param>
+  /// <param name="members">The members of the class.</param>
+  /// <param name="files">The texts of the fixture's files.</param>
+  /// <exception cref="CorpusException">The members are no C# or leave their class, or a file declares its name (<c>PLY0026</c>).</exception>
+  public static string Adapter(CSharpCorpusEntry entry, string members, IReadOnlyList<string> files) {
+    ArgumentNullException.ThrowIfNull(entry);
+    ArgumentNullException.ThrowIfNull(members);
+    ArgumentNullException.ThrowIfNull(files);
+    CorpusException Problem(string reason) => CSharpCorpusList.Problem($"entry '{entry.Id}': the adapter '{entry.Type}' {reason}");
+
+    var roots = files.Select(file => CSharpSyntaxTree.ParseText(file).GetCompilationUnitRoot()).ToList();
+    if (roots.SelectMany(Members).Any(member => Name(member) == entry.Type))
+      throw Problem("has the name of a type of the fixture");
+
+    var spaces = roots.Select(root => Scope(root)?.Name.ToString() ?? "").ToList();
+    var usings = spaces.Skip(1).Where(space => space.Length > 0 && space != spaces[0]).Distinct(StringComparer.Ordinal).Select(space => $"using {space};\n");
+    var text = $"{string.Concat(usings)}{(spaces[0].Length == 0 ? "" : $"namespace {spaces[0]};\n")}public static class {entry.Type} {{\n{members.TrimEnd()}\n}}\n";
+    var tree = CSharpSyntaxTree.ParseText(text);
+    if (tree.GetDiagnostics().FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error) is { } error)
+      throw Problem($"is no C#: {error.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}");
+    if (Members(tree.GetCompilationUnitRoot()).Count(member => member is not BaseNamespaceDeclarationSyntax) != 1)
+      throw Problem("declares something outside its class");
+    return text;
+  }
+
   /// <summary>Whether a file declares a class at its top level or in its namespace.</summary>
   /// <param name="text">The text of the file.</param>
   /// <param name="type">The class.</param>
