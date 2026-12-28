@@ -66,6 +66,7 @@ internal sealed partial class TypeInference {
   private readonly Dictionary<FunctionModel, List<Reaching>> _callers = [];
   private readonly Dictionary<(FunctionModel, Node), Reaching?> _reaching = [];
   private readonly Dictionary<FunctionModel, List<Node>> _own = [];
+  private readonly Dictionary<FunctionModel, HashSet<Node>> _within = [];
   private HashSet<Source> _kept = [];
   private bool _grown;
 
@@ -132,15 +133,18 @@ internal sealed partial class TypeInference {
       => this.Meets(reaching.Caller, this.Through(reaching, model, first), this.Through(reaching, model, second), seen));
   }
 
-  /// <summary>The arrays of a function as its caller names them: what the call passes for each parameter.</summary>
-  private HashSet<Source> Through(Reaching reaching, FunctionModel callee, IEnumerable<Source> origins) {
+  /// <summary>
+  /// The arrays of a function as its caller names them: what the call passes for each parameter. A variable of
+  /// <paramref name="seen"/> is being followed already, as <c>x</c> is in <c>x = f(x)</c>, and adds nothing.
+  /// </summary>
+  private HashSet<Source> Through(Reaching reaching, FunctionModel callee, IEnumerable<Source> origins, HashSet<Variable>? seen = null) {
     var result = new HashSet<Source>();
     foreach (var origin in origins)
       if (origin is { Kind: SourceKind.Passed, Of: Variable parameter } && callee.Parameters.IndexOf(parameter) is var index and >= 0) {
         if (reaching.Arguments.Take(index + 1).Any(argument => argument is SpreadElement))
           result.Add(new(SourceKind.Row));
         else if (reaching.Arguments.ElementAtOrDefault(index) is { } argument)
-          result.UnionWith(this.SourcesIn(reaching.Caller, argument));
+          this.TraceIn(reaching.Caller, argument, result, seen ?? []);
       } else
         result.Add(origin);
 
@@ -193,7 +197,8 @@ internal sealed partial class TypeInference {
       this._grown = false;
       foreach (var model in models)
         this.Follow(model);
-      this._kept = this.Holding(this._held.Where(pair => pair.Key.Kind != SourceKind.Passed).SelectMany(pair => pair.Value));
+      this._kept = this.Holding(this._held.Where(pair => pair.Key.Kind != SourceKind.Passed).SelectMany(pair => pair.Value)
+        .Concat(this._effects.Values.SelectMany(effects => effects.Writes).Select(write => write.Source)));
     } while (this._grown);
 
     this._scope = asking;
@@ -208,6 +213,14 @@ internal sealed partial class TypeInference {
     var roots = model.Candidate.Function is Node function ? [.. function is IFunction { Params: var parameters } ? parameters : [], model.Candidate.Function.Body] : new List<Node>();
     return this._own[model] = [.. roots.Concat(model.Flows.Where(flow => flow is { Kind: FlowKind.Assign, Target: not null } && !roots.Exists(root => root.Start <= flow.Node.Start && flow.Node.End <= root.End)).Select(flow => flow.Node))
       .SelectMany(Inside)];
+  }
+
+  /// <summary>Every node of a function, those of the functions inside it among them.</summary>
+  private HashSet<Node> Within(FunctionModel model) {
+    if (!this._within.TryGetValue(model, out var nodes))
+      this._within[model] = nodes = model.Candidate.Function is Node function ? new(function.DescendantNodes(), ReferenceEqualityComparer.Instance) : [];
+
+    return nodes;
   }
 
   private static IEnumerable<Node> Inside(Node root) {
@@ -255,8 +268,12 @@ internal sealed partial class TypeInference {
           this._grown |= effects.Returns.Add(origin);
     }
 
+    // An array the function makes while it runs is none its caller holds already, so writing it is nothing to the caller. One a
+    // function around it made stays: a closure writes the array of the call that made the closure.
+    var made = this.Within(model);
     foreach (var write in writes)
-      this._grown |= effects.Writes.Add(write);
+      if (write.Source is not { Kind: SourceKind.Made, Of: Node site } || !made.Contains(site))
+        this._grown |= effects.Writes.Add(write);
   }
 
   private void Hold(Source place, IEnumerable<Source> origins) {
@@ -422,12 +439,11 @@ internal sealed partial class TypeInference {
   /// <summary>Whether an expression may be an array or hold one: a number, a string or an object of a class is none.</summary>
   private bool MayHold(Node node) => this.Of(node).Kind is JsKind.Array or JsKind.Unknown or JsKind.Conflict or JsKind.Record or JsKind.Map or JsKind.Set or JsKind.Sequence || this.Of(node).Wrapped is not null;
 
-  private HashSet<Source> SourcesIn(FunctionModel model, Node node) {
+  private void TraceIn(FunctionModel model, Node node, HashSet<Source> into, HashSet<Variable> seen) {
     var asking = this._scope;
     this.Enter(model);
-    var origins = this.Sources(model, node);
+    this.Trace(model, node, into, seen);
     this._scope = asking;
-    return origins;
   }
 
   /// <summary>The arrays an expression of a function may be, or be a view of.</summary>
@@ -490,7 +506,7 @@ internal sealed partial class TypeInference {
         foreach (var callee in reaching.Callees)
           foreach (var returned in this.EffectsOf(callee).Returns.ToList())
             // An array the function made and kept nowhere is a new one for each call.
-            foreach (var origin in returned.Kind == SourceKind.Made && !this._kept.Contains(returned) ? [new(SourceKind.Made, node)] : this.Through(reaching, callee, [returned]))
+            foreach (var origin in returned.Kind == SourceKind.Made && !this._kept.Contains(returned) ? [new(SourceKind.Made, node)] : this.Through(reaching, callee, [returned], seen))
               into.Add(origin);
         break;
       case NewExpression creation:
@@ -529,12 +545,8 @@ internal sealed partial class TypeInference {
         if (variable.IsParameter)
           into.Add(new(SourceKind.Passed, variable));
         if (this._assigned.TryGetValue(variable, out var values))
-          foreach (var (model, value) in values) {
-            var asking = this._scope;
-            this.Enter(model);
-            this.Trace(model, value, into, seen);
-            this._scope = asking;
-          }
+          foreach (var (model, value) in values)
+            this.TraceIn(model, value, into, seen);
         else if (variable is { IsParameter: false, IsUninitialized: false } && variable.Type.Kind is JsKind.Array or JsKind.Unknown or JsKind.Conflict)
           into.Add(new(SourceKind.Unknown));
         break;

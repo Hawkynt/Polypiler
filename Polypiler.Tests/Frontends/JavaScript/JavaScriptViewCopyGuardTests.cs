@@ -303,6 +303,12 @@ public sealed class JavaScriptViewCopyGuardTests {
     /** @returns {int32} */
     export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return g(buf.subarray(1), buf[1] = 7); }
     """, 14, TestName = "{m}(an argument evaluated later)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @param {function(): void} act @returns {int32} */
+    function g(data, act) { act(); return data[0]; }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); g(buf, () => { buf[0] = 5; }); return g(buf.subarray(1), () => { buf[1] = 7; }); }
+    """, 7, TestName = "{m}(a closure of the caller)")]
   public void AViewWrittenDuringTheCall_IsPassedAsTheView(string source, int node) => AssertGives(source, node);
 
   /// <summary>Boundary: nothing the call runs writes the viewed array, so the copy is taken and the function stays the one it is.</summary>
@@ -359,6 +365,22 @@ public sealed class JavaScriptViewCopyGuardTests {
     /** @returns {int32} */
     export function f() { const buf = new Uint8Array([1, 2, 3, 4]); const o = new Uint8Array(4); return new K().g(buf.subarray(1), o) * 10 + o[1]; }
     """, 27, TestName = "{m}(a method and another array)")]
+  [TestCase("""
+    /** @param {Uint8Array} x @returns {Uint8Array} */
+    export function id(x) { return x; }
+    /** @param {Uint8Array} data @param {Uint8Array} into @returns {int32} */
+    export function g(data, into) { into[1] = 7; return data[0]; }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); let o = new Uint8Array(4); for (let i = 0; i < 2; i++) o = id(o); return g(buf.subarray(1), o) * 10 + o[1]; }
+    """, 27, TestName = "{m}(a variable a call of itself gives)")]
+  [TestCase("""
+    /** @param {Uint8Array} data @returns {int32} */
+    export function g(data) { const own = new Uint8Array(data.length); own[0] = 7; return data[0]; }
+    /** @param {Uint8Array} x @returns {int32} */
+    export function h(x) { const own = new Uint8Array(4); own[1] = 5; return g(own.subarray(1)) * 10 + g(x.subarray(1)); }
+    /** @returns {int32} */
+    export function f() { const buf = new Uint8Array([1, 2, 3, 4]); return h(buf); }
+    """, 52, TestName = "{m}(an array the function makes)")]
   public void AViewNothingWrites_IsCopied(string source, int node) {
     var module = AssertGives(source, node);
     Assert.That(module.Functions.Select(function => function.Name), Has.None.Contains("<"));
