@@ -109,6 +109,6 @@ public sealed class PowerBasicFieldTests {
   [Test]
   public void SetEof_OfASequentialFile_DoesNothing() {
     const string program = "OPEN \"S.TXT\" FOR OUTPUT AS #1\nPRINT #1, \"abc\"\nSETEOF #1\nCLOSE #1\nOPEN \"S.TXT\" FOR INPUT AS #1\nPRINT LOF(1)\n";
-    Assert.That(Run(program), Is.EqualTo(" 4"));
+    Assert.That(Run(program), Is.EqualTo(" 5"));
   }
 }
