@@ -10,13 +10,13 @@ the original has to reproduce first, and generated ones. Written by
 
 | Target | Entries | Translated | Built and run | Every case passes |
 | --- | ---: | ---: | ---: | ---: |
-| csharp | 85 | 85 | 85 | 85 |
-| rust | 85 | 37 | 37 | 37 |
-| python | 85 | 85 | 81 | 80 |
-| perl | 85 | 76 | 74 | 43 |
-| go | 85 | 85 | 85 | 85 |
-| cpp | 85 | 85 | 83 | 83 |
-| jvm | 85 | 85 | 85 | 85 |
+| csharp | 91 | 91 | 91 | 91 |
+| rust | 91 | 38 | 38 | 38 |
+| python | 91 | 91 | 87 | 86 |
+| perl | 91 | 81 | 78 | 45 |
+| go | 91 | 91 | 91 | 91 |
+| cpp | 91 | 91 | 89 | 89 |
+| jvm | 91 | 91 | 91 | 91 |
 
 ## Entries
 
@@ -107,3 +107,9 @@ the original has to reproduce first, and generated ones. Written by
 | `hash.lsh512` | `Lsh512` with `Lsh512Core` | `Compute` | 1 / 37 | 37 / 37 pass | refused: PLY1550: 'an array that is both owned and borrowed' cannot be expressed in Rust profile 'rust2024' (in the function 'Lsh512Core_Compress') | 37 / 37 pass | 0 / 37 pass; Compute(41): expected 32e896b21bec19c15254f7a1f089f748… 64 bytes, got ! IndexOutOfRange: offset 0  | 37 / 37 pass | 37 / 37 pass | 37 / 37 pass |
 | `hash.echo256` | `Echo256` with `EchoCore`, `HarakaCore` | `Compute` | 1 / 37 | 37 / 37 pass | refused: PLY1550: 'an array of u32[]' cannot be expressed in Rust profile 'rust2024' (in the function 'EchoCore_Compute') | does not build: the build and the run timed out | 0 / 37 pass; Compute(cc): expected 01c382b5b9d7d10ec36c98785c27eacc… 32 bytes, got ! IndexOutOfRange: offset 0  | 37 / 37 pass | 37 / 37 pass | 37 / 37 pass |
 | `hash.haraka256` | `Haraka256` with `HarakaCore` | `Compute` | 1 / 3 | 3 / 3 pass | refused: PLY1550: 'a global of the type u8[][]' cannot be expressed in Rust profile 'rust2024' (in the global 'HarakaCore_RoundConstants') | 3 / 3 pass | 3 / 3 pass | 3 / 3 pass | 3 / 3 pass | 3 / 3 pass |
+| `codec.snappy` | adapter `SnappyBlock` with `SnappyCompressor`, `SnappyDecompressor`, `SnappyConstants` | `Compress`, `Decompress` | 3 / 126 | 126 / 126 pass | refused: PLY1550: 'reference to storage' cannot be expressed in Rust profile 'rust2024' (in function SnappyDecompressor_Decompress) | 126 / 126 pass | refused: PLY1751: operation 'reference to storage' cannot be emitted as Perl | 126 / 126 pass | 126 / 126 pass | 126 / 126 pass |
+| `codec.lz4-block` | adapter `Lz4Block` with `Lz4BlockCompressor`, `Lz4HcCompressor`, `Lz4BlockDecompressor`, `Lz4Constants`, `Lz4CompressionLevel` | `Compress`, `CompressHigh`, `CompressMax`, `Decompress` | 3 / 276 | 276 / 276 pass | refused: PLY1560: exception region in the function 'Lz4BlockDecompressor_Decompress' cannot be emitted under the trap policy 'panic': 'a public function that lets an exception out, called inside the module' is not supported by the Rust backend | 276 / 276 pass | 184 / 276 pass; Compress(40c6f766639ed55a935803cb4ac326): expected f00040c6f766639ed55a935803cb4ac326, got ! IndexOutOfRange: offset 0  | 276 / 276 pass | 276 / 276 pass | 276 / 276 pass |
+| `codec.yaz0` | adapter `Yaz0Bytes` with `Yaz0Stream` | `Compress`, `Decompress` | 3 / 126 | 126 / 126 pass | refused: PLY1560: exception region in the function 'Yaz0Stream_Compress' cannot be emitted under the trap policy 'panic': 'a public function that lets an exception out, called inside the module' is not supported by the Rust backend | 126 / 126 pass | 52 / 126 pass; Compress(-): expected 59617a30000000000000000000000000, got ! IndexOutOfRange: offset 0  | 126 / 126 pass | 126 / 126 pass | 126 / 126 pass |
+| `entropy.rans` | adapter `RansBlock` with `RansEncoder`, `RansDecoder` | `Encode`, `Decode` | 0 / 201 | 201 / 201 pass | 201 / 201 pass | 201 / 201 pass | 201 / 201 pass | 201 / 201 pass | 201 / 201 pass | 201 / 201 pass |
+| `entropy.arithmetic` | adapter `ArithmeticBits` with `ArithmeticEncoder`, `ArithmeticDecoder` | `Encode`, `Decode` | 0 / 404 | 404 / 404 pass | refused: PLY1550: 'an array a field keeps that its caller writes after' cannot be expressed in Rust profile 'rust2024' (in the function 'Stream.ctor') | 404 / 404 pass | 404 / 404 pass | 404 / 404 pass | 404 / 404 pass | 404 / 404 pass |
+| `entropy.huffman-lengths` | adapter `HuffmanLengths` with `DeterministicHuffman` | `Of` | 1 / 37 | 37 / 37 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'Of') | 37 / 37 pass | does not build: Ambiguous use of %{do{...}} resolved to %do{...} at HuffmanLengths.pm line 193. | 37 / 37 pass | 37 / 37 pass | 37 / 37 pass |
