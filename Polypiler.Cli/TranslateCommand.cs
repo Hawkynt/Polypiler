@@ -1347,7 +1347,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => GoEmitter.Legalize(module, implementations, GoProfileOf(options).Profile!, FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => GoEmitter.Check(module, GoProfileOf(options).Profile!, capabilities, GoOptionsOf(options)),
     (module, options, passes, _) => GoEmitter.Emit(module, GoProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes, GoOptionsOf(options)),
-    GoProfile.Names);
+    GoProfile.Names) { ReplacesArrayGlobals = true };
 
   /// <summary>The Go profile <c>--profile</c> names, the default one without it, or what is wrong with the name.</summary>
   private static (GoProfile? Profile, string? Error) GoProfileOf(IReadOnlyDictionary<string, string> options) {
