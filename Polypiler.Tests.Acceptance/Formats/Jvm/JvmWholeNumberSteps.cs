@@ -54,10 +54,10 @@ public sealed class JvmWholeNumberSteps {
   [Then(@"^the method ([\w$]+) has floating-point instructions$")]
   public void Doubles(string method) => Assert.That(this.FloatingInstructions(method), Is.Positive);
 
-  [Then(@"^the class (\w+) compares (no )?doubles$")]
-  public void Compares(string type, string no) {
+  [Then(@"^the class (\w+) compares (doubles|no doubles)$")]
+  public void Compares(string type, string compared) {
     var file = Directory.EnumerateFiles(this._work!.FullName, $"*{type}.class").Select(Path.GetFileName).Single()!;
-    Assert.That(JvmTools.Listing(this._work.FullName, "-p", "-c", file), no.Length > 0 ? Does.Not.Contain("dcmp") : Does.Contain("dcmp"));
+    Assert.That(JvmTools.Listing(this._work.FullName, "-p", "-c", file), compared == "no doubles" ? Does.Not.Contain("dcmp") : Does.Contain("dcmp"));
   }
 
   [Then(@"^java prints ""(.*)"" for (\w+) of (-?\d+) to (-?\d+), as node does$")]
