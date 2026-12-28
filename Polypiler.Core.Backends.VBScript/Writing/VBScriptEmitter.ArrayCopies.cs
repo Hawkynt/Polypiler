@@ -14,6 +14,9 @@ public static partial class VBScriptEmitter {
     /// <summary>The locals of the function being written that a return may hand over as they are.</summary>
     private readonly HashSet<IrLocal> _ownedLocals = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The arguments of new structures that hand over an array nothing else reaches afterwards (#3441).</summary>
+    private readonly HashSet<IrExpr> _movedIntoStructures = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     /// Finds the copies of an array that VBScript may make although the IR shares the array (#1772),
     /// because no run can tell the two apart. The source is a local of the function that no lambda
@@ -33,8 +36,8 @@ public static partial class VBScriptEmitter {
       this._unobservableCopies.Clear();
       this._ownedLocals.Clear();
       var captured = IrClosures.Captured(function.Body);
-      foreach (var local in function.Locals)
-        if (!captured.Contains(local))
+      foreach (var local in AllLocals(function))
+        if (!captured.Contains(local) && !this._capturedLocals.Contains(local) && !(this._viewsEscape && this._keptViews.Contains(local)))
           this._ownedLocals.Add(local);
 
       var total = Uses(function.Body);
@@ -42,15 +45,24 @@ public static partial class VBScriptEmitter {
         var uses = block.Statements.Select(Uses).ToList();
         for (var index = 0; index < block.Statements.Count; ++index) {
           var statement = block.Statements[index];
+          // A move: the block wrote the source, and reads it only between that write and this statement.
+          bool IsMoved(IrLocal moving) {
+            var write = Enumerable.Range(0, index).LastOrDefault(earlier => ReferenceEquals(Written(block.Statements[earlier]), moving), -1);
+            return write >= 0 && !this._keptViews.Contains(moving)
+              && Enumerable.Range(write + 1, index - write).Sum(at => uses[at].GetValueOrDefault(moving).All) == total.GetValueOrDefault(moving).All;
+          }
+
+          foreach (var argument in IrTree.Expressions(statement).SelectMany(DirectExprNodes).OfType<IrStructNew>().SelectMany(made => made.Arguments))
+            if (ArrayOf(argument) is IrLocalRef { Local: var given } && this._ownedLocals.Contains(given) && uses[index].GetValueOrDefault(given).All == 1 && (statement is IrReturn || IsMoved(given)))
+              this._movedIntoStructures.Add(argument);
+
           if (CopiedFrom(statement) is not IrLocalRef { Local: var source } || !this._ownedLocals.Contains(source))
             continue;
 
-          var written = Enumerable.Range(0, index).LastOrDefault(earlier => ReferenceEquals(Written(block.Statements[earlier]), source), -1);
-          var moved = written >= 0
-            && Enumerable.Range(written + 1, index - written).Sum(at => uses[at].GetValueOrDefault(source).All) == total.GetValueOrDefault(source).All;
+          var moved = IsMoved(source);
           var later = Enumerable.Range(index + 1, block.Statements.Count - index - 1).ToList();
           var rebound = later.FirstOrDefault(at => ReferenceEquals(Written(block.Statements[at]), source), block.Statements.Count - 1);
-          var read = Written(statement) is { } target
+          var read = !this._keptViews.Contains(source) && Written(statement) is { } target
             && this._ownedLocals.Contains(target)
             && later.Sum(at => uses[at].GetValueOrDefault(target).Reads) == total.GetValueOrDefault(target).All
             && later.TakeWhile(at => at <= rebound).All(at => uses[at].GetValueOrDefault(source) is var held && held.All == held.Reads);
@@ -60,7 +72,7 @@ public static partial class VBScriptEmitter {
       }
     }
 
-    /// <summary>How often a statement names each local, and how often only to index or measure the array it holds.</summary>
+    /// <summary>How often a statement names each local, and how often only to index or measure the array it holds, to copy a part of it out, or to test it for none.</summary>
     private static Dictionary<IrLocal, (int All, int Reads)> Uses(IrStmt statement) {
       var uses = new Dictionary<IrLocal, (int All, int Reads)>(ReferenceEqualityComparer.Instance);
       void Count(IrLocal local, int all, int reads) {
@@ -75,11 +87,15 @@ public static partial class VBScriptEmitter {
           Count(indexedLocal.Local, 0, 1);
         else if (node is IrArrayLength { Array: var measured } && ArrayOf(measured) is IrLocalRef measuredLocal)
           Count(measuredLocal.Local, 0, 1);
+        else if (CopiedOnTheSpot(node) is { } copied && ArrayOf(copied.Arguments[0]) is IrLocalRef copiedLocal)
+          Count(copiedLocal.Local, 0, 1);
+        else if (node is IrIsNone { Value: IrLocalRef { Local: var tested } })
+          Count(tested, 0, 1);
 
       return uses;
     }
 
-    /// <summary>The blocks of a body, those of its lambdas included, each once.</summary>
+    /// <summary>The blocks of a body, those of its lambdas and block values included, each once.</summary>
     private static IEnumerable<IrBlock> Blocks(IrBlock body) {
       var seen = new HashSet<IrBlock>(ReferenceEqualityComparer.Instance);
       var pending = new Stack<IrBlock>();
@@ -92,8 +108,11 @@ public static partial class VBScriptEmitter {
         foreach (var statement in block.Statements) {
           foreach (var nested in IrTree.Blocks(statement))
             pending.Push(nested);
-          foreach (var lambda in IrTree.Expressions(statement).SelectMany(IrTree.Nodes).OfType<IrLambda>())
-            pending.Push(lambda.Body);
+          foreach (var node in IrTree.Expressions(statement).SelectMany(IrTree.Nodes))
+            if (node is IrLambda lambda)
+              pending.Push(lambda.Body);
+            else if (node is IrBlockValue value)
+              pending.Push(value.Body);
         }
       }
     }
@@ -110,6 +129,8 @@ public static partial class VBScriptEmitter {
       IrDeclare { Initializer: { } value } => ArrayOf(value),
       IrAssign assign => ArrayOf(assign.Value),
       IrFieldStore store => ArrayOf(store.Value),
+      IrGlobalAssign assign => ArrayOf(assign.Value),
+      IrYield yielded => ArrayOf(yielded.Value),
       IrExprStmt { Expression: IrCollection collection } when Stored(collection) is [var value] => ArrayOf(value),
       _ => null
     };
@@ -122,13 +143,14 @@ public static partial class VBScriptEmitter {
     private static IrExpr ArrayOf(IrExpr value) => value switch {
       IrSome some => ArrayOf(some.Value),
       IrUnwrap unwrap => ArrayOf(unwrap.Value),
+      IrBlockValue block => ArrayOf(block.Value),
       _ => value
     };
 
     /// <summary>Whether a value of a type is an array, or an optional that holds one.</summary>
     private static bool HoldsArray(IrType type) => type.IsArray || IsOptionalArray(type);
 
-    /// <summary>Whether a type is an optional of an array: its places hold a VBScript array of their own, or <c>Null</c>.</summary>
+    /// <summary>Whether a type is an optional of an array: its places hold a VBScript array of their own or <c>Null</c>, or a holder of either where it is shared (#3434).</summary>
     private static bool IsOptionalArray(IrType type) => type.IsOptional && type.Underlying!.IsArray;
 
     /// <summary>The values a collection operation stores into its collection.</summary>
@@ -162,7 +184,7 @@ public static partial class VBScriptEmitter {
       public sealed record Local(IrLocal Target) : ArrayUse;
 
       /// <summary>Passed to a parameter, whether the callee only indexes and measures it, and the parameter where the callee is of the module.</summary>
-      public sealed record Parameter(string Description, bool OnlyRead, IrLocal? Slot = null) : ArrayUse;
+      public sealed record Parameter(string Description, bool OnlyRead, object? Slot = null) : ArrayUse;
 
       /// <summary>Kept by another holder.</summary>
       public sealed record Held(string Target, object? Slot = null) : ArrayUse;
@@ -182,15 +204,15 @@ public static partial class VBScriptEmitter {
     /// </summary>
     private void RefuseCollectionArrayCopies(IrFunction function) {
       var total = Uses(function.Body);
-      var lambdas = IrTree.Nodes(function.Body).OfType<IrLambda>().SelectMany(lambda => Blocks(lambda.Body)).ToHashSet(ReferenceEqualityComparer.Instance);
+      var lambdas = LambdaBlocks(function.Body);
       foreach (var block in Blocks(function.Body))
         foreach (var statement in block.Statements)
-          foreach (var (expression, use) in this.StatementUses(statement, total, lambdas.Contains(block) ? null : function))
+          foreach (var (expression, use) in this.StatementUses(statement, total, lambdas.TryGetValue(block, out var lambda) ? this.ResultSlot(lambda) : function))
             this.Visit(expression, use, statement, total);
     }
 
     /// <summary>The expressions of a statement, each with what the statement uses its value for.</summary>
-    private IEnumerable<(IrExpr Expression, ArrayUse Use)> StatementUses(IrStmt statement, Dictionary<IrLocal, (int All, int Reads)> total, IrFunction? result) {
+    private IEnumerable<(IrExpr Expression, ArrayUse Use)> StatementUses(IrStmt statement, Dictionary<IrLocal, (int All, int Reads)> total, object? result) {
       switch (statement) {
         case IrDeclare { Initializer: { } value } declare:
           return [(value, new ArrayUse.Local(declare.Local))];
@@ -218,15 +240,15 @@ public static partial class VBScriptEmitter {
       switch (expression) {
         case IrLambda:
           return;
-        case IrSome or IrUnwrap or IrCoalesce when use is ArrayUse.Parameter { OnlyRead: false } parameter && HoldsArray(expression.Type):
-          // What an optional holds, or ?? gives, reaches a parameter as a copy: the parameter is ByVal, or the value a temporary (#1798).
-          foreach (var source in Alternatives(expression) ?? [expression])
-            if (IsHolder(ArrayOf(source)))
-              this.ReportConstruct($"the array {SourceName(ArrayOf(source))} passed to {parameter.Description}, which VBScript would copy where the IR shares it");
+        case IrSome or IrUnwrap or IrCoalesce or IrConditional or IrBlockValue or IrFieldLoad or { Type.IsOptional: true } and (IrLocalRef or IrGlobalRef) when use is ArrayUse.Parameter { OnlyRead: false } parameter && HoldsArray(expression.Type):
+          // What is no variable, or goes to an optional parameter, reaches the callee as a copy (#1798), unless the two places share the array (#3434).
+          foreach (var source in Sources(expression))
+            if (IsHolder(source) && !this.JoinsSlots(this.Slot(source), parameter.Slot))
+              this.ReportConstruct($"the {(this.IsSharedArray(source) ? "shared " : "")}array {SourceName(source)} passed to {parameter.Description}, which VBScript would copy where the IR shares it");
           foreach (var operand in IrTree.Operands(expression))
             this.Visit(operand, new ArrayUse.Read(), statement, total);
           return;
-        case IrSome or IrUnwrap:
+        case IrSome or IrUnwrap or IrBlockValue:
           this.Visit(IrTree.Operands(expression)[0], use, statement, total);
           return;
         case IrCoalesce coalesce:
@@ -247,14 +269,17 @@ public static partial class VBScriptEmitter {
         case { Type.IsArray: true } when use is ArrayUse.Parameter { OnlyRead: false } parameter && this.IsSharedArray(expression) && !this.IsShared(parameter.Slot):
           this.ReportConstruct($"the shared array {SourceName(expression)} passed to {parameter.Description}, which VBScript would copy where the IR shares it");
           break;
-        case IrFieldLoad { Type.IsArray: true } field when use is ArrayUse.Parameter parameter && !this.JoinsSlots(field.Field, parameter.Slot):
-          this.Refuse(use, total, $"the array the field {field.Field.Name}");
-          break;
         case IrCollection collection:
           var direct = statement is IrExprStmt { Expression: var whole } && ReferenceEquals(whole, collection) ? statement : null;
           foreach (var value in Stored(collection))
             this.RefuseArrayCopy(direct, value, "a collection", this.ElementSlot(CollectionOf(collection)));
           break;
+      }
+
+      if (CopiedOnTheSpot(expression) is { } part) {
+        foreach (var operand in part.Arguments)
+          this.Visit(operand, new ArrayUse.Read(), statement, total);
+        return;
       }
 
       var operands = IrTree.Operands(expression);
@@ -265,11 +290,13 @@ public static partial class VBScriptEmitter {
     /// <summary>What an operand of an expression is used for.</summary>
     private ArrayUse UseOf(IrExpr parent, int index, IrExpr operand) => parent switch {
       IrArrayLoad load when ReferenceEquals(load.Array, operand) => new ArrayUse.Read(),
-      IrArrayLength => new ArrayUse.Read(),
+      IrArrayLength or IrArraySequence => new ArrayUse.Read(),
+      // The view of an array that changes is one of its holder (#3386).
+      _ when ReferenceEquals(ViewedArray(parent), operand) => new ArrayUse.Read(),
       IrCall call => this.Parameter(call.Function, index, call.Function),
       IrMethodCall method when !ReferenceEquals(method.Target, operand) => this.MethodParameter(method, method.Target is null ? index : index - 1),
       IrNew created => this.Parameter(created.Constructor.Function, index + 1, created.Constructor.Function),
-      IrInvoke invoke when !ReferenceEquals(invoke.Callee, operand) => new ArrayUse.Parameter("a function value", false),
+      IrInvoke invoke when !ReferenceEquals(invoke.Callee, operand) => new ArrayUse.Parameter("a function value", false, this.SignatureSlot(invoke.Callee.Type.Signature!, index - 1)),
       IrCollection collection when Stored(collection).Any(value => ReferenceEquals(value, operand)) => new ArrayUse.Read(),
       _ => new ArrayUse.Held("another holder")
     };
@@ -329,16 +356,9 @@ public static partial class VBScriptEmitter {
       value = ArrayOf(value);
       if (!HoldsArray(value.Type) || (statement is not null && this._unobservableCopies.Contains(statement)))
         return;
-      if (value is IrConditional conditional) {
-        this.RefuseArrayCopy(null, conditional.WhenTrue, target, targetSlot);
-        this.RefuseArrayCopy(null, conditional.WhenFalse, target, targetSlot);
-        return;
-      }
-
-      // ?? joins no class (#1798): each side is a copy of its own, a shared one refused as well.
-      if (value is IrCoalesce coalesce) {
-        this.RefuseArrayCopy(null, coalesce.Value, target, null);
-        this.RefuseArrayCopy(null, coalesce.Fallback, target, null);
+      if (Alternatives(value) is { } alternatives) {
+        foreach (var alternative in alternatives)
+          this.RefuseArrayCopy(null, alternative, target, targetSlot);
         return;
       }
 
