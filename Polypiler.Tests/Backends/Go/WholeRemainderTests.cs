@@ -105,10 +105,27 @@ public sealed class WholeRemainderTests {
     Assert.That(Whole(module), Is.SameAs(module));
   }
 
+  /// <summary>A constant that is not 0 is not tested, keeps its name and may stand behind a dividend that may trap.</summary>
   [Test]
-  public void AConstantOfTheModule_IsItsNumber() => Assert.Multiple(() => {
-    Assert.That(Value(Same(Rem(F(R(_a)), F(new IrConstRef(_size))), 0)), Is.EqualTo(Same(Rem(F(R(_a)), F64(16)), 0)));
-    Assert.That(Value(Bin(IrBinaryOp.Less, Rem(R(_x), F(new IrConstRef(_size))), F64(1))), Is.EqualTo(Bin(IrBinaryOp.Less, Rem(R(_x), F64(16)), F64(1))));
+  public void AConstantOfTheModule_IsNotTested() => Assert.Multiple(() => {
+    var wide = new IrConvert(IrType.I64, new IrConstRef(_size));
+    Assert.That(Value(Same(Rem(F(R(_a)), F(new IrConstRef(_size))), 0)), Is.EqualTo(Bin(IrBinaryOp.Equal, Rem(new IrConvert(IrType.I64, R(_a)), wide), C(IrType.I64, 0))));
+    Assert.That(Value(Other(Rem(F(_length), F(new IrConstRef(_size))), 0)), Is.EqualTo(Bin(IrBinaryOp.NotEqual, Rem(_length, new IrConstRef(_size)), I(0))));
+    var zero = new IrModuleConst("ZERO", IrType.I32, [0]);
+    var module = Module(new IrReturn(Same(Rem(F(R(_a)), F(new IrConstRef(zero))), 0))) with { Constants = [zero] };
+    Assert.That(Whole(module), Is.SameAs(module), "a constant 0");
+  });
+
+  /// <summary>What no comparison asks for goes by the number, so that O0030 sees it is not 0.</summary>
+  [Test]
+  public void ARemainderByAConstant_IsNumbered() => Assert.Multiple(() => {
+    var remainder = Rem(R(_x), F(new IrConstRef(_size)));
+    var module = Module(new IrReturn(Bin(IrBinaryOp.Less, remainder, F64(1))));
+    Assert.That(((IrReturn)GoWholeRemainders.Numbered(module).Functions[0].Body.Statements[0]).Value, Is.EqualTo(Bin(IrBinaryOp.Less, Rem(R(_x), F64(16)), F64(1))));
+    foreach (var other in new IrExpr[] { Rem(R(_x), F(R(_a))), Bin(IrBinaryOp.Divide, R(_x), F(new IrConstRef(_size))), Rem(R(_x), F64(16)) }) {
+      var kept = Module(new IrReturn(Bin(IrBinaryOp.Less, other, F64(1))));
+      Assert.That(GoWholeRemainders.Numbered(kept), Is.SameAs(kept));
+    }
   });
 
   private static readonly IrExpr _length = new IrArrayLength(R(_bytes));
@@ -189,7 +206,7 @@ public sealed class WholeRemainderTests {
 
   [Test]
   public void ALengthAndTheSizeOfABlock_AreIntegers_UnlessO0030IsOff() => Assert.Multiple(() => {
-    Assert.That(Written(TargetPassOptions.Default), Does.Match(@"ize\) == 0 \|\| (length%|plyRemInt32\(length, )").And.Contain("%16 == 0").And.Not.Contain("math.Mod"));
+    Assert.That(Written(TargetPassOptions.Default), Does.Match(@"ize\) == 0 \|\| (length%|plyRemInt32\(length, )").And.Contain("%sIZE == 0").And.Not.Contain("math.Mod"));
     Assert.That(Written(TargetPassOptions.None), Does.Contain("math.Mod"));
     Assert.That(Written(new TargetPassOptions { Disabled = new HashSet<string> { "O0030" } }), Does.Contain("math.Mod"));
   });

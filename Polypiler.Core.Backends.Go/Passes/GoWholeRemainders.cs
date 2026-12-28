@@ -9,8 +9,8 @@ namespace Polypiler.Core.Backends.Go.Passes;
 
 /// <summary>
 /// The part of O0030 for a remainder of whole numbers whose divisor may be 0 (#4035): <c>length % size !== 0</c> is
-/// <c>size == 0 || length%size != 0</c>, for ECMA-262's remainder by 0 is NaN, which no number equals. A divisor that is
-/// an integer constant of the module is that number, so that <see cref="IrIntegralFloats"/> sees it is not 0.
+/// <c>size == 0 || length%size != 0</c>, for ECMA-262's remainder by 0 is NaN, which no number equals. A constant of the
+/// module that is not 0 needs no such test.
 /// </summary>
 /// <remarks>
 /// The divisor is read twice, and in front of the dividend: a dividend that may trap or does something is computed into
@@ -23,28 +23,40 @@ public static class GoWholeRemainders {
   /// <returns>The module rebuilt, or itself where it has none.</returns>
   public static IrModule Run(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
-    module = LibraryLegalization.Lower(module, () => throw new UnreachableException("The rewrite calls no function of a library."), (expression, _) => Named(expression) ?? (Of(expression) is { } compared && IrPurity.IsPure(compared.Dividend) ? compared.Written(compared.Dividend) : null));
+    module = Rewrite(module, expression => Of(expression) is { } compared && (compared.IsNever0 || IrPurity.IsPure(compared.Dividend)) ? compared.Written(compared.Dividend) : null);
     var functions = module.Functions.Select(function => new Names(function).Written()).ToList();
     return functions.Zip(module.Functions).All(pair => ReferenceEquals(pair.First, pair.Second)) ? module : module with { Functions = functions };
   }
 
-  /// <summary>A remainder by an integer constant of the module as one by its number; <see langword="null"/> for any other expression.</summary>
-  private static IrExpr? Named(IrExpr expression)
-    => expression is IrBinary { Op: IrBinaryOp.Remainder, Type.Kind: IrTypeKind.F64, Right: IrConvert { Operand: IrConstRef { Constant: { Type: { IsInteger: true, Bits: <= 32 }, Values: [var value] } } } } remainder
-      ? remainder with { Right = new IrConst(IrType.F64, BitConverter.DoubleToInt64Bits(value)) } : null;
+  /// <summary>
+  /// The module with every remainder of <c>f64</c> by an integer constant of the module as one by its number, so that
+  /// <see cref="IrIntegralFloats"/> sees it is not 0: behind the passes that keep the name.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <returns>The module rebuilt, or itself where it has none.</returns>
+  public static IrModule Numbered(IrModule module) {
+    ArgumentNullException.ThrowIfNull(module);
+    return Rewrite(module, expression => expression is IrBinary { Op: IrBinaryOp.Remainder, Type.Kind: IrTypeKind.F64, Right: IrConvert { Operand: IrConstRef { Type: { IsInteger: true, Bits: <= 32 }, Constant.Values: [var value] } } } remainder
+      ? remainder with { Right = new IrConst(IrType.F64, BitConverter.DoubleToInt64Bits(value)) } : null);
+  }
+
+  private static IrModule Rewrite(IrModule module, Func<IrExpr, IrExpr?> rewrite)
+    => LibraryLegalization.Lower(module, () => throw new UnreachableException("The rewrite calls no function of a library."), (expression, _) => rewrite(expression));
 
   /// <summary>The remainder of two integers compared with a constant.</summary>
   /// <param name="Dividend">The dividend.</param>
   /// <param name="Divisor">The divisor, of the same type, which may be read twice.</param>
+  /// <param name="IsNever0">Whether the divisor is a constant other than 0.</param>
   /// <param name="IsEqual">Whether it asks for equality.</param>
   /// <param name="Other">The constant.</param>
-  private sealed record Comparison(IrExpr Dividend, IrExpr Divisor, bool IsEqual, long Other) {
+  private sealed record Comparison(IrExpr Dividend, IrExpr Divisor, bool IsNever0, bool IsEqual, long Other) {
 
     /// <summary>The comparison, false for a divisor of 0 where it asks for equality and else true.</summary>
     public IrExpr Written(IrExpr dividend) {
       var (is0, same) = this.IsEqual ? (IrBinaryOp.NotEqual, IrBinaryOp.Equal) : (IrBinaryOp.Equal, IrBinaryOp.NotEqual);
-      return new IrBinary(this.IsEqual ? IrBinaryOp.LogicalAnd : IrBinaryOp.LogicalOr, new IrBinary(is0, this.Divisor, new IrConst(this.Divisor.Type, 0)),
-        new IrBinary(same, new IrBinary(IrBinaryOp.Remainder, dividend, this.Divisor), new IrConst(dividend.Type, this.Other)));
+      var compared = new IrBinary(same, new IrBinary(IrBinaryOp.Remainder, dividend, this.Divisor), new IrConst(dividend.Type, this.Other));
+      return this.IsNever0 ? compared
+        : new IrBinary(this.IsEqual ? IrBinaryOp.LogicalAnd : IrBinaryOp.LogicalOr, new IrBinary(is0, this.Divisor, new IrConst(this.Divisor.Type, 0)), compared);
     }
 
   }
@@ -57,11 +69,11 @@ public static class GoWholeRemainders {
 
     // A length is not negative: of 32 bits it has no remainder that overflows.
     var type = IsLength(dividend) && divisor.Type != IrType.U32 ? IrType.I32 : IrType.I64;
-    return new(As(type, dividend), As(type, divisor), comparison.Op == IrBinaryOp.Equal, other);
+    return new(As(type, dividend), As(type, divisor), read is IrConstRef, comparison.Op == IrBinaryOp.Equal, other);
   }
 
-  /// <summary>What may be read twice: a variable, or a field of what one holds.</summary>
-  private static bool IsPlace(IrExpr expression) => expression is IrLocalRef or IrFieldLoad { Target: IrLocalRef };
+  /// <summary>What may be read twice: a variable, a field of what one holds, or a constant other than 0.</summary>
+  private static bool IsPlace(IrExpr expression) => expression is IrLocalRef or IrFieldLoad { Target: IrLocalRef } or IrConstRef { Constant.Values: [not 0] };
 
   private static bool IsLength(IrExpr expression) => expression is IrArrayLength or IrIntrinsic { Op: IrIntrinsicOp.StrLength } or IrCollection { Op: IrCollectionOp.ListCount };
 

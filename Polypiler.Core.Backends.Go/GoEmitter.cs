@@ -366,7 +366,7 @@ public static partial class GoEmitter {
 
     // The words behind the trees: what is left of the floats is read as a word or is none. The next O0030 computes with them.
     if (narrows)
-      module = GoWholeTexts.Run(module);
+      module = GoWholeTexts.Run(GoWholeRemainders.Numbered(module));
     // Behind the integers, whose ranges it asks, and in front of the words of the floats, which are made of its own.
     if (Runs(BigWords, passes))
       module = GoBigWords.WithoutEmptied(module, Runs(OperatorCalls, passes) ? GoBigWords.Run(GoOperatorCalls.RunOfAnySize(module)) : GoBigWords.Run(module, false));
