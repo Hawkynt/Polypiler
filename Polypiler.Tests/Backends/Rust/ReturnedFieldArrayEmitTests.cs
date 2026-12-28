@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Frontends.JavaScript;
@@ -23,6 +24,7 @@ public sealed class ReturnedFieldArrayEmitTests {
       /** @returns {int32[]} */
       made() { return this.keep.slice(); }
       wrapped() { return this.r(); }
+      keepOf() { return this.keep; }
     }
 
     """;
@@ -69,6 +71,33 @@ public sealed class ReturnedFieldArrayEmitTests {
   public void AViewOfTheResultTheCallerWritesThrough_IsRefused() {
     const string User = "/** @returns {int32} */\nexport function run() { const t = new T(); const u = t.key(); const s = u.subarray(0, 2); s[1] = 4; return t.k[1]; }";
     Assert.That(RustCrates.Check(JavaScriptFrontend.Import("typed.mjs", Typed + User).Module!), Is.Not.Empty);
+  }
+
+  private static string Emitted(string user) => RustCrates.ModuleText(RustCrates.Emit(JavaScriptFrontend.Import("returned.mjs", Holder + user).Module!));
+
+  private static string Body(string text, string function) {
+    var start = text.IndexOf("pub fn " + function + "(", System.StringComparison.Ordinal);
+    return text[start..text.IndexOf("\n}\n", start, System.StringComparison.Ordinal)];
+  }
+
+  /// <summary>
+  /// The call split from the write runs for its effects alone (#4119): a variant of the method that gives back nothing, so the
+  /// field's vector is not cloned to be dropped; a getter that only gives the field back is not called at all.
+  /// </summary>
+  [Test]
+  public void TheSplitCall_RunsForItsEffectsWithoutACopy() {
+    var text = Emitted("/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; d.r()[1] = 9; return c.keep[1]; }");
+    var body = Body(text, "run");
+    Assert.That(body, Does.Not.Contain("d.r()"), body);
+    Assert.That(Regex.Count(body, @"r_effects\("), Is.EqualTo(1), body);
+    Assert.That(Regex.IsMatch(text, @"fn \w*r_effects\([^)]*\) \{"), Is.True, "the variant gives back nothing");
+  }
+
+  [Test]
+  public void AGetterThatOnlyGivesTheFieldBack_IsNotCalled() {
+    var body = Body(Emitted("/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; d.keepOf()[1] = 9; const l = d.keepOf(); l[0] = 1; return c.keep[1] + c.n; }"), "run");
+    Assert.That(body, Does.Not.Contain("keep_of"), body);
+    Assert.That(body, Does.Contain("d.keep.borrow_mut()[1] = 9"), body);
   }
 
   /// <summary>A C# property that gives back its field's array, written by the caller: the field is written, as .NET shares the one array (#4119).</summary>

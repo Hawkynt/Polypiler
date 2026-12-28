@@ -7,7 +7,8 @@ namespace Polypiler.Core.Backends.Rust.Emit;
 
 /// <summary>
 /// A method that gives back an array field of its object on every path, <c>r() { this.n++; return this.keep; }</c>, called directly
-/// where the caller writes the result (#4119): the call runs as a statement of its own, then the field of the receiver is read where
+/// where the caller writes the result (#4119): the call runs as a statement of its own - a variant of the method that gives back
+/// nothing, or no call at all of a getter that only gives the field back - then the field of the receiver is read where
 /// the result was, so the write reaches the field JavaScript and .NET share with the caller. The emitter gives the field's array a
 /// copy where a method returns it; read again as the field, the caller writes the field's own vector, or through a variable that
 /// names it (#2549).
@@ -32,17 +33,60 @@ internal static class ReturnedFields {
     if (returned.Count == 0)
       return module;
 
+    var calls = new Calls(returned, module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal));
     var changed = false;
     var functions = module.Functions.Select(function => {
       var written = WrittenLocals(function.Body);
-      var body = Block(function.Body, returned, written);
+      var body = Block(function.Body, calls, written);
       if (ReferenceEquals(body, function.Body))
         return function;
 
       changed = true;
       return function with { Body = body };
     }).ToList();
-    return changed ? module with { Functions = functions } : module;
+    return changed ? module with { Functions = [.. functions, .. calls.Variants.Values] } : module;
+  }
+
+  /// <summary>The methods that give back a field, the module's functions by name, and the variants of those called for their effects alone.</summary>
+  private sealed class Calls(Dictionary<string, IrField> returned, Dictionary<string, IrFunction> functions) {
+
+    /// <summary>The field each such method gives back.</summary>
+    public Dictionary<string, IrField> Returned { get; } = returned;
+
+    /// <summary>The variants made so far, by the name of the method they are made of.</summary>
+    public Dictionary<string, IrFunction> Variants { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The call run for its effects alone, whose result nobody reads: none at all of a getter that only gives the field back,
+    /// <c>r() { return this.keep; }</c>; otherwise a call of the method's variant that gives back nothing, so the field's array is
+    /// not copied to be dropped.
+    /// </summary>
+    public IrStmt[] Effects(IrExpr call) {
+      var (function, arguments) = call switch {
+        IrMethodCall method => (method.Method.Function, (IReadOnlyList<IrExpr>)[method.Target!, .. method.Arguments]),
+        IrCall direct => (direct.Function, direct.Arguments),
+        _ => throw new ArgumentException("no call of a method that gives back a field", nameof(call))
+      };
+      var callee = functions[function];
+      if (callee.Body.Statements is [IrReturn])
+        return [];
+
+      if (!this.Variants.TryGetValue(function, out var variant)) {
+        variant = callee with { Name = function + "$effects", IsPublic = false, ReturnType = IrType.Void, Body = Returning(callee.Body) };
+        this.Variants[function] = variant;
+      }
+
+      return [new IrExprStmt(new IrCall(variant.Name, IrType.Void, arguments))];
+    }
+
+    /// <summary>A block whose returns give back nothing, in it and in the blocks of its statements: the field each read is no effect.</summary>
+    private static IrBlock Returning(IrBlock block) => block with {
+      Statements = [.. block.Statements.Select(statement => statement switch {
+        IrReturn => new IrReturn(null),
+        IrBlock nested => Returning(nested),
+        _ => IrTree.Blocks(statement) is { Count: > 0 } blocks ? IrTree.With(statement, IrTree.Expressions(statement), [.. blocks.Select(Returning)]) : statement
+      })]
+    };
   }
 
   /// <summary>The array field a method gives back on every path, of its first parameter, which it never assigns; otherwise <see langword="null"/>.</summary>
@@ -86,18 +130,18 @@ internal static class ReturnedFields {
   }
 
   /// <summary>A block with such calls split, in it and in the blocks of its statements; the block itself where it has none.</summary>
-  private static IrBlock Block(IrBlock block, Dictionary<string, IrField> returned, HashSet<IrLocal> written) {
+  private static IrBlock Block(IrBlock block, Calls calls, HashSet<IrLocal> written) {
     var statements = new List<IrStmt>(block.Statements.Count);
     var changed = false;
     foreach (var statement in block.Statements) {
-      if (Split(statement, returned, written) is { } split) {
+      if (Split(statement, calls, written) is { } split) {
         changed = true;
         statements.AddRange(split);
         continue;
       }
 
       var blocks = IrTree.Blocks(statement);
-      var inner = statement is IrBlock nested ? [Block(nested, returned, written)] : blocks.Select(each => Block(each, returned, written)).ToList();
+      var inner = statement is IrBlock nested ? [Block(nested, calls, written)] : blocks.Select(each => Block(each, calls, written)).ToList();
       if (inner.Where((rewritten, index) => !ReferenceEquals(rewritten, blocks[index])).Any()) {
         changed = true;
         statements.Add(statement is IrBlock ? inner[0] : IrTree.With(statement, IrTree.Expressions(statement), inner));
@@ -110,18 +154,18 @@ internal static class ReturnedFields {
   }
 
   /// <summary>The call as a statement, then the statement with the field read where its result was; <see langword="null"/> for any other statement.</summary>
-  private static IrStmt[]? Split(IrStmt statement, Dictionary<string, IrField> returned, HashSet<IrLocal> written) {
+  private static IrStmt[]? Split(IrStmt statement, Calls calls, HashSet<IrLocal> written) {
     switch (statement) {
-      case IrStore { Array: var array, Index: var index, Value: var value } when Field(array, returned) is { } field && Quiet(index) && Quiet(value):
-        return [new IrExprStmt(array), new IrStore(field, index, value)];
+      case IrStore { Array: var array, Index: var index, Value: var value } when Field(array, calls.Returned) is { } field && Quiet(index) && Quiet(value):
+        return [.. calls.Effects(array), new IrStore(field, index, value)];
       case IrExprStmt { Expression: IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.ViewFill, Arguments.Count: > 0 } fill }
-        when Field(Viewed(fill.Arguments[0]), returned) is { } field && fill.Arguments.Skip(1).All(Quiet): {
+        when Field(Viewed(fill.Arguments[0]), calls.Returned) is { } field && fill.Arguments.Skip(1).All(Quiet): {
         // The fill of a view of the result, d.r().fill(x) of JavaScript, fills the view of the field.
         var target = fill.Arguments[0] is IrIntrinsic { Op: IrIntrinsicOp.ViewOf } view ? view with { Arguments = [field, .. view.Arguments.Skip(1)] } : (IrExpr)field;
-        return [new IrExprStmt(Viewed(fill.Arguments[0])), new IrExprStmt(fill with { Arguments = [target, .. fill.Arguments.Skip(1)] })];
+        return [.. calls.Effects(Viewed(fill.Arguments[0])), new IrExprStmt(fill with { Arguments = [target, .. fill.Arguments.Skip(1)] })];
       }
-      case IrDeclare { Local: var local, Initializer: { } initial } when written.Contains(local) && Field(initial, returned) is { } field:
-        return [new IrExprStmt(initial), new IrDeclare(local, field)];
+      case IrDeclare { Local: var local, Initializer: { } initial } when written.Contains(local) && Field(initial, calls.Returned) is { } field:
+        return [.. calls.Effects(initial), new IrDeclare(local, field)];
       default:
         return null;
     }
