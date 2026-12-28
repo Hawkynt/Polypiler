@@ -86,7 +86,7 @@ FNV-1a 64 and 32, SplitMix64, xorshift64 and xorshift32 written the idiomatic wa
 the emitted Python and the C# compiler's build, on arguments from 0 to beyond 2^70 and negative; node agrees
 with the interpreter on the emitted JavaScript. No solver, no timeout path.
 
-## Words across functions, in C++
+## Words across functions, in C++ and Go
 
 The pass sees one function at a time. The C++ backend goes on over the whole module (`CppWords`,
 [#3626](https://github.com/Hawkynt/Polypiler/issues/3626)). It first writes the functions of `bigint` that
@@ -149,6 +149,15 @@ and `i` below 8 is a word, with `i` below 9 it is none.
 
 Arrays and lists that go to another function or into a field keep `PlyBigInt`, and so do the fields, the methods and
 the functions a caller of the module may name.
+
+The Go backend does the same with `uint64` and `*big.Int` (`GoBigWords`,
+[#3924](https://github.com/Hawkynt/Polypiler/issues/3924)), and further through lists, parameters that are arrays,
+and methods no other type can see or override; all arrays that may be one object change together. The module calls a
+copy of a public function, `rotR64nWords`, whose own signature stays. A rotation is `bits.RotateLeft64(x, -n)`:
+
+```go
+s1 := bits.RotateLeft64(e, -14) ^ bits.RotateLeft64(e, -18) ^ bits.RotateLeft64(e, -41)
+```
 
 ## When it must not fire
 

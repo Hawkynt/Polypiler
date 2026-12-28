@@ -103,7 +103,7 @@ public sealed class ControlEmissionTests {
     var returns = new IrIf(Bin(IrBinaryOp.Less, R(_a), I(0)), Block(new IrReturn(I(-1))), Block(new IrReturn(I(1))));
     Assert.That(Text(IrType.I32, [_a], returns), Does.Contain("\tif a < 0 {\n\t\treturn -1\n\t}\n\treturn 1\n}"));
     var declares = new IrIf(R(_c), Block(new IrReturn(I(-1))), Block(new IrDeclare(_i, R(_a)), new IrReturn(R(_i))));
-    Assert.That(Text(IrType.I32, [_a, _c], declares), Does.Contain("\t} else {\n\t\ti := a\n\t\treturn i\n\t}\n}"));
+    Assert.That(Text(IrType.I32, [_a, _c], declares), Does.Contain("\tif c {\n\t\treturn -1\n\t}\n\ti := a\n\treturn i\n}"));
   }
 
   [Test]
