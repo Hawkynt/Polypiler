@@ -443,6 +443,18 @@ mixWhole(r, k, j) // t = uint32(r[0]); …; r[0] = int32(Rotl16(…))
 mashWords(r, k)
 ```
 
+The ECMA-262 text of a number asks for an integer as an index does ([#4025](https://github.com/Hawkynt/Polypiler/issues/4025)):
+below `2^53` a whole number is its digits, and `-0` is `0`, so nothing the integer loses is seen. `GoWholeTexts` puts a
+conversion around the number of each such text, runs `IrIntegralFloats`, and takes back the conversions that are still ones
+of an `f64`: a fraction, a parameter, a variable that grows without a bound. .NET's text writes `-0` and is left alone.
+
+```go
+// before
+description = "Test vector #" + plyFormatEcma(float64(index)+1.0)
+// after
+description = "Test vector #" + strconv.FormatInt(int64(index)+1, 10)
+```
+
 ### In C++
 
 `CppEmitter.Legalize` runs the pass with `i64` behind the conditions that are constants, and once more over the helpers

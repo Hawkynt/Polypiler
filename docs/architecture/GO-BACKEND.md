@@ -100,6 +100,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | string of an array of code units, its code units (#3053) | `plyTextOfUnits(a)`, `plyTextOfUnitRange(a, i, n)`; `utf16.Encode([]rune(s))` |
 | test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags; [below](#regular-expressions) |
 | text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
+| text of an `f64` by ECMA-262 that can only be whole, `"#" + (index + 1)` (#4025) | `strconv.FormatInt(int64(index)+1, 10)`: the text of the integer O0030 computes. `GoWholeTexts` runs O0030 with these texts in it. `-0` is `0` in both; .NET's text, which keeps the sign, is not one of them |
 | number read by ECMA-262 (#3734) | `plyParseNumberEcma(s)` for `Number(s)`, `plyParseFloatEcma(s)`: the grammar first, then `strconv.ParseFloat` |
 | number read as .NET's `Parse` does (#3734) | `int32(plyParseInt(s, 32))`, `uint8(plyParseUint(s, 8))`, `plyParseFloat(s, 64)`; a malformed text panics with `invalid format`, an integer outside its type with `integer overflow` |
 | text of an `f64` or `f32` by .NET (#3734) | `plyFormatDotNet(x, 64)`, `plyFormatDotNet(float64(x), 32)`: the shortest digits of `strconv.FormatFloat`, with an exponent from 1E+17 (1E+09) on and below 0.0001 |

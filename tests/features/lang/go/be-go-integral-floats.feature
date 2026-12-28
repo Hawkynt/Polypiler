@@ -1,6 +1,6 @@
 @EndToEnd @Layer.go
 Feature: Go backend: whole-number arithmetic
-  O0030 in Go (#3097, #3242, #3260, #3579): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on
+  O0030 in Go (#3097, #3242, #3260, #3579, #4025): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on
   integers; what shows the sign of a zero stays a float64.
 
   Scenario: An index of whole numbers is computed with integers
@@ -66,3 +66,16 @@ Feature: Go backend: whole-number arithmetic
     When it is translated to Go
     Then the package contains "0xFFF8000000000000"
     And "f" of 1 is 1 and of 2 is 2
+
+  Scenario: The text of a whole number is that of an integer
+    Given the JavaScript source "export function f(n) { const s = '#' + ((n | 0) + 1); return (s.length * 1000 + s.charCodeAt(s.length - 1)) | 0; }"
+    When it is translated to Go
+    Then the package contains "strconv.FormatInt(int64(n)+1, 10)"
+    And the package does not contain "plyFormatEcma"
+    And "f" of 9 is 3048 and of 2147483647 is 11056
+
+  Scenario: The text of a number with a fraction is ECMA-262's
+    Given the JavaScript source "export function g(n) { const s = '' + (n | 0) / 2; return s.length; }"
+    When it is translated to Go
+    Then the package contains "plyFormatEcma("
+    And "g" of 4 is 1 and of 5 is 3
