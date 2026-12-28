@@ -107,7 +107,9 @@ and a constant replacement whose only pattern is `$$`: a function of the module 
 code units and replaces every match with `g` and the first without, so no backend needs a
 regular-expression engine for it; `replaceAll` without `g` is refused, as node throws a `TypeError`. `split` by such a literal
 without a limit is a function of the module per pattern as well, which collects the pieces between the matches,
-an empty one before a match at the start and after one at the end, the whole string where nothing matches (#2743). An operand that the translation reads twice - the
+an empty one before a match at the start and after one at the end, the whole string where nothing matches (#2743).
+The flag `u` (#3768) is taken by all three where the set holds no code point above U+FFFF; `\p{L}` holds some and is refused
+there. An operand that the translation reads twice - the
 receiver and the position of `charAt`, the positions of `substring`, a needle `$&` repeats - is
 evaluated once into a local where it has an effect, the receiver first where an argument has one, so
 every effect happens once and in JavaScript's order (#2477).
