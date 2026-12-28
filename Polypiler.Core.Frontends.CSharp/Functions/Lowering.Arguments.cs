@@ -10,7 +10,8 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// <summary>
 /// The arguments of a call of something the source declares (#2893): a call of the IR passes one per
 /// parameter, in parameter order, so a named argument goes to the parameter of its name and one left out
-/// is the constant its declaration gives it.
+/// is the constant its declaration gives it. A <c>params</c> array (#4113) is a parameter like any other, and the
+/// arguments a call lists for it are a new array.
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -23,11 +24,14 @@ internal sealed partial class Lowering {
     var values = new IrExpr?[method.Parameters.Length];
     var handed = new List<(IParameterSymbol Parameter, Cursor Cursor, ExpressionSyntax Named)>();
     var written = new List<(int Position, IrExpr Value)>();
+    var single = this.IsExpanded(method, arguments) ? method.Parameters.Length - 1 : arguments.Count;
     for (var index = 0; index < arguments.Count; ++index) {
-      var position = arguments[index].NameColon is { Name.Identifier.ValueText: var name } ? method.Parameters.First(parameter => parameter.Name == name).Ordinal : index;
-      if (position >= values.Length)
-        throw new UnsupportedException(node, "a params parameter");
+      if (index >= single) {
+        written.Add((single, values[single] = this.ListedArguments(method.Parameters[single], arguments.Skip(single), node)));
+        break;
+      }
 
+      var position = arguments[index].NameColon is { Name.Identifier.ValueText: var name } ? method.Parameters.First(parameter => parameter.Name == name).Ordinal : index;
       if (this.HandedCursor(method.Parameters[position]) is { } cursor) {
         handed.Add((method.Parameters[position], cursor, arguments[index].Expression));
         continue;
@@ -57,7 +61,23 @@ internal sealed partial class Lowering {
 
   /// <summary>The value of a parameter the call has no argument for.</summary>
   private IrExpr LeftOut(IParameterSymbol parameter, SyntaxNode node)
-    => parameter.IsParams ? throw new UnsupportedException(node, "a params parameter") : this.DefaultOf(parameter, node);
+    => parameter.IsParams ? this.ListedArguments(parameter, [], node) : this.DefaultOf(parameter, node);
+
+  /// <summary>Whether a parameter is a <c>params</c> array, which is passed as any other array.</summary>
+  private static bool IsListed(IParameterSymbol parameter) => parameter is { IsParams: true, Type: IArrayTypeSymbol };
+
+  /// <summary>Whether a call lists the elements of a <c>params</c> parameter one by one, and does not pass the array.</summary>
+  private bool IsExpanded(IMethodSymbol method, IReadOnlyList<ArgumentSyntax> arguments)
+    => method.Parameters is [.., { IsParams: true } listed] && arguments.Count >= method.Parameters.Length && arguments[method.Parameters.Length - 1] is { NameColon: null } first
+      && (arguments.Count > method.Parameters.Length || !SymbolEqualityComparer.Default.Equals(model.GetTypeInfo(first.Expression).ConvertedType, listed.Type));
+
+  /// <summary>The array of the arguments a call lists for a <c>params</c> parameter.</summary>
+  private IrIntrinsic ListedArguments(IParameterSymbol parameter, IEnumerable<ArgumentSyntax> arguments, SyntaxNode node) {
+    if (!IsListed(parameter) || this.Map(parameter.Type, node) is not { IsArray: true } type)
+      throw new UnsupportedException(node, $"a params parameter of the type {parameter.Type.ToDisplayString()}");
+
+    return new(IrIntrinsicOp.ArrayOf, type, [.. arguments.Select(argument => this.Converted(this.Value(argument.Expression), type.Element!))]);
+  }
 
   /// <summary>
   /// The constant a declaration gives a parameter, as one of the parameter's type, or the empty view of a

@@ -214,6 +214,8 @@ internal sealed partial class Lowering {
         return Str(IrIntrinsicOp.StrJoin, IrType.String, Operand(0), this.Read(operands[1]));
       case ("Join", true, >= 2) when types[0] == SpecialType.System_String && operands.Skip(1).All(this.IsString):
         return Str(IrIntrinsicOp.StrJoin, IrType.String, Operand(0), new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.String), [.. operands.Skip(1).Select(this.Value)]));
+      case ("IsNullOrEmpty" or "IsNullOrWhiteSpace", true, 1):
+        return this.IsEmptyText(Operand(0), method.Name != "IsNullOrEmpty");
       case ("Substring", false, 1 or 2):
         return Str(IrIntrinsicOp.StrSubstring, IrType.String, [Receiver(), .. operands.Select(this.Value)]);
       case ("IndexOf", false, 1 or 2) when unit && types.Skip(1).All(type => type == SpecialType.System_Int32):

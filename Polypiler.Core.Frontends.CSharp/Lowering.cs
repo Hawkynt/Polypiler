@@ -170,6 +170,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     };
     if (this._namesListInterface)
       module = module with { Caveats = [.. module.Caveats, CSharpFrontend.ListInterface] };
+    if (this._asksForNoText)
+      module = module with { Caveats = [.. module.Caveats, CSharpFrontend.NullText] };
     if (this._sortsByComparison)
       module = module with { Caveats = [.. module.Caveats, CSharpFrontend.Sort] };
     if (this._diagnostics.Count == 0)
@@ -319,7 +321,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       var parameterSymbol = symbol.Parameters[index];
       if (index < syntax.Count) {
         var parameter = syntax[index];
-        if (PassingOf(parameter) is [var passing, ..] && !this.TakesByReference(symbol, receiver, parameter, parameterSymbol))
+        if (PassingOf(parameter) is [var passing, ..] && !IsListed(parameterSymbol) && !this.TakesByReference(symbol, receiver, parameter, parameterSymbol))
           throw new UnsupportedException(parameter, passing.Text);
 
         if (parameterSymbol.IsOptional)
@@ -1186,8 +1188,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return held.Type == type ? held : throw new UnsupportedException(cast, $"a cast of {held.Type} to {model.GetTypeInfo(cast).Type!.ToDisplayString()}");
       case CastExpressionSyntax cast:
         return this.Converted(this.Value(cast.Expression), type, this.IsChecked(cast));
-      case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: RangeExpressionSyntax }] } element when model.GetTypeInfo(element.Expression).Type?.SpecialType == SpecialType.System_String:
-        throw new UnsupportedException(element, "a range of a string");
+      case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: RangeExpressionSyntax part }] } element when model.GetTypeInfo(element.Expression).Type?.SpecialType == SpecialType.System_String:
+        return this.TextRange(element, part);
       case ElementAccessExpressionSyntax element when IsGrid(model.GetTypeInfo(element.Expression).Type):
         return this.GridElement(element);
       case InvocationExpressionSyntax call when this.MeasuredGrid(call) is { } table:
@@ -1467,8 +1469,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case ("System.Array", "Fill", 2):
         return new IrIntrinsic(IrIntrinsicOp.ArrayFill, type, [this.Written(operands[0]), this.Value(operands[1])]);
       case ("System.Array", "Clear", 1):
-        this.RefuseDefault(this.Map(model.GetTypeInfo(operands[0]).Type, operands[0]).Element!, operands[0]);
-        return new IrIntrinsic(IrIntrinsicOp.ArrayClear, type, [this.Written(operands[0])]);
+        var emptied = this.Written(operands[0]);
+        this.RefuseDefault(emptied.Type.Element!, operands[0]);
+        return new IrIntrinsic(IrIntrinsicOp.ArrayClear, type, [emptied]);
       case ("System.Math" or "System.MathF", "Round", 2) when method.Parameters[1].Type.Name == "MidpointRounding":
         // The mode has to be one of the two the IR has, written as a constant.
         return model.GetConstantValue(operands[1]).Value switch {

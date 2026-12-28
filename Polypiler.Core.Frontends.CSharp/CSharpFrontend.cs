@@ -96,6 +96,12 @@ public static class CSharpFrontend {
   /// </summary>
   public const string ListInterface = "cs-list-interface";
 
+  /// <summary>
+  /// The caveat of a module whose source asks <c>string.IsNullOrEmpty</c> or <c>IsNullOrWhiteSpace</c>: no string of
+  /// the module is <c>null</c>, so they ask for the empty text alone, and a caller has to pass a string.
+  /// </summary>
+  public const string NullText = "cs-null-text";
+
   private static readonly Lazy<MetadataReference> _coreLibrary = new(() => Loaded(typeof(object).Assembly));
   private static readonly Lazy<MetadataReference> _runtime = new(() => Loaded(System.Reflection.Assembly.Load("System.Runtime")));
   private static readonly Lazy<MetadataReference> _console = new(() => Loaded(typeof(Console).Assembly));
