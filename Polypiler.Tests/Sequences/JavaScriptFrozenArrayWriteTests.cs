@@ -367,7 +367,8 @@ public sealed class JavaScriptFrozenArrayWriteTests {
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
     var boundary = result.Module!.FrozenBoundary;
     var marked = kind switch {
-      "global" => boundary.Globals.Count, _ => boundary.Results.Count
+      "global" => boundary.Globals.Count,
+      _ => boundary.Results.Count
     };
     Assert.That(marked, Is.EqualTo(1), IrFrozenBoundary.Describe(result.Module));
     Assert.That(boundary.Writes, Has.Count.EqualTo(1));
