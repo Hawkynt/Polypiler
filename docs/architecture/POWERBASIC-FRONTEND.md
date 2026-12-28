@@ -27,6 +27,11 @@ beside it, is refused with PLY1201.
 
 ## Parsing
 
+`polypiler translate` reads a program and the files it includes a byte per character (#3976): PowerBASIC's
+strings are bytes and DOS sources hold CP437 above 127, so the bytes 0 to 255 are the characters 0 to 255.
+A file that starts with UTF-8's byte order mark is read as UTF-8. Standard output is still written as UTF-8
+(#3977); files keep a byte per character.
+
 `Parsing/PbLexer.cs` reads the source line by line: it joins the lines a ` _` continues, drops a
 Ctrl+Z at the end, evaluates `$IF`/`$ELSEIF`/`$ELSE`/`$ENDIF` over the equates defined so far (`%NAME =
 constant`), reads `$INCLUDE` files and the sources of `$LINK` units up to 16 deep, splits `NEXT i, j` into two `NEXT`s and keeps the
