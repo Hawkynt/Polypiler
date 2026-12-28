@@ -285,17 +285,24 @@ public static partial class RustEmitter {
       return false;
     }
 
-    /// <summary>Whether a statement writes the elements of an array a test names: a store, a step, a fill or a copy into it, a writable view, a call that writes its parameter.</summary>
-    private bool WritesArray(IrStmt statement, Func<IrExpr, bool> names)
-      => statement is IrStore { Array: var stored } && names(stored)
-        || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node switch {
+    /// <summary>
+    /// Whether a statement writes the elements of an array a test names: a store, a step, a fill or a copy into it, a writable
+    /// view other than the one a copy reads (<c>Array.from(d)</c>, <c>d.slice(0, n)</c> of a typed array, hash/darkcrypt-md6.js and
+    /// modes/siv.js), a call that writes its parameter.
+    /// </summary>
+    private bool WritesArray(IrStmt statement, Func<IrExpr, bool> names) {
+      var nodes = IrTree.Expressions(statement).SelectMany(IrTree.Nodes).ToList();
+      var copied = nodes.OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewToArray).Select(node => node.Arguments[0]).ToHashSet(ReferenceEqualityComparer.Instance);
+      return statement is IrStore { Array: var stored } && names(stored)
+        || nodes.Any(node => node switch {
           IrStep { Target: IrArrayLoad load } => names(load.Array),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => names(copy.Arguments[2]),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } fill => names(fill.Arguments[0]),
-          IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsWritableSequence: true } view => names(view.Arguments[0]),
+          IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsWritableSequence: true } view when !copied.Contains(view) => names(view.Arguments[0]),
           IrCall call => this._arrays.TryGetValue(call.Function, out var callee) && callee.MutableParameters.Any(index => index < call.Arguments.Count && names(call.Arguments[index])),
           _ => false
         });
+    }
 
   }
 

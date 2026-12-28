@@ -41,6 +41,31 @@ public sealed class ReturnedFieldArrayEmitTests {
   [TestCase("/** @returns {int32} */\nexport function run() { const c = new C(); const d = c; const l = d.made(); l[1] = 9; return l[1] + c.keep[1]; }", TestName = "AnArrayTheMethodMakes_IsTheCallersOwn")]
   public void AFieldsArrayNoCallerWrites(string user) => Assert.That(Problems(user), Has.None.Contain(Refusal));
 
+  private const string Typed = """
+    class T {
+      constructor() { /** @type {uint8[]} */ this.k = new Uint8Array(4); }
+      /** @returns {uint8[]} */
+      key() { return this.k; }
+    }
+
+    """;
+
+  /// <summary>
+  /// A copy of a typed array a method gives back only reads it (hash/darkcrypt-md6.js's <c>Array.from(this.state.final())</c>,
+  /// modes/siv.js's <c>cipher.key.slice(0, n)</c>): the caller writes its own copy, never the field's array. A view of it the
+  /// caller writes through stays refused.
+  /// </summary>
+  [TestCase("/** @returns {int32} */\nexport function run() { const t = new T(); const d = t.key(); const c = Array.from(d); c[0] = 9; return c[0] + t.k[0]; }", TestName = "ACopyOfTheResultTheCallerWrites_IsTaken")]
+  [TestCase("/** @returns {int32} */\nexport function run() { const t = new T(); const s = t.key().slice(0, 2); s[1] = 4; return s[1] + t.k[1]; }", TestName = "APartOfTheResultTheCallerWrites_IsTaken")]
+  public void ACopyOfATypedArrayAMethodGivesBack(string user)
+    => Assert.That(RustCrates.Check(JavaScriptFrontend.Import("typed.mjs", Typed + user).Module!), Is.Empty);
+
+  [Test]
+  public void AViewOfTheResultTheCallerWritesThrough_IsRefused() {
+    const string User = "/** @returns {int32} */\nexport function run() { const t = new T(); const u = t.key(); const s = u.subarray(0, 2); s[1] = 4; return t.k[1]; }";
+    Assert.That(RustCrates.Check(JavaScriptFrontend.Import("typed.mjs", Typed + User).Module!), Is.Not.Empty);
+  }
+
   /// <summary>A C# property that gives back its field's array, written by the caller: refused, as .NET shares the one array.</summary>
   [Test]
   public void ACSharpPropertyWhoseArrayACallerWrites_IsRefused() {
