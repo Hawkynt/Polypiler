@@ -25,14 +25,17 @@ public sealed record CSharpCorpusVector(IReadOnlyList<string> Arguments, string 
 /// <param name="Vectors">Its published values, possibly none.</param>
 /// <param name="Throws">Whether the original rejects some inputs, by any exception; a translation then has to reject the same ones.</param>
 /// <param name="Decodes">The encoder whose streams are the inputs, <c>LzfxCompressor.Compress</c>: a method of a class in the fixture's files.</param>
-public sealed record CSharpCorpusMethod(string Name, IReadOnlyList<CSharpCorpusVector> Vectors, bool Throws = false, string? Decodes = null);
+/// <param name="Values">The arguments of parameters that do not take any value, by the parameter: the sizes of a hash, an escape byte (#3858). Written as those of a vector.</param>
+public sealed record CSharpCorpusMethod(
+  string Name, IReadOnlyList<CSharpCorpusVector> Vectors, bool Throws = false, string? Decodes = null, IReadOnlyDictionary<string, IReadOnlyList<string>>? Values = null);
 
 /// <summary>One class of a pinned C# file (#2886).</summary>
 /// <param name="Id">The name of the entry, <c>checksum.adler</c>.</param>
 /// <param name="Fixture">The fixture of <c>corpus.yaml</c> whose file declares the class.</param>
 /// <param name="Type">The class.</param>
 /// <param name="Methods">The methods to check, at least one.</param>
-public sealed record CSharpCorpusEntry(string Id, string Fixture, string Type, IReadOnlyList<CSharpCorpusMethod> Methods);
+/// <param name="Uses">The other types of the fixture's files the class needs, which are translated with it (#3858).</param>
+public sealed record CSharpCorpusEntry(string Id, string Fixture, string Type, IReadOnlyList<CSharpCorpusMethod> Methods, IReadOnlyList<string>? Uses = null);
 
 /// <summary>
 /// <c>tooling/corpus/csharp.yaml</c> (#2886): the classes of pinned C# repositories that are translated
