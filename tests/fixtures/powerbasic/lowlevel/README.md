@@ -20,5 +20,5 @@ what the program prints when it is built by the pinned PB-Compiler
 (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e) for Linux with `pbc --platform x64` and
 run in an empty directory.
 
-`UNIONS` writes and reads its record at byte 0 of a BINARY file, where PowerBASIC 3.50 counts the position
-of `GET` and `PUT` from (#4116); PBC.EXE under DOSBox-X prints `UNIONS.expected` as it stands.
+`UNIONS.expected` is captured from PowerBASIC 3.50 PBC.EXE under DOSBox-X: its `PUT #1, 1, h` and
+`GET #1, 1, h2` are at byte 1 of the BINARY file, which PowerBASIC 3.50 counts from 0 (#4116).

@@ -1,7 +1,7 @@
-' FIELD windows with LSET and RSET, bare PUT and GET, SETEOF
-OPEN "F.DAT" FOR RANDOM AS #1 LEN = 15
+' FIELD windows with LSET and RSET, bare PUT and GET, a window cut at the record, SETEOF
+OPEN "F.DAT" FOR RANDOM AS #1 LEN = 12
 FIELD #1, 4 AS a$, 6 AS b$, 5 AS c$
-PRINT LEN(a$); LEN(b$); LEN(c$)
+PRINT LEN(a$); LEN(b$); LEN(c$); "["; a$; "]"
 LSET a$ = "ab"
 RSET b$ = "xyz"
 LSET c$ = "123456"
@@ -17,7 +17,7 @@ GET #1, 5
 PRINT ASC(a$); LEN(a$)
 PRINT LOF(1)
 CLOSE #1
-OPEN "F.DAT" FOR RANDOM AS #2 LEN = 15
+OPEN "F.DAT" FOR RANDOM AS #2 LEN = 12
 FIELD #2, 12 AS total$
 Show 1
 Show 2
