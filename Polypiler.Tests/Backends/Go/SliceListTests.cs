@@ -90,12 +90,14 @@ public sealed class SliceListTests {
 
   [Test]
   public void TheArrayReturned_IsACopy_WhereSomebodyMayHaveTheList() {
-    var keep = new IrFunction("keep", false, IrType.Void, [Other], [], Block());
+    var held = new IrGlobal("held", Ints, Op(IrCollectionOp.ListNew, Ints));
+    var keep = new IrFunction("keep", false, IrType.Void, [Other], [], Block(new IrGlobalAssign(held, R(Other))));
     var passed = Function("f", Array, [], Made(), Do(IrCollectionOp.ListAdd, R(List), I(1)), new IrExprStmt(new IrCall("keep", IrType.Void, [R(List)])), Copy(List));
     var handled = Function("f", Array, [], Made(), new IrTry(Block(Do(IrCollectionOp.ListAdd, R(List), I(1)), Copy(List)), [], Block(Do(IrCollectionOp.ListClear, R(List)))));
     var stored = L("r", Array);
     Assert.Multiple(() => {
-      Assert.That(Text(new IrModule("M", [passed, keep])), Does.EndWith("return slices.Clone(l)"));
+      Assert.That(Text(new IrModule("M", [passed, keep]) { Globals = [held] }), Does.EndWith("return slices.Clone(l)"));
+      Assert.That(Text(new IrModule("M", [passed, keep with { Body = Block() }])), Does.EndWith("return l"), "a function that does not keep it");
       Assert.That(Text(new IrModule("M", [handled])), Does.Contain("slices.Clone(l)"), "a handler runs behind the return");
       Assert.That(Text(Array, [], null, Made(), new IrDeclare(stored, Copy(List).Value), Do(IrCollectionOp.ListAdd, R(List), I(1)), new IrReturn(R(stored))), Does.Contain("r := slices.Clone(l)"), "the list goes on");
       Assert.That(Text(Array, [Other], null, Copy(Other)), Is.EqualTo("return slices.Clone(*k)"), "a parameter");
