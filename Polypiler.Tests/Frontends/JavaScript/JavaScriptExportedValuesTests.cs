@@ -231,6 +231,27 @@ public sealed class JavaScriptExportedValuesTests {
   }
 
   /// <summary>
+  /// An exported const that holds rows, a list of arrays rather than an array, is read-only and keeps the name of a constant on each target,
+  /// as a table of one dimension does: C# a read-only field, Python and Perl its capitals, never the snake_case of a variable the module writes.
+  /// </summary>
+  [TestCase("csharp", "public static readonly global::System.Collections.Generic.List<int[]> B ")]
+  [TestCase("javascript", "export const B ")]
+  [TestCase("python", "__all__ = [\"B\", \"run\"]")]
+  [TestCase("perl", "@EXPORT_OK = qw($B run)")]
+  public void AnExportedConstOfRows_KeepsTheNameOfAConstant(string target, string expected) {
+    var (exitCode, error, text) = this.Translate("\"use strict\"; const B = Object.freeze([Object.freeze([1, 2]), Object.freeze([3, 4])]); function run() { return 1; } module.exports = { B, run };", "m.js", target);
+    Assert.That(exitCode, Is.EqualTo(0), error);
+    Assert.That(text, Does.Contain(expected), text);
+  }
+
+  /// <summary>Equivalence: an exported const is read-only in the IR, an exported let, which the module may write, and a const nobody exports are not.</summary>
+  [TestCase("export const B = [[1, 2], [3, 4]]; export function run() { return B.length; }", "B", IrGlobalMutability.ReadOnly)]
+  [TestCase("export let B = [[1, 2], [3, 4]]; export function run() { return B.length; }", "B", IrGlobalMutability.Mutable)]
+  [TestCase("const B = [[1, 2], [3, 4]]; export function run() { return B.length; }", "B", IrGlobalMutability.Mutable)]
+  public void AnExportedConst_IsReadOnly(string source, string name, IrGlobalMutability expected)
+    => Assert.That(Imported(Module(source)).Globals.Single(global => global.Name == name).Mutability, Is.EqualTo(expected));
+
+  /// <summary>
   /// A later write to an exported let stays the module's own: C# hands it out as a property with a private setter, which callers read
   /// and cannot write, as an importer of the binding cannot - a let the module never writes again as well, of the type its value has.
   /// </summary>
