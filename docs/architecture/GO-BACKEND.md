@@ -71,7 +71,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | list (#2890) | `*[]T`, a pointer to a slice, since every holder of a list sees its length change; `nil` the absent list, identity `==`; the operations below |
 | map, set (#3088) | `map[K]V`, `map[K]struct{}`; `*plyOrderedMap[K, V]` where the order can be seen or a key may be a NaN; [below](#maps-and-sets) |
 | view, memory ([views](../reference/views.md), #2950) | the slice `[]T` of the same elements; the operations below |
-| integer of any size, `bigint` (#3010) | `*big.Int`, never `nil` and never changed once made; [below](#integers-of-any-size) |
+| integer of any size, `bigint` (#3010) | `*big.Int`, never `nil` and never changed once made; `uint64` where it is a word (#3924); [below](#integers-of-any-size) |
 | struct | struct type with exported fields; `==` where Go compares as the IR does, otherwise a generated `plyEqual<T>`; [below](#equality-by-value) |
 | constant | a typed literal; a constant expression folded with the IR's semantics first, since Go folds exactly and refuses an overflow; NaN, infinities and -0 through `math` |
 | `Add` `Sub` `Mul`, bitwise | Go's operator; on a narrow type widened and narrowed back, the operator of the narrow type |
@@ -365,6 +365,23 @@ caller of the package must not change one it gave or got.
 | to an integer, wrapping; checked | `uint8(plyBigLow(a))`, the low 64 bits read from the words without a new integer; `plyBigToInt32(a)`, `integer overflow` outside the type. `Int64` and `Uint64` of a value outside their range are undefined |
 | to `f64`; from floating point | `plyBigToFloat64(a)`, the nearest number, ties to even, an infinity beyond; `plyBigFromFloat64(x)`, truncated, `integer overflow` for a NaN or an infinity |
 | a local, global, field or element of a new array nothing was stored into | the constant 0, where Go would leave `nil`: `v := plyBig0`, `&T{Sum: plyBig0}`, `plyNewBigs(int(n))`. A field that is stored into first gets none |
+
+A number that is a word of 64 bits is `uint64` instead, across the functions, methods, arrays and lists of the
+module (#3924, `GoBigWords`, part of O0062):
+
+```go
+func rotR64nWords(value uint64, positions int32) uint64
+s1 := bits.RotateLeft64(e, -14) ^ bits.RotateLeft64(e, -18) ^ bits.RotateLeft64(e, -41)
+```
+
+- A variable, a parameter, a result or the elements of all arrays and lists that may be one object change together,
+  where every value they are given is in `[0, 2^64)` or every read needs their low 64 bits alone
+  ([O0062](../optimizations/O0062-python-int-specialization.md#words-across-functions-in-c-and-go)).
+- A function of `bigint` that is one operator, `andN(a, b)`, is written where it is called, `a & b`.
+- `x >> n | x << 64 - n` is `bits.RotateLeft64`. A count that may be 64 or more keeps the number of any size.
+- A public function or an exported method keeps its signature. Where a public function takes or gives such a number,
+  the module calls a copy of it, `rotR64nWords`.
+- Fields, globals, and what a closure, a reference or a virtual method holds stay `*big.Int`.
 
 A search in a list of them is `PLY2151`. The text comes from the frontend's own function, digit by digit.
 
