@@ -102,7 +102,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Runs a step for what it finds out alone: every local, statement and helper it made is forgotten.</summary>
   private T Probe<T>(Func<T> step) {
-    var (locals, names, pending, helpers, flags) = (this._locals.Count, this._localNames.ToList(), this._pending.Count, this._helpers.Keys.ToList(), this._flags.Count);
+    var (locals, names, pending, helpers, flags, lowered) = (this._locals.Count, this._localNames.ToList(), this._pending.Count, this._helpers.Keys.ToList(), this._flags.Count, this._lowered.Count);
     ++this._probing;
     try {
       return step();
@@ -113,8 +113,11 @@ internal sealed partial class KotlinLowerer {
       this._localNames.Clear();
       this._localNames.UnionWith(names);
       this._pending.RemoveRange(pending, this._pending.Count - pending);
-      foreach (var helper in this._helpers.Keys.Except(helpers).ToList())
-        this._helpers.Remove(helper);
+      // A function the probe lowered - a local function of the lambda, cached and not lowered again - stays in the
+      // module, and so do the helpers it may call (#3800).
+      if (this._lowered.Count == lowered)
+        foreach (var helper in this._helpers.Keys.Except(helpers).ToList())
+          this._helpers.Remove(helper);
     }
   }
 
@@ -208,6 +211,12 @@ internal sealed partial class KotlinLowerer {
 
     if (this.JavaNioTypeNamed(type) is { } nio)
       return nio;
+
+    if (this.CharsetTypeNamed(type) is { } charset)
+      return charset;
+
+    if (this.StringBuilderTypeNamed(type) is { } builder)
+      return builder;
 
     if (this.LibraryType(type) is { } library)
       return library;
