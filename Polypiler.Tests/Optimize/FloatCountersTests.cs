@@ -299,13 +299,36 @@ public sealed class FloatCountersTests {
     Assert.That(FloatCounters.Run(module), Is.SameAs(module));
   }
 
-  /// <summary>Test design 10: the variable of the name and the type the integer would have.</summary>
-  [Test]
-  public void ANamesake_KeepsTheDouble() {
-    var namesake = L("p", IrType.I32);
-    var module = Module(Set(_p, F64(3)), new IrDeclare(namesake, I(4)), Take(_p), Set(_t, Plus(R(_t), R(namesake))));
-    Assert.That(FloatCounters.Run(module), Is.SameAs(module));
+  /// <summary>Test design 10: beside a variable of its name and the type of the integer, that has a name of its own (#3956).</summary>
+  [TestCase("p", "i32", 3.0, "p2", Whole)]
+  [TestCase("p2", "i32", 3.0, "p", Whole)]
+  [TestCase("p", "i64", 3.0, "p", Whole)]
+  [TestCase("p", "i32", 4294967296.0, "p", Long)]
+  [TestCase("p", "i32", 0.5, "p", Double)]
+  public void ANamesake_KeepsItsName(string taken, string takenType, double value, string name, string type) {
+    var namesake = L(taken, takenType == Whole ? IrType.I32 : IrType.I64);
+    var module = Module(Set(_p, F64(value)), new IrDeclare(namesake, new IrConst(namesake.Type, 4)), Take(_p), Set(_t, Plus(R(_t), Int(F(R(namesake))))));
+    var locals = FloatCounters.Run(module).Functions[0].Locals;
+    Assert.That(locals.Select(local => $"{local.Name} {local.Type}".ToLowerInvariant()), Is.EquivalentTo(new[] { "t i32", $"{taken} {takenType}", $"{name} {type}" }));
+    Same(module);
   }
+
+  /// <summary>The name of a parameter is taken too, and so is the next one (#3956).</summary>
+  [Test]
+  public void ANameTakenTwice_IsPassedOver() {
+    var (parameter, second) = (L("p", IrType.I32), L("p2", IrType.F64));
+    var module = new IrModule("Counters", [Function("f", IrType.I32, [parameter, _d], [
+      new IrDeclare(_t, I(0)), new IrDeclare(_p, F64(7)), new IrDeclare(second, R(_d)), Take(_p), new IrReturn(Plus(R(_t), Int(Plus(F(R(parameter)), R(second)))))
+    ])]);
+    Assert.That(FloatCounters.Run(module).Functions[0].Locals.Select(local => local.Name), Is.EquivalentTo(new[] { "t", "p3", "p2" }));
+    Same(module);
+  }
+
+  /// <summary>Two loops over one name, of which the frontend makes one a double (#3956).</summary>
+  [Test]
+  public void TwoLoopsOverOneName_CountIntegers()
+    => Assert.That(FloatCounters.Run(Script("let t = 0; const s = new Uint8Array(41); s[9] = 5; let left = Math.min(n, 20); for (let i = 0; i < 16; ++i) t ^= s[i]; for (let i = left + 1; i < 16; ++i) t = (t * 7 + (s[i] | 0)) | 0; return t;")).Functions
+      .Single(function => function.Name == "f").Locals.Where(local => local.Name.StartsWith('i')).Select(local => local.Type), Is.All.EqualTo(IrType.I32));
 
   /// <summary>Test design 11: the pass is a part of O0030 and is switched off with it.</summary>
   [Test]

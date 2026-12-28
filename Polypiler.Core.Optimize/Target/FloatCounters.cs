@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Passes;
 
 namespace Polypiler.Core.Optimize.Target;
 
@@ -42,7 +43,8 @@ public static partial class FloatCounters {
   }
 
   private static IrFunction Lowered(IrFunction function) {
-    var taken = function.Locals.Concat(function.Parameters).ToHashSet();
+    var names = function.Locals.Concat(function.Parameters).ToLookup(local => local.Name, local => local.Type, StringComparer.Ordinal);
+    var taken = names.Select(name => name.Key).ToHashSet(StringComparer.Ordinal);
     var floats = function.Locals.Where(local => local.Type == IrType.F64 && !local.IsReference && !function.Parameters.Contains(local)).ToHashSet();
     if (floats.Count == 0)
       return function;
@@ -52,7 +54,9 @@ public static partial class FloatCounters {
     var search = new Walk(uses, new Dictionary<IrLocal, (IrLocal, Interval)>());
     search.Body(function.Body);
     var retyped = new Dictionary<IrLocal, (IrLocal Integer, Interval Range)>();
-    bool Retype(IrLocal local) => search.Written.GetValueOrDefault(local) is { IsExact: true } range && new IrLocal(local.Name, range.Storage) is var integer && !taken.Contains(integer) && retyped.TryAdd(local, (integer, range));
+    // A name says nothing of a variable that other code does not see: beside an integer of the same name it gets one of its own (#3956).
+    bool Retype(IrLocal local) => search.Written.GetValueOrDefault(local) is { IsExact: true } range && !retyped.ContainsKey(local)
+      && retyped.TryAdd(local, (new IrLocal(names[local.Name].Contains(range.Storage) ? IrPassSupport.Fresh(local.Name, taken) : local.Name, range.Storage), range));
     foreach (var local in search.Converted(floats))
       Retype(local);
 

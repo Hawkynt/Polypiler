@@ -190,6 +190,9 @@ let p: f64 = 0.0; while (left > 16) { … inside(p + f64(i)) ? data[…] : 0 …
 let p: i32 = 0;   while (left > 16) { … inside(p + i) ? data[…] : 0 …;      p = p + 16;   left = left - 16 }   after
 ```
 
+The integer has the name of the double. Where the function has an integer of that name, as of two loops over `i`, it is
+`i2` ([#3956](https://github.com/Hawkynt/Polypiler/issues/3956)).
+
 ### On the JVM
 
 `JvmEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the helpers of
