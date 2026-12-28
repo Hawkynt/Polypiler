@@ -32,6 +32,9 @@ public sealed class FlatBranchTests {
   [TestCase("var t int32\nif a > 3 {\n\tt = a\n\tif t > 5 {\n\t\tt++\n\t}\n}\nx := t\nreturn x", "var x int32\nif a > 3 {\n\tx = a\n\tif x > 5 {\n\t\tx++\n\t}\n}\nreturn x", TestName = "Handed value: a variable declared with it has its name in every arm")]
   [TestCase("var t int32\nif a > 3 {\n\ta++\n\t{\n\t\tt = a\n\t}\n} else {\n\tt = 2\n}\na = t\nreturn a", "if a > 3 {\n\ta++\n\t{\n\t\ta = a\n\t}\n} else {\n\ta = 2\n}\nreturn a", TestName = "Handed value: an arm that ends in a block")]
   [TestCase("for {\n\tvar t int32\n\tif a > 3 {\n\t\tcontinue\n\t} else {\n\t\tt = 2\n\t}\n\ta = t\n}", "for {\n\tif a > 3 {\n\t\tcontinue\n\t} else {\n\t\ta = 2\n\t}\n}", TestName = "Handed value: an arm that goes on with the loop")]
+  [TestCase("b[0] = 1\nvar t int32\nif a > 3 {\n\tt = a\n} else {\n\tt = 2\n}\na = t", "b[0] = 1\nif a > 3 {\n\ta = a\n} else {\n\ta = 2\n}", TestName = "Handed value: the last statements")]
+  [TestCase("var t int32\nb[0] = 1\nif a > 3 {\n\tt = a\n} else {\n\tt = 2\n}\na = t", "b[0] = 1\nif a > 3 {\n\ta = a\n} else {\n\ta = 2\n}", TestName = "Handed value: the last statements, declared further up")]
+  [TestCase("var t int32\nif a > 3 {\n\tt = a\n} else {\n\tt = 2\n}\na = t\nvar u int32\nif a > 4 {\n\tu = a\n} else {\n\tu = 5\n}\na = u", "if a > 3 {\n\ta = a\n} else {\n\ta = 2\n}\nif a > 4 {\n\ta = a\n} else {\n\ta = 5\n}", TestName = "Handed value: two in a row, the last statements")]
   public void AChoice_GivesTheVariableItsValue(string body, string expected) => Assert.That(Flat(GoHandedValues.Run, body), Is.EqualTo(expected));
 
   [TestCase("int32", "", "0", TestName = "Handed value: no other arm, int32")]
