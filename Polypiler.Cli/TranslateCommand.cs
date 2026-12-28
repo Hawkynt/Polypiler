@@ -608,7 +608,10 @@ public sealed partial class TranslateCommand : ICliCommand {
     // An optional of several missing values (#2029) is written natively or as a struct where the target
     // writes it, and as a variant, which holds the missing values as tags of their own, everywhere else.
     // A field of such a type is not lowered yet, so every backend refuses it.
-    var refusals = backend.WritesMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name) : IrMissingSets.VariantRefusals(module, backend.Name);
+    // A struct holds no BigInt yet (#2850), so only a backend that needs none writes a BigInt both absent values reach.
+    var refusals = !backend.WritesMissingSets ? IrMissingSets.VariantRefusals(module, backend.Name)
+      : backend.HoldsMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name)
+      : [.. IrMissingSets.FieldRefusals(module, backend.Name), .. IrMissingSets.StructRefusals(module, backend.Name)];
     if (refusals.Count > 0) {
       foreach (var refusal in refusals)
         context.Report(refusal);
@@ -1171,7 +1174,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => JavaScriptEmitter.Legalize(module, implementations, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities),
     (module, options) => JavaScriptEmitter.Check(module, JavaScriptProfileOf(options).Profile!, capabilities),
     (module, options, passes, _) => JavaScriptEmitter.Emit(module, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
-    JavaScriptProfile.LevelNames) { WritesUnions = true, WritesMissingSets = true };
+    JavaScriptProfile.LevelNames) { WritesUnions = true, WritesMissingSets = true, HoldsMissingSets = true };
 
   /// <summary>The JavaScript profile the options of a command line name, or what is wrong with them.</summary>
   private static (JavaScriptProfile? Profile, string? Error) JavaScriptProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -1644,6 +1647,9 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     /// <summary>Whether the backend writes a monitor and the volatile mark of a field (#2362): C# as <c>lock</c> and <c>volatile</c>; every other target runs the code on one thread.</summary>
     public bool KeepsMonitors { get; init; }
+
+    /// <summary>Whether the backend that writes such an optional needs no struct for it: the language tells the missing values apart itself, as JavaScript does.</summary>
+    public bool HoldsMissingSets { get; init; }
 
     /// <summary>Whether the backend writes closed unions (#1596, #1598, #1599), so that the de-dynamicization makes them (ADR 0300 level 5).</summary>
     public bool WritesUnions { get; init; }

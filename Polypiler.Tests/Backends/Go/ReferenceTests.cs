@@ -129,8 +129,8 @@ public sealed class ReferenceTests {
   [Test]
   public void AStringThatMayBeNull_IsAPointerToAPointer() {
     Assert.Multiple(() => {
-      Assert.That(Written("clear_"), Does.StartWith("func clear_(text **string, k int32) {").And.Contain("*text = nil").And.Contain("*text = &[]string{\"text\"}[0]"));
-      Assert.That(Written("Null"), Does.Contain("s := &[]string{\"ab\"}[0]").And.Contain("clear_(&s, k)"));
+      Assert.That(Written("clear_"), Does.StartWith("func clear_(text **string, k int32) {").And.Contain("*text = nil").And.Contain("*text = new(\"text\")"));
+      Assert.That(Written("Null"), Does.Contain("s := new(\"ab\")").And.Contain("clear_(&s, k)"));
       Assert.That(Written("hollow"), Does.StartWith("func hollow(texts *[]*string, k int32) {").And.Contain("clear_(&(*texts)[k], 1)"));
       Assert.That(Written("Element"), Does.Contain("a := []*string{").And.Contain("clear_(&a[1], k)"));
       Assert.That(Written("Replaced"), Does.Contain("a := []*string{").And.Contain("hollow(&a, k)"));
