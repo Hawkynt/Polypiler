@@ -208,6 +208,11 @@ write, and a character above 255 is the `IoError` of invalid data; standard inpu
 `latin-1`. Every other backend refuses them for now, the PowerBASIC backend among them, which writes
 no standard stream yet.
 
+The interpreter honours the encoding too (#3997): it hands the host the text with its bytes in the
+module's encoding (`IIrHost.Write(stream, text, bytes)`, `FixedHost.OutputBytes`), raises the same
+`IoError` on a character the encoding cannot hold, and reads standard input in it, so that it stays the
+oracle of the compiled program byte for byte.
+
 ## Evidence
 
 - The `with` survey of #1758 found the managers of the 65 files of `Lib/*.py` that use `with`: files

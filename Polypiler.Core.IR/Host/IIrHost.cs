@@ -66,6 +66,15 @@ public interface IIrHost {
   /// <param name="text">The text.</param>
   void Write(IrHostStream stream, string text);
 
+  /// <summary>
+  /// Writes text to a stream of a module whose standard streams are not UTF-8 (<see cref="IrModule.StandardStreams"/>,
+  /// #3997), with its bytes in that encoding, which a host that writes bytes writes.
+  /// </summary>
+  /// <param name="stream">The stream.</param>
+  /// <param name="text">The text.</param>
+  /// <param name="bytes">The bytes of the text in the module's encoding.</param>
+  void Write(IrHostStream stream, string text, byte[] bytes);
+
   /// <summary>The value of an environment variable.</summary>
   /// <param name="name">The name.</param>
   /// <returns>The value, or <see langword="null"/> when it is not set.</returns>
@@ -262,13 +271,31 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
   /// <summary>The text standard input holds, read as UTF-8; empty unless a test gives one.</summary>
   public string StandardInput { get; init; } = "";
 
+  /// <summary>The bytes standard input holds, which stand for <see cref="StandardInput"/> where a test gives them (#3997).</summary>
+  public byte[]? StandardInputBytes { get; init; }
+
   private MemoryFile? _input;
 
   /// <inheritdoc />
-  public IIrHostFile Input() => this._input ??= new MemoryFile([.. Encoding.UTF8.GetBytes(this.StandardInput)]);
+  public IIrHostFile Input() => this._input ??= new MemoryFile([.. this.StandardInputBytes ?? Encoding.UTF8.GetBytes(this.StandardInput)]);
+
+  private readonly List<byte> _outputBytes = [];
+  private readonly List<byte> _errorBytes = [];
+
+  /// <summary>The bytes written to standard output: UTF-8 of the text, or the bytes of the module's encoding (#3997).</summary>
+  public byte[] OutputBytes => [.. this._outputBytes];
+
+  /// <summary>The bytes written to standard error, as <see cref="OutputBytes"/> are.</summary>
+  public byte[] ErrorBytes => [.. this._errorBytes];
 
   /// <inheritdoc />
-  public void Write(IrHostStream stream, string text) => (stream == IrHostStream.Output ? this._output : this._error).Append(text);
+  public void Write(IrHostStream stream, string text) => this.Write(stream, text, Encoding.UTF8.GetBytes(text));
+
+  /// <inheritdoc />
+  public void Write(IrHostStream stream, string text, byte[] bytes) {
+    (stream == IrHostStream.Output ? this._output : this._error).Append(text);
+    (stream == IrHostStream.Output ? this._outputBytes : this._errorBytes).AddRange(bytes);
+  }
 
   /// <inheritdoc />
   public string? Environment(string name) => environment.TryGetValue(name, out var value) ? value : null;

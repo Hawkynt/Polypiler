@@ -130,6 +130,50 @@ public sealed class StandardStreamsTests {
       Does.Contain("OpenStandardInput(), true, 0, 1, true)"));
   }
 
+  private static FixedHost Interpret(IrModule module, byte[]? input = null) {
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var host = new FixedHost([], new Dictionary<string, string>()) { StandardInputBytes = input };
+    IrInterpreter.InstantiateHosted(module, host).Call("Run", []);
+    return host;
+  }
+
+  /// <summary>Happy path (#3997): the interpreter writes the bytes of a byte per character to standard output and standard error, as the C# program does.</summary>
+  [Test]
+  public void Interpreter_WritesAByteForACharacter() {
+    var host = Interpret(Module(IrTextEncoding.Latin1, Host(IrHostOp.WriteOutput, new IrStrConst("\u00C9\u00CD\n")), Host(IrHostOp.WriteError, new IrStrConst("\u00BB"))));
+    Assert.That((host.OutputBytes, host.ErrorBytes), Is.EqualTo((new byte[] { 0xC9, 0xCD, 0x0A }, new byte[] { 0xBB })));
+    Assert.That(host.Output, Is.EqualTo("\u00C9\u00CD\n"));
+  }
+
+  /// <summary>Boundary: 255 is the last character of a byte; 256 writes nothing and is the error of invalid data.</summary>
+  [Test]
+  public void Interpreter_ACharacterAbove255_IsAnIoError() {
+    Assert.That(Interpret(Printing(IrTextEncoding.Latin1, "\u00FF")).OutputBytes, Is.EqualTo(new byte[] { 0xFF }));
+    var host = new FixedHost([], new Dictionary<string, string>());
+    Assert.That(() => IrInterpreter.InstantiateHosted(Printing(IrTextEncoding.Latin1, "A\u0100"), host).Call("Run", []),
+      Throws.InstanceOf<IrException>().With.Message.Contains("codec can't encode character '\\u0100' in position 1"));
+    Assert.That(host.OutputBytes, Is.Empty);
+  }
+
+  /// <summary>Equivalence class: UTF-8 streams write as they always did.</summary>
+  [Test]
+  public void Interpreter_Utf8Streams_WriteUtf8()
+    => Assert.That(Interpret(Printing(IrTextEncoding.Utf8)).OutputBytes, Is.EqualTo(new byte[] { 0xC3, 0x89 }));
+
+  /// <summary>Standard input of a byte per character reads a character for a byte; of UTF-8 it decodes the bytes.</summary>
+  [TestCase(IrTextEncoding.Latin1, new byte[] { 0xC9, 0xCD, 0x0A }, "\u00C9\u00CD\n")]
+  [TestCase(IrTextEncoding.Utf8, new byte[] { 0xC3, 0x89, 0x0A }, "\u00C9\n")]
+  public void Interpreter_ReadsStandardInputInTheModulesEncoding(IrTextEncoding streams, byte[] input, string expected)
+    => Assert.That(Interpret(Module(streams, Host(IrHostOp.WriteOutput, IrHost.Of(IrHostOp.ReadLine, IrHost.Of(IrHostOp.Input)))), input).Output, Is.EqualTo(expected));
+
+  /// <summary>The text of a test's standard input stands where it gives no bytes, as UTF-8.</summary>
+  [Test]
+  public void FixedHost_TakesTheTextOfStandardInput_WithoutBytes() {
+    var host = new FixedHost([], new Dictionary<string, string>()) { StandardInput = "\u00C9\n" };
+    IrInterpreter.InstantiateHosted(Module(IrTextEncoding.Utf8, Host(IrHostOp.WriteOutput, IrHost.Of(IrHostOp.ReadLine, IrHost.Of(IrHostOp.Input)))), host).Call("Run", []);
+    Assert.That(host.Output, Is.EqualTo("\u00C9\n"));
+  }
+
   /// <summary>
   /// The program writes <c>C9 CD 0A</c> to standard output and <c>BB</c> to standard error, then fails on a
   /// character above 255 with the error of invalid data, writing nothing of it.

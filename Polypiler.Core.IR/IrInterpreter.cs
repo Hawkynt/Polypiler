@@ -226,7 +226,7 @@ public static partial class IrInterpreter {
         ? ArrayOf(element, constant.Values.Select(value => Constant(element, value)).ToList())
         : Constant(constant.Type, constant.Values[0]);
 
-    return new Program(functions, constants);
+    return new Program(functions, constants) { Streams = module.StandardStreams };
   }
 
   /// <summary>A constant as the interpreter carries a value of its type.</summary>
@@ -387,7 +387,12 @@ public static partial class IrInterpreter {
     _ => External(HostType(type), value)
   };
 
-  private sealed record Program(Dictionary<string, IrFunction> Functions, Dictionary<IrModuleConst, object> Constants);
+  private sealed record Program(Dictionary<string, IrFunction> Functions, Dictionary<IrModuleConst, object> Constants) {
+
+    /// <summary>The encoding of the module's standard streams (<see cref="IrModule.StandardStreams"/>, #3997).</summary>
+    public IrTextEncoding Streams { get; init; }
+
+  }
 
   private sealed partial class Machine(Program program, Dictionary<IrGlobal, object> globals, Action<string>? standardOutput) {
 
