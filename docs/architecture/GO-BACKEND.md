@@ -109,7 +109,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | member, flag of an enum (#3728) | `plyIsColor(c)`: `v <= 3` for values without a gap, else a `switch`; `m&2 != 0` for a constant flag of one bit, else `m&f == f`, a computed `f` in a variable |
 | names, values of an enum (#3728) | `[]string{"Red", "Green"}`, `[]uint8{0, 5}` in .NET's order, a new slice every time |
 | fixed digits of an `f64` (#3073) | `plyFixedEcma(x, d)`, `plyFixedDotNet(x, d)`: the exact value rounded by `strconv.FormatFloat`, a tie to the larger magnitude for `toFixed` and to the even digit for .NET |
-| `ToInt32`, `ToUint32` of ECMA-262 (#2933) | `plyToInt32(x)`, through `int64` where Go defines the conversion and `math.Mod` elsewhere; `uint32(plyToInt32(x))` |
+| `ToInt32`, `ToUint32` of ECMA-262 (#2933) | `plyToInt32(x)`, through `int64` where Go defines the conversion, which the compiler inlines; `math.Mod` elsewhere, in `plyToInt32Far` (#3958); `uint32(plyToInt32(x))` |
 | other integer operations | the helper of the library (`Library/GoLibrary.cs`) |
 | conditional, step as a value | statements before the use, the arms in an `if` |
 | statement inside an expression, `x && (y = f()) > 1`; a lambda without parameters called where it is made (#3044) | the statements before the use, in the branch of the `if` or at the top of the `for { … }` that evaluates it; no closure. A second variable of one name in a function gets a number. A lambda that returns before its end stays a function literal |

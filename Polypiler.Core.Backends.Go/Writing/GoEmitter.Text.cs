@@ -54,8 +54,10 @@ public static partial class GoEmitter {
           this.Helper(GoHelpers.DecimalLength);
           return this.CallHelper(GoHelpers.ParseFloatEcma, IrType.F64, this.Expression(arguments[0]));
         case IrIntrinsicOp.ToInt32:
+          this.Helper(GoHelpers.ToInt32Far);
           return this.CallHelper(GoHelpers.ToInt32, IrType.I32, this.Expression(arguments[0]));
         case IrIntrinsicOp.ToUint32:
+          this.Helper(GoHelpers.ToInt32Far);
           return this.Conversion(IrType.U32, this.CallHelper(GoHelpers.ToInt32, IrType.I32, this.Expression(arguments[0])));
         case IrIntrinsicOp.StrSubstring:
           this.Helper(GoHelpers.Utf16Offset);
