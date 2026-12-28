@@ -165,6 +165,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[]],
       ForeignFunctions = this.ForeignFunctions, ScopeFunctions = this.ScopeFunctions(functions)
     };
+    if (this._sortsByComparison)
+      module = module with { Caveats = [.. module.Caveats, CSharpFrontend.Sort] };
     if (this._diagnostics.Count == 0)
       this.Constructed(module);
 
@@ -758,6 +760,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case PostfixUnaryExpressionSyntax step:
         this.Step(step.Operand, step.IsKind(SyntaxKind.PostIncrementExpression), into);
         break;
+      case InvocationExpressionSyntax sort when this.Sort(sort, into):
       case InvocationExpressionSyntax when this.Paired(expression, into):
         break;
       case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into):

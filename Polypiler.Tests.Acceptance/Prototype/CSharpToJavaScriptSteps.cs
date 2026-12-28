@@ -26,6 +26,7 @@ namespace Polypiler.Tests.Acceptance.Prototype;
 [Scope(Feature = "Cloned arrays and scoped parameters in C# sources")]
 [Scope(Feature = "Cursors on the stack in C# sources")]
 [Scope(Feature = "Patterns on scalar values in C# sources")]
+[Scope(Feature = "Sorts in C# sources")]
 public sealed class CSharpToJavaScriptSteps(PrototypeScenario scenario) {
 
   private PrototypeCall? _call;
