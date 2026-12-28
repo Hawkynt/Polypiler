@@ -78,7 +78,7 @@ public static partial class GoEmitter {
       bool IsIndex(IrExpr index) => IsCheckedInteger(index) && others[index] == 0;
       this._indexes.UnionWith(reads.Where(IsIndex));
       foreach (var (index, value) in writes)
-        if (IsIndex(index) && !new Doing(IrEffects.None with { MayTrap = true }, true).Hides(this.DoingOf(value)))
+        if (IsIndex(index) && !new Doing(IrEffects.None with { MayTrap = true }, true).Hides(this.DoingOf(value, withLists: true)))
           this._indexes.Add(index);
 
       // The element a reference is bound to, or a field is written of: what stands behind it may run before Go tests the index.
@@ -106,9 +106,11 @@ public static partial class GoEmitter {
     /// <summary>
     /// An index as Go takes it: one the IR checks to be an <c>i32</c> (<see cref="FindIndexes"/>), or a 64-bit or unsigned
     /// one it clamps into 32 bits - so that a value outside them is out of range rather than wrapped into it - is Go's
-    /// index as it is.
+    /// index as it is. One the ranges show to be an <c>i32</c> (#3920) is computed on 32 bits where that takes no
+    /// conversion, <c>a[i+12]</c> for <c>a[int64(i)+12]</c>.
     /// </summary>
     private IrExpr Unclamped(IrExpr index) => index switch {
+      IrConvert conversion when this._fitting.ContainsKey(index) && this.Fewest(conversion with { Contract = IrConversion.Wrap }) is var narrow && Conversions(narrow) == 0 => narrow,
       IrConvert conversion when this._indexes.Contains(index) => conversion.Operand,
       IrConvert { Type.Kind: IrTypeKind.I32, Contract: IrConversion.Wrap, Operand: IrIntrinsic { Op: IrIntrinsicOp.Clamp, Arguments: [var value, IrConst { Value: -1 }, IrConst { Value: int.MaxValue }] } } => value,
       IrConvert { Type.Kind: IrTypeKind.I32, Contract: IrConversion.Wrap, Operand: IrIntrinsic { Op: IrIntrinsicOp.Min, Arguments: [var value, IrConst { Value: int.MaxValue }] } } when !value.Type.IsSigned => value,

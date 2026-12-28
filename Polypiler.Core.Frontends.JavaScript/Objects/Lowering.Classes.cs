@@ -398,6 +398,9 @@ internal sealed partial class Lowering {
     if (new[] { left, right }.Select(node => types.Of(node)).FirstOrDefault(type => type.Class?.Frozen is not null) is { } frozen)
       throw this.Unsupported(whole, $"a comparison of members of the frozen object {frozen.Class!.Name} by identity");
 
+    if (this.IsBytesOver(left) || this.IsBytesOver(right))
+      throw this.Unsupported(whole, "a comparison of a typed array over an ArrayBuffer by identity");
+
     var first = this.Expression(left);
     var second = this.Expression(right);
     // The inference compares a reference only with a reference or null, never null with null.

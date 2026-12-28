@@ -60,11 +60,11 @@ public sealed class RangeLoopTests {
 
   private static IrStmt[] OverList(params IrStmt[] body) => Loop(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [R(Items)]), body);
 
-  /// <summary>The Go of a function <c>f</c> of the arrays, the list and the number above, between the declaration of the sum and its return.</summary>
+  /// <summary>The Go of a function <c>f</c> of the arrays, the list and the number above, without the declaration of the sum and its return.</summary>
   private static string Text(IrStmt[] body, string? profile = null, IrFunction[]? others = null, IrGlobal[]? globals = null) {
     var text = Emit(new IrModule("M", [Function("f", IrType.I32, [A, D, Items, Other, N], [new IrDeclare(S, GoIr.I(0)), .. body, new IrReturn(R(S))]), .. others ?? []]) with { Globals = globals ?? [] }, profile);
-    var start = text.IndexOf("var s int32\n", StringComparison.Ordinal) + "var s int32\n".Length;
-    return text[start..text.IndexOf("\treturn s\n}\n", start, StringComparison.Ordinal)].Replace("\n\t", "\n", StringComparison.Ordinal)[1..].TrimEnd('\n');
+    var start = text.IndexOf('\n', text.IndexOf("func F(", StringComparison.Ordinal)) + 1;
+    return text[start..text.IndexOf("\treturn s\n}\n", start, StringComparison.Ordinal)].Replace("\tvar s int32\n", "", StringComparison.Ordinal).Replace("\n\t", "\n", StringComparison.Ordinal)[1..].TrimEnd('\n');
   }
 
   private static void Stays(string text, string? why = null) => Assert.That(text, Does.Contain("for i := int32(").And.Not.Contain("range"), why);
