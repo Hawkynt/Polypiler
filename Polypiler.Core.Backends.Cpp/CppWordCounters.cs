@@ -32,7 +32,7 @@ internal sealed class CppWordCounters {
       return;
 
     // An expression that stands in several places is known where it is in all of them.
-    long? most = this.RangeOf(count) is (>= 0, var highest) ? highest : null;
+    long? most = this.RangeOf(count) is ( >= 0, var highest) ? highest : null;
     this._counts[count] = this._counts.TryGetValue(count, out var before) ? before is { } a && most is { } b ? Math.Max(a, b) : null : most;
   }
 
@@ -72,7 +72,7 @@ internal sealed class CppWordCounters {
   /// <summary>The last number of a counter with which a condition holds.</summary>
   private long? EndOf(IrExpr condition, IrLocal counter, bool isUp) => condition switch {
     IrBinary { Op: IrBinaryOp.LogicalAnd } both => (this.EndOf(both.Left, counter, isUp), this.EndOf(both.Right, counter, isUp)) switch {
-      ({ } a, { } b) => isUp ? Math.Min(a, b) : Math.Max(a, b),
+      ( { } a, { } b) => isUp ? Math.Min(a, b) : Math.Max(a, b),
       var (a, b) => a ?? b
     },
     IrBinary { Op: IrBinaryOp.Less or IrBinaryOp.LessOrEqual } below when isUp && IsCounter(below.Left, counter) => this.MostBelow(below.Right) is { } most ? below.Op == IrBinaryOp.Less ? most - 1 : most : null,
@@ -83,7 +83,7 @@ internal sealed class CppWordCounters {
   /// <summary>A number the end of a loop is never above: a constant, or the smaller of one and anything.</summary>
   private long? MostBelow(IrExpr end) => end switch {
     IrIntrinsic { Op: IrIntrinsicOp.Min, Arguments: [var left, var right] } => (this.MostBelow(left), this.MostBelow(right)) switch {
-      ({ } a, { } b) => Math.Min(a, b),
+      ( { } a, { } b) => Math.Min(a, b),
       var (a, b) => a ?? b
     },
     // What wraps around may be above it again.
@@ -103,7 +103,7 @@ internal sealed class CppWordCounters {
       IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.AddChecked } sum when this.RangeOf(sum.Left) is var (a, b) && this.RangeOf(sum.Right) is var (c, d) => (a + c, b + d),
       IrBinary { Op: IrBinaryOp.Subtract or IrBinaryOp.SubtractChecked } difference when this.RangeOf(difference.Left) is var (a, b) && this.RangeOf(difference.Right) is var (c, d) => (a - d, b - c),
       // A product with a constant, or of two counters that are not below zero.
-      IrBinary { Op: IrBinaryOp.Multiply or IrBinaryOp.MultiplyChecked } product when this.RangeOf(product.Left) is (>= 0 and var a, var b) && this.RangeOf(product.Right) is (>= 0 and var c, var d) => (a * c, b * d),
+      IrBinary { Op: IrBinaryOp.Multiply or IrBinaryOp.MultiplyChecked } product when this.RangeOf(product.Left) is ( >= 0 and var a, var b) && this.RangeOf(product.Right) is ( >= 0 and var c, var d) => (a * c, b * d),
       _ => Number(value) is { } number ? (number, number) : ((long, long)?)null
     };
     return range is var (least, most) && Fits(value.Type, least, most) ? range : null;
