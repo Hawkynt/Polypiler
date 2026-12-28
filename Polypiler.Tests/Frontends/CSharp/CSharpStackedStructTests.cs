@@ -88,12 +88,24 @@ public sealed class CSharpStackedStructTests {
   [TestCase("public static int F(int n) { var r = new Snippet.Reader(Data); return Go(ref r) + Go(ref r) + n; static int Go(ref Reader bits) => bits.Read(3) + bits.Left; }", TestName = "Stacked_ToALocalFunction")]
   [TestCase("private struct S { private int _n; public int Go() => Own(ref this) + this.Own(); private static int Own(ref S s) => ++s._n; private int Own() => _n *= 3; } public static int F(int n) { var s = new S(); s.Go(); return s.Go() + n; }", TestName = "Stacked_HandsItselfOn")]
   [TestCase("public static int F(int n) { Func<int, int> f = k => { var r = new Reader(Data); return r.Read(k & 7) + r.Left; }; return f(n); }", TestName = "Stacked_InsideALambda")]
+  [TestCase("private struct S { public int A { get; private set; } public int B { get; } public S(int a) { this.A = a; B = 2; } public int Next() => A += B; } public static int F(int n) { var s = new S(n); return s.Next() + s.A * 10; }", TestName = "Stacked_AutomaticProperties")]
+  [TestCase("internal struct S { private int _n; public int Next() => ++_n; } private ref struct T { private int _n; public int Next() => --_n; } private sealed class C { public int S = 4; } public static int F(int n) { var s = new S(); var t = new T(); return s.Next() * 10 + t.Next() + new C().S + n; }", TestName = "Stacked_BesideARefStructAndANamesake")]
   public void Struct_IsACursor(string members) => Assert.That(AgreesWithDotNet(Reader + members).Types.OfType<IrStructType>().Select(type => type.Name), Has.None.EqualTo("Reader").And.None.EqualTo("S").And.None.EqualTo("W"));
 
   /// <summary>Test design 3: a struct that nothing writes and nothing takes by reference is a struct as before.</summary>
   [Test]
   public void StructThatIsOnlyRead_StaysAStruct()
     => Assert.That(AgreesWithDotNet("private struct S { public int A; public S(int a) { A = a; } public int Twice() => A * 2; } public static int F(int n) { var s = new S(n); return s.Twice(); }").Types, Has.Count.EqualTo(1));
+
+  /// <summary>Test design 3: a struct that writes an object it holds does not write itself.</summary>
+  [Test]
+  public void StructThatWritesAnObject_StaysAStruct()
+    => Assert.That(AgreesWithDotNet("private sealed class C { public int V; } private struct S { public int A; public int Put(C c) { c.V = A; return ++c.V; } } public static int F(int n) { var s = new S { A = n }; return s.Put(new C()); }").Types.OfType<IrStructType>().Count(), Is.EqualTo(1));
+
+  /// <summary>Test design 5: a constructor with a parameter passed by reference, and a readonly struct taken by reference.</summary>
+  [TestCase("private struct S { public int V; public S(in int v) { V = v; } public int Next() => ++V; } public static int F(int n) { var s = new S(n); return s.Next(); }", "a constructor parameter with a modifier")]
+  [TestCase("private readonly struct S { public readonly int V; public S(int v) { V = v; } } private static int G(in S s) => s.V; public static int F(int n) { var s = new S(n); return G(in s); }", "in")]
+  public void Form_IsRefused(string members, string construct) => IsRefused(members, construct);
 
   /// <summary>Test design 5: a struct that writes itself and is used in any way a cursor cannot be is refused as before.</summary>
   [TestCase("var r = new S(); var copy = r; return copy.Next();", "", TestName = "Refused_Copied")]
@@ -113,6 +125,8 @@ public sealed class CSharpStackedStructTests {
   [TestCase("var r = new S(); Func<int> f = r.Next; return f();", "", TestName = "Refused_AsADelegate")]
   [TestCase("var r = new S(); return r.ToString().Length + r.Next();", "", TestName = "Refused_MemberOfObject")]
   [TestCase("var sum = 0; for (var r = new S(); r.Next() < n;) ++sum; return sum;", "", TestName = "Refused_InTheHeadOfAFor")]
+  [TestCase("var r = new S(); return nameof(r.Next).Length + r.Next();", "", TestName = "Refused_NameOfAMethod")]
+  [TestCase("var r = new S(); return string.Concat(r, 1).Length + r.Next();", "", TestName = "Refused_HandedToTheLibrary")]
   [TestCase("foreach (var x in G()) n += x; return n;", "private static IEnumerable<int> G() { var r = new S(); yield return r.Next(); }", TestName = "Refused_InAnIterator")]
   [TestCase("return n;", "private static async Task<int> G() { var r = new S(); await Task.Yield(); return r.Next(); }", TestName = "Refused_InAnAsyncMethod")]
   public void Use_IsRefused(string body, string members)
@@ -120,6 +134,13 @@ public sealed class CSharpStackedStructTests {
 
   /// <summary>Test design 5: declarations no cursor has.</summary>
   [TestCase("public struct S { public int V; public int Next() => ++V; }", TestName = "Refused_Public")]
+  [TestCase("private struct S { public int V; public S() : this(3) { } public S(int v) { V = v; } public int Next() => ++V; }", TestName = "Refused_ConstructorThatCallsAnother")]
+  [TestCase("private struct S { public int V; public S() { V = 1; V += 2; } public int Next() => ++V; }", TestName = "Refused_ConstructorThatComputes")]
+  [TestCase("private struct S { public int V; public S() { var v = 2; V = v; } public int Next() => ++V; }", TestName = "Refused_ConstructorWithAVariable")]
+  [TestCase("private struct S { public static int Made; public int V; public S() { Made = 1; V = 2; } public int Next() => ++V; }", TestName = "Refused_ConstructorThatWritesAStaticField")]
+  [TestCase("private struct S { public int V; public S() { this[0] = 1; } public int this[int i] { get => V; set => V = value; } public int Next() => ++V; }", TestName = "Refused_Indexer")]
+  [TestCase("private struct S { public int[] V; public S() { V = new int[1]; V[0] = 4; } private int _n; public int Next() => ++_n; }", TestName = "Refused_ConstructorThatFillsAnArray")]
+  [TestCase("private struct S { public int V; public static S operator +(S a, int b) => a; public int Next() => ++V; }", TestName = "Refused_Operator")]
   [TestCase("private record struct S { public int V; public int Next() => ++V; }", TestName = "Refused_Record")]
   [TestCase("private interface I { int Next(); } private struct S : I { public int V; public int Next() => ++V; }", TestName = "Refused_Interface")]
   public void Declaration_IsRefused(string declaration)

@@ -35,7 +35,7 @@ internal sealed partial class Lowering {
     var variables = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
     foreach (var (_, semantics, root) in parts)
       foreach (var name in root.DescendantNodes().OfType<IdentifierNameSyntax>().Where(name => named.Contains(name.Identifier.ValueText)))
-        if (semantics.GetSymbolInfo(name).Symbol is { } symbol && Named(symbol) is { } type && possible.ContainsKey(type)) {
+        if (semantics.GetSymbolInfo(name).Symbol is INamedTypeSymbol type && possible.ContainsKey(type)) {
           if (DeclaredBy(semantics, name, out var isMember) is { } variable) {
             variables.Add(variable);
             if (variable is IParameterSymbol)
@@ -55,8 +55,6 @@ internal sealed partial class Lowering {
         }
 
     this._stacked.UnionWith(possible.Where(entry => entry.Value).Select(entry => entry.Key));
-
-    static ISymbol? Named(ISymbol symbol) => symbol is IMethodSymbol { MethodKind: MethodKind.Constructor } constructor ? constructor.ContainingType : symbol as INamedTypeSymbol;
   }
 
   private static ITypeSymbol TypeOf(ISymbol variable) => variable is ILocalSymbol local ? local.Type : ((IParameterSymbol)variable).Type;
@@ -70,7 +68,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether a constructor does nothing but give fields of its struct their values.</summary>
   private static bool OnlyAssigns(BoundModel semantics, ConstructorDeclarationSyntax constructor)
-    => (constructor.ExpressionBody is { } arrow ? [arrow.Expression] : constructor.Body?.Statements.Select(statement => (statement as ExpressionStatementSyntax)?.Expression) ?? [])
+    => (constructor.ExpressionBody is { } arrow ? [arrow.Expression] : constructor.Body!.Statements.Select(statement => (statement as ExpressionStatementSyntax)?.Expression))
       .All(expression => expression is AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression, Left: IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } } assignment
         && semantics.GetSymbolInfo(assignment.Left).Symbol is IFieldSymbol { IsStatic: false } or IPropertySymbol { IsStatic: false });
 
@@ -124,12 +122,12 @@ internal sealed partial class Lowering {
   /// <summary>Whether a use of a variable of a struct, or of <c>this</c> in one, reaches a member of it or hands it to a function of the source by reference, in the function it belongs to.</summary>
   private static bool StaysInPlace(BoundModel semantics, ExpressionSyntax use, ISymbol? variable, ITypeSymbol type) {
     var function = use.Ancestors().FirstOrDefault(node => node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax);
-    if (function is not null && (variable is null or IParameterSymbol { IsThis: true } || !variable.DeclaringSyntaxReferences[0].GetSyntax().Ancestors().Contains(function)))
+    if (function is not null && !variable!.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax().Ancestors().Contains(function)))
       return false;
 
     return use.Parent switch {
-      MemberAccessExpressionSyntax access when access.Expression == use => semantics.GetSymbolInfo(access).Symbol is { ContainingType: { } owner } && SymbolEqualityComparer.Default.Equals(owner, type)
-        && (access.Parent is InvocationExpressionSyntax || semantics.GetSymbolInfo(access).Symbol is not IMethodSymbol),
+      MemberAccessExpressionSyntax access when access.Expression == use => semantics.GetSymbolInfo(access).Symbol is { } member && SymbolEqualityComparer.Default.Equals(member.ContainingType, type)
+        && (access.Parent is InvocationExpressionSyntax || member is not IMethodSymbol),
       ArgumentSyntax argument => ParameterOf(semantics, argument) is { RefKind: RefKind.Ref or RefKind.In or RefKind.RefReadOnlyParameter } parameter && SymbolEqualityComparer.Default.Equals(parameter.Type, type),
       _ => false
     };
