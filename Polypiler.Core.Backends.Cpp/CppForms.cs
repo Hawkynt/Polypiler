@@ -943,12 +943,28 @@ internal sealed partial class CppForms {
     }
   }
 
+  /// <summary>Whether a parameter is given another value, in its function or, as C++ passes them alike, in any method of its slot (#4109).</summary>
   private bool IsReassigned(IrFunction function, IrLocal parameter) {
-    if (!this._reassigned.TryGetValue((function.Name, parameter), out var isReassigned))
-      this._reassigned[(function.Name, parameter)] = isReassigned = Statements(function.Body).Any(statement => (statement is IrAssign assign && assign.Local == parameter)
-        || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrBind bind && bind.Local == parameter)) || this.IsPassedForWriting(function, parameter);
+    if (this._reassigned.TryGetValue((function.Name, parameter), out var isReassigned))
+      return isReassigned;
+
+    var index = function.Parameters.TakeWhile(other => other != parameter).Count();
+    var alike = this.Slot(function.Name).Where(this._functions.ContainsKey).Select(name => this._functions[name]).Select(method => (Function: method, Parameter: method.Parameters[index])).ToList();
+    isReassigned = alike.Any(method => this.IsAssigned(method.Function, method.Parameter));
+    foreach (var method in alike)
+      this._reassigned[(method.Function.Name, method.Parameter)] = isReassigned;
     return isReassigned;
   }
+
+  /// <summary>A function and every method that shares a slot with it, by way of others too.</summary>
+  private HashSet<string> Slot(string function) {
+    HashSet<string> found = [function];
+    while (this._slots.Any(slot => found.Contains(slot.First) != found.Contains(slot.Second) && found.Add(found.Contains(slot.First) ? slot.Second : slot.First))) { }
+    return found;
+  }
+
+  private bool IsAssigned(IrFunction function, IrLocal parameter) => Statements(function.Body).Any(statement => (statement is IrAssign assign && assign.Local == parameter)
+    || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrBind bind && bind.Local == parameter)) || this.IsPassedForWriting(function, parameter);
 
   private static IEnumerable<IrStmt> Statements(IrBlock block) => block.Statements.SelectMany(statement
     => IrTree.Blocks(statement).SelectMany(Statements).Prepend(statement));
