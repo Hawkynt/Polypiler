@@ -115,7 +115,7 @@ public sealed class PhpRunnerUnitTests {
 
   [Test]
   public void ACheckThatEndsOtherwise_KeepsItsDiagnostics() {
-    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var built = this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: timeout))).Compile(Input(("a.php", "")));
 
     Assert.That((built.Outcome, Codes(built.Diagnostics)), Is.EqualTo((RunOutcome.TimedOut, new[] { "PLY0031" })));
@@ -181,7 +181,7 @@ public sealed class PhpRunnerUnitTests {
 
   [Test]
   public void ADriverRunThatHitsALimit_KeepsItsDiagnostic() {
-    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var error = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: timeout)))
       .ExecuteFunction(this.Program(("a.php", "")), "f", _mod, [new byte[16]]))!;
 
@@ -243,7 +243,7 @@ public sealed class PhpRunnerUnitTests {
   public void AReflectionThatFails_KeepsItsDiagnostics() {
     var missing = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Result(RunOutcome.Completed, 98, "", "f: not a defined function or static method of a.php")))
       .Reflect(this.Program(("a.php", "")), "f"))!;
-    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var limited = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: timeout))).Reflect(this.Program(("a.php", "")), "f"))!;
     var refused = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay()).Reflect(this.Program(("a.php", "")), "1f"))!;
 
@@ -352,7 +352,7 @@ public sealed class PhpRunnerUnitTests {
 
   [Test]
   public void ATestRunThatHitsALimit_KeepsItsDiagnostic() {
-    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var error = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: timeout))).RunTests(this.Package()))!;
 
     Assert.That(Codes(error.Diagnostics), Is.EqualTo(new[] { "PLY0031" }));
