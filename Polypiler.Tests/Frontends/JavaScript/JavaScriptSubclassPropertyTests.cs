@@ -120,13 +120,16 @@ public sealed class JavaScriptSubclassPropertyTests {
   /// <summary>
   /// Error path and equivalence classes (#4165): a store that may put an object of another class into the field - by a method of
   /// the holder, by code outside of an object that is not <c>this</c>, by the constructor of a class below the holder, or by
-  /// Object.assign, which names no key - leaves the read refused; a store from outside of an object of the declaring class does not.
+  /// Object.assign, which names no key - leaves the read refused; a store from outside of an object of the declaring class does not,
+  /// and a constant that holds the field is read as the field is, a variable that may be assigned again not.
   /// </summary>
   [TestCase("class Reset extends Holder { /** @param {Algorithm} a */ reset(a) { this.algorithm = a; } } export function g() { return new Reset(new Middle()).depth(); }", true)]
   [TestCase("export function g() { all[0].algorithm = new Other(); return 0; }", true)]
   [TestCase("export function g() { all[0].algorithm = new Deep(); return 0; }", false)]
   [TestCase("class Below extends Holder { constructor() { super(new Middle()); this.algorithm = new Other(); } } export function g() { return new Below().depth(); }", true)]
   [TestCase("export function g() { Object.assign(all[0], { algorithm: new Other() }); return 0; }", true)]
+  [TestCase("/** @param {int32} i @returns {int32} */ export function g(i) { const a = all[i].algorithm; return a.depth; }", false)]
+  [TestCase("/** @param {int32} i @returns {int32} */ export function g(i) { let a = all[i].algorithm; return a.depth; }", true)]
   public void AStoreOfAnotherClass_LeavesTheReadRefused(string more, bool refused) {
     var imported = JavaScriptFrontend.Import("stores.mjs", Stores + more);
     var errors = imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message).ToList();
@@ -183,6 +186,55 @@ public sealed class JavaScriptSubclassPropertyTests {
   }
 
   private const string B = "class Base { constructor(algorithm) { /** @type {Algorithm} */ this.algorithm = algorithm; } } ";
+
+  /// <summary>
+  /// Happy path, error path and boundaries (#4165): of an object that may be of another class, which nothing proves, a read node
+  /// would go on to fail on - one whose value is dereferenced at once, or a constant the next statement that does anything
+  /// dereferences first - throws node's TypeError at the read, which node throws there or a statement later with nothing done in
+  /// between; node gives -1 for an Other and the sum or length for a Middle.
+  /// </summary>
+  [TestCase("const s = a.sizes; let m = 0; for (let i = 0; i < s.length; i++) m += s[i]; return m;", -1, 6)]
+  [TestCase("return a.sizes.length;", -1, 3)]
+  [TestCase("const s = a.sizes; const n = s.length; return n;", -1, 3)]
+  [TestCase("const s = a.sizes; return s[0] + s[2];", -1, 4)]
+  public void AReadNodeWouldFailOn_ThrowsItsTypeError(string body, int other, int middle) {
+    var imported = JavaScriptFrontend.Import("guarded.mjs", Guarded(body));
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content, false);
+    foreach (var (n, node) in new[] { (0, other), (1, middle) }) {
+      Assert.That(Convert.ToInt32(IrInterpreter.Call(imported.Module!, "f", [n])), Is.EqualTo(node));
+      Assert.That(Convert.ToInt32(compiled.Method("f").Invoke(null, [n])), Is.EqualTo(node));
+    }
+  }
+
+  /// <summary>
+  /// Error path and equivalence classes (#4165): a read whose undefined node goes on with - compared, tested by typeof, kept in
+  /// a variable that may change, or followed by a call before it is dereferenced, or dereferenced only on one side of a test - is
+  /// refused by name.
+  /// </summary>
+  [TestCase("const s = a.sizes; return s === undefined ? 0 : s.length;")]
+  [TestCase("return typeof a.sizes === \"undefined\" ? 0 : 1;")]
+  [TestCase("let s = a.sizes; s = [1]; return s.length;")]
+  [TestCase("const s = a.sizes; find(2); return s.length;")]
+  [TestCase("const s = a.sizes; if (a.name.length > 5) return s.length; return 0;")]
+  [TestCase("const s = a.sizes; return 0 < 1 && s.length > 0 ? 1 : 0;")]
+  public void AReadNodeGoesOnWith_IsRefused(string body) {
+    var imported = JavaScriptFrontend.Import("guarded.mjs", Guarded(body));
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message),
+      Has.Some.Contains("the property sizes of Algorithm, which only some objects of it have"));
+  }
+
+  private static string Guarded(string body) => $$"""
+    class Algorithm { constructor() { this.name = "a"; } }
+    class Middle extends Algorithm { constructor() { super(); /** @type {int32[]} */ this.sizes = [1, 2, 3]; } }
+    class Other extends Algorithm { constructor() { super(); this.name = "o"; } }
+    /** @param {int32} n */
+    function find(n) { if (n > 0) return new Middle(); return new Other(); }
+    /** @param {Middle} a @returns {int32} */
+    function total(a) { {{body}} }
+    /** @param {int32} n @returns {int32} */
+    export function f(n) { try { return total(find(n)); } catch (e) { return e instanceof TypeError ? -1 : -2; } }
+    """;
 
   /// <summary>Error path: two classes that declare the key and derive from neither of each other leave it refused.</summary>
   [Test]
