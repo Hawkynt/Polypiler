@@ -196,13 +196,13 @@ internal sealed partial class KotlinLowerer {
   /// <c>getOrNull()</c>, <c>getOrDefault(value)</c> of a value without an effect (<see cref="Effectless"/>), <c>getOrElse { … }</c>,
   /// <c>isSuccess</c> or <c>isFailure</c>; <see langword="null"/> for any other expression.
   /// </summary>
-  private static KTry? Caught(KExpression expression) {
+  private KTry? Caught(KExpression expression) {
     switch (expression) {
       case KCall { Callee: KMember { Receiver: KCall { Callee: KName { Name: "runCatching" }, Arguments: [], Trailing: { Parameters: [] } } run, Name: var name, Safe: false } } call:
         switch (name, call.Arguments, call.Trailing) {
           case ("getOrNull", [], null):
             return Everything(run, "", OneExpression(new KNull { At = call.At }), call);
-          case ("getOrDefault", [var fallback], null) when Effectless(fallback):
+          case ("getOrDefault", [var fallback], null) when this.Effectless(fallback):
             return Everything(run, "", OneExpression(fallback), call);
           case ("getOrElse", [], { Parameters.Count: <= 1 } handler):
             return Everything(run, handler.Parameters is [var parameter] ? parameter.Name : "it", new KBlock(handler.Body) { At = handler.At }, call);
@@ -220,22 +220,43 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
-  /// Whether evaluating a value has no effect and cannot throw - a literal, a name, a member, an empty collection of the
-  /// library: then evaluating it only where the block fails, as the <c>catch</c> of <see cref="Caught"/> does, is the
-  /// same as Kotlin's evaluating the argument of <c>getOrDefault</c> always.
+  /// Whether evaluating a value has no effect and cannot throw - a literal, an empty collection of the library, a name or
+  /// a member that is read where it is stored: then evaluating it only where the block fails, as the <c>catch</c> of
+  /// <see cref="Caught"/> does, is the same as Kotlin's evaluating the argument of <c>getOrDefault</c> always.
   /// </summary>
-  private static bool Effectless(KExpression value)
-    => value is KName or KMember or KInteger or KFloat or KBoolean or KString or KNull or KChar or KPrefix { Operator: "-", Operand: KInteger or KFloat }
-      or KCall { Callee: KName { Name: "emptyList" or "emptySet" or "emptyMap" }, Arguments: [], Trailing: null };
+  private bool Effectless(KExpression value) => value switch {
+    KInteger or KFloat or KBoolean or KString or KNull or KChar or KPrefix { Operator: "-", Operand: KInteger or KFloat } => true,
+    KCall { Callee: KName { Name: "emptyList" or "emptySet" or "emptyMap" }, Arguments: [], Trailing: null } => true,
+    KName or KMember => this.ReadsOnly(value),
+    _ => false
+  };
+
+  /// <summary>Whether a name or a member is a stored value: a getter, a lazy or a delegated property is lowered to a call or to statements.</summary>
+  private bool ReadsOnly(KExpression value) {
+    static bool Stored(IrExpr read) => read switch {
+      IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef => true,
+      IrFieldLoad field => Stored(field.Target),
+      _ => false
+    };
+    try {
+      return this.Probe(() => {
+        var pending = this._pending.Count;
+        return Stored(this.Expression(value, null)) && this._pending.Count == pending;
+      });
+    } catch (KotlinRefusal) {
+      // A value the subset refuses is refused where it is lowered.
+      return true;
+    }
+  }
 
   /// <summary>
   /// <c>runCatching { … }.getOrDefault(value)</c> of a value that may have an effect (#3393): the block and the value
   /// it falls back to; <see langword="null"/> for any other expression. Kotlin evaluates the value as the argument it
   /// is, after the block and also where the block succeeds, so <see cref="EagerDefault"/> lowers it on both ways out.
   /// </summary>
-  private static (KCall Run, KExpression Fallback)? Defaulted(KExpression expression)
+  private (KCall Run, KExpression Fallback)? Defaulted(KExpression expression)
     => expression is KCall { Callee: KMember { Receiver: KCall { Callee: KName { Name: "runCatching" }, Arguments: [], Trailing: { Parameters: [] } } run, Name: "getOrDefault", Safe: false }, Arguments: [var fallback and not KNamedArgument], Trailing: null }
-      && !Effectless(fallback)
+      && !this.Effectless(fallback)
       ? (run, fallback)
       : null;
 

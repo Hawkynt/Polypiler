@@ -23,6 +23,7 @@ public static partial class CppEmitter {
         IrStrConst str => this.EmitStringLiteral(str.Value),
         IrConstRef constRef => this._constNames[constRef.Constant],
         IrLocalRef localRef => this.EmitLocalRef(localRef),
+        IrRefLoad load => this.LocalName(load.Reference),
         IrGlobalRef globalRef => this._globalNames[globalRef.Global],
         IrUnary unary => this.EmitUnary(unary),
         IrBinary binary => this.EmitBinary(binary),
@@ -78,6 +79,10 @@ public static partial class CppEmitter {
     /// <summary>Whether a type is a container or a string, whose <c>null</c> its form decides.</summary>
     private static bool IsHeldApart(IrType type) => CppForm.IsContainer(type) || CppForm.IsText(type);
 
+    /// <summary>Texts joined: <c>+</c> is that of <c>std::string</c> once one of the first two operands is one.</summary>
+    private string EmitConcatenation(IReadOnlyList<IrExpr> parts)
+      => $"({string.Join(" + ", parts.Select((part, index) => part is IrStrConst text && IsBesideText(parts, index) ? this.EmitLiteral(text) : this.EmitText(part)))})";
+
     private string EmitStringLiteral(string value) {
       this._sourceIncludes.Add("<string>");
       return CppNaming.StringLiteral(value);
@@ -96,7 +101,7 @@ public static partial class CppEmitter {
       // A constructor of a class made in two steps calls the one of its base class or another one of its own.
       if (this._steps.Contains(call.Function)) {
         var owner = this._classFunctionOwners[call.Function];
-        return this.EmitWithArguments(call.Function, 1, [.. call.Arguments.Skip(1)], call.Type, arguments => $"this->{this._typeNames[owner]}::{this._twoSteps[owner].Construct}({arguments})");
+        return this.EmitWithArguments(call.Function, 1, [.. call.Arguments.Skip(1)], call.Type, arguments => $"this->{this._typeNames[owner]}::{this._twoSteps[owner].Construct}({arguments})", isMade: true);
       }
 
       return this.EmitWithArguments(call.Function, 0, call.Arguments, call.Type, arguments => $"{this.Reach(this._functionNames[call.Function])}({arguments})");
@@ -121,13 +126,17 @@ public static partial class CppEmitter {
     }
 
     private string EmitBinary(IrBinary binary) {
+      if (this.EmitEmpty(binary) is { } empty)
+        return empty;
       if (WrapsAround(binary))
         return this.EmitIntegerBinary(binary);
       if (binary.Op == IrBinaryOp.ShiftRight && binary.Type.IsInteger)
         return this.EmitArithmeticShift(binary);
 
-      var left = this.EmitCompared(binary.Left);
-      var right = this.EmitCompared(binary.Right);
+      if (this.EmitAnswer(binary) is { } answer)
+        return answer;
+
+      var (left, right) = this.EmitPair(binary);
 
       if (binary.Op is IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr) {
         var tok = binary.Op == IrBinaryOp.LogicalAnd ? "&&" : "||";
@@ -138,6 +147,31 @@ public static partial class CppEmitter {
     }
 
     /// <summary>
+    /// A comparison of the length of an array, a view or a list with zero as <c>empty()</c> or its negation (#3502);
+    /// <see langword="null"/> for any other. A <c>size()</c> cast to 32 bits lets g++ warn of a length of 2^32.
+    /// </summary>
+    private string? EmitEmpty(IrBinary binary) {
+      var (length, isEmpty) = binary switch {
+        { Op: IrBinaryOp.Equal, Left: var left, Right: IrConst { Value: 0 } } => (left, true),
+        { Op: IrBinaryOp.Equal, Left: IrConst { Value: 0 }, Right: var right } => (right, true),
+        { Op: IrBinaryOp.NotEqual or IrBinaryOp.Greater, Left: var left, Right: IrConst { Value: 0 } } => (left, false),
+        { Op: IrBinaryOp.NotEqual or IrBinaryOp.Less, Left: IrConst { Value: 0 }, Right: var right } => (right, false),
+        _ => (null, false)
+      };
+      var container = length switch {
+        IrArrayLength measured => this.EmitHeld(measured.Array),
+        IrIntrinsic { Op: IrIntrinsicOp.ViewLength } measured => this.EmitHeld(measured.Arguments[0]),
+        IrCollection { Op: IrCollectionOp.ListCount } counted => this.EmitCollectionArguments(counted)[0],
+        _ => null
+      };
+      if (container is null)
+        return null;
+
+      var test = CppText.Member(container, "empty()");
+      return isEmpty ? test : CppText.Not(test);
+    }
+
+    /// <summary>
     /// An expression whose operands are held where it stands (<see cref="CppOperandOrder"/>): a lambda called
     /// in place, whose variables hold them.
     /// </summary>
@@ -145,9 +179,8 @@ public static partial class CppEmitter {
       var text = new System.Text.StringBuilder();
       text.Append("[&]() -> ").Append(this.TypeOf(block)).Append(" { ");
       foreach (var declare in held.Statements.Cast<IrDeclare>()) {
-        var value = this.HeldValue(declare.Local, declare.Initializer!);
         this._locals[declare.Local] = this.Temp("ply_held");
-        text.Append(this.TypeOf(declare.Local)).Append(' ').Append(this._locals[declare.Local]).Append(" = ").Append(CppText.Alone(value)).Append("; ");
+        text.Append(this.EmitHeldVariable(declare.Local, declare.Initializer!)).Append("; ");
       }
 
       return text.Append("return ").Append(this.EmitAlone(block.Value)).Append("; }()").ToString();
@@ -155,7 +188,7 @@ public static partial class CppEmitter {
 
     /// <summary>The first value of a variable; that of the receiver of a call is tested for <c>null</c>.</summary>
     private string HeldValue(IrLocal local, IrExpr value) {
-      if (!this._order.Receivers.Contains(local))
+      if (!this._order.Receivers.Contains(local) || this.IsPresent(value))
         return this.EmitExpr(value);
 
       this.UseHelper(CppHelpers.NonNull);
@@ -228,10 +261,12 @@ public static partial class CppEmitter {
     private string EmitConvert(IrConvert convert) {
       if (convert.Type.IsBigInt || convert.Operand.Type.IsBigInt)
         return this.EmitBigConvert(convert);
+      if (this._proven.Fits(convert))
+        return this.EmitLossless(convert);
       if (IsWrapping(convert))
         return this.EmitIntegerConvert(convert);
 
-      var operand = this.EmitExpr(convert.Operand);
+      var operand = this.EmitConverted(convert.Operand);
       var dstRaw = convert.Type;
       var srcRaw = convert.Operand.Type;
       if (dstRaw == srcRaw)
@@ -312,11 +347,11 @@ public static partial class CppEmitter {
         return this.EmitSame(intrinsic.Arguments[0], intrinsic.Arguments[1]);
       if (intrinsic.Op == IrIntrinsicOp.ArrayOf) {
         this._sourceIncludes.Add("<vector>");
-        return $"std::vector<{this.ElementTypeOf(intrinsic)}>{{{string.Join(", ", intrinsic.Arguments.Select(value => this.EmitElement(value, intrinsic)))}}}";
+        return $"std::vector<{this.ElementTypeOf(intrinsic)}>{{{this.EmitElements(intrinsic.Arguments, intrinsic)}}}";
       }
 
       if (intrinsic.Op == IrIntrinsicOp.StrConcat)
-        return "(" + string.Join(" + ", intrinsic.Arguments.Select(this.EmitText)) + ")";
+        return this.EmitConcatenation(intrinsic.Arguments);
 
       if (this.BitFunction(intrinsic.Op) is { } function)
         return this.EmitBitCall(function, intrinsic, intrinsic.Arguments.Count > 1 ? $", {this.EmitAlone(intrinsic.Arguments[1])}" : "");
@@ -703,7 +738,13 @@ public static partial class CppEmitter {
     private string EmitCollection(IrCollection collection) {
       if (collection.Op == IrCollectionOp.ListOf) {
         this._sourceIncludes.Add("<vector>");
-        return $"std::vector<{this.ElementTypeOf(collection)}>{{{string.Join(", ", collection.Arguments.Select(value => this.EmitElement(value, collection)))}}}";
+        return $"std::vector<{this.ElementTypeOf(collection)}>{{{this.EmitElements(collection.Arguments, collection)}}}";
+      }
+
+      if (collection is { Op: IrCollectionOp.ListSet, Arguments: [var list, var index, var given] }) {
+        var element = new IrCollection(IrCollectionOp.ListGet, list.Type.Element!, [list, index]);
+        var place = this.EmitCollection(element);
+        return $"({this.EmitCompound(place, element, given) ?? $"{place} = {(given is IrConst ? this.EmitGiven(given) : CppText.Alone(this.EmitTyped(given, given.Type, this.FormOf(list)?.Element)))}"})";
       }
 
       var args = this.EmitCollectionArguments(collection);
@@ -713,18 +754,15 @@ public static partial class CppEmitter {
         case IrCollectionOp.ListNew:
           return $"{this.HeldTypeOf(collection)}{{}}";
         case IrCollectionOp.ListFromArray or IrCollectionOp.ListCopyToArray:
-          return $"{this.HeldTypeOf(collection)}({held})";
+          return Made(this.HeldTypeOf(collection), held);
         case IrCollectionOp.ListCount:
           this._sourceIncludes.Add("<cstdint>");
           return $"static_cast<std::int32_t>({CppText.Member(args[0], "size()")})";
         case IrCollectionOp.ListGet:
           this.UseHelper(CppHelpers.ArrayAt);
           return $"{CppHelpers.ArrayAt}({held}, {args[1]})";
-        case IrCollectionOp.ListSet:
-          this.UseHelper(CppHelpers.ArrayAt);
-          return $"({CppHelpers.ArrayAt}({held}, {args[1]}) = {args[2]})";
         case IrCollectionOp.ListAdd:
-          return CppText.Member(args[0], $"push_back({args[1]})");
+          return CppText.Member(args[0], $"push_back({(collection.Arguments[1] is IrConst number ? this.EmitGiven(number) : args[1])})");
         case IrCollectionOp.ListInsert:
           this.UseHelper(CppHelpers.ListInsert);
           return $"{CppHelpers.ListInsert}({held}, {args[1]}, {args[2]})";
@@ -781,7 +819,7 @@ public static partial class CppEmitter {
     /// effect, computes nothing and is the same value both times.
     /// </summary>
     private static bool IsNamed(IrExpr expression) => expression switch {
-      IrConst or IrLocalRef or IrGlobalRef or IrConstRef => true,
+      IrConst or IrLocalRef or IrGlobalRef or IrRefLoad or IrConstRef => true,
       IrFieldLoad load => IsNamed(load.Target),
       _ => false
     };
@@ -808,7 +846,7 @@ public static partial class CppEmitter {
       if (IsNamed(range))
         return $"std::vector<{element}>({CppText.Member(code, "begin()")}, {CppText.Member(code, "end()")})";
       if (CppForm.IsContainer(range.Type))
-        return $"std::vector<{element}>({code})";
+        return Made($"std::vector<{element}>", code);
 
       this.UseHelper(CppHelpers.ToVector);
       return $"{CppHelpers.ToVector}<{element}>({code})";
@@ -959,26 +997,20 @@ public static partial class CppEmitter {
       return $"[{string.Join(", ", captures)}]({string.Join(", ", paramDecls)}) -> {retType} {{\n{body}{Indent(depth)}}}";
     }
 
+    /// <summary>
+    /// A call of a function value, whose operands stand in the order of the source (<see cref="CppOperandOrder"/>): C++
+    /// evaluates the function before the arguments. One made where it is called is never <c>null</c>.
+    /// </summary>
     private string EmitInvoke(IrInvoke invoke) {
       if (CppInPlace.Of(invoke) is { } inPlace)
         return $"{this.EmitLambda(inPlace, true)}()";
 
-      this.UseHelper(CppHelpers.NonNullFn);
-      if (invoke.Arguments.Count == 0)
-        return $"{CppHelpers.NonNullFn}({this.EmitCallee(invoke.Callee, null)})()";
+      var arguments = string.Join(", ", invoke.Arguments.Select(this.EmitGiven));
+      if (CppOperandOrder.IsMade(invoke.Callee))
+        return $"{this.EmitExpr(invoke.Callee)}({arguments})";
 
-      var callee = this.EmitAlone(invoke.Callee);
-      var fnVar = this.Temp("ply_fn");
-      var binds = new System.Text.StringBuilder();
-      binds.Append("auto ").Append(fnVar).Append(" = ").Append(callee).Append("; ");
-      var argVars = new string[invoke.Arguments.Count];
-      for (var i = 0; i < invoke.Arguments.Count; ++i) {
-        var aVar = this.Temp("ply_a");
-        binds.Append("auto ").Append(aVar).Append(" = ").Append(this.EmitAlone(invoke.Arguments[i])).Append("; ");
-        argVars[i] = aVar;
-      }
-      var retPrefix = invoke.Type.Representation == IrType.Void ? "" : "return ";
-      return $"[&]() {{ {binds}{retPrefix}{CppHelpers.NonNullFn}({fnVar})({string.Join(", ", argVars)}); }}()";
+      this.UseHelper(CppHelpers.NonNullFn);
+      return $"{CppHelpers.NonNullFn}({this.EmitCallee(invoke.Callee, null)})({arguments})";
     }
 
     private string EmitFunctionRef(IrFunctionRef funcRef) {
@@ -1224,11 +1256,25 @@ public static partial class CppEmitter {
       return FormatIntLiteral(type, value);
     }
 
-    private static string FormatIntLiteral(IrType type, long value) => type.Kind switch {
-      IrTypeKind.I8 => $"static_cast<std::int8_t>({value.ToString(CultureInfo.InvariantCulture)})",
-      IrTypeKind.U8 => $"static_cast<std::uint8_t>({(value & 0xFF).ToString(CultureInfo.InvariantCulture)}u)",
-      IrTypeKind.I16 => $"static_cast<std::int16_t>({value.ToString(CultureInfo.InvariantCulture)})",
-      IrTypeKind.U16 => $"static_cast<std::uint16_t>({(value & 0xFFFF).ToString(CultureInfo.InvariantCulture)}u)",
+    /// <summary>A constant in a place that names its type, where C++ converts the number itself (#3595).</summary>
+    private string FormatGiven(IrType type, long value) => IsNarrow(type) ? FormatNumber(type, value) : this.FormatScalarConstant(type, value);
+
+    private static bool IsNarrow(IrType type) => type.Kind is IrTypeKind.I8 or IrTypeKind.U8 or IrTypeKind.I16 or IrTypeKind.U16;
+
+    /// <summary>The literal of an integer, with a cast where C++ has none of its type.</summary>
+    private static string FormatIntLiteral(IrType type, long value) => IsNarrow(type) ? $"static_cast<{NarrowName(type)}>({FormatNumber(type, value)})" : FormatNumber(type, value);
+
+    private static string NarrowName(IrType type) => type.Kind switch {
+      IrTypeKind.I8 => "std::int8_t",
+      IrTypeKind.U8 => "std::uint8_t",
+      IrTypeKind.I16 => "std::int16_t",
+      _ => "std::uint16_t"
+    };
+
+    private static string FormatNumber(IrType type, long value) => type.Kind switch {
+      IrTypeKind.I8 or IrTypeKind.I16 => value.ToString(CultureInfo.InvariantCulture),
+      IrTypeKind.U8 => $"{(value & 0xFF).ToString(CultureInfo.InvariantCulture)}u",
+      IrTypeKind.U16 => $"{(value & 0xFFFF).ToString(CultureInfo.InvariantCulture)}u",
       IrTypeKind.I32 => value == int.MinValue ? "(-2147483647 - 1)" : value.ToString(CultureInfo.InvariantCulture),
       IrTypeKind.U32 => $"{unchecked((uint)value).ToString(CultureInfo.InvariantCulture)}u",
       IrTypeKind.I64 => value == long.MinValue ? "(-9223372036854775807LL - 1)" : $"{value.ToString(CultureInfo.InvariantCulture)}LL",

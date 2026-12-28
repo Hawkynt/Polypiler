@@ -5,7 +5,7 @@
 `Polypiler.Core.Backends.Go` writes one Go module per IR module: `go.mod`, the package file and
 `polyrt.go` with the helpers the package calls. As every backend it builds a syntax tree
 (`Syntax/GoSyntax.cs`, shaped after `go/ast`), runs its target passes (`Passes/GoWordAppends.cs`:
-O0141, appended words; `Passes/GoTargetPasses.cs`: O0501, unused helper removal) and prints the tree (`Printing/GoPrinter.cs`). `GoSyntaxReader` reads
+O0141, appended words; `Passes/GoUpdates.cs`, `Passes/GoListCapacities.cs`; `Passes/GoTargetPasses.cs`: O0501, unused helper removal) and prints the tree (`Printing/GoPrinter.cs`). `GoSyntaxReader` reads
 the printed subset back for the parse-back sweep and reads the Go text of the helpers into the tree.
 
 ```mermaid
@@ -100,16 +100,25 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | string of an array of code units, its code units (#3053) | `plyTextOfUnits(a)`, `plyTextOfUnitRange(a, i, n)`; `utf16.Encode([]rune(s))` |
 | test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags; [below](#regular-expressions) |
 | text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
+| number read by ECMA-262 (#3734) | `plyParseNumberEcma(s)` for `Number(s)`, `plyParseFloatEcma(s)`: the grammar first, then `strconv.ParseFloat` |
+| number read as .NET's `Parse` does (#3734) | `int32(plyParseInt(s, 32))`, `uint8(plyParseUint(s, 8))`, `plyParseFloat(s, 64)`; a malformed text panics with `invalid format`, an integer outside its type with `integer overflow` |
+| text of an `f64` or `f32` by .NET (#3734) | `plyFormatDotNet(x, 64)`, `plyFormatDotNet(float64(x), 32)`: the shortest digits of `strconv.FormatFloat`, with an exponent from 1E+17 (1E+09) on and below 0.0001 |
 | digits of an integer in a radix (#3073) | `strconv.FormatInt(int64(x), 16)`, of the bits or of an unsigned type `strconv.FormatUint(uint64(x), 16)`; `strings.ToUpper` around it for upper case, `plyPadZeros(…, n)` for a padding, which stands behind the sign |
+| text of an enum value (#3728) | `plyTextOfColor(c)`, made once per enum: `switch v { case 5: return "Green" … }`, behind it the digits by `strconv`; of a `[Flags]` enum the names of the bits from the largest member down, `if rest&4 != 0 { … }`; a literal of a constant |
+| member a text names (#3735) | `plyParseColor(s)`, made once per enum: a number as its underlying type reads it, else `switch strings.TrimSpace(name) { case "Green": v \|= 5 … }` over the names between commas; `plyParseColorFold(s)` ignores the case, `plyParseColorCase(s, fold)` asks; `unknown name` for any other text |
+| member, flag of an enum (#3728) | `plyIsColor(c)`: `v <= 3` for values without a gap, else a `switch`; `m&2 != 0` for a constant flag of one bit, else `m&f == f`, a computed `f` in a variable |
+| names, values of an enum (#3728) | `[]string{"Red", "Green"}`, `[]uint8{0, 5}` in .NET's order, a new slice every time |
 | fixed digits of an `f64` (#3073) | `plyFixedEcma(x, d)`, `plyFixedDotNet(x, d)`: the exact value rounded by `strconv.FormatFloat`, a tie to the larger magnitude for `toFixed` and to the even digit for .NET |
 | `ToInt32`, `ToUint32` of ECMA-262 (#2933) | `plyToInt32(x)`, through `int64` where Go defines the conversion and `math.Mod` elsewhere; `uint32(plyToInt32(x))` |
 | other integer operations | the helper of the library (`Library/GoLibrary.cs`) |
 | conditional, step as a value | statements before the use, the arms in an `if` |
 | statement inside an expression, `x && (y = f()) > 1`; a lambda without parameters called where it is made (#3044) | the statements before the use, in the branch of the `if` or at the top of the `for { … }` that evaluates it; no closure. A second variable of one name in a function gets a number. A lambda that returns before its end stays a function literal |
 | `IrIf`, loops, `IrSwitch` | `if`/`else if`, the forms of `for` (a counted loop with its counter in the clause), `switch` without `fallthrough` |
+| counter every pass has of its own, captured by a closure (#3729) | the one of the clause from Go 1.22; before, without a clause and for a counter beside the one of the clause, `i := i` at the top of the body, which nothing in the pass may write (`PLY2160`) |
 | trap, throw | a panic with the text of the trap; of an exception its message, computed where it is no constant (#2968), or the text of its class where it has none or `null` |
 | exception of the library held as a value, `try` (#3032) | an `error`; a function literal `plyTry` runs and a `defer`; [below](#exceptions) |
 | parameter passed by reference (#3186, [ADR 0013](../adr/0013-storage-references.md)) | a pointer, `pos *int32`, called with the address of the place, `&pos`, `&a[i]`, `&o.F`; read and written `*pos`, `*pos += n`, `*pos++`, the field of a struct `p.X`; passed on as itself. A value passed `in` has a variable of the call's own, `var t int32 = 5`. A string that may be `null` is a `**string`. A variable read beside a call that writes it is taken into a temporary first. A reference local is its place |
+| bounded pointer (#3696) | the slice it points into and, where it is moved, an `int32` position in it, `a[p]`; [pointers](../reference/pointers.md#go-backend) |
 | exception class of the module (#2960) | a struct with the message in a field and the method `Error() string`, held and thrown as a pointer; [below](#exceptions) |
 | write to a stream, exit, sleep of the [host](../adr/0010-ir-host-layer.md) (#3059) | `os.Stdout.WriteString(s)`, `os.Stderr.WriteString(s)`, under `if s != nil` where the string may be `null`; `os.Exit(int(n))`, after which no `defer` runs; `time.Sleep(time.Duration(n))` |
 | arguments, environment, platform, program of the host (#3059) | `plyArguments()`, `plyEnvironment(name)`, a `*string` that is `nil` for a variable that is not set, `plyPlatform()`, `plyProgram()` |
@@ -142,6 +151,8 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | interface (#3628) | `type IBlock interface { … }`, the interfaces it extends embedded, the accessors of a property `Id()` and `SetId(v)`; one without methods is `interface{}`. A value is the pointer to the object's own class, or `nil`; [below](#interfaces) |
 | call through an interface (#3628) | `b.Pack(x)`, which panics for `nil` as the IR traps; `plyNotNilIBlock(b).Pack(next())` where an argument calls something, since Go evaluates it first |
 | call through an interface of a method the class of the receiver has (#3653) | the call of that method: `r.Dispose()` |
+| method as a function value (#3714) | Go's method value, `twice(a.add, n)` for `Twice(this.Add, n)`: it holds the object the receiver was when the value was made. Of a virtual method the one that selects the body, of a static one the function. `plyNotNilAdder(a).add` where the receiver may be `nil`, since Go panics for a pointer only where the method reads the object; for a `nil` interface it panics itself |
+| async function (#3725), [every task awaited where it is made](../reference/async.md) | a function that blocks, `func Run(n int32) int32`; `await F(x)` is `f(x)`, a fault a panic. `Task.CompletedTask` is nothing, `Task.FromResult(v)` is `v`, `Task.WhenAll(F(a), G(b))` is `[]int32{f(a), g(b)}`, without goroutines: .NET runs these calls one after the other too. Where an argument may trap behind a call that may fault, the arguments stand in variables in front; one that writes more than a local there is `PLY2170` |
 | object where an interface is expected (#3628) | the object itself, `x.Object().(IBlock)` of a class others derive from; through `plyLzAsIBlock(x)` where the value may be `nil`, whose pointer in an interface would not equal `nil` |
 | type test, `as` and cast to or from an interface (#3628) | as between classes: `plyIBlockAsLz(b)`, `d, _ := o.(*Lz)` or a type switch with the classes of the module that are the target |
 | class of fields alone: a [shape](../reference/records.md) (#1588) or a class like it, without base, interface, method, property or static field, that nothing derives from (#1601) | a struct with exported fields, held through a pointer `*T`, so that two variables share one object; `new` is a struct literal, `&Size{Min: 8, Max: 32}`, where the constructor only stores constants and its parameters, each once and in their order; any other constructor has the function every other class has, `NewBox(x)` (#3590); `null` is `nil`, identity `==` |
@@ -151,12 +162,15 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 Operands are evaluated in the IR's order: Go fixes the order of calls but not of the reads of an
 element, a field or a global around them, nor of statements an operand needs, so an earlier operand
 that could see a later one's effect is taken into a temporary first; a variable that no later operand
-writes, itself or through a closure, stands where it is read. What a later operand may do comes from the
+writes, itself or through a closure, stands where it is read: `t := x + 1` in front of `pair(t, next())` where the
+closure `next` writes `x` (#3718). What a later operand may do comes from the
 effect summaries of the module (#3414): `(*s.h)[4] = add32((*s.h)[4], e)` needs no temporary, as `add32`
 writes nothing, `t + next()` does where `next` writes what `t` was read from. So does an operand that may
 panic in front of one that writes, panics or may never end, except where both can only panic for an index
 outside an array, which is one trap: `t[2] = xor32(t[2], add32(t[1], t[0]))`. `x op= y` is written where `y` does not
-write `x`, `a[i] op= y` where `y` writes nothing (#3044). A constant, `nil` among them, waits in no
+write `x`, `a[i] op= y` where `y` writes nothing (#3044); what is narrowed or joined on the way, `state[0] ^= 80` and
+`x ^= a ^ b`, is made a step in the finished tree (#3901, `Passes/GoUpdates.cs`), while `x + a + b` stays, since floats
+are not associative. A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
 is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`
@@ -197,7 +211,7 @@ UTF-8 becomes U+FFFD (#3059). Before `go1.22` a random number is no function of 
 source starts every run of a program with the same seed.
 
 Refused: a reference to an element of a list or to a field of one, which a longer list leaves behind, or to a string Go makes itself for a function that writes `null`; a loop over a map or a set that needs the slots or the count of changes of .NET; the files, directories and standard input of the host; the identity of two arrays of a struct without fields, whose elements have no address of their own; two methods of one hierarchy for one method of an interface, the identity of an interface and a class that does not implement it, a test or cast of an interface for an exception of the library,
-a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, closures, function values, lazy sequences, async, and `==` of a union with a struct member or an optional slice or function
+a clause or a type test for an index out of range that may be of two classes or for an `IoError` ([exceptions](#exceptions)), a string that may be `null` as an element of a list or of an array whose type cannot follow (#3123), a member of a union or for a function value, the equality of a record in a hierarchy or with a field that is an exception or an interface some record implements, [cursors](../reference/sequences.md#cursors), and `==` of a union with a struct member or an optional slice or function
 value (`PLY2150`, `PLY2151`, `PLY2160`, `PLY2170`).
 
 ## Interfaces
@@ -304,7 +318,9 @@ are the same.
 
 `GoNullness` finds which places of a module - variables, parameters, results, fields, globals - may hold
 `null` (#2965): those the module gives `null` or a value that may be, tests for `null`, or leaves unset in
-a constructor. The methods of a virtual slot share their parameters and result. An exported parameter
+a constructor. The methods of a virtual slot share their parameters and result. An array a call of a function
+value passes may reach every closure, function and method used as a value of that type, and what one of them
+gives, every such call may give (#3717). An exported parameter
 the module does not test is taken to be given a value; a caller passes an empty array as an empty slice,
 since `nil` is `null`. `GoProvenNull` walks each function once for what a test or an earlier read has
 shown: behind `x != nil &&`, in the arm of an `if`, after an `if x == nil` that leaves; until the variable, or
@@ -457,7 +473,7 @@ typed ones of the slice, none boxed; the operations are Go's own on the slice, w
 | IR | Go |
 | --- | --- |
 | a new list; of elements | `&[]T{}`; `&[]T{a, b}` |
-| of an array; an array of a list | `t := slices.Clone(a)` and `&t`; `slices.Clone(*l)`; before 1.21 `append([]T{}, a...)`, which is never `nil`. An array made in place is not copied, nor is a slice the expression itself makes, `append([]T{}, x...)` (#3114) |
+| of an array; an array of a list | `t := slices.Clone(a)` and `&t`; `slices.Clone(*l)`; before 1.21 `append([]T{}, a...)`, which is never `nil`. An array made in place is not copied, nor is a slice the expression itself makes, `append([]T{}, x...)` (#3114), nor what nobody else holds (#3906, below) |
 | count, get, set | `int32(len(*l))`, `(*l)[i]`, `(*l)[i] = v`, `(*l)[i] ^= v`, `(*l)[i]++` |
 | add, clear | `*l = append(*l, v)`, `*l = (*l)[:0]` |
 | insert | `*l = slices.Insert(*l, int(i), v)`, before 1.21 `*l = append((*l)[:i], append([]T{v}, (*l)[i:]...)...)` |
@@ -529,6 +545,36 @@ A struct Go's `==` compares so is left to `slices`, and so is the literal `null`
 since Go compares no slices. JavaScript's `indexOf` finds no NaN among numbers, and neither it nor `includes` compares the fields of a record. A search among elements of `bigint`, among
 arrays of a struct without fields, or by `Equals` among those of an interface some record implements is `PLY2151`.
 
+A variable that only ever names the list made for it needs no pointer (#3853, `Writing/GoSliceLists.cs`): it is the
+slice, `l := []int32{}`, `l = append(l, v)`, `l[i]`, and its address, `&l`, is the list to every other holder - an
+argument, a field, an element, a result. That address never changes, since the variable is declared once and given no
+other list; one that is assigned again, bound in an expression, passed by reference, or that no operation of the
+function works on stays a pointer. The array of such a list that is returned, `return l`, is the slice itself where
+operations alone ever named the list, no closure captures it, the function has no `try` whose handler could read it
+behind the `return`, and no module compares the identity of such arrays; anywhere else it is a copy.
+
+Such a slice made empty has room for what is appended to it, `result := make([]uint8, 0, 16)` or
+`l := make([]int32, 0, 2+2*len(a))`, where every append is counted (#3900, `Passes/GoListCapacities.cs`, over the finished
+tree): appends of elements and of words in the block of the declaration, and in loops there that a constant or a length
+bounds and nothing leaves early. The declaration then stands in front of the first statement that names the slice, behind
+the length it asks for. An end the program is only given does not count - all of the memory is asked for at once, and the
+loop may panic long before that end - nor does a constant above 65536 elements, or more than 256 for one of a length. A slice with one more append under a
+condition, or whose address a function or a variable is given, is made without a capacity, and so is one with a single
+append, which allocates once by itself.
+
+A copy between the two is left out where nobody needs it (#3906, `Passes/GoIdleCopies.cs`, over the finished tree):
+
+| Go before | Go after | where |
+| --- | --- | --- |
+| `slices.Clone(*hexToBytes(s))` | `*hexToBytes(s)` | the function gives only slices it has made, or a parameter that was made for it (`Passes/GoOwnedSlices.cs`) |
+| `t := make([]T, n)`, `u := slices.Clone(t)` | `u := make([]T, n)` | nobody else holds `t`, and nothing names it again |
+| `t := slices.Clone(*p)`, `*l = append(*l, t...)` | `*l = append(*l, *p...)` | the next statement alone reads the copy |
+| `concat0(slices.Clone(*p), b)` | `concat0(*p, b)` | the function writes nothing but what it made, and neither keeps nor gives back the parameter |
+
+A slice is held by whoever is given it as a field, an element or a variable, by a closure, by `defer`, by a method and by
+a function value, which may be any. The last two rows evaluate a source later than its copy, so another trap of the statement
+may come first: a module that asks for a class of the library ([exceptions](#exceptions)) keeps those copies.
+
 ## Indexes
 
 Go indexes with an integer of any type and panics on every value outside the slice. An array of the IR has at most
@@ -576,6 +622,41 @@ removed entry keeps the way back to the one in front of it. The slots of .NET ha
 long as nothing is removed; a loop over such a map in a module that removes from one of the type is
 `PLY2160`, and so is a checked loop whose body may insert. The identity of two maps is `PLY2151`.
 O0501 removes the methods of `plyOrderedMap` nothing calls.
+
+A test for a key and the reads of its value behind it are one lookup of Go's own `map` (#3854, `Writing/GoEmitter.Lookups.cs`):
+
+| IR | Go |
+| --- | --- |
+| `if` on the test, plain or negated | `if _, ok := m[k]; ok { … }`, `!ok` |
+| with reads of the key's value where it is present | `if value, ok := m[k]; ok { … value … }`, by the name of the variable that holds it: `if v, ok := m[k]; ok` |
+| C#'s `TryGetValue(k, out var v)` | the same with `v`, which is zero in the other branch; `v, ok := m[k]` in front of the `if` where `v` is read behind it; `v := m[k]` where no branch does anything |
+| a choice, assigned, returned or in an expression | the clause at the `if` it is written as |
+| a choice of the value and zero | `m[k]` |
+| the insertion of a key known to be absent | `m[k] = v` |
+| `if` on the insertion into a set | `if _, ok := s[k]; !ok { s[k] = struct{}{}; … }` |
+
+The map and the key are variables no closure writes, constants, globals, fields of those or a conversion of one: `m[int32(b)]`.
+A read is answered up to
+the first statement of the branch that may change a map of the type, in itself or in what it calls, or give the
+variable, the field or the key another value; the operands of that statement still are. Behind it, in a loop that
+changes the map and in a closure the read is `plyMapGet`. A `BigInteger` has a zero of its own, so its two branches stay.
+Tests inside `&&` and `||` and maps that keep their order have the forms of the table above.
+
+## Lazy sequences
+
+An iterator method and a generator are iterators of Go (#3686), `iter.Seq[T]` from `go1.23` and the function type it
+stands for below; the forms are in [sequences](../reference/sequences.md#go-backend). Chains of LINQ are fused into
+iterator functions before they are written.
+
+Below `go1.23` the body of a loop is a function literal, so what leaves it is told as it is out of a `try`
+([exceptions](#exceptions)): a flag and the result, read behind the call. What was known about a variable or a field
+in front of a `yield` or a loop over a sequence holds behind it only where the code that runs in between cannot
+change it: the consumer runs while `yield` has not returned.
+
+A loop over a list that yields hands control to its consumer in the middle. It is refused where the body of a loop
+over a sequence, or an iterator, of the module may change a list of the type; an append to a private list does not
+count. A generator object kept in a variable is `plySinglePass`: `iter.Pull` holds its place between the loops, and a
+loop that ends stops it, as `for…of` closes a generator. A sequence of strings that may be `null` is `PLY2151`.
 
 ## Views
 

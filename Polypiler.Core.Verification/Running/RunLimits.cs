@@ -15,17 +15,30 @@ namespace Polypiler.Core.Verification.Running;
 /// <param name="MemoryBytes">How much resident memory the step's process tree may hold at once.</param>
 /// <param name="OutputBytes">How many bytes standard output and standard error may carry together; the capture stops there.</param>
 /// <param name="Processes">How many processes the step's tree may have at once, the first one included.</param>
-public sealed record RunLimits(TimeSpan WallTime, long MemoryBytes, long OutputBytes, int Processes) {
+/// <param name="CpuTime">
+/// How much processor time the step's process tree may use, user and system time together; <see langword="null"/> for no budget. A
+/// loaded machine stretches a step's wall-clock time, not its processor time, so the budget is what a step is held to and the wall
+/// time, a multiple of it, the ceiling that ends a step that sleeps or blocks (#3836).
+/// </param>
+public sealed record RunLimits(TimeSpan WallTime, long MemoryBytes, long OutputBytes, int Processes, TimeSpan? CpuTime = null) {
 
   /// <summary>The name of <c>tooling/ci/runner.yaml</c> inside the assembly.</summary>
   public const string ResourceName = "Polypiler.Core.Verification.Running.runner.yaml";
 
-  /// <summary>The defaults of <c>tooling/ci/runner.yaml</c>: 60 s, 1 GiB, 16 MiB and 64 processes, ceilings rather than budgets.</summary>
+  /// <summary>
+  /// The defaults of <c>tooling/ci/runner.yaml</c>: 60 s of processor time, 240 s of wall-clock time, 1 GiB, 16 MiB and 64 processes,
+  /// ceilings rather than performance budgets.
+  /// </summary>
   public static RunLimits Default { get; } = Load();
 
   /// <summary>How long a step may run.</summary>
   /// <exception cref="ArgumentOutOfRangeException">The time is not positive.</exception>
   public TimeSpan WallTime { get; } = WallTime > TimeSpan.Zero ? WallTime : throw new ArgumentOutOfRangeException(nameof(WallTime), WallTime, "the wall time must be positive");
+
+  /// <summary>How much processor time the step's process tree may use; <see langword="null"/> for no budget.</summary>
+  /// <exception cref="ArgumentOutOfRangeException">The time is not positive.</exception>
+  public TimeSpan? CpuTime { get; } = CpuTime is not { } budget || budget > TimeSpan.Zero ? CpuTime
+    : throw new ArgumentOutOfRangeException(nameof(CpuTime), CpuTime, "the processor time budget must be positive");
 
   /// <summary>How much resident memory the step's process tree may hold at once.</summary>
   /// <exception cref="ArgumentOutOfRangeException">The size is not positive.</exception>
@@ -42,7 +55,10 @@ public sealed record RunLimits(TimeSpan WallTime, long MemoryBytes, long OutputB
   /// <summary>Reads the limits of a <c>runner.yaml</c>.</summary>
   /// <param name="text">The file's text.</param>
   /// <returns>The limits it names.</returns>
-  /// <exception cref="FormatException">The text is not a runner file of schema 1 with all four limits, or a limit is out of range.</exception>
+  /// <exception cref="FormatException">
+  /// The text is not a runner file of schema 1 with all four limits - the processor-time budget, <c>cpuTimeMs</c>, is optional - or a
+  /// limit is out of range.
+  /// </exception>
   public static RunLimits Parse(string text) {
     RunnerFile? file;
     try {
@@ -55,7 +71,7 @@ public sealed record RunLimits(TimeSpan WallTime, long MemoryBytes, long OutputB
       throw new FormatException("runner.yaml: expected schema 1 and the limits wallTimeMs, memoryBytes, outputBytes and processes");
 
     try {
-      return new(TimeSpan.FromMilliseconds(wall), memory, output, processes);
+      return new(TimeSpan.FromMilliseconds(wall), memory, output, processes, file.Limits.CpuTimeMs is { } cpu ? TimeSpan.FromMilliseconds(cpu) : null);
     } catch (ArgumentOutOfRangeException exception) {
       throw new FormatException($"runner.yaml: {exception.Message}", exception);
     }
@@ -78,6 +94,8 @@ public sealed record RunLimits(TimeSpan WallTime, long MemoryBytes, long OutputB
 
   /// <summary>The <c>limits</c> section of <c>runner.yaml</c>.</summary>
   private sealed class LimitsSection {
+
+    public long? CpuTimeMs { get; set; }
 
     public long? WallTimeMs { get; set; }
 

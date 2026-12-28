@@ -106,6 +106,13 @@ public sealed class KotlinStringBuildersTests {
   [TestCase(Chosen, 0, "yq0")]
   [TestCase(Emptied, 0, "[]")]
   [TestCase(Emptied, 2, "[..]")]
+  // What stands before buildString in its statement is evaluated before its lambda runs.
+  [TestCase("fun f(a: Int): String { val sb = StringBuilder(\"s\")\n  return \"$sb\" + buildString { sb.append(a); append(sb) } }", 1, "ss1")]
+  [TestCase("class L { var s = \"\" }\nfun add(l: L, x: String): String { l.s += x\n  return l.s }\nfun f(a: Int): String { val l = L()\n  return add(l, \"a\") + buildString { append(add(l, \"b\")); append(a) } + l.s }", 1, "aab1ab")]
+  [TestCase("class L { var s = \"\" }\nfun add(l: L, x: String): String { l.s += x\n  return l.s }\nfun two(x: String, y: String): String = \"$x,$y\"\nfun f(a: Int): String { val l = L()\n  return two(add(l, \"a\"), buildString { append(add(l, \"b\")); if (a > 0) return@buildString; append(\"-\") }) }", 1, "a,ab")]
+  [TestCase("class L { var s = \"\" }\nfun add(l: L, x: String): String { l.s += x\n  return l.s }\nfun two(x: String, y: String): String = \"$x,$y\"\nfun f(a: Int): String { val l = L()\n  return two(add(l, \"a\"), buildString { append(add(l, \"b\")); if (a > 0) return@buildString; append(\"-\") }) }", 0, "a,ab-")]
+  [TestCase("fun f(a: Int): String { var n = a\n  return \"$n|${buildString { n += 5; append(n) }}|$n\" }", 1, "1|6|6")]
+  [TestCase("fun f(a: Int): String { var s = \"x\"\n  s += buildString { s = \"y\"; append(a) }\n  return s }", 1, "x1")]
   public void ABuilder_IsKotlinsStringBuilder(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
@@ -126,6 +133,12 @@ public sealed class KotlinStringBuildersTests {
   [TestCase("buildString(a) { append('k') }", 0, "k")]
   public void AnIndexOrACapacityOutOfRange_ThrowsTheJdksMessage(string body, int a, string expected)
     => Assert.That(Run(Caught(body), a), Is.EqualTo(expected));
+
+  [Test]
+  public void ABuildStringNothingStandsBefore_NeedsNoLambda() {
+    var module = Import("fun f(a: Int): String { val k = \"k\"\n  val s = \"<$k\" + buildString { append(a) }\n  return s + buildString { append(k) } }");
+    Assert.That(IrTree.Nodes(module.Functions.Single(function => function.Name == "f").Body).OfType<IrInvoke>(), Is.Empty);
+  }
 
   // The code units as hexadecimal numbers: an attribute's string cannot hold a lone surrogate.
   [TestCase("0061 D83D DE00 0062", "[62, d83d, de00, 61]")]

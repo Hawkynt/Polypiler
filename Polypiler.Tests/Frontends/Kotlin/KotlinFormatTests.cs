@@ -34,6 +34,7 @@ public sealed class KotlinFormatTests {
   [TestCase("no specifier", "fun f(): String = \"plain\".format()", "plain")]
   [TestCase("an empty format", "fun f(): String = \"\".format()", "")]
   [TestCase("hex of bytes joined", "fun f(): String = byteArrayOf(1, -2, 127).joinToString(\"\") { \"%02x\".format(it) }", "01fe7f")]
+  [TestCase("characters of the file and of an object", "val plain = 'k'\nval chosen = if (plain == 'k') 'x' else 'y'\nclass C(val c: Char)\nfun f(): String = \"%s%c%3s|\".format(chosen, chosen, C('h').c)", "xx  h|")]
   public void AFormat_IsWhatJavaWrites(string name, string source, string expected) {
     var module = Import(source);
     Assert.Multiple(() => {

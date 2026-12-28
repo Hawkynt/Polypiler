@@ -100,6 +100,7 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 | a function or getter whose every `return` is `null`, `@returns {uint8[]\|null}` (#2389) | a result of the stated reference type | supported; without a stated reference type `PLY1102` |
 | `typeof x` of a value of a known kind (#1372) | the constant; of a value an absent value reaches, a test of absence | supported |
 | an `if` on `typeof x === 'k'` (`==`, `!==`, `!=`, under `!`) that the type of `x` decides (#2875) | the branch never taken is not lowered (#2373), and what it assigns, stores or pushes says nothing of the types | supported |
+| an `if` on the truth of an array, object, Map or Set, or on `typeof x.length === 'number'` of an array or a string, alone or in `&&` and `\|\|` of such tests, that the inferred type of `x` decides (#2912) | the branch never taken is not lowered, and what it pushes says nothing of the types; a caller of the file that passes `null` or another kind keeps the branch | supported |
 | a string that `undefined` alone reaches besides its strings - a function that returns one or `undefined`, a property a test vector leaves out (#2505) | `string` that may be null, whose null the types read as `undefined`: written as `undefined`, `typeof` `'undefined'`, `=== undefined` and `== null` true, `=== null` false | supported |
 | a parameter JSDoc states, of a function the file alone calls, that an argument may pass `null` or `undefined` (#2505) | the stated type with the absent value besides, as for a missing argument (#2407) | supported |
 | the undefined of a string from a collection (`pop`, `Map.get`, `find`), `obj?.[key]`, `f?.()`, an object literal that may be absent | - | `PLY1102` naming it |
@@ -197,16 +198,32 @@ Places a container flows between have one form, and so have an overriding method
 overrides. Reading an element or the length of `null` throws `std::runtime_error` "null reference".
 
 A string is a `std::optional<std::string>` where it may be `null`, and a `std::string` elsewhere. A
-string and a function value cannot be changed, and an object is a `std::shared_ptr` already, so a copy
-of theirs cannot be told apart from the reference. A parameter that is a string is a `const std::string&`,
-and a `std::string` of its own where the function is called with a field, a global, an element or a
-captured variable it may replace, or with a part of an object or a list it may let go (#3226): the module
-gives a place on the way to the argument another value, and the effect summary of the function names it.
+string and a function value cannot be changed, and an object or an array that is shared is a
+`std::shared_ptr`, so a copy of theirs cannot be told apart from the reference. A parameter that is one of
+them is a `const std::string&`, a `const std::shared_ptr<T>&` or a `const std::function<F>&` (#3578), so that
+a call counts no references and copies no closure. It is a value of its own where the function gives it
+another one, and where the function is called with a field, a global, an element or a captured variable it
+may replace, or with a part of an object or a list it may let go (#3226): the module gives a place on the
+way to the argument another value, and the effect summary of the function names it.
 
 A method runs on the object its place held at the call. Where the method may give that place another object,
 by the same rule, the call holds the object in a `std::shared_ptr` of its own until the method returns:
 `ply_nonnull(std::shared_ptr<Tree>(this->tree))->drop(…)`. A function value called through a place the module
 gives another value is held alike, as it may do anything (#3297).
+
+A reference is tested once (#3471). Behind a test for `null`, behind a use that threw if it was, and behind an
+assignment of something new, the place - a variable, a field of the object a variable holds, or a global - is
+written `p->m` or `*p`, without `ply_nonnull` or `ply_deref`:
+
+```cpp
+ply_nonnull(cell)->value = 1;
+return cell->value;
+```
+
+It is tested again behind an assignment, behind a store into that field of any object, and behind a call whose
+effect summary names the field or the global. A loop starts without what its passes write. C++ leaves the
+order of operands open, so both sides of `a->x + a->y` are tested; the next statement is not. A variable that a
+closure shares and something assigns is tested at every use.
 
 **The Perl frontend.** A sub without a result contract whose every return gives one reference
 type, beside a bare `return`, returns that reference. A map has no `null`, so a hash reference and
@@ -234,12 +251,12 @@ A list is shared already (`Rc<RefCell<Vec<T>>>`), and its optional holds the sam
 insertion-ordered map and an exception object are refused by their type.
 
 **VBScript.** VBScript copies an array when it is assigned. The optional of an array is the array
-itself, held by a place of its own, so wrapping it, unwrapping it and `??` are checked by the copy
-rules of a plain array (#1772, #1798). A move, a copy that is only read and the return of an owned
-local are written. A copy that a run could tell from sharing is refused (`PLY2650`), naming the copy,
-for example `the array a assigned to o`. So is the optional of a shared array (#1785). An element
-stored through `o!` goes into `o` itself. An array made by an expression, a string and every `Set`
-reference are written.
+itself, so wrapping it, unwrapping it and `??` are checked by the copy rules of a plain array (#1772,
+#1798). A move, a copy that is only read and the return of an owned local are written. An array a run
+could tell from its copy is shared through a holder, which holds `Null` for none (#1785, #3434). A
+place that cannot hold one, such as a lambda's parameter, is refused (`PLY2650`), naming the
+copy, for example `the array a assigned to o`. An array made by an expression, a string and every
+`Set` reference are written.
 
 **MSIL and the JVM.** The CLR has no `Nullable<T>` of a reference type, and the JVM no box of one:
 both write an optional reference as the reference itself, as the C# backend does.

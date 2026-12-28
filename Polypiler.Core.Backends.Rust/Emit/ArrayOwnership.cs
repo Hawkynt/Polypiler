@@ -93,12 +93,14 @@ internal static class ArrayOwnership {
   /// <summary>
   /// Whether a function writes the elements of a writable view variable: a store, a step, a copy into it or a
   /// fill of it, through the variable or a view made of it - directly, or held by another view variable the
-  /// function writes.
+  /// function writes - or handed to a function of <paramref name="functions"/> that writes the view it takes (#2861).
   /// </summary>
-  internal static bool WritesView(IrFunction function, IrLocal local) => WritesView(function, local, []);
+  internal static bool WritesView(IrFunction function, IrLocal local, IReadOnlyDictionary<string, IrFunction>? functions = null)
+    => WritesView(function, local, [], functions);
 
-  private static bool WritesView(IrFunction function, IrLocal local, HashSet<IrLocal> seen) {
-    if (local.Type.Kind != IrTypeKind.Span || !seen.Add(local))
+  // A variable of one function is told from one of another by the function's name, since the two may be equal records.
+  private static bool WritesView(IrFunction function, IrLocal local, HashSet<(string, IrLocal)> seen, IReadOnlyDictionary<string, IrFunction>? functions) {
+    if (local.Type.Kind != IrTypeKind.Span || !seen.Add((function.Name, local)))
       return false;
     if (function.Locals.Any(variable => variable.Type.IsPointer) && PointerRegions.Of(function).Written.Any(region => region.Kind == RegionKind.Variable && region.Owner == local))
       return true;
@@ -108,11 +110,15 @@ internal static class ArrayOwnership {
     return Statements(function.Body).Any(statement => statement switch {
       IrStore { Array: var target } => Reaches(target),
       IrExprStmt { Expression: IrStep { Target: IrArrayLoad { Array: var target } } } => Reaches(target),
-      IrDeclare { Local: var derived, Initializer: { } view } when derived != local && Reaches(view) => WritesView(function, derived, seen),
-      IrAssign { Local: var derived, Value: var view } when derived != local && Reaches(view) => WritesView(function, derived, seen),
+      IrDeclare { Local: var derived, Initializer: { } view } when derived != local && Reaches(view) => WritesView(function, derived, seen, functions),
+      IrAssign { Local: var derived, Value: var view } when derived != local && Reaches(view) => WritesView(function, derived, seen, functions),
       _ => false
-    } || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrIntrinsic { Op: IrIntrinsicOp.ViewCopy or IrIntrinsicOp.ViewTryCopy or IrIntrinsicOp.ViewFill } operation
-      && Reaches(operation.Arguments[operation.Op == IrIntrinsicOp.ViewFill ? 0 : 1])));
+    } || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node switch {
+      IrIntrinsic { Op: IrIntrinsicOp.ViewCopy or IrIntrinsicOp.ViewTryCopy or IrIntrinsicOp.ViewFill } operation => Reaches(operation.Arguments[operation.Op == IrIntrinsicOp.ViewFill ? 0 : 1]),
+      IrCall call when functions is not null && functions.TryGetValue(call.Function, out var callee) => call.Arguments.Take(callee.Parameters.Count).Select((argument, index) => (argument, index))
+        .Any(handed => Reaches(handed.argument) && WritesView(callee, callee.Parameters[handed.index], seen, functions)),
+      _ => false
+    }));
   }
 
   private static readonly object _result = new();
@@ -409,7 +415,7 @@ internal static class ArrayOwnership {
             // A writable view of an array the callee writes through writes the array.
             if (byName.TryGetValue(call.Function, out var target))
               for (var index = 0; index < call.Arguments.Count && index < target.Parameters.Count; ++index)
-                if (ViewRoot(call.Arguments[index]) is { } viewed && WritesView(target, target.Parameters[index]))
+                if (ViewRoot(call.Arguments[index]) is { } viewed && WritesView(target, target.Parameters[index], byName))
                   Write(viewed);
             break;
           case IrForeignCall foreignCall when foreignByName.TryGetValue(foreignCall.Function, out var declared):
@@ -425,7 +431,7 @@ internal static class ArrayOwnership {
         }
       }
 
-      if (statement is IrDeclare { Local.Type.IsView: true, Initializer: { } view } viewDeclare && ViewRoot(view) is { } root && WritesView(function, viewDeclare.Local))
+      if (statement is IrDeclare { Local.Type.IsView: true, Initializer: { } view } viewDeclare && ViewRoot(view) is { } root && WritesView(function, viewDeclare.Local, byName))
         Write(root);
     }
 

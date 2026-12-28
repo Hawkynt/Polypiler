@@ -96,6 +96,16 @@ public sealed class KotlinExceptionsTests {
   [TestCase("fun f(a: Int): Int = runCatching { runCatching { 10 / a }.getOrDefault(a - 1) * 2 }.getOrDefault(a + 50)", 1, "20")]
   [TestCase("fun f(a: Int): Int = runCatching { listOf(10 / a) }.getOrDefault(listOf(a, a)).size", 0, "2")]
   [TestCase("fun f(a: Int): Int { var n = 0\n  runCatching { n += 10 / a\n  n }.getOrDefault(++n)\n  return n }", 1, "11")]
+  // A property with a getter, one read through a call and a lazy one have an effect too; a stored one has none.
+  [TestCase("class L { var s = \"\" }\nclass B(val v: Int, val l: L) { val g: Int get() { l.s += \"g\"\n  return v } }\nfun f(a: Int): String { val l = L()\n  val b = B(5, l)\n  val r = runCatching { l.s += \"b\"\n  10 / a }.getOrDefault(b.g)\n  return l.s + r }", 0, "bg5")]
+  [TestCase("class L { var s = \"\" }\nclass B(val v: Int, val l: L) { val g: Int get() { l.s += \"g\"\n  return v } }\nfun f(a: Int): String { val l = L()\n  val b = B(5, l)\n  val r = runCatching { l.s += \"b\"\n  10 / a }.getOrDefault(b.g)\n  return l.s + r }", 1, "bg10")]
+  [TestCase("class L { var s = \"\" }\nclass B(val v: Int)\nfun mk(l: L): B { l.s += \"m\"\n  return B(3) }\nfun f(a: Int): String { val l = L()\n  val r = runCatching { l.s += \"b\"\n  10 / a }.getOrDefault(mk(l).v)\n  return l.s + r }", 0, "bm3")]
+  [TestCase("class L { var s = \"\" }\nclass B(val v: Int)\nfun mk(l: L): B { l.s += \"m\"\n  return B(3) }\nfun f(a: Int): String { val l = L()\n  val r = runCatching { l.s += \"b\"\n  10 / a }.getOrDefault(mk(l).v)\n  return l.s + r }", 1, "bm10")]
+  [TestCase("var log = \"\"\nval top: Int get() { log += \"t\"\n  return 7 }\nfun f(a: Int): String { log = \"\"\n  val r = runCatching { log += \"b\"\n  10 / a }.getOrDefault(top)\n  return log + r }", 0, "bt7")]
+  [TestCase("var log = \"\"\nval top: Int get() { log += \"t\"\n  return 7 }\nfun f(a: Int): String { log = \"\"\n  val r = runCatching { log += \"b\"\n  10 / a }.getOrDefault(top)\n  return log + r }", 1, "bt10")]
+  [TestCase("class B { val bad: Int get() = throw IllegalStateException(\"bad\") }\nfun f(a: Int): String = try { \"\" + runCatching { 10 / a }.getOrDefault(B().bad) } catch (e: IllegalStateException) { \"\" + e.message }", 1, "bad")]
+  [TestCase("class B(val v: Int)\nenum class M { X, Y }\nfun f(a: Int): String { val b = B(4)\n  return \"\" + runCatching { 10 / a }.getOrDefault(b.v) + runCatching { if (a == 0) error(\"x\") else M.X }.getOrDefault(M.Y).name + runCatching { 10 / a }.getOrDefault(Int.MAX_VALUE) }", 0, "4Y2147483647")]
+  [TestCase("class B(val v: Int)\nenum class M { X, Y }\nfun f(a: Int): String { val b = B(4)\n  return \"\" + runCatching { 10 / a }.getOrDefault(b.v) + runCatching { if (a == 0) error(\"x\") else M.X }.getOrDefault(M.Y).name + runCatching { 10 / a }.getOrDefault(Int.MAX_VALUE) }", 1, "10X10")]
   // A loop inside a finally may leave itself; a message of a class of the module is its own property.
   [TestCase("fun f(a: Int): Int { var n = a\n  try { n += 1 } finally { for (i in 0 until 5) { if (i == 2) break\n  n += 10 } }\n  return n }", 1, "22")]
   [TestCase("class M(val message: String)\nfun f(a: Int): String = M(\"m$a\").message", 1, "m1")]
