@@ -170,6 +170,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
 
   public List<Candidate> Collect(Program program) {
     this.Escapes(program, null, null);
+    this._errorNameObserved = ErrorNameObserved(program);
     this._classNames.UnionWith(ClassNames(program));
     this.ReadInFunctions(program, null, false);
     this.ReadByState(program);

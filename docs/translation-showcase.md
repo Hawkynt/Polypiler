@@ -35521,12 +35521,12 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -35573,12 +35573,12 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -35625,12 +35625,12 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -35677,12 +35677,12 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -35729,12 +35729,12 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -54340,7 +54340,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -54415,7 +54415,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -54490,7 +54490,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -54565,7 +54565,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -54640,7 +54640,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -62012,7 +62012,7 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
 	return value
 }
 ```
@@ -62051,7 +62051,7 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
 	return value
 }
 ```
@@ -62090,7 +62090,7 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
 	return value
 }
 ```
@@ -62129,7 +62129,7 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
 	return value
 }
 ```
@@ -62168,7 +62168,7 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
 	return value
 }
 ```
@@ -112906,7 +112906,7 @@ End Module
 <summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
 
 <details>
-<summary>Dialect: <code>go1.18</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+<summary>Dialect: <code>go1.18</code> (<code>collections_showcase.go</code>, <code>go.mod</code>)</summary>
 
 **`collections_showcase.go`**
 
@@ -112919,12 +112919,13 @@ End Module
 package collectionsshowcase
 
 func Run(values []int32) int32 {
-	list := &[]int32{}
+	list := []int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
 	for _, v := range values {
-		if plyMapTryAdd(seen, v, struct{}{}) {
-			*list = append(*list, v)
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			list = append(list, v)
 		}
 		var bucket string
 		if v >= 0 {
@@ -112932,25 +112933,18 @@ func Run(values []int32) int32 {
 		} else {
 			bucket = "neg"
 		}
-		var current int32
-		if plyMapHas(counts, bucket) {
-			current = plyMapGet(counts, bucket)
+		if current, ok := counts[bucket]; ok {
 			counts[bucket] = current + 1
 		} else {
-			current = 0
-			plyMapAdd(counts, bucket, 1)
+			counts[bucket] = 1
 		}
 	}
 	var pos int32
 	var t8 string = "pos"
-	var p int32
-	if plyMapHas(counts, t8) {
-		p = plyMapGet(counts, t8)
+	if p, ok := counts[t8]; ok {
 		pos = p
-	} else {
-		p = 0
 	}
-	return int32(len(*list))*10 + pos
+	return int32(len(list))*10 + pos
 }
 ```
 
@@ -112962,49 +112956,10 @@ module collectionsshowcase
 go 1.18
 ```
 
-**`polyrt.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-package collectionsshowcase
-
-func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
-	if _, ok := m[key]; ok {
-		panic("duplicate key")
-	}
-	m[key] = value
-}
-
-func plyMapGet[K comparable, V any](m map[K]V, key K) V {
-	value, ok := m[key]
-	if !ok {
-		panic("key not found")
-	}
-	return value
-}
-
-func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
-	_, ok := m[key]
-	return ok
-}
-
-func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
-	if _, ok := m[key]; ok {
-		return false
-	}
-	m[key] = value
-	return true
-}
-```
-
 </details>
 
 <details>
-<summary>Dialect: <code>go1.21</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+<summary>Dialect: <code>go1.21</code> (<code>collections_showcase.go</code>, <code>go.mod</code>)</summary>
 
 **`collections_showcase.go`**
 
@@ -113017,12 +112972,13 @@ func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
 package collectionsshowcase
 
 func Run(values []int32) int32 {
-	list := &[]int32{}
+	list := []int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
 	for _, v := range values {
-		if plyMapTryAdd(seen, v, struct{}{}) {
-			*list = append(*list, v)
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			list = append(list, v)
 		}
 		var bucket string
 		if v >= 0 {
@@ -113030,25 +112986,18 @@ func Run(values []int32) int32 {
 		} else {
 			bucket = "neg"
 		}
-		var current int32
-		if plyMapHas(counts, bucket) {
-			current = plyMapGet(counts, bucket)
+		if current, ok := counts[bucket]; ok {
 			counts[bucket] = current + 1
 		} else {
-			current = 0
-			plyMapAdd(counts, bucket, 1)
+			counts[bucket] = 1
 		}
 	}
 	var pos int32
 	var t8 string = "pos"
-	var p int32
-	if plyMapHas(counts, t8) {
-		p = plyMapGet(counts, t8)
+	if p, ok := counts[t8]; ok {
 		pos = p
-	} else {
-		p = 0
 	}
-	return int32(len(*list))*10 + pos
+	return int32(len(list))*10 + pos
 }
 ```
 
@@ -113060,49 +113009,10 @@ module collectionsshowcase
 go 1.21
 ```
 
-**`polyrt.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-package collectionsshowcase
-
-func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
-	if _, ok := m[key]; ok {
-		panic("duplicate key")
-	}
-	m[key] = value
-}
-
-func plyMapGet[K comparable, V any](m map[K]V, key K) V {
-	value, ok := m[key]
-	if !ok {
-		panic("key not found")
-	}
-	return value
-}
-
-func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
-	_, ok := m[key]
-	return ok
-}
-
-func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
-	if _, ok := m[key]; ok {
-		return false
-	}
-	m[key] = value
-	return true
-}
-```
-
 </details>
 
 <details>
-<summary>Dialect: <code>go1.22</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+<summary>Dialect: <code>go1.22</code> (<code>collections_showcase.go</code>, <code>go.mod</code>)</summary>
 
 **`collections_showcase.go`**
 
@@ -113115,12 +113025,13 @@ func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
 package collectionsshowcase
 
 func Run(values []int32) int32 {
-	list := &[]int32{}
+	list := []int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
 	for _, v := range values {
-		if plyMapTryAdd(seen, v, struct{}{}) {
-			*list = append(*list, v)
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			list = append(list, v)
 		}
 		var bucket string
 		if v >= 0 {
@@ -113128,25 +113039,18 @@ func Run(values []int32) int32 {
 		} else {
 			bucket = "neg"
 		}
-		var current int32
-		if plyMapHas(counts, bucket) {
-			current = plyMapGet(counts, bucket)
+		if current, ok := counts[bucket]; ok {
 			counts[bucket] = current + 1
 		} else {
-			current = 0
-			plyMapAdd(counts, bucket, 1)
+			counts[bucket] = 1
 		}
 	}
 	var pos int32
 	var t8 string = "pos"
-	var p int32
-	if plyMapHas(counts, t8) {
-		p = plyMapGet(counts, t8)
+	if p, ok := counts[t8]; ok {
 		pos = p
-	} else {
-		p = 0
 	}
-	return int32(len(*list))*10 + pos
+	return int32(len(list))*10 + pos
 }
 ```
 
@@ -113158,49 +113062,10 @@ module collectionsshowcase
 go 1.22
 ```
 
-**`polyrt.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-package collectionsshowcase
-
-func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
-	if _, ok := m[key]; ok {
-		panic("duplicate key")
-	}
-	m[key] = value
-}
-
-func plyMapGet[K comparable, V any](m map[K]V, key K) V {
-	value, ok := m[key]
-	if !ok {
-		panic("key not found")
-	}
-	return value
-}
-
-func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
-	_, ok := m[key]
-	return ok
-}
-
-func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
-	if _, ok := m[key]; ok {
-		return false
-	}
-	m[key] = value
-	return true
-}
-```
-
 </details>
 
 <details>
-<summary>Dialect: <code>go1.23</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+<summary>Dialect: <code>go1.23</code> (<code>collections_showcase.go</code>, <code>go.mod</code>)</summary>
 
 **`collections_showcase.go`**
 
@@ -113213,12 +113078,13 @@ func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
 package collectionsshowcase
 
 func Run(values []int32) int32 {
-	list := &[]int32{}
+	list := []int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
 	for _, v := range values {
-		if plyMapTryAdd(seen, v, struct{}{}) {
-			*list = append(*list, v)
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			list = append(list, v)
 		}
 		var bucket string
 		if v >= 0 {
@@ -113226,25 +113092,18 @@ func Run(values []int32) int32 {
 		} else {
 			bucket = "neg"
 		}
-		var current int32
-		if plyMapHas(counts, bucket) {
-			current = plyMapGet(counts, bucket)
+		if current, ok := counts[bucket]; ok {
 			counts[bucket] = current + 1
 		} else {
-			current = 0
-			plyMapAdd(counts, bucket, 1)
+			counts[bucket] = 1
 		}
 	}
 	var pos int32
 	var t8 string = "pos"
-	var p int32
-	if plyMapHas(counts, t8) {
-		p = plyMapGet(counts, t8)
+	if p, ok := counts[t8]; ok {
 		pos = p
-	} else {
-		p = 0
 	}
-	return int32(len(*list))*10 + pos
+	return int32(len(list))*10 + pos
 }
 ```
 
@@ -113256,49 +113115,10 @@ module collectionsshowcase
 go 1.23
 ```
 
-**`polyrt.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-package collectionsshowcase
-
-func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
-	if _, ok := m[key]; ok {
-		panic("duplicate key")
-	}
-	m[key] = value
-}
-
-func plyMapGet[K comparable, V any](m map[K]V, key K) V {
-	value, ok := m[key]
-	if !ok {
-		panic("key not found")
-	}
-	return value
-}
-
-func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
-	_, ok := m[key]
-	return ok
-}
-
-func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
-	if _, ok := m[key]; ok {
-		return false
-	}
-	m[key] = value
-	return true
-}
-```
-
 </details>
 
 <details>
-<summary>Dialect: <code>go1.27</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+<summary>Dialect: <code>go1.27</code> (<code>collections_showcase.go</code>, <code>go.mod</code>)</summary>
 
 **`collections_showcase.go`**
 
@@ -113311,12 +113131,13 @@ func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
 package collectionsshowcase
 
 func Run(values []int32) int32 {
-	list := &[]int32{}
+	list := []int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
 	for _, v := range values {
-		if plyMapTryAdd(seen, v, struct{}{}) {
-			*list = append(*list, v)
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			list = append(list, v)
 		}
 		var bucket string
 		if v >= 0 {
@@ -113324,25 +113145,18 @@ func Run(values []int32) int32 {
 		} else {
 			bucket = "neg"
 		}
-		var current int32
-		if plyMapHas(counts, bucket) {
-			current = plyMapGet(counts, bucket)
+		if current, ok := counts[bucket]; ok {
 			counts[bucket] = current + 1
 		} else {
-			current = 0
-			plyMapAdd(counts, bucket, 1)
+			counts[bucket] = 1
 		}
 	}
 	var pos int32
 	var t8 string = "pos"
-	var p int32
-	if plyMapHas(counts, t8) {
-		p = plyMapGet(counts, t8)
+	if p, ok := counts[t8]; ok {
 		pos = p
-	} else {
-		p = 0
 	}
-	return int32(len(*list))*10 + pos
+	return int32(len(list))*10 + pos
 }
 ```
 
@@ -113352,45 +113166,6 @@ func Run(values []int32) int32 {
 module collectionsshowcase
 
 go 1.27
-```
-
-**`polyrt.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-package collectionsshowcase
-
-func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
-	if _, ok := m[key]; ok {
-		panic("duplicate key")
-	}
-	m[key] = value
-}
-
-func plyMapGet[K comparable, V any](m map[K]V, key K) V {
-	value, ok := m[key]
-	if !ok {
-		panic("key not found")
-	}
-	return value
-}
-
-func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
-	_, ok := m[key]
-	return ok
-}
-
-func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
-	if _, ok := m[key]; ok {
-		return false
-	}
-	m[key] = value
-	return true
-}
 ```
 
 </details>
@@ -139281,7 +139056,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {
@@ -139388,7 +139163,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {
@@ -139495,7 +139270,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {
@@ -139602,7 +139377,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {
@@ -139709,7 +139484,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {
