@@ -74,6 +74,14 @@ Feature: Go backend: strings and arrays that may be null
       | go1.26  | new(int32(2001) | &[]int32{       |
       | go1.27  | new(int32(2001) | &[]int32{       |
 
+  Scenario: A value tested for null is held in a variable declared with it
+    Given the JavaScript source "class A { constructor(n) { this.name = n; } } function g(a) { if (a === null) throw new Error('none'); if (!a.name) return 0; return a.name.length; } /** @param {string} s */ export function f(s) { return g(new A(s.length > 3 ? null : s)); }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "t0 := a.Name"
+    And the package does not contain "var t0"
+    And f of "abc" gives 3
+    And f of "abcd" gives 0
+
   Scenario: A string that may be null as an element of a list is refused
     Given a function that puts a string it has tested for null into a list
     When it is checked for Go

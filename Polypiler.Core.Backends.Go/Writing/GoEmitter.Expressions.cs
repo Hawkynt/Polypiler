@@ -667,12 +667,13 @@ public static partial class GoEmitter {
 
     /// <summary>An assignment that is a value: the assignment before the use, the variable its value.</summary>
     private GoExpr Bind(IrBind bind) {
-      var value = this.Expression(this.As(bind.Value, this.PlaceType(bind.Local)));
+      var given = this.As(bind.Value, this.PlaceType(bind.Local));
+      var value = this.Expression(given);
       if (!this._read.Contains(bind.Local))
         return value;
 
       var target = Name(this.LocalName(bind.Local));
-      this._prelude.Add(new GoAssign([target], "=", [value]));
+      this._prelude.Add(new GoAssign([target], "=", [value]) { GivesType = this.GivesType(bind.Local, given, value) });
       return target with { Type = this.PlaceType(bind.Local) };
     }
 

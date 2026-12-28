@@ -183,7 +183,12 @@ public sealed record GoExprStmt(GoExpr Expression) : GoStmt;
 /// <param name="Left">The places, or the names declared.</param>
 /// <param name="Op">The token.</param>
 /// <param name="Right">The values.</param>
-public sealed record GoAssign(IReadOnlyList<GoExpr> Left, string Op, IReadOnlyList<GoExpr> Right) : GoStmt;
+public sealed record GoAssign(IReadOnlyList<GoExpr> Left, string Op, IReadOnlyList<GoExpr> Right) : GoStmt {
+
+  /// <summary>Whether the value gives a variable declared with it the type the variable has: <c>:=</c> could stand in place of <c>=</c>.</summary>
+  public bool GivesType { get; init; }
+
+}
 
 /// <summary><c>target++</c> or <c>target--</c>.</summary>
 /// <param name="Target">The place.</param>

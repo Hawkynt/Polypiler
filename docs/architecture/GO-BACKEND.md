@@ -170,7 +170,10 @@ panic in front of one that writes, panics or may never end, except where both ca
 outside an array, which is one trap: `t[2] = xor32(t[2], add32(t[1], t[0]))`. `x op= y` is written where `y` does not
 write `x`, `a[i] op= y` where `y` writes nothing (#3044); what is narrowed or joined on the way, `state[0] ^= 80` and
 `x ^= a ^ b`, is made a step in the finished tree (#3901, `Passes/GoUpdates.cs`), while `x + a + b` stays, since floats
-are not associative. A constant, `nil` among them, waits in no
+are not associative. A variable without a first value, `var t *string`, which for one the IR only binds inside an
+expression stands at the top of the function, is declared with the value it gets, `t := a.Name`, where that assignment
+is the first statement to name it and stands among the same ones
+(#3949, `Passes/GoLateDeclarations.cs`). A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
 is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`

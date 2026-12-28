@@ -182,7 +182,7 @@ public sealed class ExactIndexTests {
     var text = Written(set, new IrIf(Bound(index, value), Block(Mix(read)), null));
     Assert.Multiple(() => {
       Proven(text, "if");
-      Assert.That(text, Does.Contain("t = x * 0.5\n").And.Contain("float64(int32(t)) == t").And.Contain("a[int32(t)]"));
+      Assert.That(text, Does.Contain("t := x * 0.5\n").And.Contain("float64(int32(t)) == t").And.Contain("a[int32(t)]"));
       Proven(Written(set, Mix(new IrConditional(Bound(index, value), read, I(0)))), "? :");
       Unproven(Written(set, new IrIf(Bound(index, value), Block(new IrAssign(index, F64(1)), Mix(read)), null)), "written behind the test");
       Unproven(Written(set, Mix(new IrConditional(Bound(index, value), new IrBlockValue(Block(new IrAssign(index, F64(1))), read), I(0)))), "written again in the statement");
@@ -229,7 +229,7 @@ public sealed class ExactIndexTests {
     var bound = new IrConvert(IrType.F64, new IrBind(wide, Bin(IrBinaryOp.Multiply, Wide(R(_n)), Wide(R(_n)))));
     var index = new IrConvert(IrType.F64, R(wide));
     var text = Written(new IrDeclare(wide, null), new IrIf(Whole(bound, index, R(wide)), Block(Mix(Read(Clamp(index)))), null));
-    Assert.That(text, Does.Contain("w = int64(n) * int64(n)\n").And.Contain("uint32(int32(w)) && int64(int32(w)) == w").And.Contain("a[int32(w)]").And.Not.Contain("float64("));
+    Assert.That(text, Does.Contain("w := int64(n) * int64(n)\n").And.Contain("uint32(int32(w)) && int64(int32(w)) == w").And.Contain("a[int32(w)]").And.Not.Contain("float64("));
   }
 
   /// <summary>The length is computed before anything is compared: a conversion in it is not proven.</summary>

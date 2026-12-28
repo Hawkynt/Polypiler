@@ -415,11 +415,15 @@ public static partial class GoEmitter {
       }
 
       var value = this.Expression(initializer);
-      if (IsUntyped(value) || value is GoIdent { Name: "true" or "false" or "nil" } || initializer is IrConstRef or IrStrConst || (NeedsDeclaredType(local.Type) && !this.IsWrittenAs(initializer, local.Type)))
+      if (!this.GivesType(local, initializer, value))
         return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(this.PlaceType(local)), IsZero(initializer) || initializer is IrNull or IrNone ? [] : [value]))];
 
       return [new GoAssign([Name(name)], ":=", [value])];
     }
+
+    /// <summary>Whether <c>:=</c> declares a local with its type, and with a value that is no constant.</summary>
+    private bool GivesType(IrLocal local, IrExpr initializer, GoExpr value)
+      => !(IsUntyped(value) || value is GoIdent { Name: "true" or "false" or "nil" } || initializer is IrConstRef or IrStrConst || (NeedsDeclaredType(local.Type) && !this.IsWrittenAs(initializer, local.Type)));
 
     /// <summary>The declaration of a local without a value: <c>var x T</c>, or its zero where Go would leave <c>nil</c>.</summary>
     private GoStmt Unset(IrLocal local) {
@@ -457,7 +461,8 @@ public static partial class GoEmitter {
       if (value is IrBinary { Left: IrLocalRef reference } binary && reference.Local == local && Compound(binary) is { } op && !this.MayWrite(binary.Right, local))
         return [this.Updated(target, binary, op)];
 
-      return Assigned(target, this.Expression(value)) is { Count: > 0 } assigned ? assigned : this.OnlyUse(local);
+      var assigned = this.Expression(value);
+      return IsItself(target, assigned) ? this.OnlyUse(local) : [new GoAssign([target], "=", [assigned]) { GivesType = this.GivesType(local, value, assigned) }];
     }
 
     /// <summary><c>x = value</c>; nothing for a variable assigned to itself, which changes nothing and which <c>go vet</c> reports.</summary>
