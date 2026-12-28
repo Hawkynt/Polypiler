@@ -67,7 +67,7 @@ type by the declaration it names.
 | `==`, `!=`, `Equals(T)` of a record struct | `IrStructEquals` | supported |
 | User-defined static binary `+` on a struct or record struct | Private `IrFunction` and `IrCall`, with operands evaluated once in source order | supported |
 | Lifted user-defined addition, compound assignment through the overload, checked or other user-defined operators, user-defined conversions | — | `PLY1002` |
-| a method or a getter that writes its struct, one a struct declares by the name `Equals`, `GetHashCode` or `GetEnumerator`, an instance method that is generic or `async`, a method of a struct as a delegate, an indexer, a setter with a body | — | `PLY1002` naming it |
+| a method or a getter that writes its struct, where the struct is no cursor (#3988), one a struct declares by the name `Equals`, `GetHashCode` or `GetEnumerator`, an instance method that is generic or `async`, a method of a struct as a delegate, an indexer, a setter with a body | — | `PLY1002` naming it |
 | `Equals(object)`, `GetHashCode`, a `ToString` the struct does not override, `with`, `ref`/`in`/`out` | — | `PLY1002` naming it |
 | `==` on a plain struct, `ValueType.Equals` | — | `PLY1000` from Roslyn / `PLY1002` |
 | in a constructor: `this` assigned as a whole or handed on, a local function, a parameter with a modifier, an array field that may stay without a value; a constructor that computes of a struct with a layout; a static constructor | — | `PLY1002` naming it |
@@ -76,6 +76,7 @@ type by the declaration it names.
 | a struct that implements interfaces of the file | the struct alone; its members are reached directly and as a [type argument](generics.md#strategies) | supported |
 | a struct converted to an interface, an explicit implementation, an interface that is generic or that the file does not declare (`IComparable<T>`) | — | `PLY1002` naming it |
 | `ref struct` that stays in the variable it is made in, `var bits = new BitReader(data)`, its primary constructor included, or is handed to functions by `ref` or `in` | a variable per field; its methods, its computed properties and those functions are functions that take the fields they use ([below](#cursors-on-the-stack)) | supported |
+| a `struct` nothing outside the module sees that writes itself in a method or a getter, or that a function takes by `ref`, `in` or `ref readonly`, and that is only used as a `ref struct` could be (#3988) | the same as a `ref struct` ([below](#cursors-on-the-stack)) | supported |
 | a field, property or positional parameter of another type than a truth value, a number, either of them with `?`, a struct or an array of numbers: `string`, `ReadOnlyMemory<T>`, an optional struct or tuple, `bool[]` (#3669) | — | `PLY1002`: "a field of the type string of a struct" |
 | `partial`, generic structs, attributes other than `StructLayout`, types nested in a struct | — | `PLY1002` |
 
@@ -144,6 +145,12 @@ private static int BitReader_Bit(ReadOnlySpan<byte> data, ref int position)   //
   assign fields or calls another; a method or function that writes a field of a view or a struct type; a `readonly` method
   that calls one that writes, which C# lets write a copy; a field handed by reference to a method of its own
   cursor.
+- A plain `struct` that writes itself, `public int Next() => this._data[this._pos++];`, or that a function takes by reference
+  is a cursor too (#3988), as no function writes a struct of the IR. The C# compiler does not keep it in its variable, so every use
+  in the source is looked at: it is made by `new T(…)` where its variable is declared, and then only reached through that
+  variable or handed on by reference. One that is copied, assigned, returned, kept in a field or an array, captured by a lambda
+  or a local function, or used in an `async` method or an iterator is a struct of the IR, whose methods may not write it; so
+  is one that is public, a record, generic, `partial` or implements an interface.
 - A target without references to storage (Rust, C++, Perl, Visual Basic) refuses the functions that take one.
 
 ### Value tuples of C#

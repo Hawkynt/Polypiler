@@ -47,7 +47,7 @@ internal sealed partial class Lowering {
     var names = variables.Select(variable => variable.Name).ToHashSet();
     foreach (var (_, semantics, root) in parts)
       foreach (var node in root.DescendantNodes().OfType<ExpressionSyntax>())
-        if (node is ThisExpressionSyntax || node is IdentifierNameSyntax name && names.Contains(name.Identifier.ValueText)) {
+        if (node is ThisExpressionSyntax || node is IdentifierNameSyntax { Parent: not NameColonSyntax } name && names.Contains(name.Identifier.ValueText)) {
           var symbol = semantics.GetSymbolInfo(node).Symbol;
           var type = node is ThisExpressionSyntax ? semantics.GetTypeInfo(node).Type : symbol is not null && variables.Contains(symbol) ? TypeOf(symbol) : null;
           if (type is not null && possible.ContainsKey(type) && !StaysInPlace(semantics, node, symbol, type))
@@ -84,8 +84,8 @@ internal sealed partial class Lowering {
       TupleExpressionSyntax targets => targets.Arguments.Any(target => IsOwn(target.Expression)),
       MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } => true,
       MemberAccessExpressionSyntax access => semantics.GetTypeInfo(access.Expression).Type is { IsValueType: true } && IsOwn(access.Expression),
-      IdentifierNameSyntax name => semantics.GetSymbolInfo(name).Symbol is IFieldSymbol { IsStatic: false } or IPropertySymbol { IsStatic: false } or IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor } } and var written
-        && SymbolEqualityComparer.Default.Equals(written.ContainingType, symbol),
+      IdentifierNameSyntax name => semantics.GetSymbolInfo(name).Symbol is { } written && SymbolEqualityComparer.Default.Equals(written.ContainingType, symbol)
+        && written is IFieldSymbol { IsStatic: false } or IPropertySymbol { IsStatic: false } or IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor } },
       _ => false
     };
   }
@@ -107,7 +107,7 @@ internal sealed partial class Lowering {
       case VariableDeclarationSyntax { Variables: [{ Initializer.Value: BaseObjectCreationExpressionSyntax { Initializer: null } } declarator] }:
         return LocalOf(declarator);
       case ParameterSyntax { Parent: ParameterListSyntax { Parent: MethodDeclarationSyntax or LocalFunctionStatementSyntax } } parameter
-          when semantics.GetDeclaredSymbol(parameter) is IParameterSymbol { RefKind: RefKind.Ref or RefKind.In or RefKind.RefReadOnlyParameter } taken && !parameter.Modifiers.Any(SyntaxKind.ThisKeyword) && RunsAtOnce(taken.ContainingSymbol):
+          when semantics.Inner.GetDeclaredSymbol(parameter) is IParameterSymbol { RefKind: RefKind.Ref or RefKind.In or RefKind.RefReadOnlyParameter } taken && !parameter.Modifiers.Any(SyntaxKind.ThisKeyword) && RunsAtOnce(taken.ContainingSymbol):
         return taken;
       default:
         return null;
