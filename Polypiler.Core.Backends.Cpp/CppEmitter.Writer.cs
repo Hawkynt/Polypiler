@@ -29,6 +29,9 @@ public static partial class CppEmitter {
     private readonly Dictionary<IrLocal, string> _locals = new();
     private HashSet<IrLocal> _capturedLocals = [];
 
+    /// <summary>The variables of the function that are never read.</summary>
+    private HashSet<IrLocal> _unread = [];
+
     private IrModule _module = null!;
     private IrFunction? _currentFunction;
     private IrType? _asyncElementType;
@@ -53,6 +56,9 @@ public static partial class CppEmitter {
     /// <summary>The arrays that are constants of the C++ program.</summary>
     private CppTables _tables = null!;
 
+    /// <summary>The loops that take blocks from the front of a list (#3749).</summary>
+    private CppFronts _fronts = null!;
+
     /// <summary>The constructors of the classes made in two steps.</summary>
     private IReadOnlySet<string> _steps = null!;
 
@@ -61,6 +67,10 @@ public static partial class CppEmitter {
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
       module = CppOperandOrder.Keep(CppReadViews.Narrow(module), this._steps, out this._order);
+      module = CppViewOwners.Hold(module, (function, construct) => {
+        this._currentFunction = function;
+        this.ReportUnsupportedConstruct(construct);
+      });
       this._module = module;
       this._functionMap.Clear();
       foreach (var fn in module.Functions)
@@ -75,13 +85,14 @@ public static partial class CppEmitter {
       this._forms = CppForms.Of(module);
       this._presence = new(module, this._order.Receivers);
       this._tables = new(module);
+      this._fronts = new(module);
       this._proven = new(module);
       this.AssignTypesAndMembers(module);
       this.AssignFunctions(module);
       this.AssignConstantsAndGlobals(module);
 
       var freeFunctions = module.Functions
-        .Where(f => !this._classFunctionOwners.ContainsKey(f.Name) && !this._interfaceFunctionNames.Contains(f.Name))
+        .Where(f => !this._classFunctionOwners.ContainsKey(f.Name) && !this._interfaceFunctionNames.Contains(f.Name) && !this._fronts.IsEmptied(f))
         .ToList();
 
       // Emit header declarations
@@ -447,6 +458,7 @@ public static partial class CppEmitter {
       this._currentFunction = fn;
       this._locals.Clear();
       this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
+      this._unread = CppUnread.Of(fn.Body);
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;

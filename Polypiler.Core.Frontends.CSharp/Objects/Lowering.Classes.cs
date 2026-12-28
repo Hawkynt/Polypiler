@@ -191,6 +191,7 @@ internal sealed partial class Lowering {
         }
 
         var fieldType = fieldSymbol.Type is IArrayTypeSymbol { Rank: > 1 } grid ? this.GridPlace(fieldSymbol, grid, variable, member.Declaration.Type) : this.ClassFieldType(fieldSymbol.Type, member.Declaration.Type);
+        RefuseCompared(fieldType, member.Declaration.Type);
         if (fieldSymbol.IsStatic && declared.Origin is not null)
           throw new UnsupportedException(variable, "a static field of a generic class");
 
@@ -214,6 +215,11 @@ internal sealed partial class Lowering {
 
     foreach (var member in members.OfType<PropertyDeclarationSyntax>()) {
       this.Enter(member);
+      if (IsShared(member)) {
+        this.ClassConstant(member, declared);
+        continue;
+      }
+
       properties.Add(this.Property(member, declared, fields, initializers, methods, names));
     }
 
@@ -338,7 +344,14 @@ internal sealed partial class Lowering {
     if (mapped.IsMemory && node.FirstAncestorOrSelf<TypeDeclarationSyntax>() is RecordDeclarationSyntax)
       throw new UnsupportedException(node, $"a field of the type {type.ToDisplayString()} in a record, which compares it");
 
+    RefuseCompared(mapped, node);
     return mapped.IsString && IsCompared(node) || mapped.Element is { IsNumeric: false } element && !(mapped.IsArray && element == IrType.Bool) && !this.IsStandIn(element) && !IsRow(element) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
+  }
+
+  /// <summary>Refuses a field of a record of a type whose values not every target compares as .NET does (#3898): rows, truth values, functions.</summary>
+  private static void RefuseCompared(IrType type, SyntaxNode node) {
+    if ((type.IsFunction || type.IsArray && (type.Element == IrType.Bool || IsRow(type.Element!))) && IsCompared(node))
+      throw new UnsupportedException(node, $"a field of the type {type} in a record, which compares it");
   }
 
   /// <summary>
@@ -369,7 +382,6 @@ internal sealed partial class Lowering {
     foreach (var modifier in member.Modifiers)
       if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ProtectedKeyword or SyntaxKind.RequiredKeyword or SyntaxKind.UnsafeKeyword))
         throw new UnsupportedException(member, modifier.Kind() switch {
-          SyntaxKind.StaticKeyword => "a static property",
           SyntaxKind.NewKeyword => "new member hiding",
           SyntaxKind.VirtualKeyword or SyntaxKind.AbstractKeyword or SyntaxKind.OverrideKeyword or SyntaxKind.SealedKeyword => "a virtual, abstract or overriding property",
           _ => $"a {modifier.Text} property"
