@@ -10,12 +10,13 @@ namespace Polypiler.Tests.Acceptance.Cpp;
 
 /// <summary>
 /// The classes of <c>be-cpp-view-owners.feature</c> (#3870), <c>be-cpp-view-calls.feature</c> (#3884),
-/// <c>be-cpp-clamp.feature</c> (#3871) and <c>be-cpp-unread.feature</c> (#3872): <c>polypiler translate</c> from C#, its refusals, the text of the C++, the
+/// <c>be-cpp-owning-memory.feature</c> (#3894), <c>be-cpp-clamp.feature</c> (#3871) and <c>be-cpp-unread.feature</c> (#3872): <c>polypiler translate</c> from C#, its refusals, the text of the C++, the
 /// build with every warning an error and the run.
 /// </summary>
 [Binding]
 [Scope(Feature = "C++ keeps the array a view is made of")]
 [Scope(Feature = "C++ keeps the array of a view across a call")]
+[Scope(Feature = "C++ keeps the array of a memory")]
 [Scope(Feature = "C++ clamps and rounds to digits")]
 [Scope(Feature = "C++ compiles without a warning where a variable is never read")]
 public sealed class CppKeptSteps : IDisposable {

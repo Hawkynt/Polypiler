@@ -87,12 +87,16 @@ internal sealed partial class CppForms {
   /// <summary>Where a <c>return</c> gives its value to: the result of the function or of the lambda being walked.</summary>
   private CppForm? _result;
 
-  private CppForms() { }
+  /// <summary>The arrays that are constants of the C++ program, which nothing has to hold.</summary>
+  private readonly CppTables _tables;
+
+  private CppForms(CppTables tables) => this._tables = tables;
 
   /// <summary>Decides the forms of a module.</summary>
   /// <param name="module">The legalized module.</param>
-  public static CppForms Of(IrModule module) {
-    var forms = new CppForms();
+  /// <param name="tables">The arrays that are constants of the C++ program.</param>
+  public static CppForms Of(IrModule module, CppTables tables) {
+    var forms = new CppForms(tables);
     forms.Find(module);
     return forms;
   }
@@ -731,11 +735,13 @@ internal sealed partial class CppForms {
         break;
       case IrIntrinsicOp.ViewOf when !CppReadViews.IsReadOnly(intrinsic.Type):
         this.Write(arguments[0]);
+        this.Hold(intrinsic);
         break;
       case IrIntrinsicOp.ViewOf when this._passing.Contains(intrinsic):
         break;
       case IrIntrinsicOp.ViewOf or IrIntrinsicOp.Pin:
         this.View(arguments[0]);
+        this.Hold(intrinsic);
         break;
       case IrIntrinsicOp.AddressOf:
         this.WriteThrough(arguments[0]);
@@ -743,6 +749,12 @@ internal sealed partial class CppForms {
     }
 
     return form;
+  }
+
+  /// <summary>A memory shares the array it is made of; a constant table is there for good.</summary>
+  private void Hold(IrIntrinsic made) {
+    if (made.Type.IsMemory && !this._tables.Holds(this._function, made.Arguments[0]))
+      this.Visit(made.Arguments[0])?.MarkContainers(CppUse.Identity);
   }
 
   private CppForm? Apply(IrCollection operation) {
@@ -855,7 +867,7 @@ internal sealed partial class CppForms {
   }
 
   /// <summary>Whether C++ holds values of a type by themselves, and a copy costs more than a reference: a parameter is a copy only where its place may be replaced.</summary>
-  private static bool IsCopiedWhereReplaced(IrType type) => CppForm.IsText(type) || type.IsBigInt || type.IsObject || type.Kind == IrTypeKind.Function;
+  private static bool IsCopiedWhereReplaced(IrType type) => CppForm.IsText(type) || type.IsBigInt || type.IsObject || type.IsMemory || type.Kind == IrTypeKind.Function;
 
   /// <summary>Whether a parameter is a copy where its place may be replaced: a container is where its pointer is passed (#3578).</summary>
   private bool IsCopiedWhereReplaced(IrFunction function, int parameter)

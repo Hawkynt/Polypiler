@@ -356,6 +356,9 @@ public static partial class CppEmitter {
       if (this.BitFunction(intrinsic.Op) is { } function)
         return this.EmitBitCall(function, intrinsic, intrinsic.Arguments.Count > 1 ? $", {this.EmitAlone(intrinsic.Arguments[1])}" : "");
 
+      if (intrinsic is { Op: IrIntrinsicOp.ViewOf, Type.IsMemory: true })
+        return this.EmitMemory(intrinsic);
+
       var args = (intrinsic.Op is IrIntrinsicOp.ViewFill or IrIntrinsicOp.ViewToArray ? intrinsic.Arguments.Select(Whole) : intrinsic.Arguments).Select(argument => CppText.Alone(this.EmitHeld(argument))).ToArray();
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayCopy:
@@ -893,6 +896,15 @@ public static partial class CppEmitter {
           return $"{CppHelpers.ViewReinterpret}<{dstSpan}>({args[0]})";
         }
       }
+    }
+
+    /// <summary>A memory of an array, which it shares, or of another memory; where nothing shares the array, it ends before the array does.</summary>
+    private string EmitMemory(IrIntrinsic made) {
+      var array = made.Arguments[0];
+      var held = !CppForm.IsContainer(array.Type) || this.FormOf(array) is not { IsShared: true } form ? CppText.Alone(this.EmitHeld(array))
+        : form.MayBeNull && !this.IsPresent(array) ? $"{this.Helper(CppHelpers.NonNull)}({this.EmitAlone(array)})" : this.EmitAlone(array);
+      var whole = $"{this.CppType(made.Type, inHeader: false)}({held})";
+      return made.Arguments.Count == 1 ? whole : $"{this.Helper(CppHelpers.ViewSlice)}({whole}, {string.Join(", ", made.Arguments.Skip(1).Select(this.EmitAlone))})";
     }
 
     private string EmitPointerIntrinsic(IrIntrinsic intrinsic, string[] args) {

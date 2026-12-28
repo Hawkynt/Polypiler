@@ -79,9 +79,9 @@ public static partial class CppEmitter {
       var stem = CppNaming.FileStem(module.Name);
       var ns = this._namespace = CppNaming.Namespace(module.Name, this._options.Namespace);
 
-      this._forms = CppForms.Of(module);
-      this._presence = new(module, this._order.Receivers);
       this._tables = new(module);
+      this._forms = CppForms.Of(module, this._tables);
+      this._presence = new(module, this._order.Receivers);
       this._proven = new(module);
       this.AssignTypesAndMembers(module);
       this.AssignFunctions(module);
@@ -670,7 +670,7 @@ public static partial class CppEmitter {
           this.UseTypeHelper(CppHelpers.PlyTask, inHeader);
           return $"PlyTask<{this.CppType(type.Element!, inHeader, form?.Element)}>";
         }
-        case IrTypeKind.Span or IrTypeKind.Memory: {
+        case IrTypeKind.Span: {
           // A volatile view is a span of volatile elements: every access through it is one volatile access (#146).
           var elem = Qualified(type, this.CppType(type.Element!, inHeader));
           if (this._profile.HasSpanHeader) {
@@ -680,7 +680,7 @@ public static partial class CppEmitter {
           this.UseTypeHelper(CppHelpers.PlySpan, inHeader);
           return $"PlySpan<{elem}>";
         }
-        case IrTypeKind.ReadOnlySpan or IrTypeKind.ReadOnlyMemory: {
+        case IrTypeKind.ReadOnlySpan: {
           var elem = Qualified(type, this.CppType(type.Element!, inHeader));
           if (this._profile.HasSpanHeader) {
             includes.Add("<span>");
@@ -689,6 +689,10 @@ public static partial class CppEmitter {
           this.UseTypeHelper(CppHelpers.PlySpan, inHeader);
           return $"PlySpan<const {elem}>";
         }
+        case IrTypeKind.Memory or IrTypeKind.ReadOnlyMemory:
+          // A memory may outlive what its array was in, so it shares the array (#3894).
+          this.UseTypeHelper(CppHelpers.PlyMemory, inHeader);
+          return $"PlyMemory<{(CppReadViews.IsReadOnly(type) ? "const " : "")}{Qualified(type, this.CppType(type.Element!, inHeader))}>";
         case IrTypeKind.Pointer:
           return $"{Qualified(type, this.CppType(type.Element!, inHeader))}*";
         case IrTypeKind.Union:

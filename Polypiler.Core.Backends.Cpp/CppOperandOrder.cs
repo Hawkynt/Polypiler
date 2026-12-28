@@ -307,12 +307,12 @@ internal sealed class CppOperandOrder {
     return new(held);
   }
 
-  /// <summary>A view whose new arrays are held too: a <c>std::span</c> of a temporary dangles after its statement.</summary>
+  /// <summary>A view whose new arrays and memories are held too: a <c>std::span</c> of a temporary dangles after its statement.</summary>
   private IrExpr Kept(IrExpr view, List<IrStmt> front) => IrTree.With(view, [.. IrTree.Operands(view).Select(operand
-    => IsWindow(operand.Type) ? this.Kept(operand, front) : HoldsContainer(operand.Type) && !IsPlace(operand) ? this.Hold(operand, front) : operand)]);
+    => IsWindow(operand.Type) ? this.Kept(operand, front) : (HoldsContainer(operand.Type) || operand.Type.IsMemory) && !IsPlace(operand) ? this.Hold(operand, front) : operand)]);
 
   /// <summary>Whether a value of a type refers to elements something else keeps.</summary>
-  private static bool IsWindow(IrType type) => type.IsView || type.IsMemory || type.IsPointer;
+  private static bool IsWindow(IrType type) => type.IsView || type.IsPointer;
 
   /// <summary>Whether an expression names a container that a variable, a field or an element keeps.</summary>
   private static bool IsPlace(IrExpr container) => container is IrLocalRef or IrGlobalRef or IrRefLoad or IrConstRef or IrFieldLoad or IrArrayLoad

@@ -84,6 +84,7 @@ internal static partial class CppHelpers {
   public const string ToUtf16 = "ply_to_u16";
   public const string PlyTask = "PlyTask";
   public const string PlySpan = "PlySpan";
+  public const string PlyMemory = "PlyMemory";
   public const string PlyMap = "PlyMap";
   public const string PlySet = "PlySet";
   public const string WhenAll = "ply_when_all_list";
@@ -112,7 +113,7 @@ internal static partial class CppHelpers {
   public sealed record HelperSpec(string Code, string[] Headers);
 
   public static IReadOnlyList<string> Order { get; } = [
-    PlyBigInt, PlyTask, PlySpan, PlyMap, PlySet,
+    PlyBigInt, PlyTask, PlySpan, PlyMemory, PlyMap, PlySet,
     CheckedAdd, CheckedSub, CheckedMul, CheckedNeg, IntDiv, IntRem, ArithShiftRight,
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
@@ -1466,6 +1467,38 @@ internal static partial class CppHelpers {
         PlySpan subspan(std::size_t offset, std::size_t count) const { return PlySpan(this->data_ + offset, count); }
       };
       """, ["<cstddef>", "<type_traits>", "<vector>"]),
+
+    // The elements of an array and the array itself, which it shares; a range a caller gives stays the caller's.
+    [PlyMemory] = new("""
+      template <typename T>
+      struct PlyMemory {
+        T* data_ = nullptr;
+        std::size_t size_ = 0;
+        std::shared_ptr<const void> array_;
+
+        PlyMemory() = default;
+        template <typename Range, typename = std::enable_if_t<std::is_convertible_v<decltype(std::declval<const Range&>().data()), T*>>>
+        PlyMemory(const Range& range) : data_(range.data()), size_(range.size()) {}
+        template <typename U, typename = std::enable_if_t<std::is_convertible_v<U*, T*>>>
+        PlyMemory(std::vector<U>& range) : data_(range.data()), size_(range.size()) {}
+        template <typename U, typename = std::enable_if_t<std::is_convertible_v<U*, T*>>>
+        PlyMemory(const PlyMemory<U>& other) : data_(other.data_), size_(other.size_), array_(other.array_) {}
+        template <typename U, typename = std::enable_if_t<std::is_convertible_v<U*, T*>>>
+        PlyMemory(const std::shared_ptr<std::vector<U>>& array) : data_(array ? array->data() : nullptr), size_(array ? array->size() : 0), array_(array) {}
+
+        T* data() const { return this->data_; }
+        std::size_t size() const { return this->size_; }
+        bool empty() const { return this->size_ == 0; }
+        T* begin() const { return this->data_; }
+        T* end() const { return this->data_ + this->size_; }
+        PlyMemory subspan(std::size_t offset, std::size_t count) const {
+          PlyMemory part(*this);
+          part.data_ += offset;
+          part.size_ = count;
+          return part;
+        }
+      };
+      """, ["<cstddef>", "<memory>", "<type_traits>", "<utility>", "<vector>"]),
 
     [PlyMap] = new("""
       template <typename K, typename V, bool SlotReuse>
