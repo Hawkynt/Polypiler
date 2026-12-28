@@ -264,7 +264,8 @@ public static partial class GoEmitter {
     /// </summary>
     private GoStmt Deferred(IrTry attempt, IrBlock final) {
       if (GoResourceScopes.CleanupOf(final) is { } cleanup && !this.IsWrittenIn(attempt, cleanup.Resource)) {
-        var isObject = this.IsObject(cleanup.Call.Target!);
+        // Behind its own test the receiver always is an object (#3855); the defer stands in front of it, so what is tested counts.
+        var isObject = this.IsObject(cleanup.Held is { } test ? IrTree.Nodes(test).First(node => node is IrLocalRef read && read.Local == cleanup.Resource) : cleanup.Call.Target!);
         if (isObject || cleanup.Held is not null) {
           var held = isObject ? null : this.Expression(cleanup.Held!);
           if (!isObject)

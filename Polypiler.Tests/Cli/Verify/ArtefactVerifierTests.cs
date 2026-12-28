@@ -343,7 +343,7 @@ public sealed class ArtefactVerifierTests {
 
   [Test]
   public void ABuildOverItsTimeLimit_StaysGenerated_WithoutABuild() {
-    this._node.Answer = plan => plan.Execute.Arguments[0] == "--check" ? ScriptedNode.Ended(RunOutcome.TimedOut, Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 60000L)) : null;
+    this._node.Answer = plan => plan.Execute.Arguments[0] == "--check" ? ScriptedNode.Ended(RunOutcome.TimedOut, Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 60000L)) : null;
 
     Assert.That(this.Verify().Reached, Is.EqualTo(ManifestState.Generated));
     Assert.That(this.Codes, Is.EqualTo(new[] { "PLY0031" }));
@@ -353,7 +353,7 @@ public sealed class ArtefactVerifierTests {
   // Row 15: the execution exceeds its time limit.
   [Test]
   public void AnExecutionOverItsTimeLimit_IsABudgetExceeded_AndStaysBuilt() {
-    this._node.Answer = plan => plan.Execute.Arguments[0] == JavaScriptDriver.FileName ? ScriptedNode.Ended(RunOutcome.TimedOut, Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 60000L)) : null;
+    this._node.Answer = plan => plan.Execute.Arguments[0] == JavaScriptDriver.FileName ? ScriptedNode.Ended(RunOutcome.TimedOut, Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 60000L)) : null;
 
     Assert.That(this.Verify().Reached, Is.EqualTo(ManifestState.Built));
     Assert.That(this.Codes, Is.EqualTo(new[] { "PLY0031" }));

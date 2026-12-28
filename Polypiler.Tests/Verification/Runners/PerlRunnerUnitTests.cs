@@ -99,7 +99,7 @@ public sealed class PerlRunnerUnitTests {
 
   [Test]
   public void ACheckThatEndsOtherwise_KeepsItsDiagnostics() {
-    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var built = this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: timeout))).Compile(Input("perl/5", ("A.pm", "")));
 
     Assert.That((built.Outcome, built.Diagnostics.Single().Code), Is.EqualTo((RunOutcome.TimedOut, "PLY0031")));
@@ -157,7 +157,7 @@ public sealed class PerlRunnerUnitTests {
 
   [Test]
   public void ARunThatTimesOut_KeepsItsDiagnostics_AndBadOutputOrInputIsPLY1795() {
-    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var timedOut = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: timeout))).ExecuteFunction(this.Program(("Add.pm", "")), "Add::add", _add, [new byte[16]]))!;
     var output = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Result(RunOutcome.Completed, 0, "nonsense\n"))).ExecuteFunction(this.Program(("Add.pm", "")), "Add::add", _add, [new byte[16]]))!;
     var input = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay()).ExecuteFunction(this.Program(("Add.pm", "")), "Add::add", _add, [new byte[3]]))!;
@@ -201,7 +201,7 @@ public sealed class PerlRunnerUnitTests {
   [Test]
   public void RunTests_ReportsADistributionWithoutTests_AndARunThatDidNotComplete() {
     var none = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay()).RunTests(this.Program(("lib/X.pm", ""))))!;
-    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var timedOut = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: timeout))).RunTests(this.Program(("t/a.t", ""))))!;
 
     Assert.That((none.Diagnostics.Single().Code, timedOut.Diagnostics.Single().Code), Is.EqualTo(("PLY1792", "PLY0031")));
