@@ -125,6 +125,8 @@ public sealed class CppFrameArrayTests {
       private static ulong[] Kept(ulong[] a) => a;
       public static ulong Copied(int i) { var a = new ulong[] { (ulong)i, 4 }; var b = Kept(a); return b[0] * 10 + a[1] + b[1]; }
       public static int Swapped(int i) { int[] l = { i, 1 }, r = { 2, i }; for (var k = 0; k < 3; ++k) { var t = l; l = r; r = t; } return l[0] * 1000 + l[1] * 100 + r[0] * 10 + r[1]; }
+      private static uint[] Turned(uint[] c, int k) { for (; k > 0; --k) c = new uint[] { c[1], c[0] + (uint)k }; return c; }
+      public static uint ByValue(int i) { int[] table = { 4, 5, 6 }; var c = new uint[] { 7, 8 }; var d = Turned(c, i); return d[0] * 1000 + d[1] * 10 + c[0] + (uint)table[i]; }
       private static int Last(sbyte[] a) => a[0];
       public static int One(int i) => Last(new sbyte[] { (sbyte)(i * 100) });
       private static int Down(float[] a, int i) => i <= 0 ? (int)a[1] : Down(a, i - 1) + (int)a[0];
@@ -206,6 +208,30 @@ public sealed class CppFrameArrayTests {
   public void AnArrayOthersThanPrivateFunctionsHold_StaysOnTheHeap([Values] CppStandard standard) {
     var source = Check(Leaving, standard);
     Assert.That(source, Does.Not.Contain("std::array<"));
+  }
+
+  /// <summary>Every operation that takes an array takes one a call has just given, which no variable holds.</summary>
+  private const string Fresh = """
+    using System;
+    using System.Buffers.Binary;
+    public static class Calls {
+      private static byte[] Four(int i) { byte[] a = { (byte)i, 2, 3, 4 }; return a; }
+      private static uint[] Two(int i) => new uint[] { (uint)i, 7 };
+      public static int CopiedWhole(int i) { var b = Four(i).AsSpan().ToArray(); b[1] += 5; return b[i] + b[1] * 10 + b.Length; }
+      public static int CopiedPart(int i) { var b = Four(i).AsSpan(1, 2).ToArray(); return b[i] + b.Length * 10; }
+      public static int CopiedInto(int i) { var b = new byte[i + 4]; Four(i).AsSpan().CopyTo(b); Four(9).CopyTo(b.AsSpan(1)); return b[0] * 10 + b[1]; }
+      public static int Same(int i) => Four(i).AsSpan().SequenceEqual(Four(3)) ? 1 : 0;
+      public static uint Loaded(int i) => BinaryPrimitives.ReadUInt32LittleEndian(Four(i));
+      public static int Filled(int i) { Two(i).AsSpan().Fill(4u); Array.Clear(Two(i)); return Two(i).Length; }
+      public static uint Walked(int i) { var sum = 0u; foreach (var x in Two(i)) sum = sum * 10 + x; return sum + Two(i)[1]; }
+      public static uint Viewed(int i) { ReadOnlySpan<uint> v = Two(i); return v[i] + (uint)v.Length; }
+    }
+    """;
+
+  [Test, Category("Slow")]
+  public void AnArrayACallHasJustGiven_IsWorkedWith([Values] CppStandard standard) {
+    var source = Check(Fresh, standard);
+    Assert.That(source, Does.Contain("static std::array<std::uint8_t, 4> four(").And.Match(@"static std::(array<std::uint32_t, 2>|vector<std::uint32_t>|shared_ptr<std::vector<std::uint32_t>>) two\("));
   }
 
   /// <summary>Test design of #4041, 5: an array with two names of which one is written stays shared.</summary>

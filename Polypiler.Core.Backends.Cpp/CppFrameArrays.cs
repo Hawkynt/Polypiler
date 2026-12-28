@@ -191,11 +191,8 @@ internal sealed class CppFrameArrays {
         this.Block(block.Body, rooms);
         this.Expression(block.Value, rooms, isWork, hasPlace);
         return;
-      // Whoever has the address of an element, or a reference to it, has the array.
+      // Whoever has a reference to an element has the array.
       case IrRef { Place: var place } when IrTree.Operands(place) is [var array, ..] && IsArray(array.Type):
-        this.Leave(this.FormOf(array));
-        break;
-      case IrIntrinsic { Op: IrIntrinsicOp.AddressOf, Arguments: [var place, ..] } when IrTree.Operands(place) is [var array, ..] && IsArray(array.Type):
         this.Leave(this.FormOf(array));
         break;
       case IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var viewed, ..] } when IsArray(viewed.Type):
