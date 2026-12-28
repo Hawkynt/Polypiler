@@ -162,7 +162,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     var module = new IrModule(name, functions, [.. this._constants.Values, .. this.TupleColumns, .. this._literals.Values]) {
       Initializer = this._initializer, Types = [.. this._types], Globals = [.. this._initialized.Select(entry => entry.Global)],
-      Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[], .. this._rents ? [CSharpFrontend.RentedArray] : (string[])[]],
+      Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[], .. this._rents ? [CSharpFrontend.RentedArray] : (string[])[], .. this._disposesBuffers ? [CSharpFrontend.DisposedStream] : (string[])[]],
       ForeignFunctions = this.ForeignFunctions, ScopeFunctions = this.ScopeFunctions(functions)
     };
     if (this._diagnostics.Count == 0)
@@ -388,6 +388,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.CollectionType(type, node) is { } collection)
       return collection;
+
+    if (IsMemoryStream(type))
+      return _bytes;
 
     if (this.SequenceType(type, node) is { } sequence)
       return sequence;
@@ -672,6 +675,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// statement being lowered, and the initializers stay in place as assignments.
   /// </summary>
   private void Declaration(VariableDeclarationSyntax declaration, List<IrStmt> into, List<IrStmt>? scope) {
+    // Any other resource of a using is a scope of its own.
+    if (declaration.Parent is UsingStatementSyntax or LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 })
+      this.EndOfBuffers(declaration);
+
     foreach (var variable in declaration.Variables) {
       var symbol = (ILocalSymbol)model.GetDeclaredSymbol(variable)!;
       if (symbol.Type is INamedTypeSymbol stacked && this._cursors.TryGetValue(stacked, out var cursor)) {
@@ -679,15 +686,12 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         continue;
       }
 
-      var isBuffer = IsMemoryStream(symbol.Type);
-      var local = this.Local(symbol.Name, isBuffer ? _bytes : IsGrid(symbol.Type) ? this.GridPlace(symbol, (IArrayTypeSymbol)symbol.Type, variable, declaration.Type) : this.Map(symbol.Type, declaration.Type));
+      var local = this.Local(symbol.Name, IsGrid(symbol.Type) ? this.GridPlace(symbol, (IArrayTypeSymbol)symbol.Type, variable, declaration.Type) : this.Map(symbol.Type, declaration.Type));
       IrExpr? initializer = null;
       IrExpr? standing = null;
       List<IrStmt> after = [];
       List<ExpressionSyntax> behind = [];
-      if (isBuffer)
-        initializer = this.Buffer(symbol, variable, declaration.Parent is UsingStatementSyntax or LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 }, into);
-      else if (variable.Initializer?.Value is InitializerExpressionSyntax list)
+      if (variable.Initializer?.Value is InitializerExpressionSyntax list)
         initializer = this.ArrayOf(local.Type, list);
       else if (variable.Initializer is { } given) {
         this.StepsInFront(given.Value, into, behind);
@@ -899,6 +903,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// than a variable or a constant are evaluated once into a temporary, as C# evaluates them once.
   /// </summary>
   private (Func<IrExpr> Read, Func<IrExpr, IrStmt> Write) Target(ExpressionSyntax target, List<IrStmt> into, bool alsoRead) {
+    this.RefuseMovedBuffer(target);
     if (this.PointerTarget(target, into, alsoRead) is { } pointed)
       return pointed;
 
@@ -1063,11 +1068,11 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.GenericNatural(expression, type) is { } generic)
       return generic;
 
-    if (this.CollectionNatural(expression, type) is { } collectionNode)
-      return collectionNode;
-
     if (this.BufferNatural(expression) is { } buffered)
       return buffered;
+
+    if (this.CollectionNatural(expression, type) is { } collectionNode)
+      return collectionNode;
 
     if (this.ObjectNatural(expression, type) is { } objectNode)
       return objectNode;

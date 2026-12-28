@@ -88,6 +88,7 @@ internal sealed partial class Lowering {
   /// key or the value of an entry - or <see langword="null"/> where the expression is about no collection.
   /// </summary>
   private IrExpr? CollectionNatural(ExpressionSyntax expression, IrType type) {
+    this.RefuseFilledBuffer(expression);
     switch (expression) {
       case BaseObjectCreationExpressionSyntax { Initializer: { } initializer } when type.IsCollection:
         throw new UnsupportedException(initializer, "a collection initializer other than the value of a variable or a return");
@@ -197,6 +198,7 @@ internal sealed partial class Lowering {
   /// <c>[k] = v</c>; <see langword="null"/> for any other value.
   /// </summary>
   private (IrExpr Value, List<IrStmt> After)? CollectionInitialized(ExpressionSyntax value, List<IrStmt> into, IrLocal? declared) {
+    this.RefuseFilledBuffer(value);
     IrType type;
     IEnumerable<ExpressionSyntax> elements;
     IrExpr start;

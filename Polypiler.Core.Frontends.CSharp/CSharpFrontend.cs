@@ -71,6 +71,12 @@ public static class CSharpFrontend {
   /// </summary>
   public const string RentedArray = "cs-rented-array";
 
+  /// <summary>
+  /// The caveat of a module that disposes a <c>MemoryStream</c> something may still hold: a write to it, or its
+  /// length, throws <c>ObjectDisposedException</c> in .NET, and goes on as if nothing had happened here.
+  /// </summary>
+  public const string DisposedStream = "cs-disposed-stream";
+
   private static readonly Lazy<MetadataReference> _coreLibrary = new(() => Loaded(typeof(object).Assembly));
   private static readonly Lazy<MetadataReference> _runtime = new(() => Loaded(System.Reflection.Assembly.Load("System.Runtime")));
   private static readonly Lazy<MetadataReference> _console = new(() => Loaded(typeof(Console).Assembly));
