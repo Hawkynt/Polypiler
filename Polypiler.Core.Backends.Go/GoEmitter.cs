@@ -219,10 +219,12 @@ public static partial class GoEmitter {
     tree = GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(tree!), writer.AsksForClasses));
     tree = GoLateDeclarations.Run(GoOwnValues.Run(GoJoinedArms.Run(GoHandedValues.Run(tree))));
     tree = GoPlainDeclarations.Run(GoCopiedNames.Run(GoNamedCasts.Run(GoPlainConditions.Run(GoCopiedNames.Run(GoHeldPlaces.Run(GoOutdentedElse.Run(tree)))))));
-    if ((capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile))
+    var hasNew = (capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile);
+    if (hasNew)
       tree = GoNewValues.Run(tree);
 
-    tree = GoArrayValues.Run(tree);
+    // First the lists: a slice may be the array of the next pass.
+    tree = GoArrayValues.Run(GoCopiedNames.Run(GoListValues.Run(tree, writer.AsksForClasses, hasNew)));
 
     // Behind every pass that reads the type of a literal.
     tree = GoPlainElements.Run(tree);

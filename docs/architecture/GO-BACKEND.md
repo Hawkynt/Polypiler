@@ -612,6 +612,23 @@ function works on stays a pointer. The array of such a list that is returned, `r
 operations alone ever named the list, no closure captures it, the function has no `try` whose handler could read it
 behind the `return`, and no module compares the identity of such arrays; anywhere else it is a copy.
 
+The lists the functions of a package hand each other are slices as well (#4142, `Passes/GoListValues.cs`, over the finished
+tree, in front of the small arrays): the pointer is there so that every holder sees the list grow, and the heap has to hold
+its slice for it.
+
+| Go before | Go after | where |
+| --- | --- | --- |
+| `func sum(l *[]int32) int32` | `func sum(l []int32) int32` | the function reads through the list or writes elements, keeps it nowhere, and nothing it calls makes a list longer or shorter |
+| `func pair(n int32) *[]int32 { …; return &r }` | `func pair(n int32) []int32 { …; return r }` | every `return` gives a list nobody else has |
+| `a := pair(n)`, `(*a)[0]`, `*a = append(*a, 1)` | `a := pair(n)`, `a[0]`, `a = append(a, 1)` | the variable only holds such lists, and none grows while a second name has it |
+| `h.Items = pair(n)` | `h.Items = new(pair(n))` | a field, an element or a variable of the package still asks for the list |
+
+Exported functions, methods of an interface, functions named as a value and helpers keep their signature. A variable stays a
+pointer where it is compared to `nil`, where a closure or a `defer` names it, and where its address is passed on, since
+another list may come back. A list that may be absent traps where it is passed then and not where it is read: a parameter is a
+slice only where the function reads it before anything can be seen, or where every caller passes one that is there, and a
+module that asks for a class of the library ([exceptions](#exceptions)) keeps its pointers.
+
 Such a slice made empty has room for what is appended to it, `result := make([]uint8, 0, 16)` or
 `l := make([]int32, 0, 2+2*len(a))`, where every append is counted (#3900, `Passes/GoListCapacities.cs`, over the finished
 tree): appends of elements and of words in the block of the declaration, and in loops there that a constant or a length
