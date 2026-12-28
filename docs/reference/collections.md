@@ -173,14 +173,31 @@ and no call (#3502). A length compared with zero is `empty()`.
 A new list that a counted loop appends to is given its capacity in front of the loop (#3604):
 `list.reserve(data.size())`, `list.reserve((data.size() + 3) / 4)` for a step of 4. `CppReserves` asks for the
 number of elements only where the counter ends at the length of an array, a view, a list or a string, at a
-constant up to 65536 or at the smaller of two such, and where nothing leaves the loop early. A number the
-program is only given is not reserved: a loop up to `int.MaxValue` that throws in its third pass must not ask
-for all of that memory.
+constant up to 65536, literal or named, or at the smaller of two such, and where nothing leaves the loop early.
+A number the program is only given, a parameter, a variable or a field, is reserved where the body does nothing
+but append values that cannot throw, `list.reserve(static_cast<std::size_t>(std::max<std::int32_t>(n, 0)))`
+(#3750). In front of any other loop it is not: one up to `int.MaxValue` that throws in its third pass must not
+ask for all of that memory.
 
 A loop that appends the element at one index of a list to another list and removes it there, `k` times, is
 `ply_list_take(taken, list, index, k)` (#3610): one `insert` and one `erase`, so the rest of the list moves
 once and not `k` times. `splice` of JavaScript arrives as this loop. A range that ends outside the list, or two
 names for one list, runs the loop as it was.
+
+A `while` that takes block after block from the front of a list of numbers or truth values, `splice(0, n)` until
+the buffer is too short, would still move the rest once a block. Where nothing else in the loop can see the list,
+C++ reads it from an offset (#3749):
+
+```cpp
+for (PlyFront<std::uint8_t> ply_front1(*this->input_buffer); static_cast<std::int32_t>(ply_front1.size()) >= 16;) {
+  std::vector<std::uint8_t> block = ply_front1.take(16);
+```
+
+`PlyFront` erases what was taken in its destructor, so the list is shortened behind the loop, a `break`, a
+`return` and an exception alike. `CppFronts` asks for a loop that uses the list for its length and its blocks
+only, and for a list without a second name: a field that is only ever given new lists, is handed to nothing that
+keeps it and is named by no function the loop may call, or a variable with a new list of its own. A loop that
+calls a function value, an iterator or an asynchronous function stays as it is.
 
 A write of JavaScript at the length of a list appends, so the frontend gives a test of the index with an
 append on one side. Where the index is known to be inside, `CppListStores` leaves the write alone, and what
