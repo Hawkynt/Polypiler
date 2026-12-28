@@ -119,6 +119,8 @@ internal sealed partial class Lowering {
 
           RefusePassing(constructor.ParameterList);
           break;
+        case IndexerDeclarationSyntax:
+          throw new UnsupportedException(member, "an indexer of a ref struct");
         default:
           RefuseStructMember(member);
           break;
@@ -302,10 +304,10 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// The variable of a field of a cursor, <c>this.position</c> in a member and <c>bits.Position</c> where the
-  /// cursor is in a variable, or <see langword="null"/> for any other member access.
+  /// cursor is in a variable, or of a field of the struct being made, or <see langword="null"/> for any other member access.
   /// </summary>
   private IrLocal? CursorVariable(MemberAccessExpressionSyntax access)
-    => this._cursors.Count > 0 && model.GetSymbolInfo(access).Symbol is { } field ? this.CursorVariables(access.Expression)?.GetValueOrDefault(field) : null;
+    => (this._cursors.Count > 0 || this._making is not null) && model.GetSymbolInfo(access).Symbol is { } field ? this.CursorVariables(access.Expression)?.GetValueOrDefault(field) : null;
 
   /// <summary>The variables of the fields of the cursor an expression names; those of <c>this</c> stand among the variables of the function.</summary>
   private Dictionary<ISymbol, IrLocal>? CursorVariables(ExpressionSyntax cursor) => Bare(cursor) switch {
@@ -319,11 +321,11 @@ internal sealed partial class Lowering {
 
   /// <summary>A field of a cursor, or a call of a member of one; <see langword="null"/> for any other expression.</summary>
   private IrExpr? CursorMember(ExpressionSyntax expression, IrType type) {
-    if (this._cursors.Count == 0 || expression is not (IdentifierNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax))
-      return null;
-
     if (expression is MemberAccessExpressionSyntax access && this.CursorVariable(access) is { } variable)
       return Held(variable);
+
+    if (this._cursors.Count == 0 || expression is not (IdentifierNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax))
+      return null;
 
     if (model.GetSymbolInfo(expression).Symbol is not { ContainingType: { } owner } member || !this._cursors.TryGetValue(owner, out var cursor))
       return null;

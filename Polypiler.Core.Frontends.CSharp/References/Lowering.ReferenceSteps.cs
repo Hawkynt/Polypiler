@@ -89,7 +89,8 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether a step of an operand is a store to a place found once: a number in a field of another object or of a struct, or in an element of a collection.</summary>
   private bool IsSteppedAsPlace(ExpressionSyntax operand) => operand switch {
-    ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element => this.CollectionOf(element.Expression) is not null,
+    ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element => this.CollectionOf(element.Expression) is not null || this.IndexerOf(element) is not null,
+    ElementAccessExpressionSyntax element => this.IndexerOf(element) is not null,
     MemberAccessExpressionSyntax member => model.GetSymbolInfo(member).Symbol is IFieldSymbol or IPropertySymbol
       && !this.IsComputed(member) && !this.IsFieldOfThis(member) && this.VariableOf(member) is null && this.GlobalOf(member) is null,
     _ => false
