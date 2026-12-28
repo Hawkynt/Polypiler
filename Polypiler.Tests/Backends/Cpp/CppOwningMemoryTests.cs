@@ -1,7 +1,5 @@
 using System;
-using System.Globalization;
 using System.Linq;
-using System.Text;
 using NUnit.Framework;
 using Polypiler.Core.Backends.Cpp;
 using Polypiler.Core.IR;
@@ -113,38 +111,7 @@ public sealed class CppOwningMemoryTests {
 
   /// <summary>Every function by the interpreter and by C++, whose use of freed storage AddressSanitizer reports.</summary>
   [Test, Category("Slow")]
-  public void EveryMemory_GivesTheValuesOfDotNet([Values] CppStandard standard) {
-    var profile = AllProfiles.Single(candidate => candidate.Standard == standard);
-    var module = Legalize(ImportCSharp(Program), profile);
-    var expected = DotNet.ReplaceLineEndings("\n");
-    var (calls, interpreted) = (new StringBuilder(), new StringBuilder());
-    foreach (var name in expected.Split('\n').Select(line => line.Split(':')[0])) {
-      calls.Append(CultureInfo.InvariantCulture, $"  show(\"{name}\", memories::{CppNaming.Snake(name)});\n");
-      interpreted.Append(name).Append(':');
-      foreach (var n in _numbers)
-        interpreted.Append(' ').Append(Eval(module, name, n));
-      interpreted.Append('\n');
-    }
-
-    var output = CompileAndRun(module, profile, $$"""
-      #include "memories.hpp"
-      #include <iostream>
-
-      void show(const char* name, std::int32_t (*call)(std::int32_t)) {
-        std::cout << name << ':';
-        for (std::int32_t n : {{{string.Join(", ", _numbers)}}})
-          std::cout << ' ' << call(n);
-        std::cout << '\n';
-      }
-
-      int main() {
-      {{calls}}}
-      """, flags: OperatingSystem.IsLinux() ? ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"] : []);
-    Assert.Multiple(() => {
-      Assert.That(interpreted.ToString().TrimEnd(), Is.EqualTo(expected));
-      Assert.That(output.TrimEnd(), Is.EqualTo(expected));
-    });
-  }
+  public void EveryMemory_GivesTheValuesOfDotNet([Values] CppStandard standard) => GivesTheValuesOfDotNet(Program, "memories", DotNet, _numbers, standard);
 
   /// <summary>A caller shares an array, or lends one it keeps: a vector, a constant one, another memory.</summary>
   [Test, Category("Slow")]
