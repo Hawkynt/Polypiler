@@ -20,7 +20,7 @@ namespace Polypiler.Tests.Backends.Go;
 /// The Go is built and run in <c>tests/features/lang/go/be-go-big-words.feature</c>, against the values of node.
 /// </summary>
 [TestFixture]
-public sealed class BigWordTests {
+public sealed partial class BigWordTests {
 
   private const string Helpers = """
     const M = 0xFFFFFFFFFFFFFFFFn;
@@ -712,15 +712,19 @@ public sealed class BigWordTests {
   }
 
   /// <summary>A function of three numbers, an array and two helpers in random loops and choices.</summary>
-  private sealed class Drawn(Random random) {
+  private sealed partial class Drawn(Random random) {
 
     private int _loops;
 
-    public string Module() => Helpers + $$"""
+    private string Functions() => $$"""
       /** @param {bigint} a @param {bigint} b @returns {bigint} */
       function pick(a, b) { if (a > b) return {{this.Value(1, "a", "b")}}; return {{this.Value(1, "a", "b")}}; }
       /** @param {bigint} a @param {bigint} b @returns {bigint} */
       function low(a, b) { let c = a, d = b; c = c * d - {{this.Value(2, "c", "d")}}; d = {{this.Value(2, "c", "d")}}; return (c + d) & M; }
+
+      """;
+
+    public string Module() => Helpers + this.Functions() + $$"""
       export function f(n) {
         let x = BigInt(n), y = {{this.Constant()}}, z = {{this.Constant()}};
         const w = new Array(4);

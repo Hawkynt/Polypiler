@@ -18,7 +18,7 @@ namespace Polypiler.Tests.Acceptance.Go;
 /// <c>be-go-integral-floats.feature</c> (#3097), <c>be-go-list-stores.feature</c> (#3102, #3414) <c>be-go-append-loops.feature</c> (#3103),
 /// <c>be-go-wrapping.feature</c> (#3106), <c>be-go-joined-appends.feature</c> (#3107), <c>be-go-decided-conditions.feature</c>
 /// (#3113, #3114, #3294), <c>be-go-float-counters.feature</c> (#3121, #3135), <c>be-go-word-numbers.feature</c> (#3605) and
-/// <c>be-go-big-words.feature</c> (#3924) in <c>tests/features/lang/go</c>: the module translated as <c>translate</c> does it, vetted, built and run by the pinned go, its values the published or
+/// <c>be-go-big-words.feature</c> (#3924, #3936) in <c>tests/features/lang/go</c>: the module translated as <c>translate</c> does it, vetted, built and run by the pinned go, its values the published or
 /// written-out ones and the interpreter's.
 /// </summary>
 [Binding, Scope(Feature = "Go backend: the module initializer"), Scope(Feature = "Go backend: names"), Scope(Feature = "Go backend: writes inside a list"), Scope(Feature = "Go backend: loops that append an array"), Scope(Feature = "Go backend: bit operations on the type they end in"), Scope(Feature = "Go backend: appends that follow each other"), Scope(Feature = "Go backend: conditions the types decide"), Scope(Feature = "Go backend: whole-number arithmetic"), Scope(Feature = "Go backend: counters of loops"), Scope(Feature = "Go backend: indexes a test proves whole"), Scope(Feature = "Go backend: functions that are one operator"), Scope(Feature = "Go backend: numbers that are words"), Scope(Feature = "Go backend: integers of any size that are words")]

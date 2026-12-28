@@ -122,6 +122,8 @@ public static partial class GoBigWords {
       IrLocalRef reference => this._locals.GetValueOrDefault(reference.Local)?.Root,
       IrBind bind => this._locals.GetValueOrDefault(bind.Local)?.Root,
       IrArrayLoad load => this.PlaceOf(load.Array),
+      IrFieldLoad load => this._calls.Of(load.Field),
+      IrGlobalRef reference => this._calls.Of(reference.Global),
       IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListRemoveLast, Arguments: [var list, ..] } => this.PlaceOf(list),
       IrCall or IrMethodCall => this._calls.Called(this, expression) is { } called && IsFollowed(called.Function.ReturnType) ? called._result.Root : null,
       IrConditional { Type.IsBigInt: false } choice => this.PlaceOf(choice.WhenTrue),
@@ -198,6 +200,12 @@ public static partial class GoBigWords {
         case IrStore store:
           this.Flow(this.PlaceOf(store.Array), store.Value);
           return;
+        case IrFieldStore store:
+          this.Flow(this._calls.Of(store.Field), store.Value);
+          return;
+        case IrGlobalAssign assignment:
+          this.Flow(this._calls.Of(assignment.Global), assignment.Value);
+          return;
         case IrForEachCollection { Element: { } element } loop when this._locals.TryGetValue(element, out var each):
           if (loop.Collection.Type.Element == element.Type && this.PlaceOf(loop.Collection) is { } elements)
             Place.Join(each, elements);
@@ -245,6 +253,8 @@ public static partial class GoBigWords {
       if (expression is IrLambda lambda) {
         foreach (var local in lambda.Captures.Concat(lambda.Parameters).Concat(lambda.Locals))
           this.Pin(local);
+        foreach (var place in this._calls.In(lambda.Body))
+          place.IsPinned = true;
         return;
       }
 

@@ -33,3 +33,16 @@ Feature: Go backend: integers of any size that are words
     When it is translated to Go
     Then the package contains "big.Int"
     And "f" of 5 is -1731636786 and of -1 is -1007019335
+
+  Scenario: The state of a generator is held in words
+    Given the JavaScript source "/** @param {bigint} a @param {bigint} b @returns {bigint} */ function XorN(a, b) { return a ^ b; } /** @param {bigint} value @param {int32} positions @returns {bigint} */ function RotL64n(value, positions) { const mask = 0xFFFFFFFFFFFFFFFFn; value = value & mask; positions = positions & 63; if (positions === 0) return value; return ((value << BigInt(positions)) | (value >> BigInt(64 - positions))) & mask; } const STEP = [0x9E3779B97F4A7C15n, 0xBF58476D1CE4E5B9n]; let drawn = 0n; class Xoshiro { constructor() { /** @type {bigint} */ this._s0 = 0n; /** @type {bigint} */ this._s1 = 0n; /** @type {bigint} */ this._s2 = 1n; /** @type {bigint} */ this._s3 = 2n; } /** @param {int32} n */ fill(n) { drawn = 0n; this._s0 = (BigInt(n >>> 0) * STEP[0]) & 0xFFFFFFFFFFFFFFFFn; this._s1 = XorN(this._s0, STEP[1]); } /** @returns {bigint} */ _next() { const result = (this._s0 + this._s3) & 0xFFFFFFFFFFFFFFFFn; const t = (this._s1 << 17n) & 0xFFFFFFFFFFFFFFFFn; this._s2 = XorN(this._s2, this._s0); this._s3 = XorN(this._s3, this._s1); this._s1 = XorN(this._s1, this._s2); this._s0 = XorN(this._s0, this._s3); this._s2 = XorN(this._s2, t); this._s3 = RotL64n(this._s3, 45); drawn = (drawn + 1n) & 0xFFFFFFFFFFFFFFFFn; return result; } /** @returns {int32} */ draw() { return Number((this._next() ^ drawn) & 0x7FFFFFFFn) | 0; } } /** @param {int32} n */ export function f(n) { const g = new Xoshiro(); g.fill(n); g.draw(); g.draw(); g.draw(); return g.draw(); }"
+    When it is translated to Go
+    Then the package does not contain "big.Int"
+    And the package contains "s0 uint64"
+    And "f" of 1 is 1577987729 and of -1 is 2050310044
+
+  Scenario: A field that takes a negative number stays a number of any size
+    Given the JavaScript source "class Box { constructor() { /** @type {bigint} */ this._low = 0n; } /** @param {int32} n */ fill(n) { this._low = BigInt(n) - 9n; } /** @returns {int32} */ read() { return Number(BigInt.asIntN(32, this._low >> 1n)); } } /** @param {int32} n */ export function f(n) { const box = new Box(); box.fill(n); return box.read(); }"
+    When it is translated to Go
+    Then the package contains "low *big.Int"
+    And "f" of 1 is -4 and of -1 is -5

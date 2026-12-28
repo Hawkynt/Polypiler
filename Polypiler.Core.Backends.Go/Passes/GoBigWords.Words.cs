@@ -50,6 +50,8 @@ public static partial class GoBigWords {
           IrAssign assignment => (this._locals.GetValueOrDefault(assignment.Local), assignment.Value),
           IrReturn { Value: { } returned } => (this._result, returned),
           IrStore store => (this.PlaceOf(store.Array), store.Value),
+          IrFieldStore store => (this._calls.Of(store.Field), store.Value),
+          IrGlobalAssign assignment => (this._calls.Of(assignment.Global), assignment.Value),
           _ => ((Place?)null, (IrExpr?)null)
         };
         foreach (var expression in IrTree.Expressions(statement))
@@ -126,7 +128,7 @@ public static partial class GoBigWords {
 
       var body = this.Lowered(this._function.Body, true);
       var callsWords = IrTree.Nodes(this._function.Body).Any(node => node is IrCall or IrMethodCall && this._calls.Called(this, node) is { IsChanged: true });
-      if (!this.IsChanged && !callsWords && this._words.Values.All(word => word.Type.IsBigInt) && Counted(body) >= Counted(this.Function.Body))
+      if (!this.IsChanged && !callsWords && !this._calls.In(this._function.Body).Any(place => place.IsWord) && this._words.Values.All(word => word.Type.IsBigInt) && Counted(body) >= Counted(this.Function.Body))
         return this.Function;
 
       return this.Function with {
@@ -154,6 +156,8 @@ public static partial class GoBigWords {
         IrDeclare declaration => declaration with { Local = this.Now(declaration.Local), Initializer = declaration.Initializer is { } first ? this.Stored(first, this.IsWord(declaration.Local)) : null },
         IrAssign assignment => this.Assigned(this.Now(assignment.Local), assignment.Local, assignment.Value),
         IrStore store => store with { Array = this.Value(store.Array), Index = this.Value(store.Index), Value = this.Stored(store.Value, this.PlaceOf(store.Array) is { IsWord: true }) },
+        IrFieldStore store => store with { Target = this.Value(store.Target), Field = this._calls.Now(store.Field), Value = this.Stored(store.Value, this._calls.Of(store.Field) is { IsWord: true }) },
+        IrGlobalAssign assignment => assignment with { Global = this._calls.Now(assignment.Global), Value = this.Stored(assignment.Value, this._calls.Of(assignment.Global) is { IsWord: true }) },
         IrReturn { Value: { } value } returned when returns => returned with { Value = this.Stored(value, this._result.Root.IsWord) },
         _ => IrTree.With(statement, [.. IrTree.Expressions(statement).Select(this.Value)], [.. IrTree.Blocks(statement).Select(block => this.Lowered(block, returns))])
       };
@@ -201,6 +205,10 @@ public static partial class GoBigWords {
           return expression;
         case IrLocalRef reference:
           return this._words.TryGetValue(reference.Local, out var local) ? new IrLocalRef(local) { Origins = reference.Origins } : reference;
+        case IrFieldLoad load:
+          return new IrFieldLoad(this.Value(load.Target), this._calls.Now(load.Field)) { Origins = load.Origins };
+        case IrGlobalRef reference:
+          return new IrGlobalRef(this._calls.Now(reference.Global)) { Origins = reference.Origins };
         case IrBind bind:
           return new IrBind(this.Now(bind.Local), this.Stored(bind.Value, this.IsWord(bind.Local))) { Origins = bind.Origins };
         case IrBlockValue value:

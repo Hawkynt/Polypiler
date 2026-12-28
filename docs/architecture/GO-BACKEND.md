@@ -381,7 +381,11 @@ s1 := bits.RotateLeft64(e, -14) ^ bits.RotateLeft64(e, -18) ^ bits.RotateLeft64(
 - `x >> n | x << 64 - n` is `bits.RotateLeft64`. A count that may be 64 or more keeps the number of any size.
 - A public function or an exported method keeps its signature. Where a public function takes or gives such a number,
   the module calls a copy of it, `rotR64nWords`.
-- Fields, globals, and what a closure, a reference or a virtual method holds stay `*big.Int`.
+- A field whose Go name is not exported and a global are held in words the same way (#3936): `s0 uint64`,
+  `var k = []uint64{…}`. Every store and every read of the module counts, and an array in a field is one with those
+  it may be. A method whose Go name is not exported, `next()` from `_next()`, takes and gives words.
+- `*big.Int` stay exported fields, all fields of a class of fields alone, static fields, fields of structs and records,
+  and what a closure, a reference or a virtual method holds.
 
 A search in a list of them is `PLY2151`. The text comes from the frontend's own function, digit by digit.
 
