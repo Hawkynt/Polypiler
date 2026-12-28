@@ -599,10 +599,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>
   /// Lets an argument a call passes reach a parameter JSDoc states, a contract or a hint: the shape of a stated type, an integer
   /// hint widened, a list for an Array (#2637), a general object, the argument aliased to the parameter, an absence the parameter
-  /// takes. A call of a function of the file and a call of a nested function through its value take the same rules (#2916). Says
+  /// takes. A call of a function of the file and a call of a nested function through its value take the same rules (#2916), but
+  /// for the absent values a call through a value passes, which <paramref name="direct"/> leaves to <see cref="Nulled"/>. Says
   /// whether a type changed.
   /// </summary>
-  private bool Stated(FunctionModel model, FunctionModel reached, FunctionModel callee, Variable called, Node argument)
+  private bool Stated(FunctionModel model, FunctionModel reached, FunctionModel callee, Variable called, Node argument, bool direct = true)
     => (called is { Declared.IsStated: true } && this.Shape(called, this.Of(argument), argument))
       // A view passed for a typed array JSDoc states is the view the parameter is, as for a stated T[], and a typed array passed beside
       // it the typed array, which the copies tell apart (#2839).
@@ -613,7 +614,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       | (called is { Declared.Kind: JsKind.Object } && this.Generalized(called, this.Of(argument)))
       // A view passed for an array of its own is copied where the callee only reads it, or calls a copy for views: no alias (#2839).
       | (!this.IsCopiedPerArray(reached, called) && !(this.Of(argument).IsView && !called.Type.IsView) && this.Alias(model, argument, called.Type))
-      | (!callee.IsPublic && this.Absent(called, this.Of(argument)))
+      // A call through a function value leaves the absent values to Nulled, which tells null from undefined (#2936).
+      | (direct && !callee.IsPublic && this.Absent(called, this.Of(argument)))
       | this.Nulled(called, this.Of(argument))
       | this.Overrun(model, argument, callee, called);
 
