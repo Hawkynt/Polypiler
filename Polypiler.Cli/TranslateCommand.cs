@@ -609,6 +609,13 @@ public sealed partial class TranslateCommand : ICliCommand {
       return UnsupportedConstruct;
     }
 
+    // Standard streams of a byte per character (#3977) are written where the target writes them, and refused everywhere else.
+    var streams = IrStandardStreams.Refusals(module, backend.Name, backend.StandardStreams);
+    if (streams.Count > 0) {
+      context.Report(streams[0]);
+      return UnsupportedConstruct;
+    }
+
     if (!backend.WritesMissingSets)
       module = IrMissingSets.ToVariants(module);
 
@@ -1192,7 +1199,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => CSharpEmitter.Legalize(module, implementations, CSharpProfileOf(options), FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => CSharpEmitter.Check(module, CSharpProfileOf(options), capabilities),
     (module, options, passes, _) => CSharpEmitter.Emit(module, CSharpProfileOf(options), FloatModeOf(options), options.GetValueOrDefault(Namespace), capabilities, passes),
-    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true };
+    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true, StandardStreams = ByteStreams };
 
   private static Backend Batch(Func<IrModule> implementations) => new("batch", "cmd", options => options.GetValueOrDefault(Profile, BatchEmitter.Profile), RuleTarget.Neutral,
     [new(Profile, "<cmd|dos622>")],
@@ -1296,6 +1303,9 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => PowerBasicEmitter.Check(module, PowerBasicProfileOf(options).Profile!),
     (module, options, passes, _) => PowerBasicEmitter.Emit(module, PowerBasicProfileOf(options).Profile!, passes),
     PowerBasicProfile.Names);
+
+  /// <summary>The encodings of the standard streams of a backend that writes each character as a byte itself (#3977).</summary>
+  private static IrTextEncoding[] ByteStreams => [IrTextEncoding.Utf8, IrTextEncoding.Latin1];
 
   private static (PowerBasicProfile? Profile, string? Error) PowerBasicProfileOf(IReadOnlyDictionary<string, string> options) {
     PowerBasicProfile.TryParse(options.GetValueOrDefault(Profile), out var profile, out var error);
@@ -1631,6 +1641,9 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     /// <summary>Whether the backend writes closed unions (#1596, #1598, #1599), so that the de-dynamicization makes them (ADR 0300 level 5).</summary>
     public bool WritesUnions { get; init; }
+
+    /// <summary>The encodings of the standard streams the backend writes (#3977): UTF-8 everywhere, a byte per character in C#.</summary>
+    public IReadOnlyList<IrTextEncoding> StandardStreams { get; init; } = [IrTextEncoding.Utf8];
 
     /// <summary>The forms the backend writes a block value in where it stands, which legalization did not take out (#1994).</summary>
     public IrBlockValueForms BlockValueForms { get; init; }

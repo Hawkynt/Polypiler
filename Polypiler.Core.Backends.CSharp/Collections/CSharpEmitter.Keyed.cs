@@ -117,7 +117,8 @@ public static partial class CSharpEmitter {
     private string Nested(string name) {
       this._classes.Add(name);
       // An open file throws the host-neutral error, which a module that only reads standard input names nowhere else.
-      if (name == CSharpHostFiles.HostFileName)
+      // So do the standard streams of a byte per character (#3977), on a character above 255.
+      if (name == CSharpHostFiles.HostFileName || name == CSharpHostFiles.HostStreamsName && this._module.StandardStreams == IrTextEncoding.Latin1)
         this._classes.Add(CSharpHostFiles.IoErrorName);
       var spelled = this._nested[name];
       return this._inClass ? $"{this._outer}.{spelled}" : spelled;
@@ -273,9 +274,9 @@ public static partial class CSharpEmitter {
       CSharpCollectionClasses.UninitializedName => CSharpCollectionClasses.Uninitialized,
       CSharpCollectionClasses.VariantDateName => CSharpCollectionClasses.VariantDate,
       CSharpCollectionClasses.VariantBoxName => CSharpCollectionClasses.VariantBox,
-      CSharpHostFiles.HostFileName => CSharpHostFiles.HostFile,
+      CSharpHostFiles.HostFileName => CSharpHostFiles.File(this._module.StandardStreams),
       CSharpHostFiles.IoErrorName => CSharpHostFiles.IoError,
-      CSharpHostFiles.HostStreamsName => CSharpHostFiles.HostStreams,
+      CSharpHostFiles.HostStreamsName => CSharpHostFiles.Streams(this._module.StandardStreams),
       CSharpHostFiles.HostRandomName => CSharpHostFiles.HostRandom,
       CSharpHostFiles.HostSecureRandomName => CSharpHostFiles.HostSecureRandom,
       CSharpHostFiles.HostClockName => CSharpHostFiles.Clock(this._table.HasApi(CSharpHostRows.TimeZoneInfo, this._profile)),

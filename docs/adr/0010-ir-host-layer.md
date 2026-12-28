@@ -7,7 +7,7 @@ Area: foundation
 | Status | accepted |
 | Index | [decision records](README.md) |
 | Date | 2026-12-03 |
-| Issue | [#1739](https://github.com/Hawkynt/Polypiler/issues/1739) (the process), [#1760](https://github.com/Hawkynt/Polypiler/issues/1760) (files) |
+| Issue | [#1739](https://github.com/Hawkynt/Polypiler/issues/1739) (the process), [#1760](https://github.com/Hawkynt/Polypiler/issues/1760) (files), [#3977](https://github.com/Hawkynt/Polypiler/issues/3977) (standard streams of a byte per character) |
 | Requirements | [PRD §3.2](../prd/01-product-and-targets.md#s3-2) ("idiomatic module/public API") |
 
 ## Question
@@ -185,6 +185,28 @@ the host reach each language's own exceptions?
 
 5. **No sandboxing** beyond what the target does: a translated program touches the files its source
    touches.
+
+### Amendment: standard streams of a byte per character (#3977)
+
+UTF-8 stays the encoding of standard output, standard error and standard input for every language. A
+module may ask for another one, opt-in, as `IrModule.StandardStreams`:
+
+- `utf-8`, the default, which a module that says nothing keeps; its bytes in the module format and
+  its printed IR are those it always had.
+- `latin-1`, a byte per character, for a source language whose strings are bytes. The PowerBASIC
+  frontend sets it: `PRINT CHR$(201)` writes the byte `C9`, as the DOS program does, and `LINE INPUT`
+  of the bytes `C9 CD` reads the characters 201 and 205.
+
+The module format carries a module's encoding other than UTF-8 after the table of packed records
+(`0xF5`), and the printed IR names it as `streams Latin1`.
+
+A backend writes the streams in the encoding the module asks for, or refuses the module where it writes
+standard output or standard error or reads standard input, with `PLY0104`, which names the encoding and
+the backend; a module that uses no standard stream is written as it was. The C# backend writes the
+streams of a byte per character itself: each character is the byte of its code, flushed with every
+write, and a character above 255 is the `IoError` of invalid data; standard input is the text file of
+`latin-1`. Every other backend refuses them for now, the PowerBASIC backend among them, which writes
+no standard stream yet.
 
 ## Evidence
 

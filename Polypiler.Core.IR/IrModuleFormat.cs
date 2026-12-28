@@ -70,6 +70,13 @@ public static partial class IrModuleFormat {
   /// </summary>
   private const byte PackedTable = 0xF6;
 
+  /// <summary>
+  /// The byte before the encoding of the standard streams of a module other than <see cref="IrTextEncoding.Utf8"/>
+  /// (<see cref="IrModule.StandardStreams"/>, #3977), after the table of packed records; a module of UTF-8 streams
+  /// has none, so its bytes are those it always had.
+  /// </summary>
+  private const byte StreamsTable = 0xF5;
+
   /// <summary>The kinds of origin, as the byte before each origin says.</summary>
   private enum OriginKind : byte {
     Span, Address, Synthetic
@@ -340,6 +347,7 @@ public static partial class IrModuleFormat {
 
       this.Overlays(module);
       this.PackedRecords(module);
+      this.Streams(module);
     }
 
     /// <summary>The origins of a node, after <see cref="Located"/>.</summary>
@@ -1409,7 +1417,7 @@ public static partial class IrModuleFormat {
         Aliasing = this.Overlays()
       };
       this.PackedRecords();
-      return module;
+      return module with { StandardStreams = this.Streams() };
     }
 
     /// <summary>The language of the semantics table, when the bytes go on with one; any other byte is left for the check of the end.</summary>
