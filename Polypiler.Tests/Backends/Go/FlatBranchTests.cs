@@ -83,6 +83,8 @@ public sealed class FlatBranchTests {
   [TestCase("if t := a; t > 3 {\n\treturn t\n} else {\n\treturn a\n}", "if t := a; t > 3 {\n\treturn t\n}\nreturn a", TestName = "Outdented: does not read what the if declares")]
   [TestCase("g := func(x int32) int32 {\n\tif x > 3 {\n\t\treturn 1\n\t} else {\n\t\ta := x\n\t\treturn a\n\t}\n}\nreturn g(a)", "g := func(x int32) int32 {\n\tif x > 3 {\n\t\treturn 1\n\t}\n\ta := x\n\treturn a\n}\nreturn g(a)", TestName = "Outdented: a name of the function around a closure")]
   [TestCase("switch a {\ncase 1:\n\tif b[0] > 3 {\n\t\treturn 1\n\t} else {\n\t\tt := a\n\t\treturn t\n\t}\n}\nreturn a", "switch a {\ncase 1:\n\tif b[0] > 3 {\n\t\treturn 1\n\t}\n\tt := a\n\treturn t\n}\nreturn a", TestName = "Outdented: in a clause")]
+  [TestCase("if a > 3 {\n\t{\n\t\treturn 1\n\t}\n} else {\n\ta++\n}\nreturn a", "if a > 3 {\n\t{\n\t\treturn 1\n\t}\n}\na++\nreturn a", TestName = "Outdented: behind a block that leaves")]
+  [TestCase("if a > 3 {\n\tt := b[0]\n\tif t > 5 {\n\t\treturn 1\n\t} else {\n\t\tt := b[1]\n\t\treturn t\n\t}\n} else {\n\ta++\n}\nreturn a", "if a > 3 {\n\tt := b[0]\n\tif t > 5 {\n\t\treturn 1\n\t} else {\n\t\tt := b[1]\n\t\treturn t\n\t}\n}\na++\nreturn a", TestName = "Outdented: behind an if that leaves in both arms and keeps its else")]
   public void BehindAnArmThatLeaves_TheOtherIsOutdented(string body, string expected) => Assert.That(Flat(GoOutdentedElse.Run, body), Is.EqualTo(expected));
 
   [TestCase("if a > 3 {\n\ta++\n} else {\n\ta--\n}\nreturn a", TestName = "Else stays: the arm goes on")]
