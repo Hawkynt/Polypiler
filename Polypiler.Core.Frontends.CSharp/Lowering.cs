@@ -162,7 +162,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     var module = new IrModule(name, functions, [.. this._constants.Values, .. this.TupleColumns, .. this._literals.Values]) {
       Initializer = this._initializer, Types = [.. this._types], Globals = [.. this._initialized.Select(entry => entry.Global)],
-      Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[]],
+      Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[], .. this._rents ? [CSharpFrontend.RentedArray] : (string[])[]],
       ForeignFunctions = this.ForeignFunctions, ScopeFunctions = this.ScopeFunctions(functions)
     };
     if (this._diagnostics.Count == 0)
@@ -747,7 +747,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into):
         break;
-      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.ArrayResize(invocation, into) || this.TruthFill(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
+      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.ArrayResize(invocation, into) || this.Reversal(invocation, into) || this.Returned(invocation) || this.TruthFill(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
         break;
       // The body of what returns nothing, "=> throw e".
       case ThrowExpressionSyntax thrown:
@@ -1323,6 +1323,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (method is { Name: "Equals", Parameters: [{ Type: INamedTypeSymbol other }] } && this._structs.ContainsKey(method.ContainingType)
         && SymbolEqualityComparer.Default.Equals(other, method.ContainingType) && invocation.Expression is MemberAccessExpressionSyntax receiver)
       return new IrStructEquals(this.Value(receiver.Expression), this.Value(arguments[0].Expression));
+
+    if (this.Rented(invocation) is { } rented)
+      return rented;
 
     if (this.ViewCall(invocation, method, type) is { } view)
       return view;

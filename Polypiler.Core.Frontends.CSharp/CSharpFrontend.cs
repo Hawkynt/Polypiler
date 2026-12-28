@@ -65,6 +65,12 @@ public static class CSharpFrontend {
   /// </summary>
   public const string ExceptionClass = "cs-exception-class";
 
+  /// <summary>
+  /// The caveat of a module that makes a new array where the source rents one from <c>ArrayPool&lt;T&gt;.Shared</c>:
+  /// it has the length asked for and holds zeros, where the array of .NET may be longer and hold what was left in it.
+  /// </summary>
+  public const string RentedArray = "cs-rented-array";
+
   private static readonly Lazy<MetadataReference> _coreLibrary = new(() => Loaded(typeof(object).Assembly));
   private static readonly Lazy<MetadataReference> _runtime = new(() => Loaded(System.Reflection.Assembly.Load("System.Runtime")));
   private static readonly Lazy<MetadataReference> _console = new(() => Loaded(typeof(Console).Assembly));
