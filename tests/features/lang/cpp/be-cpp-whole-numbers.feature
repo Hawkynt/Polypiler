@@ -33,3 +33,41 @@ Feature: C++ computes whole numbers with integers
     When the whole-number module is translated to C++ with "--disable-opt O0030"
     Then the whole-number C++ contains "static_cast<double>"
     And "f" of the whole-number C++ gives 1 for 0 and 1 for 1
+
+  Scenario Outline: A sum converted by a function is a sum of integers
+    Given the whole-number module "function ToUint32(value) { return value >>> 0; } export function f(n) { const a = (n | 0) >>> 0; const b = (a ^ 5) >>> 0; return ToUint32(a + b) | 0; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "a + b"
+    And the whole-number C++ does not contain "double"
+    And "f" of the whole-number C++ gives 5 for 0 and -7 for -1
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A product a double rounds is still rounded
+    Given the whole-number module "function ToUint32(value) { return value >>> 0; } export function f(n) { const a = (n | 0) >>> 0; return ToUint32(a * a) | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "to_uint32(static_cast<double>("
+    And "f" of the whole-number C++ gives 0 for -1 and 131073 for 65537
+
+  Scenario Outline: An element that may be missing is a word where it is read as one
+    Given the whole-number module "const K = [7, 0xFFFFFFFF]; function ToUint32(value) { return value >>> 0; } export function f(n) { const s = 9; return ToUint32(s + K[n | 0]) | 0; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ does not contain "quiet_NaN"
+    And the whole-number C++ does not contain "double"
+    And "f" of the whole-number C++ gives <first> for <n> and <second> for <m>
+
+    Examples:
+      | profile   | n | first | m  | second |
+      | cpp/cpp17 | 0 | 16    | 1  | 8      |
+      | cpp/cpp20 | 2 | 0     | -1 | 0      |
+      | cpp/cpp23 | 1 | 8     | 2  | 0      |
+
+  Scenario: An element that may be missing stays a NaN where the NaN is seen
+    Given the whole-number module "const K = [7, 8]; export function f(n) { const x = K[n | 0] + 1; return x === x ? 1 : 2; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "quiet_NaN"
+    And "f" of the whole-number C++ gives 1 for 1 and 2 for 2

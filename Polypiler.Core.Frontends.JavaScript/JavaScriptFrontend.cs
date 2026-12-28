@@ -454,6 +454,7 @@ public static partial class JavaScriptFrontend {
     lowered.AddRange(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.Closure(lowering.Helpers));
     ModuleState.CheckInitializers(state, lowered, lowering, diagnostics);
     ModuleState.CheckOrder(state, initializer is null ? null : functions.GetValueOrDefault(initializer), lowered, classes.Select(owner => owner.Ir), lowering.ModuleSites, lowering, diagnostics);
+    ModuleState.CheckConstants(state, lowered, classes.Select(owner => owner.Ir), constants, lowering, diagnostics);
     if (diagnostics.Count > 0)
       return Refused(diagnostics);
 

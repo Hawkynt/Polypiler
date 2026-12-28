@@ -110,6 +110,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
+    this.ClassConstants();
     this.Globals();
     this.DeclareForeign(classes);
     foreach (var (file, semantics, type) in classes) {
@@ -236,6 +237,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       InitializerExpressionSyntax list => Cells(list),
       ArrayCreationExpressionSyntax { Initializer: { } list } => Cells(list),
       ImplicitArrayCreationExpressionSyntax creation => Cells(creation.Initializer),
+      StackAllocArrayCreationExpressionSyntax { Initializer: { } list } => list.Expressions,
+      ImplicitStackAllocArrayCreationExpressionSyntax creation => creation.Initializer.Expressions,
       CollectionExpressionSyntax collection => collection.Elements.Select(element
         => element is ExpressionElementSyntax single ? single.Expression : throw new UnsupportedException(element, element.Kind().ToString())),
       _ => throw new UnsupportedException(initializer, "an array initializer that is not a list of elements")
@@ -800,13 +803,18 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return;
     }
 
-    if (assignment.IsKind(SyntaxKind.AddAssignmentExpression) && model.GetTypeInfo(assignment.Left).Type?.SpecialType == SpecialType.System_String) {
-      // s += t is s = s + t, the target read once.
-      var appended = this.Target(assignment.Left, into, true);
-      var pieces = new List<IrExpr> { appended.Read() };
+    var target = this.Target(assignment.Left, into, true);
+    into.Add(target.Write(this.CompoundValue(assignment, target.Read())));
+  }
+
+  /// <summary>What <c>x op= v</c> stores: <c>x op v</c> converted to the type of <c>x</c>.</summary>
+  /// <param name="assignment">The assignment.</param>
+  /// <param name="current">What its target holds.</param>
+  private IrExpr CompoundValue(AssignmentExpressionSyntax assignment, IrExpr current) {
+    if (assignment.IsKind(SyntaxKind.AddAssignmentExpression) && current.Type.IsString) {
+      var pieces = new List<IrExpr> { current };
       this.Pieces(assignment.Right, pieces);
-      into.Add(appended.Write(Concatenated(pieces)));
-      return;
+      return Concatenated(pieces);
     }
 
     if (model.GetSymbolInfo(assignment).Symbol is not IMethodSymbol operation)
@@ -830,8 +838,6 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     };
 
     var trap = this.IsChecked(assignment);
-    var target = this.Target(assignment.Left, into, true);
-    var current = target.Read();
     var left = Convert(current, this.Map(operation.Parameters[0].Type, assignment));
     var right = this.Value(assignment.Right);
     var combined = left.Type.IsEnum || right.Type.IsEnum
@@ -839,7 +845,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       : this.TruthOperation(op, left, right, assignment.Left, assignment.Right) is { } truth ? truth
       : this.IsMath(assignment) ? MathBinary(op, left, right, assignment, trap)
       : Binary(op, left, right, assignment, trap);
-    into.Add(target.Write(Convert(combined, current.Type, trap)));
+    return Convert(combined, current.Type, trap);
   }
 
   /// <summary>
@@ -850,16 +856,20 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.PointerStep(operand, increment, into))
       return;
 
+    var (read, write) = this.Target(operand, into, true);
+    into.Add(write(this.Stepped(read(), operand, increment)));
+  }
+
+  /// <summary>What a step of an operand stores where it holds <paramref name="current"/>.</summary>
+  private IrExpr Stepped(IrExpr current, ExpressionSyntax operand, bool increment) {
     var trap = this.IsChecked(operand);
-    var target = this.Target(operand, into, true);
-    var current = target.Read();
     if (current.Type.IsOptional)
       throw new UnsupportedException(operand, $"a step of {current.Type}");
 
     // An enum steps as its underlying type does.
     var word = current.Type.IsEnum ? Promoted(current.Type) : current.Type.IsArithmetic ? current.Type : IrType.I32;
     var stepped = Binary(increment ? IrBinaryOp.Add : IrBinaryOp.Subtract, Convert(current, word), One(word), operand, trap);
-    into.Add(target.Write(Convert(stepped, current.Type, trap)));
+    return Convert(stepped, current.Type, trap);
   }
 
   /// <summary>
@@ -973,8 +983,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return absent.IsOptional ? new IrNone(absent) : new IrNull(absent);
     }
 
-    if (expression is StackAllocArrayCreationExpressionSyntax stack)
-      return this.StackAlloc(stack, info.ConvertedType);
+    if (expression is StackAllocArrayCreationExpressionSyntax or ImplicitStackAllocArrayCreationExpressionSyntax)
+      return this.StackAlloc(expression, info.ConvertedType);
     if (info.ConvertedType?.SpecialType == SpecialType.System_String && model.GetConstantValue(expression) is { HasValue: true, Value: null })
       throw new UnsupportedException(expression, "null of the type string");
 
@@ -1391,6 +1401,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       ("System.BitConverter", "Int64BitsToDouble" or "Int32BitsToSingle") => IrIntrinsicOp.BitsFloat,
       _ => null
     };
+    if (op is null && this.UnsignedBits(method, operands, type) is { } bits)
+      return bits;
+
     return op is null ? null : this.Exact(op.Value, type, operands);
   }
 

@@ -88,6 +88,7 @@ public static partial class GoEmitter {
       var operands = this.MapOperands(operation);
       GoStmt Of(string method) => new GoExprStmt(Call(new GoSelector(operands[0], method), operands[1..]));
       switch (operation.Op) {
+        case IrCollectionOp.MapAdd when this._missing.Contains(operation):
         case IrCollectionOp.MapPut:
           return [isOrdered ? Of("put") : new GoAssign([new GoIndex(operands[0], operands[1])], "=", [operands[2]])];
         case IrCollectionOp.MapAdd:
