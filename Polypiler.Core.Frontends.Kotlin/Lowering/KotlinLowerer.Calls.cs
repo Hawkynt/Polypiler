@@ -124,6 +124,8 @@ internal sealed partial class KotlinLowerer {
         return java;
       case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "io" } } member when this.QualifiedJavaIo(member, call) is { } io:
         return io;
+      case KMember member when IsQualifiedConcurrentMap(member) && this.Scope.Find("java") is null:
+        return this.ConcurrentConstruction(call, expected);
       case KMember member when this.ReceiverInvoke(member, call) is { } invoked:
         return invoked;
       case KMember member:
