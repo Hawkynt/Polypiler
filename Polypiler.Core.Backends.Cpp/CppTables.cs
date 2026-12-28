@@ -10,7 +10,7 @@ namespace Polypiler.Core.Backends.Cpp;
 /// array of numbers, truth values or members of an enum written down in the source, and that are only read -
 /// an element, the length, a copy from them, a view nobody writes through. C++ keeps such a table as a
 /// <c>constexpr std::array</c>, which needs no storage of its own when the program runs and whose length the
-/// compiler knows. A table with any other use is an array like every other one.
+/// compiler knows. A table with any other use, or a global a statement replaces, is an array like every other one.
 /// </summary>
 internal sealed class CppTables {
 
@@ -34,7 +34,10 @@ internal sealed class CppTables {
     this._ofModule.UnionWith(module.Constants.Where(constant => constant.Type.IsArray && IsNumber(constant.Type.Element!) && uses.OnlyRead(constant)));
     // A static field is declared in the header, whose types stay as they are.
     var fields = module.Types.OfType<IrClassType>().SelectMany(type => type.StaticFields).ToHashSet<object>(ReferenceEqualityComparer.Instance);
-    this._ofModule.UnionWith(module.Globals.Where(global => !fields.Contains(global) && Elements(global.Initializer) is not null && uses.OnlyRead(global)));
+    // A global a statement replaces (#3938, #4017) holds another array afterwards: no table, whatever reads it.
+    var replaced = IrReplacedGlobals.Of(module);
+    this._ofModule.UnionWith(module.Globals.Where(global => !fields.Contains(global) && !replaced.Contains(global.Name) && Elements(global.Initializer) is not null
+      && uses.OnlyRead(global)));
   }
 
   /// <summary>Whether a constant of the module is a table.</summary>
