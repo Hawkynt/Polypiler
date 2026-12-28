@@ -358,7 +358,7 @@ public static partial class GoEmitter {
       module = GoWholeRemainders.Run(module);
       var missing = GoMissingWords.Of(module);
       var (conversions, unchanged) = (GoConversionCalls.Of(module, missing), GoUnchangedCalls.Of(module));
-      module = GoFloatCounters.Run(LibraryLegalization.Lower(module, implementations, (expression, _) => missing.Rewrite(expression) ?? conversions.Rewrite(expression) ?? unchanged.Rewrite(expression)));
+      module = GoFloatCounters.Run(GoWholeFields.Run(LibraryLegalization.Lower(module, implementations, (expression, _) => missing.Rewrite(expression) ?? conversions.Rewrite(expression) ?? unchanged.Rewrite(expression))));
     }
 
     if (Runs(DecidedConditions, passes))
