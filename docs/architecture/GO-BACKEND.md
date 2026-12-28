@@ -379,8 +379,14 @@ s1 := bits.RotateLeft64(e, -14) ^ bits.RotateLeft64(e, -18) ^ bits.RotateLeft64(
   ([O0062](../optimizations/O0062-python-int-specialization.md#words-across-functions-in-c-and-go)).
 - A function of `bigint` that is one operator, `andN(a, b)`, is written where it is called, `a & b`.
 - `x >> n | x << 64 - n` is `bits.RotateLeft64`. A count that may be 64 or more keeps the number of any size.
-- A public function or an exported method keeps its signature. Where a public function takes or gives such a number,
-  the module calls a copy of it, `rotR64nWords`.
+- A public function or an exported method keeps its signature. Where it takes or gives such a number, the module calls a
+  copy of it, `rotR64nWords`; that of a method is one of the same class, `c.mixWords(a)` (#3979). Virtual methods, those of
+  interfaces, accessors and the methods of a class that a struct, an interface or an instantiation names have none.
+- The public one is a call of its copy, `return new(big.Int).SetUint64(mixWords(plyBigLow(v)))`, where that reads the low
+  64 bits alone of every number a caller may give, and gives a word (#3980). It keeps its body where it is a single
+  `return`, takes or gives an array of numbers, or needs more: `v >> 7n` of a `v` nothing masks.
+- An exported method that is one operator is written where it is called on the receiver, `this.mask(a + b)` as `a + b`
+  (#3982, part of O0006); on another object, which may be `nil`, it stays a call.
 - A field whose Go name is not exported and a global are held in words the same way (#3936): `s0 uint64`,
   `var k = []uint64{…}`. Every store and every read of the module counts, and an array in a field is one with those
   it may be. A method whose Go name is not exported, `next()` from `_next()`, takes and gives words.

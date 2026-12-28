@@ -368,7 +368,7 @@ public static partial class GoEmitter {
       module = IrIntegralFloats.Lower(module, IrType.I64);
     // Behind the integers, whose ranges it asks, and in front of the words of the floats, which are made of its own.
     if (Runs(BigWords, passes))
-      module = GoBigWords.WithoutEmptied(module, GoBigWords.Run(Runs(OperatorCalls, passes) ? GoOperatorCalls.RunOfAnySize(module) : module));
+      module = GoBigWords.WithoutEmptied(module, Runs(OperatorCalls, passes) ? GoBigWords.Run(GoOperatorCalls.RunOfAnySize(module)) : GoBigWords.Run(module, false));
     if (narrows)
       module = GoWordNumbers.Run(module);
 
