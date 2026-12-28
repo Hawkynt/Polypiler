@@ -1,6 +1,6 @@
 @EndToEnd @Layer.go
 Feature: Go backend: whole-number arithmetic
-  O0030 in Go (#3097, #3242, #3260, #3579, #4025): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on
+  O0030 in Go (#3097, #3242, #3260, #3579, #4025, #4035): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on
   integers; what shows the sign of a zero stays a float64.
 
   Scenario: An index of whole numbers is computed with integers
@@ -79,3 +79,16 @@ Feature: Go backend: whole-number arithmetic
     When it is translated to Go
     Then the package contains "plyFormatEcma("
     And "g" of 4 is 1 and of 5 is 3
+
+  Scenario: A remainder by a size that may be 0 is one of integers
+    Given the JavaScript source "class Cipher { constructor(size) { this.size = size; this.data = []; } feed(n) { for (let i = 0; i < n; i++) this.data.push(i); } isWhole() { if (this.data.length % this.size !== 0) return false; return true; } } export function f(n) { const c = new Cipher(n | 0); c.feed(48); return c.isWhole() ? 1 : 0; }"
+    When it is translated to Go
+    Then the package contains ".Size == 0 || "
+    And the package does not contain "math.Mod"
+    And "f" of 16 is 1 and of 0 is 0
+
+  Scenario: A remainder by a number with a fraction is that of an f64
+    Given the JavaScript source "export function f(n) { const size = (n | 0) / 2; return 7 % size === 0 ? 1 : 0; }"
+    When it is translated to Go
+    Then the package contains "math.Mod("
+    And "f" of 7 is 1 and of 0 is 0

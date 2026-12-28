@@ -455,6 +455,19 @@ description = "Test vector #" + plyFormatEcma(float64(index)+1.0)
 description = "Test vector #" + strconv.FormatInt(int64(index)+1, 10)
 ```
 
+A remainder by a variable or a field that may be 0 is compared with a whole number by integers too
+([#4035](https://github.com/Hawkynt/Polypiler/issues/4035)): by 0 it is NaN, which equals nothing. `GoWholeRemainders` runs in front
+of the rest, reads the divisor twice, and takes a dividend that may trap into a variable first. It must not fire on a
+remainder that is an index, whose trap would be another one, on an order, nor on an operand that is an `f64`.
+
+```go
+// before
+if math.Mod(float64(len(*k.InputBuffer)), float64(k.BlockSize)) != 0.0 {
+// after
+length := int32(len(*k.InputBuffer))
+if k.BlockSize == 0 || length%k.BlockSize != 0 {
+```
+
 ### In C++
 
 `CppEmitter.Legalize` runs the pass with `i64` behind the conditions that are constants, and once more over the helpers
