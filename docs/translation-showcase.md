@@ -35521,12 +35521,12 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -35573,12 +35573,12 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -35625,12 +35625,12 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -35677,12 +35677,12 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -35729,12 +35729,12 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -54340,7 +54340,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -54415,7 +54415,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -54490,7 +54490,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -54565,7 +54565,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -54640,7 +54640,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -62012,7 +62012,7 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
 	return value
 }
 ```
@@ -62051,7 +62051,7 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
 	return value
 }
 ```
@@ -62090,7 +62090,7 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
 	return value
 }
 ```
@@ -62129,7 +62129,7 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
 	return value
 }
 ```
@@ -62168,7 +62168,7 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
 	return value
 }
 ```
@@ -139056,7 +139056,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {
@@ -139163,7 +139163,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {
@@ -139270,7 +139270,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {
@@ -139377,7 +139377,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {
@@ -139484,7 +139484,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {

@@ -12,7 +12,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// Assignments whose value is used (#3017). A chain, <c>a = b = v</c>, becomes one store after the other
 /// from the inside out: C# evaluates the targets from the left first, so what a store or the value could
 /// change of an outer target is copied in front of them. A variable assigned inside a larger expression
-/// is an <see cref="IrBind"/>.
+/// is an <see cref="IrBind"/>; an assignment to anything else there is a store in front of the statement (#3859).
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -69,23 +69,75 @@ internal sealed partial class Lowering {
     return shared;
   }
 
-  /// <summary>Lowers <c>b += v</c> of a variable and gives the variable.</summary>
-  private IrLocalRef Combined(AssignmentExpressionSyntax assignment, List<IrStmt> into) {
+  /// <summary>Lowers <c>b += v</c> and gives the value <c>b</c> has then: the variable, or what was stored.</summary>
+  private IrExpr Combined(AssignmentExpressionSyntax assignment, List<IrStmt> into) {
+    this.RefuseMulticast(assignment);
+    if (this.IsPointer(assignment.Left))
+      throw AsValue(assignment);
+
+    if (this.VariableOf(assignment.Left) is { IsReference: false } variable) {
+      this.Assignment(assignment, into);
+      return new IrLocalRef(variable);
+    }
+
+    var (read, write) = this.Target(assignment.Left, into, true);
+    var value = this.Once(this.CompoundValue(assignment, read()), into);
+    into.Add(write(value));
+    return value;
+  }
+
+  /// <summary>
+  /// Whether an assignment is a store of its own that has to stand in front of the statement: one inside a larger
+  /// expression to anything but a variable. One that is the statement, an initializer, a returned value or part of a
+  /// chain is lowered where that is.
+  /// </summary>
+  private bool IsStoredInFront(ExpressionSyntax expression) {
+    if (expression is not AssignmentExpressionSyntax { Left: not TupleExpressionSyntax } assignment || assignment.IsKind(SyntaxKind.CoalesceAssignmentExpression))
+      return false;
+
+    var outer = assignment.Parent;
+    while (outer is ParenthesizedExpressionSyntax)
+      outer = outer.Parent;
+
+    return outer is ArgumentSyntax or IfStatementSyntax or SwitchStatementSyntax or WhileStatementSyntax or DoStatementSyntax
+        or ExpressionSyntax and not (InitializerExpressionSyntax or AnonymousFunctionExpressionSyntax or AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression })
+      && this.VariableOf(assignment.Left) is not { IsReference: false }
+      && model.GetSymbolInfo(assignment.Left).Symbol is not IDiscardSymbol;
+  }
+
+  /// <summary>
+  /// Stores to the target of an assignment in front of the statement that begins with <paramref name="root"/> and keeps
+  /// the value for where the assignment stands; <see langword="false"/> where C# may not evaluate it there.
+  /// </summary>
+  private bool StoreInFront(AssignmentExpressionSyntax assignment, ExpressionSyntax root, List<IrStmt> into) {
+    if (!this.RunsFirst(assignment, root, this.EffectsOf(assignment)))
+      return false;
+
+    var value = assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) ? this.Stored(assignment, into) : this.Combined(assignment, into);
+    // A later store or step of the statement may write the variable the value is.
+    if (value is IrLocalRef read && this.EffectsOf(root).Variables.Contains(read.Local)) {
+      var kept = this.Local($"$t{this._localBase + this._locals.Count}", value.Type);
+      into.Add(new IrDeclare(kept, value));
+      value = new IrLocalRef(kept);
+    }
+
+    this._stepped[assignment] = value;
+    return true;
+  }
+
+  /// <summary><c>x = v</c> or <c>x += v</c> of a variable inside an expression, or the value of an assignment lowered in front of it.</summary>
+  private IrExpr AssignmentValue(AssignmentExpressionSyntax assignment) {
+    if (this._assigned.Remove(assignment, out var value) || this._stepped.TryGetValue(assignment, out value))
+      return value;
+
+    this.RefuseMulticast(assignment);
     if (this.VariableOf(assignment.Left) is not { IsReference: false } variable)
       throw AsValue(assignment);
 
-    this.Assignment(assignment, into);
-    return new IrLocalRef(variable);
-  }
+    if (assignment.IsKind(SyntaxKind.SimpleAssignmentExpression))
+      return new IrBind(variable, this.Value(assignment.Right));
 
-  /// <summary><c>x = v</c> of a variable inside an expression, or the value of an assignment lowered in front of it.</summary>
-  private IrExpr AssignmentValue(AssignmentExpressionSyntax assignment) {
-    if (this._assigned.Remove(assignment, out var value))
-      return value;
-
-    return assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) && this.VariableOf(assignment.Left) is { IsReference: false } variable
-      ? new IrBind(variable, this.Value(assignment.Right))
-      : throw AsValue(assignment);
+    return this.IsPointer(assignment.Left) ? throw AsValue(assignment) : new IrBind(variable, this.CompoundValue(assignment, new IrLocalRef(variable)));
   }
 
   private static UnsupportedException AsValue(AssignmentExpressionSyntax assignment) => new(assignment, assignment.Kind().ToString());

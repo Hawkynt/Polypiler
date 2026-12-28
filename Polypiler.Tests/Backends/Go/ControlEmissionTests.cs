@@ -249,7 +249,7 @@ public sealed class ControlEmissionTests {
       .And.Contain("return q == Pair{}")
       .And.Contain("p.X = 3")
       .And.Contain("var counter int32 = 5")
-      .And.Contain("counter = counter + 1")
+      .And.Contain("counter++")
       .And.Contain("var table = []uint32{\n\t1, 2, 3,\n}")
       .And.Contain("const prime uint32 = 0x1000193")
       .And.Contain("return table[i] * prime")
