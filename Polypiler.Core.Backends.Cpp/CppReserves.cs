@@ -81,7 +81,7 @@ internal static class CppReserves {
   };
 
   /// <summary>Whether a value is there without an effect and without an exception.</summary>
-  private static bool IsTotal(IrExpr value) => value is IrNull or IrCollection { Op: IrCollectionOp.ListNew } || IrPurity.IsPure(value);
+  private static bool IsTotal(IrExpr value) => value is IrNull or IrCollection { Op: IrCollectionOp.ListNew, Arguments: [] } || IrPurity.IsPure(value);
 
   /// <summary>The array, the view, the list or the string a length is taken of, or <see langword="null"/>.</summary>
   /// <param name="end">The length.</param>
@@ -103,8 +103,8 @@ internal static class CppReserves {
   private static IrExpr Whole(IrExpr value)
     => value is IrConvert { Operand: var operand } && (value.Type == IrType.F64 || value.Type is { IsInteger: true, IsEnum: false, Bits: >= 32 }) ? Whole(operand) : value;
 
-  /// <summary>A number without the conversions that keep every value of it.</summary>
+  /// <summary>An integer without the conversions to more bits or to a floating-point number.</summary>
   private static IrExpr Kept(IrExpr value)
-    => value is IrConvert { Operand: { Type: { IsInteger: true } given } operand } && (value.Type == IrType.F64 || (value.Type is { IsInteger: true, IsEnum: false } type && (type.Bits > given.Bits || (type.Bits == given.Bits && type.IsSigned == given.IsSigned)))) ? Kept(operand) : value;
+    => value is IrConvert { Type: var type, Operand: { Type: { IsInteger: true } given } operand } && (type == IrType.F64 || (type.IsInteger && type.Bits > given.Bits)) ? Kept(operand) : value;
 
 }
