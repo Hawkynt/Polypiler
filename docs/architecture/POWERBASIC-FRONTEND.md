@@ -86,6 +86,11 @@ otherwise; an argument in parentheses, or one that is no variable, element or fi
 copy. `SUB S (x)` without `CALL` passes `x` by value, as PowerBASIC does. `COMMON [SHARED]` declares
 its variables as `DIM [SHARED]` does, in globals.
 
+A `FUNCTION` sets its result by its name (`F% = value`) or by `FUNCTION = value` (#4151). Both forms store
+into the same result, converted to the function's type, and the last store wins. `EXIT FUNCTION` returns
+what is stored so far, and a function that stores nothing returns 0 or `""`. `FUNCTION =` in a `SUB`, in
+a `DEF FN` or in the main program is refused; PBC.EXE 3.50 stops there with error 446, "FUNCTION expected".
+
 `CHAIN target$` ends the program and runs the one the target names. A translated program can run itself:
 the target names it when the two names agree without their directories and extensions, so `CHAIN "T.EXE"`
 of a program that runs as `T.dll` or `T.EXE` is a `CHAIN` to itself. The files are closed, and `Main`

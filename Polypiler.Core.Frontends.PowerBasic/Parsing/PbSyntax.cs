@@ -180,6 +180,9 @@ internal sealed record PbRuntimeStatement(string Keyword, IReadOnlyList<PbExpr?>
 /// <summary><c>ANY set</c>: the characters of a set, as an argument of <c>INSTR</c>, <c>TALLY</c>, <c>EXTRACT$</c> and <c>REMOVE$</c>.</summary>
 internal sealed record PbAny(PbExpr Value, PbAt At) : PbExpr(At);
 
+/// <summary>The <c>FUNCTION</c> of <c>FUNCTION = value</c>: the result of the function the statement stands in.</summary>
+internal sealed record PbResult(PbAt At) : PbExpr(At);
+
 /// <summary><c>REPLACE [ANY] find WITH replacement IN target</c>.</summary>
 internal sealed record PbReplace(bool Any, PbExpr Find, PbExpr With, PbExpr Target, PbAt At) : PbStatement(At);
 
