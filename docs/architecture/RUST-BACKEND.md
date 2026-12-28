@@ -43,7 +43,8 @@ an operator and the root of a chain keep what follows the whole in their width, 
 short elements fill a line by the columns their characters take, two of a wide one and none of a combining mark
 (`unicode_str_width`); so do the arguments of a function's or a method's call too wide for its line where every one is simple
 (a literal, a path of one segment, or a borrow, a prefix operator, a cast, a field, a `?` or an index of such) and none is wider
-than a short element (`is_every_expr_simple`, #4092); a value whose first line would pass the width after the head of a `let` goes on the next line
+than a short element (`is_every_expr_simple`, #4092); a `vec![...]` of several elements, an `if` or a `match` that is the one
+argument of a call that must take several lines opens on the call's line, its elements or blocks below (#4092); a value whose first line would pass the width after the head of a `let` goes on the next line
 where that line holds it (`choose_rhs`); a `vec![value; count]` as the argument of a call too wide for one goes over
 several lines, its count within a call's width less an indentation; a method chain that ends in `?` has two columns less
 than its length.

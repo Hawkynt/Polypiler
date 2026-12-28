@@ -898,8 +898,11 @@ public static class RustPrinter {
       return OneLineChain(arguments[^1], indent, column + head.Length, trailing + 1) is { } chained && head.Length + chained.Split('\n')[0].Length <= CallWidth
         && !(forced && !chained.Contains('\n')) ? head + chained : null;
 
-    var last = Called(arguments[^1]) && (forced && arguments.Count == 1 || Flat(arguments[^1]) is { Length: > CallWidth }) ? Opened(arguments[^1], indent, column + head.Length, trailing + 1)
-      : Expression(arguments[^1], indent, column + head.Length, trailing + 1);
+    // A vector of several elements, an if or a match that must take several lines opens on the line, its elements or its
+    // blocks below (#4092, asymmetric/hawk.js's Some(Rc::new(RefCell::new(vec![f, g]))) and to_int(wrap(if c { -y } else { y }))).
+    var opened = Called(arguments[^1]) && (forced && arguments.Count == 1 || Flat(arguments[^1]) is { Length: > CallWidth })
+      || forced && arguments is [RsMacro { Bracketed: true, Arguments: [RsArray { Count: null, Elements.Count: > 1 }] } or RsIf or RsMatch];
+    var last = opened ? Opened(arguments[^1], indent, column + head.Length, trailing + 1) : Expression(arguments[^1], indent, column + head.Length, trailing + 1);
     if (forced && !last.Contains('\n'))
       return null;
     // A closure that stays on the line yet makes the arguments wider than a call's may be takes a block body.
@@ -1009,6 +1012,7 @@ public static class RustPrinter {
     RsReference reference => (reference.Mutable ? "&mut " : "&") + Opened(reference.Operand, indent, column + (reference.Mutable ? 5 : 1), trailing),
     RsMacro { Bracketed: true, Arguments: [RsArray { Count: not null } repeated] } macro => macro.Name + "!" + Broken(repeated, indent, column + macro.Name.Length + 1, trailing, true),
     RsMacro { Bracketed: true, Arguments: [RsArray { Elements: [var only] }] } macro => macro.Name + "![" + Opened(only, indent, column + macro.Name.Length + 2, trailing + 1) + "]",
+    RsMacro { Bracketed: true, Arguments: [RsArray { Count: null, Elements.Count: > 1 } several] } macro => macro.Name + "!" + Broken(several, indent, column + macro.Name.Length + 1, trailing, true),
     _ => Broken(argument, indent, column, trailing, true)
   };
 

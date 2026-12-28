@@ -617,4 +617,41 @@ public sealed class RustPrinterLayoutTests {
     Assert.That(text, Does.Contain("    init(\n        name,\n        logn,\n"), text);
     Assert.That(text, Does.Contain("        " + last + ",\n    );\n"), text);
   }
+
+  private static RsExpression Nested(params RsExpression[] elements)
+    => new RsCall(P("Some"), [new RsCall(P("Rc::new"), [new RsCall(P("RefCell::new"), [new RsMacro("vec", [new RsArray(elements)]) { Bracketed = true }])])]);
+
+  private static RsExpression Cloned(string name) => new RsCall(P("Rc::clone"), [new RsReference(false, P(name))]);
+
+  /// <summary>
+  /// A vector of several elements in calls nested too wide for a call's arguments opens its brackets on the line of the
+  /// calls and puts its elements below, short ones filling a line (#4092, asymmetric/hawk.js; rustfmt 1.99.0); narrow
+  /// enough, the whole stays on its line.
+  /// </summary>
+  [TestCase("f_2|g_2", "    Some(Rc::new(RefCell::new(vec![\n        Rc::clone(&f_2),\n        Rc::clone(&g_2),\n    ])));\n", TestName = "AVectorInCallsTooWide_OpensOnTheirLine")]
+  [TestCase("f|g", "    Some(Rc::new(RefCell::new(vec![Rc::clone(&f), Rc::clone(&g)])));\n", TestName = "AVectorInCallsNarrowEnough_StaysOnTheLine")]
+  [TestCase("aaaaaaaaaa|bbbbbbbbbb|cccccccccc|dddd", "    Some(Rc::new(RefCell::new(vec![\n        aaaaaaaaaa, bbbbbbbbbb, cccccccccc, dddd,\n    ])));\n", TestName = "AVectorOfShortElementsInCallsTooWide_FillsALine")]
+  public void AVectorOfSeveralElementsInNestedCalls_IsLaidOutAsRustfmtDoes(string names, string expected) {
+    var elements = names.Split('|').Select(name => name.Length == 10 || name == "dddd" ? P(name) : Cloned(name)).ToArray();
+    Assert.That(Body(new RsExpressionStatement(Nested(elements))), Does.Contain(expected));
+  }
+
+  private static RsExpression Choice() {
+    var negated = new RsBlockExpression(new RsBlock([], P("yre")));
+    return new RsIf(new RsBinary(P("xre"), "<", new RsCall(P("ply_big"), [L("0")])), new RsBlock([], new RsUnary("-", P("yre"))), negated);
+  }
+
+  /// <summary>
+  /// An if or a match, the one argument of a call that is the one argument of a call too wide for a call's arguments, opens on
+  /// the line of the calls, its blocks below (#4092, asymmetric/hawk.js; rustfmt 1.99.0); in calls narrow enough it stays on the line.
+  /// </summary>
+  [TestCase("ply_rs_f2i_wrap_u32", true, "    let t50: f64 = to_int(ply_rs_f2i_wrap_u32(if xre < ply_big(0) {\n        -yre\n    } else {\n        yre\n    })) as f64;\n", TestName = "AnIfInCallsTooWide_OpensOnTheirLine")]
+  [TestCase("ply_rs_f2", true, "    let t50: f64 = to_int(ply_rs_f2(if xre < ply_big(0) { -yre } else { yre })) as f64;\n", TestName = "AnIfInCallsNarrowEnough_StaysOnTheLine")]
+  [TestCase("ply_rs_f2i_wrap_u32_long_name", false, "    to_int(ply_rs_f2i_wrap_u32_long_name(match xre {\n        0 => -yre,\n        _ => yre,\n    }));\n", TestName = "AMatchInCallsTooWide_OpensOnTheirLine")]
+  public void AChoiceInNestedCalls_IsLaidOutAsRustfmtDoes(string inner, bool choice, string expected) {
+    RsExpression argument = choice ? Choice() : new RsMatch(P("xre"), [new RsMatchArm(["0"], new RsUnary("-", P("yre"))), new RsMatchArm(["_"], P("yre"))]);
+    RsExpression call = new RsCall(P("to_int"), [new RsCall(P(inner), [argument])]);
+    var text = choice ? Body(new RsLet("t50", false, "f64", new RsCast(call, "f64"))) : Body(new RsExpressionStatement(call));
+    Assert.That(text, Does.Contain(expected), text);
+  }
 }
