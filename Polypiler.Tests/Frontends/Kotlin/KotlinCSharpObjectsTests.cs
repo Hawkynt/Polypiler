@@ -107,4 +107,14 @@ public sealed class KotlinCSharpObjectsTests {
     Assert.That(GeneratedCSharp.ComplaintsFor(text, profile, language), Is.Empty, text);
   }
 
+  // Lists and maps of an object whose elements are class instances, which the module's initializer
+  // computes (#3863): kotlinc 2.4.21 prints 4770 and a.
+  [TestCase("fun f(): Long = G.sum()", "4770")]
+  [TestCase("fun f(): String = G.nested.getValue(\"se2\").second", "a")]
+  public void ACollectionOfAnObject_StartsAtNullUntilTheInitializerRuns(string main, string expected) {
+    const string Holder = "object G {\n  val pairs = listOf(1L to \"x\", 2L to \"y\")\n  val nested = mapOf(\"se2\" to (4_761L to \"a\"), \"pro2\" to (4_765L to \"b\"))\n"
+      + "  val byPair = mapOf(\"a\" to Pair(1, 2))\n  fun sum(): Long = pairs.sumOf { it.first } + nested.getValue(\"pro2\").first + byPair.getValue(\"a\").second\n}\n";
+    Assert.That(GeneratedCSharp.Compile(CSharp(Holder + main), false).Outcome(new("f", [])), Is.EqualTo(expected));
+  }
+
 }

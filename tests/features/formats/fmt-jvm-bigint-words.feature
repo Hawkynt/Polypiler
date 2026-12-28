@@ -238,6 +238,25 @@ Feature: BigInt words in a long on the JVM
     Then java prints 201049675608390746620949562143185249102
     And the class "Generator" has the field "_state" of the type "java.math.BigInteger"
 
+  Scenario Outline: A state of 128 bits goes through the calls of its class in two long
+    Given the JavaScript module of a generator that hands a state of 128 bits to its methods
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the module calls "_mix$word", which takes "Generator, long, long"
+    And the method "next" of the class computes nothing with "java.math.BigInteger"
+
+    Examples:
+      | seed                 | word                 |
+      | 0                    | 3888478122863274647  |
+      | 1                    | 13161434355385648521 |
+      | 18446744073709551615 | 515161707311307045   |
+
+  Scenario: A step of 128 bits that is also read whole gives a BigInteger
+    Given the JavaScript module of a generator that hands a state of 128 bits to its methods and gives it whole
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 102693267279049286627286892424040668098
+    And the class "Generator" has the field "_state" of the type "java.math.BigInteger"
+
   Scenario Outline: The value of an assignment is a word where it is used
     Given the JavaScript module of a mixer that adds to a word inside of an argument
     When it is translated to JVM bytecode and run by java with <seed>
@@ -255,3 +274,40 @@ Feature: BigInt words in a long on the JVM
     When it is translated to JVM bytecode and run by java with 18446744073709551615
     Then java prints 36893488147419103230
     And the functions of the module add "java.math.BigInteger"
+
+  Scenario Outline: A state that goes over 64 bits and is compared is two long fields
+    Given the JavaScript module of a generator that checks its seed word by word
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the class "Generator" has the field "_a$low" of the type "long"
+    And the class "Generator" has the field "_a$high" of the type "long"
+
+    Examples:
+      | seed                 | word                 |
+      | 0                    | 9043746959939492212  |
+      | 123456789123456789   | 15394943605524416556 |
+      | 18446744073709551615 | 15800573948105643734 |
+
+  Scenario: A state of which a difference is compared stays a BigInteger
+    Given the JavaScript module of a generator that checks its seed by a difference
+    When it is translated to JVM bytecode and run by java with 123456789123456789
+    Then java prints 15394943604305537279
+    And the class "Generator" has the field "_a" of the type "java.math.BigInteger"
+
+  Scenario Outline: A word is shifted by any count in a long
+    Given the JavaScript module of a mixer that shifts words by any count
+    When it is translated to JVM bytecode and run by java with <seed>
+    Then java prints <word>
+    And the functions of the module never shift "java.math.BigInteger"
+
+    Examples:
+      | seed                 | word                 |
+      | 0                    | 10268754487202631058 |
+      | 1                    | 16775583471760142223 |
+      | 18446744073709551615 | 8077784527312680103  |
+
+  Scenario: A number of more bits that is shifted to the right by any count stays a BigInteger
+    Given the JavaScript module of a mixer that shifts numbers of 80 bits by any count
+    When it is translated to JVM bytecode and run by java with 1
+    Then java prints 4483721241545663422
+    And the functions of the module shift "java.math.BigInteger"
