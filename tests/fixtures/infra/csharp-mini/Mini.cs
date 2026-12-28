@@ -98,3 +98,60 @@ public static class Pairs {
   }
 
 }
+
+/// <summary>A codec with a parameter of its own: a run is the marker, its length and the byte, and the marker is always one.</summary>
+public static class Marked {
+
+  public static byte[] Pack(ReadOnlySpan<byte> data, byte marker) {
+    var output = new byte[3 * data.Length];
+    var used = 0;
+    for (var start = 0; start < data.Length;) {
+      var count = Runs.Length(data, start);
+      if (count > 3 || data[start] == marker) {
+        output[used] = marker;
+        output[used + 1] = (byte)count;
+        output[used + 2] = data[start];
+        used += 3;
+        start += count;
+      } else {
+        output[used++] = data[start++];
+      }
+    }
+
+    return output[..used];
+  }
+
+  public static byte[] Unpack(ReadOnlySpan<byte> data, byte marker, int length) {
+    var output = new byte[length];
+    var used = 0;
+    for (var at = 0; at < data.Length; ++at) {
+      if (data[at] != marker) {
+        output[used++] = data[at];
+        continue;
+      }
+
+      for (var count = 0; count < data[at + 1]; ++count)
+        output[used++] = data[at + 2];
+      at += 2;
+    }
+
+    if (used != length)
+      throw new InvalidOperationException("the stream is shorter than its length");
+    return output;
+  }
+
+}
+
+/// <summary>What <see cref="Marked"/> uses.</summary>
+internal static class Runs {
+
+  private const int Longest = 255;
+
+  public static int Length(ReadOnlySpan<byte> data, int start) {
+    var count = 1;
+    while (count < Longest && start + count < data.Length && data[start + count] == data[start])
+      ++count;
+    return count;
+  }
+
+}

@@ -31,7 +31,7 @@ public sealed class ViewFrontendTests {
   [TestCase("public static int F(int[] a) { ref int r = ref a[0]; return r; }", "a ref expression")]
   [TestCase("public static int F(Span<bool> a) => 1;", "System.Span<bool>")]
   [TestCase("public static int F(Span<char> a) => 1;", "System.Span<char>")]
-  [TestCase("public static int F() { Span<int> s = stackalloc int[] { 1, 2 }; return s[0]; }", "stackalloc with an initializer")]
+  [TestCase("public static unsafe int F() { int* s = stackalloc int[] { 1, 2 }; return s[0]; }", "stackalloc with an initializer")]
   [TestCase("public static int F(int[] a) { a.AsSpan().Reverse(); return a[0]; }", "MemoryExtensions.Reverse")]
   [TestCase("public static int F(int[] a) => a.AsSpan().IndexOf(3);", "MemoryExtensions.IndexOf")]
   [TestCase("public static int F(byte[] a) { Span<uint> w = MemoryMarshal.Cast<byte, uint>(a.AsSpan()); return (int)w[0]; }", "MemoryMarshal.Cast into a writable span")]
@@ -55,7 +55,7 @@ public sealed class ViewFrontendTests {
     Assert.That(CSharpViewApi.Find("System.Span<T>", "Slice", 4), Is.Null);
     Assert.That(CSharpViewApi.Find("System.Span<T>", "Reverse", 1), Is.Null);
     Assert.That(CSharpViewApi.Members.Select(member => member.Ir).Distinct(), Is.SubsetOf(IrViews.Operations.Select(op => op.ToString()).Append("LoadLittle").Append("StoreLittle")));
-    Assert.That((CSharpViewApi.Syntax.Count, CSharpViewApi.Diagnosed.Count), Is.EqualTo((19, 12)));
+    Assert.That((CSharpViewApi.Syntax.Count, CSharpViewApi.Diagnosed.Count), Is.EqualTo((20, 12)));
   }
 
   /// <summary>Measurement "share of the construct table covered by fixtures": every member and every syntax of the table stands in a fixture.</summary>
