@@ -64,7 +64,7 @@ Feature: C++ keeps a small array of a function in its frame
       | cpp/cpp23 |
 
   Scenario: A row that is read again keeps both of its names
-    Given the C# class body "public static uint F(int i) { var r = new[] { new[] { (uint)i, 2u }, new[] { 3u, 4u } }; var x = r[0]; x[0] += 40u; return r[0][0]; }"
+    Given the C# class body "public static uint F(int i) { var r = new[] { new[] { (uint)i, 2u }, new[] { 3u, 4u } }; var x = r[1]; x = r[0]; x[0] += 40u; return r[0][0]; }"
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "std::array"
     And the program prints "42" for 2

@@ -183,6 +183,10 @@ internal sealed class CppCalledWrites {
         case IrRef { Place: IrArrayLoad { Type: var type } }:
           written.Elements.Add(type);
           break;
+        case IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy or IrIntrinsicOp.ViewCopy or IrIntrinsicOp.ViewTryCopy or IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.ViewFill } fill
+          when CppForm.IsContainer(fill.Arguments[0].Type.Element!):
+          written.Elements.Add(fill.Arguments[0].Type.Element!);
+          break;
         case IrNew created:
           calls.Add(new(created.Constructor.Function, true));
           break;

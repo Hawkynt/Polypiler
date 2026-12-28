@@ -25,7 +25,9 @@ internal static class CppTakenRows {
 
   private static bool IsNested(IrType type) => type is { IsArray: true } or { IsList: true } && CppForm.IsContainer(type.Element!);
 
-  private static IEnumerable<IrBlock> Blocks(IrBlock block) => block.Statements.SelectMany(IrTree.Blocks).SelectMany(Blocks).Prepend(block);
+  /// <summary>A block and the blocks in it, those of a lambda aside.</summary>
+  /// <param name="block">The block.</param>
+  public static IEnumerable<IrBlock> Blocks(IrBlock block) => block.Statements.SelectMany(IrTree.Blocks).SelectMany(Blocks).Prepend(block);
 
   /// <summary>The loads that take a row out of a container, by what follows its declaration.</summary>
   private static IEnumerable<IrExpr> Taken(IrLocal container, IrBlock rest) {

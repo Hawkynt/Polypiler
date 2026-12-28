@@ -81,6 +81,11 @@ public static partial class CppEmitter {
             break;
           }
 
+          if (this._forms.RowOf(this.FunctionName, declare.Local) is { } row) {
+            text.Append(pad).Append(unread).Append(this.RowReference(declare.Local)).Append(' ').Append(name).Append(" = ").Append(this.EmitAlone(row)).Append(";\n");
+            break;
+          }
+
           var type = this.TypeOf(declare.Local);
           var init = declare.Initializer is { } expr ? this.HeldValue(declare.Local, expr) : this.DefaultValue(declare.Local.Type, this._forms.Of(this.FunctionName, declare.Local));
           // std::make_shared names the type already.

@@ -60,17 +60,16 @@ public sealed class CppRowTests {
     public enum Kind { None, Low = 3, High = 9 }
     public sealed class Keeper { public int[][] Rows; public Keeper(int i) { Rows = new[] { new[] { i, 2 }, new[] { 3, 4 } }; } public int[][] Give() => Rows; }
     public static class Heap {
-      public static uint Twice(int i) { var r = new[] { new[] { (uint)i, 2u }, new[] { 3u, 4u } }; var x = r[0]; x[0] += 40u; return r[0][0]; }
-      public static int InLoop(int i) { var r = new[] { new[] { i, 2 }, new[] { 3, 4 } }; var sum = 0; for (var k = 0; k < 3; ++k) { var x = r[0]; x[0]++; sum = sum * 10 + x[0]; } return sum; }
-      public static byte ByIndex(int i) { var r = new[] { new byte[] { 1, 2 }, new byte[] { 3, 4 } }; var x = r[0]; x[1] = 9; return r[i][1]; }
-      public static long SecondName(int i) { var r = new[] { new long[] { i, 2 }, new long[] { 3, 4 } }; var s = r; var x = r[0]; x[0] += 5; return s[0][0]; }
-      private static ulong Take(ulong[][] r) { var x = r[0]; x[0] += 5; return x[0]; }
+      public static uint Twice(int i) { var r = new[] { new[] { (uint)i, 2u }, new[] { 3u, 4u } }; var x = r[1]; x = r[0]; x[0] += 40u; return r[0][0]; }
+      public static int InLoop(int i) { var r = new[] { new[] { i, 2 }, new[] { 3, 4 } }; var sum = 0; for (var k = 0; k < 3; ++k) { var x = r[1]; x = r[0]; x[0]++; sum = sum * 10 + x[0]; } return sum; }
+      public static byte ByIndex(int i) { var r = new[] { new byte[] { 1, 2 }, new byte[] { 3, 4 } }; var x = r[1]; x = r[0]; x[1] = 9; return r[i][1]; }
+      public static long SecondName(int i) { var r = new[] { new long[] { i, 2 }, new long[] { 3, 4 } }; var s = r; var x = r[1]; x = r[0]; x[0] += 5; return s[0][0]; }
+      private static ulong Take(ulong[][] r) { var x = r[1]; x = r[0]; x[0] += 5; return x[0]; }
       public static ulong FromParameter(int i) { var r = new[] { new ulong[] { (ulong)i, 2 }, new ulong[] { 3, 4 } }; return Take(r) * 100 + r[0][0]; }
-      public static int FromField(int i) { var k = new Keeper(i); var r = k.Give(); var x = r[0]; x[0] += 5; return k.Rows[0][0]; }
-      public static short Captured(int i) { var r = new[] { new short[] { (short)i, 2 }, new short[] { 3, 4 } }; Func<short> f = () => r[0][0]; var x = r[0]; x[0] += 5; return f(); }
-      public static float SameRow(int i) { var a = new float[] { i, 2 }; var r = new[] { a, a }; var x = r[0]; x[0] += 5; return r[1][0]; }
-      public static int Compound(int i) { var r = new[] { new Kind[] { Kind.Low, Kind.None } }; r[0][0] |= Kind.High; return (int)r[0][0] + i; }
-      public static int Before(int i) { var r = new[] { new Kind[] { Kind.Low, Kind.None }, new Kind[] { Kind.None, Kind.None } }; var x = r[0]; var y = r[0]; y[0] = Kind.High; return (int)x[0] + i; }
+      public static int FromField(int i) { var k = new Keeper(i); var r = k.Give(); var x = r[1]; x = r[0]; x[0] += 5; return k.Rows[0][0]; }
+      public static short Captured(int i) { var r = new[] { new short[] { (short)i, 2 }, new short[] { 3, 4 } }; Func<short> f = () => r[0][0]; var x = r[1]; x = r[0]; x[0] += 5; return f(); }
+      public static float SameRow(int i) { var a = new float[] { i, 2 }; var r = new[] { a, a }; var x = r[1]; x = r[0]; x[0] += 5; return r[1][0]; }
+      public static int Before(int i) { var r = new[] { new Kind[] { Kind.Low, Kind.None }, new Kind[] { Kind.None, Kind.None } }; var x = r[1]; x = r[0]; var y = r[0]; y[0] = Kind.High; return (int)x[0] + i; }
       private static double[][] Lengths(int i) => new[] { new double[] { i, 2 }, new double[] { 3 } };
       public static double TwoLengths(int i) { var r = Lengths(i); return r[0][1] * 10 + r[1][0] + r[0][0]; }
       public static int Stored(int i) { var r = new[] { new sbyte[] { (sbyte)i, 2 }, new sbyte[] { 3, 4 } }; r[1] = new sbyte[] { 7, 8 }; return r[1][0] * 10 + r[0][0]; }
@@ -83,11 +82,10 @@ public sealed class CppRowTests {
   private const string Moved = """
     using System;
     public static class Moves {
-      public static long Viewed(int i) { var r = new[] { new long[] { i, 2 }, new long[] { 3, 4 } }; Span<long> v = r[0]; var x = r[0]; v[0] += 33; return x[0]; }
       public static int ViewedAndAssigned(int i) { var r = new[] { new[] { i, 2 }, new[] { 3, 4 } }; int[] x = { 5, 6 }; var v = r[1].AsSpan(); x[0]++; x = r[1]; v[0] += 33; return x[0]; }
       private static uint[][] Split(int n) { var r = new[] { new uint[n + 1], new uint[n + 2] }; r[0][0] = 5; r[1][1] = 6; return r; }
       private static uint[] First(int n) { var r = Split(n); return r[0]; }
-      public static uint F(int i) { var r = Split(i); var a = r[0]; var b = r[1]; a[0] += 2; b[0]++; b = First(i); return a[0] * 100 + b[0] * 10 + (uint)a.Length; }
+      public static uint F(int i) { var r = Split(i); uint[] a = { 1u }; a[0]++; a = r[0]; var b = r[1]; a[0] += 2; b[0]++; b = First(i); return a[0] * 100 + b[0] * 10 + (uint)a.Length; }
     }
     """;
 

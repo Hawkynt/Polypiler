@@ -158,6 +158,9 @@ internal sealed class CppFrameArrays {
       case IrDeclare { Initializer: IrIntrinsic { Op: IrIntrinsicOp.StackAlloc } memory } stack when Count(memory) is > 0 and <= MaxFrameBytes:
         rooms.Add(new(stack, null));
         break;
+      // A reference to a row takes no room.
+      case IrDeclare { Local: var reference } when this._forms.RowOf(this._name, reference) is not null:
+        break;
       case IrDeclare { Local: var local } when IsArray(local.Type):
         var form = this._forms.Of(this._name, local)!.Whole;
         rooms.Add(new(null, form));
@@ -175,7 +178,7 @@ internal sealed class CppFrameArrays {
     }
 
     // A row that is taken out moves into the variable: a view of it would go on with the one in the container.
-    if (statement is IrDeclare or IrAssign && IrTree.Expressions(statement) is [var given] && IsRow(given))
+    if (statement is IrDeclare or IrAssign && IrTree.Expressions(statement) is [var given] && IsRow(given) && !(statement is IrDeclare { Local: var named } && this._forms.RowOf(this._name, named) is not null))
       this._replaced.Add(this.FormOf(given)!.Whole);
 
     foreach (var expression in IrTree.Expressions(statement))

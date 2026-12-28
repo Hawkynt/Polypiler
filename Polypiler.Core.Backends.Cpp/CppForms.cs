@@ -74,6 +74,9 @@ internal sealed partial class CppForms {
   /// <summary>The forms of the containers whose rows are taken out for good, by the loads that take them (#4055).</summary>
   private readonly Dictionary<(string Function, object Load), CppForm> _taken = new(ByFunctionAndNode.Instance);
 
+  /// <summary>The variables that are references to rows (#4075), and the rows that are taken out.</summary>
+  private CppRowReferences _rows = null!;
+
   private string _function = "";
   private HashSet<IrLocal> _captured = [];
   private HashSet<IrLocal> _parameters = [];
@@ -147,6 +150,11 @@ internal sealed partial class CppForms {
   /// <summary>Whether a second name of a container may be there, which reaches its rows too.</summary>
   private static bool HasOtherName(CppForm container) => container.IsCopied || container.IsShared;
 
+  /// <summary>The row a variable is a reference to; <see langword="null"/> for a variable that holds a value of its own.</summary>
+  /// <param name="function">The function.</param>
+  /// <param name="local">The variable.</param>
+  public IrExpr? RowOf(string function, IrLocal local) => this._rows.Of(function, local);
+
   /// <summary>How C++ passes the parameters of a function.</summary>
   public ParamMode[] Modes(IrFunction function) => this._modes[function.Name];
 
@@ -162,6 +170,7 @@ internal sealed partial class CppForms {
     foreach (var function in module.ForeignFunctions)
       this._foreign[function.Name] = function;
 
+    this._rows = new(module);
     this.FindSlots(module);
     this._places = new(module, this._functions, this._slots);
     foreach (var global in module.Globals)
@@ -253,7 +262,7 @@ internal sealed partial class CppForms {
     this._function = function.Name;
     this._captured = CppInPlace.Captured(function.Body);
     this._parameters = [.. function.Parameters];
-    foreach (var (load, container) in CppTakenRows.Of(function.Body, this._captured))
+    foreach (var (load, container) in this._rows.Taken(function.Name))
       this._taken[(function.Name, load)] = this.Local(container)!;
     var result = this.ResultOf(function);
     this._result = function.IsAsync || IrSequences.IsIterator(function) ? result?.Element : result;
@@ -326,6 +335,8 @@ internal sealed partial class CppForms {
   private void Declare(IrDeclare declare) {
     if (declare.Initializer is IrRef { Place: var place })
       this.Bind(place, this.Local(declare.Local), true);
+    else if (this.RowOf(this._function, declare.Local) is { } row)
+      Unite(this.Visit(row), this.Local(declare.Local));
     else if (declare.Initializer is { } initial)
       this.Give(initial, this.Local(declare.Local));
   }
@@ -913,6 +924,9 @@ internal sealed partial class CppForms {
           continue;
         case IrFieldLoad { Target.Type.IsStruct: true } load:
           container = load.Target;
+          continue;
+        case IrLocalRef { Local: var name } when this.RowOf(function, name) is { } row:
+          container = row;
           continue;
         case IrLocalRef or IrRefLoad when this._functions.TryGetValue(function, out var owner): {
           var local = container is IrRefLoad through ? through.Reference : ((IrLocalRef)container).Local;
