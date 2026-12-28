@@ -1474,6 +1474,9 @@ internal sealed partial class KotlinLowerer {
     if (this.IsProgression(receiver.Type) && member.Name == "isEmpty" && call is { Arguments.Count: 0, Trailing: null })
       return this.ProgressionEmpty(receiver);
 
+    if (this.IsProgression(receiver.Type) && this.ProgressionCall(receiver, member, call) is { } progressed)
+      return progressed;
+
     if (this.IsRegex(receiver.Type))
       return this.RegexCall(receiver, member, call);
 
@@ -1489,6 +1492,13 @@ internal sealed partial class KotlinLowerer {
 
     if (this.IsByteOrder(receiver.Type))
       return this.ByteOrderCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaNioMemberRefused(call, "ByteOrder", member.Name);
+
+    if (this.IsStringBuilder(receiver.Type))
+      return this.StringBuilderCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw StringBuilderMemberRefused(call, member.Name);
+
+    if (this.IsCharset(receiver.Type))
+      return this.CharsetCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call)
+        ?? throw Refuse(KotlinFrontend.Function, call, $"the member '{member.Name}' of java.nio.charset.Charset is outside the imported subset");
 
     if (container.Nested.TryGetValue(member.Name, out var inner) && this.IsInner(inner) && this.MethodsOf(container, member.Name) is null)
       return this.Construct(inner, call, receiver);
