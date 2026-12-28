@@ -183,21 +183,21 @@ public static partial class RustEmitter {
       var callee = this._module.Functions.FirstOrDefault(function => function.Name == call.Method.Function);
       arguments.AddRange(call.Arguments.Select((argument, index) => argument.Type.IsObject ? this.ObjectArgument(call.Method.Function, index + 1, argument)
         : argument.Type.IsString ? (this.TakesNullString(call.Method.Function, index + 1) ? this.NullableStringValue(argument) : this.StringArgument(argument))
-        : argument.Type.IsArray ? this.VirtualArrayArgument(callee, index + 1, argument)
+        : argument.Type.IsArray ? this.VirtualArrayArgument(call, callee, index + 1, argument)
         // A shared collection is the Rc of it, handed on as a clone (#2551).
         : argument.Type.IsCollection && this.IsSharedCollection(argument.Type) ? this.SharedCollectionValue(argument)
         : this.Expression(argument)));
       return new RsCall(new RsPath($"{trait}::{name}"), arguments) { Type = call.Type };
     }
 
-    /// <summary>An array a method of a slot takes: a borrow, or the <c>Option</c> of one where the parameter may be null.</summary>
-    private RsExpression VirtualArrayArgument(IrFunction? callee, int index, IrExpr argument) {
+    /// <summary>An array a method of a slot takes: a borrow, or the <c>Option</c> of one where the parameter may be null; a whole copy only read is the array itself.</summary>
+    private RsExpression VirtualArrayArgument(IrMethodCall call, IrFunction? callee, int index, IrExpr argument) {
       var mutable = callee is not null && this._arrays.TryGetValue(callee.Name, out var facts) && facts.MutableParameters.Contains(index);
       if (callee is null || index >= callee.Parameters.Count || !this._arrayNulls.MayBeNull(callee.Name, callee.Parameters[index]))
-        return this.Borrow(argument, mutable);
+        return this.Borrow(mutable ? argument : this.Uncopied(argument, [call.Target!, .. call.Arguments]), mutable);
 
       // A method that gives no array back keeps no borrow of the argument past the call (#2563).
-      return mutable ? this.WrittenNullableArgument(argument) : callee.ReturnType.IsArray ? this.NullableArray(argument, true) : this.LentNullableArray(argument);
+      return mutable ? this.WrittenNullableArgument(argument) : callee.ReturnType.IsArray ? this.NullableArray(argument, true) : this.LentNullableArray(this.Uncopied(argument, [call.Target!, .. call.Arguments]));
     }
 
     /// <summary>A field of an object of a trait: through the accessor the trait of the field's class has, <c>Trait::field_f(o)</c>.</summary>

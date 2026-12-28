@@ -818,10 +818,26 @@ public static partial class RustEmitter {
           continue;
         }
 
-        arguments.Add((mutable ? this.SharedRowLent(call, index, false) : null) ?? this.Borrow(argument, mutable));
+        arguments.Add((mutable ? this.SharedRowLent(call, index, false) : null) ?? this.Borrow(mutable ? argument : this.Uncopied(argument, call.Arguments), mutable));
       }
 
       return arguments;
+    }
+
+    /// <summary>
+    /// The array a whole copy is made of, where the copy is only lent to a callee that reads it (clippy's
+    /// <c>unnecessary_to_owned</c>, asymmetric/hawk.js's <c>instance.Feed(Array.from(block))</c>): a variable the
+    /// function owns or borrows, which nothing but its own name reaches - no field's, no shared one, none
+    /// that may be null - and that no other argument of the call names, so nothing can write it while the
+    /// callee reads it. Any other argument as it is.
+    /// </summary>
+    private IrExpr Uncopied(IrExpr argument, IReadOnlyList<IrExpr> siblings) {
+      if (argument is not IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [IrLocalRef { Local: var local } original] }] }
+        || original.Type != argument.Type || this.IsFieldAlias(local) || this._takenAliases.Contains(local) || this.IsNullableArray(original))
+        return argument;
+
+      var named = siblings.Where(sibling => !ReferenceEquals(sibling, argument)).SelectMany(IrTree.Nodes).Any(node => node is IrLocalRef { Local: var other } && other == local);
+      return named ? argument : original;
     }
 
     /// <summary>

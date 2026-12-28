@@ -43,6 +43,46 @@ public sealed class HawkLintEmitTests {
     }
     """;
 
+  private const string Copies = """
+    class Box {
+      constructor() { /** @type {int32} */ this.n = 0; }
+      /** @param {uint8[]} data */
+      feed(data) { for (let i = 0; i < data.length; ++i) this.n = (this.n + data[i]) | 0; }
+      /** @param {uint8[]} data */
+      scrub(data) { data[0] = 0; this.n = (this.n + data.length) | 0; }
+      /** @param {uint8[]} data @param {uint8[]} into */
+      both(data, into) { into[0] = 7; this.n = (this.n + data[0]) | 0; }
+    }
+    /** @param {uint8[]} key @returns {int32} */
+    function lentKey(key) {
+      const b = new Box();
+      b.feed(Array.from(key));
+      /** @type {uint8[]} */
+      const own = [1, 2, 3];
+      own[0] = key.length;
+      b.feed(Array.from(own));
+      return b.n;
+    }
+    /** @param {uint8[]} key @returns {int32} */
+    function writtenKey(key) {
+      const b = new Box();
+      b.scrub(Array.from(key));
+      return b.n + key[0];
+    }
+    /** @param {uint8[]} key @returns {int32} */
+    function namedKey(key) {
+      const b = new Box();
+      const out = [1, 2];
+      b.both(Array.from(out), out);
+      return b.n + out[0] + key.length;
+    }
+    /** @param {int32} n @returns {int32} */
+    export function lent(n) { /** @type {uint8[]} */ const key = [5, 6]; key[0] = n; return lentKey(key); }
+    /** @param {int32} n @returns {int32} */
+    export function written(n) { /** @type {uint8[]} */ const key = [5, 6]; key[0] = n; return writtenKey(key); }
+    /** @param {int32} n @returns {int32} */
+    export function named(n) { /** @type {uint8[]} */ const key = [5, 6]; key[0] = n; return namedKey(key); }
+    """;
 
   private static string Body(string text, string function) {
     var start = text.IndexOf("fn " + function + "(", System.StringComparison.Ordinal);
@@ -102,6 +142,20 @@ public sealed class HawkLintEmitTests {
   public void AnOperandWithAnEffect_StaysAnAssignment() {
     var body = Body(CSharp(Sums), "effect");
     Assert.That(body, Does.Not.Contain("+="), body);
+  }
+
+  [Test]
+  public void AWholeCopyACalleeOnlyReads_IsTheArray() {
+    var body = Body(JavaScript(Copies), "lent_key");
+    Assert.That(body, Does.Not.Contain("to_vec"), body);
+    Assert.That(body, Does.Not.Contain("clone"), body);
+  }
+
+  [TestCase("written_key", TestName = "ACopyTheCalleeWrites_StaysACopy")]
+  [TestCase("named_key", TestName = "ACopyOfAnArrayAnotherArgumentNames_StaysACopy")]
+  public void AWholeCopyThatMayBeTold_Stays(string function) {
+    var body = Body(JavaScript(Copies), function);
+    Assert.That(body, Does.Contain("to_vec()").Or.Contain(".clone()"), body);
   }
 
 }

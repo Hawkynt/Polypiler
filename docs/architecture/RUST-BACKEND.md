@@ -134,6 +134,7 @@ nanoseconds of `SystemTime::now()` since `UNIX_EPOCH`, negative before it.
 | `try`/`finally` around a body that always returns and throws nothing | `let value = 'f0: { … break 'f0 v; };`, the `finally`, then `value` |
 | a read-only table | `static NAME: [u32; N] = […];`, read as `NAME[i as usize]`, borrowed as `&NAME` |
 | an array parameter | `&[T]`, or `&mut [T]` where the function or a callee writes it (#460) |
+| a whole copy of an array lent to a parameter the callee only reads, `instance.Feed(Array.from(block))` | the array itself, `feed(block)`, where it is a variable the function owns or borrows that no field, no shared list and no other argument of the call reaches and that is never null (clippy's `unnecessary_to_owned`, #4092); a copy the callee writes stays one |
 | an array the function makes | `Vec<T>`: `vec![0; n]` (`usize::try_from(n).expect("IntegerOverflow")` for a signed length), `vec![a, b]`, `Vec::new()`; a temporary one only read is an array `[a, b]` |
 | an array result | `Vec<T>`, or the borrow of its parameters, `fn f<'a>(a: &'a [T], b: &'a [T]) -> &'a [T]`, exclusive where a caller writes through it |
 | `a[i]`, `a[i] = v`, `a.Length` | `a[i as usize]` with Rust's own bounds panic as the trap, `a[i as usize] = v` (an index with an effect bound first, since Rust evaluates the value before the place), `a.len() as i32` |
