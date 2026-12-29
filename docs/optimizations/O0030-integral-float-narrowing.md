@@ -1,7 +1,7 @@
 # O0030 — Narrow f64 values proven integral to integer types
 
 <!-- status: implemented (prototype) -->
-> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust, Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)), the JVM ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)) and C++ ([#3480](https://github.com/Hawkynt/Polypiler/issues/3480)), all five with `i64`: the 32-bit or 64-bit integer that holds each interval, run it, C#, Rust, the JVM and C++ once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
+> **Status: implemented (prototype), the expression trees, the webs of variables, the calls and the constant fields.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust, Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)), the JVM ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)) and C++ ([#3480](https://github.com/Hawkynt/Polypiler/issues/3480)), all five with `i64`: the 32-bit or 64-bit integer that holds each interval, run it, C#, Rust, the JVM and C++ once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
 
 ## What runs today
 
@@ -193,6 +193,42 @@ let p: i32 = 0;   while (left > 16) { … inside(p + i) ? data[…] : 0 …;    
 The integer has the name of the double. Where the function has an integer of that name, as of two loops over `i`, it is
 `i2` ([#3956](https://github.com/Hawkynt/Polypiler/issues/3956)).
 
+### Whole numbers across calls
+
+A backend may ask `FloatCounters` to follow the calls of the module as well
+([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `FloatCounters.Calls.cs`); the JVM does. It follows the functions
+that nothing but a call in the body of a function names: not a public one, a member of a class, one with defaults, a
+function value, or one a lambda, the initial value of a global or a library calls. A parameter of such a function holds what
+the calls that run pass, a result what the returns give. Both are found together, from nothing to a fixed point over the
+module, so a recursion that counts down is bounded by its first call; what is behind a call that never returns never runs.
+
+A parameter or result that is an `f64` becomes an integer under the rules for a variable: every value is a whole number
+below 2^53, and a conversion or a comparison reads it, on either side of a call or behind further ones. One that is only
+compared stays an `f64` where an argument is computed as a double or the integer would be made a double again. One caller
+that passes a fraction, a `NaN` or a `-0` keeps the double for all. A result that has to stay an `f64`, such as a remainder
+that may be `-0`, asks nothing of the parameters it is computed from: `IrIntegralFloats` may still copy the whole function
+with integers. A module that takes more than 2,000,000 visits is lowered function by function.
+
+```text
+fn sum(a, n: f64) { …; while (f64(i) < n) … }    sum(t, f64(length(t)) - 1.0)      before
+fn sum(a, n: i32) { …; while (i < n) … }         sum(t, length(t) - 1)             after
+```
+
+The backend may name fields that nobody but the module writes as well
+([#3987](https://github.com/Hawkynt/Polypiler/issues/3987), `FloatCounters.Fields.cs`). A field holds a zero, as in a new
+object, or what the stores of the module write, whichever object they write to; the fixed point finds these values with
+those of the calls. The field keeps its type. Where the module converts or compares the `f64` it reads, it computes with the
+integer that is. A store in a lambda, or a reference to the field, leaves it as it was.
+
+An interval also knows a number that divides its values: 16, 24 and 32 are multiples of 8, and a position that starts at 0
+and goes in steps of 4 is one of 4. So the quotient by a constant above zero is whole where the constant divides that number.
+
+```text
+self.RATE_WORDS = f64(config.RATE_BYTES) / 4.0      // 0, 4, 6 or 8
+while (f64(i) < self.RATE_WORDS / 2.0)              before
+while (i < i32(self.RATE_WORDS) / 2)                after
+```
+
 ### On the JVM
 
 `JvmEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the helpers of
@@ -258,6 +294,26 @@ iload_1; i2d; …; ifle; getstatic K; iload_1; iaload; i2l; ldc2_w 4294967295l; 
 // after
 iconst_m1; istore_2; iload_1; …; ifle; getstatic K; iload_1; iaload; goto; iconst_0; …; istore_2; …; iadd; iload_2; iand
 ```
+
+Java code may give a public method any number, so its signature stays. The calls inside the module go to a copy of it,
+`<name>$whole`, where that takes or gives an integer in place of a `double`
+([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `JvmWholeCopies.cs`). A static method has one, and one called on the
+caller's own object that no class overrides; a constructor, a method that calls its base class and a function of more than
+500 nodes have none. What a public method calls with numbers of others has a copy too, so that those numbers do not
+reach the calls of the module.
+
+```text
+// sundae-gift: the calls of sundaeGiftAeadMac inside the module, before
+i2d; invokestatic sundaeGiftAeadMac:(LGIFT128KeySchedule;[B[BI[BD)V
+// after
+i2l; invokestatic sundaeGiftAeadMac$whole:(LGIFT128KeySchedule;[B[BI[BJ)V
+```
+
+The fields it follows ([#3987](https://github.com/Hawkynt/Polypiler/issues/3987)) are those of classes that are private or
+read-only, and those whose names are words in capitals, as JavaScript marks a constant. The class file has them as public
+fields of the type they had; Java code that writes another number to one of them gets the whole part of it where the module
+expects an integer. A name with a single capital letter, such as `X`, may be a coordinate and is not followed, nor is a
+property or a field of a record.
 
 ## What it does
 
