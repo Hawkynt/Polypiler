@@ -44,6 +44,8 @@ namespace Polypiler.Tests.Acceptance.Prototype;
 [Scope(Feature = "Parts of a text in C# sources")]
 [Scope(Feature = "params arrays in C# sources")]
 [Scope(Feature = "ref variables of elements in C# sources")]
+[Scope(Feature = "References that walk an array in C# sources")]
+[Scope(Feature = "Structs that may be missing in C# sources")]
 [Scope(Feature = "Loops over a variable the body replaces in C# sources")]
 public sealed class CSharpToJavaScriptSteps(PrototypeScenario scenario) {
 
