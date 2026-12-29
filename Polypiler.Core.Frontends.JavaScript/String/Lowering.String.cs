@@ -164,7 +164,7 @@ internal sealed partial class Lowering {
 
     // An operand with an effect is evaluated once, for the effect, and typeof tells the kind of what it gives (ECMA-262 §13.5.3).
     var value = this.Expression(unary.Argument);
-    if (TestsClass(value))
+    if (TestsClass(value) || ReadsThroughClassTest(value))
       throw this.Unsupported(unary, $"typeof of {types.Text(unary.Argument)}, which only some of the classes below declare");
 
     var effect = IrTree.Nodes(value).Any(HasEffect);
