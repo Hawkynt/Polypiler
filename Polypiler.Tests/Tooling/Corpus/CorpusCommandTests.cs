@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -194,6 +195,60 @@ public sealed class CorpusCommandTests {
     var blocker = Scratch.Write(this._root, "blocker", "a file where a folder is needed");
     var failure = new GitProcess().Fetch(Path.Combine(blocker, "repo"), _mini.Url, _mini.Commit);
     Assert.That(failure, Is.Not.Null);
+  }
+
+  /// <summary>Git whose fetches end with the given messages, one per attempt; an empty one succeeds.</summary>
+  private sealed class ScriptedGit(params string[] fetches) : GitProcess {
+
+    public int Fetches { get; private set; }
+    public List<TimeSpan> Pauses { get; } = [];
+    public string[] LastArguments { get; private set; } = [];
+
+    public override GitResult Run(string? directory, params string[] arguments) {
+      if (!arguments.Contains("fetch"))
+        return new(0, [], "");
+
+      this.LastArguments = arguments;
+      var message = fetches[this.Fetches++];
+      return new(message.Length == 0 ? 0 : 128, [], message);
+    }
+
+    protected override void Pause(TimeSpan time) => this.Pauses.Add(time);
+
+  }
+
+  [TestCase("fatal: unable to access 'https://host/r.git/': Operation too slow. Less than 1 bytes/sec transferred the last 60 seconds")]
+  [TestCase("fatal: unable to access 'https://host/r.git/': The requested URL returned error: 503")]
+  [TestCase("fatal: unable to access 'https://host/r.git/': Could not resolve host: host")]
+  [TestCase("error: RPC failed; curl 56 Recv failure: Connection reset by peer")]
+  public void GitProcess_FetchThatFailsInPassing_IsTriedAgain(string message) {
+    var git = new ScriptedGit(message, message, "");
+    Assert.That(git.Fetch(this._root, _mini.Url, _mini.Commit), Is.Null);
+    Assert.That(git.Fetches, Is.EqualTo(3));
+    Assert.That(git.Pauses, Is.EqualTo(new[] { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10) }));
+  }
+
+  [Test]
+  public void GitProcess_FetchThatKeepsFailing_ReportsTheLastFailure() {
+    var git = new ScriptedGit("early EOF", "early EOF", "The requested URL returned error: 502");
+    Assert.That(git.Fetch(this._root, _mini.Url, _mini.Commit)!.Error, Does.Contain("502"));
+    Assert.That(git.Fetches, Is.EqualTo(GitProcess.FetchAttempts));
+  }
+
+  [TestCase("fatal: remote error: upload-pack: not our ref 0000")]
+  [TestCase("fatal: repository 'https://host/r.git/' not found")]
+  [TestCase("git fetch did not end within 00:10:00")]
+  public void GitProcess_FetchThatFailsForGood_IsNotTriedAgain(string message) {
+    var git = new ScriptedGit(message);
+    Assert.That(git.Fetch(this._root, _mini.Url, _mini.Commit)!.Error, Is.EqualTo(message));
+    Assert.That((git.Fetches, git.Pauses.Count), Is.EqualTo((1, 0)));
+  }
+
+  [Test]
+  public void GitProcess_Fetch_EndsASilentTransferAfterAMinute() {
+    var git = new ScriptedGit("");
+    git.Fetch(this._root, _mini.Url, _mini.Commit);
+    Assert.That(git.LastArguments, Does.Contain("http.lowSpeedLimit=1").And.Contain("http.lowSpeedTime=60"));
   }
 
 }

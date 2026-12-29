@@ -161,7 +161,13 @@ internal sealed partial class KotlinLowerer {
 
   private static bool Fits(Int128 value, IrType type) => value >= IrOperators.Minimum(type) && value <= IrOperators.Maximum(type);
 
-  private IrExpr Expression(KExpression expression, IrType? expected) {
+  private IrExpr Expression(KExpression expression, IrType? expected)
+    => this._ahead.TryGetValue(expression, out var held) ? new IrLocalRef(held)
+      : this.JumpsInside(expression) ? this.InOrder(expression, expected)
+      : this.Ordered(Operands(expression), () => this.InOrder(expression, expected));
+
+  /// <summary>An expression whose operands are lowered where they stand.</summary>
+  private IrExpr InOrder(KExpression expression, IrType? expected) {
     switch (expression) {
       case KInteger integer:
         return Integer(integer, expected);
@@ -303,6 +309,9 @@ internal sealed partial class KotlinLowerer {
     if (member.Receiver is KName { Name: var owner } && Scalar(owner) is { } type && this.Scope.Find(owner) is null)
       return this.TypeConstant(type, member);
 
+    if (member.Receiver is KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: var boxed } && this.JavaIsThePackage)
+      return this.JavaLangConstant(boxed, member);
+
     if (this.SingletonValue(member) is { } instance)
       return instance;
 
@@ -392,6 +401,31 @@ internal sealed partial class KotlinLowerer {
     }
 
     throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of {type} is outside the imported subset");
+  }
+
+  /// <summary>
+  /// A constant of <c>java.lang.Double</c>, <c>Float</c>, <c>Integer</c> or <c>Long</c> by its full name (#3829):
+  /// <c>MIN_NORMAL</c>, the smallest normal value, and <c>SIZE</c> and <c>BYTES</c>, beside those Kotlin's
+  /// own types have, as the Java SE API defines them.
+  /// </summary>
+  private IrExpr JavaLangConstant(string boxed, KMember member) {
+    static int Width(IrType type) => type == IrType.F64 ? 64 : type == IrType.F32 ? 32 : type.Bits;
+
+    var type = boxed switch {
+      "Double" => IrType.F64,
+      "Float" => IrType.F32,
+      "Integer" => IrType.I32,
+      "Long" => IrType.I64,
+      _ => throw Refuse(KotlinFrontend.Function, member, $"the constants of java.lang.{boxed} are outside the imported subset: those of Double, Float, Integer and Long are in it")
+    };
+    return member.Name switch {
+      "MIN_NORMAL" when type == IrType.F64 => new IrConst(type, 0x0010_0000_0000_0000L),
+      "MIN_NORMAL" when type == IrType.F32 => new IrConst(type, 0x0080_0000L),
+      "SIZE" => new IrConst(IrType.I32, Width(type)),
+      "BYTES" => new IrConst(IrType.I32, Width(type) / 8),
+      "MAX_VALUE" or "MIN_VALUE" or "POSITIVE_INFINITY" or "NEGATIVE_INFINITY" or "NaN" => this.TypeConstant(type, member),
+      _ => throw Refuse(KotlinFrontend.Function, member, $"the constant '{member.Name}' of java.lang.{boxed} is outside the imported subset")
+    };
   }
 
   /// <summary>The absolute value as Kotlin's <c>abs</c> gives it: of the smallest signed value the value itself, which the IR's checked <c>Abs</c> would trap on.</summary>
@@ -529,15 +563,21 @@ internal sealed partial class KotlinLowerer {
     return this.Name(name);
   }
 
+  /// <summary><c>value in container</c> and <c>value !in container</c>.</summary>
+  private IrExpr Membership(KBinary binary) {
+    var value = this.Once(this.Expression(binary.Left, null), "value");
+    var inside = this.OperatorContains(binary.Right, value, binary) ?? this.Contains(binary.Right, value, binary);
+    return binary.Operator == "in" ? inside : new IrUnary(IrUnaryOp.LogicalNot, inside);
+  }
+
   private IrExpr Binary(KBinary binary, IrType? expected) {
     switch (binary.Operator) {
       case "&&" or "||":
         return this.ShortCircuit(binary);
-      case "in" or "!in": {
-        var value = this.Once(this.Expression(binary.Left, null), "value");
-        var inside = this.OperatorContains(binary.Right, value, binary) ?? this.Contains(binary.Right, value, binary);
-        return binary.Operator == "in" ? inside : new IrUnary(IrUnaryOp.LogicalNot, inside);
-      }
+      case "in" or "!in" when this.HoldsJump(binary.Right):
+        return this.After(RangeOperands(binary.Right), () => this.Membership(binary));
+      case "in" or "!in":
+        return this.Membership(binary);
       case ".." or "..<" or "until" or "downTo" or "step":
         return this.ProgressionValue(binary);
       case "?:":
@@ -854,6 +894,9 @@ internal sealed partial class KotlinLowerer {
     if (conditional.Else is null)
       throw Refuse(KotlinFrontend.Control, conditional, "an if without an else has no value");
 
+    if (this.JumpingValue(conditional, [conditional.Then, conditional.Else], expected) is { } jumping)
+      return jumping;
+
     if (Last(conditional.Then) is not { } then || Last(conditional.Else) is not { } otherwise || IsStatements(conditional.Then) || IsStatements(conditional.Else))
       throw Refuse(KotlinFrontend.Control, conditional, "an if whose branches hold statements has a value only as an initializer, an assignment or a return");
 
@@ -956,6 +999,9 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>when</c> as a value of one expression per branch: a chain of conditional values.</summary>
   private IrExpr WhenValue(KWhen choice, IrType? expected) {
+    if (this.JumpingValue(choice, [.. choice.Entries.Select(entry => entry.Body)], expected) is { } jumping)
+      return jumping;
+
     if (choice.Entries.Any(entry => IsStatements(entry.Body)))
       throw Refuse(KotlinFrontend.Control, choice, "a when whose branches hold statements has a value only as an initializer, an assignment or a return");
 

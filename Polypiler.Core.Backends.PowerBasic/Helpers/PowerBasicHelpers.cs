@@ -181,6 +181,24 @@ internal static class PowerBasicHelpers {
   /// <summary>The <c>DOUBLE</c> of the bits of a <c>QUAD</c>.</summary>
   public const string BitsDouble = "PlyFromBits#";
 
+  /// <summary>ECMA-262's <c>ToUint32</c>: a <c>DOUBLE</c> without its fraction, modulo 2^32; a NaN and the infinities give 0.</summary>
+  public const string ToUint32 = "PlyToU32???";
+
+  /// <summary>ECMA-262's <c>ToInt32</c>: <see cref="ToUint32"/> read as a two's complement number.</summary>
+  public const string ToInt32 = "PlyToI32&";
+
+  /// <summary>A string that is not the text <c>null</c> is: the string, or error 91.</summary>
+  public const string NotNullText = "PlyNotNull$";
+
+  /// <summary>The host's random number in [0, 1), <c>RND</c> after one <c>RANDOMIZE TIMER</c> (#2587).</summary>
+  public const string Random = "PlyRandom#";
+
+  /// <summary>The host's monotonic clock in nanoseconds: <c>TIMER</c>, a day further at each midnight it passed (#2587).</summary>
+  public const string MonotonicClock = "PlyMonotonic&&";
+
+  /// <summary>The host's wall clock in nanoseconds since 1970: the days of <c>DATE$</c> and the seconds of <c>TIMER</c> (#2587).</summary>
+  public const string WallClock = "PlyWallClock&&";
+
   private const string Source = """
     FUNCTION PlyWrapU32???(BYVAL x AS EXT)
       LOCAL d AS DWORD
@@ -433,6 +451,54 @@ internal static class PowerBasicHelpers {
         r = q
       END IF
       PlyAsQword = r
+    END FUNCTION
+    """;
+
+  // The host operations of Math.random, performance.now and Date.now (#2587), with what DOS has: RND,
+  // seeded once from TIMER; TIMER, the seconds since midnight in steps of the timer tick (about 55 ms);
+  // DATE$, mm-dd-yyyy. DOS keeps local time and knows no zone, so the wall clock is the local time
+  // read as UTC. The monotonic clock adds a day each time TIMER went back past midnight between two
+  // readings, which a program that reads it at least once a day never misses. The days since 1970 are
+  // the proleptic Gregorian count of Howard Hinnant's days_from_civil, for a year from 1980 on.
+  private const string HostSource = """
+    FUNCTION PlyRandom#()
+      STATIC seeded AS INTEGER
+      IF seeded = 0 THEN
+        RANDOMIZE TIMER
+        seeded = -1
+      END IF
+      PlyRandom# = RND
+    END FUNCTION
+
+    FUNCTION PlyMonotonic&&()
+      STATIC last AS EXT, days AS EXT
+      LOCAL t AS EXT
+      t = TIMER
+      IF t < last THEN
+        days = days + 1
+      END IF
+      last = t
+      PlyMonotonic&& = (days * 86400 + t) * 1000000000
+    END FUNCTION
+
+    FUNCTION PlyWallClock&&()
+      LOCAL d AS STRING, t AS EXT, y AS EXT, m AS EXT, days AS EXT
+      d = DATE$
+      t = TIMER
+      IF DATE$ <> d THEN
+        d = DATE$
+        t = TIMER
+      END IF
+      y = VAL(MID$(d, 7, 4))
+      m = VAL(MID$(d, 1, 2))
+      IF m <= 2 THEN
+        y = y - 1
+        m = m + 9
+      ELSE
+        m = m - 3
+      END IF
+      days = y * 365 + FIX(y / 4) - FIX(y / 100) + FIX(y / 400) + FIX((153 * m + 2) / 5) + VAL(MID$(d, 4, 2)) - 719469
+      PlyWallClock&& = (days * 86400 + t) * 1000000000
     END FUNCTION
     """;
 
@@ -760,6 +826,32 @@ internal static class PowerBasicHelpers {
     END FUNCTION
     """;
 
+  // The number is integral in an EXT, and so is its quotient by 2^32, a power of two: the remainder
+  // t - INT(t / 2^32) * 2^32 is exact for every finite DOUBLE, 0 from 2^84 on, where 2^32 divides it.
+  private const string WordSource = """
+    FUNCTION PlyToU32???(BYVAL d AS DOUBLE)
+      LOCAL t AS EXT, r AS DWORD
+      r = 0
+      IF PlyIsNaN%(d) = 0 AND PlyIsInf%(d) = 0 THEN
+        t = d
+        t = FIX(t)
+        t = t - INT(t / 4294967296) * 4294967296
+        r = t
+      END IF
+      PlyToU32??? = r
+    END FUNCTION
+
+    FUNCTION PlyToI32&(BYVAL d AS DOUBLE)
+      LOCAL t AS EXT, r AS LONG
+      t = PlyToU32???(d)
+      IF t >= 2147483648 THEN
+        t = t - 4294967296
+      END IF
+      r = t
+      PlyToI32& = r
+    END FUNCTION
+    """;
+
   private const string ObjectSource = """
     FUNCTION PlyRef&(BYVAL h AS LONG)
       IF h = 0 THEN
@@ -767,10 +859,17 @@ internal static class PowerBasicHelpers {
       END IF
       PlyRef& = h
     END FUNCTION
+
+    FUNCTION PlyNotNull$(BYVAL s AS STRING)
+      IF s = CHR$(0, 110, 117, 108, 108, 0) THEN
+        ERROR 91
+      END IF
+      PlyNotNull$ = s
+    END FUNCTION
     """;
 
   private static readonly Lazy<IReadOnlyDictionary<string, PbProcedure>> _declarations = new(() =>
-    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource + "\n\n" + ObjectSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
+    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource + "\n\n" + WordSource + "\n\n" + ObjectSource + "\n\n" + HostSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
 
   /// <summary>Every helper, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
@@ -779,7 +878,8 @@ internal static class PowerBasicHelpers {
     High64, Low64, Join64, AsQuad, AsQword,
     IsNaN, IsInfinity, IsNegative, LessFloat, LessOrEqualFloat, EqualFloat, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat,
     HalfwayDouble, ResidualSign, SideDouble, AddDouble, SubtractDouble, MultiplyDouble, DivideDouble, DoubleBits, BitsDouble,
-    Reference
+    ToUint32, ToInt32,
+    Reference, NotNullText, Random, MonotonicClock, WallClock
   ];
 
   /// <summary>The names of every helper without their suffixes, which no name of a module may take.</summary>
@@ -804,6 +904,8 @@ internal static class PowerBasicHelpers {
     MultiplyDouble or DivideDouble => [HalfwayDouble, ResidualSign, SideDouble],
     DoubleBits => [Join64],
     BitsDouble => [High64, Low64],
+    ToUint32 => [IsNaN, IsInfinity],
+    ToInt32 => [ToUint32],
     _ => []
   };
 
