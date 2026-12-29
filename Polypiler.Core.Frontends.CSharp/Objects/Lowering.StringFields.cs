@@ -31,7 +31,7 @@ internal sealed partial class Lowering {
       FieldDeclarationSyntax field => field.Declaration.Variables.Where(variable => variable.Initializer is null).Select(variable => (Node: (SyntaxNode)variable, Symbol: model.GetDeclaredSymbol(variable)!)),
       PropertyDeclarationSyntax { Initializer: null } property => [(property, model.GetDeclaredSymbol(property)!)],
       _ => []
-    }).Where(member => this._fields.TryGetValue(member.Symbol, out var field) && (field.Type.IsString || this.IsHeldTuple(field.Type))).ToList();
+    }).Where(member => this._fields.TryGetValue(member.Symbol, out var field) && (field.Type.IsString || this.IsHeldValue(field.Type))).ToList();
     if (unset.Count == 0)
       return;
 
@@ -44,7 +44,7 @@ internal sealed partial class Lowering {
           this._nullTexts.Add(symbol);
           this._nullFields.Add(this._fields[symbol]);
         } else
-          throw new UnsupportedException(node, $"{(this._fields[symbol].Type.IsString ? "a string field that may be null" : "a field of a tuple with a text or a collection that may have no value")}, {symbol.Name}");
+          throw new UnsupportedException(node, $"{(this._fields[symbol].Type.IsString ? "a string field that may be null" : $"a field of a {(this.IsHeldTuple(this._fields[symbol].Type) ? "tuple" : "struct")} with a text or a collection that may have no value")}, {symbol.Name}");
   }
 
   /// <summary>The fields among some that a constructor has not assigned when something could read them, or at its end.</summary>

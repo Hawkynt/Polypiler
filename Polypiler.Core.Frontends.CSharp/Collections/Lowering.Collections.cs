@@ -337,9 +337,9 @@ internal sealed partial class Lowering {
     }
 
     IrStmt[] found = [new IrAssign(variable, CollectionOp(IrCollectionOp.MapGet, map, collection, lookup))];
-    var isNulled = value.IsString || value.IsArray || value.IsCollection || this.IsHeldTuple(value);
+    var isNulled = value.IsString || value.IsArray || value.IsCollection || this.IsHeldValue(value);
     if (isNulled && this.IsReadWhereMissing(symbol, conditional, negated ? conditional.Statement : conditional.Else?.Statement))
-      throw new UnsupportedException(output, $"TryGetValue of {(value.IsString ? "a string" : value.IsArray ? "an array" : value.IsObject ? "a tuple with a text or a collection" : "a collection")} that is read where the key is missing, which .NET sets to null");
+      throw new UnsupportedException(output, $"TryGetValue of {(value.IsString ? "a string" : value.IsArray ? "an array" : this.IsHeldTuple(value) ? "a tuple with a text or a collection" : value.IsObject ? "a struct with a text or a collection" : "a collection")} that is read where the key is missing, which .NET sets to null");
 
     IrStmt[] missing = isNulled ? [] : [new IrAssign(variable, this.Defaulted(value, output))];
     var then = this.Body(conditional.Statement).Statements;

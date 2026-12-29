@@ -23,16 +23,17 @@ internal sealed partial class Lowering {
   /// <summary>Decides for every record of the files which of the two it is, before a field of one is declared.</summary>
   private void FindOwnEqualities(IEnumerable<(string Path, BoundModel Model, TypeDeclarationSyntax Type)> classes) {
     var records = classes.Where(entry => entry.Type is RecordDeclarationSyntax).Select(entry => entry.Model.GetDeclaredSymbol(entry.Type)!).Where(record => !record.IsGenericType).ToHashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-    List<INamedTypeSymbol> found = [.. records.Where(record => EqualsOf(record) is not null || FieldTypes(record).Any(IsHeldByClassesOnly))];
+    List<INamedTypeSymbol> found = [.. records.Where(record => EqualsOf(record) is not null || FieldTypes(record).Any(type => IsHeldByClassesOnly(type) || type is INamedTypeSymbol named && this._heldStructs.Contains(named)))];
     // A record that holds one of them is one itself.
     while (found.Count > 0) {
       this._ownEquality.UnionWith(found);
       records.ExceptWith(found);
       found = [.. records.Where(record => FieldTypes(record).Any(type => type is INamedTypeSymbol named && this._ownEquality.Contains(named)))];
     }
-
-    static IEnumerable<ITypeSymbol> FieldTypes(INamedTypeSymbol record) => record.GetMembers().OfType<IFieldSymbol>().Where(field => !field.IsStatic).Select(field => field.Type);
   }
+
+  /// <summary>The types of the fields of an object, those behind its automatic properties among them.</summary>
+  private static IEnumerable<ITypeSymbol> FieldTypes(INamedTypeSymbol type) => type.GetMembers().OfType<IFieldSymbol>().Where(field => !field.IsStatic).Select(field => field.Type);
 
   /// <summary>Whether a field of a type is one of classes only: the IR's record has none, for not every target compares it as .NET does.</summary>
   private static bool IsHeldByClassesOnly(ITypeSymbol type) => type switch {
@@ -83,7 +84,7 @@ internal sealed partial class Lowering {
     var type = left.Type.ClassType!;
     this.RequireEquality(type, node, []);
     this._equalities.TryAdd(type, null);
-    if (left is IrNew)
+    if (left is IrNew || this.IsHeldStruct(left.Type))
       return new IrCall(this.EqualityName(type), IrType.Bool, [left, right]);
 
     IrLocal a = new("a", left.Type), b = new("b", left.Type);
@@ -121,7 +122,7 @@ internal sealed partial class Lowering {
     { IsOptional: true, Underlying: { } held } => !held.IsStruct && this.IsComparable(held),
     { StructType: { } value } => value.IsEquatable && !this.HoldsTime(type, []),
     // The object behind an interface may be a record.
-    { IsObject: true } => type.InterfaceType is null && !this.IsHeldTuple(type) && !this.HoldsTime(type, []),
+    { IsObject: true } => type.InterfaceType is null && !this.IsHeldTuple(type) && !(this.IsHeldStruct(type) && type.ClassType is { IsRecord: false }) && !this.HoldsTime(type, []),
     _ => type.IsNumeric || type.Representation == IrType.Bool || type.IsString || type.IsArray || type.IsCollection
   };
 

@@ -28,7 +28,7 @@ internal sealed partial class Lowering {
 
     // A nullable value type holds a number, a truth value or a struct, which is what the IR's optional type holds.
     var held = this.Map(nullable.TypeArguments[0], node);
-    return this.IsHeldTuple(held) ? throw new UnsupportedException(node, $"{type.ToDisplayString()}, a tuple with a text or a collection that may be absent") : IrType.Optional(held);
+    return this.IsHeldValue(held) ? throw new UnsupportedException(node, $"{type.ToDisplayString()}, a {(this.IsHeldTuple(held) ? "tuple" : "struct")} with a text or a collection that may be absent") : IrType.Optional(held);
   }
 
   /// <summary>Whether a type is <c>Nullable&lt;T&gt;</c>.</summary>

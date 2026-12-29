@@ -69,6 +69,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     objects.RemoveAll(part => !StandsForItsClass(part));
     classes = this.HostLast(classes);
     var alone = this._class is null && this._diagnostics.Count == 0 ? this.TypeModule(parts) : "";
+    this.HoldStructs(structs, objects);
     this.NameNestedTypes([
       .. structs.Concat(objects).Select(part => part.Model.GetDeclaredSymbol(part.Type)!), .. enums.Select(part => part.Model.GetDeclaredSymbol(part.Type)!)
     ]);
@@ -474,7 +475,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (type is IArrayTypeSymbol { Rank: 1 } array) {
       var element = this.Map(array.ElementType, node);
-      if (element.IsNumeric || element == IrType.Bool || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element) || IsRow(element) || this.IsHeldTuple(element))
+      if (element.IsNumeric || element == IrType.Bool || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element) || IsRow(element) || this.IsHeldValue(element))
         return IrType.Array(element);
     }
 
@@ -1284,8 +1285,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return this.Creation(creation, type);
       case DefaultExpressionSyntax or LiteralExpressionSyntax when type.IsStruct:
         return this.Default(type, expression);
-      case DefaultExpressionSyntax or LiteralExpressionSyntax when this.IsHeldTuple(type):
-        throw NoDefault(type, expression);
+      case DefaultExpressionSyntax or LiteralExpressionSyntax when this.IsHeldValue(type):
+        throw this.NoDefault(type, expression);
       case WithExpressionSyntax:
         throw new UnsupportedException(expression, "a with expression");
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Length" } member when model.GetTypeInfo(member.Expression).Type is IArrayTypeSymbol:
