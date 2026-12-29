@@ -24,7 +24,7 @@ pointer and asks `GetStrLen`. Each `.expected` but `STRLOC.expected` is
 what the program prints when it is built by the pinned PB-Compiler
 (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e) for Linux with `pbc --platform x64` and
 run in an empty directory.
-`pbc --platform x64` cannot build `STRLOC`, since `GetStrLoc` is not a symbol of that target: its first line
-is what PB-Compiler's `BackendInlineAsmTests.InlineAsm_GivenTheStringManagerAbiCalledByName_ThenTheHandleResolvesToItsCharacters`
-asserts for the same block, and the others follow its docs/BACKENDS.md: a write through the pointer
-changes the string, and `GetStrLen` answers the length.
+`pbc --platform x64` cannot build `STRLOC`, since `GetStrLoc` is not a symbol of that target: its three
+lines are what the pinned PB-Compiler's DOS build prints under DOSBox-X for the same program with the
+character stored through `AL` before the first `PRINT`, as that build takes no number stored through
+`ES:[BX]` and does not keep `BX` across a `PRINT`.
