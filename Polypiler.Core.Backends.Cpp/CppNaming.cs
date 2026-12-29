@@ -115,9 +115,17 @@ internal static class CppNaming {
   }
 
   /// <summary>Formats a C++ <c>std::string</c> literal preserving embedded NULs and non-ASCII bytes safely.</summary>
-  public static string StringLiteral(string value) {
-    var hasNul = value.Contains('\0', StringComparison.Ordinal);
-    var sb = new StringBuilder("std::string(\"");
+  public static string StringLiteral(string value)
+    => HasNul(value) ? $"std::string({Quoted(value)}, {value.Length.ToString(CultureInfo.InvariantCulture)})" : $"std::string({Quoted(value)})";
+
+  /// <summary>A text where a <c>std::string</c> is expected: the literal, or a <c>std::string</c> with its length where a NUL would end it (#3464).</summary>
+  /// <param name="value">The text.</param>
+  public static string Literal(string value) => HasNul(value) ? StringLiteral(value) : Quoted(value);
+
+  private static bool HasNul(string value) => value.Contains('\0', StringComparison.Ordinal);
+
+  private static string Quoted(string value) {
+    var sb = new StringBuilder("\"");
 
     foreach (var ch in value) {
       switch (ch) {
@@ -140,11 +148,7 @@ internal static class CppNaming {
       }
     }
 
-    sb.Append('"');
-    if (hasNul)
-      sb.Append(", ").Append(value.Length.ToString(CultureInfo.InvariantCulture));
-    sb.Append(')');
-    return sb.ToString();
+    return sb.Append('"').ToString();
   }
 
 }

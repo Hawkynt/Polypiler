@@ -192,7 +192,7 @@ public sealed class RubyRunnerUnitTests {
 
   [Test]
   public void ACheckThatEndsOtherwise_KeepsItsDiagnostics() {
-    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var built = this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: timeout))).Compile(Input(("a.rb", "")));
 
     Assert.That((built.Outcome, Codes(built.Diagnostics)), Is.EqualTo((RunOutcome.TimedOut, new[] { "PLY0031" })));
@@ -241,7 +241,7 @@ public sealed class RubyRunnerUnitTests {
 
   [Test]
   public void ADriverRunThatHitsALimit_KeepsItsDiagnostic() {
-    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var error = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: timeout)))
       .ExecuteFunction(this.Program(("a.rb", "")), "T.add", _add, [new byte[8]]))!;
 
@@ -320,7 +320,7 @@ public sealed class RubyRunnerUnitTests {
 
   [Test]
   public void RunTests_ThatHitALimit_KeepTheirDiagnostic() {
-    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var error = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: timeout))).RunTests(this.Program(("test/test_a.rb", ""))))!;
 
     Assert.That(Codes(error.Diagnostics), Is.EqualTo(new[] { "PLY0031" }));
