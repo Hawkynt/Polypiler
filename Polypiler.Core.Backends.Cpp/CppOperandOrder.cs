@@ -371,8 +371,7 @@ internal sealed class CppOperandOrder {
   }
 
   private IrEffects Effects(IrExpr node)
-    => node is IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.ViewLength or IrIntrinsicOp.ViewEqual or IrIntrinsicOp.ViewToArray or IrIntrinsicOp.Reinterpret }
-      || (node is IrCollection collection && !IrCollections.Mutates(collection.Op)) || this._confined.Holds(node) ? _read : this._effects.Node(node);
+    => CppConfinedWrites.IsRead(node) || this._confined.Holds(node) ? _read : this._effects.Node(node);
 
   /// <summary>The places without the variables of the function no closure shares, which nothing it calls can reach.</summary>
   private HashSet<IrPlace> Shared(IReadOnlySet<IrPlace> places)

@@ -12,7 +12,7 @@ public static partial class CppEmitter {
 
     /// <summary>The value of an expression in the form of its place (<see cref="CppForm"/>).</summary>
     private string EmitExpr(IrExpr expression) => this.EmitTake(expression) is { } block ? this.Shared(expression, block)
-      : IsNew(expression) ? this.Shared(expression, this.EmitValue(expression)) : this.EmitValue(expression);
+      : IsNew(expression) || this.IsJoin(expression) ? this.Shared(expression, this.EmitValue(expression)) : this.EmitValue(expression);
 
     /// <summary>An expression as C++ gives it: a new container by value.</summary>
     private string EmitValue(IrExpr expression) {
@@ -42,6 +42,7 @@ public static partial class CppEmitter {
         IrBinary binary => this.EmitBinary(binary),
         IrConvert convert => this.EmitConvert(convert),
         IrConditional cond => this.EmitConditional(cond),
+        IrCall call when this.IsJoin(call) => this.EmitJoin(call),
         IrCall call => this.EmitCall(call),
         IrStep step => this.EmitStep(step),
         IrBlockValue { Body: var held } block when held.Statements.All(statement => statement is IrDeclare) => this.EmitHeld(block, held),

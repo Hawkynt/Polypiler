@@ -77,6 +77,7 @@ public static partial class CppEmitter {
         this.ReportUnsupportedConstruct(construct);
       });
       this._module = module;
+      this._joins = CppJoins.Written(module);
       this._exceptions = new(module);
       foreach (var (function, construct) in this._exceptions.Refusals) {
         this._currentFunction = function;
@@ -111,7 +112,7 @@ public static partial class CppEmitter {
       this.AssignConstantsAndGlobals(module);
 
       var freeFunctions = module.Functions
-        .Where(f => !this._classFunctionOwners.ContainsKey(f.Name) && !this._interfaceFunctionNames.Contains(f.Name) && !this._fronts.IsEmptied(f))
+        .Where(f => !this._classFunctionOwners.ContainsKey(f.Name) && !this._interfaceFunctionNames.Contains(f.Name) && !this._fronts.IsEmptied(f) && !this._joins.Contains(f.Name))
         .ToList();
 
       // Emit header declarations

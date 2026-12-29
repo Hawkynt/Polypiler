@@ -94,7 +94,7 @@ public static partial class CppEmitter {
           var type = this.TypeOf(declare.Local);
           var init = declare.Initializer is { } expr ? this.HeldValue(declare.Local, expr) : this.DefaultValue(declare.Local.Type, this._forms.Of(this.FunctionName, declare.Local));
           // std::make_shared names the type already.
-          if (declare.Initializer is { } made && IsNew(made) && this.FormOf(made) is { IsShared: true } && !this._capturedLocals.Contains(declare.Local))
+          if (declare.Initializer is { } made && (IsNew(made) || this.IsJoin(made)) && this.FormOf(made) is { IsShared: true } && !this._capturedLocals.Contains(declare.Local))
             type = "auto";
           if (this._capturedLocals.Contains(declare.Local)) {
             this._sourceIncludes.Add("<memory>");
