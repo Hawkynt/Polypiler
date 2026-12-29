@@ -764,6 +764,7 @@ public static partial class CppEmitter {
       };
     }
 
+    /// <summary>The value a variable, a field or a global has before one is given to it, where its type is named.</summary>
     private string DefaultValue(IrType type, CppForm? form) {
       if (HoldsContainer(type) || (CppForm.IsContainer(type) && form is { IsShared: true }))
         return "nullptr";
@@ -782,7 +783,7 @@ public static partial class CppEmitter {
       if (type.IsEnum)
         return $"{this.CppType(type, inHeader: false)}{{}}";
       if (type.IsInteger)
-        return $"static_cast<{this.CppType(type, inHeader: false)}>(0)";
+        return this.FormatGiven(type, 0);
       return $"{this.CppType(type, inHeader: false, form)}{{}}";
     }
 
