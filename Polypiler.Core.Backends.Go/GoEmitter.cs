@@ -312,9 +312,12 @@ public static partial class GoEmitter {
   /// <summary>The part of O0141 that runs over the tree (#3453): bytes of a word a function gives and a caller appends (<see cref="GoWordAppends"/>).</summary>
   public static PassEntry WordAppends { get; } = new("O0141", "endian store from byte stores", PassStage.Target, PassKind.Optional);
 
-  /// <summary>The module with its loops over strings: without the tests of an index the loop has answered.</summary>
+  /// <summary>The module with its loops over strings: without the tests of an index the loop has answered, and with the units they read taken once, behind the bounds, which read a variable better than the length of an array.</summary>
   private static IrModule Walked(IrModule module, TargetPassOptions passes) {
-    return Runs(KnownBounds, passes) && Runs(DecidedConditions, passes) ? GoDecidedConditions.Run(GoKnownBounds.WithoutTests(module)) : module;
+    if (Runs(KnownBounds, passes) && Runs(DecidedConditions, passes))
+      module = GoDecidedConditions.Run(GoKnownBounds.WithoutTests(module));
+
+    return Runs(LoopLengths, passes) ? GoTextUnits.Run(module) : module;
   }
 
   /// <summary>
@@ -330,7 +333,7 @@ public static partial class GoEmitter {
     return !FloatLegalization.IsReplaceable(intrinsic);
   }
 
-  /// <summary>The part of O0012 that runs in front of the writer (#3335): lengths of strings a loop asks for (<see cref="GoLoopLengths"/>).</summary>
+  /// <summary>The part of O0012 that runs in front of the writer (#3335): lengths of strings a loop asks for (<see cref="GoLoopLengths"/>) and the code units it reads (#4245, <see cref="GoTextUnits"/>).</summary>
   public static PassEntry LoopLengths { get; } = new("O0012", "loop-invariant code motion", PassStage.Target, PassKind.Optional);
 
   /// <summary>The part of O0008 that runs in front of the writer (#3334): minima and maxima whose answer is known (<see cref="GoKnownBounds"/>), and clamps a saturating conversion makes idle (#3670, <see cref="GoSaturatedClamps"/>), and tests of an index that always hold (#4246).</summary>

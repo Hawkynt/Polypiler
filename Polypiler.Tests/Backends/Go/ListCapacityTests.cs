@@ -174,12 +174,14 @@ public sealed class ListCapacityTests {
   [TestCase("for _, x := range b {\nl = append(l, x)\n}", "len(b)")]
   [TestCase("for _, x := range c {\nl = append(l, x)\n}", "len(c)")]
   [TestCase("for _, x := range *p {\nl = append(l, x)\n}", "len(*p)")]
+  [TestCase("for _, x := range u {\nl = append(l, x)\n}", "len(u)")]
+  [TestCase("for _, x := range v {\nl = append(l, x)\n}", "-")]
   [TestCase("for i := range *p {\nl = append(l, i)\n}", "-")]
   [TestCase("for _, x := range f {\nl = append(l, x)\n}", "-")]
   [TestCase("for _, x := range g() {\nl = append(l, x)\n}", "-")]
   [TestCase("for _, x := range m {\nl = append(l, x)\n}", "-")]
   public void ARange_IsAsLongAsWhatItWalks(string statements, string capacity)
-    => Assert.That(Capacity(statements, "m := int32(len(a))\nb := make([]int32, n)\nc := []int32{1, 2}"), Is.EqualTo(capacity));
+    => Assert.That(Capacity(statements, "m := int32(len(a))\nb := make([]int32, n)\nc := []int32{1, 2}\nu := utf16.Encode(g())\nv := utf16.Decode(g())"), Is.EqualTo(capacity));
 
   [Test]
   public void TheHelpersAndOtherDeclarations_Stay() {
