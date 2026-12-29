@@ -43,8 +43,6 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>Whether a lowered function stores a Number that may have a fraction where JSDoc states an integer type, which is checked there.</summary>
   public bool TrapsFraction { get; private set; }
 
-  /// <summary>Whether an array is handed to <c>Object.freeze</c>, which the translation takes as the array itself (#2343).</summary>
-  public bool Freezes { get; private set; }
 
   /// <summary>Whether an Array another place may hold is copied into a list where a list is expected (#2571).</summary>
   public bool CopiesArray { get; private set; }
@@ -131,7 +129,9 @@ internal sealed partial class Lowering(TypeInference types) {
 
         parameter.Local = new IrLocal(parameter.Name + "$0", type);
         this._locals.Add(parameter.Local);
-        entry.Add(new IrDeclare(parameter.Local, this.To(new Typed(new IrLocalRef(parameter.Parameter), entered), type, parameter.Declaration)));
+        // A null a call passes stays null where the array is copied into the type the function works on.
+        var arrives = entered.Ir is { IsNullable: true } ? entered.AbsentAs(parameter.Entry) : entered;
+        entry.Add(new IrDeclare(parameter.Local, this.To(new Typed(new IrLocalRef(parameter.Parameter), arrives), type, parameter.Declaration)));
       }
 
       this._returnType = model.ReturnType;
@@ -179,11 +179,11 @@ internal sealed partial class Lowering(TypeInference types) {
   /// </summary>
   private void CheckType(JsType type, string name, Node evidence, bool variable = false) {
 
-    if (type is { Kind: JsKind.Conflict, IsDynamic: false })
+    if (type is { Kind: JsKind.Conflict, IsDynamic: false, IsBigOrNumber: false })
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"'{name}' holds both {type.Kinds.First} and {type.Kinds.Second}");
 
     // An Array the program stores values of two kinds into - new Array(n), then a string and a number (#1406).
-    if (variable && type is { Kind: JsKind.Array, Element.Kind: JsKind.Conflict })
+    if (variable && type is { Kind: JsKind.Array, Element: { Kind: JsKind.Conflict, IsBigOrNumber: false } })
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"the elements of '{name}' hold both {type.Element.Kinds.First} and {type.Element.Kinds.Second}");
 
     // An object literal that may be absent has no type of the IR: a struct is never null. A string only undefined reaches is a
@@ -236,13 +236,23 @@ internal sealed partial class Lowering(TypeInference types) {
     // The statements of the module's initializer are noted with the statement of the source each comes from (#1410).
     var sites = this._model.Candidate == this.ModuleInitializer && this._depth == 0 ? this.ModuleSites : null;
     ++this._depth;
+    var guarded = new List<IrLocal>();
     try {
-      foreach (var statement in list.Where(statement => statement is not FunctionDeclaration)) {
+      var lowering = list.Where(statement => statement is not FunctionDeclaration).ToList();
+      for (var index = 0; index < lowering.Count; ++index) {
+        var statement = lowering[index];
         var before = into.Count;
         this.Statement(statement, into);
         if (sites is not null)
           foreach (var lowered in into.Skip(before))
             sites[lowered] = statement;
+
+        // Behind if (x === null) return ...; the rest of the block reads x present, unless it assigns it (#2850).
+        if (statement is IfStatement { Alternate: null } guard && Ends(guard.Consequent) && this.Narrowed(guard.Test).WhenFalse is { } present
+            && !this._present.Contains(present) && !lowering.Skip(index + 1).Any(rest => Assigns(rest, present))) {
+          this._present.Add(present);
+          guarded.Add(present);
+        }
 
         // What follows a call of no value is never run (#1389).
         if (this._diverged) {
@@ -252,6 +262,8 @@ internal sealed partial class Lowering(TypeInference types) {
       }
     } finally {
       --this._depth;
+      foreach (var present in guarded)
+        this._present.Remove(present);
     }
 
     this.Assign(hoisted, into, start);
@@ -295,7 +307,7 @@ internal sealed partial class Lowering(TypeInference types) {
           var before = this._assigned;
           var condition = this.Condition(loop.Test);
           var repeated = new IrWhile(condition, this.Body(loop.Body));
-          this._assigned = before;
+          this._assigned = loop.Test is BooleanLiteral { Value: true } ? this.AssignedAtBreaks(before) : before;
           return repeated;
         }, into);
         break;
@@ -312,7 +324,13 @@ internal sealed partial class Lowering(TypeInference types) {
         }, into);
         break;
       case ForStatement loop:
-        this.Targeted(JumpKind.Loop, () => this.For(loop), into);
+        // A var of the header that is used after the loop is declared in front of it, where the use sees it (#3685).
+        var outliving = loop.Init is VariableDeclaration { Kind: VariableDeclarationKind.Var } header
+          && header.Declarations.Any(declarator => declarator.Id is Identifier id && this._model.Bindings.GetValueOrDefault(id) is Variable { Outlives: true });
+        if (outliving)
+          this.Declaration((VariableDeclaration)loop.Init!, into);
+
+        this.Targeted(JumpKind.Loop, () => this.For(loop, outliving), into);
         break;
       case ForOfStatement loop:
         this.Targeted(JumpKind.Loop, () => this.SequenceForOf(loop) ?? this.KeyedForOf(loop) ?? this.ListForOf(loop) ?? this.ForOf(loop), into);
@@ -349,12 +367,18 @@ internal sealed partial class Lowering(TypeInference types) {
     // The branch a specialisation's test of its own parameter rules out is not lowered, nor the test (#2744).
     if (this._model.Taken.TryGetValue(conditional, out var decided))
       return this.Taken(decided ? conditional.Consequent : conditional.Alternate);
+    // A test of whether an array has a method is decided by its type: only the branch taken is lowered (#3019).
+    if (this.FeatureBranch(conditional.Test, has => this.Taken(has ? conditional.Consequent : conditional.Alternate)) is { } feature)
+      return feature;
 
     var condition = this.Condition(conditional.Test);
     // A test of the key of a key loop is decided as the loop is written out (#1373): only the branch taken is lowered.
     // So is a test of what typeof says of a value whose type decides it (#2373): the branch for a kind the value never is
     // cannot run, and is not lowered, as the string branch of a key setter whose key is always an array.
-    if ((this._keys.Count > 0 || TestsKind(conditional.Test)) && Decided(condition) is { } taken)
+    // So is a test of the truth of an array and of what typeof says of its length (#2912), decided by the types the inference gives
+    // the values - the join of what the callers pass, or the type a function nobody of the file calls is translated with - as the
+    // inference decides the flows of the branch (TypeInference.Reached).
+    if ((this._keys.Count > 0 || TestsKind(conditional.Test)) && (Decided(condition) ?? this.KindDecided(conditional.Test)) is { } taken)
       return this.Taken(taken ? conditional.Consequent : conditional.Alternate);
     var (whenTrue, whenFalse) = this.Narrowed(conditional.Test);
     var before = this._assigned;
@@ -396,8 +420,74 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>The name of a variable's local: its own, and of one that hides another of its name in an inner block a number as well (#2374).</summary>
   private static string LocalName(Variable variable) => variable.Shadow == 0 ? variable.Name : $"{variable.Name}${variable.Shadow}";
 
-  /// <summary>Whether a test is a typeof comparison, <c>Array.isArray</c> or <c>ArrayBuffer.isView</c>, alone or under !, &amp;&amp; and ||.</summary>
+  /// <summary>
+  /// What a kind test comes out as by the types of the values it tests (#2912): the truth of a name, <c>typeof</c> of a name or of its
+  /// <c>length</c> beside a string literal and <c>Array.isArray</c> of a name, under !, &amp;&amp; and ||; <see langword="null"/> where
+  /// the types do not decide it.
+  /// </summary>
+  private bool? KindDecided(Node test) {
+    switch (test) {
+      case UnaryExpression { Operator: Operator.LogicalNot, Argument: var negated }:
+        return !this.KindDecided(negated);
+      case LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } both:
+        var or = both.Operator == Operator.LogicalOr;
+        var (left, right) = (this.KindDecided(both.Left), this.KindDecided(both.Right));
+        var decided = left == or || right == or ? or : left is not null && right is not null ? !or : (bool?)null;
+        // A side the other decides alone is not evaluated: where it reads a variable the deciding side does not, as isView in
+        // Array.isArray(v) || isView, that variable would be left unread, and the test stays as it is.
+        if (decided is not null && (left is null || right is null)) {
+          var (deciding, skipped) = left is null ? (both.Right, both.Left) : (both.Left, both.Right);
+          if (this.Variables(skipped).Except(this.Variables(deciding)).Any())
+            return null;
+        }
+
+        return decided;
+      case Identifier name when this.ByCallers(name):
+        return TypeInference.Truthy(types.Of(name));
+      case CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" } holder, Property: Identifier { Name: "isArray" } }, Arguments: [Identifier tested] }
+        when !this._model.Bindings.ContainsKey(holder) && this.ByCallers(tested):
+        return TypeInference.IsArray(types.Of(tested));
+      case BinaryExpression { Operator: Operator.StrictEquality or Operator.Equality or Operator.StrictInequality or Operator.Inequality } comparison
+        when (comparison.Left is StringLiteral ? (comparison.Right, comparison.Left) : (comparison.Left, comparison.Right)) is (UnaryExpression { Operator: Operator.TypeOf, Argument: var operand }, StringLiteral { Value: var kind }):
+        var said = operand switch {
+          Identifier name when this.ByCallers(name) => TypeInference.Typeof(types.Of(name)),
+          MemberExpression { Computed: false, Object: Identifier name, Property: Identifier { Name: "length" } } when this.ByCallers(name) => TypeInference.TypeofLength(types.Of(name)),
+          _ => null
+        };
+        return said is null ? null : (said == kind) == (comparison.Operator is Operator.StrictEquality or Operator.Equality);
+      default:
+        return null;
+    }
+  }
+
+  /// <summary>
+  /// Whether a name is a parameter the function never writes, whose type is what its callers pass: a local, or a parameter written
+  /// in the body, may hold an element JavaScript reads past the end of an Array, which is undefined where the type of the elements
+  /// says nothing of it (classic-mceliece.js, <c>const cached = FIELD_CACHE[m]; if (cached) return cached;</c>).
+  /// </summary>
+  private bool ByCallers(Identifier name) {
+    if (this._model.Bindings.GetValueOrDefault(name) is not Variable { IsParameter: true } parameter)
+      return false;
+
+    bool Writes(Node target) => target is Identifier written ? this._model.Bindings.GetValueOrDefault(written) == parameter
+      : target is not MemberExpression && target.ChildNodes.Any(Writes);
+    bool Written(Node node) => node switch {
+      AssignmentExpression assignment => Writes(assignment.Left),
+      UpdateExpression step => Writes(step.Argument),
+      ForInStatement each => Writes(each.Left),
+      ForOfStatement each => Writes(each.Left),
+      _ => false
+    } || node.ChildNodes.Any(Written);
+    return !Written(this._model.Candidate.Function.Body);
+  }
+
+  /// <summary>The variables a part of a test names.</summary>
+  private IEnumerable<Variable> Variables(Node part)
+    => part.DescendantNodesAndSelf().OfType<Identifier>().Select(name => this._model.Bindings.GetValueOrDefault(name)).OfType<Variable>();
+
+  /// <summary>Whether a test is the truth of a name, a typeof comparison, <c>Array.isArray</c> or <c>ArrayBuffer.isView</c>, alone or under !, &amp;&amp; and ||.</summary>
   private static bool TestsKind(Node test) => test switch {
+    Identifier => true,
     BinaryExpression { Left: UnaryExpression { Operator: Operator.TypeOf } } or BinaryExpression { Right: UnaryExpression { Operator: Operator.TypeOf } } => true,
     CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" or "ArrayBuffer" }, Property: Identifier { Name: "isArray" or "isView" } } } => true,
     UnaryExpression { Operator: Operator.LogicalNot } not => TestsKind(not.Argument),
@@ -411,6 +501,9 @@ internal sealed partial class Lowering(TypeInference types) {
   /// branch, as if it were spelt with <c>if</c> and <c>else</c>; no value of either arm is made.
   /// </summary>
   private IrStmt Choice(ConditionalExpression choice) {
+    if (this.FeatureBranch(choice.Test, has => this.Dropped(has ? choice.Consequent : choice.Alternate)) is { } feature)
+      return feature;
+
     var condition = this.Condition(choice.Test);
     var (whenTrue, whenFalse) = this.Narrowed(choice.Test);
     var before = this._assigned;
@@ -462,7 +555,7 @@ internal sealed partial class Lowering(TypeInference types) {
     }
 
     if (this._returnType != IrType.Void) {
-      into.Add(new IrReturn(this.Value(result.Argument, this._returnType)));
+      into.Add(new IrReturn(this.UndefinedOf(result.Argument, this._returnType, into) ?? this.Value(result.Argument, this._returnType)));
       return;
     }
 
@@ -479,11 +572,12 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>
   /// A <c>for</c> becomes a block holding its initializer and the loop. Without a <c>continue</c> the
   /// loop is a <c>while</c> whose body ends with the update, which is the same loop; with one it is
-  /// the <c>for</c> of the IR, whose step also follows a pass that <c>continue</c> ended.
+  /// the <c>for</c> of the IR, whose step also follows a pass that <c>continue</c> ended. A header the block
+  /// around has <paramref name="declared"/> already is not declared again (#3685).
   /// </summary>
-  private IrBlock For(ForStatement loop) {
+  private IrBlock For(ForStatement loop, bool declared) {
     var statements = new List<IrStmt>();
-    if (loop.Init is VariableDeclaration declaration)
+    if (loop.Init is VariableDeclaration declaration && !declared)
       this.Declaration(declaration, statements);
     else if (loop.Init is Expression initializer)
       this.Effect(initializer, statements);
@@ -507,7 +601,7 @@ internal sealed partial class Lowering(TypeInference types) {
     if (loop.Update is not null)
       this.Effect(loop.Update, step);
 
-    this._assigned = before;
+    this._assigned = loop.Test is null ? this.AssignedAtBreaks(before) : before;
     var renewed = PerIteration(perPass, condition, body, step);
     statements.Add(renewed.Count > 0 ? new IrFor(condition, body, new IrBlock(step)) { PerIteration = renewed }
       : Contains(loop.Body, node => node is ContinueStatement) ? new IrFor(condition, body, new IrBlock(step))
@@ -660,6 +754,14 @@ internal sealed partial class Lowering(TypeInference types) {
       if (declarator.Id is not Identifier id)
         throw this.Unsupported(declarator.Id, "a destructuring declaration");
 
+      // A var that is declared already takes the value, and without one keeps its own (#3685).
+      if (this._model.Redeclared.Contains(id)) {
+        if (declarator.Init is not null)
+          this.Effect(new AssignmentExpression(Operator.Assignment, id, declarator.Init) { Range = declarator.Range, Location = declarator.Location }, into);
+
+        continue;
+      }
+
       this.Declared(id, declarator.Init, into, declarator);
     }
   }
@@ -677,7 +779,7 @@ internal sealed partial class Lowering(TypeInference types) {
     if (init is ObjectExpression && types.IsTable(id))
       return;
 
-    if (declarator is not null && this.View(declarator, variable, into))
+    if (declarator is not null && (this.View(declarator, variable, into) || this.TypedView(declarator, variable, into)))
       return;
 
     this.ViewedBuffer(id, init, variable);
@@ -689,9 +791,13 @@ internal sealed partial class Lowering(TypeInference types) {
       return;
     }
 
-    var value = init is null ? null : this.Value(init, local.Type);
+    // A const read only as a condition is the truth of its value (#2930).
+    var value = init is null ? null : types.IsTruth(variable) ? this.Condition(init) : this.Value(init, local.Type);
     variable.Local = local;
     this._locals.Add(local);
+    if (variable.IsConstant && local.Type == IrType.F64 && value is not null && this.Magnitude(value) is { } bits)
+      this._magnitudes[local] = bits;
+
     if (value is null && (local.Type.IsArray || local.Type.IsObject))
       this._unassigned[variable] = (into, into.Count);
 
@@ -703,6 +809,15 @@ internal sealed partial class Lowering(TypeInference types) {
 
   /// <summary>Lowers an expression that stands as a statement: an assignment, a step, a call, or several separated by commas.</summary>
   private void Effect(Expression expression, List<IrStmt> into) {
+    // A write to an Array that may be frozen throws, or is refused (#3477).
+    if (this.FrozenWrite(expression) is { } frozen) {
+      into.Add(new IrExprStmt(frozen));
+      return;
+    }
+
+    if (expression is AssignmentExpression { Right: AssignmentExpression } chained)
+      this.FrozenChain(chained);
+
     if (expression is AssignmentExpression { Operator: Operator.Assignment, Right: AssignmentExpression { Operator: Operator.Assignment } } chain) {
       this.Chain(chain, into);
       return;
@@ -720,6 +835,8 @@ internal sealed partial class Lowering(TypeInference types) {
         break;
       case CallExpression call when this.ByteStore(call) is { } store:
         into.Add(store);
+        break;
+      case CallExpression missing when this.MissingSuper(missing, into):
         break;
       // Object.freeze(a) as a statement changes nothing the translation keeps: a name it hands over is not even read.
       case CallExpression freeze when types.Names.Builtin(freeze) == "Object.freeze":
@@ -835,11 +952,10 @@ internal sealed partial class Lowering(TypeInference types) {
           throw this.Unsupported(assignment, $"an assignment to the constant {name}");
 
         var place = Read(variable);
-        // undefined from a call of a function that returns nothing, into a variant: the call, then the value (#1593).
-        if (compound is null && place.Type == IrType.Variant && assignment.Right is CallExpression && types.Of(assignment.Right).Kind == JsKind.Undefined) {
+        // undefined from a call of a function that returns nothing: the call, then the value (#1593).
+        if (compound is null && this.UndefinedOf(assignment.Right, place.Type, into) is { } undefined) {
           this._assigned = [.. this._assigned, variable];
-          into.Add(new IrExprStmt(this.Expression(assignment.Right)));
-          into.Add(Write(variable, new IrVariantOf(IrVariantTag.Undefined, null)));
+          into.Add(Write(variable, undefined));
           break;
         }
 
@@ -857,6 +973,15 @@ internal sealed partial class Lowering(TypeInference types) {
         throw this.Unsupported(assignment, $"an assignment to the constant {name}");
       case MemberExpression { Computed: false } member when types.Of(member.Object).Shape is { } shape:
         throw this.Written(member, shape, assignment);
+      case MemberExpression { Computed: true } element when this.ElementsOver(element.Object) is { } over:
+        // An element of a typed array over a buffer of the function is the store of its bytes (#2926).
+        if (compound is not null)
+          throw this.Unsupported(assignment, $"{types.Text(assignment)}, a compound assignment of an element of a typed array over an ArrayBuffer");
+
+        var position = this.Once(this.Index(element.Property), into);
+        var written = this.Stored(this.Element(assignment.Right, Coercion.None) ?? this.Evaluate(assignment.Right), over.Element, false, assignment.Right);
+        into.Add(StoreOver(over, position, written));
+        break;
       case MemberExpression { Computed: true } element:
         var holder = types.Of(element.Object);
         var array = this.Array(element.Object);
@@ -917,6 +1042,7 @@ internal sealed partial class Lowering(TypeInference types) {
   /// store into that array does, which is the step of the IR.
   /// </summary>
   private void Step(UpdateExpression step, List<IrStmt> into) {
+    this.RefuseUnionStep(step);
     if (this.ObjectStep(step, into))
       return;
 

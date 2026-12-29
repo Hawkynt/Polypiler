@@ -48,6 +48,18 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>Whether a JSDoc integer type of a parameter is a contract rather than a hint (#2450).</summary>
   public bool Contracts { get; init; }
 
+  /// <summary>The names the entry file of a linked script exports, whose assignments the script blanks (#3477).</summary>
+  public IReadOnlyCollection<string> Exported { get; init; } = [];
+
+  /// <summary>
+  /// The warnings of the writes made on the promise of a read-only boundary (#3753), each once, in the order they were lowered: what a
+  /// target that does not type the boundary reports.
+  /// </summary>
+  public List<Diagnostic> BoundaryWrites { get; } = [];
+
+  /// <summary>The refusals of the same writes, for a module whose marks the IR cannot hold.</summary>
+  public List<Diagnostic> BoundaryRefusals { get; } = [];
+
   /// <summary>2^53, the largest integer from which a Number counts by one: Number.MAX_SAFE_INTEGER + 1.</summary>
   private static readonly System.Int128 Safe = System.Int128.One << 53;
 
@@ -289,6 +301,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       }
     } while (this.Promote([.. this.Flowing(models)]));
 
+    this.SettleShapes();
+
     // A parameter with a computed default that every call leaves out enters as the default's type or undefined (#2422).
     foreach (var parameter in models.SelectMany(model => model.Parameters).Where(parameter => parameter.Computed is not null && parameter.Entry is { MayBeUndefined: true, Present.Kind: JsKind.Unknown or JsKind.Null }))
       parameter.Entry = JsType.Join(parameter.Type, JsType.UndefinedValue);
@@ -449,15 +463,38 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// (#2650), as the lowering leaves that branch out. Types only widen, so a branch skipped while the variable is decided is taken
   /// up once it no longer is.
   /// </summary>
-  private static bool Reached(Flow flow)
-    => flow.Guards.All(guard => (guard.Typeof is null ? IsArray(guard.Tested.Type) : Typeof(guard.Tested.Type) is { } kind ? kind == guard.Typeof : null) != !guard.Holds);
+  private static bool Reached(Flow flow) => flow.Guards.All(Reached);
+
+  /// <summary>
+  /// Whether a branch a guard sets may run: unless the type the inference gives its variable - the join of what its callers pass, or
+  /// for a function nobody of the file calls the type it is translated with, which its signature enforces - decides the test
+  /// against it; an &amp;&amp; or || where all or any of its parts may.
+  /// </summary>
+  private static bool Reached(KindGuard guard) {
+    if (guard.Parts is { } parts)
+      return guard.All ? parts.All(Reached) : parts.Any(Reached);
+
+    var type = guard.Tested.Type;
+    var decided = guard.Truth ? Truthy(type)
+      : guard.Typeof is null ? IsArray(type)
+      : (guard.Member is null ? Typeof(type) : TypeofLength(type)) is { } kind ? kind == guard.Typeof : null;
+    return decided != !guard.Holds;
+  }
+
+  /// <summary>The truth of a value of a type (ECMA-262 §7.1.2, ToBoolean): true of an array, an object, a Map, a Set or a function no absent value reaches; <see langword="null"/> where the type does not decide it.</summary>
+  internal static bool? Truthy(JsType type)
+    => type is { MayBeNull: false, MayBeUndefined: false, Kind: JsKind.Array or JsKind.Record or JsKind.Object or JsKind.Map or JsKind.Set or JsKind.Function } ? true : null;
+
+  /// <summary>What <c>typeof</c> says of the <c>length</c> of a value of a type: <c>number</c> of an array or a string no absent value reaches; <see langword="null"/> where the type does not decide it.</summary>
+  internal static string? TypeofLength(JsType type)
+    => type is { MayBeNull: false, MayBeUndefined: false, Kind: JsKind.Array or JsKind.String } ? "number" : null;
 
   /// <summary>
   /// What <c>typeof</c> says of a value of a type (ECMA-262 §13.5.3): <c>object</c> of an array - an Array, a typed array or either - an
   /// object, a Map or a Set, which <c>null</c> is as well, and the kind of a number, a string, a boolean, a BigInt or a function no absent value reaches; <see langword="null"/> where
   /// the type does not decide it.
   /// </summary>
-  private static string? Typeof(JsType type) => type switch {
+  internal static string? Typeof(JsType type) => type switch {
     { MayBeUndefined: true } => null,
     { Kind: JsKind.Array or JsKind.Record or JsKind.Object or JsKind.Map or JsKind.Set } => "object",
     { MayBeNull: true } => null,
@@ -470,7 +507,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   };
 
   /// <summary>What <c>Array.isArray</c> of a value of a type is: true of an <c>Array</c> no absent value reaches, false of a number, a string, a boolean or a BigInt; <see langword="null"/> where the type does not decide it.</summary>
-  private static bool? IsArray(JsType type) => type switch {
+  internal static bool? IsArray(JsType type) => type switch {
     { IsMixed: true } => null,
     { Kind: JsKind.Array, IsPlain: true, IsAbsent: false } => true,
     { Kind: JsKind.Number or JsKind.String or JsKind.Boolean or JsKind.BigInt } => false,
@@ -481,12 +518,14 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   private bool Apply(FunctionModel model, Flow flow) {
     switch (flow.Kind) {
       case FlowKind.Assign:
-        return this.Reach(flow.Target!, Fresh(flow.Target!.Stated, flow.Node, this.Of(flow.Node)), flow.Node) | this.Alias(model, flow.Node, flow.Target!.Type);
+        // A const read only as a condition holds the truth of its value (#2930).
+        var assigned = this.IsTruth(flow.Target!) ? JsType.Boolean : this.Of(flow.Node);
+        return this.Reach(flow.Target!, Fresh(flow.Target!.Stated, flow.Node, assigned), flow.Node) | this.Alias(model, flow.Node, flow.Target!.Type);
       case FlowKind.Grow:
         return this.Grow(model, flow);
       case FlowKind.FieldGrow:
         var member = (MemberExpression)flow.Source!;
-        return this.Of(member.Object).Class?.Field(Binder.KeyOf(member)!) is { } grown && this.Grow(model, flow with { Kind = FlowKind.Grow, Target = grown.Variable });
+        return this.FieldsOf(member).Aggregate(false, (changed, grown) => changed | this.Grow(model, flow with { Kind = FlowKind.Grow, Target = grown.Variable }));
       case FlowKind.ElementGrow:
         return this.ElementGrow(model, flow);
       case FlowKind.Entry:
@@ -513,11 +552,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       // An element stored into the Array a field holds joins its elements as one stored into a variable's does (#2438).
       case FlowKind.FieldElement:
         var held = (MemberExpression)flow.Source!;
-        return this.Of(held.Object).Class?.Field(Binder.KeyOf(held)!) is { } array
-          && (this.Apply(model, flow with { Kind = FlowKind.Store, Target = array.Variable })
+        return this.FieldsOf(held).Aggregate(false, (changed, array) => changed
+          | (this.Apply(model, flow with { Kind = FlowKind.Store, Target = array.Variable })
             | (array.Variable.Type is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } fixedField && !this.Inside(model, array, (AssignmentExpression)flow.Node, held)
               && this.Reach(array.Variable, fixedField.Grown, flow.Node))
-            | this.Holes(model, array, (AssignmentExpression)flow.Node, held));
+            | this.Holes(model, array, (AssignmentExpression)flow.Node, held)));
       case FlowKind.Fill:
         var fill = (CallExpression)flow.Node;
         return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true }
@@ -579,6 +618,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
             && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
           | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
+          | (called is { Declared: not null } nulled && !flow.Missing && this.Nulled(nulled, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
     }
   }
@@ -697,7 +737,27 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return false;
 
     var absence = argument.MayBeNull && argument.MayBeUndefined ? JsType.Join(JsType.Null, JsType.UndefinedValue) : argument.MayBeNull ? JsType.Null : JsType.UndefinedValue;
-    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, absence);
+    // A string both reach is a variant, which holds either already (#2029).
+    var entry = JsType.Join(parameter.Entry, absence);
+    if (entry == parameter.Entry)
+      return false;
+
+    parameter.Type = parameter.Entry = entry;
+    this._known.Clear();
+    return true;
+  }
+
+  /// <summary>
+  /// An optional parameter, <c>[name]</c>, is its stated type or undefined (#2936). A null an argument may be is one more absent value
+  /// of it, also where the function is called from outside, so that what tells null from undefined sees both. Says whether a type
+  /// changed.
+  /// </summary>
+  private bool Nulled(Variable parameter, JsType argument) {
+    if (parameter.Declared is not { MayBeUndefined: true } || !argument.MayBeNull || parameter.Entry.MayBeNull || parameter.Entry.Kind == JsKind.Conflict)
+      return false;
+
+    parameter.Entry = parameter.Entry.OrNull();
+    parameter.Type = parameter.Type.Kind == JsKind.Conflict ? parameter.Type : parameter.Type.OrNull();
     this._known.Clear();
     return true;
   }
@@ -736,10 +796,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   }
 
   private bool Absent(Variable parameter) {
-    if (parameter.Entry.MayBeUndefined)
+    // A string null reaches as well is a variant, which holds undefined already (#2029).
+    var entry = JsType.Join(parameter.Entry, JsType.UndefinedValue);
+    if (parameter.Entry.MayBeUndefined || entry == parameter.Entry)
       return false;
 
-    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, JsType.UndefinedValue);
+    parameter.Type = parameter.Entry = entry;
     this._known.Clear();
     return true;
   }
@@ -1008,6 +1070,15 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     return !counter.Inclusive || (counter.Up ? bound.High < int.MaxValue : bound.Low > int.MinValue);
   }
 
+  /// <summary>
+  /// The least value of the counter of a loop up that stays a 32-bit integer from a start proven non-negative (#2850), wherever it
+  /// is read: nothing but the update writes it, and the update only adds; <see langword="null"/> for any other value.
+  /// </summary>
+  private System.Int128? CountedFrom(Node value)
+    => value is Identifier name && this._scope is { } model && model.Bindings.GetValueOrDefault(name) is Variable counter
+      && model.Counters.FirstOrDefault(entry => entry.Value.Up && entry.Key.Argument is Identifier stepped && model.Bindings.GetValueOrDefault(stepped) == counter && this.Counts(model, entry.Key)) is { Value: { } loop }
+      && this.Of(loop.Start) is { IsInteger: true } start && start.Low >= 0 ? start.Low : null;
+
   /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound.</summary>
   private static JsType Stepped(JsType type) => type.Kind == JsKind.BigInt ? JsType.UnboundedBigInt : JsType.F64;
 
@@ -1032,9 +1103,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       variable.Evidence = evidence;
 
     variable.Type = joined;
-    // A parameter that holds a list or an Array of wider numbers than enter it is that one array, so what enters it holds them as well (#2428).
-    if (variable.IsParameter && joined is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } holds } && variable.Entry is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } entered } entry
-        && entry.IsGrowable == joined.IsGrowable && holds != entered && JsType.Join(entered, holds) == holds) {
+    // A parameter that holds a list or an Array of wider numbers than enter it is that one array, so what enters it holds them as well (#2428),
+    // and so is one that holds BigInts and Numbers where one of either enters it, as an Array of BigInts a helper clears with 0 (#3015).
+    if (variable.IsParameter && joined is { Kind: JsKind.Array, IsPlain: true, Element: { } holds } && variable.Entry is { Kind: JsKind.Array, IsPlain: true, Element: { } entered } entry
+        && (holds.Kind == JsKind.Number && entered.Kind == JsKind.Number || holds.IsBigOrNumber && (entered.Kind is JsKind.Number or JsKind.BigInt || entered.IsBigOrNumber)) && entry.IsGrowable == joined.IsGrowable && holds != entered && JsType.Join(entered, holds) == holds) {
       var widened = joined.IsGrowable ? JsType.ListOf(holds) : JsType.ArrayOf(holds, true);
       variable.Entry = entry.MayBeNull ? JsType.Join(widened, JsType.Null) : widened;
       variable.HoldsWider = true;

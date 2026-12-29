@@ -38,13 +38,13 @@ internal static class Classes {
         // A field derived classes declare accessors over is a virtual property, backed by a private field of a name no key spells (#1402).
         field.Ir = new IrField(ClassModel.IrName(field.Key) + (field.IsVirtual ? "$" : ""), ir, owner.IsValue) { Visibility = field.IsPrivate || field.IsVirtual ? IrVisibility.Private : IrVisibility.Public };
         fields.Add(field.Ir);
-        // A field of Arrays and typed arrays that Array.isArray tells apart carries the kind of its value beside it (#2792).
         // A field a delete may remove carries whether it did beside it (#3834).
         if (field.Deletable) {
           field.Deleted = new IrField(field.Ir.Name + "$deleted", IrType.Bool, owner.IsValue) { Visibility = IrVisibility.Public };
           fields.Add(field.Deleted);
         }
 
+        // A field of Arrays and typed arrays that Array.isArray tells apart carries the kind of its value beside it (#2792).
         if (inference.Kinds.IsTagged(field)) {
           field.Kind = new IrField(field.Ir.Name + "$isArray", IrType.Bool, owner.IsValue) { Visibility = IrVisibility.Public };
           fields.Add(field.Kind);
@@ -122,6 +122,10 @@ internal static class Classes {
         var receiver = new IrLocal("this", IrType.Object(owner.Ir));
         List<IrLocal> parameters = owner.Initial is { } initial ? [.. inference.ModelOf(initial).Parameters.Select(parameter => new IrLocal(parameter.Name, parameter.Parameter!.Type))] : [];
         List<IrStmt> inherited = owner.Base is { } @base ? [new IrExprStmt(new IrCall(@base.Creator!.Function, IrType.Void, [new IrLocalRef(receiver), .. parameters.Select(parameter => new IrLocalRef(parameter))]))] : [];
+        // The object that keys are copied into lacks those that may be missing until the copy stores them (#3834).
+        if (owner.IsExtension)
+          inherited.AddRange(owner.Fields.Where(field => field.Deleted is not null).Select(field => (IrStmt)new IrFieldStore(new IrLocalRef(receiver), field.Deleted!, new IrConst(IrType.Bool, 1))));
+
         // The class of a record takes the value of each key in the record's order, then of each field it lacks, and stores them (#1388).
         if (owner.RecordKeys is not null) {
           var stored = RecordFields(owner);
@@ -164,6 +168,19 @@ internal static class Classes {
 
       owner.Ir.DefineMembers([owner.Creator!, .. owner.Forwarding.Values], [.. owner.Members.Select(member => owner.Methods[member]), .. virtuals.SelectMany(field => (IrMethod[])[field.Getter!, field.Setter!])], properties,
         [.. owner.Statics.Values.Select(field => field.Global!)]);
+      // An error that names itself has the text node gives it, name: message, as its own (#3703): the text an uncaught error
+      // shows where a target makes it the object's text, as C#'s ToString.
+      if (owner.Base is { IsLibrary: true } && owner.OwnField("name") is { Ir: { } named }) {
+        var self = new IrLocal("this", IrType.Object(owner.Ir));
+        var name = new IrFieldLoad(new IrLocalRef(self), named);
+        var message = new IrFieldLoad(new IrLocalRef(self), owner.Field("message")!.Ir!);
+        IrExpr Empty(IrExpr text) => new IrBinary(IrBinaryOp.Equal, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [text]), new IrConst(IrType.I32, 0));
+        var joined = new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [name, new IrStrConst(": ")]), message]);
+        var text = $"{owner.Name}$text";
+        made.Add(new IrFunction(text, false, IrType.String, [self], [],
+          new IrBlock([new IrReturn(new IrConditional(Empty(name), message, new IrConditional(Empty(message), name, joined)))])));
+        owner.Ir.DefineValue(null, [], text);
+      }
     }
 
     return made;

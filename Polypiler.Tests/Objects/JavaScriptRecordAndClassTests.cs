@@ -204,6 +204,40 @@ public sealed class JavaScriptRecordAndClassTests {
     Assert.That((refusal.Code, refusal.Message), Is.EqualTo(("PLY1105", "'key' holds both int32[] and string")));
   }
 
+  /// <summary>
+  /// A field the constructor starts as undefined because a method it runs reads it first (#3432) is no key of a literal that
+  /// meets objects of the class (#3832): node lists the literal's own.
+  /// </summary>
+  [Test]
+  public void AFieldTheConstructorStartsAsUndefined_IsNoKeyOfALiteral()
+    => Agrees("class C { constructor() { this.a = 1; this.show(); this.z = 3; } show() { return this.z === undefined ? 0 : 1; } }\n"
+      + "export function f() { const list = [new C(), { a: 2 }]; const o = list[1]; return Object.keys(o).join(','); }", "a");
+
+  /// <summary>
+  /// Which of the objects have a key a store adds after the literals is known when the program runs, and the class of a literal
+  /// says it no more (#3832): a loop that does anything but copy the keys, and the keys as a value, are refused by name. node
+  /// gives 3 and 2 keys for the two literals here.
+  /// </summary>
+  [TestCase("let c = 0; Object.keys(o).forEach(key => { c++; }); return c;", "a loop over the keys of o that does more than copy them, one of which, b, a store adds to some of the objects")]
+  [TestCase("let c = 0; for (const key of Object.keys(o)) c += o[key]; return c;", "a loop over the keys of o that does more than copy them, one of which, b, a store adds to some of the objects")]
+  [TestCase("const t = new C(); Object.keys(o).forEach(key => { t[key] = 7; }); return t.a;", "a loop over the keys of o that does more than copy them, one of which, b, a store adds to some of the objects")]
+  [TestCase("const t = new C(); const u = list[1]; Object.keys(o).forEach(key => { t[key] = u[key]; }); return t.a;", "a loop over the keys of o that does more than copy them, one of which, b, a store adds to some of the objects")]
+  [TestCase("let c = 0; const t = new C(); Object.keys(o).forEach(key => { if (note(key)) t[key] = o[key]; }); return t.a;", "a loop over the keys of o that does more than copy them, one of which, b, a store adds to some of the objects")]
+  [TestCase("return Object.keys(o).length;", "Object.keys of o, one key of which, b, a store adds to some of the objects")]
+  [TestCase("const t = new D(); Object.keys(o).forEach(key => { t[key] = o[key]; }); return Object.keys(t).length;", "Object.keys of t, one key of which, b, a store adds to some of the objects")]
+  public void TheKeysOfObjectsSomeOfWhichGotALateKey_AreRefused(string use, string message) {
+    var refusal = Refusal("class C { constructor() { this.a = 1; } }\nclass D { constructor() { this.a = 0; } }\nlet notes = 0;\nfunction note(key) { notes++; return key !== ''; }\n"
+      + "/** @param {int32} n */\nexport function f(n) { const list = [new C(), { a: 4, c: 1 }, { a: 5, c: 2 }]; list[1].b = n; const o = list[1 + n % 2]; " + use + " }");
+    Assert.That((refusal.Code, refusal.Message), Is.EqualTo(("PLY1102", $"'{message}' is not supported yet")));
+  }
+
+  /// <summary>A copy of the keys of an object that never got the late key leaves undefined, as node's does (#3832), under a condition on the key too.</summary>
+  [TestCase("t[key] = o[key];", TestName = "LateKey_CopiedFromAnObjectWithoutIt")]
+  [TestCase("if (!['z'].includes(key)) t[key] = o[key];", TestName = "LateKey_CopiedUnderAConditionOnTheKey")]
+  public void ALateKeyOfAnotherObject_IsCopiedAsUndefined(string body)
+    => Agrees("class C { constructor() { this.a = 1; } }\nexport function f() { const list = [new C(), { a: 2, b: 3 }, { a: 4 }, { a: 5 }]; list[2].b = 6; let s = '';\n"
+      + "for (let i = 0; i < 4; i++) { const o = list[i]; const t = new C(); Object.keys(o).forEach(key => { " + body + " }); s += `${t.a}${t.b === undefined ? '-' : `${t.b}`},`; } return s; }", "1-,23,46,5-,");
+
   /// <summary>Scenario and test design 4: a key of two kinds is refused, in one array and in two; what stays out is refused by name.</summary>
   [TestCase("class A extends Algorithm { constructor() { super(); this.tests = [{ text: 'a', input: [1], expected: [2], key: 'k' }, { text: 'b', input: [1], expected: [2], key: [3] }]; } }\n"
     + "export function f() { const a = new A(); register(a); return a.tests.length; }", "PLY1105", "'test' holds both { text, input, expected, key } and { text, input, expected, key }")]

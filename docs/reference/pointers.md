@@ -66,12 +66,14 @@ Related: [repository README](../../README.md) · [views](views.md) · [exception
 
 | C# | IR |
 | --- | --- |
-| `unsafe` classes, methods, fields and blocks | the context of the pointers |
+| `unsafe` classes, methods, constructors, properties, fields and blocks, static or of an object | the context of the pointers |
 | `byte*` … `double*`, `void*` | the pointer types |
 | `fixed (T* p = a)`, `fixed (T* p = &a[i])`, `fixed (T* p = span)`, several declarators, `fixed (void* v = a)` | a block that declares `p` with `Pin` and holds the body |
 | `&x` of a local or a parameter | `AddressOf` |
+| `&p[i]`, `&*p` of a pointer | `PointerAdd`, and `p` itself: nothing is read |
 | `*p`, `p[i]` as a value and as the target of `=`, `+=`, … | `PointerLoad`, `PointerStore` of `PointerAdd` |
 | `p + n`, `n + p`, `p - n`, `p++`, `p--`, `p += n`, `p -= n` as statements | `PointerAdd` |
+| `*p++ = v`, `x = *p++`, `f(*p++, *q++)`: a step whose value is used | the access through `p`, then the step as a statement; in front of the statement, the old pointer in a variable where it is needed, when the expression names `p` again or is a condition or returned |
 | `p - q` | `PointerDifference` |
 | `==`, `!=`, `<`, `<=`, `>`, `>=`, `p == null` | the comparisons; the compiler's `void*` conversion of both sides is left out |
 | `(U*)p`, the conversion to `void*` | `PointerCast` |
@@ -81,9 +83,12 @@ Related: [repository README](../../README.md) · [views](views.md) · [exception
 Refused with `PLY1002`, naming the construct: a cast between a pointer and an integer, `(byte*)0x1000`, `(long)p`,
 `(ulong)p` - the value is a machine address, which no target reproduces; `nint`/`IntPtr` (and so their arithmetic
 with pointers); `delegate*`; `char*`, `bool*` and a pointer to a struct; a pointer in a field, an array, a lambda
-or a local function, returned, or as a parameter of a public method; a pointer kept after its `fixed` block or the
+or a local function, returned, or as a parameter of a member another module can call - a public or protected method
+or constructor - or of a primary constructor; a pointer kept after its `fixed` block or the
 local it points into; a pointer in an iterator method, even in an `unsafe` block between two `yield`s; a step of a
-pointer whose value is used (`*p++`); a conditional of pointers;
+pointer whose value is used where C# takes it only sometimes (`c && *p++ == 0`), in the condition of a `for`, in the
+length of an array, behind something that reads the same pointer (`p[0] + *p++`) or, in a `try`, behind something
+that may trap; a conditional of pointers;
 `[SkipLocalsInit]`, which would leave `stackalloc` unspecified; `Unsafe`, `GCHandle` and `Marshal` members as
 members of the library. `->` and `fixed` buffers wait for layouts (#1332), `fixed (char* p = s)` for strings as
 memory (#123).
@@ -101,7 +106,8 @@ Unsafe code exists since C# 1 in every framework, so every profile from `net2.0`
 | `AddressOf`, `PointerLoad`, `PointerStore`, `PointerAdd`, `PointerDifference`, comparisons, `PointerCast` | `&x`, `*p` or `p[i]`, `*p = v`, `p + n`, `p - q`, `==` …, `(U*)p`; to `void*` without a cast |
 
 A pinned variable the IR assigns is a copy of the `fixed` one, which C# makes read-only. Every method and
-constructor that holds pointer code is declared `unsafe` - no class, and no other member - and the header says that the project compiling the file must set
+constructor that holds pointer code is declared `unsafe` - no class, and no other member, so a property whose
+accessor holds some does not compile yet (#3720) - and the header says that the project compiling the file must set
 `AllowUnsafeBlocks`. No bounds check is written. Two rows of the capability table, `CSharpFeature.UnsafeCode` and
 `CSharpFeature.StackAllocPointer` from C# 1, let a profile without unsafe code refuse a module with pointers with
 `PLY1053` and one without `stackalloc` into a pointer pin an array instead; no profile of today lacks either.

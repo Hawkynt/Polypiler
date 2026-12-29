@@ -13,11 +13,14 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 /// </summary>
 internal sealed partial class KotlinLowerer {
 
+  /// <summary>Whether <c>java</c> at the start of a qualified name is the package: a variable, a property, an object or a class of that name the body sees hides it (#3829).</summary>
+  private bool JavaIsThePackage => this.Scope.Find("java") is null && !this.IsValueName("java") && this.TypeNamed("java") is null;
+
   /// <summary>A call of <c>Integer.f(…)</c>, <c>Long.f(…)</c> or <c>System.arraycopy(…)</c>; <see langword="null"/> where the receiver names no such class.</summary>
   private IrExpr? JavaStatic(KMember member, KCall call) {
     var owner = member.Receiver switch {
       KName { Name: var name } when this.Scope.Find(name) is null && this.TypeNamed(name) is null => name,
-      KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: var qualified } => qualified,
+      KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: var qualified } when this.JavaIsThePackage => qualified,
       _ => null
     };
     if (owner is null || call.Trailing is not null)
@@ -41,6 +44,18 @@ internal sealed partial class KotlinLowerer {
     if (owner == "System" && this.SystemMember(member, arguments) is { } system)
       return system;
 
+    if (owner == "Character" && member.Name == "digit" && arguments.Count == 2) {
+      // Character.digit(c, radix) (#3566): Kotlin's own digit of the radix, -1 for a radix outside 2..36 as the JDK has it.
+      var character = this.Expression(arguments[0], IrType.U16);
+      if (!this.IsChar(character))
+        throw Refuse(KotlinFrontend.Function, arguments[0], "Character.digit of a code point is outside the imported subset: it takes a Char");
+
+      var unit = this.Once(new IrConvert(IrType.I32, this.Value(character)), "code");
+      var radix = this.Once(this.Coerce(this.Expression(arguments[1], IrType.I32), IrType.I32, arguments[1]), "radix");
+      var valid = new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.GreaterOrEqual, radix, Integer(2)), new IrBinary(IrBinaryOp.LessOrEqual, radix, Integer(36)));
+      return new IrConditional(valid, new IrCall(this.Digit(), IrType.I32, [unit, radix]), Integer(-1));
+    }
+
     if (owner == "Character" && member.Name == "toChars" && arguments.Count == 1)
       return new IrCall(this.CodeUnitsOfCodePoint(), IrType.Array(IrType.U16), [this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0])]);
 
@@ -49,6 +64,8 @@ internal sealed partial class KotlinLowerer {
 
     IrExpr Value(int index) => this.Coerce(this.Expression(arguments[index], type), type, arguments[index]);
     switch (member.Name, arguments.Count) {
+      case ("toHexString", 1):
+        return new IrCall(this.HexText(type), IrType.String, [Value(0)]);
       case ("numberOfLeadingZeros", 1):
         return new IrIntrinsic(IrIntrinsicOp.LeadingZeroCount, IrType.I32, [Value(0)]);
       case ("numberOfTrailingZeros", 1):
@@ -211,5 +228,31 @@ internal sealed partial class KotlinLowerer {
     var zero = new IrConst(type, 0);
     return new IrConditional(new IrBinary(IrBinaryOp.Equal, rounded, zero), zero, rounded);
   }
+
+  /// <summary>
+  /// <c>Integer.toHexString</c> and <c>Long.toHexString</c> (#3829): the value read as unsigned, in lower-case
+  /// hexadecimal digits without leading zeros, one digit for zero.
+  /// </summary>
+  private string HexText(IrType type) => this.Helper($"java hex {type}", IrType.String, [new IrLocal("value", type)], parameters => {
+    var rest = new IrLocal("rest", type);
+    var written = new IrLocal("written", IrType.String);
+    IrExpr Digit() {
+      var low = new IrBinary(IrBinaryOp.And, Local(rest), new IrConst(type, 15));
+      return new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String,
+        [new IrStrConst("0123456789abcdef"), type == IrType.I32 ? low : new IrConvert(IrType.I32, low), new IrConst(IrType.I32, 1)]);
+    }
+
+    IrStmt Shifted() => new IrAssign(rest, new IrBinary(IrBinaryOp.ShiftRightLogical, Local(rest), new IrConst(IrType.I32, 4)));
+    return [
+      new IrDeclare(rest, Local(parameters[0])),
+      new IrDeclare(written, Digit()),
+      Shifted(),
+      new IrWhile(new IrBinary(IrBinaryOp.NotEqual, Local(rest), new IrConst(type, 0)), new IrBlock([
+        new IrAssign(written, new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [Digit(), Local(written)])),
+        Shifted()
+      ])),
+      new IrReturn(Local(written))
+    ];
+  });
 
 }

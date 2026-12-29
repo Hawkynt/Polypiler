@@ -288,16 +288,24 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   module declares (#2913): sealed, derived from `Exception`, with those of its three constructors the
   source calls and .NET's text for one made without a message. The module then carries the caveat
   **`cs-exception-class`**: a caller outside it that catches the class of .NET does not catch the
-  module's, one that catches `System.Exception` does. Any other library exception class - `IOException`
+  module's, one that catches `System.Exception` does. A module that sorts by a comparison of the source carries
+  **`cs-sort`** (#3937): what the comparison throws leaves the sort as it is, where .NET wraps it in an
+  `InvalidOperationException`. Any other library exception class - `IOException`
   and those derived from it among them, since a host operation throws `IoError` -
   and any other member of an exception are refused by name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
-  `super(m)` and `super(m, { cause })` (their `this.name = '…'` is dropped: every backend names the
-  class it writes), such a class without a constructor down to `Error`, whose implicit
+  `super(m)` and `super(m, { cause })`, such a class without a constructor down to `Error`, whose implicit
   `constructor(...args) { super(...args); }` hands `new E()`, `new E(m)` and `new E(m, { cause })` on as
   `super` would, through every class between (#3677), `new Error(m)`, `new Error(m, { cause })`, `new RangeError(…)` and `new TypeError(…)`
   of the same arguments, each the library exception its class stands for (#2499), `e.message`,
-  `e.cause`, and `instanceof` a class of the file, `Error` (every exception), `RangeError` (the
+  `e.cause`, the name of an error (#3703) - `e.name`, `String(e)`, `e.toString()`, a template hole and
+  `'…' + e` give node's `name: message`, the name alone for an empty message and the message alone for an
+  empty name; `this.name = '…'` and `e.name = '…'` are a field of the topmost class over `Error`, which starts
+  as `Error`, where the file may see the name (a read of it, the text of a caught error, or a throw no `try`
+  catches when the name is not the class's own), and are dropped elsewhere; a class without a store reads
+  `Error`; a class with the field has its text as its own (`IrClassType.Text`), which C# writes as `ToString`,
+  the text .NET prints for an unhandled exception; Rust (#3764), Perl (#3765) and Python (#3766) print their
+  own uncaught text as before; `console.log(e)` stays refused, as node writes the stack -, and `instanceof` a class of the file, `Error` (every exception), `RangeError` (the
   arithmetic family: besides one the source throws, only a `BigInt` division by zero and an invalid
   array length raise it) and `TypeError` (`NullReferenceException`: besides one the source throws, in a
   typed import only a member access on `null` raises it). An error made without a message has the

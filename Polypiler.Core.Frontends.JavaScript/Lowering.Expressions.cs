@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Acornima;
@@ -15,6 +16,9 @@ internal sealed partial class Lowering {
   /// <param name="Type">The type of the value, which can be narrower than the type the IR computes it in.</param>
   private readonly record struct Typed(IrExpr Expr, JsType Type);
 
+  /// <summary>The operands whose union is being lowered before the member an operator takes of it (#3015).</summary>
+  private readonly HashSet<Node> _taking = [];
+
   private Typed Evaluate(Node node, Coercion coercion = Coercion.None) {
     var expression = this.Expression(node, coercion);
     var type = types.Of(node, coercion);
@@ -24,8 +28,32 @@ internal sealed partial class Lowering {
 
   /// <summary>Lowers an expression where the given coercion is applied to its value.</summary>
   private IrExpr Expression(Node node, Coercion coercion = Coercion.None) {
+    // The operand behind a BigInt or a Number: node evaluates it before it throws the TypeError of the first (#3015).
+    if (this._mismatches.Remove(node, out var mismatch))
+      return this.ThenChecked(this.Expression(node, coercion), mismatch);
+
+    // An operand that is a BigInt or a Number is the member an operator takes of it (#3015), node's TypeError where it holds the other.
+    // What a compound assignment reads is a substitute, of the union as well.
+    if (types.PartAt(node) is { Ir: { } taken } && this._taking.Add(node))
+      try {
+        var whole = this.Expression(node, coercion);
+        var operand = new Typed(whole, JsType.Of(whole.Type));
+        return !whole.Type.IsUnion ? whole
+          : this._followers.Remove(node, out var follower) ? this.FromUnionBefore(operand, taken, node, follower)
+          : this.FromUnion(operand, taken, node);
+      } finally {
+        this._taking.Remove(node);
+      }
+
     if (this._substitutes.TryGetValue(node, out var substitute))
       return substitute;
+
+    // A write to an Array that may be frozen throws, or is refused (#3477).
+    if (this.FrozenWrite(node) is { } frozen)
+      return frozen;
+
+    if (node is AssignmentExpression { Right: AssignmentExpression } chained)
+      this.FrozenChain(chained);
 
     // The key of a key loop is the constant of the key being written out; a test of it against a literal is decided (#1373).
     if (this.KeyOf(node) is { } key)
@@ -158,6 +186,8 @@ internal sealed partial class Lowering {
     switch (this._model.Bindings.GetValueOrDefault(identifier)) {
       case Variable variable when this._views.ContainsKey(variable):
         throw this.Unsupported(identifier, $"the DataView '{identifier.Name}' used other than by its methods get… and set…");
+      case Variable variable when this._typedViews.ContainsKey(variable):
+        throw this.Unsupported(identifier, $"the typed array '{identifier.Name}' over an ArrayBuffer used other than for its elements and its length");
       case Variable variable:
         // An array or an object read only for a member of it - x.length, x[i], x.m() - throws a TypeError in JavaScript while x
         // is still undefined, as the IR's null it then starts as traps where it is read (#2659); any other read of it is refused.
@@ -188,7 +218,7 @@ internal sealed partial class Lowering {
         // Infinity and NaN are properties of the global object no declaration of the file hides (§19.1.1, §19.1.2).
         return this.FunctionValue(identifier)
           ?? (JavaScriptFloatApi.FindConstant(identifier.Name) is { } global ? Number(global.Value) : null)
-          ?? throw this.Unsupported(identifier, types.IsGlobal(identifier.Name) ? $"reading the variable {identifier.Name} before its declaration" : identifier.Name);
+          ?? throw this.Unsupported(identifier, types.IsGlobal(identifier.Name) && !this._model.IsVar(identifier.Name) ? $"reading the variable {identifier.Name} before its declaration" : identifier.Name);
     }
   }
 
@@ -198,6 +228,7 @@ internal sealed partial class Lowering {
   /// array stores, which is not what JavaScript's prefix form yields, so that form is refused.
   /// </summary>
   private IrExpr StepValue(UpdateExpression step) {
+    this.RefuseUnionStep(step);
     if (step.Argument is MemberExpression member && this.FieldStepValue(step, member) is { } field)
       return field;
 
@@ -337,6 +368,9 @@ internal sealed partial class Lowering {
 
     var operation = types.Decide(op, left, right, coercion);
     var operand = operation.Operand!;
+    if (types.PartAt(left) is not null && this.Acts(right))
+      this._followers[left] = right;
+
     IrExpr expression;
     switch (operation.Plan) {
       case Plan.Bitwise:
@@ -375,7 +409,8 @@ internal sealed partial class Lowering {
         expression = this.StringComparison(op, left, right);
         break;
       case Plan.Power:
-        expression = new IrIntrinsic(IrIntrinsicOp.PowEcma, IrType.F64, [this.Float(left), this.Float(right)]);
+        var raised = this.Float(left);
+        expression = new IrIntrinsic(IrIntrinsicOp.PowEcma, IrType.F64, [raised, this.Exponent(raised, this.Element(right, Coercion.None) ?? this.Evaluate(right), right)]);
         break;
       case Plan.Compare:
         expression = this.AbsentOperandEquality(op, left, right, operand) ?? new IrBinary(Operation(op), this.To(this.Evaluate(left), operand, left), this.To(this.Evaluate(right), operand, right));
@@ -383,10 +418,16 @@ internal sealed partial class Lowering {
       case Plan.Big:
         // A quotient and a remainder of arbitrary-precision integers trap on a zero divisor, where JavaScript throws a RangeError.
         this.Divides |= op is Operator.Division or Operator.Remainder;
-        expression = new IrBinary(Operation(op), this.Big(left, coercion, operand), op is Operator.LeftShift or Operator.RightShift ? this.Count(right) : this.Big(right, coercion, operand));
+        // An operand that may be absent beside one that is a present BigInt throws where it is absent (#2850).
+        var shifts = op is Operator.LeftShift or Operator.RightShift;
+        expression = new IrBinary(Operation(op), this.Big(left, coercion, operand, !types.Of(right).IsAbsent),
+          shifts ? this.Count(right, !types.Of(left).IsAbsent) : this.Big(right, coercion, operand, !types.Of(left).IsAbsent));
         break;
       case Plan.Identity:
         expression = this.Identity(op, left, right, whole);
+        break;
+      case Plan.UnionIdentity:
+        expression = this.UnionIdentity(op, left, right);
         break;
       case Plan.Dynamic:
         expression = this.DynamicBinary(op, left, right);
@@ -408,6 +449,10 @@ internal sealed partial class Lowering {
 
         throw this.Unsupported(whole, $"{OperatorText(op)} on {types.Of(left).Describe()} and {types.Of(right).Describe()}");
     }
+
+    // An operator that reads its operands in another way than one by one would lose the TypeError.
+    if (this._followers.Remove(left) | this._mismatches.Remove(right))
+      throw this.Unsupported(whole, $"{OperatorText(op)} on {types.Whole(left).Describe()} and an operand with an effect");
 
     return new Typed(expression, operation.Result);
   }
@@ -460,12 +505,12 @@ internal sealed partial class Lowering {
   /// The count of a <c>BigInt</c> shift as the <c>i32</c> the IR shifts by: a literal as it is, any
   /// other <c>BigInt</c> converted with the overflow trap, where JavaScript runs out of memory.
   /// </summary>
-  private IrExpr Count(Node count) {
+  private IrExpr Count(Node count, bool throwsAbsent = false) {
     if (count is BigIntLiteral literal && literal.Value >= int.MinValue && literal.Value <= int.MaxValue)
       return new IrConst(IrType.I32, (long)literal.Value);
 
-    var value = this.Evaluate(count);
-    if (value.Type.Kind != JsKind.BigInt)
+    var value = this.Held(this.Evaluate(count), throwsAbsent);
+    if (value.Type is not { Kind: JsKind.BigInt, IsAbsent: false })
       throw this.Unsupported(count, $"{value.Type.Describe()} as a bigint");
 
     this.TrapsRange = true;
@@ -476,13 +521,18 @@ internal sealed partial class Lowering {
     if (this.Diverges(choice.Consequent) || this.Diverges(choice.Alternate))
       throw this.NoValue(choice);
 
-    var condition = this.Condition(choice.Test);
     if (types.Of(choice).Ir is not { IsStorable: true } type) {
+      this.Condition(choice.Test);
       this.Expression(choice.Consequent);
       this.Expression(choice.Alternate);
       throw this.Unsupported(choice, $"?: on {types.Of(choice.Consequent).Describe()} and {types.Of(choice.Alternate).Describe()}");
     }
 
+    // A test of whether an array has a method is decided by its type: only the branch taken is lowered (#3019).
+    if (this.ArrayMethodTest(choice.Test) is { } decided)
+      return this.Checked(decided, this.Value(decided.Holds ? choice.Consequent : choice.Alternate, type));
+
+    var condition = this.Condition(choice.Test);
     var (whenTrue, whenFalse) = this.Narrowed(choice.Test);
     // The branch that reads what the test proves present reads it present (#1409).
     var proven = types.PresentBranch(choice);
@@ -506,6 +556,12 @@ internal sealed partial class Lowering {
 
     if (!member.Computed && types.Of(member.Object).Shape is { } shape)
       return this.FieldOf(member, shape);
+
+    // An element of a typed array over a buffer of the function is the load of its bytes, and its length theirs by the width (#2926).
+    if (this.ElementsOver(member.Object) is { } over)
+      return member.Computed ? Read(LoadOver(over, this.Index(member.Property)))
+        : member.Property is Identifier { Name: "length" } ? new IrBinary(IrBinaryOp.Divide, new IrArrayLength(over.Bytes), I32(over.Element.Size))
+        : throw this.Unsupported(member, types.Text(member));
 
     if (member.Computed) {
       var array = this.Array(member.Object);
@@ -582,9 +638,11 @@ internal sealed partial class Lowering {
     if (call.Arguments.FirstOrDefault(argument => argument is Identifier && this._model.Bindings.GetValueOrDefault(argument) is EnumObject) is Identifier handed)
       return this.Name(handed);
 
-    // Of a value that is an Array or a typed array, a method that tells them apart - slice, map, sort, concat - is refused (#2344).
-    if (call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: var method } } invoked && types.Of(invoked.Object).IsMixed
-        && method is not ("indexOf" or "lastIndexOf" or "includes" or "join" or "at" or "forEach" or "every" or "some" or "reduce" or "find" or "findIndex" or "fill"))
+    // Of a value that is an Array or a typed array, a method that tells them apart - map, sort, concat - is refused (#2344). slice does not
+    // where they are one array type: it copies either into a new one of its kind, which the inference joins as well.
+    if (call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: var method } } invoked && types.Of(invoked.Object) is { IsMixed: true } mixed
+        && method is not ("indexOf" or "lastIndexOf" or "includes" or "join" or "at" or "forEach" or "every" or "some" or "reduce" or "find" or "findIndex" or "fill")
+        && !(method == "slice" && mixed is { IsGrowable: false, IsView: false }))
       throw this.Unsupported(call, $"{method} of a value that is an Array or a typed array");
 
     var arguments = call.Arguments;
@@ -690,8 +748,7 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// The array a call of <c>Object.freeze</c> hands over, which the translation takes as the value of
-  /// the call: an Array, whose elements nothing the translation keeps writes afterwards - a write to a
-  /// frozen Array is the deviation the caveat <c>js-frozen</c> names - or an object of a class of the file that nothing writes
+  /// the call: an Array, every later write to which throws or is refused (#3477), or an object of a class of the file that nothing writes
   /// once it is frozen (#2879), which is no deviation at all. A typed array, which JavaScript refuses to freeze unless it is empty,
   /// an object that may be written afterwards and anything else are refused.
   /// </summary>
@@ -705,7 +762,6 @@ internal sealed partial class Lowering {
     if (types.Of(frozen) is not { Kind: JsKind.Array, IsPlain: true })
       throw this.Unsupported(call, $"Object.freeze of {types.Of(frozen).Describe()}");
 
-    this.Freezes = true;
     return frozen;
   }
 
@@ -782,7 +838,7 @@ internal sealed partial class Lowering {
       if (member.Name.StartsWith("Number.is", System.StringComparison.Ordinal) && value.Type.Kind != JsKind.Number && value.Type.IsVariantable)
         return this.NumberTest(member, value, argument);
 
-      arguments.Add(this.Float(value, argument));
+      arguments.Add(member.Name == "Math.pow" && arguments.Count == 1 ? this.Exponent(arguments[0], value, argument) : this.Float(value, argument));
     }
 
     return member.Lower(arguments) ?? throw this.Unsupported(call, $"{member.Name} of anything but a variable or a constant");
@@ -793,7 +849,7 @@ internal sealed partial class Lowering {
       return this.Invocation(call);
 
     var target = types.ModelOf(callee);
-    if (target.Problem is not null || target.Parameters.Exists(parameter => parameter.Entry is { Kind: JsKind.Conflict, IsDynamic: false } || parameter.Entry.Ir is { IsStorable: false }))
+    if (target.Problem is not null || target.Parameters.Exists(parameter => parameter.Entry is { Kind: JsKind.Conflict, IsDynamic: false, IsBigOrNumber: false } || parameter.Entry.Ir is { IsStorable: false }))
       throw this.Unsupported(call, $"a call of {callee.Name}, which cannot be imported");
 
     if (Extra(call.Arguments, target.Parameters.Count))
@@ -904,6 +960,10 @@ internal sealed partial class Lowering {
     // The buffer of a const that nothing but new DataView reads is the bytes the views read and write (#2530).
     if (name == "ArrayBuffer" && this._viewedBuffers.Contains(creation) && arguments is [not SpreadElement])
       return new IrNewArray(IrType.Array(IrType.U8), this.Length(this.Evaluate(arguments[0]), arguments[0]));
+
+    // A Uint8Array over a buffer of the function is its bytes; any other typed array over one is read only for its elements (#2926).
+    if (this.BufferView(creation) is { } over)
+      return over.Element == IrType.U8 ? over.Bytes : throw this.Unsupported(creation, $"new {name} over an ArrayBuffer used other than for its elements and its length");
 
     if (name is null || !TypeInference.TypedArrays.TryGetValue(name, out var element))
       throw this.Unsupported(creation, $"new {types.Text(creation.Callee)}");
@@ -1044,6 +1104,10 @@ internal sealed partial class Lowering {
     if (node is LogicalExpression loose && this.EitherAbsent(loose) is { } absent)
       return absent;
 
+    // Before the operands are lowered: one that whether an array has a method rules out is not (#3019).
+    if (this.ArrayMethodTruth(node) is { } feature)
+      return feature;
+
     if (node is LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } logical) {
       var or = logical.Operator == Operator.LogicalOr;
       var (whenTrue, whenFalse) = this.Narrowed(logical.Left);
@@ -1087,10 +1151,21 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether a value that is evaluated already counts as true, by the rules of <see cref="Condition"/>.</summary>
   private IrExpr Truth(Typed evaluated, Node node) {
+    // An absent BigInt is false, whichever absent value it is, and a present one is true unless it is 0n (#2850).
+    if (evaluated is { Type: { Kind: JsKind.BigInt, MayBeUndefined: true }, Expr.Type: { IsOptional: true, Underlying.IsBigInt: true } }
+        && !(evaluated.Expr is IrLocalRef { Local: var tested } && this._present.Contains(tested))) {
+      var (held, read) = this.Bound(evaluated.Expr);
+      return new IrBinary(IrBinaryOp.LogicalAnd, new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(held)),
+        new IrBinary(IrBinaryOp.NotEqual, new IrUnwrap(read) { IsTested = true }, new IrBigConst(0)));
+    }
+
     var value = this.Present(evaluated, node);
     switch (value.Type.Kind) {
       case JsKind.Boolean:
         return value.Expr;
+      // A BigInt or a Number counts as true as the member it holds does (#3015).
+      case JsKind.Conflict when value.Expr.Type.IsUnion:
+        return this.Split(value, member => this.Truth(member, node));
       case JsKind.Conflict:
         return this.Helper(JsHelpers.Truthy, IrType.Bool, value.Expr);
       case JsKind.Number when value.Type.IsInteger:
@@ -1148,6 +1223,9 @@ internal sealed partial class Lowering {
     if (tested && value.Expr.Type.IsNullable && (value.Type.IsAbsent || effect && !value.Expr.Type.IsList))
       return new IrUnary(IrUnaryOp.LogicalNot, new IrIsNull(value.Expr));
 
+    if (TestsClass(value.Expr))
+      throw this.Unsupported(node, $"{name} of {types.Text(node)}, which only some of the classes below declare");
+
     if (effect)
       throw this.Unsupported(node, $"{name} of an operand with an effect");
 
@@ -1179,6 +1257,46 @@ internal sealed partial class Lowering {
 
   private IrExpr Float(Node node) => this.Float(this.Element(node, Coercion.None) ?? this.Evaluate(node), node);
 
+  /// <summary>
+  /// The exponent of a power of the constant 2: a whole double that is never NaN and that the int32 holds is computed as a double, as
+  /// before, and only its result is that integer made a float again, so that the legalization makes the power <c>ScaleB(1, n)</c> rather
+  /// than the exponential (#3401). <c>bitPos % 8</c> stays the remainder of the double, rounded as it is past 2^53; its -0 is the 0 that
+  /// gives the same power. Any other exponent, and the exponent of any other base, is the double; so is one that <see cref="Magnitude"/>
+  /// does not prove finite: its type is that of the integers alone, where a remainder of an infinity or an element past the end is a NaN.
+  /// </summary>
+  private IrExpr Exponent(IrExpr raised, Typed value, Node node) {
+    var exponent = this.Float(value, node);
+    return raised is IrConst { Type: var type } two && type == IrType.F64 && two.Value == IrOperators.Bits(IrType.F64, 2.0)
+      && value.Type is { IsWhole: true, IsAbsent: false, MayBeNaN: false } whole && whole.Within(IrType.I32) && this.Magnitude(exponent) is not null
+        ? Convert(new IrConvert(IrType.I32, exponent, IrConversion.Saturate), IrType.F64)
+        : exponent;
+  }
+
+  /// <summary>The bits below which the constants of a function that hold a finite double stay, by the very local: one of another function may have its name (<see cref="Magnitude"/>).</summary>
+  private readonly Dictionary<IrLocal, int> _magnitudes = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// The number of bits below whose power of 2 a double stays, whatever the program does, or <see langword="null"/> where it may be an
+  /// infinity or a NaN (#3401): integers made doubles and finite constants, their sums, differences and products as long as they stay
+  /// below 2^1023, remainders by a constant that is not 0, and constants of the function that hold one of these.
+  /// </summary>
+  private int? Magnitude(IrExpr value) {
+    var bits = value switch {
+      IrConst { Type.Kind: IrTypeKind.F64 } constant => Finite(constant),
+      IrConvert { Operand.Type: { IsInteger: true, Bits: var width } } => width,
+      IrLocalRef { Local: var local } => this._magnitudes.TryGetValue(local, out var held) ? held : null,
+      IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Left: var left, Right: var right } => this.Magnitude(left) is { } a && this.Magnitude(right) is { } b ? int.Max(a, b) + 1 : null,
+      IrBinary { Op: IrBinaryOp.Multiply, Left: var left, Right: var right } => this.Magnitude(left) + this.Magnitude(right),
+      IrBinary { Op: IrBinaryOp.Remainder, Left: var left, Right: IrConst divisor } => this.Magnitude(left) is not null && Finite(divisor) is > 0 and var below ? below : null,
+      _ => (int?)null
+    };
+    return bits < 1023 ? bits : null;
+
+    // An integer divisor other than 0 has a bit at least; a fraction below 1 has none and proves nothing here.
+    static int? Finite(IrConst constant)
+      => BitConverter.Int64BitsToDouble(constant.Value) is var number && !double.IsFinite(number) ? null : number == 0 ? 0 : int.Max(0, Math.ILogB(number) + 1);
+  }
+
   /// <summary>A Number where an integer is required, as a double: itself where it has no fraction, else a <c>RangeError</c>.</summary>
   private IrExpr Integral(Typed value, Node node) => this.Helper(JsHelpers.Integer, IrType.F64, this.Float(value, node));
 
@@ -1200,10 +1318,22 @@ internal sealed partial class Lowering {
   private IrExpr Word(Node node, Coercion coercion, IrType type) => Convert(this.Present(this.Evaluate(node, TypeInference.Modulo(coercion)), node).Expr, type);
 
   /// <summary>An operand of a 64-bit operation under a wrapper: a <c>BigInt</c> of which only the value modulo 2^64 matters.</summary>
-  private IrExpr Big(Node node, Coercion coercion, IrType type) {
-    var value = this.Evaluate(node, coercion);
+  private IrExpr Big(Node node, Coercion coercion, IrType type, bool throwsAbsent = false) {
+    var value = this.Held(this.Evaluate(node, coercion), throwsAbsent);
     return value.Type is { Kind: JsKind.BigInt, IsAbsent: false } ? Convert(value.Expr, type) : throw this.Unsupported(node, $"{value.Type.Describe()} as a bigint");
   }
+
+  /// <summary>
+  /// The BigInt an operand that may be absent holds (#2850): the variable a test proved present, or, beside a BigInt that is
+  /// present, the value unwrapped where it is read. <c>null op 1n</c> throws a TypeError, as ToNumeric makes the Number 0 of null, and
+  /// the unwrap traps there and nowhere else. Anywhere else - <c>null * null</c> is the Number 0, <c>~null</c> is -1 - the value stays
+  /// as it is, which the caller refuses.
+  /// </summary>
+  private Typed Held(Typed value, bool throwsAbsent)
+    => value is not { Type.Kind: JsKind.BigInt, Expr.Type.IsOptional: true } ? value
+      : value.Expr is IrLocalRef { Local: var local } && this._present.Contains(local) ? new Typed(new IrUnwrap(value.Expr) { IsTested = true }, value.Type.Present)
+      : throwsAbsent && value.Type.IsAbsent ? new Typed(new IrUnwrap(value.Expr), value.Type.Present)
+      : value;
 
   /// <summary>
   /// An expression where a type is fixed: a result, an argument, the value of a variable. An array
@@ -1271,6 +1401,18 @@ internal sealed partial class Lowering {
       if (argument is ArrayExpression { Elements: var items } literal && type.IsList && items.Any(item => item is SpreadElement))
         return this.SpreadList(literal, type, true);
 
+      // A literal of Arrays another place may hold, each a row of a list the function only reads, takes copies of them: nobody
+      // writes a copy, so nobody sees it is one (#3827, Shake([pub], n) of asymmetric/hawk.js).
+      if (argument is ArrayExpression { Elements: var rows } && type.IsList && rows.All(item => item is not null and not SpreadElement)) {
+        var copying = this._copiedRows;
+        this._copiedRows = new HashSet<Node>(rows.OfType<Node>(), ReferenceEqualityComparer.Instance);
+        try {
+          return this.Value(argument, type);
+        } finally {
+          this._copiedRows = copying;
+        }
+      }
+
       if (argument is not ArrayExpression && types.Of(argument).Ir is { } nesting && Renests(nesting, type) && this.Expression(argument) is var nested && Renests(nested.Type, type))
         return this.Renested(nested, type);
     }
@@ -1300,6 +1442,9 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether an argument is lowered, which a function may write through: no copy of wider numbers is taken of it (#2519).</summary>
   private bool _passing;
+
+  /// <summary>The elements of a literal given where a list of rows the callee only reads is expected, which a copy may take (#3827).</summary>
+  private HashSet<Node> _copiedRows = [];
 
   /// <summary>Whether the elements of an array of one type hold every element of another, as a number of a wider type does, an optional one too (#2732).</summary>
   private static bool Holds(IrType array, JsType given)
@@ -1349,9 +1494,10 @@ internal sealed partial class Lowering {
 
       // new Array(n) where a list is expected is a list of n elements: each the value a new array of the length holds, or
       // for elements no array holds - arrays, objects, collections - the null reference (#2341), and for optional numbers a
-      // hole, which reads undefined (#2732).
+      // hole, which reads undefined (#2732). One of BigInts and Numbers holds the zero of the first member of its union (#3015).
       if (node is NewExpression { Callee: Identifier { Name: "Array" } sized, Arguments: [not SpreadElement] } length && !this._model.Bindings.ContainsKey(sized))
         return type.Element!.IsNumeric || type.Element == IrType.Bool || type.Element.IsBigInt || type.Element.IsStruct || type.Element.IsString || type.Element.IsFunction
+            || IrUnions.Zero(type.Element) is not null
           ? ListOp(IrCollectionOp.ListFromArray, type, this.New(length, IrType.Array(type.Element)))
           : type.Element.IsNullable || type.Element.IsOptional ? new IrCall(this.NullList(type), type, [Convert(this.ArrayLength(length.Arguments[0]), IrType.I32)])
           : throw this.Unsupported(length, $"new Array of a length where a list of {JsType.Spell(type.Element)} is expected");
@@ -1381,6 +1527,13 @@ internal sealed partial class Lowering {
 
     if (value.Expr.Type == IrType.Variant)
       return this.Unboxed(value.Expr, type, node);
+
+    // A BigInt or a Number goes into a union as the member of its kind, and comes out of one as the member a place of a type takes (#3015).
+    if (value.Expr.Type.IsUnion && type != value.Expr.Type)
+      return type.IsUnion ? this.Split(value, member => this.IntoUnion(member, type, node)) : this.FromUnion(value, type, node);
+
+    if (type.IsUnion && !value.Expr.Type.IsUnion)
+      return this.IntoUnion(value, type, node);
 
     if (this.ToOptional(value, type, node) is { } optional)
       return optional;
@@ -1491,7 +1644,7 @@ internal sealed partial class Lowering {
       // A typed array enters a list as a copy only where no other holder writes it after (#2688): a write through the copy would
       // be seen through the typed array in JavaScript. An array JSDoc states, which its calls may give as either, is copied as an
       // Array is (#2571).
-      if (type.IsList && value.Type is { Kind: JsKind.Array, IsPlain: false, IsStated: false } && !this.IsFresh(node) && !this.IsMoved(node))
+      if (type.IsList && value.Type is { Kind: JsKind.Array, IsPlain: false, IsStated: false } && !this.IsFresh(node) && !this.IsMoved(node) && !this._copiedRows.Contains(node))
         throw this.Unsupported(node, $"{value.Type.Describe()} another place may hold where a list is expected");
 
       this.CopiesArray = true;
@@ -1514,6 +1667,11 @@ internal sealed partial class Lowering {
       var made = new IrConditional(new IrIsNull(once), new IrNull(type), Copied(once));
       return into.Count == 0 ? made : new IrBlockValue(new IrBlock(into), made);
     }
+
+    // A new list of arrays a slice or a concat makes where a variable of lists is declared, or of lists where one of arrays is, is a
+    // new one of copies of its rows where nobody writes the rows of the one or the other: nobody sees they are copies (#2810).
+    if (Renests(from, type) && types.OnlyReadsRowsOf(node, this._model))
+      return this.Renested(value.Expr, type);
 
     // Every BigInt is an arbitrary-precision integer.
     if (type.IsBigInt && value.Type.Kind == JsKind.BigInt)
@@ -1541,6 +1699,10 @@ internal sealed partial class Lowering {
     var exact = value.Type.Kind is JsKind.Number or JsKind.BigInt && type.IsNumeric && (type.IsInteger
       ? value.Type.Float == 0 && !value.Type.IsUnbounded && value.Type.Within(type) && from.IsLong == type.IsLong
       : type == IrType.F64 && value.Type.Kind == JsKind.Number);
+    // The undefined of a call that returns nothing, where the IR has no expression for the call and its value.
+    if (from == IrType.Void && value is { Type.Kind: JsKind.Undefined, Expr: not IrNull })
+      throw this.Unsupported(node, $"the undefined of {types.Text(node)} inside an expression");
+
     return exact ? Convert(value.Expr, type) : throw this.Unsupported(node, $"{JsType.Spell(value.Type.Ir ?? from)} where {JsType.Spell(type)} is expected");
   }
 

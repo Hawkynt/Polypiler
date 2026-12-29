@@ -29,11 +29,11 @@ Feature: Go backend: counters of loops
     Then the package does not contain "pos float64"
     And "p" of 0 is 2660083 and of 1 is 8424884
 
-  Scenario: A position in a loop a quotient bounds stays a float
-    Given the JavaScript source "export function q(n) { const a = [3, 1, 4, 1]; const m = (n | 0) / 2; let t = 0; let pos = 0; for (let r = 0; r < m; r++) { t = (t * 7 + a[pos]) | 0; pos += 2; } return t; }"
+  Scenario: A position by 16 in a loop a root bounds stays a float
+    Given the JavaScript source "export function q(n) { const a = [3, 1, 4, 1]; const m = Math.sqrt(n | 0); let t = 0; let pos = 0; for (let r = 0; r < m; r++) { t = (t * 7 + a[(pos >> 4) & 3]) | 0; pos += 16; } return t; }"
     When it is translated to Go
     Then the package contains "pos float64"
-    And "q" of 4 is 25 and of 1 is 3
+    And "q" of 4 is 22 and of 1 is 3
 
   Scenario: The test of an index in front of a read compares integers
     Given the JavaScript source "export function f(n) { const a = [3, 1, 4, 1, 5, 9, 2]; let t = n | 0; for (let i = 0; i < a.length; i += 2) t = (t * 7 + (a[i] | 0) + (a[i + 1] | 0) + (a[i - 1] | 0)) | 0; return t; }"
@@ -55,6 +55,24 @@ Feature: Go backend: counters of loops
     And the package does not contain "int64(plyUTF16Len(s))"
     And the package contains "plySubstring(s, int32(i), min(int32(2), length-int32(i)))"
     And "h" of 1 is 265 and of 0 is 16
+
+  Scenario: A part whose positions are clamped is a slice expression
+    Given the JavaScript source "export function p(n) { n = n | 0; const d = new Uint8Array(n); for (let i = 0; i < n; i++) d[i] = i + 1; const h = d.slice(0, 6), t = d.slice(-2), m = d.slice(3, 5); let r = h.length * 100 + t.length * 10 + m.length; for (const x of h) r = (r * 3 + x) | 0; for (const x of t) r = (r * 3 + x) | 0; for (const x of m) r = (r * 3 + x) | 0; return r; }"
+    When it is translated to Go
+    Then the package contains "d[:min(6, len(d))]"
+    And the package contains "d[max(len(d)-2, 0):]"
+    And the package contains "d[min(3, len(d)):min(5, len(d))]"
+    And the package does not contain "plySlice"
+    And "p" of 0 is 0 and of 1 is 994
+    And "p" of 4 is 922336 and of 5 is 10289195
+    And "p" of 6 is 36772667 and of 7 is 36772703
+
+  Scenario: A part up to a position nothing is known of is a slice expression too
+    Given the JavaScript source "export function q(n) { n = n | 0; const d = new Uint8Array([5, 6, 7, 8]); let r = 0; for (const x of d.slice(n, 3)) r = r * 10 + x; return r; }"
+    When it is translated to Go
+    Then the package contains "d[t:max("
+    And "q" of 1 is 67 and of -2 is 7
+    And "q" of 3 is 0 and of -9 is 567
 
   Scenario: A start nothing has tested is still clamped
     Given the JavaScript source "export function g(n) { n = n | 0; const s = n > 5 ? 'abcdef' : 'abc'; return s.substr(n, 2).length; }"
@@ -102,7 +120,7 @@ Feature: Go backend: counters of loops
     Given the JavaScript source "const HALF = 9; const START = Math.floor(HALF / 4); /** @param {uint8[]} ek */ function g(ek) { let t = 0; let k = START; for (let r = 0; r < HALF / 3; r++) { t = (t * 3 + ek[k++]) | 0; t = (t * 5 + ek[k++]) | 0; } return t; } /** @param {int32} n */ export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50, 60, 70, n])); }"
     When it is translated to Go
     Then the package does not contain "float64(int32("
-    And the package contains "ek[t3]"
+    And the package contains "ek[t2]"
     And "f" of 1 is 9276 and of 9 is 9284
 
   Scenario: A position that begins at a variable of the module something writes stays a float's

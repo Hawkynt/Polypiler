@@ -65,6 +65,12 @@ public static class CSharpFrontend {
   /// </summary>
   public const string ExceptionClass = "cs-exception-class";
 
+  /// <summary>
+  /// The caveat of a module that sorts by a comparison of the source: what the comparison throws, such as an
+  /// index out of range, leaves the sort as it is, where .NET wraps it in an <c>InvalidOperationException</c>.
+  /// </summary>
+  public const string Sort = "cs-sort";
+
   private static readonly Lazy<MetadataReference> _coreLibrary = new(() => Loaded(typeof(object).Assembly));
   private static readonly Lazy<MetadataReference> _runtime = new(() => Loaded(System.Reflection.Assembly.Load("System.Runtime")));
   private static readonly Lazy<MetadataReference> _console = new(() => Loaded(typeof(Console).Assembly));
@@ -141,7 +147,7 @@ public static class CSharpFrontend {
 
   private static ImportResult Import(IReadOnlyList<CSharpSource> files, bool checkedByDefault, IReadOnlyList<CSharpInstantiation> instantiations, IReadOnlyDictionary<string, IrIntrinsicOp> intrinsics) {
     ArgumentNullException.ThrowIfNull(instantiations);
-    var trees = files
+    var trees = SortingSource.Beside(files)
       .Select(file => CSharpSyntaxTree.ParseText(file.Text, new CSharpParseOptions(LanguageVersion.Latest), file.Path))
       .ToList();
     var needsLinq = files.Any(file => file.Text.Contains("Linq", StringComparison.Ordinal));
@@ -174,8 +180,9 @@ public static class CSharpFrontend {
       return new(null, errors);
 
     compilation = ScalarPaths.Of(compilation);
-    var parts = compilation.SyntaxTrees.Select(tree => (tree.FilePath, new BoundModel(compilation.GetSemanticModel(tree)), tree.GetCompilationUnitRoot())).ToList();
-    return new Lowering(parts[0].FilePath, parts[0].Item2) { Requested = instantiations, Intrinsics = intrinsics }.Run(parts);
+    var model = new BoundModel(compilation.GetSemanticModel(compilation.SyntaxTrees[0]));
+    var parts = compilation.SyntaxTrees.Select(tree => (tree.FilePath, model.Of(tree), tree.GetCompilationUnitRoot())).ToList();
+    return new Lowering(parts[0].FilePath, model) { Requested = instantiations, Intrinsics = intrinsics }.Run(parts);
   }
 
   /// <summary>

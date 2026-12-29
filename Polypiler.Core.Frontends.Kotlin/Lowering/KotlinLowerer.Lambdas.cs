@@ -38,6 +38,9 @@ internal sealed partial class KotlinLowerer {
 
     public Loop? Exit { get; set; }
 
+    /// <summary>The values of the labelled returns to the lambda while <see cref="InferResult"/> probes its type (#3419), which their type waits for.</summary>
+    public List<KExpression?>? Probed { get; init; }
+
   }
 
   /// <summary>A statement the lowering puts into a loop it builds through <see cref="For"/>: the body of an inlined lambda.</summary>
@@ -182,30 +185,33 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// The type of the result of a lambda: that of the last expression of its body, lowered to find out;
-  /// with <paramref name="charElement"/> its last parameter is a character, an element of a string.
+  /// with <paramref name="charElement"/> its last parameter is a character, an element of a string; with
+  /// <paramref name="nullable"/> a nullable value stays nullable, as a selector of <c>compareBy</c> takes it (#3191).
   /// </summary>
-  private IrType InferResult(KLambda lambda, IReadOnlyList<IrType> types, string? name = null, bool charElement = false) => this.Probe(() => this.Scoped(() => {
+  private IrType InferResult(KLambda lambda, IReadOnlyList<IrType> types, string? name = null, bool charElement = false, bool nullable = false) => this.Probe(() => this.Scoped(() => {
     var parameters = this.BindParameters(lambda, types, declare: true);
     if (charElement && parameters.Count > 0)
       this._charLocals.Add(parameters[^1]);
 
     var (loops, flags) = (this._loops.Count, this._flags.Count);
-    var frame = new LambdaFrame(lambda.Label ?? name, IrType.Void, inline: true);
+    var frame = new LambdaFrame(lambda.Label ?? name, IrType.Void, inline: true) { Probed = [] };
     this._lambdas.Add(frame);
     try {
       var scratch = new List<IrStmt>();
       foreach (var statement in lambda.Body.Take(lambda.Body.Count - 1))
         this.Statement(statement, scratch);
 
-      return lambda.Body.LastOrDefault() switch {
+      var type = lambda.Body.LastOrDefault() switch {
         KExpressionStatement { Expression: KIf { Else: not null } or KWhen or KTry } branching => this.BranchType(((KExpressionStatement)branching).Expression) ?? IrType.Void,
         KExpressionStatement { Expression: KThrowExpression or KJumpExpression or KIf { Else: null } or KCall { Callee: KName { Name: "println" or "print" } } } => IrType.Void,
         // A safe call stays nullable: { x?.let(::C) } gives a C? (#2740); any other value is the one
         // kotlinc proved it holds, a smart cast of a nullable variable included.
-        KExpressionStatement { Expression: var last } when IsSafeAccess(last) => this.Expression(last, null).Type,
+        KExpressionStatement { Expression: var last } when nullable || IsSafeAccess(last) => this.Expression(last, null).Type,
         KExpressionStatement { Expression: var last } => this.Value(this.Expression(last, null)).Type,
         _ => IrType.Void
       };
+      // A return@label null makes the value nullable: if (x) return@let null; x * 2 is an Int?.
+      return type != IrType.Void && !type.IsOptional && frame.Probed.Any(value => value is KNull) ? IrType.Optional(type) : type;
     } finally {
       this._lambdas.RemoveAt(this._lambdas.Count - 1);
       this._loops.RemoveRange(loops, this._loops.Count - loops);
@@ -264,6 +270,12 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Function, result, $"a return to the lambda '{result.Label}' from inside another lambda");
 
       this.PlainReturn(result, into);
+      return;
+    }
+
+    // While the type of the lambda is probed, a value returned to it waits for that type: return@use emptyList().
+    if (frame.Probed is { } probed) {
+      probed.Add(result.Value);
       return;
     }
 
@@ -422,12 +434,14 @@ internal sealed partial class KotlinLowerer {
     var others = call.Trailing is null ? call.Arguments.Take(call.Arguments.Count - 1).ToList() : call.Arguments.ToList();
     switch (member.Name) {
       case "let" or "also" or "run" or "apply" or "takeIf" or "takeUnless" when others.Count == 0:
-        return this.Scoping(member, lambda, expected);
+        return this.Scoping(member, lambda, call, expected);
       case "use" when others.Count == 0:
         return this.Used(member, lambda);
       // A safe call is the call of the map its receiver holds, which the safe call lowers (#2798).
       case "mapValues" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { } probed && (probed.IsOptional ? probed.Underlying! : probed).Kind == IrTypeKind.Map:
         return this.MapValues(member, call, lambda);
+      case "mapNotNull" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { } entries && (entries.IsOptional ? entries.Underlying! : entries).Kind == IrTypeKind.Map:
+        return this.MapNotNull(member, call, lambda);
       case "forEach" or "forEachIndexed" or "map" or "mapIndexed" or "filter" or "filterNot" or "any" or "all" or "none" or "count"
         or "sumOf" or "firstOrNull" or "lastOrNull" or "first" or "last" or "indexOfFirst" or "indexOfLast" or "maxOf" or "minOf"
         or "maxByOrNull" or "minByOrNull" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending"
@@ -473,6 +487,37 @@ internal sealed partial class KotlinLowerer {
     return new IrLocalRef(made);
   }
 
+  /// <summary>
+  /// <c>m.mapNotNull { (k, v) -> … }</c> of a map (#3566): a list of the lambda's values that are not null, of each
+  /// entry in the map's order, as the library fills an <c>ArrayList</c>.
+  /// </summary>
+  private IrExpr MapNotNull(KMember member, KCall call, KLambda lambda) {
+    var statements = new List<IrStmt>();
+    var saved = this._pending.ToList();
+    this._pending.Clear();
+    var map = this.Value(this.Expression(member.Receiver, null));
+    var entry = this.Entry(map.Type.Key!, map.Type.Element!, call);
+    var entryType = IrType.Object(entry.Type!);
+    var produced = this.InferResult(lambda, [entryType], "mapNotNull");
+    var type = this.Checked(IrType.List(produced.IsOptional ? produced.Underlying! : produced), call);
+    var source = this.NewLocal("source", map.Type);
+    var made = this.NewLocal("mapped", type);
+    var key = this.NewLocal("key", map.Type.Key!);
+    var value = this.NewLocal("value", map.Type.Element!);
+    statements.Add(new IrDeclare(source, map));
+    statements.Add(new IrDeclare(made, new IrCollection(IrCollectionOp.ListNew, type, [])));
+    var body = new List<IrStmt>();
+    var target = this.Inline(lambda, "mapNotNull", [new IrNew(entryType, entry.Type!.Constructors[0], [new IrLocalRef(key), new IrLocalRef(value)])], produced, body)!;
+    // A lambda that is never null adds every value, as the library's does.
+    body.Add(produced.IsOptional
+      ? new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(new IrLocalRef(target))),
+        new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(made), new IrUnwrap(new IrLocalRef(target)) { IsTested = true }]))]), null)
+      : new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(made), new IrLocalRef(target)])));
+    statements.Add(new IrForEachCollection(new IrLocalRef(source), EnumerationMode.Checked, key, value, new IrBlock(body)));
+    this.Restore(saved, statements);
+    return new IrLocalRef(made);
+  }
+
   /// <summary>The type of the elements a loop of the library runs over: found by a probe of the source.</summary>
   private IrType ElementOf(KExpression source) {
     if (this.RangeOf(source) is { } range)
@@ -489,7 +534,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The loops of the library: a pass per element, the lambda inlined into it.</summary>
   private IrExpr Looping(KMember member, KCall call, KLambda lambda, List<KExpression> others, IrType? expected) {
     if (member.Safe)
-      throw Refuse(KotlinFrontend.Function, member, $"?.{member.Name} is outside the imported subset");
+      return this.Safe(member.Receiver, receiver => call with { Callee = member with { Receiver = receiver, Safe = false } }, expected);
 
     var name = member.Name;
     var element = this.ElementOf(member.Receiver);
@@ -579,7 +624,10 @@ internal sealed partial class KotlinLowerer {
           body.Add(new IrIf(condition, new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), held]))]), null));
           Step(body);
         });
-        result = new IrLocalRef(list);
+        // Kotlin's filter of a String is a String of the characters kept (#3155).
+        result = this.Probe(() => this.Value(this.Expression(member.Receiver, null))).Type.IsString
+          ? new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnits, IrType.String, [new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(IrType.U16), [new IrLocalRef(list)])])
+          : new IrLocalRef(list);
         break;
       }
       case "any" or "all" or "none": {
@@ -855,15 +903,23 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// <c>let</c>, <c>also</c>, <c>run</c>, <c>apply</c>, <c>takeIf</c>, <c>takeUnless</c>: the receiver
-  /// evaluated once, the lambda inlined with it as <c>it</c> (or as <c>this</c>, which the subset
-  /// refuses), the result the lambda's or the receiver.
+  /// evaluated once, the lambda inlined with it as <c>it</c> (or as <c>this</c>, for <c>run</c> and
+  /// <c>apply</c>, #3760), the result the lambda's or the receiver.
   /// </summary>
-  private IrExpr Scoping(KMember member, KLambda lambda, IrType? expected) {
-    if (member.Name is "run" or "apply")
-      throw Refuse(KotlinFrontend.Function, member, $"{member.Name}, whose lambda sees its receiver as this, is outside the imported subset");
+  private IrExpr Scoping(KMember member, KLambda lambda, KCall call, IrType? expected) {
+    if (member.Name is "run" or "apply" && this.ScopeInPlace(call) is { } inPlace)
+      return inPlace;
 
     if (member.Safe)
-      return this.Safe(member.Receiver, receiver => new KCall(member with { Receiver = receiver, Safe = false }, [], lambda) { At = member.At }, expected);
+      return this.Safe(member.Receiver, receiver => {
+        // Only the null test stands before the call the safe one becomes, and Safe keeps its statements behind that.
+        var held = new KCall(member with { Receiver = receiver, Safe = false }, [], lambda) { At = member.At };
+        this._earlierOperands[held] = [];
+        return held;
+      }, expected);
+
+    if (member.Name is "run" or "apply")
+      return this.ReceiverScope(member.Name, member.Receiver, lambda, member);
 
     var receiver = this.Once(this.Value(this.Expression(member.Receiver, null)), "receiver");
     var statements = new List<IrStmt>();

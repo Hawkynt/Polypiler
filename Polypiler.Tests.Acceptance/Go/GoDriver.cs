@@ -86,7 +86,7 @@ internal static class GoDriver {
     		return "trap: integer overflow"
     	case strings.HasPrefix(text, "invalid memory address"):
     		return "trap: null reference"
-    	case text == "integer overflow", text == "divide by zero", text == "invalid operation", text == "index out of range", text == "argument out of range", text == "missing value", text == "invalid cast", text == "null reference", text == "key not found", text == "duplicate key":
+    	case text == "integer overflow", text == "divide by zero", text == "invalid operation", text == "index out of range", text == "argument out of range", text == "missing value", text == "invalid cast", text == "null reference", text == "key not found", text == "duplicate key", text == "invalid format", text == "unknown name":
     		return "trap: " + text
     	}
     	return "exception: " + text
@@ -162,6 +162,24 @@ internal static class GoDriver {
       var program = Path.Combine(directory, OperatingSystem.IsWindows() ? "program.exe" : "program");
       Assert.That(Run(directory, "build", "-o", program, "."), Is.EqualTo((0, "")), "go build");
       return [.. runs.Select(arguments => Execute(program, directory, environment, arguments))];
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
+  /// <summary>The functions the compiler inlines calls of while it builds a generated module, by what <c>-gcflags=-m</c> reports.</summary>
+  /// <param name="files">The files of the generated module.</param>
+  /// <returns>The name of every such function, once.</returns>
+  public static IReadOnlyList<string> Inlined(IReadOnlyList<GeneratedFile> files) {
+    const string Report = "inlining call to ";
+    var directory = Directory.CreateTempSubdirectory("polypiler-go-inlined-").FullName;
+    try {
+      foreach (var file in files)
+        File.WriteAllText(Path.Combine(directory, file.Path), file.Content);
+
+      var (exit, output) = Run(directory, "build", "-gcflags=-m", ".");
+      Assert.That(exit, Is.Zero, output);
+      return [.. output.Split('\n').Where(line => line.Contains(Report, StringComparison.Ordinal)).Select(line => line[(line.IndexOf(Report, StringComparison.Ordinal) + Report.Length)..].Trim()).Distinct()];
     } finally {
       Directory.Delete(directory, true);
     }

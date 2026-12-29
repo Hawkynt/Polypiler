@@ -12,7 +12,7 @@ internal sealed partial class TypeInference {
 
   /// <summary>
   /// Whether an object of a class may be frozen with nothing writing a field of it afterwards: no field of the class, of a class it
-  /// derives from or of one derived from it is stored or stepped outside a constructor of them, nor by such a constructor through
+  /// derives from or of one derived from it is stored, stepped or deleted outside a constructor of them, nor by such a constructor through
   /// anything but <c>this</c>. A freeze of <c>this</c>, <paramref name="freezing"/>, needs besides no store of a field of <c>this</c>
   /// behind it in the constructor, and no class derived from the class, whose constructor would store after it.
   /// </summary>
@@ -23,13 +23,14 @@ internal sealed partial class TypeInference {
 
     var keys = family.SelectMany(other => other.Fields).Select(field => field.Key).ToHashSet();
     foreach (var model in this._binders.Keys)
-      foreach (var flow in model.Flows.Where(flow => flow.Kind is FlowKind.FieldStore or FlowKind.FieldStep)) {
+      foreach (var flow in model.Flows.Where(flow => flow.Kind is FlowKind.FieldStore or FlowKind.FieldStep or FlowKind.Delete)) {
         var written = flow.Node switch {
           AssignmentExpression { Left: MemberExpression stored } => stored,
           UpdateExpression { Argument: MemberExpression stepped } => stepped,
+          UnaryExpression { Argument: MemberExpression removed } => removed,
           _ => null
         };
-        if (written is null || Binder.KeyOf(written) is not { } key || !keys.Contains(key))
+        if (written is null || Binder.DeletedKey(written) is not { } key || !keys.Contains(key))
           continue;
 
         var constructing = model.Candidate is { Member: MemberKind.Constructor, Class: { } owner } && family.Contains(owner) && written.Object is ThisExpression;

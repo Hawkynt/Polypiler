@@ -27,7 +27,7 @@ public sealed class ModuleInitializerTests {
   public void Initializer_IsFuncInit(string name, string profile) {
     var module = Starting(name, new IrGlobalAssign(_counter, Bin(IrBinaryOp.Multiply, new IrGlobalRef(_counter), I(3))));
     Assert.That(Problems(module, profile), Is.Empty);
-    Assert.That(Emit(module, profile), Does.Contain("var counter int32 = 5\n").And.Contain("func init() {\n\tcounter = counter * 3\n}\n"));
+    Assert.That(Emit(module, profile), Does.Contain("var counter int32 = 5\n").And.Contain("func init() {\n\tcounter *= 3\n}\n"));
   }
 
   [Test]
@@ -83,7 +83,7 @@ public sealed class ModuleInitializerTests {
 
   [Test]
   public void AGlobal_WhoseValueIsAnExpression_HasNoLiteral()
-    => Assert.That(Emit(Global(_table, new IrNewArray(_table, I(4)))), Does.Contain("var table []int32 = make([]int32, 4)\n").And.Not.Contain("func()"));
+    => Assert.That(Emit(Global(_table, new IrNewArray(_table, I(4)))), Does.Contain("var table = make([]int32, 4)\n").And.Not.Contain("func()"));
 
   /// <summary>A global whose value Go has no form for is refused by the reason of the construct (#3095).</summary>
   [Test]

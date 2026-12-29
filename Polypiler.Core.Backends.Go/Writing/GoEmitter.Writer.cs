@@ -36,6 +36,15 @@ public static partial class GoEmitter {
     /// <summary>Whether a call that makes a word of consecutive bytes is written as the load of the word (<see cref="GoWordCalls"/>).</summary>
     public bool ReadsWords { get; init; }
 
+    /// <summary>Whether a division (#3856) or a checked operation (#3920) the ranges show not to overflow is Go's own.</summary>
+    public bool KnowsRanges { get; init; }
+
+    /// <summary>The divisions and checked operations that never overflow, with whether they never trap: a divisor may be 0.</summary>
+    private Dictionary<IrExpr, bool> _fitting = [];
+
+    /// <summary>The parts of arrays and views that lie in them, each with its positions (#4066).</summary>
+    private readonly Dictionary<IrExpr, GoPart> _parts = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The helpers and library functions the package carries, their texts still empty; none before <see cref="Module"/> ran.</summary>
     public IReadOnlyList<HelperText> HelperTexts { get; private set; } = [];
 
@@ -88,6 +97,9 @@ public static partial class GoEmitter {
       this._module = module;
       this.Reserve();
       this._nulls = GoNullness.Of(module);
+      if (this.KnowsRanges)
+        this._fitting = GoKnownBounds.Fitting(module, this._nulls, this._parts);
+
       this.FindComparedArrays(module);
       this.FindMaps(module);
       this.FindLibraryClasses(module);
@@ -197,7 +209,7 @@ public static partial class GoEmitter {
 
     /// <summary>A name of the package's own for a helper the writer generates, which starts with <c>ply</c>.</summary>
     private string TakeHelper(string wanted) {
-      var name = GoNaming.Free(wanted, this._packageNames.Contains);
+      var name = GoNaming.Free(wanted, taken => this._packageNames.Contains(taken) || GoHelpers.Has(taken));
       this._packageNames.Add(name);
       return name;
     }

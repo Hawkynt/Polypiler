@@ -152,6 +152,9 @@ internal sealed partial class TypeInference {
           extension.Fields.Add(field);
         }
 
+        // The copy lacks the key where the object it is taken from does (#3832).
+        field.IsLate |= type.Field(key) is { IsLate: true };
+
         // A key a delete may remove from the object it comes from may be missing from the copy as well (#3834).
         if (copied && type.Field(key) is { Deletable: true } && !field.Deletable) {
           field.Deletable = true;

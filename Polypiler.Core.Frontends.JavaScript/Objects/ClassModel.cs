@@ -35,13 +35,19 @@ internal sealed record ClassField(string Key, Variable Variable, Node? Initializ
   public string? Stated { get; init; }
 
   /// <summary>
-  /// <c>undefined</c>, which a field declaration without a value gives the field when the constructor starts (#2375),
-  /// or <see langword="null"/> for a field with a value or none declared.
+  /// <c>undefined</c>, which a field declaration without a value gives the field when the constructor starts (#2375), as does a
+  /// field that code the constructor runs may read before the constructor assigns it (#3432); <see langword="null"/> for any other field.
   /// </summary>
   public Node? Undefined { get; set; }
 
   /// <summary>What the constructor stores into the field first: its value, <c>undefined</c> where it has none, or <see langword="null"/>.</summary>
   public Node? Start => this.Initializer ?? this.Undefined;
+
+  /// <summary>
+  /// Whether a store outside the constructor adds the field, <c>tests[i].key = k</c> (#2378), or a copy of the keys of an object
+  /// takes it from such a field: an object the store never reached has the field, which holds undefined, and lacks the key.
+  /// </summary>
+  public bool IsLate { get; set; }
 
   /// <summary>Whether the field is private, <c>#name</c>.</summary>
   public bool IsPrivate => this.Key.StartsWith('#');
@@ -74,12 +80,13 @@ internal sealed record ClassField(string Key, Variable Variable, Node? Initializ
   /// </summary>
   public IrField? Kind { get; set; }
 
-  /// <summary>Whether a <c>delete</c> of the file may remove the key from an object of the class (#3834).</summary>
+  /// <summary>Whether an object of the class may lack the key: a <c>delete</c> of the file removes it, or a store adds it later (#3834).</summary>
   public bool Deletable { get; set; }
 
   /// <summary>
   /// The field beside it in the IR that says whether a <c>delete</c> removed the key, which a store gives back (#3834): false
-  /// as the object is made, so only a class a <c>delete</c> reaches pays for it; <see langword="null"/> for any other field.
+  /// as the object is made, true for a key a store adds later, a literal lacks or a copy has yet to take. Only a class a
+  /// <c>delete</c> or such a store reaches pays for it; <see langword="null"/> for any other field.
   /// </summary>
   public IrField? Deleted { get; set; }
 
@@ -211,7 +218,7 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   /// class holds as the objects of that class do; otherwise the fields that are no private ones, the base class first.
   /// </summary>
   public IReadOnlyList<string> Keys => this.RecordKeys is { } record
-    ? [.. record, .. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => item.Undefined is not null && !record.Contains(item.Key)).Select(item => item.Key)]
+    ? [.. record, .. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => item.IsLate && !record.Contains(item.Key)).Select(item => item.Key)]
     : [.. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => !item.IsPrivate).Select(item => item.Key)];
 
   /// <summary>
@@ -222,6 +229,12 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
 
   /// <summary>Whether the fields are read-only and the constructor takes one value per field: the class of a frozen object's members or of a typedef.</summary>
   public bool IsValue => this.Frozen is not null || this.IsTypedef;
+
+  /// <summary>
+  /// Whether the top level hands the class or its prototype to other code - <c>Object.assign(C.prototype, …)</c>,
+  /// <c>const p = C.prototype</c>, <c>mix(C)</c> - which may give it members that <see cref="Members"/> does not list (#3691).
+  /// </summary>
+  public bool IsHandedOn { get; set; }
 
   /// <summary>Why the class cannot be imported whatever its members are, or <see langword="null"/>.</summary>
   public string? Problem { get; set; }
