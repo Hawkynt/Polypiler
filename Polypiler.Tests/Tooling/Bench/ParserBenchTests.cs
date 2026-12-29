@@ -151,11 +151,13 @@ public sealed class ParserBenchTests {
   private const int Every = -1;
 
   /// <summary>
-  /// Test design 4: the parsers of this build - Go, Java, Kotlin, Python, Rust, classic Visual Basic and x86
+  /// Test design 4: the parsers of this build - C, Go, Java, Kotlin, Python, Rust, classic Visual Basic and x86
   /// assembler text - run on their fixtures. A corpus meant to parse completely expects every file it holds, so a new fixture
   /// needs no edit here, and a file the parser refuses is named (#3732). The Java corpus holds javac's
-  /// refusals too (BadOctal.java, CaseOutsideSwitch.java, ...), so it keeps the count it accepts.
+  /// refusals too (BadOctal.java, CaseOutsideSwitch.java, ...) and the C corpus clang's (ErrWhileParen.c, ...),
+  /// so each keeps the count it accepts.
   /// </summary>
+  [TestCase("c", "c/syntax", 20)]
   [TestCase("go", "go/syntax", Every)]
   [TestCase("java", "java/syntax", 50)]
   [TestCase("kotlin", "kotlin", Every)]
@@ -207,6 +209,8 @@ public sealed class ParserBenchTests {
   [TestCase("python", "# coding: bogus\nx = 1\n", false)]
   [TestCase("python", "x = 1\n", true)]
   [TestCase("go", "package p\nfunc f() { x := }\n", false)]
+  [TestCase("c", "int x;\n", true)]
+  [TestCase("c", "int x\n", false)]
   [TestCase("java", "class A { }\n", true)]
   [TestCase("java", "class A {\n", false)]
   [TestCase("visualbasic", "Public Sub S()\nEnd Sub\n", true)]

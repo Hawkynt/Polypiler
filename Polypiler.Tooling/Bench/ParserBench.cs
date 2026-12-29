@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using Polypiler.Core;
 using Polypiler.Core.Frontends.Batch;
+using Polypiler.Core.Frontends.C;
 using Polypiler.Core.Frontends.Cpp;
 using Polypiler.Core.Frontends.Cpp.Syntax;
 using Polypiler.Core.Frontends.Go.Syntax;
@@ -46,6 +47,7 @@ public static class ParserBenchLanguages {
   /// <summary>Every language with at least one parser, by name.</summary>
   public static IReadOnlyDictionary<string, ParserBenchLanguage> All { get; } = new Dictionary<string, ParserBenchLanguage>(StringComparer.Ordinal) {
     ["batch"] = new("batch", ".bat", [new("generated", Batch)]),
+    ["c"] = new("c", ".c", [new("generated", C)]),
     ["cpp"] = new("cpp", ".cpp", [new("generated", CppGenerated)]),
     ["go"] = new("go", ".go", [new("generated", Go)]),
     ["java"] = new("java", ".java", [new("generated", Java)]),
@@ -141,6 +143,9 @@ public static class ParserBenchLanguages {
       return false;
     }
   }
+
+  private static bool C(byte[] source)
+    => CFrontend.Parse("bench.c", System.Text.Encoding.UTF8.GetString(source)).Tree is not null;
 
   private static bool Go(byte[] source) {
     try {
