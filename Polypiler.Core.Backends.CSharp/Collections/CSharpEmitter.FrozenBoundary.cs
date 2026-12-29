@@ -168,9 +168,22 @@ public static partial class CSharpEmitter {
         .Concat(this.Faces.Methods.Where(face => face.Owner == type).Select(face => (object)face.Method)).ToList();
       foreach (var member in members) {
         this._faceNames[member] = names[member];
-        names[member] = Behind(names[member], [.. names.Values.Select(name => name.TrimStart('@')), this.DeclaredName(type).TrimStart('@')]);
+        names[member] = Behind(names[member], [.. names.Values.Select(name => name.TrimStart('@')), this.DeclaredName(type).TrimStart('@'), .. this.ClassMemberNames]);
       }
     }
+
+    private HashSet<string>? _classMemberNames;
+
+    /// <summary>
+    /// The name of every member of every class of the module, as it is and as C# spells it: a writable member behind a face takes none of
+    /// them, as one of a class below would hide it and one of a class above would be hidden by it.
+    /// </summary>
+    private HashSet<string> ClassMemberNames => this._classMemberNames ??= [.. this._module.Types.OfType<IrClassType>().Where(type => type.IsDefined)
+      .Select(type => Names([
+        .. type.Fields.Select(member => member.Name), .. type.Properties.Select(property => property.Name), .. type.Methods.Select(method => method.Name),
+        .. type.StaticFields.Select(global => global.Name[(type.Name.Length + 1)..])
+      ], []))
+      .SelectMany(names => names.Keys.Concat(names.Values.Select(name => name.TrimStart('@'))))];
 
     /// <summary>Gives each exported table and public function that is a face a writable member behind it, and the face the public name.</summary>
     private void NameModuleFaces() {

@@ -104,6 +104,27 @@ public sealed class CSharpFrozenBoundaryTests {
     Assert.That(System.Convert.ToDouble(GeneratedCSharp.Compile(Emitted(module, CSharpProfile.Default), false).Method("run").Invoke(null, [])), Is.EqualTo(expected));
   }
 
+  /// <summary>
+  /// The writable member behind a face has a name no class of the module uses: one of a class below would hide it from that class's code
+  /// and one of a class above would be hidden by it, which reads another Array without a word where the types agree.
+  /// </summary>
+  [TestCase("class A { constructor() { /** @type {number[]} */ this.S = Object.freeze([1, 2]); } W } class B extends A { constructor() { super(); /** @type {number[]} */ this.SMutable = [7, 8]; } sum() { return this.S[1] * 10 + this.SMutable[1]; } } function make() { return new B(); } function run() { return make().sum() + A.t([0]); }", 33.0, TestName = "Behind a face: a field of a class below, of the same type")]
+  [TestCase("class A { constructor() { /** @type {number[]} */ this.S = Object.freeze([1, 2]); } W } class B extends A { constructor() { super(); this.SMutable = 7; } sum() { return this.S[1] * 10 + this.SMutable; } } function make() { return new B(); } function run() { return make().sum() + A.t([0]); }", 32.0, TestName = "Behind a face: a field of a class below, of another type")]
+  [TestCase("class A { constructor() { /** @type {number[]} */ this.SMutable = [7, 8]; } W } class B extends A { constructor() { super(); /** @type {number[]} */ this.S = Object.freeze([1, 2]); } sum() { return this.S[1] * 10 + this.SMutable[1]; } } function make() { return new B(); } function run() { return make().sum() + A.t([0]); }", 33.0, TestName = "Behind a face: a field of a class above")]
+  [TestCase("class A { constructor() { /** @type {number[]} */ this.S$ = Object.freeze([1, 2]); } W } class B extends A { constructor() { super(); /** @type {number[]} */ this.S$Mutable = [7, 8]; } sum() { return this.S$[1] * 10 + this.S$Mutable[1]; } } function make() { return new B(); } function run() { return make().sum() + A.t([0]); }", 33.0, TestName = "Behind a face: a name C# spells another way")]
+  [TestCase("class A { gen() { return Object.freeze([1, 2]); } W } class B extends A { genMutable() { return [7, 8]; } sum() { return this.gen()[1] * 10 + this.genMutable()[1]; } } function make() { return new B(); } function run() { return make().sum() + A.t([0]); }", 33.0, TestName = "Behind a face: a method of a class below")]
+  [TestCase("class A { W static u() { const SMutable = [7, 8]; SMutable[0] = 3; return A.S[1] * 10 + SMutable[1]; } } A.S = Object.freeze([1, 2]); function run() { return A.u() + A.t([0]); }", 33.0, TestName = "Behind a face: a local of a method")]
+  public void TheMemberBehindAFace_HidesNoMemberOfAnotherClass(string source, double expected) {
+    var module = Imported("hidden.js", "\"use strict\"; " + source.Replace("W", "/** @param {number[]} s */ static t(s) { s[0] = 5; return s[0]; }"));
+    foreach (var profile in new[] { CSharpProfile.Net100, CSharpProfile.Net20 }) {
+      var text = Emitted(module, profile);
+      Assert.That(Compiled(text, profile), Is.Empty, text);
+    }
+
+    Assert.That(CSharpEmitter.TypesFrozenBoundary(module, CSharpProfile.Default), Is.True);
+    Assert.That(System.Convert.ToDouble(GeneratedCSharp.Compile(Emitted(module, CSharpProfile.Default), false).Method("run").Invoke(null, [])), Is.EqualTo(expected));
+  }
+
   /// <summary>Test design 2, boundary: before .NET Framework 4.5 one level is a ReadOnlyCollection around the Array, null where the field is.</summary>
   [TestCase("field.js", Field, "    return this.SMutable == null ? null : new " + Collection + "<int>(this.SMutable);\n", "public static void Write(G g) { g.S[0] = 1; }")]
   [TestCase("result.mjs", Result, "    return new " + Collection + "<int>(getMutable());\n", "public static void Write() { result.get()[0] = 1; }")]
