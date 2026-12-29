@@ -318,6 +318,21 @@ fields of the type they had; Java code that writes another number to one of them
 expects an integer. A name with a single capital letter, such as `X`, may be a coordinate and is not followed, nor is a
 property or a field of a record.
 
+It also follows the fields of a class of which the module only ever sees objects it has made itself
+([#4244](https://github.com/Hawkynt/Polypiler/issues/4244), `JvmOwnObjects.cs`), such as the match a finder returns:
+`const m = finder.find(p); p += m.length;`. Java code gets such an object only when the module is done with it, so what it
+writes there is never read. No field, global, array, lambda or generator holds one, no public function and no method takes
+one, and the class has no base, no derived class, no interface, no property and no instance method. What a `new` passes to a
+constructor that stores it as it is counts as stored, and what a function only others call puts into an object it only
+returns does not: that number goes back to them.
+
+```text
+// xpress: the call of findMatch in compressChunk, before
+invokevirtual HashChainMatchFinder.findMatch:(Lxpress$ByteList;DIII)LXpressMatch;
+// after
+invokestatic findMatch$whole:(LHashChainMatchFinder;Lxpress$ByteList;IIII)LXpressMatch;
+```
+
 ## What it does
 
 JavaScript numerics arrive as doubles. [#255](https://github.com/Hawkynt/Polypiler/issues/255) types single operations whose operands are proven

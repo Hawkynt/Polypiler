@@ -50,10 +50,11 @@ internal sealed class JvmWholeCopies : JvmCopies {
   public static IrModule Run(IrModule module, TargetPassOptions? passes) {
     // Each round takes a function out or some of its calls, so there is a last one.
     var (useless, own) = (new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
-    var fields = OwnFields(module);
     while (true) {
       var copies = new JvmWholeCopies(module, useless, own);
-      var lowered = FloatCounters.Run(copies.IsEmpty ? module : copies.AddTo(module), passes, calls: true, fields);
+      var copied = copies.IsEmpty ? module : copies.AddTo(module);
+      var objects = new JvmOwnObjects(copied);
+      var lowered = FloatCounters.Run(copied, passes, calls: true, OwnFields(copied, objects), objects.Facts());
       // The bodies know what the calls pass, so a call cannot go back to the function: the module is lowered anew.
       if (!copies.FindUseless(lowered))
         return lowered;
@@ -63,11 +64,12 @@ internal sealed class JvmWholeCopies : JvmCopies {
   /// <summary>
   /// The fields only the module writes (#3987): those of classes that are private or read-only, and those whose names are
   /// words in capitals, as JavaScript marks a constant. The latter are public, but Java code has no business writing them, as
-  /// with the fields of <c>BigInteger</c> (#3645); it may well write the <c>X</c> of a point.
+  /// with the fields of <c>BigInteger</c> (#3645); it may well write the <c>X</c> of a point. Any other field is one where the
+  /// module only sees objects it has made (#4244).
   /// </summary>
-  private static HashSet<string> OwnFields(IrModule module) {
+  private static HashSet<string> OwnFields(IrModule module, JvmOwnObjects objects) {
     var fields = module.Types.SelectMany(type => type.Fields.Select(field => (Type: type, Field: field))).ToList();
-    var others = fields.Where(pair => pair.Type is not IrClassType { IsRecord: false, IsShape: false, IsLibrary: false } owner || owner.PropertyOf(pair.Field) is not null || !IsOwn(pair.Field)).Select(pair => pair.Field.Name);
+    var others = fields.Where(pair => pair.Type is not IrClassType { IsRecord: false, IsShape: false, IsLibrary: false } owner || owner.PropertyOf(pair.Field) is not null || !(IsOwn(pair.Field) || objects.Contains(owner))).Select(pair => pair.Field.Name);
     return fields.Select(pair => pair.Field.Name).Except(others).ToHashSet(StringComparer.Ordinal);
   }
 

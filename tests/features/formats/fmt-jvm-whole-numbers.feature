@@ -179,3 +179,64 @@ Feature: Whole-number arithmetic on the JVM
     When it is translated to JVM bytecode
     Then there is no method at$whole
     And java prints "-1 32709" for f of 0 to 1, as node does
+
+  Scenario: The position grows by the length of a match
+    Given the JavaScript
+      """
+      const T = new Int32Array([3, 3, 3, 1, 5, 5, 2, 6]);
+      class Match { /** @param {number} length */ constructor(length) { this.length = length; } }
+      class Finder {
+        constructor(k) { this.k = k | 0; }
+        /** @param {number} p */
+        find(p) { let length = 1; while (T[p + length] === T[p]) ++length; return new Match(length); }
+      }
+      export function f(k) {
+        const finder = new Finder(k); let t = finder.k;
+        for (let p = 0; p < T.length;) { const m = finder.find(p); t = (t * 31 + T[p]) | 0; p += m.length; }
+        return t;
+      }
+      """
+    When it is translated to JVM bytecode
+    Then the method find$whole computes with no double
+    And java prints "2805227 31434378" for f of 0 to 1, as node does
+
+  Scenario: Java code gives the finder a fraction
+    Given the JavaScript
+      """
+      const T = new Int32Array([3, 3, 3, 1, 5, 5, 2, 6]);
+      class Match { /** @param {number} length */ constructor(length) { this.length = length; } }
+      class Finder {
+        constructor(k) { this.k = k | 0; }
+        /** @param {number} p */
+        find(p) { return p > 100 ? new Match(p - 100) : new Match(T[p] > 3 ? 2 : 1); }
+      }
+      export function f(k) {
+        const finder = new Finder(k); let t = finder.k;
+        for (let p = 0; p < T.length;) { const m = finder.find(p); t = (t * 31 + T[p]) | 0; p += m.length; }
+        return t;
+      }
+      """
+    When it is translated to JVM bytecode
+    Then the method f computes with no double
+    And java prints "-1543763573 199046762" for f of 0 to 1, as node does
+    And java finds a length of 1.5 at 101.5, as node does
+
+  Scenario: An object that is kept may be written by others
+    Given the JavaScript
+      """
+      const T = new Int32Array([3, 3, 3, 1, 5, 5, 2, 6]);
+      class Match { /** @param {number} length */ constructor(length) { this.length = length; } }
+      class Finder {
+        constructor(k) { this.k = k | 0; this.last = new Match(1); }
+        /** @param {number} p */
+        find(p) { let length = 1; while (T[p + length] === T[p]) ++length; this.last = new Match(length); return this.last; }
+      }
+      export function f(k) {
+        const finder = new Finder(k); let t = finder.k;
+        for (let p = 0; p < T.length;) { const m = finder.find(p); t = (t * 31 + T[p]) | 0; p += m.length; }
+        return t;
+      }
+      """
+    When it is translated to JVM bytecode
+    Then there is no method find$whole
+    And java prints "2805227 31434378" for f of 0 to 1, as node does
