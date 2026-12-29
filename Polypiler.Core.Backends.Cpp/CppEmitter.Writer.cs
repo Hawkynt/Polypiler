@@ -21,6 +21,10 @@ public static partial class CppEmitter {
     private readonly Dictionary<string, IrFunction> _functionMap = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IrForeignFunction> _foreignMap = new(StringComparer.Ordinal);
     private readonly Dictionary<IrModuleConst, string> _constNames = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The constants of the module the C++ names, which are the ones it declares.</summary>
+    private readonly HashSet<IrModuleConst> _namedConstants = new(ReferenceEqualityComparer.Instance);
+
     private readonly Dictionary<IrGlobal, string> _globalNames = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<IrGlobal> _staticClassGlobals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrTypeDeclaration, string> _typeNames = new(ReferenceEqualityComparer.Instance);
@@ -144,9 +148,11 @@ public static partial class CppEmitter {
       var classImpls = this.EmitClassDefinitions(module);
 
       // Constants and globals (module-level)
+      var globals = new StringBuilder();
+      this.EmitModuleGlobals(module, globals);
       var constsAndGlobals = new StringBuilder();
       this.EmitModuleConstants(module, constsAndGlobals);
-      this.EmitModuleGlobals(module, constsAndGlobals);
+      constsAndGlobals.Append(globals);
       constsAndGlobals.Insert(0, this._regexDeclarations);
       constsAndGlobals.Insert(0, this._bigConstants);
 
@@ -410,8 +416,9 @@ public static partial class CppEmitter {
         text.Append('\n');
     }
 
+    /// <summary>The constants the text written so far names. No caller reaches any other one, and clang++ warns of it.</summary>
     private void EmitModuleConstants(IrModule module, StringBuilder text) {
-      foreach (var constant in module.Constants) {
+      foreach (var constant in module.Constants.Where(this._namedConstants.Contains)) {
         var name = this._constNames[constant];
         if (this._tables.Holds(constant)) {
           text.Append(this.EmitTable(name, constant.Type.Element!, constant.Values));

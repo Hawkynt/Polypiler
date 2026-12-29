@@ -34,7 +34,7 @@ public static partial class CppEmitter {
         IrConst constant => this.FormatScalarConstant(constant.Type, constant.Value),
         IrStrConst str when this.IsUtf8(str) => this.EmitStringLiteral(Utf8Bytes(str.Value)),
         IrStrConst str => this.EmitStringLiteral(str.Value),
-        IrConstRef constRef => this._constNames[constRef.Constant],
+        IrConstRef constRef => this.NameOf(constRef.Constant),
         IrLocalRef localRef => this.EmitLocalRef(localRef),
         IrRefLoad load => this.LocalName(load.Reference),
         IrGlobalRef globalRef => this._globalNames[globalRef.Global],
@@ -281,6 +281,9 @@ public static partial class CppEmitter {
     private string EmitConvert(IrConvert convert) {
       if (convert.Type.IsBigInt || convert.Operand.Type.IsBigInt)
         return this.EmitBigConvert(convert);
+      // An integer of 32 bits is a double without a change: the literal says it.
+      if (convert is { Type: var real, Operand: IrConst { Type: { IsInteger: true, IsEnum: false, Bits: <= 32 }, Value: var given } } && real == IrType.F64)
+        return this.EmitExpr(new IrConst(real, IrOperators.Bits(real, given)));
       if (this._proven.Fits(convert))
         return this.EmitLossless(convert);
       if (IsWrapping(convert))
@@ -345,6 +348,12 @@ public static partial class CppEmitter {
       this.UseHelper(CppHelpers.NewArray);
       var elemCpp = this.ElementTypeOf(array);
       return $"{CppHelpers.NewArray}<{elemCpp}>({this.EmitAlone(array.Length)})";
+    }
+
+    /// <summary>The name of a constant of the module, which declares it.</summary>
+    private string NameOf(IrModuleConst constant) {
+      this._namedConstants.Add(constant);
+      return this._constNames[constant];
     }
 
     private string EmitArrayLength(IrArrayLength length) {
