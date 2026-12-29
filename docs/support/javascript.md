@@ -901,4 +901,5 @@ and an optional parameter JSDoc states as a class is that class or `undefined` (
 a `BigInt` that may be `null` or `undefined` is an optional `BigInt`,
 read where a test of `null` or an early `if (x === null) return` proves it present,
 and beside a present `BigInt` one that may be absent traps where node throws its TypeError,
-while two that may both be absent are refused (#2850).
+while two that may both be absent are refused (#2850);
+`toString` of a number or a `BigInt` that may be absent traps where node throws its TypeError (#2996).
