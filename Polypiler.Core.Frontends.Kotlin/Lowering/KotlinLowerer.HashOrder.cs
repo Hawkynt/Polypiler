@@ -64,6 +64,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The calls making a <c>ConcurrentHashMap</c> whose name meets <c>in</c> or <c>contains</c>, which mean <c>containsValue</c> on one.</summary>
   private readonly HashSet<KNode> _concurrentContains = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>Whether a class, an object or a function at the top of the files is named <c>ConcurrentHashMap</c>.</summary>
+  private bool _declaresConcurrentMap;
+
   /// <summary>The members that read or write single entries, called on the map or the set.</summary>
   private static readonly HashSet<string> _entryMembers = new(StringComparer.Ordinal) {
     "get", "put", "set", "add", "remove", "containsKey", "contains", "containsValue", "getOrPut", "getOrDefault", "getValue", "clear", "isEmpty", "isNotEmpty", "putIfAbsent"
@@ -75,6 +78,9 @@ internal sealed partial class KotlinLowerer {
     var parents = new Dictionary<KNode, KNode>(ReferenceEqualityComparer.Instance);
     foreach (var file in files)
       Walk(file.Declarations, null, candidates, parents);
+
+    this._declaresConcurrentMap = files.SelectMany(file => file.Declarations).Any(declaration
+      => declaration is KClass { Name: ConcurrentMap } or KObject { Name: ConcurrentMap } or KFunction { Name: ConcurrentMap, Receiver: null });
 
     foreach (var (name, made, declared, region) in candidates) {
       // A private property is used in its class alone, a variable in its block alone; the rest anywhere in the files.

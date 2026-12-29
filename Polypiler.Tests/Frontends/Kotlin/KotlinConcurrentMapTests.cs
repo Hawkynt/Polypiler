@@ -58,6 +58,8 @@ public sealed class KotlinConcurrentMapTests {
   [TestCase(Imported + "fun f(): Boolean {\n  val m = ConcurrentHashMap<String, Int>()\n  m[\"a\"] = 1\n  return m.contains(1)\n}", "containsValue", TestName = "{m}(contains)")]
   [TestCase(Imported + "fun f(): Int {\n  val m = ConcurrentHashMap<String, Int>(32)\n  return m.size\n}", "capacity", TestName = "{m}(a capacity)")]
   [TestCase(Imported + "fun take(m: ConcurrentHashMap<String, Int>): Int = m.size\nfun f(): Int = 0", "order", TestName = "{m}(a parameter)")]
+  [TestCase(Imported + "fun <K, V> ConcurrentHashMap(): String = \"mine\"\nfun f(): String {\n  val m = ConcurrentHashMap<String, Int>()\n  return \"${m.size}\"\n}", "a declaration of the file", TestName = "{m}(a function of the file beside the import)")]
+  [TestCase(Imported + "class ConcurrentHashMap\nfun f(): Int {\n  val m = ConcurrentHashMap()\n  return 1\n}", "a declaration of the file", TestName = "{m}(a class of the file beside the import)")]
   public void OutsideTheSubset_IsRefusedByName(string source, string reason) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
     Assert.Multiple(() => {
@@ -65,6 +67,19 @@ public sealed class KotlinConcurrentMapTests {
       Assert.That(string.Join("\n", result.Diagnostics), Does.Contain("ConcurrentHashMap").And.Contain(reason));
     });
   }
+
+  // What the body sees under the name java hides the package.
+  [TestCase("class Q { val util = U() }\nclass U { val concurrent = C() }\nclass C { fun <K, V> ConcurrentHashMap(): List<Int> = listOf(1, 2, 3) }\nclass W(val java: Q) {\n  fun g(): Int {\n    val m = java.util.concurrent.ConcurrentHashMap<String, Int>()\n    return m.size\n  }\n}\nfun f(): String = \"${W(Q()).g()}\"", "3", TestName = "{m}(a property of the class)")]
+  [TestCase("class Q { val util = U() }\nclass U { val concurrent = C() }\nclass C { fun <K, V> ConcurrentHashMap(): List<Int> = listOf(1, 2, 3) }\nval java = Q()\nfun f(): String {\n  val m = java.util.concurrent.ConcurrentHashMap<String, Int>()\n  return \"${m.size}\"\n}", "3", TestName = "{m}(a property of the file)")]
+  [TestCase("class Q { val util = U() }\nclass U { val concurrent = C() }\nclass C { fun <K, V> ConcurrentHashMap(): List<Int> = listOf(1, 2, 3) }\nfun f(): String {\n  val java = Q()\n  val m = java.util.concurrent.ConcurrentHashMap<String, Int>()\n  return \"${m.size}\"\n}", "3", TestName = "{m}(a variable)")]
+  [TestCase("object java { val util = U() }\nclass Q { val util = U() }\nclass U { val concurrent = C() }\nclass C { fun <K, V> ConcurrentHashMap(): List<Int> = listOf(1, 2, 3) }\nfun f(): String {\n  val m = java.util.concurrent.ConcurrentHashMap<String, Int>()\n  return \"${m.size}\"\n}", "3", TestName = "{m}(an object)")]
+  public void AJavaOfTheProgram_HidesThePackage(string source, string expected)
+    => Assert.That(Run(source), Is.EqualTo(expected));
+
+  [TestCase("import java.util.concurrent.*\nfun ConcurrentHashMap(): String = \"mine\"\nfun f(): String {\n  val m = ConcurrentHashMap()\n  return m\n}", "mine", TestName = "{m}(over a star import)")]
+  [TestCase("import java.util.concurrent.ConcurrentHashMap\nclass A {\n  fun <K, V> ConcurrentHashMap(): List<Int> = listOf(1, 2, 3)\n  fun g(): Int {\n    val m = ConcurrentHashMap<String, Int>()\n    return m.size\n  }\n}\nfun f(): String = \"${A().g()}\"", "3", TestName = "{m}(a member over the import)")]
+  public void ADeclarationOfTheProgram_WinsAsInKotlinc(string source, string expected)
+    => Assert.That(Run(source), Is.EqualTo(expected));
 
   // Without the import the name is no class of the library.
   [Test]

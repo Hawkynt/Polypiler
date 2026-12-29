@@ -771,6 +771,16 @@ internal sealed partial class KotlinLowerer {
     => this._imports.Any(import => import is "java.util.concurrent." + ConcurrentMap or "java.util.concurrent.*") && this.TypeNamed(ConcurrentMap) is null;
 
   /// <summary>
+  /// Refuses <c>ConcurrentHashMap</c> where the file declares it and imports the JDK's by its name: kotlinc
+  /// takes the import where the arguments fit it, and the file's own where they do not. The file's own
+  /// wins over a star import.
+  /// </summary>
+  private void CheckConcurrentMapOfTheFile(KNode at) {
+    if (this._declaresConcurrentMap && this._imports.Contains("java.util.concurrent." + ConcurrentMap))
+      throw Refuse(KotlinFrontend.Function, at, "'ConcurrentHashMap' names both the imported java.util.concurrent.ConcurrentHashMap and a declaration of the file, which is outside the imported subset; java.util.concurrent.ConcurrentHashMap by its full name is in it");
+  }
+
+  /// <summary>
   /// <c>ConcurrentHashMap&lt;K, V&gt;()</c> (#3986): an insertion-ordered map where nothing reads its
   /// order, as single-threaded code sees it; one whose order is read, one of nullable keys or values,
   /// which the JDK throws for, and one whose name meets <c>in</c> or <c>contains</c> are refused.
