@@ -99,13 +99,30 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// Whether two values of a type are equal as a key of a set or a map of the IR when they are equal as Kotlin's equals and hashCode say:
-  /// a data class, a pair or a triple too, which the IR compares by its value equality (#2817), unless it declares an equality of its own.
+  /// a data class, a pair or a triple too, which the IR compares by its value equality (#2817), unless it declares an equality of its own
+  /// or holds an object the IR's equality would compare by identity where Kotlin's compares its value - a range, as the range of a
+  /// MatchGroup (#3865) - or a data class of such an object.
   /// </summary>
-  private bool IsPlainKey(IrType type) => this.IsPlainElement(type) || type.IsObject && this.DataClassOf(type) is not null && !this.HasOwnEquality(type);
+  private bool IsPlainKey(IrType type) => this.IsPlainKey(type, []);
+
+  private bool IsPlainKey(IrType type, HashSet<IrType> visiting) {
+    if (this.IsPlainElement(type))
+      return true;
+
+    if (!type.IsObject || this.DataClassOf(type) is not { } data || this.HasOwnEquality(type))
+      return false;
+
+    // A data class that holds itself, through a nullable property, is compared by the fields of each level.
+    if (!visiting.Add(type))
+      return true;
+
+    return data.Fields.All(field => (field.Type.IsOptional ? field.Type.Underlying! : field.Type) is var held && (!held.IsObject || this.IsPlainKey(held, visiting)));
+  }
 
   /// <summary>Whether the IR's search of a list (<see cref="IrCollectionOp.ListIndexOfEquals"/>), which compares objects by identity, finds a value as Kotlin's <c>equals</c> does.</summary>
   private bool IsPlainElement(IrType type)
-    => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.HasOwnEquality(type) && !this.IsJavaFile(type) && !this.IsByteBuffer(type) && !this.IsByteOrder(type) && !this.IsCharset(type) && !this.IsStringBuilder(type);
+    => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.HasOwnEquality(type) && !this.IsJavaFile(type) && !this.IsByteBuffer(type) && !this.IsByteOrder(type) && !this.IsCharset(type) && !this.IsStringBuilder(type)
+      && !this.IsProgression(type);
 
   /// <summary>A type as Kotlin writes it, for a diagnostic.</summary>
   private static string Spelled(IrType type) => type.Kind switch {
