@@ -110,12 +110,12 @@ public sealed class ArrayIdentityTests {
     });
   }
 
-  /// <summary>Two arrays of variants, which Go does not have, are refused by the name of the type (#4230).</summary>
+  /// <summary>Two arrays of variants (#4230) are slices of <c>any</c> (#4392), one array where they share their first element.</summary>
   [Test]
-  public void ArraysOfVariants_AreRefusedByName() {
+  public void ArraysOfVariants_AreSlicesOfAny() {
     var (a, b) = (new IrLocal("a", IrType.Array(IrType.Variant)), new IrLocal("b", IrType.Array(IrType.Variant)));
-    var problems = GoIr.Problems(GoIr.Returning(IrType.Bool, [a, b], new IrReferenceEquals(new IrLocalRef(a), new IrLocalRef(b))));
-    Assert.That(problems, Has.Some.Contains("PLY2150").And.Some.Contains("'variant'").And.None.Contains("PLY0100"));
+    var text = GoIr.Emit(GoIr.Returning(IrType.Bool, [a, b], new IrReferenceEquals(new IrLocalRef(a), new IrLocalRef(b))));
+    Assert.That(text, Does.Contain("func F(a, b []any) bool {").And.Contain("return plySameVariants(a, b)"));
   }
 
 }

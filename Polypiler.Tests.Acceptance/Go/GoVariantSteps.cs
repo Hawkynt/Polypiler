@@ -26,7 +26,7 @@ public sealed class GoVariantSteps {
 
   private string Text => string.Join("\n", this._translation!.Files!.Select(file => file.Content));
 
-  [Given("^the module of values (of every kind|in every place|that hold .*)$")]
+  [Given("^the module of values (of every kind|in every place|that hold .*|whose text may be missing)$")]
   public void TheModule(string values) {
     (var make, this._cases) = GoVariantCases.Modules[values];
     this._module = make();
