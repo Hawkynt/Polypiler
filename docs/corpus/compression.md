@@ -10,13 +10,13 @@ the original has to reproduce first, and generated ones. Written by
 
 | Target | Entries | Translated | Built and run | Every case passes |
 | --- | ---: | ---: | ---: | ---: |
-| csharp | 103 | 103 | 103 | 103 |
-| rust | 103 | 39 | 39 | 39 |
-| python | 103 | 103 | 99 | 97 |
-| perl | 103 | 89 | 84 | 49 |
-| go | 103 | 103 | 103 | 103 |
-| cpp | 103 | 103 | 100 | 100 |
-| jvm | 103 | 103 | 103 | 103 |
+| csharp | 106 | 106 | 106 | 106 |
+| rust | 106 | 41 | 41 | 41 |
+| python | 106 | 106 | 102 | 100 |
+| perl | 106 | 92 | 87 | 51 |
+| go | 106 | 106 | 106 | 106 |
+| cpp | 106 | 106 | 103 | 103 |
+| jvm | 106 | 106 | 106 | 106 |
 
 ## Entries
 
@@ -125,3 +125,6 @@ the original has to reproduce first, and generated ones. Written by
 | `transform.rle` | adapter `RleBlock` with `RunLengthEncoding`, `SimdRunScan` | `Compress`, `Decompress` | 3 / 126 | 126 / 126 pass | refused: PLY1560: exception region in the function 'RunLengthEncoding_Decode' cannot be emitted under the trap policy 'panic': 'a public function that lets an exception out, called inside the module' is not supported by the Rust backend | 126 / 126 pass | 126 / 126 pass | 126 / 126 pass | 126 / 126 pass | 126 / 126 pass |
 | `transform.delta-rle` | adapter `DeltaRleBlock` with `DeltaRleEncoding`, `DeltaFilter` | `Compress`, `Decompress` | 0 / 123 | 123 / 123 pass | 123 / 123 pass | 123 / 123 pass | 123 / 123 pass | 123 / 123 pass | 123 / 123 pass | 123 / 123 pass |
 | `transform.bcj` | adapter `BcjBlock` with `BcjFilter` | `EncodeX86`, `DecodeX86`, `EncodeArm`, `DecodeArm`, `EncodeArmThumb`, `DecodeArmThumb`, `EncodePowerPC`, `DecodePowerPC`, `EncodeSparc`, `DecodeSparc`, `EncodeIA64`, `DecodeIA64`, `EncodeArm64`, `DecodeArm64`, `EncodeRiscV`, `DecodeRiscV` | 4 / 580 | 580 / 580 pass | refused: PLY1550: 'reference to storage' cannot be expressed in Rust profile 'rust2024' (in function BcjFilter_TransformX86) | 580 / 580 pass | refused: PLY1751: operation 'reference to storage' cannot be emitted as Perl | 580 / 580 pass | 580 / 580 pass | 580 / 580 pass |
+| `entropy.golomb-rice` | adapter `GolombRiceBits` with `GolombRiceEncoder`, `GolombRiceDecoder` | `Encode`, `Decode` | 2 / 608 | 608 / 608 pass | 608 / 608 pass | 608 / 608 pass | 608 / 608 pass | 608 / 608 pass | 608 / 608 pass | 608 / 608 pass |
+| `entropy.exp-golomb` | adapter `ExpGolombBits` with `ExpGolombEncoder`, `ExpGolombDecoder` | `Encode`, `Decode` | 3 / 407 | 407 / 407 pass | 407 / 407 pass | 407 / 407 pass | 407 / 407 pass | 407 / 407 pass | 407 / 407 pass | 407 / 407 pass |
+| `transform.bwt` | adapter `BwtBlock` with `BurrowsWheelerTransform`, `SimdHistogram` | `Forward`, `Inverse` | 5 / 127 | 127 / 127 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'BurrowsWheelerTransform_Inverse') | 127 / 127 pass | 26 / 127 pass; Forward(62616e616e61): expected 030000006e6e62616161, got ! IndexOutOfRange: index 25185 | 127 / 127 pass | 127 / 127 pass | 127 / 127 pass |

@@ -354,9 +354,44 @@
     {
       "repository": "Hawkynt/CompressionWorkbench",
       "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Entropy/ExpGolomb/ExpGolombDecoder.cs",
+      "sha256": "185f24214b8282c6b0e6167dc09b93a3068a53fd72fe3624cdcfa8794596576c",
+      "bytes": 1367
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Entropy/ExpGolomb/ExpGolombEncoder.cs",
+      "sha256": "466ebac0d7faa86ef2f1cc6baf6b72c77eb1e493ec786dad3cf1d2b6064eb832",
+      "bytes": 1683
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Entropy/GolombRice/GolombRiceDecoder.cs",
+      "sha256": "5c007f7abe1e7d677feec47b5ef17cc6656c65a36e704ff5eae8412558f37749",
+      "bytes": 1601
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Entropy/GolombRice/GolombRiceEncoder.cs",
+      "sha256": "5c503797227676321f41ea66473ed1c85ac434e34b64ab1dd7b131521af459f8",
+      "bytes": 2195
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
       "path": "Compression.Core/Entropy/Huffman/DeterministicHuffman.cs",
       "sha256": "cd4fd41b1f936febec26020d525cee33c22fa5717c73451818465a24091052b4",
       "bytes": 9152
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Simd/SimdHistogram.cs",
+      "sha256": "54bb20ac3cd943c3931d498c2555ea51868ca2fc454340bb8de0dd445ecaf391",
+      "bytes": 6366
     },
     {
       "repository": "Hawkynt/CompressionWorkbench",
@@ -385,6 +420,13 @@
       "path": "Compression.Core/Transforms/BcjFilter.cs",
       "sha256": "4acd02326196072c4a72e7b7a3a43e5bee32539651201bcb162cd8bb8290b49c",
       "bytes": 28271
+    },
+    {
+      "repository": "Hawkynt/CompressionWorkbench",
+      "commit": "21e609396e8fceb80e49185cc34cab7bce7f6483",
+      "path": "Compression.Core/Transforms/BurrowsWheelerTransform.cs",
+      "sha256": "b5eb811153b722ea7f6ebb98f2459444198433d1ee236ccd0c9e6c1870fad0cc",
+      "bytes": 6217
     },
     {
       "repository": "Hawkynt/CompressionWorkbench",

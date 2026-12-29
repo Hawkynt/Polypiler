@@ -1198,6 +1198,39 @@ fixtures:
     determinism: deterministic
     tolerance: exact
     profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.entropy.golomb-rice
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Entropy/GolombRice/GolombRiceEncoder.cs
+    export: GolombRiceEncoder
+    dependencies: [Compression.Core/Entropy/GolombRice/GolombRiceDecoder.cs]
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.entropy.exp-golomb
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Entropy/ExpGolomb/ExpGolombEncoder.cs
+    export: ExpGolombEncoder
+    dependencies: [Compression.Core/Entropy/ExpGolomb/ExpGolombDecoder.cs]
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
+  - id: cwb.transforms.bwt
+    repository: Hawkynt/CompressionWorkbench
+    path: Compression.Core/Transforms/BurrowsWheelerTransform.cs
+    export: BurrowsWheelerTransform
+    dependencies: [Compression.Core/Simd/SimdHistogram.cs]
+    run: [dotnet, build, '{file}']
+    vectors: { kind: published, source: "the vectors tooling/corpus/csharp.yaml lists with their sources" }
+    licence: LGPL-3.0-or-later
+    determinism: deterministic
+    tolerance: exact
+    profiles: [net10.0, rust2024, py3.14]
   - id: png.core.packbits
     repository: Hawkynt/PNGCrushCS
     path: FileFormat.Core/PackBits.cs

@@ -1441,3 +1441,91 @@ entries:
       - { name: DecodeArm64, vectors: [] }
       - { name: EncodeRiscV, vectors: [] }
       - { name: DecodeRiscV, vectors: [] }
+  - id: entropy.golomb-rice
+    fixture: cwb.entropy.golomb-rice
+    type: GolombRiceBits
+    uses: [GolombRiceEncoder, GolombRiceDecoder]
+    adapter: |
+      public static byte[] Encode(ReadOnlySpan<byte> data, int k) {
+        var encoder = new GolombRiceEncoder(k);
+        foreach (var value in data)
+          encoder.Encode(value);
+        return encoder.ToArray();
+      }
+
+      public static byte[] Decode(ReadOnlySpan<byte> data, int k, int length) {
+        var decoder = new GolombRiceDecoder(data.ToArray(), k);
+        var output = new byte[length];
+        for (var i = 0; i < length; ++i)
+          output[i] = (byte)decoder.Decode();
+        return output;
+      }
+    methods:
+      - name: Encode
+        values: { k: ['0', '3', '7'] }
+        vectors:
+          - { arguments: ['0A', '3'], expected: '90', source: 'Golomb-Rice code by definition: 10 is 1 times 8 and 2, a one, a zero and 010' }
+      - name: Decode
+        throws: true
+        decodes: GolombRiceBits.Encode
+        values: { k: ['0', '3', '7'] }
+        vectors:
+          - { arguments: ['90', '3', '1'], expected: '0A', source: 'Golomb-Rice code by definition: 10 is 1 times 8 and 2, a one, a zero and 010' }
+  - id: entropy.exp-golomb
+    fixture: cwb.entropy.exp-golomb
+    type: ExpGolombBits
+    uses: [ExpGolombEncoder, ExpGolombDecoder]
+    adapter: |
+      public static byte[] Encode(ReadOnlySpan<byte> data, int order) {
+        using var output = new MemoryStream();
+        var encoder = new ExpGolombEncoder(output, order);
+        foreach (var value in data)
+          encoder.Encode(value);
+        encoder.Flush();
+        return output.ToArray();
+      }
+
+      public static byte[] Decode(ReadOnlySpan<byte> data, int order, int length) {
+        var decoder = new ExpGolombDecoder(data.ToArray(), order);
+        var output = new byte[length];
+        for (var i = 0; i < length; ++i)
+          output[i] = (byte)decoder.Decode();
+        return output;
+      }
+    methods:
+      - name: Encode
+        values: { order: ['0', '3'] }
+        vectors:
+          - { arguments: ['00010203', '0'], expected: 'A640', source: 'ITU-T H.264, 9.1, table 9-2: 1, 010, 011 and 00100' }
+      - name: Decode
+        throws: true
+        decodes: ExpGolombBits.Encode
+        values: { order: ['0', '3'] }
+        vectors:
+          - { arguments: ['A640', '0', '4'], expected: '00010203', source: 'ITU-T H.264, 9.1, table 9-2: 1, 010, 011 and 00100' }
+          - { arguments: ['A640', '0', '5'], expected: throws, source: 'ITU-T H.264, 9.1, table 9-2: four zeros and no one behind the fourth code' }
+  - id: transform.bwt
+    fixture: cwb.transforms.bwt
+    type: BwtBlock
+    uses: [BurrowsWheelerTransform, SimdHistogram]
+    adapter: |
+      // The index of the original row stands in front of the last column, lowest byte first.
+      public static byte[] Forward(ReadOnlySpan<byte> data) {
+        var (transformed, index) = BurrowsWheelerTransform.Forward(data);
+        return [(byte)index, (byte)(index >> 8), (byte)(index >> 16), (byte)(index >> 24), .. transformed];
+      }
+
+      public static byte[] Inverse(ReadOnlySpan<byte> data)
+        => BurrowsWheelerTransform.Inverse(data[4..], data[0] | data[1] << 8 | data[2] << 16 | data[3] << 24);
+    methods:
+      - name: Forward
+        vectors:
+          - { arguments: ['62616E616E61'], expected: '030000006E6E62616161', source: 'M. Burrows and D. J. Wheeler, SRC report 124: the last column of the sorted rotations of banana and the row of banana' }
+      - name: Inverse
+        throws: true
+        decodes: BwtBlock.Forward
+        vectors:
+          - { arguments: ['030000006E6E62616161'], expected: '62616E616E61', source: 'M. Burrows and D. J. Wheeler, SRC report 124: banana from its last column' }
+          - { arguments: ['050000006E6E62616161'], expected: '6E616E616261', source: 'M. Burrows and D. J. Wheeler, SRC report 124: the last of the sorted rotations of banana' }
+          - { arguments: ['060000006E6E62616161'], expected: throws, source: 'M. Burrows and D. J. Wheeler, SRC report 124: six rotations have no row 6' }
+          - { arguments: ['FFFFFFFF6E6E62616161'], expected: throws, source: 'M. Burrows and D. J. Wheeler, SRC report 124: no row is negative' }
