@@ -181,6 +181,15 @@ internal static class PowerBasicHelpers {
   /// <summary>The <c>DOUBLE</c> of the bits of a <c>QUAD</c>.</summary>
   public const string BitsDouble = "PlyFromBits#";
 
+  /// <summary>ECMA-262's <c>ToUint32</c>: a <c>DOUBLE</c> without its fraction, modulo 2^32; a NaN and the infinities give 0.</summary>
+  public const string ToUint32 = "PlyToU32???";
+
+  /// <summary>ECMA-262's <c>ToInt32</c>: <see cref="ToUint32"/> read as a two's complement number.</summary>
+  public const string ToInt32 = "PlyToI32&";
+
+  /// <summary>A string that is not the text <c>null</c> is: the string, or error 91.</summary>
+  public const string NotNullText = "PlyNotNull$";
+
   /// <summary>The host's random number in [0, 1), <c>RND</c> after one <c>RANDOMIZE TIMER</c> (#2587).</summary>
   public const string Random = "PlyRandom#";
 
@@ -817,6 +826,32 @@ internal static class PowerBasicHelpers {
     END FUNCTION
     """;
 
+  // The number is integral in an EXT, and so is its quotient by 2^32, a power of two: the remainder
+  // t - INT(t / 2^32) * 2^32 is exact for every finite DOUBLE, 0 from 2^84 on, where 2^32 divides it.
+  private const string WordSource = """
+    FUNCTION PlyToU32???(BYVAL d AS DOUBLE)
+      LOCAL t AS EXT, r AS DWORD
+      r = 0
+      IF PlyIsNaN%(d) = 0 AND PlyIsInf%(d) = 0 THEN
+        t = d
+        t = FIX(t)
+        t = t - INT(t / 4294967296) * 4294967296
+        r = t
+      END IF
+      PlyToU32??? = r
+    END FUNCTION
+
+    FUNCTION PlyToI32&(BYVAL d AS DOUBLE)
+      LOCAL t AS EXT, r AS LONG
+      t = PlyToU32???(d)
+      IF t >= 2147483648 THEN
+        t = t - 4294967296
+      END IF
+      r = t
+      PlyToI32& = r
+    END FUNCTION
+    """;
+
   private const string ObjectSource = """
     FUNCTION PlyRef&(BYVAL h AS LONG)
       IF h = 0 THEN
@@ -824,10 +859,17 @@ internal static class PowerBasicHelpers {
       END IF
       PlyRef& = h
     END FUNCTION
+
+    FUNCTION PlyNotNull$(BYVAL s AS STRING)
+      IF s = CHR$(0, 110, 117, 108, 108, 0) THEN
+        ERROR 91
+      END IF
+      PlyNotNull$ = s
+    END FUNCTION
     """;
 
   private static readonly Lazy<IReadOnlyDictionary<string, PbProcedure>> _declarations = new(() =>
-    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource + "\n\n" + ObjectSource + "\n\n" + HostSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
+    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource + "\n\n" + WordSource + "\n\n" + ObjectSource + "\n\n" + HostSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
 
   /// <summary>Every helper, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
@@ -836,7 +878,8 @@ internal static class PowerBasicHelpers {
     High64, Low64, Join64, AsQuad, AsQword,
     IsNaN, IsInfinity, IsNegative, LessFloat, LessOrEqualFloat, EqualFloat, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat,
     HalfwayDouble, ResidualSign, SideDouble, AddDouble, SubtractDouble, MultiplyDouble, DivideDouble, DoubleBits, BitsDouble,
-    Reference, Random, MonotonicClock, WallClock
+    ToUint32, ToInt32,
+    Reference, NotNullText, Random, MonotonicClock, WallClock
   ];
 
   /// <summary>The names of every helper without their suffixes, which no name of a module may take.</summary>
@@ -861,6 +904,8 @@ internal static class PowerBasicHelpers {
     MultiplyDouble or DivideDouble => [HalfwayDouble, ResidualSign, SideDouble],
     DoubleBits => [Join64],
     BitsDouble => [High64, Low64],
+    ToUint32 => [IsNaN, IsInfinity],
+    ToInt32 => [ToUint32],
     _ => []
   };
 

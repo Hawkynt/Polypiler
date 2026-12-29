@@ -405,7 +405,8 @@ public static partial class JavaScriptFrontend {
       Exported = exported
     };
     var globals = collector.Globals;
-    inference.DeclareGlobals(globals, program);
+    var aliases = collector.Aliases;
+    inference.DeclareGlobals(globals, program, aliases.ToDictionary(alias => alias.Name, alias => alias.Variable));
     var diagnostics = new List<Diagnostic>();
     List<Candidate> chosen;
     if (exports is null) {
@@ -495,6 +496,13 @@ public static partial class JavaScriptFrontend {
 
     if (diagnostics.Count > 0)
       return Refused(diagnostics.OrderBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column).ToList());
+
+    // Before a fold, which leaves no call of what reads an alias too early.
+    ModuleState.CheckAliases(state, models, inference.Initializers, aliases,
+      candidate => functions.TryGetValue(candidate, out var function) ? shapes.GetValueOrDefault(candidate, []).Prepend(function) : [], [.. functions.Values, .. shapes.Values.SelectMany(copy => copy), .. lowering.Callbacks],
+      classes.Select(owner => owner.Ir), lowering, diagnostics);
+    if (diagnostics.Count > 0)
+      return Refused(diagnostics);
 
     // A variable of the module a call of the file computes when it loads is the constant it computes, where it folds: the file is then
     // imported again with those constants (#2754). An array no fold sizes is refused.

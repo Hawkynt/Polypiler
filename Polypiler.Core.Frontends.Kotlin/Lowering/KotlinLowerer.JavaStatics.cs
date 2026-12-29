@@ -41,6 +41,18 @@ internal sealed partial class KotlinLowerer {
     if (owner == "System" && this.SystemMember(member, arguments) is { } system)
       return system;
 
+    if (owner == "Character" && member.Name == "digit" && arguments.Count == 2) {
+      // Character.digit(c, radix) (#3566): Kotlin's own digit of the radix, -1 for a radix outside 2..36 as the JDK has it.
+      var character = this.Expression(arguments[0], IrType.U16);
+      if (!this.IsChar(character))
+        throw Refuse(KotlinFrontend.Function, arguments[0], "Character.digit of a code point is outside the imported subset: it takes a Char");
+
+      var unit = this.Once(new IrConvert(IrType.I32, this.Value(character)), "code");
+      var radix = this.Once(this.Coerce(this.Expression(arguments[1], IrType.I32), IrType.I32, arguments[1]), "radix");
+      var valid = new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.GreaterOrEqual, radix, Integer(2)), new IrBinary(IrBinaryOp.LessOrEqual, radix, Integer(36)));
+      return new IrConditional(valid, new IrCall(this.Digit(), IrType.I32, [unit, radix]), Integer(-1));
+    }
+
     if (owner == "Character" && member.Name == "toChars" && arguments.Count == 1)
       return new IrCall(this.CodeUnitsOfCodePoint(), IrType.Array(IrType.U16), [this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0])]);
 

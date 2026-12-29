@@ -265,7 +265,7 @@ public static class PbPrinter {
         Line(text, depth, "READ " + Expression(read.Target));
         break;
       case PbPrint print:
-        Line(text, depth, "PRINT " + Expression(print.Value));
+        Line(text, depth, "PRINT " + Expression(print.Value) + (print.Continues ? ";" : ""));
         break;
       case PbRandomize randomize:
         Line(text, depth, "RANDOMIZE " + Expression(randomize.Seed));

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using NUnit.Framework;
+using Polypiler.Core.Verification.Running;
 using Polypiler.Tests.Tooling.Corpus;
 using Polypiler.Tooling;
 using Polypiler.Tooling.Cipher;
@@ -245,12 +246,12 @@ public sealed class CipherKatTests {
   }
 
   [Test]
-  public void PowerBasic_IsAKnownTarget_TranslatedWithTheDefaultProfile_AndNotRunYet() {
+  public void PowerBasic_IsAKnownTarget_TranslatedWithTheDefaultProfile_AndNotRunWithoutAnEmulator() {
     Assert.That(KatTarget.Known["powerbasic"], Is.SameAs(KatTarget.PowerBasic));
     Assert.That((KatTarget.PowerBasic.Language, KatTarget.PowerBasic.Profile), Is.EqualTo(("powerbasic", (string?)null)));
     var runner = new FakeRunner();
     var result = this.Harness(runner, ("a.js", Golden("a.js", Algorithm("A", Vector())))).Check("a.js", [KatTarget.PowerBasic]).Targets[0];
-    Assert.That((result.Stage, result.Reason), Is.EqualTo((KatStage.Translated, "no test project for powerbasic yet")));
+    Assert.That((result.Stage, result.Reason), Is.EqualTo((KatStage.Translated, "no emulator to run the program in")));
     Assert.That(runner.Calls[0], Does.Contain("powerbasic").And.Not.Contain("--profile"));
   }
 
@@ -404,12 +405,36 @@ public sealed class CipherKatTests {
     Scratch.Write(Path.Combine(this._root, CipherCommand.Goldens), "hash/b.kat.json", Golden("hash/b.js", Algorithm("B", Vector())));
   }
 
-  private (int ExitCode, string Output, string Error) Run(FakeRunner runner, params string[] args) {
+  private (int ExitCode, string Output, string Error) Run(FakeRunner runner, params string[] args) => this.Run(runner, null, args);
+
+  private (int ExitCode, string Output, string Error) Run(FakeRunner runner, Func<string, ICrossLanguageRunner>? emulation, params string[] args) {
     using var output = new StringWriter();
     using var error = new StringWriter();
     var nested = Directory.CreateDirectory(Path.Combine(this._root, "some")).FullName;
-    var exitCode = new CipherCommand(runner, nested).Run(args, output, error);
+    var command = emulation is null ? new CipherCommand(runner, nested) : new CipherCommand(runner, nested, emulation);
+    var exitCode = command.Run(args, output, error);
     return (exitCode, output.ToString(), error.ToString());
+  }
+
+  /// <summary>#2821: the target powerbasic builds and runs in the emulator of the repository root, made once a program runs.</summary>
+  [Test]
+  public void Command_RunsThePowerBasicTarget_InTheEmulatorOfItsRoot() {
+    this.Repository();
+    var runner = new FakeRunner {
+      Translate = argv => {
+        var folder = argv[argv.ToList().IndexOf("--output") + 1];
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "KATRUN.BAS"), "DECLARE SUB katRun()\n");
+        return new(0, "", "", false);
+      }
+    };
+    var roots = new List<string>();
+    var (exitCode, output, error) = this.Run(runner, root => {
+      roots.Add(root);
+      return new CipherKatPowerBasicTests.Scripted(CipherKatPowerBasicTests.Built, CipherKatPowerBasicTests.Printed("KAT 0 pass\r\n"));
+    }, "kat", "checksum/a.js", "--targets", "powerbasic", "--require", "powerbasic", "--work", Path.Combine(this._root, "w"));
+    Assert.That((exitCode, error, output.Trim()), Is.EqualTo((Program.Success, "", "checksum/a.js: 1 / 1 KATs checkable; powerbasic 1 / 1 pass")));
+    Assert.That(roots, Is.EqualTo(new[] { Path.GetFullPath(this._root) }));
   }
 
   [TestCase(new string[0], "cipher needs 'kat'")]
