@@ -491,7 +491,7 @@ a comparator with effects,
 No mutable object literals;
 no `Map` keyed by object literals,
 no callbacks of arrays.
-A [closed union](../reference/unions.md) is its members' own values where `typeof` tells them apart,
+A [closed union](../reference/unions.md) is its members' own values where `typeof` tells them apart (a BigInt member as `bigint`, #3015),
 else a `[tag, payload]` pair;
 the [record of a shape](../reference/records.md#records-of-structural-shapes-1588) a plain object made by a factory.
 The backend writes every construct the C# frontend imports as an ES module:
