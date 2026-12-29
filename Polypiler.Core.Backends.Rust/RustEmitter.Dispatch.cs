@@ -192,7 +192,9 @@ public static partial class RustEmitter {
         Held.Value or Held.Place => Deref(this.Operand(expression, 13)),
         Held.Reference => generic ? new RsReference(false, new RsUnary("*", new RsUnary("*", expression))) { Type = value.Type } : expression,
         Held.OptionalValue => Deref(this.NullReference(expression)),
-        Held.OptionalPlace => generic ? new RsReference(false, new RsUnary("*", new RsUnary("*", this.NonNull(expression)))) { Type = value.Type } : this.NonNull(expression),
+        Held.OptionalPlace => generic ? new RsReference(false, new RsUnary("*", new RsUnary("*", this.NonNull(expression)))) { Type = value.Type }
+          // ply_non_null(&o) would take its type from the parameter, Option<D> for &D, and never look through the Rc (#4165).
+          : this.Results ? this.NonNull(expression) : new RsCall(new RsPath("Rc::as_ref"), [this.NonNull(expression)]) { Type = value.Type },
         _ => this.Trap(IrTrap.NullReference)
       };
     }

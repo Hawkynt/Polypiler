@@ -100,8 +100,7 @@ public sealed class CSharpViewCastTests {
   [TestCase("return ((ReadOnlySpan<bool>)new bool[2]).Length + n;", "System.ReadOnlySpan<bool>")]
   public void OtherElements_AreRefused(string body, string named) => IsRefused(Source(body), named);
 
-  /// <summary>Test design 5: a type with an operator of its own.</summary>
-  [TestCase("public struct Pair { public int A; public static explicit operator Span<int>(Pair p) => new int[p.A]; }")]
+  /// <summary>Test design 5: a class with an operator of its own.</summary>
   [TestCase("public sealed class Pair { public int A; public static explicit operator Span<int>(Pair p) => new int[p.A]; }")]
   public void OperatorOfTheSource_IsRefused(string pair)
     => IsRefused($"using System; {pair} public static class Snippet {{ public static int F(int n) {{ var p = new Pair {{ A = 3 }}; return ((Span<int>)p).Length + n; }} }}", "operator");

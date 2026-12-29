@@ -13,7 +13,8 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// A method is a function of the module that takes the fields it and what it calls use, those they write by
 /// reference, after its own parameters: C# hands the cursor over by reference, so what the arguments do to it is
 /// seen by the method. A function that takes a cursor by reference takes the fields it uses the same way (#3914).
-/// No object is made, and the view it reads is never stored.
+/// No object is made, and the view it reads is never stored. Any other struct that is only used the same way is one
+/// too where it writes itself (<see cref="FindStackedStructs"/>).
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -28,8 +29,11 @@ internal sealed partial class Lowering {
 
   }
 
-  /// <summary>A <c>ref struct</c> of the file, with the fields in the order they are given their values.</summary>
+  /// <summary>A <c>ref struct</c> of the file, or a struct used as one, with the fields in the order they are given their values.</summary>
   private sealed record Cursor(INamedTypeSymbol Type, string Path, BoundModel Model, IReadOnlyList<CursorField> Fields) {
+
+    /// <summary>What a message calls it.</summary>
+    public string Described => $"the {(this.Type.IsRefLikeType ? "ref " : "")}struct {this.Type.Name}";
 
     /// <summary>What the members looked at so far use and write.</summary>
     public Dictionary<(SyntaxNode Code, int Parameter), (HashSet<ISymbol> Used, HashSet<ISymbol> Written)> Uses { get; } = [];
@@ -54,7 +58,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Declares the cursors of every file, once the types their fields may have are declared.</summary>
   private void DeclareCursors(IEnumerable<(string Path, BoundModel Model, TypeDeclarationSyntax Type)> structs) {
-    foreach (var (file, semantics, type) in structs.Where(part => IsRefStruct(part.Type))) {
+    foreach (var (file, semantics, type) in structs.Where(this.IsCursor)) {
       (path, model) = (file, semantics);
       var symbol = semantics.GetDeclaredSymbol(type)!;
       try {
@@ -119,6 +123,8 @@ internal sealed partial class Lowering {
 
           RefusePassing(constructor.ParameterList);
           break;
+        case IndexerDeclarationSyntax:
+          throw new UnsupportedException(member, "an indexer of a ref struct");
         default:
           RefuseStructMember(member);
           break;
@@ -258,7 +264,7 @@ internal sealed partial class Lowering {
     var (used, written) = UsesOf(cursor, node, parameter.OriginalDefinition);
     // C# calls a member that may write on a copy.
     if (parameter.RefKind != RefKind.Ref && written.Count > 0)
-      throw new UnsupportedException(node, $"a member that writes the ref struct {cursor.Type.Name}, called on a parameter that is only read");
+      throw new UnsupportedException(node, $"a member that writes {cursor.Described}, called on a parameter that is only read");
 
     var taken = node.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText).ToHashSet();
     taken.UnionWith(others.Concat(this._ownFields).Select(other => other.Name));
@@ -273,7 +279,7 @@ internal sealed partial class Lowering {
   /// <summary>The fields a function needs of a cursor it is handed, as the arguments that follow the others.</summary>
   private List<IrExpr> HandedArguments(Cursor cursor, IParameterSymbol parameter, ExpressionSyntax named) {
     if (parameter.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.Constructor })
-      throw new UnsupportedException(named, $"the ref struct {cursor.Type.Name} passed to a constructor");
+      throw new UnsupportedException(named, $"{cursor.Described} passed to a constructor");
 
     var variables = this.CursorVariables(named) ?? throw InNoVariable(cursor, named);
     return FieldArguments(cursor, variables, UsesOf(cursor, parameter.ContainingSymbol.OriginalDefinition.DeclaringSyntaxReferences[0].GetSyntax(), parameter.OriginalDefinition));
@@ -284,7 +290,7 @@ internal sealed partial class Lowering {
     var seen = new HashSet<Dictionary<ISymbol, IrLocal>>();
     foreach (var (_, cursor, named) in handed)
       if (this.CursorVariables(named) is { } variables && (!seen.Add(variables) || this.PassedField(variables, arguments) is not null))
-        throw new UnsupportedException(named, $"the ref struct {cursor.Type.Name} passed by reference twice in one call");
+        throw new UnsupportedException(named, $"{cursor.Described} passed by reference twice in one call");
   }
 
   /// <summary>The argument that passes one of the variables of a cursor by reference, or <see langword="null"/>.</summary>
@@ -302,10 +308,10 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// The variable of a field of a cursor, <c>this.position</c> in a member and <c>bits.Position</c> where the
-  /// cursor is in a variable, or <see langword="null"/> for any other member access.
+  /// cursor is in a variable, or of a field of the struct being made, or <see langword="null"/> for any other member access.
   /// </summary>
   private IrLocal? CursorVariable(MemberAccessExpressionSyntax access)
-    => this._cursors.Count > 0 && model.GetSymbolInfo(access).Symbol is { } field ? this.CursorVariables(access.Expression)?.GetValueOrDefault(field) : null;
+    => (this._cursors.Count > 0 || this._making is not null) && model.GetSymbolInfo(access).Symbol is { } field ? this.CursorVariables(access.Expression)?.GetValueOrDefault(field) : null;
 
   /// <summary>The variables of the fields of the cursor an expression names; those of <c>this</c> stand among the variables of the function.</summary>
   private Dictionary<ISymbol, IrLocal>? CursorVariables(ExpressionSyntax cursor) => Bare(cursor) switch {
@@ -319,11 +325,11 @@ internal sealed partial class Lowering {
 
   /// <summary>A field of a cursor, or a call of a member of one; <see langword="null"/> for any other expression.</summary>
   private IrExpr? CursorMember(ExpressionSyntax expression, IrType type) {
-    if (this._cursors.Count == 0 || expression is not (IdentifierNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax))
-      return null;
-
     if (expression is MemberAccessExpressionSyntax access && this.CursorVariable(access) is { } variable)
       return Held(variable);
+
+    if (this._cursors.Count == 0 || expression is not (IdentifierNameSyntax or MemberAccessExpressionSyntax or InvocationExpressionSyntax))
+      return null;
 
     if (model.GetSymbolInfo(expression).Symbol is not { ContainingType: { } owner } member || !this._cursors.TryGetValue(owner, out var cursor))
       return null;
@@ -337,7 +343,7 @@ internal sealed partial class Lowering {
     };
   }
 
-  private static UnsupportedException InNoVariable(Cursor cursor, SyntaxNode node) => new(node, $"a member of the ref struct {cursor.Type.Name} that is in no variable");
+  private static UnsupportedException InNoVariable(Cursor cursor, SyntaxNode node) => new(node, $"a member of {cursor.Described} that is in no variable");
 
   /// <summary>The fields a member of a cursor needs, as the arguments that follow its own.</summary>
   private List<IrExpr> CursorArguments(Cursor cursor, ISymbol member, ExpressionSyntax access, IReadOnlyList<ArgumentSyntax> arguments) {
@@ -347,10 +353,10 @@ internal sealed partial class Lowering {
 
     // The member would write one field under two names.
     if (this.PassedField(variables, arguments) is { } twice)
-      throw new UnsupportedException(twice, $"a field of the ref struct {cursor.Type.Name} passed by reference to a member of it");
+      throw new UnsupportedException(twice, $"a field of {cursor.Described} passed by reference to a member of it");
 
     if (arguments.FirstOrDefault(argument => this.CursorVariables(argument.Expression) == variables) is { } same)
-      throw new UnsupportedException(same, $"the ref struct {cursor.Type.Name} passed by reference to a member of it");
+      throw new UnsupportedException(same, $"{cursor.Described} passed by reference to a member of it");
 
     return FieldArguments(cursor, variables, UsesOf(cursor, member.DeclaringSyntaxReferences[0].GetSyntax()));
   }
@@ -367,7 +373,7 @@ internal sealed partial class Lowering {
   /// </summary>
   private void CursorDeclaration(Cursor cursor, VariableDeclaratorSyntax declarator, List<IrStmt> into, List<IrStmt>? scope) {
     if (declarator.Initializer?.Value is not BaseObjectCreationExpressionSyntax { Initializer: null } creation)
-      throw new UnsupportedException(declarator, $"a variable of the ref struct {cursor.Type.Name} that is not made by a constructor");
+      throw new UnsupportedException(declarator, $"a variable of {cursor.Described} that is not made by a constructor");
 
     this.StepsInFront(creation, into);
     var constructor = (IMethodSymbol)model.GetSymbolInfo(creation).Symbol!;
@@ -406,7 +412,7 @@ internal sealed partial class Lowering {
         }
 
         if (UsesOf(cursor, value).Used.Any(read => !this._variables.ContainsKey(read)))
-          throw new UnsupportedException(value, "a constructor of a ref struct that reads a field before it gives it a value");
+          throw new UnsupportedException(value, $"a constructor of a {(cursor.Type.IsRefLikeType ? "ref " : "")}struct that reads a field before it gives it a value");
 
         this.StepsInFront(value, into);
         var variable = Variable(field);
