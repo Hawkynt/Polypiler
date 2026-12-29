@@ -732,6 +732,8 @@ which throws node's TypeError for an array that is null (#3019),
 and what the branch left out does reaches nothing in the inference,
 as the `else` of a `Feed` that pushes its stated `uint8[]` itself where it is no Array (#2650);
 a `let` or `const` of an inner block hides the variable outside it (#2374);
+a chain `a = b = null` gives each place the null of its type,
+and the value of a store of `null` is `null` where a place or a test takes it (#3711);
 a field declared without a value reads `undefined`,
 and a class of its own without a constructor gets the empty one (#2375),
 as does a field that code the constructor runs reads before the constructor assigns it (#3432);
