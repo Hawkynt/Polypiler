@@ -144,6 +144,10 @@ public static partial class VisualBasicEmitter {
           var array = this.Variable(length.Array, this.Expression(length.Array));
           return new VbCall(new VbName(this.ArrayHelper(ArrayHelpers.Length, length.Array.Type)), [array]);
         case IrNewArray created:
+          // A new Variant array starts Empty, which is no member of a union: its elements would not hold the first member's zero (#3015).
+          if (created.Type.Element?.UnionType is { } fresh)
+            this.Refuse(TypeUnsupportedDescriptor, $"a new array of the union '{fresh}', whose Variant elements start Empty rather than its first member's zero, in profile '{profile.Name}'");
+
           return new VbCall(new VbName(this.ArrayHelper(ArrayHelpers.New, created.Type)), [this.Expression(created.Length)]);
         case IrCall call:
           return new VbCall(new VbName(this.FunctionName(call.Function)), this.Arguments(call));

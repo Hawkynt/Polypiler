@@ -43,6 +43,12 @@ internal sealed record ClassField(string Key, Variable Variable, Node? Initializ
   /// <summary>What the constructor stores into the field first: its value, <c>undefined</c> where it has none, or <see langword="null"/>.</summary>
   public Node? Start => this.Initializer ?? this.Undefined;
 
+  /// <summary>
+  /// Whether a store outside the constructor adds the field, <c>tests[i].key = k</c> (#2378), or a copy of the keys of an object
+  /// takes it from such a field: an object the store never reached has the field, which holds undefined, and lacks the key.
+  /// </summary>
+  public bool IsLate { get; set; }
+
   /// <summary>Whether the field is private, <c>#name</c>.</summary>
   public bool IsPrivate => this.Key.StartsWith('#');
 
@@ -196,8 +202,14 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   /// <summary>Whether the file declares no such class: it is synthesized for a record or an extension.</summary>
   public bool IsSynthesized => this.RecordKeys is not null || this.IsExtension;
 
-  /// <summary>The keys of an object of the class in the order <c>Object.keys</c> gives them: a record's in its order, otherwise the fields that are no private ones, the base class first.</summary>
-  public IReadOnlyList<string> Keys => this.RecordKeys ?? [.. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => !item.IsPrivate).Select(item => item.Key)];
+  /// <summary>
+  /// The keys of an object of the class in the order <c>Object.keys</c> gives them: a record's in its order, and after them a
+  /// field a store adds to the objects of a class it derives from (#2378), <c>tests[i].key = k</c>, which every object of the
+  /// class holds as the objects of that class do; otherwise the fields that are no private ones, the base class first.
+  /// </summary>
+  public IReadOnlyList<string> Keys => this.RecordKeys is { } record
+    ? [.. record, .. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => item.IsLate && !record.Contains(item.Key)).Select(item => item.Key)]
+    : [.. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => !item.IsPrivate).Select(item => item.Key)];
 
   /// <summary>
   /// Whether the class is that of a <c>@typedef {Object}</c> (#1409): its fields are read-only, its
@@ -207,6 +219,12 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
 
   /// <summary>Whether the fields are read-only and the constructor takes one value per field: the class of a frozen object's members or of a typedef.</summary>
   public bool IsValue => this.Frozen is not null || this.IsTypedef;
+
+  /// <summary>
+  /// Whether the top level hands the class or its prototype to other code - <c>Object.assign(C.prototype, …)</c>,
+  /// <c>const p = C.prototype</c>, <c>mix(C)</c> - which may give it members that <see cref="Members"/> does not list (#3691).
+  /// </summary>
+  public bool IsHandedOn { get; set; }
 
   /// <summary>Why the class cannot be imported whatever its members are, or <see langword="null"/>.</summary>
   public string? Problem { get; set; }

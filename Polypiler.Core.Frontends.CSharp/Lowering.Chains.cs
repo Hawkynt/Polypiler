@@ -224,6 +224,10 @@ internal sealed partial class Lowering {
       case BinaryExpressionSyntax binary when IsWrapping(binary.Kind()):
         return IsInteger(binary) && !this.IsChecked(binary) && this.IsStill(binary.Left, effects) && this.IsStill(binary.Right, effects);
       case IdentifierNameSyntax or MemberAccessExpressionSyntax:
+        // A cursor is never copied: where it is named, C# passes where it is.
+        if (this._cursors.Count > 0 && this.CursorVariables(expression) is not null)
+          return true;
+
         var symbol = model.GetSymbolInfo(expression).Symbol;
         if (this.VariableOf(expression) is { } variable)
           return variable.IsReference
