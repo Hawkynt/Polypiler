@@ -815,7 +815,8 @@ so does one a method only stores into fields or passes on,
 unless the calls pass a number or nothing,
 which leaves the double;
 a method a class below the object's class declares is called through a cast to that class,
-which traps where JavaScript throws its TypeError (#2619);
+which traps where JavaScript throws its TypeError (#2619),
+and `super.m(…)` of a method no class above has throws that TypeError after its arguments (#3691);
 an object of a class above the one JSDoc states for a parameter of a function or a method is passed as it is,
 and the parameter,
 with that of every override of the method,
