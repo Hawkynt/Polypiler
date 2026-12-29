@@ -133,7 +133,7 @@ public sealed class FrozenBoundaryTests {
       + "'a store into an element of an Array that may be frozen' is not supported yet at m.js(3,7)"));
     Assert.That(IrFrozenBoundary.Describe(Module((_, _, _) => IrFrozenBoundary.None).Module), Is.Empty);
     var foreign = Module((_, _, _) => new IrFrozenBoundary([new IrField("Elsewhere", Words, true)], [], [], [], [])).Module;
-    Assert.That(IrFrozenBoundary.Describe(foreign), Is.EqualTo("read-only at the boundary: field ?.Elsewhere; writes safe only so: "));
+    Assert.That(IrFrozenBoundary.Describe(foreign), Is.EqualTo("read-only at the boundary: field ?.Elsewhere"));
   }
 
 }

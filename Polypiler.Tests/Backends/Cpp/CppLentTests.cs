@@ -227,13 +227,13 @@ public sealed class CppLentTests {
       """, output => Assert.That(output, Is.EqualTo(string.Join(' ', expected))));
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void AParameter_KeepsWhatItWasPassed() => Runs(Import(Script), _script, _expected);
 
-  [Test]
+  [Test, Category("Slow")]
   public void AParameter_KeepsWhatItWasPassed_AcrossSlotsAndClosures() => Runs(Import(Indirect), ["slots", "closures"], [33, 31]);
 
-  [Test]
+  [Test, Category("Slow")]
   public void AParameter_KeepsTheValueOfAMap() => Runs(ImportCSharp(Maps), ["Maps"], [41]);
 
   /// <summary>Test design 8 and 9: no copy is made that nobody could see.</summary>
@@ -244,7 +244,7 @@ public sealed class CppLentTests {
   }
 
   /// <summary>#3350: a parameter of an integer of any size keeps its value whatever the call replaces.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void ABigIntParameter_KeepsWhatItWasPassed() {
     var module = Import(BigInts);
     Assert.Multiple(() => {
@@ -291,7 +291,7 @@ public sealed class CppLentTests {
     IrExpr argument = way switch {
       "global" => new IrGlobalRef(title),
       "other" => new IrGlobalRef(other),
-      "choice" => new IrConditional(B(true), new IrGlobalRef(other), new IrGlobalRef(title)),
+      "choice" => new IrConditional(new IrIsNone(new IrGlobalRef(maybe)), new IrGlobalRef(other), new IrGlobalRef(title)),
       "coalesce" => new IrCoalesce(new IrGlobalRef(maybe), new IrStrConst("d")),
       "unwrap" => new IrUnwrap(new IrGlobalRef(maybe)),
       "union" => new IrUnionValue(new IrGlobalRef(either), 1),

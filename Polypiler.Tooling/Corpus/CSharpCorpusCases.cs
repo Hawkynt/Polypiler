@@ -33,13 +33,19 @@ public sealed record CSharpCorpusCase(string Method, IReadOnlyList<string> Argum
 /// <summary>What an encoder of the original made of a span (#2944).</summary>
 /// <param name="Data">The stream, hexadecimal bytes or <c>-</c> for none.</param>
 /// <param name="Length">How many bytes it encodes.</param>
-public sealed record CSharpCorpusStream(string Data, int Length);
+public sealed record CSharpCorpusStream(string Data, int Length) {
+
+  /// <summary>The listed values the encoder was given with the span, by the parameter (#3858): a decoder gets the same.</summary>
+  public IReadOnlyDictionary<string, string> Values { get; init; } = new Dictionary<string, string>();
+
+}
 
 /// <summary>
 /// The inputs of an entry (#2886): the published ones, then generated ones that are the same on every
 /// run and machine - byte sequences around the lengths where block, word and modulus loops change
 /// course, sequences with repetitions, and the edges of every integer type. A decoder gets streams of its
-/// encoder instead (#2944), and damaged ones where it may reject them.
+/// encoder instead (#2944), and damaged ones where it may reject them. A parameter whose values the entry
+/// lists takes only those, each of them with every other input (#3858).
 /// </summary>
 public static class CSharpCorpusCases {
 
@@ -71,17 +77,47 @@ public static class CSharpCorpusCases {
     var cases = new List<CSharpCorpusCase>();
     foreach (var (method, signature) in entry.Methods.Zip(methods)) {
       cases.AddRange(method.Vectors.Select(vector => Published(entry, method, signature, vector)));
+      var listed = Listed(entry, method, signature);
       if (streams is not null && streams.TryGetValue(method.Name, out var made)) {
-        cases.AddRange(made.SelectMany(stream => Decoded(stream, method.Throws)).Select(arguments => new CSharpCorpusCase(signature.Name, [.. arguments.Take(signature.Parameters.Count)], null)).DistinctBy(checking => checking.Line));
+        cases.AddRange(listed.SelectMany(values => made.Where(stream => stream.Values.All(value => values[value.Key] == value.Value))
+          .SelectMany(stream => Decoded(stream, method.Throws)).Select(arguments => Case(signature, values, arguments))).DistinctBy(checking => checking.Line));
         continue;
       }
 
-      var values = signature.Parameters.Select((type, index) => Values(type, Seed + (ulong)index)).ToList();
-      for (var index = 0; index < values.Select(list => list.Count).DefaultIfEmpty(1).Max(); ++index)
-        cases.Add(new(signature.Name, [.. values.Select(list => list[index % list.Count])], null));
+      var generated = signature.Parameters.Select((type, index) => (Type: type, Index: index)).Where(parameter => !IsListed(method, signature, parameter.Index)).Select(parameter => Values(parameter.Type, Seed + (ulong)parameter.Index)).ToList();
+      foreach (var values in listed)
+        for (var index = 0; index < generated.Select(list => list.Count).DefaultIfEmpty(1).Max(); ++index)
+          cases.Add(Case(signature, values, [.. generated.Select(list => list[index % list.Count])]));
     }
 
     return cases;
+  }
+
+  /// <summary>Whether an entry lists the values of a parameter.</summary>
+  internal static bool IsListed(CSharpCorpusMethod method, CSharpCorpusSignature signature, int index) => method.Values is { } values && index < signature.Names.Count && values.ContainsKey(signature.Names[index]);
+
+  /// <summary>Every combination of the listed values of a method, by the parameter and as the case file writes them; the one without any where none is listed.</summary>
+  /// <exception cref="CorpusException">A value does not fit its parameter, or there is no such parameter (<c>PLY0026</c>).</exception>
+  internal static IReadOnlyList<IReadOnlyDictionary<string, string>> Listed(CSharpCorpusEntry entry, CSharpCorpusMethod method, CSharpCorpusSignature signature) {
+    CorpusException Problem(string reason) => CSharpCorpusList.Problem($"entry '{entry.Id}': {signature.Name} {reason}");
+
+    List<Dictionary<string, string>> combinations = [[]];
+    foreach (var (name, texts) in method.Values ?? new Dictionary<string, IReadOnlyList<string>>()) {
+      if (signature.Names.ToList().IndexOf(name) is var index && index < 0)
+        throw Problem($"has no parameter '{name}'");
+      if (texts.Count == 0)
+        throw Problem($"lists no value for '{name}'");
+      var values = texts.Select(text => Argument(signature.Parameters[index], text) ?? throw Problem($"lists '{text}' for '{name}', which is no {signature.Parameters[index]}")).ToList();
+      combinations = [.. combinations.SelectMany(_ => values, (combination, value) => new Dictionary<string, string>(combination) { [name] = value })];
+    }
+
+    return combinations;
+  }
+
+  /// <summary>A call that takes the listed values where there are any and the others in their order; what is left over is dropped.</summary>
+  private static CSharpCorpusCase Case(CSharpCorpusSignature signature, IReadOnlyDictionary<string, string> listed, IReadOnlyList<string> others) {
+    var next = 0;
+    return new(signature.Name, [.. signature.Parameters.Select((_, index) => index < signature.Names.Count && listed.TryGetValue(signature.Names[index], out var value) ? value : others[next++])], null);
   }
 
   /// <summary>The generated spans, as the case file writes them: also the inputs of an encoder.</summary>

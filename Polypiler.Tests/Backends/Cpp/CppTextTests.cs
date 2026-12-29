@@ -25,6 +25,17 @@ public sealed class CppTextTests {
   [TestCase("(a", "(a")]
   public void Alone_HasNoPairAroundAllOfIt(string text, string expected) => Assert.That(CppText.Alone(text), Is.EqualTo(expected));
 
+  [TestCase("std::vector<int>(*x)", "std::vector<int>", '(', "*x")]
+  [TestCase("std::vector<int>()", "std::vector<int>", '(', "")]
+  [TestCase("std::vector<int>{1, f({2})}", "std::vector<int>", '{', "1, f({2})")]
+  [TestCase("std::vector<char>{'}', '{'}", "std::vector<char>", '{', "'}', '{'")]
+  [TestCase("std::vector<int>{1}", "std::vector<int>", '(', null)]
+  [TestCase("std::vector<int>(a).size() + (b)", "std::vector<int>", '(', null)]
+  [TestCase("std::vector<int>", "std::vector<int>", '(', null)]
+  [TestCase("std::vector<long>(a)", "std::vector<int>", '(', null)]
+  [TestCase("P{1", "P", '{', null)]
+  public void Within_IsWhatAValueOfTheTypeIsMadeOf(string text, string type, char open, string? expected) => Assert.That(CppText.Within(text, type, open), Is.EqualTo(expected));
+
   [TestCase("(a == b)", "a == b")]
   [TestCase("(a <= b)", "a <= b")]
   [TestCase("(x = y)", "(x = y)")]
@@ -88,7 +99,7 @@ public sealed class CppTextTests {
     yield return new TestCaseData(new IrIf(Less, Block(Set), Block(new IrIf(Less, Block(Set), null))), "  if (a < b) {\n    a = 1;\n  } else if (a < b) {\n").SetName("{m}(if)");
     yield return new TestCaseData(new IrWhile(Less, Block(Set)), "  while (a < b) {\n").SetName("{m}(while)");
     yield return new TestCaseData(new IrDoWhile(Block(Set), Less), "  } while (a < b);\n").SetName("{m}(do)");
-    yield return new TestCaseData(new IrDeclare(L("c", IrType.Bool), Less), "  bool c = a < b;\n").SetName("{m}(declaration)");
+    yield return new TestCaseData(new IrDeclare(L("c", IrType.Bool), Less), "  [[maybe_unused]] bool c = a < b;\n").SetName("{m}(declaration)");
     yield return new TestCaseData(new IrAssign(_on, Less), "  on = a < b;\n").SetName("{m}(assignment)");
     yield return new TestCaseData(new IrStore(R(_data), Bin(IrBinaryOp.And, R(_a), R(_b)), Bin(IrBinaryOp.Or, R(_a), R(_b))), "  ply_at(data, a & b) = a | b;\n").SetName("{m}(store)");
     yield return new TestCaseData(new IrReturn(Bin(IrBinaryOp.And, R(_a), R(_b))), "  return a & b;\n").SetName("{m}(return)");

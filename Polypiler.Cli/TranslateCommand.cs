@@ -598,17 +598,19 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// every change of a target pass is written to the error stream as a note, as the rules are.
   /// </summary>
   private static int Emit(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record? record = null) {
-    // An optional of several missing values (#2029) is written natively or as a struct where the target
-    // writes it, and as a variant, which holds the missing values as tags of their own, everywhere else.
-    // A field of such a type is not lowered yet, so every backend refuses it.
     // A write the frontend made as written although outside code may pass a frozen Array into it (#3753) is a warning on every backend
-    // that does not give the frozen Arrays the module lets out a read-only type: main made it so too, and the warning names the gap.
+    // that does not give the frozen Arrays the module lets out a read-only type: the warning names the gap.
     var honoured = backend.HonoursFrozenBoundary(module, options);
     foreach (var warning in IrFrozenBoundary.Warnings(module, honoured))
       context.Report(warning);
 
-    var refusals = backend.WritesMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name) : IrMissingSets.VariantRefusals(module, backend.Name);
-
+    // An optional of several missing values (#2029) is written natively or as a struct where the target
+    // writes it, and as a variant, which holds the missing values as tags of their own, everywhere else.
+    // A field of such a type is not lowered yet, so every backend refuses it.
+    // A struct holds no BigInt yet (#2850), so only a backend that needs none writes a BigInt both absent values reach.
+    var refusals = !backend.WritesMissingSets ? IrMissingSets.VariantRefusals(module, backend.Name)
+      : backend.HoldsMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name)
+      : [.. IrMissingSets.FieldRefusals(module, backend.Name), .. IrMissingSets.StructRefusals(module, backend.Name)];
     if (refusals.Count > 0) {
       foreach (var refusal in refusals)
         context.Report(refusal);
@@ -1117,6 +1119,10 @@ public sealed partial class TranslateCommand : ICliCommand {
   public static IReadOnlyList<(string Backend, IReadOnlyList<string> Profiles)> SupportedTargets()
     => [.. _backends.Select(backend => (backend.Name, backend.Profiles))];
 
+  /// <summary>The source languages <c>--from</c> takes.</summary>
+  /// <returns>Their names, in the order they are registered.</returns>
+  public static IReadOnlyList<string> SupportedSources() => [.. _frontends.Select(frontend => frontend.Name)];
+
   /// <summary>
   /// What <c>translate</c> legalizes for the backend and the options of a command line: the module after
   /// the optionals of several missing values became variants where the backend writes none, lowered by
@@ -1175,7 +1181,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => JavaScriptEmitter.Legalize(module, implementations, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities),
     (module, options) => JavaScriptEmitter.Check(module, JavaScriptProfileOf(options).Profile!, capabilities),
     (module, options, passes, _) => JavaScriptEmitter.Emit(module, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
-    JavaScriptProfile.LevelNames) { WritesUnions = true, WritesMissingSets = true };
+    JavaScriptProfile.LevelNames) { WritesUnions = true, WritesMissingSets = true, HoldsMissingSets = true };
 
   /// <summary>The JavaScript profile the options of a command line name, or what is wrong with them.</summary>
   private static (JavaScriptProfile? Profile, string? Error) JavaScriptProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -1261,7 +1267,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     RuleTarget.Neutral,
     [new(Profile, Choice(CppProfile.Names)), new(Namespace, "<name>"), new(Float, FloatChoice)],
     options => FloatMisuse(options) ?? CppProfileOf(options).Error,
-    (module, options) => CppEmitter.Legalize(module, implementations, CppProfileOf(options).Profile!, FloatModeOf(options)),
+    (module, options) => CppEmitter.Legalize(module, implementations, CppProfileOf(options).Profile!, FloatModeOf(options), PassesOf(options)),
     (module, options) => CppEmitter.Check(module, CppProfileOf(options).Profile!),
     (module, options, _, _) => CppEmitter.EmitTarget(module, CppProfileOf(options).Profile!, new CppEmitOptions {
       Namespace = options.GetValueOrDefault(Namespace)
@@ -1641,6 +1647,9 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     /// <summary>Whether the backend writes an optional of several missing values (#2029): JavaScript natively, C#, Python, Rust and C++ as a struct.</summary>
     public bool WritesMissingSets { get; init; }
+
+    /// <summary>Whether the backend that writes such an optional needs no struct for it: the language tells the missing values apart itself, as JavaScript does.</summary>
+    public bool HoldsMissingSets { get; init; }
 
     /// <summary>Whether the backend writes closed unions (#1596, #1598, #1599), so that the de-dynamicization makes them (ADR 0300 level 5).</summary>
     public bool WritesUnions { get; init; }

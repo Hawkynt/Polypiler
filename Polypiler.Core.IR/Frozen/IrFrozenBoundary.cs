@@ -68,8 +68,8 @@ public sealed record IrFrozenBoundary(IReadOnlyList<IrField> Fields, IReadOnlyLi
       .Concat(boundary.Globals.Select(global => $"global {global.Name}"))
       .Concat(boundary.Constants.Select(constant => $"constant {constant.Name}"))
       .Concat(boundary.Results.Select(result => $"result of {result}"));
-    var writes = boundary.Writes.Select(write => $"{write.Message} at {write.File}({write.Line},{write.Column})");
-    return $"read-only at the boundary: {string.Join(", ", marked)}; writes safe only so: {string.Join(", ", writes)}";
+    var writes = boundary.Writes.Select(write => $"{write.Message} at {write.File}({write.Line},{write.Column})").ToList();
+    return $"read-only at the boundary: {string.Join(", ", marked)}{(writes.Count == 0 ? "" : $"; writes safe only so: {string.Join(", ", writes)}")}";
   }
 
 }

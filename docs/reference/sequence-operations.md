@@ -184,7 +184,11 @@ in both directions, their elements with them (Steensgaard's unification, POPL 19
 element and the file's edge, a value flows one way and joins nothing (Andersen's inclusion, 1994): an
 argument into its parameter, an element into the elements of its Array, a result into the value of its
 call, what goes where the file does not follow (a function it does not know, a function value, a thrown
-value) into one place that every read of such a place takes from. A freeze reaches every class its
+value) into one place that every read of such a place takes from. A yielded value is an element of
+what the generator gives, `a.push.apply(a, b)` a push onto `a`, `Base.call(this, …)`, `C.prototype.m.call(o, …)`
+and `super` calls of the member they run, and `o[key]` the field the key names: the one of a copy by key, the
+same one on both sides of `a[key] = b[key]`, else any field of the object. The elements of an Array flow on
+through a function that only hands it on. A freeze reaches every class its
 Array flows into, and back into every class that flows into the one it stands in, except a freeze of
 an Array the file has just made (a literal, a new Array, the fresh result of a helper that builds one
 on each call, or fills and returns what such a helper built, a constant of one), which no argument can be. So an internal buffer handed to the same
@@ -212,7 +216,8 @@ property of `module.exports` or `exports`, one the global object or the wrapper'
 result of its UMD factory - and what reaches a place the file does not follow leaves with it. What a
 script declares at its top level and does not export stays in the translation, as the locals of an UMD
 factory stay in node. An export computed with `Object.freeze` of anything but an object literal is refused
-by name. A write to a
+by name. A write to an
+Array the expression itself makes, as `Object.freeze(bytes(hex).reverse())` does, comes before every freeze of it. A write to a
 local that an earlier statement of its block has just assigned a new Array, with nothing between that
 names it, writes that Array. Where no Array a write may reach is
 ever frozen, or where the write reads a fresh local of its own before the only freezes of it, in a block
@@ -231,7 +236,13 @@ write is refused by name ('push of an Array that may be frozen').
 A place that an Array and a typed array of one array type of the IR reach (#2344) - a getter that returns
 `Array.from(this._key)` over one that returns the `Uint8Array` itself - holds the Array: reads and stores
 of values its elements hold are the same for both, and a store of a value they do not hold widens the
-Array's element type, which makes the place a conflict (`PLY1105`) rather than wrap.
+Array's element type, which makes the place a conflict (`PLY1105`) rather than wrap. `slice` of such a
+place copies either into a new one of its kind, so the copy is such a place as well: the shared secret of
+hqc.js and bike.js comes out of its getter as `this._sharedSecret.slice()`. A store into the copy that a
+typed array would wrap - 300 into the copy of a `Uint8Array` - and a change of its length are refused by
+name, as on the place itself (#2688). `map`, `flatMap` and `sort()` without a comparator tell the two
+apart - a typed array's `map` wraps what the callback returns, its `sort()` orders by number - and are
+refused by name.
 
 A field of both that `Array.isArray` asks of (#2792), as the Cipher framework's `_processTestVector` asks of
 `TestCase.input`, carries the kind of its value: beside the field, a Boolean field `F$isArray` says whether
@@ -294,8 +305,8 @@ uint8 list is expected').
 comparator; an integer narrower than 32 bits compares as an `int32` (#2760).
 
 Refused with `PLY1102`: `sort()` of an Array without a comparator (it orders by the text of the elements), a
-comparator with effects - one that writes anything but its own locals, or calls a function, whose call
-order ECMA-262 leaves to the engine - and one that is no function expression, `findLast`,
+comparator with effects - one that writes anything but its own locals, or calls a function other than
+`localeCompare` (#3007), whose call order ECMA-262 leaves to the engine - and one that is no function expression, `findLast`,
 `findLastIndex`, `copyWithin`, a library function as the callback (`["1", "2"].map(parseInt)`), a
 callback with more parameters than its method passes, a `thisArg`, `map` and `flatMap` of a typed array
 of anything but doubles, and `find` of an array of strings. A comparator that returns a double is
