@@ -119,7 +119,6 @@ public sealed class CSharpReferenceLocalTests {
   [TestCase("Span<int> s = Made(); ref var p = ref s[n]; Bump(ref p); return p;", "a ref argument that names no variable")]
   [TestCase("var t = Made(); ref var p = ref n > 1 ? ref t[0] : ref t[1]; p = 1; return Sum(t);", "a ref expression")]
   [TestCase("var t = Made(); ref var p = ref t[n]; ref var q = ref p; q = 1; return Sum(t);", "a ref expression")]
-  [TestCase("var t = Made(); ref var p = ref MemoryMarshal.GetArrayDataReference(t); p = 1; return Sum(t);", "MemoryMarshal.GetArrayDataReference")]
   [TestCase("ref var p = ref Table[n]; p = 1; return p;", "a write to the static readonly array 'Table'")]
   [TestCase("ref var p = ref Table[n]; return ++p;", "a write to the static readonly array 'Table'")]
   [TestCase("var t = Made(); if (n == 0) goto first; ref var p = ref t[1]; if (n > 1) goto second; p = 4; first: return Sum(t); second: p += 2; return Sum(t);", "a variable behind a label that a skipped expression declares, p")]

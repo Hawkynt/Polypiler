@@ -81,6 +81,8 @@ a [`ref struct`](../reference/records.md#cursors-on-the-stack) that stays in the
 a `struct` that writes itself and is used the same way,
 `ref` variables of the elements of arrays and spans of numbers,
 truth values and enums (#4222),
+arrays walked by `MemoryMarshal.GetArrayDataReference`,
+`Unsafe.Add` and unaligned reads and writes of their bytes (#4281),
 [value tuples](../reference/records.md#value-tuples-of-c),
 also of texts,
 objects and collections (#4108),

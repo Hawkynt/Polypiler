@@ -22,15 +22,22 @@ internal sealed partial class Lowering {
     => this._elements.Count > 0 && model.GetSymbolInfo(name).Symbol is { } symbol && this._elements.TryGetValue(symbol, out var element) ? new(element.Array, element.Index) : null;
 
   /// <summary>The element a name stands for where it is written, which one of a table of the module never is.</summary>
-  private IrArrayLoad? ElementWritten(ExpressionSyntax name) => this.ElementNamed(name) switch {
-    { Array: IrConstRef table } => throw new UnsupportedException(name, $"a write to the static readonly array '{table.Constant.Name}'"),
-    var element => element
-  };
+  private IrArrayLoad? ElementWritten(ExpressionSyntax name)
+    => (name is IdentifierNameSyntax ? this.ElementNamed(name) : this.ElementBehind(name)) is { } element ? Writable(element, name) : null;
+
+  /// <summary>An element that is written, which is none of a table of the module.</summary>
+  private static IrArrayLoad Writable(IrArrayLoad element, ExpressionSyntax place)
+    => element.Array is IrConstRef table ? throw new UnsupportedException(place, $"a write to the static readonly array '{table.Constant.Name}'") : element;
 
   /// <summary>Declares a <c>ref</c> variable; an index outside its array traps here, whether the variable is used or not.</summary>
   private void ReferenceDeclaration(ILocalSymbol symbol, VariableDeclaratorSyntax variable, List<IrStmt> into) {
     // The compiler requires the initializer, and that it is a ref expression.
     var reference = (RefExpressionSyntax)variable.Initializer!.Value;
+    if (this.ReferenceMethod(Bare(reference.Expression)) is not null) {
+      this.OriginDeclaration(symbol, variable, Bare(reference.Expression), into);
+      return;
+    }
+
     if (Bare(reference.Expression) is not ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: >= 1 } element
         || model.GetTypeInfo(element.Expression).Type is not { } owner || !(owner is IArrayTypeSymbol || IsTruthSpan(owner) || this.ViewType(owner, element) is not null))
       throw this.Reference(reference);
@@ -39,7 +46,7 @@ internal sealed partial class Lowering {
       throw new UnsupportedException(reference, $"a ref variable of an element of {owner.ToDisplayString()}");
 
     var type = this.Map(symbol.Type, reference);
-    if (!type.IsNumeric && !type.IsEnum && type != IrType.Bool)
+    if (!IsScalar(type))
       throw new UnsupportedException(reference, $"a ref variable of the type {symbol.Type.ToDisplayString()}");
 
     this.StepsInFront(element, into);

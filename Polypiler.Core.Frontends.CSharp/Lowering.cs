@@ -816,7 +816,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into):
         break;
-      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.ArrayResize(invocation, into) || this.Reversal(invocation, into) || this.Returned(invocation) || this.TruthFill(invocation, into) || this.TruthCopy(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
+      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.ArrayResize(invocation, into) || this.Reversal(invocation, into) || this.Returned(invocation) || this.TruthFill(invocation, into) || this.TruthCopy(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into) || this.UnalignedStore(invocation, into):
         break;
       // The body of what returns nothing, "=> throw e".
       case ThrowExpressionSyntax thrown:
@@ -997,6 +997,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return (() => through, value => new IrRefStore(through.Reference, value));
       case IdentifierNameSyntax when this.ElementWritten(target) is { } named:
         return (() => named, value => new IrStore(named.Array, named.Index, value));
+      case InvocationExpressionSyntax when this.ElementWritten(target) is { } behind:
+        var origin = alsoRead ? new IrArrayLoad(this.Once(behind.Array, into), this.Once(behind.Index, into)) : behind;
+        return (() => origin, value => new IrStore(origin.Array, origin.Index, value));
       case ElementAccessExpressionSyntax element when IsGrid(model.GetTypeInfo(element.Expression).Type):
         return this.GridTarget(element, into, alsoRead);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
@@ -1180,6 +1183,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return variable.IsReference ? new IrRefLoad(variable) : new IrLocalRef(variable);
       case IdentifierNameSyntax when this.ElementNamed(expression) is { } named:
         return named;
+      case InvocationExpressionSyntax when this.ElementBehind(expression) is { } behind:
+        return behind;
+      case InvocationExpressionSyntax when this.UnalignedLoad(expression, type) is { } unaligned:
+        return unaligned;
       case IdentifierNameSyntax or MemberAccessExpressionSyntax when this.GlobalOf(expression) is { } global:
         return new IrGlobalRef(global);
       case PrefixUnaryExpressionSyntax unary when unary.Kind() is SyntaxKind.PreIncrementExpression or SyntaxKind.PreDecrementExpression:
@@ -1294,7 +1301,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     IrExpr target = operand switch {
       IdentifierNameSyntax or MemberAccessExpressionSyntax when this.GlobalOf(operand) is { } global => new IrGlobalRef(global),
       IdentifierNameSyntax when this.Value(operand) is IrLocalRef variable => variable,
-      IdentifierNameSyntax when this.ElementWritten(operand) is { } named => named,
+      IdentifierNameSyntax or InvocationExpressionSyntax when this.ElementWritten(operand) is { } named => named,
       MemberAccessExpressionSyntax part when this.CursorVariable(part) is { IsReference: false } variable => new IrLocalRef(variable),
       ElementAccessExpressionSyntax when this.IndexerOf(operand) is not null => throw new UnsupportedException(operand, "a step of an indexer whose value is used"),
       IdentifierNameSyntax when this.Value(operand) is IrRefLoad => throw new UnsupportedException(operand, "a step of a parameter passed by reference whose value is used"),
