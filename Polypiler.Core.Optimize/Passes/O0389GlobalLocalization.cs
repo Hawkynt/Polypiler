@@ -18,7 +18,7 @@ namespace Polypiler.Core.Optimize.Passes;
 /// code the module cannot name (<see cref="ModuleOwnership.UnknownCodeReachedFrom"/>); nor is it async
 /// or an iterator, whose activations interleave. The global must not be a static field of a class,
 /// which code outside may reach, nor named by a lambda, by the initializer of another global or by an
-/// address. The signature of the function is unchanged, so it may be public. The declaration of the
+/// address, nor be volatile (#2362), whose every access stays as written. The signature of the function is unchanged, so it may be public. The declaration of the
 /// global, which nothing names any more and whose initializer has no effect, is dropped.
 /// </summary>
 public sealed class O0389GlobalLocalization : IIrPass {
@@ -124,6 +124,9 @@ public sealed class O0389GlobalLocalization : IIrPass {
   private static (string? Reason, int Index) Refusal(IrModule module, IrGlobal global, IrFunction function, Uses uses, HashSet<string> statics) {
     if (statics.Contains(global.Name) || uses.Initializers.Count > 0)
       return (Shared(global, uses, statics), -1);
+
+    if (global.IsVolatile)
+      return ("volatile", -1);
 
     if (!IsScalar(global.Type))
       return ("not scalar", -1);

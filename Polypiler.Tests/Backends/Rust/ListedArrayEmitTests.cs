@@ -112,4 +112,11 @@ public sealed class ListedArrayEmitTests {
     Assert.That(RustCrates.Check(module).Select(diagnostic => diagnostic.Message), Has.Some.Contain(Written));
   }
 
+  /// <summary>A list another place holds may be read through that place: the addition to it stays where it stands (#2852).</summary>
+  [Test]
+  public void ARowAddedToAListAnotherVariableHolds_StaysAndIsCopied() {
+    var text = Emitted($"{Rows} const p = rows; {Row} p.push(cells); const count = rows.length; return cells[0] + count;");
+    Assert.That(text.IndexOf("push(cells.clone());", System.StringComparison.Ordinal), Is.InRange(0, text.IndexOf("cells[0]", System.StringComparison.Ordinal)), text);
+  }
+
 }
