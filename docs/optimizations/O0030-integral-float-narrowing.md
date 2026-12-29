@@ -607,6 +607,26 @@ std::int32_t b0 = sbox_whole(r0, (w >> 24) & 255u);
 return (((static_cast<std::uint32_t>(b0) << 24) | …
 ```
 
+What is left is asked from the other side as in Go ([#4264](https://github.com/Hawkynt/Polypiler/issues/4264)): `CppWordNumbers`
+holds a number in 32 bits where every read of it is a word, or every value written to it is an integer of one type. Three
+things differ from Go. A sum, a difference or a product of integers is a whole number by the ranges of its variables
+(`CppWholeTrees`): `j * 8` below `j < 8` is one, a product with a factor below zero is not, since it may be `-0`. A parameter
+whose function keeps its signature is converted once where the function begins, if that saves conversions; a constructor and
+the code of a library begin as they did. And a number is weighed with those it is written to and from, so that one conversion
+more at the end of a chain does not keep the chain. `CppFrameCopies` makes another copy, `compress_words_frames`, for the
+calls that give such a copy an array of the frame while another call gives it one of the heap.
+
+```cpp
+// blake3.js, the mixing function, before
+static void g_frames(std::array<double, 16>& state, …) {
+  ply_at(state, a) = static_cast<double>(static_cast<std::uint32_t>(ply_to_int32(ply_at(state, a))) + (static_cast<std::uint32_t>(ply_to_int32(ply_at(state, b))) + mx));
+  ply_at(state, d) = static_cast<double>(std::rotr(static_cast<std::uint32_t>(ply_to_int32(ply_at(state, d))) ^ static_cast<std::uint32_t>(ply_to_int32(ply_at(state, a))), 16));
+// after
+static void g_words(std::array<std::uint32_t, 16>& state, …) {
+  ply_at(state, a) += ply_at(state, b) + mx;
+  ply_at(state, d) = std::rotr(ply_at(state, d) ^ ply_at(state, a), 16);
+```
+
 What the emitter knows of the variables goes further ([#3612](https://github.com/Hawkynt/Polypiler/issues/3612)):
 `CppProvenRanges` asks `RangeAnalysis` for the state at every statement, and where the exact result is an `i32`, a sum,
 a difference or a product of 32 bits has the operator of `std::int32_t`, a conversion from 64 bits loses its test and is

@@ -151,12 +151,14 @@ internal abstract class CppRangeWalk {
   }
 
   /// <summary>What a sum, a difference or a product of at most 63 bits and a sign is before it is cut to its type.</summary>
-  protected static ValueRange Exact(IrBinary binary, FactState<ValueRange>? state) {
-    var (left, right) = (RangeOf(binary.Left, state), RangeOf(binary.Right, state));
+  protected static ValueRange Exact(IrBinary binary, FactState<ValueRange>? state) => Exact(binary.Op, RangeOf(binary.Left, state), RangeOf(binary.Right, state));
+
+  /// <summary>What a sum, a difference or a product of two numbers of at most 63 bits and a sign can be.</summary>
+  protected static ValueRange Exact(IrBinaryOp op, ValueRange left, ValueRange right) {
     if (left.IsEmpty || right.IsEmpty)
       return ValueRange.Unreachable;
 
-    Int128[] ends = binary.Op switch {
+    Int128[] ends = op switch {
       IrBinaryOp.Add => [left.Min + right.Min, left.Max + right.Max],
       IrBinaryOp.Subtract => [left.Min - right.Max, left.Max - right.Min],
       _ => [left.Min * right.Min, left.Min * right.Max, left.Max * right.Min, left.Max * right.Max]
