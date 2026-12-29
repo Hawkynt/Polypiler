@@ -114,10 +114,11 @@ become IR operations instead of imported functions.
 | `Convert.ToInt32(s, 2)`, `Convert.ToInt64(s, 8)`, `Convert.ToUInt64(s, 16)` and the other integers of 8 to 64 bits, of a constant base 2, 8 or 16 | A call of a private function of the module, one per type and base, that reads the digits as the bits of the value and throws what .NET throws, with its message (`String/Lowering.RadixParsers.cs`, #3173). Base 10, a base that is no constant and the overloads without one are refused |
 | `BitConverter.GetBytes(v)`, `BitConverter.TryWriteBytes(s, v)` | A call of a private function of the module, one per type of the value, that makes the array, or that tests the length of the span, gives `false` where it is too short, and stores (`Integer/Lowering.ByteWriters.cs`, #3156). As a statement on a span that is long enough by its form - `a.AsSpan(i, 4)`, `s[4..8]`, `s.Slice(i, 4)`, a local array of a constant length or the rest of one - it is the endian store of `BinaryPrimitives.Write…` alone. `Half`, `Int128` and `UInt128` are refused |
 | `static` properties of a static class that are constants: `=> 5`, `{ get; } = 5`, `ReadOnlySpan<T> => [1, 2]`, `=> "…"u8` | A constant of the module. A table that is only indexed, measured or enumerated is a constant table and read without a view; one that is sliced, copied, passed or kept is an array of the module, made once and never written. A property that computes its value, has a setter or gives an array is refused |
-| `struct`, `readonly struct`, record structs | IR value records and value copies, their methods and computed properties functions of the module, `Rect_Right` (`Records/Lowering.StructMembers.cs`, #3217), their automatic properties fields (`Records/Lowering.StructProperties.cs`, #3218); [records](../reference/records.md#c-frontend) |
+| `struct`, `readonly struct`, record structs | IR value records and value copies, their methods and computed properties functions of the module, `Rect_Right` (`Records/Lowering.StructMembers.cs`, #3217), their automatic properties fields (`Records/Lowering.StructProperties.cs`, #3218), a constructor that computes a function `Range_Create` (`Records/Lowering.StructMakers.cs`, #3953), operators and conversions functions (`Records/Lowering.StructOperators.cs`, #3954); [records](../reference/records.md#c-frontend) |
+| `ref struct`, and a `struct` that writes itself or is passed by reference where every use could be one of a `ref struct` | A variable per field, and functions that take the fields they use (`Records/Lowering.Cursors.cs`, #3552, #3914; `Records/Lowering.StackedStructs.cs`, #3988); [cursors](../reference/records.md#cursors-on-the-stack) |
 | Value tuples of numbers, truth values, enums, structs, tuples and arrays of numbers | One struct of the module per list of element types; a deconstruction is a store per element; [tuples](../reference/records.md#value-tuples-of-c) |
 | `static readonly` tables of tuples of constants that are only read | A constant table per element that is read, [module state](../reference/module-state.md) |
-| Supported classes, record classes and interfaces | IR object identity, constructors, members and dispatch; [classes](../reference/classes.md) |
+| Supported classes, record classes and interfaces | IR object identity, constructors, members and dispatch, indexers as methods `GetItem` and `SetItem` (`Objects/Lowering.Indexers.cs`, #3955); [classes](../reference/classes.md) |
 | Nullable values and null-aware operators | Explicit optional operations; [optional values](../reference/optional-values.md) |
 | Enums | Named integer types and their operations; [enums](../reference/enums.md) |
 | `is`, `switch` expressions and pattern labels on scalars and on tuples written there | Comparisons in the order of the source; [patterns](#patterns) |
@@ -263,8 +264,8 @@ it calls the constructor of the base class, `: Base(size)`, and runs the initial
 method or an accessor uses is kept in a private field of its name - `data2` where a base class or a
 derived class has a member `data` - which is `readonly` unless a member writes it; one that only
 initializers use, or `nameof` names, is no field. Refused by name are a parameter written in an
-initializer or in an argument of the base class, a lambda in an initializer over a parameter that a member
-writes, and a primary constructor of a struct. In a derived class an initializer may read parameters where
+initializer or in an argument of the base class, and a lambda in an initializer over a parameter that a member
+writes. A primary constructor of a struct becomes [a function](../reference/records.md#constructors-that-compute). In a derived class an initializer may read parameters where
 its value cannot trap, because C# runs it before the constructor of the base class and the IR after it.
 
 `ref`, `out` and `in` parameters are imported on methods of the static classes, on private and internal
