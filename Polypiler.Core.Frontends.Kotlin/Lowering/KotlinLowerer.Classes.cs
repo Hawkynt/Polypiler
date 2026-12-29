@@ -19,8 +19,17 @@ internal sealed partial class KotlinLowerer {
     /// <summary>The Kotlin name, the names of the declarations around it in front: <c>Outer.Inner</c>.</summary>
     public string Name { get; } = name;
 
-    /// <summary>The simple name.</summary>
-    public string SimpleName => this.Name[(this.Name.LastIndexOf('.') + 1)..];
+    /// <summary>The simple name: of an instantiation of a generic class the generic class's.</summary>
+    public string SimpleName => this.GenericName ?? this.Name[(this.Name.LastIndexOf('.') + 1)..];
+
+    /// <summary>The name of the generic class an instantiation is one of, or <see langword="null"/>.</summary>
+    public string? GenericName { get; init; }
+
+    /// <summary>The type an instantiation of a generic class is, <c>Place&lt;String&gt;</c>, its arguments the canonical types (<see cref="Canonical"/>); <see langword="null"/> for any other.</summary>
+    public KTypeRef? Reference { get; init; }
+
+    /// <summary>The types the type parameters of an instantiation stand for, by name; empty for any other.</summary>
+    public IReadOnlyDictionary<string, KTypeRef> TypeArguments { get; init; } = new Dictionary<string, KTypeRef>(StringComparer.Ordinal);
 
     public Container? Outer { get; } = outer;
 
@@ -267,6 +276,9 @@ internal sealed partial class KotlinLowerer {
             this.DeclareTypes([.. named.Members.Where(member => member is KClass or KObject)], container);
           });
           break;
+        case KClass { TypeParameters.Count: > 0 } generic:
+          this.Guard(generic, () => this.DeclareTemplate(generic, owner));
+          break;
         case KClass type:
           this.Guard(type, () => {
             this.CheckClass(type);
@@ -354,7 +366,7 @@ internal sealed partial class KotlinLowerer {
   private readonly Dictionary<Container, bool> _opened = [];
 
   private Container Nest(Container owner, string name, KDeclaration declaration) {
-    if (owner.Nested.ContainsKey(name))
+    if (owner.Nested.ContainsKey(name) || ReferenceEquals(owner, this._file) && this._classTemplates.ContainsKey(name))
       throw Refuse(KotlinFrontend.Type, declaration, $"the name '{name}' is declared twice");
 
     var container = new Container(owner.Name.Length == 0 ? name : owner.Name + "." + name, owner);
@@ -394,8 +406,6 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Type, declaration, $"the enum class '{declaration.Name}' without entries is outside the imported subset");
 
     CheckModifiers(declaration, _classModifiers, $"the class '{declaration.Name}'");
-    if (declaration.TypeParameters.Count > 0)
-      throw Refuse(KotlinFrontend.Type, declaration, $"the generic class '{declaration.Name}' is outside the imported subset");
 
     if (declaration.Supertypes.Count > 0 && declaration.Modifiers.Contains("enum"))
       throw Refuse(KotlinFrontend.Type, declaration.Supertypes[0], $"the supertype of the enum class '{declaration.Name}' is outside the imported subset");
@@ -1401,6 +1411,9 @@ internal sealed partial class KotlinLowerer {
 
       if (container.Generics.TryGetValue(name, out var generic) && (!generic.Instance || this.ThisOf(container) is not null))
         return this.GenericCall(generic.Function, call, container, generic.Instance ? this.ThisOf(container) : null);
+
+      if (ReferenceEquals(container, this._file) && this._classTemplates.TryGetValue(name, out var template))
+        return this.Construct(this.Instance(template, this.ClassTypeArguments(template, call), call), call);
 
       if (container.Nested.TryGetValue(name, out var nested))
         return this.Construct(nested, call);
