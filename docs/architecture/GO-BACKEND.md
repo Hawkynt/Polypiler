@@ -183,7 +183,27 @@ is the first statement to name it and stands among the same ones
 or that keeps its address or a closure of it. A choice inside a value sets the variable itself: where nothing but
 `r = t` reads the temporary of an `if`, its arms set `r`, and an `else` that holds one `if` alone is `else if`
 (#3959, `Passes/GoHandedValues.cs`). An `else` behind an arm that returns, panics or jumps is left out and its
-statements follow outdented, unless they declare a name of the block around (#3961, `Passes/GoOutdentedElse.cs`). A constant, `nil` among them, waits in no
+statements follow outdented, unless they declare a name of the block around (#3961, `Passes/GoOutdentedElse.cs`). A choice
+between a variable or a field and the constant it equals, `if u != "" { r = u } else { r = "" }`, is `r = u`, and
+`return u` for `if u != nil { return u }` in front of `return nil` (#3972, `Passes/GoOwnValues.cs`); not of floats, where
+`-0.0` equals `0.0`, nor where an interface holds the `nil`. Two arms in a row that do the same are one, `a || b`
+(#3973, `Passes/GoJoinedArms.cs`). A string, a truth value or an `f64` is declared without its type, `t := "a"`
+(#3974, `Passes/GoPlainDeclarations.cs`), and a variable of the package without the one its literal, its `make` or the
+function of the package that gives it has, `var items = &[]*Item{}` (#4036); a constant number keeps `int32`. A literal inside the
+literal of a slice, an array or a map leaves out the type that one states, as `gofmt -s` has it, and a table of such
+literals has a row to a line (#4093, `Passes/GoPlainElements.cs`): `[]*Size{{Min: 1}}`; a field and an element of an
+interface name theirs. An element is appended to the list itself, `*h.Nodes = append(*h.Nodes, x)`,
+where a variable would only hold the pointer for it and no call or other panic of `x` could tell
+(#3975, `Passes/GoHeldPlaces.cs`). A variable that only holds what
+another one holds is that one (#3994, `Passes/GoCopiedNames.cs`): `x = a[k]`, `k++` for `t := k`, `k++`, `x = a[t]`, and
+`key := v` for `t := v` and a later `key := t`; not where a closure, an address or a write in between could tell. A
+negation goes inside its condition where that asks for no further `!`, `a == nil || *a == ""`, and not into an order
+of floats, which `NaN` would answer differently; a truth value is not compared with `true`; an `if` around nothing is
+not written where its condition neither writes nor traps (#3995, #3996, `Passes/GoPlainConditions.cs`). The class of
+an object is asked for once (#4043, `Passes/GoNamedCasts.cs`): `if dog := plyAnimalAsDog(a); dog != nil { … dog.Name … }`
+for a test whose block casts `a` again, and `dog := plyAnimalToDog(a)` in front of statements that repeat that cast, where
+it is the first thing the statement evaluates, up to the next write to `a`; not for a variable a closure or an address
+reaches, nor in a function with a `goto`. A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
 is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`
@@ -400,7 +420,17 @@ s1 := bits.RotateLeft64(e, -14) ^ bits.RotateLeft64(e, -18) ^ bits.RotateLeft64(
 - `x >> n | x << 64 - n` is `bits.RotateLeft64`. A count that may be 64 or more keeps the number of any size.
 - A public function or an exported method keeps its signature. Where a public function takes or gives such a number,
   the module calls a copy of it, `rotR64nWords`.
-- Fields, globals, and what a closure, a reference or a virtual method holds stay `*big.Int`.
+- A field whose Go name is not exported and a global are held in words the same way (#3936): `s0 uint64`,
+  `var k = []uint64{…}`. Every store and every read of the module counts, and an array in a field is one with those
+  it may be. A method whose Go name is not exported, `next()` from `_next()`, takes and gives words.
+- A read counts by the low bits it needs (#3944): `(z >> 56n) & 0xFFn` needs 64 of `z`, `(z >> 57n) & 0xFFn` needs 65
+  and keeps the number of any size. A mask, a cut to an integer and a shift to the right decide how many.
+- Each value a variable is given by a statement of the block that declares it has a type of its own (#3945): behind
+  `m = m & mask` the variable is `m2 uint64`, and `m` stays `*big.Int`. Values of one type share a variable.
+- The count of a shift is known by the counter of its loop (#3946), also below `min(8, len(b))` and for a counter that
+  is a `float64`: `v |= uint64(b[i]) << (i * 8 & 63)`.
+- `*big.Int` stay exported fields, all fields of a class of fields alone, static fields, fields of structs and records,
+  and what a closure, a reference or a virtual method holds.
 
 A search in a list of them is `PLY2151`. The text comes from the frontend's own function, digit by digit.
 
@@ -701,7 +731,8 @@ nothing was stored into the `nil` slice:
 
 | IR | Go |
 | --- | --- |
-| the whole of an array; a part | `a`; `plySliceFromUint8(v, start)`, `plySliceUint8(v, start, n)`, which panic with `argument out of range`: Go's `v[a:b]` reaches up to the capacity, not the length |
+| the whole of an array; a part | `a`; `plySliceFromUint8(v, start)`, `plySliceUint8(v, start, n)`, which panic with `argument out of range`: Go's `v[a:b]` reaches up to the capacity, not the length. A part whose positions lie in the array is `v[a:b]` itself (#4066), below |
+| a part whose positions are clamped to the array, as JavaScript's `slice(0, 6)`, `slice(8, 16)`, `slice(-4)` (#4066) | `data[:min(6, len(data))]`, `data[min(8, len(data)):min(16, len(data))]`, `data[max(len(data)-4, 0):]`; `data[s:max(e, s)]` where the end may lie in front of the start, `data` for the whole. A position lies in the array where it is 0, the length of the same array, the lower of the length and a number not below 0, the length less something and not below 0, or a choice between such by the sign of a number. A floating-point number that is converted with saturation counts too, `NaN` as 0. A position that calls or writes keeps the helper. `GoKnownBounds.Parts.cs`, part of [O0008](../optimizations/O0008-range-and-known-bits-simplification.md): off by `--opt none` |
 | length, element load, store and step | `int32(len(v))`, `v[i]`, `v[i] = x`, `v[i]++` |
 | `StackAlloc` | `make([]T, n)`; Go keeps it on the stack where it can |
 | `ViewCopy`, `ViewTryCopy` | `plyCopyUint8(source, target)`, `plyTryCopyUint8(source, target)`: Go's `copy`, which moves like memmove, once the target is known to be long enough |
