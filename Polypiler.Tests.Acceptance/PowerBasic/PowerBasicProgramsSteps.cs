@@ -94,7 +94,9 @@ public sealed class PowerBasicProgramsSteps(ScenarioWorkspace workspace) {
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()), Is.Empty);
     File.WriteAllText(Path.Combine(directory, "program.runtimeconfig.json"),
       $$"""{ "runtimeOptions": { "tfm": "net10.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{Environment.Version}}" } } }""");
-    var run = ChildProcess.Run(new ProcessStartInfo("dotnet", [program]), input: input);
+    // Each program runs in its scenario's own workspace: the scenarios run in parallel, and programs that
+    // make, list and kill files would otherwise share the test process's directory (#4260).
+    var run = ChildProcess.Run(new ProcessStartInfo("dotnet", [program]) { WorkingDirectory = directory }, input: input);
     Assert.That((run.ExitCode, run.Stderr), Is.EqualTo((0, "")));
     return run.Stdout;
   }
