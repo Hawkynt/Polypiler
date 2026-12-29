@@ -60,3 +60,27 @@ Feature: C++ writes an element that is there without a test for an append
     When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
     Then the storing C++ has 2 "push_back("
     And "f" of the storing C++ gives 21 for 0 and 31 for 5
+
+  Scenario Outline: The list a function makes is as long as its argument says
+    Given the storing module "function create(length, value) { const r = []; for (let i = 0; i < length; i++) r.push(value); return r; } export function f(n) { const s = create(40, 1); s[39] = n; const x = create(n + 1, 0); for (let i = 0; i < n + 1; i++) x[i] = i * 2; return s.length * 1000 + s[39] * 100 + x.length * 10 + x[n]; }"
+    When the storing module is translated to C++ with "<profile>" and compiled with g++
+    Then the storing C++ has 2 "push_back("
+    And "f" of the storing C++ gives 40010 for 0 and 40570 for 5
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A list as long as a floating-point number that is found to be whole needs no test
+    Given the storing module "function twice(n) { const r = new Array(n); for (let i = 0; i < n; i++) { r[i] = i * 2; if (i > 100) r.push(0); } return r; } function plain(n) { const r = []; for (let i = 0; i < n; i++) r.push(i); return r; } export function f(n) { const x = plain(n); for (let i = 0; i < n; i++) x[i] = i + 1; return twice(n).length * 10 + x.length; }"
+    When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
+    Then the storing C++ has 2 "push_back("
+    And "f" of the storing C++ gives 0 for 0 and 55 for 5
+
+  Scenario: A function whose list may be shorter than its argument says leaves the test
+    Given the storing module "function some(length) { const r = []; for (let i = 0; i < length; i++) { if (i === 3) break; r.push(i); } return r; } export function f(n) { const s = some(n); for (let i = 0; i < n; i++) s[i] = 9; return s.length * 10 + n; }"
+    When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
+    Then the storing C++ has 2 "push_back("
+    And "f" of the storing C++ gives 0 for 0 and 55 for 5
