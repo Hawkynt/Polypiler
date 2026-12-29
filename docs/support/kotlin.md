@@ -361,6 +361,7 @@ variable or result a `HashMap` reaches inferred in its order (#2777, #2796;
 one used only entry by entry is an insertion-ordered map, #2727),
 `put` and `remove` of a map giving the previous value (#2775),
 `m.keys` and `m.values` read by a call as a copy in the map's order (#2797),
+`m.entries` read by a call likewise, each an entry with `key` and `value`, destructured to `(k, v)` (#4243),
 `mapValues` into a new map in the source's order (#2798),
 `map + pair` (#2799);
 keys of data classes,
