@@ -1144,6 +1144,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return true;
     }
 
+    // An array whose elements nothing decides holds what the JSDoc of the nested function it is passed to states (#2916).
+    if (this.FillFromHints())
+      return true;
+
     foreach (var model in models) {
       this.Enter(model);
       foreach (var flow in model.Flows.Where(Reached)) {

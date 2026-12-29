@@ -10,16 +10,15 @@ namespace Polypiler.Core.Frontends.JavaScript.Inference;
 /// function declaration inside a function - is a function of its own whose parameters take what the
 /// calls through its values pass, as the parameters of a function of the file take what its calls
 /// pass; the functions a value may be share one signature (<see cref="FunctionShape"/>): a
-/// parameter of a nested function is a double unless the program proves an integer (#1137), or what the JSDoc of a
-/// nested function declaration states (#2916).
+/// parameter of a nested function is a double unless the program proves an integer (#1137). The
+/// JSDoc of a nested function declaration decides the elements of an array only where nothing else does (#2916).
 /// </summary>
 internal sealed partial class TypeInference {
 
   /// <summary>Makes the candidate of a nested function, with the variables of the functions around it, and binds its body.</summary>
   private Candidate Nest(FunctionModel parent, IFunction function, string name, IReadOnlyDictionary<string, Variable> scope) {
-    // A function declaration inside a function states its parameters and its result in its JSDoc, as one of the file does (#2916).
     var candidate = new Candidate(name, (Node)function, function) {
-      Parent = parent, Scope = scope, Documentation = function is FunctionDeclaration declaration ? Binder.DocumentationOf(source, declaration) : null
+      Parent = parent, Scope = scope, ArrayHints = function is FunctionDeclaration declaration ? Binder.DocumentationOf(source, declaration) : null
     };
     this.ModelOf(candidate);
     return candidate;
@@ -51,6 +50,57 @@ internal sealed partial class TypeInference {
 
     return changed;
   }
+
+  /// <summary>
+  /// Gives the elements of an array that reaches a parameter of a nested function, and that no call and no store decides - the
+  /// <c>[]</c> of <c>evalEvenStrategy(Echall, [], …)</c> - the type the JSDoc of the function states (#2916): every call of a nested
+  /// function is known, so what one passes comes before what the comment says. The functions of one shape share a signature, so each
+  /// takes them. Says whether a type changed.
+  /// </summary>
+  private bool FillFromHints() {
+    var changed = false;
+    foreach (var candidate in this.Valued().Where(candidate => candidate.ArrayHints is not null).ToList()) {
+      var parameters = this.ModelOf(candidate).Parameters;
+      for (var index = 0; index < parameters.Count; ++index)
+        if (JsDoc.ParameterType(candidate.ArrayHints, parameters[index].Name, this.Named).Type is { Kind: JsKind.Array } hint)
+          foreach (var parameter in candidate.Shape.Members.Select(member => this.ModelOf(member).Parameters.ElementAtOrDefault(index)).OfType<Variable>().Where(parameter => parameter.Declared is null)) {
+            // What the function stores into the array is what it holds, before what the comment says.
+            var entry = Filled(Filled(parameter.Entry, parameter.Type), hint);
+            var type = Filled(parameter.Type, hint);
+            if (entry == parameter.Entry && type == parameter.Type)
+              continue;
+
+            parameter.Entry = entry;
+            parameter.Type = type;
+            changed = true;
+          }
+    }
+
+    if (changed)
+      this._known.Clear();
+
+    return changed;
+  }
+
+  /// <summary>An Array or a list whose elements nothing decided, at any depth of arrays of arrays, with those of another array type; any other type as it is.</summary>
+  private static JsType Filled(JsType type, JsType from) {
+    if (type is not { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { } element } || from is not { Kind: JsKind.Array, Element: { } given })
+      return type;
+
+    // A stated 64-bit integer is a Number or a BigInt, which the comment leaves open (#1401).
+    var filled = element.Kind == JsKind.Unknown ? IsStatedLong(given) ? element : Decided(given) : Filled(element, given);
+    if (filled == element)
+      return type;
+
+    var array = type.IsGrowable ? JsType.ListOf(filled) : JsType.ArrayOf(filled, true);
+    if (type.MayBeNull)
+      array = array.OrNull();
+    return type.MayBeUndefined ? array.OrUndefined() : array;
+  }
+
+  /// <summary>A stated type as the values it says: a stated array an Array of them, whose stated 64-bit integers stay open.</summary>
+  private static JsType Decided(JsType stated)
+    => stated is not { Kind: JsKind.Array, IsStated: true, Element: { } element } ? stated : JsType.ArrayOf(IsStatedLong(element) ? JsType.Unknown : Decided(element), true);
 
   /// <summary>The functions whose values have been made, each once.</summary>
   private IEnumerable<Candidate> Valued() => this._models.Keys.Where(candidate => candidate.HasShape);

@@ -105,7 +105,7 @@ binds to (`PLY1000`); `Delegate`, `DynamicInvoke` and events are refused by thei
 | a function of the file named as a value | `IrFunctionRef` | supported |
 | `f(x)`, `fs[0]()`, `compose(f, g)(x)` | `IrInvoke` | supported |
 | `for (let …)`, `for (const …)` whose variables a closure captures / `for (var …)` | `IrFor` with `PerIteration` / one variable | supported |
-| `/** @param {P[]} points */ function scale(points) { … }` inside a function, called with `[]` | the parameters and the result its JSDoc states, as for a function of the file; `[]` an empty array or list of `P` (#2916) | supported |
+| `/** @param {P[]} points */ function scale(points) { … }` inside a function, called with `[]` | an empty array or list of `P`: the JSDoc decides the elements where no call and no store does (#2916); every other parameter takes what the calls pass, whatever the JSDoc says | supported |
 | a nested function hiding a variable of the function around it; `this` in an arrow inside a method | the scoping of JavaScript | supported |
 | `@param {function(byte[], int):T} f` with `@template T`, `function(int)`, `function():void` | the function type the calls through the values passed give it (#1408) | supported |
 | a field holding a function value, `this._f = f; this._f(x)` - a field hides a method of its key | a field of a function type, `IrInvoke` of `IrFieldLoad` | supported |
@@ -124,7 +124,8 @@ binds to (`PLY1000`); `Delegate`, `DynamicInvoke` and events are refused by thei
 The type of a function value is the set of functions it may be (`FunctionShape`): two places one
 value reaches share it, the arguments of a call through it reach the parameters of every member, and
 the members are inferred jointly - one signature, a parameter of a nested function a double unless
-the program proves an integer (#1137) or the JSDoc of a nested function declaration states its type (#2916).
+the program proves an integer (#1137). Every call of a nested function is known, so its JSDoc is no
+contract: it says only what an array holds whose elements nothing else decides (#2916).
 
 A JSDoc function type says that a parameter is a function (#1408), as the Cipher framework's
 `BlockAbsorber` states `@param {function(byte[]):void} processBlock`, keeps it in a field and calls it

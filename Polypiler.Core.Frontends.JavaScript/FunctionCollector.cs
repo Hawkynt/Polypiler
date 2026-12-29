@@ -34,6 +34,12 @@ internal sealed class Candidate(string name, Node anchor, IFunction function) {
   /// <summary>The text of the JSDoc comment right before the function, or <see langword="null"/>.</summary>
   public string? Documentation { get; init; }
 
+  /// <summary>
+  /// The JSDoc comment right before a function declaration inside a function, or <see langword="null"/> (#2916): it states no
+  /// contract, as every call is known, and says only what an array holds whose elements no call and no store decides.
+  /// </summary>
+  public string? ArrayHints { get; init; }
+
   /// <summary>Why the function cannot be imported whatever its body is, or <see langword="null"/>.</summary>
   public string? Problem { get; set; }
 
