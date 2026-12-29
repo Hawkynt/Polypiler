@@ -195,7 +195,8 @@ and prints a `QUAD` with every digit (#4166),
 and reads array initializer literals `DIM a%() = {10,
 20 TO 25,
 ..b}`,
-typing an array without suffix or type from its widest element (#4127).
+typing an array without suffix or type from its widest element (#4127),
+the sized type names `UINT8` to `INT64` of the classic scalars (#4262).
 Not yet:
 devices,
 `ON KEY`,

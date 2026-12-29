@@ -372,12 +372,33 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         return keyword;
       if (this._records.TryGetValue(declared.Name, out var record))
         return record.Union ?? PbType.Of(record);
-      throw this.Unresolved(declared.At, $"the type '{declared.Name}' is not declared");
+      return this.SizedType(declared);
     }
 
     if (suffix.Length > 0)
       return PbType.OfSuffix(suffix) ?? throw this.Unresolved(at, $"the suffix '{suffix}' names no type");
     return this.Default(name);
+  }
+
+  /// <summary>pb36's explicit-width names of the classic scalars (#4262, docs/PB36-LANGUAGE.md "Sized type names").</summary>
+  private static readonly Dictionary<string, PbType> _sized = new(StringComparer.OrdinalIgnoreCase) {
+    ["UINT8"] = PbType.Byte, ["INT16"] = PbType.Integer, ["UINT16"] = PbType.Word,
+    ["INT32"] = PbType.Long, ["UINT32"] = PbType.Dword, ["INT64"] = PbType.Quad
+  };
+
+  /// <summary>The names pb36 once accepted and removed, each with the name it says to write instead.</summary>
+  private static readonly Dictionary<string, string> _removed = new(StringComparer.OrdinalIgnoreCase) {
+    ["SBYTE"] = "INT8", ["SHORT"] = "INT16 (or INTEGER)", ["DQUAD"] = "INT128", ["QQUAD"] = "INT256",
+    ["OQUAD"] = "INT512", ["DQWORD"] = "UINT128", ["QQWORD"] = "UINT256", ["OWORD"] = "UINT512"
+  };
+
+  /// <summary>A type name that is no keyword and no TYPE: a sized name under pb36, else refused, a removed name with what replaces it.</summary>
+  private PbType SizedType(PbTypeRef declared) {
+    if (_sized.TryGetValue(declared.Name, out var sized))
+      return this.Pb36 ? sized : throw this.Unresolved(declared.At, $"the sized type name '{declared.Name}' needs the pb36 dialect");
+    if (this.Pb36 && _removed.TryGetValue(declared.Name, out var replacement))
+      throw this.Unresolved(declared.At, $"{declared.Name} was removed in pb36: write {replacement}");
+    throw this.Unresolved(declared.At, $"the type '{declared.Name}' is not declared");
   }
 
   private PbType Default(string name) => char.IsAsciiLetter(name[0]) ? this._defaults[char.ToUpperInvariant(name[0]) - 'A'] : PbType.Single;
