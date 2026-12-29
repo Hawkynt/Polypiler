@@ -3,6 +3,7 @@ using System.Linq;
 using Acornima;
 using Acornima.Ast;
 using Polypiler.Core.Frontends.JavaScript.Inference;
+using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.JavaScript;
 
@@ -134,6 +135,24 @@ internal sealed partial class Lowering {
     }
 
     return false;
+  }
+
+  /// <summary>
+  /// The truth of a read of a property only a class below has, of an object nothing proves to be one of it (#4165): node counts
+  /// the undefined it reads of an object of another class as false, so the read counts as true only of an object of the class,
+  /// and there as its value does - chc's <c>if (blockCipher.SupportedBlockSizes &amp;&amp; …)</c> of a cipher the registry finds.
+  /// <see langword="null"/> for any other node.
+  /// </summary>
+  private IrExpr? BelowTruth(Node node) {
+    if (node is not MemberExpression { Computed: false } member || Binder.KeyOf(member) is not { } key
+        || types.Of(member.Object) is not { Kind: JsKind.Object, Class: { } owner } || owner.Field(key) is not null
+        || owner.Member(MemberKind.Getter, key) is not null || owner.Member(MemberKind.Method, key) is not null || owner.Member(MemberKind.Setter, key) is not null
+        || types.Declaring(owner, key) is not { } below || this.Always(owner, below) || this.Stored(member.Object, below))
+      return null;
+
+    var (first, again) = this.Bound(this.Expression(member.Object));
+    var read = this.Property(member, below, new IrCast(IrType.Object(below.Ir), again));
+    return new IrBinary(IrBinaryOp.LogicalAnd, new IrTypeTest(first, IrType.Object(below.Ir)), this.Truth(new Typed(read, types.Of(member)), member));
   }
 
   /// <summary>Whether a statement does nothing node could tell: declarations of literals and of other variables, or nothing.</summary>
