@@ -461,11 +461,12 @@ public static partial class JavaScriptFrontend {
     Classes.Declare(classes, inference, diagnostics);
     // A class that hides a method of its base matters where the module may hold its objects: it, or a class below it, is made or exported (#2371).
     var made = Made(program);
-    bool Holds(ClassModel type) => type.IsPublic || made is null || made.Contains(type.Name);
+    bool Makes(ClassModel type) => made is null || made.Contains(type.Name);
+    bool Holds(ClassModel type) => type.IsPublic || Makes(type);
     bool Held(ClassModel type) => classes.Any(other => other.Lineage.Contains(type) && Holds(other));
     var lowering = new Lowering(inference) {
       ModuleInitializer = collector.Initializer, Folded = folded, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))],
-      MayHold = Holds, Program = program
+      MayHold = Holds, Makes = Makes, Program = program
     };
     // What the module does when it is loaded runs only where its functions have state it could change; otherwise it is not looked at.
     var initializer = collector.Initializer;

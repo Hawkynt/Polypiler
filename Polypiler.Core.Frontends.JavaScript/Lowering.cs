@@ -65,6 +65,9 @@ internal sealed partial class Lowering(TypeInference types) {
   /// </summary>
   public Func<ClassModel, bool> MayHold { get; init; } = _ => true;
 
+  /// <summary>Whether the module makes an object of exactly a class itself (#4165), or of a class it computes, which may be any.</summary>
+  public Func<ClassModel, bool> Makes { get; init; } = _ => true;
+
   /// <summary>Every statement of the body of <see cref="ModuleInitializer"/> as lowered, with the statement of the source it comes from.</summary>
   public Dictionary<IrStmt, Node> ModuleSites { get; } = new(ReferenceEqualityComparer.Instance);
 

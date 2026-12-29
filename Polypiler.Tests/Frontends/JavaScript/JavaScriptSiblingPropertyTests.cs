@@ -98,6 +98,78 @@ public sealed class JavaScriptSiblingPropertyTests {
       Assert.That(errors, Is.Empty);
   }
 
+  /// <summary>
+  /// Happy path and boundaries (#4165): a constructor reads the property of its parameter, as deoxys-ii's base instance does, which
+  /// the constructors below pass on with <c>super</c>: read where each states a declaring class or, where one states the base
+  /// class, every <c>new</c> of the file passes it one; refused where one passes another, or a value whose class is not known, where
+  /// outside code may make the object, or where a constructor reassigns the parameter.
+  /// </summary>
+  [TestCase("/** @param {A} a */", "", "", false)]
+  [TestCase("/** @param {Base} a */", "", "", false)]
+  [TestCase("/** @param {Base} a */", "class Below extends OfA { } export function g() { return new Below(new B()).kept.length; }", "", false)]
+  [TestCase("/** @param {Base} a */", "/** @param {Outside} o */ export function g(o) { return new OfA(o).kept.length; }", "", true)]
+  [TestCase("/** @param {Base} a */", "export function g() { return new OfA(held).kept.length; }", "", true)]
+  [TestCase("/** @param {Base} a */", "export class Shown extends OfA { }", "", true)]
+  [TestCase("/** @param {A} a */", "/** @param {Outside} o */ export function g(o) { return new Instance(o).kept.length; }", "", true)]
+  [TestCase("/** @param {A} a */", "", "a = held;", true)]
+  public void AParameterTheConstructorsBelowPassOn_IsReadAsTheClassesTheyState(string stated, string more, string before, bool refused) {
+    var imported = JavaScriptFrontend.Import("passed.mjs", $$"""
+      export class Base { constructor() { this.name = "b"; } }
+      class A extends Base { constructor() { super(); /** @type {int32[]} */ this.k = [1]; } }
+      class B extends Base { constructor() { super(); /** @type {int32[]} */ this.k = [2, 3]; } }
+      export class Outside extends Base { constructor() { super(); this.name = "o"; } }
+      /** @type {Base} */ let held = new A();
+      /** @param {Base} b */ export function hold(b) { held = b; }
+      class Instance { /** @param {Base} a */ constructor(a) { {{before}} /** @type {int32[]} */ this.kept = a.k; } }
+      class OfA extends Instance { {{stated}} constructor(a) { super(a); } }
+      class OfB extends Instance { /** @param {B} b */ constructor(b) { super(b); } }
+      {{more}}
+      /** @param {int32} n @returns {int32} */ export function f(n) { if (n > 0) return new OfB(new B()).kept.length; return new OfA(new A()).kept.length; }
+      """);
+    var errors = imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message).ToList();
+    if (refused) {
+      Assert.That(errors, Has.Some.Contains("the property k of Base, which only some objects of it have"));
+      return;
+    }
+
+    Assert.That(errors, Is.Empty);
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(imported.Module!, CSharpProfile.Default)[0].Content, false);
+    foreach (var (n, node) in new[] { (0, 1), (1, 2) }) {
+      Assert.That(Convert.ToInt32(IrInterpreter.Call(imported.Module!, "f", [n])), Is.EqualTo(node));
+      Assert.That(Convert.ToInt32(compiled.Method("f").Invoke(null, [n])), Is.EqualTo(node));
+    }
+  }
+
+  /// <summary>
+  /// Equivalence classes (#4165): in a module with a factory, as the Cipher files are, every class is written as public, but outside
+  /// code makes objects only of those the factory hands on: a base class it keeps to itself is no reason to refuse the read, one it
+  /// hands on is, whether it is the base or an instance class; a global class of a script is always within reach.
+  /// </summary>
+  [TestCase("A: A, B: B, Outside: Outside", false)]
+  [TestCase("A: A, B: B, Outside: Outside, Instance: Instance", true)]
+  [TestCase("A: A, B: B, Outside: Outside, OfB: OfB", true)]
+  public void AClassTheFactoryKeeps_IsNotMadeOutside(string handed, bool refused) {
+    const string classes = """
+      class Base { constructor() { this.name = "b"; } }
+      class A extends Base { constructor() { super(); /** @type {int32[]} */ this.k = [1]; } make() { return new OfA(this); } }
+      class B extends Base { constructor() { super(); /** @type {int32[]} */ this.k = [2, 3]; } make() { return new OfB(this); } }
+      class Outside extends Base { constructor() { super(); this.name = "o"; } }
+      class Instance { /** @param {Base} a */ constructor(a) { /** @type {int32[]} */ this.kept = a.k; } }
+      class OfA extends Instance { /** @param {Base} a */ constructor(a) { super(a); } }
+      class OfB extends Instance { /** @param {Base} b */ constructor(b) { super(b); } }
+      /** @returns {int32} */ function f() { return new A().make().kept.length * 10 + new B().make().kept.length; }
+      """;
+    string[] Errors(string source) => [.. JavaScriptFrontend.Import("factory.js", source, null, _ => null).Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message)];
+    var wrapped = Errors($$"""
+      (function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(); else root.Made = factory(); })(this, function () {
+      {{classes}}
+        return { {{handed}}, f: f };
+      });
+      """);
+    Assert.That(wrapped, refused ? Has.Some.Contains("the property k of Base, which only some objects of it have") : Is.Empty);
+    Assert.That(Errors(classes), Has.Some.Contains("the property k of Base, which only some objects of it have"), "a script");
+  }
+
   /// <summary>Error path: an object of the base itself reads undefined, whose length throws, as node's TypeError.</summary>
   [Test]
   public void AnObjectOfNoDeclaringClass_ThrowsAtTheRead()

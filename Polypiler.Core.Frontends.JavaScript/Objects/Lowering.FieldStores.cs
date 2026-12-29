@@ -24,7 +24,7 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// Whether every object the field <paramref name="read"/> reads, <c>holder.key</c>, or the constant that holds it, is of one of
-  /// <paramref name="below"/> or none (#4165): for each class at or below the holder's class that the module may hold objects of,
+  /// <paramref name="below"/> or none (#4165); so for a parameter of a constructor. For a field, for each class at or below the holder's class that the module may hold objects of,
   /// the last store the constructor nearest it in its lineage makes of the key at its top level stores one of
   /// <paramref name="below"/>, and so does every other store that can reach an object of the class - in a method of the class or
   /// of one above it, or of an object that is not <c>this</c>. A store of a value whose class is not known, or one of the key the
@@ -35,6 +35,15 @@ internal sealed partial class Lowering {
     if (read is Identifier && this._model.Bindings.GetValueOrDefault(read) is Variable { IsConstant: true } local
         && FieldStores.Within(this._model.Candidate.Function.Body, true).OfType<VariableDeclarator>().FirstOrDefault(declarator => declarator.Id == local.Declaration) is { Init: { } initializer })
       return this.Stored(initializer, below);
+
+    // A parameter of a constructor holds what the constructor of each class at or below its class gives it, algorithm of the base of
+    // two instances, each of which passes its own.
+    if (read is Identifier && this._model.Candidate is { Class: { } owner } candidate && candidate == owner.Constructor
+        && this._model.Bindings.GetValueOrDefault(read) is Variable parameter && this._model.Parameters.Contains(parameter))
+      return types.Classes.Values.Where(type => type.Lineage.Contains(owner) && (this.Makes(type) || this.Outside(type))).All(type => {
+        var line = type.Lineage.ToList();
+        return this.ClassOf(read, candidate, line, line.IndexOf(owner)) is { } given && below.Any(given.Lineage.Contains);
+      });
 
     if (read is not MemberExpression { Computed: false, Property: Identifier { Name: var key } } field || types.Of(field.Object).Class is not { } holder
         || this.StoresOf(key) is not { } stores)
@@ -85,10 +94,74 @@ internal sealed partial class Lowering {
           return this.ClassOf(passed, caller, lineage, from);
 
         var model = types.ModelOf(function);
-        return model.Parameters.Concat(model.Locals).FirstOrDefault(variable => variable.Name == name)?.Type.Class;
+        var stated = model.Parameters.Concat(model.Locals).FirstOrDefault(variable => variable.Name == name)?.Type.Class;
+        return at >= 0 && function == lineage[at].Constructor && this.Given(function, name, lineage, at) is { } given && (stated is null || given.Lineage.Contains(stated)) ? given : stated;
       default:
         return null;
     }
+  }
+
+  /// <summary>The names the program uses as values - anywhere but as what <c>new</c> makes, what a class extends or what a member is read of - found once.</summary>
+  private HashSet<string>? _values;
+
+  /// <summary>
+  /// Whether outside code may make an object of a class (#4165): one the file exports or hands on as a value, or a global of a
+  /// script. Every class of a CommonJS module or of a wrapper is written as public, but JavaScript's callers reach only those it
+  /// hands on.
+  /// </summary>
+  private bool Outside(ClassModel type) {
+    if (!type.IsPublic)
+      return false;
+    if (this.Program is null || type.Declaration is not (ClassDeclaration or ClassExpression) || type.Path is not null || types.Exported.Contains(type.Name))
+      return true;
+    if (this.Program.Body.Any(statement => statement == type.Declaration ? types.Exported.Count == 0
+          : statement is ExportNamedDeclaration or ExportDefaultDeclaration && statement.ChildNodes.Contains(type.Declaration)))
+      return true;
+
+    this._values ??= [.. FieldStores.Within(this.Program, true).SelectMany(Values)];
+    return this._values.Contains(type.Name);
+
+    static IEnumerable<string> Values(Node parent) {
+      foreach (var child in parent.ChildNodes)
+        if (child is Identifier { Name: var name } && parent switch {
+          NewExpression made => made.Callee != child,
+          ClassDeclaration or ClassExpression => false,
+          MemberExpression { Computed: false } => false,
+          Property { Computed: false } property => property.Value == child,
+          VariableDeclarator declarator => declarator.Id != child,
+          _ => true
+        })
+          yield return name;
+    }
+  }
+
+  /// <summary>
+  /// The class of what the module gives a parameter of the constructor that makes objects of the class <paramref name="lineage"/>
+  /// starts at, algorithm of <c>new DeoxysII128Instance(this, inverse)</c>: the nearest class every <c>new</c> of the program passes
+  /// an object of. <see langword="null"/> where outside code may make one, a constructor below passes the value on, the constructor
+  /// assigns the parameter, or the class of an argument is not known.
+  /// </summary>
+  private ClassModel? Given(Candidate constructor, string name, List<ClassModel> lineage, int at) {
+    var position = constructor.Function.Params.ToList().FindIndex(parameter => parameter is Identifier { Name: var named } && named == name);
+    if (this.Program is null || this.Outside(lineage[0]) || lineage.Take(at).Any(type => type.Constructor is not null) || position < 0 || FieldStores.Assigns(constructor.Function.Body, name))
+      return null;
+
+    var members = types.Classes.Values.Where(type => !type.IsLibrary).SelectMany(type => type.Members.Append(type.Constructor)).OfType<Candidate>().ToList();
+    ClassModel? common = null;
+    foreach (var made in FieldStores.Within(this.Program, true).OfType<NewExpression>().Where(made => made.Callee is Identifier { Name: var callee } && types.Classes.GetValueOrDefault(callee) == lineage[0])) {
+      if (made.Arguments.Count <= position || made.Arguments.Take(position + 1).Any(argument => argument is SpreadElement))
+        return null;
+
+      var maker = members.FirstOrDefault(member => FieldStores.Within(member.Function.Body, false).Contains(made));
+      if (this.ClassOf(made.Arguments[position], maker, [], -1) is not { } given)
+        return null;
+
+      common = common is null ? given : common.Lineage.FirstOrDefault(given.Lineage.Contains);
+      if (common is null)
+        return null;
+    }
+
+    return common;
   }
 
   /// <summary>
