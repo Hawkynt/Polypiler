@@ -51,10 +51,10 @@ public sealed class PerlHostTests {
     Assert.That(exit, Is.EqualTo(3));
   }
 
-  [TestCase(IrHostOp.WallClock)]
+  [TestCase(IrHostOp.LocalOffset)]
   [TestCase(IrHostOp.Input)]
   public void FilesAndClock_AreRefused(IrHostOp op) {
-    var module = new IrModule("Refused", [Function("f", IrType.Void, [], new IrExprStmt(IrHost.Of(op)), new IrReturn(null))]);
+    var module = new IrModule("Refused", [Function("f", IrType.Void, [], new IrExprStmt(op == IrHostOp.LocalOffset ? IrHost.Of(op, new IrConst(IrType.I64, 0L)) : IrHost.Of(op)), new IrReturn(null))]);
     Assert.That(Problems(module), Has.Some.Contains($"PLY1751: operation '{IrHostOperations.Name(op)}'"));
   }
 
