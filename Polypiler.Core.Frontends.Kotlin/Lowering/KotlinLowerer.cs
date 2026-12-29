@@ -24,7 +24,7 @@ internal sealed class KotlinRefusal(DiagnosticDescriptor descriptor, KPosition a
 /// remainder go through a function of the module that gives the smallest value divided by -1 (and 0
 /// as its remainder) where the IR's division would trap.
 /// </summary>
-internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string moduleName) {
+internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string moduleName, IReadOnlyList<KTypeRef>? instances = null) {
 
   private readonly List<Diagnostic> _diagnostics = [];
 
@@ -126,6 +126,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
     this.DeclareTypes(kotlin.Declarations, this._file);
     this.DeclareLocalClasses(kotlin.Declarations, this._file);
+    this.DeclareInstances(instances ?? []);
     this.Inherit(this._file);
     foreach (var declaration in kotlin.Declarations.Where(declaration => declaration is not (KClass or KObject)))
       this.Guard(declaration, () => this.Declare(declaration));
@@ -227,6 +228,10 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     if (property.Initializer is null)
       throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has no initializer");
 
+    // kotlinc refuses @Volatile on a val, which a constant would hide.
+    if (IsVolatile(property.Annotations) && !property.Mutable)
+      throw Refuse(KotlinFrontend.Type, property, $"the val '{property.Name}' is @Volatile, which only a var may be");
+
     var isPrivate = property.Modifiers.Contains("private");
     this.BeginFunction(null);
     // The locals of every property the module's initializer computes share its function.
@@ -257,7 +262,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       : isConst && value is IrConst { Type.IsNumeric: true } or IrConst { Type.Kind: IrTypeKind.Bool } or IrStrConst ? IrGlobalMutability.Constant
       : IrGlobalMutability.ReadOnly;
     var visibility = isPrivate || this._privateStatics.Contains(property) ? IrVisibility.Private : IrVisibility.Public;
-    var global = initialized ? this.InitializedGlobal(irName, type, value, property, visibility) : new IrGlobal(irName, type, value) { Mutability = mutability, Visibility = visibility };
+    var global = initialized ? this.InitializedGlobal(irName, type, value, property, visibility) : new IrGlobal(irName, type, value) { Mutability = mutability, Visibility = visibility, IsVolatile = IsVolatile(property.Annotations) };
     if (property.Modifiers.Contains("const"))
       this._constantGlobals.Add(global);
 
@@ -382,7 +387,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
     body.InsertRange(0, this._flags.Select(flag => (IrStmt)new IrDeclare(flag, new IrConst(IrType.Bool, 0))));
     var isPublic = signature.IsPublic && signature.Owner is { IsPrivate: false };
-    return new IrFunction(signature.IrName, isPublic, signature.Result, parameters, [.. this._locals], new IrBlock(body)) {
+    return new IrFunction(signature.IrName, isPublic, signature.Result, parameters, [.. this._locals], this.Synchronized(signature, new IrBlock(body))) {
       Defaults = isPublic ? this._constantDefaults.GetValueOrDefault(signature) ?? [] : []
     };
   }
@@ -475,6 +480,15 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
     return (parameters, own);
   }
+
+  /// <summary>
+  /// The body of a function, held under the monitor of its receiver where the function is <c>@Synchronized</c> and a member
+  /// of a class (#2362), as kotlinc's <c>ACC_SYNCHRONIZED</c> holds it (JLS §8.4.3.6). A synchronized function without an
+  /// instance keeps its body; its declaration warned that the lock is dropped.
+  /// </summary>
+  private IrBlock Synchronized(Signature signature, IrBlock body)
+    => IsSynchronized(signature.Declaration.Annotations) && signature.Method is { IsStatic: false } && this._this is { Type.IsObject: true } receiver
+      ? new IrBlock([new IrMonitor(new IrLocalRef(receiver), body)]) : body;
 
   /// <summary>
   /// Whether statements never complete normally: they end with a return, a throw, an infinite loop

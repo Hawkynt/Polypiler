@@ -59,11 +59,15 @@ internal static class ListedArrays {
   }
 
   /// <summary>
-  /// Whether the list is one only the function reaches: no parameter, named only as what an
+  /// Whether the list is one only the function reaches: no parameter, given only lists made where they are given - a list
+  /// another variable, a field or a list holds may be read through that one (#2852) - named only as what an
   /// operation of a collection works on or as the result, and never inside a lambda, which may run anywhere.
   /// </summary>
   private static bool Movable(IrLocal list, IrFunction function, IReadOnlyList<IrExpr> nodes) {
-    if (function.Parameters.Contains(list))
+    static bool Made(IrExpr? value) => value is null or IrNull or IrCollection { Op: IrCollectionOp.ListNew or IrCollectionOp.ListOf or IrCollectionOp.ListFromArray };
+    if (function.Parameters.Contains(list) || nodes.Any(node => node is IrBind bind && ReferenceEquals(bind.Local, list))
+        || ArrayOwnership.Statements(function.Body).Any(statement => statement is IrDeclare declare && ReferenceEquals(declare.Local, list) && !Made(declare.Initializer)
+          || statement is IrAssign assign && ReferenceEquals(assign.Local, list) && !Made(assign.Value)))
       return false;
 
     var lambdas = nodes.OfType<IrLambda>().SelectMany(lambda => IrTree.Nodes(lambda.Body)).ToHashSet(ReferenceEqualityComparer.Instance);

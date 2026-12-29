@@ -153,7 +153,9 @@ public static partial class RustEmitter {
         if (declare is not { Local: { Type.IsArray: true } local, Initializer: IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, var index] } element }
             || assigned.Contains(local) || captured.Contains(local) || function.Parameters.Contains(local)
             || binds.Any(bind => ReferenceEquals(bind.Local, local)) || statements.OfType<IrDeclare>().Count(other => ReferenceEquals(other.Local, local)) != 1
-            || list is not (IrLocalRef or IrGlobalRef or IrFieldLoad { Target: IrLocalRef { Type.IsObject: true } }))
+            || list is not (IrLocalRef or IrGlobalRef or IrFieldLoad { Target: IrLocalRef { Type.IsObject: true } }
+              // A row of a list a list of a variable holds, `roundKeys[round][0]` of block/unicorn-a.js (#2852).
+              or IrCollection { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef, _], Type.IsList: true }))
           continue;
 
         // What follows the declaration up to the last statement that names the variable: what comes after it cannot change what it names.
@@ -195,11 +197,12 @@ public static partial class RustEmitter {
                 && intrinsic.Op is not (IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig))
             && calls.All(call => effects.Value.Expression(call) is { WritesEverything: false } effect
               && !effect.Writes.Contains(new IrPlace(IrPlaceKind.Elements, element.ToString()))),
-          // An element of a list of numbers that nothing there changes, and no call that may change a collection.
-          IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var items, var at], Type.IsNumeric: true } => Stable(items) && Stable(at)
+          // An element of a list of numbers, or a list a list holds, that nothing there changes, and no call that may change a collection.
+          IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var items, var at] } got when got.Type.IsNumeric || got.Type.IsList => Stable(items) && Stable(at)
             && !nodes.Any(node => node is IrCollection { Op: not (IrCollectionOp.ListGet or IrCollectionOp.ListCount) } other && other.Arguments.Count > 0
               && other.Arguments[0].Type == items.Type)
-            && calls.All(call => effects.Value.Expression(call) is { WritesEverything: false }),
+            // What each call does itself: its operands are nodes of the scope, looked at on their own (#2852).
+            && calls.All(call => effects.Value.Node(call) is { WritesEverything: false }),
           _ => false
         };
         // A position that cannot change the list: no step, no bind, no call of a function value or a method, and no call that may store a field.
@@ -221,7 +224,10 @@ public static partial class RustEmitter {
             || parent is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } read && ReferenceEquals(read.Arguments[0], operand)
             || list is IrLocalRef && this.ReadOnlyArgument(parent, operand, [])))
           && ArrayOwnership.Statements(scope).All(statement => IrTree.Expressions(statement).All(root => !root.Equals(list)));
-        if (!Stable(list) || Touched(list) || !readOnly)
+        // A list in a list, or one other places share, may change through another name of it: an element put in, moved or taken out.
+        // Appending moves none.
+        var changed = (list is IrCollection || list.Type.IsList && this.IsSharedCollection(list.Type)) && NamedAfterAChange(scope, list.Type, Names);
+        if (!Stable(list) || Touched(list) || !readOnly || changed)
           continue;
         if (Stable(index)) {
           yield return (local, element, null);
@@ -231,6 +237,32 @@ public static partial class RustEmitter {
           yield return (local, element with { Arguments = [list, new IrLocalRef(position)] }, new IrDeclare(position, index));
         }
       }
+    }
+
+    /// <summary>
+    /// Whether a block may name a variable after it changes a list of a type, an element put in, moved or taken out (#2852). The
+    /// value a list takes is read before the list changes, and what one branch of a condition does the other does not see; any other
+    /// statement that holds both, a loop among them, counts as naming the variable after the change.
+    /// </summary>
+    private static bool NamedAfterAChange(IrBlock block, IrType list, Func<IrStmt, bool> names) {
+      bool IsChange(IrExpr node) => node is IrCollection {
+        Op: IrCollectionOp.ListSet or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear,
+        Arguments: [var changed, ..]
+      } && changed.Type == list;
+      var after = false;
+      foreach (var statement in block.Statements) {
+        var named = names(statement);
+        var changes = IrTree.Nodes(new IrBlock([statement])).Count(IsChange);
+        if (named && (after || changes > 0 && !(statement switch {
+          IrIf choice => !IrTree.Nodes(choice.Condition).Any(IsChange) && IrTree.Blocks(choice).All(branch => !NamedAfterAChange(branch, list, names)),
+          IrExprStmt { Expression: var root } => changes == 1 && IsChange(root),
+          _ => false
+        })))
+          return true;
+        after |= changes > 0;
+      }
+
+      return false;
     }
 
     /// <summary>
