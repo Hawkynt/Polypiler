@@ -186,7 +186,8 @@ internal sealed partial class TypeInference {
       case ConditionalExpression choice:
         // The branch that reads what the test proves present reads it present (#1409).
         var proven = this.PresentBranch(choice);
-        JsType Branch(Node branch) => branch == proven ? this.Of(branch).Present : this.Of(branch);
+        // A value only ever absent so far - a result before its returns are typed - has no present value yet (#3002).
+        JsType Branch(Node branch) => branch == proven ? this.Of(branch) is { Kind: JsKind.Null } ? JsType.Unknown : this.Of(branch).Present : this.Of(branch);
         var either = this.Narrowed(choice, Branch);
         return either is { Kind: JsKind.Conflict, IsDynamic: false } ? JsType.Unknown : either;
       case ThisExpression:
@@ -362,6 +363,8 @@ internal sealed partial class TypeInference {
           { Kind: JsKind.BigInt } big => big,
           // Of a string, the integer it spells: of a literal that literal, of any other text one of no bound (#2489).
           { Kind: JsKind.String, IsAbsent: false } => number is StringLiteral { Value: var text } && Lowering.BigIntOf(text) is { } spelled ? JsType.BigLiteral(spelled) : JsType.UnboundedBigInt,
+          // Of the counter of a loop up from a non-negative start, a 64-bit integer of no sign, as BigInt(r) of a round (#2850).
+          { Kind: JsKind.Number, IsWord: true } word when this.CountedFrom(number) is { } low => JsType.BigWhole(low, word.High),
           { Kind: JsKind.Number, IsWord: false } => JsType.UnboundedBigInt,
           _ => _i64
         };
@@ -379,10 +382,11 @@ internal sealed partial class TypeInference {
       // The keys of an object, which only its shape gives (#1373).
       case null when KeyLoop.Keys(call) is not null:
         return JsType.ArrayOf(JsType.String, true);
-      // The copy of an Array whose length never changes, and the Array of two or more of them joined.
+      // The copy of an Array whose length never changes, and the Array of two or more of them joined. The copy of a place that holds an
+      // Array and a typed array is a new one of the kind it holds, so it holds both as well (#2344).
       case null when call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: "slice" } } member
         && this.Of(member.Object) is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } copied:
-        return JsType.ArrayOf(copied.Element!, true);
+        return copied.IsMixed ? JsType.MixedArrayOf(copied) : JsType.ArrayOf(copied.Element!, true);
       // A list joined, or joined to, is a new Array of the elements as well (#2410). An array JSDoc states as T[] that nothing
       // has decided is an Array there too (#2665): concat would append a typed array as one element, of no type T[] holds.
       // So is a receiver JSDoc states as T[] (#2849): concat is no method of a typed array, which the stated array therefore is not.
