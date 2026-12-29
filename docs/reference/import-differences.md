@@ -178,7 +178,9 @@ calls a method, reads a field or needs statements before its value (#2579) - is 
 module's initializer instead, in source order, when the module is loaded; so is the one instance of an
 object with supertypes (#2580), before any of those properties. What it computes is the
 same; only a side effect of such an initializer - a write of another object's property, an exception
-it throws - happens at load rather than at the first use. MediaDroyd's initializers have none.
+it throws - happens at load rather than at the first use, and an object the program never uses is
+initialized too (#3879). The statics of an object an initializer reads come before those of the reader,
+as Kotlin's first use orders them (#3862). MediaDroyd's initializers have no such side effects.
 
 ## Oracle differences
 

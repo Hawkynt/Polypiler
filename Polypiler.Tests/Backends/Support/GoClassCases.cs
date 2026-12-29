@@ -187,6 +187,38 @@ internal static class GoClassCases {
     new("Once", [])
   ];
 
+  /// <summary>Classes whose objects are cast more than once (#4043).</summary>
+  public const string RepeatedCasts = """
+    public class Shape { public int Id; public Shape(int id) { this.Id = id; } }
+    public class Square : Shape { public int Edge = 4; public Square(int id) : base(id) { } }
+    public class Circle : Shape { public int Radius = 3; public Circle(int id) : base(id) { } }
+    public static class Casts {
+      static Shape Make(int which) {
+        if (which == 0) return new Shape(1);
+        if (which == 1) return new Square(2);
+        if (which == 2) return new Circle(4);
+        return null;
+      }
+      public static int Both(int which) {
+        var s = Make(which);
+        if (s is Square) return ((Square)s).Edge * 10 + ((Square)s).Id;
+        else if (s is Circle && ((Circle)s).Radius == 3) return ((Circle)s).Radius + ((Circle)s).Id;
+        return 0;
+      }
+      public static int Twice(int which) { var s = Make(which); ((Square)s).Edge += 1; ((Square)s).Id *= 2; return s.Id * 100 + ((Square)s).Edge; }
+      public static int Changed(int which) {
+        var s = Make(1);
+        ((Square)s).Edge = 7;
+        var sum = ((Square)s).Edge + ((Square)s).Id;
+        s = Make(which);
+        return sum * 100 + ((Square)s).Edge + ((Square)s).Id;
+      }
+    }
+    """;
+
+  /// <summary>The calls of <see cref="RepeatedCasts"/>: every function on every class and on <c>null</c>.</summary>
+  public static IReadOnlyList<PrototypeCall> RepeatedCastCalls { get; } = [.. from name in new[] { "Both", "Twice", "Changed" } from which in Enumerable.Range(0, 4) select new PrototypeCall(name, [which])];
+
   /// <summary>The calls whose outcomes are .NET's.</summary>
   public static IReadOnlyList<PrototypeCall> Calls { get; } = [
     new("Draw", [0, 100]), new("Draw", [1, 50]), new("Draw", [2, 30]), new("Draw", [3, 1]),

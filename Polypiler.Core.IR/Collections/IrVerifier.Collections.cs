@@ -33,6 +33,9 @@ public static partial class IrVerifier {
       for (var index = 0; index < operands.Count && index < given.Count; ++index)
         this.Require(given[index].Type.IsAssignableTo(operands[index]), $"operand {index + 1} of {operation.Op} has the type {given[index].Type}, expected {operands[index]}");
 
+      // The targets' own searches disagree on two unions: Python finds the BigInt 5 as the float 5.0, .NET a NaN (#3015).
+      if (collection.Element!.IsUnion && operation.Op is IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero or IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict)
+        this.Require(false, $"{operation.Op} of a {collection}, whose elements no search compares");
       this.Require(result is not null, $"{operation.Op} of a {collection}, whose elements have no absent value");
       this.Require(result is null || operation.Type == result, $"{operation.Op} has the type {operation.Type}, expected {result}");
     }

@@ -623,7 +623,8 @@ public sealed class FloatCountersTests {
   /// </summary>
   /// <param name="random">Where the choices come from.</param>
   /// <param name="accesses">Whether elements of an array are read and written, most of them inside it.</param>
-  internal sealed class Drawn(Random random, bool accesses = false) {
+  /// <param name="calls">Whether there are functions of the module beside it, which it and those behind them call (#3957).</param>
+  internal sealed class Drawn(Random random, bool accesses = false, bool calls = false) {
 
     private static readonly IrLocal _array = L("a", IrType.Array(IrType.I32));
 
@@ -634,19 +635,40 @@ public sealed class FloatCountersTests {
     /// <summary>Whether a <c>finally</c> is drawn, which nothing may leave.</summary>
     private bool _final;
 
+    /// <summary>How many functions there are to call.</summary>
+    private int _functions;
+
+    /// <summary>What a function that ends early gives.</summary>
+    private IrExpr _result = R(_t);
+
     public IrModule Module() {
+      var own = calls ? Enumerable.Range(0, 3).Select(this.Own).ToList() : [];
+      this._result = R(_t);
       var body = this.Block(4, 0, false);
-      return new("Drawn", [Function("f", IrType.I32, [_n, _d], [
+      return new("Drawn", [.. own, Function("f", IrType.I32, [_n, _d], [
         new IrDeclare(_t, I(0)), .. accesses ? [new IrDeclare(_array, new IrNewArray(_array.Type, I(300)))] : (IrStmt[])[], .. _doubles.Select(local => new IrDeclare(local, this.Constant())), .. body.Statements,
         .. _doubles.Select(local => Take(local)), new IrReturn(R(_t))
       ])]);
     }
 
+    /// <summary>A function of two doubles that gives one, and calls those in front of it.</summary>
+    private IrFunction Own(int index) {
+      this._functions = index;
+      this._fuel.Clear();
+      this._result = this.Any();
+      var body = this.Block(3, 1, false);
+      this._functions = index + 1;
+      return Function($"g{index}", false, IrType.F64, [_n, _p, _q], [new IrDeclare(_t, I(0)), new IrDeclare(_doubles[2], this.Constant()), .. body.Statements, new IrReturn(random.Next(3) == 0 ? F(R(_t)) : this._result)]);
+    }
+
+    /// <summary>A call of one of the functions, most often with whole numbers.</summary>
+    private IrCall Call(int depth) => new($"g{random.Next(this._functions)}", IrType.F64, [R(_n), .. Enumerable.Range(0, 2).Select(_ => random.Next(3) == 0 ? this.Value(depth + 1) : F(random.Next(2) == 0 ? R(_n) : I(random.Next(-3, 9))))]);
+
     private IrLocalRef Any() => R(_doubles[random.Next(3)]);
 
     private IrConst Constant() => F64(random.Next(24) switch { 0 => 0.5, 1 => -0.0, 2 => 2147483647, 3 => 4503599627370495, var other => other - 9 });
 
-    private IrExpr Value(int depth) => random.Next(depth > 2 ? 3 : 16) switch {
+    private IrExpr Value(int depth) => this._functions > 0 && depth < 3 && random.Next(4) == 0 ? this.Call(depth) : random.Next(depth > 2 ? 3 : 16) switch {
       0 => this.Any(),
       1 => this.Constant(),
       2 => F(R(_n)),
@@ -710,7 +732,7 @@ public sealed class FloatCountersTests {
         case 4:
           return [Set(_t, Bin(IrBinaryOp.Xor, R(_t), Int(Bin(IrBinaryOp.Divide, F64(1), this.Any()))))];
         case 5:
-          return leaves ? [new IrIf(this.Test(1), Backends.Cpp.CppTestHarness.Block(random.Next(3) switch { 0 => new IrContinue(), 1 when !this._final => new IrReturn(R(_t)), _ => new IrBreak() }), null)] : [];
+          return leaves ? [new IrIf(this.Test(1), Backends.Cpp.CppTestHarness.Block(random.Next(3) switch { 0 => new IrContinue(), 1 when !this._final => new IrReturn(this._result), _ => new IrBreak() }), null)] : [];
         case 6 or 7:
           return [new IrIf(this.Test(0), this.Block(3, depth + 1, leaves), random.Next(2) == 0 ? null : this.Block(3, depth + 1, leaves))];
         case 8: {

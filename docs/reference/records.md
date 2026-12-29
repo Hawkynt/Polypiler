@@ -70,7 +70,7 @@ type by the declaration it names.
 | a constructor with any other statement, field initializers, a constructor that calls another and does more | — | `PLY1002` |
 | a struct that implements interfaces of the file | the struct alone; its members are reached directly and as a [type argument](generics.md#strategies) | supported |
 | a struct converted to an interface, an explicit implementation, an interface that is generic or that the file does not declare (`IComparable<T>`) | — | `PLY1002` naming it |
-| `ref struct` that stays in the variable it is made in, `var bits = new BitReader(data)`, its primary constructor included | a variable per field; its methods and computed properties are functions that take the fields they use ([below](#cursors-on-the-stack)) | supported |
+| `ref struct` that stays in the variable it is made in, `var bits = new BitReader(data)`, its primary constructor included, or is handed to functions by `ref` or `in` | a variable per field; its methods, its computed properties and those functions are functions that take the fields they use ([below](#cursors-on-the-stack)) | supported |
 | a field, property or positional parameter of another type than a truth value, a number, either of them with `?`, a struct or an array of numbers: `string`, `ReadOnlyMemory<T>`, an optional struct or tuple, `bool[]` (#3669) | — | `PLY1002`: "a field of the type string of a struct" |
 | `partial`, generic structs, attributes other than `StructLayout`, types nested in a struct | — | `PLY1002` |
 
@@ -88,7 +88,7 @@ or a method another class may override, or makes an object of a class of the sou
 ### Cursors on the stack
 
 A `ref struct` never leaves the stack, and one the import takes never leaves the variable it is made in
-(#3552). So it is no type of the IR: `var bits = new BitReader(data)` declares a variable per field,
+(#3552); a function gets it by reference (#3914). So it is no type of the IR: `var bits = new BitReader(data)` declares a variable per field,
 `bits_data` and `bits_position`, and a method is a function of the module that takes the fields that it and
 the methods it calls use, those they write by [reference](storage-references.md):
 
@@ -110,9 +110,14 @@ private static int BitReader_Bit(ReadOnlySpan<byte> data, ref int position)   //
   initializer, as in C#.
 - Two fields of a cursor are never one place, so `held |= data[position++] << left` takes its step in front of
   the statement also in a method that has both by reference.
-- Refused with `PLY1002`: a cursor that is an argument, a result, copied, assigned again or in no variable at
-  all; one that is generic, implements an interface, has a `ref` field, or whose constructor does more than
-  assign fields or calls another; a method that writes a field of a view or a struct type; a `readonly` method
+- `static int Code(ref BitReader bits, int width)` takes the fields it uses, itself or in what it calls and hands
+  the cursor to, behind its other parameters: `Code(width, bits_data, ref bits_position)`. So do methods of a class or a
+  struct that become functions, local functions, generic methods and members of another cursor; `in` and `ref readonly`
+  work alike where nothing writes. A public method stays public and takes the fields; it has no default parameters.
+- Refused with `PLY1002`: a cursor that is an argument by value or `out`, a result, copied, assigned again or in no variable at
+  all; one handed to a constructor, or twice in a call or beside one of its fields; an `in` parameter on which a method that writes is called,
+  which C# calls on a copy; one that is generic, implements an interface, has a `ref` field, or whose constructor does more than
+  assign fields or calls another; a method or function that writes a field of a view or a struct type; a `readonly` method
   that calls one that writes, which C# lets write a copy; a field handed by reference to a method of its own
   cursor.
 - A target without references to storage (Rust, C++, Perl, Visual Basic) refuses the functions that take one.
