@@ -18,6 +18,8 @@ internal sealed partial class TypeInference {
 
   private readonly Dictionary<FunctionModel, Dictionary<Node, (bool Null, bool Undefined)>> _presentReads = [];
   private FieldWrites? _writes;
+  private bool _awaitsPresent;
+  private bool _presentSettled;
 
   /// <summary>
   /// The type a read of a field has where a test proved it present (#2995): the field's type without the absent values the test
@@ -27,7 +29,27 @@ internal sealed partial class TypeInference {
     if (!field.IsAbsent || !this.PresentReads(model).TryGetValue(member, out var excluded))
       return null;
 
-    return (!field.MayBeNull || excluded.Null) && (!field.MayBeUndefined || excluded.Undefined) ? field.Present : null;
+    if (field.MayBeNull && !excluded.Null || field.MayBeUndefined && !excluded.Undefined)
+      return null;
+
+    if (field.Kind != JsKind.Null)
+      return field.Present;
+
+    // Only an absent value is known to reach the field so far: nothing is known of the value the test proves, until all is.
+    this._awaitsPresent = true;
+    return this._presentSettled ? null : JsType.Unknown;
+  }
+
+  /// <summary>
+  /// Once the types are settled, a read behind a test of a field only absent values reach is the field as it is, for the flows to run
+  /// over once more; whether there may be such a read.
+  /// </summary>
+  private bool SettlePresentReads() {
+    if (this._presentSettled || !this._awaitsPresent)
+      return false;
+
+    this._known.Clear();
+    return this._presentSettled = true;
   }
 
   /// <summary>Whether a read of a field of <c>this</c> is one a test proved present, in the function whose expressions are typed (#2995).</summary>

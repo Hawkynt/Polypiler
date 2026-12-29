@@ -174,6 +174,46 @@ public sealed class JavaScriptPresentFieldTests {
     Assert.That(IrInterpreter.Call(module, "f", [1.0]), Is.EqualTo("null"), way);
   }
 
+  /// <summary>
+  /// The order of the source decides nothing: a local that takes the field before any value but <c>null</c> is known to reach it holds
+  /// the array, the text, the number or the BigInt a setter below gives it.
+  /// </summary>
+  [TestCase("new Uint8Array(2)", "String(k[0] + k.length)", "2")]
+  [TestCase("[4, 5]", "String(k[0] + k.length)", "6")]
+  [TestCase("5n", "String(k % k + 1n)", "1")]
+  [TestCase("5", "String(k * 2)", "10")]
+  [TestCase("'ab'", "k + k.length", "ab2")]
+  public void ALocalOfAPresentField_HoldsWhatIsStoredLater(string value, string read, string expected) {
+    var module = Translated($$"""
+      export function f(n) { const d = new C(); const before = d.First(); if (n > 0) d.key = 1; return before + d.First(); }
+      class C {
+        constructor() { this._k = null; }
+        /** @returns {string} */
+        First() { if (!this._k) return '-'; const k = this._k; return {{read}}; }
+        /** @param {number} v */
+        set key(v) { this._k = {{value}}; }
+      }
+      """);
+    Assert.That(IrInterpreter.Call(module, "f", [0.0]), Is.EqualTo("--"));
+    Assert.That(IrInterpreter.Call(module, "f", [1.0]), Is.EqualTo("-" + expected));
+  }
+
+  /// <summary>Boundary: a field nothing but <c>null</c> ever reaches is refused at the field alone, as it is without a test.</summary>
+  [TestCase("if (this._k !== null) { const k = this._k; return k === null ? 'a' : 'b'; } return 'none';")]
+  [TestCase("return 'none';")]
+  public void AFieldOnlyNullReaches_IsRefusedAtTheField(string body) {
+    var result = JavaScriptFrontend.Import("null.mjs", $$"""
+      class C {
+        constructor() { this._k = null; }
+        /** @returns {string} */
+        First() { {{body}} }
+      }
+      export function f(n) { return new C().First(); }
+      """);
+    var error = result.Diagnostics.Single(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+    Assert.That((error.Line, error.Message), Is.EqualTo((2, "'null' is not supported yet")));
+  }
+
   /// <summary>Python, Perl and Rust write the module.</summary>
   [Test]
   public void EveryTarget_WritesTheModule() {
