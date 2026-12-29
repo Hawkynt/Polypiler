@@ -70,6 +70,22 @@ internal sealed class CppCalledWrites {
     return written;
   }
 
+  /// <summary>The functions statements may run, or <see langword="null"/> where a function value or a sequence may run any.</summary>
+  /// <param name="statements">The statements.</param>
+  public IReadOnlySet<string>? Reached(IReadOnlyList<IrStmt> statements) {
+    var open = new Queue<Run>(this.Direct(statements, null).Calls);
+    var seen = new HashSet<Run>(open);
+    while (open.TryDequeue(out var next)) {
+      if (string.IsNullOrEmpty(next.Function))
+        return null;
+
+      foreach (var call in this.Direct(next).Calls.Where(seen.Add))
+        open.Enqueue(call);
+    }
+
+    return seen.Select(run => run.Function!).ToHashSet(StringComparer.Ordinal);
+  }
+
   /// <summary>The functions a call of a method may run.</summary>
   /// <param name="call">The call.</param>
   public IEnumerable<string> Selected(IrMethodCall call) => this.Selected(call.Method, call.Kind);

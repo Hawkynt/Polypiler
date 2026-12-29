@@ -125,7 +125,7 @@ internal static partial class CppHelpers {
     StrCompare, StrIndexOf, StrLastIndexOf, StrStartsWith, StrEndsWith,
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
-    ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListTake, ListIndexOf,
+    ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListTake, ListFront, ListIndexOf,
     GenericCompare, FormatFloat, ToFixed, FixedNet, ToRadix, ToUtf16,
     HostRandom, HostSecureBytes, HostWallClock, HostMonotonicClock
   ];
@@ -140,6 +140,7 @@ internal static partial class CppHelpers {
     [Append] = AppendSpec,
     [AppendAll] = AppendAllSpec,
     [ListTake] = ListTakeSpec,
+    [ListFront] = ListFrontSpec,
     [Clamp] = ClampSpec,
     [RoundDigits] = RoundDigitsSpec,
 
