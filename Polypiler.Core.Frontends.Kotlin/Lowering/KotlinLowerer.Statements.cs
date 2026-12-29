@@ -132,6 +132,9 @@ internal sealed partial class KotlinLowerer {
       return;
     }
 
+    if (this.DeclareOperatingSystemName(variable, variable.Initializer, into))
+      return;
+
     if (this.Branching(variable.Initializer) && (declared ?? this.BranchType(variable.Initializer)) is { } branchType) {
       var target = this.NewLocal(variable.Name, branchType);
       into.Add(new IrDeclare(target, null));

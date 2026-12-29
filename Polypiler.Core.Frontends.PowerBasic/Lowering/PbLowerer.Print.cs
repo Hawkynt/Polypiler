@@ -14,6 +14,9 @@ namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
 /// </summary>
 internal sealed partial class PbLowerer {
 
+  /// <summary>The end of a line <c>PRINT #</c> and <c>WRITE #</c> write: a carriage return and a line feed, as PowerBASIC 3.50 PBC.EXE writes it (#4080).</summary>
+  private const string FileLineEnd = "\r\n";
+
   /// <summary>Whether the program uses the column: a comma between the items of a <c>PRINT</c>, <c>TAB</c> or <c>SPC</c>.</summary>
   private bool _tracksColumn;
 
@@ -73,7 +76,7 @@ internal sealed partial class PbLowerer {
       if (this._tracksColumn && file is null) {
         Helper("PlyLine");
       } else {
-        pieces.Add(new IrStrConst("\n"));
+        pieces.Add(new IrStrConst(file is null ? "\n" : FileLineEnd));
       }
     }
 

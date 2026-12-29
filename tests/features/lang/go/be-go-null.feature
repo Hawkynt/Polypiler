@@ -190,6 +190,26 @@ Feature: Go backend: strings and arrays that may be null
     Then the package does not contain "nil"
     And f of "ab" gives 4
 
+  Scenario Outline: A small array a function gives back is a value
+    Given the JavaScript source "function mix(s) { return new Uint32Array([s[1], s[0] + s[1]]); } /** @param {string} s */ export function f(s) { let a = new Uint32Array([s.length * 3, 1]); for (let i = 0; i < 5; i++) { a = mix(a); a[1] ^= i; } return a[0] * 100 + a[1]; }"
+    When it is translated to Go for "<profile>"
+    Then the package contains ") [2]uint32 {"
+    And the package contains "a = mix(a[:])"
+    And the package does not contain "[]uint32{"
+    And f of "ab" gives 2446
+    And f of "" gives 1020
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario: A small array two names share stays a slice
+    Given the JavaScript source "function pair(n) { return new Uint32Array([n, n + 1]); } /** @param {string} s */ export function f(s) { const a = pair(s.length); const b = a; b[0] = 7; return a[0] + b[1]; }"
+    When it is translated to Go for "go1.27"
+    Then the package does not contain "[2]uint32"
+    And f of "ab" gives 10
+
   Scenario: A string that may be null as an element of a list is refused
     Given a function that puts a string it has tested for null into a list
     When it is checked for Go

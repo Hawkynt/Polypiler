@@ -10,3 +10,9 @@ PB-Compiler (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e) for L
 `GET` or `PUT` of a whole record for that platform, so its output is worked out from the layout a
 record has in memory (two bytes of an `INTEGER`, four of a `LONG`, … in the order of the fields) and
 the rules of `RANDOM` access, and checked by hand.
+
+`PRINT #` and `WRITE #` end a line with a carriage return and a line feed, as PowerBASIC 3.50 PBC.EXE
+writes it under DOSBox-X (#4080); the x64 build writes a line feed alone. `LEG.expected` is captured from
+PBC.EXE, the program's `PRINT` sent to a file. `SEQ.expected` is the x64 output with the six line ends
+counted at two bytes each; PBC.EXE stops that program at `EOF` of a file opened `FOR APPEND`, error 54
+(#4088).
