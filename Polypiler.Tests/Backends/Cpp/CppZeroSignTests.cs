@@ -148,6 +148,25 @@ public sealed class CppZeroSignTests {
     Assert.That(text, isRead ? Does.Contain("static std::array<std::int32_t, 2> g_whole_frames(").And.Contain("static std::array<std::int32_t, 2> h_frames(") : Does.Not.Contain("_frames"));
   }
 
+  /// <summary>An integer copy whose pair nobody but the module gets returns it in the frame itself; one that is also given an array of the heap gives way to its copy.</summary>
+  [TestCase(false)]
+  [TestCase(true)]
+  public void AnIntegerCopyOfTheModuleAlone_NeedsNoOther(bool isGiven) {
+    var pair = IrType.Array(IrType.I32);
+    var (r, a) = (L("r", pair), L("a", pair));
+    IrLocal[] taken = isGiven ? [a, _p] : [_p];
+    IrExpr first = isGiven ? new IrArrayLoad(R(a), I(0)) : I(3);
+    var turned = Function("g", pair, taken, [new IrAssign(_p, Mod(R(_p), 64)), new IrReturn(new IrIntrinsic(IrIntrinsicOp.ArrayOf, pair, [Word(R(_p)), Bin(IrBinaryOp.Add, first, Word(Bin(IrBinaryOp.Subtract, F64(32), R(_p))))]))]) with { IsPublic = true };
+    IrFunction Reads(string name, IrLocal[] parameters, params IrExpr[] given) => Function(name, IrType.I32, parameters, [
+      new IrDeclare(r, new IrCall("g", pair, [.. given, Bin(IrBinaryOp.Subtract, F64(64), Float(R(_n)))])), new IrReturn(Bin(IrBinaryOp.Add, new IrArrayLoad(R(r), I(0)), new IrArrayLoad(R(r), I(1))))]) with { IsPublic = true };
+    var made = new IrIntrinsic(IrIntrinsicOp.ArrayOf, pair, [R(_n), I(5)]);
+    var module = new IrModule("M", isGiven ? [turned, Reads("f", [_n], made), Reads("h", [a, _n], R(a))] : [turned, Reads("f", [_n])]);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var text = string.Concat(CppEmitter.Emit(CppEmitter.Legalize(module, () => throw new InvalidOperationException("no library"), CppProfile.Cpp20), CppProfile.Cpp20).Select(file => file.Content));
+    Assert.That(text, Does.Contain($"static std::array<std::int32_t, 2> {(isGiven ? "g_whole_frames" : "g_whole")}(").And.Not.Contain("static std::vector"));
+    Assert.That(text.Contains("_frames", StringComparison.Ordinal), Is.EqualTo(isGiven));
+  }
+
   /// <summary>A closure may do anything with what it captures.</summary>
   [Test]
   public void WhatAClosureReads_IsSeen() {
