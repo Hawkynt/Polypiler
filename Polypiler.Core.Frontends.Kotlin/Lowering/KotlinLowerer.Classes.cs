@@ -1408,6 +1408,9 @@ internal sealed partial class KotlinLowerer {
     if (this.ResultValue(receiver.Type) is not null)
       return this.ResultProperty(receiver, member);
 
+    if (this.IsBufferView(receiver.Type))
+      return this.ExtensionRead(receiver, member) ?? throw JavaNioMemberRefused(member, this.ViewValue(receiver.Type) + "Buffer", member.Name);
+
     if (this.IsByteBuffer(receiver.Type) || this.IsByteOrder(receiver.Type))
       return (this.IsByteBuffer(receiver.Type) ? this.ByteBufferProperty(receiver, member) : null) ?? this.ExtensionRead(receiver, member)
         ?? throw JavaNioMemberRefused(member, this.IsByteBuffer(receiver.Type) ? "ByteBuffer" : "ByteOrder", member.Name);
@@ -1569,6 +1572,9 @@ internal sealed partial class KotlinLowerer {
 
     if (this.IsJavaRandom(receiver.Type))
       return this.JavaRandomCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaRandomMemberRefused(call, member.Name);
+
+    if (this.IsBufferView(receiver.Type))
+      return this.BufferViewCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaNioMemberRefused(call, this.ViewValue(receiver.Type) + "Buffer", member.Name);
 
     if (this.IsByteBuffer(receiver.Type))
       return this.ByteBufferCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaNioMemberRefused(call, "ByteBuffer", member.Name);

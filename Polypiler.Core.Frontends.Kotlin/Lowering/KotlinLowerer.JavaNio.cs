@@ -44,6 +44,8 @@ internal sealed partial class KotlinLowerer {
     "ByteBuffer" when this.ImportsJavaNio("ByteBuffer") => this.ByteBufferType(type),
     "java.nio.ByteOrder" => this.ByteOrderType(type),
     "ByteOrder" when this.ImportsJavaNio("ByteOrder") => this.ByteOrderType(type),
+    _ when type.Name.StartsWith("java.nio.", System.StringComparison.Ordinal) && ViewValueNamed(type.Name["java.nio.".Length..]) is { } value => this.BufferViewType(value, type),
+    _ when ViewValueNamed(type.Name) is { } value && this.ImportsJavaNio(type.Name) => this.BufferViewType(value, type),
     _ => null
   };
 
@@ -201,6 +203,10 @@ internal sealed partial class KotlinLowerer {
         return this.BufferDirect(buffer);
       case ("toString", 0):
         return new IrCall(this.BufferText(call), IrType.String, [buffer]);
+      case ("duplicate", 0):
+        return this.DuplicateBuffer(buffer);
+      case ("asShortBuffer" or "asIntBuffer" or "asLongBuffer" or "asFloatBuffer" or "asDoubleBuffer", 0):
+        return this.NewBufferView(name[2..^"Buffer".Length], buffer, call);
     }
 
     if (name is "get" or "put" && arguments.Count > 0) {
