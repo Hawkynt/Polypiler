@@ -898,7 +898,7 @@ public static partial class JvmEmitter {
       }
 
       private void EmitReturn(IrReturn ret) {
-        if (this._returnType.IsLazySequence) {
+        if (ret.Value is null && this._returnType.IsLazySequence) {
           this.EmitYieldBreak();
           return;
         }

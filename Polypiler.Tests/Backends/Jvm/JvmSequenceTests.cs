@@ -190,6 +190,24 @@ public sealed class JvmSequenceTests {
     Assert.That(Outcomes(module, profile, [("F", "")]), Is.EqualTo(new[] { "50" }));
   }
 
+  /// <summary>A lambda that gives a sequence it did not make returns it: it is no iterator function.</summary>
+  [TestCaseSource(nameof(Profiles))]
+  public void Lambda_GivesASequence(string profile) {
+    var sequence = IrType.Sequence(IrType.I32, true);
+    var (made, g, v) = (L("made", IrType.Function(sequence, IrType.I32)), L("n", IrType.I32), L("v", IrType.I32));
+    var (n, sum) = (L("n", IrType.I32), L("sum", IrType.I32));
+    var module = new IrModule("M", [
+      new("G", false, sequence, [n], [], Block(new IrYield(R(n)), new IrYield(I(4)))),
+      new("F", true, IrType.I32, [], [made, sum, v], Block(
+        new IrDeclare(made, IrLambda.Of([g], sequence, [], Block(new IrReturn(new IrCall("G", sequence, [R(g)]))))),
+        new IrDeclare(sum, I(0)),
+        new IrForEachSequence(v, new IrInvoke(sequence, R(made), [I(3)]), Block(new IrAssign(sum, Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, R(sum), I(10)), R(v))))),
+        new IrReturn(R(sum))))
+    ]);
+
+    Assert.That(Outcomes(module, profile, [("F", "")]), Is.EqualTo(new[] { "34" }));
+  }
+
   /// <summary>An exported sequence is an <c>Iterable</c> of Java with boxed values, and asks its body for no value too early.</summary>
   [TestCaseSource(nameof(Profiles))]
   public void ExportedSequence_IsAnIterableOfJava(string profile) {
