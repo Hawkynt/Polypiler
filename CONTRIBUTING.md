@@ -242,11 +242,19 @@ in the pull request.
 Both test projects declare `[assembly: Parallelizable(ParallelScope.All)]` with
 `FixtureLifeCycle(LifeCycle.InstancePerTestCase)`: every case gets its own fixture instance and runs
 beside the others, one NUnit worker per logical processor. `Polypiler.Tests` runs with the server
-garbage collector, because most of its tests allocate hard. What that asks of a test:
+garbage collector, because most of its tests allocate hard, and both projects run without tiered PGO
+(`TieredPGO`): most methods of a run are called too few times to pay back their instrumented code
+(#4121). What that asks of a test:
 
 - **Share nothing mutable.** A working directory comes from the `[SetUp]` of the case. A cache is a
   `ConcurrentDictionary` of `Lazy` values, filled during the run and never written to disk — the
   compiled fixtures, the builds of `GeneratedCSharp`, the translations of the acceptance tests.
+  Never fill one under a `lock` over the whole cache: every other test that wants a value waits for the
+  one being made.
+- **Compile against shared references.** A test that calls Roslyn takes the assemblies of the running .NET
+  from `RuntimeReferences.Of` and passes `concurrentBuild: false`: a `MetadataReference` of its own makes
+  Roslyn read the core library again for every compilation, and a parallel compilation competes with the
+  other tests for the same processors.
 - **Process-wide state is the exception.** A test that swaps `Console.Out` is `[NonParallelizable]`,
   with a comment saying why; nothing else is.
 - **One case per fixture and profile.** A test that loops over fixtures, profiles or millions of
