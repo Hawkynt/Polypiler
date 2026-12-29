@@ -1,8 +1,8 @@
 @EndToEnd @Layer.go
 Feature: Go backend: strings and arrays that may be null
   A place of a string that may be null is a pointer to a string, and a null array the nil slice, whose
-  length is taken only behind a test. An array of strings with null in it holds pointers. The
-  values are .NET's, of the C# compiler's build of the same source, and node's.
+  length is taken only behind a test. An array of strings with null in it holds pointers. A pointer
+  to a value is made by new from go1.26. The values are .NET's, of the C# compiler's build of the same source, and node's.
 
   Scenario Outline: Null arrays give what .NET gives
     Given the C# classes with arrays that may be null
@@ -45,6 +45,69 @@ Feature: Go backend: strings and arrays that may be null
     When it is translated to Go for "go1.27"
     Then the package contains "make([]string, 3)"
     And the package does not contain "*string"
+
+  Scenario: The text of a string that may be null is a string
+    Given the JavaScript source "function g(name, n) { if (n > 5) throw new Error(`no ${name} of ${n}`); return n; } /** @param {string} s */ export function f(s) { return g(s.length > 7 ? null : s, s.length); }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "t = "null""
+    And the package does not contain "{"null"}"
+    And f of "abcdef" fails with "no abcdef of 6"
+    And f of "abcdefgh" fails with "no null of 8"
+    And f of "ab" gives 2
+
+  Scenario: An array one of two branches has shown is checked behind both
+    Given the C# source "public static class S { public static int F(byte[] d, int n) { if (d == null) n = 1; if (n > 1) n = d.Length; return d.Length + n; } }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "len(plyNotNilUint8s(d))"
+
+  Scenario Outline: A pointer to a value is made the way the version has
+    Given the JavaScript source "class C { constructor() { this.year = null; this.name = null; } } /** @param {string} s */ export function f(s) { const c = new C(); c.year = 2001; if (s.length > 1) c.name = s; return (c.year === null ? 0 : c.year) + (c.name === null ? 0 : c.name.length); }"
+    When it is translated to Go for "<profile>"
+    Then the package contains "<form>"
+    And the package does not contain "<other>"
+    And f of "abc" gives 2004
+    And f of "a" gives 2001
+
+    Examples:
+      | profile | form            | other           |
+      | go1.25  | &[]int32{2001}  | new(            |
+      | go1.26  | new(int32(2001) | &[]int32{       |
+      | go1.27  | new(int32(2001) | &[]int32{       |
+
+  Scenario: A value tested for null is held in a variable declared with it
+    Given the JavaScript source "class A { constructor(n) { this.name = n; } } function g(a) { if (a === null) throw new Error('none'); if (!a.name) return 0; return a.name.length; } /** @param {string} s */ export function f(s) { return g(new A(s.length > 3 ? null : s)); }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "t0 := a.Name"
+    And the package does not contain "var t0"
+    And f of "abc" gives 3
+    And f of "abcd" gives 0
+
+  Scenario: A choice in a choice sets the variable itself
+    Given the JavaScript source "/** @param {string} s */ export function f(s) { const n = s.length > 3 ? 'long' : s.length > 2 ? s : s + '!'; return n + n.length; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "} else if "
+    And the package does not contain "n = t"
+    And f of "abcd" gives "long4"
+    And f of "abc" gives "abc3"
+    And f of "ab" gives "ab!3"
+
+  Scenario: A variable one arm uses alone is declared there
+    Given the JavaScript source "class A { constructor(n) { this.name = n; } } function g(a, k) { if (k > 2) { if (!a.name) return 0; return a.name.length + k; } return k; } /** @param {string} s */ export function f(s) { return g(new A(s.length > 3 ? null : s), s.length); }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "t0 := a.Name"
+    And the package does not contain "var t0"
+    And f of "ab" gives 2
+    And f of "abc" gives 6
+    And f of "abcd" gives 0
+
+  Scenario: What follows an arm that leaves is outdented, declarations too
+    Given the JavaScript source "/** @param {string} s */ export function f(s) { if (s.length > 3) { return 'long'; } else { const n = s + s; return n + n.length; } }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "n := s + s"
+    And the package does not contain "} else {"
+    And f of "abcd" gives "long"
+    And f of "ab" gives "abab4"
+    And f of "a" gives "aa2"
 
   Scenario: A string that may be null as an element of a list is refused
     Given a function that puts a string it has tested for null into a list
