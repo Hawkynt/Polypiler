@@ -356,7 +356,7 @@ public static partial class GoEmitter {
   /// <summary>The part of O0005 Go's legalization runs over every function (#3113): conditions that are constants (<see cref="GoDecidedConditions"/>).</summary>
   public static PassEntry DecidedConditions { get; } = new("O0005", "dead-code removal", PassStage.Target, PassKind.Optional);
 
-  /// <summary>The part of O0062 Go's legalization runs over a whole module (#3924): integers of any size that are words of 64 bits (<see cref="GoBigWords"/>).</summary>
+  /// <summary>The part of O0062 Go's legalization runs over a whole module (#3924, #3936): integers of any size that are words of 64 bits (<see cref="GoBigWords"/>).</summary>
   public static PassEntry BigWords { get; } = new("O0062", "Python int specialization", PassStage.Target, PassKind.Optional);
 
   /// <summary>The part of O0006 Go's legalization runs over the functions of the program (#3282): calls of functions that are one operator (<see cref="GoOperatorCalls"/>).</summary>

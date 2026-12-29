@@ -145,6 +145,9 @@ internal sealed partial class Lowering {
         if (element.IsStruct)
           throw this.Unsupported(call, $"{method} of a list of records, which compares them by identity");
 
+        if (element.IsUnion)
+          throw this.Unsupported(call, $"{method} of a list of BigInts and Numbers");
+
         var op = method == "indexOf" ? IrCollectionOp.ListIndexOfStrict : IrCollectionOp.ListIncludesSameValueZero;
         return ListOp(op, list, this.Listed(member.Object, list), this.Value(call.Arguments[0], element));
       case "slice" when call.Arguments.Count <= 2:

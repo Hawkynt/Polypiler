@@ -15,7 +15,7 @@ namespace Polypiler.Core.Backends.Go.Passes;
 /// <item>One of which every read needs the low 64 bits alone: they depend on the low 64 bits of the operands of
 /// <c>+ - *</c>, <c>&amp; | ^</c>, <c>-</c>, <c>~</c> and a shift to the left (the lemma of demanded bits, O0062).</item>
 /// </list>
-/// A place is a variable, a parameter, a result, or all elements of the arrays and lists that may be one object. Both kinds
+/// A place is a variable, a parameter, a result, an unexported field, a global (#3936), or all elements of the arrays and lists that may be one object. Both kinds
 /// are the largest set that agrees with itself: all places at first, less every one a write or a read refutes. Converted
 /// from the words of the C++ backend (#3626); arrays are followed as in <see cref="GoWordNumbers"/>.
 /// </summary>
@@ -114,7 +114,7 @@ public static partial class GoBigWords {
   }
 
   /// <summary>The functions of a module and which body a call goes to.</summary>
-  private sealed class Calls {
+  private sealed partial class Calls {
 
     private readonly IrModule _module;
 
@@ -130,6 +130,12 @@ public static partial class GoBigWords {
     /// <summary>The copies something calls that are still to be walked.</summary>
     private readonly Queue<Body> _pending = [];
 
+    /// <summary>The methods that are called on an object, and the constructors: their first parameter is the object.</summary>
+    private readonly HashSet<string> _receiving;
+
+    /// <summary>Whether a function of the module works on an object.</summary>
+    public bool HasReceiver(string function) => this._receiving.Contains(function);
+
     /// <summary>The functions by name.</summary>
     public IReadOnlyDictionary<string, IrFunction> Functions { get; }
 
@@ -140,6 +146,7 @@ public static partial class GoBigWords {
       this._module = module;
       this.Functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
       var classes = module.Types.OfType<IrClassType>().ToList();
+      this._receiving = classes.SelectMany(type => type.Methods.Where(method => !method.IsStatic).Select(method => method.Function).Concat(type.Constructors.Select(constructor => constructor.Function))).ToHashSet(StringComparer.Ordinal);
       var methods = classes.SelectMany(type => type.Methods).ToLookup(method => method.Function, StringComparer.Ordinal);
       // The code of a library stays what its notices name, and a constructor is called by what makes an object.
       var left = module.Implementations.Select(pair => pair.Function).Concat(classes.SelectMany(type => type.Constructors).Select(constructor => constructor.Function)).ToHashSet(StringComparer.Ordinal);
@@ -147,13 +154,15 @@ public static partial class GoBigWords {
       foreach (var function in module.Functions) {
         var isMethod = methods.Contains(function.Name);
         var isFixed = function.IsPublic || function.Defaults.Count > 0 || left.Contains(function.Name) || named.Contains(function.Name)
-          || methods[function.Name].Any(method => method.IsVirtual || method.Visibility == IrVisibility.Public || method.Kind != IrMethodKind.Method || method.Implements.Count > 0);
+          || methods[function.Name].Any(method => method.IsVirtual || GoEmitter.IsExported(method.Name, method.Visibility) || method.Kind != IrMethodKind.Method || method.Implements.Count > 0);
         var signature = function.Parameters.Select(parameter => parameter.Type).Append(function.ReturnType).ToList();
         var isCopied = isFixed && !isMethod && !left.Contains(function.Name) && signature.Any(IsFollowed);
         if (isCopied)
           this._copied.Add(function.Name);
         this._originals.Add(function.Name, new(function, this, isFixed, isCopied && signature.Any(IsArray)));
       }
+
+      this.Share(classes);
     }
 
     /// <summary>The functions a node names in another way than by a direct call the walk sees.</summary>
@@ -194,7 +203,7 @@ public static partial class GoBigWords {
     }
 
     public IrModule Lowered() {
-      foreach (var body in this._originals.Values)
+      foreach (var body in this._originals.Values.Concat(this._initializers.Values))
         body.Walk();
       while (this._pending.TryDequeue(out var copy))
         copy.Walk();
@@ -209,7 +218,8 @@ public static partial class GoBigWords {
 
       // A copy only the copy of a function calls that has none in the end is called by nobody.
       var written = this._originals.Values.ToDictionary(body => body, body => body.Lowered());
-      var pending = new Queue<IrFunction>(written.Values);
+      var initializers = this._initializers.ToDictionary(pair => pair.Key, pair => pair.Value.Lowered(), StringComparer.Ordinal);
+      var pending = new Queue<IrFunction>(written.Values.Concat(initializers.Values));
       var copies = this._copies.Values.Where(copy => copy.IsChanged).ToDictionary(copy => copy.Name, StringComparer.Ordinal);
       while (pending.TryDequeue(out var function))
         foreach (var name in IrTree.Nodes(function.Body).OfType<IrCall>().Select(call => call.Function))
@@ -219,15 +229,15 @@ public static partial class GoBigWords {
           }
 
       if (this._originals.Values.All(body => ReferenceEquals(written[body], body.Function)))
-        return this._module;
+        return this.Shared(initializers, this._module);
 
-      return this._module with { Functions = [.. this._module.Functions.SelectMany(function => new[] { this._originals[function.Name], this._copies.GetValueOrDefault(function.Name) }).Where(body => body is not null && written.ContainsKey(body)).Select(body => written[body!])] };
+      return this.Shared(initializers, this._module with { Functions = [.. this._module.Functions.SelectMany(function => new[] { this._originals[function.Name], this._copies.GetValueOrDefault(function.Name) }).Where(body => body is not null && written.ContainsKey(body)).Select(body => written[body!])] });
     }
 
     /// <summary>Finds the places that hold words.</summary>
     private void Choose() {
-      var bodies = this._originals.Values.Concat(this._copies.Values).ToList();
-      var places = bodies.SelectMany(body => body.Places).Select(place => place.Root).Distinct().Where(place => !place.IsPinned).ToList();
+      var bodies = this._originals.Values.Concat(this._copies.Values).Concat(this._initializers.Values).ToList();
+      var places = bodies.SelectMany(body => body.Places).Concat(this._fields.Values).Concat(this._globals.Values).Select(place => place.Root).Distinct().Where(place => !place.IsPinned).ToList();
       foreach (var place in places)
         place.IsExact = true;
       List<Place> refuted;

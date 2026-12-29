@@ -37,6 +37,7 @@ using Polypiler.Core.Frontends.Rust.Cargo;
 using Polypiler.Core.Frontends.VBScript;
 using Polypiler.Core.Frontends.VisualBasic;
 using Polypiler.Core.Frontends.VisualBasic.Net;
+using Polypiler.Core.Frontends.X86.Asm;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
 using Polypiler.Core.Legalize.Capabilities;
@@ -238,9 +239,10 @@ public sealed partial class TranslateCommand : ICliCommand {
     new("vbscript", [new(VBScriptContractOption, "<file-or-line>")], _ => null, ImportVBScript),
     new("visualbasic", [new(VbLocaleOption, "<" + string.Join('|', VisualBasicLocale.All.Select(locale => locale.Name)) + ">"), new(VbDialectOption, "<" + string.Join('|', VisualBasicFrontend.Dialects) + ">"), new(VbLanguageVersionOption, "<9..16.9>"), new(VbRemoveIntegerChecksOption, null)], VbLocaleMisuse, ImportVisualBasic),
     new("go", [], _ => null, ImportGo),
-    new("powerbasic", [new(PbDialectOption, "<" + string.Join('|', PowerBasicFrontend.Dialects) + ">")], PbDialectMisuse, ImportPowerBasic),
+    new("powerbasic", [new(PbDialectOption, "<" + string.Join('|', PowerBasicFrontend.Dialects) + ">")], PbDialectMisuse, ImportPowerBasic) { Decode = PowerBasicText },
     new("kotlin", [new(KotlinWithOption, "<file>")], _ => null, ImportKotlin),
-    new("java", [new(JavaReleaseOption, "<" + string.Join('|', JavaFrontend.Releases) + ">")], JavaReleaseMisuse, ImportJava)
+    new("java", [new(JavaReleaseOption, "<" + string.Join('|', JavaFrontend.Releases) + ">")], JavaReleaseMisuse, ImportJava),
+    new("x86-asm", [], _ => null, ImportX86Asm)
   ];
 
   /// <summary>The target languages; another one is another entry.</summary>
@@ -374,12 +376,19 @@ public sealed partial class TranslateCommand : ICliCommand {
     var bytes = File.ReadAllBytes(context.Resolve(file));
     var (module, exitCode, caveats) = frontend.ImportBytes is not null
       ? frontend.ImportBytes(file, bytes, options, context)
-      : frontend.Import!(file, ReadText(bytes), options, context);
+      : frontend.Import!(file, (frontend.Decode ?? ReadText)(bytes), options, context);
     if (module is null)
       return exitCode;
 
     if (UnusedBinding(module, options) is { } unused)
       return Refuse(context, unused);
+
+    // A target without threads writes a monitor as its body, and a volatile field as a plain one (#2362); the neutral IR keeps both.
+    if (backend is { KeepsMonitors: false } && IrThreads.Monitors(module) + IrThreads.VolatileMarks(module) > 0) {
+      context.Note($"{file}: note {SingleThreaded}: {SingleThreadedDescription}");
+      caveats = [.. caveats, new ManifestMessage(SingleThreaded, SingleThreadedDescription)];
+      module = IrThreads.Unlocked(module);
+    }
 
     if (!Checked(() => Optimized(file, module, options, context, backend), context, out var optimizedResult))
       return InternalError;
@@ -598,10 +607,18 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// every change of a target pass is written to the error stream as a note, as the rules are.
   /// </summary>
   private static int Emit(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record? record = null) {
+    // A write the frontend made as written although outside code may pass a frozen Array into it (#3753) is a warning on every backend
+    // that does not give the frozen Arrays the module lets out a read-only type: the warning names the gap.
+    foreach (var warning in IrFrozenBoundary.Warnings(module, backend.HonoursFrozenBoundary))
+      context.Report(warning);
+
     // An optional of several missing values (#2029) is written natively or as a struct where the target
     // writes it, and as a variant, which holds the missing values as tags of their own, everywhere else.
     // A field of such a type is not lowered yet, so every backend refuses it.
-    var refusals = backend.WritesMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name) : IrMissingSets.VariantRefusals(module, backend.Name);
+    // A struct holds no BigInt yet (#2850), so only a backend that needs none writes a BigInt both absent values reach.
+    var refusals = !backend.WritesMissingSets ? IrMissingSets.VariantRefusals(module, backend.Name)
+      : backend.HoldsMissingSets ? IrMissingSets.FieldRefusals(module, backend.Name)
+      : [.. IrMissingSets.FieldRefusals(module, backend.Name), .. IrMissingSets.StructRefusals(module, backend.Name)];
     if (refusals.Count > 0) {
       foreach (var refusal in refusals)
         context.Report(refusal);
@@ -611,6 +628,10 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     if (!backend.WritesMissingSets)
       module = IrMissingSets.ToVariants(module);
+
+    // A backend that types no boundary read-only has reported what the marks were for; the passes need not keep them.
+    if (!backend.HonoursFrozenBoundary)
+      module = module with { FrozenBoundary = IrFrozenBoundary.None };
 
     // A reference local - perl's foreach aliasing among them - is written as its place on every target
     // (ADR 0013 decision 4); only a parameter passed by reference needs a form of the target's own.
@@ -918,6 +939,16 @@ public sealed partial class TranslateCommand : ICliCommand {
     return (imported.Module, failure, caveats);
   }
 
+  // The parse gate of x86 assembler text (#1684): a file that parses is refused until #912 assembles it.
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportX86Asm(
+    string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var imported = X86AsmFrontend.Import(file, source);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    return (null, (int)imported.Diagnostics[0].ExitCode!.Value, []);
+  }
+
   private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportCpp(
     string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
     var imported = CppFrontend.Import(file, source);
@@ -970,14 +1001,21 @@ public sealed partial class TranslateCommand : ICliCommand {
     => options.TryGetValue(PbDialectOption, out var dialect) && !PowerBasicFrontend.Dialects.Contains(dialect)
       ? $"unknown PowerBASIC dialect '{dialect}'; expected {string.Join(", ", PowerBasicFrontend.Dialects)}" : null;
 
+  /// <summary>
+  /// The text of a PowerBASIC file (#3976): a byte per character, as PowerBASIC's strings are bytes and DOS
+  /// sources hold CP437 above 127; a file that starts with UTF-8's byte order mark is UTF-8.
+  /// </summary>
+  internal static string PowerBasicText(byte[] bytes)
+    => bytes is [0xEF, 0xBB, 0xBF, ..] ? Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3) : Encoding.Latin1.GetString(bytes);
+
   /// <summary>The text of a file a <c>$INCLUDE</c> names, beside the program, in any letter case as DOS finds it; <see langword="null"/> when there is none.</summary>
   private static string? IncludeOf(string directory, string name) {
     var path = Path.Combine(directory, name.Replace('\\', Path.DirectorySeparatorChar));
     if (File.Exists(path))
-      return File.ReadAllText(path);
+      return PowerBasicText(File.ReadAllBytes(path));
     var folder = Path.GetDirectoryName(path)!;
     var match = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).FirstOrDefault(candidate => string.Equals(Path.GetFileName(candidate), Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)) : null;
-    return match is null ? null : File.ReadAllText(match);
+    return match is null ? null : PowerBasicText(File.ReadAllBytes(match));
   }
 
   /// <summary>Imports a classic Visual Basic (VB6 / VBA) standard module, or a Visual Basic .NET source file, which a <c>.vb</c> file is.</summary>
@@ -1106,6 +1144,10 @@ public sealed partial class TranslateCommand : ICliCommand {
   public static IReadOnlyList<(string Backend, IReadOnlyList<string> Profiles)> SupportedTargets()
     => [.. _backends.Select(backend => (backend.Name, backend.Profiles))];
 
+  /// <summary>The source languages <c>--from</c> takes.</summary>
+  /// <returns>Their names, in the order they are registered.</returns>
+  public static IReadOnlyList<string> SupportedSources() => [.. _frontends.Select(frontend => frontend.Name)];
+
   /// <summary>
   /// What <c>translate</c> legalizes for the backend and the options of a command line: the module after
   /// the optionals of several missing values became variants where the backend writes none, lowered by
@@ -1164,7 +1206,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => JavaScriptEmitter.Legalize(module, implementations, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities),
     (module, options) => JavaScriptEmitter.Check(module, JavaScriptProfileOf(options).Profile!, capabilities),
     (module, options, passes, _) => JavaScriptEmitter.Emit(module, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities, passes),
-    JavaScriptProfile.LevelNames) { WritesUnions = true, WritesMissingSets = true };
+    JavaScriptProfile.LevelNames) { WritesUnions = true, WritesMissingSets = true, HoldsMissingSets = true };
 
   /// <summary>The JavaScript profile the options of a command line name, or what is wrong with them.</summary>
   private static (JavaScriptProfile? Profile, string? Error) JavaScriptProfileOf(IReadOnlyDictionary<string, string> options) {
@@ -1192,7 +1234,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     (module, options) => CSharpEmitter.Legalize(module, implementations, CSharpProfileOf(options), FloatModeOf(options), capabilities, PassesOf(options)),
     (module, options) => CSharpEmitter.Check(module, CSharpProfileOf(options), capabilities),
     (module, options, passes, _) => CSharpEmitter.Emit(module, CSharpProfileOf(options), FloatModeOf(options), options.GetValueOrDefault(Namespace), capabilities, passes),
-    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true };
+    [.. CSharpProfile.All.Select(profile => profile.Name)]) { WritesUnions = true, WritesMissingSets = true, KeepsMonitors = true };
 
   private static Backend Batch(Func<IrModule> implementations) => new("batch", "cmd", options => options.GetValueOrDefault(Profile, BatchEmitter.Profile), RuleTarget.Neutral,
     [new(Profile, "<cmd|dos622>")],
@@ -1582,6 +1624,9 @@ public sealed partial class TranslateCommand : ICliCommand {
     Func<string, string, IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? Import,
     Func<string, byte[], IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? ImportBytes = null) {
 
+    /// <summary>How the frontend reads the bytes of its source as text; UTF-8 when it names nothing (#3976).</summary>
+    public Func<byte[], string>? Decode { get; init; }
+
     /// <summary>Whether the frontend lifts machine code, whose structure it recovers: its functions stand on the rung <c>recovered</c> (#2241).</summary>
     public bool Recovers { get; init; }
 
@@ -1609,6 +1654,12 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// <param name="Tests">The functions that are the source's tests, by IR name.</param>
   internal sealed record CrateLayout(string? Package, IReadOnlyDictionary<string, string> Modules, IReadOnlyList<string> Tests);
 
+  /// <summary>The caveat of a module with a monitor or a volatile field translated for a target that writes neither (#2362).</summary>
+  internal const string SingleThreaded = "single-threaded";
+
+  /// <summary>What <see cref="SingleThreaded"/> means for the translation.</summary>
+  internal const string SingleThreadedDescription = "the target runs the code on one thread: a monitor (@Synchronized, lock) is written as its body without the lock, and a volatile field or global as a plain one";
+
   private sealed record Backend(
     string Name,
     string Runtime,
@@ -1629,8 +1680,21 @@ public sealed partial class TranslateCommand : ICliCommand {
     /// <summary>Whether the backend writes an optional of several missing values (#2029): JavaScript natively, C#, Python, Rust and C++ as a struct.</summary>
     public bool WritesMissingSets { get; init; }
 
+    /// <summary>Whether the backend writes a monitor and the volatile mark of a field (#2362): C# as <c>lock</c> and <c>volatile</c>; every other target runs the code on one thread.</summary>
+    public bool KeepsMonitors { get; init; }
+
+    /// <summary>Whether the backend that writes such an optional needs no struct for it: the language tells the missing values apart itself, as JavaScript does.</summary>
+    public bool HoldsMissingSets { get; init; }
+
     /// <summary>Whether the backend writes closed unions (#1596, #1598, #1599), so that the de-dynamicization makes them (ADR 0300 level 5).</summary>
     public bool WritesUnions { get; init; }
+
+    /// <summary>
+    /// Whether the backend gives every frozen Array the module lets out a read-only type at the boundary - each marked field, static,
+    /// result and exported constant (#3753) - so that the writes the frontend made on that promise need no refusal. A backend claims it
+    /// only with the test that no marked value of a module prints writable.
+    /// </summary>
+    public bool HonoursFrozenBoundary { get; init; }
 
     /// <summary>The forms the backend writes a block value in where it stands, which legalization did not take out (#1994).</summary>
     public IrBlockValueForms BlockValueForms { get; init; }
