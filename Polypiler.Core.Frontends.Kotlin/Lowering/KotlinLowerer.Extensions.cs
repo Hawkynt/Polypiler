@@ -22,12 +22,19 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Whether the body being lowered is an extension's, whose receiver is <c>this</c>.</summary>
   private bool _extending;
 
+  /// <summary>The instance of the class an extension of a class is declared in, its dispatch receiver (#4301); <see langword="null"/> elsewhere.</summary>
+  private IrLocal? _dispatch;
+
+  /// <summary>The dispatch receiver of an extension of a class where a call of it is made: the instance of the class the call's body sees.</summary>
+  private IrExpr DispatchOf(Signature signature, KNode at)
+    => this.ThisOf(signature.Dispatch!) ?? throw Refuse(KotlinFrontend.Function, at, $"the extension '{signature.Name}' of the class '{signature.Dispatch!.SimpleName}' called where no instance of it is the implicit receiver is outside the imported subset");
+
   /// <summary>
   /// An extension function, or the getter of an extension property, of the file or an object: a
   /// function of the module that takes the receiver first. It is resolved by the declared type of the
   /// receiver, never dispatched, and a member of the same name wins over it.
   /// </summary>
-  private void DeclareExtension(KFunction function, Container container, Dictionary<string, List<Signature>> table, IReadOnlyList<IrType> parameters, IrType? result) {
+  private void DeclareExtension(KFunction function, Container container, Dictionary<string, List<Signature>> table, IReadOnlyList<IrType> parameters, IrType? result, Container? dispatch = null) {
     var receiver = this.TypeOf(function.Receiver!);
     if (!table.TryGetValue(function.Name, out var overloads))
       table[function.Name] = overloads = [];
@@ -39,7 +46,7 @@ internal sealed partial class KotlinLowerer {
     var stem = $"{(owner is null ? "" : owner + ".")}{function.Receiver!.Name}.{function.Name}";
     var irName = this.TakeName(overloads.Count == 0 ? stem : stem + "_" + string.Join("_", parameters.Select(type => type.ToString())));
     overloads.Add(new Signature(function.Name, irName, parameters, [.. function.Parameters.Select(parameter => parameter.Default)], result ?? IrType.Void, !function.Modifiers.Contains("private"), function) {
-      Owner = container, Kind = Callable.Extension, Receiver = receiver, Infer = result is null ? this.Inferred : null
+      Owner = container, Kind = Callable.Extension, Receiver = receiver, Dispatch = dispatch, Infer = result is null ? this.Inferred : null
     });
   }
 

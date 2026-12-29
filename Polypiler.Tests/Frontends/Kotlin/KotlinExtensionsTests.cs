@@ -61,7 +61,7 @@ public sealed class KotlinExtensionsTests {
   public void Extensions_HaveKotlinsMeaning(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
-  [TestCase("class C {\n  fun String.f(): Int = 1\n}", "PLY1640")]
+  [TestCase("interface C {\n  fun String.f(): Int = 1\n}", "PLY1640")]
   [TestCase("class C {\n  val String.p: Int get() = 1\n}", "PLY1640")]
   [TestCase("interface I {\n  val String.p: Int get() = 1\n}", "PLY1640")]
   [TestCase("var String.p: Int\n  get() = 1\n  set(value) { }", "PLY1630")]

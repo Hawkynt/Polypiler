@@ -324,8 +324,10 @@ internal sealed partial class KotlinLowerer {
     if (!this._opened.TryGetValue(container, out var opened)) {
       // A nested class stays nested in the class around it (#2601) and reads its private members as
       // they are. The walker does not enter a class: its members are walked one by one.
-      opened = (container.Class is { } declared ? declared.Members.Cast<KNode>() : container.Statics.Cast<KNode>())
-        .Any(node => KotlinAstWalker.Descendants(node).Any(pair => pair.Node is KObjectExpression or KLocalFunction or KLocalClass));
+      // An extension function of the class is a function of the module that reads them through its instance (#4301).
+      var members = container.Class is { } declared ? declared.Members.Cast<KNode>() : container.Statics.Cast<KNode>();
+      opened = members.Any(node => node is KFunction { Receiver: not null }
+        || KotlinAstWalker.Descendants(node).Any(pair => pair.Node is KObjectExpression or KLocalFunction or KLocalClass));
       this._opened[container] = opened;
     }
 
@@ -764,10 +766,11 @@ internal sealed partial class KotlinLowerer {
       List<IrType> parameters = IsAnyEquals(function, container, instance) ? [EqualsParameter(container)] : [.. function.Parameters.Select(this.ParameterType)];
       var result = this.ResultOf(function);
       if (function.Receiver is not null) {
-        if (instance)
-          throw Refuse(KotlinFrontend.Type, function, $"the extension function '{function.Receiver.Name}.{function.Name}' of a class, which has two receivers, is outside the imported subset");
+        if (instance && container.Interface is not null)
+          throw Refuse(KotlinFrontend.Type, function, $"the extension function '{function.Receiver.Name}.{function.Name}' of an interface, which has two receivers, is outside the imported subset");
 
-        this.DeclareExtension(function, container, this._extensions, parameters, result);
+        // Of a class, its instance is the second receiver, the dispatch receiver (#4301).
+        this.DeclareExtension(function, container, this._extensions, parameters, result, instance ? container : null);
         return;
       }
 
@@ -1092,7 +1095,12 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The receiver through which the body being lowered reaches the instance members of a class: <c>this</c> where the body is a member of it.</summary>
   /// <remarks>The body of an inner class reaches the members of the classes around it through the instances it holds of them (#2725).</remarks>
-  private IrExpr? ThisOf(Container container) {
+  private IrExpr? ThisOf(Container container)
+    => this.ThisOfSelf(container)
+      // The body of an extension of a class reaches the class's members through its dispatch receiver (#4301).
+      ?? (this._dispatch is { } dispatch && this.ContainerOf(dispatch.Type) is { } owner && owner.Supers.Contains(container) ? new IrLocalRef(dispatch) : null);
+
+  private IrExpr? ThisOfSelf(Container container) {
     if (this._this is not { } self)
       return null;
 
@@ -1652,7 +1660,8 @@ internal sealed partial class KotlinLowerer {
       Callable.Method => new IrMethodCall(signature.Result, signature.Method!, signature.Method!.IsStatic ? null : receiver, arguments) { Kind = this.CallKind(signature.Method) },
       Callable.DefaultMethod => new IrCall(signature.IrName, signature.Result, [receiver!, .. arguments]),
       Callable.EnumMethod => new IrCall(signature.IrName, signature.Result, [receiver!, .. arguments]),
-      Callable.Extension => new IrCall(signature.IrName, signature.Result, [this.Coerce(receiver!, signature.Receiver!, at), .. arguments]),
+      Callable.Extension => new IrCall(signature.IrName, signature.Result,
+        [.. signature.Dispatch is null ? (IrExpr[])[] : [this.DispatchOf(signature, at)], this.Coerce(receiver!, signature.Receiver!, at), .. arguments]),
       _ => new IrCall(signature.IrName, signature.Result, arguments)
     };
     // The result of a function declared Char, or whose expression body is one, is a character (#2703).
