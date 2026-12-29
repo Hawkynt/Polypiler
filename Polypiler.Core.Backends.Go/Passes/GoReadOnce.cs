@@ -38,6 +38,9 @@ public static class GoReadOnce {
     /// <summary>The functions, types and constants no variable of any function hides, and the variables nothing writes behind their declaration.</summary>
     private readonly HashSet<string> _fixed;
 
+    /// <summary>The variables a call may write through an address no <c>&amp;</c> shows.</summary>
+    private readonly HashSet<string> _reached;
+
     /// <summary>Every name the package declares, at its top or in a function.</summary>
     private readonly HashSet<string> _declared;
 
@@ -46,15 +49,22 @@ public static class GoReadOnce {
 
     public Package(GoFile tree, bool isOrdered, bool hasNew) {
       var local = tree.Declarations.OfType<GoFuncDecl>().Where(function => !function.IsHelper).SelectMany(function => GoSyntaxRewriter.Declared(function)).ToHashSet(StringComparer.Ordinal);
-      var pointers = Pointers(tree);
       var top = tree.Declarations.SelectMany(declaration => declaration switch {
         GoFuncDecl { Receiver: null } function => [function.Name],
         GoTypeDecl type => [type.Name],
         GoConstDecl constant => constant.Spec.Names,
         _ => (IReadOnlyList<string>)[]
       }).ToHashSet(StringComparer.Ordinal);
-      this._open = tree.Declarations.OfType<GoConstDecl>().Where(constant => constant.Spec.SpecType is null).SelectMany(constant => constant.Spec.Names).ToHashSet(StringComparer.Ordinal);
+      var pointers = Known(tree, type => type is GoStar, value => value is GoUnary { Op: "&" });
+      var slices = Known(tree, type => type is GoArrayType { Length: null }, value => value is GoComposite { LiteralType: GoArrayType { Length: null } } or GoCall { Callee: GoIdent { Name: "append" or "make" } or GoSelector { Target: GoIdent { Name: "slices" } } });
       this._declared = [.. local, .. top, .. tree.Declarations.OfType<GoVarDecl>().SelectMany(variable => variable.Spec.Names)];
+      this._reached = [.. tree.Declarations.SelectMany(GoSyntaxRewriter.DescendantsAndSelf).Select(node => node switch {
+        // An array that is sliced, and a value whose method may take a pointer, have their address taken without a sign of it.
+        GoSliceExpr { Target: var place } when RootOf(place) is GoIdent root && !slices.Contains(root.Name) && !pointers.Contains(root.Name) => root.Name,
+        GoCall { Callee: GoSelector { Target: var place } } when RootOf(place) is GoIdent root && !pointers.Contains(root.Name) => root.Name,
+        _ => null
+      }).OfType<string>().Where(this._declared.Contains)];
+      this._open = tree.Declarations.OfType<GoConstDecl>().Where(constant => constant.Spec.SpecType is null).SelectMany(constant => constant.Spec.Names).ToHashSet(StringComparer.Ordinal);
       var variables = tree.Declarations.OfType<GoVarDecl>().SelectMany(variable => variable.Spec.Names);
       this.Quiet = GoJoinedLists.Quiet(tree.Declarations.OfType<GoFuncDecl>().Where(function => function.Receiver is null && !local.Contains(function.Name)).ToDictionary(function => function.Name, StringComparer.Ordinal));
       this._fixed = [.. top.Concat(_builtin.Where(name => !this._declared.Contains(name))).Where(name => !local.Contains(name)), .. local.Except(top).Except(variables).Except(tree.Declarations.SelectMany(declaration => Written(declaration, pointers)))];
@@ -82,14 +92,22 @@ public static class GoReadOnce {
       _ => []
     })).OfType<GoIdent>().Select(name => name.Name);
 
-    /// <summary>The names every variable of which is a pointer, by what declares it.</summary>
-    private static IReadOnlySet<string> Pointers(GoFile tree) {
+    /// <summary>The names all of whose declarations give a type for certain.</summary>
+    /// <param name="tree">The package.</param>
+    /// <param name="isType">Whether a type is one.</param>
+    /// <param name="isValue">Whether a value a variable is declared with has one.</param>
+    private static HashSet<string> Known(GoFile tree, Func<GoExpr, bool> isType, Func<GoExpr, bool> isValue) {
+      var results = tree.Declarations.OfType<GoFuncDecl>().ToLookup(function => function.Name, function => function.Signature.Results is [var result] && isType(result.FieldType), StringComparer.Ordinal);
+      bool Is(GoExpr value) => isValue(value) || value is GoCall { Callee: GoIdent { Name: var called } } && results.Contains(called) && results[called].All(isOne => isOne);
       var kinds = tree.Declarations.SelectMany(GoSyntaxRewriter.DescendantsAndSelf).SelectMany(node => node switch {
-        GoField field => field.Names.Select(name => (Name: name, IsPointer: field.FieldType is GoStar)),
-        GoAssign { Op: ":=", Left: [GoIdent { Name: var name }], Right: [var value] } => [(name, value is GoUnary { Op: "&" })],
-        _ => GoSyntaxRewriter.Declared(node, false).Select(name => (Name: name, IsPointer: false))
-      }).ToLookup(pair => pair.Name, pair => pair.IsPointer, StringComparer.Ordinal);
-      return kinds.Where(kind => kind.All(isPointer => isPointer)).Select(kind => kind.Key).ToHashSet(StringComparer.Ordinal);
+        GoField field => field.Names.Select(name => (Name: name, IsOne: isType(field.FieldType))),
+        GoAssign { Op: ":=", Left: [GoIdent { Name: var name }], Right: [var value] } => [(name, Is(value))],
+        GoValueSpec { SpecType: { } type } spec => spec.Names.Select(name => (Name: name, IsOne: isType(type))),
+        // The specification stands below the statement, and says it.
+        GoVarStmt => [],
+        _ => GoSyntaxRewriter.Declared(node, false).Select(name => (Name: name, IsOne: false))
+      }).ToLookup(pair => pair.Name, pair => pair.IsOne, StringComparer.Ordinal);
+      return kinds.Where(kind => kind.All(isOne => isOne)).Select(kind => kind.Key).ToHashSet(StringComparer.Ordinal);
     }
 
     private static GoExpr RootOf(GoExpr place) => place switch {
@@ -100,7 +118,7 @@ public static class GoReadOnce {
 
     /// <summary>The names that mean the same wherever they stand: functions, types, constants, variables nothing writes, and those only the function has.</summary>
     /// <param name="own">The variables of a function no closure and no address reaches.</param>
-    public IReadOnlySet<string> Settled(IReadOnlySet<string> own) => this._fixed.Union(own).ToHashSet(StringComparer.Ordinal);
+    public IReadOnlySet<string> Settled(IReadOnlySet<string> own) => this._fixed.Union(own).Except(this._reached).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Whether an expression is a package of Go's library.</summary>
     public bool IsImport(GoExpr expression) => expression is GoIdent { Name: var name } && !this._declared.Contains(name) && !_builtin.Contains(name);

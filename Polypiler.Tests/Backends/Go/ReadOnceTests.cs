@@ -11,7 +11,7 @@ namespace Polypiler.Tests.Backends.Go;
 [TestFixture]
 public sealed class ReadOnceTests {
 
-  private const string Before = "package p\n\nconst size = 16\n\nconst wide int32 = 16\n\nvar shared []uint32\n\nvar count uint32\n\nfunc g(y uint32) uint32 {\ncount++\nreturn y\n}\n\nfunc f(w []uint32, l *[]uint32, h *Hash, k, x int32, y uint32, d float64) uint32 {\n";
+  private const string Before = "package p\n\nconst size = 16\n\nconst wide int32 = 16\n\nvar shared []uint32\n\nvar count uint32\n\nfunc g(y uint32) uint32 {\ncount++\nreturn y\n}\n\nfunc made(n int32) *T {\nreturn &T{A: n}\n}\n\nfunc f(w []uint32, l *[]uint32, h *Hash, k, x int32, y uint32, d float64) uint32 {\n";
 
   private static string Print(GoFile tree) => GoPrinter.Print(tree).ReplaceLineEndings("\n");
 
@@ -102,6 +102,23 @@ public sealed class ReadOnceTests {
   /// <summary>The address of a field of a pointer is none of the pointer.</summary>
   [Test]
   public void AFieldOfAPointer_IsAPlaceNoCallMoves() => Assert.That(Lines(Run("c := &Hash{}\nstart(&c.Base)\nt := g(y)\nc.A = t")), Does.Contain("c.A = g(y)"));
+
+  /// <summary>What is sliced may be an array, and the method of a value may take its address: the call writes the variable then.</summary>
+  [TestCase("a := [4]uint32{1, 2}\nt := fill(a[:])\nuse(t, a)", false)]
+  [TestCase("a := [4]uint32{1, 2}\nt := fill(a[1:3])\nuse(t, a)", false)]
+  [TestCase("a := digest(w)\nt := fill(a[:])\nuse(t, a)", false)]
+  [TestCase("var a [4]uint32\nt := fill(a[:])\nuse(t, a)", false)]
+  [TestCase("a := []uint32{1, 2}\nt := fill(a[:1])\nuse(t, a)", true)]
+  [TestCase("a := make([]uint32, 4)\nt := fill(a[:1])\nuse(t, a)", true)]
+  [TestCase("a := slices.Clone(w)\nt := fill(a[:1])\nuse(t, a)", true)]
+  [TestCase("var a []uint32\nt := fill(a[:0])\nuse(t, a)", true)]
+  [TestCase("t := fill(w[:1])\nuse(t, w)", true)]
+  [TestCase("a := T{A: 1}\nt := a.next()\nuse(t, a)", false)]
+  [TestCase("a := h.V\nt := a.next()\nuse(t, a)", false)]
+  [TestCase("a := &T{A: 1}\nt := a.next()\nuse(t, a)", true)]
+  [TestCase("a := made(3)\nt := a.next()\nuse(t, a)", true)]
+  [TestCase("t := h.next()\nuse(t, h)", true)]
+  public void AVariableACallMayReach_IsReadInItsTurn(string body, bool isJoined) => Assert.That(Lines(Run(body)), Has.Some.EqualTo(isJoined ? body.Split('\n')[^1].Replace("t,", body.Split('\n')[^2][5..] + ",", StringComparison.Ordinal) : body.Split('\n')[^1]));
 
   /// <summary>A function that only reads may stand beside what the value reads.</summary>
   [Test]
