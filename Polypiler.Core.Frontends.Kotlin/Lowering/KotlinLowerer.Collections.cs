@@ -950,6 +950,24 @@ internal sealed partial class KotlinLowerer {
           var index = this.Once(Argument(0, IrType.I32), "index");
           return new IrConditional(Outside(list, index), new IrNone(result), AsNullable(Get(list, index), result));
         }
+        // getOrElse(i) { j -> d } (#4298): the element inside the list, else the lambda's value for the index, run only then.
+        case ("getOrElse", 1) when call.Trailing is not null && LambdaOf(call) is { } fallbackLambda: {
+          var list = this.Once(receiver, "list");
+          var index = this.Once(Argument(0, IrType.I32), "index");
+          var saved = this._pending.ToList();
+          this._pending.Clear();
+          var fallback = new List<IrStmt>();
+          // A default that reads no index binds none, so that no variable stands unread.
+          var reads = fallbackLambda.Parameters.Count > 0 || KotlinAstWalker.Descendants(fallbackLambda).Any(pair => pair.Node is KName { Name: "it" });
+          var produced = this.Inline(fallbackLambda, "getOrElse", reads ? [index] : [], element, fallback)!;
+          var result = this.NewLocal("element", element);
+          List<IrStmt> statements = [
+            new IrDeclare(result, null),
+            new IrIf(Outside(list, index), new IrBlock([.. fallback, new IrAssign(result, Local(produced))]), new IrBlock([new IrAssign(result, Get(list, index))]))
+          ];
+          this.Restore(saved, statements);
+          return Local(result);
+        }
         case ("addLast", 1):
           return Op(IrCollectionOp.ListAdd, IrType.Void, Argument(0, element));
         case ("addFirst", 1):
