@@ -1,8 +1,12 @@
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.CSharp;
+using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -81,4 +85,37 @@ public sealed class KotlinChunkedDestructuringTests {
     Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, []),
       Is.EqualTo("[[1, 2, 3], [4, 5, 6], [7]] 259 iae size 0 must be greater than zero. [[1]]"));
   }
+
+  // The hidden parameter of a destructured lambda is a digit in the IR, which starts no identifier of JavaScript.
+  [TestCase("es5", "cjs")]
+  [TestCase("es2015", "esm")]
+  [TestCase("es2022", "esm")]
+  public void InJavaScript_ADestructuredLambda_Parses(string level, string module) {
+    var profile = JavaScriptProfile.Parse(level, module, null, false);
+    var text = LegalizedJavaScript.Emit(Import(Cells), profile).Single().Content;
+    Assert.That(GeneratedJavaScript.Problems(text, profile), Is.Empty, text);
+  }
+
+  // The issue's cases 1, 5, 8 and 15 as kotlinc printed them, on node.
+  [Test, Category("EndToEnd")]
+  public void OnNode_ChunkedAndTheDestructuring_GiveKotlinsValues() {
+    var source = Cells.Replace("fun f(a: Int)", "fun g(a: Int)") + "\n" + Refused.Replace("fun f(", "fun h(")
+      + "\nfun d(a: Int): Int {\n  val (x, y) = listOf(a, a * 10, 7)\n  return x + y\n}"
+      + "\nfun f(): String = listOf(1, 2, 3, 4, 5, 6).chunked(2).toString() + \" \" + h(0) + \" \" + h(-1) + \" \" + d(3) + \" \" + g(9)";
+    var directory = Directory.CreateTempSubdirectory("polypiler-chunked-").FullName;
+    try {
+      var module = Path.Combine(directory, "snippet.mjs");
+      File.WriteAllText(module, LegalizedJavaScript.Emit(Import(source), JavaScriptProfile.Default).Single().Content);
+      var runner = Path.Combine(directory, "run.mjs");
+      File.WriteAllText(runner, $"const m = await import({JsonSerializer.Serialize(new Uri(module).AbsoluteUri)});\nconsole.log(m.f());\n");
+      using var node = Process.Start(new ProcessStartInfo("node", [runner]) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+      var error = node.StandardError.ReadToEndAsync();
+      var output = node.StandardOutput.ReadToEnd();
+      node.WaitForExit();
+      Assert.That(output.TrimEnd(), Is.EqualTo("[[1, 2], [3, 4], [5, 6]] iae size 0 must be greater than zero. iae size -1 must be greater than zero. 33 259"), error.Result);
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
 }
