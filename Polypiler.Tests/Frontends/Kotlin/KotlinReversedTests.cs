@@ -20,11 +20,11 @@ public sealed class KotlinReversedTests {
     + "  val longs = generateSequence(a.toLong() * 70000) { it ushr 8 }.takeWhile { it > 0 }.toList().reversed()\n"
     + "  val empty = listOf<String>().reversed()\n  val one = listOf(\"z\").reversed()\n"
     + "  val m = mutableListOf(P(1), P(2), P(3))\n  val r = m.reversed()\n  m.add(P(4))\n"
-    + "  val s = linkedSetOf(3, 1, 2).reversed()\n  val bytes = longs.map { it.toByte() }.toByteArray()\n"
-    + "  return \"$longs ${empty.size} $one $r ${m.size} $s ${bytes.joinToString()}\"\n}\n";
+    + "  val s = linkedSetOf(3, 1, 2).reversed()\n  val bytes = longs.map { it.toByte() }\n"
+    + "  return \"$longs ${empty.size} $one $r ${m.size} $s $bytes\"\n}\n";
 
-  private const string Five = "[5, 1367, 350000] 0 [z] [P(x=3), P(x=2), P(x=1)] 4 [2, 1, 3] 5, 87, 48";
-  private const string Zero = "[] 0 [z] [P(x=3), P(x=2), P(x=1)] 4 [2, 1, 3] ";
+  private const string Five = "[5, 1367, 350000] 0 [z] [P(x=3), P(x=2), P(x=1)] 4 [2, 1, 3] [5, 87, 48]";
+  private const string Zero = "[] 0 [z] [P(x=3), P(x=2), P(x=1)] 4 [2, 1, 3] []";
 
   private static IrModule Import(string source) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
