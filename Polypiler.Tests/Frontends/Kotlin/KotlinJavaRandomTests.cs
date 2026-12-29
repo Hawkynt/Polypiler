@@ -94,4 +94,70 @@ public sealed class KotlinJavaRandomTests {
     var result = KotlinFrontend.Import("Snippet.kt", "fun f(): Int = Random(42).nextInt()");
     Assert.That(result.Module is null || Run("fun f(): String = \"${Random(42).nextInt()}\"") != "-1170105035", Is.True);
   }
+
+  private const string OwnClass = "class Random(val x: Long) { fun nextInt(): Int = 4 }\n";
+
+  private const string OwnFunction = "class Util { fun Random(x: Long): Long = x + 1 }\nclass Root { val util = Util() }\n";
+
+  // A package gives way to a value or an object of the program that is named java.
+  [TestCase(OwnFunction + "class W(val java: Root) { fun g(): Long = java.util.Random(7L) }\nfun f(): String = \"${W(Root()).g()}\"", TestName = "{m}(a property of the class)")]
+  [TestCase(OwnFunction + "val java = Root()\nfun f(): String = \"${java.util.Random(7L)}\"", TestName = "{m}(a property of the file)")]
+  [TestCase(OwnFunction + "object java { val util = Util() }\nfun f(): String = \"${java.util.Random(7L)}\"", TestName = "{m}(an object)")]
+  [TestCase(OwnFunction + "fun g(java: Root): Long = java.util.Random(7L)\nfun f(): String = \"${g(Root())}\"", TestName = "{m}(a parameter)")]
+  public void JavaOfTheProgram_HidesThePackage(string source)
+    => Assert.That(Run(source), Is.EqualTo("8"));
+
+  // A declaration of the file wins over an import with a star, one of a class over every import, and a name imported as another is free.
+  [TestCase("import java.util.*\n" + OwnClass + "fun f(): String = \"${Random(3).nextInt()}\"", TestName = "{m}(class, star import)")]
+  [TestCase("import java.util.*\nfun Random(x: Long): Long = x + 1\nfun f(): String = \"${Random(3L)}\"", TestName = "{m}(function, star import)")]
+  [TestCase("import java.util.Random as JavaRandom\n" + OwnClass + "fun f(): String = \"${Random(3).nextInt()}\"", TestName = "{m}(class, import by another name)")]
+  [TestCase(Imported + "class A {\n  class Random(val x: Long) { fun nextInt(): Int = 4 }\n  fun g(): Int = Random(3).nextInt()\n  fun h(r: Random): Int = r.nextInt()\n}\nfun f(): String = \"${A().g()}\"", TestName = "{m}(nested class, import by name)")]
+  [TestCase(Imported + "class A {\n  fun Random(x: Long): Long = x + 1\n  fun g(): Long = Random(3L)\n}\nfun f(): String = \"${A().g()}\"", TestName = "{m}(member function, import by name)")]
+  [TestCase(Imported + "fun Random(x: Int): Int = 9\nobject A {\n  fun Random(x: Long): Long = x + 1\n  fun g(): Long = Random(3L)\n}\nfun f(): String = \"${A.g()}\"", TestName = "{m}(function of an object, import by name)")]
+  [TestCase(Imported + "fun Random(x: Int): Int = 9\nclass A {\n  fun Random(x: Long): Long = x + 1\n  fun g(): Long = Random(3L)\n}\nfun f(): String = \"${A().g()}\"", TestName = "{m}(member function beside one of the file, import by name)")]
+  [TestCase(Imported + "class Random(val x: Long) { fun nextInt(): Int = 9 }\nclass A {\n  class Random(val x: Long) { fun nextInt(): Int = 4 }\n  fun g(): Int = Random(3).nextInt()\n}\nfun f(): String = \"${A().g()}\"", TestName = "{m}(nested class beside one of the file, import by name)")]
+  public void RandomOfTheProgram_WinsWhereKotlinSaysSo(string source)
+    => Assert.That(Run(source), Is.EqualTo("4"));
+
+  // kotlinc takes the class imported by its name before the declaration of the file where the arguments fit it, so neither is taken without a word.
+  [TestCase(Imported + OwnClass + "fun f(): Int = Random(3).nextInt()", TestName = "{m}(class)")]
+  [TestCase(Imported + OwnClass + "fun f(r: Random): Int = 1", TestName = "{m}(class as a type)")]
+  [TestCase(Imported + "fun Random(x: Long): Long = x\nfun f(): String = \"${Random(3L)}\"", TestName = "{m}(function)")]
+  [TestCase(Imported + "val t = Random(3L)\nfun Random(x: Long): Long = x\nfun f(): String = \"$t\"", TestName = "{m}(function declared later)")]
+  public void ByNameImportedBesideADeclarationOfTheFile_IsRefused(string source) {
+    var result = KotlinFrontend.Import("Snippet.kt", source);
+    Assert.Multiple(() => {
+      Assert.That(result.Module, Is.Null);
+      Assert.That(string.Join("\n", result.Diagnostics), Does.Contain("'Random' names both"));
+    });
+  }
+
+  // An import by name wins over one with a star: Random is another generator here.
+  [TestCase("import java.util.*\nimport kotlin.random.Random\n", TestName = "{m}(another class of the name)")]
+  [TestCase("import java.util.*\nimport org.example.Dice as Random\n", TestName = "{m}(another class by the name)")]
+  public void AnotherRandomImportedByName_IsNotJavas(string imports) {
+    var result = KotlinFrontend.Import("Snippet.kt", imports + "fun f(): Int = Random(3).nextInt()");
+    Assert.Multiple(() => {
+      Assert.That(result.Module, Is.Null);
+      Assert.That(string.Join("\n", result.Diagnostics), Does.Contain("Random"));
+    });
+  }
+
+  // setSeed is a call without a value, whose generator is taken before its seed is computed.
+  [Test]
+  public void SetSeed_IsACallWithoutAValue()
+    => Assert.Multiple(() => {
+      Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", Imported + "fun f(): String {\n  val u = Random(1).setSeed(4)\n  return \"$u\"\n}").Diagnostics), Does.Contain("void"));
+      Assert.That(Import(Imported + "fun f(r: Random) = r.setSeed(4)").Functions.Single(function => function.Name == "f").ReturnType, Is.EqualTo(IrType.Void));
+      Assert.That(Import(Imported + "class H(var r: Random) {\n  fun swap(): Long {\n    r = Random(8)\n    return 5L\n  }\n}\nfun f(h: H): Unit = h.r.setSeed(h.swap())").Functions.Single(function => function.Name == "f").Body.Statements.OfType<IrFieldStore>(), Is.Empty);
+    });
+
+  [TestCase("r.setSeed(42)", TestName = "{m}(statement)")]
+  [TestCase("val q: Random? = r\n  q?.setSeed(42)", TestName = "{m}(safe call)")]
+  [TestCase("val g = { r.setSeed(42) }\n  g()", TestName = "{m}(end of a lambda)")]
+  [TestCase("if (r.nextInt(1) == 0) r.setSeed(42) else r.setSeed(7)", TestName = "{m}(branch)")]
+  [TestCase("r.also { it.setSeed(42) }", TestName = "{m}(also)")]
+  [TestCase("r.setSeed(r.nextInt(1) + 42L)", TestName = "{m}(seed drawn from it)")]
+  public void SetSeed_StartsTheSequenceAgain(string reseed)
+    => Assert.That(Run(Imported + $"fun f(): String {{\n  val r = Random(1)\n  {reseed}\n  return \"${{r.nextInt()}}\"\n}}"), Is.EqualTo("-1170105035"));
 }

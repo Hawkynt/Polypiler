@@ -116,6 +116,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       : new KFile(parsed[0].Package, [.. parsed.SelectMany(file => file.Imports).Distinct(StringComparer.Ordinal)], [.. parsed.SelectMany(file => file.Declarations)]);
     this._container = this._file;
     this._imports = kotlin.Imports;
+    this._declaresRandom = kotlin.Declarations.Any(declaration => declaration is KClass { Name: "Random" } or KObject { Name: "Random" } or KFunction { Name: "Random", Receiver: null });
     if (kotlin.Declarations.Any(declaration => declaration is KClass { Name: var name } && name == this._moduleName
         || declaration is KObject { Companion: false, Name: var named, Supertypes.Count: > 0 } && named == this._moduleName))
       this._moduleName += "Kt";

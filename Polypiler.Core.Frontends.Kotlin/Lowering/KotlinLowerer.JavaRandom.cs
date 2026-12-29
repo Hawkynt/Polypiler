@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Polypiler.Core.Frontends.Kotlin.Syntax;
 using Polypiler.Core.IR;
@@ -37,8 +38,33 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Whether a type is the class of the generators.</summary>
   private bool IsJavaRandom(IrType type) => this._javaRandom is { } made && type == IrType.Object(made.Type!);
 
-  /// <summary>Whether <c>Random</c> stands for <c>java.util.Random</c>: imported by its name or with <c>java.util.*</c>, and no class of the program of the name.</summary>
-  private bool ImportsJavaRandom() => this._imports.Any(import => import is "java.util.Random" or "java.util.*") && this.TypeNamed("Random") is null;
+  /// <summary>
+  /// Whether <c>Random</c> stands for <c>java.util.Random</c>: imported by its name or with <c>java.util.*</c>,
+  /// no class of the program of the name, and no other import that gives the name, which wins over a star.
+  /// </summary>
+  private bool ImportsJavaRandom()
+    => this._imports.Any(import => import is "java.util.Random" or "java.util.*") && this.TypeNamed("Random") is null
+      && !this._imports.Any(import => import != "java.util.Random" && (import.EndsWith(".Random", StringComparison.Ordinal) || import.EndsWith(" as Random", StringComparison.Ordinal)));
+
+  /// <summary>Whether a class, an object or a function at the top of the file is named <c>Random</c>.</summary>
+  private bool _declaresRandom;
+
+  /// <summary>
+  /// Refuses <c>Random</c> where it is a declaration of the file and <c>java.util.Random</c> is imported by
+  /// its name: kotlinc takes the import where the arguments fit it, and the file's own where they do not.
+  /// A declaration inside a class or a function wins over the import and is no such case.
+  /// </summary>
+  private void CheckRandomOfTheFile(KNode at) {
+    if (!this._declaresRandom || !this._imports.Contains("java.util.Random"))
+      return;
+
+    var inner = this.Containers.TakeWhile(container => !ReferenceEquals(container, this._file));
+    if (inner.Any(container => container.Nested.ContainsKey("Random") || container.Functions.ContainsKey("Random") || container.Generics.ContainsKey("Random")
+        || this.MethodsOf(container, "Random") is not null && this.ThisOf(container) is not null))
+      return;
+
+    throw Refuse(KotlinFrontend.Function, at, "'Random' names both the imported java.util.Random and a declaration of the file, which is outside the imported subset; java.util.Random by its full name is in it");
+  }
 
   /// <summary>The type of <c>java.util.Random</c> by its full name or its imported one, or <see langword="null"/>.</summary>
   private IrType? JavaRandomTypeNamed(KTypeRef type) => type.Arguments.Count > 0 ? null : type.Name switch {
@@ -103,11 +129,8 @@ internal sealed partial class KotlinLowerer {
           new IrConst(IrType.F32, IrOperators.Bits(IrType.F32, 1 << 24)));
       case ("nextDouble", 0):
         return new IrCall(this.RandomDouble(call), IrType.F64, [receiver]);
-      case ("setSeed", 1): {
-        var seed = this.Coerce(this.Expression(arguments[0], IrType.I64), IrType.I64, arguments[0]);
-        this._pending.Add(new IrFieldStore(receiver, this._javaRandom!.Fields[0], new IrCall(this.RandomScrambled(), IrType.I64, [seed])));
-        return Unit;
-      }
+      case ("setSeed", 1):
+        return new IrCall(this.RandomReseeded(call), IrType.Void, [receiver, this.Coerce(this.Expression(arguments[0], IrType.I64), IrType.I64, arguments[0])]);
       default:
         return null;
     }
@@ -120,6 +143,12 @@ internal sealed partial class KotlinLowerer {
   private string RandomScrambled()
     => this.Helper("java random scramble", IrType.I64, [new IrLocal("seed", IrType.I64)], parameters => [
       new IrReturn(Binary(IrBinaryOp.And, Binary(IrBinaryOp.Xor, Local(parameters[0]), Long(RandomMultiplier)), Long(RandomMask)))
+    ]);
+
+  /// <summary><c>setSeed(seed)</c>: a call without a value, so that the generator is taken before its seed is computed.</summary>
+  private string RandomReseeded(KNode at)
+    => this.Helper("java random reseed", IrType.Void, [new IrLocal("random", this.JavaRandomType(at)), new IrLocal("seed", IrType.I64)], parameters => [
+      new IrFieldStore(Local(parameters[0]), this._javaRandom!.Fields[0], new IrCall(this.RandomScrambled(), IrType.I64, [Local(parameters[1])]))
     ]);
 
   /// <summary><c>next(bits)</c>: one step of the generator, the top <c>bits</c> of its 48 as an <c>Int</c>.</summary>
