@@ -412,6 +412,9 @@ internal sealed class JvmModuleNames {
     // An optional reference is the reference itself, null for none (#1756).
     if (type.IsOptional && type.Underlying!.IsOptionalReference)
       return this.ReferenceInternalName(type.Underlying);
+    // So is an optional arbitrary-precision integer, which is no primitive a box holds (#2850).
+    if (type is { IsOptional: true, Underlying.IsBigInt: true })
+      return JvmTypeMapper.BigIntegerClass;
     if (type.IsOptional)
       return type.Underlying!.IsStruct ? this.DeclarationInternalName(type.Underlying.Declaration!) : JvmTypeMapper.BoxInfo(type.Underlying).BoxInternalName;
     if (type.IsArray)
