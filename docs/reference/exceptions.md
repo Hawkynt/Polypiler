@@ -451,7 +451,7 @@ try {
 }
 ```
 
-A block that only computes, assigns variables and fields of an object known to be there, and calls functions that do no
+A block that only computes, makes an empty container, assigns variables and fields of an object known to be there, and calls functions that do no
 more than that keeps `ply_finally` alone. Where the block throws behind a `return`, clang leaks the memory of the result,
 a string or a container (seen with 23.1.7, not with g++); the exception and all values are right.
 

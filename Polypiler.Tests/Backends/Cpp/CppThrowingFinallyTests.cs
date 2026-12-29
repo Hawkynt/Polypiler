@@ -33,6 +33,8 @@ public sealed class CppThrowingFinallyTests {
   [TestCase("o.Set(n);", TestName = "a method")]
   [TestCase("o.Turn();", TestName = "a virtual method")]
   [TestCase("Console.WriteLine(\"s\");", TestName = "a line of text")]
+  [TestCase("l = new List<int>();", TestName = "a new list")]
+  [TestCase("a = new int[4];", TestName = "a new array")]
   [TestCase("for (int i = 0; i < n; i++) { if (i == 3) continue; s += i; } switch (n) { case 1: s = 2; break; default: s = 3; break; }", TestName = "loops and choices")]
   public void ABlockThatCannotThrow_KeepsTheGuard(string block) => Assert.That(Block(block), Does.Contain("auto ply_guard1 = ply_finally([&]() {").And.Not.Contain("catch (...)").And.Not.Contain("PlyThrowingGuard"));
 
@@ -50,6 +52,7 @@ public sealed class CppThrowingFinallyTests {
   [TestCase("q.Set(n);", TestName = "a method of an object that may be missing")]
   [TestCase("s = o.At(a);", TestName = "a method that reads an element")]
   [TestCase("l.RemoveAt(n);", TestName = "a list")]
+  [TestCase("a = new int[n];", TestName = "a new array whose length may be negative")]
   [TestCase("s = f(n);", TestName = "a function value")]
   public void ABlockThatMayThrow_RunsInAHandler(string block) {
     var code = Block(block);

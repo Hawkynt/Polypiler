@@ -69,6 +69,8 @@ internal sealed class CppThrows {
     IrFieldLoad load => this.IsReached(load.Target),
     IrMethodCall call => call.Target is not { } target || this.IsReached(target),
     IrStep step => !step.Trap,
+    IrNewArray creation => creation.Length is IrConst { Value: >= 0 },
+    IrCollection { Op: IrCollectionOp.ListNew or IrCollectionOp.MapNew or IrCollectionOp.SetNew } => true,
     IrCall or IrNew or IrGlobalRef or IrRefLoad or IrStrConst or IrConstRef or IrNull or IrIsNull or IrReferenceEquals or IrTypeTest
       or IrNone or IrSome or IrIsNone or IrCoalesce or IrStructNew or IrStructDefault or IrStructEquals => true,
     _ => IrPurity.IsTrapFreeNode(node)
