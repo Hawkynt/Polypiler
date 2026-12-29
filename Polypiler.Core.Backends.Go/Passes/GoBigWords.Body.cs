@@ -67,10 +67,22 @@ public static partial class GoBigWords {
 
     public string Name { get; set; }
 
+    /// <summary>The method a copy is, of the class of the one it is made of; <see langword="null"/> for any other body.</summary>
+    public IrMethod? Method { get; set; }
+
+    /// <summary>Whether it is but a call of its copy.</summary>
+    public bool IsShort { get; init; }
+
+    /// <summary>Whether something else than the function it is a copy of calls it.</summary>
+    public bool IsShared { get; set; }
+
     public IEnumerable<Place> Places => this._locals.Values.Concat(this._made.Values).Append(this._result);
 
     /// <summary>Whether a parameter or the result is a word, or an array of such.</summary>
     public bool IsChanged => this._result.Root.IsWord || this.Function.Parameters.Any(this.IsWord);
+
+    /// <summary>Whether all parameters and the result that are of any size are words.</summary>
+    public bool IsOfWords => (this._result.Root.IsWord || !IsFollowed(this.Function.ReturnType)) && this.Function.Parameters.All(parameter => !IsFollowed(parameter.Type) || this.IsWord(parameter));
 
     private bool IsWord(IrLocal local) => this._locals.TryGetValue(local, out var place) && place.Root.IsWord;
 

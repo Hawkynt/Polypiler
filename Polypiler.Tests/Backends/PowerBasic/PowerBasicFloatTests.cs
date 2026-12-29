@@ -121,10 +121,18 @@ public sealed class PowerBasicFloatTests {
     Assert.That(Emitted(Returning(IrType.String, [a], new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [Ref(a)]))), Does.Contain(expected));
   }
 
+  /// <summary>#2836: ECMA-262's text of a double is its helper, which expands the number's rounding interval in decimal digits.</summary>
+  [Test]
+  public void EcmaTextOfADouble_IsItsHelper() {
+    var a = new IrLocal("a", IrType.F64);
+    var text = Emitted(Returning(IrType.String, [a], new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [Ref(a)])));
+    Assert.That(text, Does.Contain("F$ = PlyFmtD$(a)").And.Contain("FUNCTION PlyFmtD$(").And.Contain("FUNCTION PlyDecPow$(").And.Contain("FUNCTION PlyDecMul$("));
+    Assert.That(text, Does.Contain("MID$(r, i, 4) = MKL$("));
+  }
+
   [TestCase("u64")]
-  [TestCase("f64")]
-  public void EcmaTextOfAQwordOrAFloat_IsRefusedByName(string typeName) {
-    var a = new IrLocal("a", typeName == "u64" ? IrType.U64 : IrType.F64);
+  public void EcmaTextOfAQword_IsRefusedByName(string typeName) {
+    var a = new IrLocal("a", IrType.U64);
     var problems = PowerBasicEmitter.Check(Returning(IrType.String, [a], new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [Ref(a)])), PowerBasicProfile.Default);
     Assert.That(problems.Select(problem => problem.Message), Has.Some.Contains("'FormatEcma'"));
   }
