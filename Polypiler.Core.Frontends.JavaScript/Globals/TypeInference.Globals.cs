@@ -7,6 +7,7 @@ namespace Polypiler.Core.Frontends.JavaScript.Inference;
 internal sealed partial class TypeInference {
 
   private IReadOnlyDictionary<string, Variable> _globals = new Dictionary<string, Variable>();
+  private Node? _program;
 
   /// <summary>
   /// The initializers of the variables of the module, as the body of a function of their own: what
@@ -25,6 +26,7 @@ internal sealed partial class TypeInference {
       named.TryAdd(alias, global);
 
     this._globals = named;
+    this._program = root;
     var model = new FunctionModel(new Candidate("", root, null!));
     var binder = new Binder(model, candidates, constants, source) { Classes = this.Classes, Enums = this.Enums };
     this._binders[model] = binder;

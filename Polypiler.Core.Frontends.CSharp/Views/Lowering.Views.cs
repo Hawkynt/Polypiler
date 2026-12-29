@@ -186,6 +186,8 @@ internal sealed partial class Lowering {
         return this.ViewEnds(arguments[0], arguments[1], method.Name == "StartsWith");
       case "StartsWith" or "EndsWith":
         throw new UnsupportedException(invocation, $"{name} of one value");
+      case "IndexOf" or "LastIndexOf" or "IndexOfAny" or "IndexOfAnyExcept" or "Contains" or "CommonPrefixLength":
+        return this.ViewSearch(invocation, method, type, arguments);
       case "ToArray":
         return Utf8(arguments[0]) is { } bytes ? BytesOf(type, bytes) : Node(IrIntrinsicOp.ViewToArray, type, this.Value(arguments[0]));
       case "Cast" or "AsBytes":

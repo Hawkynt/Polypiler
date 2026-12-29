@@ -369,9 +369,10 @@ public static partial class GoEmitter {
     var narrows = Runs(IntegralFloats, passes);
     // In front of the conditions: an interval decides some of them.
     if (narrows) {
+      module = GoWholeRemainders.Run(module);
       var missing = GoMissingWords.Of(module);
       var (conversions, unchanged) = (GoConversionCalls.Of(module, missing), GoUnchangedCalls.Of(module));
-      module = GoFloatCounters.Run(LibraryLegalization.Lower(module, implementations, (expression, _) => missing.Rewrite(expression) ?? conversions.Rewrite(expression) ?? unchanged.Rewrite(expression)));
+      module = GoFloatCounters.Run(GoWholeFields.Run(LibraryLegalization.Lower(module, implementations, (expression, _) => missing.Rewrite(expression) ?? conversions.Rewrite(expression) ?? unchanged.Rewrite(expression))));
     }
 
     if (Runs(DecidedConditions, passes))
@@ -379,10 +380,10 @@ public static partial class GoEmitter {
 
     // The words behind the trees: what is left of the floats is read as a word or is none. The next O0030 computes with them.
     if (narrows)
-      module = IrIntegralFloats.Lower(module, IrType.I64);
+      module = GoWholeTexts.Run(GoWholeRemainders.Numbered(module));
     // Behind the integers, whose ranges it asks, and in front of the words of the floats, which are made of its own.
     if (Runs(BigWords, passes))
-      module = GoBigWords.WithoutEmptied(module, GoBigWords.Run(Runs(OperatorCalls, passes) ? GoOperatorCalls.RunOfAnySize(module) : module));
+      module = GoBigWords.WithoutEmptied(module, Runs(OperatorCalls, passes) ? GoBigWords.Run(GoOperatorCalls.RunOfAnySize(module)) : GoBigWords.Run(module, false));
     if (narrows)
       module = GoWordNumbers.Run(module);
 
