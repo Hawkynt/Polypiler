@@ -31,7 +31,8 @@ static and dynamic arrays of any rank with `DIM`,
 `OPTION BASE`,
 `LBOUND`/`UBOUND`,
 `SUB`,
-`FUNCTION` and `DEF FN` with `SHARED` and `STATIC`,
+`FUNCTION` (its result by name or by `FUNCTION = value`,
+#4151) and `DEF FN` with `SHARED` and `STATIC`,
 `COMMON` and `CHAIN` to the program itself,
 inline assembler on the registers of `REG` (#2776) with the string manager's `GetStrLoc` and `GetStrLen` (#3878),
 arguments by reference where the procedure writes them,
@@ -199,7 +200,8 @@ and prints a `QUAD` with every digit (#4166),
 and reads array initializer literals `DIM a%() = {10,
 20 TO 25,
 ..b}`,
-typing an array without suffix or type from its widest element (#4127).
+typing an array without suffix or type from its widest element (#4127),
+and `FOR EACH v IN` an array (#4134).
 Not yet:
 devices,
 `ON KEY`,
@@ -367,6 +369,17 @@ an exact decimal expansion of its rounding interval in limbs of nine digits,
 and a string that may be `null` holds `CHR$(0, 110, 117, 108, 108, 0)` in its place,
 which every operation but equality checks for (`PlyNotNull$`,
 error 91).
+A view of an array a local,
+a field or a global names,
+or a slice of one,
+taken by one operation as it is made,
+is a copy,
+a loop or a new array (#3587):
+`CopyTo` an `ArrayCopy` after its length test,
+`Fill` a loop,
+`ToArray` a copy of the part,
+each part tested as `AsSpan` tests it;
+an array that a call in the operation may replace in its field is held first.
 Refused with PLY1250-PLY1265:
 records,
 an interface implemented in two hierarchies,

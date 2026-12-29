@@ -12,8 +12,10 @@ namespace Polypiler.Tests.Objects;
 
 /// <summary>
 /// A method a class below the object's class declares (#2619), as <c>kdf/pbkdf2.js</c> calls <c>ComputeMac</c> of the instance an
-/// algorithm creates, known only as an <c>IAlgorithmInstance</c>: the object is cast to the nearest class that declares the method,
-/// which dispatches below it, and the cast traps where node throws its TypeError. The expected values are node's.
+/// algorithm creates, known only as an <c>IAlgorithmInstance</c>: the object is read as one of the nearest class that declares the
+/// method, which dispatches below it. Where the module may hold an object of a class without it (#4165), the object is read as one
+/// of that class or none, and the call of none throws the TypeError node throws; a cast that traps is left only where every object
+/// the module can make has the method. The expected values are node's.
 /// </summary>
 [TestFixture]
 public sealed class JavaScriptMethodBelowTests {
@@ -58,11 +60,105 @@ public sealed class JavaScriptMethodBelowTests {
     Assert.That(System.Convert.ToDouble(_compiled.Method(function).Invoke(null, [n])), Is.EqualTo(node));
   }
 
-  /// <summary>Error path: an object of the class itself has no such method, where node throws a TypeError and the cast traps.</summary>
+  /// <summary>Error path: an object of the class itself has no such method, where node throws a TypeError, which the call throws (#4165).</summary>
   [Test]
-  public void AnObjectWithoutTheMethod_Traps() {
+  public void AnObjectWithoutTheMethod_ThrowsATypeError() {
     Assert.That(() => IrInterpreter.Call(_module, "f", [3.0]), Throws.Exception);
-    Assert.That(() => _compiled.Method("f").Invoke(null, [3.0]), Throws.InnerException.TypeOf<InvalidCastException>());
+    Assert.That(() => _compiled.Method("f").Invoke(null, [3.0]), Throws.InnerException.TypeOf<NullReferenceException>());
+  }
+
+  /// <summary>
+  /// Error path and equivalence classes (#4165): the TypeError of a call of an object without the method is caught as node catches
+  /// it, and the call of one with it still dispatches; node gives -1 and 7.
+  /// </summary>
+  [TestCase(0, -1)]
+  [TestCase(1, 7)]
+  public void TheTypeErrorOfAnObjectWithoutTheMethod_IsCaught(int index, int node) {
+    var module = Imported("""
+      class Base { constructor() { this.n = 1; } }
+      class Derived extends Base { constructor() { super(); this.v = 7; } only() { return this.v; } }
+      /** @type {Base[]} */
+      const all = [new Base(), new Derived()];
+      /** @param {int32} i @returns {int32} */
+      export function run(i) { try { return all[i].only(); } catch (e) { return e instanceof TypeError ? -1 : -2; } }
+      """);
+    Assert.That(Convert.ToInt32(IrInterpreter.Call(module, "run", [index])), Is.EqualTo(node));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(Convert.ToInt32(compiled.Method("run").Invoke(null, [index])), Is.EqualTo(node));
+  }
+
+  /// <summary>
+  /// Boundary (#4165): the arguments are evaluated, in their order, before the call finds no method, as JavaScript evaluates them:
+  /// a value read before a later argument writes its variable is the one passed. Node gives 21 without the method and 712 with it.
+  /// </summary>
+  [TestCase(0, 21)]
+  [TestCase(1, 712)]
+  public void TheArgumentsOfAMissingMethod_AreEvaluatedFirst(int index, int node) {
+    var module = Imported("""
+      class Base { constructor() { this.n = 1; } }
+      class Derived extends Base { constructor() { super(); this.v = 7; } only(a, b) { return this.v * 100 + a * 10 + b; } }
+      /** @type {Base[]} */
+      const all = [new Base(), new Derived()];
+      /** @param {int32} i @returns {int32} */
+      export function run(i) { let c = 1; try { return all[i].only(c, c = 2); } catch (e) { return c * 10 + (e instanceof TypeError ? 1 : 2); } }
+      """);
+    Assert.That(Convert.ToInt32(IrInterpreter.Call(module, "run", [index])), Is.EqualTo(node));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(Convert.ToInt32(compiled.Method("run").Invoke(null, [index])), Is.EqualTo(node));
+  }
+
+  /// <summary>
+  /// Boundaries (#4165): a call through a field every store of which holds a declaring class keeps the cast, as a read does; an
+  /// argument that only reads is left in the call.
+  /// </summary>
+  [TestCase("", "((Derived)this.o).only((double)this.k)")]
+  [TestCase("/** @param {Holder} h @param {Exported} e */ export function g(h, e) { h.o = e; }", "(this.o as Derived).only((double)this.k)")]
+  public void TheStoresOfTheField_DecideTheCast(string more, string written) {
+    var module = Imported($$"""
+      class Base { constructor() { this.n = 1; } }
+      class Derived extends Base { constructor() { super(); this.v = 7; } only(a) { return this.v + a; } }
+      export class Exported extends Base { }
+      class Holder { constructor() { /** @type {Base} */ this.o = new Derived(); this.k = 1; } run() { return this.o.only(this.k); } }
+      const all = [new Holder()];
+      /** @param {int32} i @returns {int32} */
+      export function run(i) { return all[i].run(); }
+      {{more}}
+      """);
+    Assert.That(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, Does.Contain(written));
+    Assert.That(Convert.ToInt32(IrInterpreter.Call(module, "run", [0])), Is.EqualTo(8));
+  }
+
+  /// <summary>
+  /// Boundaries (#4165): where every object the module makes of the class or below is one of the class that declares the method,
+  /// the cast stays, and it cannot trap; so it does beside a class the module exports, where the only store of the field holds what
+  /// the module gives it, and an object of a class of the platform is of no class of the module.
+  /// </summary>
+  [TestCase("new Holder(new Derived())", "", false)]
+  [TestCase("new Holder(new Derived()), new Holder(new Base())", "", true)]
+  [TestCase("new Holder(new Derived())", "export class Exported extends Base { }", false)]
+  [TestCase("new Holder(new Derived())", "export function g() { return new Uint8Array(2).length + new Map().size; }", false)]
+  public void TheObjectsTheModuleMakes_DecideTheCast(string made, string more, bool other) {
+    var module = Imported($$"""
+      class Base { constructor() { this.n = 1; } }
+      class Derived extends Base { constructor() { super(); this.v = 7; } only() { return this.v + 1; } }
+      class Holder { constructor(o) { /** @type {Base} */ this.o = o; } run() { return this.o.only(); } }
+      const all = [{{made}}];
+      /** @param {int32} i @returns {int32} */
+      export function run(i) { return all[i].run(); }
+      {{more}}
+      """);
+    var source = LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content;
+    Assert.That(source, other ? Does.Contain("as Derived") : Does.Contain("((Derived)this.o)"));
+    Assert.That(source, other ? Does.Not.Contain("((Derived)this.o)") : Does.Not.Contain("as Derived"));
+    Assert.That(Convert.ToInt32(IrInterpreter.Call(module, "run", [0])), Is.EqualTo(8));
+    Assert.That(Convert.ToInt32(GeneratedCSharp.Compile(source, false).Method("run").Invoke(null, [0])), Is.EqualTo(8));
+  }
+
+  private static IrModule Imported(string source) {
+    var imported = JavaScriptFrontend.Import("made.mjs", source);
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(IrVerifier.Verify(imported.Module!), Is.Empty);
+    return imported.Module!;
   }
 
   /// <summary>Error path: two classes below that declare the method apart from each other leave no one to call, which stays refused.</summary>

@@ -39,6 +39,9 @@ public static partial class GoEmitter {
     /// <summary>Whether a division (#3856) or a checked operation (#3920) the ranges show not to overflow is Go's own.</summary>
     public bool KnowsRanges { get; init; }
 
+    /// <summary>Whether an index that is a remainder of whole numbers is one of integers (#4168).</summary>
+    public bool NarrowsRemainders { get; init; }
+
     /// <summary>The divisions and checked operations that never overflow, with whether they never trap: a divisor may be 0.</summary>
     private Dictionary<IrExpr, bool> _fitting = [];
 
@@ -160,7 +163,7 @@ public static partial class GoEmitter {
 
       header.AddRange(FloatManifest.Lines(module, mode, Runtime));
       header.AddRange(ImplementationSources.Notices(module.Implementations.Select(pair => pair.Implementation).Concat(module.Inlined)));
-      return new GoFile(header, package, [], [.. declarations, .. helpers]);
+      return new GoFile(header, package, [], this.TypedNulls([.. declarations, .. helpers]));
     }
 
     /// <summary>
