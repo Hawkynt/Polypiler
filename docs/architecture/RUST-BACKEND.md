@@ -47,7 +47,9 @@ than a short element (`is_every_expr_simple`, #4092); a `vec![...]` of several e
 argument of a call that must take several lines opens on the call's line, its elements or blocks below (#4092); a value whose first line would pass the width after the head of a `let` goes on the next line
 where that line holds it (`choose_rhs`); a `vec![value; count]` as the argument of a call too wide for one goes over
 several lines, its count within a call's width less an indentation; a method chain that ends in `?` has two columns less
-than its length.
+than its length; a full range, `x(..)[..]`, stays on its target's line where its brackets fit, one or two columns past
+the width, as rustfmt writes `..` without measuring it (`rewrite_index`), and a chain with a line past the width fails as
+rustfmt's `wrap_str` fails it, so the value of a `let` that holds one goes below its `=` (#4191, asymmetric/hawk.js).
 `RustSyntaxReader` reads every generated file back into the tree for the parse-back sweep;
 `RustSyntaxRewriter` walks and rewrites it; `RustLiveness` finds the values a function stores and
 never reads.
