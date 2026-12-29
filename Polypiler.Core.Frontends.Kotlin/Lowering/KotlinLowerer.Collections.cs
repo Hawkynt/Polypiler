@@ -97,8 +97,14 @@ internal sealed partial class KotlinLowerer {
     return type;
   }
 
-  /// <summary>Whether two values of a type are equal as a key of a set or a map of the IR when they are equal as Kotlin's equals and hashCode say.</summary>
-  private bool IsPlainKey(IrType type)
+  /// <summary>
+  /// Whether two values of a type are equal as a key of a set or a map of the IR when they are equal as Kotlin's equals and hashCode say:
+  /// a data class, a pair or a triple too, which the IR compares by its value equality (#2817), unless it declares an equality of its own.
+  /// </summary>
+  private bool IsPlainKey(IrType type) => this.IsPlainElement(type) || type.IsObject && this.DataClassOf(type) is not null && !this.HasOwnEquality(type);
+
+  /// <summary>Whether the IR's search of a list (<see cref="IrCollectionOp.ListIndexOfEquals"/>), which compares objects by identity, finds a value as Kotlin's <c>equals</c> does.</summary>
+  private bool IsPlainElement(IrType type)
     => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.HasOwnEquality(type) && !this.IsJavaFile(type) && !this.IsByteBuffer(type) && !this.IsByteOrder(type) && !this.IsCharset(type) && !this.IsStringBuilder(type);
 
   /// <summary>A type as Kotlin writes it, for a diagnostic.</summary>
@@ -503,7 +509,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private IrExpr IndexOf(IrExpr list, IrExpr value) {
     var element = list.Type.Element!;
-    if (this.IsPlainKey(element))
+    if (this.IsPlainElement(element))
       return new IrCollection(IrCollectionOp.ListIndexOfEquals, IrType.I32, [list, value]);
 
     var name = this.Helper($"indexOf {list.Type}", IrType.I32, [new IrLocal("list", list.Type), new IrLocal("value", element)], parameters => {
