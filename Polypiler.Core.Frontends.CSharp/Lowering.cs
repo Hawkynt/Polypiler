@@ -4,6 +4,7 @@ using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.CSharp;
@@ -287,6 +288,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// <summary>Forgets the function lowered last, before one of a name and with a receiver, if any, is lowered.</summary>
   private void Begin(string name, IrLocal? receiver) {
     this._variables.Clear();
+    this._elements.Clear();
     this._locals.Clear();
     this._stepped.Clear();
     this._parts.Clear();
@@ -627,10 +629,13 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   }
 
   /// <summary>The variables a statement writes, itself or by a local function or a lambda expression that may run inside it.</summary>
-  private IEnumerable<IrLocal> MovedBy(StatementSyntax statement) {
-    var written = model.Inner.AnalyzeDataFlow(statement)!.WrittenInside.AsEnumerable();
-    if (statement.DescendantNodes().Any(node => node is InvocationExpressionSyntax))
-      written = written.Concat(statement.Ancestors().OfType<MemberDeclarationSyntax>().First().DescendantNodes()
+  private IEnumerable<IrLocal> MovedBy(StatementSyntax statement) => this.MovedBy(statement, statement);
+
+  /// <summary>The variables the statements of a list from one to another write.</summary>
+  private IEnumerable<IrLocal> MovedBy(StatementSyntax first, StatementSyntax last) {
+    var written = model.Inner.AnalyzeDataFlow(first, last)!.WrittenInside.AsEnumerable();
+    if (first.Parent!.DescendantNodes(TextSpan.FromBounds(first.SpanStart, last.Span.End)).Any(node => node is InvocationExpressionSyntax))
+      written = written.Concat(first.Ancestors().OfType<MemberDeclarationSyntax>().First().DescendantNodes()
         .Select(node => node switch {
           LocalFunctionStatementSyntax function => model.Inner.AnalyzeDataFlow(function),
           AnonymousFunctionExpressionSyntax lambda => model.Inner.AnalyzeDataFlow(lambda),
@@ -737,6 +742,11 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       var symbol = (ILocalSymbol)model.GetDeclaredSymbol(variable)!;
       if (symbol.Type is INamedTypeSymbol stacked && this._cursors.TryGetValue(stacked, out var cursor)) {
         this.CursorDeclaration(cursor, variable, into, scope);
+        continue;
+      }
+
+      if (symbol.IsRef) {
+        this.ReferenceDeclaration(symbol, variable, into);
         continue;
       }
 
@@ -985,6 +995,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return (() => variable, value => new IrAssign(variable.Local, value));
       case IdentifierNameSyntax when this.Value(target) is IrRefLoad through:
         return (() => through, value => new IrRefStore(through.Reference, value));
+      case IdentifierNameSyntax when this.ElementWritten(target) is { } named:
+        return (() => named, value => new IrStore(named.Array, named.Index, value));
       case ElementAccessExpressionSyntax element when IsGrid(model.GetTypeInfo(element.Expression).Type):
         return this.GridTarget(element, into, alsoRead);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
@@ -1166,6 +1178,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case IdentifierNameSyntax identifier when model.GetSymbolInfo(identifier).Symbol is { } symbol && this._variables.TryGetValue(symbol, out var variable):
         // A parameter passed by reference is read through the reference (ADR 0013).
         return variable.IsReference ? new IrRefLoad(variable) : new IrLocalRef(variable);
+      case IdentifierNameSyntax when this.ElementNamed(expression) is { } named:
+        return named;
       case IdentifierNameSyntax or MemberAccessExpressionSyntax when this.GlobalOf(expression) is { } global:
         return new IrGlobalRef(global);
       case PrefixUnaryExpressionSyntax unary when unary.Kind() is SyntaxKind.PreIncrementExpression or SyntaxKind.PreDecrementExpression:
@@ -1280,6 +1294,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     IrExpr target = operand switch {
       IdentifierNameSyntax or MemberAccessExpressionSyntax when this.GlobalOf(operand) is { } global => new IrGlobalRef(global),
       IdentifierNameSyntax when this.Value(operand) is IrLocalRef variable => variable,
+      IdentifierNameSyntax when this.ElementWritten(operand) is { } named => named,
       MemberAccessExpressionSyntax part when this.CursorVariable(part) is { IsReference: false } variable => new IrLocalRef(variable),
       ElementAccessExpressionSyntax when this.IndexerOf(operand) is not null => throw new UnsupportedException(operand, "a step of an indexer whose value is used"),
       IdentifierNameSyntax when this.Value(operand) is IrRefLoad => throw new UnsupportedException(operand, "a step of a parameter passed by reference whose value is used"),

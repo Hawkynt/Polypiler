@@ -79,6 +79,8 @@ the `==`/`!=`/`Equals(T)` of a record struct and the interfaces of the file a st
 whose members are called directly -,
 a [`ref struct`](../reference/records.md#cursors-on-the-stack) that stays in the variable it is made in or is handed to functions by reference,
 a `struct` that writes itself and is used the same way,
+`ref` variables of the elements of arrays and spans of numbers,
+truth values and enums (#4222),
 [value tuples](../reference/records.md#value-tuples-of-c),
 also of texts,
 objects and collections (#4108),
