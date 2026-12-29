@@ -17,6 +17,8 @@ Feature: Entries of the pinned C# corpus are held against the original run by do
       | image.fun-painter-rle | Unpack 000505 0 5                      | 0505050505                               |
       | codec.snappy          | Decompress 0c086162631503              | 616263616263616263616263                 |
       | codec.lz4-block       | Decompress 3561626303005068656c6c6f 17 | 61626361626361626361626368656c6c6f       |
+      | codec.lzrw3           | Decompress 0000000001000f00            | 313233343536373839303132333435363738     |
+      | codec.fastlz          | Decompress 026162638002 9              | 616263616263616263                       |
 
   Scenario: An input the original rejects is rejected by the translation
     Given the pinned C# corpus

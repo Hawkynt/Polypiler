@@ -13,6 +13,8 @@
 # `adapter` is C#, the members of a public static class named by `type`: it calls the classes of `uses` where a
 # driver cannot - overloads, objects, streams, tuples -, is compiled with the original and translated with the
 # used types, and only calls; what a translation gets wrong is not repaired in it (#4042).
+# A public method of it the entry does not list runs with the original only: the encoder of a decoder whose
+# encoder is no part of the entry (#4221).
 schema: 1
 entries:
   - id: checksum.adler
@@ -1240,3 +1242,202 @@ entries:
         vectors:
           - { arguments: ['010001', '1'], expected: '05', source: 'ISO/IEC 18181-1, u(n): the lowest bit first' }
       - { name: Numbers, vectors: [] }
+  - id: codec.fastlz
+    fixture: cwb.dictionary.fastlz
+    type: FastLzBlock
+    uses: [FastLzCompressor, FastLzDecompressor]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => FastLzCompressor.Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length) => FastLzDecompressor.Decompress(data, length);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['616263'], expected: '02616263', source: 'FastLZ, the block format of its README: a run of three literals at level 1' }
+      - name: Decompress
+        throws: true
+        decodes: FastLzBlock.Compress
+        vectors:
+          - { arguments: ['026162638002', '9'], expected: '616263616263616263', source: 'FastLZ, the block format of its README: three literals, a short match of six bytes from three before' }
+          - { arguments: ['40', '1'], expected: 'throws', source: 'FastLZ, the block format of its README: there are the levels 1 and 2 only' }
+  - id: codec.quicklz
+    fixture: cwb.dictionary.quicklz
+    type: QuickLzBlock
+    uses: [QuickLzCompressor, QuickLzDecompressor, QuickLzCompressionLevel]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => QuickLzCompressor.Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length) => QuickLzDecompressor.Decompress(data, length);
+    methods:
+      - { name: Compress, vectors: [] }
+      - { name: Decompress, throws: true, decodes: QuickLzBlock.Compress, vectors: [] }
+  - id: codec.lzrw3
+    fixture: cwb.dictionary.lzrw3
+    type: Lzrw3Block
+    uses: [Lzrw3Compressor, Lzrw3Table, Lzrw3Decompressor]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => Lzrw3Compressor.Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => Lzrw3Decompressor.Decompress(data);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: [''], expected: '01000000', source: 'R. N. Williams, old_lzrw3.c: nothing is stored behind the flag' }
+          - { arguments: ['6162636465'], expected: '010000006162636465', source: 'R. N. Williams, old_lzrw3.c: a copy where the packed form is longer' }
+      - name: Decompress
+        throws: true
+        decodes: Lzrw3Block.Compress
+        vectors:
+          - { arguments: ['0000000001000F00'], expected: '313233343536373839303132333435363738', source: 'R. N. Williams, old_lzrw3.c: an entry of the table nothing wrote stands for the start string' }
+          - { arguments: ['0000'], expected: 'throws', source: 'R. N. Williams, old_lzrw3.c: the flag takes four bytes' }
+  - id: codec.lzp
+    fixture: cwb.dictionary.lzp
+    type: LzpBlock
+    uses: [LzpCompressor, LzpDecompressor]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => LzpCompressor.Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => LzpDecompressor.Decompress(data);
+    methods:
+      - { name: Compress, vectors: [] }
+      - { name: Decompress, throws: true, decodes: LzpBlock.Compress, vectors: [] }
+  - id: codec.lzrle
+    fixture: cwb.dictionary.lzrle
+    type: LzrleBlock
+    uses: [LzrleCompressor, LzrleDecompressor, LzrleConstants, HashChainMatchFinder, IMatchFinder, Match, SimdMatchLength]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => LzrleCompressor.Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => LzrleDecompressor.Decompress(data);
+    methods:
+      - { name: Compress, vectors: [] }
+      - { name: Decompress, throws: true, decodes: LzrleBlock.Compress, vectors: [] }
+  - id: codec.xpress
+    fixture: cwb.dictionary.xpress
+    type: XpressBlock
+    uses: [XpressDecompressor, XpressConstants]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => new XpressCompressor().Compress(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length) => XpressDecompressor.Decompress(data, length);
+    methods:
+      - name: Decompress
+        throws: true
+        decodes: XpressBlock.Compress
+        vectors:
+          - { arguments: ['3F0000006162636465666768696A6B6C6D6E6F707172737475767778797A', '26'], expected: '6162636465666768696A6B6C6D6E6F707172737475767778797A', source: 'MS-XCA 3.1, the alphabet, literals only' }
+          - { arguments: ['FFFFFF1F61626317000FFF2601', '300'], expected: '616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263616263', source: 'MS-XCA 3.1, 300 bytes of abc' }
+  - id: codec.lz5
+    fixture: cwb.dictionary.lz5
+    type: Lz5Block
+    uses: [Lz5Encoder, Lz5Decoder, LhaMatchFinder]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => Lz5Encoder.Encode(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data, int length) => Lz5Decoder.Decode(data, length);
+    methods:
+      - { name: Compress, vectors: [] }
+      - name: Decompress
+        throws: true
+        decodes: Lz5Block.Compress
+        vectors:
+          - { arguments: ['07616263EEF3', '9'], expected: '616263616263616263', source: 'LArc -lz5-, the format as lhasa reads it: three literals and six bytes from ring position 0xFEE' }
+  - id: codec.yay0
+    fixture: cwb.dictionary.nintendo
+    type: Yay0Block
+    uses: [NintendoLzCodecs]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => NintendoLzCodecs.CompressYay0(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => NintendoLzCodecs.DecompressYay0(data);
+    methods:
+      - { name: Compress, vectors: [] }
+      - { name: Decompress, throws: true, decodes: Yay0Block.Compress, vectors: [] }
+  - id: codec.lz77-tokens
+    fixture: cwb.dictionary.lz77
+    type: Lz77Tokens
+    uses: [Lz77Compressor, Lz77Token, HashChainMatchFinder, IMatchFinder, Match, SimdMatchLength]
+    adapter: |
+      // A token is its literal, or 1 and the distance and the length, each lowest byte first.
+      public static byte[] Tokens(ReadOnlySpan<byte> data) {
+        var output = new List<byte>();
+        foreach (var token in new Lz77Compressor(new HashChainMatchFinder(32768)).Compress(data)) {
+          output.Add((byte)(token.IsLiteral ? 0 : 1));
+          output.Add(token.Literal);
+          output.Add((byte)token.Distance);
+          output.Add((byte)(token.Distance >> 8));
+          output.Add((byte)token.Length);
+          output.Add((byte)(token.Length >> 8));
+        }
+
+        return output.ToArray();
+      }
+    methods:
+      - name: Tokens
+        vectors:
+          - { arguments: ['616263616263616263'], expected: '006100000000006200000000006300000000010003000600', source: 'LZ77 by definition: three literals and a copy of six bytes from three before' }
+  - id: transform.rle
+    fixture: cwb.transforms.rle
+    type: RleBlock
+    uses: [RunLengthEncoding, SimdRunScan]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => RunLengthEncoding.Encode(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => RunLengthEncoding.Decode(data);
+    methods:
+      - name: Compress
+        vectors:
+          - { arguments: ['07070709'], expected: '03070109', source: 'run-length encoding by definition: a count and its byte' }
+      - name: Decompress
+        throws: true
+        decodes: RleBlock.Compress
+        vectors:
+          - { arguments: ['03070109'], expected: '07070709', source: 'run-length encoding by definition: a count and its byte' }
+          - { arguments: ['03'], expected: 'throws', source: 'run-length encoding by definition: a count without its byte' }
+  - id: transform.delta-rle
+    fixture: cwb.transforms.delta-rle
+    type: DeltaRleBlock
+    uses: [DeltaRleEncoding, DeltaFilter]
+    adapter: |
+      public static byte[] Compress(ReadOnlySpan<byte> data) => DeltaRleEncoding.Encode(data);
+      public static byte[] Decompress(ReadOnlySpan<byte> data) => DeltaRleEncoding.Decode(data);
+    methods:
+      - { name: Compress, vectors: [] }
+      - { name: Decompress, throws: true, decodes: DeltaRleBlock.Compress, vectors: [] }
+  - id: transform.bcj
+    fixture: cwb.transforms.bcj
+    type: BcjBlock
+    uses: [BcjFilter]
+    adapter: |
+      public static byte[] EncodeX86(ReadOnlySpan<byte> data) => BcjFilter.EncodeX86(data);
+      public static byte[] DecodeX86(ReadOnlySpan<byte> data) => BcjFilter.DecodeX86(data);
+      public static byte[] EncodeArm(ReadOnlySpan<byte> data) => BcjFilter.EncodeArm(data);
+      public static byte[] DecodeArm(ReadOnlySpan<byte> data) => BcjFilter.DecodeArm(data);
+      public static byte[] EncodeArmThumb(ReadOnlySpan<byte> data) => BcjFilter.EncodeArmThumb(data);
+      public static byte[] DecodeArmThumb(ReadOnlySpan<byte> data) => BcjFilter.DecodeArmThumb(data);
+      public static byte[] EncodePowerPC(ReadOnlySpan<byte> data) => BcjFilter.EncodePowerPC(data);
+      public static byte[] DecodePowerPC(ReadOnlySpan<byte> data) => BcjFilter.DecodePowerPC(data);
+      public static byte[] EncodeSparc(ReadOnlySpan<byte> data) => BcjFilter.EncodeSparc(data);
+      public static byte[] DecodeSparc(ReadOnlySpan<byte> data) => BcjFilter.DecodeSparc(data);
+      public static byte[] EncodeIA64(ReadOnlySpan<byte> data) => BcjFilter.EncodeIA64(data);
+      public static byte[] DecodeIA64(ReadOnlySpan<byte> data) => BcjFilter.DecodeIA64(data);
+      public static byte[] EncodeArm64(ReadOnlySpan<byte> data) => BcjFilter.EncodeArm64(data);
+      public static byte[] DecodeArm64(ReadOnlySpan<byte> data) => BcjFilter.DecodeArm64(data);
+      public static byte[] EncodeRiscV(ReadOnlySpan<byte> data) => BcjFilter.EncodeRiscV(data);
+      public static byte[] DecodeRiscV(ReadOnlySpan<byte> data) => BcjFilter.DecodeRiscV(data);
+    methods:
+      - name: EncodeX86
+        vectors:
+          - { arguments: ['E8000000000000'], expected: 'E8050000000000', source: 'Branch conversion by definition, a relative target becomes an absolute one: CALL at 0, the next instruction is at 5' }
+      - name: DecodeX86
+        vectors:
+          - { arguments: ['E8050000000000'], expected: 'E8000000000000', source: 'Branch conversion by definition, a relative target becomes an absolute one: CALL at 0, the next instruction is at 5' }
+      - name: EncodeArm
+        vectors:
+          - { arguments: ['000000EB'], expected: '020000EB', source: 'Branch conversion by definition, a relative target becomes an absolute one: BL at 0, the program counter is 8 further' }
+      - { name: DecodeArm, vectors: [] }
+      - { name: EncodeArmThumb, vectors: [] }
+      - { name: DecodeArmThumb, vectors: [] }
+      - name: EncodePowerPC
+        vectors:
+          - { arguments: ['0000000048000001'], expected: '0000000048000005', source: 'Branch conversion by definition, a relative target becomes an absolute one: bl at 4' }
+      - { name: DecodePowerPC, vectors: [] }
+      - { name: EncodeSparc, vectors: [] }
+      - { name: DecodeSparc, vectors: [] }
+      - { name: EncodeIA64, vectors: [] }
+      - { name: DecodeIA64, vectors: [] }
+      - { name: EncodeArm64, vectors: [] }
+      - { name: DecodeArm64, vectors: [] }
+      - { name: EncodeRiscV, vectors: [] }
+      - { name: DecodeRiscV, vectors: [] }
