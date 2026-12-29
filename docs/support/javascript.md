@@ -326,7 +326,8 @@ a list or a typed array),
 `codePointAt`,
 `switch` on a string and `for…of` by code point,
 as `JavaScriptStringApi` lists them,
-and `/pattern/flags.test(s)` of a regular-expression literal with the matches of ECMAScript in C# and JavaScript ([regular expressions](../reference/string-operations.md#regular-expressions));
+and `/pattern/flags.test(s)` of a regular-expression literal with the matches of ECMAScript in C# and JavaScript,
+the flag `u` and `\p{L}` among them (#3768) ([regular expressions](../reference/string-operations.md#regular-expressions));
 `localeCompare`,
 case mapping and other regular expressions are refused by name.
 [Numbers to text and back](../reference/number-text.md) by ECMA-262's rules:
