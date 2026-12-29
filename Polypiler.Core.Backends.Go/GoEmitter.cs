@@ -229,6 +229,10 @@ public static partial class GoEmitter {
     // Behind every pass that reads the type of a literal.
     tree = GoPlainElements.Run(tree);
 
+    // Behind the lists, which know what an append to a string does and nothing of a builder.
+    if (Runs(TextBuilders, passes))
+      tree = GoTextBuilders.Run(tree);
+
     var result = GoTargetPasses.Pipeline.Run(tree!, profile, passes);
     return (result with { Applications = [.. appended, .. result.Applications] }, writer.HelperTexts);
   }
@@ -319,6 +323,9 @@ public static partial class GoEmitter {
 
     return Runs(LoopLengths, passes) ? GoTextUnits.Run(module) : module;
   }
+
+  /// <summary>The part of O0455 that runs over the tree (#4247): strings a loop appends to (<see cref="GoTextBuilders"/>).</summary>
+  public static PassEntry TextBuilders { get; } = new("O0455", "string builder recognition", PassStage.Target, PassKind.Optional);
 
   /// <summary>
   /// Whether the backend writes a floating-point operation of the table itself: only those that have
