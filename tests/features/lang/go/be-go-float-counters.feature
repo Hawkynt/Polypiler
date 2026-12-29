@@ -29,11 +29,11 @@ Feature: Go backend: counters of loops
     Then the package does not contain "pos float64"
     And "p" of 0 is 2660083 and of 1 is 8424884
 
-  Scenario: A position in a loop a quotient bounds stays a float
-    Given the JavaScript source "export function q(n) { const a = [3, 1, 4, 1]; const m = (n | 0) / 2; let t = 0; let pos = 0; for (let r = 0; r < m; r++) { t = (t * 7 + a[pos]) | 0; pos += 2; } return t; }"
+  Scenario: A position by 16 in a loop a root bounds stays a float
+    Given the JavaScript source "export function q(n) { const a = [3, 1, 4, 1]; const m = Math.sqrt(n | 0); let t = 0; let pos = 0; for (let r = 0; r < m; r++) { t = (t * 7 + a[(pos >> 4) & 3]) | 0; pos += 16; } return t; }"
     When it is translated to Go
     Then the package contains "pos float64"
-    And "q" of 4 is 25 and of 1 is 3
+    And "q" of 4 is 22 and of 1 is 3
 
   Scenario: The test of an index in front of a read compares integers
     Given the JavaScript source "export function f(n) { const a = [3, 1, 4, 1, 5, 9, 2]; let t = n | 0; for (let i = 0; i < a.length; i += 2) t = (t * 7 + (a[i] | 0) + (a[i + 1] | 0) + (a[i - 1] | 0)) | 0; return t; }"

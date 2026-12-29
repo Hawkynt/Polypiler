@@ -130,7 +130,8 @@ public static class ShowcaseCommand {
     return [.. order.Where(b => grouped[b].Count > 0).Select(b => new ShowcaseTarget(b, grouped[b]))];
   }
 
-  private static IReadOnlyList<string>? ResolvePolypiler(string currentDirectory, string? explicitPath) {
+  /// <summary>The command line that starts a named or the built <c>polypiler</c>, or <see langword="null"/> without one.</summary>
+  internal static IReadOnlyList<string>? ResolvePolypiler(string currentDirectory, string? explicitPath) {
     if (explicitPath is not null) {
       var full = Path.GetFullPath(Path.Combine(currentDirectory, explicitPath));
       if (!File.Exists(full))

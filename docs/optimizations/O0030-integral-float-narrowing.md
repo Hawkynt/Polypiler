@@ -412,6 +412,67 @@ A remainder of whole numbers whose divisor lies above zero is a whole number as 
 is `[0, divisor - 1]`, or less where the dividend is, so that an index that goes round, `p = (p + 1) % 72`, settles. The
 remainder of a dividend that may be negative may be `-0`: a variable written with it stays a float.
 
+So is a minimum, a maximum or a choice of whole numbers ([#3910](https://github.com/Hawkynt/Polypiler/issues/3910)), and the floor, ceiling or
+truncation of one. A quotient by a positive whole constant is one when it is rounded: `x / 4` for the floor and the
+truncation, `(x + 3) / 4` for the ceiling, as long as `x` is not negative and below 2^52. Integers cut towards zero, so
+of a dividend that may be negative only the floor by a power of two is taken, as a shift. A saturation of a whole number
+the type may not hold is a minimum and a maximum of the integer. An `f64` compared with an integer is wanted as an
+integer like one converted to it.
+
+```go
+// darkcrypt-rc6-512.js, before
+c := max(float64(1.0), math.Floor(float64(d.KeySize)/4.0))
+iterations := 3.0 * max(c, tABLESIZE)
+for k := float64(0.0); k < iterations; k += 1.0 {
+// after
+c := max(int32(1), d.KeySize>>2)
+iterations := 3 * max(c, 44)
+for k := int32(0); k < iterations; k++ {
+```
+
+A bound need not be a whole number to bound one ([#3909](https://github.com/Hawkynt/Polypiler/issues/3909)): `i < q` with `q` between two whole
+numbers says that `i` is below the higher one. The range of a bound is that of its sums, quotients by positive
+constants, minima, maxima, roundings, choices and variables, up to three variables deep; a minimum is bounded from above
+by either side alone. A bound that is NaN makes its comparison false, so what it says never applies. `i < n / 4` of whole
+numbers is `i * 4 < n`, which a double answers alike while both stay below 2^52.
+
+Where no condition bounds a variable, a check may ([#3908](https://github.com/Hawkynt/Polypiler/issues/3908)): behind a conversion of `v + c` that
+traps outside its type, `v + c` lies in the type. A statement tells that of the conversions it always runs, not of those
+behind `&&` or in a choice, a closure or a block value, and of the variables it does not write; the condition of an `if`
+tells it to both branches. It holds up to a write of the variable, and in the step of a `for` whose body nothing
+continues. The variable has 64 bits, since its step may pass the largest `i32` by one, where the next check traps as
+before. No check is dropped for what another one says.
+
+```go
+// spook.js, before
+for i2 := float64(0.0); i2 < remaining; i2 += 1.0 {
+	t2 := (*state)[plyFloatToInt32Checked(i2)]
+// after
+for i2 := int64(0); float64(i2) < remaining; i2++ {
+	t2 := (*state)[i2]
+```
+
+What is left are positions nothing in the program bounds: a decompressor reads until its data says stop. They are bounded
+by time ([#3919](https://github.com/Hawkynt/Polypiler/issues/3919)). **This is an assumption, the only one of this kind here:** no program runs one step of a
+variable more than 2^49 times, which at a step a nanosecond is six days and a half. A position that begins with whole
+numbers near 0 and steps by at most 15 in all is below 2^53 until then, so that the `i64` and the double are the same
+number. It is the last resort, behind conditions, passes and checks, and never gives an `i32`. Such a variable
+is an integer only where something reads it as one or compares it with one: being stepped is no reason, since a counter that is only
+added to a float would be converted in every pass. A step by an `i32` nothing is known of would reach 2^53 in 2^22
+passes, so it stays a float.
+
+```go
+// suffix-tree.js, before
+t6 := uint32((*data)[plyFloatToInt32Checked(pos)])
+t7 := uint32((*data)[plyFloatToInt32Checked(pos+1.0)])
+t10 := uint32((*data)[plyFloatToInt32Checked(pos+2.0)])
+offset := pack32LE(t6, t7, t10, uint32((*data)[plyFloatToInt32Checked(pos+3.0)]))
+pos += 4.0
+// after
+offset := binary.LittleEndian.Uint32((*data)[pos:])
+pos += 4
+```
+
 An `f64` parameter is such a variable too, which the calls of the module write
 ([#3519](https://github.com/Hawkynt/Polypiler/issues/3519)). Its interval is the union of those of its arguments, found
 to a fixed point over the calls; one that still grows after 16 rounds is given up. It becomes an integer where the
