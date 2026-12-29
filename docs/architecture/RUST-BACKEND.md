@@ -79,7 +79,8 @@ name escapes as a raw identifier (`r#gen`). A method of the source named as a me
 through a trait of the prelude or a derive - `clone`, `clone_from`, `clone_into`, `to_owned`, `as_ref`, `borrow`,
 `borrow_mut`, `into`, `try_into`, `type_id`, `eq`, `ne` - keeps its name and is called by its path, `Shake256::clone(&base)`:
 `base.clone()` would find `Rc::clone` before the object's own method and share the object where the source copies it
-(the SHAKE256 sponge of asymmetric/hawk.js, #3223). The MSRV decides the rows of `RustCapabilities`:
+(the SHAKE256 sponge of asymmetric/hawk.js, #3223). So is `drop`, where `h.drop()` would find `Rc`'s destructor and
+rustc refuses it (E0040, #4175); a plain struct has none and keeps `h.drop()`, a free function `drop` its name. The MSRV decides the rows of `RustCapabilities`:
 
 | Row | Since | Without it |
 | --- | --- | --- |
