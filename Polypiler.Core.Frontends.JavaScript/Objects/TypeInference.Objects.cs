@@ -32,11 +32,9 @@ internal sealed partial class TypeInference {
     if (key == "name" && store.Right is StringLiteral && owner.Lineage.Any(type => type.IsLibrary))
       return null;
 
-    // The objects that never get the key lack it, which the field beside it says (#3834).
     var field = new ClassField(key, new Variable(ClassModel.IrName(key), store.Left, false), null) {
       Undefined = new Identifier("undefined") { Range = store.Range, Location = store.Location },
-      IsLate = true,
-      Deletable = true
+      IsLate = true
     };
     starting.Fields.Add(field);
     this.Reach(field.Variable, JsType.UndefinedValue, store);

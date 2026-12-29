@@ -133,6 +133,15 @@ public sealed class JavaScriptDeleteTests {
     Assert.That(kept.Fields.Select(field => field.Name), Is.EqualTo(new[] { "a", "b" }));
   }
 
+  /// <summary>Boundary: a key a store adds pays for the field beside it only where a copy meets an object with a key of its own.</summary>
+  [TestCase("const o = [c, { a: 4, b: 5 }][1]; const t = new T(); for (const k of Object.keys(o)) t[k] = o[k];", false)]
+  [TestCase("const t = new C(); for (const k of Object.keys(c)) t[k] = c[k];", true)]
+  [TestCase("", false)]
+  public void AKeyAddedLater_HasTheFieldBesideItOnlyForACopyThatNeedsIt(string copy, bool expected) {
+    var module = Import("class T { constructor() { this.a = 0; this.b = 0; } }\n" + Pair + "export function f() { const c = new C(); c.z = 1; " + copy + " return `${c.z}`; }");
+    Assert.That(module.Types.OfType<IrClassType>().SelectMany(type => type.Fields).Any(field => field.Name == "z$deleted"), Is.EqualTo(expected));
+  }
+
   /// <summary>Error paths: what a delete cannot be, and the reads that would tell a gone key from one that is there.</summary>
   [TestCase(Pair + "export function f() { const c = new C(); return `${delete c.b}`; }", "'delete' is not supported yet")]
   [TestCase("export function f() { const a = [1, 2]; delete a[0]; return `${a.length}`; }", "'delete of a[0], which is no key of an object' is not supported yet")]

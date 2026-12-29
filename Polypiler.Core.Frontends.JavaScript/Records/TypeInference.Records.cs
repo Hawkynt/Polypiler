@@ -130,13 +130,14 @@ internal sealed partial class TypeInference {
   /// <c>v</c> is. Says whether a type changed.
   /// </summary>
   private bool KeyedStore(Flow flow) {
+    var kept = this.KeepsItsOwn(flow);
     if (flow.Target!.Creation is not { } creation || this.Names.ClassNamed(creation.Callee) is not { IsValue: false, IsLibrary: false } created
         || this.Of(flow.Source!) is not { Kind: JsKind.Object, IsAbsent: false, Class: { } source })
-      return false;
+      return kept;
 
     var store = (AssignmentExpression)flow.Node;
     var copied = store.Right is MemberExpression { Computed: true, Object: Identifier read, Property: Identifier } && flow.Source is Identifier origin && read.Name == origin.Name;
-    var changed = false;
+    var changed = kept;
     foreach (var type in this.Shapes.Classes.Below(source)) {
       var lacking = type.Keys.Where(key => created.Field(key) is null && !created.HasInstanceMember(key)).ToList();
       if (lacking.Count == 0) {
@@ -161,12 +162,35 @@ internal sealed partial class TypeInference {
           changed = true;
         }
 
+        // Where a copy of the copy asks whether it has the key, the object it comes from has to say so first (#3834).
+        if (copied && field.Deletable && type.Field(key) is { IsLate: true, Deletable: false } late) {
+          late.Deletable = true;
+          changed = true;
+        }
+
         var value = copied ? type.Field(key)?.Variable.Type ?? JsType.Unknown : this.Of(store.Right);
         changed |= this.Reach(field.Variable, value.Stored(), store.Right);
       }
     }
 
     return changed;
+  }
+
+  /// <summary>
+  /// A copy of the keys into an object whose class has one a store adds to some of the objects it comes from (#3834): the object
+  /// keeps its own value where the source lacks the key, so the source says whether it has it. A class without the key reads the
+  /// undefined the copy takes as the key it lacks, and needs no such field. Says whether a field changed.
+  /// </summary>
+  private bool KeepsItsOwn(Flow flow) {
+    if (flow.Target!.Type.Class is not { } target || this.Of(flow.Source!).Class is not { } source)
+      return false;
+
+    var asked = this.Shapes.Classes.Below(source).SelectMany(type => type.Keys.Select(type.Field)).OfType<ClassField>()
+      .Where(field => field is { IsLate: true, Deletable: false } && target.Field(field.Key) is not null).ToList();
+    foreach (var field in asked)
+      field.Deletable = true;
+
+    return asked.Count > 0;
   }
 
   /// <summary>A property of an object literal or a pattern that is a name and a value, or <see langword="null"/>.</summary>

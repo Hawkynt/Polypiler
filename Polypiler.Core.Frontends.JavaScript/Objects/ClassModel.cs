@@ -80,13 +80,13 @@ internal sealed record ClassField(string Key, Variable Variable, Node? Initializ
   /// </summary>
   public IrField? Kind { get; set; }
 
-  /// <summary>Whether an object of the class may lack the key: a <c>delete</c> of the file removes it, or a store adds it later (#3834).</summary>
+  /// <summary>Whether an object of the class says that it lacks the key: a <c>delete</c> of the file may remove it, or a copy asks for one a store adds later (#3834).</summary>
   public bool Deletable { get; set; }
 
   /// <summary>
   /// The field beside it in the IR that says whether a <c>delete</c> removed the key, which a store gives back (#3834): false
   /// as the object is made, true for a key a store adds later, a literal lacks or a copy has yet to take. Only a class a
-  /// <c>delete</c> or such a store reaches pays for it; <see langword="null"/> for any other field.
+  /// <c>delete</c> or such a copy reaches pays for it; <see langword="null"/> for any other field.
   /// </summary>
   public IrField? Deleted { get; set; }
 
