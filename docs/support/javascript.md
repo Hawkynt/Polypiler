@@ -95,7 +95,8 @@ an Array of Arrays whose elements reach a list holds lists,
 through a `for…of`,
 an element read and the function or method that returns it (#2511);
 `Uint8Array.from(a)` and the `from` of every typed array make what `new Uint8Array(a)` makes (#2515);
-an array of narrower numbers a function only reads is copied into the wider array it expects (#2519);
+an array of narrower numbers a function only reads is copied into the wider array it expects (#2519),
+`slice` of it counting as a read (#3542);
 a function of the file that only reads an Array is copied once per element type its calls pass when one is a typed array or stated,
 named after it (`sha512Hash<u8[]>`, #2849);
 a constructor function that gives its instances methods with `this.m = function (…) { … }`,
@@ -884,6 +885,8 @@ an Array made empty and filled at indices no counter steps,
 as a table filled through a permutation,
 leaves holes and is a list of optional numbers whose holes read undefined,
 and any other Array throws a RangeError 'store past the end leaves a hole' (#2732);
+a store past the end of an Array of arrays built by index grows it with holes that read undefined (#3952),
+and a callback method that skips holes, as `forEach` and `map` do, is refused for an Array that may have them;
 an element read outside a list of objects is null and a store past its end grows it with null references,
 where the module never tells null from undefined at the value (#3372);
 a destructuring swap of a literal of lists is typed by the lists (#2758);
@@ -935,4 +938,15 @@ an operator takes the member of its other operand's kind and throws node's `Type
 `Number`,
 `===` and a test of truth ask the tag,
 and an operator on two such values is refused by name (#3015);
-`toString` of a number or a `BigInt` that may be absent traps where node throws its TypeError (#2996).
+`toString` of a number or a `BigInt` that may be absent traps where node throws its TypeError (#2996);
+a field of `this` that `if (!this.f) throw`,
+`if (this.f === null) return`,
+an `||` of such tests,
+`if (this.f && …)` or `?:` proves present reads present behind the test,
+while neither the test nor anything between may write it,
+directly or through a function,
+constructor,
+field initializer,
+getter,
+setter,
+generator or callback it may run (#2995).

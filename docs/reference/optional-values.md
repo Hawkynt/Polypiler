@@ -98,6 +98,9 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 | a `BigInt` both `null` and `undefined` reach (#2850) | `bigint?{null\|undefined}`; JavaScript writes it, C#, Python, Rust and C++ refuse it by name (`PLY0103`), as no struct holds a `bigint` yet | import, JavaScript |
 | arithmetic on two `BigInt`s that may both be absent, a unary operator on one (#2850) | - | `PLY1102`: node makes the Number 0 of `null * null` and -1 of `~null` |
 | `x.toString()` or `x.toString(r)` of a number or a `BigInt` that may be absent (#2996) | `IrUnwrap` of the receiver, which traps exactly where node throws its TypeError for a method of `null` | supported |
+| `!x` or `if (x)` of a `BigInt` that may be null (#2996) | false where it is `null` or `0n` | supported |
+| a field of `this` read behind `if (!this.f) throw`, `if (this.f === null) return`, an `\|\|` of such tests, or inside `if (this.f && ...)`, with nothing between that may write it (#2995) | `IrUnwrap` marked tested: the value | supported |
+| the same read with a store of the key, or a call, `new`, field initializer, getter, setter, generator, callback or `await` that may reach one, between or in the test itself (#2995) | the field as it is | as without the test |
 | a string that `null` reaches (#1370): a field set to `null` and later to a string | `str` that holds `null`; `!s` tests `null` and `""`, `s + 'x'` writes `null`, `s \|\| 'x'` is a string | supported |
 | `null` stored where JSDoc states an array without `null` (#1403): `/** @type {uint8[]} */ let r = null`, a field `this.d = null` later given a list | the array or list that may be `null`: the values, not the JSDoc, decide; `!r` and `r === null` test it, `r.length` of `null` traps with `IrTrap.NullReference`, as node throws a TypeError; a list no absent value reaches stays never `null` | supported |
 | `null` passed where JSDoc states an array parameter without `null` (#2396): `/** @param {uint8[]} output */ f(output)` called `f(null)`, as `panama.js` says "null if no output needed" | a parameter of the array or list that may be `null`, whatever the order of the calls; `if (output)` tests it | supported |
@@ -210,7 +213,8 @@ them is a `const std::string&`, a `const std::shared_ptr<T>&` or a `const std::f
 a call counts no references and copies no closure. It is a value of its own where the function gives it
 another one, and where the function is called with a field, a global, an element or a captured variable it
 may replace, or with a part of an object or a list it may let go (#3226): the module gives a place on the
-way to the argument another value, and the effect summary of the function names it.
+way to the argument another value, and the function writes it, or something it runs does. An operation of a list, a map or a set
+writes the elements of containers with its element type, and a virtual call what every method of its slot writes (#3751).
 
 A method runs on the object its place held at the call. Where the method may give that place another object,
 by the same rule, the call holds the object in a `std::shared_ptr` of its own until the method returns:
