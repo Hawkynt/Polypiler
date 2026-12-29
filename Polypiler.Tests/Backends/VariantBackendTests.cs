@@ -7,7 +7,6 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.Batch;
 using Polypiler.Core.Backends.Cpp;
 using Polypiler.Core.Backends.CSharp;
-using Polypiler.Core.Backends.Go;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Backends.Jvm;
 using Polypiler.Core.Backends.Msil;
@@ -217,7 +216,6 @@ public sealed class VariantBackendTests {
 
   private static IEnumerable<TestCaseData> Others() {
     yield return new TestCaseData("rust", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => RustEmitter.Check(module, RustProfile.Default)));
-    yield return new TestCaseData("go", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => GoEmitter.Check(module, GoProfile.Default)));
     yield return new TestCaseData("cpp", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => CppEmitter.Check(module, CppProfile.Default)));
     yield return new TestCaseData("jvm", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => JvmEmitter.Check(module, JvmProfile.Default)));
     yield return new TestCaseData("msil", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => MsilEmitter.Check(module, MsilProfile.Default)));

@@ -45,8 +45,8 @@ public static partial class GoEmitter {
     /// <summary>An expression with the Go type of its IR type also where Go would give a constant another: an untyped literal is converted.</summary>
     private GoExpr Typed(GoExpr expression, IrType type) => IsUntyped(expression) ? this.Conversion(type, expression) : expression;
 
-    /// <summary>Whether a variable of a type is declared with the type: a union written as an interface, whose value would give <c>:=</c> the type of a member, or an interface, whose value may be written as the pointer to a class.</summary>
-    private static bool NeedsDeclaredType(IrType type) => type.InterfaceType is not null || (type.UnionType is { } union && !IsTaggedStruct(union));
+    /// <summary>Whether a variable of a type is declared with the type: a union written as an interface, whose value would give <c>:=</c> the type of a member, or an interface or <c>any</c>, whose value may be written as what it holds.</summary>
+    private static bool NeedsDeclaredType(IrType type) => type.InterfaceType is not null || type.IsVariant || IsRoot(type) || (type.UnionType is { } union && !IsTaggedStruct(union));
 
     /// <summary>A temporary of the function, declared with its value in the prelude.</summary>
     private GoIdent Hoist(GoExpr value, IrType type) {
@@ -113,7 +113,7 @@ public static partial class GoEmitter {
         IrNull { Type.IsFunction: true } => Name("nil"),
         IrThrowExpression thrown => this.Thrown(thrown),
         IrHost operation => this.Host(operation),
-        _ => this.Optional(expression) ?? this.Union(expression) ?? this.Exceptions(expression) ?? this.Objects(expression) ?? this.Lists(expression) ?? this.Inexpressible(expression switch {
+        _ => this.Optional(expression) ?? this.Union(expression) ?? this.Variant(expression) ?? this.Exceptions(expression) ?? this.Objects(expression) ?? this.Lists(expression) ?? this.Inexpressible(expression switch {
           IrNull missing => $"Null of {missing.Type}",
           IrIsNull test => $"IsNull of {test.Value.Type}",
           _ => KindOf(expression)

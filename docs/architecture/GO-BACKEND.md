@@ -700,7 +700,8 @@ a NaN again. The type decides, for every map of it alike:
 A loop visits the entries its body adds and passes over those it removes, as ECMA-262 asks (§24.1.5): a
 removed entry keeps the way back to the one in front of it. The slots of .NET have the order of insertion as
 long as nothing is removed; a loop over such a map in a module that removes from one of the type is
-`PLY2160`, and so is a checked loop whose body may insert. The identity of two maps is `PLY2151`.
+`PLY2160`, and so is a checked loop whose body may insert. Go compares a map with `nil` alone, so a type of
+maps the module compares by identity is ordered too, `a == b` of two pointers (#4392).
 O0501 removes the methods of `plyOrderedMap` nothing calls.
 
 A test for a key and the reads of its value behind it are one lookup of Go's own `map` (#3854, `Writing/GoEmitter.Lookups.cs`):
@@ -721,6 +722,27 @@ the first statement of the branch that may change a map of the type, in itself o
 variable, the field or the key another value; the operands of that statement still are. Behind it, in a loop that
 changes the map and in a closure the read is `plyMapGet`. A `BigInteger` has a zero of its own, so its two branches stay.
 Tests inside `&&` and `||` and maps that keep their order have the forms of the table above.
+
+## Values whose kind is known when the program runs
+
+The dynamic type of the IR ([variants](../reference/variants.md)) is `any` (#4392, `Writing/GoEmitter.Variants.cs`): a value
+holds what Go has for its kind, so a caller passes `"aes"` or `2.5` and reads a result with a type switch of its own.
+
+| IR | Go |
+| --- | --- |
+| a value of a kind Go has a type for | the payload: `int16(5)`, `2.5`, `"a"`, `[]any{…}`, `map[string]any{}`, `func([]any) any`, `*big.Int` |
+| `Empty`, a new variable or element | `nil` |
+| `Null`, `Undefined`, `Currency`, `Date`, `Decimal` | types the package declares where the module uses the kind: `type Null struct{}`, `type Undefined struct{}`, `type Currency int64`, `type Date float64`, `type Decimal []uint32` |
+| `Object` | the pointer to the object's own class, never to a struct embedded in it; `(*struct{})(nil)` for a reference that names none |
+| `String` whose text may be `null` | `(*string)(nil)` for `null`, else the `string`; only in a module that makes such a value is the text read through `plyText(v)`, a `*string` |
+| the tag | `plyVariantTag(v)`, a type switch over the kinds; `invalid cast` for a value of any other type, which only a caller can pass |
+| the payload | a type assertion, `v.(float64)`, `int64(v.(Currency))`, which panics for another kind; `plyObject(v)` for an object |
+| a reference of the root object type | `any`; a cast or a type test to a class is a type switch, as for an interface |
+
+A variable is declared `var v any = …` where its value would give `:=` the type of the payload. Refused (`PLY2151`): the
+identity of two functions in a module that makes one a value, since Go compares a function with `nil` alone, and an
+exception of the library as an object. Where only a caller can pass functions, comparing two of them panics with
+`identity of two functions`.
 
 ## Lazy sequences
 
