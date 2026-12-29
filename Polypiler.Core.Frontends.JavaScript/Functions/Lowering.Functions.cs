@@ -26,6 +26,9 @@ internal sealed partial class Lowering {
   private IrLambda Lambda(Candidate candidate) {
     var model = types.ModelOf(candidate);
     var (outerModel, locals, returnType, receiver, assigned) = (this._model, this._locals.ToList(), this._returnType, this._receiver, this._assigned);
+    // The temporaries of the body are the lambda's own, declared at its start, not in the function around it (#3825).
+    var outerBound = this._bound.ToList();
+    this._bound.Clear();
     this._model = model;
     this._locals.Clear();
     if (candidate.Function is not ArrowFunctionExpression)
@@ -66,15 +69,21 @@ internal sealed partial class Lowering {
           this.Effect(concise, statements);
           statements.Add(new IrReturn(this.Value(place, this._returnType)));
         } else {
-          statements.Add(new IrReturn(this.Value(concise, this._returnType)));
+          statements.Add(new IrReturn(this.UndefinedOf(concise, this._returnType, statements) ?? this.Value(concise, this._returnType)));
         }
       } else {
         statements.AddRange(this.Block(((FunctionBody)candidate.Function.Body).Body).Statements);
       }
 
-      var body = new IrBlock(statements);
-      if (this._returnType != IrType.Void && !AlwaysReturns(body))
-        throw this.Unsupported(candidate.Anchor, "a function that can end without returning its value");
+      var bound = this.TakeBound();
+      var body = new IrBlock([.. bound, .. statements]);
+      if (this._returnType != IrType.Void && !AlwaysReturns(body)) {
+        // One that can end without its value returns undefined there, as a function of the file does (#2999).
+        if (!this._returnType.IsOptional && !this._returnType.IsNullable)
+          throw this.Unsupported(candidate.Anchor, "a function that can end without returning its value");
+
+        body = new IrBlock([.. bound, .. statements, new IrReturn(this._returnType.IsOptional ? None(this._returnType, true) : new IrNull(this._returnType))]);
+      }
 
       // A call through the value may pass more arguments than the function has parameters: it ignores them (#1408).
       var parameters = model.Parameters.Select(parameter => parameter.Parameter!).ToList();
@@ -87,9 +96,26 @@ internal sealed partial class Lowering {
       this._model = outerModel;
       this._locals.Clear();
       this._locals.AddRange(locals);
+      this._bound.Clear();
+      this._bound.AddRange(outerBound);
       (this._returnType, this._receiver, this._assigned) = (returnType, receiver, assigned);
       types.Enter(outerModel);
     }
+  }
+
+  /// <summary>
+  /// The undefined a call of a function that returns nothing yields, in a type that holds it: the call runs as a statement of its own
+  /// before it (#1593, #2999); <see langword="null"/> for any other value, and for a type that holds no undefined.
+  /// </summary>
+  private IrExpr? UndefinedOf(Expression value, IrType type, List<IrStmt> into) {
+    if (value is not CallExpression || types.Of(value).Kind != JsKind.Undefined)
+      return null;
+
+    IrExpr? undefined = type == IrType.Variant ? new IrVariantOf(IrVariantTag.Undefined, null) : type.IsOptional ? None(type, true) : type.IsNullable ? new IrNull(type) : null;
+    if (undefined is not null)
+      into.Add(new IrExprStmt(this.Expression(value)));
+
+    return undefined;
   }
 
   /// <summary>

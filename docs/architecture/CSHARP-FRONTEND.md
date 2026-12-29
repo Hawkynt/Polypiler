@@ -39,6 +39,9 @@ flowchart LR
 | [CSharpFrontend.cs](../../Polypiler.Core.Frontends.CSharp/CSharpFrontend.cs) | `Import`, Roslyn references, compiler diagnostics and the source list |
 | [Lowering.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.cs) | The module, declarations, method bodies, expressions and type mapping |
 | [Lowering.StaticClasses.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.StaticClasses.cs) | The static classes of the files, the host among them and the names of the others' members |
+| [Lowering.NestedTypes.cs](../../Polypiler.Core.Frontends.CSharp/Objects/Lowering.NestedTypes.cs) | Types nested in a class: their names, where they stand and what they use of the classes around them |
+| [Lowering.LooseMethods.cs](../../Polypiler.Core.Frontends.CSharp/References/Lowering.LooseMethods.cs) | Private and internal methods of a class with parameters by reference, as functions of the module |
+| [Lowering.ClassParts.cs](../../Polypiler.Core.Frontends.CSharp/Objects/Lowering.ClassParts.cs) | Classes declared in several `partial` parts: their members, bases and modifiers together |
 | [Lowering.TypeModules.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.TypeModules.cs) | Files that declare types and no static class: the name of the module and what of it is public |
 | [Integer/](../../Polypiler.Core.Frontends.CSharp/Integer/) | Symbol-based mapping of integer and bit APIs |
 | [Records/](../../Polypiler.Core.Frontends.CSharp/Records/), [Objects/](../../Polypiler.Core.Frontends.CSharp/Objects/) | Value records, classes and their declarations and bodies |
@@ -54,12 +57,13 @@ flowchart LR
 
 `CSharpFrontend.Import(path, source)` imports one file; the overload taking an ordered list of
 `CSharpSource` compiles several together. They hold static classes, each in one part or several,
-beside or nested in one another, and supporting types beside or inside them, or types alone. Namespaces and `using` directives are resolved by Roslyn.
+beside or nested in one another, and supporting types, whose classes may have several parts too, beside or inside them and one another, or types alone. Namespaces and `using` directives are resolved by Roslyn.
 
 The host class is the first static class that is public, with every class around it, or the first
 where none is. The module is named after it and its members keep their names. A field or method of
 any other static class is named after its class as well, `Tables_Crc`, with `_2`, `_3` and so on where
-the source has that name, and is public in the module where it and its class are public. The fields
+the source has that name, and is public in the module where it and its class are public. A static class
+inside a class that holds objects is named so too and is never the host. The fields
 of the other classes are initialised before the host's, in source order; an initializer that reads a
 field initialised after it is refused, as is a native function outside the host.
 
@@ -68,7 +72,7 @@ It is named after the first public type, or the first where none is public, foll
 `Rc4.cs` with the class `Rc4` makes `Rc4Module`, with `_2`, `_3` and so on where the source has that
 name. The name of the type alone would make the C# output rename the type, as its functions stand in
 a static class of the module's name. Where the source has every type `internal`, they are public in
-the module, as nothing could be reached from outside otherwise; their members keep their visibility.
+the module, but for private ones inside others, as nothing could be reached from outside otherwise; their members keep their visibility.
 Files that declare no such type are refused, and so are files that hold nothing but types whose form
 a use decides, such as a generic class: `a file of types that take their form from a use`.
 
@@ -190,12 +194,17 @@ nothing where it does not, as in `_ = unused;`.
 Unsafe source is parsed with `allowUnsafe`, but only the bounded pointer forms described in the
 pointer reference lower successfully.
 
-An assignment is a value in a chain and, of a variable, in any expression. `a[i] = a[i + 1] = v` becomes one
+An assignment, simple or compound, is a value in a chain and, of a variable, in any expression. `a[i] = a[i + 1] = v` becomes one
 store after the other from the inside out: the value is computed once, and the object, the array and
 the index of an outer target are copied to a temporary only where the right side could change them or
 where evaluating them may trap. `while ((c = Next()) != 0)` assigns the variable inside the condition.
-An assignment to anything else inside a larger expression, a compound assignment to anything but a
-variable whose value is used, and a discard in a chain are refused.
+`while ((v >>= 1) != 0)` is the same with the value `v >> 1`.
+An assignment to anything else inside a larger expression, `if ((this._count += 64) >= size)`, is a store in
+front of the statement, or at the end of the body of a `do`, and its value what was stored. It is taken where C#
+evaluates it always, once, and behind nothing that could trap or that it changes (#3859). Refused by kind are the
+others - `c && (a[0] = 2) > 1`, `a[i] + (this._n += 1)`, one in the condition of a `for`, in a `do` one to
+anything but a number in a field of `this` or behind a reference - and a discard in a chain. The steps
+`node.Count++` and `--list[i]` follow the same rules.
 
 `(a, b) = (b, a)` evaluates the arrays, the objects and the indices of its targets, then the right side, then
 stores from the left; what a store in between could change waits in a temporary, so a swap of two
@@ -246,10 +255,10 @@ initializer or in an argument of the base class, a lambda in an initializer over
 writes, and a primary constructor of a struct. In a derived class an initializer may read parameters where
 its value cannot trap, because C# runs it before the constructor of the base class and the IR after it.
 
-`ref`, `out` and `in` parameters are imported on methods of the static classes and on
-local functions that use nothing of the function around them only
+`ref`, `out` and `in` parameters are imported on methods of the static classes, on private and internal
+methods of other classes that are not generic, and on local functions that use nothing of the function around them only
 ([storage references](../reference/storage-references.md)), `params` nowhere, and a default value not
-on a lambda or a positional record class. A static constructor, unsupported static
+on a lambda or a positional record class. A static constructor that shows when it runs, unsupported static
 property, unknown BCL call or unsupported type is not silently omitted. Family-specific diagnostics are
 listed in the [error catalogue](../errors/README.md).
 

@@ -1,0 +1,17 @@
+# An algorithm the file registers without a single test case: refused with PLY0903 "returned no vector" (#600).
+schema: 1
+family: demo-no-tests
+repository: Hawkynt/Polypiler
+issue: CAT-IMPORT-TOOL
+take: [identity, vectors]
+entries:
+  - id: demo.checksum.xorsum
+    title: XOR sum
+    summary: An 8-bit XOR checksum with a seed
+    path: tests/fixtures/infra/cipher-mini/algorithms/checksum/xorsum.js
+    language: javascript
+    exports: [{name: xorsum, signature: "(bytes: u8[]) -> u8"}]
+    determinism: deterministic
+    exactness: bit-exact
+    vectors:
+      - {extractor: cipher-node, export: xorsum, algorithm: "XorSum-0"}

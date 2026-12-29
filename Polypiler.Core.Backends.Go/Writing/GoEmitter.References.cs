@@ -83,14 +83,14 @@ public static partial class GoEmitter {
 
       var target = this.Through(reference);
       return this.As(store.Value, this.PlaceType(reference)) switch {
-        IrConditional choice => this.AssignChoice(target, choice),
+        IrConditional choice => this.AssignChoice(target, choice, this.PlaceType(reference)),
         IrBinary binary when Reads(binary.Left) && Compound(binary) is { } op && this.WritesNothing(binary.Right) => [this.Updated(target, binary, op)],
         var value => [new GoAssign([target], "=", [this.Expression(value)])]
       };
     }
 
     /// <summary>Whether an operand is the address of a variable, which nothing evaluated behind it changes.</summary>
-    private bool IsFixed(IrExpr operand) => operand is IrRef { Place: var place } reference && (this._copied.ContainsKey(reference) || place is IrGlobalRef || IrReferences.Root(place) is not null);
+    private bool IsFixed(IrExpr operand) => operand is IrLocalRef { Local: var list } && this._slices.Contains(list) || operand is IrRef { Place: var place } reference && (this._copied.ContainsKey(reference) || place is IrGlobalRef || IrReferences.Root(place) is not null);
 
     /// <summary>
     /// Whether an operand reads a variable a later one passes by reference, or passes one a later one reads: Go
