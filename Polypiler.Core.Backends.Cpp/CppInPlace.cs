@@ -9,7 +9,8 @@ namespace Polypiler.Core.Backends.Cpp;
 /// <c>[&amp;]() -> T { … }()</c>. Legalization makes one of every statement inside an expression that does not run
 /// first in its statement (<see cref="IrBlockValues"/>). The lambda is gone when the expression is evaluated, so
 /// its body is part of the function around it: what only it captures stays a variable of that function, where
-/// what a closure captures lives in a cell both share.
+/// what a closure captures lives in a cell both share. One that only assigns the variable it returns is that
+/// assignment (#3505).
 /// </summary>
 internal static class CppInPlace {
 
@@ -23,9 +24,26 @@ internal static class CppInPlace {
       var front = IrBlockValues.Lower(function, IrBlockValueForms.None);
       return IrTree.Nodes(front.Body).OfType<IrBlockValue>().Any(block => IrTree.Nodes(block).OfType<IrAwait>().Any())
         ? front
-        : IrBlockValues.Lower(function, IrBlockValueForms.Lambda);
+        : Assigning(IrBlockValues.Lower(function, IrBlockValueForms.Lambda));
     })]
   };
+
+  private static IrFunction Assigning(IrFunction function) => function with { Body = Assigning(function.Body) };
+
+  /// <summary>A block whose lambdas called in place that only assign the variable they return are assignments.</summary>
+  private static IrBlock Assigning(IrBlock block) => new([.. block.Statements.Select(statement => statement is IrBlock inner
+    ? Assigning(inner)
+    : IrTree.With(statement, [.. IrTree.Expressions(statement).Select(Assigning)], [.. IrTree.Blocks(statement).Select(Assigning)]))]);
+
+  private static IrExpr Assigning(IrExpr expression) {
+    if (Of(expression)?.Body.Statements is [IrAssign { Local: var local, Value: var value }, IrReturn { Value: IrLocalRef { Local: var returned } }] && returned == local)
+      return new IrBind(local, Assigning(value));
+    if (expression is IrLambda lambda)
+      return lambda with { Body = Assigning(lambda.Body) };
+
+    var operands = IrTree.Operands(expression);
+    return operands.Count == 0 ? expression : IrTree.With(expression, [.. operands.Select(Assigning)]);
+  }
 
   /// <summary>The lambda an expression makes and calls at once, or <see langword="null"/>.</summary>
   /// <param name="expression">The expression.</param>
