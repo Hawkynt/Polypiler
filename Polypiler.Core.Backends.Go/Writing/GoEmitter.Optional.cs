@@ -34,7 +34,7 @@ public static partial class GoEmitter {
       _ => null
     };
 
-    /// <summary>Some of a reference is the reference; of a string, number or truth value a pointer to a copy of it, <c>&amp;[]string{x}[0]</c>, which cannot be told apart.</summary>
+    /// <summary>Some of a reference is the reference; of a string, number or truth value a pointer to a copy of it, <c>&amp;[]string{x}[0]</c>, which cannot be told apart (<see cref="Passes.GoNewValues"/> makes it <c>new(x)</c>).</summary>
     private GoExpr Some(IrSome some) {
       var value = this.Expression(this.As(some.Value, some.Type.Underlying!));
       if (!IsHeldByPointer(some.Value.Type))

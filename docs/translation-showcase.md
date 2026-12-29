@@ -351,33 +351,33 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 </details>
 
 <details>
-<summary><strong>Go</strong> (5 dialects: <code>go1.18</code>, <code>go1.21</code>, <code>go1.22</code>, <code>go1.23</code>, <code>go1.27</code>)</summary>
+<summary><strong>Go</strong> (6 dialects: <code>go1.18</code>, <code>go1.21</code>, <code>go1.22</code>, <code>go1.23</code>, <code>go1.26</code>, <code>go1.27</code>)</summary>
 
-| Construct | `go1.18` | `go1.21` | `go1.22` | `go1.23` | `go1.27` |
-| --- | :---: | :---: | :---: | :---: | :---: |
-| [Operators, Bitwise & Checked Arithmetic](#operators-bitwise--checked-arithmetic) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Recursion](#recursion) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Method & Constructor Overloading](#method--constructor-overloading) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Structs & Value Records](#structs--value-records) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Classes, Properties & Reference Records](#classes-properties--reference-records) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Statics & Module State](#statics--module-state) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Generics](#generics) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Lambdas & Closures](#lambdas--closures) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Callbacks & Delegates](#callbacks--delegates) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Enums & Nullable Optionals](#enums--nullable-optionals) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Collections](#collections) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Iterators & Lazy Sequences](#iterators--lazy-sequences) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [LINQ](#linq) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Tasks & Async/Await](#tasks--asyncawait) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Native Interop (P/Invoke)](#native-interop-pinvoke) | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` |
-| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
-| [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
-| [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| Construct | `go1.18` | `go1.21` | `go1.22` | `go1.23` | `go1.26` | `go1.27` |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| [Operators, Bitwise & Checked Arithmetic](#operators-bitwise--checked-arithmetic) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Recursion](#recursion) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Method & Constructor Overloading](#method--constructor-overloading) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Structs & Value Records](#structs--value-records) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Classes, Properties & Reference Records](#classes-properties--reference-records) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Statics & Module State](#statics--module-state) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Generics](#generics) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Lambdas & Closures](#lambdas--closures) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Callbacks & Delegates](#callbacks--delegates) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Enums & Nullable Optionals](#enums--nullable-optionals) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Collections](#collections) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Iterators & Lazy Sequences](#iterators--lazy-sequences) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [LINQ](#linq) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Tasks & Async/Await](#tasks--asyncawait) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Native Interop (P/Invoke)](#native-interop-pinvoke) | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` |
+| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 
 </details>
 
@@ -17773,7 +17773,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>operators_showcase.go</code>, <code>polyrt.go</code>)</summary>
@@ -17955,6 +17955,60 @@ go 1.23
 //
 // OperatorsShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package operatorsshowcase
+
+import "math/bits"
+
+func Mix(value uint32, shift int32) uint32 {
+	rotated := bits.RotateLeft32(value, int(shift))
+	return (rotated ^ 0x9E3779B9) * 0x85EBCA6B
+}
+
+func SafeAdd(a, b int32) int32 {
+	return plyAddCheckedInt32(a, b)
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package operatorsshowcase
+
+func plyAddCheckedInt32(a, b int32) int32 {
+	r := int64(a) + int64(b)
+	if r < -2147483648 || r > 2147483647 {
+		panic("integer overflow")
+	}
+	return int32(r)
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>operators_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module operatorsshowcase
+
+go 1.26
+```
+
+**`operators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OperatorsShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package operatorsshowcase
 
@@ -29792,7 +29846,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>polyrt.go</code>, <code>recursion_showcase.go</code>)</summary>
@@ -30007,6 +30061,65 @@ func plyRemInt32(a, b int32) int32 {
 //
 // RecursionShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package recursionshowcase
+
+func Gcd(a, b int32) int32 {
+	if b == 0 {
+		if a < 0 {
+			return -a
+		}
+		return a
+	}
+	return Gcd(b, plyRemInt32(a, b))
+}
+
+func Fib(n int32) int32 {
+	if n <= 1 {
+		return n
+	}
+	return Fib(n-1) + Fib(n-2)
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>polyrt.go</code>, <code>recursion_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module recursionshowcase
+
+go 1.26
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package recursionshowcase
+
+func plyRemInt32(a, b int32) int32 {
+	if b == -1 && a == -2147483648 {
+		panic("integer overflow")
+	}
+	return a % b
+}
+```
+
+**`recursion_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// RecursionShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package recursionshowcase
 
@@ -35487,7 +35600,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>overloading_showcase.go</code>)</summary>
@@ -35663,6 +35776,58 @@ go 1.23
 //
 // OverloadingShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package overloadingshowcase
+
+type Accumulator struct {
+	total int32
+}
+
+func Run(seed, x, y int32) int32 {
+	a := NewAccumulator()
+	b := NewAccumulator2(seed)
+	return a.Add(x) + b.Add2(x, y)
+}
+
+func (a *Accumulator) Add(value int32) int32 {
+	a.total += value
+	return a.total
+}
+
+func (accumulator *Accumulator) Add2(a, b int32) int32 {
+	accumulator.total += a + b
+	return accumulator.total
+}
+
+func NewAccumulator() *Accumulator {
+	return &Accumulator{}
+}
+
+func NewAccumulator2(seed int32) *Accumulator {
+	return &Accumulator{total: seed}
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>overloading_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module overloadingshowcase
+
+go 1.26
+```
+
+**`overloading_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OverloadingShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package overloadingshowcase
 
@@ -45115,7 +45280,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>structs_and_records_showcase.go</code>)</summary>
@@ -45294,6 +45459,59 @@ go 1.23
 //
 // StructsAndRecordsShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package structsandrecordsshowcase
+
+type Vec2 struct {
+	X int32
+	Y int32
+}
+
+type MutablePair struct {
+	First  int32
+	Second int32
+}
+
+func Dot(a, b Vec2) int32 {
+	return a.X*b.X + a.Y*b.Y
+}
+
+func AreEqual(x, y int32) bool {
+	left := Vec2{X: x, Y: y}
+	right := Vec2{X: x, Y: y}
+	return left == right
+}
+
+func CopyValue(x int32) int32 {
+	original := MutablePair{}
+	original.First = x
+	original.Second = 10
+	copy_ := original
+	copy_.First = x + 1
+	return original.First*100 + copy_.First
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>structs_and_records_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module structsandrecordsshowcase
+
+go 1.26
+```
+
+**`structs_and_records_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// StructsAndRecordsShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package structsandrecordsshowcase
 
@@ -54299,7 +54517,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>classes_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
@@ -54583,6 +54801,81 @@ func NewPointRecord(x, y int32) *PointRecord {
 module classesshowcase
 
 go 1.23
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package classesshowcase
+
+func plyEqualPointRecord(a, b *PointRecord) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>classes_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`classes_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ClassesShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package classesshowcase
+
+type Meter struct {
+	Count int32
+	Scale int32
+}
+
+type PointRecord struct {
+	X int32
+	Y int32
+}
+
+func Measure(scale, steps int32) int32 {
+	meter := NewMeter(scale)
+	meter.Increment(steps)
+	p1 := NewPointRecord(meter.Count, meter.Total())
+	p2 := NewPointRecord(meter.Count, meter.Total())
+	if plyEqualPointRecord(p1, p2) {
+		return meter.Total()
+	}
+	return -1
+}
+
+func (m *Meter) Total() int32 {
+	return m.Count * m.Scale
+}
+
+func (m *Meter) Increment(by int32) {
+	m.Count += by
+}
+
+func NewMeter(scale int32) *Meter {
+	return &Meter{Scale: scale}
+}
+
+func NewPointRecord(x, y int32) *PointRecord {
+	return &PointRecord{X: x, Y: y}
+}
+```
+
+**`go.mod`**
+
+```text
+module classesshowcase
+
+go 1.26
 ```
 
 **`polyrt.go`**
@@ -61978,7 +62271,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>statics_showcase.go</code>)</summary>
@@ -62115,6 +62408,45 @@ go 1.23
 //
 // StaticsShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package staticsshowcase
+
+const salt int32 = 7
+
+var weights = []int32{
+	3, 5, 11, 17,
+}
+
+var counter int32 = 1
+
+func NextWeighted(index int32) int32 {
+	slot := index & 3
+	value := counter*weights[slot] + 7
+	counter++
+	return value
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>statics_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module staticsshowcase
+
+go 1.26
+```
+
+**`statics_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// StaticsShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package staticsshowcase
 
@@ -71245,7 +71577,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>inheritance_showcase.go</code>, <code>polyrt.go</code>)</summary>
@@ -71613,6 +71945,122 @@ go 1.23
 //
 // InheritanceShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package inheritanceshowcase
+
+type IScalable interface {
+	Area() int32
+}
+
+type Shape struct {
+	self   shapeMethods
+	factor int32
+}
+
+// shapeMethods are the methods of Shape that a class embedding it may have its own of.
+type shapeMethods interface {
+	area() int32
+}
+
+func (s *Shape) Area() int32 {
+	return s.self.area()
+}
+
+// Object is the object as the pointer to its own type, for a type switch.
+func (s *Shape) Object() any {
+	return s.self
+}
+
+type Rect struct {
+	Shape
+	w int32
+	h int32
+}
+
+type Square struct {
+	Shape
+	side int32
+}
+
+func Measure(rect bool, a, b int32) int32 {
+	var item IScalable
+	if rect {
+		item = NewRect(a, b, 2)
+	} else {
+		item = NewSquare(a)
+	}
+	var bonus int32
+	if plyIScalableAsSquare(item) != nil {
+		bonus = 1
+	}
+	return item.Area() + bonus
+}
+
+func shapeCtor(s *Shape, factor int32) {
+	s.factor = factor
+}
+
+func (r *Rect) area() int32 {
+	return r.w * r.h * r.factor
+}
+
+func NewRect(w, h, factor int32) *Rect {
+	r := &Rect{}
+	r.self = r
+	shapeCtor(&r.Shape, factor)
+	r.w = w
+	r.h = h
+	return r
+}
+
+func (s *Square) area() int32 {
+	return s.side * s.side
+}
+
+func NewSquare(side int32) *Square {
+	s := &Square{}
+	s.self = s
+	shapeCtor(&s.Shape, 1)
+	s.side = side
+	return s
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package inheritanceshowcase
+
+func plyIScalableAsSquare(o IScalable) *Square {
+	d, _ := o.(*Square)
+	return d
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>inheritance_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module inheritanceshowcase
+
+go 1.26
+```
+
+**`inheritance_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// InheritanceShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package inheritanceshowcase
 
@@ -79685,7 +80133,7 @@ End Function
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>generics_showcase.go</code>, <code>go.mod</code>)</summary>
@@ -79947,6 +80395,72 @@ func clampOfI64(value, min_, max_ int64) int64 {
 module genericsshowcase
 
 go 1.23
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>generics_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`generics_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// GenericsShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package genericsshowcase
+
+type BoxI32 struct {
+	Value int32
+}
+
+type BoxI64 struct {
+	Value int64
+}
+
+func Run(a int32, b int64) int64 {
+	intBox := NewBoxI32(clampOfI32(a, 0, 100))
+	longBox := NewBoxI64(clampOfI64(b, -50, 50))
+	return int64(intBox.Value) + longBox.Value
+}
+
+func NewBoxI32(initial int32) *BoxI32 {
+	return &BoxI32{Value: initial}
+}
+
+func NewBoxI64(initial int64) *BoxI64 {
+	return &BoxI64{Value: initial}
+}
+
+func clampOfI32(value, min_, max_ int32) int32 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+
+func clampOfI64(value, min_, max_ int64) int64 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+```
+
+**`go.mod`**
+
+```text
+module genericsshowcase
+
+go 1.26
 ```
 
 </details>
@@ -87412,7 +87926,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>closures_showcase.go</code>, <code>go.mod</code>)</summary>
@@ -87428,9 +87942,8 @@ End Module
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -87468,9 +87981,8 @@ go 1.18
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -87508,9 +88020,8 @@ go 1.21
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -87548,9 +88059,8 @@ go 1.22
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -87575,6 +88085,45 @@ go 1.23
 </details>
 
 <details>
+<summary>Dialect: <code>go1.26</code> (<code>closures_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`closures_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ClosuresShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package closuresshowcase
+
+func Run(start, step int32) int32 {
+	acc := start
+	doubleAcc := func() int32 {
+		acc *= 2
+		return acc
+	}
+	bump := func(delta int32) int32 {
+		acc += delta
+		return acc
+	}
+	first := bump(step)
+	second := doubleAcc()
+	return first + second
+}
+```
+
+**`go.mod`**
+
+```text
+module closuresshowcase
+
+go 1.26
+```
+
+</details>
+
+<details>
 <summary>Dialect: <code>go1.27</code> (<code>closures_showcase.go</code>, <code>go.mod</code>)</summary>
 
 **`closures_showcase.go`**
@@ -87588,9 +88137,8 @@ go 1.23
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -96252,7 +96800,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>callbacks_showcase.go</code>, <code>go.mod</code>)</summary>
@@ -96398,6 +96946,43 @@ func Run(values []int32, seed int32) int32 {
 module callbacksshowcase
 
 go 1.23
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>callbacks_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`callbacks_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// CallbacksShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package callbacksshowcase
+
+func square(x int32) int32 {
+	return x * x
+}
+
+func Run(values []int32, seed int32) int32 {
+	applyTwiceBound := square(square(seed))
+	var sum int32
+	for _, x := range values {
+		sum += x + 1
+	}
+	return applyTwiceBound + sum
+}
+```
+
+**`go.mod`**
+
+```text
+module callbacksshowcase
+
+go 1.26
 ```
 
 </details>
@@ -100817,7 +101402,7 @@ End Function
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>enums_and_optionals_showcase.go</code>, <code>go.mod</code>)</summary>
@@ -101004,6 +101589,52 @@ go 1.23
 </details>
 
 <details>
+<summary>Dialect: <code>go1.26</code> (<code>enums_and_optionals_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`enums_and_optionals_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// EnumsAndOptionalsShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package enumsandoptionalsshowcase
+
+func Resolve(flags int32, overrideValue *int32) int32 {
+	var baseScore int32
+	if flags&2 != 0 {
+		baseScore = 10
+	} else {
+		baseScore = 1
+	}
+	var adjusted *int32
+	if overrideValue == nil {
+		adjusted = nil
+	} else {
+		adjusted = new(*overrideValue + baseScore)
+	}
+	var t int32
+	if adjusted != nil {
+		t = *adjusted
+	} else {
+		t = baseScore
+	}
+	return t
+}
+```
+
+**`go.mod`**
+
+```text
+module enumsandoptionalsshowcase
+
+go 1.26
+```
+
+</details>
+
+<details>
 <summary>Dialect: <code>go1.27</code> (<code>enums_and_optionals_showcase.go</code>, <code>go.mod</code>)</summary>
 
 **`enums_and_optionals_showcase.go`**
@@ -101027,7 +101658,7 @@ func Resolve(flags int32, overrideValue *int32) int32 {
 	if overrideValue == nil {
 		adjusted = nil
 	} else {
-		adjusted = &[]int32{*overrideValue + baseScore}[0]
+		adjusted = new(*overrideValue + baseScore)
 	}
 	var t int32
 	if adjusted != nil {
@@ -112903,7 +113534,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>collections_showcase.go</code>, <code>go.mod</code>)</summary>
@@ -112939,8 +113570,8 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
+	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
 	}
@@ -112992,8 +113623,8 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
+	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
 	}
@@ -113045,8 +113676,8 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
+	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
 	}
@@ -113098,8 +113729,8 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
+	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
 	}
@@ -113113,6 +113744,59 @@ func Run(values []int32) int32 {
 module collectionsshowcase
 
 go 1.23
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>collections_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`collections_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// CollectionsShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package collectionsshowcase
+
+func Run(values []int32) int32 {
+	list := []int32{}
+	seen := map[int32]struct{}{}
+	counts := map[string]int32{}
+	for _, v := range values {
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			list = append(list, v)
+		}
+		var bucket string
+		if v >= 0 {
+			bucket = "pos"
+		} else {
+			bucket = "neg"
+		}
+		if current, ok := counts[bucket]; ok {
+			counts[bucket] = current + 1
+		} else {
+			counts[bucket] = 1
+		}
+	}
+	var t8 string = "pos"
+	var pos int32
+	if p, ok := counts[t8]; ok {
+		pos = p
+	}
+	return int32(len(list))*10 + pos
+}
+```
+
+**`go.mod`**
+
+```text
+module collectionsshowcase
+
+go 1.26
 ```
 
 </details>
@@ -113151,8 +113835,8 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
+	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
 	}
@@ -119386,7 +120070,7 @@ End Function
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>iterators_showcase.go</code>)</summary>
@@ -119544,6 +120228,53 @@ go 1.23
 //
 // IteratorsShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package iteratorsshowcase
+
+import "iter"
+
+func evensUpTo(limit int32) iter.Seq[int32] {
+	return func(yield func(int32) bool) {
+		for i := int32(0); i <= limit; i += 2 {
+			if i > 100 {
+				return
+			}
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func SumEvens(limit int32) int32 {
+	var sum int32
+	for value := range evensUpTo(limit) {
+		sum += value
+	}
+	return sum
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>iterators_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module iteratorsshowcase
+
+go 1.26
+```
+
+**`iterators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// IteratorsShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package iteratorsshowcase
 
@@ -129016,7 +129747,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>linq_showcase.go</code>, <code>polyrt.go</code>)</summary>
@@ -129240,6 +129971,74 @@ go 1.23
 //
 // LinqShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package linqshowcase
+
+func TopSquaredSum(values []int32, count int32) int32 {
+	var sum int32
+	if count > 0 {
+		var stop bool
+		var i int32
+		var n int32
+		for i < int32(len(values)) {
+			x := values[i]
+			i++
+			if x > 0 {
+				y := x * x
+				n++
+				sum = plyAddCheckedInt32(sum, y)
+				if n >= count {
+					stop = true
+				}
+			}
+			if stop {
+				break
+			}
+		}
+	}
+	return sum
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package linqshowcase
+
+func plyAddCheckedInt32(a, b int32) int32 {
+	r := int64(a) + int64(b)
+	if r < -2147483648 || r > 2147483647 {
+		panic("integer overflow")
+	}
+	return int32(r)
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>linq_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module linqshowcase
+
+go 1.26
+```
+
+**`linq_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// LinqShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package linqshowcase
 
@@ -138999,7 +139798,7 @@ End Sub
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>exceptions_and_using_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
@@ -139395,6 +140194,113 @@ func NewDomainException(message string) *DomainException {
 module exceptionsandusingshowcase
 
 go 1.23
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package exceptionsandusingshowcase
+
+import (
+	"errors"
+	"fmt"
+)
+
+func plyTry(body func()) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			e, ok := v.(error)
+			if !ok {
+				e = errors.New(fmt.Sprint(v))
+			}
+			err = e
+		}
+	}()
+	body()
+	return nil
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>exceptions_and_using_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`exceptions_and_using_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ExceptionsAndUsingShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package exceptionsandusingshowcase
+
+type IDisposable interface {
+	Dispose()
+}
+
+type DomainException struct {
+	message string
+}
+
+func (d *DomainException) Error() string {
+	return d.message
+}
+
+type ScopeTracker struct {
+	Closed int32
+}
+
+func Evaluate(value int32) int32 {
+	tracker := NewScopeTracker()
+	var result int32
+	func() {
+		defer func() {
+			result += tracker.Closed
+		}()
+		if err := plyTry(func() {
+			t2 := tracker
+			defer t2.Dispose()
+			if value < 0 {
+				panic(NewDomainException("negative"))
+			}
+			result = value * 2
+		}); err != nil {
+			if e, ok := err.(*DomainException); ok && e.Error() != "" {
+				result = -1
+			} else {
+				panic(err)
+			}
+		}
+	}()
+	return result
+}
+
+func (s *ScopeTracker) Dispose() {
+	s.Closed++
+}
+
+func NewScopeTracker() *ScopeTracker {
+	return &ScopeTracker{}
+}
+
+func NewDomainException(message string) *DomainException {
+	return &DomainException{message: message}
+}
+```
+
+**`go.mod`**
+
+```text
+module exceptionsandusingshowcase
+
+go 1.26
 ```
 
 **`polyrt.go`**
@@ -147069,7 +147975,7 @@ End Function
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>tasks_showcase.go</code>)</summary>
@@ -147188,6 +148094,39 @@ go 1.23
 //
 // TasksShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package tasksshowcase
+
+func computeAsync(x int32) int32 {
+	return x*x + 1
+}
+
+func CombineAsync(a, b int32) int32 {
+	parts := []int32{computeAsync(a), computeAsync(b)}
+	return parts[0] + parts[1]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>tasks_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module tasksshowcase
+
+go 1.26
+```
+
+**`tasks_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// TasksShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package tasksshowcase
 
@@ -155296,7 +156235,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>stdio_showcase.go</code>)</summary>
@@ -155430,6 +156369,44 @@ go 1.23
 //
 // StdioShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package stdioshowcase
+
+import (
+	"fmt"
+	"strconv"
+)
+
+func Run() int32 {
+	var sum int32
+	for i := int32(1); i <= 3; i++ {
+		sum += i * i
+		fmt.Println("step " + strconv.FormatInt(int64(i), 10) + ": sum=" + strconv.FormatInt(int64(sum), 10))
+	}
+	return sum
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>stdio_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module stdioshowcase
+
+go 1.26
+```
+
+**`stdio_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// StdioShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package stdioshowcase
 
@@ -177731,7 +178708,7 @@ End Function
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>low_level_showcase.go</code>, <code>polyrt.go</code>)</summary>
@@ -178042,6 +179019,103 @@ go 1.23
 //
 // LowLevelShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package lowlevelshowcase
+
+func ExtractBits(source, mask uint32) uint32 {
+	return parallelBitExtract32(source, mask, 32)
+}
+
+func SumSlice(data []int32, offset, length int32) int32 {
+	view := plySliceInt32(data, int(offset), int(length))
+	var total int32
+	for _, x := range view {
+		total += x
+	}
+	return total
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package lowlevelshowcase
+
+func parallelBitExtract32(value, mask uint32, bits_ int32) uint32 {
+	m := mask
+	x := value & m
+	mk := ^m << 1
+	mp := prefixXor32(mk)
+	mv := mp & m
+	m = m ^ mv | mv>>1
+	t := x & mv
+	x = x ^ t | t>>1
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>2
+	t = x & mv
+	x = x ^ t | t>>2
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>4
+	t = x & mv
+	x = x ^ t | t>>4
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>8
+	t = x & mv
+	x = x ^ t | t>>8
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	t = x & mv
+	return x ^ t | t>>16
+}
+
+func prefixXor32(value uint32) uint32 {
+	v := value ^ value<<1
+	v ^= v << 2
+	v ^= v << 4
+	v ^= v << 8
+	return v ^ v<<16
+}
+
+func plySliceInt32(v []int32, start, n int) []int32 {
+	if start < 0 || n < 0 || n > len(v)-start {
+		panic("argument out of range")
+	}
+	return v[start : start+n]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>low_level_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module lowlevelshowcase
+
+go 1.26
+```
+
+**`low_level_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// LowLevelShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package lowlevelshowcase
 
@@ -183095,7 +184169,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>operator_overloading.go</code>)</summary>
@@ -183223,6 +184297,42 @@ go 1.23
 //
 // OperatorOverloading: change the source, not this file.
 // Go profile: go1.23.
+
+package operatoroverloading
+
+type Money struct {
+	Cents int32
+}
+
+func Total(a, b int32) int32 {
+	return moneyOpAddition0(Money{Cents: a}, Money{Cents: b}).Cents
+}
+
+func moneyOpAddition0(a, b Money) Money {
+	return Money{Cents: a.Cents + b.Cents}
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>operator_overloading.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module operatoroverloading
+
+go 1.26
+```
+
+**`operator_overloading.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OperatorOverloading: change the source, not this file.
+// Go profile: go1.26.
 
 package operatoroverloading
 
