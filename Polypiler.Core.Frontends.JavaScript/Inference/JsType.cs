@@ -420,6 +420,9 @@ internal sealed record JsType {
   /// <summary>The same array as one that changes its length.</summary>
   public JsType Grown => ListOf(this.Element!) with { MayBeNull = this.MayBeNull, MayBeUndefined = this.MayBeUndefined };
 
+  /// <summary>The same array as a list whose elements may be holes (#3952).</summary>
+  public JsType WithHoles => ListOf(Holed(this.Element!)) with { MayBeNull = this.MayBeNull, MayBeUndefined = this.MayBeUndefined };
+
   /// <summary>The type of a record of a shape.</summary>
   public static JsType Record(RecordShape shape) => new(JsKind.Record) { Shape = shape };
 

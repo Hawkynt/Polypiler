@@ -101,6 +101,10 @@ internal sealed partial class TypeInference {
         || node is NewExpression { Callee: Identifier { Name: "Array" }, Arguments: [] or [NumericLiteral { Value: 0 }] }))
       return false;
 
+    // Nothing is before the first element.
+    if (index is NumericLiteral { Value: 0 })
+      return false;
+
     if ((index is MemberExpression { Computed: false, Object: var measured, Property: Identifier { Name: "length" } } && isArray(measured)) || Bounds.Inside(model, made, store, isArray))
       return false;
 

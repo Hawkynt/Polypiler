@@ -637,13 +637,18 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// </summary>
   private bool Listed(Variable parameter, JsType argument) {
     if (argument is not { Kind: JsKind.Array, IsPlain: true, IsGrowable: true, IsView: false }
-        || parameter.Entry is not { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } entry
-        || parameter.Type is not { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } type
+        || parameter.Entry is not { Kind: JsKind.Array, IsPlain: true, IsView: false } entry
+        || parameter.Type is not { Kind: JsKind.Array, IsPlain: true, IsView: false } type
         || JsType.Join(entry.Element!, argument.Element!).Kind == JsKind.Conflict)
       return false;
 
-    parameter.Entry = entry.Grown;
-    parameter.Type = type.Grown;
+    // The holes of the list passed are holes of the parameter's, which its tests for undefined see (#3952).
+    var holed = argument.Element!.IsHole && !entry.Element!.IsHole;
+    if (!holed && (entry.IsGrowable || type.IsGrowable))
+      return false;
+
+    parameter.Entry = holed ? entry.WithHoles : entry.Grown;
+    parameter.Type = holed ? type.WithHoles : type.Grown;
     this._known.Clear();
     return true;
   }

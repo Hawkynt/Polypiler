@@ -116,15 +116,26 @@ public sealed class JavaScriptArrayListHoleTests {
   [TestCase("return missing(full(), 0) * 10 + missing(holes(), 0);", 1.0)]
   [TestCase("return missing(holes(), 0) * 10 + missing(full(), 0);", 10.0)]
   [TestCase("return handed(holes());", 1.0)]
-  public void AHoleReadThroughAStatedParameter_IsUndefined(string body, double node) {
+  public void AHoleReadThroughAStatedParameter_IsUndefined(string body, double node)
+    => Stated("number[][]", "[5]", body, node);
+
+  /// <summary>Equivalence class: the same through a parameter stated as an Array of typed arrays.</summary>
+  [TestCase("return missing(holes(), 0);", 1.0)]
+  [TestCase("return missing(full(), 0) * 10 + missing(holes(), 0);", 1.0)]
+  [TestCase("return missing(holes(), 0) * 10 + missing(full(), 0);", 10.0)]
+  [TestCase("return handed(holes());", 1.0)]
+  public void AHoleReadThroughAStatedParameterOfTypedArrays_IsUndefined(string body, double node)
+    => Stated("Uint32Array[]", "new Uint32Array([5])", body, node);
+
+  private static void Stated(string type, string row, string body, double node) {
     var result = JavaScriptFrontend.Import("stated.mjs", $$"""
-      /** @returns {number[][]} */
-      function holes() { /** @type {number[][]} */ const a = []; a[2] = [5]; return a; }
-      /** @returns {number[][]} */
-      function full() { /** @type {number[][]} */ const a = []; a.push([1]); return a; }
-      /** @param {number[][]} a @param {number} i @returns {number} */
+      /** @returns {{{type}}} */
+      function holes() { /** @type {{{type}}} */ const a = []; a[2] = {{row}}; return a; }
+      /** @returns {{{type}}} */
+      function full() { /** @type {{{type}}} */ const a = []; a.push({{row}}); return a; }
+      /** @param {{{type}}} a @param {number} i @returns {number} */
       function missing(a, i) { return a[i] === undefined ? 1 : 0; }
-      /** @param {number[][]} a @returns {number} */
+      /** @param {{{type}}} a @returns {number} */
       function handed(a) { return missing(a, 1); }
       export function f() { {{body}} }
       """);
@@ -152,6 +163,7 @@ public sealed class JavaScriptArrayListHoleTests {
   /// <summary>Equivalence class: <c>findIndex</c> visits the holes, as undefined, and so stays; a list filled in order keeps every method.</summary>
   [TestCase("/** @type {number[][]} */ const a = []; a[2] = [5]; return a.findIndex(x => x === undefined);", 0.0)]
   [TestCase("/** @type {number[][]} */ const a = []; a[2] = [5]; return a.findIndex(x => x !== undefined);", 2.0)]
+  [TestCase("/** @type {number[][]} */ const a = []; a[0] = [5]; let c = 0; a.forEach(x => { c += x[0]; }); return c;", 5.0)]
   [TestCase("/** @type {number[][]} */ const a = []; for (let i = 0; i < 3; i++) a[i] = [i]; let c = 0; a.forEach(x => { c += x[0]; }); return c;", 3.0)]
   public void ACallbackThatSkipsNoHole_Runs(string body, double node) {
     var result = JavaScriptFrontend.Import("visits.mjs", $"export function f() {{ {body} }}");
