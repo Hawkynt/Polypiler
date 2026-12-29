@@ -160,7 +160,7 @@ public static partial class GoEmitter {
 
       header.AddRange(FloatManifest.Lines(module, mode, Runtime));
       header.AddRange(ImplementationSources.Notices(module.Implementations.Select(pair => pair.Implementation).Concat(module.Inlined)));
-      return new GoFile(header, package, [], [.. declarations, .. helpers]);
+      return new GoFile(header, package, [], this.TypedNulls([.. declarations, .. helpers]));
     }
 
     /// <summary>
