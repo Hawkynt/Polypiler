@@ -36,7 +36,7 @@ Feature: Go backend: lengths of arrays that are known
   Scenario: A constructor fills the table it has made without a test
     Given the JavaScript source "export class K { constructor(a) { /** @type {Uint32Array} */ this.k = new Uint32Array(4); this.k[3] = a; } get() { return this.k[3]; } }"
     When it is translated to Go for "go1.27"
-    Then the package contains "t0[3] = "
+    Then the package contains "k.K[3] = "
     And the package does not contain "if len("
 
   Scenario: A list that may have grown is asked again
