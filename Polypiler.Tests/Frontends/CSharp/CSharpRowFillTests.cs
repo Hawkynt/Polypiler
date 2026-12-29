@@ -76,9 +76,9 @@ public sealed class CSharpRowFillTests {
       $"public sealed class State {{ {members} public void Add(int i) => this._b[i][0] += 5; public int Get(int i) => this._b[i][0] * 10 + this._b[i][1]; }}", 0, 1, 2);
 
   /// <summary>Test design 2 and 5: each rule broken once in a method.</summary>
-  [TestCase("var a = new int[n][]; return a.Length;")]
-  [TestCase("var a = new int[3][]; a[0] = [1]; a[1] = [1]; return a[1][0];")]
-  [TestCase("var a = new int[2][]; a[1] = [1]; a[0] = [1]; return a[1][0];")]
+  [TestCase("var a = new int[n][]; return a[0].Length;")]
+  [TestCase("var a = new int[3][]; a[0] = [1]; a[1] = [1]; return a[2][0];")]
+  [TestCase("var a = new int[2][]; a[1] = [1]; a[0] = a[0]; return a[1][0];")]
   [TestCase("var a = new int[2][]; a[0] = a[1]; a[1] = [1]; return 1;")]
   [TestCase("var a = new int[2][]; a[0] ??= [1]; a[1] = [1]; return 1;")]
   [TestCase("var a = new int[n][]; for (var i = 1; i < n; ++i) a[i] = [1]; return 1;")]
@@ -90,7 +90,7 @@ public sealed class CSharpRowFillTests {
   [TestCase("var a = new int[n][]; for (var i = 0; i < n; --i) a[i] = [1]; return 1;")]
   [TestCase("var a = new int[n][]; for (var i = 0; i < n; ++i) { a[i] = [1]; ++i; } return 1;")]
   [TestCase("var a = new int[n][]; for (var i = 0; i < n - 1; ++i) a[i] = [1]; return 1;")]
-  [TestCase("var a = new int[3][]; for (var i = 0; i < 2; ++i) a[i] = [1]; return 1;")]
+  [TestCase("var a = new int[3][]; for (var i = 0; i < 2; ++i) a[i] = [1]; return a[2].Length;")]
   [TestCase("var a = new int[n][]; --n; for (var i = 0; i < n; ++i) a[i] = [1]; return 1;")]
   [TestCase("var a = new int[n][]; for (var i = 0; i < n; ++i) { a[i] = [1]; --n; } return 1;")]
   [TestCase("Action f = () => --n; var a = new int[n][]; f(); for (var i = 0; i < n; ++i) a[i] = [1]; return 1;")]
@@ -112,7 +112,7 @@ public sealed class CSharpRowFillTests {
   [TestCase("var a = new int[n][]; int G() => a[0].Length; for (var i = 0; i < n; ++i) a[i] = [G()]; return 1;")]
   [TestCase("var a = new int[n][]; var i = 0; while (i < n) a[i++] = [1]; return 1;")]
   [TestCase("int[][] a = new int[n][], b = [[1]]; for (var i = 0; i < n; ++i) a[i] = [1]; return b.Length;")]
-  [TestCase("int[][] a; a = new int[n][]; for (var i = 0; i < n; ++i) a[i] = [1]; return 1;")]
+  [TestCase("int[][] a, b; a = b = new int[n][]; for (var i = 0; i < n; ++i) a[i] = [1]; return 1;")]
   [TestCase("return new int[n][].Length;")]
   public void ARowThatMayBeMissing_IsRefused(string body) => IsRefused($"public static int F(int n) {{ {body} }}");
 
@@ -122,9 +122,9 @@ public sealed class CSharpRowFillTests {
   [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { this._b[0] = [n]; }")]
   [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { this._b[0] = [n]; this._b[1] = [n]; } public State() { }")]
   [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { if (n > 1) return; this._b[0] = [n]; this._b[1] = [n]; }")]
-  [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { this.G(); this._b[0] = [n]; this._b[1] = [n]; } void G() { }")]
-  [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { this._b[0] = [G()]; this._b[1] = [n]; } int G() => 1;")]
-  [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { this._b[0] = [P]; this._b[1] = [n]; } int P => 1;")]
+  [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { this.G(); this._b[0] = [n]; this._b[1] = [n]; } void G() { this._b[0] = [1]; }")]
+  [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { this._b[0] = [G()]; this._b[1] = [n]; } int G() => _b.Length;")]
+  [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { this._b[0] = [P]; this._b[1] = [n]; } int P => this._b.Length;")]
   [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { this._b[0] = [H(this)]; this._b[1] = [n]; } static int H(State s) => 1;")]
   [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { this._b[0] = [n]; this._b[1] = [ToString().Length]; }")]
   [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { State o = new State(); this._b[0] = [o._b.Length]; this._b[1] = [n]; } public State() : this(1) { }")]
