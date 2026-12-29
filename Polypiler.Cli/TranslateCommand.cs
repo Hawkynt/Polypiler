@@ -37,6 +37,7 @@ using Polypiler.Core.Frontends.Rust.Cargo;
 using Polypiler.Core.Frontends.VBScript;
 using Polypiler.Core.Frontends.VisualBasic;
 using Polypiler.Core.Frontends.VisualBasic.Net;
+using Polypiler.Core.Frontends.X86.Asm;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
 using Polypiler.Core.Legalize.Capabilities;
@@ -240,7 +241,8 @@ public sealed partial class TranslateCommand : ICliCommand {
     new("go", [], _ => null, ImportGo),
     new("powerbasic", [new(PbDialectOption, "<" + string.Join('|', PowerBasicFrontend.Dialects) + ">")], PbDialectMisuse, ImportPowerBasic),
     new("kotlin", [new(KotlinWithOption, "<file>")], _ => null, ImportKotlin),
-    new("java", [new(JavaReleaseOption, "<" + string.Join('|', JavaFrontend.Releases) + ">")], JavaReleaseMisuse, ImportJava)
+    new("java", [new(JavaReleaseOption, "<" + string.Join('|', JavaFrontend.Releases) + ">")], JavaReleaseMisuse, ImportJava),
+    new("x86-asm", [], _ => null, ImportX86Asm)
   ];
 
   /// <summary>The target languages; another one is another entry.</summary>
@@ -926,6 +928,16 @@ public sealed partial class TranslateCommand : ICliCommand {
     var failure = imported.Diagnostics.Any(diagnostic => diagnostic.Code == KotlinFrontend.SyntaxErrorCode) ? InvalidSource : UnsupportedConstruct;
     IReadOnlyList<ManifestMessage> caveats = identityOrder ? [new ManifestMessage(KotlinFrontend.IdentityHashOrder, KotlinFrontend.IdentityHashOrderDescription)] : [];
     return (imported.Module, failure, caveats);
+  }
+
+  // The parse gate of x86 assembler text (#1684): a file that parses is refused until #912 assembles it.
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportX86Asm(
+    string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var imported = X86AsmFrontend.Import(file, source);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    return (null, (int)imported.Diagnostics[0].ExitCode!.Value, []);
   }
 
   private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportCpp(
