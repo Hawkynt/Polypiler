@@ -55,6 +55,12 @@ internal sealed partial class Lowering {
         this.AccessesElements = true;
         var items = this.Listed(element.Object, list);
         var index = this.ListIndex(element.Property);
+        if (list.Element == IrType.Variant && !this.InRange(element)) {
+          // An element of variants outside the list is the undefined JavaScript reads there, which a variant holds (#4185).
+          var (inside, read) = this.ListGuard(list, items, index);
+          return new IrConditional(inside, read, _undefinedValue);
+        }
+
         return list.Element!.IsObject && !this.InRange(element) ? this.Absent(element, list, items, index) : Read(ListOp(IrCollectionOp.ListGet, list, items, index));
       case MemberExpression { Computed: false, Property: Identifier { Name: "length" } } length when this.ListOf(length.Object) is { } list:
         return ListOp(IrCollectionOp.ListCount, list, this.Listed(length.Object, list));
@@ -69,7 +75,8 @@ internal sealed partial class Lowering {
   /// <c>a.length = n</c> of a list (#2738, #2806), as ECMA-262 §10.4.2.4 sets it. A length that is no integer from 0 to 2^32 - 1
   /// throws the RangeError <c>Invalid array length</c>, which a catch catches. A shorter one removes the elements from <c>n</c> on,
   /// and an equal one changes nothing. A longer one leaves holes in JavaScript, which no list of the IR holds: it adds the value a
-  /// new array of the IR holds there - zero, false, the empty string or the null reference (caveat js-oob-read) - and, for elements
+  /// new array of the IR holds there - zero, false, the empty string, the null reference (caveat js-oob-read) or, in a variant, the
+  /// undefined JavaScript reads - and, for elements
   /// that have none, throws the RangeError a store past the end of a list throws (#2732).
   /// </summary>
   private void SetLength(AssignmentExpression assignment, IrType list, Node holder, Node value, List<IrStmt> into) {
@@ -84,6 +91,8 @@ internal sealed partial class Lowering {
       _ when element == IrType.Bool => new IrConst(IrType.Bool, 0),
       { IsString: true } => new IrStrConst(""),
       { IsNullable: true } => new IrNull(element),
+      // A hole of variants is the undefined JavaScript reads there (#4185).
+      _ when element == IrType.Variant => _undefinedValue,
       _ => null
     };
     var items = this.Once(this.Expression(holder), into);

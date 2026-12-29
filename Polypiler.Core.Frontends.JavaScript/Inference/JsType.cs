@@ -473,8 +473,8 @@ internal sealed record JsType {
       // stays a list of doubles, as it was before.
       JsKind.Array when this.IsGrowable && this.Element!.Kind == JsKind.Null
         => IrType.List(IrType.Optional(IrType.F64, this.Element.MayBeNull && this.Element.MayBeUndefined ? IrMissing.Null | IrMissing.Undefined : IrMissing.Null)),
-      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed == IrType.Bool || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction || listed.IsOptional && (listed.Underlying!.IsInteger || this.Element.IsHole)) ? listed : IrType.F64),
-      JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element == IrType.Bool || element.IsBigInt || element.IsStruct || element.IsString || element.IsFunction) ? element : IrType.F64),
+      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed == IrType.Bool || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction || listed == IrType.Variant || listed.IsOptional && (listed.Underlying!.IsInteger || this.Element.IsHole)) ? listed : IrType.F64),
+      JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element == IrType.Bool || element.IsBigInt || element.IsStruct || element.IsString || element.IsFunction || element == IrType.Variant) ? element : IrType.F64),
       JsKind.Function => this.Callable!.Signature,
       JsKind.Record => IrType.Struct(this.Shape!.Registry.Declare(this.Shape)),
       JsKind.Map => IrType.Map(Held(this.Key!), Held(this.Element!), MapOrder.Insertion),

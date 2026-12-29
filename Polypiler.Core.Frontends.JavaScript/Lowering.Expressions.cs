@@ -532,9 +532,16 @@ internal sealed partial class Lowering {
       var array = this.Array(member.Object);
       var index = this.Index(member.Property);
       var load = new IrArrayLoad(array, index);
-      if (!this.Inside(member, load))
-        this._trappingReads.Add(load);
+      if (this.Inside(member, load))
+        return Read(load);
 
+      // An element of variants outside the array is the undefined JavaScript reads there, which a variant holds (#4185).
+      if (load.Type == IrType.Variant) {
+        var (inside, element) = this.Guard(array, index);
+        return new IrConditional(inside, element, _undefinedValue);
+      }
+
+      this._trappingReads.Add(load);
       return Read(load);
     }
 
