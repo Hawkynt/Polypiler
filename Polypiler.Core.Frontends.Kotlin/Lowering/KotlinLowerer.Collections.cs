@@ -97,9 +97,13 @@ internal sealed partial class KotlinLowerer {
     return type;
   }
 
-  /// <summary>Whether two values of a type are equal as a key of a set or a map of the IR when they are equal as Kotlin's equals and hashCode say.</summary>
+  /// <summary>
+  /// Whether two values of a type are equal as a key of a set or a map of the IR when they are equal as Kotlin's equals and hashCode say:
+  /// not a range, which Kotlin compares by its ends and the IR by identity (#4328).
+  /// </summary>
   private bool IsPlainKey(IrType type)
-    => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.HasOwnEquality(type) && !this.IsJavaFile(type) && !this.IsByteBuffer(type) && !this.IsByteOrder(type) && !this.IsCharset(type) && !this.IsStringBuilder(type);
+    => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.HasOwnEquality(type) && !this.IsJavaFile(type) && !this.IsByteBuffer(type) && !this.IsByteOrder(type) && !this.IsCharset(type) && !this.IsStringBuilder(type)
+      && !this.IsProgression(type);
 
   /// <summary>A type as Kotlin writes it, for a diagnostic.</summary>
   private static string Spelled(IrType type) => type.Kind switch {
