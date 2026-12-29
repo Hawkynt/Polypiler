@@ -62013,7 +62013,6 @@ namespace statics_showcase {
 
 namespace {
 
-const std::int32_t ply_c_salt = 7;
 constexpr std::array<std::int32_t, 4> ply_c_weights = {3, 5, 11, 17};
 std::int32_t ply_g_counter = 1;
 
