@@ -1,0 +1,388 @@
+(TranslationUnit 2:1
+  (Declaration 2:1
+    (Specifiers 2:1
+      (TypeSpecifier 2:1 "int")
+    )
+    (InitDeclarator 2:5
+      (Declarator 2:5
+        (Name 2:5 "declared")
+        (Function 2:13
+          (Parameter 2:14
+            (Specifiers 2:14
+              (TypeSpecifier 2:14 "void")
+            )
+          )
+        )
+      )
+    )
+  )
+  (Declaration 3:1
+    (Specifiers 3:1
+      (TypeSpecifier 3:1 "int")
+    )
+    (InitDeclarator 3:5
+      (Declarator 3:5
+        (Name 3:5 "no_prototype")
+        (Function 3:17)
+      )
+    )
+  )
+  (Declaration 4:1
+    (Specifiers 4:1
+      (TypeSpecifier 4:1 "int")
+    )
+    (InitDeclarator 4:5
+      (Declarator 4:5
+        (Name 4:5 "variadic")
+        (Function 4:13
+          (Parameter 4:14
+            (Specifiers 4:14
+              (Qualifier 4:14 "const")
+              (TypeSpecifier 4:20 "char")
+            )
+            (Declarator 4:25
+              (Pointer 4:25)
+              (Name 4:26 "format")
+            )
+          )
+          (Ellipsis 4:34)
+        )
+      )
+    )
+  )
+  (FunctionDefinition 5:1
+    (Specifiers 5:1
+      (StorageClass 5:1 "static")
+      (TypeSpecifier 5:8 "int")
+    )
+    (Declarator 5:12
+      (Name 5:12 "helper")
+      (Function 5:18
+        (Parameter 5:19
+          (Specifiers 5:19
+            (TypeSpecifier 5:19 "int")
+          )
+          (Declarator 5:23
+            (Name 5:23 "a")
+          )
+        )
+        (Parameter 5:26
+          (Specifiers 5:26
+            (TypeSpecifier 5:26 "int")
+          )
+          (Declarator 5:30
+            (Name 5:30 "b")
+          )
+        )
+      )
+    )
+    (Compound 5:33
+      (Return 5:35
+        (Binary 5:44 "-"
+          (Identifier 5:42 "a")
+          (Identifier 5:46 "b")
+        )
+      )
+    )
+  )
+  (FunctionDefinition 6:1
+    (Specifiers 6:1
+      (TypeSpecifier 6:1 "int")
+    )
+    (Declarator 6:5
+      (Nested 6:5
+        (Declarator 6:6
+          (Pointer 6:6)
+          (Name 6:7 "choose")
+          (Function 6:13
+            (Parameter 6:14
+              (Specifiers 6:14
+                (TypeSpecifier 6:14 "int")
+              )
+              (Declarator 6:18
+                (Name 6:18 "which")
+              )
+            )
+          )
+        )
+      )
+      (Function 6:25
+        (Parameter 6:26
+          (Specifiers 6:26
+            (TypeSpecifier 6:26 "int")
+          )
+        )
+        (Parameter 6:31
+          (Specifiers 6:31
+            (TypeSpecifier 6:31 "int")
+          )
+        )
+      )
+    )
+    (Compound 6:36
+      (ExpressionStatement 6:38
+        (Cast 6:38
+          (TypeName 6:39
+            (Specifiers 6:39
+              (TypeSpecifier 6:39 "void")
+            )
+          )
+          (Identifier 6:44 "which")
+        )
+      )
+      (Return 6:51
+        (Identifier 6:58 "helper")
+      )
+    )
+  )
+  (Declaration 7:1
+    (Specifiers 7:1
+      (TypeSpecifier 7:1 "void")
+    )
+    (InitDeclarator 7:6
+      (Declarator 7:6
+        (Nested 7:6
+          (Declarator 7:7
+            (Pointer 7:7)
+            (Name 7:8 "signal_like")
+            (Function 7:19
+              (Parameter 7:20
+                (Specifiers 7:20
+                  (TypeSpecifier 7:20 "int")
+                )
+                (Declarator 7:24
+                  (Name 7:24 "sig")
+                )
+              )
+              (Parameter 7:29
+                (Specifiers 7:29
+                  (TypeSpecifier 7:29 "void")
+                )
+                (Declarator 7:34
+                  (Nested 7:34
+                    (Declarator 7:35
+                      (Pointer 7:35)
+                      (Name 7:36 "handler")
+                    )
+                  )
+                  (Function 7:44
+                    (Parameter 7:45
+                      (Specifiers 7:45
+                        (TypeSpecifier 7:45 "int")
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+        (Function 7:51
+          (Parameter 7:52
+            (Specifiers 7:52
+              (TypeSpecifier 7:52 "int")
+            )
+          )
+        )
+      )
+    )
+  )
+  (FunctionDefinition 8:1
+    (Specifiers 8:1
+      (TypeSpecifier 8:1 "int")
+    )
+    (Declarator 8:5
+      (Name 8:5 "apply")
+      (Function 8:10
+        (Parameter 8:11
+          (Specifiers 8:11
+            (TypeSpecifier 8:11 "int")
+          )
+          (Declarator 8:15
+            (Nested 8:15
+              (Declarator 8:16
+                (Pointer 8:16)
+                (Name 8:17 "f")
+              )
+            )
+            (Function 8:19
+              (Parameter 8:20
+                (Specifiers 8:20
+                  (TypeSpecifier 8:20 "int")
+                )
+              )
+              (Parameter 8:25
+                (Specifiers 8:25
+                  (TypeSpecifier 8:25 "int")
+                )
+              )
+            )
+          )
+        )
+        (Parameter 8:31
+          (Specifiers 8:31
+            (TypeSpecifier 8:31 "int")
+          )
+          (Declarator 8:35
+            (Name 8:35 "a")
+          )
+        )
+        (Parameter 8:38
+          (Specifiers 8:38
+            (TypeSpecifier 8:38 "int")
+          )
+          (Declarator 8:42
+            (Name 8:42 "b")
+          )
+        )
+      )
+    )
+    (Compound 8:45
+      (Return 8:47
+        (Call 8:55
+          (Identifier 8:54 "f")
+          (Identifier 8:56 "a")
+          (Identifier 8:59 "b")
+        )
+      )
+    )
+  )
+  (Declaration 9:1
+    (Specifiers 9:1
+      (TypeSpecifier 9:1 "int")
+    )
+    (InitDeclarator 9:5
+      (Declarator 9:5
+        (Name 9:5 "unnamed_parameters")
+        (Function 9:23
+          (Parameter 9:24
+            (Specifiers 9:24
+              (TypeSpecifier 9:24 "int")
+            )
+          )
+          (Parameter 9:29
+            (Specifiers 9:29
+              (TypeSpecifier 9:29 "char")
+            )
+            (Declarator 9:34
+              (Pointer 9:34)
+            )
+          )
+          (Parameter 9:37
+            (Specifiers 9:37
+              (TypeSpecifier 9:37 "double")
+            )
+            (Declarator 9:43
+              (Array 9:43)
+            )
+          )
+        )
+      )
+    )
+  )
+  (FunctionDefinition 10:1
+    (Specifiers 10:1
+      (TypeSpecifier 10:1 "int")
+    )
+    (Declarator 10:5
+      (Name 10:5 "declared")
+      (Function 10:13
+        (Parameter 10:14
+          (Specifiers 10:14
+            (TypeSpecifier 10:14 "void")
+          )
+        )
+      )
+    )
+    (Compound 10:20
+      (Return 10:22
+        (Binary 10:49 "+"
+          (Call 10:34
+            (Identifier 10:29 "apply")
+            (Identifier 10:35 "helper")
+            (Integer 10:43 "1")
+            (Integer 10:46 "2")
+          )
+          (Call 10:60
+            (Call 10:57
+              (Identifier 10:51 "choose")
+              (Integer 10:58 "0")
+            )
+            (Integer 10:61 "3")
+            (Integer 10:64 "4")
+          )
+        )
+      )
+    )
+  )
+  (Declaration 11:1
+    (Specifiers 11:1
+      (StorageClass 11:1 "extern")
+      (FunctionSpecifier 11:8 "inline")
+      (TypeSpecifier 11:15 "int")
+    )
+    (InitDeclarator 11:19
+      (Declarator 11:19
+        (Name 11:19 "extern_inline")
+        (Function 11:32
+          (Parameter 11:33
+            (Specifiers 11:33
+              (TypeSpecifier 11:33 "int")
+            )
+            (Declarator 11:37
+              (Name 11:37 "x")
+            )
+          )
+        )
+      )
+    )
+  )
+  (FunctionDefinition 12:1
+    (Specifiers 12:1
+      (TypeSpecifier 12:1 "int")
+    )
+    (Declarator 12:5
+      (Name 12:5 "main")
+      (Function 12:9
+        (Parameter 12:10
+          (Specifiers 12:10
+            (TypeSpecifier 12:10 "int")
+          )
+          (Declarator 12:14
+            (Name 12:14 "argc")
+          )
+        )
+        (Parameter 12:20
+          (Specifiers 12:20
+            (TypeSpecifier 12:20 "char")
+          )
+          (Declarator 12:25
+            (Pointer 12:25)
+            (Pointer 12:26)
+            (Name 12:27 "argv")
+          )
+        )
+      )
+    )
+    (Compound 12:33
+      (ExpressionStatement 13:3
+        (Cast 13:3
+          (TypeName 13:4
+            (Specifiers 13:4
+              (TypeSpecifier 13:4 "void")
+            )
+          )
+          (Identifier 13:9 "argv")
+        )
+      )
+      (Return 14:3
+        (Binary 14:21 "+"
+          (Call 14:18
+            (Identifier 14:10 "declared")
+          )
+          (Identifier 14:23 "argc")
+        )
+      )
+    )
+  )
+)

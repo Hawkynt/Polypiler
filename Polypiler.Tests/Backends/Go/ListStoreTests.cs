@@ -81,7 +81,7 @@ public sealed class ListStoreTests {
     var assigned = Text(new IrDeclare(T, value), Write(R(X), R(I), R(T)), new IrAssign(T, Num(1)));
     Assert.Multiple(() => {
       Assert.That(again, Does.Contain("(*x)[i] = t\n").And.Not.Contain("append("));
-      Assert.That(bound, Does.Contain("(*x)[n] = t\n").And.Not.Contain("append("));
+      Assert.That(bound, Does.Contain("(*x)[n] = k\n").And.Not.Contain("append("));
       Assert.That(assigned, Does.Contain("(*x)[i] = t\n").And.Not.Contain("append("));
     });
   }
@@ -303,7 +303,7 @@ public sealed class ListStoreTests {
       Assert.That(text, Is.EqualTo("k = (*x)[i]\n(*x)[i] = 9\nreturn k"));
       Assert.That(Text(fill, write with { Else = Block(past) }), Does.Contain("for ").And.Contain(Test));
       Assert.That(Text(set, new IrIf(Bin(IrBinaryOp.Equal, R(I), Count(R(X))), Block(new IrReturn(Num(5))), null)), Is.EqualTo("(*x)[i] = 9\nreturn k"));
-      Assert.That(Text(set, write with { Else = Block(new IrDeclare(T, R(N)), new IrAssign(K, R(T))) }), Does.Not.Contain("append(").And.Contain("k = t"));
+      Assert.That(Text(set, write with { Else = Block(new IrDeclare(T, R(N)), new IrAssign(K, R(T))) }), Does.Not.Contain("append(").And.Contain("k = n"));
     });
   }
 

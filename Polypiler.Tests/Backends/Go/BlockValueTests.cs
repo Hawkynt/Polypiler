@@ -80,7 +80,7 @@ public sealed class BlockValueTests {
     var (n, e, i) = (L("n", IrType.I32), L("e", IrExceptionClass.Reference), L("i", IrType.I32));
     var list = L("l", IrType.List(IrType.I32));
     IrExpr Doubled(IrLocal of) => In(R(n), new IrDeclare(n, R(of)), new IrAssign(n, Sum(R(n), R(n))));
-    Assert.That(Value(Sum(Doubled(_x), Doubled(_y)), _x, _y), Is.EqualTo("\tn := x\n\tn += n\n\tt := n\n\tn2 := y\n\tn2 += n2\n\treturn t + n2"));
+    Assert.That(Value(Sum(Doubled(_x), Doubled(_y)), _x, _y), Is.EqualTo("\tn := x\n\tn += n\n\tn2 := y\n\tn2 += n2\n\treturn n + n2"));
     Assert.That(Text(IrType.I32, [_x], new IrDeclare(n, I(1)), new IrReturn(Sum(R(n), Doubled(_x)))), Does.Contain("\tvar n int32 = 1\n\tn2 := x\n\tn2 += n2\n\treturn n + n2"), "one of the function");
 
     var maker = IrLambda.Of([_x], IrType.I32, [i], Block(new IrDeclare(i, R(n)), new IrReturn(Sum(Sum(R(_x), R(i)), In(R(n), new IrAssign(n, Sum(R(n), I(1))))))));
@@ -114,10 +114,10 @@ public sealed class BlockValueTests {
     static string Body(string body) => GoIr.Emit(PrototypeFixture.Import("S.cs", $"using System; public struct C {{ public int V; }} public class B {{ public int V; public C W; }} public static class S {{ static int G(int[] a) {{ a[0] = 1; return 2; }} static int H(int[] a) {{ return a[0]; }} public static int F(int[] a, C[] c, B b, int i) {{ {body} }} }}")).Split("func F(")[1].Split("\n}\n")[0].Split("{\n", 2)[1];
     Assert.That(Body("a[i] += H(a); return i;"), Is.EqualTo("\ta[i] += h(a)\n\treturn i"), "a call that only reads");
     Assert.That(Body("a[i] += G(a); return i;"), Is.EqualTo("\tt := a[i]\n\ta[i] = t + g(a)\n\treturn i"), "a call that stores");
-    Assert.That(Body("a[i] += i++; return i;"), Does.Contain("\ti++\n\ta[t3] = t2 + t\n"), "a step of the index");
+    Assert.That(Body("a[i] += i++; return i;"), Is.EqualTo("\tt2 := a[i]\n\ta[i] = t2 + i\n\ti++\n\treturn i"), "a step of the index");
     Assert.That(Body("i += i++; return i;"), Does.Contain("\ti++\n\ti = t2 + t\n"), "a step of the variable");
-    Assert.That(Body("c[i].V = i++; return i;"), Is.EqualTo("\tt2 := i\n\tt := i\n\ti++\n\tc[t2].V = t\n\treturn i"), "a field of an element");
-    Assert.That(Body("b.W.V = i++; return i;"), Is.EqualTo("\tt := i\n\ti++\n\tb.W.V = t\n\treturn i"), "a field of a struct in an object");
+    Assert.That(Body("c[i].V = i++; return i;"), Is.EqualTo("\tc[i].V = i\n\ti++\n\treturn i"), "a field of an element");
+    Assert.That(Body("b.W.V = i++; return i;"), Is.EqualTo("\tb.W.V = i\n\ti++\n\treturn i"), "a field of a struct in an object");
     Assert.That(Body("Func<int, int> f = d => { i += d; return i; }; i += f(2); return i + f(1);"), Does.Contain("\tt := i\n\ti = t + f(2)\n\tt2 := i\n\treturn t2 + f(1)"), "a closure that writes the variable");
     Assert.That(Body("Func<int, int> f = d => d + i; i += f(2); return i + f(1);"), Does.Contain("\ti += f(2)\n\treturn i + f(1)"), "a closure that reads it");
   });
@@ -144,7 +144,7 @@ public sealed class BlockValueTests {
     var (n, list, item) = (L("n", IrType.I32), L("l", IrType.List(IrType.I32)), L("item", IrType.I32));
     var total = In(R(n), new IrDeclare(n, I(0)), new IrForEachCollection(R(list), EnumerationMode.Live, item, null, Block(new IrAssign(n, Sum(R(n), R(item))))));
     Assert.That(Value(Sum(R(_y), total), _y, list), Does.EndWith("\treturn y + n"), "a loop writes its element, not the operand before it");
-    Assert.That(Value(Sum(Sum(new IrBind(_y, I(3)), In(R(_x), Seven(_x))), R(_y)), _x, _y), Is.EqualTo("\ty = 3\n\tt := y\n\tx = 7\n\treturn t + x + y"), "an assignment that is a value");
+    Assert.That(Value(Sum(Sum(new IrBind(_y, I(3)), In(R(_x), Seven(_x))), R(_y)), _x, _y), Is.EqualTo("\ty = 3\n\tx = 7\n\treturn y + x + y"), "an assignment that is a value");
     var stepped = In(R(_x), new IrExprStmt(new IrStep(R(_x), true, true, false)));
     Assert.That(Value(Sum(R(_x), stepped), _x), Is.EqualTo("\tt := x\n\tx++\n\treturn t + x"), "a step for its effect");
     // A closure whose parameter has the name of a variable that got another one keeps it.

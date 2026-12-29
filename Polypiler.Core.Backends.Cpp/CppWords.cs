@@ -9,8 +9,8 @@ namespace Polypiler.Core.Backends.Cpp;
 /// <summary>
 /// The part of O0062 the C++ backend runs over a whole module (#3626): integers of any size that are words of 64 bits,
 /// as a hash in JavaScript has them that computes with <c>BigInt</c> under a mask, are <c>std::uint64_t</c>.
-/// <see cref="CppWordFacts"/> says which variables, parameters, results and arrays are; what is computed of them, and what
-/// a mask or a conversion cuts, is computed with the operators of C++, and a rotation is one.
+/// <see cref="CppWordFacts"/> says which variables, parameters, results, fields, globals (#3748) and arrays are; what is
+/// computed of them, and what a mask or a conversion cuts, is computed with the operators of C++, and a rotation is one.
 /// </summary>
 internal sealed class CppWords {
 
@@ -25,10 +25,20 @@ internal sealed class CppWords {
   /// <summary>The variables of the function that hold a number from 0 to 63 from here on.</summary>
   private readonly HashSet<IrLocal> _counts = [];
 
-  private CppWords(IrModule module) {
+  /// <summary>The fields and the globals of words by those of integers of any size.</summary>
+  private readonly Dictionary<IrField, IrField> _fields = new(ReferenceEqualityComparer.Instance);
+
+  private readonly Dictionary<string, IrGlobal> _globals = new(StringComparer.Ordinal);
+
+  private CppWords(IrModule module, CppWordFacts facts) {
     this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
-    this._facts = new(module);
-    this._function = module.Functions[0];
+    this._facts = facts;
+    // The first value of a global belongs to no function.
+    this._function = new("", false, IrType.Void, [], [], new([]));
+    foreach (var field in module.Types.SelectMany(type => type.Fields).Where(facts.Holds))
+      this._fields[field] = field with { Type = IrType.U64 };
+    foreach (var global in module.Globals.Where(facts.Holds))
+      this._globals[global.Name] = global with { Type = IrType.U64, Initializer = global.Initializer is { } first ? this.Word(first) : null };
   }
 
   /// <summary>The module with its words in <c>u64</c>.</summary>
@@ -39,9 +49,12 @@ internal sealed class CppWords {
     if (!module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node is IrBinary { Left.Type.IsBigInt: true }))
       return module;
 
-    var split = module with { Functions = [.. module.Functions.Select(Split)] };
-    var words = new CppWords(split);
-    return split with { Functions = [.. split.Functions.Select(words.Rewritten)] };
+    module = new CppWordCopies(module with { Functions = [.. module.Functions.Select(Split)] }).Run(out var facts);
+    var words = new CppWords(module, facts);
+    return CppWordClasses.Run(module with {
+      Globals = [.. module.Globals.Select(global => words._globals.GetValueOrDefault(global.Name, global))],
+      Functions = [.. module.Functions.Select(words.Rewritten)]
+    }, words._fields);
   }
 
   /// <summary>
@@ -80,7 +93,7 @@ internal sealed class CppWords {
   }
 
   private IrFunction Rewritten(IrFunction function) {
-    if (!IrTree.Nodes(function.Body).Any(node => node.Type.IsBigInt) && !function.Parameters.Concat(function.Locals).Any(local => local.Type is { IsBigInt: true } or { IsArray: true, Element.IsBigInt: true }))
+    if (!function.ReturnType.IsBigInt && !IrTree.Nodes(function.Body).Any(node => node.Type.IsBigInt) && !function.Parameters.Concat(function.Locals).Any(local => local.Type is { IsBigInt: true } or { IsArray: true, Element.IsBigInt: true }))
       return function;
 
     this._function = function;
@@ -97,7 +110,7 @@ internal sealed class CppWords {
         IrAssign assignment => (assignment.Local, assignment.Value),
         _ => default
       };
-      if (value is not null && CppWordFacts.Count(value) && writes.GetValueOrDefault(local!) == (statement is IrAssign ? 1 : 0))
+      if (value is not null && this._facts.Count(value) && writes.GetValueOrDefault(local!) == (statement is IrAssign ? 1 : 0))
         this._counts.Add(local!);
     }
 
@@ -123,6 +136,8 @@ internal sealed class CppWords {
       IrDeclare declaration => declaration with { Local = this.Local(declaration.Local), Initializer = declaration.Initializer is { } value ? this.Value(value) : null },
       IrAssign assignment when this._words.TryGetValue(assignment.Local, out var word) => assignment with { Local = word, Value = this.Stored(assignment.Value, word.Type) },
       IrStore { Array: IrLocalRef { Local: var array } } store when this._words.TryGetValue(array, out var words) => store with { Array = new IrLocalRef(words), Index = this.Value(store.Index), Value = this.Word(store.Value) },
+      IrFieldStore store when this._fields.TryGetValue(store.Field, out var field) => new IrFieldStore(this.Value(store.Target), field, this.Word(store.Value)),
+      IrGlobalAssign assignment when this._globals.TryGetValue(assignment.Global.Name, out var global) => new IrGlobalAssign(global, this.Word(assignment.Value)),
       IrReturn { Value: { } value } returned when returns && this._facts.Returns(this._function.Name) => returned with { Value = this.Word(value) },
       _ => Mapped(statement, this.Value, block => this.Block(block, returns))
     };
@@ -160,23 +175,25 @@ internal sealed class CppWords {
   private IrExpr Inside(IrExpr expression) => expression switch {
     IrLambda lambda => lambda with { Body = this.Block(lambda.Body, false) },
     IrBlockValue value => value with { Body = this.Block(value.Body), Value = this.Value(value.Value) },
-    IrCall call => this.Call(call),
+    IrCall or IrMethodCall => this.Call(expression),
     _ => IrTree.Operands(expression) is { Count: > 0 } operands ? IrTree.With(expression, [.. operands.Select(this.Value)]) : expression
   };
 
-  private IrCall Call(IrCall call) {
-    var parameters = this._functions.GetValueOrDefault(call.Function)?.Parameters;
-    return call with {
-      Type = this._facts.Returns(call.Function) ? IrType.U64 : call.Type,
-      Arguments = [.. call.Arguments.Select((argument, index) => parameters is not null && this._facts.Holds(call.Function, parameters[index]) ? this.Word(argument) : this.Value(argument))]
-    };
+  /// <summary>A call with words for the parameters that take them, of the type its function gives.</summary>
+  private IrExpr Call(IrExpr call) {
+    var function = CppWordFacts.Callee(call);
+    var parameters = function is null ? null : this._functions.GetValueOrDefault(function)?.Parameters;
+    var written = IrTree.With(call, [.. IrTree.Operands(call).Select((argument, index) => parameters is not null && this._facts.Holds(function!, parameters[index]) ? this.Word(argument) : this.Value(argument))]);
+    return function is not null && this._facts.Returns(function) ? written with { Type = IrType.U64 } : written;
   }
 
   /// <summary>A place that is held in a word, read as one; <see langword="null"/> for anything else.</summary>
   private IrExpr? Native(IrExpr expression) => expression switch {
     IrLocalRef { Local: var local } when this._words.TryGetValue(local, out var word) => new IrLocalRef(word),
     IrArrayLoad { Array: IrLocalRef { Local: var array } } load when this._words.TryGetValue(array, out var words) => new IrArrayLoad(new IrLocalRef(words), this.Value(load.Index)),
-    IrCall call when this._facts.Returns(call.Function) => this.Call(call),
+    IrFieldLoad load when this._fields.TryGetValue(load.Field, out var field) => new IrFieldLoad(this.Value(load.Target), field),
+    IrGlobalRef { Global.Name: var name } when this._globals.TryGetValue(name, out var global) => new IrGlobalRef(global),
+    _ when CppWordFacts.Callee(expression) is { } function && this._facts.Returns(function) => this.Call(expression),
     _ => null
   };
 
@@ -212,7 +229,7 @@ internal sealed class CppWords {
     }
   }
 
-  private bool IsCount(IrExpr count) => CppWordFacts.Count(count) || Carried(count) is IrLocalRef { Local: var local } && this._counts.Contains(local);
+  private bool IsCount(IrExpr count) => this._facts.Count(count) || Carried(count) is IrLocalRef { Local: var local } && this._counts.Contains(local);
 
   /// <summary><c>x &gt;&gt; n | x &lt;&lt; 64 - n</c> of a word <c>x</c> and a count from 0 to 63, which is a rotation; for 0 the second part has no bit below 2^64.</summary>
   private IrIntrinsic? Rotation(IrExpr first, IrExpr second) {
@@ -254,14 +271,9 @@ internal sealed class CppWords {
   /// </summary>
   private IrExpr Carried(IrExpr count) => count switch {
     IrConvert { Operand: { } operand } => this.Carried(operand),
-    IrCall { Arguments: [var argument] } call when this._functions.GetValueOrDefault(call.Function) is { } function && IsIntegerTest(function) => this.Carried(argument),
+    IrCall { Arguments: [var argument] } call when this._facts.GivesBack(call) => this.Carried(argument),
     _ => count
   };
-
-  private static bool IsIntegerTest(IrFunction function) => function is {
-    Parameters: [var number],
-    Body.Statements: [IrIf { Condition: IrBinary { Op: IrBinaryOp.NotEqual, Left: IrIntrinsic { Op: IrIntrinsicOp.Truncate, Arguments: [IrLocalRef { Local: var cut }] }, Right: IrLocalRef { Local: var whole } }, Then.Statements: [IrThrow], Else: null }, IrReturn { Value: IrLocalRef { Local: var given } }]
-  } && cut == number && whole == number && given == number;
 
   private static IrExpr Converted(IrType type, IrExpr value, IrConversion contract = IrConversion.Wrap) => value.Type == type ? value : new IrConvert(type, value, contract);
 

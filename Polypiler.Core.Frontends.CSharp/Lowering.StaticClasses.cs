@@ -86,8 +86,8 @@ internal sealed partial class Lowering {
   private List<(string Path, BoundModel Model, ClassDeclarationSyntax Type)> HostLast(IReadOnlyList<(string Path, BoundModel Model, ClassDeclarationSyntax Type)> classes) {
     var symbols = classes.Select(part => part.Model.GetDeclaredSymbol(part.Type)!).ToList();
     this._staticClasses.UnionWith(symbols);
-    // One inside a class that holds objects is a part of that class.
-    var hosts = symbols.Where(symbol => !IsInObject(symbol)).ToList();
+    // One inside a class that holds objects is a part of that class, and the sorts are nobody's host.
+    var hosts = symbols.Where(symbol => !IsInObject(symbol) && symbol.ToDisplayString() != SortingSource.ClassName).ToList();
     this._class = hosts.Find(IsVisible) ?? hosts.FirstOrDefault();
     foreach (var symbol in this._staticClasses.Where(symbol => !this.IsHost(symbol)))
       foreach (var group in symbol.GetMembers().Where(member => member is IFieldSymbol or IPropertySymbol or IMethodSymbol { MethodKind: MethodKind.Ordinary }).GroupBy(member => member.Name)) {
