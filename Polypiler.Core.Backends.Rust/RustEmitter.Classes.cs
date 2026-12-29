@@ -444,6 +444,8 @@ public static partial class RustEmitter {
         _ when this.IsSharedCollection(field.Type) => $"RefCell<{this.SharedCollectionType(field.Type)}>",
         { IsFunction: true } => $"RefCell<{this.FunctionType(field.Type)}>",
         { IsBigInt: true } => $"RefCell<{this.BigType()}>",
+        // A BigInt that may be absent is an Option of the crate's BigInt, cloned where it is read (#2996).
+        { IsOptional: true, Underlying.IsBigInt: true } => $"RefCell<Option<{this.BigType()}>>",
         _ => $"RefCell<{((RsPath)this.Refuse($"a field of the type {field.Type}")).Name}>"
       };
     }
@@ -481,7 +483,7 @@ public static partial class RustEmitter {
         : store.Field.Type.IsArray ? this.Vector(store.Value, false)
         : store.Field.Type.IsCollection ? this.CollectionValue(store.Value)
         : store.Field.Type.IsFunction ? this.FunctionValue(store.Value)
-        : store.Field.Type.IsBigInt ? this.Expression(store.Value)
+        : store.Field.Type.IsBigInt || store.Field.Type is { IsOptional: true, Underlying.IsBigInt: true } ? this.Expression(store.Value)
         : this._stringNulls.MayBeNull(store.Field) ? this.NullableStringValue(store.Value)
         : this.StringValue(store.Value);
       if (IrTree.Nodes(store.Value).Any(node => node is IrFieldLoad or IrCall)) {

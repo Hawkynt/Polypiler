@@ -251,7 +251,8 @@ array literals,
 exact `Math` functions,
 `Math.abs`/`min`/`max`/`sign` of proven integers as integer operations,
 every function and constant of `Math` but `random` (`Math.pow` and `**` as ECMA-262's exponentiation,
-which keeps `pow(1, NaN)` and `pow(±1, ±∞)` a NaN),
+which keeps `pow(1, NaN)` and `pow(±1, ±∞)` a NaN;
+a power of 2 to a whole exponent that is never NaN and fits the int32 takes it as that integer, #3401),
 `Number.isNaN`/`isFinite`/`isInteger`/`isSafeInteger`,
 the global `isNaN`/`isFinite` of a number,
 the constants of `Number` and the global `Infinity` and `NaN` (#2486) ([floating-point operations](../reference/floating-point-operations.md)),
@@ -490,7 +491,7 @@ a comparator with effects,
 No mutable object literals;
 no `Map` keyed by object literals,
 no callbacks of arrays.
-A [closed union](../reference/unions.md) is its members' own values where `typeof` tells them apart,
+A [closed union](../reference/unions.md) is its members' own values where `typeof` tells them apart (a BigInt member as `bigint`, #3015),
 else a `[tag, payload]` pair;
 the [record of a shape](../reference/records.md#records-of-structural-shapes-1588) a plain object made by a factory.
 The backend writes every construct the C# frontend imports as an ES module:
@@ -703,7 +704,10 @@ truth values and BigInts writes each element as ToString does (#2739).
 `split` by a regular expression of one class of code units,
 `/[\s,:;]+/`,
 gives JavaScript's pieces (#2743).
-`Object.freeze(a)` of an Array is `a` (caveat `js-frozen`) and `Array.from(a)` of an array,
+`Object.freeze(a)` of an Array is `a`,
+and a write to it once frozen throws node's `TypeError` where the freeze is known and is refused by name where it is only possible (#3477),
+while one that only an Array outside code passes in could make throw is made as written with the warning PLY1109 on a target that does not type the frozen boundary read-only (#3753);
+`Array.from(a)` of an array,
 a list or a typed array the copy `[...a]` makes (#2343),
 and `Array.from({ length: n }, (_, i) => …)` the array of what the callback returns at every index (#2392);
 an Array and a typed array of one element type share a place (#2344),
@@ -900,4 +904,5 @@ and an optional parameter JSDoc states as a class is that class or `undefined` (
 a `BigInt` that may be `null` or `undefined` is an optional `BigInt`,
 read where a test of `null` or an early `if (x === null) return` proves it present,
 and beside a present `BigInt` one that may be absent traps where node throws its TypeError,
-while two that may both be absent are refused (#2850).
+while two that may both be absent are refused (#2850);
+`toString` of a number or a `BigInt` that may be absent traps where node throws its TypeError (#2996).
