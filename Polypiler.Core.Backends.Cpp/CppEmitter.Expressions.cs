@@ -1273,7 +1273,7 @@ public static partial class CppEmitter {
         var enumName = this._typeNames[enumType];
         if (enumType.MemberOf(value) is { } member && this._enumMembers.TryGetValue(enumType, out var map) && map.TryGetValue(member, out var mname))
           return $"{enumName}::{mname}";
-        return $"static_cast<{enumName}>({FormatIntLiteral(enumType.Underlying, value)})";
+        return $"static_cast<{enumName}>({FormatNumber(enumType.Underlying, value)})";
       }
 
       if (type.Representation == IrType.Bool)
@@ -1329,8 +1329,8 @@ public static partial class CppEmitter {
       return FormatIntLiteral(type, value);
     }
 
-    /// <summary>A constant in a place that names its type, where C++ converts the number itself (#3595).</summary>
-    private string FormatGiven(IrType type, long value) => IsNarrow(type) ? FormatNumber(type, value) : this.FormatScalarConstant(type, value);
+    /// <summary>A constant in a place that names its type, where C++ converts the number itself (#3595); an <c>enum class</c> takes none (#4223).</summary>
+    private string FormatGiven(IrType type, long value) => !type.IsEnum && IsNarrow(type) ? FormatNumber(type, value) : this.FormatScalarConstant(type, value);
 
     private static bool IsNarrow(IrType type) => type.Kind is IrTypeKind.I8 or IrTypeKind.U8 or IrTypeKind.I16 or IrTypeKind.U16;
 

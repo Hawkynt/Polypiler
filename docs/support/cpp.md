@@ -83,6 +83,8 @@ every string of a module as `std::u16string` where a code unit above U+00FF can 
 a constant that is only carried and written out as UTF-8 (#4078),
 the elements of a table and other constants as numbers where their place names the type,
 `{99u, 124u}` (#3595),
+one of an enumeration by its member in every such place,
+`return Level::Three;` (#4223),
 a counted loop as `for (std::int32_t i = 0; i < n; ++i)` with the operator of C++ where the condition shows that nothing overflows (#3370),
 a JavaScript counter its condition bounds among them,
 whatever its step (#3492),

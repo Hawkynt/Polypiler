@@ -17,6 +17,7 @@ namespace Polypiler.Tests.Acceptance.Cpp;
  Scope(Feature = "C++ keeps the fields and the base class of an exception class"), Scope(Feature = "C++ selects the clause of the source for every exception"),
  Scope(Feature = "C++ throws the exception of a finally block"),
  Scope(Feature = "C++ reads and writes an element whose index is proven by its subscript"), Scope(Feature = "C++ divides by a constant with its operator"),
+ Scope(Feature = "C++ names a constant of an enumeration by its member"),
  Scope(Feature = "C++ keeps an array whose length is a named constant in its frame"), Scope(Feature = "C++ proves ranges with the constants of the module")]
 public sealed class CppConstantTableSteps : IDisposable {
 
