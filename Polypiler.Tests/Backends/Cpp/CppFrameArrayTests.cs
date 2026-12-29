@@ -70,12 +70,12 @@ public sealed class CppFrameArrayTests {
       public static int Empty(int i) { var a = new int[0]; return a.Length + i; }
       public static int TwoLengths(int i) { var sum = 0; { var a = new int[2]; a[1] = i; sum += a[1]; } { var a = new int[3]; a[2] = i; sum += a[2] * a.Length; } return sum; }
       public static int OneEscapes(int i) { var sum = 0; { var a = new int[2]; a[1] = i; sum += a[1]; } { var a = new int[2]; a[1] = i; sum += new Box(a).Kept[1]; } return sum; }
-      public static int Again(int i) { var a = new int[2]; a[1] = i; return i > 3 ? Again(3) + a[1] : a[1]; }
-      public static int There(int i) { var a = new int[2]; a[1] = i; return i > 3 ? Back(i) + a[1] : a[1]; }
+      public static int Again(int i) { var a = new int[7]; a[1] = i; return i > 3 ? Again(3) + a[1] : a[1]; }
+      public static int There(int i) { var a = new int[7]; a[1] = i; return i > 3 ? Back(i) + a[1] : a[1]; }
       private static int Back(int i) => There(i - 3);
       private static int Run(Func<int, int> f, int i) => f(i);
-      public static int ByValue(int i) { var a = new int[2]; a[1] = i; return i > 3 ? Run(ByValue, i - 3) + a[1] : a[1]; }
-      public static int AnyValue(int i) { Func<int, int> f = x => { int[] t = { x, 6, 7 }; t[1]++; return t[x]; }; return f(i) + f(0); }
+      public static int ByValue(int i) { var a = new int[7]; a[1] = i; return i > 3 ? Run(ByValue, i - 3) + a[1] : a[1]; }
+      public static int AnyValue(int i) { Func<int, int> f = x => { int[] t = { x, 6, 7, 8, 9, 10, 11 }; t[1]++; return t[x]; }; return f(i) + f(0); }
       public static int StackOfLength(int i) { Span<int> a = stackalloc int[i + 2]; a[0] = 4; return a[0] + a.Length; }
       public static int StackOfNone(int i) { Span<int> a = stackalloc int[0]; return a.Length + i; }
     }
@@ -173,7 +173,7 @@ public sealed class CppFrameArrayTests {
       public static double Reference(int i) { var a = new double[] { 1, 2 }; Replace(ref a, i); return a[1]; }
       private static byte[] Two(int i) { byte[] a = { (byte)i, 3 }; return a; }
       public static int Viewed(int i) { var a = Two(i); ReadOnlySpan<byte> v = a; a = Two(7); return v[0] * 10 + a[0]; }
-      private static char[] Down(int i) { var a = new char[2]; a[0] = (char)i; if (i > 0) a[1] = Down(i - 1)[0]; return a; }
+      private static char[] Down(int i) { var a = new char[13]; a[0] = (char)i; if (i > 0) a[1] = Down(i - 1)[0]; return a; }
       public static int Recursive(int i) => Down(i)[0] * 10 + Down(i)[1];
     }
     """;
@@ -271,8 +271,8 @@ public sealed class CppFrameArrayTests {
       public static int Unknown(int i) { var a = Sized(i); a[0] = 4; return a[0] + a.Length; }
       public static short[] Kept(int i) { short[] a = { (short)i, 2 }; return a; }
       public static int Element(int i) { var rows = new short[2][]; rows[0] = Kept(i); rows[1] = Kept(i + 1); return rows[0][0] * 10 + rows[1][0]; }
-      public static ushort[] Down(ushort[] a, int i) => i <= 0 ? a : Down(new ushort[] { a[1], (ushort)(a[0] + i) }, i - 1);
-      public static int Recursive(int i) { var a = Down(new ushort[] { 1, 2 }, i); return a[0] * 100 + a[1]; }
+      public static ulong[] Down(ulong[] a, int i) => i <= 0 ? a : Down(new ulong[] { a[1], a[0] + (ulong)i, 3, 4 }, i - 1);
+      public static int Recursive(int i) { var a = Down(new ulong[] { 1, 2, 3, 4 }, i); return (int)(a[0] * 100 + a[1]); }
       public static int Overridden(int i) => new Square().First(i);
       public static long WithObject(int i) => new Keyed(5).Of(i)[0];
     }
@@ -431,7 +431,7 @@ public sealed class CppFrameArrayTests {
   [TestCase("Steps", false)]
   [Category("Slow")]
   public void ACallOfAFunctionValue_IsNoCallOfTheFunction(string name, bool isInFrame) {
-    const string body = "{ var a = new int[2]; a[1] = i; return {0} + a[1]; }";
+    const string body = "{ var a = new int[7]; a[1] = i; return {0} + a[1]; }";
     var function = name switch {
       "Lambda" => "static Func<int, int> Make() => x => x * 3; public static int F(int i) " + body.Replace("{0}", "Make()(i)"),
       "Method" => "static int Three(int x) => x * 3; static Func<int, int> Make() => Three; public static int F(int i) " + body.Replace("{0}", "Make()(i)"),
@@ -439,12 +439,56 @@ public sealed class CppFrameArrayTests {
       "LambdaBack" => "static Func<int, int> Make() => x => x > 3 ? F(x - 3) : x; public static int F(int i) " + body.Replace("{0}", "Make()(i)"),
       "MethodBack" => "static int Less(int x) => x > 3 ? F(x - 3) : x; static Func<int, int> Make() => Less; public static int F(int i) " + body.Replace("{0}", "Make()(i)"),
       "BoundBack" => "static Func<int, int> Make() => new Times(3).Back; public static int F(int i) " + body.Replace("{0}", "Make()(i)"),
-      "Own" => "public static int F(int i) { Func<int, int> g = x => x + 1; var a = new int[2]; a[1] = i; return g(i) + a[1]; }",
+      "Own" => "public static int F(int i) { Func<int, int> g = x => x + 1; var a = new int[7]; a[1] = i; return g(i) + a[1]; }",
       "Given" => "public static int G(Func<int, int> g, int i) " + body.Replace("{0}", "g(i)") + " static int Three(int x) => x * 3; public static int F(int i) => G(Three, i);",
-      _ => "static IEnumerable<int> Up(int n) { for (var k = 0; k < n; ++k) yield return k; } public static int F(int i) { var a = new int[2]; a[1] = i; foreach (var x in Up(i)) a[0] += x; return a[0] + a[1]; }"
+      _ => "static IEnumerable<int> Up(int n) { for (var k = 0; k < n; ++k) yield return k; } public static int F(int i) { var a = new int[7]; a[1] = i; foreach (var x in Up(i)) a[0] += x; return a[0] + a[1]; }"
     };
     var source = Source(ImportCSharp("using System; using System.Collections.Generic; public sealed class Times { private readonly int _k; public Times(int k) { _k = k; } public int Of(int x) => x * _k; public int Back(int x) => x > 3 ? Values.F(x - _k) : x; } public static class Values { " + function + " }"), CppProfile.Cpp20);
-    Assert.That(source.Contains("std::array<std::int32_t, 2> a{}", StringComparison.Ordinal), Is.EqualTo(isInFrame), source);
+    Assert.That(source.Contains("std::array<std::int32_t, 7> a{}", StringComparison.Ordinal), Is.EqualTo(isInFrame), source);
+  }
+
+  /// <summary>Test design of #4425, 1, 4 and 6: functions that call themselves, whose arrays are no larger than a vector.</summary>
+  private const string Descending = """
+    using System;
+    public static class Descents {
+      private static byte[] Split(uint x) { byte[] r = { (byte)x, (byte)(x >> 8), 3 }; return r; }
+      private static uint Sum(uint[] a) => a[0] + a[1] * 3u + a[5];
+      public static uint Own(int i) { var a = new uint[6]; a[1] = (uint)i + 7u; if (i > 0) a[5] = Own(i - 1); return Sum(a); }
+      public static int Given(int i) { var b = Split((uint)i * 99u); return i > 0 ? Given(i - 1) * 3 + b[0] - b[1] : b[2]; }
+      public static int Beside(int i) => Split((uint)i + 300u)[1];
+      public static long There(int i) { long[] a = { i, 4, 5 }; return i > 0 ? Back(i) + a[1] : a[2]; }
+      private static long Back(int i) => There(i - 3) * 2;
+      public static int Outside(int i) { var a = new int[6]; a[1] = 4; return i > 8 ? Outside(i - 9) : a[i]; }
+      public static int Both(int i) { var a = new short[4]; var b = new float[7]; a[1] = (short)i; b[1] = i * 0.5f; return i > 0 ? Both(i - 1) + a[1] + (int)b[1] : 1; }
+    }
+    """;
+
+  [Test, Category("Slow")]
+  public void ASmallArrayOfAFunctionThatCallsItself_IsInTheFrame([Values] CppStandard standard) {
+    var source = Check(Descending, standard);
+    Assert.Multiple(() => {
+      Assert.That(source, Does.Contain("static std::array<std::uint8_t, 3> split(std::uint32_t x)"), "one caller that calls itself costs no other one its array");
+      Assert.That(source, Does.Contain("static std::uint32_t sum(const std::array<std::uint32_t, 6>& a)").And.Contain("  std::array<std::uint32_t, 6> a{};\n"));
+      Assert.That(source, Does.Contain("  std::array<std::int64_t, 3> a = {").And.Contain("  std::array<std::int32_t, 6> a{};\n"));
+      Assert.That(source, Does.Contain("  std::array<std::int16_t, 4> a{};\n"), "the small one of two");
+      Assert.That(Vectors(source), Is.EqualTo(new[] { "  std::vector<float> b = ply_new_array<float>(7);" }), "the large one of two");
+    });
+  }
+
+  /// <summary>Test design of #4425, 2, 3 and 5: the size of a vector is the limit, for each kind of memory.</summary>
+  [TestCase("var a = new byte[23];", true)]
+  [TestCase("var a = new byte[24];", true)]
+  [TestCase("var a = new byte[25];", false)]
+  [TestCase("var a = new double[3];", true)]
+  [TestCase("var a = new double[4];", false)]
+  [TestCase("Span<byte> a = stackalloc byte[24];", true)]
+  [TestCase("Span<byte> a = stackalloc byte[25];", false)]
+  [TestCase("var r = new[] { new int[] { i, 2, 3 }, new int[] { 4, 5, 6 } }; var a = r[1];", true)]
+  [TestCase("var r = new[] { new int[] { i, 2, 3, 4 }, new int[] { 4, 5, 6, 7 } }; var a = r[1];", false)]
+  [TestCase("var b = new byte[4]; var a = b; b[1] = 9;", false)]
+  public void AFunctionThatCallsItself_HasNoFrameLargerThanWithVectors(string array, bool isInFrame) {
+    var source = Source(ImportCSharp($"using System; public static class Limits {{ public static int F(int i) {{ {array} a[0] = 1; return i > 0 ? F(i - 1) + (int)a[1] : (int)a[0]; }} }}"), CppProfile.Cpp20);
+    Assert.That(source.Contains("std::array<", StringComparison.Ordinal), Is.EqualTo(isInFrame), source);
   }
 
   /// <summary>Test design 5: one page for all arrays of a function, in the order they are declared.</summary>
