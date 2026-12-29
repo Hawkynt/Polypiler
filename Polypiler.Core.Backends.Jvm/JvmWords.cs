@@ -277,7 +277,8 @@ internal static partial class JvmWords {
       IrAssign assign when this._arrays.TryGetValue(assign.Local, out var array) => assign with { Local = array, Value = this.Value(assign.Value) },
       IrStore store when this.IsHeld(store.Array) => store with { Array = this.Value(store.Array), Index = this.Value(store.Index), Value = this.Low(store.Value) },
       // The last element of a list, taken off and not used.
-      IrExprStmt { Expression: var expression } evaluated when this.IsHeldLoad(expression) => evaluated with { Expression = this.Low(expression) },
+      IrExprStmt { Expression: IrCollection { Op: IrCollectionOp.ListRemoveLast, Arguments: [var list] } last } evaluated when this.IsHeld(list)
+        => evaluated with { Expression = last with { Type = IrType.Optional(IrType.U64), Arguments = [this.Value(list)] } },
       // The emitter writes a field as a long whose every store is a word made whole.
       IrFieldStore store when facts.IsHeldField(store.Field) => store with { Target = this.Value(store.Target), Value = this.Made(store.Value) },
       IrFieldStore store when facts.Arrays.IsHeld(store.Field) => new IrFieldStore(this.Value(store.Target), this.Field(store.Field), this.Value(store.Value)),
