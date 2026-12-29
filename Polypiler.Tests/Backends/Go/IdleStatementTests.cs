@@ -48,7 +48,7 @@ public sealed class IdleStatementTests {
     var size = new IrGlobal("size", IrType.I32, I(5));
     var f = Function("f", IrType.I32, [_n], new IrGlobalAssign(size, new IrGlobalRef(size)), new IrGlobalAssign(size, Bin(IrBinaryOp.Add, new IrGlobalRef(size), R(_n))), new IrReturn(new IrGlobalRef(size)));
     var text = Emit(new IrModule("M", [f]) { Globals = [size] });
-    Assert.That(text, Does.Contain("size = size + n\n").And.Not.Contain("size = size\n"));
+    Assert.That(text, Does.Contain("size += n\n").And.Not.Contain("size = size\n"));
   }
 
   [Test]

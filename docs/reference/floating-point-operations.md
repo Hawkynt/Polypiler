@@ -79,7 +79,7 @@ see [Floating-point accuracy](intrinsics-float-accuracy.md).
 | `ILogB(x)` | binary exponent as `i32`; `int.MinValue` for 0, `int.MaxValue` for ±∞ and NaN |
 | `BitIncrement`, `BitDecrement` | next value up (down); `BitIncrement(-0) = ε`, `BitIncrement(-∞) = -MaxValue`, `BitDecrement(+∞) = MaxValue` |
 | `Fraction(x)`, `Exponent(x)` | C `frexp`: `x = Fraction * 2^Exponent`, 0.5 ≤ \|Fraction\| < 1; 0, ±∞ and NaN give `(x, 0)` |
-| `FloatBits`, `BitsFloat` | the IEEE 754 bits as `i64`/`i32` and back |
+| `FloatBits`, `BitsFloat` | the IEEE 754 bits as `i64`/`i32` and back; the unsigned forms of C#, `SingleToUInt32Bits` and its like (#3897), are these and a conversion that keeps the bits |
 
 ## In byte buffers
 

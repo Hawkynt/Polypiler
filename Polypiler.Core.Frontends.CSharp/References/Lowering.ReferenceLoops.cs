@@ -11,7 +11,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// A <c>for</c> that steps a parameter passed by reference and has a <c>continue</c> (#3056). The step of the
 /// loop of the IR holds no store through a reference, so the loop is a <c>while</c> whose step stands at the
 /// end of the body and in front of every <c>continue</c>. The same holds for a step in the condition of a
-/// <c>while</c> or <c>do</c>, of such a parameter or of a field of <c>this</c> (#3099).
+/// <c>while</c> or <c>do</c>, of such a parameter or of a field of <c>this</c> (#3099), and for an assignment to one (#3859).
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -66,18 +66,22 @@ internal sealed partial class Lowering {
     if (statements is not [.., IrContinue])
       this.Effect(step, statements);
 
-    this._stepped[step] = this.Value(step.Operand);
+    this._stepped[step] = this.Value(WrittenPlaces(step).Single());
     return new(new IrBlock(statements), this.Value(loop.Condition));
   }
 
   /// <summary>
-  /// The step the condition of a <c>do</c> takes, where that can stand in front of it: a prefix one, of a parameter passed by
-  /// reference or of a field of <c>this</c>, with nothing beside it that runs code or writes. <see langword="null"/> for any other condition.
+  /// The step the condition of a <c>do</c> takes, where that can stand in front of it: a prefix one or an assignment, of a number in
+  /// a parameter passed by reference or in a field of <c>this</c>, with nothing beside it that runs code or writes. <see langword="null"/> for any other condition.
   /// </summary>
-  private PrefixUnaryExpressionSyntax? StepOfCondition(DoStatementSyntax loop) {
-    var nodes = loop.Condition.DescendantNodesAndSelf().OfType<ExpressionSyntax>().ToList();
-    if (nodes.Where(node => StepOf(node) is not null).ToList() is not [PrefixUnaryExpressionSyntax step] || !this.IsSteppedInFront(step.Operand))
+  private ExpressionSyntax? StepOfCondition(DoStatementSyntax loop) {
+    // What an assignment evaluates is part of it.
+    var nodes = loop.Condition.DescendantNodesAndSelf(node => node is not ExpressionSyntax inner || !this.IsStoredInFront(inner)).OfType<ExpressionSyntax>().ToList();
+    if (nodes.Where(node => StepOf(node) is not null || this.IsStoredInFront(node)).ToList() is not [var step]
+        || step is PostfixUnaryExpressionSyntax || !this.IsSteppedInFront(WrittenPlaces(step).Single()))
       return null;
+
+    nodes.Remove(step);
 
     return !nodes.Any(this.RunsOrWrites) && this.RunsFirst(step, loop.Condition, this.EffectsOf(step)) ? step : null;
   }
