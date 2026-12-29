@@ -327,8 +327,9 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, call, "the call of a nullable function value: Kotlin takes f?.invoke(…) there");
 
     var arguments = call.Trailing is { } trailing ? [.. call.Arguments, trailing] : call.Arguments.ToList();
-    if (callee is IrLocalRef { Local: var held } && this._parameterNames.TryGetValue(held, out var names) && arguments.Any(argument => argument is KNamedArgument))
-      return this.InvokeNamed(callee, signature, names, arguments, call);
+    if (callee is IrLocalRef { Local: var held } && this._parameterNames.TryGetValue(held, out var names)
+        && (arguments.Any(argument => argument is KNamedArgument) || this._parameterDefaults.ContainsKey(held)))
+      return this.InvokeNamed(callee, signature, names, arguments, call, this._parameterDefaults.TryGetValue(held, out var defaults) ? defaults : null);
 
     if (arguments.Count != signature.Parameters.Count || arguments.Any(argument => argument is KNamedArgument))
       throw Refuse(KotlinFrontend.Function, call, $"a function value of {signature.Parameters.Count} parameters takes as many arguments, none of them named");
@@ -341,9 +342,11 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// A call of a local function of a member of a class that names arguments (#4305): each goes to the parameter of
   /// its name. Where they stand out of the parameters' order, each is evaluated into a temporary first, in the order
-  /// they stand in, as Kotlin evaluates them.
+  /// they stand in, as Kotlin evaluates them. A parameter the call leaves out takes its default (#4333), evaluated after the
+  /// arguments it gives, in the parameters' order, where the variables it reads are still those the declaration saw.
   /// </summary>
-  private IrExpr InvokeNamed(IrExpr callee, IrFunctionType signature, IReadOnlyList<string> names, List<KExpression> arguments, KCall call) {
+  private IrExpr InvokeNamed(IrExpr callee, IrFunctionType signature, IReadOnlyList<string> names, List<KExpression> arguments, KCall call,
+      (IReadOnlyList<KExpression?> Defaults, IReadOnlyList<(string Name, Variable? Seen)> Reads)? defaults = null) {
     var given = new KExpression?[names.Count];
     var order = new List<int>();
     for (var position = 0; position < arguments.Count; ++position) {
@@ -368,14 +371,22 @@ internal sealed partial class KotlinLowerer {
       order.Add(index);
     }
 
-    if (order.Count != arguments.Count || given.Any(argument => argument is null))
+    var defaulted = Enumerable.Range(0, names.Count).Where(index => given[index] is null && defaults?.Defaults[index] is not null).ToList();
+    if (order.Count != arguments.Count || Enumerable.Range(0, names.Count).Any(index => given[index] is null && !defaulted.Contains(index)))
       throw Refuse(KotlinFrontend.Function, call, $"a local function of {names.Count} parameters takes an argument for each");
 
+    if (defaulted.Count > 0)
+      foreach (var (name, seen) in defaults!.Value.Reads)
+        if (!Equals(this.Scope.Find(name), seen))
+          throw Refuse(KotlinFrontend.Function, call, $"a default of the local function reads '{name}', which a declaration between them shadows");
+
     var function = this.Once(callee, "function");
-    var reordered = order.Where((target, at) => target != at).Any();
+    List<int> sequence = [.. order, .. defaulted];
+    var reordered = sequence.Where((target, at) => target != at).Any();
     var values = new IrExpr[names.Count];
-    foreach (var index in order) {
-      var value = this.Coerce(this.Expression(given[index]!, signature.Parameters[index]), signature.Parameters[index], given[index]!);
+    foreach (var index in sequence) {
+      var source = given[index] ?? defaults!.Value.Defaults[index]!;
+      var value = this.Coerce(this.Expression(source, signature.Parameters[index]), signature.Parameters[index], source);
       values[index] = reordered ? this.Once(value, names[index]) : value;
     }
 

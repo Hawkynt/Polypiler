@@ -32,8 +32,15 @@ public sealed class KotlinLocalDefaultsTests {
   public void Defaults_AreKotlins()
     => Assert.That(PrototypeFixture.InterpretedOutcome(Import(Defaults), new PrototypeCall("f", [])), Is.EqualTo(Expected));
 
+  // A local function with a default that assigns a variable of the member.
+  [Test]
+  public void ADefaultedFunctionThatAssigns_AssignsTheMembersVariable() {
+    var source = "class C(var k: Int) {\n  fun m(): Int {\n    var n = 0\n    fun g(d: Int = 1) {\n      n = k + d\n    }\n    g()\n    return n\n  }\n}\nfun f(): Int = C(1).m()";
+    Assert.That(PrototypeFixture.InterpretedOutcome(Import(source), new PrototypeCall("f", [])), Is.EqualTo("2"));
+  }
+
   [TestCase("class S {\n  fun g(): Int {\n    fun h(a: Int, b: Int = a): Int = a + b\n    return h(1)\n  }\n}", "reads the parameter 'a'")]
-  [TestCase("class S {\n  fun g(): Int {\n    val k = 1\n    fun h(a: Int = k): Int = a\n    run {\n      val k = 2\n      return h()\n    }\n  }\n}", "reads 'k', which a declaration between them shadows")]
+  [TestCase("class S {\n  fun g(): Int {\n    val k = 1\n    fun h(a: Int = k): Int = a\n    if (k > 0) {\n      val k = 2\n      return h()\n    }\n    return 0\n  }\n}", "reads 'k', which a declaration between them shadows")]
   [TestCase("class S {\n  fun g(a: Int): Int {\n    fun h(vararg n: Int): Int = n.size\n    return h(a, a)\n  }\n}", "with a vararg, is outside the imported subset")]
   public void TheOutOfScopeForms_AreRefusedByName(string source, string message)
     => Assert.That(Messages(source), Does.Contain(message));
