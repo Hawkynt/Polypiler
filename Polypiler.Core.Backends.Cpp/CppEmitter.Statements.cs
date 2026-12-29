@@ -99,8 +99,8 @@ public static partial class CppEmitter {
           if (this._capturedLocals.Contains(declare.Local)) {
             this._sourceIncludes.Add("<memory>");
             text.Append(pad).Append("auto ").Append(name).Append(" = std::make_shared<").Append(type).Append(">(").Append(CppText.Alone(init)).Append(");\n");
-          } else if (declare.Initializer is IrNewArray && this.FormOf(declare.Initializer) is { Length: not null }) {
-            text.Append(pad).Append(unread).Append(this.FrameTypeOf(declare.Initializer)).Append(' ').Append(name).Append("{};\n");
+          } else if (declare.Initializer is { } zeros && CppFrameArrays.Zeros(zeros) is not null && this.FormOf(zeros) is { Length: not null }) {
+            text.Append(pad).Append(unread).Append(this.FrameTypeOf(zeros)).Append(' ').Append(name).Append("{};\n");
           } else {
             text.Append(pad).Append(unread).Append(type).Append(' ').Append(name).Append(" = ").Append(declare.Initializer is IrStrConst or IrConst ? this.EmitGiven(declare.Initializer) : Braced(type, CppText.Alone(init))).Append(";\n");
           }

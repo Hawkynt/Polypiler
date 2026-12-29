@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Analysis.Dataflow;
+using Polypiler.Core.Analysis.Range;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.Cpp;
@@ -8,7 +10,9 @@ namespace Polypiler.Core.Backends.Cpp;
 /// <summary>
 /// The writes to lists at an index that is known to be inside (#3495). A write of JavaScript appends at the length,
 /// so it comes as a test of the index with an append on one side; behind a read or a write of the element, or a
-/// comparison of the index with the length, the append never runs and the write stands alone. What is known goes where a
+/// comparison of the index with the length, the append never runs and the write stands alone. So it does in a list made with
+/// more elements than the index can get to: <c>new Array(4)</c> in a loop to 4 (#4211), and <c>new Array(n)</c> in one
+/// to <c>n</c> (#4212). What is known goes where a
 /// variable, field or global it names is written, or a list of the type may get shorter, here or in a function that
 /// is called. A loop starts without what it changes itself, so one walk is enough. A variable a closure captures
 /// or a reference is bound to is never known.
@@ -37,6 +41,9 @@ internal sealed class CppListStores {
     /// <summary>The types of the lists that may get shorter; two places may hold one list.</summary>
     public HashSet<IrType> Shortened { get; } = [];
 
+    /// <summary>The types of the lists that may get longer, which only a number that counts one can tell.</summary>
+    public HashSet<IrType> Lengthened { get; } = [];
+
     public bool IsNone => !this.Everything && this.Locals.Count + this.Fields.Count + this.Globals.Count + this.Shortened.Count == 0;
 
     public bool Writes(Place place) => (place.Local is { } local && this.Locals.Contains(local))
@@ -44,6 +51,15 @@ internal sealed class CppListStores {
       || (place.Global is { } global && (this.Everything || this.Globals.Contains(global)));
 
     public bool Writes(IrExpr index) => this.Locals.Count > 0 && IrTree.Nodes(index).Any(node => node is IrLocalRef { Local: var local } && this.Locals.Contains(local));
+
+    public bool Writes(CppLengthTerm term) => term.Reads.Any(read => read switch {
+      IrLocalRef { Local: var local } => this.Locals.Contains(local),
+      IrFieldLoad { Field.Name: var field } => this.Everything || this.Fields.Contains(field),
+      IrGlobalRef { Global.Name: var global } => this.Everything || this.Globals.Contains(global),
+      _ => this.Everything || this.Shortened.Contains(TypeOf(read)) || this.Lengthened.Contains(TypeOf(read))
+    });
+
+    private static IrType TypeOf(IrExpr count) => ((IrCollection)count).Arguments[0].Type;
 
   }
 
@@ -59,16 +75,38 @@ internal sealed class CppListStores {
     /// <summary>The expressions the indexes in variables were made from.</summary>
     public Dictionary<IrLocal, IrExpr> Indexes { get; init; } = [];
 
+    /// <summary>The least number of elements of the lists that were made with a known one.</summary>
+    public Dictionary<Place, int> Least { get; init; } = [];
+
+    /// <summary>The numbers of elements lists were made with, as they were computed.</summary>
+    public Dictionary<Place, CppLengthTerm> Made { get; init; } = [];
+
+    /// <summary>The numbers that are below others.</summary>
+    public HashSet<(CppLengthTerm Less, CppLengthTerm Than)> Below { get; init; } = [];
+
     public bool IsDead { get; init; }
 
-    public State Copy(bool isDead = false) => new() { Inside = [.. this.Inside], Lists = new(this.Lists), Indexes = new(this.Indexes), IsDead = this.IsDead || isDead };
+    public State Copy(bool isDead = false) => new() { Inside = [.. this.Inside], Lists = new(this.Lists), Indexes = new(this.Indexes), Least = new(this.Least), Made = new(this.Made), Below = [.. this.Below], IsDead = this.IsDead || isDead };
 
     /// <summary>What two paths that meet both know.</summary>
     public State Meet(State other) => this.IsDead ? other : other.IsDead ? this
-      : new() { Inside = [.. this.Inside.Intersect(other.Inside)], Lists = new(this.Lists.Intersect(other.Lists)), Indexes = new(this.Indexes.Intersect(other.Indexes)) };
+      : new() {
+        Inside = [.. this.Inside.Intersect(other.Inside)], Lists = new(this.Lists.Intersect(other.Lists)), Indexes = new(this.Indexes.Intersect(other.Indexes)),
+        Least = this.Least.Where(pair => other.Least.ContainsKey(pair.Key)).ToDictionary(pair => pair.Key, pair => Math.Min(pair.Value, other.Least[pair.Key])),
+        Made = new(this.Made.Intersect(other.Made)), Below = [.. this.Below.Intersect(other.Below)]
+      };
 
     public void Forget(Changes changes) {
-      this.Inside.RemoveWhere(known => changes.Everything || changes.Shortened.Contains(known.List.List) || changes.Writes(known.List) || changes.Writes(known.Index));
+      bool IsGone(Place list) => changes.Everything || changes.Shortened.Contains(list.List) || changes.Writes(list);
+
+      this.Inside.RemoveWhere(known => IsGone(known.List) || changes.Writes(known.Index));
+      foreach (var list in this.Least.Keys.Where(IsGone).ToList())
+        this.Least.Remove(list);
+
+      foreach (var list in this.Made.Where(pair => IsGone(pair.Key) || changes.Writes(pair.Value)).Select(pair => pair.Key).ToList())
+        this.Made.Remove(list);
+
+      this.Below.RemoveWhere(known => changes.Writes(known.Less) || changes.Writes(known.Than));
       foreach (var local in this.Lists.Where(pair => changes.Locals.Contains(pair.Key) || changes.Writes(pair.Value)).Select(pair => pair.Key).ToList())
         this.Lists.Remove(local);
 
@@ -82,15 +120,55 @@ internal sealed class CppListStores {
 
   }
 
+  /// <summary>The largest number of each index a condition compares with the length of a list.</summary>
+  private sealed class Largest : CppRangeWalk {
+
+    private readonly Dictionary<IrExpr, Int128> _numbers = new(ReferenceEqualityComparer.Instance);
+
+    public Largest(IrModule module) => this.Walk(module, DefaultBudget);
+
+    /// <summary>Whether an index is below a length wherever it stands, or by what it is made from.</summary>
+    public bool IsBelow(IrExpr index, IrExpr made, int length)
+      => (this._numbers.TryGetValue(index, out var most) && most < length) || RangeOf(made, null) is { IsEmpty: false, Max: var bound } && bound < length;
+
+    protected override void Note(IrExpr node, FactState<ValueRange>? state) {
+      if (node is not IrBinary { Op: >= IrBinaryOp.Equal } comparison)
+        return;
+
+      foreach (var (index, length) in new[] { (comparison.Left, comparison.Right), (comparison.Right, comparison.Left) })
+        if (length is IrCollection { Op: IrCollectionOp.ListCount } && index.Type.IsInteger)
+          this._numbers[index] = Int128.Max(RangeOf(index, state) is { IsEmpty: false, Max: var most } ? most : Int128.MaxValue, this._numbers.GetValueOrDefault(index, Int128.MinValue));
+    }
+
+  }
+
+  private readonly Lazy<Largest> _largest;
+  private readonly HashSet<string> _hidden;
   private readonly Dictionary<string, IrFunction> _functions;
   private readonly List<IrMethod> _methods;
   private readonly Dictionary<string, Changes> _changes = new(StringComparer.Ordinal);
   private readonly HashSet<IrLocal> _folded = [];
+
+  /// <summary>
+  /// The appends behind a test of the index that are taken to never run. Where each is found to be so, by facts that hold up to
+  /// the first one that would, they are; where one is not, the function is walked again without it.
+  /// </summary>
+  private readonly HashSet<IrExpr> _unrun = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The appends of the last walk that a test was dropped for, and those behind a test that stays.</summary>
+  private readonly HashSet<IrExpr> _gone = new(ReferenceEqualityComparer.Instance);
+  private readonly HashSet<IrExpr> _kept = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>Whether a number that counts the elements of a list is part of what is known of the function.</summary>
+  private bool _counts;
+
   private HashSet<IrLocal> _captured = [];
   private HashSet<IrLocal> _assigned = [];
   private Dictionary<IrLocal, int> _reads = [];
 
   private CppListStores(IrModule module) {
+    this._largest = new(() => new(module));
+    this._hidden = CppLengthTerm.Hidden(module);
     this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     this._methods = [.. module.Types.OfType<IrClassType>().SelectMany(type => type.Methods)];
   }
@@ -113,10 +191,27 @@ internal sealed class CppListStores {
     this._captured = [.. nodes.OfType<IrLambda>().SelectMany(lambda => lambda.Captures), .. IrReferences.Bound(function)];
     this._assigned = [.. Statements(function.Body).OfType<IrAssign>().Select(assignment => assignment.Local)];
     this._reads = Reads(nodes);
-    this._folded.Clear();
-    var body = this.Block(function.Body, new(), out _);
+    this._unrun.Clear();
+    this._unrun.UnionWith(nodes.Select(BodyOf).OfType<IrBlock>().Prepend(function.Body).SelectMany(Statements).OfType<IrIf>().Select(AppendOf).OfType<IrExpr>());
+    this._counts = false;
+    IrBlock body;
+    do {
+      this._folded.Clear();
+      this._gone.Clear();
+      this._kept.Clear();
+      body = this.Block(function.Body, new(), out _);
+    } while (this._unrun.RemoveWhere(append => !this._gone.Contains(append) || this._kept.Contains(append)) > 0 && this._counts);
+
+    this._unrun.Clear();
     return function with { Locals = [.. function.Locals.Where(local => !this._folded.Contains(local))], Body = body };
   }
+
+  private static IrBlock? BodyOf(IrExpr node) => node is IrLambda lambda ? lambda.Body : null;
+
+  /// <summary>The append of a write that is one where the index is the length.</summary>
+  private static IrCollection? AppendOf(IrIf write) => write is {
+    Condition: IrBinary { Op: IrBinaryOp.Equal }, Then.Statements: [IrExprStmt { Expression: IrCollection { Op: IrCollectionOp.ListAdd } append }]
+  } ? append : null;
 
   private static Dictionary<IrLocal, int> Reads(IEnumerable<IrExpr> nodes) => nodes.OfType<IrLocalRef>().CountBy(read => read.Local).ToDictionary();
 
@@ -150,6 +245,9 @@ internal sealed class CppListStores {
   /// <summary>Adds what a function changes that is not its own: itself and every function it reaches.</summary>
   private void AddCall(string name, Changes changes) {
     if (!this._changes.TryGetValue(name, out var known)) {
+      // What is taken of this function is nothing that holds for others.
+      var unrun = this._unrun.ToList();
+      this._unrun.Clear();
       known = this._changes[name] = new();
       var seen = new HashSet<string>(StringComparer.Ordinal) { name };
       var open = new Queue<string>(seen);
@@ -160,12 +258,14 @@ internal sealed class CppListStores {
         });
 
       known.Locals.Clear();
+      this._unrun.UnionWith(unrun);
     }
 
     changes.Everything |= known.Everything;
     changes.Fields.UnionWith(known.Fields);
     changes.Globals.UnionWith(known.Globals);
     changes.Shortened.UnionWith(known.Shortened);
+    changes.Lengthened.UnionWith(known.Lengthened);
   }
 
   /// <summary>Adds what the statements of a block change, those of the blocks in it as well. The statements of a lambda run where it is called, which may change everything.</summary>
@@ -204,7 +304,7 @@ internal sealed class CppListStores {
         changes.Locals.Add(bind.Local);
         break;
       case IrStep step:
-        // A step changes a number, and of the numbers only variables are part of what is known.
+        // Any other step is one of an element, which is no part of what is known.
         if (step.Target is IrLocalRef stepped)
           changes.Locals.Add(stepped.Local);
 
@@ -212,6 +312,8 @@ internal sealed class CppListStores {
       case IrCollection operation:
         if (operation.Op is IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear)
           changes.Shortened.Add(operation.Arguments[0].Type);
+        else if (operation.Op is IrCollectionOp.ListAdd or IrCollectionOp.ListInsert && !this._unrun.Contains(operation))
+          changes.Lengthened.Add(operation.Arguments[0].Type);
 
         break;
       case IrNew created when IrExceptionClass.IsLibrary(created.Constructor):
@@ -272,8 +374,30 @@ internal sealed class CppListStores {
     return length is IrCollection { Op: IrCollectionOp.ListCount, Arguments: [var list] } && this.PlaceOf(list, state) is { } place && this.IndexOf(index, state) is { } made ? (op, place, made) : null;
   }
 
-  /// <summary>Whether a condition is false because the index it compares is inside the list.</summary>
-  private bool Fails(IrExpr condition, State state) => this.Compared(condition, state) is (IrBinaryOp.Equal or IrBinaryOp.Greater or IrBinaryOp.GreaterOrEqual, var list, var index) && state.IsInside(list, index);
+  /// <summary>Whether a condition of the module is false because the index it compares is inside the list.</summary>
+  private bool Fails(IrExpr condition, State state)
+    => this.Compared(condition, state) is (IrBinaryOp.Equal or IrBinaryOp.Greater or IrBinaryOp.GreaterOrEqual, var list, var index) && (state.IsInside(list, index)
+      || (state.Least.TryGetValue(list, out var least) && condition is IrBinary comparison && this._largest.Value.IsBelow(comparison.Left is IrCollection ? comparison.Right : comparison.Left, index, least))
+      || (state.Made.TryGetValue(list, out var made) && this.TermOf(index, state) is { } term && state.Below.Contains((term, made))));
+
+  /// <summary>A number in terms of what its variables were made from; <see langword="null"/> where it is made of more than what has a name.</summary>
+  private CppLengthTerm? TermOf(IrExpr value, State state) {
+    var term = CppLengthTerm.Of(value, reference => this._captured.Contains(reference.Local) ? null : state.Indexes.GetValueOrDefault(reference.Local, reference), this._hidden);
+    this._counts |= term is { HasCount: true };
+    return term;
+  }
+
+  /// <summary>The two numbers of a comparison with the smaller one in front, where its outcome tells which one that is.</summary>
+  private static (IrExpr Less, IrExpr Than)? Ordered(IrExpr condition, bool holds) => condition switch {
+    // Neither side of a comparison with a NaN is below the other, so where one fails it tells nothing.
+    IrBinary { Left.Type.IsInteger: false } when !holds => null,
+    IrBinary { Op: var op, Left: var left, Right: var right } => (op, holds) switch {
+      (IrBinaryOp.Less, true) or (IrBinaryOp.GreaterOrEqual, false) => (left, right),
+      (IrBinaryOp.Greater, true) or (IrBinaryOp.LessOrEqual, false) => (right, left),
+      _ => null
+    },
+    _ => null
+  };
 
   /// <summary>Adds what the outcome of a condition that was just evaluated tells.</summary>
   private void Learn(IrExpr condition, bool holds, State state) {
@@ -293,6 +417,9 @@ internal sealed class CppListStores {
       default:
         if (this.Compared(condition, state) is var (op, list, index) && op == (holds ? IrBinaryOp.Less : IrBinaryOp.GreaterOrEqual))
           state.Inside.Add((list, index));
+
+        if (Ordered(condition, holds) is var (less, than) && this.TermOf(less, state) is { } below && this.TermOf(than, state) is { } above)
+          state.Below.Add((below, above));
 
         break;
     }
@@ -368,6 +495,10 @@ internal sealed class CppListStores {
 
     if (this.PlaceOf(value, state) is { } place && !changes.Writes(place))
       state.Lists[local] = place;
+    else if (local.Type.IsList && CppFrameArrays.Count(value) is > 0 and <= int.MaxValue and var count)
+      state.Least[new(local.Type, local, null, null)] = (int)count;
+    else if (local.Type.IsList && CppFrameArrays.Zeros(value) is { Length: var length } && this.TermOf(length, state) is { } term && !changes.Writes(term))
+      state.Made[new(local.Type, local, null, null)] = term;
     else if (local.Type == IrType.I32 && this.IndexOf(value, state) is { } index && !changes.Writes(index))
       state.Indexes[local] = index;
   }
@@ -391,6 +522,9 @@ internal sealed class CppListStores {
         if (otherwise is null)
           return;
 
+        if (AppendOf((IrIf)statement) is { } append)
+          this._gone.Add(append);
+
         var count = into.Count;
         if (otherwise.Statements.Any(inner => inner is IrDeclare))
           into.Add(this.Block(otherwise, state, out state));
@@ -404,6 +538,9 @@ internal sealed class CppListStores {
         return;
       }
       case IrIf conditional: {
+        if (AppendOf(conditional) is { } added)
+          this._kept.Add(added);
+
         var condition = this.Expression(conditional.Condition, ref state);
         var (chosen, other) = (state.Copy(), state.Copy());
         this.Learn(condition, true, chosen);

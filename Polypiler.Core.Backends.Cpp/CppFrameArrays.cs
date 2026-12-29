@@ -90,7 +90,11 @@ internal sealed class CppFrameArrays {
 
   /// <summary>Whether an expression makes an array or a list a <c>std::array</c> can be.</summary>
   /// <param name="expression">The expression.</param>
-  public static bool IsMade(IrExpr expression) => expression is IrNewArray { Length: var length } && CppNamedNumbers.Computed(length) is not null || Elements(expression).Count > 0;
+  public static bool IsMade(IrExpr expression) => Zeros(expression) is { Length: var length } && CppNamedNumbers.Computed(length) is not null || Elements(expression).Count > 0;
+
+  /// <summary>The new array of zeros an expression is, or makes a list of; <see langword="null"/> for any other expression.</summary>
+  /// <param name="value">The expression.</param>
+  public static IrNewArray? Zeros(IrExpr? value) => value is IrCollection { Op: IrCollectionOp.ListFromArray, Arguments: [IrNewArray filled] } ? filled : value as IrNewArray;
 
   /// <summary>The elements a new array or list is written with; none for one of zeros.</summary>
   /// <param name="value">The new array or list.</param>
@@ -102,8 +106,9 @@ internal sealed class CppFrameArrays {
   };
 
   /// <summary>The number of elements of a new array or list, 0 where it is not known.</summary>
-  private static long Count(IrExpr? value) => value switch {
-    IrNewArray { Length: var length } => (long)(CppNamedNumbers.Computed(length) ?? 0),
+  /// <param name="value">The new array or list.</param>
+  public static long Count(IrExpr? value) => value switch {
+    _ when Zeros(value) is { Length: var length } => (long)(CppNamedNumbers.Computed(length) ?? 0),
     IrIntrinsic { Op: IrIntrinsicOp.StackAlloc, Arguments: [var length] } => (long)(CppNamedNumbers.Computed(length) ?? 0),
     _ => Elements(value).Count
   };
@@ -234,6 +239,10 @@ internal sealed class CppFrameArrays {
         this.Expression(element, rooms, true, true);
       return;
     }
+
+    // Nor is the array a list of zeros is made of one of its own.
+    if (expression is IrCollection && Zeros(expression) is not null && IsMade(expression))
+      return;
 
     var operands = IrTree.Operands(expression);
     for (var index = 0; index < operands.Count; ++index)

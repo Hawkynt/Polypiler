@@ -325,7 +325,7 @@ public static partial class CppEmitter {
 
     /// <summary>The type of a new array in the frame, with the length as the source names it: <c>std::array&lt;std::uint8_t, ply_c_size&gt;</c>.</summary>
     private string FrameTypeOf(IrExpr made) {
-      if (made is not IrNewArray { Length: not IrConst and var length })
+      if (CppFrameArrays.Zeros(made) is not { Length: not IrConst and var length })
         return this.HeldTypeOf(made);
       // Before C++20 a shift to the right is a helper that runs, which no type can call.
       if (this._profile.Standard < CppStandard.Cpp20 && IrTree.Nodes(length).Any(node => node is IrBinary { Op: IrBinaryOp.ShiftRight }))
