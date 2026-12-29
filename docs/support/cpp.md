@@ -52,6 +52,7 @@ an argument or a value that stands alone, #3431;
 a step used as a value is `x++` or,
 for a signed integer of 32 or 64 bits,
 `ply_post_inc(x)`, #3359,
+of a static field or a variable of the module as well, #4371,
 and an assignment `(t = v)`, #3505;
 a call of a function value as `ply_nonnull_fn(f)(a, b)`,
 its operands held in variables only where their order counts, #3580;
