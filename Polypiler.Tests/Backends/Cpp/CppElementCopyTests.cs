@@ -119,6 +119,33 @@ public sealed class CppElementCopyTests {
   }
 
   [Test]
+  public void AFieldTakesTheCopy_AndNothingElseDoes() {
+    var type = new IrStructType("Box", [new IrField("items", _numbers, false), new IrField("first", IrType.F64, false)]);
+    var (box, part) = (L("b", IrType.Struct(type)), L("p", _doubles));
+    string Of(params IrStmt[] rest) => Shape(Module(IrType.F64, [new IrDeclare(box, new IrStructDefault(box.Type)), .. Body(Copied(R(_x)), rest)]) with { Types = [type] });
+    IrExpr View(params IrExpr[] range) => new IrIntrinsic(IrIntrinsicOp.ViewToArray, _doubles, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.ReadOnlySpan(IrType.F64), [R(_r), .. range])]);
+    var stored = Return(new IrCollection(IrCollectionOp.ListGet, IrType.F64, [new IrFieldLoad(R(box), type.Fields[0]), I(1)]));
+    Assert.Multiple(() => {
+      Assert.That(Of(new IrFieldStore(R(box), type.Fields[0], AsList(R(_r))), stored), Is.EqualTo("3 1"), "a field");
+      Assert.That(Of(new IrFieldStore(R(box), type.Fields[1], new IrArrayLoad(R(_r), I(0))), Return(new IrFieldLoad(R(box), type.Fields[1]))), Is.EqualTo("4 1"), "an element for a field");
+      Assert.That(Of(new IrDeclare(part, View(I(1))), Return(new IrArrayLoad(R(part), I(0)))), Is.EqualTo("4 1"), "a part of it");
+      Assert.That(Of(new IrExprStmt(new IrArrayLoad(R(_r), I(0))), Return(F64(1))), Is.EqualTo("4 1"), "a statement that gives it to nothing");
+    });
+  }
+
+  [Test]
+  public void TheOrigin_IsTheFirstContainer() {
+    var (array, view) = (Bytes(1, 2), new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.ReadOnlySpan(IrType.U8), [Bytes(1, 2), I(1)]));
+    static IrExpr Taken(IrExpr view) => new IrIntrinsic(IrIntrinsicOp.ViewToArray, _bytes, [view]);
+    Assert.Multiple(() => {
+      Assert.That(CppElementCopies.Origin(array), Is.SameAs(array), "no copy");
+      Assert.That(CppElementCopies.Origin(Copied(R(_x))), Is.EqualTo(R(_x)), "of a list");
+      Assert.That(CppElementCopies.Origin(Taken(view)), Is.SameAs(view), "of a part");
+      Assert.That(CppElementCopies.Origin(Taken(new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(IrType.U8), [Copied(R(_x))]))), Is.EqualTo(R(_x)), "a copy of a copy");
+    });
+  }
+
+  [Test]
   public void AFunctionThatCopies_IsTheCopy() {
     static string Of(IrLocal source, IrExpr given, IrLocal? copy = null) => Shape(Module(IrType.F64, [Return(new IrArrayLoad(new IrCall("widen", (copy ?? _r).Type, [given]), I(0)))], Widening(source, copy ?? _r)));
     Assert.Multiple(() => {
