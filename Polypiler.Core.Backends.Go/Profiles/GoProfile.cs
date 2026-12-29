@@ -46,7 +46,7 @@ public sealed record GoProfile {
   /// <see cref="GoCapabilities"/> table, and the newest. Every other version in between is a profile
   /// too and writes what the listed one below it writes.
   /// </summary>
-  public static IReadOnlyList<string> Names { get; } = ["go1.18", "go1.21", "go1.22", "go1.23", "go1.27"];
+  public static IReadOnlyList<string> Names { get; } = ["go1.18", "go1.21", "go1.22", "go1.23", "go1.26", "go1.27"];
 
   /// <summary>The profile the translation writes when none is named: the version <c>tooling/toolchains.lock</c> pins.</summary>
   public static GoProfile Default { get; } = All[^1];

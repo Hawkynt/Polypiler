@@ -171,6 +171,9 @@ internal sealed partial class KotlinLowerer {
     if (!mathOnly && this.ContainerCall(name, folded) is { } called)
       return called;
 
+    if (!mathOnly && this.Scope.Find(name) is null && this.WithCall(name, call) is { } with)
+      return with;
+
     // A property of a function type, called: Counter(val step: (Int) -> Int) { … step(value) … }.
     if (!mathOnly && call.Callee is KName callee && this.PropertyName(callee) is { } property && SignatureOf(property.Type) is not null)
       return this.Invoke(property, call);

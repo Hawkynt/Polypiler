@@ -41,6 +41,22 @@ public static class IrMissingSets {
   public static IReadOnlyList<Diagnostic> FieldRefusals(IrModule module, string backend)
     => [.. Fields(module).Select(field => UnwrittenDescriptor.At($"'{field.Type}', an optional of several missing values, in the field '{field.Field}' cannot be written by the {backend} backend yet"))];
 
+  /// <summary>
+  /// The refusals of a module for a backend that writes the sets as structs (<see cref="ToStructs"/>): one per set of a
+  /// <c>bigint</c>, which no struct holds yet (#2850).
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <param name="backend">The name of the backend, as <c>--to</c> names it.</param>
+  /// <returns>The diagnostics; empty where the module holds none.</returns>
+  public static IReadOnlyList<Diagnostic> StructRefusals(IrModule module, string backend) {
+    ArgumentNullException.ThrowIfNull(module);
+    var found = new List<string>();
+    foreach (var type in Types(module))
+      Collect(type, found, set => set.Underlying!.IsBigInt);
+
+    return [.. found.Select(type => UnwrittenDescriptor.At($"'{type}', an optional of several missing values, cannot be written by the {backend} backend: no struct holds a bigint yet"))];
+  }
+
   /// <summary>The fields and static fields of the declarations of a module that hold such a type, with the type.</summary>
   private static IEnumerable<(string Field, string Type)> Fields(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
@@ -91,15 +107,15 @@ public static class IrMissingSets {
       .Concat(module.Functions.SelectMany(function => function.Parameters.Concat(function.Locals).Select(local => local.Type).Append(function.ReturnType)
         .Concat(IrTree.Nodes(function.Body).Select(node => node.Type))));
 
-  private static void Collect(IrType type, List<string> found) {
-    if (IsSet(type)) {
+  private static void Collect(IrType type, List<string> found, Func<IrType, bool>? wanted = null) {
+    if (IsSet(type) && (wanted is null || wanted(type))) {
       var text = type.ToString();
       if (!found.Contains(text))
         found.Add(text);
     }
 
     foreach (var part in Parts(type))
-      Collect(part, found);
+      Collect(part, found, wanted);
   }
 
   /// <summary>The types a type is made of: the parameters and result of a function type, the element and the key.</summary>
