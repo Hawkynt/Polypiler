@@ -275,6 +275,10 @@ internal sealed partial class KotlinLowerer {
   /// trailing ones filled with their defaults; the arguments are evaluated in order.
   /// </summary>
   private IrExpr UserCall(string name, List<Signature> overloads, KCall call, IrExpr? receiver) {
+    // A trailing lambda is the last argument of any function of the program (#4297).
+    if (call.Trailing is { } trailing)
+      call = call with { Arguments = [.. call.Arguments, trailing], Trailing = null };
+
     var candidates = overloads.Where(candidate => candidate.Parameters.Count >= Packed(candidate.Declaration.Parameters, call).Arguments.Count).ToList();
     // One candidate is the call: what does not fit it is refused for what it is.
     if (candidates is [var only] && this.Arguments(only, call, receiver, strict: true) is { } fitting)
