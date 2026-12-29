@@ -52,6 +52,12 @@
           "minItems": 1,
           "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
           "description": "Environment variables naming folders the toolchain reads besides its install root; the sandboxed runner shows each one that is set read-only."
+        },
+        "extensions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "description": "Extensions an interpreter started without any ini file loads by name, one -d extension=<name> each (php, #727)."
         }
       },
       "if": { "properties": { "kind": { "enum": ["package", "nuget"] } }, "required": ["kind"] },

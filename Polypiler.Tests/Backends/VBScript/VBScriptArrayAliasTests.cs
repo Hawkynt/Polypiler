@@ -10,8 +10,8 @@ namespace Polypiler.Tests.Backends.VBScript;
 /// <summary>
 /// An array shared by two holders (#1772). The IR shares an array between two variables, but VBScript
 /// copies it on assignment. A copy any run could tell from sharing is shared through a holder
-/// (#1785, <see cref="VBScriptSharedArrayTests"/>), or refused with <c>PLY2650</c> where a lambda
-/// captures the array, naming the array and the copy. A copy no run can tell from sharing is still written. That covers
+/// (#1785, <see cref="VBScriptSharedArrayTests"/>), or refused with <c>PLY2650</c> where it is a
+/// lambda's parameter, naming the array and the copy. A copy no run can tell from sharing is still written. That covers
 /// moving an array a block has just made, and a copy only indexed while its source does not change.
 /// An array an expression makes is assigned as it is. The interpreter is the oracle, and cscript runs
 /// what is written.
@@ -21,7 +21,7 @@ public sealed class VBScriptArrayAliasTests {
 
   /// <summary>Methods whose copy of an array any run could tell from sharing, and the copy each names.</summary>
   private static readonly object[] _refused = [
-    new object[] { "public static int F() { var a = new int[2]; System.Func<int> g = () => a[0]; var b = a; b[0] = 7; return g(); }", "the array a assigned to b" }
+    new object[] { "static System.Collections.Generic.IEnumerable<int[]> S() { var a = new int[2]; yield return a; a[0] = 7; yield return a; } public static int F() { var n = 0; foreach (var x in S()) n += x[0]; return n; }", "the array a assigned to the sequence" }
   ];
 
   [TestCaseSource(nameof(_refused))]

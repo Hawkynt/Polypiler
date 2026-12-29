@@ -24,14 +24,14 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 | [Generics](#generics) | Object Model | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2657` | ✅ | `PLY1682` | `PLY1251` |
 | [Lambdas & Closures](#lambdas--closures) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 9/14 | ✅ | `PLY1650` | `PLY1251` |
 | [Callbacks & Delegates](#callbacks--delegates) | Functional | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Enums & Nullable Optionals](#enums--nullable-optionals) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | `PLY2151` | `PLY1650` | `PLY1250` |
+| [Enums & Nullable Optionals](#enums--nullable-optionals) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | ✅ | `PLY1650` | `PLY1250` |
 | [Collections](#collections) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` | `PLY1251` |
-| [Iterators & Lazy Sequences](#iterators--lazy-sequences) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | `PLY2150` | `PLY1658` | `PLY1255` |
+| [Iterators & Lazy Sequences](#iterators--lazy-sequences) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | ✅ | `PLY1658` | `PLY1255` |
 | [LINQ](#linq) | Collections & Sequences | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Exceptions & Resource Scopes](#exceptions--resource-scopes) | Error Handling | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2656`/`PLY2655` | ✅ | `PLY1682` | `PLY1255` |
-| [Tasks & Async/Await](#tasks--asyncawait) | Concurrency & Asynchrony | 1.00 | ⚠️ 4/5 | ⚠️ 7/9 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | `PLY2170` | `PLY1651` | `PLY1255` |
+| [Tasks & Async/Await](#tasks--asyncawait) | Concurrency & Asynchrony | 1.00 | ⚠️ 4/5 | ⚠️ 7/9 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2655`/`PLY2656` | ✅ | `PLY1651` | `PLY1255` |
 | [Standard Output (Stdio)](#standard-output-stdio) | I/O & Interop | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠️ 10/14 | ✅ | `PLY1651` | `PLY1251` |
-| [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | Low-Level & Performance | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | `PLY2151` | `PLY1651` | `PLY1251` |
+| [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | Low-Level & Performance | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY2657` | ✅ | `PLY1651` | `PLY1251` |
 | [Native Interop (P/Invoke)](#native-interop-pinvoke) | I/O & Interop | 1.00 | `PLY1152` | ✅ | ✅ | ✅ | `PLY1751` | `PLY2850`/`PLY2851` | ✅ | ✅ | ✅ | `PLY2650` | `PLY2657` | `PLY2170` | `PLY1666` | `PLY1251` |
 | [User-Defined Addition](#user-defined-addition) | Types & Data | 1.00 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `PLY1250` |
 | [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | Unsupported Boundaries | — | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
@@ -351,33 +351,33 @@ dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release -- re
 </details>
 
 <details>
-<summary><strong>Go</strong> (5 dialects: <code>go1.18</code>, <code>go1.21</code>, <code>go1.22</code>, <code>go1.23</code>, <code>go1.27</code>)</summary>
+<summary><strong>Go</strong> (6 dialects: <code>go1.18</code>, <code>go1.21</code>, <code>go1.22</code>, <code>go1.23</code>, <code>go1.26</code>, <code>go1.27</code>)</summary>
 
-| Construct | `go1.18` | `go1.21` | `go1.22` | `go1.23` | `go1.27` |
-| --- | :---: | :---: | :---: | :---: | :---: |
-| [Operators, Bitwise & Checked Arithmetic](#operators-bitwise--checked-arithmetic) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Recursion](#recursion) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Method & Constructor Overloading](#method--constructor-overloading) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Structs & Value Records](#structs--value-records) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Classes, Properties & Reference Records](#classes-properties--reference-records) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Statics & Module State](#statics--module-state) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Generics](#generics) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Lambdas & Closures](#lambdas--closures) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Callbacks & Delegates](#callbacks--delegates) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Enums & Nullable Optionals](#enums--nullable-optionals) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
-| [Collections](#collections) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Iterators & Lazy Sequences](#iterators--lazy-sequences) | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` | `PLY2150` |
-| [LINQ](#linq) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Tasks & Async/Await](#tasks--asyncawait) | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` |
-| [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` | `PLY2151` |
-| [Native Interop (P/Invoke)](#native-interop-pinvoke) | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` |
-| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
-| [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
-| [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| Construct | `go1.18` | `go1.21` | `go1.22` | `go1.23` | `go1.26` | `go1.27` |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| [Operators, Bitwise & Checked Arithmetic](#operators-bitwise--checked-arithmetic) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Recursion](#recursion) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Method & Constructor Overloading](#method--constructor-overloading) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Structs & Value Records](#structs--value-records) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Classes, Properties & Reference Records](#classes-properties--reference-records) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Statics & Module State](#statics--module-state) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Inheritance, Virtual Dispatch & Interfaces](#inheritance-virtual-dispatch--interfaces) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Generics](#generics) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Lambdas & Closures](#lambdas--closures) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Callbacks & Delegates](#callbacks--delegates) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Enums & Nullable Optionals](#enums--nullable-optionals) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Collections](#collections) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Iterators & Lazy Sequences](#iterators--lazy-sequences) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [LINQ](#linq) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Exceptions & Resource Scopes](#exceptions--resource-scopes) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Tasks & Async/Await](#tasks--asyncawait) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Standard Output (Stdio)](#standard-output-stdio) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Spans, Bit Permutations & Unsafe Pointers](#spans-bit-permutations--unsafe-pointers) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Native Interop (P/Invoke)](#native-interop-pinvoke) | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` | `PLY2170` |
+| [User-Defined Addition](#user-defined-addition) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Hardware SIMD Vectorization (Boundary)](#hardware-simd-vectorization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| [Multithreading & Synchronization (Boundary)](#multithreading--synchronization-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
+| [File I/O (Boundary)](#file-io-boundary) | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` | `PLY1002` |
 
 </details>
 
@@ -17773,7 +17773,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>operators_showcase.go</code>, <code>polyrt.go</code>)</summary>
@@ -17955,6 +17955,60 @@ go 1.23
 //
 // OperatorsShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package operatorsshowcase
+
+import "math/bits"
+
+func Mix(value uint32, shift int32) uint32 {
+	rotated := bits.RotateLeft32(value, int(shift))
+	return (rotated ^ 0x9E3779B9) * 0x85EBCA6B
+}
+
+func SafeAdd(a, b int32) int32 {
+	return plyAddCheckedInt32(a, b)
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package operatorsshowcase
+
+func plyAddCheckedInt32(a, b int32) int32 {
+	r := int64(a) + int64(b)
+	if r < -2147483648 || r > 2147483647 {
+		panic("integer overflow")
+	}
+	return int32(r)
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>operators_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module operatorsshowcase
+
+go 1.26
+```
+
+**`operators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OperatorsShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package operatorsshowcase
 
@@ -29594,7 +29648,7 @@ std::int32_t fib(std::int32_t n) {
   if (n <= 1) {
     return n;
   }
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(fib(static_cast<std::int32_t>(static_cast<std::uint32_t>(n) - 1u))) + static_cast<std::uint32_t>(fib(static_cast<std::int32_t>(static_cast<std::uint32_t>(n) - 2u))));
+  return static_cast<std::int32_t>(static_cast<std::uint32_t>(fib(n - 1)) + static_cast<std::uint32_t>(fib(n - 2)));
 }
 
 } // namespace recursion_showcase
@@ -29792,7 +29846,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>polyrt.go</code>, <code>recursion_showcase.go</code>)</summary>
@@ -30007,6 +30061,65 @@ func plyRemInt32(a, b int32) int32 {
 //
 // RecursionShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package recursionshowcase
+
+func Gcd(a, b int32) int32 {
+	if b == 0 {
+		if a < 0 {
+			return -a
+		}
+		return a
+	}
+	return Gcd(b, plyRemInt32(a, b))
+}
+
+func Fib(n int32) int32 {
+	if n <= 1 {
+		return n
+	}
+	return Fib(n-1) + Fib(n-2)
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>polyrt.go</code>, <code>recursion_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module recursionshowcase
+
+go 1.26
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package recursionshowcase
+
+func plyRemInt32(a, b int32) int32 {
+	if b == -1 && a == -2147483648 {
+		panic("integer overflow")
+	}
+	return a % b
+}
+```
+
+**`recursion_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// RecursionShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package recursionshowcase
 
@@ -35251,20 +35364,8 @@ public class OverloadingShowcase {
 
 ```cpp
 #include "overloading_showcase.hpp"
-#include <stdexcept>
 
 namespace overloading_showcase {
-
-namespace {
-
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
-
-} // namespace
 
 Accumulator::Accumulator() {
   this->total = 0;
@@ -35275,20 +35376,20 @@ Accumulator::Accumulator(std::int32_t seed) {
 }
 
 std::int32_t Accumulator::add(std::int32_t value) {
-  this->total = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->total) + static_cast<std::uint32_t>(value));
+  this->total += static_cast<std::uint32_t>(value);
   return this->total;
 }
 
 std::int32_t Accumulator::add_2(std::int32_t a, std::int32_t b) {
-  this->total = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->total) + (static_cast<std::uint32_t>(a) + static_cast<std::uint32_t>(b)));
+  this->total += static_cast<std::uint32_t>(a) + static_cast<std::uint32_t>(b);
   return this->total;
 }
 
 std::int32_t run(std::int32_t seed, std::int32_t x, std::int32_t y) {
   std::shared_ptr<Accumulator> a = std::make_shared<Accumulator>();
   std::shared_ptr<Accumulator> b = std::make_shared<Accumulator>(seed);
-  std::int32_t held_1 = ply_nonnull(a)->add(x);
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(held_1) + static_cast<std::uint32_t>(ply_nonnull(b)->add_2(x, y)));
+  std::int32_t held_1 = a->add(x);
+  return static_cast<std::int32_t>(static_cast<std::uint32_t>(held_1) + static_cast<std::uint32_t>(b->add_2(x, y)));
 }
 
 } // namespace overloading_showcase
@@ -35499,7 +35600,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>overloading_showcase.go</code>)</summary>
@@ -35533,12 +35634,12 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -35585,12 +35686,12 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -35637,12 +35738,12 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -35689,12 +35790,64 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
+	return accumulator.total
+}
+
+func NewAccumulator() *Accumulator {
+	return &Accumulator{}
+}
+
+func NewAccumulator2(seed int32) *Accumulator {
+	return &Accumulator{total: seed}
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>overloading_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module overloadingshowcase
+
+go 1.26
+```
+
+**`overloading_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OverloadingShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package overloadingshowcase
+
+type Accumulator struct {
+	total int32
+}
+
+func Run(seed, x, y int32) int32 {
+	a := NewAccumulator()
+	b := NewAccumulator2(seed)
+	return a.Add(x) + b.Add2(x, y)
+}
+
+func (a *Accumulator) Add(value int32) int32 {
+	a.total += value
+	return a.total
+}
+
+func (accumulator *Accumulator) Add2(a, b int32) int32 {
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -35741,12 +35894,12 @@ func Run(seed, x, y int32) int32 {
 }
 
 func (a *Accumulator) Add(value int32) int32 {
-	a.total = a.total + value
+	a.total += value
 	return a.total
 }
 
 func (accumulator *Accumulator) Add2(a, b int32) int32 {
-	accumulator.total = accumulator.total + (a + b)
+	accumulator.total += a + b
 	return accumulator.total
 }
 
@@ -44771,13 +44924,13 @@ std::int32_t dot(Vec2 a, Vec2 b) {
 }
 
 bool are_equal(std::int32_t x, std::int32_t y) {
-  Vec2 left = Vec2{x, y};
-  Vec2 right = Vec2{x, y};
+  Vec2 left = {x, y};
+  Vec2 right = {x, y};
   return left == right;
 }
 
 std::int32_t copy_value(std::int32_t x) {
-  MutablePair original = MutablePair{};
+  MutablePair original = {};
   original.first = x;
   original.second = 10;
   MutablePair copy = original;
@@ -45127,7 +45280,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>structs_and_records_showcase.go</code>)</summary>
@@ -45306,6 +45459,59 @@ go 1.23
 //
 // StructsAndRecordsShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package structsandrecordsshowcase
+
+type Vec2 struct {
+	X int32
+	Y int32
+}
+
+type MutablePair struct {
+	First  int32
+	Second int32
+}
+
+func Dot(a, b Vec2) int32 {
+	return a.X*b.X + a.Y*b.Y
+}
+
+func AreEqual(x, y int32) bool {
+	left := Vec2{X: x, Y: y}
+	right := Vec2{X: x, Y: y}
+	return left == right
+}
+
+func CopyValue(x int32) int32 {
+	original := MutablePair{}
+	original.First = x
+	original.Second = 10
+	copy_ := original
+	copy_.First = x + 1
+	return original.First*100 + copy_.First
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>structs_and_records_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module structsandrecordsshowcase
+
+go 1.26
+```
+
+**`structs_and_records_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// StructsAndRecordsShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package structsandrecordsshowcase
 
@@ -53862,20 +54068,8 @@ public final class PointRecord {
 
 ```cpp
 #include "classes_showcase.hpp"
-#include <stdexcept>
 
 namespace classes_showcase {
-
-namespace {
-
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
-
-} // namespace
 
 Meter::Meter(std::int32_t scale) {
   this->scale = scale;
@@ -53886,7 +54080,7 @@ std::int32_t Meter::get_total() {
 }
 
 void Meter::increment(std::int32_t by) {
-  this->count = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->count) + static_cast<std::uint32_t>(by));
+  this->count += static_cast<std::uint32_t>(by);
 }
 
 PointRecord::PointRecord(std::int32_t x, std::int32_t y) {
@@ -53900,12 +54094,12 @@ bool PointRecord::operator==(const PointRecord& other) const {
 
 std::int32_t measure(std::int32_t scale, std::int32_t steps) {
   std::shared_ptr<Meter> meter = std::make_shared<Meter>(scale);
-  ply_nonnull(meter)->increment(steps);
-  std::int32_t held_1 = ply_nonnull(meter)->count;
-  std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(held_1, ply_nonnull(meter)->get_total());
-  std::int32_t held_2 = ply_nonnull(meter)->count;
-  std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(held_2, ply_nonnull(meter)->get_total());
-  return [&]() { auto ply_l = p1; auto ply_r = p2; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }() ? ply_nonnull(meter)->get_total() : -1;
+  meter->increment(steps);
+  std::int32_t held_1 = meter->count;
+  std::shared_ptr<PointRecord> p1 = std::make_shared<PointRecord>(held_1, meter->get_total());
+  std::int32_t held_2 = meter->count;
+  std::shared_ptr<PointRecord> p2 = std::make_shared<PointRecord>(held_2, meter->get_total());
+  return [&]() { auto ply_l = p1; auto ply_r = p2; return (!ply_l && !ply_r) || (ply_l && ply_r && (*ply_l == *ply_r)); }() ? meter->get_total() : -1;
 }
 
 } // namespace classes_showcase
@@ -54323,7 +54517,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>classes_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
@@ -54364,7 +54558,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -54439,7 +54633,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -54514,7 +54708,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -54589,7 +54783,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -54607,6 +54801,81 @@ func NewPointRecord(x, y int32) *PointRecord {
 module classesshowcase
 
 go 1.23
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package classesshowcase
+
+func plyEqualPointRecord(a, b *PointRecord) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>classes_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`classes_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ClassesShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package classesshowcase
+
+type Meter struct {
+	Count int32
+	Scale int32
+}
+
+type PointRecord struct {
+	X int32
+	Y int32
+}
+
+func Measure(scale, steps int32) int32 {
+	meter := NewMeter(scale)
+	meter.Increment(steps)
+	p1 := NewPointRecord(meter.Count, meter.Total())
+	p2 := NewPointRecord(meter.Count, meter.Total())
+	if plyEqualPointRecord(p1, p2) {
+		return meter.Total()
+	}
+	return -1
+}
+
+func (m *Meter) Total() int32 {
+	return m.Count * m.Scale
+}
+
+func (m *Meter) Increment(by int32) {
+	m.Count += by
+}
+
+func NewMeter(scale int32) *Meter {
+	return &Meter{Scale: scale}
+}
+
+func NewPointRecord(x, y int32) *PointRecord {
+	return &PointRecord{X: x, Y: y}
+}
+```
+
+**`go.mod`**
+
+```text
+module classesshowcase
+
+go 1.26
 ```
 
 **`polyrt.go`**
@@ -54664,7 +54933,7 @@ func (m *Meter) Total() int32 {
 }
 
 func (m *Meter) Increment(by int32) {
-	m.Count = m.Count + by
+	m.Count += by
 }
 
 func NewMeter(scale int32) *Meter {
@@ -61746,16 +62015,19 @@ namespace statics_showcase {
 
 namespace {
 
+[[noreturn]] void ply_throw_index() {
+  throw std::out_of_range("index out of range");
+}
 template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 
@@ -61772,7 +62044,7 @@ std::int32_t ply_g_counter = 1;
 std::int32_t next_weighted(std::int32_t index) {
   std::int32_t slot = index & 3;
   std::int32_t value = static_cast<std::int32_t>((static_cast<std::uint32_t>(ply_g_counter) * static_cast<std::uint32_t>(ply_at(ply_c_weights, slot))) + 7u);
-  ply_g_counter = static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_g_counter) + 1u);
+  ply_g_counter += 1u;
   return value;
 }
 
@@ -61999,7 +62271,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>statics_showcase.go</code>)</summary>
@@ -62033,7 +62305,7 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
 	return value
 }
 ```
@@ -62072,7 +62344,7 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
 	return value
 }
 ```
@@ -62111,7 +62383,7 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
 	return value
 }
 ```
@@ -62150,7 +62422,46 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
+	return value
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>statics_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module staticsshowcase
+
+go 1.26
+```
+
+**`statics_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// StaticsShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package staticsshowcase
+
+const salt int32 = 7
+
+var weights = []int32{
+	3, 5, 11, 17,
+}
+
+var counter int32 = 1
+
+func NextWeighted(index int32) int32 {
+	slot := index & 3
+	value := counter*weights[slot] + 7
+	counter++
 	return value
 }
 ```
@@ -62189,7 +62500,7 @@ var counter int32 = 1
 func NextWeighted(index int32) int32 {
 	slot := index & 3
 	value := counter*weights[slot] + 7
-	counter = counter + 1
+	counter++
 	return value
 }
 ```
@@ -70780,20 +71091,8 @@ public final class Square extends Shape {
 
 ```cpp
 #include "inheritance_showcase.hpp"
-#include <stdexcept>
 
 namespace inheritance_showcase {
-
-namespace {
-
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
-
-} // namespace
 
 Shape::Shape(std::int32_t factor) {
   this->factor = factor;
@@ -70824,7 +71123,7 @@ std::int32_t measure(bool rect, std::int32_t a, std::int32_t b) {
     item = std::make_shared<Square>(a);
   }
   std::int32_t bonus = (std::dynamic_pointer_cast<Square>(item) != nullptr) ? 1 : 0;
-  return static_cast<std::int32_t>(static_cast<std::uint32_t>(ply_nonnull(item)->area()) + static_cast<std::uint32_t>(bonus));
+  return static_cast<std::int32_t>(static_cast<std::uint32_t>(item->area()) + static_cast<std::uint32_t>(bonus));
 }
 
 } // namespace inheritance_showcase
@@ -71278,7 +71577,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>inheritance_showcase.go</code>, <code>polyrt.go</code>)</summary>
@@ -71646,6 +71945,122 @@ go 1.23
 //
 // InheritanceShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package inheritanceshowcase
+
+type IScalable interface {
+	Area() int32
+}
+
+type Shape struct {
+	self   shapeMethods
+	factor int32
+}
+
+// shapeMethods are the methods of Shape that a class embedding it may have its own of.
+type shapeMethods interface {
+	area() int32
+}
+
+func (s *Shape) Area() int32 {
+	return s.self.area()
+}
+
+// Object is the object as the pointer to its own type, for a type switch.
+func (s *Shape) Object() any {
+	return s.self
+}
+
+type Rect struct {
+	Shape
+	w int32
+	h int32
+}
+
+type Square struct {
+	Shape
+	side int32
+}
+
+func Measure(rect bool, a, b int32) int32 {
+	var item IScalable
+	if rect {
+		item = NewRect(a, b, 2)
+	} else {
+		item = NewSquare(a)
+	}
+	var bonus int32
+	if plyIScalableAsSquare(item) != nil {
+		bonus = 1
+	}
+	return item.Area() + bonus
+}
+
+func shapeCtor(s *Shape, factor int32) {
+	s.factor = factor
+}
+
+func (r *Rect) area() int32 {
+	return r.w * r.h * r.factor
+}
+
+func NewRect(w, h, factor int32) *Rect {
+	r := &Rect{}
+	r.self = r
+	shapeCtor(&r.Shape, factor)
+	r.w = w
+	r.h = h
+	return r
+}
+
+func (s *Square) area() int32 {
+	return s.side * s.side
+}
+
+func NewSquare(side int32) *Square {
+	s := &Square{}
+	s.self = s
+	shapeCtor(&s.Shape, 1)
+	s.side = side
+	return s
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+
+package inheritanceshowcase
+
+func plyIScalableAsSquare(o IScalable) *Square {
+	d, _ := o.(*Square)
+	return d
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>inheritance_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module inheritanceshowcase
+
+go 1.26
+```
+
+**`inheritance_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// InheritanceShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package inheritanceshowcase
 
@@ -79300,20 +79715,12 @@ public class GenericsShowcase {
 #include "generics_showcase.hpp"
 #include <cmath>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <type_traits>
 
 namespace generics_showcase {
 
 namespace {
-
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
 
 template <typename T>
 std::int32_t ply_compare(const T& a, const T& b) {
@@ -79373,7 +79780,7 @@ static std::int64_t clamp_of_i64(std::int64_t value, std::int64_t min, std::int6
 std::int64_t run(std::int32_t a, std::int64_t b) {
   std::shared_ptr<BoxI32> int_box = std::make_shared<BoxI32>(clamp_of_i32(a, 0, 100));
   std::shared_ptr<BoxI64> long_box = std::make_shared<BoxI64>(clamp_of_i64(b, -50LL, 50LL));
-  return static_cast<std::int64_t>(static_cast<std::uint64_t>(ply_nonnull(int_box)->value) + static_cast<std::uint64_t>(ply_nonnull(long_box)->value));
+  return static_cast<std::int64_t>(static_cast<std::uint64_t>(int_box->value) + static_cast<std::uint64_t>(long_box->value));
 }
 
 } // namespace generics_showcase
@@ -79421,17 +79828,201 @@ std::int64_t run(std::int32_t a, std::int64_t b);
 ```vbscript
 Option Explicit
 
-Function ply_i64(ByVal x)
-  Dim m
-  m = Fix(CDbl(x))
-  If m >= 9223372036854775808.0 Then m = m - 18446744073709551616.0
-  If m < -9223372036854775808.0 Then m = m + 18446744073709551616.0
-  ply_i64 = m
+Function ply_lo32(ByRef x)
+  Dim v
+  If IsArray(x) Then
+    v = x(1) + (x(2) - Int(x(2) / 256.0) * 256.0) * 16777216.0
+    If x(0) < 0 And v > 0 Then v = 4294967296.0 - v
+  Else
+    v = CDbl(x) - Int(x / 4294967296.0) * 4294967296.0
+  End If
+  ply_lo32 = v
+End Function
+
+Function ply_hi32(ByRef x)
+  Dim v
+  If IsArray(x) Then
+    v = Int(x(2) / 256.0) + (x(3) - Int(x(3) / 65536.0) * 65536.0) * 65536.0
+    If x(0) < 0 Then
+      v = 4294967295.0 - v
+      If x(1) = 0 And x(2) - Int(x(2) / 256.0) * 256.0 = 0 Then v = v + 1
+      If v = 4294967296.0 Then v = 0.0
+    End If
+  Else
+    v = Int(x / 4294967296.0)
+    v = v - Int(v / 4294967296.0) * 4294967296.0
+  End If
+  ply_hi32 = v
+End Function
+
+Function ply_join64(ByVal hi, ByVal lo, ByVal signed)
+  Dim s, k
+  s = 1
+  If signed And hi >= 2147483648.0 Then
+    s = -1
+    hi = 4294967295.0 - hi
+    lo = 4294967296.0 - lo
+    If lo = 4294967296.0 Then
+      lo = 0.0
+      hi = hi + 1
+    End If
+  End If
+  If hi < 2097152.0 Then
+    ply_join64 = s * (hi * 4294967296.0 + lo)
+  Else
+    k = Int(lo / 16777216.0)
+    ply_join64 = Array(s, lo - k * 16777216.0, k + (hi - Int(hi / 65536.0) * 65536.0) * 256.0, Int(hi / 65536.0))
+  End If
+End Function
+
+Function ply_i64(ByRef x)
+  If IsArray(x) Then ply_i64 = ply_join64(ply_hi32(x), ply_lo32(x), True) Else ply_i64 = x
 End Function
 
 Function ply_chk_null(ByVal o)
   If o Is Nothing Then Err.Raise vbObjectError + 1004, "NullReferenceException", "Object reference not set to an instance of an object."
   Set ply_chk_null = o
+End Function
+
+Function ply_big_limbs(ByVal x)
+  Dim s, h
+  If IsArray(x) Then
+    ply_big_limbs = x
+    Exit Function
+  End If
+  s = 1
+  x = CDbl(x)
+  If x < 0 Then
+    s = -1
+    x = -x
+  End If
+  If x = 0 Then
+    ply_big_limbs = Array(1)
+  ElseIf x < 16777216.0 Then
+    ply_big_limbs = Array(s, x)
+  Else
+    h = Int(x / 16777216.0)
+    x = x - h * 16777216.0
+    If h < 16777216.0 Then
+      ply_big_limbs = Array(s, x, h)
+    Else
+      ply_big_limbs = Array(s, x, h - Int(h / 16777216.0) * 16777216.0, Int(h / 16777216.0))
+    End If
+  End If
+End Function
+
+Function ply_big_norm(ByRef r, ByVal s)
+  Dim n
+  n = UBound(r)
+  Do While n > 0
+    If r(n) <> 0 Then Exit Do
+    n = n - 1
+  Loop
+  If n = 0 Then
+    ply_big_norm = 0
+  ElseIf n = 1 Then
+    ply_big_norm = s * CDbl(r(1))
+  ElseIf n = 2 Then
+    ply_big_norm = s * (r(2) * 16777216.0 + r(1))
+  ElseIf n = 3 And r(3) < 32 Then
+    ply_big_norm = s * ((r(3) * 16777216.0 + r(2)) * 16777216.0 + r(1))
+  Else
+    If n < UBound(r) Then ReDim Preserve r(n)
+    r(0) = s
+    ply_big_norm = r
+  End If
+End Function
+
+Function ply_big_ucmp(ByRef a, ByRef b)
+  Dim i
+  ply_big_ucmp = 0
+  If UBound(a) <> UBound(b) Then
+    ply_big_ucmp = Sgn(UBound(a) - UBound(b))
+    Exit Function
+  End If
+  For i = UBound(a) To 1 Step -1
+    If a(i) <> b(i) Then
+      ply_big_ucmp = Sgn(a(i) - b(i))
+      Exit Function
+    End If
+  Next
+End Function
+
+Function ply_big_cmp(ByRef a, ByRef b)
+  If Not IsArray(a) Then
+    If IsArray(b) Then ply_big_cmp = -b(0) Else ply_big_cmp = Sgn(CDbl(a) - b)
+  ElseIf Not IsArray(b) Then
+    ply_big_cmp = a(0)
+  ElseIf a(0) <> b(0) Then
+    ply_big_cmp = a(0)
+  Else
+    ply_big_cmp = a(0) * ply_big_ucmp(a, b)
+  End If
+End Function
+
+Function ply_big_sum(ByRef a, ByRef b)
+  Dim r, i, n, m, t, c
+  n = UBound(a)
+  m = UBound(b)
+  If a(0) <> b(0) Then
+    t = ply_big_ucmp(a, b)
+    If t = 0 Then
+      ply_big_sum = 0
+      Exit Function
+    End If
+    If t < 0 Then
+      ply_big_sum = ply_big_sum(b, a)
+      Exit Function
+    End If
+  End If
+  If n < m Then
+    ply_big_sum = ply_big_sum(b, a)
+    Exit Function
+  End If
+  ReDim r(n + 1)
+  c = 0
+  If a(0) = b(0) Then
+    For i = 1 To n
+      t = a(i) + c
+      If i <= m Then t = t + b(i)
+      c = 0
+      If t >= 16777216.0 Then
+        t = t - 16777216.0
+        c = 1
+      End If
+      r(i) = t
+    Next
+  Else
+    For i = 1 To n
+      t = a(i) - c
+      If i <= m Then t = t - b(i)
+      c = 0
+      If t < 0 Then
+        t = t + 16777216.0
+        c = 1
+      End If
+      r(i) = t
+    Next
+    c = 0
+  End If
+  r(n + 1) = c
+  ply_big_sum = ply_big_norm(r, a(0))
+End Function
+
+Function ply_big_add(ByRef a, ByRef b)
+  Dim r, x, y
+  If Not IsArray(a) Then
+    If Not IsArray(b) Then
+      r = CDbl(a) + b
+      If Abs(r) <= 9007199254740991.0 Then
+        ply_big_add = r
+        Exit Function
+      End If
+    End If
+  End If
+  x = ply_big_limbs(a)
+  y = ply_big_limbs(b)
+  ply_big_add = ply_big_sum(x, y)
 End Function
 
 
@@ -79475,9 +80066,9 @@ Function Run(ByVal a, ByVal b)
   Set intBox = new_Box_i32__0(Clamp_i32_(a, 0, 100))
   Set longBox = new_Box_i64__0(Clamp_i64_(b, -50, 50))
   Set ply_o1 = ply_chk_null(intBox)
-  ply_l3 = ply_i64(ply_o1.Value)
+  ply_l3 = ply_o1.Value
   Set ply_o2 = ply_chk_null(longBox)
-  Run = ply_i64(CDbl(ply_l3) + CDbl(ply_o2.Value))
+  Run = ply_i64(ply_big_add(ply_l3, ply_o2.Value))
   Exit Function
 End Function
 
@@ -79526,30 +80117,11 @@ Function Clamp_i32_(ByVal value, ByVal min, ByVal max)
 End Function
 
 Function Clamp_i64_(ByVal value, ByVal min, ByVal max)
-  Dim ply_cl1, ply_cr2, ply_cm3, ply_cl4, ply_cr5, ply_cm6
-  ply_cl1 = value
-  ply_cr2 = min
-  If ply_cl1 < ply_cr2 Then
-    ply_cm3 = -1
-  ElseIf ply_cl1 > ply_cr2 Then
-    ply_cm3 = 1
-  Else
-    ply_cm3 = 0
-  End If
-  If ((ply_cm3) < (0)) Then
+  If ((CLng(ply_big_cmp(value, min))) < (0)) Then
     Clamp_i64_ = min
     Exit Function
   End If
-  ply_cl4 = value
-  ply_cr5 = max
-  If ply_cl4 < ply_cr5 Then
-    ply_cm6 = -1
-  ElseIf ply_cl4 > ply_cr5 Then
-    ply_cm6 = 1
-  Else
-    ply_cm6 = 0
-  End If
-  If ((ply_cm6) > (0)) Then
+  If ((CLng(ply_big_cmp(value, max))) > (0)) Then
     Clamp_i64_ = max
     Exit Function
   End If
@@ -79561,7 +80133,7 @@ End Function
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>generics_showcase.go</code>, <code>go.mod</code>)</summary>
@@ -79823,6 +80395,72 @@ func clampOfI64(value, min_, max_ int64) int64 {
 module genericsshowcase
 
 go 1.23
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>generics_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`generics_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// GenericsShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package genericsshowcase
+
+type BoxI32 struct {
+	Value int32
+}
+
+type BoxI64 struct {
+	Value int64
+}
+
+func Run(a int32, b int64) int64 {
+	intBox := NewBoxI32(clampOfI32(a, 0, 100))
+	longBox := NewBoxI64(clampOfI64(b, -50, 50))
+	return int64(intBox.Value) + longBox.Value
+}
+
+func NewBoxI32(initial int32) *BoxI32 {
+	return &BoxI32{Value: initial}
+}
+
+func NewBoxI64(initial int64) *BoxI64 {
+	return &BoxI64{Value: initial}
+}
+
+func clampOfI32(value, min_, max_ int32) int32 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+
+func clampOfI64(value, min_, max_ int64) int64 {
+	if value < min_ {
+		return min_
+	}
+	if value > max_ {
+		return max_
+	}
+	return value
+}
+```
+
+**`go.mod`**
+
+```text
+module genericsshowcase
+
+go 1.26
 ```
 
 </details>
@@ -87098,17 +87736,17 @@ const F& ply_nonnull_fn(const F& fn) {
 } // namespace
 
 std::int32_t run(std::int32_t start, std::int32_t step) {
-  std::function<std::int32_t()> double_acc = std::function<std::int32_t()>{};
+  std::function<std::int32_t()> double_acc = {};
   auto acc = std::make_shared<std::int32_t>(start);
   double_acc = [acc]() -> std::int32_t {
-  (*acc) = static_cast<std::int32_t>(static_cast<std::uint32_t>(*acc) * 2u);
+  (*acc) *= 2u;
   return *acc;
 };
   std::function<std::int32_t(std::int32_t)> bump = [acc](std::int32_t delta) -> std::int32_t {
-  (*acc) = static_cast<std::int32_t>(static_cast<std::uint32_t>(*acc) + static_cast<std::uint32_t>(delta));
+  (*acc) += static_cast<std::uint32_t>(delta);
   return *acc;
 };
-  std::int32_t first = [&]() { auto ply_fn1 = bump; auto ply_a2 = step; return ply_nonnull_fn(ply_fn1)(ply_a2); }();
+  std::int32_t first = ply_nonnull_fn(bump)(step);
   std::int32_t second = ply_nonnull_fn(double_acc)();
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(first) + static_cast<std::uint32_t>(second));
 }
@@ -87288,7 +87926,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>closures_showcase.go</code>, <code>go.mod</code>)</summary>
@@ -87304,9 +87942,8 @@ End Module
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -87344,9 +87981,8 @@ go 1.18
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -87384,9 +88020,8 @@ go 1.21
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -87424,9 +88059,8 @@ go 1.22
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -87451,6 +88085,45 @@ go 1.23
 </details>
 
 <details>
+<summary>Dialect: <code>go1.26</code> (<code>closures_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`closures_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ClosuresShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package closuresshowcase
+
+func Run(start, step int32) int32 {
+	acc := start
+	doubleAcc := func() int32 {
+		acc *= 2
+		return acc
+	}
+	bump := func(delta int32) int32 {
+		acc += delta
+		return acc
+	}
+	first := bump(step)
+	second := doubleAcc()
+	return first + second
+}
+```
+
+**`go.mod`**
+
+```text
+module closuresshowcase
+
+go 1.26
+```
+
+</details>
+
+<details>
 <summary>Dialect: <code>go1.27</code> (<code>closures_showcase.go</code>, <code>go.mod</code>)</summary>
 
 **`closures_showcase.go`**
@@ -87464,9 +88137,8 @@ go 1.23
 package closuresshowcase
 
 func Run(start, step int32) int32 {
-	var doubleAcc func() int32
 	acc := start
-	doubleAcc = func() int32 {
+	doubleAcc := func() int32 {
 		acc *= 2
 		return acc
 	}
@@ -95902,7 +96574,7 @@ std::int32_t run(const std::vector<std::int32_t>& values, std::int32_t seed) {
   std::int32_t apply_twice_bound = square(square(seed));
   std::int32_t sum = 0;
   for (std::int32_t x : values) {
-    sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(x) + 1u));
+    sum += static_cast<std::uint32_t>(x) + 1u;
   }
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(apply_twice_bound) + static_cast<std::uint32_t>(sum));
 }
@@ -95976,13 +96648,11 @@ Function Run(ByRef values, ByVal seed)
   Dim value, applyTwice_Bound, values2, sum, i, mapSum_Bound, x, run_Lambda
   applyTwice_Bound = Square(Square(seed))
   sum = 0
-  i = 0
-  Do While ((i) < ((UBound(values) + 1)))
+  For i = 0 To UBound(values)
     Call ply_chk_idx(values, i)
     x = values(i)
     sum = ply_i32(CDbl(sum) + CDbl(ply_i32(CDbl(x) + CDbl(1))))
-    i = ply_i32(CDbl(i) + CDbl(1))
-  Loop
+  Next
   Run = ply_i32(CDbl(applyTwice_Bound) + CDbl(sum))
   Exit Function
 End Function
@@ -96130,7 +96800,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>callbacks_showcase.go</code>, <code>go.mod</code>)</summary>
@@ -96276,6 +96946,43 @@ func Run(values []int32, seed int32) int32 {
 module callbacksshowcase
 
 go 1.23
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>callbacks_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`callbacks_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// CallbacksShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package callbacksshowcase
+
+func square(x int32) int32 {
+	return x * x
+}
+
+func Run(values []int32, seed int32) int32 {
+	applyTwiceBound := square(square(seed))
+	var sum int32
+	for _, x := range values {
+		sum += x + 1
+	}
+	return applyTwiceBound + sum
+}
+```
+
+**`go.mod`**
+
+```text
+module callbacksshowcase
+
+go 1.26
 ```
 
 </details>
@@ -100615,7 +101322,7 @@ namespace enums_and_optionals_showcase {
 std::int32_t resolve(Permissions flags, std::optional<std::int32_t> override_value) {
   std::int32_t base_score = ((static_cast<std::int32_t>(flags) & static_cast<std::int32_t>(Permissions::Write)) == static_cast<std::int32_t>(Permissions::Write)) ? 10 : 1;
   std::optional<std::int32_t> adjusted = !override_value.has_value() ? std::optional<std::int32_t>{} : std::optional<std::int32_t>(static_cast<std::int32_t>(static_cast<std::uint32_t>(*override_value) + static_cast<std::uint32_t>(base_score)));
-  return [&]() { auto ply_opt = adjusted; return ply_opt.has_value() ? *ply_opt : base_score; }();
+  return adjusted.value_or(base_score);
 }
 
 } // namespace enums_and_optionals_showcase
@@ -100694,7 +101401,288 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Resolve'); `visualbasic/vba6`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Resolve'); `visualbasic/vba7`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Resolve'); `visualbasic/vba7-64`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Resolve'); `vbnet/vb9`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'Resolve'); `vbnet/vb10`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'Resolve'); `vbnet/vb11`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'Resolve'); `vbnet/vb12`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'Resolve'); `vbnet/vb14`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'Resolve'); `vbnet/vb15`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'Resolve'); `vbnet/vb15.3`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'Resolve'); `vbnet/vb15.5`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'Resolve'); `vbnet/vb16`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'Resolve'); `vbnet/vb16.9`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'Resolve')); `go` (`go1.18`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.18' (function 'Resolve'); `go1.21`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.21' (function 'Resolve'); `go1.22`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.22' (function 'Resolve'); `go1.23`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.23' (function 'Resolve'); `go1.27`: `PLY2151`: operation 'EnumHasFlag of Permissions' cannot be emitted as Go in profile 'go1.27' (function 'Resolve')); `kotlin` (`kotlin2.0`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0' (function 'Resolve'); `kotlin2.0-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm11' (function 'Resolve'); `kotlin2.0-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm17' (function 'Resolve'); `kotlin2.0-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm21' (function 'Resolve'); `kotlin2.1`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1' (function 'Resolve'); `kotlin2.1-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm11' (function 'Resolve'); `kotlin2.1-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm17' (function 'Resolve'); `kotlin2.1-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm21' (function 'Resolve'); `kotlin2.2`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2' (function 'Resolve'); `kotlin2.2-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm11' (function 'Resolve'); `kotlin2.2-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm17' (function 'Resolve'); `kotlin2.2-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm21' (function 'Resolve'); `kotlin2.3`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3' (function 'Resolve'); `kotlin2.3-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm11' (function 'Resolve'); `kotlin2.3-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm17' (function 'Resolve'); `kotlin2.3-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm21' (function 'Resolve'); `kotlin2.4`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4' (function 'Resolve'); `kotlin2.4-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm11' (function 'Resolve'); `kotlin2.4-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm17' (function 'Resolve'); `kotlin2.4-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm21' (function 'Resolve')); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'Permissions' (EnumType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'Permissions' (EnumType) has no PowerBASIC representation in profile 'powerbasic/pb36')
+<details>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>enums_and_optionals_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`enums_and_optionals_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// EnumsAndOptionalsShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package enumsandoptionalsshowcase
+
+func Resolve(flags int32, overrideValue *int32) int32 {
+	var baseScore int32
+	if flags&2 != 0 {
+		baseScore = 10
+	} else {
+		baseScore = 1
+	}
+	var adjusted *int32
+	if overrideValue == nil {
+		adjusted = nil
+	} else {
+		adjusted = &[]int32{*overrideValue + baseScore}[0]
+	}
+	var t int32
+	if adjusted != nil {
+		t = *adjusted
+	} else {
+		t = baseScore
+	}
+	return t
+}
+```
+
+**`go.mod`**
+
+```text
+module enumsandoptionalsshowcase
+
+go 1.18
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>enums_and_optionals_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`enums_and_optionals_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// EnumsAndOptionalsShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package enumsandoptionalsshowcase
+
+func Resolve(flags int32, overrideValue *int32) int32 {
+	var baseScore int32
+	if flags&2 != 0 {
+		baseScore = 10
+	} else {
+		baseScore = 1
+	}
+	var adjusted *int32
+	if overrideValue == nil {
+		adjusted = nil
+	} else {
+		adjusted = &[]int32{*overrideValue + baseScore}[0]
+	}
+	var t int32
+	if adjusted != nil {
+		t = *adjusted
+	} else {
+		t = baseScore
+	}
+	return t
+}
+```
+
+**`go.mod`**
+
+```text
+module enumsandoptionalsshowcase
+
+go 1.21
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>enums_and_optionals_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`enums_and_optionals_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// EnumsAndOptionalsShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package enumsandoptionalsshowcase
+
+func Resolve(flags int32, overrideValue *int32) int32 {
+	var baseScore int32
+	if flags&2 != 0 {
+		baseScore = 10
+	} else {
+		baseScore = 1
+	}
+	var adjusted *int32
+	if overrideValue == nil {
+		adjusted = nil
+	} else {
+		adjusted = &[]int32{*overrideValue + baseScore}[0]
+	}
+	var t int32
+	if adjusted != nil {
+		t = *adjusted
+	} else {
+		t = baseScore
+	}
+	return t
+}
+```
+
+**`go.mod`**
+
+```text
+module enumsandoptionalsshowcase
+
+go 1.22
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>enums_and_optionals_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`enums_and_optionals_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// EnumsAndOptionalsShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package enumsandoptionalsshowcase
+
+func Resolve(flags int32, overrideValue *int32) int32 {
+	var baseScore int32
+	if flags&2 != 0 {
+		baseScore = 10
+	} else {
+		baseScore = 1
+	}
+	var adjusted *int32
+	if overrideValue == nil {
+		adjusted = nil
+	} else {
+		adjusted = &[]int32{*overrideValue + baseScore}[0]
+	}
+	var t int32
+	if adjusted != nil {
+		t = *adjusted
+	} else {
+		t = baseScore
+	}
+	return t
+}
+```
+
+**`go.mod`**
+
+```text
+module enumsandoptionalsshowcase
+
+go 1.23
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>enums_and_optionals_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`enums_and_optionals_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// EnumsAndOptionalsShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package enumsandoptionalsshowcase
+
+func Resolve(flags int32, overrideValue *int32) int32 {
+	var baseScore int32
+	if flags&2 != 0 {
+		baseScore = 10
+	} else {
+		baseScore = 1
+	}
+	var adjusted *int32
+	if overrideValue == nil {
+		adjusted = nil
+	} else {
+		adjusted = new(*overrideValue + baseScore)
+	}
+	var t int32
+	if adjusted != nil {
+		t = *adjusted
+	} else {
+		t = baseScore
+	}
+	return t
+}
+```
+
+**`go.mod`**
+
+```text
+module enumsandoptionalsshowcase
+
+go 1.26
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>enums_and_optionals_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`enums_and_optionals_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// EnumsAndOptionalsShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package enumsandoptionalsshowcase
+
+func Resolve(flags int32, overrideValue *int32) int32 {
+	var baseScore int32
+	if flags&2 != 0 {
+		baseScore = 10
+	} else {
+		baseScore = 1
+	}
+	var adjusted *int32
+	if overrideValue == nil {
+		adjusted = nil
+	} else {
+		adjusted = new(*overrideValue + baseScore)
+	}
+	var t int32
+	if adjusted != nil {
+		t = *adjusted
+	} else {
+		t = baseScore
+	}
+	return t
+}
+```
+
+**`go.mod`**
+
+```text
+module enumsandoptionalsshowcase
+
+go 1.27
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'Resolve'); `visualbasic/vba6`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'Resolve'); `visualbasic/vba7`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'Resolve'); `visualbasic/vba7-64`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'Resolve'); `vbnet/vb9`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'Resolve'); `vbnet/vb10`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'Resolve'); `vbnet/vb11`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'Resolve'); `vbnet/vb12`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'Resolve'); `vbnet/vb14`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'Resolve'); `vbnet/vb15`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'Resolve'); `vbnet/vb15.3`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'Resolve'); `vbnet/vb15.5`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'Resolve'); `vbnet/vb16`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'Resolve'); `vbnet/vb16.9`: `PLY2657`: 'EnumHasFlag' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'Resolve')); `kotlin` (`kotlin2.0`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0' (function 'Resolve'); `kotlin2.0-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm11' (function 'Resolve'); `kotlin2.0-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm17' (function 'Resolve'); `kotlin2.0-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.0-jvm21' (function 'Resolve'); `kotlin2.1`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1' (function 'Resolve'); `kotlin2.1-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm11' (function 'Resolve'); `kotlin2.1-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm17' (function 'Resolve'); `kotlin2.1-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.1-jvm21' (function 'Resolve'); `kotlin2.2`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2' (function 'Resolve'); `kotlin2.2-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm11' (function 'Resolve'); `kotlin2.2-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm17' (function 'Resolve'); `kotlin2.2-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.2-jvm21' (function 'Resolve'); `kotlin2.3`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3' (function 'Resolve'); `kotlin2.3-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm11' (function 'Resolve'); `kotlin2.3-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm17' (function 'Resolve'); `kotlin2.3-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.3-jvm21' (function 'Resolve'); `kotlin2.4`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4' (function 'Resolve'); `kotlin2.4-jvm11`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm11' (function 'Resolve'); `kotlin2.4-jvm17`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm17' (function 'Resolve'); `kotlin2.4-jvm21`: `PLY1650`: type 'i32?' has no Kotlin representation in profile 'kotlin2.4-jvm21' (function 'Resolve')); `powerbasic` (`powerbasic/pb35`: `PLY1250`: the type 'Permissions' (EnumType) has no PowerBASIC representation in profile 'powerbasic/pb35'; `powerbasic/pb36`: `PLY1250`: the type 'Permissions' (EnumType) has no PowerBASIC representation in profile 'powerbasic/pb36')
 
 ## Collections
 
@@ -111863,9 +112851,9 @@ struct PlySet {
 } // namespace
 
 std::int32_t run(const std::vector<std::int32_t>& values) {
-  std::vector<std::int32_t> list = std::vector<std::int32_t>{};
-  PlySet<std::int32_t, true> seen = PlySet<std::int32_t, true>{};
-  PlyMap<std::string, std::int32_t, true> counts = PlyMap<std::string, std::int32_t, true>{};
+  std::vector<std::int32_t> list = {};
+  PlySet<std::int32_t, true> seen = {};
+  PlyMap<std::string, std::int32_t, true> counts = {};
   for (std::int32_t v : values) {
     if (seen.add(v)) {
       list.push_back(v);
@@ -111881,7 +112869,7 @@ std::int32_t run(const std::vector<std::int32_t>& values) {
     }
   }
   std::int32_t pos = 0;
-  std::string t8 = std::string("pos");
+  std::string t8 = "pos";
   std::int32_t p = static_cast<std::int32_t>(0);
   if (counts.contains_key(t8)) {
     p = counts.get(t8);
@@ -112420,8 +113408,7 @@ Function Run(ByRef values)
   Set list = ply_new_list()
   Set seen = ply_new_set(1)
   Set counts = ply_new_map(1)
-  v__t3 = 0
-  Do While ((v__t3) < ((UBound(values) + 1)))
+  For v__t3 = 0 To UBound(values)
     Call ply_chk_idx(values, v__t3)
     v = values(v__t3)
     Set ply_col1 = ply_chk_null(seen)
@@ -112447,8 +113434,7 @@ Function Run(ByRef values)
       Set ply_col7 = ply_chk_null(counts)
       Call ply_col7.AddEntry(bucket, 1)
     End If
-    v__t3 = ply_i32(CDbl(v__t3) + CDbl(1))
-  Loop
+  Next
   pos = 0
   v__t8 = "pos"
   p = 0
@@ -112548,10 +113534,10 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
-<summary>Dialect: <code>go1.18</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+<summary>Dialect: <code>go1.18</code> (<code>collections_showcase.go</code>, <code>go.mod</code>)</summary>
 
 **`collections_showcase.go`**
 
@@ -112564,12 +113550,13 @@ End Module
 package collectionsshowcase
 
 func Run(values []int32) int32 {
-	list := &[]int32{}
+	list := []int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
 	for _, v := range values {
-		if plyMapTryAdd(seen, v, struct{}{}) {
-			*list = append(*list, v)
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			list = append(list, v)
 		}
 		var bucket string
 		if v >= 0 {
@@ -112577,25 +113564,18 @@ func Run(values []int32) int32 {
 		} else {
 			bucket = "neg"
 		}
-		var current int32
-		if plyMapHas(counts, bucket) {
-			current = plyMapGet(counts, bucket)
+		if current, ok := counts[bucket]; ok {
 			counts[bucket] = current + 1
 		} else {
-			current = 0
-			plyMapAdd(counts, bucket, 1)
+			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
-	var p int32
-	if plyMapHas(counts, t8) {
-		p = plyMapGet(counts, t8)
+	var pos int32
+	if p, ok := counts[t8]; ok {
 		pos = p
-	} else {
-		p = 0
 	}
-	return int32(len(*list))*10 + pos
+	return int32(len(list))*10 + pos
 }
 ```
 
@@ -112607,49 +113587,10 @@ module collectionsshowcase
 go 1.18
 ```
 
-**`polyrt.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-package collectionsshowcase
-
-func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
-	if _, ok := m[key]; ok {
-		panic("duplicate key")
-	}
-	m[key] = value
-}
-
-func plyMapGet[K comparable, V any](m map[K]V, key K) V {
-	value, ok := m[key]
-	if !ok {
-		panic("key not found")
-	}
-	return value
-}
-
-func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
-	_, ok := m[key]
-	return ok
-}
-
-func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
-	if _, ok := m[key]; ok {
-		return false
-	}
-	m[key] = value
-	return true
-}
-```
-
 </details>
 
 <details>
-<summary>Dialect: <code>go1.21</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+<summary>Dialect: <code>go1.21</code> (<code>collections_showcase.go</code>, <code>go.mod</code>)</summary>
 
 **`collections_showcase.go`**
 
@@ -112662,12 +113603,13 @@ func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
 package collectionsshowcase
 
 func Run(values []int32) int32 {
-	list := &[]int32{}
+	list := []int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
 	for _, v := range values {
-		if plyMapTryAdd(seen, v, struct{}{}) {
-			*list = append(*list, v)
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			list = append(list, v)
 		}
 		var bucket string
 		if v >= 0 {
@@ -112675,25 +113617,18 @@ func Run(values []int32) int32 {
 		} else {
 			bucket = "neg"
 		}
-		var current int32
-		if plyMapHas(counts, bucket) {
-			current = plyMapGet(counts, bucket)
+		if current, ok := counts[bucket]; ok {
 			counts[bucket] = current + 1
 		} else {
-			current = 0
-			plyMapAdd(counts, bucket, 1)
+			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
-	var p int32
-	if plyMapHas(counts, t8) {
-		p = plyMapGet(counts, t8)
+	var pos int32
+	if p, ok := counts[t8]; ok {
 		pos = p
-	} else {
-		p = 0
 	}
-	return int32(len(*list))*10 + pos
+	return int32(len(list))*10 + pos
 }
 ```
 
@@ -112705,49 +113640,10 @@ module collectionsshowcase
 go 1.21
 ```
 
-**`polyrt.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-package collectionsshowcase
-
-func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
-	if _, ok := m[key]; ok {
-		panic("duplicate key")
-	}
-	m[key] = value
-}
-
-func plyMapGet[K comparable, V any](m map[K]V, key K) V {
-	value, ok := m[key]
-	if !ok {
-		panic("key not found")
-	}
-	return value
-}
-
-func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
-	_, ok := m[key]
-	return ok
-}
-
-func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
-	if _, ok := m[key]; ok {
-		return false
-	}
-	m[key] = value
-	return true
-}
-```
-
 </details>
 
 <details>
-<summary>Dialect: <code>go1.22</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+<summary>Dialect: <code>go1.22</code> (<code>collections_showcase.go</code>, <code>go.mod</code>)</summary>
 
 **`collections_showcase.go`**
 
@@ -112760,12 +113656,13 @@ func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
 package collectionsshowcase
 
 func Run(values []int32) int32 {
-	list := &[]int32{}
+	list := []int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
 	for _, v := range values {
-		if plyMapTryAdd(seen, v, struct{}{}) {
-			*list = append(*list, v)
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			list = append(list, v)
 		}
 		var bucket string
 		if v >= 0 {
@@ -112773,25 +113670,18 @@ func Run(values []int32) int32 {
 		} else {
 			bucket = "neg"
 		}
-		var current int32
-		if plyMapHas(counts, bucket) {
-			current = plyMapGet(counts, bucket)
+		if current, ok := counts[bucket]; ok {
 			counts[bucket] = current + 1
 		} else {
-			current = 0
-			plyMapAdd(counts, bucket, 1)
+			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
-	var p int32
-	if plyMapHas(counts, t8) {
-		p = plyMapGet(counts, t8)
+	var pos int32
+	if p, ok := counts[t8]; ok {
 		pos = p
-	} else {
-		p = 0
 	}
-	return int32(len(*list))*10 + pos
+	return int32(len(list))*10 + pos
 }
 ```
 
@@ -112803,49 +113693,10 @@ module collectionsshowcase
 go 1.22
 ```
 
-**`polyrt.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-package collectionsshowcase
-
-func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
-	if _, ok := m[key]; ok {
-		panic("duplicate key")
-	}
-	m[key] = value
-}
-
-func plyMapGet[K comparable, V any](m map[K]V, key K) V {
-	value, ok := m[key]
-	if !ok {
-		panic("key not found")
-	}
-	return value
-}
-
-func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
-	_, ok := m[key]
-	return ok
-}
-
-func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
-	if _, ok := m[key]; ok {
-		return false
-	}
-	m[key] = value
-	return true
-}
-```
-
 </details>
 
 <details>
-<summary>Dialect: <code>go1.23</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+<summary>Dialect: <code>go1.23</code> (<code>collections_showcase.go</code>, <code>go.mod</code>)</summary>
 
 **`collections_showcase.go`**
 
@@ -112858,12 +113709,13 @@ func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
 package collectionsshowcase
 
 func Run(values []int32) int32 {
-	list := &[]int32{}
+	list := []int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
 	for _, v := range values {
-		if plyMapTryAdd(seen, v, struct{}{}) {
-			*list = append(*list, v)
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			list = append(list, v)
 		}
 		var bucket string
 		if v >= 0 {
@@ -112871,25 +113723,18 @@ func Run(values []int32) int32 {
 		} else {
 			bucket = "neg"
 		}
-		var current int32
-		if plyMapHas(counts, bucket) {
-			current = plyMapGet(counts, bucket)
+		if current, ok := counts[bucket]; ok {
 			counts[bucket] = current + 1
 		} else {
-			current = 0
-			plyMapAdd(counts, bucket, 1)
+			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
-	var p int32
-	if plyMapHas(counts, t8) {
-		p = plyMapGet(counts, t8)
+	var pos int32
+	if p, ok := counts[t8]; ok {
 		pos = p
-	} else {
-		p = 0
 	}
-	return int32(len(*list))*10 + pos
+	return int32(len(list))*10 + pos
 }
 ```
 
@@ -112901,49 +113746,63 @@ module collectionsshowcase
 go 1.23
 ```
 
-**`polyrt.go`**
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>collections_showcase.go</code>, <code>go.mod</code>)</summary>
+
+**`collections_showcase.go`**
 
 ```go
 // Code generated by polypiler. DO NOT EDIT.
 //
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+// CollectionsShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package collectionsshowcase
 
-func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
-	if _, ok := m[key]; ok {
-		panic("duplicate key")
+func Run(values []int32) int32 {
+	list := []int32{}
+	seen := map[int32]struct{}{}
+	counts := map[string]int32{}
+	for _, v := range values {
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			list = append(list, v)
+		}
+		var bucket string
+		if v >= 0 {
+			bucket = "pos"
+		} else {
+			bucket = "neg"
+		}
+		if current, ok := counts[bucket]; ok {
+			counts[bucket] = current + 1
+		} else {
+			counts[bucket] = 1
+		}
 	}
-	m[key] = value
-}
-
-func plyMapGet[K comparable, V any](m map[K]V, key K) V {
-	value, ok := m[key]
-	if !ok {
-		panic("key not found")
+	var t8 string = "pos"
+	var pos int32
+	if p, ok := counts[t8]; ok {
+		pos = p
 	}
-	return value
+	return int32(len(list))*10 + pos
 }
+```
 
-func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
-	_, ok := m[key]
-	return ok
-}
+**`go.mod`**
 
-func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
-	if _, ok := m[key]; ok {
-		return false
-	}
-	m[key] = value
-	return true
-}
+```text
+module collectionsshowcase
+
+go 1.26
 ```
 
 </details>
 
 <details>
-<summary>Dialect: <code>go1.27</code> (<code>collections_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+<summary>Dialect: <code>go1.27</code> (<code>collections_showcase.go</code>, <code>go.mod</code>)</summary>
 
 **`collections_showcase.go`**
 
@@ -112956,12 +113815,13 @@ func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
 package collectionsshowcase
 
 func Run(values []int32) int32 {
-	list := &[]int32{}
+	list := []int32{}
 	seen := map[int32]struct{}{}
 	counts := map[string]int32{}
 	for _, v := range values {
-		if plyMapTryAdd(seen, v, struct{}{}) {
-			*list = append(*list, v)
+		if _, ok := seen[v]; !ok {
+			seen[v] = struct{}{}
+			list = append(list, v)
 		}
 		var bucket string
 		if v >= 0 {
@@ -112969,25 +113829,18 @@ func Run(values []int32) int32 {
 		} else {
 			bucket = "neg"
 		}
-		var current int32
-		if plyMapHas(counts, bucket) {
-			current = plyMapGet(counts, bucket)
+		if current, ok := counts[bucket]; ok {
 			counts[bucket] = current + 1
 		} else {
-			current = 0
-			plyMapAdd(counts, bucket, 1)
+			counts[bucket] = 1
 		}
 	}
-	var pos int32
 	var t8 string = "pos"
-	var p int32
-	if plyMapHas(counts, t8) {
-		p = plyMapGet(counts, t8)
+	var pos int32
+	if p, ok := counts[t8]; ok {
 		pos = p
-	} else {
-		p = 0
 	}
-	return int32(len(*list))*10 + pos
+	return int32(len(list))*10 + pos
 }
 ```
 
@@ -112997,45 +113850,6 @@ func Run(values []int32) int32 {
 module collectionsshowcase
 
 go 1.27
-```
-
-**`polyrt.go`**
-
-```go
-// Code generated by polypiler. DO NOT EDIT.
-//
-// The helpers of the package: what Go has no expression for.
-// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
-
-package collectionsshowcase
-
-func plyMapAdd[K comparable, V any](m map[K]V, key K, value V) {
-	if _, ok := m[key]; ok {
-		panic("duplicate key")
-	}
-	m[key] = value
-}
-
-func plyMapGet[K comparable, V any](m map[K]V, key K) V {
-	value, ok := m[key]
-	if !ok {
-		panic("key not found")
-	}
-	return value
-}
-
-func plyMapHas[K comparable, V any](m map[K]V, key K) bool {
-	_, ok := m[key]
-	return ok
-}
-
-func plyMapTryAdd[K comparable, V any](m map[K]V, key K, value V) bool {
-	if _, ok := m[key]; ok {
-		return false
-	}
-	m[key] = value
-	return true
-}
 ```
 
 </details>
@@ -118695,7 +119509,7 @@ static std::function<std::vector<std::int32_t>()> evens_up_to(std::int32_t limit
   return [ply_cap2 = limit]() -> std::vector<std::int32_t> {
     auto limit = ply_cap2;
     std::vector<std::int32_t> ply_seq1{};
-    for (std::int32_t i = 0; i <= limit; i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 2u)) {
+    for (std::int32_t i = 0; i <= limit; i += 2) {
       if (i > 100) {
         return ply_seq1;
       }
@@ -118708,7 +119522,7 @@ static std::function<std::vector<std::int32_t>()> evens_up_to(std::int32_t limit
 std::int32_t sum_evens(std::int32_t limit) {
   std::int32_t sum = 0;
   for (std::int32_t value : evens_up_to(limit)()) {
-    sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + static_cast<std::uint32_t>(value));
+    sum += static_cast<std::uint32_t>(value);
   }
   return sum;
 }
@@ -119255,7 +120069,291 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vb6' (function 'EvensUpTo'); `visualbasic/vba6`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba6' (function 'EvensUpTo'); `visualbasic/vba7`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba7' (function 'EvensUpTo'); `visualbasic/vba7-64`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba7-64' (function 'EvensUpTo'); `vbnet/vb9`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb9' (function 'EvensUpTo'); `vbnet/vb10`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb10' (function 'EvensUpTo'); `vbnet/vb11`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb11' (function 'EvensUpTo'); `vbnet/vb12`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb12' (function 'EvensUpTo'); `vbnet/vb14`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb14' (function 'EvensUpTo'); `vbnet/vb15`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb15' (function 'EvensUpTo'); `vbnet/vb15.3`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'EvensUpTo'); `vbnet/vb15.5`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'EvensUpTo'); `vbnet/vb16`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb16' (function 'EvensUpTo'); `vbnet/vb16.9`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'EvensUpTo')); `go` (`go1.18`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.18' (function 'EvensUpTo'); `go1.21`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.21' (function 'EvensUpTo'); `go1.22`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.22' (function 'EvensUpTo'); `go1.23`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.23' (function 'EvensUpTo'); `go1.27`: `PLY2150`: type 'seq<i32>' has no Go representation in profile 'go1.27' (function 'EvensUpTo')); `kotlin` (`PLY1658`: the statement 'YieldBreak' has no Kotlin form yet (function 'EvensUpTo')); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'YieldBreak' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'EvensUpTo'); `powerbasic/pb36`: `PLY1255`: 'YieldBreak' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'EvensUpTo'))
+<details>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>iterators_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module iteratorsshowcase
+
+go 1.18
+```
+
+**`iterators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// IteratorsShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package iteratorsshowcase
+
+func evensUpTo(limit int32) func(yield func(int32) bool) {
+	return func(yield func(int32) bool) {
+		for i := int32(0); i <= limit; i += 2 {
+			if i > 100 {
+				return
+			}
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func SumEvens(limit int32) int32 {
+	var sum int32
+	evensUpTo(limit)(func(value int32) bool {
+		sum += value
+		return true
+	})
+	return sum
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>go.mod</code>, <code>iterators_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module iteratorsshowcase
+
+go 1.21
+```
+
+**`iterators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// IteratorsShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package iteratorsshowcase
+
+func evensUpTo(limit int32) func(yield func(int32) bool) {
+	return func(yield func(int32) bool) {
+		for i := int32(0); i <= limit; i += 2 {
+			if i > 100 {
+				return
+			}
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func SumEvens(limit int32) int32 {
+	var sum int32
+	evensUpTo(limit)(func(value int32) bool {
+		sum += value
+		return true
+	})
+	return sum
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>go.mod</code>, <code>iterators_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module iteratorsshowcase
+
+go 1.22
+```
+
+**`iterators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// IteratorsShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package iteratorsshowcase
+
+func evensUpTo(limit int32) func(yield func(int32) bool) {
+	return func(yield func(int32) bool) {
+		for i := int32(0); i <= limit; i += 2 {
+			if i > 100 {
+				return
+			}
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func SumEvens(limit int32) int32 {
+	var sum int32
+	evensUpTo(limit)(func(value int32) bool {
+		sum += value
+		return true
+	})
+	return sum
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>go.mod</code>, <code>iterators_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module iteratorsshowcase
+
+go 1.23
+```
+
+**`iterators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// IteratorsShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package iteratorsshowcase
+
+import "iter"
+
+func evensUpTo(limit int32) iter.Seq[int32] {
+	return func(yield func(int32) bool) {
+		for i := int32(0); i <= limit; i += 2 {
+			if i > 100 {
+				return
+			}
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func SumEvens(limit int32) int32 {
+	var sum int32
+	for value := range evensUpTo(limit) {
+		sum += value
+	}
+	return sum
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>iterators_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module iteratorsshowcase
+
+go 1.26
+```
+
+**`iterators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// IteratorsShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package iteratorsshowcase
+
+import "iter"
+
+func evensUpTo(limit int32) iter.Seq[int32] {
+	return func(yield func(int32) bool) {
+		for i := int32(0); i <= limit; i += 2 {
+			if i > 100 {
+				return
+			}
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func SumEvens(limit int32) int32 {
+	var sum int32
+	for value := range evensUpTo(limit) {
+		sum += value
+	}
+	return sum
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>go.mod</code>, <code>iterators_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module iteratorsshowcase
+
+go 1.27
+```
+
+**`iterators_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// IteratorsShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package iteratorsshowcase
+
+import "iter"
+
+func evensUpTo(limit int32) iter.Seq[int32] {
+	return func(yield func(int32) bool) {
+		for i := int32(0); i <= limit; i += 2 {
+			if i > 100 {
+				return
+			}
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func SumEvens(limit int32) int32 {
+	var sum int32
+	for value := range evensUpTo(limit) {
+		sum += value
+	}
+	return sum
+}
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vb6' (function 'EvensUpTo'); `visualbasic/vba6`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba6' (function 'EvensUpTo'); `visualbasic/vba7`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba7' (function 'EvensUpTo'); `visualbasic/vba7-64`: `PLY2655`: 'YieldBreak' has no form in Visual Basic profile 'visualbasic/vba7-64' (function 'EvensUpTo'); `vbnet/vb9`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb9' (function 'EvensUpTo'); `vbnet/vb10`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb10' (function 'EvensUpTo'); `vbnet/vb11`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb11' (function 'EvensUpTo'); `vbnet/vb12`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb12' (function 'EvensUpTo'); `vbnet/vb14`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb14' (function 'EvensUpTo'); `vbnet/vb15`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb15' (function 'EvensUpTo'); `vbnet/vb15.3`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'EvensUpTo'); `vbnet/vb15.5`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'EvensUpTo'); `vbnet/vb16`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb16' (function 'EvensUpTo'); `vbnet/vb16.9`: `PLY2656`: type 'seq<i32>' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'EvensUpTo')); `kotlin` (`PLY1658`: the statement 'YieldBreak' has no Kotlin form yet (function 'EvensUpTo')); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'YieldBreak' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'EvensUpTo'); `powerbasic/pb36`: `PLY1255`: 'YieldBreak' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'EvensUpTo'))
 
 ## LINQ
 
@@ -128333,16 +129431,19 @@ T ply_checked_add(T a, T b) {
   }
 }
 
+[[noreturn]] void ply_throw_index() {
+  throw std::out_of_range("index out of range");
+}
 template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 
@@ -128356,10 +129457,10 @@ std::int32_t top_squared_sum(const std::vector<std::int32_t>& values, std::int32
     std::int32_t n = 0;
     while (i < static_cast<std::int32_t>(values.size())) {
       std::int32_t x = ply_at(values, i);
-      i = static_cast<std::int32_t>(static_cast<std::uint32_t>(i) + 1u);
+      ++i;
       if (x > 0) {
         std::int32_t y = static_cast<std::int32_t>(static_cast<std::uint32_t>(x) * static_cast<std::uint32_t>(x));
-        n = static_cast<std::int32_t>(static_cast<std::uint32_t>(n) + 1u);
+        n += 1u;
         sum = ply_checked_add<std::int32_t>(sum, y);
         if (n >= count) {
           stop = true;
@@ -128646,7 +129747,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>linq_showcase.go</code>, <code>polyrt.go</code>)</summary>
@@ -128870,6 +129971,74 @@ go 1.23
 //
 // LinqShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package linqshowcase
+
+func TopSquaredSum(values []int32, count int32) int32 {
+	var sum int32
+	if count > 0 {
+		var stop bool
+		var i int32
+		var n int32
+		for i < int32(len(values)) {
+			x := values[i]
+			i++
+			if x > 0 {
+				y := x * x
+				n++
+				sum = plyAddCheckedInt32(sum, y)
+				if n >= count {
+					stop = true
+				}
+			}
+			if stop {
+				break
+			}
+		}
+	}
+	return sum
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package linqshowcase
+
+func plyAddCheckedInt32(a, b int32) int32 {
+	r := int64(a) + int64(b)
+	if r < -2147483648 || r > 2147483647 {
+		panic("integer overflow")
+	}
+	return int32(r)
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>linq_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module linqshowcase
+
+go 1.26
+```
+
+**`linq_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// LinqShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package linqshowcase
 
@@ -138290,13 +139459,6 @@ namespace exceptions_and_using_showcase {
 
 namespace {
 
-template <typename T>
-const std::shared_ptr<T>& ply_nonnull(const std::shared_ptr<T>& ptr) {
-  if (!ptr)
-    throw std::runtime_error("null reference");
-  return ptr;
-}
-
 template <typename F>
 struct PlyScopeGuard {
   F fn;
@@ -138314,7 +139476,7 @@ ScopeTracker::ScopeTracker() {
 }
 
 void ScopeTracker::dispose() {
-  this->closed = static_cast<std::int32_t>(static_cast<std::uint32_t>(this->closed) + 1u);
+  this->closed += 1u;
 }
 
 std::int32_t evaluate(std::int32_t value) {
@@ -138322,14 +139484,14 @@ std::int32_t evaluate(std::int32_t value) {
   std::int32_t result = 0;
   {
     auto ply_guard1 = ply_finally([&]() {
-      result = static_cast<std::int32_t>(static_cast<std::uint32_t>(result) + static_cast<std::uint32_t>(ply_nonnull(tracker)->closed));
+      result += static_cast<std::uint32_t>(tracker->closed);
     });
     try {
       {
         std::shared_ptr<ScopeTracker> t2 = tracker;
         auto ply_dispose2 = ply_finally([&]() { if (t2 != nullptr) t2->dispose(); });
         if (value < 0) {
-          throw DomainException(std::string("negative"));
+          throw DomainException("negative");
         }
         result = static_cast<std::int32_t>(static_cast<std::uint32_t>(value) * 2u);
       }
@@ -138368,7 +139530,7 @@ public:
 class DomainException : public std::runtime_error {
 public:
   explicit DomainException(const std::string& msg) : std::runtime_error(msg) {}
-  DomainException() : std::runtime_error(std::string("Exception of type 'DomainException' was thrown.")) {}
+  DomainException() : std::runtime_error("Exception of type 'DomainException' was thrown.") {}
 };
 
 class ScopeTracker : public std::enable_shared_from_this<ScopeTracker>, public virtual IDisposable {
@@ -138636,7 +139798,7 @@ End Sub
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>exceptions_and_using_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
@@ -138693,7 +139855,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {
@@ -138800,7 +139962,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {
@@ -138907,7 +140069,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {
@@ -139014,7 +140176,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {
@@ -139032,6 +140194,113 @@ func NewDomainException(message string) *DomainException {
 module exceptionsandusingshowcase
 
 go 1.23
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package exceptionsandusingshowcase
+
+import (
+	"errors"
+	"fmt"
+)
+
+func plyTry(body func()) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			e, ok := v.(error)
+			if !ok {
+				e = errors.New(fmt.Sprint(v))
+			}
+			err = e
+		}
+	}()
+	body()
+	return nil
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>exceptions_and_using_showcase.go</code>, <code>go.mod</code>, <code>polyrt.go</code>)</summary>
+
+**`exceptions_and_using_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// ExceptionsAndUsingShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package exceptionsandusingshowcase
+
+type IDisposable interface {
+	Dispose()
+}
+
+type DomainException struct {
+	message string
+}
+
+func (d *DomainException) Error() string {
+	return d.message
+}
+
+type ScopeTracker struct {
+	Closed int32
+}
+
+func Evaluate(value int32) int32 {
+	tracker := NewScopeTracker()
+	var result int32
+	func() {
+		defer func() {
+			result += tracker.Closed
+		}()
+		if err := plyTry(func() {
+			t2 := tracker
+			defer t2.Dispose()
+			if value < 0 {
+				panic(NewDomainException("negative"))
+			}
+			result = value * 2
+		}); err != nil {
+			if e, ok := err.(*DomainException); ok && e.Error() != "" {
+				result = -1
+			} else {
+				panic(err)
+			}
+		}
+	}()
+	return result
+}
+
+func (s *ScopeTracker) Dispose() {
+	s.Closed++
+}
+
+func NewScopeTracker() *ScopeTracker {
+	return &ScopeTracker{}
+}
+
+func NewDomainException(message string) *DomainException {
+	return &DomainException{message: message}
+}
+```
+
+**`go.mod`**
+
+```text
+module exceptionsandusingshowcase
+
+go 1.26
 ```
 
 **`polyrt.go`**
@@ -139121,7 +140390,7 @@ func Evaluate(value int32) int32 {
 }
 
 func (s *ScopeTracker) Dispose() {
-	s.Closed = s.Closed + 1
+	s.Closed++
 }
 
 func NewScopeTracker() *ScopeTracker {
@@ -146357,16 +147626,19 @@ namespace tasks_showcase {
 
 namespace {
 
+[[noreturn]] void ply_throw_index() {
+  throw std::out_of_range("index out of range");
+}
 template <typename C>
-auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 template <typename C>
-auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
+inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
   if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    throw std::out_of_range("index out of range");
+    ply_throw_index();
   return arr[static_cast<std::size_t>(index)];
 }
 
@@ -146702,7 +147974,210 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vb6' (function 'ComputeAsync'); `visualbasic/vba6`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba6' (function 'ComputeAsync'); `visualbasic/vba7`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba7' (function 'ComputeAsync'); `visualbasic/vba7-64`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba7-64' (function 'ComputeAsync'); `vbnet/vb9`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb9' (function 'ComputeAsync'); `vbnet/vb10`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb10' (function 'ComputeAsync'); `vbnet/vb11`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb11' (function 'ComputeAsync'); `vbnet/vb12`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb12' (function 'ComputeAsync'); `vbnet/vb14`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb14' (function 'ComputeAsync'); `vbnet/vb15`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb15' (function 'ComputeAsync'); `vbnet/vb15.3`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'ComputeAsync'); `vbnet/vb15.5`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'ComputeAsync'); `vbnet/vb16`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb16' (function 'ComputeAsync'); `vbnet/vb16.9`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'ComputeAsync')); `go` (`PLY2170`: function feature 'async' cannot be emitted as Go (function 'ComputeAsync')); `kotlin` (`kotlin2.0`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'ComputeAsync'); `kotlin2.0-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'ComputeAsync'); `kotlin2.0-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'ComputeAsync'); `kotlin2.0-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'ComputeAsync'); `kotlin2.1`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'ComputeAsync'); `kotlin2.1-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'ComputeAsync'); `kotlin2.1-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'ComputeAsync'); `kotlin2.1-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'ComputeAsync'); `kotlin2.2`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'ComputeAsync'); `kotlin2.2-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'ComputeAsync'); `kotlin2.2-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'ComputeAsync'); `kotlin2.2-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'ComputeAsync'); `kotlin2.3`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'ComputeAsync'); `kotlin2.3-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'ComputeAsync'); `kotlin2.3-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'ComputeAsync'); `kotlin2.3-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'ComputeAsync'); `kotlin2.4`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'ComputeAsync'); `kotlin2.4-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'ComputeAsync'); `kotlin2.4-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'ComputeAsync'); `kotlin2.4-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'ComputeAsync')); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'async function' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'ComputeAsync'); `powerbasic/pb36`: `PLY1255`: 'async function' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'ComputeAsync'))
+<details>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>tasks_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module tasksshowcase
+
+go 1.18
+```
+
+**`tasks_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// TasksShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package tasksshowcase
+
+func computeAsync(x int32) int32 {
+	return x*x + 1
+}
+
+func CombineAsync(a, b int32) int32 {
+	parts := []int32{computeAsync(a), computeAsync(b)}
+	return parts[0] + parts[1]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>go.mod</code>, <code>tasks_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module tasksshowcase
+
+go 1.21
+```
+
+**`tasks_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// TasksShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package tasksshowcase
+
+func computeAsync(x int32) int32 {
+	return x*x + 1
+}
+
+func CombineAsync(a, b int32) int32 {
+	parts := []int32{computeAsync(a), computeAsync(b)}
+	return parts[0] + parts[1]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>go.mod</code>, <code>tasks_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module tasksshowcase
+
+go 1.22
+```
+
+**`tasks_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// TasksShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package tasksshowcase
+
+func computeAsync(x int32) int32 {
+	return x*x + 1
+}
+
+func CombineAsync(a, b int32) int32 {
+	parts := []int32{computeAsync(a), computeAsync(b)}
+	return parts[0] + parts[1]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>go.mod</code>, <code>tasks_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module tasksshowcase
+
+go 1.23
+```
+
+**`tasks_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// TasksShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package tasksshowcase
+
+func computeAsync(x int32) int32 {
+	return x*x + 1
+}
+
+func CombineAsync(a, b int32) int32 {
+	parts := []int32{computeAsync(a), computeAsync(b)}
+	return parts[0] + parts[1]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>tasks_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module tasksshowcase
+
+go 1.26
+```
+
+**`tasks_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// TasksShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package tasksshowcase
+
+func computeAsync(x int32) int32 {
+	return x*x + 1
+}
+
+func CombineAsync(a, b int32) int32 {
+	parts := []int32{computeAsync(a), computeAsync(b)}
+	return parts[0] + parts[1]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>go.mod</code>, <code>tasks_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module tasksshowcase
+
+go 1.27
+```
+
+**`tasks_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// TasksShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package tasksshowcase
+
+func computeAsync(x int32) int32 {
+	return x*x + 1
+}
+
+func CombineAsync(a, b int32) int32 {
+	parts := []int32{computeAsync(a), computeAsync(b)}
+	return parts[0] + parts[1]
+}
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vb6' (function 'ComputeAsync'); `visualbasic/vba6`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba6' (function 'ComputeAsync'); `visualbasic/vba7`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba7' (function 'ComputeAsync'); `visualbasic/vba7-64`: `PLY2655`: 'async function' has no form in Visual Basic profile 'visualbasic/vba7-64' (function 'ComputeAsync'); `vbnet/vb9`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb9' (function 'ComputeAsync'); `vbnet/vb10`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb10' (function 'ComputeAsync'); `vbnet/vb11`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb11' (function 'ComputeAsync'); `vbnet/vb12`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb12' (function 'ComputeAsync'); `vbnet/vb14`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb14' (function 'ComputeAsync'); `vbnet/vb15`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb15' (function 'ComputeAsync'); `vbnet/vb15.3`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb15.3' (function 'ComputeAsync'); `vbnet/vb15.5`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb15.5' (function 'ComputeAsync'); `vbnet/vb16`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb16' (function 'ComputeAsync'); `vbnet/vb16.9`: `PLY2656`: type 'async<i32>' has no Visual Basic representation in profile 'vbnet/vb16.9' (function 'ComputeAsync')); `kotlin` (`kotlin2.0`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'ComputeAsync'); `kotlin2.0-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'ComputeAsync'); `kotlin2.0-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'ComputeAsync'); `kotlin2.0-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'ComputeAsync'); `kotlin2.1`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'ComputeAsync'); `kotlin2.1-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'ComputeAsync'); `kotlin2.1-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'ComputeAsync'); `kotlin2.1-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'ComputeAsync'); `kotlin2.2`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'ComputeAsync'); `kotlin2.2-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'ComputeAsync'); `kotlin2.2-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'ComputeAsync'); `kotlin2.2-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'ComputeAsync'); `kotlin2.3`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'ComputeAsync'); `kotlin2.3-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'ComputeAsync'); `kotlin2.3-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'ComputeAsync'); `kotlin2.3-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'ComputeAsync'); `kotlin2.4`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'ComputeAsync'); `kotlin2.4-jvm11`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'ComputeAsync'); `kotlin2.4-jvm17`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'ComputeAsync'); `kotlin2.4-jvm21`: `PLY1651`: 'Await' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'ComputeAsync')); `powerbasic` (`powerbasic/pb35`: `PLY1255`: 'async function' has no form in PowerBASIC profile 'powerbasic/pb35' (function 'ComputeAsync'); `powerbasic/pb36`: `PLY1255`: 'async function' has no form in PowerBASIC profile 'powerbasic/pb36' (function 'ComputeAsync'))
 
 ## Standard Output (Stdio)
 
@@ -154627,8 +156102,8 @@ namespace stdio_showcase {
 std::int32_t run() {
   std::int32_t sum = 0;
   for (std::int32_t i = 1; i <= 3; ++i) {
-    sum = static_cast<std::int32_t>(static_cast<std::uint32_t>(sum) + (static_cast<std::uint32_t>(i) * static_cast<std::uint32_t>(i)));
-    std::cout << (std::string("step ") + std::to_string(i) + std::string(": sum=") + std::to_string(sum)) << '\n';
+    sum += static_cast<std::uint32_t>(i * i);
+    std::cout << ("step " + std::to_string(i) + ": sum=" + std::to_string(sum)) << '\n';
   }
   return sum;
 }
@@ -154690,12 +156165,10 @@ End Function
 Function Run()
   Dim sum, i
   sum = 0
-  i = 1
-  Do While ((i) <= (3))
+  For i = 1 To 3
     sum = ply_i32(CDbl(sum) + CDbl(ply_mul32(i, i)))
     WScript.Echo ("step " & CStr(i) & ": sum=" & CStr(sum))
-    i = ply_i32(CDbl(i) + CDbl(1))
-  Loop
+  Next
   Run = sum
   Exit Function
 End Function
@@ -154762,7 +156235,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>stdio_showcase.go</code>)</summary>
@@ -154896,6 +156369,44 @@ go 1.23
 //
 // StdioShowcase: change the source, not this file.
 // Go profile: go1.23.
+
+package stdioshowcase
+
+import (
+	"fmt"
+	"strconv"
+)
+
+func Run() int32 {
+	var sum int32
+	for i := int32(1); i <= 3; i++ {
+		sum += i * i
+		fmt.Println("step " + strconv.FormatInt(int64(i), 10) + ": sum=" + strconv.FormatInt(int64(sum), 10))
+	}
+	return sum
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>stdio_showcase.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module stdioshowcase
+
+go 1.26
+```
+
+**`stdio_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// StdioShowcase: change the source, not this file.
+// Go profile: go1.26.
 
 package stdioshowcase
 
@@ -176430,12 +177941,12 @@ std::uint32_t extract_bits(std::uint32_t source, std::uint32_t mask) {
 }
 
 std::int32_t sum_slice(const std::vector<std::int32_t>& data, std::int32_t offset, std::int32_t length) {
-  PlySpan<const std::int32_t> view = ply_view_of<PlySpan<const std::int32_t>>(ply_view_of<PlySpan<std::int32_t>>(data, offset, length));
+  PlySpan<const std::int32_t> view = ply_view_of<PlySpan<const std::int32_t>>(data, offset, length);
   std::int32_t total = 0;
   {
     std::int32_t* ptr = ply_pin<std::int32_t>(view);
     for (std::int32_t i = 0; i < static_cast<std::int32_t>(view.size()); ++i) {
-      total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
+      total += static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i)));
     }
   }
   return total;
@@ -176546,12 +178057,12 @@ std::uint32_t extract_bits(std::uint32_t source, std::uint32_t mask) {
 }
 
 std::int32_t sum_slice(const std::vector<std::int32_t>& data, std::int32_t offset, std::int32_t length) {
-  std::span<const std::int32_t> view = ply_view_of<std::span<const std::int32_t>>(ply_view_of<std::span<std::int32_t>>(data, offset, length));
+  std::span<const std::int32_t> view = ply_view_of<std::span<const std::int32_t>>(data, offset, length);
   std::int32_t total = 0;
   {
     std::int32_t* ptr = ply_pin<std::int32_t>(view);
     for (std::int32_t i = 0; i < static_cast<std::int32_t>(view.size()); ++i) {
-      total = static_cast<std::int32_t>(static_cast<std::uint32_t>(total) + static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i))));
+      total += static_cast<std::uint32_t>(ply_ptr_load(ply_ptr_add(ptr, i)));
     }
   }
   return total;
@@ -176628,20 +178139,51 @@ Function ply_u32(ByVal x)
   ply_u32 = m - Int(m / 4294967296.0) * 4294967296.0
 End Function
 
-Function ply_i64(ByVal x)
-  Dim m
-  m = Fix(CDbl(x))
-  If m >= 9223372036854775808.0 Then m = m - 18446744073709551616.0
-  If m < -9223372036854775808.0 Then m = m + 18446744073709551616.0
-  ply_i64 = m
+Function ply_lo32(ByRef x)
+  Dim v
+  If IsArray(x) Then
+    v = x(1) + (x(2) - Int(x(2) / 256.0) * 256.0) * 16777216.0
+    If x(0) < 0 And v > 0 Then v = 4294967296.0 - v
+  Else
+    v = CDbl(x) - Int(x / 4294967296.0) * 4294967296.0
+  End If
+  ply_lo32 = v
 End Function
 
-Function ply_u64(ByVal x)
-  Dim m
-  m = Fix(CDbl(x))
-  If m < 0 Then m = m + 18446744073709551616.0
-  If m >= 18446744073709551616.0 Then m = m - 18446744073709551616.0
-  ply_u64 = m
+Function ply_hi32(ByRef x)
+  Dim v
+  If IsArray(x) Then
+    v = Int(x(2) / 256.0) + (x(3) - Int(x(3) / 65536.0) * 65536.0) * 65536.0
+    If x(0) < 0 Then
+      v = 4294967295.0 - v
+      If x(1) = 0 And x(2) - Int(x(2) / 256.0) * 256.0 = 0 Then v = v + 1
+      If v = 4294967296.0 Then v = 0.0
+    End If
+  Else
+    v = Int(x / 4294967296.0)
+    v = v - Int(v / 4294967296.0) * 4294967296.0
+  End If
+  ply_hi32 = v
+End Function
+
+Function ply_join64(ByVal hi, ByVal lo, ByVal signed)
+  Dim s, k
+  s = 1
+  If signed And hi >= 2147483648.0 Then
+    s = -1
+    hi = 4294967295.0 - hi
+    lo = 4294967296.0 - lo
+    If lo = 4294967296.0 Then
+      lo = 0.0
+      hi = hi + 1
+    End If
+  End If
+  If hi < 2097152.0 Then
+    ply_join64 = s * (hi * 4294967296.0 + lo)
+  Else
+    k = Int(lo / 16777216.0)
+    ply_join64 = Array(s, lo - k * 16777216.0, k + (hi - Int(hi / 65536.0) * 65536.0) * 256.0, Int(hi / 65536.0))
+  End If
 End Function
 
 Function ply_pext_u32(ByVal val, ByVal mask, ByVal bits)
@@ -176688,8 +178230,8 @@ Function ply_wrap_kind(ByVal kind, ByVal lo, ByVal hi)
     Case 4 : ply_wrap_kind = ply_u16(lo)
     Case 5 : ply_wrap_kind = ply_i32(lo)
     Case 6 : ply_wrap_kind = ply_u32(lo)
-    Case 7 : ply_wrap_kind = ply_i64(hi * 4294967296.0 + lo)
-    Case Else : ply_wrap_kind = ply_u64(hi * 4294967296.0 + lo)
+    Case 7 : ply_wrap_kind = ply_join64(hi, lo, True)
+    Case Else : ply_wrap_kind = ply_join64(hi, lo, False)
   End Select
 End Function
 
@@ -176734,11 +178276,10 @@ Class ply_Buf
     subIdx = bytePos - idx * ElemSize
     v = Data(idx)
     If ElemSize = 8 Then
-      u = ply_u64(v)
       If subIdx < 4 Then
-        u = ply_u32(u)
+        u = ply_lo32(v)
       Else
-        u = ply_u32(Int(u / 4294967296.0))
+        u = ply_hi32(v)
         subIdx = subIdx - 4
       End If
     Else
@@ -176755,8 +178296,8 @@ Class ply_Buf
     v = Data(idx)
     nb = ply_u8(bVal)
     If ElemSize = 8 Then
-      lo = ply_u32(v)
-      hi = ply_u32(Int(ply_u64(v) / 4294967296.0))
+      lo = ply_lo32(v)
+      hi = ply_hi32(v)
       If subIdx < 4 Then
         scale = 256.0 ^ subIdx
         oldB = Int(lo / scale)
@@ -176834,8 +178375,8 @@ Sub ply_raw_write(ByVal buf, ByVal bytePos, ByVal v, ByVal elemKind, ByVal elemS
     Exit Sub
   End If
   If elemSize = 8 Then
-    lo = ply_u32(v)
-    hi = ply_u32(Int(ply_u64(v) / 4294967296.0))
+    lo = ply_lo32(v)
+    hi = ply_hi32(v)
   Else
     lo = ply_u32(v)
     hi = 0.0
@@ -176939,10 +178480,12 @@ Class ply_Span
       Exit Function
     End If
     For i = 0 To Length - 1
-      If GetAt(i) <> other.GetAt(i) Then
-        SeqEqual = False
-        Exit Function
+      If ElemKind = 7 Or ElemKind = 8 Then
+        SeqEqual = (ply_lo32(GetAt(i)) = ply_lo32(other.GetAt(i)) And ply_hi32(GetAt(i)) = ply_hi32(other.GetAt(i)))
+      Else
+        SeqEqual = (GetAt(i) = other.GetAt(i))
       End If
+      If Not SeqEqual Then Exit Function
     Next
     SeqEqual = True
   End Function
@@ -177152,11 +178695,9 @@ Function SumSlice(ByRef ply_p_data, ByVal offset, ByVal length)
   Set view = ply_span_from_buf(data, offset, length)
   total = 0
   Set ptr = ply_ptr_pin_span(view, False, 0)
-  i = 0
-  Do While ((i) < (view.Length))
+  For i = 0 To view.Length - 1
     total = ply_i32(CDbl(total) + CDbl(ply_ptr_load(ply_ptr_add(ptr, i, 4), 5, 4)))
-    i = ply_i32(CDbl(i) + CDbl(1))
-  Loop
+  Next
   SumSlice = total
   If Not data.IsNullArr Then ply_p_data = data.Data
   Exit Function
@@ -177166,7 +178707,594 @@ End Function
 
 </details>
 
-> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'SumSlice'); `visualbasic/vba6`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'SumSlice'); `visualbasic/vba7`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'SumSlice'); `visualbasic/vba7-64`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'SumSlice'); `vbnet/vb9`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'SumSlice'); `vbnet/vb10`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'SumSlice'); `vbnet/vb11`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'SumSlice'); `vbnet/vb12`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'SumSlice'); `vbnet/vb14`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'SumSlice'); `vbnet/vb15`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'SumSlice'); `vbnet/vb15.3`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'SumSlice'); `vbnet/vb15.5`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'SumSlice'); `vbnet/vb16`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'SumSlice'); `vbnet/vb16.9`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'SumSlice')); `go` (`go1.18`: `PLY2151`: operation 'Pin of readonly span<i32>' cannot be emitted as Go in profile 'go1.18' (function 'SumSlice'); `go1.21`: `PLY2151`: operation 'Pin of readonly span<i32>' cannot be emitted as Go in profile 'go1.21' (function 'SumSlice'); `go1.22`: `PLY2151`: operation 'Pin of readonly span<i32>' cannot be emitted as Go in profile 'go1.22' (function 'SumSlice'); `go1.23`: `PLY2151`: operation 'Pin of readonly span<i32>' cannot be emitted as Go in profile 'go1.23' (function 'SumSlice'); `go1.27`: `PLY2151`: operation 'Pin of readonly span<i32>' cannot be emitted as Go in profile 'go1.27' (function 'SumSlice')); `kotlin` (`kotlin2.0`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'SumSlice'); `kotlin2.0-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'SumSlice'); `kotlin2.0-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'SumSlice'); `kotlin2.0-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'SumSlice'); `kotlin2.1`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'SumSlice'); `kotlin2.1-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'SumSlice'); `kotlin2.1-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'SumSlice'); `kotlin2.1-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'SumSlice'); `kotlin2.2`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'SumSlice'); `kotlin2.2-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'SumSlice'); `kotlin2.2-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'SumSlice'); `kotlin2.2-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'SumSlice'); `kotlin2.3`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'SumSlice'); `kotlin2.3-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'SumSlice'); `kotlin2.3-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'SumSlice'); `kotlin2.3-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'SumSlice'); `kotlin2.4`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'SumSlice'); `kotlin2.4-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'SumSlice'); `kotlin2.4-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'SumSlice'); `kotlin2.4-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'SumSlice')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'ViewOf' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'SumSlice'); `powerbasic/pb36`: `PLY1251`: 'ViewOf' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'SumSlice'))
+<details>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
+
+<details>
+<summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>low_level_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module lowlevelshowcase
+
+go 1.18
+```
+
+**`low_level_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// LowLevelShowcase: change the source, not this file.
+// Go profile: go1.18.
+
+package lowlevelshowcase
+
+func ExtractBits(source, mask uint32) uint32 {
+	return parallelBitExtract32(source, mask, 32)
+}
+
+func SumSlice(data []int32, offset, length int32) int32 {
+	view := plySliceInt32(data, int(offset), int(length))
+	var total int32
+	for _, x := range view {
+		total += x
+	}
+	return total
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package lowlevelshowcase
+
+func parallelBitExtract32(value, mask uint32, bits_ int32) uint32 {
+	m := mask
+	x := value & m
+	mk := ^m << 1
+	mp := prefixXor32(mk)
+	mv := mp & m
+	m = m ^ mv | mv>>1
+	t := x & mv
+	x = x ^ t | t>>1
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>2
+	t = x & mv
+	x = x ^ t | t>>2
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>4
+	t = x & mv
+	x = x ^ t | t>>4
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>8
+	t = x & mv
+	x = x ^ t | t>>8
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	t = x & mv
+	return x ^ t | t>>16
+}
+
+func prefixXor32(value uint32) uint32 {
+	v := value ^ value<<1
+	v ^= v << 2
+	v ^= v << 4
+	v ^= v << 8
+	return v ^ v<<16
+}
+
+func plySliceInt32(v []int32, start, n int) []int32 {
+	if start < 0 || n < 0 || n > len(v)-start {
+		panic("argument out of range")
+	}
+	return v[start : start+n]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.21</code> (<code>go.mod</code>, <code>low_level_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module lowlevelshowcase
+
+go 1.21
+```
+
+**`low_level_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// LowLevelShowcase: change the source, not this file.
+// Go profile: go1.21.
+
+package lowlevelshowcase
+
+func ExtractBits(source, mask uint32) uint32 {
+	return parallelBitExtract32(source, mask, 32)
+}
+
+func SumSlice(data []int32, offset, length int32) int32 {
+	view := plySliceInt32(data, int(offset), int(length))
+	var total int32
+	for _, x := range view {
+		total += x
+	}
+	return total
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package lowlevelshowcase
+
+func parallelBitExtract32(value, mask uint32, bits_ int32) uint32 {
+	m := mask
+	x := value & m
+	mk := ^m << 1
+	mp := prefixXor32(mk)
+	mv := mp & m
+	m = m ^ mv | mv>>1
+	t := x & mv
+	x = x ^ t | t>>1
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>2
+	t = x & mv
+	x = x ^ t | t>>2
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>4
+	t = x & mv
+	x = x ^ t | t>>4
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>8
+	t = x & mv
+	x = x ^ t | t>>8
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	t = x & mv
+	return x ^ t | t>>16
+}
+
+func prefixXor32(value uint32) uint32 {
+	v := value ^ value<<1
+	v ^= v << 2
+	v ^= v << 4
+	v ^= v << 8
+	return v ^ v<<16
+}
+
+func plySliceInt32(v []int32, start, n int) []int32 {
+	if start < 0 || n < 0 || n > len(v)-start {
+		panic("argument out of range")
+	}
+	return v[start : start+n]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.22</code> (<code>go.mod</code>, <code>low_level_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module lowlevelshowcase
+
+go 1.22
+```
+
+**`low_level_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// LowLevelShowcase: change the source, not this file.
+// Go profile: go1.22.
+
+package lowlevelshowcase
+
+func ExtractBits(source, mask uint32) uint32 {
+	return parallelBitExtract32(source, mask, 32)
+}
+
+func SumSlice(data []int32, offset, length int32) int32 {
+	view := plySliceInt32(data, int(offset), int(length))
+	var total int32
+	for _, x := range view {
+		total += x
+	}
+	return total
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package lowlevelshowcase
+
+func parallelBitExtract32(value, mask uint32, bits_ int32) uint32 {
+	m := mask
+	x := value & m
+	mk := ^m << 1
+	mp := prefixXor32(mk)
+	mv := mp & m
+	m = m ^ mv | mv>>1
+	t := x & mv
+	x = x ^ t | t>>1
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>2
+	t = x & mv
+	x = x ^ t | t>>2
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>4
+	t = x & mv
+	x = x ^ t | t>>4
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>8
+	t = x & mv
+	x = x ^ t | t>>8
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	t = x & mv
+	return x ^ t | t>>16
+}
+
+func prefixXor32(value uint32) uint32 {
+	v := value ^ value<<1
+	v ^= v << 2
+	v ^= v << 4
+	v ^= v << 8
+	return v ^ v<<16
+}
+
+func plySliceInt32(v []int32, start, n int) []int32 {
+	if start < 0 || n < 0 || n > len(v)-start {
+		panic("argument out of range")
+	}
+	return v[start : start+n]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.23</code> (<code>go.mod</code>, <code>low_level_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module lowlevelshowcase
+
+go 1.23
+```
+
+**`low_level_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// LowLevelShowcase: change the source, not this file.
+// Go profile: go1.23.
+
+package lowlevelshowcase
+
+func ExtractBits(source, mask uint32) uint32 {
+	return parallelBitExtract32(source, mask, 32)
+}
+
+func SumSlice(data []int32, offset, length int32) int32 {
+	view := plySliceInt32(data, int(offset), int(length))
+	var total int32
+	for _, x := range view {
+		total += x
+	}
+	return total
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package lowlevelshowcase
+
+func parallelBitExtract32(value, mask uint32, bits_ int32) uint32 {
+	m := mask
+	x := value & m
+	mk := ^m << 1
+	mp := prefixXor32(mk)
+	mv := mp & m
+	m = m ^ mv | mv>>1
+	t := x & mv
+	x = x ^ t | t>>1
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>2
+	t = x & mv
+	x = x ^ t | t>>2
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>4
+	t = x & mv
+	x = x ^ t | t>>4
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>8
+	t = x & mv
+	x = x ^ t | t>>8
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	t = x & mv
+	return x ^ t | t>>16
+}
+
+func prefixXor32(value uint32) uint32 {
+	v := value ^ value<<1
+	v ^= v << 2
+	v ^= v << 4
+	v ^= v << 8
+	return v ^ v<<16
+}
+
+func plySliceInt32(v []int32, start, n int) []int32 {
+	if start < 0 || n < 0 || n > len(v)-start {
+		panic("argument out of range")
+	}
+	return v[start : start+n]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>low_level_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module lowlevelshowcase
+
+go 1.26
+```
+
+**`low_level_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// LowLevelShowcase: change the source, not this file.
+// Go profile: go1.26.
+
+package lowlevelshowcase
+
+func ExtractBits(source, mask uint32) uint32 {
+	return parallelBitExtract32(source, mask, 32)
+}
+
+func SumSlice(data []int32, offset, length int32) int32 {
+	view := plySliceInt32(data, int(offset), int(length))
+	var total int32
+	for _, x := range view {
+		total += x
+	}
+	return total
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package lowlevelshowcase
+
+func parallelBitExtract32(value, mask uint32, bits_ int32) uint32 {
+	m := mask
+	x := value & m
+	mk := ^m << 1
+	mp := prefixXor32(mk)
+	mv := mp & m
+	m = m ^ mv | mv>>1
+	t := x & mv
+	x = x ^ t | t>>1
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>2
+	t = x & mv
+	x = x ^ t | t>>2
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>4
+	t = x & mv
+	x = x ^ t | t>>4
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>8
+	t = x & mv
+	x = x ^ t | t>>8
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	t = x & mv
+	return x ^ t | t>>16
+}
+
+func prefixXor32(value uint32) uint32 {
+	v := value ^ value<<1
+	v ^= v << 2
+	v ^= v << 4
+	v ^= v << 8
+	return v ^ v<<16
+}
+
+func plySliceInt32(v []int32, start, n int) []int32 {
+	if start < 0 || n < 0 || n > len(v)-start {
+		panic("argument out of range")
+	}
+	return v[start : start+n]
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.27</code> (<code>go.mod</code>, <code>low_level_showcase.go</code>, <code>polyrt.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module lowlevelshowcase
+
+go 1.27
+```
+
+**`low_level_showcase.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// LowLevelShowcase: change the source, not this file.
+// Go profile: go1.27.
+
+package lowlevelshowcase
+
+func ExtractBits(source, mask uint32) uint32 {
+	return parallelBitExtract32(source, mask, 32)
+}
+
+func SumSlice(data []int32, offset, length int32) int32 {
+	view := plySliceInt32(data, int(offset), int(length))
+	var total int32
+	for _, x := range view {
+		total += x
+	}
+	return total
+}
+```
+
+**`polyrt.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// The helpers of the package: what Go has no expression for.
+// Helpers added by polypiler: MIT (https://github.com/Hawkynt/Polypiler/blob/main/LICENSE-OUTPUT.md); the translated code keeps the licence of its source.
+
+package lowlevelshowcase
+
+func parallelBitExtract32(value, mask uint32, bits_ int32) uint32 {
+	m := mask
+	x := value & m
+	mk := ^m << 1
+	mp := prefixXor32(mk)
+	mv := mp & m
+	m = m ^ mv | mv>>1
+	t := x & mv
+	x = x ^ t | t>>1
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>2
+	t = x & mv
+	x = x ^ t | t>>2
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>4
+	t = x & mv
+	x = x ^ t | t>>4
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	m = m ^ mv | mv>>8
+	t = x & mv
+	x = x ^ t | t>>8
+	mk &= ^mp
+	mp = prefixXor32(mk)
+	mv = mp & m
+	t = x & mv
+	return x ^ t | t>>16
+}
+
+func prefixXor32(value uint32) uint32 {
+	v := value ^ value<<1
+	v ^= v << 2
+	v ^= v << 4
+	v ^= v << 8
+	return v ^ v<<16
+}
+
+func plySliceInt32(v []int32, start, n int) []int32 {
+	if start < 0 || n < 0 || n > len(v)-start {
+		panic("argument out of range")
+	}
+	return v[start : start+n]
+}
+```
+
+</details>
+
+</details>
+
+> **Refused by:** `visualbasic` (`visualbasic/vb6`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vb6' (function 'SumSlice'); `visualbasic/vba6`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba6' (function 'SumSlice'); `visualbasic/vba7`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba7' (function 'SumSlice'); `visualbasic/vba7-64`: `PLY2657`: 'ViewOf' cannot be expressed in Visual Basic profile 'visualbasic/vba7-64' (function 'SumSlice'); `vbnet/vb9`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb9' (function 'SumSlice'); `vbnet/vb10`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb10' (function 'SumSlice'); `vbnet/vb11`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb11' (function 'SumSlice'); `vbnet/vb12`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb12' (function 'SumSlice'); `vbnet/vb14`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb14' (function 'SumSlice'); `vbnet/vb15`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb15' (function 'SumSlice'); `vbnet/vb15.3`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb15.3' (function 'SumSlice'); `vbnet/vb15.5`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb15.5' (function 'SumSlice'); `vbnet/vb16`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb16' (function 'SumSlice'); `vbnet/vb16.9`: `PLY2657`: 'Pin' cannot be expressed in Visual Basic profile 'vbnet/vb16.9' (function 'SumSlice')); `kotlin` (`kotlin2.0`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'SumSlice'); `kotlin2.0-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'SumSlice'); `kotlin2.0-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'SumSlice'); `kotlin2.0-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'SumSlice'); `kotlin2.1`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'SumSlice'); `kotlin2.1-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'SumSlice'); `kotlin2.1-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'SumSlice'); `kotlin2.1-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'SumSlice'); `kotlin2.2`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'SumSlice'); `kotlin2.2-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'SumSlice'); `kotlin2.2-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'SumSlice'); `kotlin2.2-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'SumSlice'); `kotlin2.3`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'SumSlice'); `kotlin2.3-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'SumSlice'); `kotlin2.3-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'SumSlice'); `kotlin2.3-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'SumSlice'); `kotlin2.4`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'SumSlice'); `kotlin2.4-jvm11`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'SumSlice'); `kotlin2.4-jvm17`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'SumSlice'); `kotlin2.4-jvm21`: `PLY1651`: 'the operation ViewOf of span<i32>' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'SumSlice')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'ViewOf' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'SumSlice'); `powerbasic/pb36`: `PLY1251`: 'ViewOf' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'SumSlice'))
 
 ## Native Interop (P/Invoke)
 
@@ -181835,7 +183963,7 @@ namespace operator_overloading {
 static Money money_op_addition0(Money, Money);
 
 static Money money_op_addition0(Money a, Money b) {
-  return Money{static_cast<std::int32_t>(static_cast<std::uint32_t>(a.cents) + static_cast<std::uint32_t>(b.cents))};
+  return {static_cast<std::int32_t>(static_cast<std::uint32_t>(a.cents) + static_cast<std::uint32_t>(b.cents))};
 }
 
 std::int32_t total(std::int32_t a, std::int32_t b) {
@@ -182041,7 +184169,7 @@ End Module
 </details>
 
 <details>
-<summary><strong>Go</strong> — 5 dialects (5 distinct outputs)</summary>
+<summary><strong>Go</strong> — 6 dialects (6 distinct outputs)</summary>
 
 <details>
 <summary>Dialect: <code>go1.18</code> (<code>go.mod</code>, <code>operator_overloading.go</code>)</summary>
@@ -182169,6 +184297,42 @@ go 1.23
 //
 // OperatorOverloading: change the source, not this file.
 // Go profile: go1.23.
+
+package operatoroverloading
+
+type Money struct {
+	Cents int32
+}
+
+func Total(a, b int32) int32 {
+	return moneyOpAddition0(Money{Cents: a}, Money{Cents: b}).Cents
+}
+
+func moneyOpAddition0(a, b Money) Money {
+	return Money{Cents: a.Cents + b.Cents}
+}
+```
+
+</details>
+
+<details>
+<summary>Dialect: <code>go1.26</code> (<code>go.mod</code>, <code>operator_overloading.go</code>)</summary>
+
+**`go.mod`**
+
+```text
+module operatoroverloading
+
+go 1.26
+```
+
+**`operator_overloading.go`**
+
+```go
+// Code generated by polypiler. DO NOT EDIT.
+//
+// OperatorOverloading: change the source, not this file.
+// Go profile: go1.26.
 
 package operatoroverloading
 

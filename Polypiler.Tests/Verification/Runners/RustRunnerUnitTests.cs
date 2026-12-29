@@ -281,7 +281,7 @@ public sealed class RustRunnerUnitTests {
 
   [Test]
   public async Task Execute_PassesOnTheRunnersOwnFailure() {
-    var limit = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 2000);
+    var limit = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 2000);
     var runner = new RustRunner(new Replay(Result(RunOutcome.TimedOut, -1, "", "", limit)), RustBuildOptions.Dev);
     var execution = await runner.ExecuteAsync(_package, "fixture_package", [_add], [(0, new byte[8])]);
     Assert.That(execution.Diagnostics.Single().Code, Is.EqualTo("PLY0031"));
@@ -307,7 +307,7 @@ public sealed class RustRunnerUnitTests {
     Assert.That((report.Passed, report.Failed, report.Diagnostics.Count), Is.EqualTo((2, 1, 0)));
     var broken = await new RustRunner(new Replay(Result(RunOutcome.Completed, 101, "", "error[E0308]")), RustBuildOptions.Dev).RunTestsAsync(_package);
     Assert.That(broken.Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY0030", "PLY1591" }));
-    var timedOut = await new RustRunner(new Replay(Result(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 5))), RustBuildOptions.Dev).RunTestsAsync(_package);
+    var timedOut = await new RustRunner(new Replay(Result(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 5))), RustBuildOptions.Dev).RunTestsAsync(_package);
     Assert.That(timedOut.Diagnostics.Single().Code, Is.EqualTo("PLY0031"));
   }
 

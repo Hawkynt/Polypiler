@@ -65,7 +65,8 @@ public static partial class RustEmitter {
     /// <summary>Whether an argument is an array its caller, or the caller's caller, names after the call while one side writes it.</summary>
     private bool Diverges(IrFunction caller, IrStmt call, IrExpr argument, IrField field, HashSet<(string, int)> seen) {
       switch (argument) {
-        case IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } or IrCall or IrMethodCall or IrNull:
+        // A copy a view makes is a new array too, `v.slice(0, n)` of a typed array (#3904, asymmetric/hqc.js).
+        case IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf or IrIntrinsicOp.ViewToArray } or IrCall or IrMethodCall or IrNull:
           return false;
         // A copy of part of an array, key.slice(0, n), is a new one (modes/ede.js, #3286).
         case IrIntrinsic { Op: IrIntrinsicOp.ViewToArray } or IrCollection { Op: IrCollectionOp.ListCopyToArray }:
@@ -77,19 +78,43 @@ public static partial class RustEmitter {
         case IrLocalRef { Local: var local }:
           if (caller.Parameters.Contains(local) && this.MayDiverge(caller.Name, caller.Parameters.ToList().IndexOf(local), field, seen))
             return true;
-          if (Moves.IsLast(caller.Body, call, local))
+          // At its last use, also where the call reads it before in an argument that runs first (#3170).
+          if (Moves.IsLast(caller.Body, call, local) || Moves.IsLastAfterEarlierArguments(caller.Body, call, local, argument, this.FunctionsByName()))
             return false;
 
           bool Names(IrExpr array) => array is IrLocalRef { Local: var other } && ReferenceEquals(other, local);
           return this.WrittenAfter(caller, call, Names) || this.FieldWritten(field);
         case IrFieldLoad load:
           return this.FieldWritten(load.Field) || this.FieldWritten(field);
+        case IrCollection { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef { Local: var list }, ..] } when !caller.Parameters.Contains(list):
+          return this.ListElementDiverges(caller, call, list) || this.FieldWritten(field);
         case IrGlobalRef { Global: var global }:
           // A table of the module nobody writes, kept by objects that never write it either (ecc/bacon-shor-code.js, hash/cubehash.js).
           return !this.IsUnwrittenTable(global) || this.FieldWritten(field);
         default:
           return true;
       }
+    }
+
+    /// <summary>
+    /// Whether an element of a local list of arrays handed over may part from the field's copy (#3807, asymmetric/sike.js's
+    /// <c>ladder3pt(pk[0], ..)</c>): the function writes an array of the list after the call - through an element of it, a
+    /// variable given one, or a call that writes such an argument - or names the list other than to read an element of it.
+    /// </summary>
+    private bool ListElementDiverges(IrFunction caller, IrStmt call, IrLocal list) {
+      static bool Element(IrExpr expression, IrLocal list)
+        => expression is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef { Local: var read }, ..] } && ReferenceEquals(read, list);
+      var nodes = IrClosures.Within(caller.Body).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).ToList();
+      if (nodes.Count(node => node is IrLocalRef { Local: var named } && ReferenceEquals(named, list)) != nodes.Count(node => Element(node, list)))
+        return true;
+
+      var aliases = IrClosures.Within(caller.Body).Select(statement => statement switch {
+        IrDeclare { Local: var declared, Initializer: { } initial } when Element(initial, list) => declared,
+        IrAssign { Local: var assigned, Value: var given } when Element(given, list) => assigned,
+        _ => null
+      }).OfType<IrLocal>().ToHashSet(ReferenceEqualityComparer.Instance);
+      bool Names(IrExpr array) => Element(array, list) || array is IrLocalRef { Local: var local } && aliases.Contains(local);
+      return this.WrittenAfter(caller, call, Names);
     }
 
     /// <summary>
