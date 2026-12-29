@@ -80,20 +80,11 @@ internal static partial class CppWordNumbers {
       };
       return condition is IrBinary { Op: IrBinaryOp.Less, Left: var tested, Right: var end } && Is(tested, at) && IsLength(end)
         && step is IrAssign { Local: var stepped, Value: IrBinary { Op: IrBinaryOp.Add, Left: var before, Right: IrConst { Value: 1 } } } && stepped == at && Is(before, at)
-        && Is(store!.Array, copy) && Is(store.Index, at) && store.Value is IrConvert { Operand: { Type.IsInteger: true } integer } && Element(Body.Inner(integer)) is { } element
-        ? element : null;
+        && Is(store!.Array, copy) && Is(store.Index, at) && store.Value is IrConvert { Operand: { Type.IsInteger: true } integer } && Body.Inner(integer) is IrArrayLoad load && Is(load.Array, source) && Is(load.Index, at)
+        ? load.Type : null;
 
       static bool Is(IrExpr value, IrLocal local) => value is IrLocalRef { Local: var named } && named == local;
-      bool IsLength(IrExpr value) => value switch {
-        IrArrayLength { Array: var array } => Is(array, source),
-        IrCollection { Op: IrCollectionOp.ListCount, Arguments: [var list] } => Is(list, source),
-        _ => false
-      };
-      IrType? Element(IrExpr value) => value switch {
-        IrArrayLoad load when Is(load.Array, source) && Is(load.Index, at) => load.Type,
-        IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, var index] } when Is(list, source) && Is(index, at) => value.Type,
-        _ => null
-      };
+      bool IsLength(IrExpr value) => value is IrArrayLength { Array: var array } && Is(array, source);
     }
 
   }
