@@ -51,6 +51,27 @@ public sealed class KotlinLongRangesTests {
   public void OutsideTheSubset_IsRefused(string source, string code)
     => Assert.That(KotlinFrontend.Import("Snippet.kt", source).Diagnostics.Select(diagnostic => diagnostic.Code), Does.Contain(code));
 
+  // Kotlin compares ranges by their ends, the IR's search and its sets and maps compare objects by identity: a list is
+  // searched element by element, a set or a map of ranges is refused.
+  private const string Searched = "fun f(a: Int): String = \"\" + (1..a in listOf(1..2, 3..4)) + \" \" + listOf(0..1, 1..a).indexOf(1..2) + \" \" + (1L..a.toLong() in listOf(1L..2L))";
+
+  [TestCase(2, "true 1 true")]
+  [TestCase(3, "false -1 false")]
+  public void AListOfRanges_IsSearchedByTheirEnds(int a, string expected) {
+    var module = Import(Searched);
+    Assert.Multiple(() => {
+      Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [a])), Is.EqualTo(expected));
+      var text = LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content;
+      Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, [a]), Is.EqualTo(expected), text);
+    });
+  }
+
+  [TestCase("fun f(a: Int): Int = setOf(1..a, 1..2).size")]
+  [TestCase("fun f(a: Int): Int? = mapOf(1..a to 5)[1..2]")]
+  [TestCase("fun f(a: Long): Int = setOf(1L..a).size")]
+  public void KeysOfRanges_AreRefused(string source)
+    => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", source).Diagnostics), Does.Contain("PLY1640").And.Contain("compares by equals and hashCode"));
+
   [Test]
   public void InCSharp_LongRangesAreKotlins() {
     var text = LegalizedCSharp.Emit(Import(Ranges), CSharpProfile.Default)[0].Content;
