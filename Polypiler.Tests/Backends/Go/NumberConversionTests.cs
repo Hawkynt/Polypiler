@@ -114,6 +114,15 @@ public sealed class NumberConversionTests {
     }
   }
 
+  /// <summary>A function of the program that is called stays called, whatever little it does.</summary>
+  [Test]
+  public void AFunctionThatOnlyReturnsItsArgument_IsCalled() {
+    var number = L("v", IrType.I32);
+    IrModule module = new("M", [Returning(IrType.I32, [_n], new IrCall("same", IrType.I32, [R(_n)])).Functions[0], Function("same", IrType.I32, [number], new IrReturn(R(number)))]);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    Assert.That(GoNumberConversions.Run(module), Is.SameAs(module));
+  }
+
   [Test]
   public void NoModule_Throws() => Assert.That(() => GoNumberConversions.Run(null!), Throws.ArgumentNullException);
 

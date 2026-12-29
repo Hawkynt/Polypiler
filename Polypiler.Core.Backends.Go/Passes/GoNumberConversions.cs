@@ -28,7 +28,8 @@ public static class GoNumberConversions {
   /// <returns>The module rebuilt, or itself where it has no such conversion.</returns>
   public static IrModule Run(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
-    var tests = module.Functions.Where(GoBigWords.IsIntegerTest).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
+    // One that only gives its argument back is a function of the program, whose call stays.
+    var tests = module.Functions.Where(function => function.Body.Statements.Count == 2 && GoBigWords.IsIntegerTest(function)).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
     return LibraryLegalization.Lower(module, () => throw new UnreachableException("The rewrite calls no function of a library."), (expression, _) => Direct(expression, tests));
   }
 
