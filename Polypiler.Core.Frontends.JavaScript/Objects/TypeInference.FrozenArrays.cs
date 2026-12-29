@@ -139,7 +139,7 @@ internal sealed partial class TypeInference {
     if (this.KnownFrozen(places, model, array, write))
       return Freezing.Known;
 
-    return this.KnownUnfrozen(places, reaching, model, array, write, root) || JustMade(places, model, array, write) ? Freezing.Never : Freezing.Possible;
+    return this.MadeHere(places, array) || this.KnownUnfrozen(places, reaching, model, array, write, root) || JustMade(places, model, array, write) ? Freezing.Never : Freezing.Possible;
   }
 
   /// <summary>
@@ -1415,6 +1415,18 @@ internal sealed partial class TypeInference {
 
     return true;
   }
+
+  /// <summary>
+  /// Whether the Array a write reads is made by the very expression that reads it - a literal, a new Array, a copy, the result of a function
+  /// that makes one on each call, or what reverse and its kin give back of one: no freeze can have come before, whatever freezes it after.
+  /// </summary>
+  private bool MadeHere(FrozenPlaces places, Node array) => array switch {
+    _ when Made(array) => true,
+    CallExpression call when this.Names.Callee(call.Callee) is { } callee => this.ReturnsFresh(places, this.ModelOf(callee)),
+    CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method }, Object: var receiver } } when this.Of(receiver) is { Kind: JsKind.Array, IsView: false }
+      => method is "slice" or "concat" or "map" or "filter" or "toReversed" or "toSorted" || method is "reverse" or "sort" or "fill" or "copyWithin" && this.MadeHere(places, receiver),
+    _ => false
+  };
 
   /// <summary>The statement of a block a freeze stands in, with no function between, or <see langword="null"/>.</summary>
   private static Node? StatementOf(FrozenPlaces places, Node freeze) {

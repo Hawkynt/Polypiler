@@ -118,6 +118,14 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   public void AWriteBeforeTheFreeze_IsMade(string function, double argument, object expected)
     => Assert.That(expected is string ? Run(function, argument) : Convert.ToDouble(Run(function, argument)), Is.EqualTo(expected));
 
+  /// <summary>An operand with no effect is not evaluated before the throw: a target would write a statement that does nothing, which Perl warns of.</summary>
+  [Test]
+  public void AnOperandWithoutEffect_IsNotWritten() {
+    var result = Translate("const T = Object.freeze([[1], [2]]); export function f(n) { try { T[n & 1] = [5, 6]; } catch (e) { return e.message; } return ''; }");
+    Assert.That(result.Module, Is.Not.Null, string.Join("; ", result.Diagnostics));
+    Assert.That(LegalizedCSharp.Emit(result.Module!, CSharpProfile.Default)[0].Content, Does.Contain("Cannot assign to read only property").And.Not.Contains("_ = new"));
+  }
+
   /// <summary>A frozen Array is no deviation any more: the import names no caveat for it.</summary>
   [Test]
   public void AFrozenArray_CarriesNoCaveat()
@@ -175,6 +183,8 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   [TestCase("class A { constructor() { this.q = 0; } w(a) { a[0] = 9; return a[0]; } } export function f() { const o = new A(); return A.prototype.w.call(o, Object.freeze([1])); }", "a store into an element")]
   [TestCase("const T = [Object.freeze([1])]; function id(a) { return a; } function w(a) { a[0][0] = 9; return a[0][0]; } export function f() { return w(id(id(T))); }", "a store into an element")]
   [TestCase("function fr(a) { a.forEach(r => { Object.freeze(r); }); } function v(a) { fr(a); } export function f() { const l = [[1], [3]]; v(l); l[0][0] = 9; return l[0][0]; }", "a store into an element")]
+  [TestCase("function g(a) { Object.freeze(a); return a; } export function f() { const a = g([1, 2]).reverse(); return a[0]; }", "reverse")]
+  [TestCase("function g() { const r = [1, 2]; Object.freeze(r); return r; } export function f() { const a = g().reverse(); return a[0]; }", "reverse")]
   public void AFreezeThatTakesALongerWay_IsRefused(string source, string write) => AFreezeThatReachesAWrite_IsRefused(source, write);
 
   /// <summary>The same ways beside a frozen Array that takes another key, class or call: the write reaches an Array nothing froze, and is made as node makes it.</summary>
@@ -184,6 +194,9 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   [TestCase("function g(a, b) { a.push.apply(a, b); return a.length; } const T = Object.freeze([1, 2]); export function f(n) { return g([n], T) + 3; }", 6.0)]
   [TestCase("function A(k) { this.k = k; } function B(k) { A.call(this, k); this.z = 1; } B.prototype = Object.create(A.prototype); B.prototype.constructor = B; const T = Object.freeze([1]); export function f(n) { const b = new B([n]); b.k[0] = n; return b.k[0] + T[0]; }", 6.0)]
   [TestCase("function id(a) { return a; } const T = Object.freeze([[1]]); export function f(n) { const l = id([[n]]); l[0][0] = n; return l[0][0] + T[0][0]; }", 6.0)]
+  [TestCase("function g(n) { const r = []; for (let i = 0; i < 2; i++) r.push(n + i); return r; } export function f(n) { const a = Object.freeze(g(n).reverse()); return a[0]; }", 6.0)]
+  [TestCase("const T = Object.freeze([1, 6]); export function f(n) { const a = Object.freeze(T.slice().reverse()); return n * 0 + a[0] * T[0]; }", 6.0)]
+  [TestCase("export function f(n) { const a = Object.freeze([n, 6].reverse().reverse()); return a[1]; }", 6.0)]
   public void AnotherArrayOnTheSameWay_IsWritten(string source, double expected) {
     var result = Translate(source);
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));

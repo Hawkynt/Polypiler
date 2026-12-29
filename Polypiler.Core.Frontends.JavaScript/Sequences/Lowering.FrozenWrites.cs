@@ -122,9 +122,13 @@ internal sealed partial class Lowering {
   private IrExpr? FrozenThrow(Node node, Node array) {
     var type = types.Of(node).Ir is { } value && value != IrType.Void ? value : IrType.F64;
     var into = new List<IrStmt>();
-    void Evaluated(Node operand) {
-      var done = this.Expression(operand);
-      if (done is not (IrConst or IrStrConst or IrBigConst or IrLocalRef or IrGlobalRef))
+    void Evaluated(Node operand) => Discarded(this.Expression(operand));
+    // The throw leaves no use of the value: of an Array literal only the elements run, and what has no effect is not written.
+    void Discarded(IrExpr done) {
+      if (done is IrIntrinsic { Op: IrIntrinsicOp.ArrayOf, Arguments: var elements })
+        foreach (var element in elements)
+          Discarded(element);
+      else if (done is not IrGlobalRef && !IrPurity.IsPure(done))
         into.Add(new IrExprStmt(done));
     }
 

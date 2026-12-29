@@ -184,7 +184,11 @@ in both directions, their elements with them (Steensgaard's unification, POPL 19
 element and the file's edge, a value flows one way and joins nothing (Andersen's inclusion, 1994): an
 argument into its parameter, an element into the elements of its Array, a result into the value of its
 call, what goes where the file does not follow (a function it does not know, a function value, a thrown
-value) into one place that every read of such a place takes from. A freeze reaches every class its
+value) into one place that every read of such a place takes from. A yielded value is an element of
+what the generator gives, `a.push.apply(a, b)` a push onto `a`, `Base.call(this, …)`, `C.prototype.m.call(o, …)`
+and `super` calls of the member they run, and `o[key]` the field the key names: the one of a copy by key, the
+same one on both sides of `a[key] = b[key]`, else any field of the object. The elements of an Array flow on
+through a function that only hands it on. A freeze reaches every class its
 Array flows into, and back into every class that flows into the one it stands in, except a freeze of
 an Array the file has just made (a literal, a new Array, the fresh result of a helper that builds one
 on each call, or fills and returns what such a helper built, a constant of one), which no argument can be. So an internal buffer handed to the same
@@ -208,7 +212,8 @@ property of `module.exports` or `exports`, one the global object or the wrapper'
 result of its UMD factory - and what reaches a place the file does not follow leaves with it. What a
 script declares at its top level and does not export stays in the translation, as the locals of an UMD
 factory stay in node. An export computed with `Object.freeze` of anything but an object literal is refused
-by name. A write to a
+by name. A write to an
+Array the expression itself makes, as `Object.freeze(bytes(hex).reverse())` does, comes before every freeze of it. A write to a
 local that an earlier statement of its block has just assigned a new Array, with nothing between that
 names it, writes that Array. Where no Array a write may reach is
 ever frozen, or where the write reads a fresh local of its own before the only freezes of it, in a block
