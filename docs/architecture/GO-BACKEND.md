@@ -174,7 +174,9 @@ that could see a later one's effect is taken into a temporary first; a variable 
 writes, itself or through a closure, stands where it is read: `t := x + 1` in front of `pair(t, next())` where the
 closure `next` writes `x` (#3718). What a later operand may do comes from the
 effect summaries of the module (#3414): `(*s.h)[4] = add32((*s.h)[4], e)` needs no temporary, as `add32`
-writes nothing, `t + next()` does where `next` writes what `t` was read from. So does an operand that may
+writes nothing, `t + next()` does where `next` writes what `t` was read from. What stands
+in front of an operand that waits so waits too, unless the two may swap: `t := h.Step(n)`, `t2 := h.N`,
+`mixed(t, t2, h.Step(2))` (#4420). So does an operand that may
 panic in front of one that writes, panics or may never end, except where both can only panic for an index
 outside an array, which is one trap: `t[2] = xor32(t[2], add32(t[1], t[0]))`. `x op= y` is written where `y` does not
 write `x`, `a[i] op= y` where `y` writes nothing (#3044); what is narrowed or joined on the way, `state[0] ^= 80` and
