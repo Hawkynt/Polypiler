@@ -220,14 +220,31 @@ internal sealed partial class KotlinLowerer {
     return destination;
   }
 
-  /// <summary>The function of <c>a + b</c> of two primitive arrays: a new array of both lengths, a copied to its start and b after it.</summary>
+  /// <summary>
+  /// The function of <c>a + b</c> of two primitive arrays: a new array of both lengths, a copied to its start and b after it,
+  /// in bulk where the IR copies the elements so (numbers) and one by one otherwise (truth values).
+  /// </summary>
   private string ArrayPlus(IrType type) => this.Helper($"plus {type}", type, [new IrLocal("a", type), new IrLocal("b", type)], parameters => {
     var (a, b) = (Local(parameters[0]), Local(parameters[1]));
     var joined = new IrLocal("joined", type);
+    var bulk = type.Element!.IsNumeric;
+    IrStmt CopyInto(IrExpr source, IrExpr at, string name) {
+      if (bulk)
+        return new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [source, Integer(0), Local(joined), at, new IrArrayLength(source)]));
+
+      var index = new IrLocal(name, IrType.I32);
+      return new IrBlock([
+        new IrDeclare(index, Integer(0)),
+        new IrFor(new IrBinary(IrBinaryOp.Less, Local(index), new IrArrayLength(source)),
+          new IrBlock([new IrStore(Local(joined), new IrBinary(IrBinaryOp.Add, at, Local(index)), new IrArrayLoad(source, Local(index)))]),
+          new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, Local(index), Integer(1)))]))
+      ]);
+    }
+
     return [
       new IrDeclare(joined, new IrNewArray(type, new IrBinary(IrBinaryOp.Add, new IrArrayLength(a), new IrArrayLength(b)))),
-      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [a, Integer(0), Local(joined), Integer(0), new IrArrayLength(a)])),
-      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [b, Integer(0), Local(joined), new IrArrayLength(a), new IrArrayLength(b)])),
+      CopyInto(a, Integer(0), "first"),
+      CopyInto(b, new IrArrayLength(a), "second"),
       new IrReturn(Local(joined))
     ];
   });
