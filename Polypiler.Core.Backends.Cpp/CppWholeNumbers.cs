@@ -155,6 +155,9 @@ internal static partial class CppWholeNumbers {
     /// <summary>The variables written in a way no value stands for, or seen by a closure.</summary>
     private readonly HashSet<IrLocal> _pinned = [];
 
+    /// <summary>The variables of which something may tell <c>-0</c> from 0.</summary>
+    private readonly IReadOnlySet<IrLocal> _signed = CppZeroSigns.Seen(function.Body);
+
     private Dictionary<IrLocal, Interval> _intervals = [];
 
     /// <summary>The strides of a variable, by the writes they are.</summary>
@@ -291,7 +294,7 @@ internal static partial class CppWholeNumbers {
 
     // ---- The intervals --------------------------------------------------------------------------
 
-    /// <summary>Finds the intervals; a variable with a value that has none, that may be <c>-0</c> or that still grows is given up, and the rest settle again.</summary>
+    /// <summary>Finds the intervals; a variable with a value that has none, that may be <c>-0</c> where something sees it or that still grows is given up, and the rest settle again.</summary>
     public void Settle() {
       this._positions.Clear();
       var open = this._writes.Keys.Where(local => !this._pinned.Contains(local) && (this.Given.ContainsKey(local) || !parameters.Contains(local))).ToHashSet();
@@ -302,7 +305,7 @@ internal static partial class CppWholeNumbers {
           var growing = new HashSet<IrLocal>();
           foreach (var local in open)
             foreach (var write in this._writes[local].Where(write => !this._positions.Contains(local) || !this._strides.ContainsKey(write)))
-              if (this.Reached(local, write) is not { } interval || this.NegativeZero(write.Value, write.Guards)) {
+              if (this.Reached(local, write) is not { } interval || (this._signed.Contains(local) && this.NegativeZero(write.Value, write.Guards))) {
                 leaving.Add(local);
               } else if (this._intervals[local].With(interval) is var grown && grown != this._intervals[local]) {
                 this._intervals[local] = grown;
@@ -479,7 +482,7 @@ internal static partial class CppWholeNumbers {
       return interval.IsNone ? Interval.None : interval;
     }
 
-    /// <summary>Whether a tree of whole numbers may be <c>-0</c>, which no integer is; a variable with an interval never is.</summary>
+    /// <summary>Whether a tree of whole numbers may be <c>-0</c>, which no integer is; a variable with an interval never is where something sees it.</summary>
     private bool NegativeZero(IrExpr expression, IReadOnlyList<Guard> guards) {
       if (Number(expression, constants) is { } value)
         return value == 0 && double.IsNegative(value);
@@ -642,6 +645,19 @@ internal static partial class CppWholeNumbers {
       return [.. Kept(statement, guards).Where(guard => !gone.Contains(guard.Local))];
     }
 
+    /// <summary>What a remainder leaves in a variable: <c>p &lt; 64</c> and <c>p &gt; -64</c> behind <c>p = p % 64</c>.</summary>
+    private IEnumerable<Guard> Behind(IrStmt statement) {
+      if (statement is not (IrAssign { Value: IrBinary { Op: IrBinaryOp.Remainder } } or IrDeclare { Initializer: IrBinary { Op: IrBinaryOp.Remainder } }))
+        return [];
+
+      var (local, value) = statement is IrAssign assignment ? (assignment.Local, assignment.Value) : (((IrDeclare)statement).Local, ((IrDeclare)statement).Initializer!);
+      return Number(((IrBinary)value).Right, constants) is { } divisor and > 0 and < Limit && Math.Truncate(divisor) == divisor
+        ? [new(local, IrBinaryOp.Less, Bound(divisor)), new(local, IrBinaryOp.Greater, Bound(-divisor))]
+        : [];
+
+      static IrConst Bound(double value) => new(IrType.F64, BitConverter.DoubleToInt64Bits(value));
+    }
+
     /// <summary>A comparison of a variable that went down and up by so much at most.</summary>
     private static Guard Moved(Guard guard, int down, int up) {
       var by = guard.Op is IrBinaryOp.Less or IrBinaryOp.LessOrEqual ? up : -down;
@@ -708,7 +724,7 @@ internal static partial class CppWholeNumbers {
 
         this._at = (block, index);
         statements.Add(this.Statement(statement, guards));
-        guards = After(statement, guards);
+        guards = [.. After(statement, guards), .. this.Behind(statement)];
       }
 
       foreach (var (local, depth) in Enumerable.Reverse(outside))

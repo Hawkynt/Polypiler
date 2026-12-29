@@ -77,6 +77,8 @@ a parameter or a result that only ever holds whole numbers as `std::int32_t` or 
 a counter or a position that indexes and nothing but the time bounds as `std::int64_t` (#4315),
 a remainder of whole numbers that is an index or compared as one of integers,
 `column[(row + k) % rows]` (#4316),
+one kept in a variable as well where nothing tells `-0` from 0,
+`positions = positions % 64` (#4331),
 a number that only words are read of,
 or only whole numbers of 32 bits are written to,
 as `std::uint32_t` or `std::int32_t`,

@@ -38,15 +38,16 @@ internal sealed class CppFrameCopies : CppCopies {
 
   /// <summary>
   /// The copies O0030 made of functions others can call (<c>$words</c>, <c>$whole</c>) that have an array on the heap: one
-  /// call that gives them such an array keeps it there for all of them.
+  /// call that gives them such an array, or returns theirs to others (#4331), keeps it there for all of them.
   /// </summary>
   private static HashSet<string> Inner(IrModule module, IReadOnlySet<string> steps) {
-    var copies = module.Functions.Where(function => IsNumberCopy(function.Name) && function.Parameters.Any(parameter => !parameter.IsReference && CppFrameArrays.IsArray(parameter.Type))).Select(function => function.Name).ToHashSet();
+    var copies = module.Functions.Where(function => IsNumberCopy(function.Name) && (CppFrameArrays.IsArray(function.ReturnType) || function.Parameters.Any(parameter => !parameter.IsReference && CppFrameArrays.IsArray(parameter.Type)))).Select(function => function.Name).ToHashSet();
     if (copies.Count == 0)
       return copies;
 
     var (written, forms) = Forms(module, steps);
     copies.RemoveWhere(name => written.Functions.Single(function => function.Name == name) is var function
+      && (!CppFrameArrays.IsArray(function.ReturnType) || forms.ResultOf(function) is { Length: not null })
       && function.Parameters.Where(parameter => !parameter.IsReference && CppFrameArrays.IsArray(parameter.Type)).All(parameter => forms.Of(name, parameter) is { Length: not null }));
     return copies;
   }

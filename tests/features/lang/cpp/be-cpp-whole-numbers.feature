@@ -141,3 +141,16 @@ Feature: C++ computes whole numbers with integers
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
     Then the whole-number C++ contains "(n == 0) ? 0 : ply_rem<std::int32_t>(7, n)"
     And "f" of the whole-number C++ gives 0 for 0 and 3 for 4
+
+  Scenario: The count of a rotation that may be -0 is an integer
+    Given the whole-number module "/** @param {uint32} low @param {uint32} high @param {int32} positions */ function rot(low, high, positions) { positions %= 64; if (positions === 0) return low; if (positions === 32) return high; if (positions < 32) return ((low << positions) | (high >>> (32 - positions))) >>> 0; positions -= 32; return ((high << positions) | (low >>> (32 - positions))) >>> 0; } /** @param {int32} n */ export function f(n) { return rot(0x12345678, 0x9ABCDEF0, n); }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ does not contain "std::fmod"
+    And the whole-number C++ does not contain "double"
+    And "f" of the whole-number C++ gives 305419896 for -64 and 152709948 for 63
+
+  Scenario: A remainder whose zero a quotient sees stays a double
+    Given the whole-number module "/** @param {int32} n */ export function f(n) { const r = n % 8; return 1 / r < 0 ? 1 : 2; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::fmod"
+    And "f" of the whole-number C++ gives 1 for -8 and 2 for 8
