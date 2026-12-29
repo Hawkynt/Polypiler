@@ -139,6 +139,14 @@ public sealed class KotlinJavaMessageDigestTests {
     });
   }
 
+  // The module format (the files a translation is given with --kotlin-with): a digest of the host is a class of the library, which it writes by its name.
+  [Test]
+  public void TheModuleFormat_KeepsADigest() {
+    var module = Import(Sequence);
+    var read = IrModuleFormat.Read(IrModuleFormat.Write(module));
+    Assert.That(PrototypeFixture.InterpretedOutcome(read, new PrototypeCall("f", [])), Is.EqualTo(Run(Sequence)));
+  }
+
   // A known algorithm the subset lacks; a name the JDK has not; a name not known until the program runs; another member.
   [TestCase("fun f(): Int = MessageDigest.getInstance(\"SHA-224\").digestLength", "the digest 'SHA-224' is outside the imported subset, which has MD5, SHA-1, SHA-256, SHA-384 and SHA-512")]
   [TestCase("fun f(): Int = MessageDigest.getInstance(\"SHA3-256\").digestLength", "the digest 'SHA3-256' is outside the imported subset")]
