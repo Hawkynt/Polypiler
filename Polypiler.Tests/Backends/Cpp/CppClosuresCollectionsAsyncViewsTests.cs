@@ -498,7 +498,7 @@ public sealed class CppClosuresCollectionsAsyncViewsTests {
       int main() {
         assert(pdep32(0x000000A5u, 0x00FF0F0Fu) == {{pdepExpected}}u);
         std::vector<std::int32_t> v{10, 20, 30, 40};
-        assert(span_ops(v) == {{spanExpected}});
+        assert(span_ops(std::make_shared<std::vector<std::int32_t>>(v)) == {{spanExpected}});
         assert(pointer_ops(v) == {{ptrExpected}});
         return 0;
       }

@@ -12,7 +12,7 @@ namespace Polypiler.Core.Backends.Go.Passes;
 /// always there - is not tested, and what it switches off is left out. It runs in front of the
 /// legalization and once more in front of the writer, whose analyses see only what is left: Go refuses a variable nothing reads.
 /// </summary>
-public static class GoDecidedConditions {
+public static partial class GoDecidedConditions {
 
   /// <summary>The module without the conditions that are constants.</summary>
   /// <param name="module">The module.</param>
@@ -141,7 +141,7 @@ public static class GoDecidedConditions {
     }
 
     /// <summary>What an operator on constants is, its operands decided already; <see langword="null"/> where it has to be computed.</summary>
-    private static IrExpr? Decided(IrExpr expression) => expression switch {
+    public static IrExpr? Decided(IrExpr expression) => expression switch {
       IrUnary { Op: IrUnaryOp.LogicalNot, Operand: IrConst operand } => operand with { Value = operand.Value == 0 ? 1 : 0 },
       // 1 == 0 of an argument that is always 1.
       IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual, Left: IrConst, Right: IrConst } => O0001ConstantFolding.Fold(expression),
@@ -151,6 +151,9 @@ public static class GoDecidedConditions {
       IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr, Right: IrConst right } logical when (right.Value != 0) == (logical.Op == IrBinaryOp.LogicalAnd) => logical.Left,
       // x && false and x || true still run an x that does something.
       IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr, Right: IrConst right } logical when IrPurity.IsPure(logical.Left) => right,
+      IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } logical => Answered(logical),
+      IrIntrinsic { Op: IrIntrinsicOp.StrEquals, Arguments: [var text, IrStrConst { Value: var other }] } => Compared(text, other),
+      IrIntrinsic { Op: IrIntrinsicOp.StrEquals, Arguments: [IrStrConst { Value: var other }, var text] } => Compared(text, other),
       _ => null
     };
 

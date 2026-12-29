@@ -927,7 +927,8 @@ internal sealed partial class KotlinLowerer {
       if (this._helpers.ContainsKey(name) || this._building.Contains(name))
         return name;
     } else {
-      name = this.TakeName(key);
+      // The library's own class has a helper of the frontend's naming, not one of a class of the program (#3865).
+      name = this.TakeName(this.IsGroup(IrType.Object(container.Type)) ? "kotlin_match_group_equals" : key);
       this._enumHelpers[key] = name;
     }
 
@@ -1016,7 +1017,9 @@ internal sealed partial class KotlinLowerer {
   private void LowerStatic(KProperty property, Container container) {
     CheckAnnotations(property.Annotations, property);
     CheckModifiers(property, _memberModifiers, $"the property '{property.Name}'");
-    if (property is not { Getter: { Body: not null } or { Expression: not null }, Setter: null, Mutable: false, Initializer: null } && !IsComputedVar(property) && (property.Getter is not null || property.Setter is not null))
+    // A setter without a body only narrows who assigns the field: var x = … private set (#3568).
+    var narrowed = property is { Getter: null, Mutable: true, Setter: { Body: null, Expression: null } };
+    if (!narrowed && property is not { Getter: { Body: not null } or { Expression: not null }, Setter: null, Mutable: false, Initializer: null } && !IsComputedVar(property) && (property.Getter is not null || property.Setter is not null))
       throw Refuse(KotlinFrontend.Type, (KNode?)property.Getter ?? property.Setter!, $"an accessor of the property '{property.Name}' of an object is outside the imported subset");
 
     this._container = container;
@@ -1026,6 +1029,51 @@ internal sealed partial class KotlinLowerer {
       this._container = this._file;
     }
   }
+
+  /// <summary>The declarations of the file whose statics <see cref="LowerStaticsOf"/> has taken, done or under way.</summary>
+  private readonly HashSet<KDeclaration> _staticsTaken = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// The statics of a declaration of the file in source order - a property of the file, or the
+  /// properties of a class's companion or of an object and of the objects in it - after those of
+  /// every top-level object their initializers read (#3862). Kotlin initialises an object when it is
+  /// first used, so the read initialises an object declared further down first; the module's
+  /// initializer computes its statics first in the same way. Two objects that read each other have
+  /// no such order: the one taken second finds the first unlowered and is refused where it stands.
+  /// </summary>
+  private void LowerStaticsOf(KDeclaration declaration) {
+    if (!this._staticsTaken.Add(declaration))
+      return;
+
+    var container = declaration switch {
+      KClass type => this._file.Nested.GetValueOrDefault(type.Name),
+      KObject { Name: { } name } => this._file.Nested.GetValueOrDefault(name),
+      _ => null
+    };
+    var initializers = container is null
+      ? declaration is KProperty { Receiver: null, Initializer: { } own } ? [own] : []
+      : this.AllContainers(container).SelectMany(inner => inner.Statics.OfType<KProperty>())
+        .Where(property => property.Receiver is null).Select(property => property.Initializer).OfType<KExpression>().ToList();
+    foreach (var read in initializers.SelectMany(this.ObjectsRead).Distinct())
+      this.LowerStaticsOf(read);
+
+    if (declaration is KProperty { Receiver: null } property && !this._constantsFirst.Contains(property))
+      this.Guard(declaration, () => this.LowerProperty(property, this._file));
+    else if (container is not null)
+      this.LowerStatics(container);
+  }
+
+  /// <summary>The top-level classes and objects of the file whose static property an initializer reads as <c>Owner.name</c>.</summary>
+  private IEnumerable<KDeclaration> ObjectsRead(KExpression initializer)
+    => KotlinAstWalker.Descendants(initializer).Select(pair => pair.Node)
+      .OfType<KMember>().Where(member => member.Receiver is KName)
+      .Select(member => (Owner: ((KName)member.Receiver).Name, member.Name))
+      .Where(read => this._file.Nested.GetValueOrDefault(read.Owner) is { } owner
+        && owner.Statics.OfType<KProperty>().Any(property => property.Receiver is null && property.Name == read.Name))
+      .Select(read => this._topLevel.GetValueOrDefault(read.Owner)).OfType<KDeclaration>();
+
+  /// <summary>The top-level classes and objects of the file by their names.</summary>
+  private readonly Dictionary<string, KDeclaration> _topLevel = [];
 
   /// <summary>The <c>const val</c>s lowered before every other property, which the source-order pass skips.</summary>
   private readonly HashSet<KProperty> _constantsFirst = new(ReferenceEqualityComparer.Instance);
@@ -1239,6 +1287,7 @@ internal sealed partial class KotlinLowerer {
     if (!property.Mutable)
       throw Refuse(KotlinFrontend.Function, at, $"'{name}' is a val and cannot be reassigned");
 
+    this.CheckAccess(property.PrivateSetter, owner, name + "'s setter", at);
     if (property.Setter is { } setter)
       return (property.Type, value => new IrExprStmt(this.Invoke(setter, null, [value], at)));
 
@@ -1349,6 +1398,9 @@ internal sealed partial class KotlinLowerer {
 
     if (this.IsJavaFile(receiver.Type))
       return this.JavaFileProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw JavaFileMemberRefused(member, member.Name);
+
+    if (this.IsJavaRandom(receiver.Type))
+      return this.ExtensionRead(receiver, member) ?? throw JavaRandomMemberRefused(member, member.Name);
 
     if (this.IsJavaStream(receiver.Type))
       return this.JavaStreamProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw JavaStreamMemberRefused(member, this.JavaStreamName(receiver.Type), member.Name);
@@ -1514,6 +1566,9 @@ internal sealed partial class KotlinLowerer {
 
     if (this.IsJavaFile(receiver.Type))
       return this.JavaFileCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaFileMemberRefused(call, member.Name);
+
+    if (this.IsJavaRandom(receiver.Type))
+      return this.JavaRandomCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaRandomMemberRefused(call, member.Name);
 
     if (this.IsByteBuffer(receiver.Type))
       return this.ByteBufferCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaNioMemberRefused(call, "ByteBuffer", member.Name);

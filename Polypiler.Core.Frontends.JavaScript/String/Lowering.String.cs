@@ -145,6 +145,10 @@ internal sealed partial class Lowering {
     if (type.IsDynamic)
       return this.Helper(JsHelpers.TypeOf, _str, this.Boxed(this.Evaluate(unary.Argument), unary.Argument));
 
+    // Of a BigInt or a Number the tag of the union tells (#3015).
+    if (type.IsBigOrNumber)
+      return this.Split(this.Evaluate(unary.Argument), member => new IrStrConst(member.Type.Kind == JsKind.BigInt ? "bigint" : "number"));
+
     var kind = type.Kind switch {
       JsKind.Boolean => "boolean",
       JsKind.Number => "number",
