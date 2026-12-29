@@ -170,6 +170,17 @@ internal sealed partial class KotlinLowerer {
         return Held(new IrConditional(new IrBinary(IrBinaryOp.Equal, Size(array), Integer(0)),
           new IrThrowExpression(element, this.NewException(IrExceptionClass.KeyNotFoundException, "Array is empty.")), new IrArrayLoad(array, at)));
       }
+      case ("single", 0) when call.Trailing is null: {
+        var array = this.Once(receiver, "array");
+        return Held(new IrConditional(new IrBinary(IrBinaryOp.Equal, Size(array), Integer(1)), new IrArrayLoad(array, Integer(0)),
+          new IrConditional(new IrBinary(IrBinaryOp.Equal, Size(array), Integer(0)),
+            new IrThrowExpression(element, this.NewException(IrExceptionClass.KeyNotFoundException, "Array is empty.")),
+            new IrThrowExpression(element, this.NewException(IrExceptionClass.ArgumentException, "Array has more than one element.")))));
+      }
+      case ("singleOrNull", 0) when call.Trailing is null && element.IsOptionalUnderlying: {
+        var array = this.Once(receiver, "array");
+        return Held(new IrConditional(new IrBinary(IrBinaryOp.Equal, Size(array), Integer(1)), new IrSome(new IrArrayLoad(array, Integer(0))), new IrNone(IrType.Optional(element))));
+      }
       case ("maxOrNull" or "minOrNull", 0) when element.IsInteger && !isChar:
         return new IrCall(this.ArrayExtreme(type, name == "maxOrNull"), IrType.Optional(element), [receiver]);
       case ("sum", 0) when element.IsInteger && !isChar || element.IsFloat:

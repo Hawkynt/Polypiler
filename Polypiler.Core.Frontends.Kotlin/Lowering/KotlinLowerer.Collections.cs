@@ -938,6 +938,18 @@ internal sealed partial class KotlinLowerer {
           return new IrConditional(new IrBinary(IrBinaryOp.Equal, Count(list), Integer(0)),
             new IrThrowExpression(element, this.NewException(IrExceptionClass.KeyNotFoundException, "List is empty.")), Get(list, at));
         }
+        case ("single", 0) when call.Trailing is null: {
+          var list = this.Once(receiver, "list");
+          return new IrConditional(new IrBinary(IrBinaryOp.Equal, Count(list), Integer(1)), Get(list, Integer(0)),
+            new IrConditional(new IrBinary(IrBinaryOp.Equal, Count(list), Integer(0)),
+              new IrThrowExpression(element, this.NewException(IrExceptionClass.KeyNotFoundException, "List is empty.")),
+              new IrThrowExpression(element, this.NewException(IrExceptionClass.ArgumentException, "List has more than one element."))));
+        }
+        case ("singleOrNull", 0) when call.Trailing is null: {
+          var result = Nullable(element, call);
+          var list = this.Once(receiver, "list");
+          return new IrConditional(new IrBinary(IrBinaryOp.Equal, Count(list), Integer(1)), AsNullable(Get(list, Integer(0)), result), new IrNone(result));
+        }
         case ("firstOrNull" or "lastOrNull", 0): {
           var result = Nullable(element, call);
           var list = this.Once(receiver, "list");
