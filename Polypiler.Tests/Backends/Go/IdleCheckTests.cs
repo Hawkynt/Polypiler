@@ -126,11 +126,11 @@ public sealed class IdleCheckTests {
     => Assert.That(Text(Returning(IrType.I32, [_x], Bin(IrBinaryOp.Divide, I(8), Bin(IrBinaryOp.Subtract, I(1), I(1))))), Does.Contain("plyDivInt32(8, "), "Go refuses to compile a division by zero");
 
   [Test]
-  public void ADivisionThatStandsTwice_IsGosWhereItHoldsInBothPlaces() {
+  public void ADivisionThatStandsTwice_IsGosInThePlaceWhereItHolds() {
     var division = Bin(IrBinaryOp.Divide, R(_x), R(_y));
     string Written(IrStmt between) => Text(new("M", [Function("f", IrType.I32, [_x, _y], new IrIf(Bin(IrBinaryOp.Greater, R(_y), I(0)), Block(new IrReturn(division)), null), between, new IrReturn(division))]));
     Assert.That(Written(new IrAssign(_x, I(5))), Does.Not.Contain("plyDivInt32("));
-    Assert.That(Written(new IrAssign(_x, I(int.MinValue))), Does.Contain("plyDivInt32(").And.Not.Contain("return x / y"));
+    Assert.That(Written(new IrAssign(_x, I(int.MinValue))), Does.Contain("\t\treturn x / y\n").And.Contain("\n\treturn plyDivInt32(x, y)\n"));
   }
 
   [Test]
@@ -185,11 +185,11 @@ public sealed class IdleCheckTests {
   });
 
   [Test]
-  public void ACheckedOperationThatStandsTwice_IsGosWhereItFitsInBothPlaces() {
+  public void ACheckedOperationThatStandsTwice_IsGosInThePlaceWhereItFits() {
     var sum = Bin(IrBinaryOp.AddChecked, R(_x), I(12));
     string Written(int second) => Text(new("M", [Function("f", IrType.I32, [_x, _y], new IrIf(Bin(IrBinaryOp.Less, R(_x), I(9)), Block(new IrReturn(sum)), null), new IrAssign(_x, I(second)), new IrReturn(sum))]));
     Assert.That(Written(5), Does.Not.Contain("plyAddCheckedInt32("));
-    Assert.That(Written(int.MaxValue), Does.Contain("plyAddCheckedInt32(").And.Not.Contain("return x + 12"));
+    Assert.That(Written(int.MaxValue), Does.Contain("\t\treturn x + 12\n").And.Contain("\n\treturn plyAddCheckedInt32(x, 12)\n"));
   }
 
   [Test]
