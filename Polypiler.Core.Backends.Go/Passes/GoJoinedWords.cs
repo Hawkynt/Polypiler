@@ -228,7 +228,7 @@ public static class GoJoinedWords {
     private static bool IsPlace(GoExpr list) => list switch {
       GoIdent { Name: var name } => name != "nil",
       GoStar { Operand: GoIdent } or GoSelector { Target: GoIdent } => true,
-      GoComposite { LiteralType: { } type } => IsBytes(type),
+      GoComposite { LiteralType: { } type } literal => IsBytes(type) && !literal.Elements.Any(element => element is GoKeyValue),
       _ => Whole(list) is not null
     };
 

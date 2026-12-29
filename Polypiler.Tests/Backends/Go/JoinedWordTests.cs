@@ -89,6 +89,7 @@ public sealed class JoinedWordTests {
   [TestCase("return join(other(a), le(b))", TestName = "Kept: a function that is not known")]
   [TestCase("return join(le(a), nil)", TestName = "Kept: nothing")]
   [TestCase("return join(le(a), l[1:])", TestName = "Kept: a part of a slice")]
+  [TestCase("return join([]uint8{3: 1}, le(b))", TestName = "Kept: a literal with positions")]
   [TestCase("return other(le(a), le(b))", TestName = "Kept: another function of two lists")]
   [TestCase("return l", TestName = "Kept: no call")]
   public void AnythingElse_IsLeftAlone(string body) => this.Stays(body);
