@@ -74,7 +74,7 @@ public sealed partial class GoKnownBounds {
   internal static Dictionary<IrExpr, bool> Fitting(IrModule module, GoNullness nulls, Dictionary<IrExpr, GoPart> parts) {
     var found = new Dictionary<IrExpr, bool>(ReferenceEqualityComparer.Instance);
     var open = new HashSet<IrExpr>(ReferenceEqualityComparer.Instance);
-    foreach (var function in module.Functions.Where(function => IrTree.Nodes(function.Body).Any(node => IsDivision(node) || IsChecked(node) || IsPart(node)))) {
+    foreach (var function in module.Functions.Where(function => IrTree.Nodes(function.Body).Any(node => IsDivision(node) || IsChecked(node) || IsPart(node) || IsWordShift(node)))) {
       var bounds = new GoKnownBounds(function, new(() => nulls));
       bounds._asked = (operation, point) => {
         if (IsPart(operation)) {
@@ -102,8 +102,11 @@ public sealed partial class GoKnownBounds {
     return found;
   }
 
-  /// <summary>Whether an operation whose result always is one of its type never traps at all; <see langword="null"/> where the result may be none.</summary>
+  /// <summary>Whether an operation whose result always is one of its type never traps at all, <see langword="true"/> of a shift of a word whose count is never negative; <see langword="null"/> where the result may be none.</summary>
   private bool? Fits(IrExpr operation, ProgramPoint? point) {
+    if (IsWordShift(operation))
+      return this.Range(((IrBinary)operation).Right, point).Min >= 0 ? true : null;
+
     var operands = IrTree.Operands(operation).Select(operand => this.Range(operand, point)).ToList();
     var type = ValueRange.Of(operation.Type);
     if (!IsDivision(operation))
@@ -138,6 +141,12 @@ public sealed partial class GoKnownBounds {
     IrUnary { Op: IrUnaryOp.NegateChecked } => true,
     _ => false
   };
+
+  /// <summary>Whether an expression shifts a word, an unsigned integer of at most 64 bits, as an integer of any size, by a count that is no constant (#4307).</summary>
+  /// <param name="expression">The expression.</param>
+  internal static bool IsWordShift(IrExpr expression)
+    => expression is IrBinary { Type.IsBigInt: true, Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight, Left: var shifted, Right: not IrConst }
+      && (shifted is IrConvert { Operand.Type: { IsInteger: true, IsSigned: false, Bits: <= 64 } } || (shifted is IrBigConst { Value: var value } && value.Sign >= 0 && value <= ulong.MaxValue));
 
   private static bool IsDivision(IrExpr expression)
     => expression is IrBinary { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder, Type: { IsInteger: true, IsSigned: true } };
@@ -176,7 +185,7 @@ public sealed partial class GoKnownBounds {
     if (expression is IrLambda lambda)
       return this.Block(lambda.Body, false) is var body && ReferenceEquals(body, lambda.Body) ? lambda : lambda with { Body = body };
 
-    if (this._asked is { } asked && (IsDivision(expression) || IsChecked(expression) || IsPart(expression)))
+    if (this._asked is { } asked && (IsDivision(expression) || IsChecked(expression) || IsPart(expression) || IsWordShift(expression)))
       asked(expression, point);
 
     if (this._asked is null && IsReadable(expression))
@@ -240,8 +249,9 @@ public sealed partial class GoKnownBounds {
         return _lengths;
       case var _ when IsLength(expression):
         return _lengths;
-      case IrConvert { Operand: { Type.IsInteger: true } operand }:
-        return this.Range(operand, point) is var kept && type.Covers(kept) ? kept : type;
+      // A checked conversion that gives a number at all gives the one it was handed.
+      case IrConvert { Operand: { Type.IsInteger: true } operand } conversion when this.Range(operand, point) is var kept:
+        return type.Covers(kept) ? kept : conversion.Contract == IrConversion.Trap && kept.Min <= type.Max && kept.Max >= type.Min ? new(Int128.Max(kept.Min, type.Min), Int128.Min(kept.Max, type.Max)) : type;
       case IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Arguments: [var first, var second] } bound:
         var (left, right) = (this.Range(first, point), this.Range(second, point));
         return bound.Op == IrIntrinsicOp.Min ? new(Int128.Min(left.Min, right.Min), Int128.Min(left.Max, right.Max)) : new(Int128.Max(left.Min, right.Min), Int128.Max(left.Max, right.Max));

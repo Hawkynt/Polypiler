@@ -22,6 +22,31 @@ Feature: Go backend: integers of any size that are words
     And the package does not contain "big.Int"
     And "f" of 1 is 1127986213 and of -1 is 2051818297
 
+  Scenario Outline: A shift of a word by any count is one of uint64
+    Given the JavaScript source "/** @param {int32} n */ export function f(n) { const x = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n & 0xFFFFFFFFFFFFFFFFn; let s = 0; for (let c = -72; c <= 200; c += 8) s = (s * 31 + Number((x >> BigInt(c + (n & 7))) & 0xFFn)) | 0; return s; }"
+    When it is translated to Go for "<profile>"
+    Then the package contains "plyShr64("
+    And the package does not contain "plyBigRsh"
+    And "f" of 1 is 1201743138 and of -1 is -1955216303
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario: A shift to the left of which the low bits are read is one of uint64
+    Given the JavaScript source "/** @param {int32} n */ export function f(n) { const x = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n & 0xFFFFFFFFFFFFFFFFn; let s = 0n; for (let c = -72; c <= 200; c += 8) s = (s * 31n + (x << BigInt(c + (n & 7)))) & 0xFFFFFFFFFFFFFFFFn; return Number(s >> 32n) | 0; }"
+    When it is translated to Go
+    Then the package contains "plyShl64("
+    And the package does not contain "plyBigLsh"
+    And "f" of 4 is -419264185 and of -1 is -415153804
+
+  Scenario: A shift that is read whole stays one of any size
+    Given the JavaScript source "/** @param {int32} n */ export function f(n) { const x = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n & 0xFFFFFFFFFFFFFFFFn; return Number(((x << BigInt((n & 7) + 60)) >> 70n) & 0xFFFFFFFn) | 0; }"
+    When it is translated to Go
+    Then the package contains "plyBigLsh("
+    And "f" of 1 is 213886270 and of -1 is 1486973
+
   Scenario: Nine bytes are more than a word
     Given the JavaScript source "/** @param {int32} n */ export function f(n) { let value = 0n; for (let i = 0; i < 9; ++i) { value = (value << 8n) | BigInt((n + i) & 255); } return Number((value >> 40n) & 0xFFFFFFFFn) | 0; }"
     When it is translated to Go

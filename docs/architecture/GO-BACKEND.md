@@ -412,6 +412,7 @@ caller of the package must not change one it gave or got.
 | a constant | a variable of the package, made once: `var plyBig255 = big.NewInt(255)`, `var plyBigMask128 = plyBigOf("0xffff…")` beyond 64 bits. A constant expression is folded up to 1025 bits |
 | `+ - * / %`, `& \| ^`, negation, complement | `new(big.Int).Add(a, b)`, `Sub`, `Mul`, `Quo`, `Rem`, `And`, `Or`, `Xor`, `Neg`, `Not`; `a & ~b` is `AndNot`. `Quo` and `Rem` truncate as the IR does, the bitwise ones take two's complement; a zero divisor panics with `division by zero` |
 | `Shl`, `Shr` | `new(big.Int).Lsh(a, 8)`, `Rsh` by a constant, else `plyBigLsh(a, n)`, `plyBigRsh(a, n)`: the count is not masked, a negative one shifts the other way |
+| the low bits of a shift of a word by a variable (#4307) | `plyShl64(x, n)`, `plyShr64(x, n)` on `uint64`, a negative count shifting the other way; Go's `x << n`, `x >> n`, which give 0 from 64 on, where the count is never negative |
 | comparisons | `a.Cmp(b) < 0`; beside zero `a.Sign() < 0` |
 | from an integer | `big.NewInt(int64(x))`, `new(big.Int).SetUint64(x)` |
 | to an integer, wrapping; checked | `uint8(plyBigLow(a))`, the low 64 bits read from the words without a new integer; `plyBigToInt32(a)`, `integer overflow` outside the type. `Int64` and `Uint64` of a value outside their range are undefined |
@@ -555,6 +556,9 @@ only the test and the two writes shared is written in its place (#3102): `(*x)[a
 It is known behind a read or write of the element, behind the append itself, and where a condition
 compared the index with the length; it is forgotten when a variable, field or global it names is written
 or a list of the type may get shorter, also in a function that is called.
+
+A function of the module that copies the part of a list between two positions, as the frontend writes `a.slice(s, e)`,
+is `slices.Clone(*l)` where it is called with 0 and the largest `int32` (#4308, `GoListCopies`).
 
 A loop that appends every element of an array or a list and does nothing else is one append (#3103):
 `*l = append(*l, a...)`, of a list `append(*l, *a...)`. A loop without passes never touches the list, so

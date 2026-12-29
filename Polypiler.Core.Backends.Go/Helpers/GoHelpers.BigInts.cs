@@ -23,6 +23,12 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper of the floor of <c>x / 2^n</c>, a negative count shifting to the left.</summary>
   public const string BigRight = "plyBigRsh";
 
+  /// <summary>The name of the helper of <c>x * 2^n</c> modulo 2^64 of a word, a negative count shifting to the right.</summary>
+  public const string WordLeft = "plyShl64";
+
+  /// <summary>The name of the helper of the floor of <c>x / 2^n</c> modulo 2^64 of a word, a negative count shifting to the left.</summary>
+  public const string WordRight = "plyShr64";
+
   /// <summary>The name of the helper of an integer modulo 2^64.</summary>
   public const string BigLow = "plyBigLow";
 
@@ -43,6 +49,8 @@ internal static partial class GoHelpers {
     BigOf => Body(name, "digits string", "*big.Int", ["x, _ := new(big.Int).SetString(digits, 0)", "return x"]),
     BigLeft => Body(name, "x *big.Int, n int32", "*big.Int", ["if n < 0 {", "\treturn new(big.Int).Rsh(x, uint(-int64(n)))", "}", "return new(big.Int).Lsh(x, uint(n))"]),
     BigRight => Body(name, "x *big.Int, n int32", "*big.Int", ["if n < 0 {", "\treturn new(big.Int).Lsh(x, uint(-int64(n)))", "}", "return new(big.Int).Rsh(x, uint(n))"]),
+    WordLeft => Body(name, "x uint64, n int32", "uint64", ["if n < 0 {", "\treturn x >> uint32(-n)", "}", "return x << uint32(n)"]),
+    WordRight => Body(name, "x uint64, n int32", "uint64", ["if n < 0 {", "\treturn x << uint32(-n)", "}", "return x >> uint32(n)"]),
     BigLow => """
       func plyBigLow(x *big.Int) uint64 {
       	var low uint64

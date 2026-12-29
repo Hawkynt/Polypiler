@@ -407,7 +407,10 @@ public static partial class GoEmitter {
 
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = GoLibrary.Rewrite();
-    var legalized = LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    var (whole, copies) = (module, GoListCopies.Of(module));
+    var legalized = LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? copies.Rewrite(expression) ?? SequenceLegalization.Rewrite(expression, calls));
+    // A function nothing calls any more, since each of its copies was one of a whole list.
+    legalized = GoBigWords.WithoutEmptied(whole, legalized);
     if (narrows)
       legalized = IrIntegralFloats.Lower(legalized, IrType.I64);
 

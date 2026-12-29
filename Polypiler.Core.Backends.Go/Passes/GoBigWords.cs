@@ -103,12 +103,12 @@ public static partial class GoBigWords {
     _ => false
   });
 
-  /// <summary>Whether a function gives its argument back, or throws where that has a fraction.</summary>
+  /// <summary>Whether a function gives its argument back, or throws where that has a fraction; where every caller hands it an integer, the test is gone (#4307).</summary>
   private static bool IsIntegerTest(IrFunction function) {
-    return function is {
-      Parameters: [var number],
-      Body.Statements: [IrIf { Condition: IrBinary { Op: IrBinaryOp.NotEqual, Left: IrIntrinsic { Op: IrIntrinsicOp.Truncate, Arguments: [var cut] }, Right: var whole }, Then.Statements: [IrThrow], Else: null }, IrReturn { Value: { } given }]
-    } && Is(cut) && Is(whole) && Is(given);
+    if (function is not { Parameters: [var number], Body.Statements: { Count: 1 or 2 } body } || body[^1] is not IrReturn { Value: { } given } || !Is(given))
+      return false;
+
+    return body.Count == 1 || (body[0] is IrIf { Condition: IrBinary { Op: IrBinaryOp.NotEqual, Left: IrIntrinsic { Op: IrIntrinsicOp.Truncate, Arguments: [var cut] }, Right: var whole }, Then.Statements: [IrThrow], Else: null } && Is(cut) && Is(whole));
 
     bool Is(IrExpr value) => value is IrLocalRef { Local: var read } ? read == number : value is IrConvert { Type.Kind: IrTypeKind.F64, Operand: var operand } && Is(operand);
   }

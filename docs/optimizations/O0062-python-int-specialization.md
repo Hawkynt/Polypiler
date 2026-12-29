@@ -124,6 +124,10 @@ copy of a public function, `rotR64nWords`, whose own signature stays. A rotation
 s1 := bits.RotateLeft64(e, -14) ^ bits.RotateLeft64(e, -18) ^ bits.RotateLeft64(e, -41)
 ```
 
+A shift of a word by a count that may be negative, or 64 and more, is no shift of the pass. Where only the low bits
+of the result are read, the writer still needs no `*big.Int` ([#4307](https://github.com/Hawkynt/Polypiler/issues/4307)):
+`(x >> BigInt(n)) & 0xFFn` is `plyShr64(x, n) & 255`, and `x >> n & 255` where `n` is never negative.
+
 ## When it must not fire
 
 - `2 ** n` for an unbounded `n` stays exact: `2 ** 64` is 18446744073709551616, not 0.
