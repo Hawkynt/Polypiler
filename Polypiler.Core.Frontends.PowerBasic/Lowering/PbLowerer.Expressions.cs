@@ -238,8 +238,17 @@ internal sealed partial class PbLowerer {
       return new(new IrUnary(IrUnaryOp.Negate, real.Expr), real.Type);
     }
 
+    if (this.Exact && IsExactValue(operand)) {
+      // A suffixed literal keeps its suffix's type while the negated value fits it: -1& is a LONG, -1 an INTEGER.
+      var (low, high) = RangeOf(operand);
+      if (unary.Operand is PbInteger { Suffix: not "" } && FullRange(operand.Type.Kind) is var full && -high >= full.Low && -high <= full.High)
+        return new(new IrConst(operand.Type.Ir, (long)-high), operand.Type);
+      return Exactly((-high, -low), wide => new IrUnary(IrUnaryOp.Negate, Widen(operand, wide)));
+    }
+
     if (operand.Expr is IrConst constant)
       return Folded(-constant.Value, operand.Type);
+
     var type = operand.Type.Kind is PbKind.Integer or PbKind.Byte or PbKind.Word or PbKind.Long ? PbType.Long : PbType.Quad;
     return new(new IrUnary(IrUnaryOp.Negate, Widen(operand, type.Ir)), type);
   }
@@ -253,6 +262,40 @@ internal sealed partial class PbLowerer {
       : least.Kind is PbKind.Integer or PbKind.Long && value is >= int.MinValue and <= int.MaxValue ? PbType.Long
       : PbType.Quad;
     return new(new IrConst(type.Ir, value), type);
+  }
+
+  /// <summary>Whether pb36 computes with a value exactly: an integer of at most four bytes, not a sum PowerBASIC 3.5 keeps as a real.</summary>
+  private static bool IsExactValue(PbValue value) => IsExact(value.Type.Kind) && value.Type.Shown is null;
+
+  /// <summary>The values a value can take: a constant's own, an exact operation's, else those of its type.</summary>
+  private static (Int128 Low, Int128 High) RangeOf(PbValue value)
+    => value.Expr is IrConst constant ? (constant.Value, constant.Value) : value.Range ?? FullRange(value.Type.Kind);
+
+  /// <summary>
+  /// pb36's integer <c>+ - *</c> (#4166): computed exactly, of the narrowest of <c>INTEGER</c>, <c>LONG</c> and
+  /// <c>QUAD</c> that holds every result its operands allow, as PB-Compiler's binder types it (ExactIntegerType).
+  /// </summary>
+  private static PbValue ExactArithmetic(string op, IrBinaryOp arithmetic, PbValue left, PbValue right) {
+    var (a, b) = (RangeOf(left), RangeOf(right));
+    Int128[] corners = [a.Low * b.Low, a.Low * b.High, a.High * b.Low, a.High * b.High];
+    (Int128 Low, Int128 High) range = op switch {
+      "+" => (a.Low + b.Low, a.High + b.High),
+      "-" => (a.Low - b.High, a.High - b.Low),
+      _ => (corners.Min(), corners.Max())
+    };
+    return Exactly(range, wide => new IrBinary(arithmetic, Widen(left, wide), Widen(right, wide)));
+  }
+
+  /// <summary>
+  /// An exact result in the integer type that holds its range: a constant folded, else the operation computed at
+  /// 32 bits or, for a <c>QUAD</c>, 64, so that no operand wraps on the way, and narrowed to that type.
+  /// </summary>
+  private static PbValue Exactly((Int128 Low, Int128 High) range, Func<IrType, IrExpr> computed) {
+    var type = Holding(range.Low, range.High) switch { PbKind.Integer => PbType.Integer, PbKind.Long => PbType.Long, _ => PbType.Quad };
+    if (range.Low == range.High)
+      return new(new IrConst(type.Ir, (long)range.Low), type);
+    var result = computed(type.Ir == IrType.I64 ? IrType.I64 : IrType.I32);
+    return new(result.Type == type.Ir ? result : new IrConvert(type.Ir, result), type) { Range = range };
   }
 
   /// <summary>The type two folded integers are folded into at least: <c>INTEGER</c> of two narrow ones, <c>LONG</c> of two that a <c>LONG</c> holds.</summary>
@@ -314,6 +357,8 @@ internal sealed partial class PbLowerer {
           return new(new IrBinary(arithmetic, AsFloat(left).Expr, AsFloat(right).Expr), SumOf(left.Type, right.Type));
         if (this.Checked(op, left, right) is { } checkedValue)
           return checkedValue;
+        if (this.Exact && IsExactValue(left) && IsExactValue(right))
+          return ExactArithmetic(op, arithmetic, left, right);
         var wide = WideOf(left, right);
         var (a, b) = (Widen(left, wide.Ir), Widen(right, wide.Ir));
         if (a is IrConst x && b is IrConst y) {
@@ -858,7 +903,8 @@ internal sealed partial class PbLowerer {
 
   /// <summary>A call of one of the frontend's helpers, whose parameters are all passed by value.</summary>
   private PbValue CallHelper(string name, params PbValue[] arguments) {
-    var helper = this.Helper(name);
+    // the memory of a program that calls the string manager holds the characters of its strings too
+    var helper = this.Helper(this._callsStrings && name is "PlyAsmPeek" or "PlyAsmPoke" or "PlyPeek" or "PlyPoke" or "PlyPeekAt" or "PlyPokeAt" ? name + "S" : name);
     this.Request(helper);
     var lowered = arguments.Select((argument, index) => this.Converted(argument, helper.Parameters[index].Type, default)).ToList();
     return new(new IrCall(helper.IrName, helper.Returns?.Ir ?? IrType.Void, lowered), helper.Returns ?? PbType.Integer);

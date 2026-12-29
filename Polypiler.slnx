@@ -24,6 +24,7 @@
   <Project Path="Polypiler.Core.Backends.VisualBasic/Polypiler.Core.Backends.VisualBasic.csproj" />
   <Project Path="Polypiler.Core.BinaryFormats/Polypiler.Core.BinaryFormats.csproj" />
   <Project Path="Polypiler.Core.Frontends.Batch/Polypiler.Core.Frontends.Batch.csproj" />
+  <Project Path="Polypiler.Core.Frontends.C/Polypiler.Core.Frontends.C.csproj" />
   <Project Path="Polypiler.Core.Frontends.Cpp/Polypiler.Core.Frontends.Cpp.csproj" />
   <Project Path="Polypiler.Core.Frontends.CSharp/Polypiler.Core.Frontends.CSharp.csproj" />
   <Project Path="Polypiler.Core.Frontends.Elf/Polypiler.Core.Frontends.Elf.csproj" />
