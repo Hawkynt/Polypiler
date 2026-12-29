@@ -958,7 +958,7 @@ public static partial class JvmEmitter {
           this.Code.EmitCheckCast("java/util/Map$Entry");
           this.Code.EmitStore(entrySlot, entryType);
           if (loop.Element is { } keyLocal) {
-            this.EmitStoreLocalValue(keyLocal, () => {
+            this.EmitBegin(keyLocal, () => {
               this.Code.EmitLoad(entrySlot, entryType);
               this.Code.EmitInvokeInterface("java/util/Map$Entry", "getKey", "()Ljava/lang/Object;", 0, 0, objType);
               this.EmitUnboxFromObject(keyLocal.Type);
@@ -966,7 +966,7 @@ public static partial class JvmEmitter {
           }
 
           if (loop.Value is { } valLocal) {
-            this.EmitStoreLocalValue(valLocal, () => {
+            this.EmitBegin(valLocal, () => {
               this.Code.EmitLoad(entrySlot, entryType);
               this.Code.EmitInvokeInterface("java/util/Map$Entry", "getValue", "()Ljava/lang/Object;", 0, 0, objType);
               this.EmitUnboxFromObject(valLocal.Type);
@@ -976,7 +976,7 @@ public static partial class JvmEmitter {
           }
         } else {
           var elemLocal = loop.Element!;
-          this.EmitStoreLocalValue(elemLocal, () => {
+          this.EmitBegin(elemLocal, () => {
             this.Code.EmitLoad(iterSlot, iterType);
             this.Code.EmitInvokeInterface("java/util/Iterator", "next", "()Ljava/lang/Object;", 0, 0, objType);
             this.EmitUnboxFromObject(elemLocal.Type);

@@ -526,7 +526,7 @@ public static partial class JvmEmitter {
 
         void Take(IrLocal? local, string field) {
           if (local is not null)
-            this.EmitStoreLocalValue(local, () => {
+            this.EmitBegin(local, () => {
               this.Code.EmitLoad(at, entryType);
               this.Code.EmitField(JvmOpcode.Getfield, entry, field, "Ljava/lang/Object;", objType);
               this.EmitUnboxFromObject(local.Type);

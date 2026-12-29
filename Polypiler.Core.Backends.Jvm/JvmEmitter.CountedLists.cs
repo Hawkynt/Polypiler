@@ -114,7 +114,7 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(slot, listType);
         this.Code.EmitInvoke(JvmOpcode.Invokevirtual, ArrayListClass, "size", "()I", 0, VType.Int);
         this.Code.EmitBranch(JvmOpcode.IfIcmpge, end);
-        this.EmitStoreLocalValue(loop.Element!, () => {
+        this.EmitBegin(loop.Element!, () => {
           this.Code.EmitLoad(slot, listType);
           this.Code.EmitLoad(index, VType.Int);
           this.Code.EmitInvoke(JvmOpcode.Invokevirtual, ArrayListClass, "get", "(I)Ljava/lang/Object;", 1, VType.Object(this.Pool.AddClass("java/lang/Object")));

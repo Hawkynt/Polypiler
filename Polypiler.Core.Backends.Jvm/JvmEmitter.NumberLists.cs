@@ -602,7 +602,7 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(slot, listType);
         this.CallNumberList(list, "size", "()I", 0, IrType.I32);
         this.Code.EmitBranch(JvmOpcode.IfIcmpge, end);
-        this.EmitStoreLocalValue(loop.Element!, () => {
+        this.EmitBegin(loop.Element!, () => {
           this.Code.EmitLoad(slot, listType);
           this.Code.EmitLoad(index, VType.Int);
           this.CallNumberList(list, "get", $"(I){this.Names.Descriptor(type.Element!)}", 1, type.Element!);

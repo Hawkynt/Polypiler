@@ -723,35 +723,34 @@ public static partial class JvmEmitter {
 
       private void EmitDeclare(IrDeclare decl) {
         var local = decl.Local;
+        this.EmitPlace(local);
+        if (decl.Initializer is { } initializer)
+          this.EmitStoreLocalValue(local, () => this.EmitExpr(initializer));
+        else if (local.Type.IsStruct && local.Type.StructType!.HasDefault && !this._addressedLocals.ContainsKey(local))
+          this.EmitStoreLocalValue(local, () => this.EmitStructDefault(local.Type.StructType!));
+      }
+
+      /// <summary>
+      /// Makes the place of a local that code of its own shares: the cell of a captured one, the array of an addressed one. Each
+      /// pass of a loop and each entry of a catch clause has a new one (#4405). Any other local has its slot.
+      /// </summary>
+      private void EmitPlace(IrLocal local) {
         if (this._capturedCells.TryGetValue(local, out var cell)) {
-          var cellVType = VType.Object(this.Pool.AddClass(cell.CellClass));
           this.Code.EmitNew(cell.CellClass);
           this.Code.EmitDup();
           this.Code.EmitInvoke(JvmOpcode.Invokespecial, cell.CellClass, "<init>", "()V", 0);
-          this.Code.EmitStore(cell.CellSlot, cellVType);
-          if (decl.Initializer is { } init)
-            this.EmitStoreLocalValue(local, () => this.EmitExpr(init));
-          else if (local.Type.IsStruct && local.Type.StructType!.HasDefault)
-            this.EmitStoreLocalValue(local, () => this.EmitStructDefault(local.Type.StructType!));
-          return;
-        }
-
-        if (this._addressedLocals.TryGetValue(local, out var addr)) {
+          this.Code.EmitStore(cell.CellSlot, VType.Object(this.Pool.AddClass(cell.CellClass)));
+        } else if (this._addressedLocals.TryGetValue(local, out var place)) {
           this.Code.EmitConstInt(1);
           this._owner.EmitArrayAlloc(this.Code, local.Type, this.Names.Descriptor(IrType.Array(local.Type)));
-          this.Code.EmitStore(addr.ArraySlot, addr.ArrayVType);
-          if (decl.Initializer is { } init)
-            this.EmitStoreLocalValue(local, () => this.EmitExpr(init));
-          return;
+          this.Code.EmitStore(place.ArraySlot, place.ArrayVType);
         }
+      }
 
-        if (decl.Initializer is { } initializer) {
-          this.EmitExpr(initializer);
-          this.Code.EmitStore(this._slots[local], this._localVTypes[local]);
-        } else if (local.Type.IsStruct && local.Type.StructType!.HasDefault) {
-          this.EmitStructDefault(local.Type.StructType!);
-          this.Code.EmitStore(this._slots[local], this._localVTypes[local]);
-        }
+      /// <summary>Gives the local of a pass of a loop or of a catch clause its first value.</summary>
+      public void EmitBegin(IrLocal local, Action emitValue) {
+        this.EmitPlace(local);
+        this.EmitStoreLocalValue(local, emitValue);
       }
 
       private void EmitIf(IrIf conditional) {
@@ -1054,18 +1053,12 @@ public static partial class JvmEmitter {
 
             var catchCpIdx = this.Pool.AddClass(catchInternal);
             var exVType = VType.Object(catchCpIdx);
-            ushort exSlot;
             this.Code.EmitLoad(rawExSlot, throwableType);
             this.Code.EmitCheckCast(catchInternal);
-            if (clause.Local is { } exLocal) {
-              exSlot = this.Code.AllocateLocal(exVType);
-              this.Code.EmitDup();
-              this.Code.EmitStore(exSlot, exVType);
-              this.EmitStoreLocalValue(exLocal, () => { });
-            } else {
-              exSlot = this.Code.AllocateLocal(exVType);
-              this.Code.EmitStore(exSlot, exVType);
-            }
+            var exSlot = this.Code.AllocateLocal(exVType);
+            this.Code.EmitStore(exSlot, exVType);
+            if (clause.Local is { } exLocal)
+              this.EmitBegin(exLocal, () => this.Code.EmitLoad(exSlot, exVType));
 
             if (clause.Filter is { } filter)
               this.EmitJump(filter, false, nextClause);
@@ -1089,16 +1082,10 @@ public static partial class JvmEmitter {
             this.Code.MarkHandler(handlerLabel, catchCpIdx);
 
             var exVType = VType.Object(catchCpIdx);
-            ushort exSlot;
-            if (clause.Local is { } exLocal) {
-              exSlot = this.Code.AllocateLocal(exVType);
-              this.Code.EmitDup();
-              this.Code.EmitStore(exSlot, exVType);
-              this.EmitStoreLocalValue(exLocal, () => { });
-            } else {
-              exSlot = this.Code.AllocateLocal(exVType);
-              this.Code.EmitStore(exSlot, exVType);
-            }
+            var exSlot = this.Code.AllocateLocal(exVType);
+            this.Code.EmitStore(exSlot, exVType);
+            if (clause.Local is { } exLocal)
+              this.EmitBegin(exLocal, () => this.Code.EmitLoad(exSlot, exVType));
 
             this.EmitCatchBody(attempt.Finally, clause.Body, exSlot, afterAll, catchRanges);
           }
