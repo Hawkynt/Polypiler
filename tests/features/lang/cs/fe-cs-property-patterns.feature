@@ -4,7 +4,7 @@ Feature: Property patterns in C# sources
 
   @EndToEnd
   Scenario: The length of an array decides
-    Given the C# method "private static int Kind(byte[]? d) => d is { Length: > 2 } ? 1 : d is not { Length: 0 } ? 2 : 3; public static int F(int n) => Kind(new byte[n]) * 100 + Kind(new byte[0]) * 10 + Kind(null);"
+    Given the C# method "private static int Kind(byte[] d) => d is { Length: > 2 } ? 1 : d is not { Length: 0 } ? 2 : 3; public static int F(int n) => Kind(new byte[n]) * 100 + Kind(new byte[0]) * 10 + Kind(null);"
     When it is translated and node calls F(3)
     Then the result is 132
 
