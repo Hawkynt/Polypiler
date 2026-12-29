@@ -56,7 +56,7 @@ public sealed class PowerBasicFileTests {
     ["KILL \"D\\NONE\"", "Error 76 \n", 3],
     ["OPEN \"NODIR\\A\" FOR OUTPUT AS #1", "Error 76 \n", 3],
     ["FOR i = 1 TO 16: OPEN \"F\" + STR$(i) FOR OUTPUT AS FREEFILE: NEXT", "Error 67 \n", 3],
-    ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, \"x\": PRINT EOF(1); LOF(1): OPEN \"NONE\" FOR INPUT AS #2", "-1  2 \nError 53 \n", 3],
+    ["OPEN \"A\" FOR OUTPUT AS #1: PRINT #1, \"x\": PRINT EOF(1); LOF(1): OPEN \"NONE\" FOR INPUT AS #2", "-1  3 \nError 53 \n", 3],
     ["NAME \"NONE\" AS \"B\"", "Error 53 \n", 3],
     ["OPEN \"A\" FOR OUTPUT AS #1: PUT$ #1, \"x\": GET$ #1, 1, a$: PRINT \"[\"; a$; \"]\"", "[]\nafter\n", null],
     ["OPEN \"A\" FOR OUTPUT AS #1: SEEK #1, 5: PUT$ #1, \"x\": PRINT SEEK(1)", " 1 \nafter\n", null]
@@ -71,7 +71,7 @@ public sealed class PowerBasicFileTests {
   [Test]
   public void Error_ClosesTheFilesFirst() {
     var (output, status, host) = Run("OPEN \"OUT\" FOR OUTPUT AS #1\nPRINT #1, \"kept\"\nOPEN \"NONE\" FOR INPUT AS #2\n");
-    Assert.That((output, status, Content(host, "OUT")), Is.EqualTo(("Error 53 \n", 3, "kept\n")));
+    Assert.That((output, status, Content(host, "OUT")), Is.EqualTo(("Error 53 \n", 3, "kept\r\n")));
   }
 
   private static readonly object[][] _hostErrors = [
@@ -117,14 +117,14 @@ public sealed class PowerBasicFileTests {
 
   [Test]
   public void Output_LongerThanTheBuffer_IsAppendedOnTheWay() {
-    var (output, _, host) = Run("OPEN \"BIG\" FOR OUTPUT AS #1\nFOR i = 1 TO 1000\nPRINT #1, STRING$(19, 65)\nNEXT\nPRINT LOF(1)\nCLOSE\n");
+    var (output, _, host) = Run("OPEN \"BIG\" FOR OUTPUT AS #1\nFOR i = 1 TO 1000\nPRINT #1, STRING$(18, 65)\nNEXT\nPRINT LOF(1)\nCLOSE\n");
     Assert.That((output, Content(host, "BIG").Length), Is.EqualTo((" 20000 \n", 20000)));
   }
 
   [Test]
   public void Append_ToAFileThatIsNotThere_CreatesIt() {
     var (output, _, host) = Run("OPEN \"NEW\" FOR APPEND AS #1\nPRINT LOF(1)\nPRINT #1, \"a\"\nCLOSE\n");
-    Assert.That((output, Content(host, "NEW")), Is.EqualTo((" 0 \n", "a\n")));
+    Assert.That((output, Content(host, "NEW")), Is.EqualTo((" 0 \n", "a\r\n")));
   }
 
   [Test]
@@ -167,5 +167,22 @@ public sealed class PowerBasicFileTests {
     var (output, _, _) = Run(program + "\n", host => Add(host, "R", "\u0001\u0002\u0003\u0004"));
     Assert.That(output, Is.EqualTo(expected));
   }
+
+  /// <summary>
+  /// <c>PRINT #</c> and <c>WRITE #</c> end a line with a carriage return and a line feed, a trailing <c>;</c>
+  /// or <c>,</c> ends none, and an empty <c>PRINT #</c> or <c>WRITE #</c> writes one (#4080). The bytes are
+  /// those of PowerBASIC 3.50 PBC.EXE under DOSBox-X, the program unmodified but for <c>PRINT</c> going to a file.
+  /// </summary>
+  [Test]
+  public void PrintAndWriteToAFile_EndALineWithCrLf()
+    => Assert.That(PowerBasicRun.Normalized(PowerBasicRun.Output("T.BAS", "OPEN \"F.TXT\" FOR OUTPUT AS #1\nPRINT #1, \"ab\"\nPRINT #1, \"cd\";\nPRINT #1, \"ef\",\nPRINT #1, \"gh\"\nWRITE #1, \"a\", 1\nPRINT #1,\nWRITE #1,\nPRINT #1, \"ij\"; 2\nPRINT #1, \"kl\", 3\nCLOSE #1\nOPEN \"F.TXT\" FOR BINARY AS #1\nPRINT \"LOF\"; LOF(1)\nGET$ #1, LOF(1), a$\nCLOSE #1\nFOR i = 1 TO LEN(a$)\nPRINT HEX$(ASC(MID$(a$, i, 1))); \" \";\nNEXT\nPRINT\nOPEN \"G.TXT\" FOR APPEND AS #1\nPRINT #1, \"x\"\nCLOSE #1\nOPEN \"G.TXT\" FOR BINARY AS #1\nPRINT \"LOFG\"; LOF(1)\nCLOSE #1\nPRINT \"END\"\n")),
+      Is.EqualTo("LOF 59\n61 62 D A 63 64 65 66 20 20 20 20 20 20 20 20 20 20 67 68 D A 22 61 22 2C 31 D A D A D A 69 6A 20 32 20 D A 6B 6C 20 20 20 20 20 20 20 20 20 20 20 20 20 33 20 D A\nLOFG 3\nEND"));
+
+  /// <summary>Boundaries (#4080): a line of 253, 254 and 255 bytes written by <c>PRINT #</c> reads back whole, its CR LF dropped.</summary>
+  [TestCase(253, " 253 | 1 |")]
+  [TestCase(254, " 254 | 1 |")]
+  [TestCase(255, " 255 | 1 |")]
+  public void ALineWrittenByPrint_ReadsBackWhole(int length, string expected)
+    => Assert.That(PowerBasicRun.Normalized(PowerBasicRun.Output("T.BAS", $"OPEN \"F.TXT\" FOR OUTPUT AS #1\nPRINT #1, STRING$({length}, \"d\")\nPRINT #1, \"y\"\nCLOSE #1\nOPEN \"F.TXT\" FOR INPUT AS #1\nDO UNTIL EOF(1)\nLINE INPUT #1, a$\nPRINT LEN(a$); \"|\";\nLOOP\n")), Is.EqualTo(expected));
 
 }

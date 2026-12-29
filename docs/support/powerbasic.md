@@ -130,6 +130,7 @@ where `CLS` and `LOCATE` move the cursor `POS` and `CSRLIN` read and `COLOR`,
 `BEEP` and `SOUND` do nothing;
 `$STRING` and the longest string,
 error 15 past it (#3985);
+`PRINT #` and `WRITE #` end a line with CR LF as PowerBASIC 3.50 does (#4080);
 the string,
 environment and directory functions (#2405):
 `TALLY`,

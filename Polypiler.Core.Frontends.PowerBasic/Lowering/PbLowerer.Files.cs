@@ -152,7 +152,8 @@ internal sealed partial class PbLowerer {
       pieces.Add(this.CallHelper("PlyLtrim", text).Expr);
     }
 
-    pieces.Add(new IrStrConst("\n"));
+    // a file's line ends in a carriage return and a line feed, as PowerBASIC 3.50 writes it (#4080)
+    pieces.Add(new IrStrConst(write.File is null ? "\n" : FileLineEnd));
     var line = new PbValue(pieces.Aggregate(Concat), PbType.String);
     if (write.File is { } file) {
       this.Helper(into, "PlyFOut", this.FileNumber(file), line);
