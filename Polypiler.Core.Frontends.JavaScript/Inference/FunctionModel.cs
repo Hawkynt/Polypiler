@@ -415,6 +415,12 @@ internal sealed class FunctionModel(Candidate candidate) {
   public JsType Result { get; set; } = JsType.Unknown;
 
   /// <summary>
+  /// The type of what the function's own <c>return</c>s give, without what the overrides of its slot join into <see cref="Result"/>:
+  /// a getter that gives another type than the one it replaces leaves the slot by it (#4158).
+  /// </summary>
+  public JsType Returned { get; set; } = JsType.Unknown;
+
+  /// <summary>
   /// Whether the function returns an Array no element had reached, which a caller stored into a place its elements are stored
   /// through (#2632): it returns the array of the place, whatever the place grows to.
   /// </summary>

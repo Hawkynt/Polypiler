@@ -305,7 +305,12 @@ internal sealed partial class TypeInference {
   /// </summary>
   private bool Unify() {
     var changed = this.UnifyShapes();
-    foreach (var slot in this._slots ??= Inheritance.Slots(this.Classes.Values)) {
+    if ((this._slots ??= Inheritance.Slots(this.Classes.Values)).Exists(this.Apart)) {
+      this._slots = Inheritance.Slots(this.Classes.Values);
+      changed = true;
+    }
+
+    foreach (var slot in this._slots) {
       var models = slot.Select(this.ModelOf).ToList();
       // A method that states no result returns what the one it overrides, or one that overrides it, states (#1413).
       if (models.Select(model => model.StatedResult).FirstOrDefault(stated => stated is not null) is { } statedResult)
@@ -339,6 +344,32 @@ internal sealed partial class TypeInference {
     }
 
     return changed | this.UnifyFields();
+  }
+
+  /// <summary>
+  /// Takes the getters of a slot out of it that give another type than the getter they replace (#4158, darkcrypt-cartman2x's
+  /// <c>get key() { return this._hasKey ? true : null; }</c> over the key bytes): JavaScript finds the getter of the object's class
+  /// first (ECMA-262 §10.1.8), so such a getter is one of its own that hides the other, of the type of its own returns, and a read
+  /// through a class above that may reach it is refused where it is lowered. Every getter of the slot starts again from what its own
+  /// returns give. Says whether one was taken out.
+  /// </summary>
+  private bool Apart(List<Candidate> slot) {
+    if (slot[0].Member != MemberKind.Getter)
+      return false;
+
+    var root = this.ModelOf(slot[0]).Returned;
+    var apart = slot.Skip(1).Where(getter => JsType.Join(root, this.ModelOf(getter).Returned) is { Kind: JsKind.Conflict, IsDynamic: false }).ToList();
+    foreach (var getter in apart)
+      (getter.Hides, getter.Overrides) = (getter.Overrides, null);
+
+    if (apart.Count == 0)
+      return false;
+
+    foreach (var model in slot.Select(this.ModelOf))
+      model.Result = model.Returned;
+
+    this._known.Clear();
+    return true;
   }
 
   /// <summary>

@@ -53,7 +53,7 @@ internal static class Classes {
       owner.Ir.Define(fields);
       // Every method of JavaScript is virtual; in the IR one is where a derived class overrides it.
       foreach (var member in owner.Members)
-        owner.Methods[member] = new IrMethod(ClassModel.IrName(member.Key), member.Name, member.IsStatic) {
+        owner.Methods[member] = new IrMethod(PropertyName(member), member.Name, member.IsStatic) {
           // A static getter is a static method of no parameters, which Class.key calls (#2494).
           Kind = member.IsStatic ? IrMethodKind.Method : member.Member switch { MemberKind.Getter => IrMethodKind.Getter, MemberKind.Setter => IrMethodKind.Setter, _ => IrMethodKind.Method },
           Visibility = member.Key.StartsWith('#') ? IrVisibility.Private : IrVisibility.Public,
@@ -88,6 +88,15 @@ internal static class Classes {
     var call = new IrCall(called.Function, IrType.Void, [new IrLocalRef(receiver), .. parameters.Select(parameter => new IrLocalRef(parameter))]);
     return new IrFunction(constructor.Function, false, IrType.Void, [receiver, .. parameters], [], new IrBlock([new IrExprStmt(call)]));
   }
+
+  /// <summary>
+  /// The name of a member in the IR: its key, but for a getter that hides one of another type (#4158), and the getters that override
+  /// it, the key and the class of the hiding getter, a property of its own beside the one whose setter it may still override.
+  /// </summary>
+  private static string PropertyName(Candidate member)
+    => member.Member != MemberKind.Getter ? ClassModel.IrName(member.Key)
+      : member.Hides is not null ? $"{ClassModel.IrName(member.Key)}${member.Class!.Name}"
+      : member.Overrides is { } replaced ? PropertyName(replaced) : ClassModel.IrName(member.Key);
 
   /// <summary>The accessor of the virtual property of a field that a getter or a setter of a derived class overrides.</summary>
   private static IrMethod Accessor(ClassField field, MemberKind kind) => kind == MemberKind.Getter ? field.Getter! : field.Setter!;
@@ -133,13 +142,14 @@ internal static class Classes {
       }
 
       var properties = new List<IrProperty>();
-      foreach (var key in owner.Members.Where(member => member.Member is MemberKind.Getter or MemberKind.Setter && !member.IsStatic).Select(member => member.Key).Distinct()) {
-        var getter = owner.OwnMember(MemberKind.Getter, key);
-        var setter = owner.OwnMember(MemberKind.Setter, key);
+      // A getter that hides one of another type is a property of its own; its setter, if any, stays in the inherited one (#4158).
+      foreach (var accessors in owner.Members.Where(member => member.Member is MemberKind.Getter or MemberKind.Setter && !member.IsStatic).GroupBy(member => owner.Methods[member].Name)) {
+        var getter = accessors.FirstOrDefault(member => member.Member == MemberKind.Getter);
+        var setter = accessors.FirstOrDefault(member => member.Member == MemberKind.Setter);
         var type = getter is not null ? inference.ModelOf(getter).ReturnType : inference.ModelOf(setter!).Parameters[0].Parameter!.Type;
-        properties.Add(new IrProperty(ClassModel.IrName(key), type) {
+        properties.Add(new IrProperty(accessors.Key, type) {
           Getter = getter is null ? null : owner.Methods[getter], Setter = setter is null ? null : owner.Methods[setter],
-          Visibility = key.StartsWith('#') ? IrVisibility.Private : IrVisibility.Public
+          Visibility = accessors.First().Key.StartsWith('#') ? IrVisibility.Private : IrVisibility.Public
         });
       }
 
