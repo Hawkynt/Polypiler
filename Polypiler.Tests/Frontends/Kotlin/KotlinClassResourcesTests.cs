@@ -56,7 +56,7 @@ public sealed class KotlinClassResourcesTests {
 
   private static object? Run(string source) => IrInterpreter.InstantiateHosted(Import(source), Host()).Call("f", []);
 
-  private const string Bytes = "fun f(): String = Loader::class.java.getResourceAsStream(\"/top/bin.dat\")!!.readBytes().joinToString(\",\")";
+  private const string Bytes = "fun f(): String = Loader::class.java.getResourceAsStream(\"/top/bin.dat\")!!.use { it.readBytes() }.joinToString(\",\")";
   private const string ReadThenRest = "fun f(): String { val s = Loader::class.java.getResourceAsStream(\"/top/a.txt\")!!; val r = s.read().toString() + \" \" + s.readBytes().size; s.close(); return r }";
   private const string Forced = "fun f(): String = try { Loader::class.java.getResourceAsStream(\"/none\")!!.readBytes().size.toString() } catch (e: NullPointerException) { \"npe\" }";
 
@@ -95,7 +95,7 @@ public sealed class KotlinClassResourcesTests {
   [Test]
   public void InCSharp_TheResourcesBesideTheAssemblyAreRead() {
     var source = "fun f(): String = read(\"/top/a.txt\") + \"|\" + read(\"b.txt\") + \"|\" + read(\"deep/c.txt\") + \"|\" + read(\"nope.txt\") + \"|\" + read(\"top/a.txt\")"
-      + " + \"|\" + Loader().text(\"/top/a.txt\") + \" \" + Loader().text(\"x\") + \"|\" + Holder::class.java.getResourceAsStream(\"b.txt\")!!.readBytes().size"
+      + " + \"|\" + Loader().text(\"/top/a.txt\") + \" \" + Loader().text(\"x\") + \"|\" + Holder::class.java.getResourceAsStream(\"b.txt\")!!.use { it.readBytes() }.size"
       + " + \"|\" + g() + \"|\" + h()\n" + Bytes.Replace("fun f(", "fun g(", StringComparison.Ordinal) + "\n" + Forced.Replace("fun f(", "fun h(", StringComparison.Ordinal);
     var text = LegalizedCSharp.Emit(Import(source), CSharpProfile.Default)[0].Content;
     var compiled = GeneratedCSharp.Compile(text, false);
