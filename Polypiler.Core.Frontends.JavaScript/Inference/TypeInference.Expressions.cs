@@ -186,7 +186,8 @@ internal sealed partial class TypeInference {
       case ConditionalExpression choice:
         // The branch that reads what the test proves present reads it present (#1409).
         var proven = this.PresentBranch(choice);
-        JsType Branch(Node branch) => branch == proven ? this.Of(branch).Present : this.Of(branch);
+        // A value only ever absent so far - a result before its returns are typed - has no present value yet (#3002).
+        JsType Branch(Node branch) => branch == proven ? this.Of(branch) is { Kind: JsKind.Null } ? JsType.Unknown : this.Of(branch).Present : this.Of(branch);
         var either = this.Narrowed(choice, Branch);
         return either is { Kind: JsKind.Conflict, IsDynamic: false } ? JsType.Unknown : either;
       case ThisExpression:
@@ -235,6 +236,9 @@ internal sealed partial class TypeInference {
       // A computed read of a table of strings is the string at the key, undefined where the table has none (#2825).
       case MemberExpression { Computed: true } looked when this.IsTable(looked.Object) && this.Of(looked.Object) is { Kind: JsKind.Map, Element: { } entry }:
         return JsType.Join(entry, JsType.UndefinedValue);
+      // o[key] of a string key that is no constant over an object of a class: any of its fields, or undefined (#2955).
+      case MemberExpression { Computed: true } named when this.KeyedField(named) is { } field:
+        return field;
       case MemberExpression member:
         var array = this.Of(member.Object);
         if (array.Kind != JsKind.Array)
@@ -359,6 +363,8 @@ internal sealed partial class TypeInference {
           { Kind: JsKind.BigInt } big => big,
           // Of a string, the integer it spells: of a literal that literal, of any other text one of no bound (#2489).
           { Kind: JsKind.String, IsAbsent: false } => number is StringLiteral { Value: var text } && Lowering.BigIntOf(text) is { } spelled ? JsType.BigLiteral(spelled) : JsType.UnboundedBigInt,
+          // Of the counter of a loop up from a non-negative start, a 64-bit integer of no sign, as BigInt(r) of a round (#2850).
+          { Kind: JsKind.Number, IsWord: true } word when this.CountedFrom(number) is { } low => JsType.BigWhole(low, word.High),
           { Kind: JsKind.Number, IsWord: false } => JsType.UnboundedBigInt,
           _ => _i64
         };
@@ -636,6 +642,11 @@ internal sealed partial class TypeInference {
   private Operation DecideBig(Operator op, Node left, Node right, Coercion coercion) {
     var wide = Wide(coercion);
     var count = right is BigIntLiteral { Value: var places } && places >= 0 && places <= 63;
+
+    // A BigInt that may be absent, tested against null or undefined, is a truth value, as a Number is: the test of presence (#2850).
+    if (op is Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality
+        && (this.Of(left).Kind == JsKind.Null || this.Of(right).Kind == JsKind.Null))
+      return new(Plan.Invalid, JsType.Boolean);
 
     // A BigInt and a number do not mix: JavaScript throws a TypeError, and there is nothing to compute.
     if (this.Of(left).Kind is not (JsKind.BigInt or JsKind.Unknown) || this.Of(right).Kind is not (JsKind.BigInt or JsKind.Unknown))
