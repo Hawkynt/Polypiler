@@ -369,6 +369,17 @@ an exact decimal expansion of its rounding interval in limbs of nine digits,
 and a string that may be `null` holds `CHR$(0, 110, 117, 108, 108, 0)` in its place,
 which every operation but equality checks for (`PlyNotNull$`,
 error 91).
+A view of an array a local,
+a field or a global names,
+or a slice of one,
+taken by one operation as it is made,
+is a copy,
+a loop or a new array (#3587):
+`CopyTo` an `ArrayCopy` after its length test,
+`Fill` a loop,
+`ToArray` a copy of the part,
+each part tested as `AsSpan` tests it;
+an array that a call in the operation may replace in its field is held first.
 Refused with PLY1250-PLY1265:
 records,
 an interface implemented in two hierarchies,
