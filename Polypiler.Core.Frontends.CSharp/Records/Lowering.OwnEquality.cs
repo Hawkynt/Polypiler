@@ -37,7 +37,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether a field of a type is one of classes only: the IR's record has none, for not every target compares it as .NET does.</summary>
   private static bool IsHeldByClassesOnly(ITypeSymbol type) => type switch {
-    { SpecialType: SpecialType.System_String } or { TypeKind: TypeKind.Delegate } => true,
+    ITypeSymbol { SpecialType: SpecialType.System_String } or { TypeKind: TypeKind.Delegate } => true,
     IArrayTypeSymbol { Rank: 1, ElementType: var element } => !IsNumberOrEnum(element),
     INamedTypeSymbol { IsTupleType: true } tuple => tuple.TupleElements.Any(element => !element.Type.IsUnmanagedType),
     INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T, TypeArguments: [var held] } => held is not { TypeKind: TypeKind.Enum } and { SpecialType: SpecialType.None },
@@ -172,10 +172,10 @@ internal sealed partial class Lowering {
     }
 
     return type switch {
-      { IsString: true } => Str(IrIntrinsicOp.StrEquals, IrType.Bool, left(), right()),
-      { IsFloat: true } => new IrGenericEquals(left(), right()),
-      { StructType: not null } or { ClassType.IsRecord: true } => new IrStructEquals(left(), right()),
-      { IsObject: true } or { IsArray: true } or { IsCollection: true } => new IrReferenceEquals(left(), right()),
+      IrType { IsString: true } => Str(IrIntrinsicOp.StrEquals, IrType.Bool, left(), right()),
+      IrType { IsFloat: true } => new IrGenericEquals(left(), right()),
+      IrType { StructType: not null } or { ClassType.IsRecord: true } => new IrStructEquals(left(), right()),
+      IrType { IsObject: true } or { IsArray: true } or { IsCollection: true } => new IrReferenceEquals(left(), right()),
       _ => new IrBinary(IrBinaryOp.Equal, Compared(left()), Compared(right()))
     };
   }

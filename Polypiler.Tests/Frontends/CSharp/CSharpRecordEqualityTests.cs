@@ -35,6 +35,13 @@ public sealed class CSharpRecordEqualityTests {
   [TestCase("public sealed record Q(int X); public sealed record R(string A, Q K);", "new R(\"a\", new Q(n))", "new R(\"a\", new Q(2))")]
   [TestCase("public sealed class Q { public int X; } public sealed record R(string A, Q K);", "new R(\"a\", new Q())", "new R(\"a\", new Q())")]
   [TestCase("public sealed class Q { public int X; } public sealed record R(string A, Q? K);", "new R(\"a\", n > 2 ? new Q() : null)", "new R(\"a\", null)")]
+  [TestCase("public enum M { A, B, C } public sealed record R(string A, M? K);", "new R(\"a\", n > 1 ? (M)n : null)", "new R(\"a\", M.C)")]
+  [TestCase("public sealed record R(string A);", "new R(n > 1 ? \"a\" : \"b\")", "new R(\"a\")")]
+  [TestCase("public enum M { A, B, C } public sealed record R(string A, List<M> K);", "new R(\"a\" + n, new List<M>())", "new R(\"a2\", new List<M>())")]
+  [TestCase("public sealed record R(int? K, string A);", "new R(n > 1 ? n : null, \"a\")", "new R(2, \"a\")")]
+  [TestCase("public enum M { A, B, C } public sealed record R(M? K, string A);", "new R(n > 1 ? (M)n : null, \"a\")", "new R(M.C, \"a\")")]
+  [TestCase("public enum M { A, B, C } public sealed record R(M[] K, int[] L, string A);", "new R(null, null, \"a\" + n)", "new R(null, null, \"a2\")")]
+  [TestCase("public sealed record R(int A, int K);", "new R(1, n)", "new R(1, 2)")]
   public void Field_IsCompared(string types, string left, string right) => AgreesWithDotNet(types, $"return B({left} == {right}) + B({left}.Equals({right})) * 2 + B({left} != {right}) * 4;");
 
   /// <summary>Test design 2: arrays and collections, which .NET compares by the reference.</summary>
@@ -105,8 +112,9 @@ public sealed class CSharpRecordEqualityTests {
   [TestCase("return B(new N(\"a\", new C()) == new N(\"a\", new C()));", "the equality of N, whose field V has the type I")]
   [TestCase("return B(new D(\"a\", default) == new D(\"a\", default));", "the equality of D, whose field V has the type S")]
   [TestCase("return B(new W(\"a\", default).Equals(new W(\"a\", default)));", "the equality of W, whose field V has the type DateTime")]
+  [TestCase("return B(new X(\"a\", new Z(default)) == new X(\"a\", new Z(default)));", "the equality of X, whose field V has the type Z")]
   public void Comparison_IsRefused(string body, string construct) => CSharpAgreement.IsRefused(
-    Entry.Replace("?", "") + " public sealed record G(Func<int, int> T); public sealed record H(G V); public sealed record T((string, int) V); public interface I { } public sealed class C : I { } public sealed record N(string A, I V); public struct S { public int X; } public sealed record D(string A, S V); public sealed record W(string A, DateTime V);",
+    Entry.Replace("?", "") + " public sealed record G(Func<int, int> T); public sealed record H(G V); public sealed record T((string, int) V); public interface I { } public sealed class C : I { } public sealed record N(string A, I V); public struct S { public int X; } public sealed record D(string A, S V); public sealed record W(string A, DateTime V); public sealed record Z(DateTime V); public sealed record X(string A, Z V);",
     $"static int B(bool b) => b ? 1 : 0; public static int F(int n) {{ {body} }}", construct);
 
 }

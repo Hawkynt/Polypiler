@@ -44,7 +44,7 @@ internal sealed partial class Lowering {
           this._nullTexts.Add(symbol);
           this._nullFields.Add(this._fields[symbol]);
         } else
-          throw new UnsupportedException(node, $"{(this._fields[symbol].Type.IsString ? "a string field that may be null" : $"a field of a {(this.IsHeldTuple(this._fields[symbol].Type) ? "tuple" : "struct")} with a text or a collection that may have no value")}, {symbol.Name}");
+          throw new UnsupportedException(node, $"{(this._fields[symbol].Type.IsString ? "a string field that may be null" : $"a field of a {this.HeldKind(this._fields[symbol].Type)} with a text or a collection that may have no value")}, {symbol.Name}");
   }
 
   /// <summary>The fields among some that a constructor has not assigned when something could read them, or at its end.</summary>

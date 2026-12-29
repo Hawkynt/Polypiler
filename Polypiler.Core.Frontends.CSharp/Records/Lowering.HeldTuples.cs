@@ -49,7 +49,7 @@ internal sealed partial class Lowering {
       throw this.NoDefault(type, node);
   }
 
-  private UnsupportedException NoDefault(IrType type, SyntaxNode node) => new(node, $"the default value of the {(this.IsHeldTuple(type) ? "tuple" : "struct")} {type}, whose text or collection is null");
+  private UnsupportedException NoDefault(IrType type, SyntaxNode node) => new(node, $"the default value of the {this.HeldKind(type)} {type}, whose text or collection is null");
 
   /// <summary>
   /// Refuses a comparison .NET makes otherwise than field by field: tuples by the elements, which would go by identity

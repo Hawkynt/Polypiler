@@ -53,4 +53,7 @@ internal sealed partial class Lowering {
   /// <summary>Whether a type is a class that stands for a value of C#, a tuple or a struct, which is never <c>null</c> there.</summary>
   private bool IsHeldValue(IrType type) => this.IsHeldTuple(type) || this.IsHeldStruct(type);
 
+  /// <summary>What C# calls a type that is a class standing for a value.</summary>
+  private string HeldKind(IrType type) => this.IsHeldTuple(type) ? "tuple" : "struct";
+
 }

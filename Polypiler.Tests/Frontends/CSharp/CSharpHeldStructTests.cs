@@ -33,6 +33,8 @@ public sealed class CSharpHeldStructTests {
   [TestCase("public readonly record struct In(string A); public readonly record struct Box(In Value, int K);", "return new Box(new In(\"abc\"), n).Value.A.Length + n;")]
   [TestCase("public sealed class Host { private readonly record struct In(string A); public int G(int n) => new In(\"abc\").A.Length + n; }", "return new Host().G(n);")]
   [TestCase("public readonly record struct Box(string A) { public static readonly Box None = new(\"none\"); public const int Most = 4; }", "return Box.None.A.Length + Box.Most + n;")]
+  [TestCase("public readonly record struct Box(string A, byte[] D, int[] E);", "return new Box(\"ab\", new byte[n + 1], [1, 2]).D.Length + n;")]
+  [TestCase("public readonly struct Pair { public readonly int X; public readonly byte[] D; public Pair(int x, byte[] d) { X = x; D = d; } }", "return new Pair(n, new byte[2]).D.Length + n;")]
   public void Struct_OfEachForm(string types, string body) => AgreesWithDotNet(types, body);
 
   /// <summary>Test design 3: compared by the values, also in a record that holds one.</summary>
@@ -60,16 +62,21 @@ public sealed class CSharpHeldStructTests {
   [TestCase("return new Holder().C.Length;", "a field of a struct with a text or a collection that may have no value, C")]
   [TestCase("var l = new List<Plain>(); return l.IndexOf(new Plain(\"a\"));", "IndexOf of the struct Plain, which .NET compares by its fields")]
   [TestCase("var c = Chunk.End(); return ReferenceEquals(c, c) ? 1 : 0;", "ReferenceEquals of a struct")]
+  [TestCase("return ReferenceEquals(null, Chunk.End()) ? 1 : 0;", "ReferenceEquals of a struct")]
   public void Use_IsRefused(string body, string construct) {
     var types = $"{Chunk} public readonly struct Plain {{ public readonly string A; public Plain(string a) {{ A = a; }} }}{(body.Contains("Holder") ? " public sealed class Holder { public Chunk C; }" : "")}";
     CSharpAgreement.IsRefused(types, $"public static int F(int n) {{ {body} }}", construct);
   }
 
   /// <summary>Test design 6: the structs that stay refused: one that may be written, in parts, generic, or with an operator, an indexer or a type.</summary>
-  [TestCase("public record struct S(string A);")]
-  [TestCase("public struct S { public string A; }")]
-  [TestCase("public readonly struct S { public readonly string A; public S(string a) { A = a; } public static S operator +(S a, S b) => a; }")]
-  [TestCase("public readonly struct S { public readonly string A; public S(string a) { A = a; } public char this[int i] => A[i]; }")]
-  public void Struct_IsRefused(string types) => CSharpSourceAgreement.RequireRefusal(types + " public static class Snippet { public static int F(int n) => n; }", "a field of the type string of a struct");
+  [TestCase("public record struct S(string A);", "a field of the type string of a struct")]
+  [TestCase("public struct S { public string A; }", "a field of the type string of a struct")]
+  [TestCase("public readonly struct S { public readonly string A; public S(string a) { A = a; } public static S operator +(S a, S b) => a; }", "a field of the type string of a struct")]
+  [TestCase("public readonly struct S { public readonly string A; public S(string a) { A = a; } public char this[int i] => A[i]; }", "a field of the type string of a struct")]
+  [TestCase("public readonly partial struct S { public readonly string A; public S(string a) { A = a; } }", "a partial struct")]
+  [TestCase("[System.Serializable] public readonly struct S { public readonly string A; public S(string a) { A = a; } }", "the attribute System.Serializable")]
+  [TestCase("public readonly struct S(string a) { public readonly string A = a; }", "a field of the type string of a struct")]
+  [TestCase("public readonly struct S<T> { public readonly string A; public S(string a) { A = a; } }", "a generic struct")]
+  public void Struct_IsRefused(string types, string construct) => CSharpSourceAgreement.RequireRefusal(types + " public static class Snippet { public static int F(int n) => n; }", construct);
 
 }
