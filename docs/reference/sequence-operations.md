@@ -181,7 +181,13 @@ refused ('Object.freeze of uint8[]', 'Object.freeze of P').
 A place that an Array and a typed array of one array type of the IR reach (#2344) - a getter that returns
 `Array.from(this._key)` over one that returns the `Uint8Array` itself - holds the Array: reads and stores
 of values its elements hold are the same for both, and a store of a value they do not hold widens the
-Array's element type, which makes the place a conflict (`PLY1105`) rather than wrap.
+Array's element type, which makes the place a conflict (`PLY1105`) rather than wrap. `slice` of such a
+place copies either into a new one of its kind, so the copy is such a place as well: the shared secret of
+hqc.js and bike.js comes out of its getter as `this._sharedSecret.slice()`. A store into the copy that a
+typed array would wrap - 300 into the copy of a `Uint8Array` - and a change of its length are refused by
+name, as on the place itself (#2688). `map`, `flatMap` and `sort()` without a comparator tell the two
+apart - a typed array's `map` wraps what the callback returns, its `sort()` orders by number - and are
+refused by name.
 
 A field of both that `Array.isArray` asks of (#2792), as the Cipher framework's `_processTestVector` asks of
 `TestCase.input`, carries the kind of its value: beside the field, a Boolean field `F$isArray` says whether
