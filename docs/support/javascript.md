@@ -882,6 +882,13 @@ so a helper of `a ^ b` called with Numbers computes on Numbers,
 and one called with Numbers and BigInts gets a copy per kind (#2677);
 an operator between a `BigInt` and a Number literal throws the `TypeError` node throws,
 never converting either (#2755);
+a variant holds a `BigInt` beside the other kinds,
+whose arithmetic and bitwise operators compute two BigInts exactly and throw the `TypeError` beside any other kind,
+and whose comparisons,
+equalities,
+truth,
+text and `typeof` take either by the mathematical values,
+a string as StringToBigInt reads it (#4184);
 a typed array made of a literal with spread elements joins the parts and converts each element,
 one made of an array that is `null` or `undefined` is empty,
 and a parameter handed only to a function that reads it is one its function only reads (#2756);
