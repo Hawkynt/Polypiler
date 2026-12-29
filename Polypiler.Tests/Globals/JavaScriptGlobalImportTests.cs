@@ -81,7 +81,7 @@ public sealed class JavaScriptGlobalImportTests {
   [TestCase("const C = [];", "")]
   [TestCase("const C = [1, , 2];", "'an array literal with a hole' is not supported yet")]
   [TestCase("const C = [1, x];", "'x' is not supported yet")]
-  [TestCase("const C = [1, 2n];", "'int64 where float64 is expected' is not supported yet")]
+  [TestCase("const C = [1, 2n];", "")]
   [TestCase("const C = new Uint8Array([1n]);", "'bigint as a number' is not supported yet")]
   [TestCase("const C = new BigInt64Array([1]);", "'number as an element of a int64 array' is not supported yet")]
   [TestCase("const T = [1, 2]; function g() { T[0] = 1; }", "")]
