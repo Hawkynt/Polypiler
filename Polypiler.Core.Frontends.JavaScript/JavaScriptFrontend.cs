@@ -102,6 +102,17 @@ public static partial class JavaScriptFrontend {
   public static readonly DiagnosticDescriptor ReadBeforeAssignmentDescriptor = new(ReadBeforeAssignment, DiagnosticSeverity.Error, ExitCode.UnsupportedConstruct, "{0}", "javascript.definite-assignment");
 
   /// <summary>
+  /// The code of the warning that a write is made as written although outside code may pass a frozen Array into the place it writes, where
+  /// JavaScript throws: the target does not type the frozen boundary read-only (#3753). A frozen Array the translation itself passes there
+  /// stays a refusal.
+  /// </summary>
+  public const string UnenforcedFreeze = "PLY1109";
+
+  /// <summary>The registered diagnostic of <see cref="UnenforcedFreeze"/>: a warning, the translation goes on.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor UnenforcedFreezeDescriptor = new(UnenforcedFreeze, DiagnosticSeverity.Warning, null, "{0}", "javascript.frozen-boundary");
+
+  /// <summary>
   /// The code for a thrown value that is no <c>Error</c> where something observes it: a catch that reads
   /// it, or the caller it can leave the function to. A property of the data flow, not of a construct.
   /// </summary>
@@ -134,6 +145,57 @@ public static partial class JavaScriptFrontend {
   /// the imported function takes the integer.
   /// </summary>
   public const string IntegerParameter = "js-param-integer-inferred";
+
+  /// <summary>
+  /// The caveat that names the frozen Arrays the module lets out and the writes made on the promise that the target types them read-only
+  /// at the boundary (#3753); a target that does not makes those writes and warns of each.
+  /// </summary>
+  public const string FrozenBoundaryCaveat = "js-frozen-boundary";
+
+  /// <summary>
+  /// The marks of the frozen boundary of a lowered module, or <see langword="null"/> where a marked place has no counterpart in it.
+  /// </summary>
+  private static IrFrozenBoundary? FrozenBoundary(IrModule module, TypeInference inference, Dictionary<Candidate, IrFunction> functions,
+      Dictionary<Candidate, List<IrFunction>> shapes, IEnumerable<ClassModel> classes, IEnumerable<Variable> state, IEnumerable<ModuleConstant> constants) {
+    var marked = inference.FrozenAtBoundary;
+    if (marked.Count == 0 && inference.BoundaryWrites.Count == 0)
+      return IrFrozenBoundary.None;
+
+    var found = new HashSet<object>(ReferenceEqualityComparer.Instance);
+    var fields = new List<IrField>();
+    foreach (var field in classes.SelectMany(owner => owner.Fields).Where(field => marked.Contains(field.Variable)))
+      if (field.Ir is not { } ir)
+        found.Add(field.Variable);
+      else if (IrFrozenBoundary.Holds(ir.Type) && found.Add(field.Variable))
+        fields.Add(ir);
+
+    var globals = new List<IrGlobal>();
+    foreach (var variable in state.Concat(classes.SelectMany(owner => owner.Statics.Values)).Where(marked.Contains))
+      if (variable.Global is not { } global)
+        found.Add(variable);
+      else if (IrFrozenBoundary.Holds(global.Type) && found.Add(variable))
+        globals.Add(global);
+
+    var tables = new List<IrModuleConst>();
+    foreach (var constant in constants.Where(marked.Contains))
+      if (!module.Constants.Contains(constant.Constant))
+        found.Add(constant);
+      else if (constant.Constant.Type.IsArray && found.Add(constant))
+        tables.Add(constant.Constant);
+
+    var names = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
+    var results = new List<string>();
+    // What the translation does not hold - a function, a field, a variable or a constant nothing lowered - lets nothing out of it.
+    foreach (var model in marked.OfType<FunctionModel>())
+      if (!functions.TryGetValue(model.Candidate, out var function) || !names.TryGetValue(function.Name, out var kept))
+        found.Add(model);
+      else if (IrFrozenBoundary.Holds(kept.ReturnType)) {
+        found.Add(model);
+        results.AddRange(shapes.GetValueOrDefault(model.Candidate, []).Select(copy => copy.Name).Prepend(function.Name).Where(names.ContainsKey));
+      }
+
+    return marked.All(found.Contains) ? new IrFrozenBoundary(fields, globals, tables, [.. results.Distinct()], [.. inference.BoundaryWrites]) : null;
+  }
 
   /// <summary>
   /// The caveat of a module with a parameter that has no JSDoc type and is used as an array: it has
@@ -189,12 +251,6 @@ public static partial class JavaScriptFrontend {
   public const string StatedFraction = "js-stated-fraction";
 
   /// <summary>
-  /// The caveat of an Array handed to <c>Object.freeze</c>, which the translation takes as the array
-  /// itself: a write to it afterwards is made, where JavaScript ignores it or throws a TypeError.
-  /// </summary>
-  public const string Frozen = "js-frozen";
-
-  /// <summary>
   /// The caveat of an Array another place may hold that reaches a list (#2571): the translation copies it into the list, so a
   /// write through the list is not seen through the Array, and the other way round, where JavaScript has the one object.
   /// </summary>
@@ -217,11 +273,6 @@ public static partial class JavaScriptFrontend {
     "localeCompare is ICU's root collation of ASCII strings: where either string holds a code unit beyond U+007F JavaScript returns "
     + "its order, the imported code raises a NotSupportedException; a default locale that orders ASCII otherwise than root, such as "
     + "da or lt, gives JavaScript another order");
-
-  private static readonly ImportCaveat _frozen = new(
-    Frozen,
-    "an Array is handed to Object.freeze, which the imported code takes as the array itself: a later write to one of its "
-    + "elements is made, where JavaScript leaves the frozen Array as it is and throws a TypeError in strict code");
 
   private static readonly ImportCaveat _statedFraction = new(
     StatedFraction,
@@ -276,11 +327,20 @@ public static partial class JavaScriptFrontend {
     if (linked is null)
       return Imported(path, source, exports, 0, contracts);
 
-    var result = Imported(path, linked.Text, exports, linked.Files[^1].FirstLine, contracts);
+    var result = Imported(path, linked.Text, exports, linked.Files[^1].FirstLine, contracts, linked.Exported);
+    // The writes made on the promise of a read-only boundary point into the files they stand in, as every other diagnostic (#3753).
+    if (result.Module is { FrozenBoundary.Writes.Count: > 0 } module) {
+      var located = module with { FrozenBoundary = module.FrozenBoundary with { Writes = [.. module.FrozenBoundary.Writes.Select(linked.Locate)] } };
+      result = result with {
+        Module = located,
+        Caveats = [.. result.Caveats.Select(caveat => caveat.Id == FrozenBoundaryCaveat ? caveat with { Description = IrFrozenBoundary.Describe(located) } : caveat)]
+      };
+    }
+
     return result with { Diagnostics = [.. result.Diagnostics.Select(linked.Locate)] };
   }
 
-  private static ImportResult Imported(string path, string source, IReadOnlyCollection<string>? exports, int entryLine, bool contracts) {
+  private static ImportResult Imported(string path, string source, IReadOnlyCollection<string>? exports, int entryLine, bool contracts, IReadOnlyCollection<string>? exported = null) {
     var comments = new List<Comment>();
     if (Parse(source, comments, out var failure) is not { } parsed)
       return Refused([SyntaxErrorDescriptor.At(failure!.Description, path, failure.LineNumber, failure.Column + 1)]);
@@ -296,12 +356,12 @@ public static partial class JavaScriptFrontend {
     // The values of the variables of the module a call computes when it loads, which an import folds, are constants of the next (#2754).
     var folded = new Dictionary<string, object>();
     ImportResult Run(Dictionary<CallSite, (IFunction Function, int Copy)> given, bool regroup, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted) {
-      var run = Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, out wanted, out var computed);
+      var run = Imported(path, source, program, comments, exports, entryLine, contracts, exported ?? [], given, regroup, folded, out wanted, out var computed);
       if (computed.Count == 0)
         return run;
 
       folded = computed;
-      return Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, out wanted, out _);
+      return Imported(path, source, program, comments, exports, entryLine, contracts, exported ?? [], given, regroup, folded, out wanted, out _);
     }
 
     var result = Run([], true, out var copies);
@@ -321,7 +381,7 @@ public static partial class JavaScriptFrontend {
   /// and the file has to be imported again.
   /// </summary>
   private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
-      Dictionary<CallSite, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted,
+      IReadOnlyCollection<string> exported, Dictionary<CallSite, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted,
       out Dictionary<string, object> computed) {
     wanted = [];
     computed = [];
@@ -341,10 +401,12 @@ public static partial class JavaScriptFrontend {
       Redirects = keyCopies.Count == 0 ? redirects : redirects.Concat(keyCopies).ToDictionary(),
       Enums = enums.ToDictionary(named => named.Name),
       Typedefs = Typedefs.Read(program, source, comments),
-      Contracts = contracts
+      Contracts = contracts,
+      Exported = exported
     };
     var globals = collector.Globals;
-    inference.DeclareGlobals(globals, program);
+    var aliases = collector.Aliases;
+    inference.DeclareGlobals(globals, program, aliases.ToDictionary(alias => alias.Name, alias => alias.Variable));
     var diagnostics = new List<Diagnostic>();
     List<Candidate> chosen;
     if (exports is null) {
@@ -432,6 +494,13 @@ public static partial class JavaScriptFrontend {
     if (diagnostics.Count > 0)
       return Refused(diagnostics.OrderBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column).ToList());
 
+    // Before a fold, which leaves no call of what reads an alias too early.
+    ModuleState.CheckAliases(state, models, inference.Initializers, aliases,
+      candidate => functions.TryGetValue(candidate, out var function) ? shapes.GetValueOrDefault(candidate, []).Prepend(function) : [], [.. functions.Values, .. shapes.Values.SelectMany(copy => copy), .. lowering.Callbacks],
+      classes.Select(owner => owner.Ir), lowering, diagnostics);
+    if (diagnostics.Count > 0)
+      return Refused(diagnostics);
+
     // A variable of the module a call of the file computes when it loads is the constant it computes, where it folds: the file is then
     // imported again with those constants (#2754). An array no fold sizes is refused.
     if (folded.Count == 0 && state.Count > 0) {
@@ -495,7 +564,16 @@ public static partial class JavaScriptFrontend {
 
     // The copies are named after their types last: the checks above find their calls in the module as lowered.
     module = Named(module, redirects.Values.Select(copy => copy.Name));
+    // The frozen Arrays the module lets out, and the writes made on the promise that a target types them read-only (#3753). A place the
+    // IR has no counterpart of breaks that promise: its writes are refused here.
+    var boundary = FrozenBoundary(module, inference, functions, shapes, classes, state, constants);
+    if (boundary is null)
+      return Refused([.. inference.BoundaryRefusals]);
+
+    module = module with { FrozenBoundary = boundary };
     var caveats = new List<ImportCaveat>();
+    if (!boundary.IsEmpty)
+      caveats.Add(new ImportCaveat(FrozenBoundaryCaveat, IrFrozenBoundary.Describe(module)));
     if (lowering.AccessesElements)
       caveats.Add(_outOfRangeAccess);
 
@@ -517,8 +595,6 @@ public static partial class JavaScriptFrontend {
     if (lowering.TrapsFraction)
       caveats.Add(_statedFraction);
 
-    if (lowering.Freezes)
-      caveats.Add(_frozen);
 
     if (lowering.CopiesArray)
       caveats.Add(_arrayCopy);

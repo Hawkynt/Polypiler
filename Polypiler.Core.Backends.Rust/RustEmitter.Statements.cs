@@ -317,7 +317,7 @@ public static partial class RustEmitter {
 
     /// <summary>Whether a statement ends the path it is on: a <c>return</c>, <c>break</c>, <c>continue</c> or a panic.</summary>
     internal static bool Diverges(RsStatement statement)
-      => statement is RsExpressionStatement { Expression: RsReturn or RsBreak or RsContinue or RsMacro { Name: "panic" or "unreachable" } or RsCall { Callee: RsPath { Name: "ply_unhandled" } } }
+      => statement is RsExpressionStatement { Expression: RsReturn or RsBreak or RsContinue or RsMacro { Name: "panic" or "unreachable" } or RsCall { Callee: RsPath { Name: "ply_unhandled" or "ply_uncaught" or "ply_thrown" } } }
         || statement is RsExpressionStatement { Expression: RsBlockExpression { Block: { Tail: null, Statements: [.., var last] } } } && Diverges(last);
 
     /// <summary>A <c>return</c>: inside the body of a <c>finally</c> the break out of it, in a function that propagates <c>return Ok(v)</c>.</summary>
@@ -890,12 +890,15 @@ public static partial class RustEmitter {
     /// <summary>
     /// A throw: of an exception of the module, the exception leaving; of a new exception of the IR's
     /// library, the panic of its trap - under the trap policy <c>result</c> the trap's error, or, where
-    /// the module has exceptions, the exception itself. A panic carries no object, so a throw of
+    /// the module has exceptions, the exception itself. Where a clause reads what it unwinds to, the
+    /// exception is kept for it, <c>ply_thrown("Exception", e)</c>. A panic carries no object, so a throw of
     /// anything else cannot be written.
     /// </summary>
     private RsExpression Throw(IrExpr exception) {
       if (this.Propagates(exception) || this.Results && this.PlyErrors && exception is IrNew && IsError(exception.Type))
         return this.Fail(this.ErrorValue(exception));
+      if (exception is IrNew { Type.Declaration: IrClassType { IsLibrary: true } thrown } kept && IsError(kept.Type) && this.ReadsUnwound)
+        return new RsCall(new RsPath(this.StringHelper("ply_thrown")), [new RsString(TrapOf(thrown)?.ToString() ?? thrown.Name[(thrown.Name.LastIndexOf('.') + 1)..]), this.ErrorNew(kept)]);
       if (exception is IrNew { Type.Declaration: IrClassType type } && TrapOf(type) is { } trap)
         return this.Trap(trap);
       if (exception is IrNew { Type.Declaration: IrClassType { IsLibrary: true } library } creation && IsError(creation.Type) && !this.Results)
