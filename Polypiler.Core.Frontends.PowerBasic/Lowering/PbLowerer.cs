@@ -411,7 +411,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       if (parameter.IsArray)
         this._arrayRanks[parameter] = ArrayRank(procedure.Body, parameter.Name);
       // A DEF FN takes its arguments by value; a TYPE member takes its record by reference, as a member it calls may change it.
-      var receiver = procedure.Member is not null && ReferenceEquals(parameter, procedure.Parameters[0]);
+      // An instance of a generic procedure keeps its template's name for its result too, but it is no member (#4220).
+      var receiver = procedure.Member is not null && procedure.Name.Contains('.') && ReferenceEquals(parameter, procedure.Parameters[0]);
       parameters.Add((parameter, type, !receiver && (parameter.ByVal || procedure.IsDefFn || !written.Contains(parameter.Name))));
     }
 

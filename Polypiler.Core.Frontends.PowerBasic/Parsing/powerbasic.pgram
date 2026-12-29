@@ -123,11 +123,11 @@ Statement[PbStatement]:
     | k='ERASE' f=&&(IDENT) r=(',' n=&&(IDENT) { n })* { new PbErase(Names(f, r), At(k)) }
     | m=META { new PbMeta(m.Text, m.Rest, At(m)) }
     | a=ASM { new PbUnsupported("inline assembler", At(a)) }
-    | k='SUB' n=&&(IDENT) p=Parameters? Modifier* &&(EndStatement) b=&&(SubBlock) { this.Procedure(k, false, false, n, p, null, b) }
-    | k='FUNCTION' n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* &&(EndStatement) b=&&(FunctionBlock) { this.Procedure(k, true, false, n, p, r, b) }
+    | k='SUB' n=&&(IDENT) g=TypeParameters? p=Parameters? Modifier* &&(EndStatement) b=&&(SubBlock) { this.Generic(this.Procedure(k, false, false, n, p, null, b), g) }
+    | k='FUNCTION' n=&&(IDENT) g=TypeParameters? p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* &&(EndStatement) b=&&(FunctionBlock) { this.Generic(this.Procedure(k, true, false, n, p, r, b), g) }
     | k='DEF' 'SEG' e=('=' s=&&(Expression) { s })? { new PbDefSeg(e, At(k)) }
     | k='DEF' n=&&(IDENT) p=Parameters? r=&&(DefBody) { this.DefFn(k, n, p, r) }
-    | k='TYPE' n=&&(IDENT) &&(EndStatement) f=TypeMember* e=&&(TypeEnd) { this.TypeDeclaration(k, n, f, e) }
+    | k='TYPE' n=&&(IDENT) g=TypeParameters? &&(EndStatement) f=TypeMember* e=&&(TypeEnd) { this.TypeDeclaration(k, n, f, e, g) }
     | k='UNION' n=&&(IDENT) &&(EndStatement) f=TypeField* e=&&(UnionEnd) { this.UnionDeclaration(k, n, f, e) }
     | k='DECLARE' (?more ANY)* { new PbDeclare(k.Text, At(k)) }
     | k=DEFTYPE f=&&(LetterRange) r=(',' x=&&(LetterRange) { x })* { DefType(k, Gathered(f, r)) }
@@ -237,7 +237,16 @@ Dimensions[PbDimensions]:
 
 Bound[PbBound]: a=&&(Expression) b=(('TO' | ':') e=&&(Expression) { e })? { b is null ? new PbBound(null, a) : new PbBound(a, b) }
 
-TypeRef[PbTypeRef]: t=NAME s=('*' e=&&(Expression) { e })? p='PTR'? { new PbTypeRef(t.Text.ToUpperInvariant(), s, At(t)) { IsPointer = p is not null } }
+TypeRef[PbTypeRef]: t=NAME s=('*' e=&&(Expression) { e })? a=TypeArguments? p='PTR'? { this.TypeReference(t, s, a, p) }
+
+# pb36 generics (#4220): OF T or OF (T, U) after a TYPE or procedure name, OF type or OF (type, ...) after a generic one
+TypeArguments[List<PbTypeRef>]:
+    | 'OF' '(' f=&&(TypeRef) r=(',' x=&&(TypeRef) { x })* &&')' { Gathered(f, r) }
+    | 'OF' t=&&(NAME) s=('*' e=&&(Expression) { e })? { [this.TypeReference(t, s, null, null)] }
+TypeParameters[List<PbTypeParameter>]:
+    | 'OF' '(' f=&&(TypeParameter) r=(',' x=&&(TypeParameter) { x })* &&')' { Gathered(f, r) }
+    | 'OF' t=&&(TypeParameter) { [t] }
+TypeParameter[PbTypeParameter]: n=&&(IDENT) c=('AS' k=&&(NAME) { k })? { this.TypeParameter(n, c) }
 
 Parameters[List<PbParameter>]:
     | '(' ')' { [] }
@@ -371,6 +380,7 @@ Suffix[PbSuffix]:
     | '(' f=&&(Argument) r=(',' e=&&(Argument) { e })* &&')' { new PbSuffix(null, Gathered(f, r)) }
 
 Primary[PbExpr]:
+    | t=IDENT a=TypeArguments { this.GenericName(t, a) }
     | t=IDENT { new PbName(t.Text, t.Suffix, At(t)) }
     | t=EQUATE { new PbName(t.Text, "", At(t)) }
     | t=INTEGER { new PbInteger(t.Integer, t.Suffix, t.Radix, t.Digits, At(t)) }

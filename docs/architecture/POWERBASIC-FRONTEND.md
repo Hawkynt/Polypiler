@@ -133,6 +133,19 @@ resolved from the record's static type; a member call on a value that is no reco
 `TYPE` lacks, is refused. pbc refuses a member call on an array element, which this frontend makes as on
 any other record. `PROPERTY` members, constructors and `USING` are not read yet.
 
+pb36's compile-time generics (#4220, docs/PB36-LANGUAGE.md "Generics") are monomorphized right after
+parsing (`PbGenerics`), so the lowering only ever sees plain `TYPE`s and procedures. `TYPE Box OF T` and
+`TYPE Pair OF (K, V)`, each parameter optionally `AS NUMERIC` or `AS ANY`, become one `TYPE Box@Long` per
+argument list a declaration names (`AS Box OF LONG`, `AS Pair OF (INTEGER, STRING * 5)`, nested ones
+first), with their members; `SUB` or `FUNCTION Max OF T` becomes `Max@Long` per call, its type arguments
+given (`Max OF LONG (a, b)`) or inferred from the arguments a parameter of type `T` takes: a literal by
+its suffix or its value, a variable by its suffix, its declaration or its `DEFtype` letter, a function by
+what it returns, a field by its `TYPE`. An instance keeps the template's name for its result and stands
+before the statement that first needs it; the templates leave the program. Refused as pbc refuses them:
+the wrong number of type arguments, one `NUMERIC` rejects, arguments that infer two types or none, a
+generic `TYPE` used without arguments, a duplicate type parameter, an instance that contains itself by
+value. Under pb35 a generic is a syntax error that names pb36.
+
 pb36 also computes integer `+`, `-`, `*` and negation exactly (#4166, `ExactIntegerArithmetic`): over
 operands of at most four bytes the result is the narrowest of `INTEGER`, `LONG` and `QUAD` that holds
 every value the operands allow, a literal counting as its value and a nested exact operation as the range

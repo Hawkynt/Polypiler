@@ -1,0 +1,411 @@
+using System;
+using System.Collections;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+
+namespace Polypiler.Core.Frontends.PowerBasic.Parsing;
+
+/// <summary>
+/// pb36's compile-time generics (#4220) monomorphized after parsing, as PB-Compiler does it (docs/PB36-LANGUAGE.md,
+/// "Generics"): every <c>TYPE Name OF T</c> used as <c>Name OF type</c> becomes the plain <c>TYPE Name@Type</c> with
+/// its methods, every <c>SUB</c> or <c>FUNCTION Name OF T</c> called becomes the plain procedure <c>Name@Type</c>, its
+/// type arguments given (<c>Max OF LONG (a, b)</c>) or inferred from the types of the arguments. The templates
+/// themselves leave the program; each instance stands before the statement that first needs it, the instances it
+/// needs before it.
+/// </summary>
+internal sealed class PbGenerics {
+
+  private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
+
+  /// <summary>The types of the integer and floating-point keywords, which <c>AS NUMERIC</c> admits.</summary>
+  private static readonly HashSet<string> Numeric = new(Names) { "INTEGER", "LONG", "QUAD", "BYTE", "WORD", "DWORD", "SINGLE", "DOUBLE", "EXT", "FIX", "BCD" };
+
+  private static readonly Dictionary<string, string> Suffixes = new() {
+    ["%"] = "INTEGER", ["&"] = "LONG", ["&&"] = "QUAD", ["?"] = "BYTE", ["??"] = "WORD", ["???"] = "DWORD",
+    ["!"] = "SINGLE", ["#"] = "DOUBLE", ["##"] = "EXT", ["@"] = "FIX", ["@@"] = "BCD", ["$"] = "STRING"
+  };
+
+  private static readonly Dictionary<string, string> DefTypes = new() {
+    ["DEFINT"] = "INTEGER", ["DEFLNG"] = "LONG", ["DEFQUD"] = "QUAD", ["DEFBYT"] = "BYTE", ["DEFWRD"] = "WORD", ["DEFDWD"] = "DWORD",
+    ["DEFSNG"] = "SINGLE", ["DEFDBL"] = "DOUBLE", ["DEFEXT"] = "EXT", ["DEFFIX"] = "FIX", ["DEFBCD"] = "BCD", ["DEFSTR"] = "STRING", ["DEFFLX"] = "STRING"
+  };
+
+  private readonly Dictionary<string, PbTypeDeclaration> _types = new(Names);
+  private readonly Dictionary<string, PbProcedure> _templates = new(Names);
+  private readonly Dictionary<string, PbTypeDeclaration> _records = new(Names);
+  private readonly Dictionary<string, PbProcedure> _functions = new(Names);
+  private readonly Dictionary<string, PbTypeRef> _main = new(Names);
+  private readonly Dictionary<string, PbExpr> _equates = new(Names);
+  private readonly HashSet<string> _instances = new(Names);
+  private readonly HashSet<string> _building = new(Names);
+  private readonly List<PbStatement> _emitted = [];
+  private readonly string[] _defaults = [.. Enumerable.Repeat("SINGLE", 26)];
+  private Dictionary<string, PbTypeRef> _substitution = new(Names);
+  private Dictionary<string, PbTypeRef> _scope;
+  private PbVariable? _field;
+
+  private PbGenerics(PbProgram program) {
+    this._scope = this._main;
+    foreach (var statement in program.Statements)
+      switch (statement) {
+        case PbTypeDeclaration { TypeParameters.Count: > 0 } template:
+          this._types[template.Name] = template;
+          break;
+        case PbProcedure { TypeParameters.Count: > 0 } template:
+          this._templates[template.Name] = template;
+          break;
+        case PbTypeDeclaration record:
+          this._records[record.Name] = record;
+          break;
+        case PbProcedure { IsFunction: true } function:
+          this._functions[function.Name] = function;
+          break;
+        case PbEquate equate:
+          this._equates[equate.Name] = equate.Value;
+          break;
+        case PbDefType defType:
+          foreach (var (from, to) in defType.Ranges)
+            for (var letter = char.ToUpperInvariant(from); letter <= char.ToUpperInvariant(to); ++letter)
+              this._defaults[letter - 'A'] = DefTypes[defType.Type];
+          break;
+      }
+
+    foreach (var statement in program.Statements)
+      Declare(statement, this._main);
+  }
+
+  /// <summary>The program with its generics monomorphized.</summary>
+  /// <exception cref="PbSyntaxException">A generic is used with the wrong number of type arguments, with one its constraint rejects, or without type arguments that can be inferred.</exception>
+  public static PbProgram Expand(PbProgram program) => new PbGenerics(program).Run(program);
+
+  private PbProgram Run(PbProgram program) {
+    var statements = new List<PbStatement>();
+    foreach (var statement in program.Statements) {
+      if (statement is PbTypeDeclaration { TypeParameters.Count: > 0 } or PbProcedure { TypeParameters.Count: > 0 })
+        continue;
+      var rewritten = statement is PbProcedure procedure ? this.InScope(procedure) : (PbStatement)this.Rewrite(statement);
+      statements.AddRange(this._emitted);
+      this._emitted.Clear();
+      statements.Add(rewritten);
+    }
+
+    return new(statements);
+  }
+
+  #region Instances
+
+  /// <summary>The name of the instance of a generic <c>TYPE</c> for its type arguments, built with its methods when it is new.</summary>
+  private string TypeInstance(PbTypeRef reference, List<PbTypeRef> arguments) {
+    // pbc lets a parameter or a field name type arguments of a TYPE that takes none, and drops them.
+    if (!this._types.TryGetValue(reference.Name, out var template))
+      return reference.Name;
+    var name = this.Checked($"TYPE {template.Name}", template.Name, template.TypeParameters, arguments, reference.At);
+    if (this._building.Contains(name)) {
+      if (reference.IsPointer)
+        return name;
+      var field = this._field!;
+      throw Error(field.At, $"recursive TYPE {name}: field {field.Name} contains itself by value");
+    }
+
+    if (!this._instances.Add(name))
+      return name;
+
+    var (substitution, scope, outer) = (this._substitution, this._scope, this._field);
+    this._substitution = Bound(template.TypeParameters, arguments);
+    // The receiver THIS of a method is typed with the template's own name.
+    this._substitution[template.Name.ToUpperInvariant()] = new PbTypeRef(name.ToUpperInvariant(), null, template.At);
+    this._scope = this._main;
+    this._building.Add(name);
+    var fields = new List<PbVariable>();
+    foreach (var field in template.Fields) {
+      this._field = field;
+      fields.Add((PbVariable)this.Rewrite(field));
+    }
+
+    this._building.Remove(name);
+    this._field = outer;
+    var declaration = template with { Name = name, Fields = fields, Methods = [], TypeParameters = [] };
+    this._records[name] = declaration;
+    this._emitted.Add(declaration);
+    foreach (var method in template.Methods) {
+      var instance = this.InScope(method with { Name = name + method.Name[template.Name.Length..] });
+      if (instance.IsFunction)
+        this._functions[instance.Name] = instance;
+      this._emitted.Add(instance);
+    }
+
+    (this._substitution, this._scope) = (substitution, scope);
+    return name;
+  }
+
+  /// <summary>The name of the instance of a generic procedure a call names, built when it is new.</summary>
+  private string ProcedureInstance(string called, PbAt at, IReadOnlyList<PbTypeRef>? given, IReadOnlyList<PbExpr> arguments) {
+    var template = this._templates[called];
+    var kind = (template.IsFunction ? "FUNCTION " : "SUB ") + template.Name;
+    var types = given is null ? this.Inferred(template, kind, arguments, at) : [.. given.Select(this.Concrete)];
+    var name = this.Checked(kind, template.Name, template.TypeParameters, types, at);
+    if (!this._instances.Add(name))
+      return name;
+
+    var (substitution, scope) = (this._substitution, this._scope);
+    this._substitution = Bound(template.TypeParameters, types);
+    // The instance keeps the template's name for its result, as a TYPE member keeps its own.
+    var instance = this.InScope(template with { Name = name, Member = template.Member ?? template.Name, TypeParameters = [] });
+    (this._substitution, this._scope) = (substitution, scope);
+    if (instance.IsFunction)
+      this._functions[name] = instance;
+    this._emitted.Add(instance);
+    return name;
+  }
+
+  /// <summary>The instance name of a generic for its type arguments, checked for their number and the constraints.</summary>
+  private string Checked(string kind, string template, IReadOnlyList<PbTypeParameter> parameters, List<PbTypeRef> arguments, PbAt at) {
+    if (arguments.Count != parameters.Count)
+      throw Error(at, $"generic {kind} takes {parameters.Count} type argument(s), got {arguments.Count}");
+    for (var index = 0; index < parameters.Count; ++index)
+      if (parameters[index].Constraint == "NUMERIC" && !arguments[index].IsPointer && !Numeric.Contains(arguments[index].Name))
+        throw Error(at, $"generic {template}: type argument for '{parameters[index].Name}' violates constraint NUMERIC");
+    return template + string.Concat(arguments.Select(argument => "@" + this.Spelled(argument)));
+  }
+
+  /// <summary>The type arguments of a call of a generic procedure, from the types of the arguments its parameters of a type parameter take.</summary>
+  private List<PbTypeRef> Inferred(PbProcedure template, string kind, IReadOnlyList<PbExpr> arguments, PbAt at) {
+    var bound = new Dictionary<string, PbTypeRef>(Names);
+    for (var index = 0; index < Math.Min(template.Parameters.Count, arguments.Count); ++index) {
+      if (template.Parameters[index].Type is not { Arguments: null, IsPointer: false } type || !template.TypeParameters.Any(parameter => parameter.Name == type.Name) || this.TypeOf(arguments[index]) is not { } actual)
+        continue;
+      if (!bound.TryGetValue(type.Name, out var seen))
+        bound[type.Name] = actual;
+      else if (Key(seen) != Key(actual))
+        throw Error(at, $"conflicting inference for generic {kind}");
+    }
+
+    foreach (var parameter in template.TypeParameters)
+      if (!bound.ContainsKey(parameter.Name))
+        throw Error(at, $"cannot infer type parameter '{parameter.Name}' of generic {kind} from the arguments (give explicit type arguments: {template.Name} OF <type>)");
+    return [.. template.TypeParameters.Select(parameter => bound[parameter.Name])];
+  }
+
+  private static Dictionary<string, PbTypeRef> Bound(IReadOnlyList<PbTypeParameter> parameters, List<PbTypeRef> arguments) {
+    var bound = new Dictionary<string, PbTypeRef>(Names);
+    for (var index = 0; index < parameters.Count; ++index)
+      bound[parameters[index].Name] = arguments[index];
+    return bound;
+  }
+
+  /// <summary>How a type argument is spelled in an instance name: <c>Long</c>, <c>String*5</c>, a record by its name.</summary>
+  private string Spelled(PbTypeRef type) {
+    var name = this._records.TryGetValue(type.Name, out var record) ? record.Name : type.Name[..1] + type.Name[1..].ToLowerInvariant();
+    return name + (type.Length is null ? "" : "*" + LengthKey(type.Length)) + (type.IsPointer ? "Ptr" : "");
+  }
+
+  private static string Key(PbTypeRef type) => type.Name.ToUpperInvariant() + (type.Length is null ? "" : "*" + LengthKey(type.Length)) + (type.IsPointer ? " PTR" : "");
+
+  private static string LengthKey(PbExpr length) => length is PbInteger integer ? integer.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "?";
+
+  #endregion
+
+  #region Types of arguments
+
+  /// <summary>The type of an argument as far as inference needs it, <see langword="null"/> where it cannot tell.</summary>
+  private PbTypeRef? TypeOf(PbExpr expression) => expression switch {
+    PbInteger { Suffix.Length: > 0 } integer => Keyword(Suffixes[integer.Suffix], integer.At),
+    PbInteger { Radix: true } integer => Keyword(integer.Bits <= 16 ? "INTEGER" : integer.Bits <= 32 ? "LONG" : "QUAD", integer.At),
+    PbInteger integer => Keyword(integer.Value is >= short.MinValue and <= short.MaxValue ? "INTEGER" : integer.Value is >= int.MinValue and <= int.MaxValue ? "LONG" : "QUAD", integer.At),
+    PbFloat { Suffix.Length: > 0 } number => Keyword(Suffixes[number.Suffix], number.At),
+    PbFloat number => Keyword(number.Digits <= 7 && Math.Abs(number.Value) <= float.MaxValue ? "SINGLE" : "DOUBLE", number.At),
+    PbString text => Keyword("STRING", text.At),
+    PbParenthesized parenthesized => this.TypeOf(parenthesized.Inner),
+    PbUnary unary => this.TypeOf(unary.Operand),
+    PbBinary { Operator: "+" or "-" or "*" } binary => this.Arithmetic(binary),
+    PbName name when Suffixes.TryGetValue(name.Suffix, out var keyword) => Keyword(keyword, name.At),
+    PbName name when this._equates.TryGetValue(name.Name, out var value) => this.TypeOf(value),
+    PbName name when this._functions.TryGetValue(name.Name, out var function) && !this._scope.ContainsKey(name.Name) => this.Returned(function, name.At),
+    PbName name => this.Variable(name.Name) ?? this.Default(name.Name, name.At),
+    PbCall { Target: PbName name } call when this._functions.TryGetValue(name.Name, out var function) => this.Returned(function, call.At),
+    PbCall { Target: PbName name } when Suffixes.TryGetValue(name.Suffix, out var keyword) => Keyword(keyword, name.At),
+    PbCall { Target: PbName name } => this.Variable(name.Name),
+    PbCall { Target: PbMember member } => this.FieldOf(member),
+    PbMember member => this.FieldOf(member),
+    _ => null
+  };
+
+  /// <summary>The order the numeric types widen in, for the type of <c>+</c>, <c>-</c> and <c>*</c> over two of them.</summary>
+  private static readonly string[] Widening = ["BYTE", "INTEGER", "WORD", "LONG", "DWORD", "QUAD", "FIX", "SINGLE", "DOUBLE", "BCD", "EXT"];
+
+  /// <summary>
+  /// The type of <c>+</c>, <c>-</c> or <c>*</c>: a literal without a suffix takes the other operand's type, two
+  /// operands of one type keep it, two numeric ones give the wider (a hypothesis where pbc's docs say nothing).
+  /// </summary>
+  private PbTypeRef? Arithmetic(PbBinary binary) {
+    if (this.TypeOf(binary.Left) is not { } left || this.TypeOf(binary.Right) is not { } right)
+      return null;
+    if (binary.Right is PbInteger { Suffix.Length: 0 } or PbFloat { Suffix.Length: 0 } && binary.Left is not (PbInteger or PbFloat))
+      return left;
+    if (binary.Left is PbInteger { Suffix.Length: 0 } or PbFloat { Suffix.Length: 0 } && binary.Right is not (PbInteger or PbFloat))
+      return right;
+    if (Key(left) == Key(right))
+      return left;
+    var (wide, narrow) = (Array.IndexOf(Widening, left.Name), Array.IndexOf(Widening, right.Name));
+    return wide < 0 || narrow < 0 ? null : wide >= narrow ? left : right;
+  }
+
+  private PbTypeRef? Variable(string name) => this._scope.TryGetValue(name, out var type) ? this.Concrete(type) : null;
+
+  private PbTypeRef? Returned(PbProcedure function, PbAt at)
+    => function.Returns is { } returns ? this.Concrete(returns) : Suffixes.TryGetValue(function.Suffix, out var keyword) ? Keyword(keyword, at) : this.Default(function.Name, at);
+
+  /// <summary>The type a name without a suffix or a declaration has by its first letter; an equate no statement defines is an <c>INTEGER</c>, which the lowering then refuses.</summary>
+  private PbTypeRef Default(string name, PbAt at) => Keyword(char.IsAsciiLetter(name[0]) ? this._defaults[char.ToUpperInvariant(name[0]) - 'A'] : "INTEGER", at);
+
+  /// <summary>The type of a field of a record, or of what its <c>FUNCTION</c> member returns.</summary>
+  private PbTypeRef? FieldOf(PbMember member) {
+    if (this.TypeOf(member.Target) is not { } type || !this._records.TryGetValue(type.Name, out var record))
+      return null;
+    if (record.Fields.FirstOrDefault(field => Names.Equals(field.Name, member.Name)) is { } found)
+      return found.Type ?? (Suffixes.TryGetValue(found.Suffix, out var keyword) ? Keyword(keyword, found.At) : null);
+    return this._functions.TryGetValue(record.Name + "." + member.Name, out var method) ? this.Returned(method, member.At) : null;
+  }
+
+  private static PbTypeRef Keyword(string keyword, PbAt at) => new(keyword, null, at);
+
+  /// <summary>Notes the types of the variables a statement declares, outside procedures and <c>TYPE</c>s.</summary>
+  private static void Declare(object node, Dictionary<string, PbTypeRef> scope) {
+    switch (node) {
+      case PbProcedure or PbTypeDeclaration:
+        return;
+      case PbDim dim:
+        foreach (var variable in dim.Variables)
+          if ((variable.Type ?? (Suffixes.TryGetValue(variable.Suffix, out var keyword) ? Keyword(keyword, variable.At) : null)) is { } type)
+            scope[variable.Name] = type;
+        return;
+    }
+
+    foreach (var child in Children(node))
+      Declare(child, scope);
+  }
+
+  #endregion
+
+  #region Rewriting
+
+  /// <summary>A procedure with its types substituted and its generic calls instantiated, the types of its own variables in scope.</summary>
+  private PbProcedure InScope(PbProcedure procedure) {
+    var scope = this._scope;
+    this._scope = new(this._main, Names);
+    foreach (var parameter in procedure.Parameters)
+      if ((parameter.Type ?? (Suffixes.TryGetValue(parameter.Suffix, out var keyword) ? Keyword(keyword, parameter.At) : null)) is { } type)
+        this._scope[parameter.Name] = type;
+    foreach (var statement in procedure.Body)
+      Declare(statement, this._scope);
+    var rewritten = (PbProcedure)this.Rebuilt(procedure);
+    this._scope = scope;
+    return rewritten;
+  }
+
+  /// <summary>A type with the type parameters in scope substituted and a generic one instantiated.</summary>
+  private PbTypeRef Concrete(PbTypeRef type) {
+    if (type.Arguments is null)
+      return this._substitution.TryGetValue(type.Name, out var substituted) ? substituted with { At = type.At, IsPointer = type.IsPointer || substituted.IsPointer } : (PbTypeRef)this.Rebuilt(type);
+    var name = this.TypeInstance(type, [.. type.Arguments.Select(this.Concrete)]);
+    return new(name.ToUpperInvariant(), null, type.At) { IsPointer = type.IsPointer };
+  }
+
+  private object Rewrite(object node) {
+    switch (node) {
+      case PbTypeRef type:
+        return this.Concrete(type);
+      case PbVariable { Type: { Arguments: null } type } variable when this._types.ContainsKey(type.Name) && !this._substitution.ContainsKey(type.Name):
+        throw Error(variable.At, $"unknown type for variable {variable.Name}");
+      case PbTypeDeclaration declaration:
+        return declaration with { Fields = [.. declaration.Fields.Select(field => (PbVariable)this.Rewrite(field))] };
+      case PbName { TypeArguments: not null } name when !this._templates.ContainsKey(name.Name):
+        return name with { TypeArguments = null };
+      case PbCallStatement { TypeArguments: not null } call when !this._templates.ContainsKey(call.Name):
+        return this.Rebuilt(call with { TypeArguments = null });
+      case PbVariable { Type: { Arguments: not null } type } variable when !this._types.ContainsKey(type.Name):
+        throw Error(variable.At, $"unknown type for variable {variable.Name}");
+      case PbName { TypeArguments: { } given } name:
+        return name with { Name = this.ProcedureInstance(name.Name, name.At, given, []), TypeArguments = null };
+      case PbCall { Target: PbName name } call when this._templates.ContainsKey(name.Name): {
+        var arguments = call.Arguments.Select(argument => (PbExpr)this.Rewrite(argument)).ToList();
+        return new PbCall(name with { Name = this.ProcedureInstance(name.Name, name.At, name.TypeArguments, arguments), TypeArguments = null }, arguments, call.At);
+      }
+      case PbCallStatement call when this._templates.ContainsKey(call.Name): {
+        var arguments = call.Arguments.Select(argument => (PbExpr)this.Rewrite(argument)).ToList();
+        return call with { Name = this.ProcedureInstance(call.Name, call.At, call.TypeArguments, arguments), Arguments = arguments, TypeArguments = null };
+      }
+      default:
+        return this.Rebuilt(node);
+    }
+  }
+
+  /// <summary>A node with its children rewritten, the node itself where none changed.</summary>
+  private object Rebuilt(object node) {
+    object? copy = null;
+    foreach (var property in Properties(node.GetType())) {
+      var value = property.GetValue(node);
+      var rewritten = this.Child(value, property.PropertyType);
+      if (ReferenceEquals(value, rewritten))
+        continue;
+      copy ??= node.GetType().GetMethod("<Clone>$")!.Invoke(node, null);
+      property.SetValue(copy, rewritten);
+    }
+
+    return copy ?? node;
+  }
+
+  private object? Child(object? value, Type declared) {
+    switch (value) {
+      case null or string:
+        return value;
+      case IList list when Element(declared) is { } element: {
+        var items = list.Cast<object?>().Select(item => item is null || !IsSyntax(item.GetType()) ? item : this.Rewrite(item)).ToList();
+        if (items.Select((item, index) => ReferenceEquals(item, list[index])).All(same => same))
+          return value;
+        var rebuilt = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(element))!;
+        foreach (var item in items)
+          rebuilt.Add(item);
+        return rebuilt;
+      }
+      default:
+        return IsSyntax(value.GetType()) ? this.Rewrite(value) : value;
+    }
+  }
+
+  /// <summary>The element type of a list of syntax a property holds, <see langword="null"/> for any other property.</summary>
+  private static Type? Element(Type declared)
+    => declared.IsGenericType && declared.GetGenericTypeDefinition() == typeof(IReadOnlyList<>) && declared.GetGenericArguments()[0] is { IsValueType: false } element && element != typeof(string) ? element : null;
+
+  private static IEnumerable<object> Children(object node) {
+    foreach (var property in Properties(node.GetType()))
+      switch (property.GetValue(node)) {
+        case null or string:
+          break;
+        case IList list:
+          foreach (var item in list)
+            if (item is not null && IsSyntax(item.GetType()))
+              yield return item;
+          break;
+        case var value when IsSyntax(value.GetType()):
+          yield return value;
+          break;
+      }
+  }
+
+  private static readonly ConcurrentDictionary<Type, PropertyInfo[]> _properties = new();
+
+  /// <summary>The settable properties of a syntax record, none for anything else.</summary>
+  private static PropertyInfo[] Properties(Type type)
+    => _properties.GetOrAdd(type, static type => IsSyntax(type) ? [.. type.GetProperties(BindingFlags.Instance | BindingFlags.Public).Where(property => property.CanWrite && property.GetIndexParameters().Length == 0)] : []);
+
+  /// <summary>Whether a type is a record of the syntax, which the rewriting copies with its <c>with</c> clone.</summary>
+  private static bool IsSyntax(Type type) => type.Namespace == typeof(PbNode).Namespace && type.GetMethod("<Clone>$") is not null;
+
+  #endregion
+
+  private static PbSyntaxException Error(PbAt at, string message) => new(at.File, at.Line, message);
+
+}
