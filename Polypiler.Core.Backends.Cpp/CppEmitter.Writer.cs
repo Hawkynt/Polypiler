@@ -344,8 +344,8 @@ public static partial class CppEmitter {
       text.Append("extern \"C\" {\n");
       foreach (var fn in unique) {
         var ret = fn.ReturnType.Representation == IrType.Void ? "void" : this.ForeignCppType(fn.ReturnType, fn.Result, inHeader);
-        var parms = string.Join(", ", fn.Parameters.Select(p =>
-          $"{this.ForeignCppType(p.Type, p.Marshal, inHeader)} {CppNaming.Identifier(p.Name, "p")}"));
+        var parms = string.Join(", ", fn.Parameters.Zip(CppNaming.Parameters(fn.Parameters.Select(parameter => parameter.Name)), (p, name) =>
+          $"{this.ForeignCppType(p.Type, p.Marshal, inHeader)} {name}"));
         text.Append("  ").Append(ret).Append(' ').Append(fn.Symbol).Append('(').Append(parms).Append(");\n");
       }
       text.Append("}\n\n");
@@ -460,6 +460,7 @@ public static partial class CppEmitter {
     private string FormatFunctionSignature(IrFunction fn, string cppName, bool inHeader, bool withParamNames, int skipParams = 0) {
       var ret = this.CppType(fn.ReturnType, inHeader, this._forms.ResultOf(fn));
       var modes = this._forms.Modes(fn);
+      var names = CppNaming.Parameters(fn.Parameters.Skip(skipParams).Select(parameter => parameter.Name));
       var sb = new StringBuilder();
       sb.Append(ret).Append(' ').Append(cppName).Append('(');
       var first = true;
@@ -470,7 +471,7 @@ public static partial class CppEmitter {
         var p = fn.Parameters[i];
         sb.Append(this.FormatParamType(fn, p, modes[i], inHeader));
         if (withParamNames)
-          sb.Append(' ').Append(CppNaming.Identifier(p.Name, "p"));
+          sb.Append(' ').Append(names[i - skipParams]);
       }
       sb.Append(')');
       return sb.ToString();
