@@ -410,16 +410,20 @@ public static partial class GoEmitter {
 
       if (initializer is IrConditional choice && !this.IsLookup(choice)) {
         // The variable is zero as it is declared: only the other arm assigns it.
-        var choiceStatements = this.AssignChoice(Name(name), choice, IsZero(choice.WhenFalse));
+        var choiceStatements = this.AssignChoice(Name(name), choice, this.PlaceType(local), IsZero(choice.WhenFalse));
         return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(this.PlaceType(local)), [])), .. choiceStatements];
       }
 
       var value = this.Expression(initializer);
-      if (IsUntyped(value) || value is GoIdent { Name: "true" or "false" or "nil" } || initializer is IrConstRef or IrStrConst || (NeedsDeclaredType(local.Type) && !this.IsWrittenAs(initializer, local.Type)))
+      if (!this.GivesType(local, initializer, value))
         return [new GoVarStmt(new GoValueSpec([name], this.TypeOf(this.PlaceType(local)), IsZero(initializer) || initializer is IrNull or IrNone ? [] : [value]))];
 
       return [new GoAssign([Name(name)], ":=", [value])];
     }
+
+    /// <summary>Whether <c>:=</c> declares a local with its type, and with a value that is no constant.</summary>
+    private bool GivesType(IrLocal local, IrExpr initializer, GoExpr value)
+      => !(IsUntyped(value) || value is GoIdent { Name: "true" or "false" or "nil" } || initializer is IrConstRef or IrStrConst || (NeedsDeclaredType(local.Type) && !this.IsWrittenAs(initializer, local.Type)));
 
     /// <summary>The declaration of a local without a value: <c>var x T</c>, or its zero where Go would leave <c>nil</c>.</summary>
     private GoStmt Unset(IrLocal local) {
@@ -450,14 +454,15 @@ public static partial class GoEmitter {
       value = this.As(value, this.PlaceType(local));
       var target = Name(this.LocalName(local));
       if (value is IrConditional choice && !this.IsLookup(choice)) {
-        var written = this.AssignChoice(target, choice).ToList();
+        var written = this.AssignChoice(target, choice, this.PlaceType(local)).ToList();
         return written is [GoIf { Else: null } kept] && GoSyntaxRewriter.Names(kept).Count(name => name == target.Name) == 1 ? [kept, .. this.OnlyUse(local)] : written;
       }
 
       if (value is IrBinary { Left: IrLocalRef reference } binary && reference.Local == local && Compound(binary) is { } op && !this.MayWrite(binary.Right, local))
         return [this.Updated(target, binary, op)];
 
-      return Assigned(target, this.Expression(value)) is { Count: > 0 } assigned ? assigned : this.OnlyUse(local);
+      var assigned = this.Expression(value);
+      return IsItself(target, assigned) ? this.OnlyUse(local) : [new GoAssign([target], "=", [assigned]) { GivesType = this.GivesType(local, value, assigned) }];
     }
 
     /// <summary><c>x = value</c>; nothing for a variable assigned to itself, which changes nothing and which <c>go vet</c> reports.</summary>
@@ -496,7 +501,7 @@ public static partial class GoEmitter {
     }
 
     /// <summary>The operator of an assignment <c>x op= y</c> for a binary node, where Go's operator is the IR's.</summary>
-    private static string? Compound(IrBinary binary) {
+    private string? Compound(IrBinary binary) {
       var type = binary.Type;
       if (!type.IsArithmetic)
         return null;
@@ -510,6 +515,7 @@ public static partial class GoEmitter {
         IrBinaryOp.ShiftRight when type.IsInteger => ">>",
         IrBinaryOp.Divide or IrBinaryOp.Remainder when !type.IsSigned && type.IsInteger && binary.Right is not IrConst { Value: 0 } => OperatorOf(binary.Op),
         IrBinaryOp.Divide or IrBinaryOp.Remainder when type.IsSigned && binary.Right is IrConst { Value: not 0 and not -1 } => OperatorOf(binary.Op),
+        IrBinaryOp.Divide or IrBinaryOp.Remainder when type.IsInteger && this.NeverOverflows(binary) => OperatorOf(binary.Op),
         IrBinaryOp.ShiftRightLogical when type.IsInteger && !type.IsSigned => ">>",
         IrBinaryOp.Divide when type.IsFloat => "/",
         _ => null
@@ -519,21 +525,32 @@ public static partial class GoEmitter {
     /// <summary>The conditional assigned to a place: the place assigned in the arm that runs.</summary>
     /// <param name="target">The place.</param>
     /// <param name="choice">The conditional.</param>
+    /// <param name="type">The type of the place.</param>
     /// <param name="isHeld">Whether the place holds the value of the second arm already.</param>
-    private IEnumerable<GoStmt> AssignChoice(GoExpr target, IrConditional choice, bool isHeld = false) {
+    private IEnumerable<GoStmt> AssignChoice(GoExpr target, IrConditional choice, IrType type, bool isHeld = false) {
       var (clause, condition, ((whenTrue, truePrelude), (whenFalse, falsePrelude))) = this.Chosen(choice, () => (this.Capture(this.As(choice.WhenTrue, choice.Type)), this.Capture(this.As(choice.WhenFalse, choice.Type))));
       // An arm that keeps the variable as it is has nothing to assign: go vet reports the self-assignment.
       static bool Keeps(GoExpr target, GoExpr value, List<GoStmt> prelude) => prelude.Count == 0 && IsItself(target, value);
       if (isHeld || Keeps(target, whenFalse, falsePrelude))
-        return [new GoIf(clause, condition, new GoBlock([.. truePrelude, new GoAssign([target], "=", [whenTrue])]), null)];
+        return [new GoIf(clause, condition, new GoBlock([.. truePrelude, Assigned(whenTrue, choice.WhenTrue)]), null)];
 
       if (Keeps(target, whenTrue, truePrelude))
-        return [new GoIf(clause, Not(condition), new GoBlock([.. falsePrelude, new GoAssign([target], "=", [whenFalse])]), null)];
+        return [new GoIf(clause, Not(condition), new GoBlock([.. falsePrelude, Assigned(whenFalse, choice.WhenFalse)]), null)];
 
       return [new GoIf(clause, condition,
-        new GoBlock([.. truePrelude, new GoAssign([target], "=", [whenTrue])]),
-        new GoBlockStmt(new GoBlock([.. falsePrelude, new GoAssign([target], "=", [whenFalse])])))];
+        new GoBlock([.. truePrelude, Assigned(whenTrue, choice.WhenTrue)]),
+        new GoBlockStmt(new GoBlock([.. falsePrelude, Assigned(whenFalse, choice.WhenFalse)])))];
+
+      GoAssign Assigned(GoExpr value, IrExpr arm) => Arm(target, value, arm, choice.Type == type ? type : null);
     }
+
+    /// <summary>What an arm of a choice assigns to a place, marked where a variable declared with the value would have the type of the place.</summary>
+    /// <param name="target">The place.</param>
+    /// <param name="value">The value as it is written.</param>
+    /// <param name="arm">The value.</param>
+    /// <param name="type">The type of the place, or <see langword="null"/> where the choice has another.</param>
+    private static GoAssign Arm(GoExpr target, GoExpr value, IrExpr arm, IrType? type)
+      => new([target], "=", [value]) { GivesType = type is not null && !NeedsDeclaredType(type) && !IsConstant(value) && arm is not (IrConstRef or IrStrConst) };
 
     /// <summary><c>return c ? a : b</c> as <c>if c { return a }</c> and <c>return b</c>.</summary>
     private IEnumerable<GoStmt> ReturnChoice(IrConditional choice) {

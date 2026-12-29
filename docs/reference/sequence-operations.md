@@ -250,8 +250,8 @@ uint8 list is expected').
 comparator; an integer narrower than 32 bits compares as an `int32` (#2760).
 
 Refused with `PLY1102`: `sort()` of an Array without a comparator (it orders by the text of the elements), a
-comparator with effects - one that writes anything but its own locals, or calls a function, whose call
-order ECMA-262 leaves to the engine - and one that is no function expression, `findLast`,
+comparator with effects - one that writes anything but its own locals, or calls a function other than
+`localeCompare` (#3007), whose call order ECMA-262 leaves to the engine - and one that is no function expression, `findLast`,
 `findLastIndex`, `copyWithin`, a library function as the callback (`["1", "2"].map(parseInt)`), a
 callback with more parameters than its method passes, a `thisArg`, `map` and `flatMap` of a typed array
 of anything but doubles, and `find` of an array of strings. A comparator that returns a double is
