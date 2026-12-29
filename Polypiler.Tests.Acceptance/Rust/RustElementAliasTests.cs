@@ -127,4 +127,93 @@ public sealed class RustElementAliasTests {
     Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(expected));
   }
 
+  /// <summary>Rows of a list a list of holes holds, written in place with calls of the module around them (block/unicorn-a.js, #2852).</summary>
+  private const string Nested = """
+    const OpCodes = {
+      /** @param {int32} a @param {int32} b @returns {int32} */
+      Xor32(a, b) { return (a ^ b) >>> 0; },
+      /** @param {uint8} v @param {int32} n @returns {uint8} */
+      RotL8(v, n) { return ((v << n) | (v >>> (8 - n))) & 0xFF; },
+      /** @param {int32} a @param {int32} b @returns {int32} */
+      And32(a, b) { return (a & b) >>> 0; }
+    };
+    /** @param {uint8[]} key @returns {uint8[][][]} */
+    function expand(key) {
+      /** @type {uint8[][][]} */
+      const roundKeys = new Array(4);
+      for (let round = 0; round < 4; round++) {
+        /** @type {uint8[][]} */
+        const pair = [new Uint8Array(2), new Uint8Array(2)];
+        roundKeys[round] = pair;
+        for (let i = 0; i < 2; i++) {
+          roundKeys[round][0][i] = key[(round * 2 + i) % key.length];
+          roundKeys[round][0][i] = OpCodes.Xor32(roundKeys[round][0][i], OpCodes.RotL8(key[(round + i) % key.length], OpCodes.And32(round, 7)));
+          roundKeys[round][1][i] = OpCodes.Xor32(roundKeys[round][1][i], OpCodes.And32(round * 17 + i * 11, 0xFF));
+        }
+      }
+      return roundKeys;
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) {
+      const r = expand([k, 2, 3, 4, 5]);
+      let s = 0;
+      for (let a = 0; a < 4; a++) s = s * 3 + r[a][0][1] + r[a][1][0];
+      return s;
+    }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task RowsOfAListAListHolds_RunAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("nested.mjs", Nested).Module!;
+    PrototypeCall[] calls = [new("run", [1]), new("run", [200])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
+  /// <summary>Rows of lists in a list beside what only reads them, puts new arrays in their place or adds to a list by another name (#2852).</summary>
+  private const string Beside = """
+    /** @param {uint8[]} a @returns {int32} */
+    function sum(a) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; }
+    /** @param {uint8[][]} p */
+    function poke(p) { p[0][0] = 9; }
+    /** @returns {uint8[][][]} */
+    function pairs() { return [[new Uint8Array(2), new Uint8Array(2)], [new Uint8Array(2), new Uint8Array(2)]]; }
+    /** @param {int32} m @returns {int32} */
+    export function read(m) { const k = pairs(); k[0][0][0] = m; const a = k[0][0]; let t = a[0] + a.length; for (const r of k[0]) t += r[0] + sum(r); return t * 100 + sum(k[0][0]); }
+    /** @param {int32} m @returns {int32} */
+    export function put(m) {
+      const k = pairs(); let t = 0;
+      for (let i = 0; i < 2; i++) { const a = new Uint8Array(2); a[1] = m; k[i][0] = a; k[i][0][0] = i + 1; t = t * 10 + k[i][0][0] + k[i][0][1]; }
+      k[1][0] = k[0][0].slice(); k[0][0][0] = 7; return t * 100 + k[1][0][0] * 10 + k[0][0][0];
+    }
+    /** @param {int32} m @returns {int32} */
+    export function shared(m) { const k = pairs(); k[1] = k[0]; k[0][0][0] = m; k[1][0][0] += 1; poke(k[1]); return k[0][0][0] * 10 + k[1][0][1]; }
+    """;
+
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task RowsOfAListAListHolds_BesideTheirReads_RunAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("beside.mjs", Beside).Module!;
+    PrototypeCall[] calls = [new("read", [1]), new("read", [200]), new("put", [3]), new("shared", [4])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
+  /// <summary>An array added to a list by another name of it stands in the list for the reads that follow (#2852).</summary>
+  [Test]
+  public async Task AnArrayAddedToAListAnotherListHolds_IsThereForTheNextRead() {
+    var module = JavaScriptFrontend.Import("added.mjs", """
+      /** @param {int32} m @returns {int32} */
+      export function added(m) {
+        /** @type {uint8[][][]} */ const k = [[new Uint8Array(2)], [new Uint8Array(2)]];
+        const a = new Uint8Array(2); a[0] = m; k[0].push(a);
+        const c = k[0][1][0]; return a[0] * 10 + c + k[0].length;
+      }
+      """).Module!;
+    PrototypeCall[] calls = [new("added", [5])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(expected));
+  }
+
 }

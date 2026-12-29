@@ -165,6 +165,15 @@ public sealed class KotlinJavaFilesTests {
     Assert.That((host.IsDirectory("a/b/c"), host.IsDirectory("/fixed/a/b")), Is.EqualTo((true, true)));
   }
 
+  /// <summary>The root and the working directory exist, and a user without rights makes nothing beside the latter (#3801).</summary>
+  [TestCase("/", "true true false")]
+  [TestCase("/fixed", "true true false")]
+  [TestCase("/fixed/a/b", "false false true")]
+  [TestCase("/other", "false false false")]
+  [TestCase("/other/a", "false false false")]
+  public void AnAbsoluteFolder_IsAsOnLinux(string path, string expected)
+    => Assert.That(Run("fun f(p: String): String = \"${File(p).isDirectory} ${File(p).exists()} ${File(p).mkdirs()}\"", path), Is.EqualTo(expected));
+
   [Test]
   public void AListing_IsInOrdinalOrder() {
     var host = new FixedHost([], _none);

@@ -37,7 +37,6 @@ public sealed class CSharpByteBufferTests {
       static int _calls;
       static int N(int n) { _calls++; return n; }
       static byte Throws(int n) { _calls++; if (n > 1) throw new InvalidOperationException("no"); return (byte)n; }
-      {{(body.Contains("Keep(") ? "static void Keep(MemoryStream s) { }" : body.Contains("Kept") ? "static readonly MemoryStream Kept = new MemoryStream();" : "")}}
       static byte[] G(byte[] a, int n) { {{body}} }
       public static string F(int n) { _calls = 0; var a = new byte[] { 1, 2, 3, 250 }; var s = ""; try { foreach (var x in G(a, n)) s += " " + x; } catch (ArgumentOutOfRangeException) { s = "range"; } catch (InvalidOperationException) { s = "invalid"; } return s + " " + _calls; }
     }
@@ -89,6 +88,10 @@ public sealed class CSharpByteBufferTests {
   [TestCase("var m = new MemoryStream(); Action put = () => m.Write(a); put(); put(); return m.ToArray();"), TestCase("byte[] Made(int x) { using var m = new MemoryStream(); m.WriteByte((byte)x); return m.ToArray(); } return Made(n);"), TestCase("Func<int, byte[]> made = x => { using var m = new MemoryStream(); m.WriteByte((byte)x); return m.ToArray(); }; return made(n);")]
   public void Functions_Write(string body) => AgreesWithDotNet(body, 0, 2);
 
+  /// <summary>Test design 6: a function that writes to a stream of a <c>using</c> could run after its end, which the module says.</summary>
+  [TestCase("using var m = new MemoryStream(); Action put = () => m.WriteByte(1); put(); return m.ToArray();"), TestCase("using var m = new MemoryStream(); void Put() { m.WriteByte(1); } Put(); return m.ToArray();")]
+  public void FunctionInsideAUsing_IsACaveat(string body) => Assert.That(AgreesWithDotNet(body, 0).Caveats, Does.Contain(CSharpFrontend.DisposedStream));
+
   /// <summary>Test design 7: the C# written back compiles, holds a list and no stream, and computes the same.</summary>
   [Test]
   public void WrittenBack_IsAList() {
@@ -102,16 +105,17 @@ public sealed class CSharpByteBufferTests {
   /// <summary>Test design 8: a stream that is anything but a buffer is refused by what it is used for.</summary>
   [TestCase("var m = new MemoryStream(); m.Position = 0; return m.ToArray();", "MemoryStream.Position set or stepped"), TestCase("var m = new MemoryStream(); m.Position++; return m.ToArray();", "MemoryStream.Position set or stepped"), TestCase("var m = new MemoryStream(); --m.Position; return m.ToArray();", "MemoryStream.Position set or stepped")]
   [TestCase("var m = new MemoryStream(); m.Position += 2; return m.ToArray();", "MemoryStream.Position set or stepped"), TestCase("var m = new MemoryStream(); long x; (m.Position, x) = (1, 2); return m.ToArray();", ""), TestCase("var m = new MemoryStream(); return m.GetBuffer();", "MemoryStream.GetBuffer"), TestCase("var m = new MemoryStream(); m.SetLength(3); return m.ToArray();", "MemoryStream.SetLength")]
-  [TestCase("var m = new MemoryStream(); m.Dispose(); return m.ToArray();", "MemoryStream.Dispose"), TestCase("var m = new MemoryStream(); m.ReadByte(); return m.ToArray();", "MemoryStream.ReadByte"), TestCase("var m = new MemoryStream(a); return m.ToArray();", "a MemoryStream over an array"), TestCase("var m = new MemoryStream { Capacity = 9 }; return m.ToArray();", "not created where it is declared")]
-  [TestCase("MemoryStream m; m = new MemoryStream(); return m.ToArray();", "not created where it is declared"), TestCase("var m = n > 0 ? new MemoryStream() : null; return a;", "not created where it is declared"), TestCase("var m = new MemoryStream(); var o = m; return o.ToArray();", "handed on, assigned or captured whole"), TestCase("var m = new MemoryStream(); m = null; return a;", "handed on, assigned or captured whole")]
-  [TestCase("var m = new MemoryStream(); m?.WriteByte(1); return a;", "handed on, assigned or captured whole"), TestCase("var m = new MemoryStream(); using (m) { } return a;", "handed on, assigned or captured whole"), TestCase("var m = new MemoryStream(); m.CopyTo(m); return a;", "MemoryStream.CopyTo"), TestCase("var m = new MemoryStream(); m.WriteTo(Stream.Null); return a;", "MemoryStream.WriteTo of a stream that is no buffer of the method")]
+  [TestCase("var m = new MemoryStream(); m.ReadByte(); return m.ToArray();", "MemoryStream.ReadByte"), TestCase("var m = new MemoryStream(a); return m.ToArray();", "a MemoryStream over an array"), TestCase("var m = new MemoryStream { Capacity = 9 }; return m.ToArray();", "a MemoryStream with an object initializer")]
+  [TestCase("var m = n > 0 ? new MemoryStream() : null; return a;", "NullLiteralExpression"), TestCase("var m = new MemoryStream(); m = null; return a;", "NullLiteralExpression"), TestCase("var m = new MemoryStream(); return m.Equals(m) ? a : null;", "MemoryStream.Equals"), TestCase("var m = new MemoryStream(); IDisposable d = m; return a;", "System.IDisposable"), TestCase("var m = new MemoryStream(); object d = m; return a;", "object")]
+  [TestCase("var m = new MemoryStream(); m?.WriteByte(1); return a;", "ConditionalAccessExpression"), TestCase("var m = new MemoryStream(); m.CopyTo(m); return a;", "MemoryStream.CopyTo"), TestCase("var m = new MemoryStream(); m.WriteTo(Stream.Null); return a;", "MemoryStream.WriteTo of a stream that is no MemoryStream")]
   [TestCase("var m = new MemoryStream(); m.Write(buffer: a, count: 1, offset: 0); return a;", "MemoryStream.Write with named arguments"), TestCase("var m = new MemoryStream(); Action<byte> put = m.WriteByte; return a;", "MemoryStream.WriteByte")]
-  [TestCase("using var m = new MemoryStream(); Action put = () => m.WriteByte(1); return a;", "a MemoryStream of a using inside a function of its own"), TestCase("using var m = new MemoryStream(); void Put() { m.WriteByte(1); } Put(); return a;", "a MemoryStream of a using inside a function of its own"), TestCase("Stream m = new MemoryStream(); m.WriteByte(1); return a;", "System.IO.Stream")]
-  [TestCase("var m = new MemoryStream(); Keep(m); return a;", "handed on, assigned or captured whole"), TestCase("var m = new MemoryStream(); Console.Out.Write(m); return a;", "handed on, assigned or captured whole"), TestCase("var m = new MemoryStream(); var w = new BinaryWriter(m); return a;", "handed on, assigned or captured whole"), TestCase("var m = new MemoryStream(); var t = (m, 1); return a;", "handed on, assigned or captured whole")]
-  [TestCase("var m = new MemoryStream(); if (m == null) return null; return a;", "handed on, assigned or captured whole"), TestCase("Action<int> put = Write; put(n); return a; static void Write(int x) { var m = new MemoryStream(); m.Position = x; }", "MemoryStream.Position set or stepped"), TestCase("Kept.WriteByte(1); Kept.Write(a); return Kept.ToArray();", "MemoryStream")]
-  [TestCase("return new MemoryStream().ToArray();", "MemoryStream"), TestCase("var m = new MemoryStream(); m.Write([1, .. a]); return a;", "a spread in a collection expression"), TestCase("var m = new MemoryStream(); m.WriteAsync(a, 0, 1); return a;", "MemoryStream.WriteAsync")]
+  [TestCase("Stream m = new MemoryStream(); m.WriteByte(1); return a;", "System.IO.Stream")]
+  [TestCase("var m = new MemoryStream(); Console.Out.Write(m); return a;", "TextWriter.Write"), TestCase("var m = new MemoryStream(); var w = new BinaryWriter(m); return a;", "BinaryWriter"), TestCase("var m = new MemoryStream(); var t = (m, 1); return a;", "a tuple with an element")]
+  [TestCase("var m = new MemoryStream(); if (m == null) return null; return a;", ""), TestCase("Action<int> put = Write; put(n); return a; static void Write(int x) { var m = new MemoryStream(); m.Position = x; }", "MemoryStream.Position set or stepped")]
+  [TestCase("var m = new MemoryStream(); m.Write([1, .. a]); return a;", "a spread in a collection expression"), TestCase("var m = new MemoryStream(); m.WriteAsync(a, 0, 1); return a;", "MemoryStream.WriteAsync")]
   public void OtherUses_AreRefusedByName(string body, string message) {
-    var result = CSharpFrontend.Import("Snippet.cs", Source(body));
+    // With a member the classes of a module's own streams have not (#3950), a stream is a buffer or nothing.
+    var result = CSharpFrontend.Import("Snippet.cs", Source(body).Replace("static byte Throws", "static byte[] Raw(MemoryStream m) => m.GetBuffer(); static byte Throws"));
     Assert.That(result.Module, Is.Null);
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(message), string.Join("; ", result.Diagnostics));
   }

@@ -25,6 +25,7 @@ public static class IrStatements {
     IrSwitch choice => [.. choice.Sections.Select(section => section.Body)],
     IrTry attempt => [attempt.Body, .. attempt.Catches.Select(clause => clause.Body), .. attempt.Finally is { } final ? [final] : (IrBlock[])[]],
     IrUsing scope => [scope.Body],
+    IrMonitor monitor => [monitor.Body],
     IrForEachCollection loop => [loop.Body],
     IrForEachSequence loop => [loop.Body],
     // What is read or written is asked of both parts (ADR 0400).

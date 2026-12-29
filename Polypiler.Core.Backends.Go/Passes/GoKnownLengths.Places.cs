@@ -15,9 +15,6 @@ public sealed partial class GoKnownLengths {
     private readonly HashSet<IrType> _lists = [];
     private bool _isAll;
 
-    /// <summary>Whether nothing changes.</summary>
-    public bool IsNone => !this._isAll && this._fields.Count == 0 && this._lists.Count == 0;
-
     public void All() => this._isAll = true;
 
     public void Field(IrField field) => this._fields.Add(field);
@@ -41,19 +38,11 @@ public sealed partial class GoKnownLengths {
   /// <summary>What each function may change, with all it may run.</summary>
   private readonly Dictionary<string, Changes> _changes = new(StringComparer.Ordinal);
 
-  /// <summary>What the expressions of a statement may change while they are evaluated, and what a statement runs beside its blocks.</summary>
-  private Changes ChangesOf(IrStmt statement) {
-    var changes = this.ChangesOf(IrTree.Expressions(statement).SelectMany(IrTree.Nodes));
-    if (IsOpen(statement))
-      changes.All();
-
-    return changes;
-  }
-
-  private Changes ChangesOf(IEnumerable<IrExpr> nodes) {
+  /// <summary>What expressions of a function may change while they are evaluated, but for the lists it owns.</summary>
+  private Changes ChangesOf(IrFunction function, IEnumerable<IrExpr> nodes) {
     var changes = new Changes();
     foreach (var node in nodes) {
-      Own(node, changes);
+      this.Own(function, node, changes);
       foreach (var name in this.Reached(node))
         changes.Add(this.ChangesOf(name));
     }
@@ -93,7 +82,7 @@ public sealed partial class GoKnownLengths {
       }
 
       foreach (var node in IrTree.Nodes(function.Body)) {
-        Own(node, own);
+        this.Own(function, node, own);
         reached.UnionWith(this.Reached(node));
       }
     } else
@@ -107,7 +96,7 @@ public sealed partial class GoKnownLengths {
     || (statement is IrWriteLine line && !(line.Value.Type.IsNumeric || line.Value.Type.IsString || line.Value.Type == IrType.Bool));
 
   /// <summary>What a node changes itself. Of a function value and a method of an interface nothing is known.</summary>
-  private static void Own(IrExpr node, Changes changes) {
+  private void Own(IrFunction function, IrExpr node, Changes changes) {
     switch (node) {
       case IrLambda or IrInvoke or IrBoundMethod or IrFunctionRef or IrBlockValue or IrAwait or IrAsync or IrSequence or IrCursor or IrForeignCall or IrGenericEquals or IrGenericCompare or IrMethodCall { Kind: IrMethodCallKind.Interface }:
         changes.All();
@@ -118,8 +107,10 @@ public sealed partial class GoKnownLengths {
       case IrRef reference:
         Written(reference.Place);
         break;
-      case IrCollection operation when IrCollections.Invalidates(operation.Op) && operation.Op != IrCollectionOp.ListSet:
-        changes.List(operation.Arguments[0].Type);
+      case IrCollection when this.Resized(node) is { } list:
+        if (list is not IrLocalRef read || !this._owned.Of(function).Contains(read.Local))
+          changes.List(list.Type);
+
         break;
       // None takes any of these today; one that does may do anything with it.
       case IrIntrinsic or IrHost when IrTree.Operands(node).Any(argument => argument.Type.IsFunction || argument.Type.IsObject || argument.Type.IsList):
@@ -132,6 +123,10 @@ public sealed partial class GoKnownLengths {
         changes.Field(load.Field);
     }
   }
+
+  /// <summary>The list whose length an expression changes itself; <see langword="null"/> for any other, and for one that never runs.</summary>
+  private IrExpr? Resized(IrExpr node)
+    => node is IrCollection operation && IrCollections.Invalidates(operation.Op) && operation.Op != IrCollectionOp.ListSet && !this._idle.Contains(operation) ? operation.Arguments[0] : null;
 
   /// <summary>The functions of the module a node may run.</summary>
   private IEnumerable<string> Reached(IrExpr node) => node switch {

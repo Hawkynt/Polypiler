@@ -51,11 +51,22 @@ public sealed partial class GoKnownLengths {
   /// <summary>A call in a function: the block and the statement, or no place where it runs apart from its statement.</summary>
   private sealed record Site(IrFunction Caller, IrBlock? Block, int Index, IReadOnlyList<IrExpr> Arguments, IrExpr Call);
 
-  private GoKnownLengths(IrModule module) {
-    this._module = module;
+  /// <summary>The lists nothing but the function that makes them can name.</summary>
+  private readonly OwnedLists _owned;
+
+  /// <param name="module">The module.</param>
+  /// <param name="unreached">The blocks no execution comes to.</param>
+  /// <param name="filled">What holds at the start of each pass of a loop, by its body.</param>
+  /// <param name="other">Lengths of the same module, whose findings that follow from no length are taken over.</param>
+  private GoKnownLengths(IrModule module, IReadOnlySet<IrBlock>? unreached = null, ILookup<IrBlock, IrExpr>? filled = null, GoKnownLengths? other = null) {
+    (this._module, this._unreached, this._filled) = (module, unreached ?? new HashSet<IrBlock>(), filled ?? Enumerable.Empty<(IrBlock Body, IrExpr Holds)>().ToLookup(pair => pair.Body, pair => pair.Holds));
+    this._idle = this._unreached.SelectMany(block => IrTree.Nodes(block)).ToHashSet<IrExpr>(ReferenceEqualityComparer.Instance);
     this._nulls = new(() => GoNullness.Of(module));
     this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
-    (this._sites, this._written) = (new(this.Sites), new(this.Written));
+    (this._sites, this._written, this._owned) = other is null ? (new(this.Sites), new(this.Written), new(this._functions)) : (other._sites, other._written, other._owned);
+    if (other is not null)
+      this._nulls = other._nulls;
+
     var classes = module.Types.OfType<IrClassType>().ToList();
     this._receivers = [.. classes.SelectMany(type => type.Methods).Where(method => !method.IsStatic).Select(method => method.Function).Concat(classes.SelectMany(type => type.Constructors).Select(constructor => constructor.Function))
       .Where(this._functions.ContainsKey).Select(name => (name, this._functions[name].Parameters[0]))];
@@ -66,7 +77,7 @@ public sealed partial class GoKnownLengths {
   /// <returns>The module rebuilt, or itself where it has none.</returns>
   public static IrModule Run(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
-    var lengths = new GoKnownLengths(module);
+    var lengths = Settled(module);
     var functions = module.Functions.Select(function => {
       if (!IrTree.Nodes(function.Body).Any(IsAsked) || lengths.ShadowOf(function) is not { } shadow)
         return function;
@@ -201,7 +212,10 @@ public sealed partial class GoKnownLengths {
 
     // A function that calls itself gives nothing away.
     this._results[name] = null;
-    if (!this._functions.TryGetValue(name, out var function) || !function.ReturnType.IsArray || IrTree.Nodes(function.Body).Any(node => node is IrBlockValue))
+    if (this._functions.TryGetValue(name, out var function) && function.ReturnType.IsList)
+      return this._results[name] = this.Listed(function);
+
+    if (function is null || !function.ReturnType.IsArray || IrTree.Nodes(function.Body).Any(node => node is IrBlockValue))
       return null;
 
     var statements = Blocks(function.Body).SelectMany(block => block.Statements).ToList();
@@ -308,10 +322,8 @@ public sealed partial class GoKnownLengths {
       if (IrReferences.Bound(function).Count > 0 || nodes.Any(node => node is IrBlockValue) || blocks.Distinct(ReferenceEqualityComparer.Instance).Count() != blocks.Count)
         return null;
 
-      // A variable a closure captures or anything but an assignment gives a value is not followed.
       var statements = blocks.SelectMany(block => block.Statements).ToList();
-      var others = nodes.OfType<IrLambda>().SelectMany(lambda => lambda.Captures).Concat(nodes.OfType<IrBind>().Select(bind => bind.Local))
-        .Concat(statements.SelectMany(statement => statement switch { IrForEachCollection loop => [loop.Element, loop.Value], IrForEachSequence loop => [loop.Element], IrUsing scope => [scope.Resource], IrTry attempt => attempt.Catches.Select(clause => clause.Local), _ => (IrLocal?[])[] }).OfType<IrLocal>()).ToHashSet();
+      var others = OtherwiseGiven(function);
       var own = function.Parameters.Concat(statements.Select(statement => statement switch { IrDeclare declaration => declaration.Local, IrAssign assignment => assignment.Local, _ => null }).OfType<IrLocal>()).Where(local => !others.Contains(local)).ToHashSet();
       var variables = own.Where(local => local.Type.IsArray || local.Type.IsList).Select(local => new Place(local, null));
       // What is disposed of at the end of a scope may write every field, however the scope is left.
@@ -328,6 +340,9 @@ public sealed partial class GoKnownLengths {
 
     /// <summary>The answer of a comparison at a point; <see langword="null"/> where it is open.</summary>
     public bool? Decide(IrExpr comparison, Point point) => this.Ask(place => this.Decided(this.Of(comparison), place), point, null);
+
+    /// <summary>Whether a comparison has an answer at a point, or no execution comes there.</summary>
+    public bool Shows(IrExpr comparison, Point point, bool answer) => this.Ask(place => this._ranges.StateAt(place) is null || this.Decided(this.Of(comparison), place) == answer, point, false);
 
     /// <summary>Whether an array or a list is not <c>null</c> at a point.</summary>
     public bool IsThere(IrExpr array, Point point) => this.Ask(place => this.Length(array) is { } length && this.Decided(IsThere(length), place) is true, point, false);
@@ -347,8 +362,7 @@ public sealed partial class GoKnownLengths {
     public ValueRange LengthOf(IrExpr array, Point point, IrExpr call) => this.Ask(place => {
       // The call itself runs behind its arguments; anything else in the statement may run in front of them.
       if (this._open.Count > 0) {
-        var others = this._owner.ChangesOf(IrTree.Expressions(point.Block.Statements[point.Index]).SelectMany(IrTree.Nodes).Where(node => !ReferenceEquals(node, call)));
-        this._open = this.OpenBy(others);
+        this._open = this.OpenBy([.. IrTree.Expressions(point.Block.Statements[point.Index]).SelectMany(IrTree.Nodes).Where(node => !ReferenceEquals(node, call))]);
       }
 
       return this.Length(array) is { } length ? RangeDomain.Instance.Meet(this._ranges.At(length, place), _lengths) : _lengths;
@@ -378,17 +392,38 @@ public sealed partial class GoKnownLengths {
 
     // ---- The statements -----------------------------------------------------------------------
 
-    /// <summary>The lengths some changes may reach.</summary>
-    private HashSet<IrLocal> OpenBy(Changes changes) => changes.IsNone ? [] : [.. this._places.Where(pair => pair.Key.IsLoose && changes.Reach(pair.Key.Field, pair.Key.Type)).Select(pair => pair.Value)];
+    /// <summary>The lengths a statement may change while its expressions are evaluated, and by what it runs beside its blocks.</summary>
+    private HashSet<IrLocal> OpenBy(IrStmt statement) => this.OpenBy([.. IrTree.Expressions(statement).SelectMany(IrTree.Nodes)], IsOpen(statement));
+
+    /// <summary>The lengths some expressions may change.</summary>
+    private HashSet<IrLocal> OpenBy(IReadOnlyList<IrExpr> nodes, bool isOpen = false) {
+      var changes = this._owner.ChangesOf(this._function, nodes);
+      if (isOpen)
+        changes.All();
+
+      return [.. this._places.Where(pair => pair.Key.IsLoose && (this.IsOwned(pair.Key) ? IsGrown(pair.Key) || (changes.Reach(null, pair.Key.Type) && IsNamed(pair.Key)) : changes.Reach(pair.Key.Field, pair.Key.Type))).Select(pair => pair.Value)];
+
+      bool IsNamed(Place place) => nodes.Any(node => node is IrLocalRef read && read.Local == place.Local);
+      bool IsGrown(Place place) => nodes.Any(node => this._owner.Resized(node) is IrLocalRef read && read.Local == place.Local);
+    }
+
+    /// <summary>Whether a place holds a list only this function can change, or one it hands the list to.</summary>
+    private bool IsOwned(Place place) => place.Field is null && this._owner._owned.Of(this._function).Contains(place.Local);
 
     /// <summary>That nothing is known any more of some lengths.</summary>
     private IEnumerable<IrStmt> Forget(IReadOnlySet<IrLocal> lengths) => this._places.Where(pair => lengths.Contains(pair.Value)).Select(pair => new IrAssign(pair.Value, this.Any(pair.Key)));
 
     private IrBlock Of(IrBlock block, IReadOnlySet<IrLocal>? changed = null) {
+      // No execution comes here: nothing in it changes a length, and what follows need not hold behind it.
+      if (this._owner._unreached.Contains(block))
+        changed = null;
+
       var output = new List<IrStmt>(changed is null ? [] : this.Forget(changed));
+      output.AddRange(this._owner._filled[block].Select(holds => Behind(this.Of(holds))));
+
       var places = new List<(int Index, IReadOnlySet<IrLocal> Open)>();
       foreach (var statement in block.Statements) {
-        var open = this.OpenBy(this._owner.ChangesOf(statement));
+        var open = this.OpenBy(statement);
         var grown = this.Grown(statement);
         if (grown is not null)
           open.Remove(grown);
@@ -401,6 +436,9 @@ public sealed partial class GoKnownLengths {
           output.AddRange([new IrAssign(grown, new IrBinary(IrBinaryOp.Add, new IrLocalRef(grown), new IrConst(IrType.I32, 1))), Behind(new IrBinary(IrBinaryOp.Greater, new IrLocalRef(grown), new IrConst(IrType.I32, 0)))]);
       }
 
+      if (this._owner._unreached.Contains(block))
+        output.Add(new IrReturn(null));
+
       var shadow = new IrBlock(output);
       for (var index = 0; index < places.Count; ++index)
         this._points[new(block, index)] = (new(shadow, places[index].Index), places[index].Open);
@@ -411,7 +449,13 @@ public sealed partial class GoKnownLengths {
     /// <summary>The length of the list a statement puts one element into, which nothing else in it changes.</summary>
     private IrLocal? Grown(IrStmt statement)
       => statement is IrExprStmt { Expression: IrCollection { Op: IrCollectionOp.ListAdd or IrCollectionOp.ListInsert, Arguments: [var list, ..] } } && PlaceOf(list) is { } place && this._places.TryGetValue(place, out var length)
-        && !this._owner.ChangesOf(IrTree.Operands(((IrExprStmt)statement).Expression).SelectMany(IrTree.Nodes)).Reach(place.Field, place.Type) ? length : null;
+        && !this.OpenBy([.. IrTree.Operands(((IrExprStmt)statement).Expression).SelectMany(IrTree.Nodes)]).Contains(length) ? length : null;
+
+    /// <summary>That behind a store that always appends the length of the list is one more than the index.</summary>
+    private IrAssign? Filled(IrStmt statement)
+      => AsGrowing(statement) is { Condition: IrBinary { Left: var end, Right: IrCollection { Arguments: [var counted] } }, Then.Statements: [IrExprStmt { Expression: IrCollection { Arguments: [var list, var value] } }], Else: { } otherwise }
+        && this._owner._unreached.Contains(otherwise) && PlaceOf(counted) is { } place && PlaceOf(list) == place && !Writes(value) && this._places.TryGetValue(place, out var length)
+          ? new(length, new IrBinary(IrBinaryOp.Add, this.Of(end), new IrConst(IrType.I32, 1))) : null;
 
     /// <summary>That a condition holds from here on: elsewhere the program has trapped.</summary>
     private static IrIf Behind(IrExpr condition) => new(condition, new IrBlock([]), new IrBlock([new IrReturn(null)]));
@@ -435,6 +479,8 @@ public sealed partial class GoKnownLengths {
       } else {
         List<IrExpr> written = [.. expressions.Select(this.Of)];
         output.Add(IrTree.With(statement, written, [.. IrTree.Blocks(statement).Select(block => this.Of(block, open))]));
+        if (this.Filled(statement) is { } filled)
+          output.Add(filled);
       }
 
       // The same field of what may be the same object, and the fields of the object the variable has named.

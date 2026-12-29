@@ -65,7 +65,7 @@ internal sealed partial class Lowering {
         when semantics.GetSymbolInfo(call).Symbol is IMethodSymbol { ContainingType: { Name: "Array" or "Buffer", ContainingNamespace.Name: "System" } } method:
         var position = list.Arguments.IndexOf(argument);
         return method.Name switch {
-          "Fill" or "Clear" or "CopyTo" => position == 0,
+          "Fill" or "Clear" or "CopyTo" or "Reverse" => position == 0,
           "Copy" or "BlockCopy" => position == (method.Parameters.Length == 3 ? 1 : 2),
           _ => false
         };
