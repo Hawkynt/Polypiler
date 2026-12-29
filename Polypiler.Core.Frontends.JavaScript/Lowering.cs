@@ -238,13 +238,23 @@ internal sealed partial class Lowering(TypeInference types) {
     // The statements of the module's initializer are noted with the statement of the source each comes from (#1410).
     var sites = this._model.Candidate == this.ModuleInitializer && this._depth == 0 ? this.ModuleSites : null;
     ++this._depth;
+    var guarded = new List<IrLocal>();
     try {
-      foreach (var statement in list.Where(statement => statement is not FunctionDeclaration)) {
+      var lowering = list.Where(statement => statement is not FunctionDeclaration).ToList();
+      for (var index = 0; index < lowering.Count; ++index) {
+        var statement = lowering[index];
         var before = into.Count;
         this.Statement(statement, into);
         if (sites is not null)
           foreach (var lowered in into.Skip(before))
             sites[lowered] = statement;
+
+        // Behind if (x === null) return ...; the rest of the block reads x present, unless it assigns it (#2850).
+        if (statement is IfStatement { Alternate: null } guard && Ends(guard.Consequent) && this.Narrowed(guard.Test).WhenFalse is { } present
+            && !this._present.Contains(present) && !lowering.Skip(index + 1).Any(rest => Assigns(rest, present))) {
+          this._present.Add(present);
+          guarded.Add(present);
+        }
 
         // What follows a call of no value is never run (#1389).
         if (this._diverged) {
@@ -254,6 +264,8 @@ internal sealed partial class Lowering(TypeInference types) {
       }
     } finally {
       --this._depth;
+      foreach (var present in guarded)
+        this._present.Remove(present);
     }
 
     this.Assign(hoisted, into, start);
@@ -533,7 +545,7 @@ internal sealed partial class Lowering(TypeInference types) {
     }
 
     if (this._returnType != IrType.Void) {
-      into.Add(new IrReturn(this.Value(result.Argument, this._returnType)));
+      into.Add(new IrReturn(this.UndefinedOf(result.Argument, this._returnType, into) ?? this.Value(result.Argument, this._returnType)));
       return;
     }
 
@@ -748,7 +760,7 @@ internal sealed partial class Lowering(TypeInference types) {
     if (init is ObjectExpression && types.IsTable(id))
       return;
 
-    if (declarator is not null && this.View(declarator, variable, into))
+    if (declarator is not null && (this.View(declarator, variable, into) || this.TypedView(declarator, variable, into)))
       return;
 
     this.ViewedBuffer(id, init, variable);
@@ -760,7 +772,8 @@ internal sealed partial class Lowering(TypeInference types) {
       return;
     }
 
-    var value = init is null ? null : this.Value(init, local.Type);
+    // A const read only as a condition is the truth of its value (#2930).
+    var value = init is null ? null : types.IsTruth(variable) ? this.Condition(init) : this.Value(init, local.Type);
     variable.Local = local;
     this._locals.Add(local);
     if (value is null && (local.Type.IsArray || local.Type.IsObject))
@@ -906,11 +919,10 @@ internal sealed partial class Lowering(TypeInference types) {
           throw this.Unsupported(assignment, $"an assignment to the constant {name}");
 
         var place = Read(variable);
-        // undefined from a call of a function that returns nothing, into a variant: the call, then the value (#1593).
-        if (compound is null && place.Type == IrType.Variant && assignment.Right is CallExpression && types.Of(assignment.Right).Kind == JsKind.Undefined) {
+        // undefined from a call of a function that returns nothing: the call, then the value (#1593).
+        if (compound is null && this.UndefinedOf(assignment.Right, place.Type, into) is { } undefined) {
           this._assigned = [.. this._assigned, variable];
-          into.Add(new IrExprStmt(this.Expression(assignment.Right)));
-          into.Add(Write(variable, new IrVariantOf(IrVariantTag.Undefined, null)));
+          into.Add(Write(variable, undefined));
           break;
         }
 
@@ -928,6 +940,15 @@ internal sealed partial class Lowering(TypeInference types) {
         throw this.Unsupported(assignment, $"an assignment to the constant {name}");
       case MemberExpression { Computed: false } member when types.Of(member.Object).Shape is { } shape:
         throw this.Written(member, shape, assignment);
+      case MemberExpression { Computed: true } element when this.ElementsOver(element.Object) is { } over:
+        // An element of a typed array over a buffer of the function is the store of its bytes (#2926).
+        if (compound is not null)
+          throw this.Unsupported(assignment, $"{types.Text(assignment)}, a compound assignment of an element of a typed array over an ArrayBuffer");
+
+        var position = this.Once(this.Index(element.Property), into);
+        var written = this.Stored(this.Element(assignment.Right, Coercion.None) ?? this.Evaluate(assignment.Right), over.Element, false, assignment.Right);
+        into.Add(StoreOver(over, position, written));
+        break;
       case MemberExpression { Computed: true } element:
         var holder = types.Of(element.Object);
         var array = this.Array(element.Object);

@@ -130,7 +130,7 @@ public sealed class ListTests {
     Assert.Multiple(() => {
       Assert.That(Text([List], null, new IrExprStmt(Op(IrCollectionOp.ListRemoveLast, IrType.Optional(IrType.I32), R(List)))), Is.EqualTo("if n := len(*l); n > 0 {\n\t*l = (*l)[:n-1]\n}"));
       Assert.That(Returned(Op(IrCollectionOp.ListRemoveLast, IrType.Optional(IrType.I32), R(List)), null, List),
-        Is.EqualTo("var t *int32\nif n := len(*l); n > 0 {\n\tt = &[]int32{(*l)[n-1]}[0]\n\t*l = (*l)[:n-1]\n}\nreturn t"));
+        Is.EqualTo("var t *int32\nif n := len(*l); n > 0 {\n\tt = new((*l)[n-1])\n\t*l = (*l)[:n-1]\n}\nreturn t"));
     });
   }
 
