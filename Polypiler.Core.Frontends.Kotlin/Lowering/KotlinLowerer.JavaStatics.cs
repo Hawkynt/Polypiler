@@ -13,11 +13,14 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 /// </summary>
 internal sealed partial class KotlinLowerer {
 
+  /// <summary>Whether <c>java</c> at the start of a qualified name is the package: a variable, a property, an object or a class of that name the body sees hides it (#3829).</summary>
+  private bool JavaIsThePackage => this.Scope.Find("java") is null && !this.IsValueName("java") && this.TypeNamed("java") is null;
+
   /// <summary>A call of <c>Integer.f(…)</c>, <c>Long.f(…)</c> or <c>System.arraycopy(…)</c>; <see langword="null"/> where the receiver names no such class.</summary>
   private IrExpr? JavaStatic(KMember member, KCall call) {
     var owner = member.Receiver switch {
       KName { Name: var name } when this.Scope.Find(name) is null && this.TypeNamed(name) is null => name,
-      KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: var qualified } => qualified,
+      KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: var qualified } when this.JavaIsThePackage => qualified,
       _ => null
     };
     if (owner is null || call.Trailing is not null)
@@ -61,6 +64,8 @@ internal sealed partial class KotlinLowerer {
 
     IrExpr Value(int index) => this.Coerce(this.Expression(arguments[index], type), type, arguments[index]);
     switch (member.Name, arguments.Count) {
+      case ("toHexString", 1):
+        return new IrCall(this.HexText(type), IrType.String, [Value(0)]);
       case ("numberOfLeadingZeros", 1):
         return new IrIntrinsic(IrIntrinsicOp.LeadingZeroCount, IrType.I32, [Value(0)]);
       case ("numberOfTrailingZeros", 1):
@@ -223,5 +228,31 @@ internal sealed partial class KotlinLowerer {
     var zero = new IrConst(type, 0);
     return new IrConditional(new IrBinary(IrBinaryOp.Equal, rounded, zero), zero, rounded);
   }
+
+  /// <summary>
+  /// <c>Integer.toHexString</c> and <c>Long.toHexString</c> (#3829): the value read as unsigned, in lower-case
+  /// hexadecimal digits without leading zeros, one digit for zero.
+  /// </summary>
+  private string HexText(IrType type) => this.Helper($"java hex {type}", IrType.String, [new IrLocal("value", type)], parameters => {
+    var rest = new IrLocal("rest", type);
+    var written = new IrLocal("written", IrType.String);
+    IrExpr Digit() {
+      var low = new IrBinary(IrBinaryOp.And, Local(rest), new IrConst(type, 15));
+      return new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String,
+        [new IrStrConst("0123456789abcdef"), type == IrType.I32 ? low : new IrConvert(IrType.I32, low), new IrConst(IrType.I32, 1)]);
+    }
+
+    IrStmt Shifted() => new IrAssign(rest, new IrBinary(IrBinaryOp.ShiftRightLogical, Local(rest), new IrConst(IrType.I32, 4)));
+    return [
+      new IrDeclare(rest, Local(parameters[0])),
+      new IrDeclare(written, Digit()),
+      Shifted(),
+      new IrWhile(new IrBinary(IrBinaryOp.NotEqual, Local(rest), new IrConst(type, 0)), new IrBlock([
+        new IrAssign(written, new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [Digit(), Local(written)])),
+        Shifted()
+      ])),
+      new IrReturn(Local(written))
+    ];
+  });
 
 }
