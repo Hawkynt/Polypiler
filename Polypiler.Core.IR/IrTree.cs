@@ -88,6 +88,7 @@ public static class IrTree {
     IrThrow thrown => [thrown.Exception],
     IrTry attempt => [.. attempt.Catches.Select(clause => clause.Filter).OfType<IrExpr>()],
     IrUsing scope => [scope.Initializer],
+    IrMonitor monitor => [monitor.Target],
     IrForEachCollection loop => [loop.Collection],
     IrYield produced => [produced.Value],
     IrYieldFrom delegated => [delegated.Sequence],
@@ -110,6 +111,7 @@ public static class IrTree {
     IrSwitch choice => [.. choice.Sections.Select(section => section.Body)],
     IrTry attempt => [attempt.Body, .. attempt.Catches.Select(clause => clause.Body), .. attempt.Finally is { } final ? [final] : (IrBlock[])[]],
     IrUsing scope => [scope.Body],
+    IrMonitor monitor => [monitor.Body],
     IrForEachCollection loop => [loop.Body],
     IrForEachSequence loop => [loop.Body],
     IrAlternativeStmt alternative => [alternative.Chosen, alternative.Original],
@@ -225,6 +227,8 @@ public static class IrTree {
         return attempt with { Body = blocks[0], Catches = catches, Finally = attempt.Finally is null ? null : blocks[^1] };
       case IrUsing scope:
         return scope with { Initializer = expressions[0], Body = blocks[0] };
+      case IrMonitor monitor:
+        return monitor with { Target = expressions[0], Body = blocks[0] };
       case IrForEachCollection loop:
         return loop with { Collection = expressions[0], Body = blocks[0] };
       case IrYield produced:

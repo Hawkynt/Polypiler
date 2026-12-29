@@ -102,6 +102,38 @@ internal static class BigNumberUnionCases {
     ]));
   }
 
+  private static IrExpr FromBig(int value) => new IrUnionOf(BigOrNumber, Big, new IrBigConst(value));
+
+  private static IrExpr FromNumber(double value) => new IrUnionOf(BigOrNumber, Number, F(value));
+
+  /// <summary>
+  /// The elements as they move: a list literal in which one element is inserted and the first removed, its copy
+  /// to an array and the list made of that, looped over; and an array literal, read at an index.
+  /// </summary>
+  private static IEnumerable<IrFunction> MovedFunctions() {
+    var (place, list, copy, again, element, tags) = (new IrLocal("i", IrType.I32), new IrLocal("l", List), new IrLocal("a", Array), new IrLocal("m", List), new IrLocal("e", BigOrNumber), new IrLocal("t", IrType.I32));
+    yield return new IrFunction("MovedTags", true, IrType.I32, [place], [list, copy, again, element, tags], new IrBlock([
+      new IrDeclare(list, Op(IrCollectionOp.ListOf, List, FromBig(5), FromNumber(0), FromBig(7))),
+      new IrExprStmt(Op(IrCollectionOp.ListInsert, IrType.Void, R(list), R(place), FromNumber(2.5))),
+      new IrExprStmt(Op(IrCollectionOp.ListRemoveAt, IrType.Void, R(list), I(0))),
+      new IrDeclare(copy, Op(IrCollectionOp.ListCopyToArray, Array, R(list))),
+      new IrExprStmt(Op(IrCollectionOp.ListClear, IrType.Void, R(list))),
+      new IrDeclare(again, Op(IrCollectionOp.ListFromArray, List, R(copy))),
+      new IrStore(R(copy), I(0), FromBig(1)),
+      new IrDeclare(tags, new IrArrayLength(R(copy))),
+      new IrForEachCollection(R(again), EnumerationMode.Live, element, null, new IrBlock([
+        new IrAssign(tags, Plus(new IrBinary(IrBinaryOp.Multiply, R(tags), I(10)), new IrUnionTagOf(R(element))))
+      ])),
+      new IrReturn(R(tags))
+    ]));
+
+    var (literal, at) = (new IrLocal("a", Array), new IrLocal("j", IrType.I32));
+    yield return new IrFunction("LiteralNumber", true, IrType.F64, [at], [literal], new IrBlock([
+      new IrDeclare(literal, new IrIntrinsic(IrIntrinsicOp.ArrayOf, Array, [FromBig(5), FromNumber(0.5)])),
+      new IrReturn(new IrUnionValue(new IrArrayLoad(R(literal), R(at)), Number))
+    ]));
+  }
+
   /// <summary>The module of the cases.</summary>
   public static IrModule Module() {
     var which = new IrLocal("which", IrType.I32);
@@ -145,13 +177,14 @@ internal static class BigNumberUnionCases {
       tags,
       readBig,
       readNumber,
-      .. ArrayFunctions()
+      .. ArrayFunctions(),
+      .. MovedFunctions()
     ]);
   }
 
   /// <summary>
   /// Every call of the cases: each member of the maker, the comparisons, and the lists of no element,
-  /// of one and of eight, cleared at their first, inside, at their last element and past their end.
+  /// of one and of eight, cleared at their first, inside, at their last element and past their end; and the elements moved between lists and arrays.
   /// </summary>
   public static IReadOnlyList<(string Function, int[] Arguments)> Calls() {
     var calls = new List<(string, int[])>();
@@ -167,6 +200,7 @@ internal static class BigNumberUnionCases {
     calls.AddRange([("ArrayTags", [0, 0]), ("ArrayTags", [1, 0]), ("ArrayTags", [8, 3]), ("ArrayTags", [8, 8])]);
     calls.AddRange([("ArrayBig", [8, 3, 2]), ("ArrayBig", [8, 3, 3])]);
     calls.AddRange([("FreshTag", [1, 0]), ("FreshTag", [8, 7]), ("FreshBig", [8, 0])]);
+    calls.AddRange([("MovedTags", [0]), ("MovedTags", [1]), ("MovedTags", [3]), ("LiteralNumber", [0]), ("LiteralNumber", [1])]);
     return calls;
   }
 

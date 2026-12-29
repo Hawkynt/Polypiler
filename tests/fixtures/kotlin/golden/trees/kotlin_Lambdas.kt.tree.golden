@@ -165,29 +165,29 @@ KFile(At: 0:0, Declarations: [
       KInteger(At: 76:40, Value: 9)
       KInteger(At: 76:43, Value: 2)], At: 76:25, Callee: KName(At: 76:19, Name: "listOf")), Name: "numbers")
     KReturn(At: 77:5, Value: KBinary(At: 77:137, Left: KTemplate(At: 77:12, Parts: [
-      KCall(At: 1:13, Callee: KMember(At: 1:8, Name: "any", Receiver: KName(At: 1:1, Name: "numbers")), Trailing: KLambda(At: 1:13, Body: [
-        KExpressionStatement(At: 1:15, Expression: KBinary(At: 1:18, Left: KName(At: 1:15, Name: "it"), Operator: ">", Right: KInteger(At: 1:20, Value: 8)))]))
+      KCall(At: 77:27, Callee: KMember(At: 77:22, Name: "any", Receiver: KName(At: 77:15, Name: "numbers")), Trailing: KLambda(At: 77:27, Body: [
+        KExpressionStatement(At: 77:29, Expression: KBinary(At: 77:32, Left: KName(At: 77:29, Name: "it"), Operator: ">", Right: KInteger(At: 77:34, Value: 8)))]))
       KString(At: 77:12, Value: " ")
-      KCall(At: 1:13, Callee: KMember(At: 1:8, Name: "all", Receiver: KName(At: 1:1, Name: "numbers")), Trailing: KLambda(At: 1:13, Body: [
-        KExpressionStatement(At: 1:15, Expression: KBinary(At: 1:18, Left: KName(At: 1:15, Name: "it"), Operator: ">", Right: KPrefix(At: 1:20, Operand: KInteger(At: 1:21, Value: 2), Operator: "-")))]))
+      KCall(At: 77:53, Callee: KMember(At: 77:48, Name: "all", Receiver: KName(At: 77:41, Name: "numbers")), Trailing: KLambda(At: 77:53, Body: [
+        KExpressionStatement(At: 77:55, Expression: KBinary(At: 77:58, Left: KName(At: 77:55, Name: "it"), Operator: ">", Right: KPrefix(At: 77:60, Operand: KInteger(At: 77:61, Value: 2), Operator: "-")))]))
       KString(At: 77:12, Value: " ")
-      KCall(At: 1:14, Callee: KMember(At: 1:8, Name: "none", Receiver: KName(At: 1:1, Name: "numbers")), Trailing: KLambda(At: 1:14, Body: [
-        KExpressionStatement(At: 1:16, Expression: KBinary(At: 1:19, Left: KName(At: 1:16, Name: "it"), Operator: "==", Right: KBinary(At: 1:28, Left: KName(At: 1:22, Name: "index"), Operator: "*", Right: KInteger(At: 1:30, Value: 2))))]))
+      KCall(At: 77:81, Callee: KMember(At: 77:75, Name: "none", Receiver: KName(At: 77:68, Name: "numbers")), Trailing: KLambda(At: 77:81, Body: [
+        KExpressionStatement(At: 77:83, Expression: KBinary(At: 77:86, Left: KName(At: 77:83, Name: "it"), Operator: "==", Right: KBinary(At: 77:95, Left: KName(At: 77:89, Name: "index"), Operator: "*", Right: KInteger(At: 77:97, Value: 2))))]))
       KString(At: 77:12, Value: " ")
-      KCall(At: 1:15, Callee: KMember(At: 1:8, Name: "count", Receiver: KName(At: 1:1, Name: "numbers")), Trailing: KLambda(At: 1:15, Body: [
-        KExpressionStatement(At: 1:17, Expression: KBinary(At: 1:24, Left: KBinary(At: 1:20, Left: KName(At: 1:17, Name: "it"), Operator: "%", Right: KInteger(At: 1:22, Value: 2)), Operator: "==", Right: KInteger(At: 1:27, Value: 0)))]))
+      KCall(At: 77:118, Callee: KMember(At: 77:111, Name: "count", Receiver: KName(At: 77:104, Name: "numbers")), Trailing: KLambda(At: 77:118, Body: [
+        KExpressionStatement(At: 77:120, Expression: KBinary(At: 77:127, Left: KBinary(At: 77:123, Left: KName(At: 77:120, Name: "it"), Operator: "%", Right: KInteger(At: 77:125, Value: 2)), Operator: "==", Right: KInteger(At: 77:130, Value: 0)))]))
       KString(At: 77:12, Value: " ")]), Operator: "+", Right: KTemplate(At: 78:9, Parts: [
-      KCall(At: 1:21, Callee: KMember(At: 1:8, Name: "firstOrNull", Receiver: KName(At: 1:1, Name: "numbers")), Trailing: KLambda(At: 1:21, Body: [
-        KExpressionStatement(At: 1:23, Expression: KBinary(At: 1:26, Left: KName(At: 1:23, Name: "it"), Operator: ">", Right: KName(At: 1:28, Name: "index")))]))
+      KCall(At: 78:32, Callee: KMember(At: 78:19, Name: "firstOrNull", Receiver: KName(At: 78:12, Name: "numbers")), Trailing: KLambda(At: 78:32, Body: [
+        KExpressionStatement(At: 78:34, Expression: KBinary(At: 78:37, Left: KName(At: 78:34, Name: "it"), Operator: ">", Right: KName(At: 78:39, Name: "index")))]))
       KString(At: 78:9, Value: " ")
-      KCall(At: 1:20, Callee: KMember(At: 1:8, Name: "lastOrNull", Receiver: KName(At: 1:1, Name: "numbers")), Trailing: KLambda(At: 1:20, Body: [
-        KExpressionStatement(At: 1:22, Expression: KBinary(At: 1:25, Left: KName(At: 1:22, Name: "it"), Operator: "<", Right: KName(At: 1:27, Name: "index")))]))
+      KCall(At: 78:69, Callee: KMember(At: 78:57, Name: "lastOrNull", Receiver: KName(At: 78:50, Name: "numbers")), Trailing: KLambda(At: 78:69, Body: [
+        KExpressionStatement(At: 78:71, Expression: KBinary(At: 78:74, Left: KName(At: 78:71, Name: "it"), Operator: "<", Right: KName(At: 78:76, Name: "index")))]))
       KString(At: 78:9, Value: " ")
-      KCall(At: 1:22, Callee: KMember(At: 1:8, Name: "indexOfFirst", Receiver: KName(At: 1:1, Name: "numbers")), Trailing: KLambda(At: 1:22, Body: [
-        KExpressionStatement(At: 1:24, Expression: KBinary(At: 1:27, Left: KName(At: 1:24, Name: "it"), Operator: "==", Right: KInteger(At: 1:30, Value: 9)))]))
+      KCall(At: 78:108, Callee: KMember(At: 78:94, Name: "indexOfFirst", Receiver: KName(At: 78:87, Name: "numbers")), Trailing: KLambda(At: 78:108, Body: [
+        KExpressionStatement(At: 78:110, Expression: KBinary(At: 78:113, Left: KName(At: 78:110, Name: "it"), Operator: "==", Right: KInteger(At: 78:116, Value: 9)))]))
       KString(At: 78:9, Value: " ")
-      KCall(At: 1:21, Callee: KMember(At: 1:8, Name: "indexOfLast", Receiver: KName(At: 1:1, Name: "numbers")), Trailing: KLambda(At: 1:21, Body: [
-        KExpressionStatement(At: 1:23, Expression: KBinary(At: 1:26, Left: KName(At: 1:23, Name: "it"), Operator: ">", Right: KInteger(At: 1:28, Value: 100)))]))])))]), Name: "tests", Parameters: [
+      KCall(At: 78:143, Callee: KMember(At: 78:130, Name: "indexOfLast", Receiver: KName(At: 78:123, Name: "numbers")), Trailing: KLambda(At: 78:143, Body: [
+        KExpressionStatement(At: 78:145, Expression: KBinary(At: 78:148, Left: KName(At: 78:145, Name: "it"), Operator: ">", Right: KInteger(At: 78:150, Value: 100)))]))])))]), Name: "tests", Parameters: [
     KParameter(At: 75:11, Name: "index", Type: KTypeRef(At: 75:18, Name: "Int"))], Result: KTypeRef(At: 75:24, Name: "String"))
   KFunction(At: 81:1, Body: KBlock(At: 81:30, Statements: [
     KVariable(At: 82:5, Initializer: KCall(Arguments: [
@@ -197,26 +197,26 @@ KFile(At: 0:0, Declarations: [
       KInteger(At: 82:40, Value: 9)
       KInteger(At: 82:43, Value: 2)], At: 82:25, Callee: KName(At: 82:19, Name: "listOf")), Name: "numbers")
     KReturn(At: 83:5, Value: KBinary(At: 83:134, Left: KTemplate(At: 83:12, Parts: [
-      KCall(At: 1:15, Callee: KMember(At: 1:8, Name: "sumOf", Receiver: KName(At: 1:1, Name: "numbers")), Trailing: KLambda(At: 1:15, Body: [
-        KExpressionStatement(At: 1:17, Expression: KBinary(At: 1:20, Left: KName(At: 1:17, Name: "it"), Operator: "*", Right: KName(At: 1:22, Name: "it")))]))
+      KCall(At: 83:29, Callee: KMember(At: 83:22, Name: "sumOf", Receiver: KName(At: 83:15, Name: "numbers")), Trailing: KLambda(At: 83:29, Body: [
+        KExpressionStatement(At: 83:31, Expression: KBinary(At: 83:34, Left: KName(At: 83:31, Name: "it"), Operator: "*", Right: KName(At: 83:36, Name: "it")))]))
       KString(At: 83:12, Value: " ")
-      KCall(At: 1:15, Callee: KMember(At: 1:8, Name: "sumOf", Receiver: KName(At: 1:1, Name: "numbers")), Trailing: KLambda(At: 1:15, Body: [
-        KExpressionStatement(At: 1:17, Expression: KBinary(At: 1:29, Left: KCall(At: 1:26, Callee: KMember(At: 1:19, Name: "toLong", Receiver: KName(At: 1:17, Name: "it"))), Operator: "*", Right: KInteger(At: 1:31, Value: 1000000000)))]))
+      KCall(At: 83:58, Callee: KMember(At: 83:51, Name: "sumOf", Receiver: KName(At: 83:44, Name: "numbers")), Trailing: KLambda(At: 83:58, Body: [
+        KExpressionStatement(At: 83:60, Expression: KBinary(At: 83:72, Left: KCall(At: 83:69, Callee: KMember(At: 83:62, Name: "toLong", Receiver: KName(At: 83:60, Name: "it"))), Operator: "*", Right: KInteger(At: 83:74, Value: 1000000000)))]))
       KString(At: 83:12, Value: " ")
-      KCall(At: 1:39, Callee: KMember(At: 1:33, Name: "toInt", Receiver: KBinary(At: 1:29, Left: KCall(At: 1:16, Callee: KMember(At: 1:9, Name: "sumOf", Receiver: KName(At: 1:2, Name: "numbers")), Trailing: KLambda(At: 1:16, Body: [
-        KExpressionStatement(At: 1:18, Expression: KBinary(At: 1:21, Left: KName(At: 1:18, Name: "it"), Operator: "/", Right: KFloat(At: 1:23, Value: 4)))])), Operator: "*", Right: KInteger(At: 1:31, Value: 4))))
+      KCall(At: 83:128, Callee: KMember(At: 83:122, Name: "toInt", Receiver: KBinary(At: 83:118, Left: KCall(At: 83:105, Callee: KMember(At: 83:98, Name: "sumOf", Receiver: KName(At: 83:91, Name: "numbers")), Trailing: KLambda(At: 83:105, Body: [
+        KExpressionStatement(At: 83:107, Expression: KBinary(At: 83:110, Left: KName(At: 83:107, Name: "it"), Operator: "/", Right: KFloat(At: 83:112, Value: 4)))])), Operator: "*", Right: KInteger(At: 83:120, Value: 4))))
       KString(At: 83:12, Value: " ")]), Operator: "+", Right: KTemplate(At: 84:9, Parts: [
-      KCall(At: 1:15, Callee: KMember(At: 1:8, Name: "maxOf", Receiver: KName(At: 1:1, Name: "numbers")), Trailing: KLambda(At: 1:15, Body: [
-        KExpressionStatement(At: 1:17, Expression: KBinary(At: 1:20, Left: KName(At: 1:17, Name: "it"), Operator: "*", Right: KName(At: 1:22, Name: "index")))]))
+      KCall(At: 84:26, Callee: KMember(At: 84:19, Name: "maxOf", Receiver: KName(At: 84:12, Name: "numbers")), Trailing: KLambda(At: 84:26, Body: [
+        KExpressionStatement(At: 84:28, Expression: KBinary(At: 84:31, Left: KName(At: 84:28, Name: "it"), Operator: "*", Right: KName(At: 84:33, Name: "index")))]))
       KString(At: 84:9, Value: " ")
-      KCall(At: 1:15, Callee: KMember(At: 1:8, Name: "minOf", Receiver: KName(At: 1:1, Name: "numbers")), Trailing: KLambda(At: 1:15, Body: [
-        KExpressionStatement(At: 1:17, Expression: KBinary(At: 1:20, Left: KName(At: 1:17, Name: "it"), Operator: "-", Right: KName(At: 1:22, Name: "index")))]))
+      KCall(At: 84:58, Callee: KMember(At: 84:51, Name: "minOf", Receiver: KName(At: 84:44, Name: "numbers")), Trailing: KLambda(At: 84:58, Body: [
+        KExpressionStatement(At: 84:60, Expression: KBinary(At: 84:63, Left: KName(At: 84:60, Name: "it"), Operator: "-", Right: KName(At: 84:65, Name: "index")))]))
       KString(At: 84:9, Value: " ")
       KCall(Arguments: [
-        KInteger(At: 1:14, Value: 1)], At: 1:13, Callee: KMember(At: 1:8, Name: "fold", Receiver: KName(At: 1:1, Name: "numbers")), Trailing: KLambda(At: 1:17, Body: [
-        KExpressionStatement(At: 1:37, Expression: KBinary(At: 1:45, Left: KName(At: 1:37, Name: "product"), Operator: "*", Right: KName(At: 1:47, Name: "value")))], Parameters: [
-        KParameter(At: 1:19, Name: "product")
-        KParameter(At: 1:28, Name: "value")]))])))]), Name: "sums", Parameters: [
+        KInteger(At: 84:89, Value: 1)], At: 84:88, Callee: KMember(At: 84:83, Name: "fold", Receiver: KName(At: 84:76, Name: "numbers")), Trailing: KLambda(At: 84:92, Body: [
+        KExpressionStatement(At: 84:112, Expression: KBinary(At: 84:120, Left: KName(At: 84:112, Name: "product"), Operator: "*", Right: KName(At: 84:122, Name: "value")))], Parameters: [
+        KParameter(At: 84:94, Name: "product")
+        KParameter(At: 84:103, Name: "value")]))])))]), Name: "sums", Parameters: [
     KParameter(At: 81:10, Name: "index", Type: KTypeRef(At: 81:17, Name: "Int"))], Result: KTypeRef(At: 81:23, Name: "String"))
   KFunction(At: 87:1, Expression: KCall(At: 87:55, Callee: KMember(At: 87:48, Name: "first", Receiver: KCall(Arguments: [
     KInteger(At: 87:39, Value: 4)
@@ -242,15 +242,15 @@ KFile(At: 0:0, Declarations: [
       KExpressionStatement(At: 95:32, Expression: KBinary(At: 95:42, Left: KMember(At: 95:34, Name: "weight", Receiver: KName(At: 95:32, Name: "it")), Operator: ">", Right: KName(At: 95:44, Name: "index")))]))), Trailing: KLambda(At: 95:70, Body: [
       KExpressionStatement(At: 95:72, Expression: KMember(At: 95:74, Name: "name", Receiver: KName(At: 95:72, Name: "it")))])), Name: "names")
     KReturn(At: 96:5, Value: KTemplate(At: 96:12, Parts: [
-      KMember(At: 1:6, Name: "name", Receiver: KName(At: 1:1, Name: "heavy"), Safe: true)
+      KMember(At: 96:20, Name: "name", Receiver: KName(At: 96:15, Name: "heavy"), Safe: true)
       KString(At: 96:12, Value: " ")
-      KMember(At: 1:6, Name: "name", Receiver: KName(At: 1:1, Name: "light"), Safe: true)
+      KMember(At: 96:35, Name: "name", Receiver: KName(At: 96:30, Name: "light"), Safe: true)
       KString(At: 96:12, Value: " ")
       KName(At: 96:12, Name: "names")
       KString(At: 96:12, Value: " ")
-      KCall(At: 1:20, Callee: KMember(At: 1:6, Name: "joinToString", Receiver: KName(At: 1:1, Name: "items")), Trailing: KLambda(At: 1:20, Body: [
-        KExpressionStatement(At: 1:22, Expression: KTemplate(At: 1:22, Parts: [
-          KMember(At: 1:3, Name: "weight", Receiver: KName(At: 1:1, Name: "it"))]))]))]))]), Name: "weights", Parameters: [
+      KCall(At: 96:71, Callee: KMember(At: 96:57, Name: "joinToString", Receiver: KName(At: 96:52, Name: "items")), Trailing: KLambda(At: 96:71, Body: [
+        KExpressionStatement(At: 96:73, Expression: KTemplate(At: 96:73, Parts: [
+          KMember(At: 96:78, Name: "weight", Receiver: KName(At: 96:76, Name: "it"))]))]))]))]), Name: "weights", Parameters: [
     KParameter(At: 91:13, Name: "index", Type: KTypeRef(At: 91:20, Name: "Int"))], Result: KTypeRef(At: 91:26, Name: "String"))
   KFunction(At: 99:1, Body: KBlock(At: 99:28, Statements: [
     KExpressionStatement(At: 100:5, Expression: KCall(At: 100:29, Callee: KMember(At: 100:20, Name: "forEach", Receiver: KCall(Arguments: [
@@ -319,8 +319,8 @@ KFile(At: 0:0, Declarations: [
       KString(At: 138:12, Value: " ")
       KName(At: 138:12, Name: "dropped")
       KString(At: 138:12, Value: " ")
-      KCall(At: 1:11, Callee: KMember(At: 1:6, Name: "let", Receiver: KName(At: 1:1, Name: "index")), Trailing: KLambda(At: 1:11, Body: [
-        KExpressionStatement(At: 1:13, Expression: KBinary(At: 1:16, Left: KName(At: 1:13, Name: "it"), Operator: "+", Right: KInteger(At: 1:18, Value: 1)))]))]))]), Name: "scoped", Parameters: [
+      KCall(At: 138:59, Callee: KMember(At: 138:54, Name: "let", Receiver: KName(At: 138:49, Name: "index")), Trailing: KLambda(At: 138:59, Body: [
+        KExpressionStatement(At: 138:61, Expression: KBinary(At: 138:64, Left: KName(At: 138:61, Name: "it"), Operator: "+", Right: KInteger(At: 138:66, Value: 1)))]))]))]), Name: "scoped", Parameters: [
     KParameter(At: 131:12, Name: "index", Type: KTypeRef(At: 131:19, Name: "Int"))], Result: KTypeRef(At: 131:25, Name: "String"))
   KFunction(At: 141:1, Body: KBlock(At: 141:32, Statements: [
     KVariable(At: 142:5, Initializer: KBinary(At: 142:22, Left: KName(At: 142:16, Name: "index"), Operator: "and", Right: KInteger(At: 142:26, Value: 15)), Name: "last")
@@ -334,11 +334,11 @@ KFile(At: 0:0, Declarations: [
       KString(At: 146:12, Value: " ")
       KName(At: 146:12, Name: "squares")
       KString(At: 146:12, Value: " ")
-      KCall(At: 1:17, Callee: KMember(At: 1:10, Name: "count", Receiver: KBinary(At: 1:3, Left: KInteger(At: 1:2, Value: 1), Operator: "..", Right: KName(At: 1:5, Name: "last"))), Trailing: KLambda(At: 1:17, Body: [
-        KExpressionStatement(At: 1:19, Expression: KBinary(At: 1:26, Left: KBinary(At: 1:22, Left: KName(At: 1:19, Name: "it"), Operator: "%", Right: KInteger(At: 1:24, Value: 2)), Operator: "==", Right: KInteger(At: 1:29, Value: 0)))]))
+      KCall(At: 146:47, Callee: KMember(At: 146:40, Name: "count", Receiver: KBinary(At: 146:33, Left: KInteger(At: 146:32, Value: 1), Operator: "..", Right: KName(At: 146:35, Name: "last"))), Trailing: KLambda(At: 146:47, Body: [
+        KExpressionStatement(At: 146:49, Expression: KBinary(At: 146:56, Left: KBinary(At: 146:52, Left: KName(At: 146:49, Name: "it"), Operator: "%", Right: KInteger(At: 146:54, Value: 2)), Operator: "==", Right: KInteger(At: 146:59, Value: 0)))]))
       KString(At: 146:12, Value: " ")
-      KCall(At: 1:16, Callee: KMember(At: 1:9, Name: "count", Receiver: KString(At: 1:1, Value: "kotlin")), Trailing: KLambda(At: 1:16, Body: [
-        KExpressionStatement(At: 1:18, Expression: KBinary(At: 1:28, Left: KBinary(At: 1:21, Left: KName(At: 1:18, Name: "it"), Operator: "==", Right: KChar(At: 1:24, Value: o)), Operator: "||", Right: KBinary(At: 1:34, Left: KName(At: 1:31, Name: "it"), Operator: "==", Right: KChar(At: 1:37, Value: n))))]))]))]), Name: "ranges", Parameters: [
+      KCall(At: 146:81, Callee: KMember(At: 146:74, Name: "count", Receiver: KString(At: 146:66, Value: "kotlin")), Trailing: KLambda(At: 146:81, Body: [
+        KExpressionStatement(At: 146:83, Expression: KBinary(At: 146:93, Left: KBinary(At: 146:86, Left: KName(At: 146:83, Name: "it"), Operator: "==", Right: KChar(At: 146:89, Value: o)), Operator: "||", Right: KBinary(At: 146:99, Left: KName(At: 146:96, Name: "it"), Operator: "==", Right: KChar(At: 146:102, Value: n))))]))]))]), Name: "ranges", Parameters: [
     KParameter(At: 141:12, Name: "index", Type: KTypeRef(At: 141:19, Name: "Int"))], Result: KTypeRef(At: 141:25, Name: "String"))
   KFunction(At: 149:1, Expression: KBinary(At: 149:85, Left: KBinary(At: 149:46, Left: KBinary(At: 149:42, Left: KName(At: 149:36, Name: "index"), Operator: ">", Right: KInteger(At: 149:44, Value: 0)), Operator: "&&", Right: KCall(At: 149:69, Callee: KMember(At: 149:64, Name: "any", Receiver: KCall(Arguments: [
     KInteger(At: 149:56, Value: 1)

@@ -48,12 +48,12 @@ internal sealed partial class Lowering {
         this.Report(unsupported);
       }
 
-      var declared = new IrStructType(symbol.Name) { IsEquatable = type is RecordDeclarationSyntax, Layout = layout };
+      var declared = new IrStructType(this.TypeName(symbol)) { IsEquatable = type is RecordDeclarationSyntax, Layout = layout };
       this._structs[symbol] = declared;
       this._types.Add(declared);
-      if (!names.Add(symbol.Name))
+      if (!names.Add(declared.Name))
         this.Report(new UnsupportedException(type, $"a second struct named {symbol.Name}"));
-      else if (this._enums.Values.Any(named => named.Name == symbol.Name))
+      else if (this._enums.Values.Any(named => named.Name == declared.Name))
         this.Report(new UnsupportedException(type, $"a second type named {symbol.Name}"));
     }
 
@@ -75,7 +75,7 @@ internal sealed partial class Lowering {
   private void Struct(TypeDeclarationSyntax type, IrStructType declared) {
     foreach (var modifier in type.Modifiers)
       if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ReadOnlyKeyword))
-        throw new UnsupportedException(type, modifier.IsKind(SyntaxKind.RefKeyword) ? "ref struct" : $"a {modifier.Text} struct");
+        throw new UnsupportedException(type, $"a {modifier.Text} struct");
 
     if (type.AttributeLists.SelectMany(list => list.Attributes).FirstOrDefault(attribute => !IsLayoutAttribute(attribute)) is { } attribute)
       throw new UnsupportedException(attribute, $"the attribute {attribute.Name}");
@@ -86,8 +86,7 @@ internal sealed partial class Lowering {
     if (type is StructDeclarationSyntax { ParameterList: { } primaryParameters })
       throw new UnsupportedException(primaryParameters, "a primary constructor of a struct");
 
-    if (type.BaseList is not null)
-      throw new UnsupportedException(type.BaseList, "a struct that implements an interface");
+    this.StructInterfaces(type);
 
     var readOnly = type.Modifiers.Any(SyntaxKind.ReadOnlyKeyword);
     var fields = new List<IrField>();
@@ -157,10 +156,17 @@ internal sealed partial class Lowering {
     _ => $"a {member.Kind()} of a struct"
   };
 
-  /// <summary>The type of a field: a truth value, a number, a struct, or an array of numbers.</summary>
+  /// <summary>The type of a field: a truth value, a number, either of them that may be absent, a struct, or an array of numbers. A type no struct of the IR holds is refused.</summary>
   private IrType FieldType(ITypeSymbol type, SyntaxNode node) {
     var mapped = this.Map(type, node);
-    return mapped.Element is { IsStruct: true } ? throw new UnsupportedException(node, $"an array of {mapped.Element} as a field") : mapped;
+    if (mapped.Element is { IsStruct: true })
+      throw new UnsupportedException(node, $"an array of {mapped.Element} as a field");
+
+    return IsHeld(mapped) || mapped is { IsOptional: true, Underlying: { } value } && IsHeld(value) && !value.IsStruct || mapped is { IsMemory: false, IsView: false, Element.IsNumeric: true }
+      ? mapped
+      : throw new UnsupportedException(node, $"a field of the type {type.ToDisplayString()} of a struct");
+
+    static bool IsHeld(IrType type) => type.IsStruct || type.IsNumeric || type.Representation == IrType.Bool;
   }
 
   /// <summary>
@@ -214,7 +220,7 @@ internal sealed partial class Lowering {
   /// <summary>The struct a field of the subset belongs to, as a member access names it, or <see langword="null"/>.</summary>
   private IrField? FieldOf(ExpressionSyntax access) => model.GetSymbolInfo(access).Symbol switch {
     { } element when IsTupleElement(element) => this.TupleField((IFieldSymbol)element, access),
-    { } symbol => this._fields.GetValueOrDefault(symbol),
+    { } symbol => this.AccessedField(symbol, access),
     _ => null
   };
 
@@ -390,5 +396,18 @@ internal sealed partial class Lowering {
     var equal = new IrStructEquals(left, right);
     return op == IrBinaryOp.Equal ? equal : new IrUnary(IrUnaryOp.LogicalNot, equal);
   }
+
+  /// <summary>
+  /// Whether a struct declared without a value is given one field after the other (#3668): C# has the variable from its
+  /// declaration on, a target that makes an object for it needs that object first.
+  /// </summary>
+  private bool IsFilledByFields(VariableDeclaratorSyntax variable, ILocalSymbol symbol)
+    => ScopeOf(variable.Parent!.Parent!).DescendantNodes().OfType<AssignmentExpressionSyntax>().Any(assignment => {
+      var place = assignment.Left;
+      while (place is MemberAccessExpressionSyntax { Expression: var outer })
+        place = outer;
+
+      return place != assignment.Left && place is IdentifierNameSyntax name && name.Identifier.ValueText == symbol.Name && SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(name).Symbol, symbol);
+    });
 
 }

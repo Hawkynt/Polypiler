@@ -1,3 +1,4 @@
+using System.Linq;
 using Acornima;
 using Acornima.Ast;
 
@@ -38,10 +39,16 @@ internal sealed partial class TypeInference {
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "toString" or "toFixed" or "toPrecision" or "toExponential" or "toLocaleString" } } callee }
         when this.Of(callee.Object).Kind is JsKind.Number or JsKind.BigInt or JsKind.Boolean:
         return JsType.String;
+      // The text of an error, name: message (#3703).
+      case CallExpression { Arguments: [], Callee: MemberExpression { Computed: false, Property: Identifier { Name: "toString" } } callee } when IsError(this.Of(callee.Object)):
+        return JsType.String;
       default:
         return null;
     }
   }
+
+  /// <summary>Whether a value is an object of a class over a native error, which has a name and a message (#3703).</summary>
+  internal static bool IsError(JsType type) => type is { Kind: JsKind.Object, Class: { } owner } && owner.Lineage.Any(ancestor => ancestor.IsLibrary);
 
   /// <summary>
   /// The range of a <c>BigInt</c>, or <see langword="null"/> for one without a bound (#2430): <c>x &amp; m</c> of a mask

@@ -155,14 +155,39 @@ public static class IrUnions {
     return new IrUnionOf(type, 0, zero);
   }
 
-  /// <summary>Whether a module uses a union anywhere: in a signature, a local, a global or an expression.</summary>
+  /// <summary>
+  /// Every union type a module names, in the order of first use: of its globals, of each function's parameters,
+  /// locals, result and expressions, and of the fields of its types; the type itself, or one it holds as an
+  /// element, a key, the value of an optional, a member or a part of a signature. An array may be made of a union
+  /// no value or variable of the module has (#3015).
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <returns>The unions, each once.</returns>
+  public static IReadOnlyList<IrUnionType> Named(IrModule module) {
+    ArgumentNullException.ThrowIfNull(module);
+    static IEnumerable<IrType> Types(IrFunction function) => function.Parameters.Concat(function.Locals).Select(local => local.Type).Append(function.ReturnType)
+      .Concat(IrTree.Nodes(function.Body).SelectMany(node => node is IrLambda lambda ? lambda.Locals.Select(local => local.Type).Prepend(lambda.Type) : [node.Type]));
+
+    var (unions, seen, visited) = (new List<IrUnionType>(), new HashSet<IrUnionType>(), new HashSet<IrType>());
+    void Visit(IrType? type) {
+      if (type is null || !visited.Add(type))
+        return;
+
+      if (type.UnionType is { } union && seen.Add(union))
+        unions.Add(union);
+      IEnumerable<IrType?> held = [type.Key, type.Element, type.Underlying, .. type.UnionType?.Members ?? [], .. type.Signature?.Parameters ?? [], type.Signature?.Result];
+      foreach (var part in held)
+        Visit(part);
+    }
+
+    foreach (var type in module.Globals.Select(global => global.Type).Concat(module.Functions.SelectMany(Types)).Concat(module.Types.SelectMany(declared => declared.Fields).Select(field => field.Type)))
+      Visit(type);
+    return unions;
+  }
+
+  /// <summary>Whether a module names a union anywhere (<see cref="Named"/>).</summary>
   /// <param name="module">The module.</param>
   /// <returns><see langword="true"/> when a backend must be able to write one.</returns>
-  public static bool Uses(IrModule module) {
-    ArgumentNullException.ThrowIfNull(module);
-    return module.Globals.Any(global => global.Type.IsUnion)
-      || module.Functions.Any(function => function.ReturnType.IsUnion || function.Parameters.Concat(function.Locals).Any(local => local.Type.IsUnion)
-        || IrTree.Nodes(function.Body).Any(node => node.Type.IsUnion));
-  }
+  public static bool Uses(IrModule module) => Named(module).Count > 0;
 
 }

@@ -188,6 +188,16 @@ internal sealed partial class Lowering {
     _ => throw this.Unsupported(call, "the arguments of an Error other than a message and { cause }")
   };
 
+  /// <summary>
+  /// The constructor of a class that forwards to a native error (#3677) for the arguments of a <c>new</c> or a <c>super(…)</c>,
+  /// and what it hands on: the message - "" of none, as <c>new Error()</c> has - or the message and <c>{ cause }</c>, as
+  /// <c>super(...args)</c> would.
+  /// </summary>
+  private (IrConstructor Constructor, List<IrExpr> Arguments) Forwarded(ClassModel created, Node call, IReadOnlyList<Node> arguments) {
+    var given = this.ErrorArguments(call, arguments);
+    return (created.CreatorOf(given.Count), given);
+  }
+
   /// <summary>The call of the constructor of a native error a class of the file extends: <c>super(m)</c> or <c>super(m, { cause })</c>.</summary>
   private IrCall LibraryConstructor(BaseReference reference, Node node, IrLocalRef self) {
     var arguments = this.ErrorArguments(node, reference.Arguments);

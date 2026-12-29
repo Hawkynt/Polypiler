@@ -86,7 +86,7 @@ public sealed class RebuildCommand {
     var memory = Number(options, "--memory", 1) is { } mebibytes ? (long)mebibytes << 20 : defaults.MemoryBytes;
     var request = new RebuildRequest(directory, new(args[separator + 1], args[(separator + 2)..]), runs) {
       Inputs = this.Inputs(options.GetValueOrDefault("--input") ?? []),
-      Limits = new(wallTime, memory, defaults.OutputBytes, defaults.Processes),
+      Limits = new(wallTime, memory, defaults.OutputBytes, defaults.Processes, defaults.CpuTime),
       Ignore = this.Ignore(out var root)
     };
     var resolver = this._toolchains(root);

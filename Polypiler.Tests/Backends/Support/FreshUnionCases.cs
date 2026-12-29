@@ -19,7 +19,15 @@ internal static class FreshUnionCases {
   ];
 
   /// <summary>The module of the cases.</summary>
-  public static IrModule Module() => new("FreshUnions", [.. Unions.Select(each => Function(each.Function, each.Union))]);
+  public static IrModule Module() => new("FreshUnions", [.. Unions.Select(each => Function(each.Function, each.Union)), Counted()]);
+
+  /// <summary>An array of a union nothing else of the module names, neither a value nor a variable: only its length is read.</summary>
+  private static IrFunction Counted() {
+    var length = new IrLocal("n", IrType.I32);
+    return new IrFunction("FreshCount", true, IrType.I32, [length], [], new IrBlock([
+      new IrReturn(new IrArrayLength(new IrNewArray(IrType.Array(IrType.Union(IrType.BigInt, IrType.Bool)), new IrLocalRef(length))))
+    ]));
+  }
 
   private static IrFunction Function(string name, IrType union) {
     var (fresh, length, at, element) = (new IrLocal("a", IrType.Array(union)), new IrLocal("n", IrType.I32), new IrLocal("j", IrType.I32), new IrLocal("e", union));
@@ -36,7 +44,7 @@ internal static class FreshUnionCases {
     ]));
   }
 
-  /// <summary>Every call: an array of one element and the last of eight.</summary>
+  /// <summary>Every call: an array of one element and the last of eight, and the lengths.</summary>
   public static IReadOnlyList<(string Function, int[] Arguments)> Calls()
-    => [.. Unions.SelectMany(each => new (string, int[])[] { (each.Function, [1, 0]), (each.Function, [8, 7]) })];
+    => [.. Unions.SelectMany(each => new (string, int[])[] { (each.Function, [1, 0]), (each.Function, [8, 7]) }), ("FreshCount", [0]), ("FreshCount", [3])];
 }

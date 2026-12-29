@@ -16,10 +16,10 @@ namespace Polypiler.Tests.Acceptance.Go;
 /// The steps of <c>be-go-module-init.feature</c> (#2888, #3095), <c>be-go-names.feature</c> (#3096, #3199, #3200),
 /// <c>be-go-integral-floats.feature</c> (#3097), <c>be-go-list-stores.feature</c> (#3102, #3414) <c>be-go-append-loops.feature</c> (#3103),
 /// <c>be-go-wrapping.feature</c> (#3106), <c>be-go-joined-appends.feature</c> (#3107), <c>be-go-decided-conditions.feature</c>
-/// (#3113, #3114, #3294) and <c>be-go-float-counters.feature</c> (#3121, #3135) in <c>tests/features/lang/go</c>: the module translated as <c>translate</c> does it, vetted, built and run by the pinned go, its values the published or
+/// (#3113, #3114, #3294), <c>be-go-float-counters.feature</c> (#3121, #3135), <c>be-go-whole-bounds.feature</c> (#3908, #3909, #3910, #3919) and <c>be-go-word-numbers.feature</c> (#3605) in <c>tests/features/lang/go</c>: the module translated as <c>translate</c> does it, vetted, built and run by the pinned go, its values the published or
 /// written-out ones and the interpreter's.
 /// </summary>
-[Binding, Scope(Feature = "Go backend: the module initializer"), Scope(Feature = "Go backend: names"), Scope(Feature = "Go backend: writes inside a list"), Scope(Feature = "Go backend: loops that append an array"), Scope(Feature = "Go backend: bit operations on the type they end in"), Scope(Feature = "Go backend: appends that follow each other"), Scope(Feature = "Go backend: conditions the types decide"), Scope(Feature = "Go backend: whole-number arithmetic"), Scope(Feature = "Go backend: counters of loops"), Scope(Feature = "Go backend: indexes a test proves whole"), Scope(Feature = "Go backend: functions that are one operator")]
+[Binding, Scope(Feature = "Go backend: the module initializer"), Scope(Feature = "Go backend: names"), Scope(Feature = "Go backend: writes inside a list"), Scope(Feature = "Go backend: loops that append an array"), Scope(Feature = "Go backend: bit operations on the type they end in"), Scope(Feature = "Go backend: appends that follow each other"), Scope(Feature = "Go backend: conditions the types decide"), Scope(Feature = "Go backend: whole-number arithmetic"), Scope(Feature = "Go backend: counters of loops"), Scope(Feature = "Go backend: whole numbers below bounds, through lengths and behind checks"), Scope(Feature = "Go backend: indexes a test proves whole"), Scope(Feature = "Go backend: functions that are one operator"), Scope(Feature = "Go backend: numbers that are words")]
 public sealed class GoInitializerSteps {
 
   /// <summary>The CRC-32 table of RFC 1952 section 8, computed by a function that takes and gives nothing.</summary>
@@ -90,6 +90,21 @@ public sealed class GoInitializerSteps {
   [Then("^the package does not contain \"(.*)\"$")]
   public void DoesNotContain(string text) => Assert.That(this.Text, Does.Not.Contain(text));
 
+  /// <summary>The calls the compiler reports as inlined (#3958).</summary>
+  [Then("^the go compiler inlines the calls of \"(.*)\"$")]
+  public void Inlines(string function) => Assert.That(this.Inlined(), Does.Contain(function));
+
+  [Then("^the go compiler does not inline the calls of \"(.*)\"$")]
+  public void DoesNotInline(string function) {
+    Assert.That(this.Text, Does.Contain($"return {function}("));
+    Assert.That(this.Inlined(), Is.Not.Empty.And.No.Member(function));
+  }
+
+  private IReadOnlyList<string> Inlined() {
+    new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+    return GoDriver.Inlined(this._translation!.Files!);
+  }
+
   [Then("^\"(.*)\" of nothing is (\\d+)$")]
   public void Gives(string function, string value) => this.Runs([new(function, [])], [value]);
 
@@ -97,12 +112,13 @@ public sealed class GoInitializerSteps {
   public void Gives(string function, int first, string firstValue, int second, string secondValue)
     => this.Runs([new(function, [first]), new(function, [second])], [firstValue, secondValue]);
 
-  /// <summary>The panic of the checked conversion, which the interpreter's trap stands for.</summary>
+  /// <summary>The panic of Go's own test of the index, where the interpreter traps for the overflow in front of it (#3461).</summary>
   [Then("^\"(.*)\" of (\\d+) panics with \"(.*)\"$")]
   public void Panics(string function, int argument, string message) {
-    Assert.That(this.Text, Does.Contain($"panic(\"{message}\")"));
     var call = new PrototypeCall(function, [argument]);
-    this.Runs([call], [PrototypeFixture.InterpretedOutcome(this._module!, call)]);
+    Assert.That(PrototypeFixture.InterpretedOutcome(this._module!, call), Does.StartWith("trap: "), "the interpreter");
+    new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+    Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, [call]), Is.EqualTo(new[] { "trap: " + message }), "go");
   }
 
   private void Runs(IReadOnlyList<PrototypeCall> calls, IReadOnlyList<string> values) {

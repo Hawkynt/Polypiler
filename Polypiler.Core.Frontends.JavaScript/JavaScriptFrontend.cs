@@ -206,6 +206,18 @@ public static partial class JavaScriptFrontend {
     + "than the Array: the imported code copies it into the list or the wider array, so a write through one is not seen through the "
     + "other, where JavaScript has the one Array");
 
+  /// <summary>
+  /// The caveat of a module that calls <c>localeCompare</c> (#3007): the translation has the collation of ASCII only, so a string
+  /// beyond it raises a <c>NotSupportedException</c> where JavaScript returns its order.
+  /// </summary>
+  public const string LocaleCompareCaveat = "js-locale-compare";
+
+  private static readonly ImportCaveat _localeCompare = new(
+    LocaleCompareCaveat,
+    "localeCompare is ICU's root collation of ASCII strings: where either string holds a code unit beyond U+007F JavaScript returns "
+    + "its order, the imported code raises a NotSupportedException; a default locale that orders ASCII otherwise than root, such as "
+    + "da or lt, gives JavaScript another order");
+
   private static readonly ImportCaveat _frozen = new(
     Frozen,
     "an Array is handed to Object.freeze, which the imported code takes as the array itself: a later write to one of its "
@@ -274,7 +286,7 @@ public static partial class JavaScriptFrontend {
       return Refused([SyntaxErrorDescriptor.At(failure!.Description, path, failure.LineNumber, failure.Column + 1)]);
 
     // The probes of the host are decided as node decides them (#2687).
-    var program = HostProbes.Rewrite(ArrayCalls.Rewrite(parsed));
+    var program = Tuples.Rewrite(HostProbes.Rewrite(ArrayCalls.Rewrite(parsed)));
 
     if (exports is { Count: 0 })
       exports = null;
@@ -283,7 +295,7 @@ public static partial class JavaScriptFrontend {
     // Each import with copies may group their calls again, a few times at most (#2647).
     // The values of the variables of the module a call computes when it loads, which an import folds, are constants of the next (#2754).
     var folded = new Dictionary<string, object>();
-    ImportResult Run(Dictionary<Node, (IFunction Function, int Copy)> given, bool regroup, out Dictionary<Node, (IFunction Function, int Copy)> wanted) {
+    ImportResult Run(Dictionary<CallSite, (IFunction Function, int Copy)> given, bool regroup, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted) {
       var run = Imported(path, source, program, comments, exports, entryLine, contracts, given, regroup, folded, out wanted, out var computed);
       if (computed.Count == 0)
         return run;
@@ -309,14 +321,16 @@ public static partial class JavaScriptFrontend {
   /// and the file has to be imported again.
   /// </summary>
   private static ImportResult Imported(string path, string source, Program program, List<Comment> comments, IReadOnlyCollection<string>? exports, int entryLine, bool contracts,
-      Dictionary<Node, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<Node, (IFunction Function, int Copy)> wanted,
+      Dictionary<CallSite, (IFunction Function, int Copy)> copies, bool regroup, Dictionary<string, object> folded, out Dictionary<CallSite, (IFunction Function, int Copy)> wanted,
       out Dictionary<string, object> computed) {
     wanted = [];
     computed = [];
     var errors = new ErrorLibrary(program);
     var collector = new FunctionCollector(source, comments) { Errors = errors, EntryLine = entryLine };
     var candidates = collector.Collect(program);
-    var redirects = Copies(candidates, copies);
+    var redirects = Copies(candidates, copies, candidate => exports is null ? candidate.IsPublic : exports.Contains(candidate.Name));
+    // The copies by the constant key the calls pass (#2955), named after the key: the copies by kind are named after their types below.
+    var keyCopies = KeyCopies(candidates, program, redirects);
     var constants = collector.Constants;
     var classes = collector.Classes;
     var enums = collector.EnumObjects;
@@ -324,7 +338,7 @@ public static partial class JavaScriptFrontend {
       // A native error is a class wherever no class of the file has its name.
       Classes = classes.GroupBy(owner => owner.Name).Select(group => group.First())
         .Concat(errors.ByName.Values.Where(error => classes.All(owner => owner.Name != error.Name))).ToDictionary(owner => owner.Name),
-      Redirects = redirects,
+      Redirects = keyCopies.Count == 0 ? redirects : redirects.Concat(keyCopies).ToDictionary(),
       Enums = enums.ToDictionary(named => named.Name),
       Typedefs = Typedefs.Read(program, source, comments),
       Contracts = contracts
@@ -360,7 +374,8 @@ public static partial class JavaScriptFrontend {
     }
 
     // The copies may tell apart arrays the first pass saw joined: their calls are grouped again, and the file imported again (#2647).
-    if (regroup && copies.Count > 0 && Regrouped(inference, models, copies) is { Count: > 0 } regrouped) {
+    // So may the calls the copies make, of copies of their own (#2839).
+    if (regroup && copies.Count > 0 && (Regrouped(inference, models, copies) is { Count: > 0 } grouped ? grouped : Cascaded(inference, models, copies)) is { Count: > 0 } regrouped) {
       wanted = regrouped;
       return Refused([]);
     }
@@ -379,6 +394,9 @@ public static partial class JavaScriptFrontend {
     inference.Sign(models);
     // The class of every typedef JSDoc names is a class of the module (#1409).
     classes = [.. classes, .. inference.Typedefs.Used];
+    // A field of Arrays and typed arrays that Array.isArray tells apart carries the kind of its value (#2792).
+    inference.Kinds.Mark(models, inference);
+    diagnostics.AddRange(inference.Kinds.Refused.Select(refused => inference.Diagnose(refused.Node, UnsupportedDescriptor, $"'{refused.What}' is not supported yet")));
     Classes.Declare(classes, inference, diagnostics);
     // A class that hides a method of its base matters where the module may hold its objects: it, or a class below it, is made or exported (#2371).
     var made = Made(program);
@@ -450,13 +468,15 @@ public static partial class JavaScriptFrontend {
     lowered.AddRange(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.Closure(lowering.Helpers));
     ModuleState.CheckInitializers(state, lowered, lowering, diagnostics);
     ModuleState.CheckOrder(state, initializer is null ? null : functions.GetValueOrDefault(initializer), lowered, classes.Select(owner => owner.Ir), lowering.ModuleSites, lowering, diagnostics);
+    ModuleState.CheckConstants(state, lowered, classes.Select(owner => owner.Ir), constants, lowering, diagnostics);
     if (diagnostics.Count > 0)
       return Refused(diagnostics);
 
     var module = new IrModule(
       Path.GetFileNameWithoutExtension(path),
       lowered,
-      [.. constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant), .. Lowering.Casing.Constants(casing.Select(function => function.Name).ToHashSet(StringComparer.Ordinal))]) {
+      [.. constants.Where(lowering.Constants.Contains).Select(constant => constant.Constant), .. Lowering.Casing.Constants(casing.Select(function => function.Name).ToHashSet(StringComparer.Ordinal)),
+      .. Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.Constants(lowered.Select(function => function.Name))]) {
       Types = [.. enums.Select(named => named.Type).OfType<IrEnumType>(), .. lowering.Structs(lowered, inference.Shapes), .. classes.Select(owner => owner.Ir)],
       Globals = [.. state.Select(global => global.Global!)],
       Initializer = assigning?.Name ?? initializer?.Name,
@@ -502,6 +522,9 @@ public static partial class JavaScriptFrontend {
 
     if (lowering.CopiesArray)
       caveats.Add(_arrayCopy);
+
+    if (lowering.Helpers.Contains(Polypiler.Core.Frontends.JavaScript.Semantics.JsHelpers.LocaleCompare))
+      caveats.Add(_localeCompare);
 
     var ordered = models.Where(model => !model.Candidate.IsNested).OrderBy(model => model.Candidate.Anchor.Start).ToList();
     var integers = Signatures(ordered, parameter => parameter.IsIntegerByUse && parameter.Parameter!.Type.IsWord);

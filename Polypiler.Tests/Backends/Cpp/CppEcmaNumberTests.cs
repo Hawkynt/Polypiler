@@ -216,7 +216,7 @@ public sealed class CppEcmaNumberTests {
     }
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void Program_GivesWhatNodeGives_InEveryStandard() {
     var driver = new StringBuilder("""
       #include "numbers.hpp"
@@ -251,7 +251,7 @@ public sealed class CppEcmaNumberTests {
   }
 
   /// <summary><c>Math.round</c> of a binary32 number stays one: the sum of a floor and 1 is exact below 2^23, and nothing above has a fraction.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void RoundHalfUp_OfABinary32_GivesWhatTheInterpreterGives() {
     var x = L("x", IrType.F32);
     var module = new IrModule("Rounds", [Function("roundSingle", IrType.F32, [x], new IrReturn(new IrIntrinsic(IrIntrinsicOp.RoundHalfUp, IrType.F32, [R(x)])))]);
@@ -292,13 +292,6 @@ public sealed class CppEcmaNumberTests {
     var x = L("x", IrType.F64);
     var alone = new IrModule("Word", [Function("word", IrType.I32, [x], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ToInt32, IrType.I32, [R(x)])))]);
     Assert.That(CppEmitter.Emit(alone)[1].Content, Does.Contain("return ply_to_int32(x);").And.Not.Contain("ply_round_half_up").And.Not.Contain("ply_parse_int_ecma"));
-  }
-
-  [Test]
-  public void ParseFloat_IsStillRefused() {
-    var s = L("s", IrType.String);
-    var module = new IrModule("Reals", [Function("real", IrType.F64, [s], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ParseFloatEcma, IrType.F64, [R(s)])))]);
-    Assert.That(CppEmitter.Check(module).Select(problem => problem.Code), Is.EqualTo(new[] { CppEmitter.UnsupportedIntrinsicCode }));
   }
 
 }

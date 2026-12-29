@@ -29,15 +29,21 @@ internal static class Classes {
       var fields = new List<IrField>();
       foreach (var field in owner.Fields) {
         var type = field.Variable.Type;
-        if (type is { Kind: JsKind.Conflict, IsDynamic: false, IsBigOrNumber: false })
+        if (type is { Kind: JsKind.Conflict, IsDynamic: false })
           diagnostics.Add(inference.Diagnose(field.Variable.Evidence ?? field.Variable.Declaration, JavaScriptFrontend.MixedKindsDescriptor, $"'{field.Key}' holds both {type.Kinds.First} and {type.Kinds.Second}"));
 
         // A view stored into a field is a memory (Stored), so every type a field reaches is one the IR lets a field of a class have.
-        var ir = type is { Kind: JsKind.Conflict, IsDynamic: false, IsBigOrNumber: false } ? IrType.F64 : type.Ir ?? IrType.F64;
+        var ir = type is { Kind: JsKind.Conflict, IsDynamic: false } ? IrType.F64 : type.Ir ?? IrType.F64;
 
         // A field derived classes declare accessors over is a virtual property, backed by a private field of a name no key spells (#1402).
         field.Ir = new IrField(ClassModel.IrName(field.Key) + (field.IsVirtual ? "$" : ""), ir, owner.IsValue) { Visibility = field.IsPrivate || field.IsVirtual ? IrVisibility.Private : IrVisibility.Public };
         fields.Add(field.Ir);
+        // A field of Arrays and typed arrays that Array.isArray tells apart carries the kind of its value beside it (#2792).
+        if (inference.Kinds.IsTagged(field)) {
+          field.Kind = new IrField(field.Ir.Name + "$isArray", IrType.Bool, owner.IsValue) { Visibility = IrVisibility.Public };
+          fields.Add(field.Kind);
+        }
+
         if (field.IsVirtual) {
           field.Getter = new IrMethod(ClassModel.IrName(field.Key), $"{owner.Name}.get_{ClassModel.IrName(field.Key)}", false) { Kind = IrMethodKind.Getter, Dispatch = IrDispatch.Virtual };
           field.Setter = new IrMethod(ClassModel.IrName(field.Key), $"{owner.Name}.set_{ClassModel.IrName(field.Key)}", false) { Kind = IrMethodKind.Setter, Dispatch = IrDispatch.Virtual };
@@ -70,6 +76,19 @@ internal static class Classes {
     }
   }
 
+  /// <summary>
+  /// The constructor of a class that forwards to a native error taking the message, or the message and the cause: it calls
+  /// the constructor of its base of that arity, the native error's or the forwarding one of a class between (#3677).
+  /// </summary>
+  private static IrFunction Forwarding(ClassModel owner, int arity, IrConstructor constructor) {
+    var receiver = new IrLocal("this", IrType.Object(owner.Ir));
+    List<IrLocal> parameters = [.. new[] { new IrLocal("message", IrType.String), new IrLocal("cause", IrExceptionClass.Reference) }.Take(arity)];
+    var @base = owner.Base!;
+    var called = @base.IsLibrary ? IrExceptionClass.Constructor(@base.Ir, arity) : @base.CreatorOf(arity);
+    var call = new IrCall(called.Function, IrType.Void, [new IrLocalRef(receiver), .. parameters.Select(parameter => new IrLocalRef(parameter))]);
+    return new IrFunction(constructor.Function, false, IrType.Void, [receiver, .. parameters], [], new IrBlock([new IrExprStmt(call)]));
+  }
+
   /// <summary>The accessor of the virtual property of a field that a getter or a setter of a derived class overrides.</summary>
   private static IrMethod Accessor(ClassField field, MemberKind kind) => kind == MemberKind.Getter ? field.Getter! : field.Setter!;
 
@@ -88,7 +107,11 @@ internal static class Classes {
   public static List<IrFunction> Define(IReadOnlyList<ClassModel> classes, TypeInference inference) {
     var made = new List<IrFunction>();
     foreach (var owner in classes) {
-      if (owner.Constructor is null) {
+      if (owner.Forwards) {
+        // A class over a native error without a constructor down to it hands each arity the file uses on to its base (#3677).
+        foreach (var (arity, constructor) in owner.Forwarding.Prepend(new(1, owner.Creator!)))
+          made.Add(Forwarding(owner, arity, constructor));
+      } else if (owner.Constructor is null) {
         // A class without a constructor takes the parameters of the nearest one it inherits and passes them on (#1369).
         var receiver = new IrLocal("this", IrType.Object(owner.Ir));
         List<IrLocal> parameters = owner.Initial is { } initial ? [.. inference.ModelOf(initial).Parameters.Select(parameter => new IrLocal(parameter.Name, parameter.Parameter!.Type))] : [];
@@ -130,8 +153,21 @@ internal static class Classes {
         properties.Add(new IrProperty(ClassModel.IrName(field.Key), field.Ir.Type) { Getter = field.Getter, Setter = field.Setter });
       }
 
-      owner.Ir.DefineMembers([owner.Creator!], [.. owner.Members.Select(member => owner.Methods[member]), .. virtuals.SelectMany(field => (IrMethod[])[field.Getter!, field.Setter!])], properties,
+      owner.Ir.DefineMembers([owner.Creator!, .. owner.Forwarding.Values], [.. owner.Members.Select(member => owner.Methods[member]), .. virtuals.SelectMany(field => (IrMethod[])[field.Getter!, field.Setter!])], properties,
         [.. owner.Statics.Values.Select(field => field.Global!)]);
+      // An error that names itself has the text node gives it, name: message, as its own (#3703): the text an uncaught error
+      // shows where a target makes it the object's text, as C#'s ToString.
+      if (owner.Base is { IsLibrary: true } && owner.OwnField("name") is { Ir: { } named }) {
+        var self = new IrLocal("this", IrType.Object(owner.Ir));
+        var name = new IrFieldLoad(new IrLocalRef(self), named);
+        var message = new IrFieldLoad(new IrLocalRef(self), owner.Field("message")!.Ir!);
+        IrExpr Empty(IrExpr text) => new IrBinary(IrBinaryOp.Equal, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [text]), new IrConst(IrType.I32, 0));
+        var joined = new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [name, new IrStrConst(": ")]), message]);
+        var text = $"{owner.Name}$text";
+        made.Add(new IrFunction(text, false, IrType.String, [self], [],
+          new IrBlock([new IrReturn(new IrConditional(Empty(name), message, new IrConditional(Empty(message), name, joined)))])));
+        owner.Ir.DefineValue(null, [], text);
+      }
     }
 
     return made;

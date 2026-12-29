@@ -18,7 +18,10 @@ Related: [repository README](../../README.md) · [ADR 0300, static types first](
   - **Equality.** Two union types are equal when their members are.
   - **Where a union may appear.** A union is a local, a parameter, a result or a global, and the
     element of an array or a list (#3015). The verifier checks a union a type holds, as an element, a
-    key or the value of an optional, as it checks one declared directly.
+    key or the value of an optional, as it checks one declared directly. No search looks for a union in
+    a list: the verifier refuses `ListContains`, `ListIncludesSameValueZero`, `ListIndexOfEquals` and
+    `ListIndexOfStrict` with the reason `<op> of a <l>, whose elements no search compares`, as the targets'
+    own searches disagree (Python finds the BigInt 5 as the float 5.0, .NET finds a NaN).
   - **A new array of a union** holds in every element its first member holding that member's zero
     (`IrUnions.Fresh`), so the first member is a number, `bool` or a BigInt; the verifier refuses any
     other with the reason `a new array of <u>, whose first member <m> has no zero`. The elements may

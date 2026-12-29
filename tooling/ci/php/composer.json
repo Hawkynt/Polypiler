@@ -1,0 +1,15 @@
+{
+  "name": "polypiler/php-artifacts",
+  "description": "The PHP packages the layer pyperl fetches once into its Composer cache (#727): phpunit and php-parser at the versions of tooling/toolchains.lock.",
+  "type": "project",
+  "license": "LGPL-3.0-or-later",
+  "require": {
+    "php": ">=8.5",
+    "nikic/php-parser": "5.10.0",
+    "phpunit/phpunit": "13.5.2"
+  },
+  "config": {
+    "platform": { "php": "8.5.12" },
+    "sort-packages": true
+  }
+}

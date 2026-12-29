@@ -89,7 +89,7 @@ public sealed class JvmMissingElementTests {
   private static void Stays(IrExpr result, string what) => Assert.That(HasNaN(Checked(Module(result))), Is.True, what);
 
   /// <summary>Test design 1 and 2.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void ASumWithAMissingElement_IsComputedWithIntegers() => Assert.Multiple(() => {
     var (element, other, word) = (Element(R(_i)), Element(R(_j)), Float(R(_a)));
     foreach (var convert in new Func<IrExpr, IrExpr>[] { ToInt32, ToUint32 }) {

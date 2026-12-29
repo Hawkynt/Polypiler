@@ -138,7 +138,7 @@ public static partial class GoEmitter {
       var (pointer, text) = first ? (0, 1) : (1, 0);
       operands[pointer] = this.Named(operands[pointer], _nullableString);
       // The other string is evaluated whether the pointer is nil or not.
-      if (this.Calls(first ? right : left) || ReadsState(first ? right : left))
+      if (this.Calls(first ? right : left) || this.ReadsState(first ? right : left))
         operands[text] = this.Hoist(operands[text], IrType.String);
 
       var test = new GoBinary(operands[pointer], op == "==" ? "!=" : "==", Name("nil")) { Type = IrType.Bool };
@@ -170,11 +170,14 @@ public static partial class GoEmitter {
     private const string NullReference = "null reference";
 
     /// <summary>Refuses a function as a value whose type would say <c>*string</c> where the type of the function value says <c>string</c>.</summary>
-    private GoExpr FunctionValue(string function) {
+    private GoExpr FunctionValue(string function) => this.AsFunctionValue(function, Name(this._functions[function]));
+
+    /// <summary>What names a function or a method of an object as a value; refused like <see cref="FunctionValue"/>.</summary>
+    private GoExpr AsFunctionValue(string function, GoExpr value) {
       if (this._byName.TryGetValue(function, out var named) && (this.ResultType(named) != named.ReturnType || named.Parameters.Any(parameter => this.PlaceType(function, parameter) != parameter.Type)))
         return this.Inexpressible($"the function value '{function}' of a string that may be null");
 
-      return Name(this._functions[function]);
+      return value;
     }
 
   }

@@ -1,0 +1,121 @@
+---
+name: Visual Basic (VB6 / VBA)
+table: languages
+order: 200
+dialect: `visualbasic/vb6`, `vba6`, `vba7`, `vba7-64` (64-bit host, `LongLong`); standard modules (`.bas`)
+reads: partial
+writes: partial
+sources: visualbasic
+targets: visualbasic:visualbasic/
+---
+
+# Visual Basic (VB6 / VBA)
+
+Classic dialect checked against LibreOffice Basic in VBA mode (ADR 2600).
+The frontend parses standard modules with a parser generated from the grammar of [MS-VBAL] (`vba.pgram`,
+ADR 1000),
+read in the dialect `--vb-dialect` names (`LongLong` and its `^` only on `vba7-64`,
+the default),
+and imports `Boolean`,
+`Byte`,
+`Integer` (16 bits),
+`Long`,
+`LongLong`,
+`Single`,
+`Double`,
+`String`,
+user-defined `Type`s,
+`Enum`s,
+constants and module variables,
+arrays with their lower bound and `Option Base`,
+`ReDim [Preserve]`/`Erase`,
+`If`/`ElseIf`,
+`Select Case` (values,
+ranges,
+`Is`),
+`For`/`Next` with `Step`,
+`Do`/`Loop`/`While`/`Wend`,
+`Exit`,
+procedures with `ByVal`,
+unassigned `ByRef` and `Optional` parameters,
+the overflow (error 6),
+division (11) and subscript (9) traps,
+banker's rounding of `CInt`/`CLng`/`CByte`,
+`\` and `Mod`,
+`And`/`Or` evaluating both operands,
+string functions by code unit (`UCase`/`LCase` of ASCII and Latin-1,
+`Trim`/`LTrim`/`RTrim`,
+`Replace`,
+`Split`/`Join` over `Variant` arrays,
+`InStr` and `InStrRev` with a constant comparison,
+`StrReverse`, #1875,
+`Round` to places,
+`FormatNumber` with the locale's separators, #1937),
+`On Error GoTo` with a handler at the end,
+`On Error Resume Next`,
+`Resume Next` handlers and `Err.Number`/`Description`/`Clear`/`Raise` (any number,
+with a source and a description),
+`Variant` (untyped and `As Variant` variables,
+parameters and results,
+`Empty`,
+`Null`,
+`IsEmpty`/`IsNull`/`VarType`/`TypeName`/`IsNumeric`/`CVar`):
+a local of one kind assigned before every read becomes that type,
+a parameter or result clones per call signature across the module (a `Public` procedure keeps its declared one),
+every other one the IR's dynamic type `variant`,
+with VBA's promotion instead of overflow,
+`Empty` and `Null` propagation,
+bitwise operators with their `Null` rules,
+the built-ins of a `Variant` of several kinds converting it as VBA does (#1806),
+`Variant` arrays and `Array(…)`;
+the text of `Single`/`Double` (15/7 digits,
+`1E+20`) and `String`-to-number coercion (`CDbl`,
+`Val`,
+`IsNumeric`,
+arithmetic) in the locale `--vb-locale` states (`en-US`,
+`en-GB`,
+`de-DE`,
+`fr-FR`);
+`Currency` (scaled `i64`,
+banker's rounding,
+error 6) and `Date` (`#…#` literals,
+`DateSerial`/`TimeSerial`/`Year`…`Second`/`Weekday`,
+`DateDiff` in every interval, #1968) as types and `Variant` tags;
+`Debug.Print` with its output list (`;`,
+`,` to print zones of 14 columns,
+`Tab`,
+`Spc`,
+a number's sign slot,
+a line left open by a trailing separator through the host's write, #1810);
+it refuses the text of a `Date`,
+`Decimal`,
+objects,
+class modules,
+`GoSub`,
+`GoTo`,
+`With`,
+`For Each`,
+assigned `ByRef` parameters and `String`/`Boolean` arrays with `PLY2645`–`PLY2648`.
+The backend writes `Option Explicit` modules whose 32-bit wrapping arithmetic,
+unsigned values,
+shifts,
+divisions and narrowing conversions are exact helpers,
+short-circuit operators and conditionals as statements,
+every loop a `Do` loop with `GoTo` labels for `continue`,
+switches as `Select Case`,
+records as `Public Type`,
+arrays from 0 (returned in a `Variant`),
+module state initialized on first use,
+and `try`/`catch`/`throw` as `On Error GoTo` with an error-number dispatch,
+the dynamic type as `Variant` (a currency only for `vba7-64`),
+Visual Basic's number text as `CStr` with the separator normalised,
+an [optional](../reference/optional-values.md) string or array as a `Variant` that is `Empty` for none (#1756),
+a closed union of numbers,
+Booleans and strings as a `Variant` read by `VarType` (error 13 for another member, #1604);
+`LongLong` only for `vba7-64`;
+it refuses classes,
+closures,
+collections,
+iterators,
+async,
+non-finite float constants and wrapping 64-bit arithmetic with `PLY2655`–`PLY2658`.

@@ -275,6 +275,7 @@ public sealed class UnionTests {
     Assert.That(IrUnions.Uses(Module(IrType.I32, [new IrLocal("u", _numberOrText)], [], new IrReturn(new IrUnionTagOf(new IrLocalRef(new IrLocal("u", _numberOrText))))) with { }), Is.True);
     Assert.That(IrUnions.Uses(new IrModule("G", []) { Globals = [Global] }), Is.True);
     Assert.That(IrUnions.Uses(Module(IrType.Void, [], [new IrLocal("l", _numberOrText)])), Is.True);
+    Assert.That(IrUnions.Uses(Module(IrType.Void, [], [new IrLocal("l", IrType.List(_numberOrText))])), Is.True, "held by a list");
   }
 
   [Test]
@@ -350,6 +351,41 @@ public sealed class UnionTests {
   public void AnArrayOfAUnion_IsStorable()
     => Assert.That(IrType.Array(IrType.Union(IrType.BigInt, IrType.F64)).IsStorable, Is.True);
 
+  /// <summary>A union is named where it is held, and once: by an array, a map, an optional array, a signature, a field, another union's member (#3015).</summary>
+  [Test]
+  public void TheUnionsOfAModule_AreNamedWhereverATypeHoldsThem_InTheOrderOfFirstUse() {
+    IrType Of(IrType first) => IrType.Union(first, IrType.String);
+    var holder = new IrClassType("Holder");
+    holder.Inherit(null, []);
+    holder.Define([new IrField("items", IrType.List(Of(IrType.F32)), false)]);
+    holder.DefineMembers([], [], [], []);
+    var module = Module(Of(IrType.I8), [new IrLocal("a", IrType.Array(Of(IrType.I16))), new IrLocal("m", IrType.Map(IrType.String, Of(IrType.I32), MapOrder.Insertion))],
+      [new IrLocal("o", IrType.Optional(IrType.Array(Of(IrType.I64)))), new IrLocal("f", IrType.Function(new IrFunctionType([Of(IrType.U8)], Of(IrType.U16)))), new IrLocal("again", Of(IrType.I16))],
+      new IrExprStmt(new IrArrayLength(new IrNewArray(IrType.Array(Of(IrType.F64)), new IrConst(IrType.I32, 1))))) with { Types = [holder] };
+
+    IrType[] expected = [IrType.I16, IrType.I32, IrType.I64, IrType.U8, IrType.U16, IrType.I8, IrType.F64, IrType.F32];
+    Assert.That(IrUnions.Named(module), Is.EqualTo(expected.Select(first => Of(first).UnionType)));
+    Assert.That(IrUnions.Named(Module(IrType.Void, [], [new IrLocal("l", IrType.List(IrType.I32))])), Is.Empty);
+    Assert.Throws<ArgumentNullException>(() => IrUnions.Named(null!));
+  }
+
+  /// <summary>No search compares two unions: a target's own would find the BigInt 5 as the Number 5, or a NaN, or neither (#3015).</summary>
+  [TestCase(IrCollectionOp.ListContains)]
+  [TestCase(IrCollectionOp.ListIncludesSameValueZero)]
+  [TestCase(IrCollectionOp.ListIndexOfEquals)]
+  [TestCase(IrCollectionOp.ListIndexOfStrict)]
+  public void ASearchOfAListOfAUnion_IsRefusedByName(IrCollectionOp search) {
+    IReadOnlyList<string> Searched(IrType element) {
+      var (list, value) = (new IrLocal("l", IrType.List(element)), new IrLocal("v", element));
+      var (_, result) = IrCollections.Signature(search, list.Type);
+      return Problems(Module(IrType.Void, [list, value], [], new IrExprStmt(new IrCollection(search, result!, [new IrLocalRef(list), new IrLocalRef(value)]))));
+    }
+
+    var union = IrType.Union(IrType.BigInt, IrType.F64);
+    Assert.That(Searched(union), Has.Exactly(1).Items.And.Some.EndsWith($"{search} of a {IrType.List(union)}, whose elements no search compares"));
+    Assert.That(Searched(IrType.BigInt), Is.Empty);
+  }
+
   [TestCase("i32", false)]
   [TestCase("bool", false)]
   [TestCase("bigint", false)]
@@ -389,7 +425,8 @@ public sealed class UnionTests {
       ("ClearedNumber", [8, 3, 3], 0.0), ("ClearedNumber", [8, 3, 2], trap),
       ("ArrayTags", [0, 0], 0), ("ArrayTags", [1, 0], 1), ("ArrayTags", [8, 3], 8), ("ArrayTags", [8, 8], 0),
       ("ArrayBig", [8, 3, 2], 5), ("ArrayBig", [8, 3, 3], trap),
-      ("FreshTag", [1, 0], 0), ("FreshTag", [8, 7], 0), ("FreshBig", [8, 0], 0)
+      ("FreshTag", [1, 0], 0), ("FreshTag", [8, 7], 0), ("FreshBig", [8, 0], 0),
+      ("MovedTags", [0], 3010), ("MovedTags", [1], 3110), ("MovedTags", [3], 3101), ("LiteralNumber", [0], trap), ("LiteralNumber", [1], 0.5)
     ];
     foreach (var (function, arguments, expected) in answers)
       yield return new TestCaseData(function, arguments, expected).SetName($"{function}({string.Join(", ", arguments)})");

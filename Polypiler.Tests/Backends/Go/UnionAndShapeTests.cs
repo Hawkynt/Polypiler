@@ -133,11 +133,10 @@ public sealed class UnionAndShapeTests {
   }
 
   [Test]
-  public void AClassOfFieldsWithAConstructor_RunsTheConstructorOnTheNewObject() {
+  public void AClassOfFieldsWithAConstructor_IsAStructLiteral() {
     var text = Emit(UnionCases.Module());
     Assert.That(text, Does.Contain("type Box struct {\n\tValue int32\n}"));
-    Assert.That(text, Does.Contain("func boxCtor(this *Box) {\n\tthis.Value = 4\n}"));
-    Assert.That(text, Does.Contain("t := &Box{}\n\t\tboxCtor(t)"));
+    Assert.That(text, Does.Contain("&Box{Value: 4}").And.Not.Contain("boxCtor"));
   }
 
   [Test]
@@ -162,7 +161,7 @@ public sealed class UnionAndShapeTests {
     var optional = IrType.Optional(IrType.I32);
     var value = new IrConditional(new IrLocalRef(flag), new IrSome(I(3)), new IrNone(optional));
     var body = GoIr.Body(IrType.I32, [flag], new IrCoalesce(value, I(-1)));
-    Assert.That(body, Does.Contain("*int32").And.Contain("&[]int32{3}[0]"));
+    Assert.That(body, Does.Contain("*int32").And.Contain("new(int32(3))"));
   }
 
   /// <summary>Test design 1–4 and 6: every kind of member - scalar, string, struct, object, optional - against the interpreter, on every profile.</summary>

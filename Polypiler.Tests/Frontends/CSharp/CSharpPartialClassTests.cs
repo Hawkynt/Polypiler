@@ -53,9 +53,9 @@ public sealed class CSharpPartialClassTests {
   public void AFileOfTheWrongShape_IsRefusedAndTheOthersStillRead() {
     var result = Import(
       ("A.cs", "public static partial class C { public static int F() => 1; }"),
-      ("B.cs", "public partial class E { }"));
+      ("B.cs", "public partial struct E { }"));
     Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Message, diagnostic.File)),
-      Is.EqualTo(new[] { ("'a partial class' is not supported yet", "B.cs") }));
+      Is.EqualTo(new[] { ("'a partial struct' is not supported yet", "B.cs") }));
   }
 
   [Test]

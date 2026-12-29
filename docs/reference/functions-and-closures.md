@@ -34,7 +34,8 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
   Where a view of a new array is held, the array is held in front of it, as a `std::span` does not keep it.
 - **Called in place.** A statement inside an expression that does not run first in its statement, and a function
   expression without parameters called where it is made, are `[&]() -> T { … }()` in C++ (#3241). What only such
-  a lambda names stays a plain variable, without a cell.
+  a lambda names stays a plain variable, without a cell. One that only assigns the variable it gives is the
+  assignment `(t = v)` (#3505); where a closure shares the variable, the value is a copy and the lambda stays.
 - **Captures.** A closure captures variables, never values: a captured local is one storage location
   that the function declaring it and every closure capturing it share. A write after the closure was
   made is seen by it (`Late(2)` is 10), a write by it is seen by everybody (`Counter()` is 123,

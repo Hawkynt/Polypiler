@@ -181,7 +181,26 @@ refused ('Object.freeze of uint8[]', 'Object.freeze of P').
 A place that an Array and a typed array of one array type of the IR reach (#2344) - a getter that returns
 `Array.from(this._key)` over one that returns the `Uint8Array` itself - holds the Array: reads and stores
 of values its elements hold are the same for both, and a store of a value they do not hold widens the
-Array's element type, which makes the place a conflict (`PLY1105`) rather than wrap.
+Array's element type, which makes the place a conflict (`PLY1105`) rather than wrap. `slice` of such a
+place copies either into a new one of its kind, so the copy is such a place as well: the shared secret of
+hqc.js and bike.js comes out of its getter as `this._sharedSecret.slice()`. A store into the copy that a
+typed array would wrap - 300 into the copy of a `Uint8Array` - and a change of its length are refused by
+name, as on the place itself (#2688). `map`, `flatMap` and `sort()` without a comparator tell the two
+apart - a typed array's `map` wraps what the callback returns, its `sort()` orders by number - and are
+refused by name.
+
+A field of both that `Array.isArray` asks of (#2792), as the Cipher framework's `_processTestVector` asks of
+`TestCase.input`, carries the kind of its value: beside the field, a Boolean field `F$isArray` says whether
+the value stored was an Array, and `Array.isArray(o.F)` reads it. Every store sets it - a value of one kind
+its kind, the value of another such field that field's kind, `null` and `undefined` false. A constructor
+that stores a parameter it never assigns into the field, as a statement of its body (`this.input = input`),
+leaves it to each `new` of its class, which sets it from the argument once the object is made; a literal of
+a class made for its keys (#1388) sets it from its value. The value itself is the list it is without the
+tag, so every other read of the field is unchanged; a field that no `Array.isArray` asks of carries no tag.
+Refused by name: `Array.isArray` of a variable that holds such a value, or of the field in a constructor
+(which the `new` has not tagged yet); a store of a value that may be either kind and is no such field, or
+that may be absent; a call of the base class's constructor that passes the field's value other than as a
+parameter.
 
 `new Array(n)` is an Array of elements no value has reached yet, which take the element type of the
 place it is stored into (#1406): a field JSDoc states `T[]` of (`/** @type {uint32[]} */ this.state =
@@ -213,7 +232,10 @@ characters and ranges without an escape or a flag. `OpCodes.Hex8ToBytes` is such
 literal bounds below `|d|` with the sign of `x`, `+` and `-` of an integer shift, and the branches of
 `r < c ? … : …` (also `<=`, `>`, `>=`) of a constant `r` read as the part the test leaves them: the
 framework's `_byte(v)`, `const reduced = Math.trunc(v) % 256; return reduced < 0 ? reduced + 256 :
-reduced;`, is a NaN or an integer from 0 to 255. A new Array a field of stated integers is given -
+reduced;`, is a NaN or an integer from 0 to 255. Two integers no 32-bit type holds both of - a field
+stated `int32` that holds the `u32` of `n >>> 3` - join to the whole doubles of both ranges, never a NaN
+(#3643): `Math.ceil(p.nBytes / 4)` of such a field is an integer from -2^29 to 2^30, and a loop up to
+it counts in 32 bits. A new Array a field of stated integers is given -
 `new Array(n).fill(0)`, a literal - holds the stated elements where its own fit them. The places are
 a result, a parameter, a field and the result of an override of a method that states it; a local that
 takes the value of a call of a method whose every implementation only throws is of the type the method
@@ -228,8 +250,8 @@ uint8 list is expected').
 comparator; an integer narrower than 32 bits compares as an `int32` (#2760).
 
 Refused with `PLY1102`: `sort()` of an Array without a comparator (it orders by the text of the elements), a
-comparator with effects - one that writes anything but its own locals, or calls a function, whose call
-order ECMA-262 leaves to the engine - and one that is no function expression, `findLast`,
+comparator with effects - one that writes anything but its own locals, or calls a function other than
+`localeCompare` (#3007), whose call order ECMA-262 leaves to the engine - and one that is no function expression, `findLast`,
 `findLastIndex`, `copyWithin`, a library function as the callback (`["1", "2"].map(parseInt)`), a
 callback with more parameters than its method passes, a `thisArg`, `map` and `flatMap` of a typed array
 of anything but doubles, and `find` of an array of strings. A comparator that returns a double is

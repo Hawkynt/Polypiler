@@ -50,8 +50,8 @@ public static partial class GoEmitter {
     /// <summary>The constructors another constructor begins with.</summary>
     private readonly HashSet<string> _chained = new(StringComparer.Ordinal);
 
-    /// <summary>The generated functions of the package by what they are for and between which classes: the conversions to a base or a derived class and the checks for <c>nil</c>.</summary>
-    private readonly Dictionary<(string Wanted, IrClassType From, IrClassType To), string> _references = [];
+    /// <summary>The generated functions of the package by what they are for and between which types: the conversions to a base or a derived class or an interface and the checks for <c>nil</c>.</summary>
+    private readonly Dictionary<(string Wanted, IrTypeDeclaration From, IrTypeDeclaration To), string> _references = [];
 
     /// <summary>The object of the member being written, which is never <c>nil</c>; <see langword="null"/> in any other function.</summary>
     private IrLocal? _receiver;
@@ -59,9 +59,9 @@ public static partial class GoEmitter {
     /// <summary>Whether the module compares objects by identity, which Go leaves open for pointers to values without a size.</summary>
     private bool _comparesObjects;
 
-    /// <summary>Whether Go writes a class: one of the module, with no interface, that derives from nothing but such classes and exceptions of the library.</summary>
+    /// <summary>Whether Go writes a class: one of the module that derives from nothing but such classes and exceptions of the library.</summary>
     private static bool IsClass(IrTypeDeclaration declaration)
-      => declaration is IrClassType { IsLibrary: false, Builtin: null, Interfaces.Count: 0 } type && (type.Base is null || IsLibraryException(type.Base) || IsClass(type.Base));
+      => declaration is IrClassType { IsLibrary: false, Builtin: null } type && (type.Base is null || IsLibraryException(type.Base) || IsClass(type.Base));
 
     /// <summary>The topmost class of the module a class derives from, or itself: what an exception of the library is to it, an <c>error</c>, is no struct to embed.</summary>
     private static IrClassType RootOf(IrClassType type) => type.Lineage.Last(ancestor => !IrExceptionClass.IsLibrary(ancestor));
@@ -82,14 +82,16 @@ public static partial class GoEmitter {
           this._bases.Add(@base);
 
       this._classes.AddRange(classes.Where(type => !this.IsBare(type)));
-      foreach (var type in this._classes) {
+      foreach (var type in classes)
         foreach (var constructor in type.Constructors)
           this._members[constructor.Function] = new(type, null);
 
+      foreach (var type in this._classes) {
         foreach (var method in type.Methods)
           this._members[method.Function] = new(type, method);
       }
 
+      this.FindContracts(module);
       foreach (var call in module.Functions.Where(function => this._members.ContainsKey(function.Name)).SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrCall>())
         if (this._members.TryGetValue(call.Function, out var member) && member.Method is null)
           this._chained.Add(call.Function);
@@ -102,38 +104,42 @@ public static partial class GoEmitter {
     /// The names of the members. The fields, methods and embedded structs of a class and of those it derives
     /// from share one name space, since a name of a derived class would hide the base's; two classes of one
     /// base class may use a name both (#3025). The methods come first, as they are what a caller names, each
-    /// name to the first that wants it before any clash gets a number; the getter or setter of a property
+    /// name to the first that wants it before any clash gets a number, and of the methods those that implement
+    /// one of an interface (<see cref="NameContracts"/>); the getter or setter of a property
     /// gives way to a method as <c>SetKeyProperty</c> (#3063). An override has the name of the method it
     /// overrides.
     /// </summary>
     private void NameMembers() {
-      foreach (var hierarchy in this._classes.GroupBy(RootOf, ReferenceEqualityComparer.Instance).Select(group => group.OrderBy(type => type.Lineage.Count()).ToList())) {
+      var hierarchies = this._classes.GroupBy(RootOf, ReferenceEqualityComparer.Instance).Select(group => group.OrderBy(type => type.Lineage.Count()).ToList()).ToList();
+      foreach (var hierarchy in hierarchies) {
         // The names of a class itself, the struct it embeds among them.
-        var own = hierarchy.ToDictionary(type => type, type => EmbeddedBy(type) is { } @base ? new HashSet<string>(StringComparer.Ordinal) { this._types[@base] } : new(StringComparer.Ordinal));
-        var related = hierarchy.ToDictionary(type => type, type => hierarchy.Where(other => type.DerivesFrom(other) || other.DerivesFrom(type)).Select(other => own[other]).ToList());
-        string TakeMember(IrClassType type, string wanted) {
-          var name = GoNaming.Free(wanted, candidate => related[type].Any(names => names.Contains(candidate)));
-          own[type].Add(name);
-          return name;
-        }
+        foreach (var type in hierarchy)
+          this._ownNames[type] = EmbeddedBy(type) is { } @base ? new(StringComparer.Ordinal) { this._types[@base] } : new(StringComparer.Ordinal);
+
+        foreach (var type in hierarchy)
+          this._relatedNames[type] = [.. hierarchy.Where(other => type.DerivesFrom(other) || other.DerivesFrom(type)).Select(other => this._ownNames[other])];
 
         // The method that makes a class an error is Go's, so nothing of the source has its name.
         if (IrExceptionClass.IsException(hierarchy[0]))
-          own[hierarchy[0]].Add(ErrorMethod);
+          this._ownNames[hierarchy[0]].Add(ErrorMethod);
+      }
 
+      this.NameContracts();
+      foreach (var hierarchy in hierarchies) {
         var methods = hierarchy.SelectMany(type => type.Methods.Where(method => !method.IsStatic).Select(method => (Class: type, Method: method))).ToList();
         var overridden = methods.Where(member => member.Method.Overrides is not null).Select(member => member.Method.Root).ToHashSet(ReferenceEqualityComparer.Instance);
-        var named = new Dictionary<IrMethod, string>(ReferenceEqualityComparer.Instance);
+        // A method of an interface has its name already.
+        var named = methods.Where(member => member.Method.Overrides is null && this._sharedNames.ContainsKey(member.Method.Function)).ToDictionary(member => member.Method, member => this._sharedNames[member.Method.Function], ReferenceEqualityComparer.Instance as IEqualityComparer<IrMethod>);
         void NameMethods(bool accessors, Func<string, string> otherwise) {
           var clashing = new List<(IrClassType Class, IrMethod Method)>();
-          foreach (var (type, method) in methods.Where(member => member.Method.Overrides is null && (member.Method.Kind != IrMethodKind.Method) == accessors))
-            if (related[type].Any(names => names.Contains(this.WantedName(type, method))))
+          foreach (var (type, method) in methods.Where(member => member.Method.Overrides is null && !named.ContainsKey(member.Method) && (member.Method.Kind != IrMethodKind.Method) == accessors))
+            if (this._relatedNames[type].Any(names => names.Contains(this.WantedName(type, method))))
               clashing.Add((type, method));
             else
-              named[method] = TakeMember(type, this.WantedName(type, method));
+              named[method] = this.TakeMember(type, this.WantedName(type, method));
 
           foreach (var (type, method) in clashing)
-            named[method] = TakeMember(type, otherwise(this.WantedName(type, method)));
+            named[method] = this.TakeMember(type, otherwise(this.WantedName(type, method)));
         }
 
         NameMethods(false, wanted => wanted);
@@ -146,52 +152,76 @@ public static partial class GoEmitter {
           }
 
           this._dispatchers[method] = name;
-          this._bodies[method] = TakeMember(type, IsExported(method.Name, method.Visibility) ? GoNaming.Mixed(name, false) : name + "Body");
+          this._bodies[method] = this.TakeMember(type, IsExported(method.Name, method.Visibility) ? GoNaming.Mixed(name, false) : name + "Body");
         }
 
         foreach (var (_, method) in methods.Where(member => member.Method.Overrides is not null))
           this._bodies[method] = this._bodies[method.Root];
 
         if (this._bases.Contains(hierarchy[0]))
-          this._dynamicObjects[hierarchy[0]] = TakeMember(hierarchy[0], DynamicObject);
+          this._dynamicObjects[hierarchy[0]] = this.TakeMember(hierarchy[0], DynamicObject);
 
         foreach (var type in hierarchy) {
           if (type.Methods.Any(this._dispatchers.ContainsKey))
             this._selfTypes[type] = this.Take(GoNaming.Mixed(type.Name, false) + "Methods");
 
           if (this._selfTypes.ContainsKey(type) || this._dynamicObjects.ContainsKey(type))
-            this._selves[type] = TakeMember(type, "self");
+            this._selves[type] = this.TakeMember(type, "self");
         }
 
         if (IrExceptionClass.IsException(hierarchy[0]))
-          this._messages[hierarchy[0]] = TakeMember(hierarchy[0], "message");
+          this._messages[hierarchy[0]] = this.TakeMember(hierarchy[0], "message");
 
         foreach (var type in hierarchy)
           foreach (var field in type.Fields)
-            this._fields[field] = TakeMember(type, GoNaming.Mixed(field.Name, IsExported(field.Name, field.Visibility)));
+            this._fields[field] = this.TakeMember(type, GoNaming.Mixed(field.Name, IsExported(field.Name, field.Visibility)));
       }
+    }
+
+    /// <summary>The names the members of a class or an interface itself have.</summary>
+    private readonly Dictionary<IrTypeDeclaration, HashSet<string>> _ownNames = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The names no other member of a class or an interface may have: its own, those of the classes it derives from and that derive from it, those of the interfaces some interface extends together with it.</summary>
+    private readonly Dictionary<IrTypeDeclaration, List<HashSet<string>>> _relatedNames = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>A name for a member that no member beside it has.</summary>
+    private string TakeMember(IrTypeDeclaration type, string wanted) {
+      var name = GoNaming.Free(wanted, candidate => this._relatedNames[type].Any(names => names.Contains(candidate)));
+      this._ownNames[type].Add(name);
+      return name;
     }
 
     /// <summary>
     /// The name a method has where nothing else wants it: that of the source, of the setter of <c>key</c> <c>SetKey</c>,
     /// with an underscore behind it where Go gives the name a signature (<see cref="GoNaming.IsStandardMethod"/>, #3199).
     /// </summary>
-    private string WantedName(IrClassType type, IrMethod method) {
+    private string WantedName(IrClassType type, IrMethod method) => this.WantedName(method, IrExceptionClass.IsException(type));
+
+    private string WantedName(IrMethod method, bool isOfException) {
       var exported = IsExported(method.Name, method.Visibility);
       if (method.Kind == IrMethodKind.Setter)
         return (exported ? "Set" : "set") + GoNaming.Mixed(method.Name, true);
 
       var name = GoNaming.Mixed(method.Name, exported);
       var seeks = this._byName[method.Function].Parameters is [_, { Type: var first }, ..] && first == IrType.I64;
-      return GoNaming.IsStandardMethod(name, seeks, IrExceptionClass.IsException(type)) ? name + "_" : name;
+      return GoNaming.IsStandardMethod(name, seeks, isOfException) ? name + "_" : name;
     }
 
-    /// <summary>The names of the functions that make objects, after the functions of the module have theirs: <c>NewCounter</c> of a public class and constructor, <c>newCounter</c> of any other one used.</summary>
+    /// <summary>
+    /// The names of the functions that make objects, after the functions of the module have theirs: <c>NewCounter</c> of a
+    /// public class and constructor, <c>newCounter</c> of any other one used. An object of a class of fields alone whose
+    /// constructor is a struct literal has none.
+    /// </summary>
     private void NameMakers(IrModule module) {
       var used = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(module.Globals.Where(global => global.Initializer is not null).SelectMany(global => IrTree.Nodes(global.Initializer!)))
         .OfType<IrNew>().Select(creation => creation.Constructor.Function).ToHashSet(StringComparer.Ordinal);
-      foreach (var type in this._classes.Where(type => !type.IsAbstract))
+      foreach (var type in module.Types.OfType<IrClassType>().Where(type => IsClass(type) && !type.IsAbstract))
         foreach (var constructor in type.Constructors) {
+          if (this.IsBare(type) && this._byName.TryGetValue(constructor.Function, out var function) && LiteralOf(function) is { } stores) {
+            this._literals[constructor.Function] = stores;
+            continue;
+          }
+
           var exported = type.Visibility == IrVisibility.Public && constructor.Visibility == IrVisibility.Public;
           if (exported || used.Contains(constructor.Function))
             this._makers[constructor.Function] = this.Take((exported ? "New" : "new") + this._types[type]);
@@ -284,24 +314,21 @@ public static partial class GoEmitter {
       var made = this._makers.TryGetValue(function.Name, out var maker);
       var separate = this._chained.Contains(function.Name) || IrTreeStatements(function.Body).Any(statement => statement is IrReturn && statement != function.Body.Statements[^1]);
       if (separate)
-        yield return body;
+        yield return this.WithoutZeros(member.Class, function, body);
 
       if (!made)
         yield break;
 
       var type = Name(this._types[member.Class]);
       var signature = WithReceiver(body).Signature with { Results = [new GoField([], new GoStar(type))] };
-      GoExpr created = new GoUnary("&", new GoComposite(type, this.Zeros(member.Class, this.StoredFirst(function))));
+      var (taken, elements) = separate ? (0, this.Zeros(member.Class, this.StoredFirst(function))) : this.LiteralOf(member.Class, function, body);
+      var created = new GoUnary("&", new GoComposite(type, elements));
       var receiver = Name(this.LocalName(function.Parameters[0]));
       List<GoStmt> setup = [.. member.Class.Lineage.Reverse().Where(this._selves.ContainsKey).Select(ancestor => new GoAssign([new GoSelector(receiver, this._selves[ancestor])], "=", [receiver]))];
       if (separate)
         setup.Add(new GoExprStmt(Call(Name(body.Name), [receiver, .. function.Parameters.Skip(1).Select(parameter => Name(this.LocalName(parameter)))])));
       else
-        setup.AddRange(body.Body.Statements);
-
-      // An exception of nothing but its message is made with it.
-      if (setup is [GoAssign { Left: [GoSelector { Target: GoIdent held, Name: var set }], Right: [var text] }] && held.Name == receiver.Name && this._messages.GetValueOrDefault(member.Class) == set && created is GoUnary { Operand: GoComposite { Elements: var zeros } whole })
-        (setup, created) = ([], new GoUnary("&", whole with { Elements = [new GoKeyValue(Name(set), text), .. zeros] }));
+        setup.AddRange(body.Body.Statements.Skip(taken));
 
       List<GoStmt> statements = setup.Count == 0 ? [new GoReturn([created])] : [new GoAssign([receiver], ":=", [created]), .. setup];
       if (!Terminates(statements))
@@ -318,14 +345,14 @@ public static partial class GoEmitter {
     }
 
     /// <summary>
-    /// A value as a place of a type takes it: converted to the base class where it is of a derived one, which
-    /// the IR leaves implicit and Go does not; a string as a pointer where the place may hold <c>null</c>.
+    /// A value as a place of a type takes it: converted to the base class where it is of a derived one, or to an
+    /// interface, which the IR leaves implicit and Go does not or, for <c>nil</c>, does otherwise; a string as a pointer where the place may hold <c>null</c>.
     /// </summary>
     private IrExpr As(IrExpr value, IrType target) {
       if (value.Type.IsString)
         return target == _nullableString ? this.Nullable(value) : target.IsString ? this.NeverNull(value) : value;
 
-      if (!value.Type.IsObject || !target.IsObject || value.Type.ClassType is not { } from || target.ClassType is not { } to || ReferenceEquals(from, to) || !from.DerivesFrom(to) || IrExceptionClass.IsLibrary(from))
+      if (!target.IsObject || value.Type.ClassType is not { } from || ReferenceEquals(from, target.Declaration) || !value.Type.IsAssignableTo(target) || IrExceptionClass.IsLibrary(from))
         return value;
 
       return value is IrConditional choice ? choice with { Type = target, WhenTrue = this.As(choice.WhenTrue, target), WhenFalse = this.As(choice.WhenFalse, target) }
@@ -342,6 +369,7 @@ public static partial class GoEmitter {
       IrNew creation when this._makers.TryGetValue(creation.Constructor.Function, out var maker)
         => new GoCall(Name(maker), this.Operands([.. this.As(creation.Arguments, this._byName[creation.Constructor.Function], 1)])) { Type = creation.Type },
       IrMethodCall call => this.MethodCall(call),
+      IrBoundMethod bound => this.BoundMethod(bound),
       _ => this.Casts(expression)
     };
 
@@ -364,16 +392,19 @@ public static partial class GoEmitter {
       while (this._objects.RemoveWhere(local => values[local].Any(value => value is null || !this.IsObject(value))) > 0) { }
     }
 
-    /// <summary>Whether a value of a class is known to be an object: the receiver of a member, a new object or a local that holds nothing else.</summary>
-    private bool IsObject(IrExpr value) => value switch {
+    /// <summary>Whether a value of a class is known to be an object: the receiver of a member, a new object, a local that holds nothing else, or a read behind an access or a test that has shown it (#3855).</summary>
+    private bool IsObject(IrExpr value) => this._nulls.IsProven(value) || value switch {
       IrLocalRef reference => reference.Local == this._receiver || this._objects.Contains(reference.Local),
       IrNew => true,
       IrCast cast => this.IsObject(cast.Value),
       _ => false
     };
 
-    /// <summary>A reference to an object as one to its base class: the address of the embedded struct, through a function that keeps <c>nil</c> where the value may be it.</summary>
-    private GoExpr Upcast(IrExpr value, IrClassType target) {
+    /// <summary>A reference to an object as one to an interface or to its base class: the address of the embedded struct, through a function that keeps <c>nil</c> where the value may be it.</summary>
+    private GoExpr Upcast(IrExpr value, IrTypeDeclaration type) {
+      if (type is not IrClassType target)
+        return this.AsInterface(value, (IrInterfaceType)type);
+
       var from = value.Type.ClassType!;
       var written = this.Expression(value);
       if (ReferenceEquals(from, target) || value is IrNull || !IsClass(from) || !this._types.ContainsKey(from))
@@ -389,16 +420,18 @@ public static partial class GoEmitter {
       ], written);
     }
 
+    private static IrType ReferenceTo(IrTypeDeclaration type) => type is IrInterfaceType contract ? IrType.Object(contract) : IrType.Object((IrClassType)type);
+
     /// <summary>A call of a generated function on a reference, which is made the first time it is needed.</summary>
-    private GoCall ReferenceHelper(string wanted, IrClassType from, IrClassType to, Func<GoExpr, IReadOnlyList<GoStmt>> body, GoExpr argument) {
+    private GoCall ReferenceHelper(string wanted, IrTypeDeclaration from, IrTypeDeclaration to, Func<GoExpr, IReadOnlyList<GoStmt>> body, GoExpr argument) {
       if (!this._references.TryGetValue((wanted, from, to), out var name)) {
-        GoExpr Reference(IrClassType type) => IrExceptionClass.IsLibrary(type) ? Name("error") : new GoStar(Name(this._types[type]));
+        GoExpr Reference(IrTypeDeclaration type) => type is IrInterfaceType ? Name(this._types[type]) : IrExceptionClass.IsLibrary((IrClassType)type) ? Name("error") : new GoStar(Name(this._types[type]));
         name = this.TakeHelper(wanted);
         this._references[(wanted, from, to)] = name;
         this._generated.Add(new GoFuncDecl(name, new GoFuncType([new GoField(["o"], Reference(from))], [new GoField([], Reference(to))]), new GoBlock(body(Name("o")))) { IsHelper = true });
       }
 
-      return new GoCall(Name(name), [argument]) { Type = IrType.Object(to) };
+      return new GoCall(Name(name), [argument]) { Type = ReferenceTo(to) };
     }
 
     /// <summary>
@@ -408,6 +441,11 @@ public static partial class GoEmitter {
     /// arguments with effects would run before it does.
     /// </summary>
     private GoExpr MethodCall(IrMethodCall call) {
+      if (this._contractMethods.TryGetValue(call.Method.Function, out var shared))
+        return call.Target!.Type.ClassType?.Implementation(call.Method) is { } method
+          ? this.MethodCall(call with { Method = method, Kind = IrMethodCallKind.Virtual })
+          : this.InterfaceCall(call, shared);
+
       if (!this._members.TryGetValue(call.Method.Function, out var member))
         return this.Inexpressible($"call of the method '{call.Method.Name}'");
 
@@ -436,13 +474,38 @@ public static partial class GoEmitter {
           operands[1] = this.Hoist(operands[1], arguments[0].Type);
         }
 
-        if (!reads || (effects && !setter)) {
-          var type = target.Type.ClassType!;
-          operands[0] = this.ReferenceHelper("plyNotNil" + this._types[type], type, type, reference => [new GoAssign([Name("_")], "=", [new GoStar(reference)]), new GoReturn([reference])], operands[0]);
-        }
+        if (!reads || (effects && !setter))
+          operands[0] = this.NotNil(operands[0], target.Type.ClassType!);
       }
 
       return new GoCall(new GoSelector(operands[0], name), operands[1..]) { Type = call.Type };
+    }
+
+    /// <summary>A pointer to an object of a class through a function that panics where it is <c>nil</c>.</summary>
+    private GoCall NotNil(GoExpr target, IrClassType type)
+      => this.ReferenceHelper("plyNotNil" + this._types[type], type, type, reference => [new GoAssign([Name("_")], "=", [new GoStar(reference)]), new GoReturn([reference])], target);
+
+    /// <summary>
+    /// A method as a value (#3714): a static one is the function, one of an object Go's method value <c>o.m</c>, which holds
+    /// the object it was made of. Go panics for a <c>nil</c> interface where the value is made, as the IR traps, but
+    /// for a <c>nil</c> pointer only where the method reads the object: one that may be <c>nil</c> is checked first.
+    /// </summary>
+    private GoExpr BoundMethod(IrBoundMethod bound) {
+      if (bound.Receiver is not { } receiver)
+        return this.FunctionValue(bound.Method.Function);
+
+      var method = receiver.Type.ClassType?.Implementation(bound.Method) ?? bound.Method;
+      GoExpr Value(GoExpr target, string name) => this.AsFunctionValue(method.Function, new GoSelector(target, name) { Type = bound.Type });
+      if (this._contractMethods.TryGetValue(method.Function, out var shared))
+        return Value(this.Expression(receiver), shared);
+
+      if (!this._members.ContainsKey(method.Function))
+        return this.Inexpressible($"the method '{method.Name}' as a value");
+
+      var type = receiver.Type.ClassType!;
+      var body = method.IsVirtual ? this.OnlyBody(method, type) : method;
+      var target = this.Expression(receiver);
+      return Value(this.IsObject(receiver) ? target : this.NotNil(target, type), body is null ? this._dispatchers[method.Root] : this._bodies[body]);
     }
 
     /// <summary>The one method every object of a class or a class derived from it selects for a virtual method, where the class has it or inherits it; <see langword="null"/> where there are several.</summary>
@@ -455,7 +518,13 @@ public static partial class GoEmitter {
     }
 
     /// <summary>Whether a method reads or writes a field of its object before it does anything else that can be observed, so that Go panics on a <c>nil</c> one where the IR traps.</summary>
-    private bool ReadsReceiverFirst(IrFunction function) {
+    private bool ReadsReceiverFirst(IrFunction function) => this.ReadsReceiverFirst(function, []);
+
+    /// <summary>The same with the methods followed already: one that comes back to them reads nothing first.</summary>
+    private bool ReadsReceiverFirst(IrFunction function, HashSet<string> followed) {
+      if (!followed.Add(function.Name))
+        return false;
+
       var self = function.Parameters[0];
       bool IsSelf(IrExpr expression) => expression is IrLocalRef reference && reference.Local == self;
       bool Reads(IrExpr expression) => expression switch {
@@ -469,13 +538,37 @@ public static partial class GoEmitter {
 
       // An element of another array could be out of range before the field is read.
       bool Harmless(IrExpr expression) => !this.Calls(expression) && !IrTree.Nodes(expression).Any(node => node is IrArrayLoad { Array: not IrFieldLoad } or IrNewArray or IrIntrinsic or IrBlockValue);
-      return function.Body.Statements is [var first, ..] && first switch {
-        IrFieldStore store => Harmless(store.Value) && (IsSelf(store.Target) || Reads(store.Target) || Reads(store.Value)),
-        IrReturn { Value: { } value } => Harmless(value) && Reads(value),
-        IrDeclare { Initializer: { } value } => Harmless(value) && Reads(value),
-        IrIf branch => Harmless(branch.Condition) && Reads(branch.Condition),
+
+      // The first thing the expression does that can be observed is a call of the same object that reads a field first (#3855).
+      bool CallsFirst(IrExpr expression) => expression switch {
+        IrMethodCall { Target: { } target } call => IsSelf(target) && call.Arguments.All(Harmless) && this.ReadsReceiverFirst(call, followed),
+        IrUnary or IrConvert => CallsFirst(IrTree.Operands(expression)[0]),
+        IrConditional choice => CallsFirst(choice.Condition),
+        IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } binary => CallsFirst(binary.Left),
+        IrBinary binary => CallsFirst(binary.Left) || (Harmless(binary.Left) && CallsFirst(binary.Right)),
         _ => false
       };
+
+      bool First(IrExpr expression) => (Harmless(expression) && Reads(expression)) || CallsFirst(expression);
+      return function.Body.Statements.SkipWhile(statement => statement is IrDeclare { Initializer: null or IrConst }).FirstOrDefault() switch {
+        IrFieldStore store => (Harmless(store.Value) && (IsSelf(store.Target) || Reads(store.Target) || Reads(store.Value))) || (IsSelf(store.Target) && CallsFirst(store.Value)),
+        IrReturn { Value: { } value } => First(value),
+        IrDeclare { Initializer: { } value } => First(value),
+        IrAssign assignment => First(assignment.Value),
+        IrExprStmt { Expression: var value } => First(value),
+        IrIf branch => First(branch.Condition),
+        IrWhile loop => First(loop.Condition),
+        _ => false
+      };
+    }
+
+    /// <summary>Whether the method a call on the receiver runs reads a field first; one selected by the class of the object is found through the object.</summary>
+    private bool ReadsReceiverFirst(IrMethodCall call, HashSet<string> followed) {
+      if (call.Kind == IrMethodCallKind.Base || !this._members.ContainsKey(call.Method.Function) || this._contractMethods.ContainsKey(call.Method.Function))
+        return false;
+
+      var body = call.Kind == IrMethodCallKind.Virtual ? this.OnlyBody(call.Method, call.Target!.Type.ClassType!) : call.Method;
+      return body is null || this.ReadsReceiverFirst(this._byName[body.Function], followed);
     }
 
   }
