@@ -2,7 +2,7 @@
 Feature: Go backend: the module initializer
   What a module runs once when it is loaded is Go's own func init, which runs after the variables of
   the package have their values and before anything else of it is called. No other declaration of the
-  package takes that name.
+  package takes that name. A variable of the package names its type where its value does not have it (#4036).
 
   Scenario: A table computed at the top level is computed when the package loads
     Given a module whose initializer fills a CRC-32 table in a loop
@@ -32,3 +32,15 @@ Feature: Go backend: the module initializer
     Given a global that holds half of a surrogate pair
     When it is checked for Go
     Then it is refused with "PLY2151"
+
+  Scenario: A variable of the package does not name the type its value has
+    Given the JavaScript source "const table = [3, 1, 4, 1]; export function f(n) { return table[n & 3] | 0; }"
+    When it is translated to Go
+    Then the package contains "var table = []int32{"
+    And "f" of 1 is 1 and of 2 is 4
+
+  Scenario: A variable of the package that is a constant number keeps its type
+    Given the JavaScript source "let count = 5; export function f(n) { const before = count; count = (count + (n | 0)) | 0; const r = count; count = before; return r; }"
+    When it is translated to Go
+    Then the package contains "var count int32 = 5"
+    And "f" of 1 is 6 and of -7 is -2

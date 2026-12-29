@@ -217,9 +217,13 @@ public static partial class GoEmitter {
       tree = GoWordAppends.Run(tree!, profile, detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
 
     tree = GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(tree!), writer.AsksForClasses));
-    tree = GoOutdentedElse.Run(GoLateDeclarations.Run(GoHandedValues.Run(tree)));
+    tree = GoLateDeclarations.Run(GoOwnValues.Run(GoJoinedArms.Run(GoHandedValues.Run(tree))));
+    tree = GoPlainDeclarations.Run(GoCopiedNames.Run(GoNamedCasts.Run(GoPlainConditions.Run(GoCopiedNames.Run(GoHeldPlaces.Run(GoOutdentedElse.Run(tree)))))));
     if ((capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile))
       tree = GoNewValues.Run(tree);
+
+    // Behind every pass that reads the type of a literal.
+    tree = GoPlainElements.Run(tree);
 
     var result = GoTargetPasses.Pipeline.Run(tree!, profile, passes);
     return (result with { Applications = [.. appended, .. result.Applications] }, writer.HelperTexts);
