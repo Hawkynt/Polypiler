@@ -481,13 +481,18 @@ internal sealed partial class Lowering {
     if (this.Diverges(choice.Consequent) || this.Diverges(choice.Alternate))
       throw this.NoValue(choice);
 
-    var condition = this.Condition(choice.Test);
     if (types.Of(choice).Ir is not { IsStorable: true } type) {
+      this.Condition(choice.Test);
       this.Expression(choice.Consequent);
       this.Expression(choice.Alternate);
       throw this.Unsupported(choice, $"?: on {types.Of(choice.Consequent).Describe()} and {types.Of(choice.Alternate).Describe()}");
     }
 
+    // A test of whether an array has a method is decided by its type: only the branch taken is lowered (#3019).
+    if (this.ArrayMethodTest(choice.Test) is { } decided)
+      return this.Checked(decided, this.Value(decided.Holds ? choice.Consequent : choice.Alternate, type));
+
+    var condition = this.Condition(choice.Test);
     var (whenTrue, whenFalse) = this.Narrowed(choice.Test);
     // The branch that reads what the test proves present reads it present (#1409).
     var proven = types.PresentBranch(choice);
@@ -593,9 +598,11 @@ internal sealed partial class Lowering {
     if (call.Arguments.FirstOrDefault(argument => argument is Identifier && this._model.Bindings.GetValueOrDefault(argument) is EnumObject) is Identifier handed)
       return this.Name(handed);
 
-    // Of a value that is an Array or a typed array, a method that tells them apart - slice, map, sort, concat - is refused (#2344).
-    if (call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: var method } } invoked && types.Of(invoked.Object).IsMixed
-        && method is not ("indexOf" or "lastIndexOf" or "includes" or "join" or "at" or "forEach" or "every" or "some" or "reduce" or "find" or "findIndex" or "fill"))
+    // Of a value that is an Array or a typed array, a method that tells them apart - map, sort, concat - is refused (#2344). slice does not
+    // where they are one array type: it copies either into a new one of its kind, which the inference joins as well.
+    if (call.Callee is MemberExpression { Computed: false, Property: Identifier { Name: var method } } invoked && types.Of(invoked.Object) is { IsMixed: true } mixed
+        && method is not ("indexOf" or "lastIndexOf" or "includes" or "join" or "at" or "forEach" or "every" or "some" or "reduce" or "find" or "findIndex" or "fill")
+        && !(method == "slice" && mixed is { IsGrowable: false, IsView: false }))
       throw this.Unsupported(call, $"{method} of a value that is an Array or a typed array");
 
     var arguments = call.Arguments;
@@ -1058,6 +1065,10 @@ internal sealed partial class Lowering {
   private IrExpr Condition(Node node) {
     if (node is LogicalExpression loose && this.EitherAbsent(loose) is { } absent)
       return absent;
+
+    // Before the operands are lowered: one that whether an array has a method rules out is not (#3019).
+    if (this.ArrayMethodTruth(node) is { } feature)
+      return feature;
 
     if (node is LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } logical) {
       var or = logical.Operator == Operator.LogicalOr;
