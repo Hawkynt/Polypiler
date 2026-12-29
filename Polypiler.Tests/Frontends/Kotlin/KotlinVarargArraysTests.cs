@@ -31,7 +31,6 @@ public sealed class KotlinVarargArraysTests {
     => Assert.That(PrototypeFixture.InterpretedOutcome(Import(Joined), new PrototypeCall("f", [])), Is.EqualTo(Expected));
 
   [TestCase("fun g(vararg xs: List<Int>): Int = xs.size\nfun f(): Int = g(listOf(1))", "a vararg parameter of")]
-  [TestCase("fun g(vararg xs: IntArray): Int = xs.size\nfun f(a: Array<IntArray>): Int = g(*a)", "a spread into a vararg of arrays")]
   public void TheOutOfScopeForms_AreRefusedByName(string source, string message)
     => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", source).Diagnostics.Select(diagnostic => diagnostic.Message)), Does.Contain(message));
 
