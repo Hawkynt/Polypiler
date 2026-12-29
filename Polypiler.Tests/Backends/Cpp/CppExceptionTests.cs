@@ -227,12 +227,16 @@ public sealed class CppExceptionTests {
       class Deep extends Fault { constructor(code) { super("deep\u2603", code * 2); this.note = "n\u2603"; } }
       class Bare extends Error { }
       class Under extends Bare { }
+      /** @param {Deep} e @returns {number} */
+      function deep(e) { return e.note.charCodeAt(1) + e.code; }
+      /** @param {Fault} e @returns {number} */
+      function plain(e) { return e.code; }
       /** @param {number} n */
       function fail(n) { if (n === 1) throw new Fault("one", 11); if (n === 2) throw new Deep(4); if (n === 3) throw new Under("u"); if (n === 4) throw new Bare(); throw new Error("e"); }
       /** @param {number} n @returns {number} */
       export function kinds(n) { try { fail(n); return 0; } catch (e) { return (e instanceof Error ? 1 : 0) + (e instanceof Fault ? 2 : 0) + (e instanceof Deep ? 4 : 0) + (e instanceof Bare ? 8 : 0) + (e instanceof Under ? 16 : 0) + e.message.length * 100; } }
       /** @param {number} n @returns {number} */
-      export function fields(n) { try { fail(n); return 0; } catch (e) { if (e instanceof Deep) return e.note.charCodeAt(1) + e.code; if (e instanceof Fault) return e.code; return e.message.length; } }
+      export function fields(n) { try { fail(n); return 0; } catch (e) { if (e instanceof Deep) return deep(e); if (e instanceof Fault) return plain(e); return e.message.length; } }
       """);
     Assert.That(result.Diagnostics, Is.Empty);
     Assert.That(CompileAndRun(Legalize(result.Module!, profile), profile, """
@@ -241,7 +245,7 @@ public sealed class CppExceptionTests {
 
       int main() {
         for (int n = 1; n < 6; ++n)
-          std::cout << static_cast<int>(errors::kinds(n)) << ' ' << static_cast<int>(errors::fields(n)) << ' ';
+          std::cout << static_cast<int>(errors::kinds(n)) << ' ' << static_cast<int>(errors::fields(n).value()) << ' ';
       }
       """), Is.EqualTo("603 11 807 9739 125 1 9 0 101 1 "));
   }
