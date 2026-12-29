@@ -44,10 +44,10 @@ Feature: Go backend: values stored where they are made
       | go1.18  |
       | go1.27  |
 
-  Scenario: A copy with a name of the source has no other
-    Given the JavaScript source "export function f(/** @type {Uint8Array} */ a) { let left = a.slice(); let right = a.slice(); for (let i = 0; i < 4; i++) { const temp = right.slice(); right[i] ^= left[i]; left = temp; } return left[0] ^ right[1]; }"
+  Scenario: What a loop runs over needs no name
+    Given the C# methods that read values once
     When it is translated to Go for "go1.27"
-    Then the package contains "temp := slices.Clone(right)"
+    Then the package contains "range h.Fresh(n)"
 
   Scenario: A field a later call writes keeps its name
     Given the C# methods that read values once
