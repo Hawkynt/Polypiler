@@ -27,6 +27,11 @@ internal sealed partial class Lowering {
     this._receiver = receiver;
     var prologue = candidate.Member != MemberKind.Constructor ? [] : owner.Fields.Where(field => field.Start is not null)
       .Select(field => (IrStmt)new IrFieldStore(new IrLocalRef(receiver), field.Ir!, this.Value(field.Start!, field.Ir!.Type))).ToList();
+    // A field a store adds outside the constructor (#2378) is no key of the object until the store (#3834).
+    if (candidate.Member == MemberKind.Constructor)
+      prologue.AddRange(owner.Fields.Where(field => field.Undefined is not null && field.Deleted is not null)
+        .Select(field => (IrStmt)new IrFieldStore(new IrLocalRef(receiver), field.Deleted!, Flag(true))));
+
     return (receiver, prologue);
   }
 
@@ -334,7 +339,7 @@ internal sealed partial class Lowering {
     var target = this.Expression(member.Object);
     // A field that carries the kind of its value is stored with the kind as well, into the same object (#2792).
     var kinded = field?.Kind is not null && compound is null && property is null && !types.Kinds.IsGiven(assignment);
-    if (kinded)
+    if (kinded || field?.Deleted is not null && property is null)
       target = this.Once(target, into);
 
     // A setter lowered after the function that calls it has no parameter in the IR yet: its type is the one it will have (#1377).
@@ -354,6 +359,9 @@ internal sealed partial class Lowering {
       : new IrExprStmt(this.Site(new IrMethodCall(IrType.Void, ClassModel.MethodOf(setter!), target, [value]) { Kind = Dispatch(ClassModel.MethodOf(setter!)) }, assignment)));
     if (kinded)
       into.Add(new IrFieldStore(target, field!.Kind!, this.Kind(assignment.Right, field)));
+
+    if (property is null)
+      Restored(target, field, into);
 
     return true;
   }
@@ -492,6 +500,7 @@ internal sealed partial class Lowering {
         ? this.To(new Typed(new IrBinary(op, this.Present(new Typed(current, field.Variable.Type), member).Expr, one), JsType.F64), type, step)
         : throw this.Unsupported(step, $"{(step.Operator == Operator.Increment ? "++" : "--")} of the field {key} of the type {type}");
     into.Add(new IrFieldStore(target, field.Ir!, stepped));
+    Restored(target, field, into);
     return true;
   }
 

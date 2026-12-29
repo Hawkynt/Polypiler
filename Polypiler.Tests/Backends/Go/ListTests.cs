@@ -186,7 +186,7 @@ public sealed class ListTests {
     Assert.That(BodyOf(WithCallees(Do(IrCollectionOp.ListAdd, R(List), Call("grow")))), Is.EqualTo("t := grow(l)\n*l = append(*l, t)"));
     Assert.That(BodyOf(WithCallees(Do(IrCollectionOp.ListSet, R(List), I(0), Call("deep")))), Is.EqualTo("t := deep(l)\n(*l)[0] = t"), "through a call of the callee");
     Assert.That(BodyOf(WithCallees(Do(IrCollectionOp.ListSet, R(List), Call("grow"), I(5)))), Is.EqualTo("t := grow(l)\n(*l)[t] = 5"), "the index");
-    Assert.That(BodyOf(WithCallees(Do(IrCollectionOp.ListAdd, R(List), Call("first")))), Is.EqualTo("*l = append(*l, first(l))"), "a callee that only reads");
+    Assert.That(BodyOf(WithCallees(Do(IrCollectionOp.ListAdd, R(List), Call("first")))), Is.EqualTo("*l = append(*l, first(*l))"), "a callee that only reads");
     Assert.That(BodyOf(WithCallees(new IrExprStmt(Bin(IrBinaryOp.Add, Op(IrCollectionOp.ListGet, IrType.I32, R(List), I(0)), Call("grow"))))), Is.EqualTo("t := (*l)[0]\n_ = t + grow(l)"), "a read before a call");
   });
 
@@ -228,7 +228,7 @@ public sealed class ListTests {
       Function("give", Ints, [], new IrReturn(Op(IrCollectionOp.ListNew, Ints))) with { IsPublic = false }
     ]);
     Assert.Multiple(() => {
-      Assert.That(BodyOf(Module(new IrCall("give", Ints, []))), Does.Contain("t := give()\nfor t2 := 0; t2 < len(*t); t2++ {"));
+      Assert.That(BodyOf(Module(new IrCall("give", Ints, []))), Does.Contain("t := give()\nfor t2 := 0; t2 < len(t); t2++ {"));
       Assert.That(BodyOf(Module(R(made), new IrAssign(made, R(List)))), Does.Contain("t := made\nfor t2 := 0; t2 < len(*t); t2++ {"), "a variable the body gives another list");
       Assert.That(BodyOf(Module(R(made), Do(IrCollectionOp.ListAdd, R(List), I(0)))), Does.Contain("for t := 0; t < len(*made); t++ {"));
     });

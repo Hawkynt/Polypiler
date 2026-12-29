@@ -20,7 +20,7 @@ internal sealed partial class PbLowerer {
     var newline = print.Items.Count == 0 || print.Items[^1] is not PbPrintSeparator;
     into.AddRange(this.TakePending());
     if (file is { } target) {
-      into.Add(new IrExprStmt(this.CallHelper("PlyFOut", target, new PbValue(newline ? Concat(text, new IrStrConst("\n")) : text, PbType.String)).Expr));
+      into.Add(new IrExprStmt(this.CallHelper("PlyFOut", target, new PbValue(newline ? Concat(text, new IrStrConst(FileLineEnd)) : text, PbType.String)).Expr));
     } else if (this._tracksColumn) {
       into.Add(new IrExprStmt(this.CallHelper("PlyOut", new PbValue(text, PbType.String)).Expr));
       if (newline)

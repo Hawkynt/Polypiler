@@ -254,7 +254,9 @@ array literals,
 `while`,
 `do`,
 `for`,
-`switch` with fall-through between sections,
+`switch` with fall-through between sections and labels that are literals,
+members of a frozen object of a class, folded to their integers, or any other number,
+compared by `===` in source order and evaluated only until one matches (#4129),
 `break` and `continue` with and without labels,
 `break` out of a labelled block;
 exact `Math` functions,
@@ -379,8 +381,11 @@ its overrides share one inferred signature,
 and a variable reached by several classes has their nearest common base.
 A function the file does not export that its calls pass arrays or values of two kinds is copied per kind ([generics](../reference/generics.md#javascript-frontend));
 an exported one keeps one type per parameter (`PLY1105`).
+`delete o.k` as a statement leaves `undefined` and a mark that the key is gone,
+which a copy of the keys honours,
+and refuses the reads that would see it otherwise (#3834).
 A property added outside the constructor,
-`delete`,
+`delete` as a value,
 a computed member name,
 prototype mutation,
 `Object.setPrototypeOf`,
@@ -919,7 +924,8 @@ and a parameter JSDoc states as `uint8[]` is a view where a view reaches it,
 while a parameter of an override JSDoc states nothing for takes what it states on the method it overrides (#2757);
 a branch that a `typeof` test of a value of known type never takes says nothing of the types (#2875);
 so does one the truth of an array and `typeof` of its `length` rule out,
-by the types the callers pass (#2912);
+by the types the callers pass (#2912),
+a `null` passed for a parameter JSDoc states as a typed array among them (#4004);
 behind `for (;;)` and `while (true)` what every `break` assigned is assigned (#2915);
 `x === null || x === undefined` is the loose test of both absent values (#2876);
 `Object.freeze` of an object of a class that nothing writes afterwards is the object,
