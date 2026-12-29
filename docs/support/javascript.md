@@ -326,7 +326,8 @@ a list or a typed array),
 `codePointAt`,
 `switch` on a string and `for…of` by code point,
 as `JavaScriptStringApi` lists them,
-and `/pattern/flags.test(s)` of a regular-expression literal with the matches of ECMAScript in C# and JavaScript ([regular expressions](../reference/string-operations.md#regular-expressions));
+and `/pattern/flags.test(s)` of a regular-expression literal with the matches of ECMAScript in C# and JavaScript,
+the flag `u` and `\p{L}` among them (#3768) ([regular expressions](../reference/string-operations.md#regular-expressions));
 `localeCompare`,
 case mapping and other regular expressions are refused by name.
 [Numbers to text and back](../reference/number-text.md) by ECMA-262's rules:
@@ -766,7 +767,9 @@ a cache that starts null,
 is an object of a class made for its keys (#2793);
 a top-level `new Array(n)` the top level fills is a variable of the module,
 and `a.fill(v)` as a statement stores into its elements (#2500);
-a property a file adds to objects of a class outside the constructor is a field that starts `undefined` (#2378);
+a property a file adds to objects of a class outside the constructor is a field that starts `undefined`,
+which a copy of the keys of a literal takes too (#2378,
+#3832);
 `Array.isArray` of a field of a required file's class that only `null` reaches is a test of `null` (#2379);
 a file a UMD wrapper requires as a statement of its own is linked before the module,
 with what it does when loaded (#2380),
@@ -807,6 +810,10 @@ and `!a`,
 `a == null`,
 a typed array made of `a` and `Array.from(a)` only read it (#2611);
 a file a function of the factory binds with `const M = require('…')` is linked under that name (#2615),
+a function that destructures a required file,
+`const { x } = M;`,
+takes its declarations as the top level does,
+where nothing writes them once it is loaded (#3773),
 and `C.prototype.m.call(o, …)` runs C's method on an object of C where no class it may be of replaces the method (#2616);
 an undeclared method parameter of which a method no Number has is called takes what the calls pass (#2617);
 so does one a method only stores into fields or passes on,
@@ -815,7 +822,8 @@ so does one a method only stores into fields or passes on,
 unless the calls pass a number or nothing,
 which leaves the double;
 a method a class below the object's class declares is called through a cast to that class,
-which traps where JavaScript throws its TypeError (#2619);
+which traps where JavaScript throws its TypeError (#2619),
+and `super.m(…)` of a method no class above has throws that TypeError after its arguments (#3691);
 an object of a class above the one JSDoc states for a parameter of a function or a method is passed as it is,
 and the parameter,
 with that of every override of the method,
@@ -845,6 +853,9 @@ A `const` that names a number,
 truth value or string constant declared before it,
 `const FOLD = N`,
 is a constant of the same value (#2663).
+A `const` that names a `const` array of the module declared before it,
+`const GF256_BYTE_MUL = GF256_MUL`,
+is that array: a write through either name is seen through the other (#3810).
 `concat` joins an argument JSDoc states as `T[]` that no call decides as an Array (#2665).
 A computed `const` that only the initializers of variables of the module read,
 `const GF = build(); const EXP = GF[0]`,
@@ -914,4 +925,14 @@ a `BigInt` that may be `null` or `undefined` is an optional `BigInt`,
 read where a test of `null` or an early `if (x === null) return` proves it present,
 and beside a present `BigInt` one that may be absent traps where node throws its TypeError,
 while two that may both be absent are refused (#2850);
+an Array of BigInts a helper clears with the Number 0,
+as `OpCodes.ClearArray` clears the state of `hash/whirlpool.js`,
+holds BigInts and Numbers both,
+a [closed union](../reference/unions.md):
+an operator takes the member of its other operand's kind and throws node's `TypeError` where the element holds the other one,
+`typeof`,
+`String`,
+`Number`,
+`===` and a test of truth ask the tag,
+and an operator on two such values is refused by name (#3015);
 `toString` of a number or a `BigInt` that may be absent traps where node throws its TypeError (#2996).

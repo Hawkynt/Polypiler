@@ -40,6 +40,41 @@ internal static partial class ModuleState {
         diagnostics.Add(lowering.ReadEarly(node, late.Name));
   }
 
+  /// <summary>
+  /// Refuses an initializer of a variable of the module and a statement of the module's initializer that reads another name of an
+  /// array before the declaration of that name (#3810), directly or through the functions it runs: the array is there by then, its
+  /// other name is not. The IR has one variable for the names, so the reads are found by the identifiers the binder bound; a
+  /// function counts as a reader for what the functions within it read.
+  /// </summary>
+  public static void CheckAliases(IReadOnlyList<Variable> state, IReadOnlyList<FunctionModel> models, FunctionModel initializers, IReadOnlyList<ModuleAlias> aliases,
+    System.Func<Candidate, IEnumerable<IrFunction>> lowered, IReadOnlyList<IrFunction> functions, IEnumerable<IrClassType> classes, Lowering lowering, List<Diagnostic> diagnostics) {
+    if (aliases.Count == 0)
+      return;
+
+    var overriders = Overriders(classes);
+    var runs = functions.GroupBy(function => function.Name).ToDictionary(named => named.Key, named => Runs(named.SelectMany(function => IrTree.Nodes(function.Body)), overriders).ToHashSet());
+    var deferred = lowering.Deferred.ToDictionary(each => each.Variable, each => each.Value);
+    var bound = models.Append(initializers).SelectMany(model => model.Bindings).ToList();
+    foreach (var alias in aliases) {
+      var reads = bound.Where(binding => binding.Value == alias.Variable && binding.Key is Identifier { Name: var name } && name == alias.Name).Select(binding => binding.Key.Start).ToList();
+      bool Within(Node node) => reads.Exists(read => node.Start <= read && read < node.End);
+      var readers = models.Where(model => model.Candidate != lowering.ModuleInitializer && Within((Node)model.Candidate.Function)).SelectMany(model => lowered(model.Candidate)).Select(function => function.Name).ToHashSet();
+      for (var count = -1; count != readers.Count;) {
+        count = readers.Count;
+        readers.UnionWith(runs.Where(each => each.Value.Overlaps(readers)).Select(each => each.Key));
+      }
+
+      bool Early(Node node, IEnumerable<IrExpr> nodes) => node.Start < alias.Declaration.Start && (Within(node) || Runs(nodes, overriders).Any(readers.Contains));
+      foreach (var global in state)
+        if (global.Initializer is { } initializer && Early(initializer, (deferred.GetValueOrDefault(global) ?? global.Global?.Initializer) is { } value ? IrTree.Nodes(value) : []))
+          diagnostics.Add(lowering.ReadEarly(initializer, alias.Name));
+
+      foreach (var (statement, node) in lowering.ModuleSites)
+        if (Early(node, IrTree.Nodes(statement)))
+          diagnostics.Add(lowering.ReadEarly(node, alias.Name));
+    }
+  }
+
   /// <summary>The constants each function reads, directly or through what it runs: the least fixed point over the calls.</summary>
   private static Dictionary<string, HashSet<IrModuleConst>> ConstantsRead(IReadOnlyList<IrFunction> functions, IEnumerable<IrClassType> classes) {
     var read = functions.GroupBy(function => function.Name).ToDictionary(named => named.Key,

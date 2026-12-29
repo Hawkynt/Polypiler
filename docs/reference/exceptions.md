@@ -288,7 +288,9 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   module declares (#2913): sealed, derived from `Exception`, with those of its three constructors the
   source calls and .NET's text for one made without a message. The module then carries the caveat
   **`cs-exception-class`**: a caller outside it that catches the class of .NET does not catch the
-  module's, one that catches `System.Exception` does. Any other library exception class - `IOException`
+  module's, one that catches `System.Exception` does. A module that sorts by a comparison of the source carries
+  **`cs-sort`** (#3937): what the comparison throws leaves the sort as it is, where .NET wraps it in an
+  `InvalidOperationException`. Any other library exception class - `IOException`
   and those derived from it among them, since a host operation throws `IoError` -
   and any other member of an exception are refused by name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with

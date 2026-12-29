@@ -388,6 +388,58 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
+  /// <c>super.m(…)</c> as a statement where no class of the file above has <c>m</c> (#3691): <c>super.m</c> is <c>undefined</c>, so
+  /// the call evaluates its arguments, in order, and then throws node's TypeError (ECMA-262 §13.3.7.1, §13.3.6.2). The throw is
+  /// a call of a function of the module, as no target sees a statement behind it it would call unreachable. Where node may find
+  /// something under the key it is refused as before (<see cref="MayInherit"/>).
+  /// </summary>
+  private bool MissingSuper(CallExpression call, List<IrStmt> into) {
+    if (call.Callee is not MemberExpression { Object: Super, Computed: false }
+        || Inheritance.Of(call, this._model.Candidate.Class, types.Names.ClassNamed) is not { Member: null, IsConstructor: false, Receiver: null } reference
+        || MayInherit(reference.Owner, reference.Key, this._model.Candidate.IsStatic))
+      return false;
+
+    // An argument that does nothing - a constant, a function, a read - is left out. An assignment and a call are statements of their
+    // own; the value of anything else goes into a variable, as not every target takes an operator or a ?: as a statement.
+    foreach (var argument in call.Arguments.Where(argument => argument is not (Acornima.Ast.Literal or FunctionExpression or ArrowFunctionExpression or ThisExpression) && types.Names.Callee(argument) is null)) {
+      if (argument is AssignmentExpression or UpdateExpression) {
+        this.Effect(argument, into);
+        continue;
+      }
+
+      var effect = this.Expression(argument);
+      if (effect is IrCall or IrMethodCall)
+        into.Add(new IrExprStmt(effect));
+      else if (effect is not (IrNull or IrStrConst) && !IrPurity.IsPure(effect))
+        this.Once(effect, into);
+    }
+
+    var name = $"$notFunction_{reference.Key}";
+    if (this._notFunctions.Add(name))
+      this.Callbacks.Add(new IrFunction(name, false, IrType.Void, [], [], new IrBlock([
+        new IrThrow(new IrNew(IrType.Object(IrExceptionClass.NullReferenceException), IrExceptionClass.Constructor(IrExceptionClass.NullReferenceException, 1),
+          [new IrStrConst($"(intermediate value).{reference.Key} is not a function")]))])));
+
+    into.Add(new IrExprStmt(new IrCall(name, IrType.Void, [])));
+    return true;
+  }
+
+  /// <summary>
+  /// Whether <c>super.key</c> may be something although no class above declares the method: a class of the library has members of
+  /// its own, a class handed to other code may have been given some, an accessor runs, a static field may hold a function, and
+  /// every prototype ends at <c>Object.prototype</c>, every class at <c>Function.prototype</c>.
+  /// </summary>
+  private static bool MayInherit(ClassModel above, string key, bool isStatic)
+    => _prototypeNames.Contains(key) || isStatic && _functionNames.Contains(key)
+      || above.Lineage.Any(type => type.IsLibrary || type.IsHandedOn || isStatic && type.Statics.ContainsKey(key) || type.Members.Any(member => member.Key == key && member.IsStatic == isStatic));
+
+  /// <summary>The names of <c>Function.prototype</c> whose read gives a function or throws an error of its own.</summary>
+  private static readonly string[] _functionNames = ["call", "apply", "bind", "caller", "arguments"];
+
+  /// <summary>The functions that throw the TypeError of a call of a method no class above has, by name (#3691).</summary>
+  private readonly HashSet<string> _notFunctions = [];
+
+  /// <summary>
   /// <c>C.prototype.m.call(o, …)</c> (#2616): the method of C itself, not an override, runs on an object of C or of a class below it.
   /// That is the call of the method of the object where every class the object may be of has C's method - the object is made there
   /// by <c>new C(…)</c>, or no class below its own replaces the method - and is refused elsewhere, as is an object of another class.

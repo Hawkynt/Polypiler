@@ -189,9 +189,12 @@ public static partial class JavaScriptEmitter {
         return (this.Helper("$regexExec", [.. arguments.Select(this.Text)]), true);
       }
       if (RegexOperations.IsRegex(intrinsic.Op)) {
-        // The literal as the source wrote it, which every level of ECMAScript reads alike (#1399).
+        // The literal as the source wrote it, which every level of ECMAScript reads alike (#1399); one of
+        // the flag u below the level of its property escapes as the pattern of code units it matches (#3768).
         var (pattern, flags) = RegexOperations.Of(intrinsic);
         this.Native(".test");
+        if (flags.Contains('u') && !this.Native("RegExp flag u"))
+          (pattern, flags) = (RegexOperations.ToEcmaScript(pattern, flags), flags.Replace("u", "", StringComparison.Ordinal));
         return (new JsCall(new JsMember(new JsRegExp(pattern, flags), "test"), [this.Text(arguments[0])]), true);
       }
 

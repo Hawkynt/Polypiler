@@ -210,7 +210,8 @@ them is a `const std::string&`, a `const std::shared_ptr<T>&` or a `const std::f
 a call counts no references and copies no closure. It is a value of its own where the function gives it
 another one, and where the function is called with a field, a global, an element or a captured variable it
 may replace, or with a part of an object or a list it may let go (#3226): the module gives a place on the
-way to the argument another value, and the effect summary of the function names it.
+way to the argument another value, and the function writes it, or something it runs does. An operation of a list, a map or a set
+writes the elements of containers with its element type, and a virtual call what every method of its slot writes (#3751).
 
 A method runs on the object its place held at the call. Where the method may give that place another object,
 by the same rule, the call holds the object in a `std::shared_ptr` of its own until the method returns:
