@@ -332,7 +332,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
       // A const that names a const array of the module declared before it, const GF256_BYTE_MUL = GF256_MUL, is that variable:
       // two names of one array, which a write through either changes for both (#3810).
       if (constant && !exported && declarator.Init is Identifier { Name: var other } && this.Aliased(other) is { } named) {
-        this._aliases[name] = named;
+        this._aliases[name] = new(name, named, declarator);
         continue;
       }
 
@@ -357,22 +357,22 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     }
   }
 
-  private readonly Dictionary<string, Variable> _aliases = new(System.StringComparer.Ordinal);
+  private readonly Dictionary<string, ModuleAlias> _aliases = new(System.StringComparer.Ordinal);
 
   /// <summary>The const array of the module a name declared so far names: one a const declares with an array, or an alias of one.</summary>
   private Variable? Aliased(string name)
-    => this._aliases.TryGetValue(name, out var aliased) ? aliased
+    => this._aliases.TryGetValue(name, out var aliased) ? aliased.Variable
       : this._globals.LastOrDefault(global => global.Name == name) is { IsConstant: true, Initializer: var made } named && IsArray(made) ? named : null;
 
   /// <summary>
-  /// The consts of the module that name a const array of it declared before them, each with the variable of that array (#3810). A name
-  /// that a variable, a constant or a function of the module has as well names no alias.
+  /// The consts of the module that name a const array of it declared before them, in source order (#3810). A name that a variable, a
+  /// constant or a function of the module has as well names no alias.
   /// </summary>
-  public IReadOnlyDictionary<string, Variable> Aliases {
+  public IReadOnlyList<ModuleAlias> Aliases {
     get {
       var taken = this.Constants.Select(constant => constant.Name).Concat(this._globals.Select(global => global.Name)).Concat(this._candidates.Select(candidate => candidate.Name)).ToHashSet();
       var globals = this.Globals;
-      return this._aliases.Where(alias => !taken.Contains(alias.Key) && globals.Contains(alias.Value)).ToDictionary(alias => alias.Key, alias => alias.Value);
+      return [.. this._aliases.Values.Where(alias => !taken.Contains(alias.Name) && globals.Contains(alias.Variable)).OrderBy(alias => alias.Declaration.Start)];
     }
   }
 
@@ -619,3 +619,9 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   }
 
 }
+
+/// <summary>A <c>const</c> of the module that names a <c>const</c> array of it, <c>const GF256_BYTE_MUL = GF256_MUL</c> (#3810).</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Variable">The variable of the array it names.</param>
+/// <param name="Declaration">Its declarator, before which the name has no value yet.</param>
+internal sealed record ModuleAlias(string Name, Variable Variable, Node Declaration);

@@ -97,4 +97,35 @@ public sealed class JavaScriptModuleAliasTests {
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
     Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [1])), Is.EqualTo(5));
   }
+
+  /// <summary>
+  /// Error paths: what runs before the declaration of the alias and reads it throws a ReferenceError in node, though the array is
+  /// there already, and is refused by the alias's name - an initializer, one that calls a function, a method or a constructor that
+  /// reads it, a static field, a statement, and a callback a statement runs.
+  /// </summary>
+  [TestCase("const L = [C[0], 5];\nconst C = B;", "L[0]")]
+  [TestCase("function g() { return C[1] + 1; }\nconst X = g();\nconst C = B;", "X")]
+  [TestCase("function h() { return C[1] + 1; }\nfunction g() { return h() * 2; }\nconst X = g();\nconst C = B;", "X")]
+  [TestCase("class K { constructor() { this.v = C[0]; } }\nconst X = new K();\nconst C = B;", "X.v")]
+  [TestCase("class K { static v = C[0]; }\nconst C = B;", "K.v")]
+  [TestCase("g();\nfunction g() { C[0] = 9; }\nconst C = B;", "B[0]")]
+  [TestCase("C[0] = 9;\nconst C = B;", "B[0]")]
+  [TestCase("[1, 2].forEach(i => { B[i] = C[0]; });\nconst C = B;", "B[0]")]
+  [TestCase("const D = B;\nD[0] = C[1];\nconst C = D;", "B[0]")]
+  public void AReadBeforeTheAliasIsDeclared_IsRefused(string top, string read)
+    => Assert.That(Import($"const B = [1, 2, 3];\n{top}\n/** @returns {{number}} */\nexport function f() {{ return {read} + C[1]; }}\n").Diagnostics.Select(diagnostic => diagnostic.Message),
+      Has.Some.Contains("'C, read before the module computes it' is not supported yet"));
+
+  /// <summary>
+  /// Boundary of the refusal: a call before the declaration of what does not read the alias, a read right after it, and a local of
+  /// the same name are no early read (node gives the values).
+  /// </summary>
+  [TestCase("g();\nfunction g() { B[0] = 9; }\nconst C = B;", 11)]
+  [TestCase("const C = B, X = C[0];\nB[0] = g() + 6;\nfunction g() { return X; }", 9)]
+  [TestCase("g([4]);\nfunction g(C) { B[0] = C[0]; }\nconst C = B;", 6)]
+  public void WhatDoesNotReadTheAliasBeforeItsDeclaration_IsTranslated(string top, double node) {
+    var result = Import($"const B = [1, 2, 3];\n{top}\n/** @returns {{number}} */\nexport function f() {{ return B[0] + C[1]; }}\n");
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [])), Is.EqualTo(node));
+  }
 }
