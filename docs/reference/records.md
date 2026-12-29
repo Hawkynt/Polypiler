@@ -55,6 +55,9 @@ type by the declaration it names.
 | `P p; p.X = v;`, a struct declared without a value and filled field by field (#3668) | the declaration has the default value, `IrStructDefault`; a struct with a field of an array type has none and is refused by name | supported |
 | `record struct R(T a, …)` positional, `readonly record struct` | `IrStructType` with `IsEquatable` | supported |
 | constructor that gives every field a parameter or a constant; `new T()`, `new()`; `default(T)`, `default` | `IrStructNew`, `IrStructDefault` | supported |
+| constructor that computes, loops, throws, reads its fields, calls a method or another constructor and does more; initializers of fields and properties that compute; a primary constructor of a plain struct (#3953) | a function of the module with a variable per field, `BoolDecoder_Create` ([below](#constructors-that-compute)) | supported |
+| binary and unary operators, `==`, `<` and their kin, `implicit` and `explicit` conversions, `x op= v` by an operator that takes and gives the struct (#3954) | a private function of the module, `Rgb_op_Addition0`, and calls of it, also where the compiler inserts the conversion | supported |
+| `this[…]` whose accessors do not write the struct (#3955) | functions that take the struct first, `Kernel_GetItem` and `Kernel_SetItem` | supported |
 | `{ get; }`, `{ get; init; }`, `{ get; set; }`, `{ get; private set; }`, also in place of a positional parameter, with a parameter or a constant as its value | a field of the struct | supported |
 | default values and named arguments of a constructor; a constructor that only calls another, `: this(r, g, b, 255)` | `IrStructNew` with every field given | supported |
 | methods, `ToString()` among them, and computed properties that do not write the struct | a function of the module that takes the struct first, `Rect_Right` | supported |
@@ -64,17 +67,20 @@ type by the declaration it names.
 | `==`, `!=`, `Equals(T)` of a record struct | `IrStructEquals` | supported |
 | User-defined static binary `+` on a struct or record struct | Private `IrFunction` and `IrCall`, with operands evaluated once in source order | supported |
 | Lifted user-defined addition, compound assignment through the overload, checked or other user-defined operators, user-defined conversions | — | `PLY1002` |
-| a method or a getter that writes its struct, one a struct declares by the name `Equals`, `GetHashCode` or `GetEnumerator`, an instance method that is generic or `async`, a method of a struct as a delegate, an indexer, a setter with a body | — | `PLY1002` naming it |
+| a method or a getter that writes its struct, where the struct is no cursor (#3988), one a struct declares by the name `Equals`, `GetHashCode` or `GetEnumerator`, an instance method that is generic or `async`, a method of a struct as a delegate, an indexer, a setter with a body | — | `PLY1002` naming it |
 | `Equals(object)`, `GetHashCode`, a `ToString` the struct does not override, `with`, `ref`/`in`/`out` | — | `PLY1002` naming it |
 | `==` on a plain struct, `ValueType.Equals` | — | `PLY1000` from Roslyn / `PLY1002` |
-| a constructor with any other statement, field initializers, a constructor that calls another and does more | — | `PLY1002` |
+| in a constructor: `this` assigned as a whole or handed on, a local function, a parameter with a modifier, an array field that may stay without a value; a constructor that computes of a struct with a layout; a static constructor | — | `PLY1002` naming it |
+| `++`, `--`, `true` and `false` of a struct, `checked` and lifted operators, a compound assignment operator, `x op= v` by an operator of other types | — | `PLY1002` naming it |
+| an indexer that writes the struct, one of a `ref struct`, and what [classes](classes.md) refuse of one | — | `PLY1002`: "the indexer of a struct, which writes the struct", "an indexer of a ref struct" |
 | a struct that implements interfaces of the file | the struct alone; its members are reached directly and as a [type argument](generics.md#strategies) | supported |
 | a struct converted to an interface, an explicit implementation, an interface that is generic or that the file does not declare (`IComparable<T>`) | — | `PLY1002` naming it |
-| `ref struct` that stays in the variable it is made in, `var bits = new BitReader(data)`, its primary constructor included | a variable per field; its methods and computed properties are functions that take the fields they use ([below](#cursors-on-the-stack)) | supported |
+| `ref struct` that stays in the variable it is made in, `var bits = new BitReader(data)`, its primary constructor included, or is handed to functions by `ref` or `in` | a variable per field; its methods, its computed properties and those functions are functions that take the fields they use ([below](#cursors-on-the-stack)) | supported |
+| a `struct` nothing outside the module sees that writes itself in a method or a getter, or that a function takes by `ref`, `in` or `ref readonly`, and that is only used as a `ref struct` could be (#3988) | the same as a `ref struct` ([below](#cursors-on-the-stack)) | supported |
 | a field, property or positional parameter of another type than a truth value, a number, either of them with `?`, a struct or an array of numbers: `string`, `ReadOnlyMemory<T>`, an optional struct or tuple, `bool[]` (#3669) | — | `PLY1002`: "a field of the type string of a struct" |
 | `partial`, generic structs, attributes other than `StructLayout`, types nested in a struct | — | `PLY1002` |
 
-A constructor is inlined into the value it builds. Where it takes its parameters in another order
+A constructor that only gives fields parameters or constants is inlined into the value it builds. Where it takes its parameters in another order
 than the fields, or does not use one, the arguments must be free of effects; an object initializer
 inside an expression likewise. `new T()` is the default value, also where every parameter of a constructor
 has a default.
@@ -85,10 +91,29 @@ where an argument may change that place, `c.Plus(c.N = 9)`, or where the method 
 name: it, or something of the source it calls, writes a struct outside its own variables, calls a delegate
 or a method another class may override, or makes an object of a class of the source.
 
+### Constructors that compute
+
+Any other constructor is a function (#3953). It has a variable per field and returns the struct made of them:
+
+```csharp
+public readonly struct Range {                     // the source
+  public readonly int Low, High;
+  public Range(int a, int b) { Low = Math.Min(a, b); High = Low + Math.Abs(a - b); }
+}
+
+private static Range Range_Create(int a, int b)    // what C# output has
+```
+
+- The initializers run first, in the order they are written, then the body; `: this(…)` takes the struct the other
+  constructor makes apart into the variables, and runs no initializer again.
+- `return` ends it with the values the fields have there. A method of the struct called in it gets the struct as it is then.
+- A field nothing gives a value is zero, as in C#; an array field has no such value and is refused where it may stay without one.
+- `new T()` and `default` run no constructor that the source does not declare, so they stay the default value.
+
 ### Cursors on the stack
 
 A `ref struct` never leaves the stack, and one the import takes never leaves the variable it is made in
-(#3552). So it is no type of the IR: `var bits = new BitReader(data)` declares a variable per field,
+(#3552); a function gets it by reference (#3914). So it is no type of the IR: `var bits = new BitReader(data)` declares a variable per field,
 `bits_data` and `bits_position`, and a method is a function of the module that takes the fields that it and
 the methods it calls use, those they write by [reference](storage-references.md):
 
@@ -110,11 +135,22 @@ private static int BitReader_Bit(ReadOnlySpan<byte> data, ref int position)   //
   initializer, as in C#.
 - Two fields of a cursor are never one place, so `held |= data[position++] << left` takes its step in front of
   the statement also in a method that has both by reference.
-- Refused with `PLY1002`: a cursor that is an argument, a result, copied, assigned again or in no variable at
-  all; one that is generic, implements an interface, has a `ref` field, or whose constructor does more than
-  assign fields or calls another; a method that writes a field of a view or a struct type; a `readonly` method
+- `static int Code(ref BitReader bits, int width)` takes the fields it uses, itself or in what it calls and hands
+  the cursor to, behind its other parameters: `Code(width, bits_data, ref bits_position)`. So do methods of a class or a
+  struct that become functions, local functions, generic methods and members of another cursor; `in` and `ref readonly`
+  work alike where nothing writes. A public method stays public and takes the fields; it has no default parameters.
+- Refused with `PLY1002`: a cursor that is an argument by value or `out`, a result, copied, assigned again or in no variable at
+  all; one handed to a constructor, or twice in a call or beside one of its fields; an `in` parameter on which a method that writes is called,
+  which C# calls on a copy; one that is generic, implements an interface, has a `ref` field, or whose constructor does more than
+  assign fields or calls another; a method or function that writes a field of a view or a struct type; a `readonly` method
   that calls one that writes, which C# lets write a copy; a field handed by reference to a method of its own
   cursor.
+- A plain `struct` that writes itself, `public int Next() => this._data[this._pos++];`, or that a function takes by reference
+  is a cursor too (#3988), as no function writes a struct of the IR. The C# compiler does not keep it in its variable, so every use
+  in the source is looked at: it is made by `new T(…)` where its variable is declared, and then only reached through that
+  variable or handed on by reference. One that is copied, assigned, returned, kept in a field or an array, captured by a lambda
+  or a local function, or used in an `async` method or an iterator is a struct of the IR, whose methods may not write it; so
+  is one that is public, a record, generic, `partial` or implements an interface.
 - A target without references to storage (Rust, C++, Perl, Visual Basic) refuses the functions that take one.
 
 ### Value tuples of C#

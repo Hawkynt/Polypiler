@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.Frontends.Kotlin.Syntax;
@@ -38,8 +39,9 @@ internal sealed partial class KotlinLowerer {
 
   private bool IsJavaProperties(IrType type) => this._javaProperties is { } made && type == IrType.Object(made.Type!);
 
-  /// <summary>Whether <c>Properties</c> stands for <c>java.util.Properties</c>: imported by its name or with <c>java.util.*</c>, and no class of the program of the name.</summary>
-  private bool ImportsJavaProperties() => this._imports.Any(import => import is "java.util.Properties" or "java.util.*") && this.TypeNamed("Properties") is null;
+  /// <summary>Whether <c>Properties</c> stands for <c>java.util.Properties</c>: imported by its name or with <c>java.util.*</c>, no class of the program of the name, and no other import that gives it, which wins over a star.</summary>
+  private bool ImportsJavaProperties() => this._imports.Any(import => import is "java.util.Properties" or "java.util.*") && this.TypeNamed("Properties") is null
+    && !this._imports.Any(import => import != "java.util.Properties" && (import.EndsWith(".Properties", StringComparison.Ordinal) || import.EndsWith(" as Properties", StringComparison.Ordinal)));
 
   /// <summary>The type of <c>java.util.Properties</c> by its full name or its imported one, or <see langword="null"/>.</summary>
   private IrType? JavaPropertiesTypeNamed(KTypeRef type) => type.Arguments.Count > 0 ? null : type.Name switch {
@@ -55,6 +57,16 @@ internal sealed partial class KotlinLowerer {
   ], at, ["kotlin_keys", "kotlin_bins"]);
 
   private IrType JavaPropertiesType(KNode at) => IrType.Object(this.JavaPropertiesClass(at).Type!);
+
+  /// <summary>
+  /// The values <c>getProperty(k)</c> gave, a <c>String!</c> in Kotlin: no smart cast proves that one holds a
+  /// value, so where Kotlin uses it as its value it is tested, and a missing one throws the
+  /// <c>NullPointerException</c> kotlinc's own check does (<see cref="Value"/>).
+  /// </summary>
+  private readonly HashSet<IrExpr> _unprovenValues = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary><c>p == q</c>: a <c>Properties</c> is a <c>Hashtable</c>, equal to one of the same keys and values.</summary>
+  private IrExpr SameProperties(IrExpr left, IrExpr right) => this.Same(this.PropertiesValues(left), this.PropertiesValues(right), PropertyValues);
 
   private IrExpr PropertiesValues(IrExpr properties) => new IrFieldLoad(properties, this._javaProperties!.Fields[0]);
 
@@ -102,14 +114,21 @@ internal sealed partial class KotlinLowerer {
         var values = this.PropertiesValues(properties);
         var found = new IrCollection(IrCollectionOp.MapContainsKey, IrType.Bool, [values, key]);
         var held = new IrCollection(IrCollectionOp.MapGet, IrType.String, [values, key]);
-        return arguments.Count == 1 ? new IrConditional(found, new IrSome(held), new IrNone(optional)) : new IrConditional(found, held, Text(1));
+        // The default is an argument: it is evaluated where the key is there, too.
+        if (arguments.Count == 2)
+          return new IrConditional(found, held, this.Once(Text(1), "default"));
+
+        var value = new IrConditional(found, new IrSome(held), new IrNone(optional));
+        this._unprovenValues.Add(value);
+        return value;
       }
       case ("setProperty", 2):
         return new IrCall(this.PropertiesPut(call), optional, [receiver, Text(0), Text(1)]);
       case ("remove", 1):
         return new IrCall(this.PropertiesRemove(call), optional, [receiver, Text(0)]);
       case ("containsKey", 1):
-        return new IrCollection(IrCollectionOp.MapContainsKey, IrType.Bool, [this.PropertiesValues(receiver), Text(0)]);
+        // A target may test the key before it reads the map, key in values: the receiver is evaluated first.
+        return new IrCollection(IrCollectionOp.MapContainsKey, IrType.Bool, [this.PropertiesValues(this.Once(receiver, "properties")), Text(0)]);
       case ("isEmpty", 0):
         return Binary(IrBinaryOp.Equal, new IrCollection(IrCollectionOp.MapCount, IrType.I32, [this.PropertiesValues(receiver)]), Integer(0));
       case ("stringPropertyNames", 0):
@@ -146,28 +165,12 @@ internal sealed partial class KotlinLowerer {
 
   private static IrExpr CodeUnitText(IrExpr code) => new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [new IrConvert(IrType.U16, code)]);
 
-  /// <summary><c>String.hashCode()</c>: <c>h = 31 * h + c</c> over the code units, wrapping.</summary>
-  private string JavaStringHash()
-    => this.Helper("java string hash", IrType.I32, [new IrLocal("text", IrType.String)], parameters => {
-      var text = Local(parameters[0]);
-      var (hash, index) = (new IrLocal("hash", IrType.I32), new IrLocal("index", IrType.I32));
-      return [
-        new IrDeclare(hash, Integer(0)),
-        new IrDeclare(index, Integer(0)),
-        new IrWhile(Binary(IrBinaryOp.Less, Local(index), TextLength(text)), new IrBlock([
-          Set(hash, Binary(IrBinaryOp.Add, Binary(IrBinaryOp.Multiply, Local(hash), Integer(31)), CodeAt(text, Local(index)))),
-          Increment(index)
-        ])),
-        new IrReturn(Local(hash))
-      ];
-    });
-
   /// <summary>The spread hash of a key in a <c>ConcurrentHashMap</c>: <c>(h ^ h &gt;&gt;&gt; 16) &amp; 0x7fffffff</c>.</summary>
   private string PropertiesSpread()
     => this.Helper("java properties spread", IrType.I32, [new IrLocal("key", IrType.String)], parameters => {
       var hash = new IrLocal("hash", IrType.I32);
       return [
-        new IrDeclare(hash, new IrCall(this.JavaStringHash(), IrType.I32, [Local(parameters[0])])),
+        new IrDeclare(hash, new IrCall(this.StringHash(), IrType.I32, [Local(parameters[0])])),
         new IrReturn(Binary(IrBinaryOp.And, Binary(IrBinaryOp.Xor, Local(hash), Binary(IrBinaryOp.ShiftRightLogical, Local(hash), Integer(16))), Integer(0x7fffffff)))
       ];
     });
@@ -374,19 +377,22 @@ internal sealed partial class KotlinLowerer {
   /// <c>load(stream)</c>: the bytes as ISO-8859-1, split into logical lines as <c>LineReader</c> does - white
   /// space at the start of a line dropped, blank and comment lines (<c>#</c>, <c>!</c>) skipped, an odd
   /// backslash before the end of a line joining the next with its leading white space dropped, a final
-  /// backslash dropped - and each line put.
+  /// backslash dropped - and each line put. A line is a new one as long as it is empty, as in the JDK: after
+  /// a backslash alone a comment is a comment, and a backslash alone that ends the input, with or without
+  /// one line end after it, is a line without a key.
   /// </summary>
   private string PropertiesLoad(KNode at) {
     var type = this.JavaPropertiesType(at);
     var stream = this.InputStreamType(at);
     return this.Helper("java properties load", IrType.Void, [new IrLocal("properties", type), new IrLocal("stream", stream)], parameters => {
       var properties = Local(parameters[0]);
-      var (bytes, units, text, index, code, line, skipWhite, comment, fresh, joined, escaped, skipFeed, skip) = (
+      var (bytes, units, text, index, code, line, skipWhite, comment, joined, escaped, skipFeed, skip) = (
         new IrLocal("bytes", IrType.Array(IrType.I8)), new IrLocal("units", IrType.Array(IrType.U16)), new IrLocal("text", IrType.String),
         new IrLocal("index", IrType.I32), new IrLocal("code", IrType.I32), new IrLocal("line", IrType.String), new IrLocal("skip_white", IrType.Bool),
-        new IrLocal("comment", IrType.Bool), new IrLocal("fresh", IrType.Bool), new IrLocal("joined", IrType.Bool), new IrLocal("escaped", IrType.Bool),
+        new IrLocal("comment", IrType.Bool), new IrLocal("joined", IrType.Bool), new IrLocal("escaped", IrType.Bool),
         new IrLocal("skip_feed", IrType.Bool), new IrLocal("skip", IrType.Bool));
       var c = Local(code);
+      var empty = Binary(IrBinaryOp.Equal, TextLength(Local(line)), Integer(0));
       var ending = Either(Is(c, '\n'), Is(c, '\r'));
       IrStmt Put() => new IrExprStmt(new IrCall(this.PropertiesLine(at), IrType.Void, [properties, Local(line)]));
       IrExpr WithoutLast() => new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [Local(line), Integer(0), Binary(IrBinaryOp.Subtract, TextLength(Local(line)), Integer(1))]);
@@ -404,7 +410,6 @@ internal sealed partial class KotlinLowerer {
         new IrDeclare(line, new IrStrConst("")),
         new IrDeclare(skipWhite, True),
         new IrDeclare(comment, False),
-        new IrDeclare(fresh, True),
         new IrDeclare(joined, False),
         new IrDeclare(escaped, False),
         new IrDeclare(skipFeed, False),
@@ -419,16 +424,17 @@ internal sealed partial class KotlinLowerer {
             When(Local(skipWhite),
               When(Either(PropertyWhite(c), Both(Not(Local(joined)), ending)), Set(skip, True), Block(Set(skipWhite, False), Set(joined, False)))),
             When(Not(Local(skip)), Block(
-              When(Local(fresh), Block(Set(fresh, False), When(Either(Is(c, '#'), Is(c, '!')), Set(comment, True)))),
+              When(Both(empty, Either(Is(c, '#'), Is(c, '!'))), Set(comment, True)),
               When(Local(comment),
-                When(ending, Block(Set(comment, False), Set(fresh, True), Set(skipWhite, True), Set(escaped, False))),
+                When(ending, Block(Set(comment, False), Set(skipWhite, True), Set(escaped, False))),
                 When(Not(ending),
                   Block(Set(line, Concat(Local(line), CodeUnitText(c))), Set(escaped, new IrConditional(Is(c, '\\'), Not(Local(escaped)), False))),
-                  When(Binary(IrBinaryOp.Equal, TextLength(Local(line)), Integer(0)),
-                    Block(Set(fresh, True), Set(skipWhite, True)),
+                  When(empty,
+                    Set(skipWhite, True),
                     When(Local(escaped),
-                      Block(Set(line, WithoutLast()), Set(skipWhite, True), Set(joined, True), Set(escaped, False), Set(skipFeed, Is(c, '\r'))),
-                      Block(Put(), Set(line, new IrStrConst("")), Set(fresh, True), Set(skipWhite, True), Set(joined, False), Set(escaped, False))))))))))
+                      Block(Set(line, WithoutLast()), Set(skipWhite, True), Set(joined, True), Set(escaped, False), Set(skipFeed, Is(c, '\r')),
+                        When(Both(empty, Binary(IrBinaryOp.Equal, Local(index), TextLength(Local(text)))), Put())),
+                      Block(Put(), Set(line, new IrStrConst("")), Set(skipWhite, True), Set(joined, False), Set(escaped, False))))))))))
         ])),
         When(Both(Not(Local(comment)), Binary(IrBinaryOp.Greater, TextLength(Local(line)), Integer(0))), Block(
           When(Local(escaped), Set(line, WithoutLast())),
