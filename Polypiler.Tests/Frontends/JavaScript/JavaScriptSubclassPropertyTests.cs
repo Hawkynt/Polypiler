@@ -208,9 +208,20 @@ public sealed class JavaScriptSubclassPropertyTests {
   }
 
   /// <summary>
+  /// Happy path and equivalence classes (#4165): a read tested for its truth - by <c>if</c>, under <c>&amp;&amp;</c> in a test, under
+  /// <c>!</c> - counts as false of an object of another class, as the undefined node reads of it does, and as its value of one of
+  /// the class: chc's guard of the block sizes of a cipher the registry finds. Node gives the first value for an Other.
+  /// </summary>
+  [TestCase("if (a.sizes) return a.sizes.length; return 0;", 0, 3)]
+  [TestCase("return a.sizes && a.sizes.length > 0 ? 1 : 0;", 0, 1)]
+  [TestCase("return !a.sizes ? 7 : 8;", 7, 8)]
+  public void AReadTestedForItsTruth_CountsAsNodeCountsIt(string body, int other, int middle)
+    => this.AReadNodeWouldFailOn_ThrowsItsTypeError(body, other, middle);
+
+  /// <summary>
   /// Error path and equivalence classes (#4165): a read whose undefined node goes on with - compared, tested by typeof, kept in
-  /// a variable that may change, or followed by a call before it is dereferenced, or dereferenced only on one side of a test - is
-  /// refused by name.
+  /// a variable that may change, or followed by a call before it is dereferenced, or dereferenced only on one side of a test, or
+  /// the value of a logical operator - is refused by name.
   /// </summary>
   [TestCase("const s = a.sizes; return s === undefined ? 0 : s.length;")]
   [TestCase("return typeof a.sizes === \"undefined\" ? 0 : 1;")]
@@ -218,6 +229,7 @@ public sealed class JavaScriptSubclassPropertyTests {
   [TestCase("const s = a.sizes; find(2); return s.length;")]
   [TestCase("const s = a.sizes; if (a.name.length > 5) return s.length; return 0;")]
   [TestCase("const s = a.sizes; return 0 < 1 && s.length > 0 ? 1 : 0;")]
+  [TestCase("const s = a.sizes || [1]; return s.length;")]
   public void AReadNodeGoesOnWith_IsRefused(string body) {
     var imported = JavaScriptFrontend.Import("guarded.mjs", Guarded(body));
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message),
