@@ -147,7 +147,8 @@ as does a module the wrapper binds to a name it never reads (#2446).
 the final sigma rule included,
 as functions of the module over the tables the Python frontend's `str.lower` and `upper` share (#2470).
 `replace` and `replaceAll` with a regular expression every match of which is one code unit of a class or a run of them (`/[^A-Z]/g`,
-`/\s+/g`) are a walk over the code units (#2473).
+`/\s+/g`) are a walk over the code units (#2473),
+and so is one anchored at one end, `/=+$/` or `/^perk[-_]?/` (#2854, #3524).
 A string method whose translation reads an operand twice takes one with an effect,
 `s.charAt(i++)` or a call,
 evaluated once (#2477).
