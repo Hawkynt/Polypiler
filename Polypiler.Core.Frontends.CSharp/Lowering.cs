@@ -170,6 +170,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     functions.AddRange(this._added.Values);
     functions = this.Instantiations(functions);
     functions.AddRange(this._tupleMakers);
+    functions.AddRange(this.OwnEqualities());
     if (this._diagnostics.Count == 0)
       this.RequireTypes(parts);
     if (this._diagnostics.Count == 0 && this._structConstants.Count > 0)

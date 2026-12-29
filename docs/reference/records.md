@@ -172,7 +172,7 @@ a copy cannot be told from the original; a comparison and a default value could 
 | `var (a, b) = t`, `(a[i], _) = F()`, `(a, b) = (b, a)`, `foreach (var (a, b) in …)` over an array or a list | a store per element | supported |
 | a tuple converted to one of other element types | `IrStructNew` of the converted fields | supported |
 | `(string Name, byte[] Data)` as a parameter, a result, a variable, a field given by every constructor, a static field with an initializer, an element of a tuple, a list or an array that lists its elements, a value of a dictionary (#4108) | `IrClassType`, `IrNew`, `IrFieldLoad` | supported |
-| of such a tuple: `default`, `new T[n]`, `Array.Clear`, a missing dictionary value that is read, `==`, `Contains`, `IndexOf`, a key, `?`; one beside a tuple an element of which is written; one in a record, which compares it | — | `PLY1002` |
+| of such a tuple: `default`, `new T[n]`, `Array.Clear`, a missing dictionary value that is read, `==`, `Contains`, `IndexOf`, a key, `?`; one beside a tuple an element of which is written | — | `PLY1002` |
 | `==`, `!=` of tuples whose elements compare exactly | `IrStructEquals`, `IsEquatable` | supported |
 | `==` with a floating-point or array element, or where the sources pass an element by reference | — | `PLY1002` |
 | an element that may be absent, such as `int?`; a nested deconstruction; `Deconstruct` methods; `Equals`, `GetHashCode`, `ToString`; a dictionary or set of tuples; a static field of tuples other than a [constant table](module-state.md#c-frontend) that is only read | — | `PLY1002` |

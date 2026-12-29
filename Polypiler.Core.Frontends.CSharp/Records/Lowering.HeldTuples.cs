@@ -58,6 +58,8 @@ internal sealed partial class Lowering {
   private void RefuseComparison(IrType type, SyntaxNode node, string what) {
     if (this.IsHeldTuple(type))
       throw new UnsupportedException(node, $"{what} the tuple {type}, which .NET compares by its elements");
+    if (this.HasOwnEquality(type))
+      throw new UnsupportedException(node, $"{what} {type}, which compares by a function of its own");
     if (this.HoldsTime(type, []))
       throw new UnsupportedException(node, $"{what} {type}, which .NET compares without the kind of its DateTime");
   }
