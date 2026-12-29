@@ -115,6 +115,8 @@ public sealed class JvmOwnObjectsTests {
 
   /// <summary>Test design 3: a function only others call gives its numbers to them; one the module calls too, or that looks at the object itself, does not.</summary>
   [TestCase(Fractions, "", true)]
+  [TestCase("/** @param {number} p @param {number} by */ export function step(p, by) { return p > 3 ? new Match(p, by) : p > 2 ? new Match(by, 1) : new Match(1, by); } ", "", true)]
+  [TestCase("/** @param {number} p @param {number} by */ export function step(p, by) { return new Match(p, by).length > 1 ? new Match(p, by) : new Match(1, by); } ", "", false)]
   [TestCase(Fractions, "const h = step(0, n / 2); if (h.distance > 0) return 1; ", false)]
   [TestCase("/** @param {number} p @param {number} by */ export function step(p, by) { const m = new Match(p, by); return m.length; } ", "", false)]
   public void AFunctionOnlyOthersCall_KeepsItsNumbers(string step, string call, bool isWhole)

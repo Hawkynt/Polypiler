@@ -188,7 +188,7 @@ Feature: Whole-number arithmetic on the JVM
       class Finder {
         constructor(k) { this.k = k | 0; }
         /** @param {number} p */
-        find(p) { let length = 1; while (T[p + length] === T[p]) ++length; return new Match(length); }
+        find(p) { let length = 1; while (p + length < T.length && T[p + length] === T[p]) ++length; return new Match(length); }
       }
       export function f(k) {
         const finder = new Finder(k); let t = finder.k;
@@ -229,7 +229,7 @@ Feature: Whole-number arithmetic on the JVM
       class Finder {
         constructor(k) { this.k = k | 0; this.last = new Match(1); }
         /** @param {number} p */
-        find(p) { let length = 1; while (T[p + length] === T[p]) ++length; this.last = new Match(length); return this.last; }
+        find(p) { let length = 1; while (p + length < T.length && T[p + length] === T[p]) ++length; this.last = new Match(length); return this.last; }
       }
       export function f(k) {
         const finder = new Finder(k); let t = finder.k;

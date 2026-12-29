@@ -110,7 +110,7 @@ internal sealed class JvmOwnObjects {
   }
 
   /// <summary>
-  /// The functions the module never calls that make such an object only to return it: Java code may call <c>findMatch</c>
+  /// The functions the module never calls that make such objects only to return them: Java code may call <c>findMatch</c>
   /// with a fraction, but the match is then its own. The module calls the copy (#4225).
   /// </summary>
   private HashSet<string> Outside() {
@@ -126,9 +126,16 @@ internal sealed class JvmOwnObjects {
   }
 
   private bool OnlyReturns(IrFunction function) {
-    var returned = JvmWordWalk.Statements(function.Body).OfType<IrReturn>().Select(statement => statement.Value).OfType<IrNew>().Count(this.IsOwn);
+    var returned = JvmWordWalk.Statements(function.Body).OfType<IrReturn>().Select(statement => statement.Value).OfType<IrExpr>().Where(this.IsOwn).Sum(Chosen);
     return returned > 0 && returned == IrTree.Nodes(function.Body).Count(this.IsOwn);
   }
+
+  /// <summary>The nodes that make an object or choose one of several made, from the one that is returned on.</summary>
+  private static int Chosen(IrExpr value) => value switch {
+    IrNew => 1,
+    IrConditional choice => 1 + Chosen(choice.WhenTrue) + Chosen(choice.WhenFalse),
+    _ => 0
+  };
 
   private bool IsOwn(IrExpr node) => node.Type.Declaration is { } type && this._classes.Contains(type);
 
