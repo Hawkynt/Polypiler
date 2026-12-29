@@ -332,7 +332,7 @@ a collection parameter a function changes and gives back as a `Vec<T>` moved in 
 a copy of a global array (`slice()`) taken under its lock,
 a list that names a global array and whose rows are only read,
 a field given a choice of one;
-variables that hand an array parameter and new arrays back and forth (a merge sort's source and target) as positions in a local list;
+variables that hand an array parameter, other array parameters of its type and new arrays back and forth (a merge sort's source and target) as positions in a local list;
 the array a getter gives back from a field or a list element as a copy that nothing writes;
 a field's array taken out (`std::mem::take`) where the field is replaced,
 its guard dropped before the field is written,
