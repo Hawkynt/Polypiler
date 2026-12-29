@@ -285,6 +285,11 @@ public static partial class RustEmitter {
         case IrConditional choice when this.HoldsNew(choice):
           // A temporary borrowed in a branch would not outlive the branch: the choice owns the vector, the borrow takes it all.
           return new RsReference(false, new RsParenthesized(this.Choice(choice, branch => this.Vector(branch, false)))) { Type = array.Type };
+        case IrConditional choice when this.HoldsCell(choice) && mutable:
+          return this.Refuse("an exclusive borrow of a choice between the arrays of two objects");
+        case IrConditional choice when this.HoldsCell(choice):
+          // So would the guard of a field's cell (E0716): the choice owns a copy, which nothing writes through a shared borrow (#3556).
+          return new RsReference(false, new RsParenthesized(this.Choice(choice, branch => this.Vector(branch, false)))) { Type = array.Type };
         case IrConditional choice:
           return this.Choice(choice, branch => this.Borrow(branch, mutable));
         case IrBind bind when !mutable:
@@ -328,6 +333,13 @@ public static partial class RustEmitter {
       IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } => true,
       IrCall call => this._arrays.TryGetValue(call.Function, out var callee) && callee.Result == ArrayHolder.Owned,
       IrConditional choice => this.HoldsNew(choice.WhenTrue) || this.HoldsNew(choice.WhenFalse),
+      _ => false
+    };
+
+    /// <summary>Whether an array expression may borrow the cell of an object's field, whose guard ends with the branch it is made in.</summary>
+    private bool HoldsCell(IrExpr array) => array switch {
+      IrFieldLoad { Target.Type.IsObject: true } load => !this.IsPlain(load.Target.Type),
+      IrConditional choice => this.HoldsCell(choice.WhenTrue) || this.HoldsCell(choice.WhenFalse),
       _ => false
     };
 

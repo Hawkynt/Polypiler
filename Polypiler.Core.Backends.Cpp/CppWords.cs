@@ -93,7 +93,7 @@ internal sealed class CppWords {
   }
 
   private IrFunction Rewritten(IrFunction function) {
-    if (!IrTree.Nodes(function.Body).Any(node => CppWordArrays.Holds(node.Type)) && !function.Parameters.Concat(function.Locals).Any(local => CppWordArrays.Holds(local.Type)))
+    if (!CppWordArrays.Holds(function.ReturnType) && !IrTree.Nodes(function.Body).Any(node => CppWordArrays.Holds(node.Type)) && !function.Parameters.Concat(function.Locals).Any(local => CppWordArrays.Holds(local.Type)))
       return function;
 
     this._function = function;

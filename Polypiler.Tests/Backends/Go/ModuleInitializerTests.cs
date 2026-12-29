@@ -83,7 +83,7 @@ public sealed class ModuleInitializerTests {
 
   [Test]
   public void AGlobal_WhoseValueIsAnExpression_HasNoLiteral()
-    => Assert.That(Emit(Global(_table, new IrNewArray(_table, I(4)))), Does.Contain("var table []int32 = make([]int32, 4)\n").And.Not.Contain("func()"));
+    => Assert.That(Emit(Global(_table, new IrNewArray(_table, I(4)))), Does.Contain("var table = make([]int32, 4)\n").And.Not.Contain("func()"));
 
   /// <summary>A global whose value Go has no form for is refused by the reason of the construct (#3095).</summary>
   [Test]
