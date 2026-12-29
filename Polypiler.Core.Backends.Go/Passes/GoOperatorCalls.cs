@@ -23,6 +23,9 @@ public sealed class GoOperatorCalls {
 
   private readonly Dictionary<string, IrFunction> _functions;
 
+  /// <summary>All functions of the module, by name.</summary>
+  private readonly Dictionary<string, IrFunction> _all;
+
   /// <summary>What was found out of each function; <see langword="null"/> of one that is no operator, and of one being read.</summary>
   private readonly Dictionary<string, Operator?> _operators = new(StringComparer.Ordinal);
 
@@ -32,19 +35,31 @@ public sealed class GoOperatorCalls {
   /// <summary>Whether a class names globals as its static fields: a new global would not be the one it names.</summary>
   private readonly bool _hasStaticFields;
 
-  private GoOperatorCalls(IrModule module) {
+  /// <summary>Whether the functions looked for compute integers of any size.</summary>
+  private readonly bool _ofAnySize;
+
+  private GoOperatorCalls(IrModule module, bool ofAnySize) {
+    this._ofAnySize = ofAnySize;
+    this._all = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     this._hasStaticFields = module.Types.OfType<IrClassType>().Any(type => type.StaticFields.Count > 0);
     // The code of a library is O0006's, which keeps its notices.
     var library = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
-    this._functions = module.Functions.Where(function => !library.Contains(function.Name) && IsCandidate(function)).ToDictionary(function => function.Name, StringComparer.Ordinal);
+    this._functions = module.Functions.Where(function => !library.Contains(function.Name) && IsCandidate(function, ofAnySize)).ToDictionary(function => function.Name, StringComparer.Ordinal);
   }
 
   /// <summary>The module with the calls of such functions written as their operators.</summary>
   /// <param name="module">The module.</param>
   /// <returns>The module rebuilt, or itself where it has none.</returns>
-  public static IrModule Run(IrModule module) {
+  public static IrModule Run(IrModule module) => Run(module, false);
+
+  /// <summary>The module with the calls of functions of <c>bigint</c> written as their operators, <c>andN(a, b)</c> as <c>a &amp; b</c>: a mask shows what it cuts only where both stand in one expression (#3924).</summary>
+  /// <param name="module">The module.</param>
+  /// <returns>The module rebuilt, or itself where it has none.</returns>
+  public static IrModule RunOfAnySize(IrModule module) => Run(module, true);
+
+  private static IrModule Run(IrModule module, bool ofAnySize) {
     ArgumentNullException.ThrowIfNull(module);
-    var calls = new GoOperatorCalls(module);
+    var calls = new GoOperatorCalls(module, ofAnySize);
     if (calls._functions.Count == 0)
       return module;
 
@@ -57,8 +72,9 @@ public sealed class GoOperatorCalls {
     return Same(functions, module.Functions) && Same(globals, module.Globals) ? module : module with { Functions = functions, Globals = globals };
   }
 
-  private static bool IsCandidate(IrFunction function)
-    => function.Parameters.Count > 0 && function.ReturnType.IsInteger && function.Parameters.All(parameter => parameter.Type.IsInteger && !parameter.IsReference);
+  private static bool IsCandidate(IrFunction function, bool ofAnySize)
+    => function.Parameters.Count > 0 && (ofAnySize ? function.ReturnType.IsBigInt : function.ReturnType.IsInteger)
+      && function.Parameters.All(parameter => (parameter.Type.IsInteger || (ofAnySize && parameter.Type.IsBigInt)) && !parameter.IsReference);
 
   private static bool Same<T>(IReadOnlyList<T?> left, IReadOnlyList<T> right) where T : class
     => left.Zip(right).All(pair => ReferenceEquals(pair.First, pair.Second));
@@ -139,11 +155,11 @@ public sealed class GoOperatorCalls {
       return null;
 
     var arguments = found.Parameters.Zip(call.Arguments).ToDictionary(pair => pair.First, pair => pair.Second);
-    if (arguments.Any(pair => pair.Value is not (IrLocalRef or IrConst) && found.Reads.Count(read => read == pair.Key) > 1))
+    if (arguments.Any(pair => pair.Value is not (IrLocalRef or IrConst or IrBigConst) && found.Reads.Count(read => read == pair.Key) > 1))
       return null;
 
     // What traps or has an effect runs once and in its order; a constant runs nothing.
-    if (!arguments.Values.All(IrPurity.IsPure) && !found.Reads.Where(read => arguments[read] is not IrConst).SequenceEqual(found.Parameters.Where(parameter => arguments[parameter] is not IrConst)))
+    if (!arguments.Values.All(IrPurity.IsPure) && !found.Reads.Where(read => arguments[read] is not (IrConst or IrBigConst)).SequenceEqual(found.Parameters.Where(parameter => arguments[parameter] is not (IrConst or IrBigConst))))
       return null;
 
     var value = this.Value(found.Value, arguments);
@@ -185,11 +201,17 @@ public sealed class GoOperatorCalls {
   private IrExpr? Value(IrExpr expression, Dictionary<IrLocal, IrExpr> held) {
     switch (expression) {
       case IrConst { Type.IsInteger: true }:
+      case IrBigConst:
+        return expression;
+      case IrConstRef { Type.IsInteger: true } when this._ofAnySize:
         return expression;
       case IrLocalRef read:
         return held.GetValueOrDefault(read.Local);
+      // The count of a shift, a number that went through a BigInt or a `number`: its conversions always fit.
+      case IrBinary { Type.IsBigInt: true, Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight } shift when shift.Right is IrConvert && GoBigWords.Unconverted(shift.Right, this._all) is var count && !ReferenceEquals(count, shift.Right):
+        return this.Value(shift with { Right = count }, held);
       case IrCall:
-      case IrConvert { Contract: IrConversion.Wrap, Type.IsInteger: true }:
+      case IrConvert { Contract: IrConversion.Wrap, Type: { IsInteger: true } or { IsBigInt: true } }:
       case IrUnary { Op: IrUnaryOp.Negate or IrUnaryOp.BitNot }:
       case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor }:
       case IrBinary { Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical }:
@@ -212,7 +234,7 @@ public sealed class GoOperatorCalls {
 
   /// <summary>The operators of a value, the conversions and what a count is reduced by not counted.</summary>
   private static int Operators(IrExpr value) => value switch {
-    IrConst or IrLocalRef => 0,
+    IrConst or IrBigConst or IrConstRef or IrLocalRef => 0,
     IrConvert conversion => Operators(conversion.Operand),
     IrBinary { Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical } shift => 1 + Operators(shift.Left) + Operators(Count(shift.Right)),
     IrIntrinsic { Arguments: [var rotated, var count] } => 1 + Operators(rotated) + Operators(Count(count)),

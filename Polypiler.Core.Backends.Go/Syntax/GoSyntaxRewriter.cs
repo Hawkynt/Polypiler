@@ -125,6 +125,20 @@ public static class GoSyntaxRewriter {
   /// <returns>The names.</returns>
   public static IEnumerable<string> Names(GoNode node) => DescendantsAndSelf(node).OfType<GoIdent>().Select(name => name.Name);
 
+  /// <summary>The names a tree declares: variables, the names of a range and of a type switch, the parameters and results of closures.</summary>
+  /// <param name="node">The tree.</param>
+  /// <param name="within">Whether the nodes below count too, or the node alone.</param>
+  /// <returns>The names.</returns>
+  public static IEnumerable<string> Declared(GoNode node, bool within = true) => (within ? DescendantsAndSelf(node) : [node]).SelectMany(part => part switch {
+    GoAssign { Op: ":=" } assignment => assignment.Left.OfType<GoIdent>().Select(name => name.Name),
+    GoValueSpec spec => spec.Names,
+    GoVarStmt variable when !within => variable.Spec.Names,
+    GoRange { Define: true } range => new[] { range.Key, range.Value }.OfType<GoIdent>().Select(name => name.Name),
+    GoSwitch { Bound: { } bound } => [bound],
+    GoField field => field.Names,
+    _ => []
+  });
+
   /// <summary>
   /// The shape of a tree: its nodes and what they mean, as text, without the properties that only
   /// say how the tree is laid out (blank lines, comments, elements per line) and without the IR types.
