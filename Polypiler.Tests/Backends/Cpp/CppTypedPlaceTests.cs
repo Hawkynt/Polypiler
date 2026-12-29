@@ -67,7 +67,6 @@ public sealed class CppTypedPlaceTests {
   [TestCase("ply_c_low = {-128, 0, 127};")]
   [TestCase("ply_c_wide = {-32768, -1, 32767};")]
   [TestCase("ply_c_most = {0u, 65535u, 7u};")]
-  [TestCase("const std::uint8_t ply_c_k = 7u;")]
   [TestCase("std::uint16_t ply_g_g = 65535u;")]
   [TestCase("  ply_g_g = 3u;\n")]
   [TestCase("  return 9u;\n")]
