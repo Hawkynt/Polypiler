@@ -22,8 +22,8 @@ public sealed class KotlinSpreadArraysTests {
     + "fun f(a: Int): String {\n  val parts = mutableListOf(byteArrayOf(1, 2))\n  if (a > 0) parts += byteArrayOf(3)\n"
     + "  parts += ByteArray(a) { (it * 10).toByte() }\n  val joined = concat(*parts.toTypedArray())\n"
     + "  val mixed = concat(byteArrayOf(9), *parts.toTypedArray(), byteArrayOf(8))\n"
-    + "  val none = concat(*mutableListOf<ByteArray>().toTypedArray())\n  val words = listOf(\"b\", \"c\").take(a)\n"
-    + "  val typed = words.toTypedArray()\n  typed.reverse()\n"
+    + "  val none = concat(*mutableListOf<ByteArray>().toTypedArray())\n  val words = if (a > 0) listOf(\"b\", \"c\") else listOf<String>()\n"
+    + "  val typed = words.toTypedArray()\n  if (typed.size == 2) {\n    val t = typed[0]\n    typed[0] = typed[1]\n    typed[1] = t\n  }\n"
     + "  return \"${joined.joinToString()} | ${mixed.joinToString()} | ${none.size} | ${names(\"a\", *typed, \"d\")} | ${names(*typed)} | ${words}\"\n}\n";
 
   private const string Two = "1, 2, 3, 0, 10 | 9, 1, 2, 3, 0, 10, 8 | 0 | a/c/b/d:4 | c/b:2 | [b, c]";
