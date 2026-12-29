@@ -927,7 +927,8 @@ internal sealed partial class KotlinLowerer {
       if (this._helpers.ContainsKey(name) || this._building.Contains(name))
         return name;
     } else {
-      name = this.TakeName(key);
+      // The library's own class has a helper of the frontend's naming, not one of a class of the program (#3865).
+      name = this.TakeName(this.IsGroup(IrType.Object(container.Type)) ? "kotlin_match_group_equals" : key);
       this._enumHelpers[key] = name;
     }
 
@@ -1398,6 +1399,9 @@ internal sealed partial class KotlinLowerer {
     if (this.IsJavaFile(receiver.Type))
       return this.JavaFileProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw JavaFileMemberRefused(member, member.Name);
 
+    if (this.IsJavaRandom(receiver.Type))
+      return this.ExtensionRead(receiver, member) ?? throw JavaRandomMemberRefused(member, member.Name);
+
     if (this.IsJavaStream(receiver.Type))
       return this.JavaStreamProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw JavaStreamMemberRefused(member, this.JavaStreamName(receiver.Type), member.Name);
 
@@ -1562,6 +1566,9 @@ internal sealed partial class KotlinLowerer {
 
     if (this.IsJavaFile(receiver.Type))
       return this.JavaFileCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaFileMemberRefused(call, member.Name);
+
+    if (this.IsJavaRandom(receiver.Type))
+      return this.JavaRandomCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaRandomMemberRefused(call, member.Name);
 
     if (this.IsByteBuffer(receiver.Type))
       return this.ByteBufferCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaNioMemberRefused(call, "ByteBuffer", member.Name);

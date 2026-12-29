@@ -50,7 +50,7 @@ internal static partial class JvmWords {
     }
 
     /// <summary>Whether a name has a capital letter and no small one.</summary>
-    private static bool IsNamedAsConstant(string name) => name.Any(char.IsAsciiLetterUpper) && name.All(letter => char.IsAsciiLetterUpper(letter) || char.IsAsciiDigit(letter) || letter == '_');
+    internal static bool IsNamedAsConstant(string name) => name.Any(char.IsAsciiLetterUpper) && name.All(letter => char.IsAsciiLetterUpper(letter) || char.IsAsciiDigit(letter) || letter == '_');
 
     /// <summary>The number every constructor gives a field before anything can read it; <see langword="null"/> where that is not sure.</summary>
     private static IrBigConst? ValueOf(string name, IReadOnlyList<(IrTypeDeclaration Type, IrField Field)> fields, int stores, Dictionary<string, IrFunction> functions, HashSet<string> constructors) {

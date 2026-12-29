@@ -49,7 +49,7 @@ public static partial class GoBigWords {
       foreach (var type in classes.Where(type => !type.IsLibrary && !type.IsRecord && (bases.Contains(type) || !GoEmitter.IsPlainClass(type))))
         foreach (var field in type.Fields.Where(field => IsFollowed(field.Type) && !GoEmitter.IsExported(field.Name, field.Visibility) && type.PropertyOf(field) is null))
           this._fields.Add(field, new());
-      if (this._fields.Count > 0 && !GoRetypedClasses.CanChange(this._module, this._fields.ContainsKey))
+      if (this._fields.Count > 0 && !GoRetypedClasses.CanChange(this._module, this._fields.ContainsKey, _ => false))
         this._fields.Clear();
 
       var members = classes.SelectMany(type => type.StaticFields).Select(field => field.Name).ToHashSet(StringComparer.Ordinal);
@@ -82,14 +82,14 @@ public static partial class GoBigWords {
     /// <param name="initializers">The functions that return the first values of the globals.</param>
     /// <param name="module">The module with its new functions.</param>
     private IrModule Shared(Dictionary<string, IrFunction> initializers, IrModule module) {
-      if (!this.HasSharedWords && this._initializers.All(pair => ReferenceEquals(initializers[pair.Key], pair.Value.Function)))
+      if (!this.HasSharedWords && this._initializers.All(pair => ReferenceEquals(initializers[pair.Key], pair.Value.Function)) && this._methodCopies.Count == 0)
         return module;
 
       foreach (var field in this._fields.Keys)
         _ = this.Now(field);
       return GoRetypedClasses.Run(module with {
         Globals = [.. module.Globals.Select(global => this.Now(global) with { Initializer = initializers.TryGetValue(global.Name, out var function) ? ((IrReturn)function.Body.Statements[0]).Value : global.Initializer })]
-      }, this._newFields);
+      }, this._newFields, this._methodCopies);
     }
 
   }
