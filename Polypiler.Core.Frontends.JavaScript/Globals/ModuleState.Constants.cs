@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Acornima.Ast;
@@ -40,23 +41,33 @@ internal static partial class ModuleState {
         diagnostics.Add(lowering.ReadEarly(node, late.Name));
   }
 
-  /// <summary>The constants each function reads, directly or through what it runs: the least fixed point over the calls.</summary>
+  /// <summary>The constants each function reads, directly or through what it runs.</summary>
   private static Dictionary<string, HashSet<IrModuleConst>> ConstantsRead(IReadOnlyList<IrFunction> functions, IEnumerable<IrClassType> classes) {
-    var read = functions.GroupBy(function => function.Name).ToDictionary(named => named.Key,
-      named => named.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrConstRef>().Select(reference => reference.Constant).ToHashSet<IrModuleConst>(ReferenceEqualityComparer.Instance));
     var overriders = Overriders(classes);
-    var calls = functions.Select(function => (function.Name, Callees: Runs(IrTree.Nodes(function.Body), overriders).Where(read.ContainsKey).Distinct().ToList())).ToList();
+    return Closure<IrModuleConst>(functions, function => IrTree.Nodes(function.Body).OfType<IrConstRef>().Select(reference => reference.Constant),
+      nodes => Runs(nodes, overriders), ReferenceEqualityComparer.Instance);
+  }
+
+  /// <summary>What each function has itself or through the functions it runs: the least fixed point over the calls.</summary>
+  /// <param name="functions">The functions.</param>
+  /// <param name="own">What a function has itself.</param>
+  /// <param name="runs">The names of the functions a set of nodes runs.</param>
+  /// <param name="comparer">How two of the things compare, or <see langword="null"/> for their own equality.</param>
+  private static Dictionary<string, HashSet<T>> Closure<T>(IReadOnlyList<IrFunction> functions, Func<IrFunction, IEnumerable<T>> own,
+    Func<IEnumerable<IrExpr>, IEnumerable<string>> runs, IEqualityComparer<T>? comparer = null) {
+    var all = functions.GroupBy(function => function.Name).ToDictionary(named => named.Key, named => named.SelectMany(own).ToHashSet(comparer));
+    var calls = functions.Select(function => (function.Name, Callees: runs(IrTree.Nodes(function.Body)).Where(all.ContainsKey).Distinct().ToList())).ToList();
     for (var changed = true; changed;) {
       changed = false;
       foreach (var (name, callees) in calls)
         foreach (var callee in callees)
-          if (!read[callee].IsSubsetOf(read[name])) {
-            read[name].UnionWith(read[callee]);
+          if (!all[callee].IsSubsetOf(all[name])) {
+            all[name].UnionWith(all[callee]);
             changed = true;
           }
     }
 
-    return read;
+    return all;
   }
 
   /// <summary>The constants a set of nodes reads: those it names and those of the functions it runs.</summary>
@@ -76,7 +87,7 @@ internal static partial class ModuleState {
     IrMethodCall call => overriders[call.Method.Function].Prepend(call.Method.Function),
     IrNew creation => [creation.Constructor.Function],
     IrFunctionRef value => [value.Function],
-    _ => System.Array.Empty<string>()
+    _ => Array.Empty<string>()
   });
 
 }

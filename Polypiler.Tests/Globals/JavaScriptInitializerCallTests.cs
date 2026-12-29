@@ -64,6 +64,11 @@ public sealed class JavaScriptInitializerCallTests {
     export function f(i) { return X.t[i]; }
     """;
 
+  private const string Virtual = "class A { constructor() { /** @type {int32} */ this.v = this.g(); } /** @returns {int32} */ g() { return 1; } }\n";
+
+  private static System.Collections.Generic.IEnumerable<string> Refusals(string source)
+    => JavaScriptFrontend.Import("calls.mjs", source, null).Diagnostics.Select(diagnostic => diagnostic.Message);
+
   private static IrModule Imported(string source) {
     var imported = JavaScriptFrontend.Import("calls.mjs", source, null);
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
@@ -128,10 +133,47 @@ public sealed class JavaScriptInitializerCallTests {
   /// </summary>
   [TestCase("function For() { return T1; }\nclass B { constructor() { /** @type {int32[]} */ this.t = For(); } }\nfunction Make() { return new B(); }\nconst X = Make();\nlet T1 = [1, 2];\nexport function f() { return X.t[1]; }\n", "Make")]
   [TestCase("class B { constructor() { /** @type {int32} */ this.v = X === undefined ? 1 : 2; } }\nfunction Make() { return new B(); }\nconst X = Make();\nexport function f() { return X.v; }\n", "Make")]
+  [TestCase("class B { constructor() { /** @type {int32} */ this.v = 2; } /** @returns {int32} */ g() { return L[0]; } }\nconst O = new B();\nconst X = O.g();\nlet L = [5];\nexport function f() { return X; }\n", "B.g")]
   [TestCase("class B { /** @param {int32} l */ constructor(l) { /** @type {int32} */ this.v = L[l]; } }\nconst X = new B(0);\nlet L = [5];\nexport function f() { return X.v; }\n", "the constructor of B")]
   public void AConstructorThatReadsALaterVariable_IsRefused(string source, string function)
     => Assert.That(JavaScriptFrontend.Import("calls.mjs", source, null).Diagnostics.Select(diagnostic => diagnostic.Message),
       Has.Some.Contains($"an initializer that calls {function}, which reads or writes a variable of the module"));
+
+  /// <summary>
+  /// Error paths (#3839): the method a constructor calls is the one of the class of the object, so an override that reads a variable
+  /// declared after the initializer - itself or through a call - refuses it, where JavaScript throws a ReferenceError.
+  /// </summary>
+  [TestCase("function Make() { return new C(); }\nconst X = Make();\n", "L[0]", "Make")]
+  [TestCase("const X = new C();\n", "L[0]", "the constructor of C")]
+  [TestCase("function Make() { return new C(); }\nfunction Late() { return L[0]; }\nconst X = Make();\n", "Late()", "Make")]
+  public void AnOverrideThatReadsALaterVariable_IsRefused(string made, string read, string function)
+    => Assert.That(Refusals($"{Virtual}class C extends A {{ /** @returns {{int32}} */ g() {{ return {read}; }} }}\n{made}let L = [5];\nexport function f() {{ return X.v; }}\n"),
+      Has.Some.Contains($"an initializer that calls {function}, which reads or writes a variable of the module"));
+
+  /// <summary>Equivalence class (#3839): an override that reads a variable declared before the initializer, whose value then the object keeps.</summary>
+  [TestCase(0.0, 23.0)]
+  [TestCase(4.0, 27.0)]
+  public void AnOverrideThatReadsAnEarlierVariable_IsAssignedWhenTheModuleLoads(double i, double node)
+    => Assert.That(Run(Imported($"let k = 2;\n{Virtual}class C extends A {{ /** @returns {{int32}} */ g() {{ return k; }} }}\nfunction Make() {{ return new C(); }}\nconst X = Make();\nk = 3;\n"
+      + "/** @param {number} i @returns {number} */\nexport function f(i) { return X.v * 10 + k + i; }\n"), i), Is.EqualTo(node));
+
+  /// <summary>
+  /// Error paths (#3839): a class is in its temporal dead zone until the module reaches its declaration, so an initializer that runs
+  /// a function that makes an object of a later class, or calls a static method of one, is refused.
+  /// </summary>
+  [TestCase("let k = 2;\nfunction Make() { return new B(); }\nconst X = Make().v;\nclass B { constructor() { /** @type {int32} */ this.v = k; } }\n")]
+  [TestCase("function Make() { return new B().v; }\nconst X = Make();\nclass B { constructor() { /** @type {int32} */ this.v = 4; } }\n")]
+  [TestCase("let k = 2;\nfunction Make() { return B.make(); }\nconst X = Make();\nclass B { static make() { return k; } }\n")]
+  [TestCase("const X = B.make();\nclass B { static make() { return 4; } }\n")]
+  public void AFunctionThatUsesALaterClass_IsRefused(string source)
+    => Assert.That(Refusals(source + "export function f() { return X; }\n"), Has.Some.Contains("a use of B, a class the module declares after X"));
+
+  /// <summary>Boundary (#3839): a constructor function is hoisted, so a call may make its object before the module reaches it.</summary>
+  [TestCase(0.0, 65.0)]
+  [TestCase(4.0, 69.0)]
+  public void AConstructorFunctionDeclaredLater_IsMadeWhenTheModuleLoads(double i, double node)
+    => Assert.That(Run(Imported("let k = 2;\nfunction Make() { return new P(3); }\nconst X = Make();\n/** @constructor @param {int32} a */\nfunction P(a) { /** @type {int32} */ this.v = a * k; }\nk = 5;\n"
+      + "/** @param {number} i @returns {number} */\nexport function f(i) { return X.v * 10 + k + i; }\n"), i), Is.EqualTo(node));
 
   /// <summary>Error path: GlobalsReached refuses no module.</summary>
   [Test]

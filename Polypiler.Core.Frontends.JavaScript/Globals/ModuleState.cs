@@ -50,32 +50,50 @@ internal static partial class ModuleState {
   /// Refuses an initializer that calls a function that reads or writes a variable of the module, directly or through other calls,
   /// other than one declared before it where the module's initializer assigns the variable (#2652): the module evaluates its
   /// declarations in source order (ECMA-262 §16.2), so those hold their values by then, while one declared after it, or the variable
-  /// itself, is not yet initialized. A static initializer calls no such function at all.
+  /// itself, is not yet initialized. A static initializer calls no such function at all. A class is not yet initialized either
+  /// before its declaration (§15.7.14), so a function that makes an object of a later one or calls its static methods is refused
+  /// as well (#3839); a constructor function is hoisted.
   /// </summary>
-  public static void CheckInitializers(IReadOnlyList<Variable> state, IReadOnlyList<IrFunction> functions, Lowering lowering, List<Diagnostic> diagnostics) {
+  public static void CheckInitializers(IReadOnlyList<Variable> state, IReadOnlyList<IrFunction> functions, IReadOnlyList<ClassModel> classes, Lowering lowering, List<Diagnostic> diagnostics) {
     if (state.Count == 0)
       return;
 
-    var reached = IrVerifier.GlobalsReached(new IrModule("", functions));
+    var overriders = Overriders(classes.Select(owner => owner.Ir));
+    IEnumerable<string> Called(IEnumerable<IrExpr> nodes) => Runs(nodes.Where(node => node is not IrFunctionRef), overriders);
+    var direct = IrVerifier.GlobalsReached(new IrModule("", functions));
+    var reached = Closure(functions, function => direct[function.Name], Called);
+
+    // The classes a node uses: the one it makes an object of and the one whose static method it calls. A literal uses none.
+    var sources = classes.Where(owner => owner is { Declaration: ClassDeclaration, RecordKeys: null }).ToList();
+    var made = sources.ToDictionary<ClassModel, IrClassType>(owner => owner.Ir, ReferenceEqualityComparer.Instance);
+    var statics = sources.SelectMany(owner => owner.Members.Where(member => member.IsStatic)).ToLookup(member => member.Name, member => member.Class!);
+    IEnumerable<ClassModel> Uses(IEnumerable<IrExpr> nodes) => nodes.Select(node => node switch {
+      IrNew creation => made.GetValueOrDefault(creation.Type.ClassType!),
+      IrMethodCall { Method.IsStatic: true } call => statics[call.Method.Function].FirstOrDefault(),
+      _ => null
+    }).OfType<ClassModel>();
+    var used = Closure(functions, function => Uses(IrTree.Nodes(function.Body)), Called);
+
     var declared = state.ToDictionary(global => global.Name, global => global.Declaration.Start);
     var deferred = lowering.Deferred.ToDictionary(each => each.Variable, each => each.Value);
     foreach (var global in state) {
       bool Early(string name) => deferred.ContainsKey(global) && declared.GetValueOrDefault(name, int.MaxValue) < global.Declaration.Start;
-      if ((deferred.GetValueOrDefault(global) ?? global.Global!.Initializer) is { } value
-          && IrTree.Nodes(value).Select(Called).FirstOrDefault(called => called is { } run && !reached.GetValueOrDefault(run.Function, []).All(Early)) is { } late)
-        diagnostics.Add(lowering.Impure(global.Initializer!, late.Named));
+      if ((deferred.GetValueOrDefault(global) ?? global.Global!.Initializer) is not { } value)
+        continue;
+
+      var nodes = IrTree.Nodes(value).ToList();
+      if (nodes.Find(node => !Called([node]).SelectMany(function => reached.GetValueOrDefault(function, [])).All(Early)) is { } late)
+        diagnostics.Add(lowering.Impure(global.Initializer!, Named(late)));
+      else if (Uses(nodes).Concat(Called(nodes).SelectMany(function => used.GetValueOrDefault(function, []))).FirstOrDefault(owner => owner.Declaration.Start > global.Declaration.Start) is { } later)
+        diagnostics.Add(lowering.UsedEarly(global.Initializer!, later.Name, global.Name));
     }
   }
 
-  /// <summary>
-  /// The function a node of an initializer runs, with the name a refusal gives it: of a call, a method call or a new object, whose
-  /// constructor the initializer runs as well (#3839); <see langword="null"/> for any other node.
-  /// </summary>
-  private static (string Function, string Named)? Called(IrExpr node) => node switch {
-    IrCall call => (call.Function, call.Function),
-    IrMethodCall call => (call.Method.Function, call.Method.Function),
-    IrNew creation => (creation.Constructor.Function, $"the constructor of {creation.Type.ClassType?.Name ?? creation.Constructor.Function}"),
-    _ => null
+  /// <summary>The name a refusal gives what a node runs: the constructor of a new object (#3839), else the function it calls.</summary>
+  private static string Named(IrExpr node) => node switch {
+    IrNew creation => $"the constructor of {creation.Type.ClassType!.Name}",
+    IrMethodCall call => call.Method.Function,
+    _ => ((IrCall)node).Function
   };
 
   /// <summary>
