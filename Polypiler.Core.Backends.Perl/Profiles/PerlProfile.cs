@@ -99,6 +99,9 @@ public sealed record PerlProfile {
   /// <summary>Whether Moose is supported on this dialect (Perl 5.8+).</summary>
   public bool SupportsMoose => this.Dialect != PerlDialect.Perl5_6;
 
+  /// <summary>Whether <c>Time::HiRes</c> is a core module (Perl 5.8): the clocks of the host in nanoseconds, <c>MonotonicClock</c> and <c>WallClock</c>.</summary>
+  public bool HasHighResolutionTime => this.Dialect != PerlDialect.Perl5_6;
+
   /// <summary>The minimum version declaration emitted at the top of generated modules, or <see langword="null"/> for the default profile.</summary>
   public string? VersionPragma => this.Dialect switch {
     PerlDialect.Perl5_6 => "use 5.006;",

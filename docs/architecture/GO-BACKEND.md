@@ -62,7 +62,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | `i8` … `u64`, `f32`, `f64`, `bool`, `str` | `int8` … `uint64`, `float32`, `float64`, `bool`, `string` |
 | array | slice `[]T`; `IrNewArray` is `make`, `IrArrayLength` `int32(len(a))`, `len(a)` where it is compared or converted ([below](#lengths)); `null` is `nil` ([below](#strings-and-arrays-that-may-be-null)) |
 | word in an array of bytes (#3081) | `binary.LittleEndian.Uint32(b[i:])`, `binary.BigEndian.PutUint64(b[i:], x)`, a signed or floating-point one through the unsigned type of its width; Go tests the range itself and panics before it writes a byte |
-| word a function of the program packs, `pack32BE(b[i], b[i+1], b[i+2], b[i+3])` (#3360) | `binary.BigEndian.Uint32(b[i:])` where it is called, of a list `(*l)[i:]`: `GoWordCalls` asks the rule O0140 about the body with the loads in the place of its parameters. The bytes are those of one array or list at consecutive indexes. The function stays in the package. Part of [O0140](../optimizations/O0140-endian-load-recognition.md): off by `--opt none` and `--disable-opt O0140` |
+| word a function of the program packs, `pack32BE(b[i], b[i+1], b[i+2], b[i+3])` (#3360) | `binary.BigEndian.Uint32(b[i:])` where it is called, of a list `(*l)[i:]`: `GoWordCalls` asks the rule O0140 about the body with the loads in the place of its parameters. The bytes are those of one array or list at consecutive indexes. Where they fill only a part of the result, `pack16LE(b[2], b[3])` of an `i32`, the load is converted, `int32(binary.LittleEndian.Uint16(b[2:]))` (#4179); the body must be known to set no bit above them. The function stays in the package. Part of [O0140](../optimizations/O0140-endian-load-recognition.md): off by `--opt none` and `--disable-opt O0140` |
 | bytes a function of the program makes of a word and a caller appends, `t := unpack32LE(x)`, `l = append(l, t...)` (#3453) | `l = binary.LittleEndian.AppendUint32(l, x)`, also of 16 and 64 bits, from profile `go1.21` on: `GoWordAppends` knows the function by its body and `t` is used for nothing else. Where `x` calls a function, where both `x` and `l` may panic, or where a statement stands between, the word waits in `t`. The function stays in the package. Part of [O0141](../optimizations/O0141-endian-store-recognition.md): off by `--opt none` and `--disable-opt O0141` |
 | copy between two arrays (#3082) | `copy(t[j:j+n:len(t)], s[i:i+n:len(s)])`: Go slices up to the capacity, so the third index holds each range inside its array; both are tested before anything is copied |
 | fill, clear of an array (#3082) | `clear(a)` for zero, from Go 1.21; else `plyFillInt32(a, x)` |
@@ -71,11 +71,11 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | list (#2890) | `*[]T`, a pointer to a slice, since every holder of a list sees its length change; `nil` the absent list, identity `==`; the operations below |
 | map, set (#3088) | `map[K]V`, `map[K]struct{}`; `*plyOrderedMap[K, V]` where the order can be seen or a key may be a NaN; [below](#maps-and-sets) |
 | view, memory ([views](../reference/views.md), #2950) | the slice `[]T` of the same elements; the operations below |
-| integer of any size, `bigint` (#3010) | `*big.Int`, never `nil` and never changed once made; [below](#integers-of-any-size) |
+| integer of any size, `bigint` (#3010) | `*big.Int`, never `nil` and never changed once made; `uint64` where it is a word (#3924); [below](#integers-of-any-size) |
 | struct | struct type with exported fields; `==` where Go compares as the IR does, otherwise a generated `plyEqual<T>`; [below](#equality-by-value) |
 | constant | a typed literal; a constant expression folded with the IR's semantics first, since Go folds exactly and refuses an overflow; NaN, infinities and -0 through `math` |
 | `Add` `Sub` `Mul`, bitwise | Go's operator; on a narrow type widened and narrowed back, the operator of the narrow type |
-| wrapping conversion of a computation (#3106) | on the type it ends in where that takes fewer conversions, `uint32(int32(a) ^ int32(b))` is `a ^ b` and `uint8(int32(w>>8) & 255)` is `uint8(w >> 8)`: the low bits of sums, differences, products, bitwise operators, `<<` and, at one width, `ShrLogical` depend on the low bits of the operands alone. `Shr`, `Div`, `Rem` and checked operations stay on their type, and so does a computation with a constant the type does not hold |
+| wrapping conversion of a computation (#3106) | on the type it ends in where that takes fewer conversions, `uint32(int32(a) ^ int32(b))` is `a ^ b` and `uint8(int32(w>>8) & 255)` is `uint8(w >> 8)`: the low bits of sums, differences, products, bitwise operators, `<<` and, at one width, `ShrLogical` depend on the low bits of the operands alone. `Shr`, `Div`, `Rem` and checked operations stay on their type, and so does a computation with a constant the type does not hold. A conversion inside one that goes is looked at too, `ToUint32(Xor32(s, k))` is `s ^ k` (#4187) |
 | `Shl` `Shr` `ShrLogical` | the count masked to the IR's width, `a << (n & 31)`; a logical shift of a signed value through its unsigned type |
 | signed `Div`/`Rem` | Go's where the divisor is a constant other than 0 and -1, or where the dividend is never the smallest value or the divisor never -1 (#3856): `8 / bits`, `i % int32(len(buffer))`, `x / w` behind `if w <= 0 { panic(…) }`. Else `plyDivInt32`, which traps on `MinInt / -1` where Go wraps. The ranges are those of `GoKnownBounds`, part of [O0008](../optimizations/O0008-range-and-known-bits-simplification.md): off by `--opt none`. Go leaves open whether an operator panics in front of a call beside it, so a quotient whose divisor may be 0 goes into a variable there |
 | checked arithmetic, negation, conversion | `plyAddCheckedInt32` …, `math/bits` on 64 bits; Go's own where the ranges of `GoKnownBounds` show that the number always fits (#3920): `x + 12` behind `if x > 99 { return 0 }`, `int32(n)`, off by `--opt none` |
@@ -100,6 +100,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | string of an array of code units, its code units (#3053) | `plyTextOfUnits(a)`, `plyTextOfUnitRange(a, i, n)`; `utf16.Encode([]rune(s))` |
 | test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags; [below](#regular-expressions) |
 | text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
+| text of an `f64` by ECMA-262 that can only be whole, `"#" + (index + 1)` (#4025) | `strconv.FormatInt(int64(index)+1, 10)`: the text of the integer O0030 computes. `GoWholeTexts` runs O0030 with these texts in it. `-0` is `0` in both; .NET's text, which keeps the sign, is not one of them |
 | number read by ECMA-262 (#3734) | `plyParseNumberEcma(s)` for `Number(s)`, `plyParseFloatEcma(s)`: the grammar first, then `strconv.ParseFloat` |
 | number read as .NET's `Parse` does (#3734) | `int32(plyParseInt(s, 32))`, `uint8(plyParseUint(s, 8))`, `plyParseFloat(s, 64)`; a malformed text panics with `invalid format`, an integer outside its type with `integer overflow` |
 | text of an `f64` or `f32` by .NET (#3734) | `plyFormatDotNet(x, 64)`, `plyFormatDotNet(float64(x), 32)`: the shortest digits of `strconv.FormatFloat`, with an exponent from 1E+17 (1E+09) on and below 0.0001 |
@@ -109,7 +110,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | member, flag of an enum (#3728) | `plyIsColor(c)`: `v <= 3` for values without a gap, else a `switch`; `m&2 != 0` for a constant flag of one bit, else `m&f == f`, a computed `f` in a variable |
 | names, values of an enum (#3728) | `[]string{"Red", "Green"}`, `[]uint8{0, 5}` in .NET's order, a new slice every time |
 | fixed digits of an `f64` (#3073) | `plyFixedEcma(x, d)`, `plyFixedDotNet(x, d)`: the exact value rounded by `strconv.FormatFloat`, a tie to the larger magnitude for `toFixed` and to the even digit for .NET |
-| `ToInt32`, `ToUint32` of ECMA-262 (#2933) | `plyToInt32(x)`, through `int64` where Go defines the conversion and `math.Mod` elsewhere; `uint32(plyToInt32(x))` |
+| `ToInt32`, `ToUint32` of ECMA-262 (#2933) | `plyToInt32(x)`, through `int64` where Go defines the conversion, which the compiler inlines; `math.Mod` elsewhere, in `plyToInt32Far` (#3958); `uint32(plyToInt32(x))` |
 | other integer operations | the helper of the library (`Library/GoLibrary.cs`) |
 | conditional, step as a value | statements before the use, the arms in an `if` |
 | statement inside an expression, `x && (y = f()) > 1`; a lambda without parameters called where it is made (#3044) | the statements before the use, in the branch of the `if` or at the top of the `for { … }` that evaluates it; no closure. A second variable of one name in a function gets a number. A lambda that returns before its end stays a function literal |
@@ -128,20 +129,28 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | whole-number arithmetic on `f64` (#3097) | `GoEmitter.Legalize` runs [O0030](../optimizations/O0030-integral-float-narrowing.md) with `i64`: `block[t*4+1]`. Sums, differences, products and bitwise operators of 64 bits wrapped to 32 are written on 32; an index of unknown range stays on 64 bits ([below](#indexes)). Off by `--opt none` and `--disable-opt O0030` |
 | sum a function converts, `ToUint32(a + b)` (#3242) | `a + b`: a call of a function that only converts its number is the conversion itself where the argument is made of whole numbers below `2^53`. `GoConversionCalls` runs in front of `GoFloatCounters` and is part of O0030. The function stays in the package |
 | number a function leaves as it is, `byte(data[i])` (#3260) | `data[i]`: a call of a function of one number that returns its argument for every whole number the type of the argument holds is the argument. `GoUnchangedCalls` runs with `GoConversionCalls` and is part of O0030 |
-| counter of a loop on `f64` (#3121) | an integer where the condition of the loop bounds it: `for i := int64(0); i < int64(len(s)); i += 2`. `GoFloatCounters` runs in front of O0030 and is part of it. `int32` where every value fits, `int64` where the last step may pass it; the variables it starts from, steps by or is compared with become integers with it. A counter stays a `float64` where its bound is a parameter that stays one, a field or a result of type `f64`, or a closure captures it. A comparison in the function that the intervals decide, `i < 0`, is not written. So is a position other loops step through the data (#3135), `pos += 4` in `for i := int32(0); i < blocks; i++`: the condition and the step of the loop say how often it runs at most, and with that how far the position gets. The test of an index the JavaScript frontend writes in front of a read that may be outside compares integers (#3142): `if i+2 < int64(int32(len(data))) { t = data[i+2] }`, with `i+2 >= 0` where it may be below; what the condition of `if` or `? :` says of a variable holds in its branch, up to a write of the variable. A step by a constant moves what holds instead of ending it (#3538): `for n <= 7` bounds an `n` stepped twice in the body, also inside an expression, `ek[k++]`. A copy of a position is an integer as it is, `t := k`, and a position may begin at a constant of the module or a global nothing writes, whose number the backend computes from the initializer |
+| counter of a loop on `f64` (#3121) | an integer where the condition of the loop bounds it: `for i := int64(0); i < int64(len(s)); i += 2`. `GoFloatCounters` runs in front of O0030 and is part of it. `int32` where every value fits, `int64` where the last step may pass it; the variables it starts from, steps by or is compared with become integers with it. A counter stays a `float64` where its bound is a parameter that stays one, a field or a result of type `f64`, nothing in the loop checks it (#3908) and it steps by more than 15 or is read as no integer (#3919), or a closure captures it. A comparison in the function that the intervals decide, `i < 0`, is not written. So is a position other loops step through the data (#3135), `pos += 4` in `for i := int32(0); i < blocks; i++`: the condition and the step of the loop say how often it runs at most, and with that how far the position gets. The test of an index the JavaScript frontend writes in front of a read that may be outside compares integers (#3142): `if i+2 < int64(int32(len(data))) { t = data[i+2] }`, with `i+2 >= 0` where it may be below; what the condition of `if` or `? :` says of a variable holds in its branch, up to a write of the variable. A step by a constant moves what holds instead of ending it (#3538): `for n <= 7` bounds an `n` stepped twice in the body, also inside an expression, `ek[k++]`. A copy of a position is an integer as it is, `t := k`, and a position may begin at a constant of the module or a global nothing writes, whose number the backend computes from the initializer |
+| minimum, maximum, choice and rounded quotient of whole numbers (#3910) | integers: `for i := int32(0); i < min(16, n); i++`, `c := max(int32(1), d.KeySize>>2)` for `Math.max(1, Math.floor(d.KeySize / 4))`. A floor, ceiling or truncation of a whole number is the number. A quotient by a positive whole constant is `/`, with `+ 3` in front for a ceiling by 4; where the dividend may be negative only a floor by a power of two is an integer, `m >> 1`. What a number of 64 bits is saturated to is clamped, `int32(min(n, 2147483647))`, only where it may pass the bound. What may be `-0` stays a `float64`. A variable compared with an integer is one too, `i < h`. Part of O0030 |
+| bound that is no whole number itself (#3909) | `for i := int32(0); int64(i)*4 < int64(len(a)); i++` for `i < a.length / 4`: a comparison with a quotient by a positive whole constant multiplies the other side. `for i := int32(0); float64(i) < min(n-at, 16.0); i++` where `n` and `at` are only given: one side of the minimum bounds the counter. A bound is followed through sums, quotients, roundings, choices and variables that hold one. Part of O0030 |
+| number a checked conversion has let through (#3908) | `for i := int64(0); float64(i) < count; i++ { r[i] = a[i] }` where nothing is known of `count`: behind the check the number lies in the type, or the function has panicked. It counts where a statement, or the condition of an `if`, always runs the check, and for the step of a `for` where nothing continues its body. The checks stay; one that is an index is Go's own ([below](#indexes)). Used only for what no condition bounds, for it takes 64 bits. Part of O0030 |
+| position nothing but time bounds (#3919) | `var pos int64 = 4`, `(*data)[pos]` where `pos` steps by at most 15 in loops that end when the data says so. The backend takes no step to run more than 2^49 times, six days and a half at one a nanosecond, and until then the integer is the number the `float64` was. The last resort behind conditions, passes and checks; only where something reads the variable as an integer or compares it with one. A wider step, `i += d.BlockSize`, stays a `float64`. Part of O0030 |
 | remainder of whole numbers (#3539) | `%` for `math.Mod` where the divisor lies above zero: `p = (p + 3) % SIZE`. One whose dividend may be negative may be `-0` and stays a `float64` where it is written to a variable. The integer remainder and quotient by a constant of the module other than 0 and -1 are Go's operators as well, without the helper that traps |
+| remainder of integers compared with a whole number, by a variable or a field (#4035) | `size == 0 \|\| length%size != 0` for `length % size !== 0`, `size != 0 && length%size == 0` for `===`: by 0 the remainder is NaN. A length is taken into a variable first, for it is read in front of the size. A constant of the module that is not 0 is not tested, `length%sIZE != 0`; elsewhere a remainder by one is by its number, for O0030. `GoWholeRemainders`, part of O0030 |
 | `f64` parameter the calls of the module give whole numbers (#3519) | an integer where the function converts it, passes it on or bounds a counter with it: `func readWord(b []uint8, off int64) uint32`, `b[off+1]`. `int32` where the arguments of all calls fit, `int64` otherwise. A public function stays with its signature beside a copy, `readWordWhole`, which the calls that pass whole numbers call; an unexported one becomes the copy where no other call is left. An unexported method nothing but direct calls reach is changed itself. A function that may return a fraction is left to O0030. `GoFloatCounters.Calls.cs`, part of O0030 |
 | `f64` result that is a whole number in every `return` (#3560) | an integer where a call of the function is converted, or held in a variable that is an integer: `func sboxWhole(idx uint32) int32` beside the public `Sbox`, `int32` where every value fits, `int64` otherwise. The copies and the methods are those of the parameters above. A variable of whole numbers is an integer wherever it is read as one, in a loop or not: the registers of a cipher are words, `eax = int64(uint32(eax) + esi)`. `x & 255` lies in `[0, 255]`. Part of O0030 |
+| `f64` field no caller of the package sees that only holds whole numbers (#4059) | an integer, and the variables that move with it: `take := min(size-a.pending, total-offset)`, `a.held[a.pending+i] = data[offset+i]`, `r.at = (r.at + 1) & 255`. `int32` where every value written fits, `int64` below 2^53. `GoWholeFields` runs in front of `GoFloatCounters` and is part of O0030. A field stays a `float64` where it is exported, where a value may be a fraction, `-0` or a NaN, and where nothing the pass reads bounds a step |
 | element that may be missing, read as a word (#3579) | a word that is 0 where it is missing: `var t uint32`, `if uint32(len(k)) > uint32(i) { t = s + k[i] }` for `(s + k[i]) >>> 0`. The frontend gives a NaN there, which goes through every operator and is 0 as a word, so the test stands in front of the whole sum. Several elements are one test where each is read at the index its own test finds inside. The sum stays a `float64` where an operand beside the element may trap or do something: that operand runs although the element is missing. A function counts as an operator here where it has no loop, never traps and writes only its own variables. `GoMissingWords`, part of O0030 |
 | `f64` nothing but words is read of, or nothing but words written to (#3605) | a 32-bit integer: `r := []int32{…}` and `mixWords(r, k, j)` for the registers of a cipher in an array, `t := uint32(plyToInt32(n*6.0 + i))` where `t` is only shifted and masked. Variables, parameters, results and the elements of arrays and lists are followed through the calls of the module; arrays that may be the same object are one. What only `ToInt32` and `ToUint32` read is converted once, where it is written; what only gets integers of one type is that integer to every reader. `int32` where no value needs `uint32`. A public function stays beside its copy, `mashWords`. An `f64` stays where it reaches a field, a global, a list of lists or a closure, and where the change would not save conversions, those in loops counted 8 times for each; a copy has to save one for every 16 expressions it has. `GoWordNumbers`, part of O0030 |
 | length of a string the condition of a loop asks for (#3335) | taken once in front of the loop where nothing in it writes the string: `length := plyUTF16Len(s)`, `i < int64(length)`. `GoLoopLengths` runs in front of the writer and is part of [O0012](../optimizations/O0012-loop-invariant-code-motion.md): off by `--opt none` |
 | `min` and `max` of integers whose answer is known (#3334) | the operand: `int32(i)` for `min(int32(i), length)` behind the test `i < length`, `2` for `max(2, 0)`. The answer comes from the intervals of the operands - a length is never negative - or from the range and relational analyses in front of the statement; an operand that calls or may trap is not left out. `GoKnownBounds` runs behind `GoLoopLengths` and is part of [O0008](../optimizations/O0008-range-and-known-bits-simplification.md): off by `--opt none` |
+| comparison with the length of an array or a list whose answer is known (#3923, #3927, #4154) | not written: `state[i] = t` for `if uint32(len(state)) > uint32(i) { state[i] = t }` of `state := make([]uint8, 16)` in a loop up to 16. The length follows from what made the array, from an access or a test in front, and for an unexported function or method that nothing but direct calls reach from what these calls pass. A list, and an array or a list in a field of an object a variable names, is followed until something may replace or resize it: `k.K[3] = t` behind `k.K = make([]uint32, 4)`, unless a statement in between, or a function it may run, writes a field of that name and type or changes the length of a list of its type. What may be `nil` keeps the test unless a test or an access in front has shown it, as do what a closure captures and a parameter a caller of the package gives. A store into a list asks whether it stands at its length, where JavaScript grows the array: it is `w[i] = t` where the list never grows, and `w = append(w, t)` in a loop that fills it from its start. All such stores are taken for ones that never append, and those the analyses do not show under that are given up, until the rest is shown (`GoKnownLengths.Appends.cs`). A list with one name in the function that makes it is no other list, whatever else grows. `GoKnownLengths` runs in front of the second `GoDecidedConditions`, which leaves out what the answer switches off, and is part of [O0008](../optimizations/O0008-range-and-known-bits-simplification.md): off by `--opt none` |
 | clamp of a floating-point number to the range of an integer type (#3670) | one saturating conversion: `plyFloatToUint8Sat(x)` for `(byte)Math.Clamp(x, 0, 255)` and `(byte)Math.Clamp((int)x, 0, 255)`, `plyFloatToUint8Sat(float64(x*255.0) + 0.5)` for `(byte)(Math.Clamp(x, 0, 1) * 255 + 0.5)`. The bounds are carried through roundings, constants added or subtracted, positive factors and conversions, each rounded as its step rounds; a clamp whose bounds are not exactly the limits of a type in the end stays, as does a conversion that traps. `GoSaturatedClamps` runs in front of `GoKnownBounds` and is part of [O0008](../optimizations/O0008-range-and-known-bits-simplification.md): off by `--opt none` |
 | condition that is a constant (#3113) | not written, nor what it switches off: `if (!this.buffer)` of a buffer that always is there, `typeof x === "string"` of an array, a comparison of two numbers. `GoDecidedConditions` runs over every function in front of the legalization and of the writer; `x && false` stays where `x` calls or may trap; the branch taken is a block of its own only where a variable it declares has a namesake in the function. Part of [O0005](../optimizations/O0005-dead-code-elimination.md): off by `--opt none` and `--disable-opt O0005` |
+| kind of a text that may be missing, a test asked twice (#4034) | `if t0 == nil \|\| *t0 == ""` for `!name \|\| typeof name !== "string"`: a choice between constant texts compared with one is the condition of the choice, and a test for `nil` or of equality is not asked on the right of `&&` or `\|\|` where the left has answered it. Only between sides that call and store nothing; `GoDecidedConditions.Answers.cs`, switched with #3113 |
 | function of the program that is one operator, `Add32(a, b)` (#3282) | the operator where it is called: `bits.RotateLeft32(e, -6) ^ bits.RotateLeft32(e, -11)` for `Xor32(RotR32(e, 6), RotR32(e, 11))`. `GoOperatorCalls` runs last in the legalization, over functions of integers whose body comes to one operator; conversions and what reduces the count of a shift are not counted. A call stays where its arguments would run in another order or another number of times. Part of [O0006](../optimizations/O0006-inlining.md): off by `--opt none` and `--disable-opt O0006` |
 | the initializer of the module (#2888) | `func init()`, which Go runs once when the package is loaded, after the variables have their values; a trap in it is a panic while loading. Nothing else of the package is named `init`: a function, a global or a constant of that name takes the next free one, `init2` |
 | optional of a slice, a map, a function value or an exception (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
-| optional of a string, a number or a truth value | `*string`, `*int32`, …; some `&[]string{x}[0]`, unwrap `*x` |
+| optional of a string, a number or a truth value | `*string`, `*int32`, …; some `new(x)`, of a constant of another type than its default `new(int32(8))`, up to go1.25 `&[]string{x}[0]` (#3942); unwrap `*x` |
 | class with methods or a base class ([classes](../reference/classes.md), #2898) | a struct held through a pointer, the struct of the base class embedded first; methods with a receiver, `func (c *Counter) Next() int32`, the getter of `p` `P()` and its setter `SetP(v)`; a static method and a static field a function and a variable of the package; `NewCounter(start)` makes the object and holds the body of the constructor, which has a function of its own, `counterCtor(c, start)`, where another constructor calls it or it returns early |
 | a new object in `New…` (#3590) | the stores the body begins with are in the literal, those into fields of a base class in the literal of its struct: `&TestCase{LinkItem: LinkItem{Text: text}, Input: input}`; `return &T{F: x}` where nothing else is left. A field whose value is the zero of its Go type is left out, also where `counterCtor(c, start)` begins with it. The first store whose value reads the object, or whose order a program could tell, stays a statement with everything behind it: Go leaves open whether a variable is read before or after a call beside it |
 | method some class overrides (#2898) | the exported method of the class that declares it calls the override, `return a.self.fee(amount)`: `self` holds the object itself as an interface of these methods, `accountMethods`, and `New…` sets it; each body is an unexported method, `fee` |
@@ -170,7 +179,43 @@ panic in front of one that writes, panics or may never end, except where both ca
 outside an array, which is one trap: `t[2] = xor32(t[2], add32(t[1], t[0]))`. `x op= y` is written where `y` does not
 write `x`, `a[i] op= y` where `y` writes nothing (#3044); what is narrowed or joined on the way, `state[0] ^= 80` and
 `x ^= a ^ b`, is made a step in the finished tree (#3901, `Passes/GoUpdates.cs`), while `x + a + b` stays, since floats
-are not associative. A constant, `nil` among them, waits in no
+are not associative. What the writer names for a second use that is gone is written into the one store behind it, value, index
+and slice (#4176, `Passes/GoStoredValues.cs`): `w[p] += mx` for `t := w[p] + mx` and `w[p] = t`. The value of a call keeps its
+name where the call could move the place, `t := g(y)`, `(*l)[k] = t`, since Go leaves the order of calls and the variables
+beside them open. A variable without a first value, `var t *string`, which for one the IR only binds inside an
+expression stands at the top of the function, is declared with the value it gets, `t := a.Name`, where that assignment
+is the first statement to name it and stands among the same ones
+(#3949, `Passes/GoLateDeclarations.cs`), or in the one arm, clause or loop that names it; behind any other first use
+`var t *string` stands right in front of it (#3960). It stays outside a loop whose pass may read what one before wrote,
+or that keeps its address or a closure of it. A choice inside a value sets the variable itself: where nothing but
+`r = t` reads the temporary of an `if`, its arms set `r`, and an `else` that holds one `if` alone is `else if`
+(#3959, `Passes/GoHandedValues.cs`). An `else` behind an arm that returns, panics or jumps is left out and its
+statements follow outdented, unless they declare a name of the block around (#3961, `Passes/GoOutdentedElse.cs`). A choice
+between a variable or a field and the constant it equals, `if u != "" { r = u } else { r = "" }`, is `r = u`, and
+`return u` for `if u != nil { return u }` in front of `return nil` (#3972, `Passes/GoOwnValues.cs`); not of floats, where
+`-0.0` equals `0.0`, nor where an interface holds the `nil`. Two arms in a row that do the same are one, `a || b`
+(#3973, `Passes/GoJoinedArms.cs`). A string, a truth value or an `f64` is declared without its type, `t := "a"`
+(#3974, `Passes/GoPlainDeclarations.cs`), and a variable of the package without the one its literal, its `make` or the
+function of the package that gives it has, `var items = &[]*Item{}` (#4036); a constant number keeps `int32`. A literal inside the
+literal of a slice, an array or a map leaves out the type that one states, as `gofmt -s` has it, and a table of such
+literals has a row to a line (#4093, `Passes/GoPlainElements.cs`): `[]*Size{{Min: 1}}`; a field and an element of an
+interface name theirs. A small array a function makes and gives back is a value (#4100, `Passes/GoArrayValues.cs`):
+`func mix(s []uint32) [4]uint32` and `state = mix(state[:])`, where each result as a slice would be on the heap. It has a
+constant length, numbers or truth values as elements and at most 1024 bytes. A function that is exported, or that somebody
+needs as a slice, keeps its signature and calls the one of values: `out := g.sbox(state); return out[:]`. A variable
+stays a slice where a second name could tell a write, where its address, a closure or a `defer` holds it, where it may be
+`nil`, and where a function that may keep it gets it. An element is appended to the list itself, `*h.Nodes = append(*h.Nodes, x)`,
+where a variable would only hold the pointer for it and no call or other panic of `x` could tell
+(#3975, `Passes/GoHeldPlaces.cs`). A variable that only holds what
+another one holds is that one (#3994, `Passes/GoCopiedNames.cs`): `x = a[k]`, `k++` for `t := k`, `k++`, `x = a[t]`, and
+`key := v` for `t := v` and a later `key := t`; not where a closure, an address or a write in between could tell. A
+negation goes inside its condition where that asks for no further `!`, `a == nil || *a == ""`, and not into an order
+of floats, which `NaN` would answer differently; a truth value is not compared with `true`; an `if` around nothing is
+not written where its condition neither writes nor traps (#3995, #3996, `Passes/GoPlainConditions.cs`). The class of
+an object is asked for once (#4043, `Passes/GoNamedCasts.cs`): `if dog := plyAnimalAsDog(a); dog != nil { … dog.Name … }`
+for a test whose block casts `a` again, and `dog := plyAnimalToDog(a)` in front of statements that repeat that cast, where
+it is the first thing the statement evaluates, up to the next write to `a`; not for a variable a closure or an address
+reaches, nor in a function with a `goto`. A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
 is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`
@@ -326,11 +371,13 @@ gives, every such call may give (#3717). An exported parameter
 the module does not test is taken to be given a value; a caller passes an empty array as an empty slice,
 since `nil` is `null`. `GoProvenNull` walks each function once for what a test or an earlier read has
 shown: behind `x != nil &&`, in the arm of an `if`, after an `if x == nil` that leaves; until the variable, or
-the field of any object, may be written, which for fields and globals is every call.
+the field of any object, may be written, which for fields and globals is every call. What is shown holds
+for one place of the module, so `GoSingleNodes` first copies every node of the IR that stands in two: a pass
+that uses a tree twice does not leave the check of its first read on the second.
 
 | IR | Go |
 | --- | --- |
-| a string stored in such a place | the pointer it already is; `&[]string{s}[0]` of any other |
+| a string stored in such a place | the pointer it already is; `new(s)` of any other, up to go1.25 `&[]string{s}[0]` |
 | such a string read as a string | `*x`, whose panic for `nil` is the trap |
 | `null`, the test for it | `nil`, `x == nil`; `false` of a string that is never `null` |
 | equality of strings | `==`; `x != nil && *x == s` where one may be `null`; `plyEqualText(a, b)` where both may |
@@ -346,7 +393,7 @@ stored, or a function is called.
 | IR | Go |
 | --- | --- |
 | `keys[slot] !== null && keys[slot] !== key` | `keys[slot] != nil && *keys[slot] != key` |
-| `keys[slot] = key`, `= null` | `keys[slot] = &[]string{key}[0]`, `= nil` |
+| `keys[slot] = key`, `= null` | `keys[slot] = new(key)`, `= nil` |
 | `new Array(n)` of strings, whose elements are empty | `make([]string, n)`; `plyEmptyTexts(n)` where they are `[]*string`, whose elements share one empty string |
 
 The class of an array that goes to an operation of the library, a closure or function value, into another
@@ -369,6 +416,39 @@ caller of the package must not change one it gave or got.
 | to an integer, wrapping; checked | `uint8(plyBigLow(a))`, the low 64 bits read from the words without a new integer; `plyBigToInt32(a)`, `integer overflow` outside the type. `Int64` and `Uint64` of a value outside their range are undefined |
 | to `f64`; from floating point | `plyBigToFloat64(a)`, the nearest number, ties to even, an infinity beyond; `plyBigFromFloat64(x)`, truncated, `integer overflow` for a NaN or an infinity |
 | a local, global, field or element of a new array nothing was stored into | the constant 0, where Go would leave `nil`: `v := plyBig0`, `&T{Sum: plyBig0}`, `plyNewBigs(int(n))`. A field that is stored into first gets none |
+
+A number that is a word of 64 bits is `uint64` instead, across the functions, methods, arrays and lists of the
+module (#3924, `GoBigWords`, part of O0062):
+
+```go
+func rotR64nWords(value uint64, positions int32) uint64
+s1 := bits.RotateLeft64(e, -14) ^ bits.RotateLeft64(e, -18) ^ bits.RotateLeft64(e, -41)
+```
+
+- A variable, a parameter, a result or the elements of all arrays and lists that may be one object change together,
+  where every value they are given is in `[0, 2^64)` or every read needs their low 64 bits alone
+  ([O0062](../optimizations/O0062-python-int-specialization.md#words-across-functions-in-c-and-go)).
+- A function of `bigint` that is one operator, `andN(a, b)`, is written where it is called, `a & b`.
+- `x >> n | x << 64 - n` is `bits.RotateLeft64`. A count that may be 64 or more keeps the number of any size.
+- A public function or an exported method keeps its signature. Where it takes or gives such a number, the module calls a
+  copy of it, `rotR64nWords`; that of a method is one of the same class, `c.mixWords(a)` (#3979). Virtual methods, those of
+  interfaces, accessors and the methods of a class that a struct, an interface or an instantiation names have none.
+- The public one is a call of its copy, `return new(big.Int).SetUint64(mixWords(plyBigLow(v)))`, where that reads the low
+  64 bits alone of every number a caller may give, and gives a word (#3980). It keeps its body where it is a single
+  `return`, takes or gives an array of numbers, or needs more: `v >> 7n` of a `v` nothing masks.
+- An exported method that is one operator is written where it is called on the receiver, `this.mask(a + b)` as `a + b`
+  (#3982, part of O0006); on another object, which may be `nil`, it stays a call.
+- A field whose Go name is not exported and a global are held in words the same way (#3936): `s0 uint64`,
+  `var k = []uint64{…}`. Every store and every read of the module counts, and an array in a field is one with those
+  it may be. A method whose Go name is not exported, `next()` from `_next()`, takes and gives words.
+- A read counts by the low bits it needs (#3944): `(z >> 56n) & 0xFFn` needs 64 of `z`, `(z >> 57n) & 0xFFn` needs 65
+  and keeps the number of any size. A mask, a cut to an integer and a shift to the right decide how many.
+- Each value a variable is given by a statement of the block that declares it has a type of its own (#3945): behind
+  `m = m & mask` the variable is `m2 uint64`, and `m` stays `*big.Int`. Values of one type share a variable.
+- The count of a shift is known by the counter of its loop (#3946), also below `min(8, len(b))` and for a counter that
+  is a `float64`: `v |= uint64(b[i]) << (i * 8 & 63)`.
+- `*big.Int` stay exported fields, all fields of a class of fields alone, static fields, fields of structs and records,
+  and what a closure, a reference or a virtual method holds.
 
 A search in a list of them is `PLY2151`. The text comes from the frontend's own function, digit by digit.
 
@@ -555,6 +635,23 @@ function works on stays a pointer. The array of such a list that is returned, `r
 operations alone ever named the list, no closure captures it, the function has no `try` whose handler could read it
 behind the `return`, and no module compares the identity of such arrays; anywhere else it is a copy.
 
+The lists the functions of a package hand each other are slices as well (#4142, `Passes/GoListValues.cs`, over the finished
+tree, in front of the small arrays): the pointer is there so that every holder sees the list grow, and the heap has to hold
+its slice for it.
+
+| Go before | Go after | where |
+| --- | --- | --- |
+| `func sum(l *[]int32) int32` | `func sum(l []int32) int32` | the function reads through the list or writes elements, keeps it nowhere, and nothing it calls makes a list longer or shorter |
+| `func pair(n int32) *[]int32 { …; return &r }` | `func pair(n int32) []int32 { …; return r }` | every `return` gives a list nobody else has |
+| `a := pair(n)`, `(*a)[0]`, `*a = append(*a, 1)` | `a := pair(n)`, `a[0]`, `a = append(a, 1)` | the variable only holds such lists, and none grows while a second name has it |
+| `h.Items = pair(n)` | `h.Items = new(pair(n))` | a field, an element or a variable of the package still asks for the list |
+
+Exported functions, methods of an interface, functions named as a value and helpers keep their signature. A variable stays a
+pointer where it is compared to `nil`, where a closure or a `defer` names it, and where its address is passed on, since
+another list may come back. A list that may be absent traps where it is passed then and not where it is read: a parameter is a
+slice only where the function reads it before anything can be seen, or where every caller passes one that is there, and a
+module that asks for a class of the library ([exceptions](#exceptions)) keeps its pointers.
+
 Such a slice made empty has room for what is appended to it, `result := make([]uint8, 0, 16)` or
 `l := make([]int32, 0, 2+2*len(a))`, where every append is counted (#3900, `Passes/GoListCapacities.cs`, over the finished
 tree): appends of elements and of words in the block of the declaration, and in loops there that a constant or a length
@@ -669,7 +766,8 @@ nothing was stored into the `nil` slice:
 
 | IR | Go |
 | --- | --- |
-| the whole of an array; a part | `a`; `plySliceFromUint8(v, start)`, `plySliceUint8(v, start, n)`, which panic with `argument out of range`: Go's `v[a:b]` reaches up to the capacity, not the length |
+| the whole of an array; a part | `a`; `plySliceFromUint8(v, start)`, `plySliceUint8(v, start, n)`, which panic with `argument out of range`: Go's `v[a:b]` reaches up to the capacity, not the length. A part whose positions lie in the array is `v[a:b]` itself (#4066), below |
+| a part whose positions are clamped to the array, as JavaScript's `slice(0, 6)`, `slice(8, 16)`, `slice(-4)` (#4066) | `data[:min(6, len(data))]`, `data[min(8, len(data)):min(16, len(data))]`, `data[max(len(data)-4, 0):]`; `data[s:max(e, s)]` where the end may lie in front of the start, `data` for the whole. A position lies in the array where it is 0, the length of the same array, the lower of the length and a number not below 0, the length less something and not below 0, or a choice between such by the sign of a number. A floating-point number that is converted with saturation counts too, `NaN` as 0. A position that calls or writes keeps the helper. `GoKnownBounds.Parts.cs`, part of [O0008](../optimizations/O0008-range-and-known-bits-simplification.md): off by `--opt none` |
 | length, element load, store and step | `int32(len(v))`, `v[i]`, `v[i] = x`, `v[i]++` |
 | `StackAlloc` | `make([]T, n)`; Go keeps it on the stack where it can |
 | `ViewCopy`, `ViewTryCopy` | `plyCopyUint8(source, target)`, `plyTryCopyUint8(source, target)`: Go's `copy`, which moves like memmove, once the target is known to be long enough |

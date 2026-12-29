@@ -20,9 +20,11 @@ internal sealed partial class Lowering {
   /// <summary>Whether a method takes a parameter by reference and is seen by its own module alone, which calls that very method.</summary>
   private static bool IsLoose(IMethodSymbol method) => method is {
     MethodKind: MethodKind.Ordinary, IsVirtual: false, IsAbstract: false, IsOverride: false, IsGenericMethod: false,
-    DeclaredAccessibility: Accessibility.Private or Accessibility.Internal,
     ContainingType: { TypeKind: TypeKind.Class, IsStatic: false, IsGenericType: false }
-  } && method.Parameters.Any(parameter => parameter.RefKind != RefKind.None);
+  } && method.Parameters.Any(parameter => parameter.RefKind != RefKind.None) && (IsOfModule(method) || method.ContainingType.AllInterfaces.IsEmpty && Enclosing(method).Any(IsOfModule));
+
+  /// <summary>Whether nothing outside of the module sees a symbol for how it is declared itself.</summary>
+  private static bool IsOfModule(ISymbol symbol) => symbol.DeclaredAccessibility is Accessibility.Private or Accessibility.Internal;
 
   /// <summary>Names the function a method of a class becomes and notes its body.</summary>
   private void Loose(MethodDeclarationSyntax member, IMethodSymbol method, IrClassType owner) {

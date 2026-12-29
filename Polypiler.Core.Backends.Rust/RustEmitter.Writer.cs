@@ -51,6 +51,8 @@ public static partial class RustEmitter {
       module = this.GeneralizedClasses(this.Generalized(module));
       // Closures only their own function calls become functions of the module before the other passes see them (#2550).
       module = Polypiler.Core.Backends.Rust.Emit.LambdaLifting.Run(module);
+      // A variable that only names a module-level array is the global wherever it stands (asymmetric/cross.js's KeccakF, #3182).
+      module = Polypiler.Core.Backends.Rust.Emit.GlobalAliases.Run(module);
       // A variable declared with a row a method picks of a field's list names the row the list holds (#2563).
       module = Polypiler.Core.Backends.Rust.Emit.RowAccessorInlining.Run(module);
       // A step of a field as a value touches that field only, not the object whole (#2563).
@@ -59,13 +61,15 @@ public static partial class RustEmitter {
       module = Polypiler.Core.Backends.Rust.Emit.FieldReadForwarding.Run(module);
       // An array a constructor keeps in a field is used through the field after the construction (#2838).
       module = Polypiler.Core.Backends.Rust.Emit.KeptArrayForwarding.Run(module);
-      module = Polypiler.Core.Backends.Rust.Emit.AliasSpecialization.Run(Polypiler.Core.Backends.Rust.Emit.ObjectLowering.Run(Polypiler.Core.Backends.Rust.Emit.ListLiterals.Run(Polypiler.Core.Backends.Rust.Emit.ListedArrays.Run(Polypiler.Core.Backends.Rust.Emit.ArraySlots.Run(Polypiler.Core.Backends.Rust.Emit.BindHoisting.Run(module))))));
+      module = Polypiler.Core.Backends.Rust.Emit.AliasSpecialization.Run(Polypiler.Core.Backends.Rust.Emit.ObjectLowering.Run(Polypiler.Core.Backends.Rust.Emit.ListLiterals.Run(Polypiler.Core.Backends.Rust.Emit.ListedArrays.Run(Polypiler.Core.Backends.Rust.Emit.ArraySlots.Run(Polypiler.Core.Backends.Rust.Emit.ChosenArrays.Run(Polypiler.Core.Backends.Rust.Emit.BindHoisting.Run(module)))))));
       // A call made for the change of the collection it gives back assigns it to its variable (#2625).
       module = Polypiler.Core.Backends.Rust.Emit.GivenBackCalls.Run(module);
       // An argument that reads an element of what its call writes is evaluated before the call (#2749).
       module = Polypiler.Core.Backends.Rust.Emit.ArgumentReads.Run(module);
       // A loop that writes through the element of a list walks the list by index (#2785).
       module = Polypiler.Core.Backends.Rust.Emit.ElementWrites.Run(module);
+      // A position of a view of a field's array that reads the field is evaluated before the field is borrowed (#3170).
+      module = Polypiler.Core.Backends.Rust.Emit.FieldViewPositions.Run(module);
       this._module = module;
       var moduleName = ModuleName(module.Name, this._profile);
       var package = this._options.PackageName ?? moduleName;
@@ -139,6 +143,10 @@ public static partial class RustEmitter {
         this._uses.Add("crate::" + TrapErrorType);
       if (this.Results && this.PlyErrors)
         items.AddRange(this.ErrorDisplay());
+      if (this._spellings.ContainsKey("ply_unwound"))
+        items.Add(this.TrapTable());
+      if (this._spellings.ContainsKey("ply_unwound") || this._spellings.ContainsKey("ply_thrown"))
+        items.Add(this.ThrownSlot());
       items.InsertRange(0, this._uses.Select(path => new RsUse(path)));
       items.AddRange(this._enumTableItems);
       items.AddRange(this._whitespace.Values);
@@ -315,6 +323,8 @@ public static partial class RustEmitter {
         : type.IsFunction ? this.FunctionType(type)
         : IsOptionalValue(type) ? $"Option<{this.Type(type.Underlying!)}>"
         : IsOptionalCollection(type) ? $"Option<{this.CollectionType(type.Underlying!)}>"
+        // An optional arbitrary-precision integer (#2850): an Option of the crate's BigInt, which a read clones as it does the BigInt.
+        : type.IsOptional && type.Underlying is { IsBigInt: true } ? $"Option<{this.BigType()}>"
         : type.IsBigInt ? this.BigType()
         : ((RsPath)this.Refuse($"the type {type}")).Name);
 

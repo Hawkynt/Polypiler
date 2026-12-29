@@ -91,6 +91,8 @@ internal sealed partial class PbLowerer {
     private PbSlot NewVariable(string name, PbType type, bool global, PbAt at, bool isStatic) {
       if (this.IsMain && owner.AddressedVariable(name, type, at) is { } addressed)
         return addressed;
+      if (this.IsMain && owner.HandledVariable(name, type, at) is { } handled)
+        return handled;
       if (type.Record is { } record)
         return new PbSlot(type, null, null) {
           Fields = record.Ordered.ToDictionary(field => field.Name, field => this.NewVariable(name + "_" + field.Name, field.Type, global, at, isStatic), StringComparer.OrdinalIgnoreCase)
@@ -137,7 +139,9 @@ internal sealed partial class PbLowerer {
       foreach (var statement in Walk(body)) {
         if (statement is not PbDim dim)
           continue;
-        foreach (var source in dim.Variables) {
+        foreach (var written in dim.Variables) {
+          // DIM a() = { ... } without a type takes the widest type of its values (#4127)
+          var source = written.Elements is { } values ? written with { Type = owner.InferredElement(written, values) } : written;
           if (!this.IsMain && dim.Kind == PbDeclareKind.Shared) {
             this.LinkShared(source);
             continue;

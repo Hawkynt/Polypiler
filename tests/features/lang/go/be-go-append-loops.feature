@@ -26,7 +26,7 @@ Feature: Go backend: loops that append an array
   Scenario: A copy of an array of bytes is Go's copy
     Given the JavaScript source "export function c(n) { const d = new Uint8Array([n | 0, 5, 6]); const k = new Uint8Array(d); d[0] = 9; return k.length * 100 + k[0]; }"
     When it is translated to Go
-    Then the package contains "copy(t1, d)"
+    Then the package contains "copy(k, d)"
     And "c" of 5 is 305 and of 0 is 300
 
   Scenario: A loop that leaves out elements stays
