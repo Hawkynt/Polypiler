@@ -107,7 +107,7 @@ public sealed class JvmWordLowFieldsTests {
     yield return Of("Stored_ANumberOf70Bits", Reads(Wide, "cut(a._x)"), "A._x");
     // Test design 3: the shift.
     yield return Of("Read_ShiftedBy63", Reads(Wide, "cut(a._x << 63n)"), "A._x");
-    yield return Of("Read_ShiftedBy64", Reads(Wide, "cut(a._x << 64n)"), "");
+    yield return Of("Read_ShiftedBy64", Reads(Wide, "cut(a._x << 64n)"), "A._x");
     // Test design 4: the low bits are enough.
     yield return Of("Read_ByAMaskBelow64Bits", Reads(Wide, "a._x & 0xFFn"), "A._x");
     yield return Of("Read_ByAsUintN", Reads(Wide, "BigInt.asUintN(64, a._x)"), "A._x");

@@ -185,6 +185,19 @@ public static partial class RustEmitter {
           _ when this.ReadsOnlyFixed(global, first) => this.Expression(first),
           _ => this.Refuse("a global with a computed first value")
         };
+      } else if (global.Type.IsArray && global.Type.Element is { IsBigInt: true }) {
+        // A table of BigInts the module computes once and only reads by element, block/hpc.js's Perma (#3162): made on first
+        // use, which gives what the module's start gives where its elements read and write nothing that changes.
+        if (first is not IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } listed || !this.ReadByElementOnly(global)
+            || listed.Arguments.Any(argument => (this._effects ??= IrEffectQuery.Of(this._module)).Expression(argument) is not { WritesAnything: false, ReadsAnything: false }
+              && !this.ReadsOnlyFixed(global, argument))) {
+          this.Refuse($"a global of the type {global.Type}");
+          return null;
+        }
+
+        type = $"Vec<{this.BigType()}>";
+        lazy = true;
+        initial = new RsMacro("vec", [new RsArray([.. listed.Arguments.Select(this.Expression)])]) { Bracketed = true };
       } else {
         this.Refuse($"a global of the type {global.Type}");
         return null;
@@ -256,12 +269,35 @@ public static partial class RustEmitter {
       var before = new List<RsStatement>();
       var at = this.Settled(index, "index", before, this.Index);
       var read = this.Results
-        ? this.Checked(this.WithLocked(global, value => new RsMethodCall(new RsMethodCall(value, "get", [at]), global.Type.Element!.IsString ? "cloned" : "copied", [])), IrTrap.IndexOutOfRange)
+        ? this.Checked(this.WithLocked(global, value => new RsMethodCall(new RsMethodCall(value, "get", [at]), global.Type.Element! is { IsString: true } or { IsBigInt: true } ? "cloned" : "copied", [])), IrTrap.IndexOutOfRange)
         : this.WithLocked(global, value => {
           RsExpression element = new RsIndex(value, at) { Type = global.Type.Element };
-          return global.Type.Element!.IsString ? new RsMethodCall(element, "clone", []) { Type = global.Type.Element } : element;
+          return global.Type.Element! is { IsString: true } or { IsBigInt: true } ? new RsMethodCall(element, "clone", []) { Type = global.Type.Element } : element;
         });
       return before.Count == 0 ? read : new RsBlockExpression(new RsBlock(before, read)) { Type = global.Type.Element };
+    }
+
+    /// <summary>Whether every function reads a global array only by its elements and its length: no store, no step, no use of it whole.</summary>
+    private bool ReadByElementOnly(IrGlobal global) {
+      bool Names(IrExpr expression) => expression is IrGlobalRef { Global: var other } && other == global;
+      foreach (var function in this._module.Functions)
+        foreach (var statement in IrClosures.Within(function.Body)) {
+          if (statement is IrStore store && Names(store.Array) || statement is IrGlobalAssign assign && assign.Global == global)
+            return false;
+          foreach (var expression in IrTree.Expressions(statement))
+            if (!ElementsOnly(expression))
+              return false;
+        }
+
+      return true;
+
+      bool ElementsOnly(IrExpr expression) => expression switch {
+        IrArrayLoad { Array: var array } load when Names(array) => ElementsOnly(load.Index),
+        IrArrayLength { Array: var array } when Names(array) => true,
+        IrStep { Target: IrArrayLoad { Array: var array } } when Names(array) => false,
+        _ when Names(expression) => false,
+        _ => IrTree.Operands(expression).All(ElementsOnly)
+      };
     }
 
     /// <summary>A global that is no array written: its value first, then <c>ply_with(&amp;TEXT, |text| *text = value)</c>.</summary>

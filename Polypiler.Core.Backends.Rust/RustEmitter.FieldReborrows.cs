@@ -309,7 +309,8 @@ public static partial class RustEmitter {
     /// <summary>
     /// Whether <paramref name="parent"/> is a call of a function of the module - a direct call of a method is one once objects are lowered - that is given
     /// <paramref name="argument"/>, a list of arrays, and only reads it: the parameter named only to count the list or to read an
-    /// element of one of its arrays, or handed on to a call that only reads it (#2563).
+    /// element of one of its arrays, or handed on to a call that only reads it (#2563); a row it gives a variable once is read
+    /// the same way.
     /// </summary>
     private bool ReadOnlyArgument(IrExpr parent, IrExpr argument, HashSet<(string, int)> visiting) {
       var (name, index) = parent switch {
@@ -335,12 +336,21 @@ public static partial class RustEmitter {
       var statements = ArrayOwnership.Statements(callee.Body).ToList();
       bool Names(IrExpr expression) => expression is IrLocalRef { Local: var named } && ReferenceEquals(named, parameter);
       bool IsRow(IrExpr expression) => expression is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, _] } && Names(list);
+      // A variable declared once with a row and never given another, `const sbox = octetTables[k];`, reads the row where it is
+      // named (block/darkcrypt-khufu512.js): it is a row read as the row is.
+      var rows = statements.OfType<IrDeclare>().Where(declare => declare.Initializer is { } row && IsRow(row)).Select(declare => declare.Local)
+        .Where(local => statements.Count(statement => statement is IrDeclare other && ReferenceEquals(other.Local, local)) == 1
+          && !statements.Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, local))
+          && !nodes.Any(node => node is IrBind bind && ReferenceEquals(bind.Local, local)))
+        .ToHashSet(ReferenceEqualityComparer.Instance);
+      bool IsHeldRow(IrExpr expression) => expression is IrLocalRef { Local: var held } && rows.Contains(held);
+      bool Declares(IrStmt statement, IrExpr root) => statement is IrDeclare { Local: var declared, Initializer: var value } && ReferenceEquals(value, root) && rows.Contains(declared);
       return nodes.All(parent => IrTree.Operands(parent).All(operand =>
           Names(operand) ? parent is IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet } use && ReferenceEquals(use.Arguments[0], operand) || this.ReadOnlyArgument(parent, operand, visiting)
-          : !IsRow(operand) || parent is IrArrayLoad load && ReferenceEquals(load.Array, operand) || parent is IrArrayLength))
-        && !nodes.Any(node => node is IrStep { Target: IrArrayLoad { Array: var stepped } } && IsRow(stepped))
-        && statements.All(statement => statement is not IrStore { Array: var stored } || !IsRow(stored) && !Names(stored))
-        && statements.All(statement => IrTree.Expressions(statement).All(root => !Names(root) && (!IsRow(root) || statement is IrStore)));
+          : !IsRow(operand) && !IsHeldRow(operand) || parent is IrArrayLoad load && ReferenceEquals(load.Array, operand) || parent is IrArrayLength))
+        && !nodes.Any(node => node is IrStep { Target: IrArrayLoad { Array: var stepped } } && (IsRow(stepped) || IsHeldRow(stepped)))
+        && statements.All(statement => statement is not IrStore { Array: var stored } || !IsRow(stored) && !IsHeldRow(stored) && !Names(stored))
+        && statements.All(statement => IrTree.Expressions(statement).All(root => !Names(root) && !IsHeldRow(root) && (!IsRow(root) || statement is IrStore || Declares(statement, root))));
 
       static int IndexOf(IReadOnlyList<IrExpr> arguments, IrExpr argument) {
         for (var at = 0; at < arguments.Count; ++at)

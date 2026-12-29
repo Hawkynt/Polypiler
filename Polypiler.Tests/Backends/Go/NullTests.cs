@@ -186,7 +186,7 @@ public sealed class NullTests {
       Function("plain", IrType.String, [_text], [], Return(Read(_text))),
       Function("give", IrType.String, [_text], [], Return(new IrCall("tested", IrType.String, [Read(_text)]))));
     Assert.That(text, Does.Contain("func Tested(s *string) string {\n\tif s == nil {\n\t\treturn \"none\"\n\t}\n\treturn *s\n}"));
-    Assert.That(text, Does.Contain("func Plain(s string) string {").And.Contain("return Tested(&[]string{s}[0])"));
+    Assert.That(text, Does.Contain("func Plain(s string) string {").And.Contain("return Tested(new(s))"));
   }
 
   [Test]
@@ -279,7 +279,7 @@ public sealed class NullTests {
   [Test]
   public void AModuleVariable_IsAPointerWhereItMayBeNull() {
     var text = JavaScript("let last = null;\n/** @param {string} s */ export function keep(s) { last = s; }\nexport function size() { return last === null ? 0 : last.length; }");
-    Assert.That(text, Does.Contain("var last *string").And.Contain("last = &[]string{s}[0]").And.Contain("plyUTF16Len(*last)"));
+    Assert.That(text, Does.Contain("var last *string").And.Contain("last = new(s)").And.Contain("plyUTF16Len(*last)"));
   }
 
   private static IrExpr Exception(params IrExpr[] arguments) {
