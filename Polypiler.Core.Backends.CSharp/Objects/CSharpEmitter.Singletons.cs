@@ -75,7 +75,7 @@ public static partial class CSharpEmitter {
 
         var keys = new HashSet<IrClassType>(ReferenceEqualityComparer.Instance);
         void Add(IrType type) {
-          if (type.ClassType is { } owner && keys.Add(owner))
+          if ((type.IsOptional ? type.Underlying! : type).ClassType is { } owner && keys.Add(owner))
             foreach (var compared in owner.EqualityFields)
               Add(compared.Type);
         }
@@ -111,27 +111,55 @@ public static partial class CSharpEmitter {
 
     /// <summary>
     /// <c>GetHashCode()</c> as Kotlin's generated <c>hashCode</c> computes it (#2817): <c>31 * h + hash(field)</c> from 0 over the
-    /// equality's fields, each by its Java hash - <c>String.hashCode</c>, a <c>boolean</c>'s, a <c>long</c>'s, an integer itself, an
-    /// object's own <c>GetHashCode</c>.
+    /// equality's fields, each by its Java hash - <c>String.hashCode</c>, a <c>boolean</c>'s, a <c>long</c>'s, a <c>double</c>'s and
+    /// a <c>float</c>'s of the canonical bits, an integer or a character itself, an object's own <c>GetHashCode</c>, 0 for an absent
+    /// value. Written as statements C# 2 has, for every profile.
     /// </summary>
     private CsMember JavaHashCode(IrClassType type) {
       var body = new System.Text.StringBuilder("public override int GetHashCode() {\n  unchecked {\n    int hash = 0;\n");
+      var names = 0;
       foreach (var field in type.EqualityFields) {
-        var name = "this." + this.MemberNames(type)[field];
-        if (field.Type.IsString) {
-          body.Append($"    {{\n      int text = 0;\n      for (int index = 0; index < {name}.Length; ++index) {{\n        text = 31 * text + {name}[index];\n      }}\n      hash = 31 * hash + text;\n    }}\n");
-          continue;
-        }
-
-        var part = field.Type.IsObject ? $"{name}.GetHashCode()"
-          : field.Type.Representation == IrType.Bool ? $"({name} ? 1231 : 1237)"
-          : field.Type.Representation == IrType.I64 ? $"(int)({name} ^ (long)((ulong){name} >> 32))"
-          : $"(int){name}";
+        var part = "part" + names++;
+        body.Append($"    int {part};\n");
+        JavaHashOf(body, "this." + this.MemberNames(type)[field], field.Type, part, "    ", ref names);
         body.Append($"    hash = 31 * hash + {part};\n");
       }
 
       body.Append("    return hash;\n  }\n}");
       return CSharpFragments.Member(body.ToString());
+    }
+
+    /// <summary>Statements that assign the Java hash of a value of a type to a local, each local they declare named apart by a counter.</summary>
+    private static void JavaHashOf(System.Text.StringBuilder body, string value, IrType type, string target, string indent, ref int names) {
+      if (type.IsOptional) {
+        var underlying = type.Underlying!;
+        // A reference is absent as null, a value as a Nullable<T> without one.
+        var reference = underlying.IsOptionalReference;
+        body.Append($"{indent}if ({(reference ? $"(object){value} != null" : value + ".HasValue")}) {{\n");
+        JavaHashOf(body, reference ? value : value + ".Value", underlying, target, indent + "  ", ref names);
+        body.Append($"{indent}}} else {{\n{indent}  {target} = 0;\n{indent}}}\n");
+        return;
+      }
+
+      if (type.IsString) {
+        var (text, index) = ("text" + names++, "index" + names++);
+        body.Append($"{indent}int {text} = 0;\n{indent}for (int {index} = 0; {index} < {value}.Length; ++{index}) {{\n{indent}  {text} = 31 * {text} + {value}[{index}];\n{indent}}}\n{indent}{target} = {text};\n");
+        return;
+      }
+
+      if (type.Representation.Kind is IrTypeKind.F64 or IrTypeKind.F32) {
+        var bits = "bits" + names++;
+        body.Append(type.Representation.Kind == IrTypeKind.F64
+          ? $"{indent}long {bits} = double.IsNaN({value}) ? 0x7ff8000000000000L : global::System.BitConverter.DoubleToInt64Bits({value});\n{indent}{target} = (int)({bits} ^ (long)((ulong){bits} >> 32));\n"
+          : $"{indent}int {bits} = float.IsNaN({value}) ? 0x7fc00000 : global::System.BitConverter.ToInt32(global::System.BitConverter.GetBytes({value}), 0);\n{indent}{target} = {bits};\n");
+        return;
+      }
+
+      var hash = type.IsObject ? $"{value}.GetHashCode()"
+        : type.Representation == IrType.Bool ? $"({value} ? 1231 : 1237)"
+        : type.Representation == IrType.I64 ? $"(int)({value} ^ (long)((ulong){value} >> 32))"
+        : $"(int){value}";
+      body.Append($"{indent}{target} = {hash};\n");
     }
 
     /// <summary>The field of the instance of a class with one, <c>static readonly T Instance = new T();</c>, as visible as the class.</summary>

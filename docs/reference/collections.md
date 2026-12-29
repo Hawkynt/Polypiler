@@ -28,8 +28,10 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
   the table, of Java's hash code: `String.hashCode`, an integer of 32 bits or fewer itself, a 64-bit
   one `(int)(v ^ (v >>> 32))`, `true` 1231 and `false` 1237, an object of a class with a value
   equality and no `Hash` of its own `31 * h + hash` folded over its `EqualityFields` from 0, as a
-  Kotlin data class's `hashCode` does (#2817), every field one of these keys
-  (`IrCollections.HasJavaHash`); no other key has this order. A ninth key
+  Kotlin data class's `hashCode` does (#2817), every field one of these keys or a `double` or a
+  `float` by the canonical bits Java's `Double.hashCode` and `Float.hashCode` take, a character by
+  its code, an optional one 0 when absent (`IrCollections.HasJavaHash`, `HasJavaFieldHash`); no
+  other key has this order. A ninth key
   in one bucket of a table of 64 or more would become a tree bin, whose order differs: it traps
   with `UnsupportedOperation`. A checked loop traps after any insertion, removal or clear. The
   interpreter and the C# backend keep this order; every other backend refuses a module that has it.

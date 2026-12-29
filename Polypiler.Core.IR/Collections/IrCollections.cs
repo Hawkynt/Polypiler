@@ -276,7 +276,7 @@ public static class IrCollections {
   /// Whether a key type has the Java hash <see cref="MapOrder.JavaHash"/> orders by: a string, a truth value, a signed integer; no
   /// enum, which the JVM hashes by identity. An object of a class with a value equality and no hash of its own (#2817) has the
   /// hash of Kotlin's data classes, pairs and triples, <c>31 * h + hash(field)</c> over its <see cref="IrClassType.EqualityFields"/>
-  /// from 0, where each field is of a type with a Java hash; a class whose value is not given yet (<see cref="IrClassType.HasValue"/>),
+  /// from 0, where each field is of a type with a Java hash (<see cref="HasJavaFieldHash(IrType)"/>); a class whose value is not given yet (<see cref="IrClassType.HasValue"/>),
   /// as while a frontend lowers the bodies, is taken to have one, which the module's verification checks.
   /// </summary>
   /// <param name="key">The key type.</param>
@@ -293,11 +293,26 @@ public static class IrCollections {
       return false;
 
     try {
-      return !type.HasValue || type is { Equality: not null, Hash: null, EqualityFields.Count: > 0 } && type.EqualityFields.All(field => HasJavaHash(field.Type, within));
+      return !type.HasValue || type is { Equality: not null, Hash: null, EqualityFields.Count: > 0 } && type.EqualityFields.All(field => HasJavaFieldHash(field.Type, within));
     } finally {
       within.Remove(type);
     }
   }
+
+  /// <summary>
+  /// Whether a field of a key's value equality has a Java hash: any key type of <see cref="HasJavaHash(IrType)"/>, and besides
+  /// those a floating-point number - <c>Double.hashCode</c> folds <c>doubleToLongBits</c>, <c>Float.hashCode</c> is
+  /// <c>floatToIntBits</c>, both of the canonical NaN - a character, its code, and an optional value of any of them, 0 when it is
+  /// absent (#2817). They are fields only: as keys themselves the IR compares floating-point numbers with <c>-0</c> equal to
+  /// <c>+0</c>, as Java does not, and has no optional keys.
+  /// </summary>
+  /// <param name="field">The type of the field.</param>
+  /// <returns><see langword="true"/> for the field types whose Java hash the IR has.</returns>
+  public static bool HasJavaFieldHash(IrType field) => HasJavaFieldHash(field, []);
+
+  private static bool HasJavaFieldHash(IrType field, HashSet<IrClassType> within)
+    => field.IsOptional ? HasJavaFieldHash(field.Underlying!, within)
+      : !field.IsEnum && field.Representation is { Kind: IrTypeKind.F32 or IrTypeKind.F64 or IrTypeKind.U16 } || HasJavaHash(field, within);
 
   /// <summary>
   /// The type of a value that may be absent, as <see cref="IrCollectionOp.ListRemoveLast"/> and

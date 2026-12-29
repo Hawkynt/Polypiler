@@ -493,7 +493,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// Whether a key has the Java hash of <see cref="MapOrder.JavaHash"/> while the bodies are lowered, before the classes have
   /// their values: a type of <see cref="IrCollections.HasJavaHash(IrType)"/>, or a data class, a pair or a triple without an
-  /// <c>equals</c> or <c>hashCode</c> of its own each of whose properties has one (#2817), so that its equality's fields are all its
+  /// <c>equals</c> or <c>hashCode</c> of its own each of whose properties has one (#2817, <see cref="HasJavaPropertyHash"/>), so that its equality's fields are all its
   /// properties, from which the IR computes the hash Kotlin's generated <c>hashCode</c> does.
   /// </summary>
   private bool HasJavaHash(IrType key) => this.HasJavaHash(key, []);
@@ -506,10 +506,20 @@ internal sealed partial class KotlinLowerer {
       return false;
 
     try {
-      return properties.All(property => data.Members.TryGetValue(property.Name, out var member) && member.Field is { } field && this.HasJavaHash(field.Type, within));
+      return properties.All(property => data.Members.TryGetValue(property.Name, out var member) && member.Field is { } field && this.HasJavaPropertyHash(field.Type, within));
     } finally {
       within.Remove(data);
     }
+  }
+
+  /// <summary>
+  /// Whether a property of a key has a Java hash: a type of <see cref="IrCollections.HasJavaFieldHash(IrType)"/> - a
+  /// <c>Double</c>, a <c>Float</c>, a <c>Char</c> and a nullable one besides the key types - or a data class, a pair or a triple
+  /// of <see cref="HasJavaHash(IrType)"/>, nullable or not.
+  /// </summary>
+  private bool HasJavaPropertyHash(IrType property, HashSet<Container> within) {
+    var present = property.IsOptional ? property.Underlying! : property;
+    return present.IsObject ? this.HasJavaHash(present, within) : IrCollections.HasJavaFieldHash(property);
   }
 
   /// <summary>Whether instances of a class are hashed by their identity: no data class, pair or triple, and no class of its hierarchy overrides <c>hashCode</c>.</summary>
