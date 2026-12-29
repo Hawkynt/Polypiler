@@ -304,7 +304,10 @@ stated ones hold changes nothing.
 
 A function that only reads a parameter - its elements, its length, a test for null, a copy by `new Uint8Array(a)`,
 `Array.from(a)` or `a.slice(…)` (ECMA-262 §23.1.3.28, #3542) - takes an Array of narrower numbers where it reads one of
-wider numbers as a copy, each element converted (#2519): nobody writes the copy, so nobody sees it is one.
+wider numbers as a copy, each element converted (#2519): nobody writes the copy, so nobody sees it is one. A slice of an
+Array of rows holds the rows themselves, so views passed as such rows are refused there (PLY1102), never copied.
+The slice of a typed array is a typed array (§23.2.3.27), which wraps what is stored and does not grow: a method that slices
+its parameter takes no typed array as a list or as an Array of wider numbers (PLY1102).
 
 `sort()` of a typed array without a comparator orders by number, as TypedArraySortCompare (ECMA-262
 23.2.4.7) does: -0 before +0 and every NaN after every number, by the same stable sort with that

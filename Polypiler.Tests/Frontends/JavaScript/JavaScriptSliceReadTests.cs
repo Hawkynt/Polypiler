@@ -71,4 +71,62 @@ public sealed class JavaScriptSliceReadTests {
     Assert.That(System.Convert.ToDouble(compiled.Method("f").Invoke(null, [new byte[] { 7, 9 }])), Is.EqualTo(11.0));
   }
 
+  /// <summary>
+  /// Happy path in a method, of which no copy per type is made (#1698, ml-kem's <c>_concat</c>): both kinds of elements reach one
+  /// parameter, and what is stored into the slice reaches no caller's Array. The expected values are node's.
+  /// </summary>
+  [TestCase("const o = a.slice(); for (let i = 0; i < b.length; i++) o.push(b[i]); return o.length * 1000 + o[0];", 8009.0)]
+  [TestCase("const o = a.slice(-1); return o[0] + b.length;", 32.0)]
+  [TestCase("const o = a.slice(0, 1); o[0] = 300; return o[0] + a[0];", 609.0)]
+  public void ANarrowerArray_IntoAMethodsSlicedParameter_IsCopied(string body, double expected) {
+    var module = Imported(Wide + $$"""
+      class C { constructor() { this.n = 1; }
+        /** @param {uint8[]} a @param {uint8[]} b @returns {number} */
+        cat(a, b) { {{body}} }
+        /** @param {uint8[]} k @returns {number} */
+        run(k) { /** @type {uint8[]} */ const z = k.slice(-2); return this.cat(hash(k), z) + this.cat(z, hash(k)); }
+      }
+      /** @param {uint8[]} k @returns {number} */
+      export function f(k) { return new C().run(k); }
+      """);
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(module, "f", [new byte[] { 7, 9 }])), Is.EqualTo(expected));
+    Assert.That(System.Convert.ToDouble(compiled.Method("f").Invoke(null, [new byte[] { 7, 9 }])), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Error path: the slice of a typed array is one too (ECMA-262 §23.2.3.27), 300 stored into it is 44 and it does not grow. The slice
+  /// of a copy with a list's or wider elements would hold 300: a method both reach is refused.
+  /// </summary>
+  [TestCase("[]; w.push(n); w.push(300)", "uint8[] another place may hold where a list is expected")]
+  [TestCase("[n, 70000]", "uint8[]")]
+  public void ATypedArray_IntoAMethodsSlicedParameterOfAnotherKind_IsRefused(string other, string named) {
+    var result = JavaScriptFrontend.Import("slice.mjs", $$"""
+      class C { constructor() { this.n = 1; }
+        g(a) { const o = a.slice(); o[0] = 300; return o[0]; }
+        run(n) { const w = {{other}}; const u = new Uint8Array([n, 2]); return this.g(u) + this.g(w) + u[0]; }
+      }
+      /** @param {number} n @returns {number} */
+      export function f(n) { return new C().run(n); }
+      """);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.ToString()), Has.Some.Contains("PLY1102").And.Some.Contains(named));
+  }
+
+  /// <summary>
+  /// Error path: the slice of an Array of rows holds the rows themselves, so a write through it reaches the caller's (node gives 9).
+  /// Copies of the views would lose it: the call is refused, as without the slice.
+  /// </summary>
+  [TestCase("const o = a.slice(); o[0][0] = 9; return o.length;")]
+  [TestCase("a.slice()[0][0] = 9; return a.length;")]
+  [TestCase("for (const r of a.slice()) r[0] = 9; return a.length;")]
+  public void ViewsInASlicedArrayOfRows_AreRefused(string body) {
+    var result = JavaScriptFrontend.Import("slice.mjs", $$"""
+      /** @param {uint8[][]} a @returns {number} */
+      function g(a) { {{body}} }
+      /** @param {number} n @returns {number} */
+      export function f(n) { const u = new Uint8Array([n, 2, 3, 4]); return g([u.subarray(0, 2), u.subarray(2)]) * 0 + u[0]; }
+      """);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.ToString()), Has.Some.Contains("PLY1102").And.Some.Contains("uint8 view where uint8[] is expected"));
+  }
+
 }
