@@ -105,6 +105,10 @@ internal sealed partial class PbParser {
   /// numbers of a range <c>lo TO hi</c> up or down, and the elements of a spread <c>..arr</c>; what lies past the
   /// array's upper bound is dropped, and the elements it does not reach keep their zero.
   /// </summary>
+  /// <summary>pb36's <c>DEFER statement</c> (#4194).</summary>
+  private PbDefer Defer(PbToken keyword, PbStatement statement)
+    => this._pb36 ? new(statement, At(keyword)) : throw new PbSyntaxException(keyword.File, keyword.Line, "DEFER needs the pb36 dialect");
+
   private List<PbStatement> Initialized(PbToken keyword, PbVariable variable, List<PbInitElement> elements) {
     if (!this._pb36)
       throw new PbSyntaxException(keyword.File, keyword.Line, "an array initializer literal ('= { ... }') needs the pb36 dialect");

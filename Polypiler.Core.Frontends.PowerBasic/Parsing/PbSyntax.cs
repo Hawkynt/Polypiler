@@ -134,6 +134,9 @@ internal sealed record PbResume(PbResumeKind Kind, string? Label, PbAt At) : PbS
 /// <summary><c>ERROR n</c>: raises the error of that number.</summary>
 internal sealed record PbRaise(PbExpr Code, PbAt At) : PbStatement(At);
 
+/// <summary>pb36's <c>DEFER statement</c> (#4194): the statement runs when the enclosing block exits, normally or while a fault unwinds.</summary>
+internal sealed record PbDefer(PbStatement Statement, PbAt At) : PbStatement(At);
+
 /// <summary><c>ERRCLEAR</c> as a statement: <c>ERR</c> is 0 again.</summary>
 internal sealed record PbErrClear(PbAt At) : PbStatement(At);
 

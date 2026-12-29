@@ -133,6 +133,13 @@ resolved from the record's static type; a member call on a value that is no reco
 `TYPE` lacks, is refused. pbc refuses a member call on an array element, which this frontend makes as on
 any other record. Constructors and `USING` are not read yet.
 
+pb36's `DEFER statement` (#4194, "DEFER") runs the statement when the enclosing block - a procedure body,
+the main program, an `IF` branch, one pass of a loop - exits, normally or while a fault unwinds; several
+run last-in-first-out. As pbc does, the rest of the block after a `DEFER` becomes the body of a try whose
+finally is the deferred statement, so `EXIT SUB` and an error that a caller's handler takes run it too
+(pbc skips it on `EXIT SUB`, PB-Compiler#1024, against its specification). A body that jumps - labels,
+`GOTO`, `GOSUB`, `ON ERROR` - is a state machine, where a `DEFER` is refused.
+
 A pb36 `PROPERTY GET P [AS T]` member (#4178, "TYPE properties") is lifted to a `FUNCTION Type.get_P`, a
 `PROPERTY SET P [AS T]` to a `SUB Type.set_P` whose second parameter is `BYVAL VALUE`; a `SET` without `AS`
 takes its `GET`'s type. Each accessor is a block up to `END PROPERTY`, a one-liner `= expression` (what a

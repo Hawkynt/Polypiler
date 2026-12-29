@@ -103,6 +103,7 @@ Statement[PbStatement]:
     | k='RESUME' 'NEXT' { new PbResume(PbResumeKind.Next, null, At(k)) }
     | k='RESUME' l=&&(LabelRef) { new PbResume(l.Text == "0" ? PbResumeKind.Same : PbResumeKind.Label, l.Text == "0" ? null : l.Text, At(k)) }
     | k='ERROR' c=&&(Expression) { new PbRaise(c, At(k)) }
+    | k='DEFER' s=&&(Statement) { this.Defer(k, s) }
     | k='ERRCLEAR' { new PbErrClear(At(k)) }
     # an event trap - ON KEY(1) GOSUB 10 - is no computed jump
     | k='ON' n=('KEY' | 'TIMER' | 'COM' | 'PEN' | 'PLAY' | 'STRIG') (?more ANY)* { new PbUnsupported("ON " + n.Text.ToUpperInvariant(), At(k)) }
