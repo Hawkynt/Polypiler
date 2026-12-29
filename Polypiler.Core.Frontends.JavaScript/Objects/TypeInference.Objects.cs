@@ -68,6 +68,33 @@ internal sealed partial class TypeInference {
     return field;
   }
 
+  /// <summary>
+  /// <c>delete o.k</c> (#3834): the field of the key, of the class of <c>o</c> or of a class made below it for literals or copied
+  /// keys, may lack the key and holds undefined from then on. Says whether a type changed.
+  /// </summary>
+  private bool Deleted(Flow flow) {
+    if (this.Of(flow.Source!).Class is not { } owner || Binder.DeletedKey((MemberExpression)((UnaryExpression)flow.Node).Argument) is not { } key)
+      return false;
+
+    var changed = false;
+    foreach (var field in this.Removable(owner, key).Where(field => !field.Deletable)) {
+      field.Deletable = true;
+      changed = true;
+    }
+
+    foreach (var field in this.Removable(owner, key))
+      changed |= this.Reach(field.Variable, JsType.UndefinedValue, flow.Node);
+
+    if (changed)
+      this._known.Clear();
+
+    return changed;
+  }
+
+  /// <summary>The fields of a key that an object of a class may have: the class's own, or those of the classes made below it.</summary>
+  public IReadOnlyList<ClassField> Removable(ClassModel owner, string key)
+    => owner.Field(key) is { } field ? [field] : [.. this.Shapes.Classes.Below(owner).Select(below => below.OwnField(key)).OfType<ClassField>()];
+
   /// <summary>Every value a function of the file stores into a field, and the value of its declaration (#2482).</summary>
   private readonly Dictionary<ClassField, HashSet<Node>> _made = new(ReferenceEqualityComparer.Instance);
 
