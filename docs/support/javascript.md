@@ -138,6 +138,8 @@ and `toString(radix)` of one writes the digits V8 writes;
 `--jsdoc-contracts` checks the stated types instead (#2450).
 A property a subclass declares is read through its base class (#2437),
 as undefined of an object of a class above it where the file makes one (#2931),
+one that unrelated subclasses declare alike as the class the object is, tested in turn (#3556),
+as undefined of an object of none of them where the file makes one,
 an element stored into an Array a field holds widens the field (#2438),
 and `**` of two `BigInt`s is exact,
 a negative exponent the `RangeError` (#2443).
