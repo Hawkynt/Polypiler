@@ -133,7 +133,8 @@ public sealed class SortCaptureEmitTests {
 
   [Test]
   public void ASortInALoopThatWritesTheTable_IsRefused()
-    => Assert.That(Problems(ByValue.Replace("AFTER", "", System.StringComparison.Ordinal)
+    // A Windows checkout carries CRLF in raw strings: the anchors are matched with LF.
+    => Assert.That(Problems(ByValue.ReplaceLineEndings("\n").Replace("AFTER", "", System.StringComparison.Ordinal)
         .Replace("  order.sort(function (a, b) {", "  for (let r = 0; r < 2; ++r) {\n  value[r] = r;\n  order.sort(function (a, b) {", System.StringComparison.Ordinal)
         .Replace("  });\n", "  });\n  }\n", System.StringComparison.Ordinal)),
       Has.Some.Contain("a closure that captures an array that is written"));
