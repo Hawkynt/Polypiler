@@ -115,7 +115,7 @@ internal static partial class CppHelpers {
     PlyBigInt, PlyTask, PlySpan, PlyMap, PlySet,
     CheckedAdd, CheckedSub, CheckedMul, CheckedNeg, IntDiv, IntRem, ArithShiftRight,
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
-    CheckedConv, FloatToInt, ToInt32, RoundHalfUp, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, IntAbs, FloatSign, IntSign,
+    CheckedConv, FloatToInt, ToInt32, RoundHalfUp, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
     LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy, TableCopy, Append, AppendAll,
     Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, ScopeGuard, WhenAll,
@@ -125,7 +125,7 @@ internal static partial class CppHelpers {
     StrCompare, StrIndexOf, StrLastIndexOf, StrStartsWith, StrEndsWith,
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
-    ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListTake, ListIndexOf,
+    ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListTake, ListFront, ListIndexOf,
     GenericCompare, FormatFloat, ToFixed, FixedNet, ToRadix, ToUtf16,
     HostRandom, HostSecureBytes, HostWallClock, HostMonotonicClock
   ];
@@ -140,6 +140,9 @@ internal static partial class CppHelpers {
     [Append] = AppendSpec,
     [AppendAll] = AppendAllSpec,
     [ListTake] = ListTakeSpec,
+    [ListFront] = ListFrontSpec,
+    [Clamp] = ClampSpec,
+    [RoundDigits] = RoundDigitsSpec,
 
     [CheckedAdd] = new("""
       template <typename T>

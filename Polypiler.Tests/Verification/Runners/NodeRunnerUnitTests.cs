@@ -90,7 +90,7 @@ public sealed class NodeRunnerUnitTests {
   [TestCase(RunOutcome.TimedOut)]
   [TestCase(RunOutcome.Refused)]
   public void ACheckThatDidNotEnd_KeepsTheRunnerDiagnostics(RunOutcome outcome) {
-    var result = this.Runner(new Replay(Result(outcome, -1, diagnostics: Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000)))).Compile(Input(("a.mjs", "")));
+    var result = this.Runner(new Replay(Result(outcome, -1, diagnostics: Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000)))).Compile(Input(("a.mjs", "")));
 
     Assert.That((result.Outcome, result.Diagnostics.Single().Code), Is.EqualTo((outcome, "PLY0031")));
   }
@@ -143,7 +143,7 @@ public sealed class NodeRunnerUnitTests {
 
   [Test]
   public void ADriverThatTimesOut_KeepsTheTimeLimitDiagnostic() {
-    var replay = new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 5000)));
+    var replay = new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 5000)));
     var error = Assert.Throws<LanguageRunnerException>(() => this.Runner(replay).ExecuteFunction(this.Program("add.mjs"), "F", _add, [new byte[8]]));
 
     Assert.That(error!.Diagnostics.Single().Code, Is.EqualTo("PLY0031"));
@@ -278,7 +278,7 @@ public sealed class NodeRunnerUnitTests {
 
   [Test]
   public void ATestRunThatDidNotEnd_IsAFailure() {
-    var replay = new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000)));
+    var replay = new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000)));
 
     Assert.That(Assert.Throws<LanguageRunnerException>(() => this.Runner(replay).RunTests(this.Suite()))!.Diagnostics.Single().Code, Is.EqualTo("PLY0031"));
   }

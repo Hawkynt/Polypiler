@@ -44,6 +44,7 @@ public static partial class CppEmitter {
 
         case IrDeclare declare: {
           var name = this.LocalName(declare.Local);
+          var unread = this._unread.Contains(declare.Local) ? "[[maybe_unused]] " : "";
           if (this._tables.Holds(this.FunctionName, declare.Local)) {
             text.Append(pad).Append("static ").Append(this.EmitTable(name, declare.Local.Type.Element!, CppTables.Elements(declare.Initializer)!));
             break;
@@ -57,11 +58,11 @@ public static partial class CppEmitter {
               .Append(" = ").Append(CppHelpers.NewArray).Append('<').Append(elemCpp).Append(">(")
               .Append(this.EmitAlone(sa.Arguments[0])).Append(");\n");
             if (sa.Type.IsPointer) {
-              text.Append(pad).Append(elemCpp).Append("* ").Append(name).Append(" = ")
+              text.Append(pad).Append(unread).Append(elemCpp).Append("* ").Append(name).Append(" = ")
                 .Append(buf).Append(".empty() ? nullptr : ").Append(buf).Append(".data();\n");
             } else {
               var spanType = this.CppType(declare.Local.Type, inHeader: false);
-              text.Append(pad).Append(spanType).Append(' ').Append(name).Append('(')
+              text.Append(pad).Append(unread).Append(spanType).Append(' ').Append(name).Append('(')
                 .Append(buf).Append(".data(), ").Append(buf).Append(".size());\n");
             }
             break;
@@ -76,7 +77,7 @@ public static partial class CppEmitter {
             this._sourceIncludes.Add("<memory>");
             text.Append(pad).Append("auto ").Append(name).Append(" = std::make_shared<").Append(type).Append(">(").Append(CppText.Alone(init)).Append(");\n");
           } else {
-            text.Append(pad).Append(type).Append(' ').Append(name).Append(" = ").Append(declare.Initializer is IrStrConst or IrConst ? this.EmitGiven(declare.Initializer) : Braced(type, CppText.Alone(init))).Append(";\n");
+            text.Append(pad).Append(unread).Append(type).Append(' ').Append(name).Append(" = ").Append(declare.Initializer is IrStrConst or IrConst ? this.EmitGiven(declare.Initializer) : Braced(type, CppText.Alone(init))).Append(";\n");
           }
           break;
         }
@@ -116,6 +117,11 @@ public static partial class CppEmitter {
           break;
 
         case IrWhile @while:
+          if (this._fronts.Of(@while) is { } front) {
+            this.EmitFront(@while, front, text, indent);
+            break;
+          }
+
           text.Append(pad).Append("while (").Append(this.EmitCondition(@while.Condition)).Append(") {\n");
           this.EmitBlockStatements(@while.Body, text, indent + 1);
           text.Append(pad).Append("}\n");

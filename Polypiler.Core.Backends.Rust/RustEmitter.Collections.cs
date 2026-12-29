@@ -449,6 +449,16 @@ public static partial class RustEmitter {
       if (arguments[0] is IrBind bind)
         return this.Bound(bind, _ => this.Collection(operation with { Arguments = [new IrLocalRef(bind.Local), .. arguments.Skip(1)] }));
 
+      // A shared list a call or an operation gives, read twice by a bounds check, is bound once: the call runs once (#4083).
+      if (operation.Op is IrCollectionOp.ListGet or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt && this.IsSharedCollection(arguments[0].Type) && !IsFieldPath(arguments[0])) {
+        var held = this.HeldList(arguments[0], out var holding);
+        var through = this.Collection(operation with { Arguments = [held, .. arguments.Skip(1)] });
+        // One block, never one in another: a change made a statement takes the block's statements and its last expression.
+        return through is RsBlockExpression { Block: var inner }
+          ? new RsBlockExpression(new RsBlock([holding, .. inner.Statements], inner.Tail)) { Type = through.Type }
+          : new RsBlockExpression(new RsBlock([holding], through)) { Type = through.Type };
+      }
+
       var collection = arguments[0];
       this.CollectionType(collection.Type);
       var element = collection.Type.Element!;
@@ -575,10 +585,23 @@ public static partial class RustEmitter {
       => this.Searched(each => new RsCall(new RsPath(this.StringHelper(element.Representation == IrType.F32 ? "ply_same_value_f32" : "ply_same_value_f64")),
         [new RsUnary("*", each), this.Expression(value)]) { Type = IrType.Bool });
 
+    /// <summary>A shared list a call or an operation gives, bound once to a variable: <c>let list = f();</c>, then read through it (#4083).</summary>
+    private IrLocalRef HeldList(IrExpr collection, out RsStatement holding) {
+      var held = new IrLocal("$" + this._labels++ + ":list", collection.Type);
+      this._locals[held] = this.Temporary("list");
+      holding = new RsLet(this._locals[held], false, null, this.SharedCollectionValue(collection));
+      return new IrLocalRef(held);
+    }
+
     /// <summary>
     /// <c>list[i] = v</c>: the index checked first, as the IR evaluates it, then the value; the element written.
     /// </summary>
     private void ListSet(IrCollection operation, List<RsStatement> into) {
+      if (this.IsSharedCollection(operation.Arguments[0].Type) && !IsFieldPath(operation.Arguments[0])) {
+        // A shared list a call gives is bound once: the bounds check and the write read it (#4083).
+        operation = operation with { Arguments = [this.HeldList(operation.Arguments[0], out var holding), .. operation.Arguments.Skip(1)] };
+        into.Add(holding);
+      }
       var collection = operation.Arguments[0];
       this.CollectionType(collection.Type);
       var place = this.CollectionPlace(collection);
