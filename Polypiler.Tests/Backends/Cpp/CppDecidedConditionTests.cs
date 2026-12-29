@@ -293,6 +293,14 @@ public sealed class CppDecidedConditionTests {
     });
   }
 
+  /// <summary>A counter only the test read is written and never read, which g++ warns of in the head of a loop as well.</summary>
+  [Test]
+  public void ACounterOnlyADecidedTestReads_IsMarked() {
+    var down = L("d", IrType.U32);
+    var loop = new IrFor(And(Bin(IrBinaryOp.GreaterOrEqual, R(down), U(0)), Bin(IrBinaryOp.Less, R(_x), I(12))), Block(new IrAssign(_x, Bin(IrBinaryOp.Add, R(_x), I(1)))), Block(new IrAssign(down, Bin(IrBinaryOp.Subtract, R(down), U(1)))));
+    Assert.That(Text(new IrDeclare(down, U(4)), loop, _end), Does.StartWith("  for ([[maybe_unused]] std::uint32_t d = 4u; x < 12; --d) {\n"));
+  }
+
   /// <summary>What the operands do is done in front of the branch, in their order.</summary>
   [Test]
   public void WhatADecidedTestDoes_IsStillDone() {

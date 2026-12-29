@@ -33,7 +33,7 @@ public static partial class CppEmitter {
 
       var (start, reserves) = (text.Length, this.Reserves(counter, first, loop, indent));
       if (!(CppElementLoops.Of(declare, loop) is { } each && this.TryEmitElements(each, text, indent))
-        && !this.TryEmitStepped(loop, $"{this.TypeOf(counter)} {this.LocalName(counter)} = {CppText.Alone(this.HeldValue(counter, first))}", text, indent))
+        && !this.TryEmitStepped(loop, $"{(this._unread.Contains(counter) ? "[[maybe_unused]] " : "")}{this.TypeOf(counter)} {this.LocalName(counter)} = {CppText.Alone(this.HeldValue(counter, first))}", text, indent))
         return false;
 
       text.Insert(start, reserves);

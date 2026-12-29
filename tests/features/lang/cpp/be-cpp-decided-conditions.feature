@@ -46,7 +46,7 @@ Feature: C++ has no condition the types decide
   Scenario Outline: A test inside the range of the type is written
     Given the decided module "function word(a, b) { return (a | (b << 8)) >>> 0; } export function f(n) { const d = new Uint8Array([n | 0, 0]); const w = word(d[0], d[1]); if (w <= 0) return -1; return w; }"
     When the decided module is translated to C++ with "<option>"
-    Then the decided C++ contains "return -1;"
+    Then the decided C++ contains "return -1.0;"
     And "f" of the decided C++ gives -1 for 0 and 254 for -2
 
     Examples:
