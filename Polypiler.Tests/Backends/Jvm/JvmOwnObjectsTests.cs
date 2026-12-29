@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Cli;
 using Polypiler.Core.Backends.Jvm;
+using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Tests.Optimize;
@@ -85,6 +86,30 @@ public sealed class JvmOwnObjectsTests {
   [TestCase("this.length = distance;", "new Match(p > 3 ? 2 : 1, 0.5)", true)]
   public void WhatTheConstructorStores_IsWhatItIsGiven(string stores, string made, bool isWhole)
     => Assert.That(IsWhole(F(Walk, $"function find(p) {{ return {made}; }}").Replace("this.length = length;", stores, StringComparison.Ordinal)), Is.EqualTo(isWhole));
+
+  private const string Sharp = "public sealed class Match { public double length; public Match(double length) { this.length = length; } } "
+    + "public static class Owned { static readonly int[] T = { 3, 1, 4, 1, 5, 9, 2, 6, 5 }; static Match Find(int p) { return new Match(p > 3 ? 2 : 1); } "
+    + "public static int f(int n) { int t = n; for (double p = 0; p < T.Length;) { Match m = Find((int)p); t = unchecked(t * 31 + T[(int)p]); p += m.length; } return t; } ";
+
+  /// <summary>Test design 1 and 2: what C# can declare besides: an interface that names the class, a function value that gives an object, a reference to an argument.</summary>
+  [TestCase("}", true)]
+  [TestCase("} public interface IFound { Match Best { get; } }", false)]
+  [TestCase("static readonly double One = new Match(1).length; public static double First() { return One; } }", true)]
+  [TestCase("public static double Any(int n) { System.Func<int, Match> find = Find; return find(n).length; } }", false)]
+  [TestCase("public static void Half(ref double x) { x = x / 2; } }", true)]
+  public void WhatCSharpDeclares_CountsToo(string rest, bool isWhole) {
+    var imported = CSharpFrontend.Import("Owned.cs", Sharp + rest);
+    Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics.Select(diagnostic => diagnostic.Message)));
+    Assert.That(Same(imported.Module!).Functions.Single(function => function.Name == "f").Locals.All(local => local.Type != IrType.F64), Is.EqualTo(isWhole));
+  }
+
+  /// <summary>Test design 3: a constructor that gives its argument to a reference stores what comes back.</summary>
+  [Test]
+  public void AnArgumentAReferenceChanges_IsNotHandedOn() {
+    var imported = CSharpFrontend.Import("Owned.cs", (Sharp + "public static void Half(ref double x) { x = x / 2; } }").Replace("{ this.length = length; }", "{ Owned.Half(ref length); this.length = length + 1; if (length > 5) this.length = length; }", StringComparison.Ordinal));
+    Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics.Select(diagnostic => diagnostic.Message)));
+    Assert.That(Same(imported.Module!).Functions.Single(function => function.Name == "f").Locals.Any(local => local.Type == IrType.F64), Is.True);
+  }
 
   private const string Fractions = "/** @param {number} p @param {number} by */ export function step(p, by) { return new Match(p, by); } ";
 
