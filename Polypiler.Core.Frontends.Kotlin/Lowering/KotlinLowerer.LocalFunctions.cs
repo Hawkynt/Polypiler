@@ -142,7 +142,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A call of a local function: its own arguments, then the values it reads, by name.</summary>
   private IrExpr LocalCall(LocalFunction local, KCall call) {
     var captures = local.Captures.Select(capture => (KExpression)new KNamedArgument(capture.Parameter, new KName(capture.Argument) { At = call.At }) { At = call.At });
-    var folded = call.Trailing is { } trailing ? call with { Arguments = [.. call.Arguments, trailing], Trailing = null } : call;
+    // The captures are the last parameters: a trailing lambda is the argument of the one before them (#4353).
+    var own = local.Signature.Declaration.Parameters.Take(local.Signature.Declaration.Parameters.Count - local.Captures.Count).ToList();
+    var folded = call.Trailing is { } trailing ? call with { Arguments = Trailed(own, call.Arguments, trailing), Trailing = null } : call;
     var lowered = this.UserCall(local.Signature.Name, [local.Signature], folded with { Arguments = [.. folded.Arguments, .. captures] }, null);
     if (local.ByReference.Count == 0)
       return lowered;

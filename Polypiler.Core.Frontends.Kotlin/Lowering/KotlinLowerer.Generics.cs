@@ -52,8 +52,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private IrExpr GenericCall(KFunction function, KCall call, Container owner, IrExpr? self) {
     // A trailing lambda is the argument of the last parameter, of a member's call as of a function's.
-    if (call.Trailing is { } trailing)
-      call = call with { Arguments = [.. call.Arguments, trailing], Trailing = null };
+    call = this.Folded(call);
 
     var arguments = this.TypeArguments(function, call);
     var key = string.Join(",", arguments.Select(type => type.ToString()));

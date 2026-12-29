@@ -156,7 +156,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A call of a function by its name: one of the file, an array factory, or a function of the standard library the subset has.</summary>
   private IrExpr Function(string name, KCall call, IrType? expected, bool mathOnly = false) {
     var arguments = call.Arguments;
-    var folded = call.Trailing is { } trailing ? call with { Arguments = [.. call.Arguments, trailing], Trailing = null } : call;
+    var folded = this.Folded(call);
     if (!mathOnly && this.BuilderCall(name, call) is { } member)
       return member;
 
@@ -275,9 +275,8 @@ internal sealed partial class KotlinLowerer {
   /// trailing ones filled with their defaults; the arguments are evaluated in order.
   /// </summary>
   private IrExpr UserCall(string name, List<Signature> overloads, KCall call, IrExpr? receiver) {
-    // A trailing lambda is the last argument of any function of the program (#4297).
-    if (call.Trailing is { } trailing)
-      call = call with { Arguments = [.. call.Arguments, trailing], Trailing = null };
+    // A trailing lambda is an argument of any function of the program (#4297), its last parameter's (#4353).
+    call = this.Folded(call);
 
     var candidates = overloads.Where(candidate => candidate.Parameters.Count >= Packed(candidate.Declaration.Parameters, call).Arguments.Count).ToList();
     // One candidate is the call: what does not fit it is refused for what it is.
@@ -302,6 +301,9 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private (List<IrExpr> Values, IrExpr? Receiver)? Arguments(Signature signature, KCall call, IrExpr? receiver, bool strict = false) {
     var parameters = signature.Declaration.Parameters;
+    if (call.Arguments is [.., KLambda last] && this._trailing.Contains(last))
+      call = call with { Arguments = Trailed(parameters, call.Arguments.Take(call.Arguments.Count - 1).ToList(), last) };
+
     call = Packed(parameters, call);
     var given = new KExpression?[signature.Parameters.Count];
     var order = new List<int>();
@@ -351,6 +353,31 @@ internal sealed partial class KotlinLowerer {
     } catch (KotlinRefusal) when (!strict) {
       return null;
     }
+  }
+
+  /// <summary>The trailing lambdas <see cref="Folded"/> made arguments, which <see cref="Arguments"/> binds to the last parameter.</summary>
+  private readonly HashSet<KExpression> _trailing = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>A call with its trailing lambda as its last argument, noted as trailing for <see cref="Arguments"/> (#4353).</summary>
+  private KCall Folded(KCall call) {
+    if (call.Trailing is not { } trailing)
+      return call;
+
+    this._trailing.Add(trailing);
+    return call with { Arguments = [.. call.Arguments, trailing], Trailing = null };
+  }
+
+  /// <summary>
+  /// The arguments of a call with a trailing lambda, which Kotlin binds to the last parameter (#4353): after the others as
+  /// they stand, named for the last parameter where they leave out a parameter before it - a default, or a <c>vararg</c>,
+  /// which would gather it - so that the parameters between take their defaults.
+  /// </summary>
+  private static List<KExpression> Trailed(IReadOnlyList<KParameter> parameters, IReadOnlyList<KExpression> others, KExpression trailing) {
+    var positional = others.Count(argument => argument is not KNamedArgument);
+    var skips = parameters.Count > 0 && (positional < parameters.Count - 1 || parameters.Take(parameters.Count - 1).Any(parameter => parameter.Vararg));
+    return skips && !others.Any(argument => argument is KNamedArgument named && named.Name == parameters[^1].Name)
+      ? [.. others, new KNamedArgument(parameters[^1].Name, trailing) { At = trailing.At }]
+      : [.. others, trailing];
   }
 
   /// <summary>
