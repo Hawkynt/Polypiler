@@ -12,7 +12,7 @@ namespace Polypiler.Tests.Backends.Go;
 public sealed class ReadPartTests {
 
   /// <summary>A function that copies the elements between two bounds.</summary>
-  private const string Copying = """
+  private static readonly string _copying = """
     func slice0(l []uint8, s, e int32) []uint8 {
       n := int32(len(l))
       r := []uint8{}
@@ -24,10 +24,10 @@ public sealed class ReadPartTests {
       return r
     }
 
-    """;
+    """.ReplaceLineEndings("\n");
 
   /// <summary>What the functions under test call.</summary>
-  private const string Library = Copying + """
+  private static readonly string _library = _copying + """
     var table []uint8 = []uint8{1, 2}
 
     func sum(a []uint8) int32 {
@@ -102,7 +102,7 @@ public sealed class ReadPartTests {
       return 1
     }
 
-    """;
+    """.ReplaceLineEndings("\n");
 
   private static GoFile Tree(string declarations) => GoReadParts.Run(new([], "p", [], GoSyntaxReader.ReadDeclarations(declarations)));
 
@@ -110,7 +110,7 @@ public sealed class ReadPartTests {
 
   /// <summary>The statements of a function after the pass, without the tabs.</summary>
   private static string Body(string body, string more = "") {
-    var text = Lines(GoPrinter.Print(Tree(Library + more + $"func (s *S) F(a, b []uint8, p *[]uint8, n int32, f func([]uint8) int32, w []uint32) []uint8 {{\n{body}\n}}\n").Declarations[^1]));
+    var text = Lines(GoPrinter.Print(Tree(_library + more + $"func (s *S) F(a, b []uint8, p *[]uint8, n int32, f func([]uint8) int32, w []uint32) []uint8 {{\n{body}\n}}\n").Declarations[^1]));
     return text[(text.IndexOf("{\n", StringComparison.Ordinal) + 2)..^2];
   }
 
@@ -287,7 +287,7 @@ public sealed class ReadPartTests {
 
   [Test]
   public void AFunctionNobodyNeedsACopyOf_GivesThePartItself() {
-    var text = Lines(GoPrinter.Print(Tree(Copying + "func F(a []uint8) uint8 {\nx := slice0(a, 0, 2)\nreturn x[0] + G(slice0(a, 1, 2))\n}\n\nfunc G(a []uint8) uint8 {\nreturn a[0]\n}\n")));
+    var text = Lines(GoPrinter.Print(Tree(_copying + "func F(a []uint8) uint8 {\nx := slice0(a, 0, 2)\nreturn x[0] + G(slice0(a, 1, 2))\n}\n\nfunc G(a []uint8) uint8 {\nreturn a[0]\n}\n")));
     Assert.That(text, Does.Not.Contain("part0"));
     Assert.That(text, Does.Contain("x := slice0(a, 0, 2)\nreturn x[0] + G(slice0(a, 1, 2))"));
     Assert.That(text, Does.Contain("func slice0(l []uint8, s, e int32) []uint8 {\nn := int32(len(l))\nr := []uint8{}\ni := min(s, n)\nj := min(e, n)\nif i < j {\nr = l[i:j:len(l)]\n}\nreturn r\n}"));
@@ -295,28 +295,28 @@ public sealed class ReadPartTests {
 
   [Test]
   public void AFunctionNobodyCalls_StaysAsItIs()
-    => Assert.That(GoPrinter.Print(Tree(Copying + "func F(a []uint8) uint8 {\nx := append([]uint8{}, a[:2]...)\nreturn x[0]\n}\n")), Does.Contain("r = append(r, l[i:j:len(l)]...)").And.Contain("x := a[:2]"));
+    => Assert.That(GoPrinter.Print(Tree(_copying + "func F(a []uint8) uint8 {\nx := append([]uint8{}, a[:2]...)\nreturn x[0]\n}\n")), Does.Contain("r = append(r, l[i:j:len(l)]...)").And.Contain("x := a[:2]"));
 
   [Test]
   public void AFunctionThatStillCopies_StandsBesideItsTwin() {
-    var text = GoPrinter.Print(Tree(Copying + "func F(a []uint8) []uint8 {\nx := slice0(a, 0, 2)\nreturn slice0(a, 1, int32(x[0]))\n}\n"));
+    var text = GoPrinter.Print(Tree(_copying + "func F(a []uint8) []uint8 {\nx := slice0(a, 0, 2)\nreturn slice0(a, 1, int32(x[0]))\n}\n"));
     Assert.That(text, Does.Contain("func slice0(").And.Contain("func part0(").And.Contain("x := part0(a, 0, 2)").And.Contain("return slice0(a, 1, int32(x[0]))"));
   }
 
   [Test]
   public void ATwin_TakesANameNobodyHas() {
-    var text = GoPrinter.Print(Tree(Copying + "func F(a []uint8) []uint8 {\npart0 := int32(2)\nx := slice0(a, 0, part0)\nreturn slice0(a, 1, int32(x[0]))\n}\n"));
+    var text = GoPrinter.Print(Tree(_copying + "func F(a []uint8) []uint8 {\npart0 := int32(2)\nx := slice0(a, 0, part0)\nreturn slice0(a, 1, int32(x[0]))\n}\n"));
     Assert.That(text, Does.Not.Contain("func part0(").And.Contain("func slice0("));
     Assert.That(text, Does.Match(@"func part0\w+\("));
   }
 
   [Test]
   public void AnExportedFunction_StaysInThePackage()
-    => Assert.That(GoPrinter.Print(Tree(Copying.Replace("slice0", "Head", StringComparison.Ordinal) + "func F(a []uint8) uint8 {\nx := Head(a, 0, 2)\nreturn x[0]\n}\n")), Does.Contain("func Head(").And.Contain("func part(").And.Contain("x := part(a, 0, 2)"));
+    => Assert.That(GoPrinter.Print(Tree(_copying.Replace("slice0", "Head", StringComparison.Ordinal) + "func F(a []uint8) uint8 {\nx := Head(a, 0, 2)\nreturn x[0]\n}\n")), Does.Contain("func Head(").And.Contain("func part(").And.Contain("x := part(a, 0, 2)"));
 
   [Test]
   public void AFunctionThatGivesAPointer_IsKnownToo() {
-    var text = GoPrinter.Print(Tree(Copying.Replace(") []uint8 {", ") *[]uint8 {", StringComparison.Ordinal).Replace("return r", "return &r", StringComparison.Ordinal) + "func F(a []uint8) uint8 {\nx := slice0(a, 0, 2)\nreturn (*x)[0]\n}\n"));
+    var text = GoPrinter.Print(Tree(_copying.Replace(") []uint8 {", ") *[]uint8 {", StringComparison.Ordinal).Replace("return r", "return &r", StringComparison.Ordinal) + "func F(a []uint8) uint8 {\nx := slice0(a, 0, 2)\nreturn (*x)[0]\n}\n"));
     Assert.That(text, Does.Contain("r = l[i:j:len(l)]").And.Contain("return &r").And.Not.Contain("part0"));
   }
 
@@ -336,8 +336,8 @@ public sealed class ReadPartTests {
   [TestCase("if i < j {", "if i := i + 1; i < j {")]
   [TestCase("  return r\n", "")]
   public void AFunctionThatDoesSomethingElse_IsCalled(string part, string other) {
-    var changed = Copying.Replace(part, other, StringComparison.Ordinal);
-    Assert.That(changed, Is.Not.EqualTo(Copying));
+    var changed = _copying.Replace(part, other, StringComparison.Ordinal);
+    Assert.That(changed, Is.Not.EqualTo(_copying));
     var text = changed + "func F(a []uint8) uint8 {\nx := slice0(a, 0, 2)\nreturn x[0]\n}\n";
     Assert.That(GoPrinter.Print(Tree(text)), Does.Contain("x := slice0(a, 0, 2)").And.Contain(" = append(").And.Not.Contain("part0"));
   }
@@ -347,7 +347,7 @@ public sealed class ReadPartTests {
 
   [Test]
   public void AHelper_StaysAsItIsWritten() {
-    var declarations = GoSyntaxReader.ReadDeclarations(Copying + "func F(a []uint8) uint8 {\nx := slice0(a, 0, 2)\nreturn x[0]\n}\n").Select(declaration => declaration with { IsHelper = true }).ToList();
+    var declarations = GoSyntaxReader.ReadDeclarations(_copying + "func F(a []uint8) uint8 {\nx := slice0(a, 0, 2)\nreturn x[0]\n}\n").Select(declaration => declaration with { IsHelper = true }).ToList();
     var tree = new GoFile([], "p", [], declarations);
     Assert.That(GoReadParts.Run(tree), Is.SameAs(tree));
   }
@@ -357,7 +357,7 @@ public sealed class ReadPartTests {
     var function = (GoFuncDecl)GoSyntaxReader.ReadDeclarations("func F(a []uint8, n int32) int32 {\nif n > 0 {\nn = sum(append([]uint8{}, a[:n]...))\n}\nreturn n\n}\n").Single();
     var shared = ((GoIf)function.Body.Statements[0]).Then.Statements[0];
     var twice = function with { Body = new([function.Body.Statements[0], shared, function.Body.Statements[1]]) };
-    var tree = new GoFile([], "p", [], [.. GoSyntaxReader.ReadDeclarations(Library), twice]);
+    var tree = new GoFile([], "p", [], [.. GoSyntaxReader.ReadDeclarations(_library), twice]);
     Assert.That(GoPrinter.Print(GoReadParts.Run(tree).Declarations[^1]), Is.EqualTo(GoPrinter.Print(twice)));
   }
 
