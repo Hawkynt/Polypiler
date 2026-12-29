@@ -5,6 +5,7 @@ Feature: Go backend: loops that append an array
   (#3378); a loop without passes never touches the list. Any other loop over the indexes of one is a range (#3430).
   Lists that are joined into a new one are one expression, slices.Concat or append (#4335).
   The bytes a function makes of a word are appended by encoding/binary (#3453), also where several are joined (#4347).
+  A part of an array that is only read is a slice of it, no copy (#4364).
 
   Scenario: Feeding bytes to an object is one append
     Given the JavaScript source "class C { constructor() { this.b = []; } feed(d) { for (let i = 0; i < d.length; i++) this.b.push(d[i]); } } export function f(n) { const c = new C(); const d = [n | 0, 7]; c.feed(d); c.feed(d); return c.b.length * 100 + c.b[2]; }"
@@ -19,7 +20,7 @@ Feature: Go backend: loops that append an array
     And "g" of 5 is 207 and of 0 is 207
 
   Scenario: A loop up to a limit of its own is one append of a range
-    Given the JavaScript source "function part(d, n) { const l = []; for (let i = 0; i < n; i++) l.push(d[i]); return l; } export function p(n) { const d = new Uint8Array([4, 5, 6, 7]); const l = part(d, n | 0); return l.length * 100 + (l.length > 0 ? l[l.length - 1] : 0); }"
+    Given the JavaScript source "function part(d, n) { const l = []; for (let i = 0; i < n; i++) l.push(d[i]); return l; } export function p(n) { const d = new Uint8Array([4, 5, 6, 7]); const l = part(d, n | 0); d[3] = 9; return l.length * 100 + (l.length > 0 ? l[l.length - 1] : 0); }"
     When it is translated to Go
     Then the package contains "d[:n:len(d)]...)"
     And "p" of 3 is 306 and of 0 is 0
@@ -141,3 +142,59 @@ Feature: Go backend: loops that append an array
     Then the package does not contain "AppendUint32"
     And the package does not contain "plyCopy"
     And "f" of 0 is 31 and of 5 is 922463
+
+  Scenario: A part of the input that is only read is no copy
+    Given the JavaScript source "class C { constructor() { /** @type {uint8[]} */ this.b = []; } /** @param {uint8[]} d */ feed(d) { this.b.push(...d); } /** @param {uint8[]} x */ sum(x) { let s = 0; for (let i = 0; i < x.length; i++) s = s * 3 + x[i]; return s; } result() { let s = 0; for (let i = 0; i < this.b.length; i += 4) { const x = this.b.slice(i, i + 4); s = s * 7 + this.sum(x) + x[0]; } return s; } } export function f(n) { const c = new C(); c.feed([n | 0, 7, 8, 9, 5, 6]); return c.result(); }"
+    When it is translated to Go
+    Then the package contains "r = l[i:j:len(l)]"
+    And the package does not contain "append(r"
+    And "f" of 5 is 1678 and of 0 is 698
+
+  Scenario: A part of the input that is an argument is no copy
+    Given the JavaScript source "function sum(x) { let s = 0; for (let i = 0; i < x.length; i++) s = s * 3 + x[i]; return s; } export function f(n) { const d = [n | 0, 7, 8, 9]; return sum(d.slice(n | 0, 9)) * 100 + sum(d.slice(-2, 4)); }"
+    When it is translated to Go
+    Then the package contains "sum(d["
+    And the package does not contain "append([]"
+    And "f" of 1 is 9633 and of -3 is 9633
+
+  Scenario: A part of an array that is written meanwhile is a copy
+    Given the JavaScript source "export function f(n) { const d = [n | 0, 7, 8, 9]; const x = d.slice(n | 0, 4); d[1] = 50; return x.length * 100 + x[0]; }"
+    When it is translated to Go
+    Then the package contains "x := append([]int32{}, d["
+    And the package does not contain "x := d["
+    And "f" of 1 is 307 and of 0 is 400
+
+  Scenario: A part of an array a method writes meanwhile is a copy
+    Given the JavaScript source "class C { constructor(n) { this.b = [n | 0, 7, 8, 9]; } next() { this.b[1] += 5; return this.b[1]; } run(n) { const x = this.b.slice(n | 0, 3); const y = this.next(); return y * 100 + x[0]; } } export function f(n) { return new C(n | 0).run(n | 0); }"
+    When it is translated to Go
+    Then the package contains "x := append([]"
+    And the package does not contain "x := (*c.B)["
+    And "f" of 1 is 1207 and of 0 is 1200
+
+  Scenario: A part of an array a method of another class writes meanwhile is a copy
+    Given the JavaScript source "class A { constructor(b) { this.b = b; } step() { return 1; } } class B extends A { step() { this.b[0] = 40; return 2; } } export function f(n) { const d = [n | 0, 7, 8]; let a = new A(d); if ((n | 0) > 2) a = new B(d); const x = d.slice(0, (n | 0) + 1); const y = a.step(); return y * 100 + x[0]; }"
+    When it is translated to Go
+    Then the package contains "x := append([]"
+    And the package does not contain "x := d["
+    And "f" of 5 is 205 and of 1 is 101
+
+  Scenario: A part that is written is a copy
+    Given the JavaScript source "export function f(n) { const d = [n | 0, 7, 8, 9]; const x = d.slice(n | 0, 4); x[0] = 50; return d[1] * 100 + x[0] + d[0]; }"
+    When it is translated to Go
+    Then the package contains "x := append([]int32{}, d["
+    And the package does not contain "x := d["
+    And "f" of 1 is 751 and of 0 is 750
+
+  Scenario: A part that is given back is a copy
+    Given the JavaScript source "function head(d, n) { return d.slice(0, n); } export function f(n) { const d = [n | 0, 7, 8, 9]; const x = head(d, n | 0); d[0] = 60; return x.length * 100 + x[0]; }"
+    When it is translated to Go
+    Then the package contains "return append([]int32{}, d["
+    And the package does not contain "return d["
+    And "f" of 2 is 202 and of 1 is 101
+
+  Scenario: A part of a part that is only read is no copy
+    Given the JavaScript source "export function f(n) { const d = [n | 0, 7, 8, 9, 10, 11]; let s = 0; const x = d.slice(n | 0, 6); for (let i = 0; i < x.length; i += 2) { const y = x.slice(i, i + 2); s = s * 5 + y[0] * y.length; } return s; }"
+    When it is translated to Go
+    Then the package contains "y := x["
+    And the package does not contain "append([]"
+    And "f" of 1 is 451 and of 2 is 100

@@ -686,9 +686,25 @@ A copy between the two is left out where nobody needs it (#3906, `Passes/GoIdleC
 | `t := slices.Clone(*p)`, `*l = append(*l, t...)` | `*l = append(*l, *p...)` | the next statement alone reads the copy |
 | `concat0(slices.Clone(*p), b)` | `concat0(*p, b)` | the function writes nothing but what it made, and neither keeps nor gives back the parameter |
 
-A slice is held by whoever is given it as a field, an element or a variable, by a closure, by `defer`, by a method and by
-a function value, which may be any. The last two rows evaluate a source later than its copy, so another trap of the statement
+A slice is held by whoever is given it as a field, an element or a variable, by a closure, by `defer` and by a function
+value, which may be any. A method of the package is known by its name, as all methods that have it (#4364); it is unknown
+where a field or an exported method of an interface has the name. The last two rows evaluate a source later than its copy, so another trap of the statement
 may come first: a module that asks for a class of the library ([exceptions](#exceptions)) keeps those copies.
+
+A copy of a part of a slice that is only read is the part (#4364, `Passes/GoReadParts.cs`, over the finished tree, behind
+the passes that make lists slices and arrays):
+
+| Go before | Go after | where |
+| --- | --- | --- |
+| `block := slice0(*d.InputBuffer, i, i+8)` | `block := part0(*d.InputBuffer, i, i+8)` | nothing writes, keeps or gives back `block`, and nothing that runs while it can be named writes the slice it is of |
+| `x := append([]T{}, a[i:j]...)` | `x := a[i:j]` | the same, and `x` is asked for its elements and its length alone: the copy is never `nil` |
+| `sum(slice0(a, 0, 4))`, `sum(append([]T{}, a[:4]...))` | `sum(part0(a, 0, 4))`, `sum(a[:4])` | the same for the one statement |
+
+`slice0` is any function of the module whose body makes a slice, appends one part of its first parameter and gives it
+back; `part0` has the same body with `r = l[i:j:len(l)]`, so its bounds and its panics are the same. Where nobody needs
+the copy any more, `slice0` itself gives the part, and there is no `part0`. The elements are
+numbers, strings or `bool`. A slice that one variable of the function holds alone is written by its name; for any other
+every store counts, also of a called function, but for one into a slice made since. Two parameters may be one slice.
 
 ## Indexes
 
