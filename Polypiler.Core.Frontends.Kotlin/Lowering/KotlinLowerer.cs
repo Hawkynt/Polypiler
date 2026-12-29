@@ -99,6 +99,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     /// <summary>The function of the getter of a <c>val</c> computed on each read, which has neither a constant nor a global.</summary>
     public Signature? Getter { get; init; }
 
+    /// <summary>The function of the setter of a <c>var</c> without a backing field, which every store calls (#2566).</summary>
+    public Signature? Setter { get; init; }
+
   }
 
   private void Report(DiagnosticDescriptor descriptor, KPosition at, string message)
@@ -139,6 +142,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.MakeSingletons();
 
     this.FindWritten(kotlin);
+    this.FindEarlierOperands(kotlin, []);
     this.LowerConstantsFirst(kotlin.Declarations);
     foreach (var declaration in kotlin.Declarations) {
       if (declaration is KProperty { Receiver: null } property && !this._constantsFirst.Contains(property))
@@ -192,6 +196,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     switch (declaration) {
       case KUnsupportedDeclaration unsupported:
         throw Refuse(KotlinFrontend.Type, unsupported, $"the {unsupported.Kind} '{unsupported.Name}' is outside the imported subset");
+      case KTypeAlias alias when this.CyclicAliases.Contains(alias.Name):
+        throw Refuse(KotlinFrontend.Type, alias, $"the typealias '{alias.Name}' stands for itself");
       case KFunction function:
         this.DeclareFunction(function, this._file, instance: false);
         break;
@@ -215,6 +221,11 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       return;
     }
 
+    if (IsComputedVar(property)) {
+      this.StaticAccessors(property, container);
+      return;
+    }
+
     var type = property.Type is { } declared ? this.TypeOf(declared) : null;
     if (property.Initializer is null)
       throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has no initializer");
@@ -225,6 +236,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this._localNames.UnionWith(this._initializationLocals.Select(local => local.Name));
     this._container = container;
     var value = this.Expression(property.Initializer, type);
+    var isChar = property.Type is { } written ? Unqualified(written.Name) == "Char" : this.IsChar(value);
     type ??= value.Type;
     value = this.Coerce(value, type, property.Initializer);
     var irName = container.Type is { } owner ? this.TakeName($"{owner.Name}.{property.Name}")
@@ -235,6 +247,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       // A const val is a constant of the language, any other val a value its callers read where they run (#2601).
       constant = constant with { IsPublic = !isPrivate && !container.IsPrivate, IsValue = !isConst };
       this._constants.Add(constant);
+      if (isChar)
+        this._charStatics.Add(constant);
+
       container.Properties[property.Name] = new Property(type, constant, null, false) { IsPrivate = isPrivate };
       return;
     }
@@ -248,6 +263,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     var global = initialized ? this.InitializedGlobal(irName, type, value, property, visibility) : new IrGlobal(irName, type, value) { Mutability = mutability, Visibility = visibility };
     if (property.Modifiers.Contains("const"))
       this._constantGlobals.Add(global);
+
+    if (isChar)
+      this._charStatics.Add(global);
 
     this._globals.Add(global);
     container.StaticFields.Add(global);
@@ -271,6 +289,29 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.DeclareFunction(function, container, instance: false, stem: "get_" + property.Name);
     var signature = container.Functions[function.Name][0];
     container.Properties[property.Name] = new Property(signature.Result, null, null, false) { IsPrivate = property.Modifiers.Contains("private"), Getter = signature };
+  }
+
+  /// <summary>
+  /// Whether a property is a <c>var</c> of a declared type without a backing field, a getter and a setter
+  /// with bodies and no initializer - what a delegated property is written out to (#2566).
+  /// </summary>
+  private static bool IsComputedVar(KProperty property)
+    => property is { Mutable: true, Initializer: null, Type: not null, Getter: { } getter, Setter: { } setter }
+      && (getter.Body is not null || getter.Expression is not null) && (setter.Body is not null || setter.Expression is not null);
+
+  /// <summary>
+  /// A computed <c>var</c> of the file or an object (<see cref="IsComputedVar"/>): its getter a function as
+  /// <see cref="StaticGetter"/> makes, its setter a function of its container that takes the value, named
+  /// <c>set_x</c>, which every store calls.
+  /// </summary>
+  private void StaticAccessors(KProperty property, Container container) {
+    var setter = property.Setter!;
+    this.StaticGetter(property, property.Getter!, container);
+    var modifiers = ReferenceEquals(container, this._file) || property.Modifiers.Contains("private") ? new List<string> { "private" } : [];
+    var parameter = new KParameter(setter.Parameter ?? "value", property.Type, null) { At = setter.At };
+    var function = new KFunction(HiddenMark + "set_" + property.Name, [parameter], new KTypeRef("Unit", [], false) { At = setter.At }, setter.Body, setter.Expression) { At = setter.At, Modifiers = modifiers };
+    this.DeclareFunction(function, container, instance: false, stem: "set_" + property.Name);
+    container.Properties[property.Name] = container.Properties[property.Name] with { Mutable = true, Setter = container.Functions[function.Name][0] };
   }
 
   /// <summary>The constant of the module a value is, or <see langword="null"/> for a value that is computed.</summary>

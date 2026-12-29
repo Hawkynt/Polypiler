@@ -72,13 +72,18 @@ internal sealed partial class Lowering {
     return value.Type.IsArray ? ToView(value, IrType.Span(value.Type.Element!)) : value;
   }
 
-  /// <summary><c>stackalloc T[n]</c> made a view: a run of zeros the length of <c>n</c>. An initializer is refused.</summary>
-  private IrExpr StackAlloc(StackAllocArrayCreationExpressionSyntax creation, ITypeSymbol? converted) {
-    if (creation.Initializer is not null || creation.Type is not ArrayTypeSyntax { RankSpecifiers: [{ Sizes: [var size] }] } || size is OmittedArraySizeExpressionSyntax)
-      throw new UnsupportedException(creation, "stackalloc with an initializer");
-
+  /// <summary>
+  /// <c>stackalloc T[n]</c> made a view: a run of zeros the length of <c>n</c>, or with an initializer an array of
+  /// its values (#3895), which is refused into a pointer.
+  /// </summary>
+  private IrExpr StackAlloc(ExpressionSyntax creation, ITypeSymbol? converted) {
     // Into a pointer (#1331) the result is the pointer to the first of the zeros.
     var view = this.PointerType(converted, creation) ?? this.ViewType(converted, creation)!;
+    if (creation is not StackAllocArrayCreationExpressionSyntax { Initializer: null, Type: ArrayTypeSyntax { RankSpecifiers: [{ Sizes: [var size] }] } })
+      return view.IsPointer
+        ? throw new UnsupportedException(creation, "stackalloc with an initializer")
+        : ToView(this.ArrayOf(IrType.Array(view.Element!), creation), view);
+
     return new IrIntrinsic(IrIntrinsicOp.StackAlloc, view.IsPointer ? view : IrType.Span(view.Element!), [this.Index(size)]);
   }
 

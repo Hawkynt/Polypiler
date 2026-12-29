@@ -87,7 +87,11 @@ internal sealed partial class Lowering {
     }
 
     if (value.Type.MayBeNull)
-      return new Typed(new IrCoalesce(value.Expr, new IrConst(underlying, 0)), value.Type.Present);
+      return new Typed(new IrCoalesce(value.Expr, underlying.IsBigInt ? new IrBigConst(0) : new IrConst(underlying, 0)), value.Type.Present);
+
+    // undefined is a NaN, which no BigInt is (#2850).
+    if (underlying.IsBigInt)
+      throw this.Unsupported(node, $"{types.Text(node)} as a number, which may be undefined");
 
     // An integer an optional key of a typedef states (#1409) is a double here, a NaN where it is undefined.
     if (underlying.IsNumeric && underlying != IrType.F64) {
@@ -216,8 +220,13 @@ internal sealed partial class Lowering {
     if (strict && type.MayBeNull && type.MayBeUndefined && !(type.Ir is { } both && HoldsBoth(both)))
       throw this.Refuse(other, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(other)}' holds both null and undefined, and the program tells them apart");
 
-    var value = this.Expression(other);
+    // An optional parameter may be undefined, so a test for null alone tells the two apart, as one for undefined does where a call
+    // passes null (#2936); both together are one test (EitherAbsent).
     var isNull = literal is NullLiteral;
+    if (strict && this.TakenAsNull(other) && (isNull || type.MayBeNull) && this._model.Bindings[other] is Variable { Declared.MayBeUndefined: true })
+      throw this.Refuse(other, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(other)}' may be null or undefined, and the program tells them apart");
+
+    var value = this.Expression(other);
     IrExpr test;
     if (this.TakenAsNull(other) && value.Type.IsNullable) {
       // A stated reference its function tests for null or undefined takes either from a caller, and holds both as its null (#2818),
@@ -376,29 +385,57 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// The variable a test of <c>x == null</c>, <c>x != null</c> or a strict one proves present where it
-  /// is true and where it is false; <see langword="null"/> for a side it proves nothing for.
+  /// is true and where it is false; <see langword="null"/> for a side it proves nothing for. No test proves
+  /// anything of a variable a closure assigns, which any call after the test may run.
   /// </summary>
   private (IrLocal? WhenTrue, IrLocal? WhenFalse) Narrowed(Node test) {
     if (test is not BinaryExpression { Operator: Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality } compared)
       return (null, null);
 
     var names = types.Names;
-    var other = names.IsAbsentLiteral(compared.Right) ? compared.Left : names.IsAbsentLiteral(compared.Left) ? compared.Right : null;
-    if (other is not Identifier identifier || this._model.Bindings.GetValueOrDefault(identifier) is not Variable { Local: { Type.IsOptional: true } local, IsGlobal: false })
+    var (literal, other) = names.IsAbsentLiteral(compared.Right) ? (compared.Right, compared.Left) : names.IsAbsentLiteral(compared.Left) ? (compared.Left, compared.Right) : (null, null);
+    if (other is not Identifier identifier || this._model.Bindings.GetValueOrDefault(identifier) is not Variable { Local: { Type.IsOptional: true } local, IsGlobal: false } variable
+        || this.WrittenByClosure(variable))
       return (null, null);
 
-    // A strict test for one absent value proves nothing where both may reach.
+    // A strict test for one absent value proves nothing where both may reach, or where only the other one does.
     var equal = compared.Operator is Operator.Equality or Operator.StrictEquality;
-    if (compared.Operator is Operator.StrictEquality or Operator.StrictInequality && HoldsBoth(local.Type))
+    var type = types.Of(identifier);
+    if (compared.Operator is Operator.StrictEquality or Operator.StrictInequality
+        && (HoldsBoth(local.Type) || !(literal is NullLiteral ? type.MayBeNull : type.MayBeUndefined) && !this.TakenAsNull(identifier)))
       return (null, null);
 
     return equal ? (null, local) : (local, null);
   }
 
+  /// <summary>Whether a part of the source assigns or steps a variable, by itself, in a pattern or as the variable of a loop.</summary>
+  private static bool Assigns(Node part, IrLocal variable) {
+    bool Names(Node place) => place is Identifier { Name: var name } && name == variable.Name
+      || place is ArrayPattern or ObjectPattern && Contains(place, node => node is Identifier { Name: var bound } && bound == variable.Name);
+    return Contains(part, node => node switch {
+      AssignmentExpression assignment => Names(assignment.Left),
+      UpdateExpression step => Names(step.Argument),
+      ForOfStatement loop => Names(loop.Left),
+      ForInStatement loop => Names(loop.Left),
+      _ => false
+    });
+  }
+
+  /// <summary>Whether a function inside the one that declares a variable, at any depth, assigns or steps it (#2850).</summary>
+  private bool WrittenByClosure(Variable variable) {
+    var outermost = this._model;
+    while (outermost.Candidate.Parent is { } parent)
+      outermost = parent;
+
+    bool Writes(FunctionModel model) => !model.Locals.Contains(variable) && !model.Parameters.Contains(variable)
+      && model.Flows.Exists(flow => flow.Target == variable && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step);
+    bool Within(FunctionModel model) => Writes(model) || model.Nested.Values.Any(nested => Within(types.ModelOf(nested)));
+    return Within(outermost);
+  }
+
   /// <summary>Lowers a part with a variable proven present in it, unless the part assigns the variable.</summary>
   private T Within<T>(IrLocal? present, Node part, System.Func<T> lower) {
-    if (present is null || this._present.Contains(present)
-        || Contains(part, node => node is AssignmentExpression { Left: Identifier { Name: var name } } && name == present.Name || node is UpdateExpression { Argument: Identifier { Name: var stepped } } && stepped == present.Name))
+    if (present is null || this._present.Contains(present) || Assigns(part, present))
       return lower();
 
     this._present.Add(present);
