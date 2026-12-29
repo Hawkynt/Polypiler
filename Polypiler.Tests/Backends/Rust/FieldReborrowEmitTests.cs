@@ -224,7 +224,9 @@ public sealed class FieldReborrowEmitTests {
   private static string[] KeptProblems(string write, string members) {
     if (write.Contains("this.pass", System.StringComparison.Ordinal))
       members += Pass;
-    var source = Other + Keyed.Replace("CALL", "if (this.inner !== null) this.inner.key = a;", System.StringComparison.Ordinal).Replace("WRITE", write, System.StringComparison.Ordinal)
+    // A Windows checkout carries CRLF in raw strings: the anchor and the members are matched with LF.
+    members = members.ReplaceLineEndings("\n");
+    var source = Other + Keyed.ReplaceLineEndings("\n").Replace("CALL", "if (this.inner !== null) this.inner.key = a;", System.StringComparison.Ordinal).Replace("WRITE", write, System.StringComparison.Ordinal)
       .Replace("/** @returns {int32} */\n  sum", members + "\n  /** @returns {int32} */\n  sum", System.StringComparison.Ordinal);
     Assert.That(source, Does.Contain(members));
     var imported = JavaScriptFrontend.Import("kept.mjs", source);
