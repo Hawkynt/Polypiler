@@ -340,6 +340,7 @@ another field's array or a part of a value copied where it is written;
 local lambdas over arrays that never escape lifted to functions of the module;
 a parameter that may be null handed back as the `Option` of its borrow;
 a row of a list lent to a callee that writes it (`ply_list_row_mut`),
+a row of a list a list holds written in place,
 also a row a method picks of a field's list;
 lists as `Vec<T>`,
 `Dictionary`/`HashSet` as vectors of slots in .NET's enumeration order,
