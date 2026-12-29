@@ -851,6 +851,9 @@ A `const` that names a number,
 truth value or string constant declared before it,
 `const FOLD = N`,
 is a constant of the same value (#2663).
+A `const` that names a `const` array of the module declared before it,
+`const GF256_BYTE_MUL = GF256_MUL`,
+is that array: a write through either name is seen through the other (#3810).
 `concat` joins an argument JSDoc states as `T[]` that no call decides as an Array (#2665).
 A computed `const` that only the initializers of variables of the module read,
 `const GF = build(); const EXP = GF[0]`,
