@@ -11,7 +11,7 @@ using static Polypiler.Tests.Backends.Jvm.JvmTestRunner;
 
 namespace Polypiler.Tests.Backends.Jvm;
 
-/// <summary>Spans over new memory that stay in their function (#3736): each is a Java array, and gives what .NET's <see cref="Span{T}"/> gives.</summary>
+/// <summary>Spans over new memory (#3736), handed on as a whole too (#4282): each is a Java array, and gives what .NET's <see cref="Span{T}"/> gives.</summary>
 [TestFixture]
 public sealed class JvmWholeViewTests {
 
@@ -111,9 +111,76 @@ public sealed class JvmWholeViewTests {
     })
   ];
 
+  private static readonly IrLocal _bytes = L("b", IrType.Span(IrType.U8));
+
+  /// <summary><c>static int Raise(Span&lt;int&gt; p) { p[0] += 1; return p.Length; }</c>.</summary>
+  private static readonly IrFunction _raise = Function("Raise", IrType.I32, [_p], Put(_p, I(0), Add(At(_p, I(0)), I(1))), Return(Length(R(_p)))) with { IsPublic = false };
+
+  private static IrExprStmt Copy(IrExpr from, IrExpr to) => new(Do(IrIntrinsicOp.ViewCopy, IrType.Void, from, to));
+
+  /// <summary>Functions that ask for a span as a whole (#4282), at most as often as for an element, each with the C# it stands for.</summary>
+  private static readonly (string Name, IrStmt[] Body, Func<int, int> Expected)[] _handed = [
+    ("Passed", [New(_t), Put(_t, I(0), R(_i)), new IrDeclare(_sum, new IrCall("Raise", IrType.I32, [R(_t)])), Return(Add(R(_sum), At(_t, I(0))))], i => unchecked(4 + i + 1)),
+    ("Behind", [New(_t), new IrExprStmt(new IrCall("Raise", IrType.I32, [R(_t)])), Return(At(_t, R(_i)))], i => {
+      Span<int> t = stackalloc int[4];
+      t[0] = 1;
+      return t[i];
+    }),
+    ("CopiedBetween", [New(_t), New(_s), Put(_t, I(1), I(7)), Copy(R(_t), R(_s)), Put(_t, I(1), I(8)), Return(At(_s, R(_i)))], i => {
+      Span<int> t = stackalloc int[4], s = stackalloc int[4];
+      t[1] = 7;
+      t.CopyTo(s);
+      return s[i];
+    }),
+    ("CopiedShorter", [New(_t), New(_s, 2), Put(_t, I(1), I(7)), Copy(R(_t), R(_s)), Return(At(_s, R(_i)))], _ => throw new ArgumentException("the copy")),
+    ("CopiedToArray", [New(_t), Put(_t, I(1), I(7)), Return(new IrArrayLoad(Do(IrIntrinsicOp.ViewToArray, _array, R(_t)), R(_i)))], i => {
+      Span<int> t = stackalloc int[4];
+      t[1] = 7;
+      return t.ToArray()[i];
+    }),
+    ("OtherName", [New(_t), new IrDeclare(_p, R(_t)), Put(_p, I(1), I(7)), Return(At(_t, R(_i)))], i => {
+      Span<int> t = stackalloc int[4];
+      var p = t;
+      p[1] = 7;
+      return t[i];
+    }),
+    ("ReadOnly", [New(_t), Put(_t, I(1), I(7)), new IrDeclare(_r, View(R(_t), _readOnly)), Return(At(_r, R(_i)))], i => {
+      Span<int> t = stackalloc int[4];
+      t[1] = 7;
+      ReadOnlySpan<int> r = t;
+      return r[i];
+    }),
+    ("Word", [new IrDeclare(_bytes, Do(IrIntrinsicOp.StackAlloc, _bytes.Type, I(5))), new IrStore(R(_bytes), I(1), new IrConst(IrType.U8, 2)),
+      Return(new IrConvert(IrType.I32, Do(IrIntrinsicOp.LoadLittle, IrType.U32, R(_bytes), R(_i)), IrConversion.Wrap))], i => BitConverter.ToInt32(new byte[] { 0, 2, 0, 0, 0 }.AsSpan(i..(i + 4))))
+  ];
+
   private static IrFunction Whole((string Name, IrStmt[] Body, Func<int, int> Expected) function) {
     var made = Function(function.Name, IrType.I32, [_i], function.Body);
     return function.Name == "Namesakes" ? made with { Locals = [_t, _twin] } : made;
+  }
+
+  private static IEnumerable<TestCaseData> Handed() => _handed.Select(function => new TestCaseData(Whole(function)).SetArgDisplayNames(function.Name));
+
+  /// <summary>#4282, test design 1: the span is an array, and a view of it is made where it is asked for as a whole.</summary>
+  [TestCaseSource(nameof(Handed))]
+  public void ASpanHandedOn_IsAnArray(IrFunction function) {
+    var module = JvmWholeViews.Run(new("Whole", [function, _raise]));
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    Assert.That(module.Functions[0].Locals, Has.None.SameAs(_t).And.None.SameAs(_bytes));
+    Assert.That(IrTree.Nodes(module.Functions[0].Body).OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewOf && node.Arguments[0] is IrLocalRef { Type.IsArray: true }), Is.Not.Empty);
+    Assert.That(module.Functions[1], Is.SameAs(_raise));
+  }
+
+  /// <summary>#4282, test design 2: as many accesses as uses as a whole, and one fewer.</summary>
+  [TestCase(1, 1, false)]
+  [TestCase(1, 2, true)]
+  [TestCase(3, 3, false)]
+  [TestCase(3, 4, true)]
+  public void ASpan_IsAnArrayWhereItsElementsAreAskedForAsOften(int accesses, int uses, bool isView) {
+    var body = Enumerable.Repeat<IrStmt>(Put(_t, I(0), I(1)), accesses).Concat(Enumerable.Repeat<IrStmt>(new IrExprStmt(new IrCall("Raise", IrType.I32, [R(_t)])), uses));
+    var module = JvmWholeViews.Run(new("Whole", [Function("F", IrType.I32, [_i], [New(_t), .. body, Return(Length(R(_t)))]), _raise]));
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    Assert.That(module.Functions[0].Locals.Any(local => local.Type.IsView), Is.EqualTo(isView));
   }
 
   private static IEnumerable<TestCaseData> Arrays() => _arrays.Select(function => new TestCaseData(Whole(function)).SetArgDisplayNames(function.Name));
@@ -133,12 +200,13 @@ public sealed class JvmWholeViewTests {
   [TestCase(OptimizationLevel.Default)]
   [TestCase(OptimizationLevel.None)]
   public void Java_GivesWhatDotNetGives(OptimizationLevel level) {
-    var module = Legal(new("Whole", [.. _arrays.Select(Whole)]), level);
+    (string Name, IrStmt[] Body, Func<int, int> Expected)[] all = [.. _arrays, .. _handed];
+    var module = Legal(new("Whole", [.. all.Select(Whole), _raise]), level);
     var output = RunHarness(JvmEmitter.Emit(module, null, new() { PackageFormat = JvmPackageFormat.Class }), $$"""
       import java.lang.reflect.*;
       public class Harness {
         public static void main(String[] args) throws Exception {
-          for (String name : "{{string.Join(' ', _arrays.Select(function => function.Name))}}".split(" "))
+          for (String name : "{{string.Join(' ', all.Select(function => function.Name))}}".split(" "))
             for (int i : new int[] { {{string.Join(", ", _inputs)}} }) {
               String result;
               try {
@@ -153,13 +221,13 @@ public sealed class JvmWholeViewTests {
         }
       }
       """);
-    Assert.That(output.Split('\n'), Is.EqualTo(_arrays.SelectMany(function => _inputs.Select(i => $"{function.Name} {i.ToString(CultureInfo.InvariantCulture)} {Outcome(function.Expected, i)}"))));
+    Assert.That(output.Split('\n'), Is.EqualTo(all.SelectMany(function => _inputs.Select(i => $"{function.Name} {i.ToString(CultureInfo.InvariantCulture)} {Outcome(function.Expected, i)}"))));
   }
 
   private static string Outcome(Func<int, int> function, int i) {
     try {
       return function(i).ToString(CultureInfo.InvariantCulture);
-    } catch (IndexOutOfRangeException) {
+    } catch (Exception e) when (e is IndexOutOfRangeException or ArgumentOutOfRangeException { ParamName: "start" or "startIndex" }) {
       return "index";
     } catch (ArgumentException) {
       return "argument";
@@ -205,7 +273,7 @@ public sealed class JvmWholeViewTests {
     yield return Case("copied from", New(_t), new IrExprStmt(Do(IrIntrinsicOp.ViewCopy, IrType.Void, R(_t), R(_p))), Return(I(0)));
     yield return Case("copied into", New(_t), new IrExprStmt(Do(IrIntrinsicOp.ViewCopy, IrType.Void, R(_p), R(_t))), Return(I(0)));
     yield return Case("copied out", New(_t), Return(new IrArrayLength(Do(IrIntrinsicOp.ViewToArray, _array, R(_t)))));
-    yield return Case("another name", New(_t), new IrDeclare(_s, R(_t)), Return(At(_t, I(0))));
+    yield return Case("another name", New(_t), new IrDeclare(_s, R(_t)), Return(At(_s, I(0))));
     yield return Case("read as a word", new IrDeclare(bytes, Do(IrIntrinsicOp.StackAlloc, bytes.Type, I(4))), Return(new IrConvert(IrType.I32, Do(IrIntrinsicOp.LoadLittle, IrType.U32, R(bytes), I(0)), IrConversion.Wrap)));
     yield return Case("read-only view of it", New(_t), Return(Length(View(R(_t), _readOnly))));
     yield return Case("no first value", new IrDeclare(_t, null), new IrAssign(_t, Stack(I(4))), Return(At(_t, I(0))));
@@ -236,7 +304,7 @@ public sealed class JvmWholeViewTests {
   [Test]
   public void EachSpan_IsDecidedForItself() {
     var other = Function("G", IrType.I32, [_i], Return(R(_i)));
-    var module = JvmWholeViews.Run(new("Whole", [Function("F", IrType.I32, [_p], New(_t), New(_s), new IrExprStmt(Do(IrIntrinsicOp.ViewCopy, IrType.Void, R(_p), R(_s))), Return(Add(At(_t, I(0)), At(_s, I(0))))), other]));
+    var module = JvmWholeViews.Run(new("Whole", [Function("F", IrType.I32, [_p], New(_t), New(_s), Copy(R(_p), R(_s)), Copy(R(_s), R(_p)), Return(Add(At(_t, I(0)), At(_s, I(0))))), other]));
     Assert.That(IrVerifier.Verify(module), Is.Empty);
     Assert.That(module.Functions[0].Locals.Where(local => local.Type.IsView), Is.EqualTo(new[] { _s }));
     Assert.That(module.Functions[1], Is.SameAs(other));
