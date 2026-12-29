@@ -182,6 +182,12 @@ it throws - happens at load rather than at the first use, and an object the prog
 initialized too (#3879). The statics of an object an initializer reads come before those of the reader,
 as Kotlin's first use orders them (#3862). MediaDroyd's initializers have no such side effects.
 
+## Kotlin: the names of a Properties
+
+`Properties.stringPropertyNames()` gives an unmodifiable set in the JDK, and removing from it throws an
+`UnsupportedOperationException`. The imported set is a copy the program may change, which changes nothing
+of the `Properties` (#4007).
+
 ## Oracle differences
 
 These calls differ because the original runtime does something its own specification does not say,

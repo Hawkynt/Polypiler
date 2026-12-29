@@ -50,6 +50,12 @@ public sealed class KotlinJavaPropertiesTests {
   [TestCase("120,61,-23,-1,10", "[x]=[\u00e9\u00ff]", TestName = "{m}(ISO-8859-1 bytes)")]
   [TestCase("112,61,113,92,10,35,32,110,111,116,32,97,32,99,111,109,109,101,110,116,10", "[p]=[q# not a comment]", TestName = "{m}(continued hash)")]
   [TestCase("101,61,92,10", "[e]=[]", TestName = "{m}(empty continued value)")]
+  [TestCase("92,10,35,99,10,120,61,49,10", "[x]=[1]", TestName = "{m}(comment after a lone backslash)")]
+  [TestCase("92,13,10,33,99,10,120,61,49,10", "[x]=[1]", TestName = "{m}(comment after a lone backslash and CRLF)")]
+  [TestCase("120,61,49,10,92,10", "[]=[] [x]=[1]", TestName = "{m}(lone backslash as the last line)")]
+  [TestCase("120,61,49,10,92", "[]=[] [x]=[1]", TestName = "{m}(lone backslash at the end)")]
+  [TestCase("120,61,49,10,92,13,10", "[x]=[1]", TestName = "{m}(lone backslash and CRLF at the end)")]
+  [TestCase("120,61,49,10,92,10,32", "[x]=[1]", TestName = "{m}(lone backslash, then a space)")]
   public void Load_ReadsAsTheJdkDoes(string bytes, string expected)
     => Assert.That(Run(Loading(bytes)), Is.EqualTo(expected));
 
@@ -80,6 +86,43 @@ public sealed class KotlinJavaPropertiesTests {
     => Assert.That(Run(Imported + "fun f(): String {\n  val p = Properties()\n  return \"${p.isEmpty()} ${p.size} ${p.setProperty(\"a\", \"1\")} ${p.setProperty(\"a\", \"2\")} ${p.getProperty(\"a\")} ${p.getProperty(\"b\")} ${p.getProperty(\"b\", \"d\")} ${p.getProperty(\"a\", \"d\")} ${p.containsKey(\"a\")} ${p.remove(\"a\")} ${p.remove(\"a\")} ${p.size} ${p.isEmpty()}\"\n}"),
       Is.EqualTo("true 0 null 1 2 null d 2 true 2 null 0 true"));
 
+  // The argument of the default is evaluated whether the key is there or not, after the key.
+  [Test]
+  public void GetProperty_EvaluatesItsDefaultAlways()
+    => Assert.That(Run(Imported + "fun f(): String {\n  val p = Properties()\n  var log = \"\"\n  fun side(s: String): String {\n    log += s\n    return s\n  }\n  p.setProperty(\"a\", \"1\")\n"
+        + "  val x = p.getProperty(side(\"a\"), side(\"d\")) + p.getProperty(side(\"b\"), side(\"e\"))\n  return x + log\n}"),
+      Is.EqualTo("1eadbe"));
+
+  // A Properties is a Hashtable: equal to another of the same keys and values, also in a list and a data class.
+  [Test]
+  public void Equality_ComparesTheContents()
+    => Assert.That(Run(Imported + "data class D(val p: Properties)\nfun f(): String {\n  val p = Properties()\n  val q = Properties()\n  val empty = p == q\n  p.setProperty(\"a\", \"b\")\n  val apart = p == q\n"
+        + "  q.setProperty(\"a\", \"b\")\n  return \"$empty $apart ${p == q} ${p != q} ${p === q} ${listOf(p).contains(q)} ${listOf(p).indexOf(q)} ${D(p) == D(q)}\"\n}"),
+      Is.EqualTo("true false true false false true 0 true"));
+
+  [Test]
+  public void Equality_InCSharp_KeepsTheHashOfADataClass() {
+    var source = Imported + "data class D(val n: Int, val p: Properties)\nfun f(): Boolean = D(1, Properties()) == D(1, Properties())";
+    var text = LegalizedCSharp.Emit(Import(source), CSharpProfile.Default)[0].Content;
+    Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, []), Is.True);
+  }
+
+  // getProperty is String! in Kotlin: a missing key is null where a String? goes, a NullPointerException where a String does.
+  [TestCase("val s: String = p.getProperty(\"z\")\n    s", "npe", TestName = "{m}(a variable)")]
+  [TestCase("take(p.getProperty(\"z\"))", "npe", TestName = "{m}(a parameter)")]
+  [TestCase("\"\" + p.getProperty(\"z\").length", "npe", TestName = "{m}(a receiver)")]
+  [TestCase("\"\" + (p.getProperty(\"z\") == \"b\") + (p.getProperty(\"a\") == \"1\")", "falsetrue", TestName = "{m}(an equality)")]
+  [TestCase("val s: String = p.getProperty(\"a\")\n    s", "1", TestName = "{m}(a key that is there)")]
+  [TestCase("val s: String? = p.getProperty(\"z\")\n    s ?: \"none\"", "none", TestName = "{m}(a nullable variable)")]
+  public void AMissingValue_WhereAStringGoes(string value, string expected) {
+    var source = Imported + "fun take(s: String): String = s\nfun f(): String {\n  val p = Properties()\n  p.setProperty(\"a\", \"1\")\n  return try {\n    " + value + "\n  } catch (e: NullPointerException) {\n    \"npe\"\n  }\n}";
+    var text = LegalizedCSharp.Emit(Import(source), CSharpProfile.Default)[0].Content;
+    Assert.Multiple(() => {
+      Assert.That(Run(source), Is.EqualTo(expected));
+      Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, []), Is.EqualTo(expected));
+    });
+  }
+
   [Test]
   public void ByItsFullName_ItIsTheSame()
     => Assert.That(Run("fun f(): String {\n  val q = java.util.Properties()\n  q.setProperty(\"k\", \"v\")\n  return \"${q.size} ${q.stringPropertyNames()}\"\n}"), Is.EqualTo("1 [k]"));
@@ -99,6 +142,8 @@ public sealed class KotlinJavaPropertiesTests {
   [TestCase(Imported + "fun f() {\n  Properties().setProperty(\"a\", 1)\n}", "strings", TestName = "{m}(a value that is no String)")]
   [TestCase(Imported + "fun f(): Unit = Properties().load(\"a=b\")", "InputStream", TestName = "{m}(load of no stream)")]
   [TestCase(Imported + "fun f(): Int = Properties().entries", "entries", TestName = "{m}(a property)")]
+  [TestCase(Imported + "fun f(): Int = setOf(Properties(), Properties()).size", "Set", TestName = "{m}(an element of a set)")]
+  [TestCase(Imported + "fun f(): Int = hashMapOf(Properties() to 1).size", "Map", TestName = "{m}(a key of a map)")]
   public void OutsideTheSubset_IsRefusedByName(string source, string name) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
     Assert.Multiple(() => {
