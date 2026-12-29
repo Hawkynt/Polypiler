@@ -19,13 +19,18 @@ internal sealed partial class TypeInference {
   /// <summary>Takes the variables of the module and binds their initializers; call it before <see cref="Solve"/>.</summary>
   /// <param name="globals">The variables, in source order.</param>
   /// <param name="root">The program, which a diagnostic about the module as a whole points at.</param>
-  public void DeclareGlobals(IReadOnlyList<Variable> globals, Node root) {
-    this._globals = globals.ToDictionary(global => global.Name);
+  /// <param name="aliases">The other names of variables of the module, each with its variable (#3810).</param>
+  public void DeclareGlobals(IReadOnlyList<Variable> globals, Node root, IReadOnlyDictionary<string, Variable>? aliases = null) {
+    var named = globals.ToDictionary(global => global.Name);
+    foreach (var (alias, global) in aliases ?? new Dictionary<string, Variable>())
+      named.TryAdd(alias, global);
+
+    this._globals = named;
     this._program = root;
     var model = new FunctionModel(new Candidate("", root, null!));
     var binder = new Binder(model, candidates, constants, source) { Classes = this.Classes, Enums = this.Enums };
     this._binders[model] = binder;
-    binder.BindInitializers(globals);
+    binder.BindInitializers(globals, aliases);
     this.Initializers = model;
     // A variable of the module JSDoc states an integer or an array of integers of starts as that place, as a local does (#2674).
     foreach (var global in globals.Where(global => global.Spelling is not null))

@@ -32,6 +32,9 @@ public sealed class JavaScriptRegexReplaceTests {
     export function group(s) { return s.replace(/(?:[xy])+/g, '.'); }
     export function never(s) { return s.replace(/[^\s\S]/g, '!'); }
     export function again(s) { return s.replace(/[^A-Z]/g, '') + s.replace(/[^A-Z]/g, '-'); }
+    export function points(s) { return s.replace(/[a-c]/gu, '_'); }
+    export function firstpoints(s) { return s.replace(/[,;]+/u, '-'); }
+    export function brace(s) { return s.replace(/\u{e9}/gu, '$$'); }
     """;
 
   private static ImportResult _imported = null!;
@@ -90,10 +93,18 @@ public sealed class JavaScriptRegexReplaceTests {
     Assert.That(_compiled.Method("surrogate").Invoke(null, ["a\uD83D\uDE00b"]), Is.EqualTo("a?\uDE00b"));
   }
 
+  /// <summary>The flag u (#3768) over a class of code units: a pair of surrogates beside a match stays whole, with and without <c>g</c>.</summary>
+  [TestCase("points", "a,b;;\U0001F600,cab\u00E9", "_,_;;\U0001F600,___\u00E9")]
+  [TestCase("points", "\U0001F600a\U0001F600", "\U0001F600_\U0001F600")]
+  [TestCase("points", "", "")]
+  [TestCase("firstpoints", "a,b;;\U0001F600,cab\u00E9", "a-b;;\U0001F600,cab\u00E9")]
+  [TestCase("brace", "a,b;;\U0001F600,cab\u00E9", "a,b;;\U0001F600,cab$")]
+  public void ReplaceUnderU_IsWhatNodeGives(string function, string subject, string expected) => this.Replace_IsWhatNodeGives(function, subject, expected);
+
   /// <summary>Two calls of the same pattern share one function of the module.</summary>
   [Test]
   public void SamePattern_SharesItsFunction()
-    => Assert.That(_imported.Module!.Functions.Count(function => function.Name.StartsWith("$replace", System.StringComparison.Ordinal)), Is.EqualTo(12));
+    => Assert.That(_imported.Module!.Functions.Count(function => function.Name.StartsWith("$replace", System.StringComparison.Ordinal)), Is.EqualTo(15));
 
   /// <summary>Error paths: every other pattern, replacement and flag is refused by name.</summary>
   [TestCase("s.replace(/^a*ab/g, '')", "replace with a regular expression that matches more than one class of code units")]
@@ -104,6 +115,10 @@ public sealed class JavaScriptRegexReplaceTests {
   [TestCase("s.replace(/a*/g, '')", "replace with a regular expression that matches more than one class of code units")]
   [TestCase("s.replace(/a|b/g, '')", "replace with a regular expression that matches more than one class of code units")]
   [TestCase("s.replace(/a{2,}/g, '')", "replace with a regular expression that matches more than one class of code units")]
+  [TestCase("s.replace(/\\p{L}/gu, '')", "replace with a regular expression that matches more than one class of code units")]
+  [TestCase("s.replace(/[\\u{10000}-\\u{10FFFF}]/gu, '')", "replace with a regular expression that matches more than one class of code units")]
+  [TestCase("s.replace(/[^a]/gu, '')", "a regular expression with the flag u and a set that takes a lone surrogate")]
+  [TestCase("s.replace(/a/giu, '')", "a regular expression with the flags i and u together")]
   [TestCase("s.replace(/a/m, '')", "a regular expression with the flag m")]
   [TestCase("s.replace(/a/gy, '')", "a regular expression with the flag y")]
   [TestCase("s.replace(/a/g, s)", "replace with a replacement that is no constant, which may hold a $ pattern")]

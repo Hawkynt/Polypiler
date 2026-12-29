@@ -112,7 +112,9 @@ it takes, so taking as many as it may is the match ECMA-262 finds; one that take
 With `g`, `^` changes nothing, and an atom at `$` that may match nothing matches once more after a run it took:
 `"a==".replace(/=*$/g, "x")` is `"axx"`. A pattern that would need to go back, `/^a*ab/`, stays refused. `split` by such a literal
 without a limit is a function of the module per pattern as well, which collects the pieces between the matches,
-an empty one before a match at the start and after one at the end, the whole string where nothing matches (#2743). An operand that the translation reads twice - the
+an empty one before a match at the start and after one at the end, the whole string where nothing matches (#2743).
+The flag `u` (#3768) is taken by all three where the set holds no code point above U+FFFF; `\p{L}` holds some and is refused
+there. An operand that the translation reads twice - the
 receiver and the position of `charAt`, the positions of `substring`, a needle `$&` repeats - is
 evaluated once into a local where it has an effect, the receiver first where an argument has one, so
 every effect happens once and in JavaScript's order (#2477).
@@ -245,10 +247,26 @@ escapes `\d \w \s \D \W \S \t \n \v \f \r \0 \xHH \uHHHH \cX` and those of any c
 letter or digit, classes with ranges and negation (`[]` and `[^]` too), `.`, `^`, `$`,
 `* + ? {n} {n,} {n,m}` greedy and lazy, `( )`, `(?: )`, `|`, and the flag `i` where the pattern's own
 characters are ASCII. Refused by name (`PLY1102` 'a regular expression with …'): the flags `g` and
-`y` (their `lastIndex` is state), `m`, `s`, `u`, `v`, `d`; backreferences, octal escapes, lookahead,
-lookbehind, named groups, `\b`, `\B`, `\k`, `\p`, `\P`, a `{` that starts no quantifier, and `i` with a
+`y` (their `lastIndex` is state), `m`, `s`, `v`, `d`; backreferences, octal escapes, lookahead,
+lookbehind, named groups, `\b`, `\B`, `\k`, `\p` and `\P` without `u`, a `{` that starts no quantifier, and `i` with a
 character outside ASCII. Any other use of a regular expression - `exec`, `match`, `replace`,
 `split`, a literal held in a variable - stays refused.
+
+The flag `u` (#3768), not together with `i`, makes every set one of code points, and adds `\u{H…}`, a
+pair of surrogates (written or as `\uHHHH\uHHHH`) as the one code point it encodes, and the property
+escape `\p{L}` - also `\p{Letter}`, `\p{gc=L}`, `\p{General_Category=Letter}` and their mixes - of
+General_Category Letter (Lu, Ll, Lt, Lm, Lo). Its ranges are those of the Unicode Character Database
+16.0.0, the version of the case mappings, which `Polypiler.Core.Frontends.Python/Syntax/Unicode/generate.py`
+writes to `Polypiler.Core.IR/String/Unicode/categories.txt.gz`; node 22.23 carries Unicode 17.0, which
+adds 4644 letters. A set is then written as code units: its part below U+10000 one class, each code
+point above it the pair of its surrogates, consecutive high surrogates with the same low ones in one
+pair, `/[\u{10000}-\u{10BFF}]/u` as `(?:[\uD800-\uD802][\uDC00-\uDFFF])`. So every backend that writes
+the subset of code units writes `u` unchanged: no such set takes half of a pair, and none starts a
+match inside one. A set that takes a lone surrogate - `.`, `\D`, `\W`, `\S`, `\P{L}`, a negated class,
+`\uD800` - is refused under `u` ('the flag u and a set that takes a lone surrogate'), since a pattern
+of code units cannot tell it from half of a pair; so are every other property escape and `\u{…}` of
+no code point. The JavaScript backend writes the literal back from ECMAScript 2018, which has the
+property escapes, and below it the pattern of code units without the flag (`RegexOperations.ToEcmaScript`).
 
 The C# backend writes a `private static readonly Regex` field per pattern and flags, named
 `Pattern1`, `Pattern2`, … where no member or variable has the name, and the test as

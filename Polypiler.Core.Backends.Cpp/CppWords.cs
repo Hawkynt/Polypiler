@@ -80,7 +80,7 @@ internal sealed class CppWords {
   }
 
   private IrFunction Rewritten(IrFunction function) {
-    if (!IrTree.Nodes(function.Body).Any(node => node.Type.IsBigInt) && !function.Parameters.Concat(function.Locals).Any(local => local.Type is { IsBigInt: true } or { IsArray: true, Element.IsBigInt: true }))
+    if (!function.ReturnType.IsBigInt && !IrTree.Nodes(function.Body).Any(node => node.Type.IsBigInt) && !function.Parameters.Concat(function.Locals).Any(local => local.Type is { IsBigInt: true } or { IsArray: true, Element.IsBigInt: true }))
       return function;
 
     this._function = function;

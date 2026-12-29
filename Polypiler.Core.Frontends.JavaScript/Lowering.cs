@@ -179,11 +179,11 @@ internal sealed partial class Lowering(TypeInference types) {
   /// </summary>
   private void CheckType(JsType type, string name, Node evidence, bool variable = false) {
 
-    if (type is { Kind: JsKind.Conflict, IsDynamic: false })
+    if (type is { Kind: JsKind.Conflict, IsDynamic: false, IsBigOrNumber: false })
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"'{name}' holds both {type.Kinds.First} and {type.Kinds.Second}");
 
     // An Array the program stores values of two kinds into - new Array(n), then a string and a number (#1406).
-    if (variable && type is { Kind: JsKind.Array, Element.Kind: JsKind.Conflict })
+    if (variable && type is { Kind: JsKind.Array, Element: { Kind: JsKind.Conflict, IsBigOrNumber: false } })
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"the elements of '{name}' hold both {type.Element.Kinds.First} and {type.Element.Kinds.Second}");
 
     // An object literal that may be absent has no type of the IR: a struct is never null. A string only undefined reaches is a
@@ -836,6 +836,8 @@ internal sealed partial class Lowering(TypeInference types) {
       case CallExpression call when this.ByteStore(call) is { } store:
         into.Add(store);
         break;
+      case CallExpression missing when this.MissingSuper(missing, into):
+        break;
       // Object.freeze(a) as a statement changes nothing the translation keeps: a name it hands over is not even read.
       case CallExpression freeze when types.Names.Builtin(freeze) == "Object.freeze":
         if (this.Frozen(freeze) is not (Identifier or ThisExpression))
@@ -1040,6 +1042,7 @@ internal sealed partial class Lowering(TypeInference types) {
   /// store into that array does, which is the step of the IR.
   /// </summary>
   private void Step(UpdateExpression step, List<IrStmt> into) {
+    this.RefuseUnionStep(step);
     if (this.ObjectStep(step, into))
       return;
 
