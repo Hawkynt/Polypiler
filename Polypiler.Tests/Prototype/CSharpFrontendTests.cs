@@ -139,7 +139,7 @@ public sealed class CSharpFrontendTests {
   [TestCase("public static void F(int[] a, long[] b) { System.Array.Copy(a, 0, b, 0, 1); }", "Array.Copy from i32[] to i64[]", 67, TestName = "Array.Copy that converts")]
   [TestCase("public static void F(int[] a, int[] b) { System.Buffer.BlockCopy(a, 0, b, 0, 4); }", "Buffer.BlockCopy from i32[] to i32[]", 72, TestName = "Buffer.BlockCopy of elements wider than a byte")]
   [TestCase("public static void F(string[] a) { System.Array.Fill(a, \"\", 0, 1); }", "Array.Fill of a part of str[]", 54, TestName = "Array.Fill of a part of an array of strings")]
-  [TestCase("public static void F(int[] a) { System.Array.Reverse(a); }", "Array.Reverse", 33, TestName = "another method of Array")]
+  [TestCase("public static void F(int[] a) { System.Array.ConstrainedCopy(a, 0, a, 0, 1); }", "Array.ConstrainedCopy", 33, TestName = "another method of Array")]
   [TestCase("public static int[] F(int a) { var b = a > 0 ? new int[a] : [a, .. new[] { 1 }]; return b; }", "a spread beside other elements of a collection expression that cannot be made in front of its statement", 65, TestName = "spread in a collection expression")]
   [TestCase("public static extern int F();", "an extern method without [DllImport]", 1, TestName = "extern")]
   [TestCase("public static int F() { using var m = new System.IO.StringReader(\"\"); return 1; }", "a resource of the type StringReader, which implements System.IDisposable through no class of the file", 31, TestName = "resource of a library class")]
