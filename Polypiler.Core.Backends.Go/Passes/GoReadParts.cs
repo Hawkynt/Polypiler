@@ -101,7 +101,7 @@ public static class GoReadParts {
     }
 
     private void Look(GoStmt statement, IEnumerable<GoStmt> following) {
-      if (statement is GoAssign { Op: ":=", Left: [GoIdent { Name: var name }], Right: [var copy] } && this.Source(copy) is { } whole && this.IsIdle(copy, [.. following], name, whole))
+      if (statement is GoAssign { Op: ":=", Left: [GoIdent { Name: var name }], Right: [var value] } && this.Pointed(value) is var copy && this.Source(copy) is { } whole && this.IsIdle(copy, [.. following], name, whole))
         this._idle.Add(copy);
 
       GoStmt? once = statement switch {
@@ -117,6 +117,9 @@ public static class GoReadParts {
         if (!this._idle.Contains(inner) && this.Source(inner) is { } source && this.IsIdle(inner, [(GoStmt)GoSyntaxRewriter.Replace(once, expression => this.Part(expression, inner))], Held, source))
           this._idle.Add(inner);
     }
+
+    /// <summary>What a new pointer leads to, <c>x</c> of <c>new(x)</c>; any other value itself.</summary>
+    private GoExpr Pointed(GoExpr value) => value is GoCall { Callee: GoIdent { Name: "new" }, Arguments: [var held] } && !this._facts.Declares("new") ? held : value;
 
     private bool IsIdle(GoExpr copy, IReadOnlyList<GoStmt> readers, string name, GoExpr source)
       => this._facts.OnlyReads(readers, name, source, this.Element((GoCall)copy)) && (copy is GoCall { Callee: GoIdent { Name: not "append" } } || new ElementReads(slices).Are(readers, name, this._facts));

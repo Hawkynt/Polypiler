@@ -732,7 +732,8 @@ parameters may be one slice.
 A store changes elements of one type (#4426, `Passes/GoStoredTypes.cs`): `d.words[0] ^= 1` leaves every `[]uint8` as it is,
 since the output has no `unsafe`. The type is read off the declarations by name. Where two that have the name differ, or
 none is found, the store may change anything, as do one into a struct or a pointer, a function that is a value, a closure
-and a generic function. An array of a function that is neither sliced nor pointed to is no memory of a slice.
+and a generic function. An array of a function that is neither sliced nor pointed to is no memory of a slice. What
+`new(x)` leads to is held like `x`: `block := new(slice0(data, i, i+8))` is a pointer to the part under the same rules.
 
 ## Indexes
 

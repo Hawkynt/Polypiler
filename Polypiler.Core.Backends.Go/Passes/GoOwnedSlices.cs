@@ -438,6 +438,8 @@ internal sealed class GoOwnedSlices {
           return true;
         case GoCall when IsCopy(slice, out _):
           return true;
+        case GoCall { Callee: GoIdent { Name: "new" }, Arguments: [var held] } when !this.Declares("new"):
+          return held is GoArrayType || this.Owns(held, owners, isKept);
         case GoCall call when Appended(call) is { } first:
           return this.Owns(first, owners, isKept);
         case GoStar { Operand: var pointer }:
@@ -785,6 +787,8 @@ internal sealed class GoOwnedSlices {
     private void Write(GoExpr slice) {
       switch (slice) {
         case GoInt or GoFloat or GoString or GoBinary or GoCall { Callee: GoIdent { Name: "len" or "int" or "uint" or "int32" or "uint32" or "int64" or "uint64" or "float64" or "string" } }:
+          break;
+        case GoIdent { Name: "nil" or "true" or "false" }:
           break;
         case GoIdent { Name: var name }:
           // Nobody has a slice of an array of the function that is sliced nowhere.

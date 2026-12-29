@@ -493,6 +493,28 @@ public sealed class ReadPartTests {
   public void TheTypeOfASlice_IsThatOfItsDeclaration(string between, bool isPart)
     => Assert.That(IsPart($"x := slice0(a, 0, n)\n{between.Replace("x.", "p2.", StringComparison.Ordinal)}\nreturn b[:x[0]]", _origins + "var p2 *X = nil\n\n"), Is.EqualTo(isPart));
 
+  /// <summary>A pointer to a new slice is held like the slice.</summary>
+  [TestCase("x := new(slice0(a, 0, n))\nreturn b[:(*x)[0]]", true)]
+  [TestCase("x := new(slice0(a, 0, n))\nreturn b[:sum(*x)]", true)]
+  [TestCase("x := new(slice0(a, 0, n))\ny := total(x)\nreturn b[:y]", true)]
+  [TestCase("x := new(slice0(a, 0, n))\na[0] = 1\nreturn b[:(*x)[0]]", false)]
+  [TestCase("x := new(slice0(a, 0, n))\n(*x)[0] = 1\nreturn b", false)]
+  [TestCase("x := new(slice0(a, 0, n))\n*x = append(*x, 1)\nreturn b", false)]
+  [TestCase("x := new(slice0(a, 0, n))\ns.held = x\nreturn b", false)]
+  [TestCase("x := new(slice0(a, 0, n))\nreturn *x", false)]
+  [TestCase("new := pick(n)\nx := new(slice0(a, 0, n))\nreturn b[:(*x)[0]]", false)]
+  [TestCase("x := slice0(a, 0, n)\nempty(new(slice0(b, 0, 2)))\nreturn b[:x[0]]", null)]
+  [TestCase("x := slice0(a, 0, n)\nempty(new([]uint8))\nreturn b[:x[0]]", true)]
+  [TestCase("x := slice0(a, 0, n)\nempty(nil)\nreturn b[:x[0]]", true)]
+  [TestCase("x := slice0(a, 0, n)\nempty(new(b))\nreturn b[:x[0]]", false)]
+  public void ANewPointer_LeadsToMemoryOfItsOwn(string body, bool? isPart) {
+    const string More = "func total(a *[]uint8) int32 {\nreturn sum(*a)\n}\n\nfunc empty(a *[]uint8) {\nif a != nil {\n(*a)[0] = 0\n}\n}\n\n";
+    if (isPart is { } expected)
+      Assert.That(IsPart(body, More), Is.EqualTo(expected));
+    else
+      Assert.That(Body(body, More), Does.StartWith("x := part0(a, 0, n)\nempty(new(slice0(b, 0, 2)))"));
+  }
+
   /// <summary>A package where an array of bytes, one of words and an element are sliced or pointed to.</summary>
   private static bool IsPartOfShared(string between) => IsPart($"x := slice0(a, 0, n)\n{between}\nreturn b[:x[0]]", _state.ReplaceLineEndings("\n") + "type Z struct {\nstate [4]uint8\nkeys [4]uint32\nbuffer []uint8\nlow *uint8\nhigh *uint32\n}\n\nvar row Row\n\nfunc all(z *Z, d []uint8) *uint8 {\nz.buffer = z.state[:]\ns := z.keys[:]\ns = s[1:]\nr := row[:]\nreturn &d[len(s)+len(r)]\n}\n\n");
 

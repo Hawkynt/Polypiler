@@ -213,7 +213,6 @@ internal sealed class GoStoredTypes {
     private bool Declares(string name) => this._declared.ContainsKey(name) || outer?.Declares(name) == true;
 
     private GoExpr? TypeOf(GoExpr expression) => expression switch {
-      GoIdent { Name: "true" or "false" } => new GoIdent("bool"),
       GoIdent { Name: var name } => this.Named(name),
       GoStar { Operand: var pointer } => package.Resolved(this.TypeOf(pointer)) is GoStar { Operand: var held } ? held : null,
       GoUnary { Op: "&", Operand: var place } => this.TypeOf(place) is { } type ? new GoStar(type) : null,
