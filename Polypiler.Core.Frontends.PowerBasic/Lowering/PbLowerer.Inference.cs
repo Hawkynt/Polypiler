@@ -63,6 +63,7 @@ internal sealed partial class PbLowerer {
       "^" => PbKind.Ext,
       "\\" or "MOD" => left == PbKind.Dword || right == PbKind.Dword ? PbKind.Dword : PromoteUnsigned(IntegralOf(Widest(left, right))),
       "AND" or "OR" or "XOR" or "EQV" or "IMP" => IntegralOf(Widest(left, right)),
+      "<<" or ">>" or ">>>" or "<<>" or "<>>" => IsReal(left) ? PbKind.Quad : left,
       _ => PromoteUnsigned(Widest(left, right))
     };
   }

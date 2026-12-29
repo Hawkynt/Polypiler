@@ -33,7 +33,12 @@ internal sealed record PbArm(List<PbCaseClause>? Clauses, PbPart Part);
 internal sealed record PbSelectShape(List<PbArm> Arms, PbToken? Close);
 
 /// <summary>What follows the expression a statement starts with: <c>= value</c>, or the arguments of a <c>SUB</c>.</summary>
-internal sealed record PbCallTail(bool Assign, List<PbExpr> Values);
+internal sealed record PbCallTail(bool Assign, List<PbExpr> Values) {
+
+  /// <summary>pb36's compound assignment <c>target OP= value</c> (#4233) as written, <see langword="null"/> for <c>=</c> and a call.</summary>
+  public string? Compound { get; init; }
+
+}
 
 /// <summary>What follows an expression: <c>.member</c> or an argument list.</summary>
 internal sealed record PbSuffix(string? Member, List<PbExpr>? Arguments, string Suffix = "");
@@ -202,6 +207,10 @@ internal sealed partial class PbParser {
 
   /// <summary>A line number: an integer at the start of its line.</summary>
   private PbToken? LineNumber() => this.Take(this.Peek() is { Kind: PbTokenKind.Integer, LineStart: true, Radix: false });
+
+  private PbToken? Shift() => this.Take(this.Peek() is { Kind: PbTokenKind.Symbol, Text: "<<" or ">>" or ">>>" or "<<>" or "<>>" or "<<<" or "|" });
+
+  private PbToken? Compound() => this.Take(this.Peek() is { Kind: PbTokenKind.Symbol, Text: "+=" or "-=" or "*=" or "/=" or "\\=" or "^=" or "&=" or "<<=" or ">>=" or ">>>=" or "<<>=" or "<>>=" or "<<<=" or "|=" });
 
   private PbToken? Comparison() => this.Take(this.Peek() is { Kind: PbTokenKind.Symbol, Text: "=" or "<>" or "<" or "<=" or ">" or ">=" });
 
@@ -441,8 +450,46 @@ internal sealed partial class PbParser {
     return subject;
   }
 
+  private const string ShiftDialect = "shift and rotate operators (<<, >>, >>>, <<>, <>>) need the pb36 dialect";
+
+  /// <summary>A shift or rotate operator of pb36 (#4233), checked for the dialect and for the operators pb36 removed.</summary>
+  private string ShiftOperator(PbToken op) => this._pb36
+    ? op.Text switch {
+      "<<<" => throw new PbSyntaxException(op.File, op.Line, "'<<<' was removed in pb36: write '<<' (it is the same shift)"),
+      "|" => throw new PbSyntaxException(op.File, op.Line, "'|' was removed in pb36: write OR"),
+      var text => text
+    }
+    : throw new PbSyntaxException(op.File, op.Line, ShiftDialect);
+
+  /// <summary>pb36's <c>target OP= value</c> (#4233), which <see cref="Finish"/> makes <c>target = target OP value</c>.</summary>
+  private PbCallTail CompoundTail(PbToken op, PbExpr value) {
+    if (!this._pb36)
+      throw new PbSyntaxException(op.File, op.Line, "compound assignment operators (+=, -=, *=, /=, \\=, ^=, &=, <<=, >>=, >>>=, <<>=, <>>=) need the pb36 dialect");
+    if (op.Text is "<<<=" or "|=")
+      throw new PbSyntaxException(op.File, op.Line, op.Text == "|=" ? "'|=' was removed in pb36: write target = target OR value" : "'<<<=' was removed in pb36: write '<<=' (it is the same shift)");
+    return new(true, [value]) { Compound = op.Text };
+  }
+
+  /// <summary>pb36's <c>x IN lo TO hi</c> or <c>x IN {a, lo TO hi}</c> (#4233): the OR of a test per element, <c>x</c> evaluated in each.</summary>
+  private PbExpr Membership(PbExpr value, List<PbInitElement>? elements) {
+    if (elements is null)
+      return value;
+    if (!this._pb36)
+      throw new PbSyntaxException(value.At.File, value.At.Line, "membership test ('x IN lo TO hi', 'x IN {a, b, lo TO hi}') needs the pb36 dialect");
+    PbExpr Test(PbInitElement element) => element.To is null
+      ? new PbBinary(value, "=", element.Value!, value.At)
+      : new PbBinary(new PbBinary(value, ">=", element.Value!, value.At), "AND", new PbBinary(value, "<=", element.To, value.At), value.At);
+    return elements.Skip(1).Aggregate(Test(elements[0]), (tests, element) => new PbBinary(tests, "OR", Test(element), value.At));
+  }
+
   private PbStatement Finish(PbCallTail tail) {
     var (at, subject) = this._subjects.Pop();
+    if (tail.Compound is { } compound) {
+      // &= appends as & does, which the parser reads as +.
+      var op = compound[..^1] == "&" ? "+" : compound[..^1];
+      return new PbAssign(subject, new PbBinary(subject, op, tail.Values[0], at), at) { Compound = compound };
+    }
+
     if (tail.Assign) {
       // MID$(target, start[, length]) = value replaces characters of the target.
       if (subject is PbCall { Target: PbName { Name: var mid, Suffix: "$" }, Arguments: { Count: 2 or 3 } arguments } && string.Equals(mid, "MID", StringComparison.OrdinalIgnoreCase))

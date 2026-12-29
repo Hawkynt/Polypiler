@@ -132,6 +132,17 @@ into a narrower variable wraps there. `PRINT`, `STR$` and `WRITE` write every di
 (`ExactIntegerText`), where pb35 prints it as a real. Under `$ERROR OVERFLOW ON` the typing stays
 PowerBASIC 3.5's in both dialects.
 
+pb36's operators (#4233, docs/PB36-LANGUAGE.md "Compound assignment", "Shift and rotate operators",
+"IN membership test") are read by the parser. The lexer reads `<<`, `>>`, `>>>`, `<<>`, `<>>`, the
+compound forms `+=` to `<>>=` and the removed `<<<`, `<<<=`, `|` and `|=` as one symbol each, none of
+them pb35. `target OP= value` becomes `target = target OP value` with the target read on both sides; the
+lowering refuses a bare `FUNCTION` after `+=` and `-=` as pbc does. The shifts bind looser than `+` and
+`-` and tighter than the comparisons and work in the width of the left operand, each operand evaluated
+once: a rotate turns by the count modulo the width, `<<` and `>>>` by a count at or past it give 0, `>>`
+gives 0 or -1 by the sign and is logical for `BYTE`, `WORD` and `DWORD`, and a negative count reads as a
+large unsigned one. `x IN lo TO hi` becomes `(x >= lo) AND (x <= hi)` and `x IN {a, lo TO hi}` the
+`OR` of a test per element. An `IN` without braces or `TO` stays `REPLACE`'s.
+
 ## Output
 
 `PRINT` writes a number as `STR$` does, with a space after it; `;` and `,` separators, `TAB` and `SPC`

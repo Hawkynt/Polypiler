@@ -75,7 +75,12 @@ internal sealed record PbDefSeg(PbExpr? Segment, PbAt At) : PbStatement(At);
 /// <summary>An equate, <c>%NAME = value</c>.</summary>
 internal sealed record PbEquate(string Name, PbExpr Value, PbAt At) : PbStatement(At);
 
-internal sealed record PbAssign(PbExpr Target, PbExpr Value, PbAt At) : PbStatement(At);
+internal sealed record PbAssign(PbExpr Target, PbExpr Value, PbAt At) : PbStatement(At) {
+
+  /// <summary>The operator of pb36's compound assignment it was written as (<c>+=</c>, #4233), <see langword="null"/> for <c>=</c>.</summary>
+  public string? Compound { get; init; }
+
+}
 
 /// <summary>A call of a <c>SUB</c>: <c>CALL name(args)</c>, <c>name args</c> or <c>name</c>.</summary>
 internal sealed record PbCallStatement(string Name, string Suffix, IReadOnlyList<PbExpr> Arguments, PbAt At) : PbStatement(At);

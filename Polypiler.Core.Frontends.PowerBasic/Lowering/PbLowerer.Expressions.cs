@@ -350,6 +350,8 @@ internal sealed partial class PbLowerer {
     }
 
     switch (op) {
+      case "<<" or ">>" or ">>>" or "<<>" or "<>>":
+        return this.ShiftValue(op, AsInteger(left), AsInteger(right));
       case "+" or "-" or "*": {
         var arithmetic = op switch { "+" => IrBinaryOp.Add, "-" => IrBinaryOp.Subtract, _ => IrBinaryOp.Multiply };
         if (left.Type.IsFloat || right.Type.IsFloat)
@@ -406,6 +408,49 @@ internal sealed partial class PbLowerer {
       return Comparison(new IrBinary(compared, Unsigned(left), Unsigned(right)));
     var common = WideOf(left, right);
     return Comparison(new IrBinary(compared, Widen(left, common.Ir), Widen(right, common.Ir)));
+  }
+
+  /// <summary>
+  /// pb36's <c>&lt;&lt;</c>, <c>&gt;&gt;</c>, <c>&gt;&gt;&gt;</c>, <c>&lt;&lt;&gt;</c> and <c>&lt;&gt;&gt;</c> (#4233) in the
+  /// width of the left operand, every count defined (docs/PB36-LANGUAGE.md, "Shift and rotate operators"): a
+  /// rotate turns by the count modulo the width, <c>&lt;&lt;</c> and <c>&gt;&gt;&gt;</c> by a count at or past it give
+  /// 0, <c>&gt;&gt;</c> 0 or -1 by the sign, a negative count reading as a large unsigned one. <c>&gt;&gt;</c> is
+  /// logical for a <c>BYTE</c>, <c>WORD</c> and <c>DWORD</c>.
+  /// </summary>
+  private PbValue ShiftValue(string op, PbValue left, PbValue right) {
+    var type = left.Type.Stored;
+    var bits = type.Ir.Bits;
+    var unsigned = bits switch { 8 => IrType.U8, 16 => IrType.U16, 32 => IrType.U32, _ => IrType.I64 };
+    var value = this.Once(Widen(left, IrType.I64));
+    // the bits of the operand as an unsigned number, which a logical shift and a rotate move
+    var pattern = this.Once(unsigned == IrType.I64 ? value : new IrConvert(IrType.I64, new IrConvert(unsigned, value)));
+    var count = this.Once(Widen(right, IrType.I64));
+    var within = new IrBinary(IrBinaryOp.Less, new IrConvert(IrType.U64, count), new IrConst(IrType.U64, bits));
+    var amount = new IrConvert(IrType.I32, new IrBinary(IrBinaryOp.And, count, new IrConst(IrType.I64, bits - 1)));
+    var arithmetic = op == ">>" && type.Ir.IsSigned;
+    IrExpr result = op switch {
+      "<<" => new IrConditional(within, new IrBinary(IrBinaryOp.ShiftLeft, value, amount), new IrConst(IrType.I64, 0)),
+      ">>" when arithmetic => new IrBinary(IrBinaryOp.ShiftRight, value, new IrConditional(within, amount, Int32(bits - 1))),
+      ">>" or ">>>" => new IrConditional(within, new IrBinary(IrBinaryOp.ShiftRightLogical, pattern, amount), new IrConst(IrType.I64, 0)),
+      "<<>" => Rotated(pattern, amount, Back(bits, amount)),
+      _ => Rotated(pattern, Back(bits, amount), amount)
+    };
+    return new(new IrConvert(type.Ir, result), type);
+  }
+
+  private static IrExpr Back(int bits, IrExpr amount) => new IrBinary(IrBinaryOp.Subtract, Int32(bits), amount);
+
+  /// <summary>The bits of a pattern turned: shifted left by one count, or-ed with them shifted right by the other.</summary>
+  private static IrExpr Rotated(IrExpr pattern, IrExpr left, IrExpr right)
+    => new IrBinary(IrBinaryOp.Or, new IrBinary(IrBinaryOp.ShiftLeft, pattern, left), new IrBinary(IrBinaryOp.ShiftRightLogical, pattern, right));
+
+  /// <summary>A value worked out once, into a temporary of the pending statements, for an expression that reads it more than once.</summary>
+  private IrExpr Once(IrExpr value) {
+    if (value is IrConst or IrLocalRef)
+      return value;
+    var temporary = this._scope.Temporary(value.Type);
+    this._pending.Add(new IrAssign(temporary, value));
+    return new IrLocalRef(temporary);
   }
 
   /// <summary>An integer of 32 bits or fewer as the <c>u32</c> of its low 32 bits.</summary>

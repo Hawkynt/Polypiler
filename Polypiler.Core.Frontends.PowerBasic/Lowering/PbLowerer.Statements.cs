@@ -301,6 +301,13 @@ internal sealed partial class PbLowerer {
   }
 
   private void Assign(PbAssign assign, List<IrStmt> into) {
+    // pb36 reads a bare FUNCTION after += and -= only on an EVENT, as arithmetic on a silent call is no
+    // more than a slip (#4233, docs/PB36-LANGUAGE.md "Compound assignment").
+    if (assign is { Compound: "+=" or "-=", Value: PbBinary { Right: PbName { Name: var called } } } && this.ProcedureOf(called) is { IsFunction: true } && this._scope.Signature?.Name.Equals(called, StringComparison.OrdinalIgnoreCase) != true) {
+      var target = assign.Target is PbName name ? name.Name + name.Suffix : "the target";
+      throw this.Unresolved(assign.At, $"'{assign.Compound}' takes a bare procedure name only on an EVENT, and '{target}' is not one: write {called}() to use its result, or CODEPTR32({called}) for its address");
+    }
+
     var place = this.Target(assign.Target);
     if (place.Fields is not null) {
       // A record is assigned field by field.
