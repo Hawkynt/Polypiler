@@ -1,7 +1,8 @@
 // Generic functions of the file (#2545): type arguments inferred from scalars, optionals, lists and
 // each other, given explicitly, two type parameters, a lambda typed by the others, recursion, an
 // inferred result, a bound, and one function specialized for several types, a class among them.
-// Written for this repository.
+// Generic functions of an object, a companion and a class, inherited by a subclass, and type
+// arguments only a lambda's result gives (#2565). Written for this repository.
 package genericfunctions
 
 private fun <T> id(x: T): T = x
@@ -37,3 +38,37 @@ fun largest(a: Int): Double = larger(a, 3).toDouble() + larger(a * 0.5, 1.25)
 class Box(val n: Int)
 
 fun boxed(a: Int): Int = id(Box(a)).n + second(a, Box(2)).n + head(listOf(Box(a + 1)), Box(0)).n
+
+object Pick {
+    fun <T> id(x: T): T = x
+
+    fun <T> nearest(xs: List<T>, fallback: T): T = if (xs.isEmpty()) fallback else xs[xs.size - 1]
+}
+
+class Wrapper(val k: Int) {
+    fun <T> wrap(x: T): List<T> = listOf(x, x)
+
+    fun total(a: Int): Int = wrap(a + k).size + wrap("q$a").size + wrap(a)[1]
+
+    companion object {
+        fun <T> choose(a: T, b: T, first: Boolean): T = if (first) a else b
+    }
+}
+
+open class Base {
+    fun <T> twice(x: T, step: (T) -> T): T = step(step(x))
+}
+
+class Derived : Base()
+
+private fun <T> produce(block: () -> T): T = block()
+
+private fun <T> measured(text: String, use: (Int) -> T): T = use(text.length)
+
+fun members(a: Int): Int = Pick.id(a) + Pick.id("ab").length + Pick.nearest(listOf(a, a + 1), 0) + Wrapper(1).wrap(a)[0] + Wrapper(2).total(a)
+
+fun chosen(a: Int): Int = Wrapper.choose(a, 9, a > 2) + Wrapper.choose("x", "yz", a > 2).length
+
+fun inherited(a: Int): Long = Derived().twice(a.toLong()) { it * 3 } + Base().twice(a) { it - 1 }
+
+fun produced(a: Int): Long = produce { a * 2 } + produce { "abc" }.length + measured("abcd") { it.toLong() * a }
