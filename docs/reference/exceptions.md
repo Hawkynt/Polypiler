@@ -436,6 +436,25 @@ operations throw as well; the caller of the module still catches the class of `s
 
 A filter runs after the `finally` blocks inside the `try`, not before them as in .NET.
 
+A `finally` block and the `Dispose` of a `using` are run by a guard, a variable whose destructor runs them on every way
+out. A destructor must not throw while an exception unwinds the stack, or the program ends (#4171). Where the block may
+throw, a handler therefore runs it, and its exception takes the place of the caught one:
+
+```cpp
+auto ply_guard1 = ply_finally_throwing([&]() { last(n); });
+try {
+  body(n);
+  return s;
+} catch (...) {
+  ply_guard1.run();
+  throw;
+}
+```
+
+A block that only computes, assigns variables and fields of an object known to be there, and calls functions that do no
+more than that keeps `ply_finally` alone. Where the block throws behind a `return`, clang leaks the memory of the result,
+a string or a container (seen with 23.1.7, not with g++); the exception and all values are right.
+
 ## Perl
 
 **The runner** ([#440](https://github.com/Hawkynt/Polypiler/issues/440), `PerlTrapTable`) classifies what

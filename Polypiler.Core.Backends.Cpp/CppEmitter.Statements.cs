@@ -327,22 +327,39 @@ public static partial class CppEmitter {
 
     private void EmitTry(IrTry @try, StringBuilder text, int indent) {
       var pad = Indent(indent);
-      if (@try.Finally is not null) {
-        this.UseHelper(CppHelpers.ScopeGuard);
+      if (@try.Finally is { } final) {
+        var mayThrow = this._throws.MayThrow(final);
         text.Append(pad).Append("{\n");
         var guardVar = this.Temp("ply_guard");
-        text.Append(Indent(indent + 1)).Append("auto ").Append(guardVar).Append(" = ").Append(CppHelpers.ScopeGuard).Append("([&]() {\n");
-        this.EmitBlockStatements(@try.Finally, text, indent + 2);
+        text.Append(Indent(indent + 1)).Append("auto ").Append(guardVar).Append(" = ").Append(this.Guard(mayThrow)).Append("([&]() {\n");
+        this.EmitBlockStatements(final, text, indent + 2);
         text.Append(Indent(indent + 1)).Append("});\n");
-        if (@try.Catches.Count > 0)
-          this.EmitTryCatches(@try, text, indent + 1);
-        else
-          this.EmitBlockStatements(@try.Body, text, indent + 1);
+        this.EmitGuarded(guardVar, mayThrow, text, indent + 1, inner => {
+          if (@try.Catches.Count > 0)
+            this.EmitTryCatches(@try, text, inner);
+          else
+            this.EmitBlockStatements(@try.Body, text, inner);
+        });
         text.Append(pad).Append("}\n");
         return;
       }
 
       this.EmitTryCatches(@try, text, indent);
+    }
+
+    private string Guard(bool mayThrow) => this.Helper(mayThrow ? CppHelpers.ThrowingGuard : CppHelpers.ScopeGuard);
+
+    /// <summary>Writes what a guard stands in front of; one whose block may throw runs in a handler where an exception is on its way (#4171).</summary>
+    private void EmitGuarded(string guard, bool mayThrow, StringBuilder text, int indent, Action<int> body) {
+      if (!mayThrow) {
+        body(indent);
+        return;
+      }
+
+      var pad = Indent(indent);
+      text.Append(pad).Append("try {\n");
+      body(indent + 1);
+      text.Append(pad).Append("} catch (...) {\n").Append(pad).Append("  ").Append(guard).Append(".run();\n").Append(pad).Append("  throw;\n").Append(pad).Append("}\n");
     }
 
     private void EmitForEachCollection(IrForEachCollection each, StringBuilder text, int indent) {
@@ -425,12 +442,12 @@ public static partial class CppEmitter {
       var resName = this.LocalName(@using.Resource);
       var resType = this.CppType(@using.Resource.Type, inHeader: false);
       text.Append(Indent(indent + 1)).Append(resType).Append(' ').Append(resName).Append(" = ").Append(this.EmitAlone(@using.Initializer)).Append(";\n");
-      this.UseHelper(CppHelpers.ScopeGuard);
+      var mayThrow = this._throws.MayThrow(@using.DisposeCall);
       var guardVar = this.Temp("ply_dispose");
       var methodName = this._methodNames[@using.Dispose];
-      text.Append(Indent(indent + 1)).Append("auto ").Append(guardVar).Append(" = ").Append(CppHelpers.ScopeGuard)
+      text.Append(Indent(indent + 1)).Append("auto ").Append(guardVar).Append(" = ").Append(this.Guard(mayThrow))
         .Append("([&]() { if (").Append(resName).Append(" != nullptr) ").Append(resName).Append("->").Append(methodName).Append("(); });\n");
-      this.EmitBlockStatements(@using.Body, text, indent + 1);
+      this.EmitGuarded(guardVar, mayThrow, text, indent + 1, inner => this.EmitBlockStatements(@using.Body, text, inner));
       text.Append(pad).Append("}\n");
     }
 

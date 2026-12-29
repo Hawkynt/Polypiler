@@ -46,6 +46,7 @@ public static partial class CppEmitter {
 
     /// <summary>What is known not to be <c>null</c> where it is read.</summary>
     private CppPresence _presence = null!;
+    private CppThrows _throws = null!;
 
     /// <summary>The loop being written as one call, in front of which its containers are read.</summary>
     private IrStmt? _appending;
@@ -102,6 +103,7 @@ public static partial class CppEmitter {
       this._isWide = CppTextUnits.IsWide(module, this._carried);
       this._frames = new(module, this._tables, this._forms);
       this._presence = new(module, this._order.Receivers);
+      this._throws = new(module, this._presence.Holds);
       this._fronts = new(module);
       this._proven = new(module);
       this.AssignTypesAndMembers(module);
