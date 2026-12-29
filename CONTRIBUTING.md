@@ -561,21 +561,20 @@ dotnet run --project Polypiler.Tooling -c Release -- grammar generate <path/to/g
   `!` critical todo. Never begin with "fix"/"changed"/"modified".
 - Write everything as if authored by hand: no AI attribution anywhere.
 
-### Rebasing onto a README conflict
+### The support matrix
 
-Pull requests that widen a language each edit their row of the README support matrix
-(`## 🧩 Support matrix`), so two of them in flight conflict on the same line. The row is one line
-per language on purpose - it is what the `repo-readme` check and readers scan - so the conflict is
-resolved, not avoided:
+The tables of the README's support matrix are generated; a pull request never edits them. What a
+language or format supports stands in its own file, `docs/support/<id>.md`:
 
-1. Rebase onto `main` (`git rebase origin/main`) and open the README at the conflict.
-2. Take `main`'s row as the base and carry across only the words your change adds: the profile or
-   construct it newly supports, or the limit it lifts. Never take your side wholesale - that
-   silently drops what the pull request merged before yours added.
-3. Where both sides reword the same clause, keep the wording that states what works today and
-   check it against the tests of both changes.
-4. `git add README.md`, `git -c core.commentChar=";" rebase --continue` (the comment character keeps a
-   subject that starts with `#`), then build and run the tests before you push.
+- The metadata between the `---` lines gives its row: `name`, `table` (`languages` or `formats`),
+  `order`, `dialect`, `reads` and `writes` (`full`, `partial` or `planned`), and the names
+  `translate --from` and `--to` take for it (`sources`, `targets`; `visualbasic:vbnet/` takes only the
+  profiles with that prefix).
+- The notes below break the line at every clause, so that two changes to one language merge.
+
+A language or profile `polypiler` registers and no file names, and a name it does not register, fail
+`SupportMatrixTests`; `polypiler-tooling report support-matrix --check` says the same. The refresh on
+`main` writes the tables after a landing.
 
 ## Code style
 
