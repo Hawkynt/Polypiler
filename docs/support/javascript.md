@@ -789,6 +789,7 @@ for C#,
 Python and Perl (#2676);
 a call of a small helper that returns one bitwise expression of its parameters keeps the range of its arguments (#2608);
 a file a wrapper requires into the global object inside a probing `if` is linked under the name of the property (#2610);
+a call `G.m(…)` of a global neither the file nor node defines, which the file reaches in a function before anything with an effect, throws node's `G is not defined` there, not when the file loads (#4161);
 a function of the file that writes an element of an array parameter gets a copy per element type its calls pass,
 and `!a`,
 `a == null`,
