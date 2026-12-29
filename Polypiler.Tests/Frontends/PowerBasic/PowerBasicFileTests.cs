@@ -211,6 +211,22 @@ public sealed class PowerBasicFileTests {
     => Assert.That(PowerBasicRun.Normalized(PowerBasicRun.Output("T.BAS", program)), Is.EqualTo(real));
 
   /// <summary>
+  /// Boundary: a file that ends without a carriage return. A field of blanks alone at its end is empty, a quoted
+  /// one may end with the file, before or after its closing quote, and the blanks after a quote may be the last bytes.
+  /// </summary>
+  [TestCase("\"a\" + e$ + \"  \"", "[a] 0\n[]-1")]
+  [TestCase("\"a\" + e$ + CHR$(10)", "[a] 0\n[]-1")]
+  [TestCase("\"a,\" + CHR$(9)", "[a] 0\n[]-1")]
+  [TestCase("\"a,b\"", "[a] 0\n[b]-1")]
+  [TestCase("\"a,\" + q$", "[a] 0\n[]-1")]
+  [TestCase("\"a,\" + q$ + \"b\"", "[a] 0\n[b]-1")]
+  [TestCase("\"a,\" + q$ + \"b\" + q$", "[a] 0\n[b]-1")]
+  [TestCase("\"a,\" + q$ + \"b\" + q$ + \"  \"", "[a] 0\n[b]-1")]
+  [TestCase("\"a,b\" + CHR$(13)", "[a] 0\n[b]-1")]
+  public void AField_MayEndWithTheFile(string bytes, string expected)
+    => Assert.That(PowerBasicRun.Normalized(PowerBasicRun.Output("T.BAS", $"e$ = CHR$(13) + CHR$(10)\nq$ = CHR$(34)\nOPEN \"F.TXT\" FOR BINARY AS #1\nPUT$ #1, {bytes}\nCLOSE #1\nOPEN \"F.TXT\" FOR INPUT AS #1\nDO UNTIL EOF(1)\nINPUT #1, a$\nPRINT \"[\"; a$; \"]\"; EOF(1)\nLOOP\n")), Is.EqualTo(expected));
+
+  /// <summary>
   /// A quoted field runs to its closing quote, across line ends, and takes the blanks and the comma or line end
   /// after it along; anything else after it is the next field. A quote inside a field without quotes is a
   /// character of it (#3993, PBC.EXE 3.50).

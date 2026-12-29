@@ -334,7 +334,8 @@ checked. So are `GET$` and a line or a field `LINE INPUT #` or `INPUT #` reads (
 its value and the next read takes what follows. Lines and fields are read as PowerBASIC 3.50 PBC.EXE reads
 them under DOSBox-X, whole however long: a line ends at a carriage return, which takes the line feed after
 it along, and a line feed anywhere else is part of the line; the keyboard, standard input here, also ends a
-line at a line feed and keeps at most 252 characters of it. A field skips the blanks, tabs and line feeds
+line at a line feed, so an empty line is an empty field there and a quote not closed on its line ends with
+it, and `LINE INPUT` keeps at most 252 characters of it. A field skips the blanks, tabs and line feeds
 before it; one that opens with a quote runs to the closing quote, across line ends, and takes the blanks and
 then the comma or line end after it along, anything else being the next field; one without quotes runs to a
 comma or a carriage return, drops its tabs and line feeds and keeps its trailing blanks. An empty or blank
