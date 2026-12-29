@@ -124,6 +124,15 @@ a real with an integer of more than four bytes is `EXT`, `/` types as `SINGLE` o
 gives such an array no type and is refused, and so is the bracketed `[ ... ]` that pb36 removed. Under
 pb35 the literal is a syntax error that names pb36.
 
+A pb36 `TYPE` may declare `SUB` and `FUNCTION` members among its fields (#4177, docs/PB36-LANGUAGE.md
+"TYPE methods"). The parser lifts each to a procedure `Type.Member` of its own, after the `TYPE`, whose
+first parameter `THIS` is the record, always by reference; the body names its result by the member's own
+name. `o.M a`, `o.M(a)` and `o.M` call a member as a statement, the parentheses being the argument list;
+`o.F(a)` and `o.F` call a `FUNCTION` member in an expression where the `TYPE` has no field `F`. A call is
+resolved from the record's static type; a member call on a value that is no record, or of a member the
+`TYPE` lacks, is refused. pbc refuses a member call on an array element, which this frontend makes as on
+any other record. `PROPERTY` members, constructors and `USING` are not read yet.
+
 pb36 also computes integer `+`, `-`, `*` and negation exactly (#4166, `ExactIntegerArithmetic`): over
 operands of at most four bytes the result is the narrowest of `INTEGER`, `LONG` and `QUAD` that holds
 every value the operands allow, a literal counting as its value and a nested exact operation as the range

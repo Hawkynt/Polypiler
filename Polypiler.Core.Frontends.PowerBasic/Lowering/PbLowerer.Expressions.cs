@@ -116,6 +116,8 @@ internal sealed partial class PbLowerer {
     PbString literal => new(new IrStrConst(literal.Value), PbType.String),
     PbParenthesized parenthesized => this.Expression(parenthesized.Inner),
     PbName name => this.NameValue(name),
+    PbCall { Target: PbMember member } call when this.MethodOf(member) is { } method => this.CallValue(new PbCall(new PbName(method, member.Suffix, member.At), [member.Target, .. call.Arguments], call.At)),
+    PbMember member when this.MethodOf(member) is { } method => this.CallValue(new PbCall(new PbName(method, member.Suffix, member.At), [member.Target], member.At)),
     PbCall { Target: PbMember } call => this.PlaceOf(call) is { Fields: null } element ? this.Read(element) : throw this.Unresolved(call.At, "a record is no value here"),
     PbCall call => this.CallValue(call),
     PbMember member => this.PlaceOf(member) is { Fields: null } place ? this.Read(place) : throw this.Unresolved(member.At, "a record is no value here"),
@@ -620,6 +622,33 @@ internal sealed partial class PbLowerer {
     return this._main.Arrays.TryGetValue(mainKey, out var shared) && (this._main.Shared.Contains("()" + mainKey) || scope.Signature!.IsDefFn) ? shared : null;
   }
 
+  /// <summary>The name a function's body gives its result by: a <c>TYPE</c> member's own name, else the function's.</summary>
+  private static string ResultName(PbSignature function) => function.Source.Member ?? function.Name;
+
+  /// <summary>
+  /// The procedure a pb36 <c>o.F</c> or <c>o.F(a)</c> calls (#4177): the <c>FUNCTION</c> member <c>F</c> of the
+  /// <c>TYPE</c> of <c>o</c>, where that has no field <c>F</c>; <see langword="null"/> for a field and for any other
+  /// value.
+  /// </summary>
+  private string? MethodOf(PbMember member) {
+    if (!this._methods || this.RecordPlace(member.Target)?.Type.Record is not { } record || record.Fields.ContainsKey(member.Name) || record.Arrays.ContainsKey(member.Name))
+      return null;
+    var method = record.Name + "." + member.Name;
+    return this.ProcedureOf(method) is { IsFunction: true } ? method : null;
+  }
+
+  /// <summary>
+  /// A pb36 <c>o.M a</c> (#4177) as the call of the procedure <c>Type.M</c> with <c>o</c> first, which passes it
+  /// by reference as <c>THIS</c>.
+  /// </summary>
+  private PbCallStatement MemberStatement(PbMemberCall call) {
+    var record = this.RecordPlace(call.Receiver)?.Type.Record ?? throw this.Unresolved(call.At, "member call on a non-TYPE value");
+    var method = record.Name + "." + call.Name;
+    return this.ProcedureOf(method) is { Source.Member: not null }
+      ? new(method, call.Suffix, [call.Receiver, .. call.Arguments], call.At)
+      : throw this.Unresolved(call.At, $"TYPE {record.Name} has no method {call.Name}");
+  }
+
   /// <summary>The procedure a name calls, or <see langword="null"/>.</summary>
   private PbSignature? ProcedureOf(string name)
     => this._procedures.TryGetValue(name, out var signature) ? signature : this._helper && HelperProcedures.ContainsKey(name) ? this.Helper(name) : null;
@@ -629,7 +658,7 @@ internal sealed partial class PbLowerer {
       return this._equates.TryGetValue(name.Name, out var equate) ? equate : throw this.Unresolved(name.At, $"the equate {name.Name} is not defined");
 
     // Inside a FUNCTION its name without arguments is its result.
-    if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && function.Name.Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
+    if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && ResultName(function).Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
       return new(result.Load(), result.Type);
 
     if (this.ProcedureOf(name.Name) is { IsFunction: true } called && !this.IsVariable(name))
@@ -782,7 +811,7 @@ internal sealed partial class PbLowerer {
       case PbName { Name: var name } when name.StartsWith('%'):
         return null;
       case PbName name:
-        if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && function.Name.Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
+        if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && ResultName(function).Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
           return new PbSlotPlace(result);
         if (this.ProcedureOf(name.Name) is not null && !this.IsVariable(name))
           return null;

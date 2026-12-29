@@ -105,6 +105,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   private readonly Dictionary<string, PbRecord> _records = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<string, PbValue> _equates = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<string, PbSignature> _procedures = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>Whether the program has pb36 <c>TYPE</c> members, which <c>o.F</c> may call.</summary>
+  private bool _methods;
   private readonly List<IrGlobal> _globals = [];
   private readonly HashSet<string> _moduleNames = new(StringComparer.OrdinalIgnoreCase);
   private readonly PbType[] _defaults = Enumerable.Repeat(PbType.Single, 26).ToArray();
@@ -236,6 +239,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       this.DeclareRecord(type);
 
     var procedures = statements.OfType<PbProcedure>().ToList();
+    this._methods = procedures.Any(procedure => procedure.Member is not null);
     foreach (var procedure in procedures) {
       if (this._procedures.ContainsKey(procedure.Name))
         throw this.Unresolved(procedure.At, $"the procedure '{procedure.Name}' is declared twice");
@@ -406,8 +410,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       var type = this.TypeOf(parameter.Name, parameter.Suffix, parameter.Type, parameter.At);
       if (parameter.IsArray)
         this._arrayRanks[parameter] = ArrayRank(procedure.Body, parameter.Name);
-      // A DEF FN takes its arguments by value.
-      parameters.Add((parameter, type, parameter.ByVal || procedure.IsDefFn || !written.Contains(parameter.Name)));
+      // A DEF FN takes its arguments by value; a TYPE member takes its record by reference, as a member it calls may change it.
+      var receiver = procedure.Member is not null && ReferenceEquals(parameter, procedure.Parameters[0]);
+      parameters.Add((parameter, type, !receiver && (parameter.ByVal || procedure.IsDefFn || !written.Contains(parameter.Name))));
     }
 
     return new(procedure.Name, this.ModuleName(procedure.Name), procedure.IsFunction, procedure.IsDefFn, returns, parameters, procedure);
@@ -480,6 +485,10 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         case PbCallStatement call:
           call.Arguments.ToList().ForEach(Mark);
           break;
+        case PbMemberCall call:
+          Mark(call.Receiver);
+          call.Arguments.ToList().ForEach(Mark);
+          break;
       }
 
       foreach (var expression in Expressions(statement).SelectMany(Descendants))
@@ -494,6 +503,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   private static IEnumerable<PbExpr> Expressions(PbStatement statement) => statement switch {
     PbAssign assign => [assign.Target, assign.Value],
     PbCallStatement call => call.Arguments,
+    PbMemberCall call => [call.Receiver, .. call.Arguments],
     PbIf conditional => conditional.Branches.Select(branch => branch.Condition),
     PbSelect select => [select.Subject, .. select.Cases.SelectMany(arm => arm.Clauses).SelectMany(clause => clause.Upper is { } upper ? [clause.Value, upper] : new[] { clause.Value })],
     PbFor loop => loop.Step is { } step ? [loop.Counter, loop.Start, loop.End, step] : [loop.Counter, loop.Start, loop.End],
