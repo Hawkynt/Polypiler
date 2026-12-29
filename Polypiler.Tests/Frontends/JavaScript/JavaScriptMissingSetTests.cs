@@ -116,9 +116,19 @@ public sealed class JavaScriptMissingSetTests {
     Assert.That(module.Functions.Single(function => function.Name == "s").Locals.Where(local => local.Name == "x").Select(local => local.Type), Is.Not.Empty.And.All.EqualTo(IrType.Variant));
   }
 
-  /// <summary>Error path: arithmetic of a <c>BigInt</c> both reach stays refused, as node throws a TypeError for it.</summary>
-  [Test]
-  public void ABigIntBothReach_InArithmetic_StaysRefused()
-    => Assert.That(JavaScriptFrontend.Import("snippet.mjs", "export function f(n) { let x = 1n; if (n > 0) x = null; if (n > 1) x = undefined; return x + 1n; }").Diagnostics, Is.Not.Empty);
+  /// <summary>
+  /// Error path and boundary: arithmetic of a <c>BigInt</c> both reach adds where it holds the BigInt and traps where it holds
+  /// <c>null</c> or <c>undefined</c>, where node throws its TypeError (#2850).
+  /// </summary>
+  [TestCase(0, "2")]
+  [TestCase(1, null)]
+  [TestCase(2, null)]
+  public void ABigIntBothReach_InArithmetic_TrapsWhereNodeThrows(double n, string? expected) {
+    var module = Imported("export function f(n) { let x = 1n; if (n > 0) x = null; if (n > 1) x = undefined; return String(x + 1n); }");
+    if (expected is null)
+      Assert.That(() => IrInterpreter.Call(module, "f", [n]), Throws.Exception);
+    else
+      Assert.That(IrInterpreter.Call(module, "f", [n]), Is.EqualTo(expected));
+  }
 
 }

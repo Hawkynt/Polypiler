@@ -150,18 +150,18 @@ public sealed class FieldAliasEmitTests {
     Assert.That(Emitted(members), Does.Contain(expected));
   }
 
-  /// <summary>The field given another array while the alias lives, by the function or by what it calls (#2478): the alias would keep the old one.</summary>
-  [TestCase("public int G() { var s = this._s; Reset(); return s[0]; } void Reset() { _s = new int[2]; }")]
+  /// <summary>The field read and given another array while the alias lives (#2478): the alias would keep the old one.</summary>
   [TestCase("public int G() { var s = this._s; var k = _s[1]; _s = new int[2]; return s[0] + _s[0] + k; }")]
   public void FieldGivenAnotherArrayWhileTheAliasLives_IsRefused(string members)
     => Assert.That(RustCrates.Check(PrototypeFixture.Import("Snippet.cs", "public sealed class H { private int[] _s = new int[4]; private int _k; " + members + Shared)).Select(problem => problem.Message),
       Has.Some.Contain("'a variable that names a field's array where the function touches the field otherwise while it lives'"));
 
   /// <summary>
-  /// The field given another array by the function before anything else touches it (#2549): the alias takes the old array
-  /// out of the field; an alias given another array later holds a copy of the field's.
+  /// The field given another array by the function before anything else touches it (#2549), also by a method it calls directly that
+  /// stores the field first (#4081): the alias takes the old array out of the field; an alias given another array later holds a copy of the field's.
   /// </summary>
   [TestCase("public int G() { var s = this._s; _s = new int[2]; return s[0] + _s[0]; }", "let s = std::mem::take(&mut *self.s.borrow_mut());")]
+  [TestCase("public int G() { var s = this._s; Reset(); return s[0]; } void Reset() { _s = new int[2]; }", "let s = std::mem::take(&mut *self.s.borrow_mut());", TestName = "AMethodThatStoresTheFieldFirst_IsTaken")]
   [TestCase("public int G() { var s = this._s; s = new int[2]; return s[0]; }", "let mut s: Vec<i32> = self.s.borrow().clone();")]
   public void FieldGivenAnotherArrayBeforeItIsTouched_IsTakenOrCopied(string members, string expected)
     => Assert.That(RustCrates.ModuleText(RustCrates.Emit(PrototypeFixture.Import("Snippet.cs", "public sealed class H { private int[] _s = new int[4]; private int _k; " + members + Shared))), Does.Contain(expected));
