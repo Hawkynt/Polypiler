@@ -186,7 +186,8 @@ internal sealed record JsType {
 
   /// <summary>The stated elements of an array of arrays as the kind of array the argument's elements are: a list where they grow (#2431).</summary>
   private JsType InnerShapedAs(JsType argument)
-    => this.Element is { Kind: JsKind.Array } inner && argument.Element is { Kind: JsKind.Array } given && inner.ShapedAs(given) is { } shaped ? shaped : this.Element!;
+    // Views of the stated elements stay the stated arrays: a function that only reads them takes copies, any other is refused (#2839).
+    => this.Element is { Kind: JsKind.Array } inner && argument.Element is { Kind: JsKind.Array } given && inner.ShapedAs(given) is { IsView: false } shaped ? shaped : this.Element!;
 
   /// <summary>The keys and value types of a record.</summary>
   public RecordShape? Shape { get; private init; }
@@ -223,6 +224,12 @@ internal sealed record JsType {
   /// where it is undefined, a test that proves it present the integer.
   /// </summary>
   public JsType OrUndefined() => this with { MayBeUndefined = true };
+
+  /// <summary>
+  /// The type of an optional parameter null reaches as well (#2936): its stated type still, also a string's, whose caller from
+  /// outside passes a string. What tells the two absent values apart sees that both reach it.
+  /// </summary>
+  public JsType OrNull() => this with { MayBeNull = true };
 
   /// <summary>The type with the absent values that reach another place.</summary>
   public JsType AbsentAs(JsType other) => this with { MayBeNull = other.MayBeNull, MayBeUndefined = other.MayBeUndefined };
@@ -422,9 +429,10 @@ internal sealed record JsType {
   /// The IR type that holds the values, or <see langword="null"/> when there is none: for an
   /// unbounded <c>BigInt</c>, a conflict, and a place nothing has reached.
   /// </summary>
-  public IrType? Ir => this.IsAbsent && this.Kind is JsKind.Number or JsKind.Boolean or JsKind.BigInt
-    // A place both absent values reach keeps them apart: an optional of both (#2029).
-    ? (this.Present.Ir is { } present ? IrType.Optional(present, this.MayBeNull && this.MayBeUndefined ? IrMissing.Null | IrMissing.Undefined : IrMissing.Null) : null)
+  public IrType? Ir => this.IsAbsent && (this.Kind is JsKind.Number or JsKind.Boolean or JsKind.BigInt || this is { Kind: JsKind.Array, IsView: true, MayBeUndefined: false })
+    // A place both absent values reach keeps them apart: an optional of both (#2029). A view that may be null is an optional memory,
+    // where a span could be of the stack (#2848).
+    ? ((this.IsView ? this.Present.Stored() : this.Present).Ir is { } present ? IrType.Optional(present, this.MayBeNull && this.MayBeUndefined ? IrMissing.Null | IrMissing.Undefined : IrMissing.Null) : null)
     : this.Kind switch {
       JsKind.Undefined => IrType.Void,
       JsKind.Boolean => IrType.Bool,
@@ -527,13 +535,17 @@ internal sealed record JsType {
 
     // An absent value joins any value to that value, which may then be absent as well (#1322).
     if (first.IsAbsent || second.IsAbsent) {
-      var present = first.Kind == JsKind.Null ? second.Present : second.Kind == JsKind.Null ? first.Present : Join(first.Present, second.Present);
       var isNull = first.MayBeNull || second.MayBeNull;
+      var isUndefined = first.MayBeUndefined || second.MayBeUndefined;
+      // The undefined of a function that returns nothing is one of the absent values where the other side may be undefined too (#2999).
+      var present = first.Kind == JsKind.Null || (isUndefined && first.Kind == JsKind.Undefined && second.Kind != JsKind.Null) ? second.Present
+        : second.Kind == JsKind.Null || (isUndefined && second.Kind == JsKind.Undefined) ? first.Present
+        : Join(first.Present, second.Present);
       // A record that null reaches is an object of a class made for its keys, which may be null as a struct may not (#2793).
       if (isNull && present is { Kind: JsKind.Record, Shape: { } shape } && shape.Registry.Classes.Alone(shape) is { } made)
         present = Object(made);
 
-      var absent = Absent(present, isNull, first.MayBeUndefined || second.MayBeUndefined);
+      var absent = Absent(present, isNull, isUndefined);
       // A hole stays one whatever else an element is (#2732).
       return (first.IsHole || second.IsHole) && absent is { Kind: JsKind.Number, MayBeUndefined: true } ? absent with { IsHole = true } : absent;
     }

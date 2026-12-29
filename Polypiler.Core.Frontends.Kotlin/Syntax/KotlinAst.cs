@@ -431,7 +431,12 @@ public sealed record KObject(string? Name, bool Companion, IReadOnlyList<KSupert
 /// <param name="Body">The block.</param>
 public sealed record KInit(KBlock Body) : KDeclaration;
 
-/// <summary>A declaration the frontend parses only to refuse it: an interface, a type alias, a secondary constructor.</summary>
+/// <summary>A type alias, <c>typealias Name = Target</c>, which stands for its target wherever a type is written (#3830).</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Target">The type it stands for.</param>
+public sealed record KTypeAlias(string Name, KTypeRef Target) : KDeclaration;
+
+/// <summary>A declaration the frontend parses only to refuse it: a generic type alias, a secondary constructor.</summary>
 /// <param name="Kind">The keyword.</param>
 /// <param name="Name">The name.</param>
 public sealed record KUnsupportedDeclaration(string Kind, string Name) : KDeclaration;

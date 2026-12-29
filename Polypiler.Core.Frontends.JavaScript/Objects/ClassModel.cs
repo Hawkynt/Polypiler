@@ -35,8 +35,8 @@ internal sealed record ClassField(string Key, Variable Variable, Node? Initializ
   public string? Stated { get; init; }
 
   /// <summary>
-  /// <c>undefined</c>, which a field declaration without a value gives the field when the constructor starts (#2375),
-  /// or <see langword="null"/> for a field with a value or none declared.
+  /// <c>undefined</c>, which a field declaration without a value gives the field when the constructor starts (#2375), as does a
+  /// field that code the constructor runs may read before the constructor assigns it (#3432); <see langword="null"/> for any other field.
   /// </summary>
   public Node? Undefined { get; set; }
 
@@ -144,6 +144,33 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
 
   /// <summary>The constructor in the IR, once the types are known.</summary>
   public IrConstructor? Creator { get; set; }
+
+  /// <summary>
+  /// Whether the class has no constructor down to a native error it derives from (#3677): JavaScript's implicit
+  /// <c>constructor(...args) { super(...args); }</c> hands the error its message, or its message and <c>{ cause }</c>,
+  /// so the class has a constructor of each of those arities a <c>new</c> or a <c>super(…)</c> of the file uses.
+  /// </summary>
+  public bool Forwards => !this.IsLibrary && this.Initial is null && this.RecordKeys is null && !this.IsValue && this.Lineage.Any(type => type.IsLibrary);
+
+  /// <summary>
+  /// The constructors of a class that <see cref="Forwards"/> beyond <see cref="Creator"/>, which takes the message, by how many
+  /// arguments they pass on: 2, the message and the cause. No argument is the message "", as of <c>new Error()</c>.
+  /// </summary>
+  public SortedDictionary<int, IrConstructor> Forwarding { get; } = [];
+
+  /// <summary>The constructor of a class that <see cref="Forwards"/> taking a number of arguments, made where first used, with the one of its base it calls.</summary>
+  public IrConstructor CreatorOf(int arity) {
+    if (arity == 1)
+      return this.Creator!;
+
+    if (!this.Forwarding.TryGetValue(arity, out var made))
+      this.Forwarding[arity] = made = new IrConstructor($"{this.Creator!.Function}{arity}");
+
+    if (this.Base is { Forwards: true } @base)
+      @base.CreatorOf(arity);
+
+    return made;
+  }
 
   /// <summary>
   /// For the class of the members of a frozen object of records (#1371), the values of each member, in

@@ -147,17 +147,26 @@ public sealed class JvmWordPairsTests {
   [TestCase("((a - b) >> 8n) * b >> 64n")]
   [TestCase("((a / (b + 1n)) * (a << 130n)) >> 64n")]
   [TestCase("(a * b) >> (b & 63n)")]
-  [TestCase("(a ** 3n) >> 64n")]
   [TestCase("((a * b) << (b & 63n)) >> 64n")]
   [TestCase("(((a * b) >> (b & 63n)) * a) >> 64n")]
   [TestCase("((((a * b) / 3n) >> 3n) * a) >> 64n")]
-  [TestCase("(-(a ** 3n)) >> 64n")]
-  [TestCase("(a * b + a ** 3n) >> 64n")]
-  [TestCase("((a ** 3n) << 3n) >> 64n")]
   public void AnotherExpression_StaysExact(string expression) {
     var module = Two("", expression);
     var words = Run(module);
     Assert.That(Arithmetic(words, "g"), Is.Not.Empty);
+    foreach (var (a, b) in _words.SelectMany(a => _words.Select(b => (a.ToString(CultureInfo.InvariantCulture), b.ToString(CultureInfo.InvariantCulture)))))
+      Assert.That(Called(words, "f", a, b), Is.EqualTo(Called(module, "f", a, b)));
+  }
+
+  /// <summary>Test design 5: a power is multiplied out in statements of its own, whose variables are pairs too (#3645).</summary>
+  [TestCase("(a ** 3n) >> 64n")]
+  [TestCase("(-(a ** 3n)) >> 64n")]
+  [TestCase("(a * b + a ** 3n) >> 64n")]
+  [TestCase("((a ** 3n) << 3n) >> 64n")]
+  public void APower_IsExactModulo128Bits(string expression) {
+    var module = Two("", expression);
+    var words = Run(module);
+    Assert.That(Arithmetic(words, "g"), Is.Empty);
     foreach (var (a, b) in _words.SelectMany(a => _words.Select(b => (a.ToString(CultureInfo.InvariantCulture), b.ToString(CultureInfo.InvariantCulture)))))
       Assert.That(Called(words, "f", a, b), Is.EqualTo(Called(module, "f", a, b)));
   }
@@ -171,6 +180,7 @@ public sealed class JvmWordPairsTests {
   [TestCase("let p = 1n; for (let i = 0; i < 9; i++) { const q = p * a + b; p = cut(q ^ (q >> 64n)); }", "p ^ a", "q")]
   [TestCase("let p = 0n; for (let i = 0; i < 9; i++) { p += a; if ((p & 1n) === 1n) continue; p *= b; }", "p >> 64n", "p")]
   [TestCase("let p = a; if (a > b) p = a * b; else p = b - a;", "p >> 64n", "p")]
+  [TestCase("const p = a * b;", "p > 5n ? p >> 64n : 1n", "p")]
   [TestCase("const p = a * b; const low = Number(p & 0xFFn);", "(p >> 64n) + BigInt(low)", "p")]
   public void AVariableReadInHalves_IsTwoLongs(string statements, string result, string variables) {
     var module = Two(statements, result);
@@ -181,7 +191,6 @@ public sealed class JvmWordPairsTests {
   }
 
   /// <summary>Test design 7: a variable that is read whole or that something else writes.</summary>
-  [TestCase("const p = a * b;", "p > 5n ? p >> 64n : 1n")]
   [TestCase("const p = a * b + a * b;", "p >> 65n")]
   [TestCase("const p = a * b;", "(p >> 64n) + BigInt(p.toString().length)")]
   [TestCase("const p = a * b; const q = p + 1n;", "(p >> 64n) + q / 3n")]

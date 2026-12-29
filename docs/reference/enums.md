@@ -138,6 +138,19 @@ The helpers trim with .NET's white space (`$trimNet`), read numbers by .NET's gr
 throw the IR's traps: an unknown name is `UnknownName`, an `ArgumentError` as .NET throws an
 `ArgumentException`, and a number outside the underlying type `IntegerOverflow`.
 
+## Go backend
+
+An enum has no Go type: its values are those of the underlying type. The operations are
+written in every profile ([#3728](https://github.com/Hawkynt/Polypiler/issues/3728), [#3735](https://github.com/Hawkynt/Polypiler/issues/3735)):
+
+| IR | Go |
+| --- | --- |
+| `EnumToString` | `plyTextOfColor(c)`, a `switch` over the members and the digits behind it; for `[Flags]` the names of the bits as well |
+| `EnumIsDefined` | `plyIsColor(c)`, a comparison with the ends of the members or a `switch` |
+| `EnumParse` | `plyParseColor(s)`, a `switch` over the names between commas behind the number a text may be; `plyParseColorFold(s)` where the case is ignored, `plyParseColorCase(s, fold)` where that is no constant; panics with `unknown name` and `integer overflow` |
+| `EnumHasFlag` | `x&4 != 0` for a constant of one bit, else `x&f == f` |
+| `EnumNames`, `EnumValues` | `[]string{…}`, `[]uint8{…}` |
+
 ## Checks
 
 - `Polypiler.Tests/Enums`: every rule against .NET 10 - every value 0…255 of two flags enums, the
