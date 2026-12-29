@@ -181,7 +181,7 @@ In every profile ([#2933](https://github.com/Hawkynt/Polypiler/issues/2933), [#3
 
 | IR | Go |
 | --- | --- |
-| `FormatEcma`, `FormatDotNet` of `f64`, `f32` | helpers `plyFormatEcma(x)`, `plyFormatDotNet(x, bits)` over `strconv.FormatFloat` |
+| `FormatEcma`, `FormatDotNet` of `f64`, `f32` | helpers `plyFormatEcma(x)`, `plyFormatDotNet(x, bits)` over `strconv.FormatFloat`; `FormatEcma` of an `f64` that O0030 proves whole is `strconv.FormatInt` of the integer (#4025) |
 | `FormatEcma`, `FormatDotNet` of an integer, `FormatRadix` | `strconv.FormatInt`, `strconv.FormatUint` |
 | `FixedEcma`, `FixedDotNet` | helpers `plyFixedEcma(x, d)`, `plyFixedDotNet(x, d)` |
 | `ParseNumberEcma`, `ParseFloatEcma`, `ParseIntEcma` | helpers `plyParseNumberEcma(s)`, `plyParseFloatEcma(s)`, `plyParseIntEcma(s, radix)` |

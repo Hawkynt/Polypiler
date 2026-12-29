@@ -213,11 +213,12 @@ internal sealed record JsType {
 
   /// <summary>
   /// Whether an element of a list may be a hole that a store past its length left (#2732), which reads <c>undefined</c>: a list of
-  /// such numbers is one of optional doubles, where a list of doubles <c>undefined</c> reaches otherwise stays one of doubles.
+  /// such numbers is one of optional doubles, where a list of doubles <c>undefined</c> reaches otherwise stays one of doubles. In a
+  /// list of arrays it is the null reference (#3952).
   /// </summary>
   public bool IsHole { get; private init; }
 
-  /// <summary>The type of an element of a list of numbers a store past its length may leave holes in (#2732).</summary>
+  /// <summary>The type of an element of a list of numbers or arrays a store past its length may leave holes in (#2732, #3952).</summary>
   /// <param name="element">The type of the elements stored.</param>
   /// <returns>The type, which <c>undefined</c> reaches as well.</returns>
   public static JsType Holed(JsType element) => Join(element, UndefinedValue) with { IsHole = true };
@@ -445,6 +446,9 @@ internal sealed record JsType {
   /// <summary>The same array as one that changes its length.</summary>
   public JsType Grown => ListOf(this.Element!) with { MayBeNull = this.MayBeNull, MayBeUndefined = this.MayBeUndefined };
 
+  /// <summary>The same array as a list whose elements may be holes (#3952).</summary>
+  public JsType WithHoles => ListOf(Holed(this.Element!)) with { MayBeNull = this.MayBeNull, MayBeUndefined = this.MayBeUndefined };
+
   /// <summary>The type of a record of a shape.</summary>
   public static JsType Record(RecordShape shape) => new(JsKind.Record) { Shape = shape };
 
@@ -589,8 +593,8 @@ internal sealed record JsType {
         present = Object(made);
 
       var absent = Absent(present, isNull, isUndefined);
-      // A hole stays one whatever else an element is (#2732).
-      return (first.IsHole || second.IsHole) && absent is { Kind: JsKind.Number, MayBeUndefined: true } ? absent with { IsHole = true } : absent;
+      // A hole stays one whatever else an element is (#2732, #3952).
+      return (first.IsHole || second.IsHole) && absent is { Kind: JsKind.Number or JsKind.Array, MayBeUndefined: true } ? absent with { IsHole = true } : absent;
     }
 
     if (first.Kind != second.Kind)

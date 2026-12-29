@@ -27,8 +27,11 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
   not commute with a later one into a variable of its own (#3262): in front of the statement
   (`std::int32_t held_1 = next(); return weigh(held_1, next());`), or in a lambda called in place where the
   operand is evaluated conditionally or again. An array or a collection is not copied for it, only the index
-  and the object it is read by are held; one whose variable a later operand gives another array is held itself. Two operands that both may trap and have no effect stay as they are,
-  so which of the two traps is raised is up to the compiler.
+  and the object it is read by are held; one whose variable a later operand gives another array is held itself. So is
+  one read from a field, a global or an element that a later operand gives another one, or from a list that grows
+  there; a virtual call, a function value and a list operation replace what the code they may run replaces (#3998).
+  Two operands that both may trap and have no effect stay as they are, so which of the two traps is raised is up to
+  the compiler.
   The receiver of a method call is tested for `null` before its arguments run, so where one of them is held,
   the receiver is held in front of it, tested.
   Where a view of a new array is held, the array is held in front of it, as a `std::span` does not keep it.

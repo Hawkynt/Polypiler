@@ -415,7 +415,7 @@ public sealed partial class BigWordTests {
     Assert.That(words.Functions.Select(function => function.Name), Has.None.EndsWith("$words"));
   }
 
-  /// <summary>A private method takes words, a public one keeps its signature.</summary>
+  /// <summary>A private method takes words, a public one keeps its signature and has a copy that does (#3979).</summary>
   [Test]
   public void AMethod_TakesWordsWhereNobodyElseCallsIt() {
     var words = Same(Script(Helpers + """
@@ -427,7 +427,7 @@ public sealed partial class BigWordTests {
       }
       export function f(n) { return new Box().turn(BigInt(n)).toString(); }
       """));
-    Assert.That(Of(words, IrType.U64).Count(name => name.EndsWith(".v", StringComparison.Ordinal) && name.Contains("urn", StringComparison.Ordinal)), Is.EqualTo(1));
+    Assert.That(Of(words, IrType.U64).Count(name => name.EndsWith(".v", StringComparison.Ordinal) && name.Contains("urn", StringComparison.Ordinal)), Is.EqualTo(2), "the private one and the copy of the public one");
     Assert.That(Of(words, IrType.BigInt).Count(name => name.EndsWith(".v", StringComparison.Ordinal) && name.Contains("urn", StringComparison.Ordinal)), Is.EqualTo(1));
   }
 
