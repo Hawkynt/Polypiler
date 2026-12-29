@@ -131,7 +131,7 @@ internal sealed partial class Lowering {
   /// <summary>The parameters of the primary constructor a member uses, each of which is a field.</summary>
   private IEnumerable<CursorField> KeptParameters(TypeDeclarationSyntax type, INamedTypeSymbol symbol) {
     var primary = symbol.InstanceConstructors.First(constructor => constructor.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax() == type));
-    var uses = this.ParameterUses(type, primary);
+    var uses = this.ParameterUses(symbol, primary);
     foreach (var parameter in primary.Parameters) {
       if (uses[parameter].FirstOrDefault(use => IsInitializing(use) && this.IsWriteOfParameter(use)) is { } write)
         throw new UnsupportedException(write, "a parameter of a primary constructor written in an initializer");

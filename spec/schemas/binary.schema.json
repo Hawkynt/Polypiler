@@ -74,6 +74,7 @@
         "properties": {
           "opcode": { "type": "string", "pattern": "^0x([0-9A-F]{2}){1,4}$", "description": "The opcode bytes, 1 to 4, as upper-case hex: \"0xA9\", \"0xCB40\"." },
           "mnemonic": { "type": "string", "minLength": 1 },
+          "operands": { "type": "string", "description": "The operands in the assembler syntax of the CPU, with the placeholders the normative text defines for the bytes of the encoding (\"A,(IX+d)\", \"(nn),HL\"), empty for none. A table whose mode alone determines the operand leaves it out." },
           "mode": { "type": "string", "minLength": 1, "description": "The name of a mode of 'modes'." },
           "length": { "type": "integer", "minimum": 1, "description": "The instruction's size in bytes: the opcode bytes plus the mode's operandBytes." },
           "cycles": { "type": "integer", "minimum": 1 },

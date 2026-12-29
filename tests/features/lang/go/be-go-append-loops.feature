@@ -56,7 +56,7 @@ Feature: Go backend: loops that append an array
   Scenario: The bytes of a word are appended at once
     Given the JavaScript source "/** @param {uint32} w */ function u(w) { w = w >>> 0; return [w & 0xFF, (w >>> 8) & 0xFF, (w >>> 16) & 0xFF, (w >>> 24) & 0xFF]; } export function f(n) { const l = []; l.push(...u(((n | 0) + 258) >>> 0)); l.push(...u((n | 0) >>> 0)); return l.length * 1000 + l[0] * 10 + l[1]; }"
     When it is translated to Go
-    Then the package contains "binary.LittleEndian.AppendUint32(*l, "
+    Then the package contains "binary.LittleEndian.AppendUint32(l, "
     And "f" of 0 is 8021 and of 1 is 8031
 
   Scenario: Bytes in another order stay appended one by one

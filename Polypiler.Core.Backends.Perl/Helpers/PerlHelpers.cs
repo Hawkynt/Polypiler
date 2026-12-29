@@ -70,6 +70,8 @@ internal static class PerlHelpers {
   public const string HostWrite = "_ply_host_write";
   public const string HostPlatform = "_ply_host_platform";
   public const string HostSecure = "_ply_host_secure";
+  public const string HostMonotonicClock = "_ply_host_monotonic_clock";
+  public const string HostWallClock = "_ply_host_wall_clock";
 
   public static IReadOnlyList<string> Order { get; } = [
     FloatSignBit, FloatDivide, FloatDivide56, FloatRemainder, FloatRemainder56,
@@ -80,7 +82,8 @@ internal static class PerlHelpers {
     ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
     BigNormal, BigCompare, BigAdd, BigSubtract, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
     BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
-    BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure
+    BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure,
+    HostMonotonicClock, HostWallClock
   ];
 
   public static IReadOnlyDictionary<string, string> Bodies { get; } = new Dictionary<string, string> {
@@ -455,6 +458,24 @@ internal static class PerlHelpers {
           return $data;
       }
       """,
+    // The clocks of performance.now and Date.now (#2586) in nanoseconds, as the IR states them. The
+    // monotonic clock is CLOCK_MONOTONIC where Time::HiRes has it and the wall clock where it has not;
+    // the wall clock's seconds and microseconds stay integers, exact on a 64-bit perl.
+    [HostMonotonicClock] = """
+      sub _ply_host_monotonic_clock {
+          require Time::HiRes;
+          my $seconds = eval { Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()) };
+          $seconds = Time::HiRes::time() unless defined $seconds;
+          return int($seconds * 1000000000);
+      }
+      """,
+    [HostWallClock] = """
+      sub _ply_host_wall_clock {
+          require Time::HiRes;
+          my ($seconds, $microseconds) = Time::HiRes::gettimeofday();
+          return $seconds * 1000000000 + $microseconds * 1000;
+      }
+      """,
     [ToUint32] = """
       sub _ply_to_uint32 {
           my $v = $_[0];
@@ -473,6 +494,12 @@ internal static class PerlHelpers {
     [ParseIntEcma] = """
       sub _ply_parse_int_ecma {
           my ($s, $radix) = @_;
+          # 1 to 13 hex digits and nothing else at radix 16 are below 2^52, which hex() gives exactly (#3197); more than 8 are
+          # "non-portable" to a perl of 32-bit integers, where hex() gives the double, exact below 2^53 as well.
+          if (defined $radix && $radix == 16 && $s =~ /\A[0-9A-Fa-f]{1,13}\z/) {
+              no warnings 'portable';
+              return hex($s);
+          }
           my $ws = "\t\n\x0B\f\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";
           my $nan = unpack('d', pack('Q', 9221120237041090560));
           $s =~ s/\A[$ws]+//;

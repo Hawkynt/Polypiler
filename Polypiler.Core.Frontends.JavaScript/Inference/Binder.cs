@@ -42,7 +42,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   public IReadOnlyDictionary<string, Variable> Globals { get; init; } = new Dictionary<string, Variable>();
 
   /// <summary>The copy of a function each call the import gave one calls, by the callee of the call.</summary>
-  public IReadOnlyDictionary<Node, Candidate> Redirects { get; init; } = new Dictionary<Node, Candidate>();
+  public IReadOnlyDictionary<CallSite, Candidate> Redirects { get; init; } = new Dictionary<CallSite, Candidate>();
 
   /// <summary>The classes of the file by name, which a name that nothing else of the function names names.</summary>
   public IReadOnlyDictionary<string, ClassModel> Classes { get; init; } = new Dictionary<string, ClassModel>();
@@ -135,13 +135,34 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     BinaryExpression { Operator: Operator.StrictEquality or Operator.Equality or Operator.StrictInequality or Operator.Inequality } comparison
       when (Typeof(comparison.Left, comparison.Right) ?? Typeof(comparison.Right, comparison.Left)) is var (tested, kind)
         && model.Bindings.GetValueOrDefault(tested) is Variable variable
-      => new KindGuard(variable, side == (comparison.Operator is Operator.StrictEquality or Operator.Equality), kind),
+      => new KindGuard(variable, side == (comparison.Operator is Operator.StrictEquality or Operator.Equality), kind.Kind, kind.Member),
+    // The truth of a variable, and an && or || of tests (#2912): the false side of an && runs where any of its tests fails, the
+    // true side of an || where any holds. A test of a part that is no kind test decides nothing of an "any", and leaves "all" to the others.
+    Identifier tested when model.Bindings.GetValueOrDefault(tested) is Variable variable => new KindGuard(variable, side, Truth: true),
+    LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } both => this.Joined(both, side),
     _ => null
   };
 
-  /// <summary>The name of <c>typeof name</c> beside a string literal and the literal's text; <see langword="null"/> for anything else.</summary>
-  private static (Identifier Tested, string Kind)? Typeof(Expression operand, Expression other)
-    => operand is UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier tested } && other is StringLiteral { Value: var kind } ? (tested, kind) : null;
+  /// <summary>The guard of an <c>&amp;&amp;</c> or <c>||</c> of tests on a side: all of its parts' guards, or any of them; <see langword="null"/> where it decides nothing.</summary>
+  private KindGuard? Joined(LogicalExpression both, bool side) {
+    var all = side == (both.Operator == Operator.LogicalAnd);
+    var parts = new[] { this.KindTest(both.Left, side), this.KindTest(both.Right, side) };
+    if (all)
+      return parts.OfType<KindGuard>().ToList() is { Count: > 0 } known ? new KindGuard(known[0].Tested, true, Parts: known, All: true) : null;
+
+    return parts is [{ } left, { } right] ? new KindGuard(left.Tested, true, Parts: [left, right]) : null;
+  }
+
+  /// <summary>
+  /// The name of <c>typeof name</c>, or of <c>typeof name.length</c> (#2912), beside a string literal, the literal's text and the
+  /// member; <see langword="null"/> for anything else.
+  /// </summary>
+  private static (Identifier Tested, (string Kind, string? Member) Kind)? Typeof(Expression operand, Expression other) => (operand, other) switch {
+    (UnaryExpression { Operator: Operator.TypeOf, Argument: Identifier tested }, StringLiteral { Value: var kind }) => (tested, (kind, null)),
+    (UnaryExpression { Operator: Operator.TypeOf, Argument: MemberExpression { Computed: false, Object: Identifier tested, Property: Identifier { Name: "length" } } }, StringLiteral { Value: var kind })
+      => (tested, (kind, "length")),
+    _ => null
+  };
 
   /// <summary>The key of a member as the source spells it - a name, or <c>#name</c> for a private one - or <see langword="null"/> for a computed one.</summary>
   public static string? KeyOf(MemberExpression member) => member switch {
@@ -608,6 +629,8 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         foreach (var argument in creation.Arguments)
           this.Expression(argument);
 
+        model.Made.Add(created);
+
         if (created.Initial is { } constructor) {
           if (!model.Callees.Contains(constructor))
             model.Callees.Add(constructor);
@@ -682,9 +705,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       case MemberExpression member:
         this.Expression(member.Object);
         // An element or the length is taken; the name of the property is read from the source, whatever kind of name it is.
-        // A method with a callback is one of an array as well (#1329).
+        // A method with a callback is one of an array as well (#1329), and so is one that grows or shrinks it in place (#2934).
         if (member.Object is Identifier array && model.Bindings.GetValueOrDefault(array) is Variable used && !(member.Computed && this.IsKey(member.Property))
-            && (member.Computed || source[member.Property.Start..member.Property.End] == "length" || (member.Property is Identifier { Name: var method } && TypeInference.IsCallbackMethod(method))))
+            && (member.Computed || source[member.Property.Start..member.Property.End] == "length"
+              || (member.Property is Identifier { Name: var method } && (TypeInference.IsCallbackMethod(method) || method is "push" or "pop" or "shift" or "unshift" or "splice"))))
           used.UsedAsArray ??= member;
 
         if (member.Computed)
@@ -1104,13 +1128,17 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       case MemberExpression member when this.ClassNamed(member.Object) is { } owner && KeyOf(member) is { } key:
         return owner.Member(MemberKind.Method, key, true);
       case Identifier { Name: var name } identifier when !model.Bindings.ContainsKey(identifier):
-        return this.Redirects.GetValueOrDefault(identifier) ?? candidates.Find(candidate => !candidate.IsProperty && candidate.Name == name);
+        return this.Redirected(identifier) ?? candidates.Find(candidate => !candidate.IsProperty && candidate.Name == name);
       case MemberExpression { Computed: false, Property: Identifier { Name: var property } } member when Path(member.Object) is { } path && !model.Bindings.ContainsKey(path.Root):
-        return this.Redirects.GetValueOrDefault(member) ?? candidates.Find(candidate => candidate.IsProperty && candidate.Owner == path.Text && candidate.Name == property);
+        return this.Redirected(member) ?? candidates.Find(candidate => candidate.IsProperty && candidate.Owner == path.Text && candidate.Name == property);
       default:
         return null;
     }
   }
+  /// <summary>The copy a call of this function calls, or the one every function that makes the call calls (#2647, #2839).</summary>
+  private Candidate? Redirected(Node callee)
+    => this.Redirects.GetValueOrDefault(new(callee, model.Candidate.Name)) ?? this.Redirects.GetValueOrDefault(new(callee));
+
 
   /// <summary>The dotted path an expression of identifiers and plain properties spells, with the identifier it starts at.</summary>
   private static (string Text, Identifier Root)? Path(Node node) => node switch {

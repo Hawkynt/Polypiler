@@ -78,10 +78,10 @@ public sealed class JavaScriptArrayBufferViewTests {
     => Assert.That(() => IrInterpreter.Call(_imported.Module!, "past", [argument]), Throws.Exception);
 
   /// <summary>
-  /// Error paths: a buffer a typed array shares, one read as an array, one in a <c>let</c> and one a nested function reads are
+  /// Error paths: a buffer a typed array shares from an offset (#2926), one read as an array, one in a <c>let</c> and one a nested function reads are
   /// refused, as is a DataView index that is no number.
   /// </summary>
-  [TestCase("const buffer = new ArrayBuffer(4); const view = new DataView(buffer); const b = new Uint8Array(buffer); return view.getUint8(0) + b[0];", "new ArrayBuffer")]
+  [TestCase("const buffer = new ArrayBuffer(4); const view = new DataView(buffer); const b = new Uint8Array(buffer, 1); return view.getUint8(0) + b[0];", "new ArrayBuffer")]
   [TestCase("const buffer = new ArrayBuffer(4); const view = new DataView(buffer); return view.getUint8(0) + buffer.byteLength;", "new ArrayBuffer")]
   [TestCase("let buffer = new ArrayBuffer(4); const view = new DataView(buffer); return view.getUint8(0);", "new ArrayBuffer")]
   [TestCase("const buffer = new ArrayBuffer(4); const view = new DataView(buffer); const f = () => buffer; return view.getUint8(0);", "new ArrayBuffer")]
