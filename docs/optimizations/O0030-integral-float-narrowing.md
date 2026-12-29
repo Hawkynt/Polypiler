@@ -621,6 +621,64 @@ mixWhole(r, k, j) // t = uint32(r[0]); …; r[0] = int32(Rotl16(…))
 mashWords(r, k)
 ```
 
+The ECMA-262 text of a number asks for an integer as an index does ([#4025](https://github.com/Hawkynt/Polypiler/issues/4025)):
+below `2^53` a whole number is its digits, and `-0` is `0`, so nothing the integer loses is seen. `GoWholeTexts` puts a
+conversion around the number of each such text, runs `IrIntegralFloats`, and takes back the conversions that are still ones
+of an `f64`: a fraction, a parameter, a variable that grows without a bound. .NET's text writes `-0` and is left alone.
+
+```go
+// before
+description = "Test vector #" + plyFormatEcma(float64(index)+1.0)
+// after
+description = "Test vector #" + strconv.FormatInt(int64(index)+1, 10)
+```
+
+A remainder by a variable or a field that may be 0 is compared with a whole number by integers too
+([#4035](https://github.com/Hawkynt/Polypiler/issues/4035)): by 0 it is NaN, which equals nothing. `GoWholeRemainders` runs in front
+of the rest, reads the divisor twice, and takes a dividend that may trap into a variable first; a
+constant of the module that is not 0 is not tested. It must not fire on a
+remainder that is an index, whose trap would be another one, on an order, nor on an operand that is an `f64`.
+
+```go
+// before
+if math.Mod(float64(len(*k.InputBuffer)), float64(k.BlockSize)) != 0.0 {
+// after
+length := int32(len(*k.InputBuffer))
+if k.BlockSize == 0 || length%k.BlockSize != 0 {
+```
+
+A field of a class is an integer too ([#4059](https://github.com/Hawkynt/Polypiler/issues/4059)) where no caller of the
+package can name it and every value the module writes to it is a whole number below `2^53` and never `-0`. `GoWholeFields`
+runs in front of `GoFloatCounters`; the block a hash of Cipher fills was
+
+```go
+take := min(float64(blockSize)-b.pending, float64(total)-offset)
+for i := float64(0.0); i < take; i += 1.0 {
+	t := plyFloatToInt32Checked(b.pending + i)
+	b.held[t] = data[plyFloatToInt32Checked(offset+i)]
+}
+```
+
+and is
+
+```go
+take := min(blockSize-b.pending, total-offset)
+for i := int32(0); i < take; i++ {
+	b.held[b.pending+i] = data[offset+i]
+}
+```
+
+The values are found from below, over all functions of the module, until nothing grows. Beside the least and the greatest
+value of a place the pass keeps how places compare: from `take = min(size - p, total - offset)` follow `take + p <= size` and
+`take + offset <= total`, so that `p + take` and `offset + take` stay in their types. `p <= size` holds of every object as long
+as nothing but the constructor writes `size` and every write of `p` keeps it. A write through one variable is one to every
+object of the class; a call takes away what is known of the fields it may write, and a method called for its effect leaves what
+its fields hold at each of its ends. The field stays an `f64` where
+
+- a caller of the package can write it, or read it: `BlockSize` of a public class may be set to any number;
+- nothing bounds a step: a total, `length += take`, or a position compared with `===` alone;
+- a value may be a fraction, `-0` or a NaN, or the reference to the field is handed on.
+
 ### In C++
 
 `CppEmitter.Legalize` runs the pass with `i64` behind the conditions that are constants, and once more over the helpers
@@ -663,6 +721,23 @@ sum += ply_c_delta;
 ```
 
 A product a double may round, `ToUint32(a * b)` of two words, stays a call, and so does a fraction.
+
+Behind those two runs `CppWholeNumbers` ([#3883](https://github.com/Hawkynt/Polypiler/issues/3883)), which follows variables
+through the steps of loops that something else bounds, and parameters and results through the calls of the module, by the
+rules of [Go](#in-go). The conditions that are constants are looked for again behind it, since an interval decides some of
+them. A global whose number took the place of its last read is not written, and neither is a function or a global that only
+a branch switched off named: g++ reports each of them.
+
+```cpp
+// darkcrypt-gtea21.js, before
+static double sbox(std::uint32_t row, std::uint32_t col) { return static_cast<double>(ply_at(ply_deref(ply_g_sbox), …)); }
+double b0 = sbox(r0, (w >> 24) & 255u);
+return (((ply_float_to_int<std::uint32_t, true>(b0) << 24) | …
+// after
+static std::int32_t sbox_whole(std::uint32_t row, std::uint32_t col) { return static_cast<std::int32_t>(ply_at(ply_deref(ply_g_sbox), …)); }
+std::int32_t b0 = sbox_whole(r0, (w >> 24) & 255u);
+return (((static_cast<std::uint32_t>(b0) << 24) | …
+```
 
 What the emitter knows of the variables goes further ([#3612](https://github.com/Hawkynt/Polypiler/issues/3612)):
 `CppProvenRanges` asks `RangeAnalysis` for the state at every statement, and where the exact result is an `i32`, a sum,

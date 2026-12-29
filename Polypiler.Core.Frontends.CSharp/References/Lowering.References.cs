@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -29,12 +30,16 @@ internal sealed partial class Lowering {
   /// Whether the modifiers of a parameter only say how it is passed - <c>ref</c>, <c>out</c>, <c>in</c>,
   /// <c>ref readonly</c> - on a method of a static class, a local function or a method that is a function of the module, which take such
   /// parameters. A struct
-  /// passed by reference is still refused: a write of its field through the reference has no form yet.
+  /// passed by reference is still refused: a write of its field through the reference has no form yet. A cursor
+  /// is its fields (#3914), all of which have a value where <c>ref</c> or <c>in</c> passes it.
   /// </summary>
   private bool TakesByReference(IMethodSymbol method, IrLocal? receiver, ParameterSyntax parameter, IParameterSymbol symbol)
     => (this._loose.ContainsKey(method) || receiver is null && (method.MethodKind == MethodKind.Ordinary && (this.IsOwn(method) || this._cursors.ContainsKey(method.ContainingType)) || this._lifted.ContainsKey(method)))
-      && symbol.Type is not { TypeKind: TypeKind.Struct, SpecialType: SpecialType.None }
-      && parameter.Modifiers.All(modifier => modifier.Kind() is SyntaxKind.RefKeyword or SyntaxKind.OutKeyword or SyntaxKind.InKeyword or SyntaxKind.ReadOnlyKeyword);
+      && (symbol.Type is not { TypeKind: TypeKind.Struct, SpecialType: SpecialType.None } || this.HandedCursor(symbol) is not null)
+      && PassingOf(parameter).All(modifier => modifier.Kind() is SyntaxKind.RefKeyword or SyntaxKind.OutKeyword or SyntaxKind.InKeyword or SyntaxKind.ReadOnlyKeyword);
+
+  /// <summary>The modifiers of a parameter but <c>scoped</c> (#3915), which tells the compiler alone that no reference to what is passed is kept.</summary>
+  private static List<SyntaxToken> PassingOf(ParameterSyntax parameter) => [.. parameter.Modifiers.Where(modifier => !modifier.IsKind(SyntaxKind.ScopedKeyword))];
 
   /// <summary>
   /// The argument of a call of a method of the static class: the value for a parameter passed by value,

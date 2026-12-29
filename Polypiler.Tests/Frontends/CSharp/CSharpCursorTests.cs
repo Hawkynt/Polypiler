@@ -209,7 +209,6 @@ public sealed class CSharpCursorTests {
   public void Use_IsRefused(string body, string construct) => IsRefused(At + $"public static int F(int n) {{ {body} }}", construct);
 
   /// <summary>Test design 7: a parameter, a result, a field given to a member of the same cursor, a constructor with logic.</summary>
-  [TestCase(At + "private static int G(ref At at) => at.Value; public static int F(int n) { var a = new At(n); return G(ref a); }", "ref")]
   [TestCase(At + "private static At G(int n) => new At(n); public static int F(int n) => n;", "the ref struct At as a value")]
   [TestCase("private ref struct S { public int N; public void Go(ref int x) { x = 1; N += x; } } public static int F(int n) { var s = new S(); s.Go(ref s.N); return s.N; }", "a field of the ref struct S passed by reference to a member of it")]
   [TestCase("private ref struct S { private int _n; public S(int n) { if (n < 0) throw new Exception(); _n = n; } } public static int F(int n) { var s = new S(n); return n; }", "a constructor of a ref struct that does more than assign its fields")]
