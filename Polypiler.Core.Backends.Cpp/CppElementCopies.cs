@@ -131,10 +131,20 @@ internal sealed class CppElementCopies : CppMapper {
   private IrCall Copy(CppCopyLoop loop, IrExpr source) {
     var (from, to) = (IrType.ReadOnlySpan(loop.From), loop.Copy.Type);
     var name = Enumerable.Range(this._made.Count, int.MaxValue - this._made.Count).Select(number => $"$copy{number}").First(this._names.Add);
+    this._made.Add(Converting(name, from, to));
+    var array = source.Type.IsList ? new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(source.Type.Element!), [source]) : source;
+    return new(name, to, [new IrIntrinsic(IrIntrinsicOp.ViewOf, from, [array])]);
+  }
+
+  /// <summary>A function that makes an array of the elements of a view, each converted, which the writer has a constructor for.</summary>
+  /// <param name="name">Its name.</param>
+  /// <param name="from">The type of the view.</param>
+  /// <param name="to">The type of the array.</param>
+  public static IrFunction Converting(string name, IrType from, IrType to) {
     var (view, copy, at) = (new IrLocal("a", from), new IrLocal("r", to), new IrLocal("i", IrType.I32));
     IrExpr Ref(IrLocal local) => new IrLocalRef(local);
     var length = new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [Ref(view)]);
-    this._made.Add(new(name, false, to, [view], [copy, at], new([
+    return new(name, false, to, [view], [copy, at], new([
       new IrDeclare(copy, new IrNewArray(to, length)),
       new IrDeclare(at, new IrConst(IrType.I32, 0)),
       new IrWhile(new IrBinary(IrBinaryOp.Less, Ref(at), length), new([
@@ -142,9 +152,7 @@ internal sealed class CppElementCopies : CppMapper {
         new IrAssign(at, new IrBinary(IrBinaryOp.Add, Ref(at), new IrConst(IrType.I32, 1)))
       ])),
       new IrReturn(Ref(copy))
-    ])));
-    var array = source.Type.IsList ? new IrCollection(IrCollectionOp.ListCopyToArray, IrType.Array(source.Type.Element!), [source]) : source;
-    return new(name, to, [new IrIntrinsic(IrIntrinsicOp.ViewOf, from, [array])]);
+    ]));
   }
 
 }

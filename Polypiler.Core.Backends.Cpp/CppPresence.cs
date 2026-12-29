@@ -55,6 +55,10 @@ internal sealed class CppPresence {
   private readonly IrEffectTable _effects;
   private readonly IReadOnlySet<IrLocal> _tested;
   private readonly HashSet<string> _instances;
+
+  /// <summary>The functions that join views or copy one: their result is a new array.</summary>
+  private readonly HashSet<string> _joins;
+
   private readonly HashSet<IrExpr> _known = new(ReferenceEqualityComparer.Instance);
   private readonly HashSet<IrExpr> _open = new(ReferenceEqualityComparer.Instance);
 
@@ -74,6 +78,7 @@ internal sealed class CppPresence {
     this._tested = tested;
     this._instances = [.. module.Types.OfType<IrClassType>().SelectMany(type => type.Constructors.Select(constructor => constructor.Function)
       .Concat(type.Methods.Where(method => !method.IsStatic).Select(method => method.Function)))];
+    this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module)];
     foreach (var function in module.Functions)
       this.Walk(function);
   }
@@ -218,6 +223,7 @@ internal sealed class CppPresence {
   private bool IsPresent(IrExpr value, State state) => value switch {
     IrNew or IrStrConst or IrConstRef or IrNewArray or IrIntrinsic => true,
     IrCollection { Op: var op } => op is IrCollectionOp.ListNew or IrCollectionOp.ListOf or IrCollectionOp.ListFromArray or IrCollectionOp.ListCopyToArray or IrCollectionOp.MapNew or IrCollectionOp.SetNew,
+    IrCall { Function: var name } => this._joins.Contains(name),
     IrConditional choice => this.IsPresent(choice.WhenTrue, state) && this.IsPresent(choice.WhenFalse, state),
     _ => PlacesOf(value, this._shared).Any(state.Places.Contains)
   };
