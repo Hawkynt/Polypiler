@@ -118,6 +118,25 @@ array and gives a static one its first values. `OPTION BASE` sets the lower boun
 not give in the `DIM`, `REDIM` and `TYPE` statements after it in the source, up to the next one. `DATA` of the whole program, procedures included, is one table of strings with a read
 position; `READ` converts as `VAL` does, `RESTORE label` moves to the first item after the label.
 
+Under `--dialect pb36` the parser reads PB-Compiler's array initializer literals (#4127, docs/PB36-LANGUAGE.md
+"Array initializer literals"): `DIM a%() = { ... }` of values, ranges `lo TO hi` (counting down where `hi`
+is below `lo`) and spreads `..arr`. It lowers them as PB-Compiler does, to the `DIM` - from 0 to the count
+of the elements less one where the statement gives no bounds - and one store per element through the
+counters `PLYINITK&` and `PLYINITT&`; elements past the upper bound are dropped. An array with neither a
+suffix nor a type takes the widest type of its elements, by PB-Compiler's rules (`Binder.cs`, `Widest`):
+a real with an integer of more than four bytes is `EXT`, `/` types as `SINGLE` or `DOUBLE`, `^` as `EXT`,
+`\`, `MOD` and the bitwise operators as an integer. An empty `{}` or one that mixes strings and numbers
+gives such an array no type and is refused, and so is the bracketed `[ ... ]` that pb36 removed. Under
+pb35 the literal is a syntax error that names pb36.
+
+pb36 also computes integer `+`, `-`, `*` and negation exactly (#4166, `ExactIntegerArithmetic`): over
+operands of at most four bytes the result is the narrowest of `INTEGER`, `LONG` and `QUAD` that holds
+every value the operands allow, a literal counting as its value and a nested exact operation as the range
+it works out, so `A% * B%` is a `LONG`. A `QUAD` operand stays `QUAD` and wraps at 64 bits, and a store
+into a narrower variable wraps there. `PRINT`, `STR$` and `WRITE` write every digit of a `QUAD`
+(`ExactIntegerText`), where pb35 prints it as a real. Under `$ERROR OVERFLOW ON` the typing stays
+PowerBASIC 3.5's in both dialects.
+
 ## Output
 
 `PRINT` writes a number as `STR$` does, with a space after it; `;` and `,` separators, `TAB` and `SPC`
