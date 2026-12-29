@@ -885,6 +885,8 @@ an Array made empty and filled at indices no counter steps,
 as a table filled through a permutation,
 leaves holes and is a list of optional numbers whose holes read undefined,
 and any other Array throws a RangeError 'store past the end leaves a hole' (#2732);
+a store past the end of an Array of arrays built by index grows it with holes that read undefined (#3952),
+and a callback method that skips holes, as `forEach` and `map` do, is refused for an Array that may have them;
 an element read outside a list of objects is null and a store past its end grows it with null references,
 where the module never tells null from undefined at the value (#3372);
 a destructuring swap of a literal of lists is typed by the lists (#2758);
