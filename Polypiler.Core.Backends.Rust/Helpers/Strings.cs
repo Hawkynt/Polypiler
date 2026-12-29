@@ -422,6 +422,11 @@ internal static partial class Strings {
           value.expect("MissingValue")
       }
       """, []),
+    ["ply_value_cloned"] = ("""
+      fn ply_value_cloned<T: Clone>(value: &Option<T>) -> T {
+          value.as_ref().expect("MissingValue").clone()
+      }
+      """, []),
     ["ply_non_null"] = ("""
       fn ply_non_null<T>(value: &Option<T>) -> &T {
           value.as_ref().expect("NullReference")
