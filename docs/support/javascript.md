@@ -62,6 +62,11 @@ the variable,
 field,
 parameter or result it is read from widens with it,
 and a new copy is converted (#2428).
+A stated `T[]` of numbers nothing in the file decides,
+a parameter of a method only callers outside reach,
+passed where JSDoc states elements that do not hold its own,
+is an Array,
+and the parameter takes the elements of both (#3540).
 An Array written past its length is a list unless the write is proven inside it,
 an array pushed into a list of lists is one of them,
 and a typed array handed to a list a function only reads is copied into it (#2431),
