@@ -25,8 +25,11 @@ public sealed class JavaScriptBigIntVariantTests {
   private static string Source(string big, string expression)
     => $"export function f(n) {{ const v = n === 0 ? {big} : 'x'; try {{ return String({expression}); }} catch (e) {{ return e instanceof TypeError ? 'TypeError' : e instanceof RangeError ? 'RangeError' : 'other'; }} }}";
 
-  /// <summary>The fixture of the issue: a BigInt or a Number in one place, its text, its kind, its equalities and a bitwise operator that mixes.</summary>
-  private const string Mix = "/** @param {int32} n @returns {string} */\nexport function mix(n) {\n  const v = n === 0 ? 5n : 5;\n"
+  /// <summary>
+  /// The fixture of the issue: a BigInt, a Number or a string in one place, its text, its kind, its equalities and a bitwise operator
+  /// that mixes. A place only BigInts and Numbers reach is their union (#3015), so the string makes it a variant.
+  /// </summary>
+  private const string Mix = "/** @param {int32} n @returns {string} */\nexport function mix(n) {\n  const v = n === 0 ? 5n : n === 1 ? 5 : 'x';\n"
     + "  const s = String(v) + ',' + typeof v + ',' + (v === 5) + ',' + (v == 5);\n"
     + "  try { return s + ',' + String(v ^ 3n); } catch (e) { return s + ',' + (e instanceof TypeError ? 'TypeError' : 'other'); }\n}";
 
@@ -137,12 +140,12 @@ public sealed class JavaScriptBigIntVariantTests {
     Assert.That((Run(0), Run(1)), Is.EqualTo((ofBig, ofText)));
   }
 
-  /// <summary>Scenarios of the issue: a BigInt in the variant, and a Number in the place mixed with a BigInt, as node gives them.</summary>
+  /// <summary>Scenarios of the issue: a BigInt in the variant, a Number in the place mixed with a BigInt, and the string, as node gives them.</summary>
   [Test]
   public void TheFixture_GivesNodesValue() {
     var result = JavaScriptFrontend.Import("v1.mjs", Mix);
     Assert.That(result.Diagnostics, Is.Empty, () => string.Join("\n", result.Diagnostics));
-    Assert.That(new[] { 0, 1 }.Select(n => IrInterpreter.Call(result.Module!, "mix", [n])), Is.EqualTo(new[] { "5,bigint,false,true,6", "5,number,true,true,TypeError" }));
+    Assert.That(new[] { 0, 1, 2 }.Select(n => IrInterpreter.Call(result.Module!, "mix", [n])), Is.EqualTo(new[] { "5,bigint,false,true,6", "5,number,true,true,TypeError", "x,string,false,false,TypeError" }));
   }
 
   /// <summary>The fixture and rows of each class of operator, translated by the command to C#, compiled and called, give what node gives; and to JavaScript, a script the profile takes.</summary>
@@ -191,6 +194,14 @@ public sealed class JavaScriptBigIntVariantTests {
     var result = JavaScriptFrontend.Import("snippet.mjs", "export function f(n) { let x = 1; if (n > 0) x = 'a'; if (n > 1) x = 2n; return String(x * x); }");
     Assert.That(result.Diagnostics, Is.Empty, () => string.Join("\n", result.Diagnostics));
     Assert.That(new[] { 0.0, 1.0, 2.0 }.Select(n => IrInterpreter.Call(result.Module!, "f", [n])), Is.EqualTo(new[] { "1", "NaN", "4" }));
+  }
+
+  /// <summary>A BigInt or a Number that a string joins is a variant that holds the member each gives, as node gives "1number", "2bigint" and "astring".</summary>
+  [Test]
+  public void AUnionAnotherKindJoins_IsAVariant() {
+    var result = JavaScriptFrontend.Import("snippet.mjs", "export function f(n) { let x = 1; if (n > 0) x = 2n; if (n > 1) x = 'a'; return String(x) + typeof x; }");
+    Assert.That(result.Diagnostics, Is.Empty, () => string.Join("\n", result.Diagnostics));
+    Assert.That(new[] { 0.0, 1.0, 2.0 }.Select(n => IrInterpreter.Call(result.Module!, "f", [n])), Is.EqualTo(new[] { "1number", "2bigint", "astring" }));
   }
 
   /// <summary>++ of a variant that may hold a BigInt steps by 1n where it holds one, which no helper does yet: refused by name.</summary>
