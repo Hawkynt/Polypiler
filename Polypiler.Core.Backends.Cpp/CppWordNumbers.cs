@@ -333,7 +333,7 @@ internal static partial class CppWordNumbers {
         number.Type = number.Integer;
 
       // A copy between two types of integers converts them: where one of both fits either type, it takes that of the other.
-      while (this.Flows.Select(flow => (From: flow.From.Root, To: flow.To.Root)).FirstOrDefault(flow => flow.From.Type is { } from && flow.To.Type is { } to && from != to && (from == IrType.I32 ? flow.From : flow.To).IsOfEither) is ({ } first, { } second))
+      while (this.Flows.Select(flow => (From: flow.From.Root, To: flow.To.Root)).FirstOrDefault(flow => flow.From.Type is { } from && flow.To.Type is { } to && from != to && (from == IrType.I32 ? flow.From : flow.To).IsOfEither) is ( { } first, { } second))
         first.Type = second.Type = IrType.U32;
     }
 
