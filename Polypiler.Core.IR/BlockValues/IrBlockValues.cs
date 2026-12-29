@@ -244,8 +244,17 @@ public static class IrBlockValues {
       return IrTree.With(expression, hoisted);
     }
 
-    /// <summary>Whether a node evaluates all its operands, left to right, before it does anything else.</summary>
-    private static bool Ordered(IrExpr expression) => expression is IrCall or IrNew or IrStructNew or IrCollection or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf };
+    /// <summary>
+    /// Whether a node evaluates all its operands, left to right, before it does anything else: a call, a construction, an
+    /// operator other than <c>&amp;&amp;</c> and <c>||</c>, a concatenation (#4303). A method of a struct is not, as a
+    /// temporary of its receiver would be a copy the method changes.
+    /// </summary>
+    private static bool Ordered(IrExpr expression) => expression switch {
+      IrCall or IrNew or IrStructNew or IrCollection or IrInvoke or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf or IrIntrinsicOp.StrConcat } => true,
+      IrMethodCall call => call.Target is not { Type.IsStruct: true },
+      IrBinary binary => binary.Op is not (IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr),
+      _ => false
+    };
 
     /// <summary>An expression whose block values are calls of lambdas, and whose lambdas hold none.</summary>
     private IrExpr Expression(IrExpr expression) {

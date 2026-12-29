@@ -186,7 +186,7 @@ internal sealed partial class KotlinLowerer {
       case KMember member:
         return this.Member(member);
       case KCall call:
-        return this.Call(call, expected);
+        return this.InPlace(call, () => this.Call(call, expected));
       case KIndex index:
         return this.Index(index);
       case KPrefix prefix:

@@ -781,7 +781,7 @@ codes:
     rule: ir.blockvalue.form
     area: ir
     owner: "#1994"
-    surfaces: "standard error of polypiler translate, from IrBlockValues.Refusals after legalization, for a function that still holds a block value - an assignment or a comma inside a JavaScript expression under &&, || or ?:, in a loop's condition or after another operand - when the target's profile names no form for it; and from AlternativeSelection.Refusals in a backend's check, as 'an alternative that legalization did not select', for a function that still holds an alternative of a recovered operation (ADR 0400, #2194)"
+    surfaces: "standard error of polypiler translate, from IrBlockValues.Refusals after legalization, for a function that still holds a block value - an assignment or a comma inside a JavaScript expression under &&, || or ?:, in a loop's condition or after an operand no temporary can hold (an argument passed by reference, the receiver of a method of a struct) - when the target's profile names no form for it; and from AlternativeSelection.Refusals in a backend's check, as 'an alternative that legalization did not select', for a function that still holds an alternative of a recovered operation (ADR 0400, #2194)"
   - code: PLY0103
     severity: error
     exit: UnsupportedConstruct

@@ -286,6 +286,26 @@ public sealed class IrBlockValueTests {
     Assert.That(F(lowered).Locals.Select(local => local.Name), Is.SupersetOf(new[] { "$spill0", "$spill1" }).And.Not.Contains("$spill2"));
   }
 
+  /// <summary>
+  /// #4303: an operator and a concatenation evaluate both operands, left to right: the block value of the right one runs
+  /// in front of the statement, after a temporary holds the left one; under <c>&amp;&amp;</c> it stays where it is.
+  /// </summary>
+  [Test]
+  public void BlockValue_AfterTheLeftOperandOfAnOperator_RunsInFront_AfterATemporaryOfIt() {
+    var sum = Module([T], new IrAssign(Y, Add(new IrBinary(IrBinaryOp.Multiply, R(X), I(1)), PostIncrement())));
+    var lowered = Lowered(sum, 610, 610);
+    Assert.That(IrTree.Nodes(F(lowered).Body).OfType<IrLambda>(), Is.Empty);
+    Assert.That(F(lowered).Locals.Select(local => local.Name), Does.Contain("$spill0"));
+    var s = new IrLocal("s", IrType.String);
+    IrExpr Unit(IrExpr code) => new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [new IrConvert(IrType.U16, Add(code, I(60)), IrConversion.Wrap)]);
+    var text = new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [Unit(R(X)), Unit(PostIncrement())]);
+    var first = new IrConvert(IrType.I32, new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [R(s), I(0)]), IrConversion.Wrap);
+    var concatenated = Module([T, s], new IrDeclare(s, text), new IrAssign(Y, first));
+    Assert.That(IrTree.Nodes(F(Lowered(concatenated, 665, 665)).Body).OfType<IrLambda>(), Is.Empty);
+    var both = Module([T], new IrAssign(Y, new IrConditional(new IrBinary(IrBinaryOp.LogicalAnd, R(Flag), new IrBinary(IrBinaryOp.Equal, PostIncrement(), I(5))), I(1), I(0))));
+    Assert.That(IrTree.Nodes(F(Lowered(both, 601, 500)).Body).OfType<IrLambda>(), Has.Exactly(1).Items);
+  }
+
   /// <summary>#2445: an argument passed by reference before the block value is no value to hold: the block value stays where it is.</summary>
   [Test]
   public void BlockValue_AfterAnArgumentPassedByReference_StaysWhereItIs() {

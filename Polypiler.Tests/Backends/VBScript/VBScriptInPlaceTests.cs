@@ -203,7 +203,9 @@ public sealed class VBScriptInPlaceTests {
     var block = new IrBlockValue(new IrBlock([new IrAssign(_x, got)]), R(_x));
     IEnumerable<string> Refusals(IrExpr result) => IrBlockValues.Refusals(
       VBScriptEmitter.Legalize(new IrModule("Later", [Function("Run", IrType.Async(IrType.I32), [_x], new IrReturn(result))]), () => Polypiler.Cli.PrecomputedImplementations.Module), "vbscript").Select(refusal => refusal.Code);
-    Assert.That(Refusals(Bin(IrBinaryOp.Add, R(_x), block)), Is.EqualTo(new[] { "PLY0102" }));
+    Assert.That(Refusals(new IrConditional(Bin(IrBinaryOp.Equal, R(_x), I(0)), block, I(1))), Is.EqualTo(new[] { "PLY0102" }));
+    // After an operand, a temporary holds the operand and the statement runs in front (#4303).
+    Assert.That(Refusals(Bin(IrBinaryOp.Add, R(_x), block)), Is.Empty);
     Assert.That(Refusals(Bin(IrBinaryOp.Add, block, R(_x))), Is.Empty);
   }
 
