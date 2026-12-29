@@ -194,7 +194,9 @@ beside them open. A value any other statement reads once, right behind it, stand
 behind the passes that make lists slices): `temp := slices.Clone(right)`, `return concat(a, b)`,
 `for _, b := range blocks(x)`, `h.W = new(slices.Clone(w))` for `&t`. It does where each other part of the statement reads
 only what no call can write and cannot panic, or the value does, or neither writes anything, or both are calls and the
-part stands behind the value; behind `&&` and `||` stands only what neither writes nor panics. A constant, a product
+part stands behind the value. A conversion, `len` and `append` are no calls: the go compiler reads the field of
+`float64(h.U) + h.next()` behind the call. Of a function of the package and a read that may panic the first stays first, and so
+does an argument in front of a receiver that may be `nil`; behind `&&` and `||` stands only what neither writes nor panics. A constant, a product
 beside a sum, which Go may round once, the receiver of a method and what is sliced keep their name. A variable without a first value, `var t *string`, which for one the IR only binds inside an
 expression stands at the top of the function, is declared with the value it gets, `t := a.Name`, where that assignment
 is the first statement to name it and stands among the same ones
