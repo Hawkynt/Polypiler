@@ -33,7 +33,8 @@ internal sealed partial class TypeInference {
       return null;
 
     var field = new ClassField(key, new Variable(ClassModel.IrName(key), store.Left, false), null) {
-      Undefined = new Identifier("undefined") { Range = store.Range, Location = store.Location }
+      Undefined = new Identifier("undefined") { Range = store.Range, Location = store.Location },
+      IsLate = true
     };
     starting.Fields.Add(field);
     this.Reach(field.Variable, JsType.UndefinedValue, store);

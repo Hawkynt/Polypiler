@@ -152,6 +152,8 @@ internal sealed partial class TypeInference {
           extension.Fields.Add(field);
         }
 
+        // The copy lacks the key where the object it is taken from does (#3832).
+        field.IsLate |= type.Field(key) is { IsLate: true };
         var value = copied ? type.Field(key)?.Variable.Type ?? JsType.Unknown : this.Of(store.Right);
         changed |= this.Reach(field.Variable, value.Stored(), store.Right);
       }

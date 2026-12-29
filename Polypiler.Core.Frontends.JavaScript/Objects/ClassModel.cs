@@ -43,6 +43,12 @@ internal sealed record ClassField(string Key, Variable Variable, Node? Initializ
   /// <summary>What the constructor stores into the field first: its value, <c>undefined</c> where it has none, or <see langword="null"/>.</summary>
   public Node? Start => this.Initializer ?? this.Undefined;
 
+  /// <summary>
+  /// Whether a store outside the constructor adds the field, <c>tests[i].key = k</c> (#2378), or a copy of the keys of an object
+  /// takes it from such a field: an object the store never reached has the field, which holds undefined, and lacks the key.
+  /// </summary>
+  public bool IsLate { get; set; }
+
   /// <summary>Whether the field is private, <c>#name</c>.</summary>
   public bool IsPrivate => this.Key.StartsWith('#');
 
@@ -202,7 +208,7 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   /// class holds as the objects of that class do; otherwise the fields that are no private ones, the base class first.
   /// </summary>
   public IReadOnlyList<string> Keys => this.RecordKeys is { } record
-    ? [.. record, .. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => item.Undefined is not null && !record.Contains(item.Key)).Select(item => item.Key)]
+    ? [.. record, .. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => item.IsLate && !record.Contains(item.Key)).Select(item => item.Key)]
     : [.. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => !item.IsPrivate).Select(item => item.Key)];
 
   /// <summary>
