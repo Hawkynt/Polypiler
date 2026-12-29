@@ -527,6 +527,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       PbMember member => [member.Target],
       PbUnary unary => [unary.Operand],
       PbBinary binary => [binary.Left, binary.Right],
+      PbTernary ternary => [ternary.Condition, ternary.WhenTrue, ternary.WhenFalse],
       PbParenthesized parenthesized => [parenthesized.Inner],
       PbAny any => [any.Value],
       PbDeref deref => deref.Index is { } index ? [deref.Pointer, index] : [deref.Pointer],

@@ -132,6 +132,13 @@ into a narrower variable wraps there. `PRINT`, `STR$` and `WRITE` write every di
 (`ExactIntegerText`), where pb35 prints it as a real. Under `$ERROR OVERFLOW ON` the typing stays
 PowerBASIC 3.5's in both dialects.
 
+The pb36 ternary `IF(c, a, b)` (#4198, "Ternary IF()") is an expression of the arms' common type - the
+binder's widest of two numbers, `STRING` of two strings, an error when they are mixed - that evaluates
+only the arm the condition selects: an `IrConditional`, or, where an arm needs statements first (the
+temporary of an argument passed by reference), an `IF` into a temporary, so those run only on their side.
+The parser lowers `a ANDALSO b` to `IF(a, b <> 0, 0)` and `a ORELSE b` to `IF(a, -1, b <> 0)` as pbc does,
+at the precedence of `AND` and `OR`. pb35 refuses all three.
+
 ## Output
 
 `PRINT` writes a number as `STR$` does, with a space after it; `;` and `,` separators, `TAB` and `SPC`

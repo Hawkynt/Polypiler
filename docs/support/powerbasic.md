@@ -195,7 +195,8 @@ and prints a `QUAD` with every digit (#4166),
 and reads array initializer literals `DIM a%() = {10,
 20 TO 25,
 ..b}`,
-typing an array without suffix or type from its widest element (#4127).
+typing an array without suffix or type from its widest element (#4127),
+the ternary `IF(c, a, b)` and `ANDALSO`/`ORELSE`, which evaluate only what they need (#4198).
 Not yet:
 devices,
 `ON KEY`,

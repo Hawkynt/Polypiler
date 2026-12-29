@@ -331,6 +331,9 @@ internal sealed record PbUnary(string Operator, PbExpr Operand, PbAt At) : PbExp
 
 internal sealed record PbBinary(PbExpr Left, string Operator, PbExpr Right, PbAt At) : PbExpr(At);
 
+/// <summary>pb36's ternary <c>IF(condition, whenTrue, whenFalse)</c> (#4198), which evaluates only the arm it selects.</summary>
+internal sealed record PbTernary(PbExpr Condition, PbExpr WhenTrue, PbExpr WhenFalse, PbAt At) : PbExpr(At);
+
 /// <summary>An expression in parentheses, or an argument written <c>BYVAL</c>, which is passed as a value however the parameter is declared.</summary>
 internal sealed record PbParenthesized(PbExpr Inner, PbAt At, bool ByVal = false) : PbExpr(At);
 

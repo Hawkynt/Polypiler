@@ -121,6 +121,7 @@ internal sealed partial class PbLowerer {
     PbMember member => this.PlaceOf(member) is { Fields: null } place ? this.Read(place) : throw this.Unresolved(member.At, "a record is no value here"),
     PbUnary unary => this.Unary(unary),
     PbBinary binary => this.Binary(binary),
+    PbTernary ternary => this.Ternary(ternary),
     PbAny => throw this.Unresolved(expression.At, "ANY stands only in INSTR, TALLY, EXTRACT$ and REMOVE$"),
     PbDeref deref => this.Deref(deref) is { Fields: null } target ? this.Read(target) : throw this.Unresolved(deref.At, "a record is no value here"),
     _ => throw this.Unsupported(expression.At, expression.GetType().Name)
@@ -449,6 +450,34 @@ internal sealed partial class PbLowerer {
     };
   }
 
+  /// <summary>
+  /// pb36's <c>IF(c, a, b)</c> (#4198): the common type of the arms - the wider of two numbers, a string of two
+  /// strings - evaluated only on the side the condition takes. An arm that needs statements first (the
+  /// temporary of an argument passed by reference) makes the whole a branch into a temporary, so those run only
+  /// on their side too.
+  /// </summary>
+  private PbValue Ternary(PbTernary ternary) {
+    var before = this.TakePending();
+    var condition = this.Condition(ternary.Condition);
+    before.AddRange(this.TakePending());
+    var (whenTrue, truePending) = (this.Expression(ternary.WhenTrue), this.TakePending());
+    var (whenFalse, falsePending) = (this.Expression(ternary.WhenFalse), this.TakePending());
+    if (whenTrue.Type.IsString != whenFalse.Type.IsString)
+      throw this.Unresolved(ternary.At, "ternary IF() branches must be both numeric or both string");
+    var type = whenTrue.Type.IsString ? PbType.String
+      : this.TypeOf("", "", new PbTypeRef(Widest(whenTrue.Type.Kind, whenFalse.Type.Kind).ToString().ToUpperInvariant(), null, ternary.At), ternary.At);
+    var a = this.Converted(whenTrue, type, ternary.At);
+    truePending.AddRange(this.TakePending());
+    var b = this.Converted(whenFalse, type, ternary.At);
+    falsePending.AddRange(this.TakePending());
+    this._pending = before;
+    if (truePending.Count == 0 && falsePending.Count == 0)
+      return new(new IrConditional(condition, a, b), type);
+    var result = this._scope.NewLocal("PlyIf", type.Ir, Zero(type.Ir));
+    this._pending.Add(new IrIf(condition, new IrBlock([.. truePending, new IrAssign(result, a)]), new IrBlock([.. falsePending, new IrAssign(result, b)])));
+    return new(new IrLocalRef(result), type);
+  }
+
   /// <summary>The truth of a condition: a number that is not zero.</summary>
   private IrExpr Condition(PbExpr expression) {
     // AND and OR of relations whose right side calls nothing are the logical operators: both give the same truth, and short-circuiting skips nothing observable.
@@ -474,6 +503,7 @@ internal sealed partial class PbLowerer {
     PbParenthesized parenthesized => Calls(parenthesized.Inner),
     PbUnary unary => Calls(unary.Operand),
     PbBinary binary => Calls(binary.Left) || Calls(binary.Right),
+    PbTernary ternary => Calls(ternary.Condition) || Calls(ternary.WhenTrue) || Calls(ternary.WhenFalse),
     PbMember member => Calls(member.Target),
     _ => false
   };
