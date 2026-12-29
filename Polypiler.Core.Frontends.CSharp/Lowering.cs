@@ -73,7 +73,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var name = this._class?.Name ?? alone;
     this.FindTuples(parts);
     this.DeclareEnums(enums);
-    this.DeclareStructs([.. structs.Where(part => !IsRefStruct(part.Type))]);
+    this.FindStackedStructs(parts, structs);
+    this.DeclareStructs([.. structs.Where(part => !this.IsCursor(part))]);
     this.DeclareClasses(objects);
     this.DeclareCursors(structs);
     // A delegate type beside the class is checked once the types it may name are declared.
@@ -143,7 +144,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     }
 
     functions.AddRange(this.StructFunctions());
-    functions.AddRange(this.StructAdditionBodies());
+    functions.AddRange(this.StructMakers());
+    functions.AddRange(this.StructOperatorBodies());
     functions.AddRange(this.ClassBodies());
     functions.AddRange(this.StaticConstructors());
     functions.AddRange(this._initials.Values.Select(initial => initial.Function));
@@ -304,7 +306,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     this.Begin(name, receiver);
     RefuseSkipLocalsInit(node);
     this.RefuseUnordered(node, symbol);
-    var returnType = symbol.MethodKind is MethodKind.Constructor or MethodKind.StaticConstructor ? IrType.Void : this.Map(symbol.ReturnType, node is MethodDeclarationSyntax method ? method.ReturnType : node);
+    var returnType = symbol.MethodKind is MethodKind.Constructor or MethodKind.StaticConstructor ? this._making?.Type ?? IrType.Void : this.Map(symbol.ReturnType, node is MethodDeclarationSyntax method ? method.ReturnType : node);
     var parameters = receiver is null ? new List<IrLocal>() : [receiver];
     var syntax = declared.ToList();
     var defaults = new List<IrExpr>();
@@ -414,7 +416,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return async;
 
     if (type is INamedTypeSymbol stacked && this._cursors.ContainsKey(stacked))
-      throw new UnsupportedException(node, $"the ref struct {stacked.Name} as a value");
+      throw new UnsupportedException(node, $"{this._cursors[stacked].Described} as a value");
 
     if (type is INamedTypeSymbol named && this._structs.TryGetValue(named, out var declared))
       return IrType.Struct(declared);
@@ -537,7 +539,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         if (result.Expression is { } returned)
           this.Return(returned, into);
         else
-          into.Add(new IrReturn(null));
+          into.Add(new IrReturn(this._making is null ? null : this.Made()));
 
         break;
       default:
@@ -842,8 +844,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (model.GetSymbolInfo(assignment).Symbol is not IMethodSymbol operation)
       throw new UnsupportedException(assignment, assignment.Kind().ToString());
 
-    if (this._structAdditions.ContainsKey(operation))
-      throw new UnsupportedException(assignment, "compound assignment with a user-defined addition");
+    if (this.OperatorAssigned(assignment, operation, current) is { } combinedByOperator)
+      return combinedByOperator;
 
     var op = assignment.Kind() switch {
       SyntaxKind.AddAssignmentExpression => IrBinaryOp.Add,
@@ -934,6 +936,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.CollectionTarget(target, into, alsoRead) is { } listElement)
       return listElement;
 
+    if (this.IndexerTarget(target, into, alsoRead) is { } indexed)
+      return indexed;
+
     switch (target) {
       case IdentifierNameSyntax or MemberAccessExpressionSyntax when this.GlobalOf(target) is { } global:
         if (global.Type.IsArray)
@@ -950,6 +955,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
         var (array, index) = this.Written(this.Written(element.Expression), element, into, alsoRead);
         return (() => new IrArrayLoad(array, index), value => new IrStore(array, index, value));
+      case ThisExpressionSyntax:
+        throw new UnsupportedException(target, "this assigned as a whole");
       case MemberAccessExpressionSyntax member when this.FieldOf(member) is { } field:
         var place = this.Place(member.Expression, into, alsoRead);
         return (() => new IrFieldLoad(place, field), value => new IrFieldStore(place, field, value));
@@ -1016,6 +1023,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return this.Spread(collection, type) ?? (type.IsCollection ? EmptyCollection(collection, type) : type.IsView ? ToView(this.ArrayOf(IrType.Array(type.Element!), expression), type) : this.ArrayOf(type, expression));
     }
 
+    if (this.InsertedConversion(expression, info) is { } inserted)
+      return inserted;
+
     // A target-typed expression, such as c ? 4 : null for an int?, has no type of its own: it has the one it is converted to.
     var natural = this.Natural(expression, this.Map(info.Type ?? info.ConvertedType, expression));
     var converted = this.Map(info.ConvertedType, expression);
@@ -1068,8 +1078,11 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.ExceptionNatural(expression, type) is { } exceptionNode)
       return exceptionNode;
 
-    if (this.StructAddition(expression, type) is { } addition)
-      return addition;
+    if (this.StructOperator(expression, type) is { } operated)
+      return operated;
+
+    if (this.IndexerValue(expression, type) is { } indexed)
+      return indexed;
 
     if (this.CursorMember(expression, type) is { } cursorMember)
       return cursorMember;
@@ -1213,6 +1226,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       IdentifierNameSyntax or MemberAccessExpressionSyntax when this.GlobalOf(operand) is { } global => new IrGlobalRef(global),
       IdentifierNameSyntax when this.Value(operand) is IrLocalRef variable => variable,
       MemberAccessExpressionSyntax part when this.CursorVariable(part) is { IsReference: false } variable => new IrLocalRef(variable),
+      ElementAccessExpressionSyntax when this.IndexerOf(operand) is not null => throw new UnsupportedException(operand, "a step of an indexer whose value is used"),
       IdentifierNameSyntax when this.Value(operand) is IrRefLoad => throw new UnsupportedException(operand, "a step of a parameter passed by reference whose value is used"),
       ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element when this.CollectionOf(element.Expression) is not null
         => throw new UnsupportedException(operand, "a step of a list element whose value is used"),

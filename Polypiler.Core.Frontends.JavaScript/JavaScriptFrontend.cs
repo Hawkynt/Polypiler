@@ -462,9 +462,12 @@ public static partial class JavaScriptFrontend {
     Classes.Declare(classes, inference, diagnostics);
     // A class that hides a method of its base matters where the module may hold its objects: it, or a class below it, is made or exported (#2371).
     var made = Made(program);
-    bool Held(ClassModel type) => classes.Any(other => other.Lineage.Contains(type) && (other.IsPublic || made is null || made.Contains(other.Name)));
+    bool Makes(ClassModel type) => made is null || made.Contains(type.Name);
+    bool Holds(ClassModel type) => type.IsPublic || Makes(type);
+    bool Held(ClassModel type) => classes.Any(other => other.Lineage.Contains(type) && Holds(other));
     var lowering = new Lowering(inference) {
-      ModuleInitializer = collector.Initializer, Folded = folded, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))]
+      ModuleInitializer = collector.Initializer, Folded = folded, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))],
+      MayHold = Holds, Makes = Makes, Program = program
     };
     // What the module does when it is loaded runs only where its functions have state it could change; otherwise it is not looked at.
     var initializer = collector.Initializer;
@@ -551,6 +554,11 @@ public static partial class JavaScriptFrontend {
       Initializer = assigning?.Name ?? initializer?.Name,
       DynamicSemantics = lowering.Helpers.Count > 0 ? Semantics.Language : null
     };
+
+    // A module of no function, no type and no constant it hands out would be written as an empty one, which the importer would find without
+    // the values the file hands out: refused by name instead (#4146).
+    if (module is { Functions.Count: 0, Types.Count: 0 } && !module.Constants.Any(constant => constant.IsPublic))
+      diagnostics.Add(UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1));
 
     // An overridden method called on the object a constructor is making would run before the fields of the derived class have their values in C#'s order and after it in JavaScript's.
     foreach (var (_, call) in IrConstruction.VirtualCalls(module))

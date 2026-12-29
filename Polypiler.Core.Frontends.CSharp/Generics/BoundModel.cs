@@ -134,6 +134,8 @@ internal sealed class BoundModel {
 
   public IPropertySymbol? GetDeclaredSymbol(PropertyDeclarationSyntax node) => (IPropertySymbol?)this.Close(this.For(node).GetDeclaredSymbol(node));
 
+  public IPropertySymbol? GetDeclaredSymbol(IndexerDeclarationSyntax node) => (IPropertySymbol?)this.Close(this.For(node).GetDeclaredSymbol(node));
+
   public ISymbol? GetDeclaredSymbol(VariableDeclaratorSyntax node) => this.Close(this.For(node).GetDeclaredSymbol(node));
 
   public ISymbol? GetDeclaredSymbol(SingleVariableDesignationSyntax node) => this.Close(this.For(node).GetDeclaredSymbol(node));

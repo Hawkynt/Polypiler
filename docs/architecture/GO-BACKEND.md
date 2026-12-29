@@ -383,6 +383,8 @@ that uses a tree twice does not leave the check of its first read on the second.
 | equality of strings | `==`; `x != nil && *x == s` where one may be `null`; `plyEqualText(a, b)` where both may |
 | length or view of an array | `len(a)` where it is proven, otherwise `len(plyNotNilUint8s(a))`, which panics with `null reference`: Go's `len(nil)` is 0 |
 | element of a `null` array | `a[i]`, which panics with Go's own `index out of range` |
+| a test of `null` for `null`, which a parameter that is always `null` leaves (#4124) | its answer, a condition that is a constant |
+| a constant `null` that is read through (#4124) | the conversion of `nil` to its type, `[]uint8(nil)[i]`, `(*(*[]int32)(nil))[i]`, `(*K)(nil).A`, `*(*string)(nil)`; `nil` where Go knows the type |
 
 Arrays of strings that may be one array share the type of their elements (#3123): a variable, parameter, result,
 field or global is in one class with everything it is given. Where the module stores `null` in an array of the
@@ -681,6 +683,9 @@ Go indexes with an integer of any type and panics on every value outside the sli
 `plyConvInt64ToInt32`: `x[int64(i)*4+1]`, also of a list, a view, a step, a write and the word at `b[int64(i)*4:]`.
 Where the ranges show the index to be an `i32` it is computed on 32 bits if that takes no conversion (#3920):
 `x[i*4+1]` in a loop over `i`.
+A remainder of whole numbers is an index as well (#4168): `key[i%int32(len(key))]`, `w[(int64(p)+1)%int64(n)]`. By 0 it is
+NaN, whose conversion panicked; now Go's division does, with `integer divide by zero`. Outside of an index it is Go's `%`
+only where the divisor is shown to be above 0.
 Go's panic is then `index out of range` for `integer overflow`. The conversion stays
 
 - in a module that asks for a class of the library ([exceptions](#exceptions)), which can tell the two;

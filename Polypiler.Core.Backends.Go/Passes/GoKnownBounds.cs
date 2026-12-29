@@ -46,17 +46,21 @@ public sealed partial class GoKnownBounds {
     this._held = [.. blocks.SelectMany(block => block.Statements).OfType<IrDeclare>().Where(declaration => declaration.Initializer is { } value && IsLength(value) && written.GetValueOrDefault(declaration.Local) == 1).Select(declaration => declaration.Local)];
   }
 
+  /// <summary>Whether remainders of doubles are looked at too, <see cref="GoIntegerRemainders"/>.</summary>
+  private bool _narrows;
+
   /// <summary>The module without the bounds whose answer is known.</summary>
   /// <param name="module">The module.</param>
+  /// <param name="narrows">Whether a remainder of whole numbers whose divisor always is above 0 becomes one of integers as well (O0030, #4168).</param>
   /// <returns>The module rebuilt, or itself where it has none.</returns>
-  public static IrModule Run(IrModule module) {
+  public static IrModule Run(IrModule module, bool narrows = false) {
     ArgumentNullException.ThrowIfNull(module);
     var nulls = new Lazy<GoNullness>(() => GoNullness.Of(module));
     var functions = module.Functions.Select(function => {
-      if (!IrTree.Nodes(function.Body).Any(node => node is IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Type.IsInteger: true }))
+      if (!IrTree.Nodes(function.Body).Any(node => node is IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Type.IsInteger: true } || (narrows && GoIntegerRemainders.IsCandidate(node))))
         return function;
 
-      var body = new GoKnownBounds(function, nulls).Block(function.Body, true);
+      var body = new GoKnownBounds(function, nulls) { _narrows = narrows }.Block(function.Body, true);
       return ReferenceEquals(body, function.Body) ? function : function with { Body = body };
     }).ToList();
     return Same(functions, module.Functions) ? module : module with { Functions = functions };
@@ -173,6 +177,10 @@ public sealed partial class GoKnownBounds {
   }
 
   private IrExpr Expression(IrExpr expression, ProgramPoint? point) {
+    // From the outside in: what a remainder is converted to says more than the remainder.
+    if (this._narrows && this.Narrowed(expression, point) is { } narrowed)
+      expression = narrowed;
+
     if (expression is IrLambda lambda)
       return this.Block(lambda.Body, false) is var body && ReferenceEquals(body, lambda.Body) ? lambda : lambda with { Body = body };
 

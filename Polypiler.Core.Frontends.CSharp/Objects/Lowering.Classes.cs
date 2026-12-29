@@ -14,7 +14,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// static fields, constructors (also chained with <c>this(…)</c> or <c>base(…)</c>), instance and
 /// static methods, auto-properties and computed properties. Each becomes an <see cref="IrClassType"/>;
 /// its constructors and methods are functions of the module that take the receiver first. Generics,
-/// events, indexers, operators, finalizers, static constructors and <c>with</c> are refused by name.
+/// events, operators, finalizers, static constructors and <c>with</c> are refused by name.
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -99,7 +99,7 @@ internal sealed partial class Lowering {
   /// <summary>What a diagnostic calls a member a class of the subset cannot have.</summary>
   private static string? Refused(MemberDeclarationSyntax member) => member switch {
     EventDeclarationSyntax or EventFieldDeclarationSyntax => "an event",
-    IndexerDeclarationSyntax => "an indexer",
+    IndexerDeclarationSyntax => member.Parent is InterfaceDeclarationSyntax ? "an indexer of an interface" : null,
     OperatorDeclarationSyntax or ConversionOperatorDeclarationSyntax => "an operator",
     DestructorDeclarationSyntax => "a finalizer",
     BaseTypeDeclarationSyntax or DelegateDeclarationSyntax => member.Parent is InterfaceDeclarationSyntax ? "a type nested in an interface" : "a type nested in a generic class",
@@ -248,6 +248,11 @@ internal sealed partial class Lowering {
       this._methods[methodSymbol] = method;
       this.Body(declared, () => this.Function(method.Function, false, methodSymbol, member, member.ParameterList.Parameters,
         method.IsStatic ? null : Receiver(declared), null, member.Body, member.ExpressionBody?.Expression));
+    }
+
+    foreach (var member in members.OfType<IndexerDeclarationSyntax>()) {
+      this.Enter(member);
+      this.Indexer(member, declared, methods, names);
     }
 
     this.Enter(type);
@@ -528,7 +533,7 @@ internal sealed partial class Lowering {
   private IrExpr? ObjectNatural(ExpressionSyntax expression, IrType type) {
     switch (expression) {
       case ThisExpressionSyntax:
-        return this._receiver is { } receiver ? new IrLocalRef(receiver) : null;
+        return this._receiver is { } receiver ? new IrLocalRef(receiver) : this._making is null ? null : this.Made();
       // A reference in parentheses is the reference, not the object the operator around it converts it to.
       case ParenthesizedExpressionSyntax parenthesized when type.IsObject:
         return this.Natural(parenthesized.Expression, type);
