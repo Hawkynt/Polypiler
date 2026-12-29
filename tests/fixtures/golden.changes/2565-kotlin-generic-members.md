@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_GenericFunctions.kt.tree.golden: the tree of GenericFunctions.kt with its generic functions of an object, a companion and a class and its lambda-typed generics (#2565) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)

@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -71,4 +73,39 @@ public sealed class KotlinNullableTests {
     });
   }
 
+  // The statements the right side of ?: needs run only where the left holds none (#3991); each expected
+  // text is what kotlinc 2.4.21 printed for the same calls.
+  private const string Elvised = "var log = \"\"\nval m = mutableMapOf<String, Int>()\nfun look(k: String): Int = m[k] ?: 0.also { m[k] = it + 4 }\nfun p(a: Int): Int? = if (a < 0) null else a\nfun lets(a: Int): Int = p(a)?.let { y -> 1.also { log += if (it == 1) \"l\" else \"?\" } + y } ?: -1\n";
+
+  [TestCase("", "\"${look(\"x\")} ${look(\"x\")}\"", "0 4", TestName = "{m}(the cache of MediaDroyd)")]
+  [TestCase("fun g(a: Int): Int = p(a) ?: \"x\".let { log += \"r\"; it.length }\n", "\"${g(2)} $log\"", "2 ", TestName = "{m}(let, left holds)")]
+  [TestCase("fun g(a: Int): Int = p(a) ?: \"x\".let { log += \"r\"; it.length }\n", "\"${g(-1)} $log\"", "1 r", TestName = "{m}(let, left holds none)")]
+  [TestCase("fun g(a: Int, b: Int): Int = p(a) ?: p(b) ?: 3.also { log += \"c\" }\n", "\"${g(-1, 2)} $log\"", "2 ", TestName = "{m}(chain, second holds)")]
+  [TestCase("fun g(a: Int, b: Int): Int = p(a) ?: p(b) ?: 3.also { log += \"c\" }\n", "\"${g(-1, -1)} $log\"", "3 c", TestName = "{m}(chain, none holds)")]
+  [TestCase("fun g(a: Int, b: Int): Int = p(a) ?: p(b) ?: 3.also { log += \"c\" }\n", "\"${g(1, -1)} $log\"", "1 ", TestName = "{m}(chain, first holds)")]
+  [TestCase("fun g(s: String?): Int = s?.length ?: 0.also { log += \"s\" }\n", "\"${g(\"ab\")} $log\"", "2 ", TestName = "{m}(safe call, holds)")]
+  [TestCase("fun g(s: String?): Int = s?.length ?: 0.also { log += \"s\" }\n", "\"${g(null)} $log\"", "0 s", TestName = "{m}(safe call, null)")]
+  [TestCase("fun g(a: Int): Int = p(a) ?: throw IllegalStateException(\"e\" + 1.also { log += \"t\" })\n", "\"${g(3)} $log\"", "3 ", TestName = "{m}(throw, holds)")]
+  [TestCase("fun g(a: Int): Int = p(a) ?: throw IllegalStateException(\"e\" + 1.also { log += \"t\" })\n", "try {\n    \"${g(-1)}\"\n  } catch (e: IllegalStateException) {\n    \"${e.message} $log\"\n  }", "e1 t", TestName = "{m}(throw, none)")]
+  [TestCase("", "\"${lets(2)} $log\"", "3 l", TestName = "{m}(safe let, holds)")]
+  [TestCase("", "\"${lets(-2)} $log\"", "-1 ", TestName = "{m}(safe let, none)")]
+  [TestCase("fun g(a: Int): String = when (val v = p(a) ?: 9.also { log += \"w\" }) {\n  9 -> \"nine\"\n  else -> \"v$v\"\n}\n", "\"${g(4)} $log\"", "v4 ", TestName = "{m}(when subject, holds)")]
+  [TestCase("fun g(a: Int): String = when (val v = p(a) ?: 9.also { log += \"w\" }) {\n  9 -> \"nine\"\n  else -> \"v$v\"\n}\n", "\"${g(-4)} $log\"", "nine w", TestName = "{m}(when subject, none)")]
+  [TestCase("fun g(a: Int, b: Int): Int = (p(a) ?: 5.also { log += \"n\" }) + (p(b) ?: 6.also { log += \"m\" })\n", "\"${g(1, -1)} $log\"", "7 m", TestName = "{m}(two in one expression, second)")]
+  [TestCase("fun g(a: Int, b: Int): Int = (p(a) ?: 5.also { log += \"n\" }) + (p(b) ?: 6.also { log += \"m\" })\n", "\"${g(-1, 1)} $log\"", "6 n", TestName = "{m}(two in one expression, first)")]
+  [TestCase("fun g(c: Boolean, a: Int): Int = if (c) p(a) ?: 7.also { log += \"i\" } else 0\n", "\"${g(false, -1)} $log\"", "0 ", TestName = "{m}(in a branch not taken)")]
+  [TestCase("fun g(c: Boolean, a: Int): Int = if (c) p(a) ?: 7.also { log += \"i\" } else 0\n", "\"${g(true, 2)} $log\"", "2 ", TestName = "{m}(in a branch, holds)")]
+  [TestCase("fun g(c: Boolean, a: Int): Int = if (c) p(a) ?: 7.also { log += \"i\" } else 0\n", "\"${g(true, -2)} $log\"", "7 i", TestName = "{m}(in a branch, none)")]
+  public void TheRightSideOfElvis_RunsOnlyWhereTheLeftHoldsNone(string function, string text, string expected)
+    => Assert.That(Run(Elvised + function + "fun f(): String {\n  log = \"\"\n  return " + text + "\n}"), Is.EqualTo(expected));
+
+  // The C# keeps the right side lazy as well: legalized, a value with statements becomes a branch of its own.
+  [Test]
+  public void InCSharp_TheRightSideOfElvisRunsOnlyWhereTheLeftHoldsNone() {
+    const string source = Elvised + "fun g(a: Int, b: Int): Int = (p(a) ?: 5.also { log += if (it == 5) \"n\" else \"?\" }) + (p(b) ?: 6.also { log += if (it == 6) \"m\" else \"?\" })\n"
+      + "fun h(s: String?): Int = s?.length ?: 0.also { log += if (it == 0) \"s\" else \"?\" }\n"
+      + "fun f(): String {\n  val first = \"${look(\"x\")} ${look(\"x\")}\"\n  log = \"\"\n  val second = \"${g(1, -1)} ${h(\"ab\")} ${h(null)} ${lets(2)} $log\"\n  return first + \"|\" + second\n}";
+    var text = LegalizedCSharp.Emit(Import(source), CSharpProfile.Default)[0].Content;
+    Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, []), Is.EqualTo("0 4|7 2 0 3 msl"));
+  }
 }
