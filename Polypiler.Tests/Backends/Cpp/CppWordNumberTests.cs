@@ -385,6 +385,113 @@ public sealed class CppWordNumberTests {
     Assert.That(Of(false, IrDispatch.Virtual), Is.EqualTo("C.mix(f64[]):void; C.ctor(f64):void"));
   });
 
+  // ---- Fields (#4292) --------------------------------------------------------------------------
+
+  /// <summary>A class with one field, and an object of it.</summary>
+  private sealed class Holder {
+
+    public Holder(IrType type, string name = "_v", IrVisibility visibility = IrVisibility.Public, bool isRecord = false, bool isShape = false, bool isProperty = false) {
+      this.Class = new("C") { IsSealed = true, IsRecord = isRecord, IsShape = isShape };
+      this.Field = new(name, type, false) { Visibility = visibility };
+      this.Class.Define([this.Field]);
+      this.Class.Inherit(null, []);
+      this.Class.DefineMembers([new IrConstructor("C.ctor")], [], isProperty ? [new IrProperty("V", type) { BackingField = this.Field, HasSetter = true }] : [], []);
+      this.Object = L("o", IrType.Object(this.Class));
+    }
+
+    public IrClassType Class { get; }
+
+    public IrField Field { get; }
+
+    public IrLocal Object { get; }
+
+    public IrFieldLoad Read => new(R(this.Object), this.Field);
+
+    public IrFieldStore Write(IrExpr value) => new(R(this.Object), this.Field, value);
+
+    public IrModule Module(IrStmt[] body, params IrFunction[] others)
+      => CppWordNumberTests.Module([new IrDeclare(this.Object, new IrNew(this.Object.Type, this.Class.Constructors[0], [])), .. body], [.. others, Own("C.ctor", IrType.Void, [L("self", this.Object.Type)])]) with { Types = [this.Class] };
+
+    /// <summary>The type of the field in the end, the module run before and after.</summary>
+    public string Becomes(IrStmt[] body, params IrFunction[] others) => Becomes(this.Module(body, others));
+
+    public static string Becomes(IrModule module) => Lowered(module).Types.OfType<IrClassType>().Single(type => type.Name == "C").Fields[0].Type.ToString();
+
+  }
+
+  private static IrStmt[] Kept(Holder holder) => [holder.Write(Float(R(_n))), new IrReturn(Xor(Word(holder.Read), Word(holder.Read)))];
+
+  [Test]
+  public void AFieldReadAsAWordOrGivenWholeNumbers_IsAnInteger() => Assert.Multiple(() => {
+    var holder = new Holder(IrType.F64);
+    Assert.That(holder.Becomes(Kept(holder)), Is.EqualTo("i32"));
+    Assert.That(holder.Becomes([holder.Write(R(_y)), new IrReturn(Xor(Word(holder.Read), Word(holder.Read)))]), Is.EqualTo("u32"), "fractions");
+    Assert.That(holder.Becomes([holder.Write(R(_y)), new IrReturn(new IrConditional(Bin(IrBinaryOp.Less, holder.Read, F64(0.5)), Word(holder.Read), I(1)))]), Is.EqualTo("f64"), "a fraction compared");
+    Assert.That(holder.Becomes([new IrReturn(I(0))]), Is.EqualTo("f64"), "nothing reads it");
+    // The 0 it begins with, and through a variable.
+    Assert.That(holder.Becomes([new IrIf(Bin(IrBinaryOp.Less, R(_n), I(0)), Block(holder.Write(Float(R(_n)))), null), new IrDeclare(_v, holder.Read), new IrReturn(Word(R(_v)))]), Is.EqualTo("i32"));
+  });
+
+  [TestCase(4294967295.0, "u32")]
+  [TestCase(4294967296.0, "f64")]
+  public void AFieldReadAsAFloat_HoldsWhatItsTypeDoes(double value, string expected) {
+    var holder = new Holder(IrType.F64);
+    var above = new IrIf(Bin(IrBinaryOp.Less, holder.Read, R(_y)), Block(new IrReturn(I(1))), null);
+    Assert.That(holder.Becomes([holder.Write(F64(value)), above, new IrReturn(Xor(Word(holder.Read), Word(holder.Read)))]), Is.EqualTo(expected));
+  }
+
+  [Test]
+  public void AnArrayOrAListInAField_IsOneWithWhatItCameFromAndGoesTo() => Assert.Multiple(() => {
+    var array = new Holder(_array);
+    IrStmt[] body = [new IrDeclare(_a, ArrayOf(Float(R(_n)), F64(7))), array.Write(R(_a)), new IrDeclare(_b, array.Read),
+      new IrStore(array.Read, I(0), Float(Xor(Word(At(_b, I(1))), Word(At(_b, I(0)))))), new IrReturn(Word(new IrArrayLoad(array.Read, I(0))))];
+    Assert.That(array.Becomes(body), Is.EqualTo("i32[]"));
+    Assert.That(Locals(array.Module(body)), Is.EqualTo("o:C, a:i32[], b:i32[]"));
+
+    var list = new Holder(_list);
+    Assert.That(list.Becomes([list.Write(List(IrCollectionOp.ListNew, _list)), new IrExprStmt(List(IrCollectionOp.ListAdd, IrType.Void, list.Read, Float(R(_n)))), new IrReturn(Word(List(IrCollectionOp.ListGet, IrType.F64, list.Read, I(0))))]), Is.EqualTo("list<i32>"));
+    // Others may give it an array with a fraction in it.
+    Assert.That(array.Becomes(body, Function("take", IrType.Void, [array.Object, _a], array.Write(R(_a)))), Is.EqualTo("f64[]"));
+  });
+
+  [TestCase("v", IrVisibility.Private, "i32")]
+  [TestCase("v", IrVisibility.Internal, "i32")]
+  [TestCase("_v", IrVisibility.Public, "i32")]
+  [TestCase("v", IrVisibility.Public, "f64")]
+  public void AFieldOthersMayName_Stays(string name, IrVisibility visibility, string expected) {
+    var holder = new Holder(IrType.F64, name, visibility);
+    Assert.That(holder.Becomes(Kept(holder)), Is.EqualTo(expected));
+  }
+
+  [Test]
+  public void AFieldSomethingElseDependsOn_Stays() => Assert.Multiple(() => {
+    var property = new Holder(IrType.F64, isProperty: true);
+    Assert.That(property.Becomes(Kept(property)), Is.EqualTo("f64"), "property");
+    var shape = new Holder(IrType.F64, isShape: true);
+    Assert.That(shape.Becomes(Kept(shape)), Is.EqualTo("f64"), "shape");
+
+    var record = new Holder(IrType.F64, isRecord: true);
+    Assert.That(record.Becomes(Kept(record)), Is.EqualTo("f64"), "record");
+    var held = new Holder(IrType.F64);
+    var contract = new IrInterfaceType("I");
+    contract.DefineMembers([], [new IrProperty("P", held.Object.Type)], []);
+    Assert.That(Holder.Becomes(held.Module(Kept(held)) with { Types = [held.Class, contract] }), Is.EqualTo("f64"), "an interface names the class");
+
+    var lent = new Holder(IrType.F64);
+    var place = new IrLocal("p", IrType.F64) { Mode = IrLocalMode.Ref };
+    var set = Own("set", IrType.Void, [place], new IrRefStore(place, F64(0.5)));
+    Assert.That(lent.Becomes([.. Kept(lent)[..^1], new IrExprStmt(Call("set", IrType.Void, new IrRef(lent.Read))), Kept(lent)[^1]], set), Is.EqualTo("f64"), "by reference");
+  });
+
+  /// <summary>A closure is not walked: what it reads or writes stays.</summary>
+  [TestCase(true)]
+  [TestCase(false)]
+  public void AFieldOfAClosure_Stays(bool isRead) {
+    var holder = new Holder(IrType.F64);
+    var lambda = IrLambda.Of([], IrType.I32, [], isRead ? Block(new IrReturn(Word(holder.Read))) : Block(new IrIf(B(true), Block(holder.Write(F64(3))), null), new IrReturn(I(2))));
+    Assert.That(holder.Becomes([.. Kept(holder)[..^1], new IrDeclare(_i, new IrInvoke(IrType.I32, lambda, [])), new IrReturn(Xor(R(_i), Word(holder.Read)))]), Is.EqualTo("f64"));
+  }
+
   /// <summary>Functions that pass numbers and arrays to each other at random, with fractions and shared arrays among them, give what they gave.</summary>
   [Test]
   public void RandomModules_KeepTheirResults() {

@@ -7,8 +7,8 @@ namespace Polypiler.Core.Backends.Cpp;
 
 /// <summary>
 /// The part of O0030 for numbers nothing but words is read of, or nothing but words written to (#3605): variables,
-/// parameters and results of type <c>f64</c> and the elements of arrays and lists of them, followed through the calls of
-/// the module. <c>ToInt32</c> and <c>ToUint32</c> depend on a number modulo 2^32 alone, so a number only they read may be
+/// parameters and results of type <c>f64</c>, the fields nobody else names (#4292) and the elements of arrays and lists of
+/// them, followed through the calls of the module. <c>ToInt32</c> and <c>ToUint32</c> depend on a number modulo 2^32 alone, so a number only they read may be
 /// held as what they make of it, whatever it is; and one that is only ever given integers of one type is that integer to
 /// every reader. Arrays and lists that may be the same object are one. What is read and written is collected first; then
 /// what does not hold is given up until all that is left holds together, and saves conversions.
@@ -85,6 +85,9 @@ internal static partial class CppWordNumbers {
     /// <summary>Whether something the walk does not follow reads or writes it.</summary>
     public bool IsPinned { get; set; }
 
+    /// <summary>Leaves it as it is, with all it is one with.</summary>
+    public void Pin() => this.Root.IsPinned = true;
+
     /// <summary>Whether it is what a parameter that keeps its type holds in the function: a variable more, which has to save something.</summary>
     public bool IsEntered { get; init; }
 
@@ -129,7 +132,7 @@ internal static partial class CppWordNumbers {
   public static IrModule Run(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
     // What became an integer may make the next change worth it, which it did not before.
-    for (var round = 0; round < Rounds && module.Functions.Any(function => function.Locals.Concat(function.Parameters).Any(local => IsFollowed(local.Type))); ++round) {
+    for (var round = 0; round < Rounds && (module.Functions.Any(function => function.Locals.Concat(function.Parameters).Any(local => IsFollowed(local.Type))) || module.Types.Any(type => type.Fields.Any(field => IsFollowed(field.Type)))); ++round) {
       var lowered = new Calls(module).Lowered();
       if (ReferenceEquals(lowered, module))
         break;
@@ -164,6 +167,12 @@ internal static partial class CppWordNumbers {
     /// <summary>The functions a copy may be made of.</summary>
     private readonly HashSet<string> _copied = new(StringComparer.Ordinal);
 
+    /// <summary>The fields only the module reads and writes.</summary>
+    private readonly Dictionary<IrField, Number> _fields = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The fields that hold integers, by what they were.</summary>
+    private readonly Dictionary<IrField, IrField> _retyped = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>What <see cref="IsSmall"/> found, by the function and its arguments.</summary>
     private readonly Dictionary<(string Function, string Arguments), bool> _small = [];
 
@@ -174,6 +183,9 @@ internal static partial class CppWordNumbers {
       this._module = module;
       this.Whole = new(module);
       var classes = module.Types.OfType<IrClassType>().ToList();
+      foreach (var field in classes.Where(type => type is { IsRecord: false, IsLibrary: false, IsShape: false, HasValue: false }).SelectMany(type => type.Fields.Where(field => IsFollowed(field.Type) && type.PropertyOf(field) is null && CppWordFacts.IsInternal(field.Visibility, field.Name))))
+        if (CppWordClasses.CanChange(module, other => ReferenceEquals(other, field)))
+          this._fields.Add(field, new());
       var methods = classes.SelectMany(type => type.Methods).ToLookup(method => method.Function, StringComparer.Ordinal);
       // The code of a library stays what its notices name, and a constructor is called by what makes an object.
       var left = module.Implementations.Select(pair => pair.Function).Concat(classes.SelectMany(type => type.Constructors).Select(constructor => constructor.Function)).ToHashSet(StringComparer.Ordinal);
@@ -187,6 +199,12 @@ internal static partial class CppWordNumbers {
         this._originals.Add(function.Name, new(function, this, isFixed, left.Contains(function.Name), isCopied && Signature(function).Any(IsList)));
       }
     }
+
+    /// <summary>What a field holds; <see langword="null"/> for one that stays.</summary>
+    public Number? Field(IrField field) => this._fields.GetValueOrDefault(field)?.Root;
+
+    /// <summary>The field that holds integers in place of another one, or that one.</summary>
+    public IrField Now(IrField field) => this._retyped.GetValueOrDefault(field, field);
 
     private static IEnumerable<IrType> Signature(IrFunction function) => function.Parameters.Select(parameter => parameter.Type).Append(function.ReturnType);
 
@@ -233,7 +251,10 @@ internal static partial class CppWordNumbers {
         copy.Walk();
       this.Deepen();
 
-      this.Choose([.. this._originals.Values.Concat(this._copies.Values).SelectMany(body => body.Numbers).Select(number => number.Root).Distinct()]);
+      this.Choose([.. this._originals.Values.Concat(this._copies.Values).SelectMany(body => body.Numbers).Concat(this._fields.Values).Select(number => number.Root).Distinct()]);
+      foreach (var (field, number) in this._fields)
+        if (number.Root.Type is { } type)
+          this._retyped.Add(field, field with { Type = Of(field.Type, type) });
 
       var names = this._module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
       foreach (var (function, copy) in this._copies.Where(pair => pair.Value.IsChanged)) {
@@ -256,7 +277,7 @@ internal static partial class CppWordNumbers {
       if (this._originals.Values.All(body => ReferenceEquals(written[body], body.Function)))
         return this._module;
 
-      return this._module with { Functions = [.. this._module.Functions.SelectMany(function => new[] { this._originals[function.Name], this._copies.GetValueOrDefault(function.Name) }).Where(body => body is not null && written.ContainsKey(body)).Select(body => written[body!])] };
+      return CppWordClasses.Run(this._module with { Functions = [.. this._module.Functions.SelectMany(function => new[] { this._originals[function.Name], this._copies.GetValueOrDefault(function.Name) }).Where(body => body is not null && written.ContainsKey(body)).Select(body => written[body!])] }, this._retyped);
     }
 
     /// <summary>Counts the loops around the calls of every body.</summary>

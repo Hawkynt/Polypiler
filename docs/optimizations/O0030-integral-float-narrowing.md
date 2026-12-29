@@ -615,6 +615,9 @@ whose function keeps its signature is converted once where the function begins, 
 the code of a library begin as they did. And a number is weighed with those it is written to and from, so that one conversion
 more at the end of a chain does not keep the chain. `CppFrameCopies` makes another copy, `compress_words_frames`, for the
 calls that give such a copy an array of the frame while another call gives it one of the heap.
+A field is followed too where nobody but the module names it ([#4292](https://github.com/Hawkynt/Polypiler/issues/4292)): it
+is private or internal, or its name begins with an underscore, it is behind no property, and no closure reads or writes it.
+`this._state = (this._state ^ (this._state << 13)) >>> 0` is `this->state ^= this->state << 13;`; `this.length` stays a `double`.
 
 ```cpp
 // blake3.js, the mixing function, before

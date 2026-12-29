@@ -48,6 +48,34 @@ Feature: C++ holds numbers only words are read of in words
     And "f" of the whole-number C++ gives 43 for 5 and -1610612487 for -1
     And "f" of the whole-number C++ gives 536810151 for -70000 and 1342177529 for 2147483647
 
+  Scenario Outline: The number of a field only its class names is a word
+    Given the whole-number module "class Gen { constructor(seed) { this._state = 0; this._state = (seed ^ 99) | 0; } next() { this._state = (this._state ^ (this._state << 13)) >>> 0; this._state = (this._state ^ (this._state >>> 17)) | 0; return (this._state ^ (this._state << 5)) | 0; } } export function f(n) { const g = new Gen(n | 0); let t = 0; for (let i = 0; i < 5; i++) t = (t ^ g.next()) | 0; return t; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "this->state ^= this->state << 13;"
+    And the whole-number C++ does not contain "double"
+    And "f" of the whole-number C++ gives 572805220 for 5 and -1739552299 for -1
+    And "f" of the whole-number C++ gives 1349561083 for -70000 and 147377489 for 2147483647
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: The numbers of an array in a field only its class names are words
+    Given the whole-number module "class Gen { constructor(seed) { this._r = [seed | 0, seed >>> 0, 3000000000, -7]; } next(k) { const r = this._r; r[0] = (r[0] ^ (r[1] << 13) ^ k) >>> 0; r[1] = (r[2] ^ (r[0] >>> 17)) | 0; r[3] = (r[3] ^ r[1]) | 0; return (r[0] ^ r[3]) | 0; } } export function f(n) { const g = new Gen(n | 0); let t = 0; for (let i = 0; i < 5; i++) t = (t ^ g.next(i)) | 0; return t; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::shared_ptr<std::vector<std::uint32_t>> r = this->r;"
+    And "f" of the whole-number C++ gives 1294229924 for 5 and 1294261854 for -1
+    And "f" of the whole-number C++ gives 1862942262 for -70000 and -852746722 for 2147483647
+
+  Scenario: A field others may name stays a double
+    Given the whole-number module "class Gen { constructor(seed) { this.state = 0; this.state = (seed ^ 99) | 0; } next() { this.state = (this.state ^ (this.state << 13)) >>> 0; this.state = (this.state ^ (this.state >>> 17)) | 0; return (this.state ^ (this.state << 5)) | 0; } } export function f(n) { const g = new Gen(n | 0); let t = 0; for (let i = 0; i < 5; i++) t = (t ^ g.next()) | 0; return t; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "this->state = static_cast<double>("
+    And "f" of the whole-number C++ gives 572805220 for 5 and -1739552299 for -1
+    And "f" of the whole-number C++ gives 1349561083 for -70000 and 147377489 for 2147483647
+
   Scenario: The pass is switched off
     Given the whole-number module "export function mix(r, k) { r[0] = (r[0] ^ k ^ (r[2] & r[3])) | 0; r[1] = (r[1] ^ (r[0] << 3)) >>> 0; } export function f(n) { const r = [n | 0, n >>> 16, 3000000000, -7]; for (let i = 0; i < 4; i++) mix(r, i); return r[0] ^ (r[1] << 8) ^ r[2]; }"
     When the whole-number module is translated to C++ with "--disable-opt O0030"

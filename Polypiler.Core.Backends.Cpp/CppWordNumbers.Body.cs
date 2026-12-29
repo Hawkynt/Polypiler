@@ -105,6 +105,10 @@ internal static partial class CppWordNumbers {
           this.Visit(store.Index);
           this.Into(array, store.Value);
           return;
+        case IrFieldStore store when calls.Field(store.Field) is { } field:
+          this.Visit(store.Target);
+          this.Into(field, store.Value);
+          return;
         case IrExprStmt { Expression: var left } when IsList(left.Type):
           this.List(left);
           return;
@@ -155,6 +159,9 @@ internal static partial class CppWordNumbers {
       switch (expression) {
         case IrLocalRef reference when this._locals.TryGetValue(reference.Local, out var number):
           return number.Root;
+        case IrFieldLoad load when calls.Field(load.Field) is { } field:
+          this.Visit(load.Target);
+          return field;
         case IrBind bind when this._locals.TryGetValue(bind.Local, out var bound):
           return Number.Join(bound, this.List(bind.Value));
         case IrConditional choice:
@@ -198,6 +205,10 @@ internal static partial class CppWordNumbers {
       switch (expression) {
         case IrLocalRef reference when this._locals.TryGetValue(reference.Local, out var number):
           this.Reads(number, target, use);
+          return;
+        case IrFieldLoad load when calls.Field(load.Field) is { } field:
+          this.Visit(load.Target);
+          this.Reads(field, target, use);
           return;
         case IrBind bind when this._locals.TryGetValue(bind.Local, out var bound):
           this.Value(bind.Value, bound, Use.Float);
@@ -340,6 +351,8 @@ internal static partial class CppWordNumbers {
         case IrLambda lambda:
           foreach (var local in lambda.Captures.Concat(lambda.Parameters).Concat(lambda.Locals))
             this.Pin(local);
+          foreach (var field in FieldsOf(lambda))
+            calls.Field(field)?.Pin();
           return;
         // The place itself: it is written as well.
         case IrStep { Target: var place }:
@@ -355,6 +368,13 @@ internal static partial class CppWordNumbers {
         this.Visit(operand);
     }
 
+    /// <summary>The fields a closure reads and writes, those inside of it too.</summary>
+    private static IEnumerable<IrField> FieldsOf(IrLambda lambda) {
+      var nodes = IrTree.Nodes(lambda.Body).ToList();
+      var bodies = nodes.Select(node => node switch { IrLambda inner => inner.Body, IrBlockValue value => value.Body, _ => null }).OfType<IrBlock>().Prepend(lambda.Body);
+      return nodes.OfType<IrFieldLoad>().Select(load => load.Field).Concat(bodies.SelectMany(IrBodies.Statements).OfType<IrFieldStore>().Select(store => store.Field));
+    }
+
     private static bool IsWhole(IrExpr side) => side is IrConvert { Operand.Type.IsInteger: true } || (side is IrConst constant && Holding(BitConverter.Int64BitsToDouble(constant.Value)) != Held.Any);
 
     /// <summary>An operation on an array or a list, which writes the number among the other operands to it.</summary>
@@ -368,6 +388,10 @@ internal static partial class CppWordNumbers {
       switch (place) {
         case IrLocalRef reference:
           this.Pin(reference.Local);
+          break;
+        case IrFieldLoad load:
+          calls.Field(load.Field)?.Pin();
+          this.Visit(load.Target);
           break;
         case IrArrayLoad load:
           this.Visit(load.Array);
@@ -452,6 +476,8 @@ internal static partial class CppWordNumbers {
           return declaration with { Local = local, Initializer = expressions.Count == 0 ? null : Typed(expressions[0], local.Type) };
         case IrAssign assignment when this._retyped.TryGetValue(assignment.Local, out var local):
           return assignment with { Local = local, Value = Typed(expressions[0], local.Type) };
+        case IrFieldStore store when calls.Now(store.Field) is var field && !ReferenceEquals(field, store.Field):
+          return store with { Target = expressions[0], Field = field, Value = Typed(expressions[1], field.Type) };
         case IrStore store when expressions[0].Type != store.Array.Type:
           return store with { Array = expressions[0], Index = expressions[1], Value = Typed(expressions[2], expressions[0].Type.Element!) };
         case IrReturn { Value: { } } when this._result.Root.Type is { } type:
@@ -472,6 +498,8 @@ internal static partial class CppWordNumbers {
         case IrBlockValue value:
           var (body, last) = (this.Lowered(value.Body), this.Lowered(value.Value));
           return ReferenceEquals(body, value.Body) && ReferenceEquals(last, value.Value) ? value : new IrBlockValue(body, last) { Origins = value.Origins };
+        case IrFieldLoad load when calls.Now(load.Field) is var field && !ReferenceEquals(field, load.Field):
+          return Read(new IrFieldLoad(this.Lowered(load.Target), field) { Origins = load.Origins });
         case IrLambda:
           return expression;
       }
