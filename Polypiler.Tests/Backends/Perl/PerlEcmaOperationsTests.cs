@@ -91,6 +91,47 @@ public sealed class PerlEcmaOperationsTests {
     }
   }
 
+  /// <summary>
+  /// parseInt at radix 16 (#3197): 1 to 13 hex digits and nothing else take hex(), which gives them exactly below 2^52; the
+  /// boundaries - 13 digits, 14 and 2^53 - 1, mixed case, leading zeros - and the other classes - a 0x prefix, a sign, white space
+  /// on either side, a trailing non-digit, the empty string, no digit, radix 10 and 2 - give what node gives (node 22 on the same
+  /// strings and radixes).
+  /// </summary>
+  [Test]
+  public void HexDigits_TakeHex_EverythingElseTheGeneralParser() {
+    var module = Conversions();
+    var source = Emit(module, PerlProfile.Default);
+    Assert.That(source, Does.Contain("if (defined $radix && $radix == 16 && $s =~ /\\A[0-9A-Fa-f]{1,13}\\z/) {"));
+    foreach (var profile in _profiles)
+      RunPerl(Emit(module, profile), "EcmaOps", """
+        sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless $got == $want; }
+        sub nan { my ($got, $what) = @_; die "$what: got $got, want NaN\n" unless $got != $got; }
+        is(EcmaOps::parse_int_radix('ff', 16), 255, 'lower case');
+        is(EcmaOps::parse_int_radix('FF', 16), 255, 'upper case');
+        is(EcmaOps::parse_int_radix('aB', 16), 171, 'mixed case');
+        is(EcmaOps::parse_int_radix('0', 16), 0, 'one digit');
+        is(EcmaOps::parse_int_radix('00000000000ff', 16), 255, 'leading zeros');
+        is(EcmaOps::parse_int_radix('1a2B3c4D5e6F7', 16), 460367961908983, '13 digits, mixed case');
+        is(EcmaOps::parse_int_radix('fffffffffffff', 16), 4503599627370495, '13 digits, the largest');
+        is(EcmaOps::parse_int_radix('10000000000000', 16), 4503599627370496, '14 digits');
+        is(EcmaOps::parse_int_radix('1fffffffffffff', 16), 9007199254740991, '2^53 - 1');
+        is(EcmaOps::parse_int_radix('0xff', 16), 255, 'a 0x prefix');
+        is(EcmaOps::parse_int_radix('0Xff', 16), 255, 'a 0X prefix');
+        is(EcmaOps::parse_int_radix('ff ', 16), 255, 'trailing space');
+        is(EcmaOps::parse_int_radix('ffg', 16), 255, 'a trailing non-digit');
+        is(EcmaOps::parse_int_radix(' ff', 16), 255, 'leading space');
+        is(EcmaOps::parse_int_radix('+ff', 16), 255, 'plus');
+        is(EcmaOps::parse_int_radix('-ff', 16), -255, 'minus');
+        is(EcmaOps::parse_int_radix("ff\n", 16), 255, 'a trailing line break');
+        is(EcmaOps::parse_int_radix('12ff', 10), 12, 'radix 10');
+        is(EcmaOps::parse_int_radix('101', 2), 5, 'radix 2');
+        nan(EcmaOps::parse_int_radix('ff', 10), 'hex digits at radix 10');
+        nan(EcmaOps::parse_int_radix('', 16), 'empty');
+        nan(EcmaOps::parse_int_radix('g', 16), 'no digit');
+        nan(EcmaOps::parse_int_radix('zz', 16), 'no digit, two characters');
+        """);
+  }
+
   [Test]
   public void Radix_WritesTwoComplementAndSignMagnitude() {
     var i = L("i", IrType.I32);
@@ -730,17 +771,225 @@ public sealed class PerlEcmaOperationsTests {
       """);
   }
 
-  private static void RunPerl(string moduleSource, string packageName, string driverBody) {
-    if (!File.Exists("/usr/bin/perl"))
-      return;
+  /// <summary>
+  /// A BigInt masked with <c>2^k - 1</c> keeps the low bits of its operands only: a 64-bit rotation, a
+  /// shift to the left and an or under a mask a variable holds, is computed with perl's 64-bit integers,
+  /// and a sum, a bitwise operator and a value beyond 64 bits under a constant mask give the same bits.
+  /// A variable assigned again is no mask.
+  /// </summary>
+  [Test]
+  public void BigInts_MaskedWithLowBits_ComputeTheLowBitsNatively() {
+    var v = L("v", IrType.BigInt);
+    var w = L("w", IrType.BigInt);
+    var n = L("n", IrType.I32);
+    var mask = L("mask", IrType.U64);
+    var other = L("other", IrType.U64);
+    var all = new IrConvert(IrType.BigInt, R(mask), IrConversion.Wrap);
+    var module = new IrModule("Low", [
+      Function("rotate", IrType.BigInt, [v, n],
+        new IrDeclare(mask, C(IrType.U64, -1)),
+        new IrReturn(Bin(IrBinaryOp.And, Bin(IrBinaryOp.Or, Bin(IrBinaryOp.ShiftLeft, R(v), R(n)),
+          Bin(IrBinaryOp.ShiftRight, R(v), Bin(IrBinaryOp.Subtract, I(64), R(n)))), all))),
+      Function("mixed", IrType.BigInt, [v, w],
+        new IrReturn(Bin(IrBinaryOp.And, new IrBigConst(0xFFFF), Bin(IrBinaryOp.Xor, Bin(IrBinaryOp.Add, R(v), R(w)),
+          Bin(IrBinaryOp.And, R(v), Bin(IrBinaryOp.ShiftLeft, R(w), I(70))))))),
+      Function("reassigned", IrType.BigInt, [v, n],
+        new IrDeclare(other, C(IrType.U64, 255)),
+        new IrAssign(other, C(IrType.U64, 15)),
+        new IrReturn(Bin(IrBinaryOp.And, Bin(IrBinaryOp.ShiftLeft, R(v), R(n)), new IrConvert(IrType.BigInt, R(other), IrConversion.Wrap))))
+    ]);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("_ply_big_shift_low($v, $n, 18446744073709551615) | _ply_big_shift_low($v, -("));
+    Assert.That(source, Does.Contain("_ply_bi_wrap_add($v, $w, 65535)"));
+    Assert.That(source, Does.Contain("_ply_bi_and(_ply_big_shift($v, $n), $other)"), "a variable assigned again is no mask");
+    RunPerl(source, "Low", """
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; die "$what: a Math::BigInt\n" if ref $got; }
+      is(Low::rotate(9223372036854775809, 1), '3', 'a rotation of the top bit');
+      is(Low::rotate(18446744073709551615, 13), '18446744073709551615', 'all bits');
+      is(Low::rotate(81985529216486895, 64 - 8), '17222085231038278605', 'a rotation by 56');
+      is(Low::rotate(Math::BigInt->new('18446744073709551617'), 4), '16', 'a Math::BigInt beyond 64 bits');
+      is(Low::rotate(-1, 7), '18446744073709551615', 'a negative value is its two complement');
+      is(Low::rotate(5, 65), '10', 'a count of 64 or more shifts exactly');
+      is(Low::rotate(5, 0), '5', 'a shift to the right by 64');
+      is(Low::rotate(18446744073709551615, 1), '18446744073709551615', 'a shift to the right by 63');
+      is(Low::mixed(65535, 3), '2', 'a sum, an and and a shift beyond 64 bits under a constant mask');
+      is(Low::reassigned(1, 4), '0', 'the value the variable holds');
+      """);
+  }
 
+  /// <summary>
+  /// BigInts are compared and normalised by their digits rather than through the overloaded operators of
+  /// <c>Math::BigInt</c>, which make a <c>Math::BigInt</c> of every plain operand.
+  /// </summary>
+  [Test]
+  public void BigInts_AreComparedAndNormalisedByTheirDigits() {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var module = new IrModule("Digits", [
+      Function("less", IrType.Bool, [a, b], new IrReturn(Bin(IrBinaryOp.Less, R(a), R(b)))),
+      Function("sign", IrType.I32, [a],
+        new IrIf(Bin(IrBinaryOp.Less, R(a), new IrBigConst(0)), Block(new IrReturn(I(-1))), null),
+        new IrIf(Bin(IrBinaryOp.Greater, R(a), new IrBigConst(0)), Block(new IrReturn(I(1))), null),
+        new IrReturn(I(0))),
+      Function("plus", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Add, R(a), R(b)))),
+      Function("rem", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Remainder, R(a), R(b))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("return -1 if _ply_bi_cmp($a_, 0) < 0;"), "a condition");
+    Assert.That(source, Does.Contain("((_ply_bi_cmp($a_, $b_) < 0) ? 1 : 0)"), "a value");
+    RunPerl(source, "Digits", """
+      sub B { Math::BigInt->new($_[0]) }
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      sub dies { my ($code, $want, $what) = @_; eval { $code->(); 1 } and die "$what: no error\n"; die "$what: $@" unless $@ =~ /$want/; }
+      sub plain { my ($got, $want, $what) = @_; is($got, $want, $what); die "$what: a Math::BigInt\n" if ref $got; }
+      sub big { my ($got, $want, $what) = @_; is($got, $want, $what); die "$what: no Math::BigInt\n" unless ref $got; }
+      is(Digits::less(18446744073709551615, -1), '0', 'plain integers, unsigned and signed');
+      is(Digits::less(B('-100000000000000000000'), 18446744073709551615), '1', 'a long negative Math::BigInt by its sign');
+      is(Digits::less(B('100000000000000000000'), -1), '0', 'a long positive Math::BigInt by its sign');
+      is(Digits::less(5, B('-100000000000000000000')), '0', 'a plain integer and a long negative one');
+      is(Digits::less(5, B('100000000000000000000')), '1', 'a plain integer and a long positive one');
+      is(Digits::less(B('99999999999999999999'), 18446744073709551615), '0', 'a Math::BigInt of 20 digits by its value');
+      is(Digits::less(3, B(4)), '1', 'a short Math::BigInt made outside');
+      is(Digits::less(B('100000000000000000001'), B('100000000000000000000')), '0', 'two Math::BigInts');
+      is(Digits::sign(B('-100000000000000000000')), '-1', 'a condition on a negative Math::BigInt');
+      is(Digits::sign(B('100000000000000000000')), '1', 'on a positive one');
+      is(Digits::sign(0), '0', 'on zero');
+      plain(Digits::plus(B('18446744073709551614'), 1), '18446744073709551615', '2^64 - 1 is plain');
+      big(Digits::plus(B('18446744073709551615'), 1), '18446744073709551616', '2^64 is not');
+      big(Digits::plus(B('99999999999999999999'), 0), '99999999999999999999', 'nor a larger number of 20 digits');
+      plain(Digits::plus(B('-9223372036854775806'), -1), '-9223372036854775807', '-(2^63 - 1) is plain');
+      big(Digits::plus(B('-9223372036854775807'), -1), '-9223372036854775808', '-2^63 is not');
+      big(Digits::plus(B('-9999999999999999999'), 0), '-9999999999999999999', 'nor a smaller number of 19 digits');
+      big(Digits::plus(B('-10000000000000000000'), 0), '-10000000000000000000', 'nor one of 20');
+      plain(Digits::plus(B('-1000000000000000000'), 0), '-1000000000000000000', 'a negative number of 19 digits that fits');
+      plain(Digits::rem(B('100000000000000000007'), B('100000000000000000000')), '7', 'a remainder of Math::BigInts');
+      is(Digits::rem(B('-100000000000000000007'), B('100000000000000000000')), '-7', 'truncated towards zero');
+      dies(sub { Digits::rem(5, B(0)) }, 'DivideByZero', 'by a Math::BigInt of zero');
+      """);
+  }
+
+  /// <summary>
+  /// A BigInt masked with <c>2^k - 1</c> that an integer type holds is already its conversion to the type,
+  /// and a float made a BigInt only to be made an integer of at most 32 bits is checked as the float it is.
+  /// </summary>
+  [Test]
+  public void BigInts_MaskedOrMadeOfAFloat_ConvertWithoutAMathBigInt() {
+    var a = L("a", IrType.BigInt);
+    var d = L("d", IrType.F64);
+    var module = new IrModule("Masks", [
+      Function("fromF64", IrType.BigInt, [d], new IrReturn(new IrConvert(IrType.BigInt, R(d), IrConversion.Trap))),
+      Function("toI32", IrType.I32, [d], new IrReturn(new IrConvert(IrType.I32, R(d), IrConversion.Trap))),
+      Function("lowU16", IrType.U16, [a], new IrReturn(new IrConvert(IrType.U16, Bin(IrBinaryOp.And, R(a), new IrBigConst(0xFFFF)), IrConversion.Wrap))),
+      Function("lowI16", IrType.I16, [a], new IrReturn(new IrConvert(IrType.I16, Bin(IrBinaryOp.And, new IrBigConst(0xFFFF), R(a)), IrConversion.Wrap))),
+      Function("lowU64", IrType.U64, [a], new IrReturn(new IrConvert(IrType.U64, Bin(IrBinaryOp.And, R(a), new IrBigConst(ulong.MaxValue)), IrConversion.Wrap))),
+      Function("count", IrType.I32, [d], new IrReturn(new IrConvert(IrType.I32, new IrConvert(IrType.BigInt, R(d), IrConversion.Trap), IrConversion.Trap))),
+      Function("wrapped", IrType.I32, [d], new IrReturn(new IrConvert(IrType.I32, new IrConvert(IrType.BigInt, R(d), IrConversion.Trap), IrConversion.Wrap))),
+      Function("wide", IrType.I64, [d], new IrReturn(new IrConvert(IrType.I64, new IrConvert(IrType.BigInt, R(d), IrConversion.Trap), IrConversion.Trap))),
+      Function("lowF64", IrType.F64, [a], new IrReturn(new IrConvert(IrType.F64, Bin(IrBinaryOp.And, R(a), new IrBigConst(0xFF)), IrConversion.Wrap)))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("return _ply_bi_and($a_, 65535);"), "a mask that u16 holds converts as it is");
+    Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_bi_and(65535, $a_), 16, 1, 0, 'i16');"), "one that i16 does not hold is converted");
+    Assert.That(source, Does.Contain("return do { no integer; my $_v = int($d);"), "a float through a BigInt to i32 makes no BigInt");
+    Assert.That(source, Does.Contain("return ($d > -2147483649 && $d < 2147483648 ? int($d) : die(\"Overflow: conversion outside i32\\n\"));"), "a plain float is checked without a do block");
+    Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_float_to_big($d), 32, 1, 0, 'i32');"), "unless the conversion wraps");
+    Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_float_to_big($d), 64, 1, 1, 'i64');"), "or the target is 64 bits wide");
+    Assert.That(source, Does.Contain("return _ply_bi_to_f64(_ply_bi_and($a_, 255));"), "a masked BigInt made a float is converted");
+    RunPerl(source, "Masks", """
+      sub B { Math::BigInt->new($_[0]) }
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      sub dies { my ($code, $want, $what) = @_; eval { $code->(); 1 } and die "$what: no error\n"; die "$what: $@" unless $@ =~ /$want/; }
+      sub plain { my ($got, $want, $what) = @_; is($got, $want, $what); die "$what: a Math::BigInt\n" if ref $got; }
+      sub big { my ($got, $want, $what) = @_; is($got, $want, $what); die "$what: no Math::BigInt\n" unless ref $got; }
+      plain(Masks::from_f64(9007199254740991), '9007199254740991', 'the largest float below 2^53');
+      plain(Masks::from_f64(-9007199254740991), '-9007199254740991', 'the smallest above -2^53');
+      plain(Masks::from_f64(9007199254740992), '9007199254740992', '2^53 itself');
+      plain(Masks::from_f64(-3.7), '-3', 'truncated towards zero');
+      plain(Masks::from_f64(-0.0), '0', 'negative zero');
+      dies(sub { Masks::from_f64(9**9**9 / 9**9**9) }, 'Overflow', 'NaN');
+      is(Masks::to_i32(2147483647.9), '2147483647', 'just below 2^31');
+      is(Masks::to_i32(-2147483648.5), '-2147483648', 'just above -2^31 - 1');
+      dies(sub { Masks::to_i32(2147483648.0) }, 'Overflow', '2^31');
+      dies(sub { Masks::to_i32(-2147483649.0) }, 'Overflow', '-2^31 - 1');
+      dies(sub { Masks::to_i32(9**9**9) }, 'Overflow', 'infinity');
+      dies(sub { Masks::to_i32(9**9**9 / 9**9**9) }, 'Overflow', 'NaN');
+      is(Masks::to_i32(-0.5), '0', 'a fraction above zero');
+      plain(Masks::low_u16(B('100000000000000065535')), '65535', 'the low bits of a Math::BigInt');
+      is(Masks::low_u16(-1), '65535', 'of a negative number');
+      is(Masks::low_i16(65535), '-1', 'a mask i16 does not hold wraps');
+      is(Masks::low_u64(-1), '18446744073709551615', 'all 64 bits');
+      is(Masks::count(44.0), '44', 'a count');
+      is(Masks::count(-2147483648.9), '-2147483648', 'truncated just above -2^31 - 1');
+      is(Masks::count(2147483647.9), '2147483647', 'truncated just below 2^31');
+      dies(sub { Masks::count(2147483648.0) }, 'Overflow: conversion outside i32', '2^31 is outside i32');
+      dies(sub { Masks::count(-2147483649.0) }, 'Overflow: conversion outside i32', 'as is -2^31 - 1');
+      dies(sub { Masks::count(9**9**9) }, 'Overflow: conversion outside bigint', 'infinity is no BigInt');
+      dies(sub { Masks::count(-9**9**9) }, 'Overflow: conversion outside bigint', 'nor its negation');
+      dies(sub { Masks::count(9**9**9 / 9**9**9) }, 'Overflow: conversion outside bigint', 'nor NaN');
+      is(Masks::wrapped(4294967297.0), '1', 'a wrapping conversion');
+      is(Masks::wide(4294967297.0), '4294967297', 'a conversion to 64 bits');
+      is(Masks::low_f64(B('100000000000000000255')), '255', 'the low bits as a float');
+      """);
+  }
+
+  /// <summary>
+  /// A BigInt operation converted with wrapping to an unsigned type, and the operands of a masked sum, are only
+  /// wanted to their low bits: a 64-bit rotation and a chain of additions make no <c>Math::BigInt</c>.
+  /// </summary>
+  [Test]
+  public void BigInts_WrappedToAnUnsignedType_ComputeTheirLowBitsNatively() {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var c = L("c", IrType.BigInt);
+    var n = L("n", IrType.I32);
+    var all = new IrBigConst(ulong.MaxValue);
+    var module = new IrModule("Wraps", [
+      Function("rotr", IrType.U64, [a, n], new IrReturn(new IrConvert(IrType.U64,
+        Bin(IrBinaryOp.Or, Bin(IrBinaryOp.ShiftRight, R(a), R(n)), Bin(IrBinaryOp.ShiftLeft, R(a), Bin(IrBinaryOp.Subtract, I(64), R(n)))), IrConversion.Wrap))),
+      Function("sum", IrType.BigInt, [a, b, c], new IrReturn(Bin(IrBinaryOp.And,
+        Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Add, R(a), R(b)), Bin(IrBinaryOp.Xor, R(a), R(c))), R(c)), all))),
+      Function("product", IrType.U32, [a, b], new IrReturn(new IrConvert(IrType.U32, Bin(IrBinaryOp.Multiply, R(a), R(b)), IrConversion.Wrap))),
+      Function("signed", IrType.I32, [a, b], new IrReturn(new IrConvert(IrType.I32, Bin(IrBinaryOp.Add, R(a), R(b)), IrConversion.Wrap))),
+      Function("trapped", IrType.U32, [a, b], new IrReturn(new IrConvert(IrType.U32, Bin(IrBinaryOp.Add, R(a), R(b)), IrConversion.Trap))),
+      Function("negated", IrType.U32, [a], new IrReturn(new IrConvert(IrType.U32, new IrUnary(IrUnaryOp.Negate, R(a)), IrConversion.Wrap))),
+      Function("divided", IrType.U32, [a, b], new IrReturn(new IrConvert(IrType.U32, Bin(IrBinaryOp.Divide, R(a), R(b)), IrConversion.Wrap)))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("return (_ply_big_shift_low($a_, -($n), 18446744073709551615) | _ply_big_shift_low($a_, "), "a rotation");
+    Assert.That(source, Does.Contain("_ply_bi_wrap_add(_ply_bi_wrap_add(_ply_bi_wrap_add($a_, $b_, 18446744073709551615), (_ply_bi_and($a_, 18446744073709551615) ^ _ply_bi_and($c, 18446744073709551615)), 18446744073709551615), $c, 18446744073709551615)"), "a chain of additions");
+    Assert.That(source, Does.Contain("return _ply_bi_wrap_mul($a_, $b_, 4294967295);"), "a product to u32");
+    Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_bi_add($a_, $b_), 32, 1, 0, 'i32');"), "not to a signed type");
+    Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_bi_add($a_, $b_), 32, 0, 1, 'u32');"), "nor a trapping conversion");
+    Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_bi_neg($a_), 32, 0, 0, 'u32');"), "nor of another operation");
+    Assert.That(source, Does.Contain("return _ply_big_to_integer(_ply_big_divide($a_, $b_, 0), 32, 0, 0, 'u32');"), "nor of a division");
+    RunPerl(source, "Wraps", """
+      sub B { Math::BigInt->new($_[0]) }
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; die "$what: a Math::BigInt\n" if ref $got; }
+      is(Wraps::rotr(1, 1), '9223372036854775808', 'the low bit to the top');
+      is(Wraps::rotr(81985529216486895, 8), '17222085231038278605', 'a rotation by 8');
+      is(Wraps::rotr(18446744073709551615, 63), '18446744073709551615', 'all bits');
+      is(Wraps::rotr(B('18446744073709551617'), 1), '9223372036854775808', 'a Math::BigInt beyond 64 bits');
+      is(Wraps::sum(18446744073709551615, 18446744073709551615, 18446744073709551615), '18446744073709551613', 'sums beyond 2^64 wrap');
+      is(Wraps::sum(1, 2, 3), '8', 'small sums');
+      is(Wraps::sum(B('-1'), 1, B('36893488147419103232')), '18446744073709551615', 'negative and long operands');
+      is(Wraps::product(4294967296 + 3, 5), '15', 'a product to u32');
+      is(Wraps::signed(2147483647, 1), '-2147483648', 'a sum to i32 wraps signed');
+      is(Wraps::negated(1), '4294967295', 'a negation to u32');
+      is(Wraps::divided(B('42949672970'), 2), '5', 'a quotient to u32');
+      """);
+  }
+
+  private static void RunPerl(string moduleSource, string packageName, string driverBody) {
     var dir = Path.Combine(Path.GetTempPath(), "polypiler-perl-ecma-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(dir);
     try {
       File.WriteAllText(Path.Combine(dir, packageName + ".pm"), moduleSource);
       var script = Path.Combine(dir, "run.pl");
       File.WriteAllText(script, $"use strict;\nuse warnings;\nuse lib '.';\nuse {packageName};\n{driverBody}\nprint \"ok\\n\";\n");
-      var psi = new ProcessStartInfo("/usr/bin/perl") {
+      var psi = new ProcessStartInfo(PerlTool.Executable) {
         WorkingDirectory = dir,
         RedirectStandardOutput = true,
         RedirectStandardError = true,

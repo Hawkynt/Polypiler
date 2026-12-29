@@ -1,8 +1,10 @@
 name: Smoke
 
-# The reduced battery, on every push to a working branch: one OS, fast tests only. A green run on a
-# pull request's head is what lets it board the merge train, which runs the full battery (ci.yml) once
-# per batch. A fork's push does not reach this repository, so a pull request from a fork runs it
+# The push tier, on every push to a working branch (CONTRIBUTING.md, "The three tiers"): the fast tests
+# on one OS, and beside them the jobs of ci.yml that the branch's changes select - the layers whose
+# files' `push` setting and `paths` match a path changed since the merge base with main, the focused
+# core selection, and the cheap structural jobs. A green run on a pull request's head, all of these
+# included, is what lets it board the merge train, which runs the full battery (ci.yml) once per batch. A fork's push does not reach this repository, so a pull request from a fork runs it
 # through the pull_request event; for a branch of this repo that job is skipped, the push already ran
 # it. Never on main or merge-train: those take changes only from the train.
 on:
@@ -29,11 +31,63 @@ jobs:
       # Keep in step with ci.yml — the README check is cheap enough for this tier.
       repo-readme: true
 
-  # Bot-dispatched smoke runs (e.g. from refresh-showcase.yml) do not emit workflow_run for Train.
+  # The layers the push tier runs: `ci matrix --tier push` over the paths changed since the merge base
+  # with main. The job summary lists, per path, the layers each tier selects (`ci explain`).
+  push-tier-select:
+    name: push tier selection
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      layers: ${{ steps.select.outputs.layers }}
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+      DOTNET_NOLOGO: 'true'
+      TOOLING: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build --
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: select
+        id: select
+        run: |
+          base=$(git merge-base HEAD origin/main)
+          git diff --name-only --no-renames "$base" HEAD > "$RUNNER_TEMP/changed.txt"
+          dotnet build Polypiler.Tooling/Polypiler.Tooling.csproj -c Release
+          layers=$($TOOLING ci matrix --changed "$RUNNER_TEMP/changed.txt" --tier push)
+          echo "layers=$layers" | tee -a "$GITHUB_OUTPUT"
+          {
+            echo "### Push tier: $(wc -l < "$RUNNER_TEMP/changed.txt") paths changed since ${base:0:12}, layers $layers"
+            echo
+            $TOOLING ci explain --changed "$RUNNER_TEMP/changed.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The selected jobs of ci.yml, inside this run: a failure fails Smoke, the one check the merge train
+  # boards on. A newer push to the branch cancels the older push tier.
+  push-tier:
+    name: push tier
+    needs: push-tier-select
+    uses: ./.github/workflows/ci.yml
+    concurrency:
+      group: push-tier-${{ github.ref }}
+      cancel-in-progress: true
+    # ci.yml's wake-train asks for actions: write; it runs only on merge-train, never here.
+    permissions:
+      contents: read
+      actions: write
+    with:
+      tier: push
+      layers: ${{ needs.push-tier-select.outputs.layers }}
+
+  # Bot-dispatched smoke runs (e.g. from refresh-showcase.yml) do not emit workflow_run for Train. It waits
+  # for the push tier too, so that the train finds the run completed.
   wake-train:
     name: wake merge train
-    if: ${{ success() && github.event_name == 'workflow_dispatch' }}
-    needs: smoke
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && github.event_name == 'workflow_dispatch' }}
+    needs: [smoke, push-tier]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

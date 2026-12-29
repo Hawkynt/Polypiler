@@ -226,8 +226,9 @@ public static class PbSyntaxReader {
       return Select(lines, ref position);
 
     ++position;
-    if (Starts(line, "LOCAL")) {
-      var tokens = new Tokens(line["LOCAL".Length..]);
+    if (Starts(line, "LOCAL") || Starts(line, "STATIC")) {
+      var isStatic = Starts(line, "STATIC");
+      var tokens = new Tokens(line[(isStatic ? "STATIC" : "LOCAL").Length..]);
       var variables = new List<PbVariable>();
       do {
         var name = tokens.Name();
@@ -246,7 +247,7 @@ public static class PbSyntaxReader {
       } while (tokens.Accept(","));
 
       tokens.End();
-      return new PbLocal(variables);
+      return new PbLocal(variables) { IsStatic = isStatic };
     }
 
     if (Starts(line, "EXIT"))
@@ -269,6 +270,8 @@ public static class PbSyntaxReader {
       return new PbRestore();
     if (Starts(line, "READ"))
       return new PbRead(Expression(After(line, "READ")));
+    if (Starts(line, "RANDOMIZE"))
+      return new PbRandomize(Expression(After(line, "RANDOMIZE")));
     if (Starts(line, "PRINT"))
       return new PbPrint(Expression(After(line, "PRINT")));
     if (Starts(line, "CALL")) {
@@ -292,13 +295,15 @@ public static class PbSyntaxReader {
     }
 
     if (Starts(line, "REDIM")) {
-      var tokens = new Tokens(After(line, "REDIM"));
+      var rest = After(line, "REDIM");
+      var preserve = Starts(rest, "PRESERVE");
+      var tokens = new Tokens(preserve ? After(rest, "PRESERVE") : rest);
       var target = new PbName(tokens.Name());
       tokens.Expect("(");
       var bounds = tokens.Bounds();
       tokens.Expect(")");
       tokens.End();
-      return new PbReDim(target, bounds);
+      return new PbReDim(target, bounds) { Preserve = preserve };
     }
 
     var assignment = new Tokens(line);
@@ -415,7 +420,7 @@ public static class PbSyntaxReader {
             ++index;
           while (index < text.Length && text[index] is '?' or '%' or '&' or '!' or '#' or '$')
             ++index;
-        } else if (char.IsAsciiDigit(c) || c == '.' || c == '&' && index + 1 < text.Length && text[index + 1] == 'H') {
+        } else if (char.IsAsciiDigit(c) || c == '.' && index + 1 < text.Length && char.IsAsciiDigit(text[index + 1]) || c == '&' && index + 1 < text.Length && text[index + 1] == 'H') {
           index += c == '&' ? 2 : 0;
           while (index < text.Length && (char.IsAsciiHexDigit(text[index]) || text[index] == '.' || (text[index] is '+' or '-') && text[index - 1] == 'E' && c != '&'))
             ++index;

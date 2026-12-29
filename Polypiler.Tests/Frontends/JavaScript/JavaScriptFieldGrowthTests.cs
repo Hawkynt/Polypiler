@@ -76,7 +76,8 @@ public sealed class JavaScriptFieldGrowthTests {
   /// <summary>
   /// Happy path, boundaries and equivalence classes: <c>[]</c> stored again and filled by index from none to three elements,
   /// a write at a literal index at the length of a field, a field a declaration gives <c>[]</c>, a field filled up to the length
-  /// of another field, and fields filled up to their own length or of another object.
+  /// of another field, and fields filled up to their own length or of another object; a write that leaves a hole grows the
+  /// field with it (#2732).
   /// </summary>
   [TestCase("names", 0.0, 0.0)]
   [TestCase("names", 1.0, 100.0)]
@@ -85,6 +86,7 @@ public sealed class JavaScriptFieldGrowthTests {
   [TestCase("fixedOnes", 2.0, 9333.0)]
   [TestCase("declared", 0.0, 0.0)]
   [TestCase("declared", 3.0, 3.0)]
+  [TestCase("skipped", 0.0, 2.0)]
   [TestCase("other", 0.0, 30.0)]
   [TestCase("held", 1.0, 3.0)]
   [TestCase("mirror", 1.0, 23.0)]
@@ -114,13 +116,9 @@ public sealed class JavaScriptFieldGrowthTests {
     Assert.That((declared.IsList, declared.IsArray), Is.EqualTo((list, !list)));
   }
 
-  /// <summary>
-  /// Error path: a write that leaves a hole, and a write past the end of a field only ever made with elements, which JavaScript
-  /// grows, trap.
-  /// </summary>
-  [TestCase("skipped", 0.0)]
+  /// <summary>Error path: a write past the end of a field only ever made with elements, which JavaScript grows, traps.</summary>
   [TestCase("fixedOnes", 3.0)]
-  public void WriteLeavingAHoleOrPastAFilledField_Traps(string function, double argument)
+  public void WritePastAFilledField_Traps(string function, double argument)
     => Assert.That(() => IrInterpreter.Call(_imported.Module!, function, [argument]), Throws.InstanceOf<IrTrapException>());
 
 }

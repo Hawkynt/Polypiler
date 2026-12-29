@@ -349,6 +349,12 @@ internal static partial class Strings {
           }
       }
       """, ["ply_map_find", "ply_slot_stamp"]),
+    ["ply_map_delete"] = ("""
+      fn ply_map_delete<K: PartialEq, V>(map: &mut Vec<Result<(K, V), u32>>, key: &K) -> bool {
+          let found = ply_map_find(map, key);
+          found.map(|at| map.remove(at)).is_some()
+      }
+      """, ["ply_map_find"]),
     ["ply_set_find"] = ("""
       fn ply_set_find<T: PartialEq>(set: &[Result<T, u32>], element: &T) -> Option<usize> {
           set.iter().position(|slot| slot.as_ref().ok() == Some(element))
@@ -363,6 +369,12 @@ internal static partial class Strings {
           true
       }
       """, ["ply_set_find", "ply_slot_insert"]),
+    ["ply_set_delete"] = ("""
+      fn ply_set_delete<T: PartialEq>(set: &mut Vec<Result<T, u32>>, element: &T) -> bool {
+          let found = ply_set_find(set, element);
+          found.map(|at| set.remove(at)).is_some()
+      }
+      """, ["ply_set_find"]),
     ["ply_set_remove"] = ("""
       fn ply_set_remove<T: PartialEq>(set: &mut [Result<T, u32>], element: &T) -> bool {
           let found = ply_set_find(set, element);
@@ -385,6 +397,35 @@ internal static partial class Strings {
           })
       }
       """, []),
+    ["ply_unwound"] = ("""
+      fn ply_unwound(payload: Box<dyn std::any::Any + Send>) -> Rc<PlyError> {
+          let text: String = match payload.downcast_ref::<&str>() {
+              Some(text) => text.to_string(),
+              None => payload.downcast_ref::<String>().cloned().unwrap_or_default(),
+          };
+          let kept: Option<(String, Rc<PlyError>)> = PLY_THROWN.with(|thrown| thrown.borrow_mut().take());
+          if let Some(kept) = kept.filter(|kept| kept.0 == text) {
+              return kept.1;
+          }
+          let name: &str = if text.starts_with("attempt to ") && text.ends_with(" with overflow") {
+              "IntegerOverflow"
+          } else if text == "attempt to divide by zero" || text == "attempt to calculate the remainder with a divisor of zero" {
+              "DivideByZero"
+          } else if text.starts_with("index out of bounds") || text.starts_with("range start index") || text.starts_with("range end index") || text.starts_with("slice index starts at") {
+              "IndexOutOfRange"
+          } else if text.starts_with("called `Option::unwrap()` on a `None` value") {
+              "NullReference"
+          } else {
+              text.split(": ").next().unwrap_or_default()
+          };
+          for &(trap, class, message) in PLY_TRAPS.iter() {
+              if trap == name {
+                  return ply_error(class, ply_utf16(message), None);
+              }
+          }
+          ply_error(0, ply_utf16(&text), None)
+      }
+      """, ["ply_error", "ply_utf16"]),
     ["ply_is"] = ("""
       fn ply_is(class: usize, target: usize) -> bool {
           let mut at = class;
@@ -394,6 +435,20 @@ internal static partial class Strings {
           at == target
       }
       """, []),
+    ["ply_thrown"] = ("""
+      fn ply_thrown(name: &str, error: Rc<PlyError>) -> ! {
+          let mut text: String = name.to_string();
+          text.push_str(": ");
+          text.push_str(&String::from_utf16_lossy(&error.message));
+          PLY_THROWN.with(|thrown| *thrown.borrow_mut() = Some((text.clone(), error)));
+          panic!("{}", text)
+      }
+      """, []),
+    ["ply_uncaught"] = ("""
+      fn ply_uncaught(error: Rc<PlyError>) -> ! {
+          ply_thrown(PLY_ERROR_NAMES[error.class], error)
+      }
+      """, ["ply_thrown"]),
     ["ply_unhandled"] = ("""
       fn ply_unhandled(error: &PlyError) -> ! {
           panic!("{}", PLY_ERROR_NAMES[error.class])
@@ -408,6 +463,11 @@ internal static partial class Strings {
     ["ply_value"] = ("""
       fn ply_value<T: Copy>(value: &Option<T>) -> T {
           value.expect("MissingValue")
+      }
+      """, []),
+    ["ply_value_cloned"] = ("""
+      fn ply_value_cloned<T: Clone>(value: &Option<T>) -> T {
+          value.as_ref().expect("MissingValue").clone()
       }
       """, []),
     ["ply_non_null"] = ("""
@@ -482,6 +542,55 @@ internal static partial class Strings {
               panic!("ArgumentOutOfRange");
           }
           &source[start as usize..]
+      }
+      """, []),
+    // The host operations of JavaScript's Math.random, performance.now and Date.now (#2584), with the
+    // standard library alone. The draw is SplitMix64 (Steele, Lea and Flood; the constants of Vigna's
+    // public-domain splitmix64.c), its state the static PLY_RANDOM_STATE seeded once from the random
+    // keys of RandomState; the monotonic clock counts from the Instant PLY_MONOTONIC_START takes on its
+    // first reading. The emitter writes both statics (RustEmitter.HostValue).
+    ["ply_random"] = ("""
+      fn ply_random() -> f64 {
+          let mut current = PLY_RANDOM_STATE.load(std::sync::atomic::Ordering::Relaxed);
+          let mut next = ply_random_step(current);
+          while let Err(actual) = PLY_RANDOM_STATE.compare_exchange_weak(current, next, std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed) {
+              current = actual;
+              next = ply_random_step(current);
+          }
+          let mut mixed = next;
+          mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+          mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+          mixed ^= mixed >> 31;
+          (mixed >> 11) as f64 / 9007199254740992.0
+      }
+      """, ["ply_random_step"]),
+    ["ply_random_step"] = ("""
+      fn ply_random_step(state: u64) -> u64 {
+          let base = if state == 0 { ply_random_seed() } else { state };
+          base.wrapping_add(0x9e37_79b9_7f4a_7c15)
+      }
+      """, ["ply_random_seed"]),
+    ["ply_random_seed"] = ("""
+      fn ply_random_seed() -> u64 {
+          let keys = std::collections::hash_map::RandomState::new();
+          std::hash::Hasher::finish(&std::hash::BuildHasher::build_hasher(&keys)) | 1
+      }
+      """, []),
+    ["ply_monotonic_clock"] = ("""
+      fn ply_monotonic_clock() -> i64 {
+          let elapsed = PLY_MONOTONIC_START.get_or_init(std::time::Instant::now).elapsed();
+          elapsed.as_secs() as i64 * 1_000_000_000 + i64::from(elapsed.subsec_nanos())
+      }
+      """, []),
+    ["ply_wall_clock"] = ("""
+      fn ply_wall_clock() -> i64 {
+          match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+              Ok(after) => after.as_secs() as i64 * 1_000_000_000 + i64::from(after.subsec_nanos()),
+              Err(before) => {
+                  let span = before.duration();
+                  -(span.as_secs() as i64 * 1_000_000_000 + i64::from(span.subsec_nanos()))
+              }
+          }
       }
       """, []),
     ["ply_view_mut"] = ("""

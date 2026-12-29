@@ -31,12 +31,11 @@ public sealed class ViewFrontendTests {
   [TestCase("public static int F(int[] a) { ref int r = ref a[0]; return r; }", "a ref expression")]
   [TestCase("public static int F(Span<bool> a) => 1;", "System.Span<bool>")]
   [TestCase("public static int F(Span<char> a) => 1;", "System.Span<char>")]
-  [TestCase("public static int F() { Span<int> s = stackalloc int[] { 1, 2 }; return s[0]; }", "stackalloc with an initializer")]
+  [TestCase("public static unsafe int F() { int* s = stackalloc int[] { 1, 2 }; return s[0]; }", "stackalloc with an initializer")]
   [TestCase("public static int F(int[] a) { a.AsSpan().Reverse(); return a[0]; }", "MemoryExtensions.Reverse")]
   [TestCase("public static int F(int[] a) => a.AsSpan().IndexOf(3);", "MemoryExtensions.IndexOf")]
   [TestCase("public static int F(byte[] a) { Span<uint> w = MemoryMarshal.Cast<byte, uint>(a.AsSpan()); return (int)w[0]; }", "MemoryMarshal.Cast into a writable span")]
   [TestCase("public static int F(byte[] a) => MemoryMarshal.Read<byte>(a);", "MemoryMarshal.Read of u8")]
-  [TestCase("public static void F(byte[] a, int d) { MemoryMarshal.Write(a.AsSpan(), 10 / d); }", "with a value that can trap or has an effect")]
   [TestCase("public static int F(int[] a) => a.AsSpan(1..2).Length;", "MemoryExtensions.AsSpan of anything but an array, at an int")]
   [TestCase("public static int F(int[] a, int i) => a.AsSpan(i)[1..^1].Length;", "an index from the end of a view that is not a variable")]
   [TestCase("public static int F(int[] a, int i) { ReadOnlySpan<int> s = a; return s[(i + 1)..(i + 2)].Length; }", "a range whose start is more than a variable or a constant")]
@@ -56,7 +55,7 @@ public sealed class ViewFrontendTests {
     Assert.That(CSharpViewApi.Find("System.Span<T>", "Slice", 4), Is.Null);
     Assert.That(CSharpViewApi.Find("System.Span<T>", "Reverse", 1), Is.Null);
     Assert.That(CSharpViewApi.Members.Select(member => member.Ir).Distinct(), Is.SubsetOf(IrViews.Operations.Select(op => op.ToString()).Append("LoadLittle").Append("StoreLittle")));
-    Assert.That((CSharpViewApi.Syntax.Count, CSharpViewApi.Diagnosed.Count), Is.EqualTo((16, 11)));
+    Assert.That((CSharpViewApi.Syntax.Count, CSharpViewApi.Diagnosed.Count), Is.EqualTo((20, 12)));
   }
 
   /// <summary>Measurement "share of the construct table covered by fixtures": every member and every syntax of the table stands in a fixture.</summary>

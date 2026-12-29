@@ -42,11 +42,11 @@ internal sealed class FunctionEdgeTests {
 
   /// <summary>Test design 10: what the C# frontend refuses at its edges, by name.</summary>
   [TestCase("public static int F(D d) => 1;", "a delegate that returns by reference", "public delegate ref int D();")]
-  [TestCase("public static int F() { return 1; int G(ref int v) => v; }", "a ref parameter of a lambda")]
+  [TestCase("public static int F() { var k = 1; return k; int G(ref int v) => v + k; }", "a local function with a span or a ref parameter that uses 'k' of the function around it")]
   [TestCase("public static int F() { return G(1); int G(params int[] v) => v.Length; }", "a params parameter of a lambda")]
-  [TestCase("public static int F() { Func<int, int> f = (int x = 1) => x; return f(2); }", "a default parameter value")]
+  [TestCase("public static int F() { Func<int, int> f = (int x = 1) => x; return f(2); }", "a default parameter value of a lambda")]
   [TestCase("public static int F() { return G(); [System.Obsolete] int G() => 1; }", "an attribute on a local function")]
-  [TestCase("public static int F() { Func<int, int> f = v => v; return f(arg: 1); }", "a named or ref argument")]
+  [TestCase("public static int F() { var f = (ref int v) => v; int x = 1; return f(ref x); }", "a ref parameter of a delegate")]
   public void CSharp_RefusesByName(string methods, string named, string before = "") {
     var result = CSharpFrontend.Import("Snippet.cs", "#nullable disable\nusing System;\n" + before + PrototypeFixture.Wrap(methods));
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains($"'{named}' is not supported yet"), string.Join("\n", result.Diagnostics));
@@ -176,7 +176,7 @@ internal sealed class FunctionEdgeTests {
   }
 
   /// <summary>Test design 10: what the JavaScript frontend refuses at its edges, by name.</summary>
-  [TestCase("export function f(a) { const g = (b) => { if (b > 0) return 1; }; return g(a); }", "'a function that can end without returning its value' is not supported yet")]
+  [TestCase("/** @param {int32} a */ export function f(a) { const g = (b) => { switch (b) { case 1: return 1; default: } }; return g(a); }", "'a function that can end without returning its value' is not supported yet")]
   [TestCase("export function f() { function g() { return 1; } function g() { return 2; } return g(); }", "'a second declaration of g' is not supported yet")]
   public void JavaScript_RefusesByName(string source, string message) {
     var result = JavaScriptFrontend.Import("snippet.js", source);

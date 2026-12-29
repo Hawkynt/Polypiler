@@ -89,7 +89,7 @@ public static class CSharpSyntaxReader {
 
   private static CsParameter Read(ParameterSyntax parameter)
     => new(new CsType(parameter.Type?.ToString() ?? ""), parameter.Identifier.Text, parameter.Modifiers.Count == 0 ? null : string.Join(' ', parameter.Modifiers.Select(modifier => modifier.Text))) {
-      Attributes = Attributes(parameter.AttributeLists)
+      Attributes = Attributes(parameter.AttributeLists), Default = parameter.Default is null ? null : Read(parameter.Default.Value)
     };
 
   private static IReadOnlyList<CsParameter> Read(ParameterListSyntax parameters) => [.. parameters.Parameters.Select(Read)];
@@ -164,6 +164,7 @@ public static class CSharpSyntaxReader {
       ExpressionStatementSyntax expression => new CsExpressionStatement(Read(expression.Expression)),
       IfStatementSyntax conditional => new CsIf(Read(conditional.Condition), Read(conditional.Statement), conditional.Else is null ? null : Read(conditional.Else.Statement)),
       WhileStatementSyntax loop => new CsWhile(Read(loop.Condition), Read(loop.Statement)),
+      LockStatementSyntax locked => new CsLock(Read(locked.Expression), Read(locked.Statement)),
       ForEachStatementSyntax loop => new CsForEach(new CsType(loop.Type.ToString()), loop.Identifier.Text, Read(loop.Expression), Read(loop.Statement)),
       DoStatementSyntax loop => new CsDo(Read(loop.Statement), Read(loop.Condition)),
       ForStatementSyntax { Initializers.Count: 0 } loop => new CsFor(

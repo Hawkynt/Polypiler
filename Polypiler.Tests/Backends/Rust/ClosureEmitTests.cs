@@ -129,6 +129,19 @@ public sealed class ClosureEmitTests {
   }
 
   [Test]
+  public void CapturedOptionalValueThatIsAssigned_SharesItsCell() {
+    var text = Methods("public static int F(int k) { int? c = null; if (k > 0) c = k; Func<int> f = () => { c = (c ?? 0) + 1; return c ?? 0; }; f(); return f() + (c ?? 0); }");
+    Assert.That(text, Does.Contain("let c = Rc::new(Cell::new(None));"), text);
+    Assert.That(text, Does.Contain("c.set("), text);
+  }
+
+  [Test]
+  public void CapturedOptionalValueDeclaredWithoutOne_StartsAtNone() {
+    var text = Methods("public static int F(int k) { int? c; if (k > 0) c = k; else c = null; Func<int> f = () => { c = (c ?? 0) + 1; return c ?? 0; }; return f() + (c ?? 0); }");
+    Assert.That(text, Does.Contain("Rc::new(Cell::new(None))"), text);
+  }
+
+  [Test]
   public void LambdaThatAssignsItsParameter_BindsItAgain() {
     var text = Methods("public static int F(int x) { Func<int, int> f = v => { v = v * 2; return v + 1; }; return f(x); }");
     Assert.That(text, Does.Contain("let mut v = v;"));
@@ -155,6 +168,27 @@ public sealed class ClosureEmitTests {
   [TestCase("public static int F() { var t = \"\"; Func<int> f = () => t.Length; t = \"x\"; return f(); }", "'a captured variable of the type str that is assigned'")]
   public void FunctionValueOutsideTheForm_IsRefused(string methods, string construct)
     => Assert.That(Problems(PrototypeFixture.Wrap(methods)), Has.Some.Contain(construct));
+
+  /// <summary>
+  /// The sort of a typed array, which orders indices by a list of the elements in a comparator the sort drops (#3164,
+  /// compression/lzwl.js): the comparator owns a copy of the list; of every element kind and of none.
+  /// </summary>
+  [TestCase("Float64Array", "[3.5, -1, 2]")]
+  [TestCase("Int32Array", "[3, -1, 2]")]
+  [TestCase("Uint8Array", "[]")]
+  public void SortOfATypedArray_CopiesTheListIntoItsComparator(string kind, string values) {
+    var imported = Polypiler.Core.Frontends.JavaScript.JavaScriptFrontend.Import("sort.mjs", $"export function g() {{ const a = new {kind}({values}); a.sort(); return a.length > 0 ? a[0] : 0; }}");
+    Assert.That(RustCrates.Check(imported.Module!).Select(problem => problem.Message), Has.None.Contain("a closure that captures"));
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(imported.Module!)), Does.Contain("let copy = copy.clone();"));
+  }
+
+  /// <summary>A closure over a list that it writes, or that outlives the call it is made for, is still refused (#3164).</summary>
+  [TestCase("export function g() { const l = [1, 2]; const f = () => { l.push(3); return l.length; }; return [5].map(f)[0]; }")]
+  [TestCase("export function g() { const l = [1, 2]; const f = () => l.length; return f; }")]
+  public void ClosureOverAListItWritesOrOutlives_IsRefused(string source) {
+    var imported = Polypiler.Core.Frontends.JavaScript.JavaScriptFrontend.Import("list.mjs", source);
+    Assert.That(RustCrates.Check(imported.Module!).Select(problem => problem.Message), Has.Some.Contain("PLY1550").Or.Some.Contain("cannot be expressed"));
+  }
 
   [Test]
   public void ClosureOverALoopVariableCopiedForEachPass_IsRefused() {

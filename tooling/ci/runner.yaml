@@ -3,13 +3,18 @@
 # needs a tighter limit sets its own. Each limit applies to every step of a run separately.
 # Polypiler.Core.Verification embeds this file; RunLimits.Default is what it says.
 #
-#   wallTimeMs   how long a step may run, in milliseconds
+#   cpuTimeMs    the processor time (user and system) the step's whole process tree may use, in
+#                milliseconds; optional, none when left out. It is the budget: a loaded machine slows a
+#                step's clock, not its processor time
+#   wallTimeMs   how long a step may run, in milliseconds; with a processor-time budget it is the
+#                ceiling that stops a step which sleeps or blocks, a multiple of the budget
 #   memoryBytes  the resident memory of the step's whole process tree, in bytes
 #   outputBytes  standard output and standard error together, in bytes; what lies beyond is cut off
 #   processes    how many processes the step's tree may have at the same time
 schema: 1
 limits:
-  wallTimeMs: 60000
+  cpuTimeMs: 60000
+  wallTimeMs: 240000
   memoryBytes: 1073741824
   outputBytes: 16777216
   processes: 64

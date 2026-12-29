@@ -18,7 +18,7 @@ internal static partial class JavaScriptHelpers {
 
   /// <summary>The names of the helpers of the host, in their order.</summary>
   private static IEnumerable<string> HostOrder => [
-    "$hostArgs", "$hostWrite", "$hostEnv", "$hostPlatform", "$hostProgram",
+    "$hostArgs", "$hostWrite", "$hostEnv", "$hostPlatform", "$hostProgram", "$hostSecure",
     "$fileKind", "$fileCheck", "$fileError", "$fileOpen", "$fileUsable", "$fileRest", "$fileLone", "$fileDecode", "$fileEncode",
     "$fileRead", "$fileWrite", "$fileClose", "$fileExists", "$fileRemove", "$fileInput", "$dirOf", "$dirMake", "$dirRemove", "$dirList", "$fileSize",
     "$clockNumber", "$clockMs", "$clockHalves", "$clockWall", "$clockOffset", "$clockMono", "$clockSleep"
@@ -48,6 +48,12 @@ internal static partial class JavaScriptHelpers {
       "}"),
     // node gives the script it runs as a full path; a program read from standard input or -e has none.
     "$hostProgram" => Lines("function $hostProgram() {", "  return process.argv.length > 1 ? process.argv[1] : \"\";", "}"),
+    // The secure random bytes of node's crypto (#2687), as a Uint8Array where the profile has one; a negative count throws a RangeError.
+    "$hostSecure" => Lines(
+      "function $hostSecure(count) {",
+      "  var bytes = process.getBuiltinModule(\"crypto\").randomBytes(count);",
+      native("Uint8Array") ? "  return new Uint8Array(bytes);" : "  return Array.prototype.slice.call(bytes);",
+      "}"),
     // 0 for no entry, 1 for a file, 2 for a directory.
     "$fileKind" => """
       function $fileKind(path) {

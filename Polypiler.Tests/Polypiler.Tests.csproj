@@ -86,6 +86,7 @@
     <ProjectReference Include="..\Polypiler.Core.Frontends.Elf\Polypiler.Core.Frontends.Elf.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.JavaScript\Polypiler.Core.Frontends.JavaScript.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Kotlin\Polypiler.Core.Frontends.Kotlin.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.X86.Asm\Polypiler.Core.Frontends.X86.Asm.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Jvm\Polypiler.Core.Frontends.Jvm.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Msil\Polypiler.Core.Frontends.Msil.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Perl\Polypiler.Core.Frontends.Perl.csproj" />
@@ -96,6 +97,7 @@
     <ProjectReference Include="..\Polypiler.Core.Frontends.VisualBasic\Polypiler.Core.Frontends.VisualBasic.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Languages.VisualBasic\Polypiler.Core.Languages.VisualBasic.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Go\Polypiler.Core.Frontends.Go.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.Java\Polypiler.Core.Frontends.Java.csproj" />
     <ProjectReference Include="..\Polypiler.Core.IR\Polypiler.Core.IR.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Legalize\Polypiler.Core.Legalize.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.AArch64\Polypiler.Core.Frontends.AArch64.csproj" />

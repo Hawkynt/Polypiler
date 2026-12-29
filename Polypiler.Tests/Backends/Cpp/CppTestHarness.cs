@@ -157,9 +157,10 @@ internal static class CppTestHarness {
   /// <summary>
   /// Emits <paramref name="module"/> for <paramref name="profile"/>, compiles it together with
   /// <paramref name="driverCpp"/> using <c>g++</c>/<c>clang++ -std=c++XX -Wall -Wextra -Werror</c>,
-  /// runs the resulting native executable, and returns its standard output.
+  /// runs the resulting native executable, and returns its standard output with "\n" as line end. <paramref name="flags"/> are
+  /// further options of the compiler.
   /// </summary>
-  public static string CompileAndRun(IrModule module, CppProfile profile, string driverCpp, CppEmitOptions? options = null, string? companionCpp = null) {
+  public static string CompileAndRun(IrModule module, CppProfile profile, string driverCpp, CppEmitOptions? options = null, string? companionCpp = null, string[]? flags = null) {
     var files = CppEmitter.Emit(module, profile, options);
     Assert.That(files, Has.Count.EqualTo(2));
     var compiler = _compiler.Value;
@@ -185,6 +186,7 @@ internal static class CppTestHarness {
       };
       var exePath = Path.Combine(dir, OperatingSystem.IsWindows() ? "runner.exe" : "runner");
       var compilerArgs = new List<string> { stdFlag, "-Wall", "-Wextra", "-Werror", "-O1", "-o", exePath, Path.Combine(dir, cppFile), driverPath };
+      compilerArgs.AddRange(flags ?? []);
       if (companionCpp is not null) {
         var companionPath = Path.Combine(dir, "companion.cpp");
         File.WriteAllText(companionPath, companionCpp);
@@ -202,7 +204,8 @@ internal static class CppTestHarness {
       if (run.ExitCode != 0)
         Assert.Fail($"Native binary failed (exit {run.ExitCode}):\nSTDOUT:\n{run.StdOut}\nSTDERR:\n{run.StdErr}");
 
-      return run.StdOut;
+      // The text mode of Windows writes "\r\n" for each "\n" of the program.
+      return run.StdOut.Replace("\r\n", "\n", StringComparison.Ordinal);
     } finally {
       if (Directory.Exists(dir))
         Directory.Delete(dir, true);
@@ -229,10 +232,11 @@ internal static class CppTestHarness {
       psi.ArgumentList.Add(arg);
 
     using var proc = Process.Start(psi)!;
+    // Both at once: a compiler that fills the pipe of its errors waits for a reader.
+    var stderr = proc.StandardError.ReadToEndAsync();
     var stdout = proc.StandardOutput.ReadToEnd();
-    var stderr = proc.StandardError.ReadToEnd();
     proc.WaitForExit();
-    return (proc.ExitCode, stdout, stderr);
+    return (proc.ExitCode, stdout, stderr.GetAwaiter().GetResult());
   }
 
 }

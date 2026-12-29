@@ -41,18 +41,15 @@ public static partial class RustEmitter {
     /// Finds the functions of a hierarchy that pass their object on and the slots they make take an
     /// <c>Rc</c>, a fixed point: a call of a method through such a slot passes the object on too. A
     /// function of a class something derives from that passes its object on and that a function calls directly is
-    /// refused where it is written.
+    /// refused where it is written, unless every such call gives it the Rc of a type of its own (<see cref="SizedSelves"/>).
     /// </summary>
     private void SharedObjects(IrModule module) {
       var functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
-      // A function of a class something derives from takes the Rc of a type of its own, which only the methods of the
-      // types call, each with its own Rc: one called directly may be given any object of the trait, which is no Rc of a type.
-      var called = module.Functions.SelectMany(function => IrClosures.Within(function.Body)).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes)
-        .OfType<IrCall>().Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
+      var sized = this.SizedSelves(module);
       for (var changed = true; changed;) {
         changed = false;
         foreach (var (name, owner) in this._free) {
-          if (this._rcFree.Contains(name) || this._traits.Contains(owner) && called.Contains(name) || !functions.TryGetValue(name, out var function) || function.Parameters.Count == 0 || !this.PassesOnFree(function))
+          if (this._rcFree.Contains(name) || !sized.Contains(name) || !functions.TryGetValue(name, out var function) || function.Parameters.Count == 0 || !this.PassesOnFree(function))
             continue;
 
           changed |= this._rcFree.Add(name);
@@ -60,6 +57,30 @@ public static partial class RustEmitter {
             this._rcSlots.Add(method.Root);
         }
       }
+    }
+
+    /// <summary>
+    /// The functions of the hierarchies that may take the Rc of a type of their own, a fixed point. A function of a class
+    /// something derives from is called by the methods of the types, each with its own Rc; one a function calls directly may be
+    /// given any object of the trait, which is no Rc of a type - unless every such call is a maker's, which gives the object it
+    /// makes, or gives the caller's own object where the caller may take such an Rc itself: a method of an algorithm its
+    /// constructor calls, which makes an instance of it, <c>_computeTestVector</c> of <c>permutation/simpira-v2.js</c> (#3167).
+    /// The functions of a class nothing derives from take their struct's Rc wherever they are called from.
+    /// </summary>
+    private HashSet<string> SizedSelves(IrModule module) {
+      var calls = module.Functions.SelectMany(function => IrClosures.Within(function.Body).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes)
+        .OfType<IrCall>().Select(call => (Caller: function, Call: call))).ToLookup(pair => pair.Call.Function, StringComparer.Ordinal);
+      var sized = this._free.Where(pair => !this._traits.Contains(pair.Value) || !calls.Contains(pair.Key)).Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
+      bool Gives((IrFunction Caller, IrCall Call) pair)
+        => pair.Caller.Name.StartsWith(ObjectLowering.NewPrefix, StringComparison.Ordinal)
+          || pair.Call.Arguments is [IrLocalRef { Local: var given }, ..] && pair.Caller.Parameters is [var own, ..] && ReferenceEquals(given, own) && sized.Contains(pair.Caller.Name);
+      for (var changed = true; changed;) {
+        changed = false;
+        foreach (var name in this._free.Keys.Where(name => !sized.Contains(name) && calls[name].All(Gives)).ToList())
+          changed |= sized.Add(name);
+      }
+
+      return sized;
     }
 
     /// <summary>Whether a function of a hierarchy uses its object otherwise than through a field, or as the object of a call that needs no <c>Rc</c>.</summary>
@@ -211,8 +232,16 @@ public static partial class RustEmitter {
       return new RsCall(new RsPath($"{this._types[owner]}::{this.Accessor(field)}"), [this.ObjectRef(target, true)]);
     }
 
-    /// <summary>The name of the accessor of a field in its class's trait.</summary>
-    private string Accessor(IrField field) => "field_" + this.FieldName(field);
+    /// <summary>
+    /// The name of the accessor of a field in its class's trait: <c>field_key</c> also for a field <c>_key</c>, whose
+    /// <c>field__key</c> is no snake case (#2897), unless another field of the class would then have the same accessor.
+    /// </summary>
+    private string Accessor(IrField field) {
+      var name = this.FieldName(field);
+      var trimmed = name.TrimStart('_');
+      var fields = this._classes.FirstOrDefault(type => type.Fields.Contains(field))?.Fields ?? [field];
+      return "field_" + (trimmed.Length > 0 && trimmed != name && fields.All(other => ReferenceEquals(other, field) || this.FieldName(other).TrimStart('_') != trimmed) ? trimmed : name);
+    }
 
     /// <summary><c>value is T</c>: true of a value of a type that is a T where it is not null; otherwise the <c>is_t</c> method.</summary>
     private RsExpression TypeTest(IrExpr value, IrType target) {
@@ -370,12 +399,18 @@ public static partial class RustEmitter {
       return new RsFunction(name, "", parameters, returns, body);
     }
 
-    /// <summary>The object a method of a trait hands the function it calls: <c>self</c>; of a method that takes the <c>Rc</c>, <c>&amp;self</c> to a function that takes it too, <c>&amp;*self</c> to any other.</summary>
+    /// <summary>
+    /// The object a method of a trait hands the function it calls: <c>self</c>; of a method that takes the <c>Rc</c>,
+    /// <c>&amp;self</c> to a function that takes it too or that takes the struct of a class without a trait, which Rust
+    /// derefs to (clippy's <c>explicit_auto_deref</c>, #2897), <c>&amp;*self</c> to one generic over a trait.
+    /// </summary>
     private RsExpression SelfFor(IrMethod slot, string? function) {
       if (!this.IsRcSlot(slot))
         return new RsPath("self");
 
-      return function is not null && this._rcFree.Contains(function) ? new RsReference(false, new RsPath("self")) : new RsReference(false, new RsUnary("*", new RsPath("self")));
+      return function is not null && (this._rcFree.Contains(function) || this._free.TryGetValue(function, out var owner) && !this._traits.Contains(owner))
+        ? new RsReference(false, new RsPath("self"))
+        : new RsReference(false, new RsUnary("*", new RsPath("self")));
     }
 
     /// <summary>The parameters and the result of a method of a trait, the object as <c>&amp;self</c>.</summary>

@@ -1,0 +1,1 @@
+class LexExponentEmpty { double x = 1e; }

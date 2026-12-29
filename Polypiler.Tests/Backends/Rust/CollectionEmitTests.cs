@@ -116,7 +116,7 @@ public sealed class CollectionEmitTests {
     Assert.That(text, Does.Not.Contain("while"));
   }
 
-  [TestCase("public sealed class Box { public int V; } public static class S { public static int F() { var map = new Dictionary<int, Box>(); return map.Count; } }", "'the collection map<i32, Box, slotreuse>'")]
+  [TestCase("public sealed class Box { public int V; } public static class S { public static int F() { var map = new Dictionary<Box, int>(); return map.Count; } }", "'the collection map<Box, i32, slotreuse>'")]
   [TestCase("public static class S { public static int F() { var map = new Dictionary<double, int>(); return map.Count; } }", "'the collection map<f64, i32, slotreuse>'")]
   [TestCase("public static class S { public static int F() { var list = new List<int> { 1 }; foreach (var v in list) list.Add(v); return list.Count; } }", "'a collection changed in a loop over it'")]
   [TestCase("public static class S { public static int F(bool c) { var a = new List<int>(); var d = new List<int>(); var b = c ? a : d; b.Add(1); return a.Count; } }", "'a collection held by two variables'")]
@@ -130,10 +130,35 @@ public sealed class CollectionEmitTests {
   public void CollectionNoVariableHolds_IsPassedAsTheBorrowOfATemporary()
     => Assert.That(Emitted("static List<int> Make() => new List<int>(); static int Size(List<int> l) => l.Count; public static int F() => Size(Make());"), Does.Contain("size(&make())"));
 
+  /// <summary>A map and a set of JavaScript, in the order of insertion (#2788): a deletion takes the entry out, so a key added again comes last.</summary>
+  private const string Insertion = """
+    /** @param {string} k @returns {number} */
+    export function f(k) { /** @type {Map<string, number>} */ const m = new Map(); m.set(k, 1); m.set("b", 2); m.delete(k); return m.size; }
+    /** @param {number} n @returns {number} */
+    export function g(n) { /** @type {Set<int32>} */ const s = new Set(); s.add(n | 0); s.add(2); s.delete(2); return s.size; }
+    """;
+
+  private static string InsertionEmitted() => RustCrates.ModuleText(RustCrates.Emit(Polypiler.Core.Frontends.JavaScript.JavaScriptFrontend.Import("map.mjs", Insertion).Module!));
+
   [Test]
-  public void CollectionInTheOrderOfInsertion_IsRefused() {
-    var imported = Polypiler.Core.Frontends.JavaScript.JavaScriptFrontend.Import("map.mjs", "export function f(k) { const m = new Map(); m.set(k, 1); return m.size; }");
-    Assert.That(RustCrates.Check(imported.Module!).Select(problem => problem.Message), Has.Some.Contain("in the order of insertion"));
+  public void MapInTheOrderOfInsertion_IsAVectorOfSlots_ADeletionTakesTheEntryOut() {
+    var text = InsertionEmitted();
+    Assert.That(text, Does.Contain("let mut m: Vec<Result<(Vec<u16>, i32), u32>> = Vec::new();"));
+    Assert.That(text, Does.Contain("ply_map_delete(&mut m, "));
+    Assert.That(text, Does.Contain("found.map(|at| map.remove(at)).is_some()"));
+    Assert.That(text, Does.Not.Contain("fn ply_map_remove"), "no freed slot that a new key would take");
   }
+
+  [Test]
+  public void SetInTheOrderOfInsertion_IsAVectorOfSlots_ADeletionTakesTheElementOut() {
+    var text = InsertionEmitted();
+    Assert.That(text, Does.Contain("Vec<Result<i32, u32>>"));
+    Assert.That(text, Does.Contain("ply_set_delete(&mut s, &2)"));
+    Assert.That(text, Does.Not.Contain("fn ply_set_remove"));
+  }
+
+  [Test]
+  public void MapOfDotNet_KeepsItsFreedSlots()
+    => Assert.That(Emitted("public static int F(int k) { var m = new Dictionary<int, int>(); m[k] = 1; m.Remove(k); m[2] = 3; return m.Count; }"), Does.Contain("ply_map_remove(&mut m, &k)"));
 
 }

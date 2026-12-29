@@ -86,6 +86,48 @@ public sealed class BigIntGlobalEmitTests {
     Assert.That(RustCrates.Check(module).Select(diagnostic => diagnostic.Message), Has.Some.Contain("'a global with a computed first value'"));
   }
 
+  /// <summary>
+  /// A first value that reads only globals nothing assigns, whose own first values read nothing, is made on first use too
+  /// (#2625, x25519's <c>P_MINUS_2 = P - 2n</c>; the variables are <c>let</c> here, where the file's own scope holds them); one that reads a global whose first value reads another is refused.
+  /// </summary>
+  [Test]
+  public void AFirstValueThatReadsAGlobalNothingAssigns_IsMadeOnFirstUse() {
+    var module = JavaScriptFrontend.Import("fixed.mjs", """
+      /** @type {BigInt} */
+      let P = (1n << 255n) - 19n;
+      const P_MINUS_2 = P - 2n;
+      /** @param {number} n @returns {number} */
+      export function f(n) { return Number((P_MINUS_2 + BigInt(n)) % 1000n); }
+      """).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Contain("static P_MINUS_2: LazyLock<Mutex<PlyBigInt>> =\n    LazyLock::new(|| Mutex::new(ply_big_sub(&ply_with(&P, |p| p.clone()), &ply_big(2))));"));
+  }
+
+  [Test]
+  public void AFirstValueThatReadsAGlobalMadeFromAnother_IsRefused() {
+    var module = JavaScriptFrontend.Import("chain.mjs", """
+      /** @type {BigInt} */
+      let A = 1n << 70n;
+      /** @type {BigInt} */
+      let B = A - 1n;
+      const C = B - 1n;
+      /** @param {number} n @returns {number} */
+      export function f(n) { return Number((C + BigInt(n)) % 1000n); }
+      """).Module!;
+    Assert.That(RustCrates.Check(module).Select(diagnostic => diagnostic.Message), Has.Some.Contain("'a global with a computed first value'"));
+  }
+
+  /// <summary>A first value that reads a global a function assigns may differ at its first use: refused.</summary>
+  [TestCase("/** @type {BigInt} */\n      let P = 1n << 70n;\n      const C = P - 1n;\n      export function reset() { P = 3n; }", TestName = "AFirstValueThatReadsAGlobalAFunctionAssigns_IsRefused")]
+  public void AFirstValueThatMayDifferAtItsFirstUse_IsRefused(string globals) {
+    var module = JavaScriptFrontend.Import("moving.mjs", globals + """
+
+      /** @param {number} n @returns {number} */
+      export function f(n) { return Number((C + BigInt(n)) % 1000n); }
+      """).Module!;
+    Assert.That(RustCrates.Check(module).Select(diagnostic => diagnostic.Message), Has.Some.Contain("'a global with a computed first value'"));
+  }
+
   [Test]
   public void AGlobal_InAnOlderProfile_IsRefused()
     => Assert.That(RustCrates.Check(JavaScriptFrontend.Import("globals.mjs", Source).Module!, RustProfile.Rust2021).Select(diagnostic => diagnostic.Message),

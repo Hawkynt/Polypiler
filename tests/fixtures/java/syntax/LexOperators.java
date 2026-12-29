@@ -1,0 +1,1 @@
+class LexOperators { void f(int a, int b) { a >>>= b; a >>= b; a <<= b; a ^= b; a |= b; a &= b; a %= b; a /= b; a *= b; a -= b; a += b; boolean c = a != b || a == b && a <= b; a = ~a; a++; a--; Runnable r = A::new; } }

@@ -273,6 +273,10 @@ public static class CSharpPrinter {
           this._text.Append(parameter.ParameterType.Name).Append(' ');
 
         this._text.Append(parameter.Name);
+        if (parameter.Default is { } value) {
+          this._text.Append(" = ");
+          this.Expression(value, 0);
+        }
       }
 
       this._text.Append(')');
@@ -433,6 +437,12 @@ public static class CSharpPrinter {
           this.Expression(loop.Collection, depth);
           this._text.Append(") ");
           this.Embedded(loop.Body, depth);
+          break;
+        case CsLock locked:
+          this._text.Append("lock (");
+          this.Expression(locked.Target, depth);
+          this._text.Append(") ");
+          this.Embedded(locked.Body, depth);
           break;
         case CsWhile loop:
           this._text.Append("while (");

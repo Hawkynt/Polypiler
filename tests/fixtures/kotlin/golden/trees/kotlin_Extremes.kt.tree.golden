@@ -1,0 +1,167 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 7:1, Expression: KIf(At: 7:39, Condition: KCall(At: 7:50, Callee: KMember(At: 7:44, Name: "isNaN", Receiver: KName(At: 7:43, Name: "v"))), Else: KExpressionStatement(At: 7:65, Expression: KBinary(At: 7:68, Left: KString(At: 7:65, Value: ""), Operator: "+", Right: KCall(At: 7:81, Callee: KMember(At: 7:71, Name: "toRawBits", Receiver: KName(At: 7:70, Name: "v"))))), Then: KExpressionStatement(At: 7:54, Expression: KString(At: 7:54, Value: "NaN"))), Modifiers: [
+    "private"], Name: "show", Parameters: [
+    KParameter(At: 7:18, Name: "v", Type: KTypeRef(At: 7:21, Name: "Double"))], Result: KTypeRef(At: 7:30, Name: "String"))
+  KFunction(At: 9:1, Expression: KIf(At: 9:38, Condition: KCall(At: 9:49, Callee: KMember(At: 9:43, Name: "isNaN", Receiver: KName(At: 9:42, Name: "v"))), Else: KExpressionStatement(At: 9:64, Expression: KBinary(At: 9:67, Left: KString(At: 9:64, Value: ""), Operator: "+", Right: KCall(At: 9:80, Callee: KMember(At: 9:70, Name: "toRawBits", Receiver: KName(At: 9:69, Name: "v"))))), Then: KExpressionStatement(At: 9:53, Expression: KString(At: 9:53, Value: "NaN"))), Modifiers: [
+    "private"], Name: "show", Parameters: [
+    KParameter(At: 9:18, Name: "v", Type: KTypeRef(At: 9:21, Name: "Float"))], Result: KTypeRef(At: 9:29, Name: "String"))
+  KFunction(At: 11:1, Expression: KCall(Arguments: [
+    KName(At: 11:47, Name: "a")
+    KName(At: 11:50, Name: "b")
+    KName(At: 11:53, Name: "c")], At: 11:46, Callee: KName(At: 11:41, Name: "maxOf")), Name: "max3", Parameters: [
+    KParameter(At: 11:10, Name: "a", Type: KTypeRef(At: 11:13, Name: "Int"))
+    KParameter(At: 11:18, Name: "b", Type: KTypeRef(At: 11:21, Name: "Int"))
+    KParameter(At: 11:26, Name: "c", Type: KTypeRef(At: 11:29, Name: "Int"))], Result: KTypeRef(At: 11:35, Name: "Int"))
+  KFunction(At: 13:1, Expression: KCall(Arguments: [
+    KName(At: 13:47, Name: "a")
+    KName(At: 13:50, Name: "b")
+    KName(At: 13:53, Name: "c")], At: 13:46, Callee: KName(At: 13:41, Name: "minOf")), Name: "min3", Parameters: [
+    KParameter(At: 13:10, Name: "a", Type: KTypeRef(At: 13:13, Name: "Int"))
+    KParameter(At: 13:18, Name: "b", Type: KTypeRef(At: 13:21, Name: "Int"))
+    KParameter(At: 13:26, Name: "c", Type: KTypeRef(At: 13:29, Name: "Int"))], Result: KTypeRef(At: 13:35, Name: "Int"))
+  KFunction(At: 15:1, Body: KBlock(At: 15:40, Statements: [
+    KVariable(At: 16:5, Initializer: KBinary(At: 16:15, Left: KName(At: 16:13, Name: "d"), Operator: "xor", Right: KInteger(At: 16:19, Value: 5)), Name: "b")
+    KVariable(At: 17:5, Initializer: KBinary(At: 17:15, Left: KName(At: 17:13, Name: "e"), Operator: "+", Right: KInteger(At: 17:17, Value: 3)), Name: "f")
+    KVariable(At: 18:5, Initializer: KCall(Arguments: [
+      KBinary(At: 18:23, Left: KName(At: 18:21, Name: "d"), Operator: "-", Right: KName(At: 18:25, Name: "e"))
+      KBinary(At: 18:30, Left: KName(At: 18:28, Name: "d"), Operator: "-", Right: KName(At: 18:32, Name: "c"))
+      KCall(Arguments: [
+        KBinary(At: 18:43, Left: KName(At: 18:41, Name: "b"), Operator: "-", Right: KName(At: 18:45, Name: "c"))
+        KBinary(At: 18:50, Left: KName(At: 18:48, Name: "f"), Operator: "-", Right: KName(At: 18:52, Name: "e"))], At: 18:40, Callee: KName(At: 18:35, Name: "minOf"))], At: 18:20, Callee: KName(At: 18:15, Name: "maxOf")), Name: "max")
+    KVariable(At: 19:5, Initializer: KCall(Arguments: [
+      KBinary(At: 19:23, Left: KName(At: 19:21, Name: "d"), Operator: "-", Right: KName(At: 19:25, Name: "e"))
+      KBinary(At: 19:30, Left: KName(At: 19:28, Name: "d"), Operator: "-", Right: KName(At: 19:32, Name: "c"))
+      KCall(Arguments: [
+        KBinary(At: 19:43, Left: KName(At: 19:41, Name: "b"), Operator: "-", Right: KName(At: 19:45, Name: "c"))
+        KBinary(At: 19:50, Left: KName(At: 19:48, Name: "f"), Operator: "-", Right: KName(At: 19:52, Name: "e"))], At: 19:40, Callee: KName(At: 19:35, Name: "maxOf"))], At: 19:20, Callee: KName(At: 19:15, Name: "minOf")), Name: "min")
+    KReturn(At: 20:5, Value: KCall(Arguments: [
+      KInteger(At: 20:18, Value: 0)
+      KName(At: 20:21, Name: "min")
+      KPrefix(At: 20:26, Operand: KName(At: 20:27, Name: "max"), Operator: "-")], At: 20:17, Callee: KName(At: 20:12, Name: "maxOf")))]), Name: "yadif", Parameters: [
+    KParameter(At: 15:11, Name: "d", Type: KTypeRef(At: 15:14, Name: "Int"))
+    KParameter(At: 15:19, Name: "e", Type: KTypeRef(At: 15:22, Name: "Int"))
+    KParameter(At: 15:27, Name: "c", Type: KTypeRef(At: 15:30, Name: "Int"))], Result: KTypeRef(At: 15:36, Name: "Int"))
+  KClass(At: 24:1, Constructor: [
+    KClassParameter(At: 24:22, Binding: "val", Name: "low", Type: KTypeRef(At: 24:31, Name: "Int"))
+    KClassParameter(At: 24:36, Binding: "val", Name: "high", Type: KTypeRef(At: 24:46, Name: "Int"))], Members: [
+    KFunction(At: 25:5, Expression: KCall(Arguments: [
+      KName(At: 25:35, Name: "low")
+      KCall(Arguments: [
+        KName(At: 25:46, Name: "v")
+        KName(At: 25:49, Name: "high")
+        KInteger(At: 25:55, Value: 255)], At: 25:45, Callee: KName(At: 25:40, Name: "minOf"))
+      KInteger(At: 25:61, Value: 0)], At: 25:34, Callee: KName(At: 25:29, Name: "maxOf")), Name: "clip", Parameters: [
+      KParameter(At: 25:14, Name: "v", Type: KTypeRef(At: 25:17, Name: "Int"))], Result: KTypeRef(At: 25:23, Name: "Int"))], Modifiers: [
+    "private"], Name: "Bounds")
+  KFunction(At: 28:1, Body: KBlock(At: 28:35, Statements: [
+    KVariable(At: 29:5, Initializer: KCall(Arguments: [
+      KBinary(At: 29:35, Left: KCall(Arguments: [
+        KName(At: 29:27, Name: "l1")
+        KName(At: 29:31, Name: "l3")], At: 29:26, Callee: KName(At: 29:21, Name: "maxOf")), Operator: "+", Right: KInteger(At: 29:37, Value: 15))
+      KInteger(At: 29:41, Value: 255)], At: 29:20, Callee: KName(At: 29:15, Name: "minOf")), Name: "max")
+    KVariable(At: 30:5, Initializer: KCall(Arguments: [
+      KBinary(At: 30:35, Left: KCall(Arguments: [
+        KName(At: 30:27, Name: "l1")
+        KName(At: 30:31, Name: "l3")], At: 30:26, Callee: KName(At: 30:21, Name: "minOf")), Operator: "-", Right: KInteger(At: 30:37, Value: 15))
+      KInteger(At: 30:41, Value: 0)], At: 30:20, Callee: KName(At: 30:15, Name: "maxOf")), Name: "min")
+    KReturn(At: 31:5, Value: KBinary(At: 31:23, Left: KBinary(At: 31:16, Left: KName(At: 31:12, Name: "max"), Operator: "*", Right: KInteger(At: 31:18, Value: 1000)), Operator: "+", Right: KCall(Arguments: [
+      KBinary(At: 31:50, Left: KName(At: 31:47, Name: "l1"), Operator: "xor", Right: KName(At: 31:54, Name: "l3"))], At: 31:46, Callee: KMember(At: 31:41, Name: "clip", Receiver: KCall(Arguments: [
+      KName(At: 31:32, Name: "min")
+      KName(At: 31:37, Name: "max")], At: 31:31, Callee: KName(At: 31:25, Name: "Bounds"))))))]), Name: "greedy", Parameters: [
+    KParameter(At: 28:12, Name: "l1", Type: KTypeRef(At: 28:16, Name: "Int"))
+    KParameter(At: 28:21, Name: "l3", Type: KTypeRef(At: 28:25, Name: "Int"))], Result: KTypeRef(At: 28:31, Name: "Int"))
+  KFunction(At: 34:1, Expression: KCall(Arguments: [
+    KName(At: 34:43, Name: "a")
+    KName(At: 34:46, Name: "b")
+    KInteger(At: 34:49, Long: true, Value: 3)
+    KPrefix(At: 34:53, Operand: KName(At: 34:54, Name: "a"), Operator: "-")], At: 34:42, Callee: KName(At: 34:37, Name: "maxOf")), Name: "longs", Parameters: [
+    KParameter(At: 34:11, Name: "a", Type: KTypeRef(At: 34:14, Name: "Long"))
+    KParameter(At: 34:20, Name: "b", Type: KTypeRef(At: 34:23, Name: "Long"))], Result: KTypeRef(At: 34:30, Name: "Long"))
+  KFunction(At: 36:1, Expression: KBinary(At: 36:47, Left: KCall(Arguments: [
+    KInteger(At: 36:37, Long: true, Value: 1)
+    KName(At: 36:41, Name: "a")
+    KInteger(At: 36:44, Value: 3)], At: 36:36, Callee: KName(At: 36:31, Name: "minOf")), Operator: "+", Right: KCall(Arguments: [
+    KName(At: 36:55, Name: "a")
+    KInteger(At: 36:58, Value: 2)
+    KInteger(At: 36:61, Value: 4)], At: 36:54, Callee: KName(At: 36:49, Name: "maxOf"))), Name: "literals", Parameters: [
+    KParameter(At: 36:14, Name: "a", Type: KTypeRef(At: 36:17, Name: "Long"))], Result: KTypeRef(At: 36:24, Name: "Long"))
+  KFunction(At: 38:1, Expression: KBinary(At: 38:64, Left: KCall(Arguments: [
+    KName(At: 38:39, Name: "a")
+    KName(At: 38:42, Name: "b")
+    KBinary(At: 38:47, Left: KName(At: 38:45, Name: "a"), Operator: "xor", Right: KName(At: 38:51, Name: "b"))
+    KBinary(At: 38:56, Left: KName(At: 38:54, Name: "a"), Operator: "-", Right: KName(At: 38:58, Name: "b"))
+    KInteger(At: 38:61, Value: 7)], At: 38:38, Callee: KName(At: 38:33, Name: "maxOf")), Operator: "-", Right: KCall(Arguments: [
+    KName(At: 38:72, Name: "a")
+    KName(At: 38:75, Name: "b")
+    KBinary(At: 38:80, Left: KName(At: 38:78, Name: "a"), Operator: "or", Right: KName(At: 38:83, Name: "b"))
+    KInteger(At: 38:86, Value: 7)
+    KBinary(At: 38:91, Left: KName(At: 38:89, Name: "a"), Operator: "+", Right: KName(At: 38:93, Name: "b"))], At: 38:71, Callee: KName(At: 38:66, Name: "minOf"))), Name: "many", Parameters: [
+    KParameter(At: 38:10, Name: "a", Type: KTypeRef(At: 38:13, Name: "Int"))
+    KParameter(At: 38:18, Name: "b", Type: KTypeRef(At: 38:21, Name: "Int"))], Result: KTypeRef(At: 38:27, Name: "Int"))
+  KFunction(At: 40:1, Expression: KCall(Arguments: [
+    KName(At: 40:43, Name: "a")
+    KName(At: 40:46, Name: "b")
+    KInteger(At: 40:49, Value: 0)], At: 40:42, Callee: KName(At: 40:37, Name: "maxOf")), Name: "bytes", Parameters: [
+    KParameter(At: 40:11, Name: "a", Type: KTypeRef(At: 40:14, Name: "Byte"))
+    KParameter(At: 40:20, Name: "b", Type: KTypeRef(At: 40:23, Name: "Byte"))], Result: KTypeRef(At: 40:30, Name: "Byte"))
+  KFunction(At: 42:1, Expression: KCall(Arguments: [
+    KName(At: 42:47, Name: "a")
+    KName(At: 42:50, Name: "b")
+    KInteger(At: 42:53, Value: 100)], At: 42:46, Callee: KName(At: 42:41, Name: "minOf")), Name: "shorts", Parameters: [
+    KParameter(At: 42:12, Name: "a", Type: KTypeRef(At: 42:15, Name: "Short"))
+    KParameter(At: 42:22, Name: "b", Type: KTypeRef(At: 42:25, Name: "Short"))], Result: KTypeRef(At: 42:33, Name: "Short"))
+  KFunction(At: 44:1, Expression: KBinary(At: 44:56, Left: KCall(Arguments: [
+    KName(At: 44:46, Name: "a")
+    KName(At: 44:49, Name: "b")
+    KInteger(At: 44:52, Unsigned: true, Value: 7)], At: 44:45, Callee: KName(At: 44:40, Name: "maxOf")), Operator: "-", Right: KCall(Arguments: [
+    KName(At: 44:64, Name: "a")
+    KName(At: 44:67, Name: "b")
+    KInteger(At: 44:70, Unsigned: true, Value: 7)], At: 44:63, Callee: KName(At: 44:58, Name: "minOf"))), Name: "unsigned", Parameters: [
+    KParameter(At: 44:14, Name: "a", Type: KTypeRef(At: 44:17, Name: "UInt"))
+    KParameter(At: 44:23, Name: "b", Type: KTypeRef(At: 44:26, Name: "UInt"))], Result: KTypeRef(At: 44:33, Name: "UInt"))
+  KFunction(At: 46:1, Expression: KBinary(At: 46:106, Left: KBinary(At: 46:100, Left: KBinary(At: 46:74, Left: KBinary(At: 46:68, Left: KCall(Arguments: [
+    KCall(Arguments: [
+      KName(At: 46:56, Name: "a")
+      KName(At: 46:59, Name: "b")
+      KFloat(At: 46:62, Value: 0)], At: 46:55, Callee: KName(At: 46:50, Name: "maxOf"))], At: 46:49, Callee: KName(At: 46:45, Name: "show")), Operator: "+", Right: KString(At: 46:70, Value: ",")), Operator: "+", Right: KCall(Arguments: [
+    KCall(Arguments: [
+      KName(At: 46:87, Name: "a")
+      KPrefix(At: 46:90, Operand: KFloat(At: 46:91, Value: 0), Operator: "-")
+      KName(At: 46:96, Name: "b")], At: 46:86, Callee: KName(At: 46:81, Name: "minOf"))], At: 46:80, Callee: KName(At: 46:76, Name: "show"))), Operator: "+", Right: KString(At: 46:102, Value: ",")), Operator: "+", Right: KCall(Arguments: [
+    KCall(Arguments: [
+      KPrefix(At: 46:119, Operand: KFloat(At: 46:120, Value: 0), Operator: "-")
+      KName(At: 46:125, Name: "a")
+      KName(At: 46:128, Name: "b")
+      KFloat(At: 46:131, Value: 0)], At: 46:118, Callee: KName(At: 46:113, Name: "maxOf"))], At: 46:112, Callee: KName(At: 46:108, Name: "show"))), Name: "doubles", Parameters: [
+    KParameter(At: 46:13, Name: "a", Type: KTypeRef(At: 46:16, Name: "Double"))
+    KParameter(At: 46:24, Name: "b", Type: KTypeRef(At: 46:27, Name: "Double"))], Result: KTypeRef(At: 46:36, Name: "String"))
+  KFunction(At: 48:1, Expression: KBinary(At: 48:72, Left: KBinary(At: 48:66, Left: KCall(Arguments: [
+    KCall(Arguments: [
+      KName(At: 48:53, Name: "a")
+      KName(At: 48:56, Name: "b")
+      KFloat(At: 48:59, Single: true, Value: 1.5)], At: 48:52, Callee: KName(At: 48:47, Name: "maxOf"))], At: 48:46, Callee: KName(At: 48:42, Name: "show")), Operator: "+", Right: KString(At: 48:68, Value: ",")), Operator: "+", Right: KCall(Arguments: [
+    KCall(Arguments: [
+      KPrefix(At: 48:85, Operand: KName(At: 48:86, Name: "a"), Operator: "-")
+      KName(At: 48:89, Name: "b")
+      KName(At: 48:92, Name: "a")], At: 48:84, Callee: KName(At: 48:79, Name: "minOf"))], At: 48:78, Callee: KName(At: 48:74, Name: "show"))), Name: "floats", Parameters: [
+    KParameter(At: 48:12, Name: "a", Type: KTypeRef(At: 48:15, Name: "Float"))
+    KParameter(At: 48:22, Name: "b", Type: KTypeRef(At: 48:25, Name: "Float"))], Result: KTypeRef(At: 48:33, Name: "String"))
+  KFunction(At: 50:1, Body: KBlock(At: 50:29, Statements: [
+    KVariable(At: 51:5, Initializer: KCall(At: 51:33, Callee: KName(At: 51:15, Name: "mutableListOf"), TypeArguments: [
+      KTypeRef(At: 51:29, Name: "Int")]), Name: "log")
+    KLocalFunction(At: 52:5, Function: KFunction(At: 52:5, Body: KBlock(At: 52:27, Statements: [
+      KExpressionStatement(At: 53:9, Expression: KCall(Arguments: [
+        KName(At: 53:17, Name: "x")], At: 53:16, Callee: KMember(At: 53:12, Name: "add", Receiver: KName(At: 53:9, Name: "log"))))
+      KReturn(At: 54:9, Value: KName(At: 54:16, Name: "x"))]), Name: "seen", Parameters: [
+      KParameter(At: 52:14, Name: "x", Type: KTypeRef(At: 52:17, Name: "Int"))], Result: KTypeRef(At: 52:23, Name: "Int")))
+    KVariable(At: 56:5, Initializer: KCall(Arguments: [
+      KCall(Arguments: [
+        KName(At: 56:26, Name: "a")], At: 56:25, Callee: KName(At: 56:21, Name: "seen"))
+      KCall(Arguments: [
+        KBinary(At: 56:37, Left: KName(At: 56:35, Name: "a"), Operator: "+", Right: KInteger(At: 56:39, Value: 1))], At: 56:34, Callee: KName(At: 56:30, Name: "seen"))
+      KCall(Arguments: [
+        KBinary(At: 56:50, Left: KName(At: 56:48, Name: "a"), Operator: "-", Right: KInteger(At: 56:52, Value: 1))], At: 56:47, Callee: KName(At: 56:43, Name: "seen"))
+      KCall(Arguments: [
+        KInteger(At: 56:61, Value: 2)], At: 56:60, Callee: KName(At: 56:56, Name: "seen"))], At: 56:20, Callee: KName(At: 56:15, Name: "maxOf")), Name: "top")
+    KReturn(At: 57:5, Value: KBinary(At: 57:21, Left: KBinary(At: 57:15, Left: KString(At: 57:12, Value: ""), Operator: "+", Right: KName(At: 57:17, Name: "top")), Operator: "+", Right: KName(At: 57:23, Name: "log")))]), Name: "ordered", Parameters: [
+    KParameter(At: 50:13, Name: "a", Type: KTypeRef(At: 50:16, Name: "Int"))], Result: KTypeRef(At: 50:22, Name: "String"))], Package: "extremes")

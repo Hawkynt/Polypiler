@@ -47,10 +47,12 @@ public static class CSharpViewApi {
     new(Span, "Clear", [1], "ViewFill", "with zero"),
     new(Extensions, "CopyTo", [2], "ViewCopy", "of an array into a span"),
     new(Extensions, "SequenceEqual", [2], "ViewEqual", "elements compared as IEquatable<T>.Equals: a NaN equals a NaN, +0.0 equals -0.0"),
+    new(Extensions, "StartsWith", [2], "ViewEqual", "of the part in front, behind a test of the length; the overload of one value is refused"),
+    new(Extensions, "EndsWith", [2], "ViewEqual", "of the part at the end, behind a test of the length; the overload of one value is refused"),
     new(Marshal, "Cast", [1], "Reinterpret", "between number types; little-endian, the length truncated to whole elements"),
     new(Marshal, "AsBytes", [1], "Reinterpret", "to bytes"),
     new(Marshal, "Read", [1], "LoadLittle", "of a number type of more than one byte; a value outside the span traps with ArgumentOutOfRange"),
-    new(Marshal, "Write", [2], "StoreLittle", "of a number type of more than one byte, the value free of traps and effects")
+    new(Marshal, "Write", [2], "StoreLittle", "of a number type of more than one byte")
   ];
 
   /// <summary>The syntax of views the frontend imports, each with the construct of the IR it becomes.</summary>
@@ -58,6 +60,9 @@ public static class CSharpViewApi {
     ("Span<T>, ReadOnlySpan<T> of sbyte, byte, short, ushort, int, uint, long, ulong, float, double", "IrType.Span, IrType.ReadOnlySpan"),
     ("implicit conversion of an array to a span, of a span to a read-only span", "ViewOf"),
     ("new Span<T>(array), new Span<T>(array, start, length)", "ViewOf"),
+    ("default, default(T), null, new() and T.Empty as a span or a memory", "ViewOf of an array of no elements"),
+    ("\"RIFF\"u8, also joined with +", "ViewOf of a constant table, one per text"),
+    ("\"RIFF\"u8.ToArray()", "ArrayOf of the bytes"),
     ("view[index]", "IrArrayLoad, IrStore"),
     ("view[^n]", "IrArrayLoad at ViewLength - n"),
     ("view.Length", "ViewLength"),
@@ -66,6 +71,7 @@ public static class CSharpViewApi {
     ("array[a..b]", "ViewToArray of a Slice: a copy"),
     ("foreach over a view", "a counted loop"),
     ("stackalloc T[n] into a span", "StackAlloc"),
+    ("stackalloc T[] { … }, T[n] { … } and [] { … } into a span", "ViewOf of an ArrayOf"),
     ("BinaryPrimitives.Read…/Write… on any span of bytes", "LoadLittle, LoadBig, StoreLittle, StoreBig"),
     ("Memory<T>, ReadOnlyMemory<T> of the same number types, as locals, parameters, results and fields of a class that is no record", "IrType.Memory, IrType.ReadOnlyMemory"),
     ("implicit conversion of an array to a memory, of a memory to a read-only memory; new Memory<T>(array[, start, length])", "ViewOf"),
@@ -81,7 +87,8 @@ public static class CSharpViewApi {
     ("Span<T> of a type that is not a number", "System.Span<"),
     ("Span<char>", "System.Span<char>"),
     ("a ref local", "MemoryMarshal.GetReference"),
-    ("stackalloc with an initializer", "stackalloc with an initializer"),
+    ("== and != of two spans", "a comparison of two spans"),
+    ("stackalloc with an initializer into a pointer", "stackalloc with an initializer"),
     ("a member of the span types the table does not list, such as MemoryExtensions.Reverse", "MemoryExtensions.Reverse"),
     ("a member of the memory types the table does not list, such as Memory<T>.CopyTo", "Memory.CopyTo"),
     ("a Memory<T> field of a record", "in a record"),

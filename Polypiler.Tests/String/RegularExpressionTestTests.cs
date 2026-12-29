@@ -77,6 +77,12 @@ public sealed class RegularExpressionTestTests {
     (@"^a?b??$", "", "100010000000000000000000000000")
   ];
 
+  /// <summary>The subjects of <see cref="NodeTable"/>, for the tests of the backends.</summary>
+  internal static IReadOnlyList<string> NodeSubjects => _subjects;
+
+  /// <summary>Each pattern with its flags and node's answer per subject of <see cref="NodeSubjects"/>, 1 for a match.</summary>
+  internal static IReadOnlyList<(string Pattern, string Flags, string Matches)> NodeTable => _table;
+
   private static readonly IrLocal _s = new("s", IrType.String);
 
   /// <summary>One public function <c>T&lt;row&gt;(s)</c> per row of the table, each the test of its pattern.</summary>

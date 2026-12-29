@@ -57,6 +57,9 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// </summary>
   public int Shadow { get; init; }
 
+  /// <summary>Whether the variable is one a <c>for (var …)</c> header declares that is used outside the loops of its name (#3685).</summary>
+  public bool Outlives { get; set; }
+
   /// <summary>The spelling of the type a <c>@type</c> tag states before the declaration of a local, or <see langword="null"/> (#1416).</summary>
   public string? Spelling { get; set; }
 
@@ -171,6 +174,9 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// </summary>
   public bool IsArrayByCall { get; set; }
 
+  /// <summary>Whether the parameter is one a method only stores into fields, which takes what the calls of the file pass rather than a double.</summary>
+  public bool IsStoredByCall { get; set; }
+
   /// <summary>
   /// Whether JSDoc states a parameter as a function, <c>function(byte[]):void</c> (#1408): it takes the
   /// function values the calls of the file pass, and a function whose callers are not all known cannot
@@ -183,6 +189,24 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
 
   /// <summary>Whether the function compares the variable with <c>undefined</c>: a parameter is then one undefined may reach.</summary>
   public bool ComparedWithUndefined { get; set; }
+
+  /// <summary>
+  /// Whether the function compares the variable with <c>null</c> or <c>undefined</c> by <c>===</c>, <c>!==</c>, <c>==</c> or
+  /// <c>!=</c> (#2818): a parameter JSDoc states is then one a caller may pass either as, since a JSDoc type is a hint.
+  /// </summary>
+  public bool ComparedWithAbsent { get; set; }
+
+  /// <summary>
+  /// Whether the parameter is one JSDoc states of a function called from outside that a call of the file leaves out (#2828): the
+  /// function keeps the contract it states, and the calls that leave it out call a copy for their shape, where it is undefined.
+  /// </summary>
+  public bool IsLeftOutByFile { get; set; }
+
+  /// <summary>
+  /// Whether a call of the file leaves the parameter out (#2407), so that undefined itself reaches it: a test of it for null alone is
+  /// then no test for both absent values, as one of a parameter only null is passed for is (#2818, #2828).
+  /// </summary>
+  public bool IsLeftOut { get; set; }
 
   /// <summary>The variable in the IR, once the function is lowered.</summary>
   public IrLocal? Local { get; set; }
@@ -301,16 +325,29 @@ internal sealed record Flow(FlowKind Kind, Node Node, Variable? Target = null, C
 
 }
 
-/// <summary>A branch an <c>Array.isArray</c> of a variable guards (#2650).</summary>
+/// <summary>A branch an <c>Array.isArray</c> (#2650), a <c>typeof</c> comparison (#2849) or the truth (#2912) of a variable guards.</summary>
 /// <param name="Tested">The variable tested.</param>
-/// <param name="IsArray">Whether the branch runs where the variable is an <c>Array</c>, or where it is not.</param>
-internal sealed record KindGuard(Variable Tested, bool IsArray);
+/// <param name="Holds">Whether the branch runs where the test holds - the variable is an <c>Array</c>, or of the kind - or where it does not.</param>
+/// <param name="Typeof">The kind a <c>typeof</c> comparison names, such as <c>number</c>; <see langword="null"/> for <c>Array.isArray</c>.</param>
+/// <param name="Member">The member of the variable <c>typeof</c> tests, <c>length</c> of <c>typeof x.length</c> (#2912); <see langword="null"/> for the variable itself.</param>
+/// <param name="Truth">Whether the test is the truth of the variable, <c>if (x)</c> (#2912).</param>
+/// <param name="Parts">The guards of an <c>&amp;&amp;</c> or <c>||</c> of tests (#2912): the branch runs where all of them do, or any of them; <see langword="null"/> for a single test.</param>
+/// <param name="All">Whether every one of <paramref name="Parts"/> runs the branch, or any one.</param>
+internal sealed record KindGuard(Variable Tested, bool Holds, string? Typeof = null, string? Member = null, bool Truth = false, IReadOnlyList<KindGuard>? Parts = null, bool All = false);
 
 /// <summary>A constant of the scope that encloses the functions: a number, or a table of numbers.</summary>
 /// <param name="Name">The name.</param>
 /// <param name="Type">The type of the value, an array type for a table.</param>
 /// <param name="Constant">The constant in the IR.</param>
-internal sealed record ModuleConstant(string Name, JsType Type, IrModuleConst Constant);
+internal sealed record ModuleConstant(string Name, JsType Type, IrModuleConst Constant) {
+
+  /// <summary>
+  /// The declarator of the <c>const</c>, before which the module finds it in its temporal dead zone (#3841); <see langword="null"/>
+  /// for a constant no declaration of the source makes.
+  /// </summary>
+  public Node? Declaration { get; init; }
+
+}
 
 /// <summary>What the inference knows about one function.</summary>
 /// <param name="candidate">The function.</param>
@@ -334,8 +371,23 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>The declarations that the scoping rules refuse, each with what it is.</summary>
   public Dictionary<Node, string> Refused { get; } = [];
 
+  /// <summary>The names the var declarations of the body declare (#3685).</summary>
+  public VarNames Vars { get; set; } = VarNames.None;
+
+  /// <summary>
+  /// Whether a var of the function, or of one around it, declares a name (#3685). Where the scope has no such variable, the
+  /// name still is that of the var, whose value is not followed there, and none of the module.
+  /// </summary>
+  public bool IsVar(string name) => this.Vars.Declares(name) || this.Candidate.Parent?.IsVar(name) == true;
+
+  /// <summary>The names of var declarations that declare a variable again, which are assignments to it or nothing (#3685).</summary>
+  public HashSet<Identifier> Redeclared { get; } = [];
+
   /// <summary>How values reach the variables, the result and the parameters of called functions.</summary>
   public List<Flow> Flows { get; } = [];
+
+  /// <summary>The branch each <c>if</c> of a specialisation takes that a test of its own parameter decides (#2744): the other never runs.</summary>
+  public Dictionary<IfStatement, bool> Taken { get; } = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>The variables that stand alone as the test of an <c>if</c>, a <c>while</c>, a <c>do</c> or a <c>for</c>: only whether they are zero is read there.</summary>
   public HashSet<Identifier> Tests { get; } = [];
@@ -354,6 +406,9 @@ internal sealed class FunctionModel(Candidate candidate) {
 
   /// <summary>The functions of the file the body calls, each once.</summary>
   public List<Candidate> Callees { get; } = [];
+
+  /// <summary>The classes of the file the body makes objects of with <c>new</c> (#2931).</summary>
+  public HashSet<ClassModel> Made { get; } = [];
 
   /// <summary>The functions nested in the body - arrows, function expressions, function declarations - by their node.</summary>
   public Dictionary<Node, Candidate> Nested { get; } = [];

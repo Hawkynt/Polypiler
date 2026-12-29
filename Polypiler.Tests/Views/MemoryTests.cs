@@ -352,14 +352,26 @@ internal sealed class MemoryTests {
     Assert.That(IrInterpreter.Call(module, "f", [SpanFixtures.D]), Is.EqualTo(16034));
   }
 
-  /// <summary>A field that a view and a number reach holds two kinds, PLY1105, naming the view; views of two element types do not join either.</summary>
+  /// <summary>
+  /// A field that a view and a number reach holds two kinds, PLY1105, naming the view, and so does one a view and an Array reach;
+  /// views of two element types do not join either. A view and the typed array it views make a memory instead (#2757).
+  /// </summary>
   [TestCase("this.v = d.subarray(1); this.v = 5;", "uint8 view")]
-  [TestCase("let v = d.subarray(1); v = d; this.v = v;", "uint8[]")]
+  [TestCase("let v = d.subarray(1); v = [1, 2]; this.v = v;", "int32[]")]
   [TestCase("let v = d.subarray(1); v = w.subarray(1); this.v = v;", "uint16 view")]
   public void FieldOfTwoKinds_IsRefused(string body, string named) {
     var script = $"export class H {{ /** @param {{uint8[]}} d @param {{uint16[]}} w */ constructor(d, w) {{ {body} }} }}";
     var refused = string.Join("\n", JavaScriptFrontend.Import("h.mjs", script).Diagnostics);
     Assert.That(refused, Does.Contain("PLY1105").And.Contain(named));
+  }
+
+  /// <summary>A field that a view and the typed array it views reach is the memory of a view, the whole array a view of all of it (#2839).</summary>
+  [Test]
+  public void FieldOfAViewAndItsArray_IsMemory() {
+    var module = JavaScriptFrontend.Import("h.mjs", "export class H { /** @param {uint8[]} d */ constructor(d) { let v = d.subarray(1); v = d; this.v = v; } }").Module;
+    Assert.That(module, Is.Not.Null);
+    Assert.That(Verified(module!), Is.Empty);
+    Assert.That(module!.Types.OfType<IrClassType>().Single().Fields.Select(field => field.Type), Is.All.EqualTo(_memory));
   }
 
   /// <summary>A for…of over a Float32Array yields its elements as the doubles JavaScript reads.</summary>

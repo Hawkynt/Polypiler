@@ -10,7 +10,8 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// <summary>
 /// The structs of a file: <c>struct</c>, <c>readonly struct</c>, <c>record struct</c> and
 /// <c>readonly record struct</c>, at the top of the file or nested in the static class. A struct has
-/// fields and constructors that give every field a parameter or a constant. A record struct has
+/// fields and constructors that give every field a parameter or a constant; an automatic property is a field.
+/// Its other members are functions of the module (<see cref="StructFunctions"/>). A record struct has
 /// its positional parameters and the equality the compiler gives it. User-defined binary addition
 /// is lowered to a private function.
 /// </summary>
@@ -47,12 +48,12 @@ internal sealed partial class Lowering {
         this.Report(unsupported);
       }
 
-      var declared = new IrStructType(symbol.Name) { IsEquatable = type is RecordDeclarationSyntax, Layout = layout };
+      var declared = new IrStructType(this.TypeName(symbol)) { IsEquatable = type is RecordDeclarationSyntax, Layout = layout };
       this._structs[symbol] = declared;
       this._types.Add(declared);
-      if (!names.Add(symbol.Name))
+      if (!names.Add(declared.Name))
         this.Report(new UnsupportedException(type, $"a second struct named {symbol.Name}"));
-      else if (this._enums.Values.Any(named => named.Name == symbol.Name))
+      else if (this._enums.Values.Any(named => named.Name == declared.Name))
         this.Report(new UnsupportedException(type, $"a second type named {symbol.Name}"));
     }
 
@@ -74,7 +75,7 @@ internal sealed partial class Lowering {
   private void Struct(TypeDeclarationSyntax type, IrStructType declared) {
     foreach (var modifier in type.Modifiers)
       if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ReadOnlyKeyword))
-        throw new UnsupportedException(type, modifier.IsKind(SyntaxKind.RefKeyword) ? "ref struct" : $"a {modifier.Text} struct");
+        throw new UnsupportedException(type, $"a {modifier.Text} struct");
 
     if (type.AttributeLists.SelectMany(list => list.Attributes).FirstOrDefault(attribute => !IsLayoutAttribute(attribute)) is { } attribute)
       throw new UnsupportedException(attribute, $"the attribute {attribute.Name}");
@@ -82,51 +83,68 @@ internal sealed partial class Lowering {
     if (type.TypeParameterList is not null)
       throw new UnsupportedException(type.TypeParameterList, "a generic struct");
 
-    if (type.BaseList is not null)
-      throw new UnsupportedException(type.BaseList, "a struct that implements an interface");
+    if (type is StructDeclarationSyntax { ParameterList: { } primaryParameters })
+      throw new UnsupportedException(primaryParameters, "a primary constructor of a struct");
+
+    this.StructInterfaces(type);
 
     var readOnly = type.Modifiers.Any(SyntaxKind.ReadOnlyKeyword);
     var fields = new List<IrField>();
     var symbol = model.GetDeclaredSymbol(type)!;
-    if (type is RecordDeclarationSyntax { ParameterList: { } positional }) {
-      foreach (var parameter in positional.Parameters) {
-        if (parameter.Modifiers.Count > 0 || parameter.Default is not null || parameter.AttributeLists.Count > 0)
-          throw new UnsupportedException(parameter, "a positional parameter with a modifier, an attribute or a default value");
+    var positional = (type as RecordDeclarationSyntax)?.ParameterList;
+    foreach (var parameter in positional?.Parameters ?? []) {
+      if (parameter.Modifiers.Count > 0 || parameter.AttributeLists.Count > 0)
+        throw new UnsupportedException(parameter, "a positional parameter with a modifier or an attribute");
 
-        var property = symbol.GetMembers(parameter.Identifier.Text).OfType<IPropertySymbol>().Single();
-        var field = new IrField(property.Name, this.FieldType(property.Type, parameter), readOnly);
-        this._fields[property] = field;
-        fields.Add(field);
-      }
-
-      var primary = symbol.InstanceConstructors.First(constructor => constructor.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax() == type));
-      this._constructors[primary] = [.. fields.Select((_, index) => new FieldSource(index, null))];
+      var property = symbol.GetMembers(parameter.Identifier.Text).OfType<IPropertySymbol>().Single();
+      if (property.DeclaringSyntaxReferences[0].GetSyntax() is not PropertyDeclarationSyntax written)
+        this.AddField(fields, property, property.Type, parameter, readOnly);
+      else if (declared.Layout is not null || !IsAutomatic(written))
+        throw new UnsupportedException(written, $"{Describe(written)} in place of a parameter");
+      else
+        this.AutomaticProperty(written, fields, readOnly);
     }
 
-    foreach (var member in type.Members.OfType<FieldDeclarationSyntax>()) {
-      foreach (var modifier in member.Modifiers)
-        if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ReadOnlyKeyword))
-          throw new UnsupportedException(member, $"a {modifier.Text} field of a struct");
-
-      foreach (var variable in member.Declaration.Variables) {
-        if (variable.Initializer is not null)
-          throw new UnsupportedException(variable.Initializer, "a field initializer of a struct");
-
-        var fieldSymbol = (IFieldSymbol)model.GetDeclaredSymbol(variable)!;
-        var field = new IrField(fieldSymbol.Name, this.FieldType(fieldSymbol.Type, member.Declaration.Type), readOnly || fieldSymbol.IsReadOnly);
-        this._fields[fieldSymbol] = field;
-        fields.Add(field);
-      }
-    }
+    foreach (var member in type.Members)
+      if (member is FieldDeclarationSyntax field && !IsShared(field))
+        this.InstanceField(field, fields, readOnly);
+      else if (member is PropertyDeclarationSyntax property && !IsShared(property) && IsAutomatic(property) && !this._fields.ContainsKey(model.GetDeclaredSymbol(property)!))
+        this.AutomaticProperty(property, fields, readOnly);
 
     declared.Define(fields);
-    foreach (var member in type.Members.Where(member => member is not FieldDeclarationSyntax))
+    if (positional is not null)
+      this._constructors[symbol.InstanceConstructors.First(constructor => constructor.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax() == type))] = this.PositionalSources(type, symbol, fields);
+
+    foreach (var member in type.Members)
       if (member is ConstructorDeclarationSyntax constructor)
         this.Constructor(constructor, declared);
       else if (member is OperatorDeclarationSyntax { OperatorToken.RawKind: (int)SyntaxKind.PlusToken, CheckedKeyword.RawKind: 0, ParameterList.Parameters.Count: 2 } addition)
         this.DeclareStructAddition(addition);
-      else
-        throw new UnsupportedException(member, Describe(member));
+      else if (member is not FieldDeclarationSyntax && !(member is PropertyDeclarationSyntax property && !IsShared(property) && IsAutomatic(property)))
+        RefuseStructMember(member);
+
+    this._structParts.Add((path, model, type));
+    this.ChainedConstructors(type);
+  }
+
+  private void InstanceField(FieldDeclarationSyntax member, List<IrField> fields, bool readOnly) {
+    foreach (var modifier in member.Modifiers)
+      if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ReadOnlyKeyword))
+        throw new UnsupportedException(member, $"a {modifier.Text} field of a struct");
+
+    foreach (var variable in member.Declaration.Variables) {
+      if (variable.Initializer is not null)
+        throw new UnsupportedException(variable.Initializer, "a field initializer of a struct");
+
+      var symbol = (IFieldSymbol)model.GetDeclaredSymbol(variable)!;
+      this.AddField(fields, symbol, symbol.Type, member.Declaration.Type, readOnly || symbol.IsReadOnly);
+    }
+  }
+
+  private void AddField(List<IrField> fields, ISymbol symbol, ITypeSymbol type, SyntaxNode node, bool readOnly) {
+    var field = new IrField(symbol.Name, this.FieldType(type, node), readOnly);
+    this._fields[symbol] = field;
+    fields.Add(field);
   }
 
   /// <summary>What a diagnostic calls a member of a struct that is not a field or a constructor.</summary>
@@ -138,10 +156,17 @@ internal sealed partial class Lowering {
     _ => $"a {member.Kind()} of a struct"
   };
 
-  /// <summary>The type of a field: a truth value, a number, a struct, or an array of numbers.</summary>
+  /// <summary>The type of a field: a truth value, a number, either of them that may be absent, a struct, or an array of numbers. A type no struct of the IR holds is refused.</summary>
   private IrType FieldType(ITypeSymbol type, SyntaxNode node) {
     var mapped = this.Map(type, node);
-    return mapped.Element is { IsStruct: true } ? throw new UnsupportedException(node, $"an array of {mapped.Element} as a field") : mapped;
+    if (mapped.Element is { IsStruct: true })
+      throw new UnsupportedException(node, $"an array of {mapped.Element} as a field");
+
+    return IsHeld(mapped) || mapped is { IsOptional: true, Underlying: { } value } && IsHeld(value) && !value.IsStruct || mapped is { IsMemory: false, IsView: false, Element.IsNumeric: true }
+      ? mapped
+      : throw new UnsupportedException(node, $"a field of the type {type.ToDisplayString()} of a struct");
+
+    static bool IsHeld(IrType type) => type.IsStruct || type.IsNumeric || type.Representation == IrType.Bool;
   }
 
   /// <summary>
@@ -149,13 +174,17 @@ internal sealed partial class Lowering {
   /// given a value exactly once. Calls of it become an <see cref="IrStructNew"/>.
   /// </summary>
   private void Constructor(ConstructorDeclarationSyntax constructor, IrStructType declared) {
-    if (constructor.Modifiers.Any(SyntaxKind.StaticKeyword) || constructor.Initializer is not null)
-      throw new UnsupportedException(constructor, constructor.Initializer is null ? "a static constructor" : "a constructor that calls another");
+    if (constructor.Modifiers.Any(SyntaxKind.StaticKeyword))
+      throw new UnsupportedException(constructor, "a static constructor");
 
     var symbol = model.GetDeclaredSymbol(constructor)!;
     foreach (var parameter in constructor.ParameterList.Parameters)
-      if (parameter.Modifiers.Count > 0 || parameter.Default is not null)
-        throw new UnsupportedException(parameter, "a constructor parameter with a modifier or a default value");
+      if (parameter.Modifiers.Count > 0)
+        throw new UnsupportedException(parameter, "a constructor parameter with a modifier");
+
+    // What another constructor gives is known once every one that calls none is.
+    if (constructor.Initializer is not null)
+      return;
 
     IEnumerable<SyntaxNode> statements = constructor.ExpressionBody is { } body ? [body.Expression] : constructor.Body!.Statements;
     var sources = new FieldSource?[declared.Fields.Count];
@@ -182,24 +211,18 @@ internal sealed partial class Lowering {
         || assignment.Left is not (IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax }))
       throw new UnsupportedException(statement, logic);
 
-    var field = this._fields[model.GetSymbolInfo(assignment.Left).Symbol!];
-    var value = assignment.Right is ParenthesizedExpressionSyntax parenthesized ? parenthesized.Expression : assignment.Right;
-    if (model.GetSymbolInfo(value).Symbol is IParameterSymbol parameter && SymbolEqualityComparer.Default.Equals(parameter.ContainingSymbol, constructor)) {
-      var from = this.Map(parameter.Type, value);
-      if (from != field.Type && !(from.IsNumeric && field.Type.IsNumeric))
-        throw new UnsupportedException(statement, logic);
+    if (this.FieldOf(assignment.Left) is not { } field)
+      throw new UnsupportedException(statement, model.GetSymbolInfo(assignment.Left).Symbol is IPropertySymbol property ? $"the property {property.Name} of a struct" : logic);
 
-      return (field, new FieldSource(parameter.Ordinal, null));
-    }
-
-    if (model.GetConstantValue(value) is { HasValue: true })
-      return (field, new FieldSource(-1, this.Value(value)));
-
-    throw new UnsupportedException(statement, logic);
+    return (field, this.SourceOf(assignment.Right, field.Type, constructor.ContainingType) ?? throw new UnsupportedException(statement, logic));
   }
 
   /// <summary>The struct a field of the subset belongs to, as a member access names it, or <see langword="null"/>.</summary>
-  private IrField? FieldOf(ExpressionSyntax access) => model.GetSymbolInfo(access).Symbol is { } symbol ? this._fields.GetValueOrDefault(symbol) : null;
+  private IrField? FieldOf(ExpressionSyntax access) => model.GetSymbolInfo(access).Symbol switch {
+    { } element when IsTupleElement(element) => this.TupleField((IFieldSymbol)element, access),
+    { } symbol => this.AccessedField(symbol, access),
+    _ => null
+  };
 
   /// <summary>
   /// <c>new T(…)</c>, <c>new T()</c>, <c>new()</c> and <c>new T { F = v }</c> of a struct. The
@@ -218,11 +241,11 @@ internal sealed partial class Lowering {
     if (constructor.IsImplicitlyDeclared && constructor.Parameters.Length == 0)
       return this.Default(type, creation);
 
-    if (arguments.Any(argument => argument.NameColon is not null))
-      throw new UnsupportedException(creation, "a named argument");
+    var values = this.Arguments(constructor, arguments, creation);
+    // The struct or its constructor was refused: that is reported, and the module is never used.
+    if (!this._constructors.TryGetValue(constructor, out var sources) || sources.Count != type.StructType!.Fields.Count)
+      return new IrStructNew(type, []);
 
-    var values = arguments.Select(argument => this.Value(argument.Expression)).ToList();
-    var sources = this._constructors[constructor];
     var fields = type.StructType!.Fields;
     var taken = sources.Where(source => source.Parameter >= 0).Select(source => source.Parameter).ToList();
     // The arguments are evaluated left to right, the fields of the IR in declaration order: where the
@@ -273,6 +296,12 @@ internal sealed partial class Lowering {
   /// otherwise into a temporary declared in front of the statement.
   /// </summary>
   private (IrExpr Value, List<IrStmt> After) Initialized(ExpressionSyntax value, List<IrStmt> into, IrLocal? declared = null) {
+    if (this.ChainValue(value, into) is { } assigned)
+      return (assigned, []);
+
+    if (this.TupleInFront(value, into) is { } tuple)
+      return (tuple, []);
+
     if (this.CollectionInitialized(value, into, declared) is { } collection)
       return collection;
 
@@ -284,9 +313,14 @@ internal sealed partial class Lowering {
         || this.Map(model.GetTypeInfo(creation).Type, creation) is not { IsStruct: true } type)
       return (this.Value(value), []);
 
+    // A read-only field is given its value where the struct is made.
+    var entered = this.Entries(initializer);
+    if (entered.Any(entry => entry.Field.IsReadOnly))
+      return (this.Built(type, entered, creation), []);
+
     var start = this.Default(type, creation);
     var target = declared ?? this.Local($"$t{this._localBase + this._locals.Count}", type);
-    var stores = this.Entries(initializer)
+    var stores = entered
       .Select(entry => (IrStmt)new IrFieldStore(new IrLocalRef(target), entry.Field, Convert(this.Value(entry.Value), entry.Field.Type)))
       .ToList();
     if (declared is not null)
@@ -329,9 +363,8 @@ internal sealed partial class Lowering {
       case IdentifierNameSyntax when this.Value(expression) is IrLocalRef or IrRefLoad:
         return this.Value(expression);
       case ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element:
-        var array = this.Written(element.Expression);
-        var index = this.Index(element.ArgumentList.Arguments[0].Expression);
-        return alsoRead ? new IrArrayLoad(this.Once(array, into), this.Once(index, into)) : new IrArrayLoad(array, index);
+        var (array, index) = this.Written(this.Written(element.Expression), element, into, alsoRead);
+        return new IrArrayLoad(array, index);
       case MemberAccessExpressionSyntax member when this.FieldOf(member) is { } field:
         return new IrFieldLoad(this.Place(member.Expression, into, alsoRead), field);
       default:
@@ -346,10 +379,10 @@ internal sealed partial class Lowering {
   /// </summary>
   private string? MemberOfStruct(ExpressionSyntax expression)
     => expression is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax access } call
-      && model.GetTypeInfo(access.Expression).Type is INamedTypeSymbol receiver && this._structs.ContainsKey(receiver)
-      && model.GetSymbolInfo(call).Symbol is IMethodSymbol method
-      && !(method is { Name: "Equals", Parameters: [{ Type: var other }] } && SymbolEqualityComparer.Default.Equals(other, receiver))
-        ? $"{method.ContainingType.Name}.{method.Name}"
+      && model.GetTypeInfo(access.Expression).Type is INamedTypeSymbol receiver && (receiver.IsTupleType || this._structs.ContainsKey(receiver))
+      && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && !this._qualified.ContainsKey(method.OriginalDefinition)
+      && !(!receiver.IsTupleType && method is { Name: "Equals", Parameters: [{ Type: var other }] } && SymbolEqualityComparer.Default.Equals(other, receiver))
+        ? $"{(receiver.IsTupleType ? receiver.ToDisplayString() : method.ContainingType.Name)}.{method.Name}"
         : null;
 
   /// <summary>
@@ -363,5 +396,18 @@ internal sealed partial class Lowering {
     var equal = new IrStructEquals(left, right);
     return op == IrBinaryOp.Equal ? equal : new IrUnary(IrUnaryOp.LogicalNot, equal);
   }
+
+  /// <summary>
+  /// Whether a struct declared without a value is given one field after the other (#3668): C# has the variable from its
+  /// declaration on, a target that makes an object for it needs that object first.
+  /// </summary>
+  private bool IsFilledByFields(VariableDeclaratorSyntax variable, ILocalSymbol symbol)
+    => ScopeOf(variable.Parent!.Parent!).DescendantNodes().OfType<AssignmentExpressionSyntax>().Any(assignment => {
+      var place = assignment.Left;
+      while (place is MemberAccessExpressionSyntax { Expression: var outer })
+        place = outer;
+
+      return place != assignment.Left && place is IdentifierNameSyntax name && name.Identifier.ValueText == symbol.Name && SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(name).Symbol, symbol);
+    });
 
 }

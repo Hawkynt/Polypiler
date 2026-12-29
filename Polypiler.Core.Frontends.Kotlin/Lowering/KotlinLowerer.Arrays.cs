@@ -67,6 +67,14 @@ internal sealed partial class KotlinLowerer {
     if (initializer.Body.LastOrDefault() is not KExpressionStatement { Expression: var last })
       throw Refuse(KotlinFrontend.Function, initializer, "the initializer of an array ends with the element's value");
 
+    // An if, when or try whose branches hold statements: each branch assigns the element's value (#2709).
+    if (Branching(last) && (element ?? this.BranchType(last)) is { } branchType) {
+      var target = this.NewLocal("element", branchType);
+      body.Add(new IrDeclare(target, null));
+      this.Assigned(last, target, body);
+      return new IrLocalRef(target);
+    }
+
     var value = this.Expression(last, element);
     return element is null ? this.Value(value) : this.Coerce(value, element, last);
   }
@@ -170,6 +178,10 @@ internal sealed partial class KotlinLowerer {
         return new IrCollection(IrCollectionOp.ListFromArray, IrType.List(element), [receiver]);
       case ("contentEquals", 1) when this.Expression(arguments[0], type) is var other && other.Type == type:
         return new IrCall(this.ArrayContentEquals(type), IrType.Bool, [receiver, other]);
+      case ("toString", 1) when element == IrType.I8:
+        return this.DecodedIn(receiver, arguments[0]);
+      case ("decodeToString", 0) when element == IrType.I8:
+        return this.Decoded(receiver, Charset.Utf8);
       default:
         throw Refuse(KotlinFrontend.Memory, call, $"the member '{name}' of a {type} is outside the imported subset");
     }

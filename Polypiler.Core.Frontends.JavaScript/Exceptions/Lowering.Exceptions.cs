@@ -53,6 +53,9 @@ internal sealed partial class Lowering {
       if (handler.Param is not (null or Identifier))
         throw this.Unsupported(handler.Param, "a destructuring catch binding");
 
+      if (handler.Param is not null && this._model.Refused.TryGetValue(handler.Param, out var refused))
+        throw this.Unsupported(handler.Param, refused);
+
       var variable = handler.Param is Identifier caught ? (Variable)this._model.Bindings[caught] : null;
       IrLocal? local = null;
       if (variable is not null) {
@@ -187,6 +190,16 @@ internal sealed partial class Lowering {
       => [this.Value(message, IrType.String), this.Value(cause, IrExceptionClass.Reference)],
     _ => throw this.Unsupported(call, "the arguments of an Error other than a message and { cause }")
   };
+
+  /// <summary>
+  /// The constructor of a class that forwards to a native error (#3677) for the arguments of a <c>new</c> or a <c>super(…)</c>,
+  /// and what it hands on: the message - "" of none, as <c>new Error()</c> has - or the message and <c>{ cause }</c>, as
+  /// <c>super(...args)</c> would.
+  /// </summary>
+  private (IrConstructor Constructor, List<IrExpr> Arguments) Forwarded(ClassModel created, Node call, IReadOnlyList<Node> arguments) {
+    var given = this.ErrorArguments(call, arguments);
+    return (created.CreatorOf(given.Count), given);
+  }
 
   /// <summary>The call of the constructor of a native error a class of the file extends: <c>super(m)</c> or <c>super(m, { cause })</c>.</summary>
   private IrCall LibraryConstructor(BaseReference reference, Node node, IrLocalRef self) {

@@ -77,11 +77,24 @@ public static partial class RustEmitter {
       }
     }
 
+    /// <summary>
+    /// Whether a block declares a variable that names a field's array, which holds the field's cell borrowed while it lives
+    /// (stream/darkcrypt-dicing.js, <c>{ const c1 = this.ckey1; ... }</c>): the block is a Rust block, the borrow ending
+    /// with it as the variable's scope does. The verifier keeps every variable a block declares inside it.
+    /// </summary>
+    private bool HoldsBorrow(IrBlock block) => block.Statements.OfType<IrDeclare>().Any(declare => this.IsFieldAlias(declare.Local));
+
     /// <summary>The statement of the IR being written, the innermost one, for the analyses that ask where in the function a read stands.</summary>
     private IrStmt? _statement;
 
     private bool StatementOf(IrStmt statement, List<RsStatement> into) {
       switch (statement) {
+        case IrBlock block when this.HoldsBorrow(block): {
+          var inner = new List<RsStatement>();
+          this.Statements(block.Statements, inner);
+          into.Add(new RsExpressionStatement(new RsBlockExpression(new RsBlock(inner, null))));
+          return Diverges(into[^1]);
+        }
         case IrBlock block: {
           var before = into.Count;
           this.Statements(block.Statements, into);
@@ -113,8 +126,14 @@ public static partial class RustEmitter {
         case IrExprStmt { Expression: IrStep { Target: IrLocalRef { Local: var stepped } } step } when this._shared.Contains(stepped):
           into.Add(new RsExpressionStatement(this.SharedStep(stepped, step, true)));
           return false;
+        // A closure gives a string as a vector of its own: a borrow would outlive the temporary it borrows, the character
+        // s.charAt(k++) of classical/bazeries.js gives in a closure called at once (#2813).
         case IrReturn result when this._closureResults.Count > 0:
-          into.Add(new RsExpressionStatement(new RsReturn(result.Value is null ? null : this.Argument(result.Value))));
+          into.Add(new RsExpressionStatement(new RsReturn(result.Value switch {
+            null => null,
+            { Type.IsString: true } text => this.StringValue(text),
+            var value => this.Argument(value)
+          })));
           return true;
         case IrDeclare { Local.Type.IsLazySequence: true } declare:
           this.SequenceDeclaration(declare, into);
@@ -133,7 +152,7 @@ public static partial class RustEmitter {
               var value when declare.Local.Type.IsView => this.ViewSource(value, this.WritesView(declare.Local)),
               var value when declare.Local.Type.IsFunction => this.FunctionValue(value),
               var value when declare.Local.Type.IsCollection && this.IsBorrowedCollection(declare.Local) => this.BorrowedCollection(declare.Local, value),
-              var value when declare.Local.Type.IsCollection => this.CollectionValue(value),
+              var value when declare.Local.Type.IsCollection => this.CollectionValue(value, declare.Local),
               var value => this.Expression(value)
             }));
           return false;
@@ -173,6 +192,14 @@ public static partial class RustEmitter {
         case IrAssign { Local.Type.IsString: true } assign when !this.IsNullableString(assign.Local) && this.Appended(assign.Local, assign.Value) is { } appended:
           into.AddRange(appended);
           return false;
+        case IrAssign assign when this.BorrowsWhatItAssigns(assign) && this.Assignment(assign.Local, assign.Value) is RsAssign stepped: {
+          // `node = node.next`, `temp = [SBOX[temp[1]], ..]`: the borrow of the field or of the shared vector lives to the end
+          // of the statement, which may not assign the variable it borrows (E0506); the value is bound first.
+          var next = this.Temporary("next");
+          into.Add(new RsLet(next, false, null, stepped.Value));
+          into.Add(new RsExpressionStatement(stepped with { Value = new RsPath(next) { Type = assign.Local.Type } }));
+          return false;
+        }
         case IrAssign assign:
           into.Add(new RsExpressionStatement(this.Assignment(assign.Local, assign.Value)));
           return false;
@@ -290,11 +317,21 @@ public static partial class RustEmitter {
 
     /// <summary>Whether a statement ends the path it is on: a <c>return</c>, <c>break</c>, <c>continue</c> or a panic.</summary>
     internal static bool Diverges(RsStatement statement)
-      => statement is RsExpressionStatement { Expression: RsReturn or RsBreak or RsContinue or RsMacro { Name: "panic" or "unreachable" } or RsCall { Callee: RsPath { Name: "ply_unhandled" } } }
+      => statement is RsExpressionStatement { Expression: RsReturn or RsBreak or RsContinue or RsMacro { Name: "panic" or "unreachable" } or RsCall { Callee: RsPath { Name: "ply_unhandled" or "ply_uncaught" or "ply_thrown" } } }
         || statement is RsExpressionStatement { Expression: RsBlockExpression { Block: { Tail: null, Statements: [.., var last] } } } && Diverges(last);
 
     /// <summary>A <c>return</c>: inside the body of a <c>finally</c> the break out of it, in a function that propagates <c>return Ok(v)</c>.</summary>
     private RsExpression Leaving(RsExpression? value) => this.FinallyReturn(value) ?? this.Returned(value);
+
+    /// <summary>
+    /// Whether a variable is given a value that borrows what it holds: an object read through one of its fields,
+    /// <c>node = node.left</c>, or a shared collection read, <c>temp = [SBOX[temp[1]], ..]</c>.
+    /// </summary>
+    private bool BorrowsWhatItAssigns(IrAssign assign) {
+      bool Names(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrLocalRef reference && reference.Local == assign.Local);
+      return assign.Local.Type.IsObject ? IrTree.Nodes(assign.Value).OfType<IrFieldLoad>().Any(load => Names(load.Target))
+        : this.IsSharedCollection(assign.Local.Type) && Names(assign.Value);
+    }
 
     /// <summary>
     /// An assignment; where the value is an operator on the variable itself that Rust has a compound
@@ -314,7 +351,7 @@ public static partial class RustEmitter {
       if (local.Type.IsFunction)
         return new RsAssign(place, "=", this.FunctionValue(value));
       if (local.Type.IsCollection)
-        return new RsAssign(place, "=", this.CollectionValue(value));
+        return new RsAssign(place, "=", this.CollectionValue(value, local));
       if (value is IrBinary { Left: IrLocalRef self } binary && self.Local == local && Compound(binary) is { } op)
         return new RsAssign(place, op + "=", this.CompoundOperand(this.Expression(binary.Right)));
       if (value is IrBinary { Right: IrLocalRef other } swapped && other.Local == local && Compound(swapped) is { } bitwise && bitwise is "&" or "|" or "^")
@@ -853,12 +890,15 @@ public static partial class RustEmitter {
     /// <summary>
     /// A throw: of an exception of the module, the exception leaving; of a new exception of the IR's
     /// library, the panic of its trap - under the trap policy <c>result</c> the trap's error, or, where
-    /// the module has exceptions, the exception itself. A panic carries no object, so a throw of
+    /// the module has exceptions, the exception itself. Where a clause reads what it unwinds to, the
+    /// exception is kept for it, <c>ply_thrown("Exception", e)</c>. A panic carries no object, so a throw of
     /// anything else cannot be written.
     /// </summary>
     private RsExpression Throw(IrExpr exception) {
       if (this.Propagates(exception) || this.Results && this.PlyErrors && exception is IrNew && IsError(exception.Type))
         return this.Fail(this.ErrorValue(exception));
+      if (exception is IrNew { Type.Declaration: IrClassType { IsLibrary: true } thrown } kept && IsError(kept.Type) && this.ReadsUnwound)
+        return new RsCall(new RsPath(this.StringHelper("ply_thrown")), [new RsString(TrapOf(thrown)?.ToString() ?? thrown.Name[(thrown.Name.LastIndexOf('.') + 1)..]), this.ErrorNew(kept)]);
       if (exception is IrNew { Type.Declaration: IrClassType type } && TrapOf(type) is { } trap)
         return this.Trap(trap);
       if (exception is IrNew { Type.Declaration: IrClassType { IsLibrary: true } library } creation && IsError(creation.Type) && !this.Results)

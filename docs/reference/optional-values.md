@@ -19,8 +19,14 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
   none. A reference may also be `null` (`IrNull`, `IrIsNull`). A string is such a reference (#1370): every operation of strings but
   equality traps with `IrTrap.NullReference` on `null`, and equality is null-safe, as `string.Equals`
   and `===` are. An optional value may be a field of a class that is no record (#1386); it is no field
-  of a struct or a record and no element of an array or a [collection](collections.md) yet, and a new
-  object holds none in it before its constructor runs.
+  of a struct or a record and no element of an array, a map or a set yet, and a new object holds none
+  in it before its constructor runs. A [list](collections.md) holds optional numbers (`list<u8?>`,
+  #2676): the JavaScript frontend makes one of an Array that `null` and integers reach, and of doubles
+  (`list<f64?>`) where only `null` reaches, or where a store into an Array made empty, at an index no
+  counter steps (a table filled through a permutation), may leave holes past the length, which read
+  undefined (#2732); C#, Python and Perl write it, Rust refuses it by name. Any other store no proof
+  keeps at or inside the length is checked: it throws a RangeError, 'store past the end leaves a
+  hole', past the length, and the elements stay numbers.
 - **Missing values (#2029).** An optional type holds a set of missing values, `IrType.Missing`:
   `Null`, JavaScript's `Undefined`, Visual Basic's `Empty`. `IrType.Optional(T)` is the set of `Null`
   alone, the optional every frontend makes, written `T?`; `IrType.Optional(T, set)` of another set is
@@ -47,7 +53,7 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
 | Node | Meaning | Verifier |
 | --- | --- | --- |
 | `IrNone(T)` | no value, one of the missing values of `T` | `T` is optional and holds that missing value |
-| `IrSome(v)` | the value as an optional one | `v` is a truth value, a number, a struct or a reference |
+| `IrSome(v)` | the value as an optional one | `v` is a truth value, a number, a `bigint` (#2850), a struct or a reference |
 | `IrIsNone(x)` | whether `x` holds none, or one of the missing values it names | `x` is optional and holds those missing values |
 | `IrUnwrap(x)` | the value, a `MissingValue` trap for none | `x` is optional |
 | `IrCoalesce(x, f)` | `x`'s value, or `f` for none | `x` is optional, `f` of its type or of the type it holds |
@@ -76,27 +82,36 @@ says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET c
 
 | Construct | IR | Status |
 | --- | --- | --- |
-| `null`, `undefined`, `void 0` joined with a number, a truth value or a bounded `BigInt` | `T?` (a number `undefined` reaches is a double) | supported |
+| `null`, `undefined`, `void 0` joined with a number, a truth value or a `BigInt` | `T?` (a number `undefined` reaches is a double) | supported |
+| a `BigInt` that may be absent, read where `x === null`, `x == null` or an early `if (x === null) return` proved it present (#2850); a strict test of the absent value that never reaches `x`, and any test of a variable a closure assigns, proves nothing | `bigint?`, unwrapped where proven present; `x === null` is a truth value, as it is of a number | supported |
 | the same where both `null` and `undefined` reach (#2029) | `T?{null\|undefined}`, which says which one it holds: `===`, `typeof`, `String`, ToNumber and a variant tell them apart | supported |
 | the same joined with an array or an object | `null` | supported |
 | `return;`, the end of a function that returns a value elsewhere, a missing argument | `undefined` | supported |
 | `x == null`, `x != null` | `IrIsNone` / `IrIsNull` - both absent values | supported |
 | `x === null`, `x === undefined` | `IrIsNone`, of that one missing value where both reach `x`; false where it never reaches `x` | supported |
+| `x === null \|\| x === undefined`, `x !== null && x !== undefined` of one name (#2876); of a member, which a getter may read twice, no | `x == null`, `x != null`: they take both absent values alike, so a place both reach is not refused | supported |
 | `a ?? b`, `a?.length`, `o?.f`, `x ??= v` | `IrCoalesce`, the conditional of `IrIsNull`, an `if` | supported |
 | `+`, `-`, `<`, a condition, an index … of a value that may be absent | ToNumber written out: `null` is 0, `undefined` a NaN, through `IrCoalesce` | supported |
 | a place both absent values and values of two kinds reach (#1989) | `variant`: `null` and `undefined` are tags of their own; `typeof`, `===`, `==` through JavaScript's semantics table | supported |
-| arithmetic on a `BigInt` both may be | - | `PLY1102`, as node throws a TypeError |
+| arithmetic on a `BigInt` that may still be absent beside a present one: `x + 1n` with no test, or behind a test the code assigns `null` after (#2850) | `IrUnwrap`, which traps exactly where node throws its TypeError; the count of a shift too | supported |
+| `x < 1n`, a condition, of a `BigInt` that may be `null` (#2850) | `null` is 0n and false; a comparison of one that may be `undefined`, a NaN to it, is `PLY1102`, a condition is supported | supported |
+| a `BigInt` both `null` and `undefined` reach (#2850) | `bigint?{null\|undefined}`; JavaScript writes it, C#, Python, Rust and C++ refuse it by name (`PLY0103`), as no struct holds a `bigint` yet | import, JavaScript |
+| arithmetic on two `BigInt`s that may both be absent, a unary operator on one (#2850) | - | `PLY1102`: node makes the Number 0 of `null * null` and -1 of `~null` |
+| `x.toString()` or `x.toString(r)` of a number or a `BigInt` that may be absent (#2996) | `IrUnwrap` of the receiver, which traps exactly where node throws its TypeError for a method of `null` | supported |
 | a string that `null` reaches (#1370): a field set to `null` and later to a string | `str` that holds `null`; `!s` tests `null` and `""`, `s + 'x'` writes `null`, `s \|\| 'x'` is a string | supported |
 | `null` stored where JSDoc states an array without `null` (#1403): `/** @type {uint8[]} */ let r = null`, a field `this.d = null` later given a list | the array or list that may be `null`: the values, not the JSDoc, decide; `!r` and `r === null` test it, `r.length` of `null` traps with `IrTrap.NullReference`, as node throws a TypeError; a list no absent value reaches stays never `null` | supported |
 | `null` passed where JSDoc states an array parameter without `null` (#2396): `/** @param {uint8[]} output */ f(output)` called `f(null)`, as `panama.js` says "null if no output needed" | a parameter of the array or list that may be `null`, whatever the order of the calls; `if (output)` tests it | supported |
 | `x === undefined`, `x !== undefined` of an array, `x === null` of one only ever undefined (#2389) | `false`, `true`: an array is `null` where it is absent - JSDoc's `T[]` admits `null`, a test vector's `input: null` is no input left out - so it is undefined only where the program shows it | supported |
 | a function or getter whose every `return` is `null`, `@returns {uint8[]\|null}` (#2389) | a result of the stated reference type | supported; without a stated reference type `PLY1102` |
 | `typeof x` of a value of a known kind (#1372) | the constant; of a value an absent value reaches, a test of absence | supported |
+| an `if` on `typeof x === 'k'` (`==`, `!==`, `!=`, under `!`) that the type of `x` decides (#2875) | the branch never taken is not lowered (#2373), and what it assigns, stores or pushes says nothing of the types | supported |
+| an `if` on the truth of an array, object, Map or Set, or on `typeof x.length === 'number'` of an array or a string, alone or in `&&` and `\|\|` of such tests, that the inferred type of `x` decides (#2912) | the branch never taken is not lowered, and what it pushes says nothing of the types; a caller of the file that passes `null` or another kind keeps the branch | supported |
 | a string that `undefined` alone reaches besides its strings - a function that returns one or `undefined`, a property a test vector leaves out (#2505) | `string` that may be null, whose null the types read as `undefined`: written as `undefined`, `typeof` `'undefined'`, `=== undefined` and `== null` true, `=== null` false | supported |
 | a parameter JSDoc states, of a function the file alone calls, that an argument may pass `null` or `undefined` (#2505) | the stated type with the absent value besides, as for a missing argument (#2407) | supported |
 | the undefined of a string from a collection (`pop`, `Map.get`, `find`), `obj?.[key]`, `f?.()`, an object literal that may be absent | - | `PLY1102` naming it |
 | a string both absent values reach (#2029) | `variant`: a reference has one `null`, the variant a tag for each | supported |
 | `a ?? b` of a variant | `b` where its tag is `null` or `undefined` | supported |
+| a `const` of `a && b` or `a \|\| b` read only as a condition - `const useHmac = salt && salt.length > 0; if (useHmac)` (#2930) | `bool`, the truth of its value, which an array or `null` beside a boolean has no other place for | supported; a `let` and a const whose value is read keep the value |
 
 A parameter the function compares with `null` or `undefined` is one a caller may pass them as. A
 test proves a variable present in its branch, its `else`, and behind `&&` and `||`, unless the
@@ -155,10 +170,10 @@ How each backend writes an optional of a reference (#1756). Some never copies th
 | Backend | Type | none | some `x` | is none | unwrap |
 | --- | --- | --- | --- | --- | --- |
 | C# | `T` | `null` | `x` | `x == null` | `x` |
-| C++, a list, an array or a map | `std::shared_ptr<T>` | `nullptr` | the variable's own cell | `x == nullptr` | `*x`, `ply_unwrap(x)` throws `std::logic_error` "missing value" |
+| C++, a list, an array, a map or a set | `std::shared_ptr<T>` | `nullptr` | `x`, which is a `std::shared_ptr<T>` too | `x == nullptr` | `*x`, `ply_unwrap(x)` throws `std::logic_error` "missing value" |
 | C++, a string, a function value or an object | `std::optional<T>` | `std::optional<T>{}` | `std::optional<T>(x)` | `!x.has_value()` | `*x`, `ply_unwrap(x)` |
 | Go, an array or a function value | `[]T`, `func(…) T` | `nil` | `x` | `x == nil` | `x`; untested, a panic `missing value` for `nil` |
-| Go, a string | `*string` | `nil` | `&[]string{x}[0]` | `x == nil` | `*x`; untested, a panic `missing value` for `nil` |
+| Go, a string | `*string` | `nil` | `new(x)`, up to go1.25 `&[]string{x}[0]` | `x == nil` | `*x`; untested, a panic `missing value` for `nil` |
 | Kotlin, an array or a string | `IntArray?`, `String?` | `null` | `x` | `x == null` | `x!!`; untested, `x ?: throw IllegalStateException("missing value")` |
 | Rust, a list | `Option<Rc<RefCell<Vec<T>>>>` | `None` | `Some(x)`, the `Rc` cloned | `x.is_none()` | the `Rc` cloned, `MissingValue` for `None` |
 | Rust, an array, a string or a function value | the nullable reference, `Option<…>` | `None` | `x` | `x.is_none()` | `x` |
@@ -172,18 +187,49 @@ How each backend writes an optional of a reference (#1756). Some never copies th
 | JVM | the reference type | `aconst_null` | `x` | `x == null` | `x`; untested, `IllegalStateException` for `null` |
 | Batch | the handle | the none token | the handle | a test for the token | the handle; untested, the `MissingValue` trap |
 
-**C++.** A list, an array and a map are values in C++, so an optional cannot hold one without
-copying it. Their optional is a `std::shared_ptr`: a variable an optional is made of lives in a
-shared cell, as a variable a closure captures does, and the optional holds the same cell, so a change
-made through either is seen through both. Giving the variable a new value gives it a new cell, and
-the optional keeps the old one. A string and a function value cannot be changed, and an object is a
-`std::shared_ptr` already, so a copy of theirs cannot be told apart from the reference. Two cases
-still differ from the IR:
+**C++.** The backend decides for each list, array, map and set which of two forms C++ holds it in
+(#3206, #3209). It is a value, `std::vector<T>`, `PlyMap` or `PlySet`, where nobody can tell a value from
+a reference: it is never `null`, and nothing writes to it while a second name for it exists. A parameter
+of that form is passed by `const&`, or by `&` where the function writes to it. Anywhere else it is a
+`std::shared_ptr` to the container:
 
-- Some of a parameter, a field, an array element or a global is a new shared copy of it: the C++
-  backend passes and keeps those collections as values, so no other variable shares them.
-- A variable a closure captures and an optional is made of has one cell. A new value given to the
-  variable after the optional was made is seen through the optional too.
+- where it may be `null`: it is given `null`, a constructor leaves the field unset, or a function a
+  caller outside the module can reach tests its parameter for `null`;
+- where an optional holds it, or two references are compared;
+- where it has two names and is written through one of them;
+- where a field, a global, an element or a variable a closure captures is passed to a function and can be
+  given another container, or the function may let go the object that holds it.
+
+Places a container flows between have one form, and so have an overriding method and the one it
+overrides. Reading an element or the length of `null` throws `std::runtime_error` "null reference".
+
+A string is a `std::optional<std::string>` where it may be `null`, and a `std::string` elsewhere. A
+string and a function value cannot be changed, and an object or an array that is shared is a
+`std::shared_ptr`, so a copy of theirs cannot be told apart from the reference. A parameter that is one of
+them is a `const std::string&`, a `const std::shared_ptr<T>&` or a `const std::function<F>&` (#3578), so that
+a call counts no references and copies no closure. It is a value of its own where the function gives it
+another one, and where the function is called with a field, a global, an element or a captured variable it
+may replace, or with a part of an object or a list it may let go (#3226): the module gives a place on the
+way to the argument another value, and the effect summary of the function names it.
+
+A method runs on the object its place held at the call. Where the method may give that place another object,
+by the same rule, the call holds the object in a `std::shared_ptr` of its own until the method returns:
+`ply_nonnull(std::shared_ptr<Tree>(this->tree))->drop(…)`. A function value called through a place the module
+gives another value is held alike, as it may do anything (#3297).
+
+A reference is tested once (#3471). Behind a test for `null`, behind a use that threw if it was, and behind an
+assignment of something new, the place - a variable, a field of the object a variable holds, or a global - is
+written `p->m` or `*p`, without `ply_nonnull` or `ply_deref`:
+
+```cpp
+ply_nonnull(cell)->value = 1;
+return cell->value;
+```
+
+It is tested again behind an assignment, behind a store into that field of any object, and behind a call whose
+effect summary names the field or the global. A loop starts without what its passes write. C++ leaves the
+order of operands open, so both sides of `a->x + a->y` are tested; the next statement is not. A variable that a
+closure shares and something assigns is tested at every use.
 
 **The Perl frontend.** A sub without a result contract whose every return gives one reference
 type, beside a bare `return`, returns that reference. A map has no `null`, so a hash reference and
@@ -191,8 +237,8 @@ type, beside a bare `return`, returns that reference. A map has no `null`, so a 
 map<str, i32, insertion>?`. A contract's `nullable(T)` and `optional<T>` of a map give the same
 optional; of a reference that may be `null`, the reference itself.
 
-**Go.** Go has no map, list or object type yet: an optional of one is refused by that type
-(`PLY2150`), not by the optional. Optional values (`int32?`) are not written yet.
+**Go.** An optional list is the pointer to its slice or `nil`. Go has no map type and no exception
+classes yet: an optional of one is refused by that type (`PLY2150`), not by the optional. Optional values (`int32?`) are not written yet.
 
 **Kotlin.** A tested unwrap is `x!!`; an untested one throws the `IllegalStateException` the
 `MissingValue` trap is in Kotlin. Kotlin has no list, map, object or function value type yet: their
@@ -211,15 +257,17 @@ A list is shared already (`Rc<RefCell<Vec<T>>>`), and its optional holds the sam
 insertion-ordered map and an exception object are refused by their type.
 
 **VBScript.** VBScript copies an array when it is assigned. The optional of an array is the array
-itself, held by a place of its own, so wrapping it, unwrapping it and `??` are checked by the copy
-rules of a plain array (#1772, #1798). A move, a copy that is only read and the return of an owned
-local are written. A copy that a run could tell from sharing is refused (`PLY2650`), naming the copy,
-for example `the array a assigned to o`. So is the optional of a shared array (#1785). An element
-stored through `o!` goes into `o` itself. An array made by an expression, a string and every `Set`
-reference are written.
+itself, so wrapping it, unwrapping it and `??` are checked by the copy rules of a plain array (#1772,
+#1798). A move, a copy that is only read and the return of an owned local are written. An array a run
+could tell from its copy is shared through a holder, which holds `Null` for none (#1785, #3434). A
+place that cannot hold one, such as a lambda's parameter, is refused (`PLY2650`), naming the
+copy, for example `the array a assigned to o`. An array made by an expression, a string and every
+`Set` reference are written.
 
 **MSIL and the JVM.** The CLR has no `Nullable<T>` of a reference type, and the JVM no box of one:
-both write an optional reference as the reference itself, as the C# backend does.
+both write an optional reference as the reference itself, as the C# backend does. The JVM backend
+writes an optional `bigint` (#2850) the same way, as a `BigInteger` that is `null` for none; the MSIL
+backend refuses it.
 
 **Visual Basic.** Visual Basic .NET writes an optional reference as C# does. Visual Basic 6 and VBA
 have no `Nothing` for a string or an array, so their optional is a `Variant` that starts `Empty`.

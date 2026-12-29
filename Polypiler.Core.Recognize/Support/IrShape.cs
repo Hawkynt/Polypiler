@@ -75,12 +75,36 @@ public static class IrShape {
   /// <summary>The direct operands of an expression, in the order they are evaluated (<see cref="IrPurity.Operands"/>).</summary>
   /// <param name="expression">The expression.</param>
   /// <returns>Its operands; empty for a leaf.</returns>
-  public static IReadOnlyList<IrExpr> Operands(IrExpr expression) => IrPurity.Operands(expression);
+  public static IReadOnlyList<IrExpr> Operands(IrExpr expression) => expression switch {
+    // The body of a block value is statements, which Nodes walks and a rewrite never replaces (#2019).
+    IrBlockValue value => [value.Value],
+    _ => IrPurity.Operands(expression)
+  };
 
-  /// <summary>Every node of an expression, the expression first (<see cref="IrPurity.Nodes"/>).</summary>
+  /// <summary>
+  /// Every node of an expression, the expression first. The nodes of the body of a block value are among
+  /// them, before those of its value, as they run: its reads, its calls and its steps count (#2019).
+  /// </summary>
   /// <param name="expression">The expression.</param>
   /// <returns>The nodes in pre-order.</returns>
-  public static IEnumerable<IrExpr> Nodes(IrExpr expression) => IrPurity.Nodes(expression);
+  public static IEnumerable<IrExpr> Nodes(IrExpr expression) {
+    // A stack rather than nested enumerators, which would pass every node up through each level above it.
+    var pending = new Stack<IrExpr>();
+    pending.Push(expression);
+    while (pending.Count > 0) {
+      var node = pending.Pop();
+      yield return node;
+      var operands = Operands(node);
+      for (var index = operands.Count - 1; index >= 0; --index)
+        pending.Push(operands[index]);
+
+      if (node is IrBlockValue block) {
+        var body = IrStatements.AllExpressions(block.Body).ToList();
+        for (var index = body.Count - 1; index >= 0; --index)
+          pending.Push(body[index]);
+      }
+    }
+  }
 
   /// <summary>Whether evaluating an expression changes nothing but may trap (<see cref="IrPurity.IsSideEffectFree"/>).</summary>
   /// <param name="expression">The expression.</param>
@@ -120,13 +144,29 @@ public static class IrShape {
   public static IReadOnlyCollection<IrLocal> Locals(IrExpr expression)
     => Nodes(expression).OfType<IrLocalRef>().Select(reference => reference.Local).Distinct().ToList();
 
-  /// <summary>The expression with every read of a variable replaced.</summary>
+  /// <summary>
+  /// The expression with every read of a variable replaced, those in the body of a block value included.
+  /// A body that writes the variable is refused: what the reads after the write see is not the value.
+  /// </summary>
   /// <param name="expression">The expression.</param>
   /// <param name="local">The variable.</param>
   /// <param name="value">What stands for it; the same object for every read.</param>
   /// <returns>The new expression, sharing the nodes that do not read the variable.</returns>
-  public static IrExpr Substitute(IrExpr expression, IrLocal local, IrExpr value) => Map(expression, node
-    => node is IrLocalRef reference && reference.Local == local ? value : null);
+  /// <exception cref="InvalidOperationException">The body of a block value in the expression writes the variable.</exception>
+  public static IrExpr Substitute(IrExpr expression, IrLocal local, IrExpr value) => Map(expression, node => node switch {
+    IrLocalRef reference when reference.Local == local => value,
+    IrBlockValue block when IrStatements.Writes(block.Body).Contains(local)
+      => throw new InvalidOperationException($"The body of a block value writes '{local.Name}', which cannot be substituted."),
+    IrBlockValue block when IrStatements.AllExpressions(block.Body).Any(expression => Reads(expression, local))
+      => block with { Body = (IrBlock)Substitute(block.Body, local, value) },
+    _ => null
+  });
+
+  /// <summary>A statement with every read of a variable in its expressions and blocks replaced.</summary>
+  private static IrStmt Substitute(IrStmt statement, IrLocal local, IrExpr value) => statement is IrBlock block
+    ? block with { Statements = [.. block.Statements.Select(inner => Substitute(inner, local, value))] }
+    : IrTree.With(statement, [.. IrTree.Expressions(statement).Select(expression => Substitute(expression, local, value))],
+      [.. IrTree.Blocks(statement).Select(inner => (IrBlock)Substitute(inner, local, value))]);
 
   /// <summary>The expression with nodes replaced from the bottom up.</summary>
   /// <param name="expression">The expression.</param>
@@ -191,6 +231,7 @@ public static class IrShape {
     IrRef => new IrRef(operands[0]),
     IrHost operation => operation with { Arguments = operands },
     IrAlternative => new IrAlternative(operands[0], operands[1]),
+    IrBlockValue value => value with { Value = operands[0] },
     _ => expression
   };
 

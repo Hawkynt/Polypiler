@@ -31,6 +31,11 @@ Related: [repository README](../../README.md) · [IR and analysis](../architectu
 - **References.** A global may hold an object, a list, a map or a set (#1365); without an
   initializer it starts as `null`, and a new empty collection - or one of static elements - is a
   static initializer.
+- **Mutability.** `IrGlobal.Mutability` (#2601) says that nothing writes a global after its
+  initializer (`ReadOnly`), or that it is moreover a constant number, truth value or string that a
+  caller may copy (`Constant`); the verifier refuses either without an initializer, a constant whose
+  initializer is no constant, and an assignment of either. `IrGlobal.Visibility` is who may name a
+  static field of a class. Neither changes what the IR computes.
 - **The initializer of the module.** `IrModule.Initializer` names a private function of the module
   that takes and gives nothing and that nothing calls: the module runs it once, when it is loaded,
   after every global has its value - the statements at the top level of a JavaScript module, which
@@ -57,12 +62,22 @@ and the code they rewrite computes with and without them alike.
 | Construct | Becomes | Status |
 | --- | --- | --- |
 | `private`/`internal` `static` field of a supported type, with or without an initializer | a global | supported |
-| `static readonly` field whose initializer is no constant, or an array one whose elements a method writes (assignment, compound assignment, `++`/`--`, `Array.Fill`/`Clear`, the target of `Array.Copy`) | a global | supported; a `static readonly` table only read stays a constant table |
+| `static readonly` field whose initializer is no constant, or an array one whose elements a method writes (assignment, compound assignment, `++`/`--`, `Array.Fill`/`Clear`, the target of `Array.Copy`, `CopyTo`, `Buffer.BlockCopy` or `BitConverter.TryWriteBytes`) | a global | supported; a `static readonly` table only read stays a constant table |
+| `static readonly` table of constants whose array is handed on (#3080): passed as `T[]`, returned, assigned, an arm of `?:`, a row, a source of LINQ other than `ToArray`, a `Span<T>` | a global, one array made once: every name of it is a name of that array | supported; a row may name a table of another class wherever that is declared |
+| `static readonly` table of constants that is copied (`ToArray()` of numbers, `CopyTo`) or read through a `ReadOnlySpan<T>` or `ReadOnlyMemory<T>` (#3080) | a constant table, copied or read through a read-only view of it ([views](views.md)) | supported |
+| `static readonly` table of constants of several dimensions, `T[,]` (#3083), that is only read: `T[i, j]`, `Length`, `GetLength` of a constant dimension, `foreach` | a constant table of one dimension, the last index running fastest; an index whose form does not show that it lies in its dimension is checked against it | supported; elements are numbers, `char` or `string` |
+| Any other array of several dimensions (#3730) whose sizes are constants, the same for every array it is given: a local variable with an initializer, a field of a class, a `static` field; `t[i, j]` read, written, stepped or passed by reference, `Length`, `GetLength` of a constant dimension, `foreach`, `Array.Clear(t)` | one array of one dimension, `new int[2, 3]` made with 6 elements, with the same checks of the indices | supported; elements are numbers, `char` or `bool`. Refused by name: other sizes, a field code outside the assembly can name, the array used as a whole (a parameter, a result, a second name), a copy to an array of another rank |
+| `static readonly` table of tuples of constants, `(int Offset, int Bits)[]` (#3115), that is only read: `T[i].Offset`, `T[i]`, `T.Length`, a deconstruction, `foreach` | a constant table per element that is read, `T_Offset` and `T_Bits`; an entry read as a value is made of its elements, and one nothing reads is left out | supported; elements are numbers, `char` or `string`; written, handed on, viewed or read with `^i` or a range it is `PLY1002`, and so is one the initializer of another field reads |
+| the same `public` in a `public` class, written, handed on, computed or not `readonly` | — | `PLY1002` |
+| a `public static readonly` table of a `public` class whose array is handed on | — | `PLY1002`: code outside the module could write it |
 | reads, assignments, `++`, `--`, compound assignments, also as `Class.field` | `IrGlobalRef`, `IrGlobalAssign`, `IrStep` | supported |
 | a local or parameter of the name of a field | hides the field, as in C# | supported; the backend renames what would clash |
 | `public` mutable static field (a `public static readonly` array whose elements are written as well) | — | `PLY1002`: JavaScript code that imports a module cannot assign its exports, and the field made private would no longer be what the class shows |
-| initializer that reads a later field or its own, or calls a method that reads or writes a static field | — | `PLY1002` |
-| static constructor, static property, an attribute on a field (`[ThreadStatic]`), `volatile`, `Interlocked`, `lock` | — | `PLY1002` |
+| initializer that the one of a global cannot hold: a list or an array passed as a span, `Build(4, [1, 2])`, a spread, `[.. T, 3]`, an endian read (#3110) | a private function of the module, `T_initial`, whose call is the initializer; a private or protected member of a class it names is `internal` | supported where it reads and writes no static field that is state, itself or through a call; otherwise `PLY1002` |
+| initializer that reads a later field or its own, or calls a method that reads or writes a static field: itself, through a method handed to it that it or a query runs, `T = Make(F)`, or through any override or implementation its virtual and interface calls and its `using` may reach | — | `PLY1002` |
+| static constructor of a static class, a class or a record, in any part of it (#3737) | a private function of the module, `initialize` for the class the module is named after and `C_initialize` for a class `C`, that the initializer of the module runs; several are called by one `initialize` | supported where nothing shows when it runs: it reads and writes static fields of its own class only, itself and through what it calls, has no `throw` of its own, and no initializer of another class reads a static field of its class; otherwise `PLY1002`. A trap in it is a trap when the module is loaded, a `TypeInitializationException` at the first use in .NET |
+| array or string field without an initializer that a statement of the static constructor's own block gives its first value, `T = new int[256];` (#3737) | the initializer of the global | supported where the value names no variable of the constructor and no static field that is state, and nothing uses the field before; otherwise `PLY1002` |
+| static constructor of a struct or a generic class, static property that is not a constant, an attribute on a field (`[ThreadStatic]`), `volatile`, `Interlocked`, `lock` | — | `PLY1002` |
 | array field that is assigned, or has no initializer; a string field without an initializer (null); a static field of a struct type | — | `PLY1002` |
 
 ## JavaScript frontend
@@ -74,7 +89,7 @@ function and in its initializer.
 | --- | --- | --- |
 | `let`/`var` at the top level of the module, with or without an initializer | a global | supported |
 | `const` at the top level holding a typed array or an array literal whose elements the file writes | an array global | supported; one only read stays a constant table |
-| `const K = Ops.Hex32ToDWords('428a2f98' + …)`, `const S = 'a' + 'b'`: a `const` at the top level whose value is a call, an operation, a template or a key of another value, and that a function of the file reads (#1410) | a read-only global, its initializer computing it once, in source order | supported; one only the top level reads stays a local of the module's initializer, a literal one a constant; a string or a list of strings written as `+` of literals and templates without substitutions is a constant too (#2377), so a function reading it is pure, and `const SBOX = build(TABLES[7])` reads an element of a list computed before it |
+| `const K = Ops.Hex32ToDWords('428a2f98' + …)`, `const S = 'a' + 'b'`: a `const` at the top level whose value is a call, an operation, a template or a key of another value, and that a function of the file reads (#1410) | a read-only global, its initializer computing it once, in source order | supported; so is `const VEST4 = new VESTProfile(…)`, an object made with `new` (no Array or typed array), made when the module loads as a call's value is, while a `let` or `var` of one that a function reads stays refused (#2736); so is `const CACHE = new Map()` or `new Set()` a function reads, typed by its JSDoc `@type {Map<K, V>}` or by what the file stores into it, which keeps what one call stores for the next (#2787), while a `WeakMap`, a `WeakSet` and `new Map(entries)` of elements that are no pairs stay refused, and Rust refuses a global collection kept in insertion order by name; one only the top level reads stays a local of the module's initializer, a literal one a constant; a string or a list of strings written as `+` of literals and templates without substitutions is a constant too (#2377), so a function reading it is pure, and `const SBOX = build(TABLES[7])` reads an element of a list computed before it |
 | `const LEVELS = [new Level(24), …]`, `const N = T.length`, `const P = [T[0], N]`: a variable a function reads whose initializer the IR does not take as static, and one whose initializer reads such a variable (#2641) | a global that starts empty (zero, the empty string, an empty list, a new array of the listed length) and that the module's initializer assigns in front of the first statement of the top level after its declaration; a listed array is filled element by element | supported; the initializer `initialize` is made for a module without one. An array computed otherwise, `T.slice(0, 2)` or `[...T]`, starts as a new array of the length it has whatever the module ran before - its value calls no function and reads only constants and `const` variables with static values, so the length is computed at translation - and the module's initializer copies the computed elements into it (#2660); one of any other length, `T.slice(0, n)` of a `let n`, is `PLY1102` ("an array in the variable S of the module that is computed when the module loads"): an array global is never replaced |
 | a statement of the module's initializer that reads a variable declared after it - itself, or through the functions it calls, the overrides of the methods it calls and the functions it makes values of | — | `PLY1102` ("K, read before the module computes it"): JavaScript finds the variable not yet given its value, the IR gives every variable its value before the initializer runs |
 | `let x;` read by a function before that function can have assigned it | — | `PLY1106`, as for a local |
@@ -82,6 +97,7 @@ function and in its initializer.
 | a statement other than a declaration at the top level of a module whose functions use its variables - a call, an assignment, an `if`, a loop, a `const` of an object | the initializer of the module, a function `initialize` (`initialize1`, … where the name is taken) whose locals those `const`s are | supported (#1365); a module without such variables ignores its top level, as before. An immediately invoked function that is no wrapper of the file, a TypeScript-style enum among them, stays `PLY1102` |
 | `const T = buildTTables()`: an initializer that calls a function of the file reading or writing variables of the module declared before it, directly or through the functions it calls by name (#2652) | a global the module's initializer assigns in source order, as above | supported; an array of fixed length computed so stays `PLY1102`, as an array global is never replaced |
 | initializer that reads a later variable (temporal dead zone) or calls a function that reads or writes one, or the variable itself | — | `PLY1102` |
+| `const X = g(); const T = [7];` where `g` reads `T`: an initializer or a statement of the module's initializer that reads a constant of the module - a number, a string, a table - declared after it, directly or through the functions, methods and constructors it runs (#3841) | — | `PLY1102` ("T, read before the module computes it"): JavaScript throws a ReferenceError as the module loads, the IR has the constant's value from the start; a constant declared before, or read only by functions the module's initializer never runs, imports |
 | a variable holding an object literal; a string variable declared without an initializer | — | `PLY1102` |
 
 A function an initializer calls is imported with the module.
@@ -90,7 +106,8 @@ A function an initializer calls is imported with the module.
 
 The same form in every profile from `net2.0` to `net10.0`: a private static field of the generated
 class, initialised in its declaration, with no static constructor, so that the class keeps
-`beforefieldinit`. An array global is `readonly`. A global without an initializer is given its zero
+`beforefieldinit`. An array global is `readonly`, as is a global nothing writes; a constant one is a
+`const` (#2601). A global without an initializer is given its zero
 all the same, because the compiler warns about a field nothing assigns (CS0649). An initializer that
 wraps around stands in `unchecked(...)`. A name that is a keyword is written with `@`; a local named
 like a global is renamed, the global keeps its name.
@@ -133,5 +150,5 @@ first three numbers 723471715, 2497366906, 2064144800 and 8748534153485358512, 3
 
 ## Not yet
 
-Instance state, static properties and static constructors (classes and instances), public mutable
+Instance state, static properties that are not constants (classes and instances), public mutable
 state and live-binding exports, threads and atomics, and module graphs of several files.

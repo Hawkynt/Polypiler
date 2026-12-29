@@ -37,6 +37,20 @@ internal sealed partial class KotlinLowerer {
       }
       case ("trim" or "trimStart" or "trimEnd", 0) when call.Trailing is null:
         return new IrCall(this.Trimmed(name != "trimEnd", name != "trimStart"), IrType.String, [receiver]);
+      case ("trim" or "trimStart" or "trimEnd", > 0) when call.Trailing is null && arguments.All(argument => argument is not KNamedArgument):
+        return new IrCall(this.TrimmedOf(name != "trimEnd", name != "trimStart"), IrType.String, [receiver, this.CharSet(arguments, name)]);
+      case ("lowercase" or "uppercase", 0):
+        return new IrCall(this.CaseMapped(name == "lowercase"), IrType.String, [receiver]);
+      case ("isNullOrEmpty", 0):
+        return this.StringMember("isEmpty", receiver, arguments, call);
+      case ("isNullOrBlank", 0):
+        return this.StringMember("isBlank", receiver, arguments, call);
+      case ("ifEmpty" or "ifBlank", 0) when call.Trailing is { } lambda:
+        return this.IfEmpty(name, receiver, lambda);
+      case ("lines", 0) when call.Trailing is null:
+        return this.Lines(receiver);
+      case ("split", _) when call.Trailing is null:
+        return this.Split(receiver, arguments, call);
       case ("removePrefix" or "removeSuffix", 1): {
         var text = this.Once(receiver, "text");
         var affix = this.Once(this.TextArgument(arguments[0], name), "affix");

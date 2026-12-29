@@ -129,10 +129,12 @@ public sealed class JavaScriptImportTests {
     // Nor is one that takes a BigInt with no bound - RotL64n(value, positions) (#2383) - for which no number is drawn either.
     // The helpers of the JavaScript semantics - PlyJsInteger - are no function of the original, nor are the methods of the classes
     // its constructor functions are, which no name of OpCodes calls: only the imported functions are called.
+    // Nor is one that draws random bytes - SecureRandomBytes(count) (#2687) - whose result no other run gives again.
     var named = imported.ToHashSet();
     var scalar = module.Functions.Where(function => named.Contains(function.Name) && function.Parameters.Count > 0
       && function.Parameters.All(parameter => !parameter.Type.IsArray && !parameter.Type.IsCollection && !parameter.Type.IsBigInt)
-      && !Core.IR.IrTree.Nodes(function.Body).Any(node => node is Core.IR.IrCollection { Op: Core.IR.IrCollectionOp.ListAdd })).ToList();
+      && !Core.IR.IrTree.Nodes(function.Body).Any(node => node is Core.IR.IrCollection { Op: Core.IR.IrCollectionOp.ListAdd }
+        or Core.IR.IrHost { Op: Core.IR.IrHostOp.SecureRandomBytes or Core.IR.IrHostOp.Random })).ToList();
     // A function that allocates an array of a length it is given - CreateArray(length, value) - makes
     // the original exhaust node's heap at the boundary of its parameter (new Array(4294967295) filled
     // element by element): such a call is no test of the import, so its sizes stay below 2^16.

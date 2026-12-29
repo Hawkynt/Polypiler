@@ -47,9 +47,9 @@ internal static class PowerBasicRun {
   }
 
   /// <summary>What a program prints, with a text as its standard input.</summary>
-  public static string Output(string file, string source, Func<string, string?>? include = null, string input = "") {
+  public static string Output(string file, string source, Func<string, string?>? include = null, string input = "", string program = "/fixed/program") {
     var module = Module(file, source, include);
-    var host = new FixedHost([], new Dictionary<string, string>()) { StandardInput = input };
+    var host = new FixedHost([], new Dictionary<string, string>()) { StandardInput = input, Program = program };
     try {
       IrInterpreter.InstantiateHosted(module, host).Call("Main", []);
     } catch (IrExitException) {

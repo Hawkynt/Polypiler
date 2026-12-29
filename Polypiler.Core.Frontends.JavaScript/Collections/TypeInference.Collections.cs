@@ -26,7 +26,11 @@ internal sealed partial class TypeInference {
         return this.Reach(flow.Target, JsType.SetOf(JsType.Join(set.Element!, this.Of(arguments[0]))), flow.Node);
     }
 
-    if (flow.Target!.Type is not { Kind: JsKind.Array, IsPlain: true } held || flow.Node is CallExpression { Callee: MemberExpression { Property: Identifier { Name: "set" or "add" } } })
+    if (flow.Node is CallExpression { Callee: MemberExpression { Property: Identifier { Name: "set" or "add" } } })
+      return false;
+
+    // A typed array has no push, pop, shift, unshift or splice: a T[] JSDoc states that grows is an Array (#2805).
+    if (flow.Target!.Type is not ({ Kind: JsKind.Array, IsPlain: true } or { Kind: JsKind.Array, IsStated: true, IsView: false }) || flow.Target.Type is not { } held)
       return false;
 
     IEnumerable<Node> added = flow.Node switch {
@@ -65,10 +69,13 @@ internal sealed partial class TypeInference {
   /// <c>rows[r].push(x)</c> and the other changes of length of an array an element of a variable or a field holds (#2532): the
   /// arrays the holder holds are lists, of what is added as well. Says whether a type changed.
   /// </summary>
-  private bool ElementGrow(FunctionModel model, Flow flow) {
-    var holder = flow.Source is Identifier name ? (Variable)model.Bindings[name]
-      : this.Of(((MemberExpression)flow.Source!).Object).Class?.Field(Binder.KeyOf((MemberExpression)flow.Source)!)?.Variable;
-    if (holder?.Type is not { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true } inner } outer)
+  private bool ElementGrow(FunctionModel model, Flow flow)
+    => flow.Source is Identifier name ? this.ElementGrow(model, flow, (Variable)model.Bindings[name])
+      : this.FieldsOf((MemberExpression)flow.Source!).Aggregate(false, (changed, field) => changed | this.ElementGrow(model, flow, field.Variable));
+
+  /// <summary>The growth of an array an element of one holder holds, a variable or a field; says whether its type changed.</summary>
+  private bool ElementGrow(FunctionModel model, Flow flow, Variable holder) {
+    if (holder.Type is not { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true } inner } outer)
       return false;
 
     // A write into a row joins the value into the rows, which are lists unless it is proven inside the row (#2513).
@@ -218,8 +225,8 @@ internal sealed partial class TypeInference {
       return true;
     }
 
-    if (source is MemberExpression { Computed: false } read && this.Of(read.Object).Class?.Field(Binder.KeyOf(read) ?? "") is { Variable: { Type: { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } held } field })
-      return this.Reach(field, held.Grown, source);
+    if (source is MemberExpression { Computed: false } read && this.FieldsOf(read).Where(field => field.Variable.Type is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false }).ToList() is { Count: > 0 } fields)
+      return fields.Aggregate(false, (changed, field) => changed | this.Reach(field.Variable, field.Variable.Type.Grown, source));
 
     // A parameter takes the list from its callers, whose arguments are the list in turn; one JSDoc states as T[] that
     // nothing decided is that list (#2372).
@@ -255,8 +262,8 @@ internal sealed partial class TypeInference {
       // The array a static getter returns widens what it returns, as a function's does (#2494).
       case MemberExpression { Computed: false } got when this.Names.StaticGetter(got) is { } getter:
         return this.Widened(this.ModelOf(getter), list);
-      case MemberExpression { Computed: false } read when this.Of(read.Object).Class?.Field(Binder.KeyOf(read) ?? "") is { } field:
-        return this.Reach(field.Variable, list, source);
+      case MemberExpression { Computed: false } read when this.FieldsOf(read) is { Count: > 0 } fields:
+        return fields.Aggregate(false, (changed, field) => changed | this.Reach(field.Variable, list, source));
       // An element of an Array of arrays widens the elements of the Array it is read of (#2438).
       case MemberExpression { Computed: true, Object: var outer } when this.Of(outer) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element.Kind: JsKind.Array } held:
         return this.Widen(model, outer, held.IsGrowable ? JsType.ListOf(list) : JsType.ArrayOf(list, true));
@@ -265,6 +272,10 @@ internal sealed partial class TypeInference {
         return this.Widen(model, iterated, iterating.IsGrowable ? JsType.ListOf(list) : JsType.ArrayOf(list, true));
       case CallExpression call when this.Names.Callee(call.Callee) is { } callee:
         return this.Widened(this.ModelOf(callee), list);
+      // The array a call of a function value returns - return finalize(…) of a method that hands its last step to a callback, as
+      // BlockAbsorber.Finish does - widens what each function the value may be returns (#2809).
+      case CallExpression { Callee: Identifier } through when this.Of(through.Callee) is { Kind: JsKind.Function, Callable: { } shape }:
+        return shape.Members.Aggregate(false, (changed, member) => changed | this.Widened(this.ModelOf(member), list));
       case CallExpression { Callee: MemberExpression { Computed: false } invoked } when this.Of(invoked.Object).Class is { } type && Binder.KeyOf(invoked) is { } name
           && this.MethodOf(type, name) is { } method:
         return this.Widened(this.ModelOf(method), list);

@@ -76,26 +76,19 @@ public sealed class JavaScriptFreezeAndFromTests {
     Assert.That(Convert.ToDouble(GeneratedCSharp.Compile(text, false).Method(function).Invoke(null, arguments)), Is.EqualTo(expected), text);
   }
 
-  /// <summary>The caveat names the deviation where an Array is frozen, and only there.</summary>
-  [Test]
-  public void Freeze_CarriesItsCaveat() {
-    Assert.That(Translate(Source).Caveats.Select(caveat => caveat.Id), Does.Contain(JavaScriptFrontend.Frozen));
-    Assert.That(Translate("export function f() { return Array.from([1]).length; }").Caveats.Select(caveat => caveat.Id), Does.Not.Contain(JavaScriptFrontend.Frozen));
-  }
-
   /// <summary>
-  /// Error paths and boundaries: a typed array, which JavaScript freezes only when empty, an object, no
+  /// Error paths and boundaries: a typed array, which JavaScript freezes only when empty, an object a method writes once it is frozen (#2879), no
   /// argument and two; Array.from of a number, of an object of a length, with a mapping function; a
   /// property a method the constructor does not call adds, and one a function inside a called method adds; slice and
   /// Array.isArray of a value that is an Array or a typed array, which tell the two apart.
   /// </summary>
   [TestCase("export function f() { return Object.freeze(new Uint8Array(2)).length; }", "Object.freeze of uint8[]")]
-  [TestCase("class P { constructor() { this.x = 1; Object.freeze(this); } } export function f() { return new P().x; }", "Object.freeze of P")]
+  [TestCase("class P { constructor() { this.x = 1; Object.freeze(this); } bump() { this.x++; } } export function f() { const p = new P(); p.bump(); return p.x; }", "Object.freeze of P")]
   [TestCase("export function f() { Object.freeze(); return 1; }", "Object.freeze with 0 arguments")]
   [TestCase("const A = [1]; export function f() { return Object.freeze(A, A).length; }", "Object.freeze with 2 arguments")]
   [TestCase("export function f() { return Array.from(3).length; }", "Array.from of number")]
   [TestCase("export function f() { return Array.from([1], x => x + 1).length; }", "Array.from with 2 arguments")]
-  [TestCase("function g(k) { return k.slice(0).length; } export function f() { return g(Array.from(new Uint8Array([1]))) + g(new Uint8Array(1)); }", "slice of a value that is an Array or a typed array")]
+  [TestCase("function g(k) { return k.map((x) => x * 300)[0]; } export function f() { return g(Array.from(new Uint8Array([1]))) + g(new Uint8Array(1)); }", "map of a value that is an Array or a typed array")]
   [TestCase("function g(k) { return Array.isArray(k) ? 1 : 0; } export function f() { return g(Array.from(new Uint8Array([1]))) + g(new Uint8Array(1)); }", "Array.isArray of a value that is an Array or a typed array")]
   public void Unsupported_IsRefused(string source, string message) {
     var result = Translate(source);

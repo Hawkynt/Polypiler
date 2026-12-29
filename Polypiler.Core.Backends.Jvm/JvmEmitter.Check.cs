@@ -160,7 +160,7 @@ public static partial class JvmEmitter {
 
     private static void CheckExpr(IrExpr expr, List<Diagnostic> problems) {
       switch (expr) {
-        case IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef:
+        case IrConst or IrBigConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef:
           CheckType(expr.Type, "expression", problems);
           break;
         case IrNull:
@@ -334,11 +334,19 @@ public static partial class JvmEmitter {
         case IrThrowExpression thrown:
           CheckExpr(thrown.Exception, problems);
           break;
+        case IrHost operation:
+          foreach (var arg in operation.Arguments)
+            CheckExpr(arg, problems);
+          if (!IsSupportedHostOperation(operation.Op))
+            problems.Add(UnsupportedConstruct.At($"host operation '{IrHostOperations.Name(operation.Op)}' is not supported by the JVM backend"));
+          break;
         case IrIntrinsic intrinsic:
           foreach (var arg in intrinsic.Arguments)
             CheckExpr(arg, problems);
           if (!IsSupportedIntrinsic(intrinsic))
             problems.Add(UnsupportedIntrinsic.At($"intrinsic '{intrinsic.Op}' is not supported by the JVM backend"));
+          else if (intrinsic.Op == IrIntrinsicOp.RegexTest && RegexTables(intrinsic) is null)
+            problems.Add(UnsupportedIntrinsic.At("a regular expression with too many states is not supported by the JVM backend"));
           break;
         default:
           problems.Add(UnsupportedConstruct.At($"expression '{expr.GetType().Name}' is not supported by the JVM backend"));

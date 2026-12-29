@@ -17,43 +17,58 @@ internal sealed partial class VbNetWriter {
         return Literal(constant.Type, constant.Value);
       case IrStrConst text:
         return this.Text(text.Value);
+      case IrBigConst constant:
+        return this.BigConstant(constant.Value);
       case IrLocalRef reference:
         return new VnName(this.LocalName(reference.Local));
       case IrGlobalRef global:
-        return new VnName(this._globals[global.Global.Name]);
+        return this.Global(global.Global);
       case IrConstRef constant:
-        return new VnName(this._constants[constant.Constant.Name]);
+        return this.Outer(this._constants[constant.Constant.Name]);
       case IrUnary unary:
         return this.Unary(unary);
       case IrBinary binary:
         return this.Binary(binary);
+      case IrConvert convert when convert.Type.IsBigInt || convert.Operand.Type.IsBigInt:
+        return this.BigConvert(convert);
       case IrConvert convert:
         return this.Convert(convert.Operand.Type, convert.Type, this.Expression(convert.Operand), convert.Contract);
       case IrConditional conditional:
         return new VnTernary(this.Expression(conditional.Condition), this.Expression(conditional.WhenTrue), this.Expression(conditional.WhenFalse));
+      case IrArrayLoad { Array.Type.IsView: true } load:
+        return new VnInvoke(this.Helper(VbNetHelpers.ViewGet), [this.Expression(load.Array), this.Index(load.Index)]);
       case IrArrayLoad load:
         return new VnInvoke(this.Expression(load.Array), [this.Index(load.Index)]);
       case IrArrayLength length:
         return new VnMember(this.Expression(length.Array), "Length");
       case IrNewArray created:
-        var upper = created.Length is IrConst { Value: var count } ? Literal(IrType.I32, count - 1) : new VnBinary(this.Expression(created.Length), "-", new VnLiteral("1"));
-        return new VnNewArray(this.TypeName(created.Type.Element!), upper, []);
+        // A length outside Integer is -1 as an index, and an array of -1 elements an OverflowException.
+        // A new element of a union is its first member's zero (#3015), which an Object's Nothing is not.
+        var upper = created.Length is IrConst { Value: var count } ? Literal(IrType.I32, count - 1) : new VnBinary(this.Index(created.Length), "-", new VnLiteral("1"));
+        var array = new VnNewArray(this.TypeName(created.Type.Element!), upper, []);
+        return IrUnions.Fresh(created.Type.Element!) is { } fresh ? new VnInvoke(this.Helper(VbNetHelpers.Filled), [array, this.Expression(fresh)]) : array;
       case IrCall call:
-        return new VnInvoke(new VnName(this.FunctionName(call.Function)), [.. call.Arguments.Select(this.Expression)]);
-      case IrTypeTest { Target.Declaration: IrClassType type } test:
-        return new VnTypeOf(this.Expression(test.Value), this.ClassName(type));
+        return new VnInvoke(this.Outer(this.FunctionName(call.Function)), [.. call.Arguments.Select(this.Stored)]);
+      case IrMethodCall call:
+        return this.MethodCall(call);
+      case IrTypeTest test:
+        return new VnTypeOf(this.Expression(test.Value), this.TypeName(test.Target));
+      case IrCast cast:
+        return Typed(this.Expression(cast.Value), this.TypeName(cast.Type));
+      case IrAsCast cast:
+        return new VnInvoke(new VnName("TryCast"), [this.Expression(cast.Value), new VnName(this.TypeName(cast.Type))]);
       case IrStep step:
         var stepKey = step.Type.IsFloat ? VbNetHelpers.Step(this.TypeName(step.Type))
           : step.Trap ? VbNetHelpers.StepChecked(this.TypeName(step.Type)) : this.Checks ? VbNetHelpers.StepWrapped(this.TypeName(step.Type)) : VbNetHelpers.Step(this.TypeName(step.Type));
         return new VnInvoke(this.Helper(stepKey),
-          [this.Expression(step.Target), new VnLiteral(step.Increment ? "True" : "False"), new VnLiteral(step.Postfix ? "True" : "False")]);
+          [this.StepPlace(step.Target), new VnLiteral(step.Increment ? "True" : "False"), new VnLiteral(step.Postfix ? "True" : "False")]);
       case IrStructNew created when created.Type.Declaration is IrStructType type && this._typeNames.ContainsKey(type):
-        return new VnNew(this._typeNames[type], [.. created.Arguments.Select(this.Expression)]);
+        return new VnNew(this._typeNames[type], [.. created.Arguments.Select(this.Stored)]);
       case IrStructDefault created when created.Type.Declaration is IrStructType type && this._typeNames.ContainsKey(type):
         return new VnNew(this._typeNames[type], []);
       case IrFieldLoad load:
-        return new VnMember(this.Expression(load.Target), this.FieldName(load.Field));
-      case IrStructEquals equals when equals.Left.Type.Declaration is IrStructType type && this._typeNames.ContainsKey(type):
+        return new VnMember(this.Expression(load.Target), this.MemberOf(load.Target, load.Field));
+      case IrStructEquals { Left.Type.Declaration: { } type } equals when this._typeNames.ContainsKey(type):
         return new VnInvoke(this.Helper(VbNetHelpers.EqualsOf(this._typeNames[type])), [this.Expression(equals.Left), this.Expression(equals.Right)]);
       case IrIntrinsic intrinsic:
         return this.Intrinsic(intrinsic);
@@ -63,28 +78,29 @@ internal sealed partial class VbNetWriter {
         return new VnInvoke(this.Helper(VbNetHelpers.Bind), [new VnName(this.LocalName(bind.Local)), this.Expression(bind.Value)]);
       case IrThrowExpression thrown:
         return new VnInvoke(new VnName($"{this.HelperName(VbNetHelpers.Throw)}(Of {this.TypeName(thrown.Type)})"), [this.Expression(thrown.Exception)]);
-      case IrNew created when created.Type.Declaration is IrClassType shape && this._typeNames.TryGetValue(shape, out var record):
-        return new VnNew(record, []);
+      case IrNew { Type.ClassType: { } made } created when this._typeNames.TryGetValue(made, out var record):
+        return new VnNew(record, [.. created.Arguments.Select(argument => this.Argument(argument, this.HasOverloads(made)))]);
       case IrNew created when created.Type.Declaration is IrClassType { IsLibrary: true } type:
         return new VnNew(this.ClassName(type), [.. created.Arguments.Select(this.Expression)]);
       case IrNull:
         return new VnLiteral("Nothing");
       case IrIsNull test:
         return new VnBinary(this.Expression(test.Value), "Is", new VnLiteral("Nothing"));
+      case IrLambda or IrFunctionRef or IrBoundMethod:
+        return new VnNew(this.TypeName(expression.Type), [this.Untyped(expression)]);
+      case IrInvoke invocation:
+        return this.Invocation(invocation);
+      case IrReferenceEquals { Left.Type.IsFunction: true } equals:
+        // Two delegates of one procedure are one function value: the operator compares what they call.
+        return new VnBinary(this.Expression(equals.Left), "=", this.Expression(equals.Right));
       case IrReferenceEquals equals:
         return new VnBinary(this.Expression(equals.Left), "Is", this.Expression(equals.Right));
-      // An optional reference (#1756) is the reference itself, as in C#: Nothing for none, the
-      // reference for some and for its value, If(x, fallback) for ??, which evaluates x once.
-      case IrNone { Type.Underlying.IsOptionalReference: true }:
-        return new VnLiteral("Nothing");
-      case IrSome { Type.Underlying.IsOptionalReference: true } some:
-        return this.Expression(some.Value);
-      case IrIsNone { Value.Type.Underlying.IsOptionalReference: true } test:
-        return new VnBinary(this.Expression(test.Value), "Is", new VnLiteral("Nothing"));
-      case IrUnwrap { Value.Type.Underlying.IsOptionalReference: true } unwrap:
-        return this.Expression(unwrap.Value);
-      case IrCoalesce { Value.Type.Underlying.IsOptionalReference: true } coalesce:
-        return new VnInvoke(new VnName("If"), [this.Expression(coalesce.Value), this.Expression(coalesce.Fallback)]);
+      case IrNone or IrSome or IrIsNone or IrUnwrap or IrCoalesce:
+        return this.Optional(expression);
+      case IrCollection operation:
+        return this.Collection(operation);
+      case IrHost operation:
+        return this.Host(operation);
       default:
         return this.Inexpressible(expression.GetType().Name[2..]);
     }
@@ -148,14 +164,21 @@ internal sealed partial class VbNetWriter {
     return new VnLiteral(single ? text + "F" : text);
   }
 
+  /// <summary>Whether the file names a member of <c>Microsoft.VisualBasic</c>, which it then imports.</summary>
+  private bool _importsConstants;
+
   /// <summary>
-  /// A string: a literal of its printable characters, every other character through <c>PlyChr</c>,
-  /// joined by <c>&amp;</c>. A text with such a character is no constant expression.
+  /// A string (#3631): a literal of its printable ASCII characters, line breaks and tabs by their names
+  /// (<c>vbLf</c>) and every other UTF-16 code unit as <c>ChrW(n)</c>, joined by <c>&amp;</c>, which is a
+  /// constant expression. One <c>ChrW(n)</c> alone is a <c>Char</c>, which selects other overloads than a string.
   /// </summary>
-  private VnExpression Text(string value) {
+  /// <param name="value">The string.</param>
+  /// <param name="isElement">Whether it is an element of an array of strings, to which a <c>Char</c> widens.</param>
+  private VnExpression Text(string value, bool isElement = false) {
     var parts = new List<VnExpression>();
     var run = new StringBuilder();
-    foreach (var c in value) {
+    for (var index = 0; index < value.Length; ++index) {
+      var c = value[index];
       if (c is >= ' ' and <= '~') {
         run.Append(c);
         continue;
@@ -164,12 +187,30 @@ internal sealed partial class VbNetWriter {
       if (run.Length > 0)
         parts.Add(new VnString(run.ToString()));
       run.Clear();
-      parts.Add(new VnInvoke(this.Helper(VbNetHelpers.Chr), [new VnLiteral(((int)c).ToString(CultureInfo.InvariantCulture))]));
+      this._importsConstants = true;
+      switch (c) {
+        case '\r' when index + 1 < value.Length && value[index + 1] == '\n':
+          parts.Add(new VnName("vbCrLf"));
+          ++index;
+          break;
+        case '\r':
+          parts.Add(new VnName("vbCr"));
+          break;
+        case '\n':
+          parts.Add(new VnName("vbLf"));
+          break;
+        case '\t':
+          parts.Add(new VnName("vbTab"));
+          break;
+        default:
+          parts.Add(new VnInvoke(new VnName("ChrW"), [new VnLiteral(((int)c).ToString(CultureInfo.InvariantCulture))]));
+          break;
+      }
     }
 
     if (run.Length > 0 || parts.Count == 0)
       parts.Add(new VnString(run.ToString()));
-    return parts.Aggregate((left, right) => new VnBinary(left, "&", right));
+    return parts is [VnInvoke single] && !isElement ? new VnInvoke(new VnName("CStr"), [single]) : parts.Aggregate((left, right) => new VnBinary(left, "&", right));
   }
 
   private VnExpression Unary(IrUnary unary) {
@@ -186,8 +227,12 @@ internal sealed partial class VbNetWriter {
   private VnExpression Binary(IrBinary binary) {
     if (binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual && binary.Left.Type.IsUnion)
       return this.UnionEquality(binary);
-    var left = this.Expression(binary.Left);
-    var right = this.Expression(binary.Right);
+    if (binary is { Type.IsInteger: true, Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked, Right: IrConst { Value: 0 } })
+      return this.Expression(binary.Left);
+
+    var (first, second) = Compared(binary);
+    var left = this.Expression(first);
+    var right = this.Expression(second);
     var type = binary.Left.Type;
     var name = this.TypeName(type);
     switch (binary.Op) {
@@ -201,7 +246,7 @@ internal sealed partial class VbNetWriter {
       case IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked:
         return new VnInvoke(this.Helper(VbNetHelpers.Checked(binary.Op, name)), [left, right]);
       case IrBinaryOp.Divide:
-        return new VnBinary(left, type.IsFloat ? "/" : "\\", right);
+        return new VnBinary(left, type.IsFloat || type.IsBigInt ? "/" : "\\", right);
       case IrBinaryOp.ShiftRightLogical when type.IsSigned:
         var unsigned = type.IsLong ? "CULng" : "CUInt";
         return new VnInvoke(new VnName(type.IsLong ? "CLng" : "CInt"), [new VnBinary(new VnInvoke(new VnName(unsigned), [left]), ">>", right)]);
@@ -250,6 +295,14 @@ internal sealed partial class VbNetWriter {
     16 => IrType.I16,
     32 => IrType.I32,
     _ => IrType.I64
+  };
+
+  /// <summary>The unsigned integer type of a width in bits.</summary>
+  private static IrType Unsigned(int bits) => bits switch {
+    8 => IrType.U8,
+    16 => IrType.U16,
+    32 => IrType.U32,
+    _ => IrType.U64
   };
 
   /// <summary>

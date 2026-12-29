@@ -48,6 +48,22 @@ public sealed class ControlEmissionTests {
   }
 
   [Test]
+  public void StepThatReadsAVariableOfTheBody_StandsBehindIt() {
+    var take = new IrDeclare(_b, Bin(IrBinaryOp.And, R(_n), I(3)));
+    var advance = new IrAssign(_i, Bin(IrBinaryOp.Add, R(_i), R(_b)));
+    Assert.That(Text(IrType.Void, [_n], new IrDeclare(_i, I(0)), new IrWhile(Bin(IrBinaryOp.Less, R(_i), R(_n)), Block(take, advance))),
+      Does.Contain("\tfor i < n {\n\t\tb := n & 3\n\t\ti += b\n\t}\n"));
+  }
+
+  [Test]
+  public void FunctionValueCalledForItsEffect_IsAStatement() {
+    var act = L("act", IrType.Function(IrType.Void, IrType.I32));
+    var next = L("next", IrType.Function(IrType.I32));
+    var text = Emit(new("M", [new IrFunction("f", false, IrType.Void, [act, next], [], Block(new IrExprStmt(new IrInvoke(IrType.Void, R(act), [I(1)])), new IrExprStmt(new IrInvoke(IrType.I32, R(next), []))))]));
+    Assert.That(text, Does.Contain("\tact(1)\n\tnext()\n"));
+  }
+
+  [Test]
   public void Loops_TakeEveryFormOfFor() {
     Assert.That(Text(IrType.Void, [_c], new IrWhile(R(_c), Block())), Does.Contain("\tfor c {\n\t}\n"));
     Assert.That(Text(IrType.I32, [], new IrWhile(C(IrType.Bool, 1), Block(new IrReturn(I(1))))), Does.Contain("\tfor {\n\t\treturn 1\n\t}\n}"));
@@ -65,7 +81,18 @@ public sealed class ControlEmissionTests {
   public void LoopCondition_ThatNeedsStatements_IsTestedInTheBody() {
     var condition = new IrConditional(R(_c), Bin(IrBinaryOp.Less, R(_a), I(3)), C(IrType.Bool, 0));
     var text = Text(IrType.Void, [_a, _c], new IrWhile(condition, Block(Inc(_a))));
-    Assert.That(text, Does.Contain("\tfor {\n\t\tvar t bool = false\n\t\tif c {\n\t\t\tt = a < 3\n\t\t}\n\t\tif !t {\n\t\t\tbreak\n\t\t}\n\t\ta++\n\t}\n"));
+    Assert.That(text, Does.Contain("\tfor {\n\t\tvar t bool\n\t\tif c {\n\t\t\tt = a < 3\n\t\t}\n\t\tif !t {\n\t\t\tbreak\n\t\t}\n\t\ta++\n\t}\n"));
+  }
+
+  /// <summary>A Go variable is zero as it is declared (#3579).</summary>
+  [Test]
+  public void AChoiceWithZero_AssignsTheOtherValueOnly() {
+    IrConditional Choice(IrExpr other) => new(R(_c), R(_a), other);
+    Assert.That(Text(IrType.I32, [_a, _c], new IrReturn(Bin(IrBinaryOp.Add, Choice(I(0)), I(1)))), Does.Contain("\tvar t int32\n\tif c {\n\t\tt = a\n\t}\n\treturn t + 1\n"));
+    Assert.That(Text(IrType.I32, [_a, _c], new IrReturn(Bin(IrBinaryOp.Add, Choice(I(2)), I(1)))), Does.Contain("\tvar t int32 = 2\n"));
+    Assert.That(Text(IrType.I32, [_a, _c], new IrDeclare(_b, Choice(I(0))), new IrReturn(R(_b))), Does.Contain("\tvar b int32\n\tif c {\n\t\tb = a\n\t}\n\treturn b\n"));
+    Assert.That(Text(IrType.I32, [_a, _c], new IrDeclare(_b, Choice(I(2))), new IrReturn(R(_b))), Does.Contain("\t} else {\n\t\tb = 2\n\t}\n"));
+    Assert.That(Text(IrType.I32, [_a, _b, _c], new IrAssign(_b, Choice(I(0))), new IrReturn(R(_b))), Does.Contain("\t} else {\n\t\tb = 0\n\t}\n"), "a variable that holds something");
   }
 
   [Test]
@@ -76,7 +103,7 @@ public sealed class ControlEmissionTests {
     var returns = new IrIf(Bin(IrBinaryOp.Less, R(_a), I(0)), Block(new IrReturn(I(-1))), Block(new IrReturn(I(1))));
     Assert.That(Text(IrType.I32, [_a], returns), Does.Contain("\tif a < 0 {\n\t\treturn -1\n\t}\n\treturn 1\n}"));
     var declares = new IrIf(R(_c), Block(new IrReturn(I(-1))), Block(new IrDeclare(_i, R(_a)), new IrReturn(R(_i))));
-    Assert.That(Text(IrType.I32, [_a, _c], declares), Does.Contain("\t} else {\n\t\ti := a\n\t\treturn i\n\t}\n}"));
+    Assert.That(Text(IrType.I32, [_a, _c], declares), Does.Contain("\tif c {\n\t\treturn -1\n\t}\n\ti := a\n\treturn i\n}"));
   }
 
   [Test]
@@ -126,7 +153,7 @@ public sealed class ControlEmissionTests {
   [Test]
   public void OperandsBeforeACall_ThatReadState_AreEvaluatedFirst() {
     var log = L("log", IrType.Array(IrType.I32));
-    var callee = Function("g", IrType.I32, [log], new IrReturn(I(1)));
+    var callee = Function("g", IrType.I32, [log], new IrStore(R(log), I(0), I(2)), new IrReturn(I(1)));
     var call = new IrCall("g", IrType.I32, [R(log)]);
     var module = new IrModule("M", [Function("f", IrType.I32, [log], new IrReturn(Bin(IrBinaryOp.Add, new IrArrayLoad(R(log), I(0)), call))), callee]);
     Assert.That(Emit(module), Does.Contain("\tt := log[0]\n\treturn t + G(log)\n"));
@@ -148,6 +175,36 @@ public sealed class ControlEmissionTests {
       new IrExprStmt(R(log))), callee]);
     var text = Emit(module);
     Assert.That(text, Does.Contain("func F(log []int32) {\n\tG()\n\t_ = log[1]\n\t_ = int32(len(log))\n}").And.Not.Contains("unused"));
+  }
+
+  /// <summary>An operand no statement can change stands in the call, also in front of one that needs statements; an element waits in a temporary (#3068).</summary>
+  [Test]
+  public void AConstantOperand_WaitsInNoTemporary() {
+    var data = L("data", IrType.Array(IrType.I32));
+    var (text, flag) = (L("text", IrType.String), L("flag", IrType.Bool));
+    var callee = Function("g", IrType.Void, [data, text, flag, _a, _b, _n], new IrReturn(null));
+    var step = new IrStep(new IrArrayLoad(R(data), I(0)), true, true, false);
+    var module = new IrModule("M", [Function("f", IrType.Void, [data], new IrExprStmt(new IrCall("g", IrType.Void,
+      [new IrNull(IrType.Array(IrType.I32)), new IrStrConst("x"), C(IrType.Bool, 1), I(4), new IrArrayLoad(R(data), I(1)), step]))), callee]);
+    Assert.That(Emit(module), Does.Contain("\tt2 := data[1]\n\tt := data[0]\n\tdata[0]++\n\tG(nil, \"x\", true, 4, t2, t)\n"));
+  }
+
+  /// <summary>A choice evaluated for its effect is the test and what its alternatives do, no variable (#3068).</summary>
+  [TestCase(0, 0, "func F(c bool, log []int32) {\n}")]
+  [TestCase(1, 0, "\tif c {\n\t\tG()\n\t}\n}")]
+  [TestCase(0, 1, "\tif !c {\n\t\tG()\n\t}\n}")]
+  [TestCase(1, 2, "\tif c {\n\t\tG()\n\t} else {\n\t\t_ = log[1]\n\t}\n}")]
+  public void AChoiceNothingReads_IsWhatItsAlternativesDo(int whenTrue, int whenFalse, string expected) {
+    var log = L("log", IrType.Array(IrType.I32));
+    IrExpr Alternative(int kind) => kind switch { 0 => I(4), 1 => new IrCall("g", IrType.I32, []), _ => new IrArrayLoad(R(log), I(1)) };
+    var module = new IrModule("M", [Function("f", IrType.Void, [_c, log], new IrDeclare(_a, new IrConditional(R(_c), Alternative(whenTrue), Alternative(whenFalse)))), Function("g", IrType.I32, [], new IrReturn(I(1)))]);
+    Assert.That(Emit(module), Does.Contain(expected));
+  }
+
+  [Test]
+  public void AChoiceThatDoesNothing_KeepsTheEffectOfItsTest() {
+    var module = new IrModule("M", [Function("f", IrType.Void, [], new IrDeclare(_a, new IrConditional(new IrCall("g", IrType.Bool, []), I(4), I(8)))), Function("g", IrType.Bool, [], new IrReturn(C(IrType.Bool, 1)))]);
+    Assert.That(Emit(module), Does.Contain("func F() {\n\tG()\n}"));
   }
 
   [Test]
@@ -192,7 +249,7 @@ public sealed class ControlEmissionTests {
       .And.Contain("return q == Pair{}")
       .And.Contain("p.X = 3")
       .And.Contain("var counter int32 = 5")
-      .And.Contain("counter = counter + 1")
+      .And.Contain("counter++")
       .And.Contain("var table = []uint32{\n\t1, 2, 3,\n}")
       .And.Contain("const prime uint32 = 0x1000193")
       .And.Contain("return table[i] * prime")
@@ -228,8 +285,32 @@ public sealed class ControlEmissionTests {
     Assert.That(names["get_id"], Is.EqualTo("GetID"));
     Assert.That(names["plyHidden"], Is.EqualTo("xPlyHidden"));
     Assert.That(Emit(module), Does.Contain("func GetID(len_, func_ int32) int32 {"));
-    var collision = new IrModule("M", [Function("get_id", IrType.I32, [], new IrReturn(I(1))), Function("GetID", IrType.I32, [], new IrReturn(I(2)))]);
+    var collision = new IrModule("M", [Function("get_id", IrType.I32, [], new IrReturn(I(1))), Function("getId", IrType.I32, [], new IrReturn(I(2)))]);
     Assert.That(Problems(collision), Has.Some.Contains("PLY2172").And.Some.Contains("'GetID'"));
+  }
+
+  /// <summary>Of exported functions with one Go name the one the source calls so keeps it, the others are numbered as they are declared (#3096).</summary>
+  [TestCase("fFunc FFunc", "FFunc2 FFunc")]
+  [TestCase("FFunc fFunc", "FFunc FFunc2")]
+  [TestCase("fFunc FFunc FFunc2", "FFunc3 FFunc FFunc2")]
+  [TestCase("get_id getId GetID", "GetID2 GetID3 GetID")]
+  [TestCase("fFunc FFunc aFunc AFunc", "FFunc2 FFunc AFunc2 AFunc")]
+  [TestCase("fFunc other", "FFunc Other")]
+  public void OfFunctionsWithOneGoName_TheOneCalledSoKeepsIt(string functions, string names) {
+    var module = new IrModule("M", [.. functions.Split(' ').Select((name, index) => Function(name, IrType.I32, [], new IrReturn(I(index))))]);
+    Assert.That(Problems(module), Is.Empty);
+    var given = GoEmitter.FunctionNames(module);
+    Assert.That(functions.Split(' ').Select(name => given[name]), Is.EqualTo(names.Split(' ')));
+    var text = Emit(module);
+    foreach (var (name, index) in names.Split(' ').Select((name, index) => (name, index)))
+      Assert.That(text, Does.Contain($"func {name}() int32 {{\n\treturn {index}\n}}"));
+  }
+
+  /// <summary>An unexported function is written with a lower-case letter and meets no exported one (#3096).</summary>
+  [Test]
+  public void AnUnexportedFunction_MeetsNoExportedOne() {
+    var names = GoEmitter.FunctionNames(new IrModule("M", [Function("fFunc", IrType.I32, [], new IrReturn(I(1))) with { IsPublic = false }, Function("FFunc", IrType.I32, [], new IrReturn(I(2)))]));
+    Assert.That((names["fFunc"], names["FFunc"]), Is.EqualTo(("fFunc", "FFunc")));
   }
 
   [Test]
@@ -273,18 +354,14 @@ public sealed class ControlEmissionTests {
     Assert.That(shared, Does.Contain("\tvar hold func() int32\n\tvar i int32\n\tfor ; i < 3; i++ {"));
     var own = Emit(new IrModule("M", [Function("f", IrType.I32, [], Loop([_i]))]), "go1.22");
     Assert.That(own, Does.Contain("\tfor i := int32(0); i < 3; i++ {"));
-    Assert.That(Problems(new IrModule("M", [Function("f", IrType.I32, [], Loop([_i]))]), "go1.21"), Has.Some.Contains("PLY2160").And.Some.Contains("per-iteration loop variable i"));
+    var before = Emit(new IrModule("M", [Function("f", IrType.I32, [], Loop([_i]))]), "go1.21");
+    Assert.That(before, Does.Contain("\tfor i := int32(0); i < 3; i++ {\n\t\ti := i\n\t\thold = func() int32 {"));
   }
 
   [Test]
   public void ConstructsOutsideTheSubset_AreRefusedByName() {
     var async = new IrFunction("run", true, IrType.Async(IrType.I32), [], [], Block(new IrReturn(I(1))));
     Assert.That(Problems(new IrModule("M", [async])), Has.Some.Contains("PLY2170"));
-    var list = L("xs", IrType.List(IrType.I32));
-    Assert.That(Problems(new IrModule("M", [Function("f", IrType.Void, [list])])), Has.Some.Contains("PLY2150"));
-    var element = L("e", IrType.I32);
-    var each = new IrForEachCollection(R(list), default, element, null, Block());
-    Assert.That(Problems(new IrModule("M", [new IrFunction("f", true, IrType.Void, [list], [element], Block(each))])), Has.Some.Contains("PLY2160"));
   }
 
 }

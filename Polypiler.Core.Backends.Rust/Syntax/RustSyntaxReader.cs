@@ -475,8 +475,13 @@ public static class RustSyntaxReader {
           continue;
         }
 
-        // An expression statement that starts with a block ends with it (The Rust Reference, "Expression statements").
+        // An expression statement that starts with a block ends with it (The Rust Reference, "Expression statements"), unless a
+        // method call, a field or `?` follows, which no expression starts with: rustc reads the postfix forms on, as in
+        // `if c { a } else { b }.expect(m);`, and then the operators after them, as in `if c { a } else { b }.f[i] = 0;`. An
+        // operator right after the block starts the next statement, as `*x = 1;` does.
         var expression = this.StartsBlock() ? this.Primary() : this.Expression();
+        if (this.StartsBlock(expression) && (this.Is(".") || this.Is("?")))
+          expression = this.Operators(this.Postfix(expression), 0);
         if (this.StartsBlock(expression) && !this.Is("}") && !this.Is(";") && !this.Is("."))
           statements.Add(new RsExpressionStatement(expression));
         else if (this.Accept(";"))
@@ -498,8 +503,10 @@ public static class RustSyntaxReader {
     /// <summary>Whether an expression read at the start of a statement is one that ends in a block.</summary>
     private bool StartsBlock(RsExpression expression) => Printing.RustPrinter.IsBlockLike(expression);
 
-    private RsExpression Expression(int minimum = 0) {
-      var left = this.Prefix();
+    private RsExpression Expression(int minimum = 0) => this.Operators(this.Prefix(), minimum);
+
+    /// <summary>The binary operators, assignments, ranges and casts that follow <paramref name="left"/>, each binding at least as tightly as <paramref name="minimum"/>.</summary>
+    private RsExpression Operators(RsExpression left, int minimum) {
       while (true) {
         var token = this.Peek();
         if (token.Kind != Kind.Punctuation && token.Text != "as")

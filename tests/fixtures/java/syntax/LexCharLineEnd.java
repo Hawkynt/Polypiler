@@ -1,0 +1,2 @@
+class LexCharLineEnd { char c = '
+'; }

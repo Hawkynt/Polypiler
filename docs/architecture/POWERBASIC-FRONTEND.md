@@ -20,16 +20,20 @@ polypiler translate PROGRAM.BAS --from powerbasic --to csharp --output out
 ```
 
 `$INCLUDE` files are looked up beside the source, by their name and then without regard to case, as
-DOS finds them.
+DOS finds them. So is the source of a unit: `$LINK "unit.PBU"` (#2358) reads `unit.BAS`, from which the
+unit is compiled with `$COMPILE UNIT`, in place of the line, as an `$INCLUDE` reads its file, so that the
+unit's procedures are the program's own. `$LINK` of an object file, or of a unit whose source is not
+beside it, is refused with PLY1201.
 
 ## Parsing
 
 `Parsing/PbLexer.cs` reads the source line by line: it joins the lines a ` _` continues, drops a
 Ctrl+Z at the end, evaluates `$IF`/`$ELSEIF`/`$ELSE`/`$ENDIF` over the equates defined so far (`%NAME =
-constant`), reads `$INCLUDE` files up to 16 deep, splits `NEXT i, j` into two `NEXT`s and keeps the
+constant`), reads `$INCLUDE` files and the sources of `$LINK` units up to 16 deep, splits `NEXT i, j` into two `NEXT`s and keeps the
 items of `DATA` and the text of inline assembler raw. Names carry their type suffix (`%`, `&`, `&&`,
-`?`, `??`, `???`, `!`, `#`, `##`, `@`, `@@`, `$`); `&H`, `&O`, `&B` and `&` literals carry the number of
-bits their digits span, which picks their type: `&HFFFF` is the `INTEGER` -1.
+`?`, `??`, `???`, `!`, `#`, `##`, `@`, `@@`, `$`); `&H`, `&O`, `&B` and `&` literals take the
+narrowest type the bit length of their value fits and are read signed at it, so `&HFFFF` and `&O177777`
+are the `INTEGER` -1; a leading zero reads one unsigned, `&H0FFFF` being the `LONG` 65535.
 
 The parser is generated from `Parsing/powerbasic.pgram` ([ADR 1000](../adr/1000-grammar-described-frontends.md),
 [grammars](GRAMMARS.md)); `Parsing/PbParser.cs` holds its hooks, its nodes and its messages. A
@@ -39,15 +43,34 @@ is parsed to a marker the lowering refuses with PLY1201, so a program reports ev
 ## Types and values
 
 Every numeric type is an IR type of its width: `BYTE` u8, `WORD` u16, `DWORD` u32, `INTEGER` i16,
-`LONG` i32, `QUAD` i64, `SINGLE` f32, `DOUBLE` and `EXT` f64 (`FIX` and `BCD` as `DOUBLE`). Integer
-`+`, `-` and `*` compute on 32 bits when both operands are of 16 bits or fewer, else on 64, and wrap
-when stored; a real stored into an integer rounds half to even, saturates at 64 bits and then wraps.
-`/` and `^` compute in double precision and keep whether the result is a `SINGLE` or a `DOUBLE`
-value, which `PRINT` shows with 7 or 15 digits. `\` and `MOD` round their operands first. Relations
+`LONG` i32, `QUAD` i64, `SINGLE` f32, `DOUBLE` and `EXT` f64. A `FIX` (`@`) is an i64 scaled by ten
+to the power of `pbvFixDigits`. A store rounds the value's product with that power, a tie to the even
+one, so `2.555` is 2.56 and `.125` is .12. A `BCD` (`@@`) is an `EXT` of ten bytes. Both compute as
+`EXT`, as PB-Compiler's build holds them. `GET` and `PUT` of either are refused, because PowerBASIC
+writes packed decimal digits there.
+
+The internal variables `pbvScrnCols`, `pbvFixDigits` and the rest of PB-Compiler's catalog are
+globals. They start with its values, which describe an 80 by 25 colour text screen.
+
+Integer `+`, `-` and `*` compute on 32 bits when both operands are of 16 bits or fewer, else on 64,
+and wrap when stored. The value is the real PowerBASIC types it: a `SINGLE` when both operands are of
+two bytes (an integer literal that an `INTEGER` holds counts as one), a `DOUBLE` otherwise. `PRINT`
+shows `30000 * 30000` as `9E+8`, while the full value still reaches a store. A `QUAD` prints through
+the 15 digits of a `DOUBLE`. With a real operand, a sum is at least a `DOUBLE`. A quotient takes the
+type of its real operand, or is a `SINGLE` of two narrow integers. `^`, `SQR`, `SIN` and the other
+functions of the x87 give an `EXT`. A float literal without a suffix is a `SINGLE` when it has seven
+significant digits or fewer and a normal `SINGLE` holds its magnitude. A `SINGLE` the x87 holds wider
+prints its value rounded to 7 digits; `DOUBLE`, `EXT` and `BCD` print 15. A real stored into an
+integer rounds half to even, saturates at 64 bits and then wraps. `CASE IS` is not PowerBASIC: `IS`
+is an ordinary variable there. `\` and `MOD` round their operands first. Relations
 are -1 and 0; `AND` and `OR` of relations whose right side calls nothing are the logical operators of
 the IR, otherwise the bitwise ones. `STRING * n` pads and cuts to its length. `ASCIIZ * n` holds the
 characters before the first NUL of what is stored into it, at most n - 1 of them; `LEN` is that
-length and `SIZEOF` is n.
+length and `SIZEOF` is n. `HEX$`, `OCT$` and `BIN$` take the low 32 bits of their number and show a
+value from -32768 to -1 at sixteen bits, as PB-Compiler's runtime does: `HEX$(-1&)` is `FFFF`. A
+comparison with a `DWORD` runs unsigned on 32 bits unless the other side is a `QUAD`, a real or the
+result of arithmetic, which the x87 holds: `4000000000 > l&` is false for `l& = -1`. `SHIFT RIGHT` is
+logical, `ROTATE` moves the bits of the variable's own width.
 
 The IR's structs hold no strings, so a `TYPE` record is one variable per field, an array of records
 one array per field, and a record parameter one parameter per field; assignment and `SWAP` copy field
@@ -60,7 +83,18 @@ Variables of the main program are locals of `Main` unless a procedure shares the
 procedure are globals of their own. A parameter is passed by reference where the procedure writes it
 - assigns it, passes it on to a procedure, reads into it, counts a `FOR` with it - and by value
 otherwise; an argument in parentheses, or one that is no variable, element or field, is passed as a
-copy. `SUB S (x)` without `CALL` passes `x` by value, as PowerBASIC does.
+copy. `SUB S (x)` without `CALL` passes `x` by value, as PowerBASIC does. `COMMON [SHARED]` declares
+its variables as `DIM [SHARED]` does, in globals.
+
+`CHAIN target$` ends the program and runs the one the target names. A translated program can run itself:
+the target names it when the two names agree without their directories and extensions, so `CHAIN "T.EXE"`
+of a program that runs as `T.dll` or `T.EXE` is a `CHAIN` to itself. The files are closed, and `Main`
+runs the program again. The `COMMON` variables keep what the pass before left in them. Every other global
+starts again: numbers are zero, the `DATA` are read from the first item, and the arrays of numbers are
+cleared. The print column is kept, as the screen is. A target that names another program is error 53.
+`CHAIN` in a `SUB` or a `FUNCTION` is refused with PLY1201. PB-Compiler hands the `COMMON` block over in
+a file and starts the other program
+(Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, docs/IR.md); the passes behave the same.
 
 ## Control flow
 
@@ -72,11 +106,11 @@ a jump are taken apart; the others stay structured inside their section.
 
 ## Arrays
 
-Arrays are one flat IR array in row-major order of any rank. Arrays of constant bounds are allocated
+Arrays are one flat IR array of any rank, the first subscript fastest as PowerBASIC lays them out. Arrays of constant bounds are allocated
 where `Main` or the procedure starts; dynamic ones (`REDIM`, bounds that are no constants) keep their
 bounds in variables, allocated by `DIM`/`REDIM`, copied by `REDIM PRESERVE`. `ERASE` frees a dynamic
 array and gives a static one its first values. `OPTION BASE` sets the lower bound a dimension does
-not give. `DATA` of the whole program, procedures included, is one table of strings with a read
+not give in the `DIM`, `REDIM` and `TYPE` statements after it in the source, up to the next one. `DATA` of the whole program, procedures included, is one table of strings with a read
 position; `READ` converts as `VAL` does, `RESTORE label` moves to the first item after the label.
 
 ## Output
@@ -147,6 +181,19 @@ with a handler armed, until the one that noted a label: there `ERR` is cleared a
 at the label, the procedures called since abandoned. A later `EXIT FAR AT` notes another label. An
 `EXIT FAR` with no label noted ends the program as an unhandled error does, `Error-32768`; PB-Compiler's
 build crashes there.
+
+`$ERROR NUMERIC`, `OVERFLOW`, `BOUNDS` and `STACK` (#2465) switch on PowerBASIC's run-time checks.
+PowerBASIC wants these metastatements before any statement, so the last one of each check holds for the
+whole program; `$ERROR` without a check, or without `ON` or `OFF`, is refused.
+- `OVERFLOW`: a signed `INTEGER` or `LONG` sum or difference, and a product of two `INTEGER`s, that
+  leaves its type is error 6. A product of a `LONG` is a `DOUBLE` the x87 holds in full: `PRINT`
+  shows all of it, and only a store into a narrower integer is error 6. A `DWORD` wraps.
+- `NUMERIC`: a `FOR` counter that passes the end of its type is error 6.
+- `BOUNDS`: an index out of its array is error 9, as it always is here.
+- `STACK`: every procedure takes its frame from a modelled DOS stack on entry and gives it back however
+  it ends. Error 201 is raised when the stack is used up. The frame is six bytes for the return address
+  and the frame pointer, plus the procedure's parameters and locals; the stack has `$STACK n` bytes,
+  else 32768. Runaway recursion is then error 201 at a depth like PowerBASIC's, not a crash of the host.
 
 ## PRINT USING
 
@@ -262,8 +309,14 @@ byte, as PB-Compiler compares them, so a field holding a negative zero differs f
 record against a value or a record of another `TYPE` is a type mismatch (PLY1202). `SIZEOF` is the bytes a
 variable, a record or a `TYPE` takes, a dynamic string's handle being 2. `CVI`, `CVL` and the other `CV`
 functions take an optional position, 1 being the first byte and 0 read as 1. Bounds may be written
-`lo : hi` as well as `lo TO hi`; `DIM DYNAMIC`, `DIM STATIC`, `DIM HUGE` and `DIM VIRTUAL` declare the
-array as `DIM` does (`DIM ... AT` lays one over memory, below). The comparison operators may have blanks between their
+`lo : hi` as well as `lo TO hi`; `DIM DYNAMIC`, `DIM STATIC` and `DIM HUGE` declare the
+array as `DIM` does (`DIM ... AT` lays one over memory, below). `DIM VIRTUAL` makes a dynamic array whose
+bytes, in pages of 16 KB, it takes from 32 MB of expanded memory, the most LIM EMS 4.0 reaches: past
+them it is error 7, and `ERASE` and `REDIM` give the pages back. `FRE(-11)`, written so, is the
+expanded memory no `VIRTUAL` array holds; every other `FRE` evaluates its argument and gives 32767, as
+PB-Compiler does, since the frontend keeps no heap of its own a program could measure. PB-Compiler's
+hosted build keeps the pages of an erased array and adds a spare page to each, so a program sees the
+difference only in the exact numbers. The comparison operators may have blanks between their
 two characters (`> =`, `< =`, `< >`). A name with a period whose part before the first period is no record
 is one variable, `Max.X` being a name like `MaxX`.
 
@@ -281,6 +334,17 @@ out, so that `PEEK` and a second array laid over the same segment see what it st
 it: the segment becomes 0. Refused with PLY1201: an array of strings, records or `EXT` laid over memory,
 `REDIM` of one, one passed to a procedure, an element of one passed by reference, `POKEI` and `POKEL`
 (which PB-Compiler does not bind either).
+
+`REG n, value` and `REG(n)` set and read the registers `CALL INTERRUPT` passes, kept as DOS keeps them
+for it: 0 the flags, then AX, BX, CX, DX, SI, DI, BP, DS and ES, as words; another number is left alone
+and reads 0. `CALL INTERRUPT` answers the services a program asks for most as PB-Compiler's hosted
+runtime answers them (`PbRuntimeHelpers.cs`, from its `PortableRuntime.Interrupts.cs`), the carry
+cleared: INT 21h with AH 01h, 07h and 08h a key of standard input (01h echoed), 02h a character out, 0Bh
+whether a key waits, 2Ah the date, 2Ch the time, 30h the version 5.0 and 4Ch the end with a return code;
+INT 10h with AH 00h a mode set as a clear screen, 02h and 03h the cursor placed and read, 0Eh a character
+out; INT 16h with AH 00h a key and 01h whether one waits; INT 1Ah with AH 00h the timer ticks since
+midnight. Any other service sets the carry and leaves the registers as they were. A constant interrupt
+other than 10h, 16h, 1Ah and 21h reaches the machine and is refused with PLY1201 (`CALL INTERRUPT &H13`).
 
 ## Unions
 
@@ -321,8 +385,8 @@ procedure, or of a label of another procedure, is refused with PLY1201.
 
 ## Not imported yet
 
-Devices, event traps, `FRE`, the graphics screen (`SCREEN`), inline assembler, `$LINK`
-units, `REG`, and an element of an array field with a subscript that is no constant passed to a
+Devices, event traps, the graphics screen (`SCREEN`), `CHAIN` to another program or in a procedure, inline assembler, `CALL ABSOLUTE`, a
+`CALL INTERRUPT` of the machine, `$LINK` of object files, and an element of an array field with a subscript that is no constant passed to a
 procedure that writes it. Each is refused with PLY1201 naming the construct.
 
 ## Diagnostics

@@ -36,8 +36,10 @@ internal static class CSharpStringRows {
     Helped("String.ToCharArray() as code units", IrIntrinsicOp.StrToCodeUnits, _text),
     Written("String(Char, Int32)", IrIntrinsicOp.StrRepeat, _unit, "new string((char){0}, {1})"),
     Helped("repetition of a string", IrIntrinsicOp.StrRepeat, _text),
-    Written("String.Substring(Int32)", IrIntrinsicOp.StrSubstring, _text, "{0}.Substring({1})").When(Arguments(2)),
-    Written("String.Substring(Int32, Int32)", IrIntrinsicOp.StrSubstring, _text, "{0}.Substring({1}, {2})"),
+    // Substring throws an ArgumentOutOfRangeException for a range outside the string, where the IR traps with an
+    // index out of range: the helper checks first in every profile (#2600).
+    Checked("String.Substring(Int32) after the range check of the IR", IrIntrinsicOp.StrSubstring, CSharpHelpers.SubstringFrom).When(Arguments(2)),
+    Checked("String.Substring(Int32, Int32) after the range check of the IR", IrIntrinsicOp.StrSubstring, CSharpHelpers.Substring),
     CSharpCapability.OfOperation("String.Equals(String, String)", CSharpProfile.Net20, IrIntrinsicOp.StrEquals, _text, new CSharpForm("string.Equals")),
     Written("String.CompareOrdinal(String, String)", IrIntrinsicOp.StrCompareOrdinal, _text, "global::System.Math.Sign(string.CompareOrdinal({0}, {1}))"),
     Written("String.IndexOf(String, StringComparison)", IrIntrinsicOp.StrIndexOf, _text, $"{{0}}.IndexOf({{1}}, {Ordinal})").When(Arguments(2)),
@@ -91,6 +93,10 @@ internal static class CSharpStringRows {
   /// <summary>A row that C# writes with a member every profile has.</summary>
   private static CSharpCapability Written(string name, IrIntrinsicOp op, IrTypeKind[] operands, string template)
     => CSharpCapability.OfOperation(name, CSharpProfile.Net20, op, operands, new CSharpForm(null, Template: template));
+
+  /// <summary>A row written by a helper of the backend in every profile: the check of the IR, then the member.</summary>
+  private static CSharpCapability Checked(string name, IrIntrinsicOp op, CSharpHelper helper)
+    => CSharpCapability.OfOperation(name, null, op, _text, null, new CSharpForm(null), helper);
 
   /// <summary>A row with a member from a profile on and a replacement before it.</summary>
   private static CSharpCapability Row(string name, CSharpProfile since, IrIntrinsicOp op, IrTypeKind[] operands, string native, string replacement)

@@ -175,6 +175,23 @@ internal sealed partial class Lowering {
     return new IrBlockValue(new IrBlock(into), new IrLocalRef(copy));
   }
 
+  /// <summary>A new list of the elements of an array, each converted (#2732): the elements of a list no array holds, optional numbers.</summary>
+  private IrBlockValue ListCopy(IrExpr source, IrType list, System.Func<IrExpr, IrExpr> convert) {
+    var into = new List<IrStmt>();
+    var from = this.Once(source, into);
+    var copy = new IrLocal($"$t{this._locals.Count}", list);
+    this._locals.Add(copy);
+    into.Add(new IrDeclare(copy, ListOp(IrCollectionOp.ListNew, list)));
+    var at = new IrLocal($"$t{this._locals.Count}", IrType.I32);
+    this._locals.Add(at);
+    into.Add(new IrDeclare(at, I32(0)));
+    into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), new IrArrayLength(from)), new IrBlock([
+      new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, new IrLocalRef(copy), convert(new IrArrayLoad(from, new IrLocalRef(at))))),
+      new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), I32(1)))
+    ])));
+    return new IrBlockValue(new IrBlock(into), new IrLocalRef(copy));
+  }
+
   /// <summary>
   /// <c>a.fill(v)</c> as a value, an array of the type of the place it goes to - the type the value
   /// makes it where the place has none: the array, filled whole, which a function of the module yields.
@@ -215,12 +232,42 @@ internal sealed partial class Lowering {
     return new IrBlock(statements);
   }
 
+  /// <summary>
+  /// <c>crypto.getRandomValues(bytes)</c> of a Uint8Array or a view of one (#2687): the view filled with as many bytes of the host's
+  /// secure source, the array given back as the call gives it. As Web Crypto does, more than 65536 bytes throws a
+  /// QuotaExceededError before anything is filled (W3C Web Cryptography API, 10.1.1).
+  /// </summary>
+  private IrExpr RandomValues(CallExpression call) {
+    var given = this.Expression(call.Arguments[0]);
+    if (given.Type.Element != IrType.U8 || !(given.Type.IsArray || given.Type.IsView || given.Type.IsMemory))
+      throw this.Unsupported(call.Arguments[0], $"crypto.getRandomValues of {types.Of(call.Arguments[0]).Describe()}");
+
+    var steps = new List<IrStmt>();
+    var held = this.Once(given, steps);
+    var view = this.Once(AsView(held), steps);
+    var length = new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [view]);
+    var quota = new IrThrow(new IrNew(IrExceptionClass.Reference, IrExceptionClass.Constructor(IrExceptionClass.Exception, 1),
+      [new IrStrConst("QuotaExceededError: getRandomValues fills at most 65536 bytes")]));
+    steps.Add(new IrIf(new IrBinary(IrBinaryOp.Greater, length, new IrConst(IrType.I32, 65536L)), new IrBlock([quota]), null));
+    var filled = new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(IrType.U8), [new IrHost(IrHostOp.SecureRandomBytes, IrType.Array(IrType.U8), [length])]), view]);
+    // A view given is no value a variable holds: the call stands for its effect.
+    if (held.Type.IsView)
+      return new IrBlockValue(new IrBlock(steps), filled);
+
+    steps.Add(new IrExprStmt(filled));
+    return new IrBlockValue(new IrBlock(steps), held);
+  }
+
   /// <summary>An array, a view or a memory as a writable view: the view itself, or a view of the whole array or memory.</summary>
   private static IrExpr AsView(IrExpr sequence)
     => sequence.Type.IsView ? sequence : new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(sequence.Type.Element!), [sequence]);
 
-  /// <summary>A memory as the span of its elements, through which they are read and written; anything else as it is.</summary>
-  private static IrExpr Spanned(IrExpr value) => value.Type.IsMemory ? AsView(value) : value;
+  /// <summary>
+  /// A memory as the span of its elements, through which they are read and written; one that may be null the span of the memory it
+  /// holds, which traps where it holds none, as JavaScript throws a TypeError (#2848); anything else as it is.
+  /// </summary>
+  private static IrExpr Spanned(IrExpr value)
+    => value.Type.IsMemory ? AsView(value) : value.Type is { IsOptional: true, Underlying.IsMemory: true } ? AsView(new IrUnwrap(value)) : value;
 
   /// <summary>
   /// A view as the memory a field keeps (#1325): the view of a typed array, or of a memory, or a part of
@@ -311,15 +358,29 @@ internal sealed partial class Lowering {
       new IrIntrinsic(IrIntrinsicOp.Min, type, [position, measured]));
   }
 
-  /// <summary>Whether evaluating an expression again gives the same value and has no effect: a variable, a field of one, a constant, wrapping arithmetic of them, a view of one.</summary>
+  /// <summary>
+  /// Whether evaluating an expression again gives the same value and has no effect, beyond a trap of its first evaluation: a
+  /// variable, a field of one, an element of one, a constant, wrapping arithmetic and comparisons of them, a view of one.
+  /// </summary>
   private static bool Repeatable(IrExpr expression) => expression switch {
     IrLocalRef or IrConst or IrConstRef or IrGlobalRef { Type.IsArray: true } => true,
     // A field of an object in a variable, which nothing between the reads writes.
     IrFieldLoad { Target: IrLocalRef } => true,
+    // An element of such an array or list at such a position, which nothing between the reads stores (#2829): a read again reads the same one.
+    IrArrayLoad { Array: var array, Index: var index } => Repeatable(array) && Repeatable(index),
+    IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListCount } element => element.Arguments.All(Repeatable),
+    // The guard of an element JavaScript reads as undefined past the end: the length or count, a comparison with it and the choice.
+    IrArrayLength { Array: var measured } => Repeatable(measured),
+    IrBinary { Op: IrBinaryOp.Equal or IrBinaryOp.NotEqual or IrBinaryOp.Less or IrBinaryOp.LessOrEqual or IrBinaryOp.Greater or IrBinaryOp.GreaterOrEqual } compared
+      => Repeatable(compared.Left) && Repeatable(compared.Right),
+    IrConditional choice => Repeatable(choice.Condition) && Repeatable(choice.WhenTrue) && Repeatable(choice.WhenFalse),
     IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary => Repeatable(binary.Left) && Repeatable(binary.Right),
     IrBinary { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder, Type.IsFloat: true } quotient => Repeatable(quotient.Left) && Repeatable(quotient.Right),
-    IrConvert { Contract: not IrConversion.Trap } conversion => Repeatable(conversion.Operand),
+    // A conversion, which may trap: it traps at the first read, before any repeat, so the order JavaScript evaluates in holds (#2829).
+    IrConvert conversion => Repeatable(conversion.Operand),
     IrIntrinsic { Op: IrIntrinsicOp.Truncate, Arguments: [var number] } => Repeatable(number),
+    // Math.min and Math.max of such positions, which read nothing but them (#2687).
+    IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max } bound => bound.Arguments.All(Repeatable),
     IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var whole] } => Repeatable(whole),
     _ => false
   };

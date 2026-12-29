@@ -120,9 +120,14 @@ public abstract record PbStatement : PbNode {
 
 }
 
-/// <summary><c>LOCAL</c> variables of a procedure.</summary>
+/// <summary><c>LOCAL</c> variables of a procedure, or <c>STATIC</c> ones that keep their values between calls.</summary>
 /// <param name="Variables">The variables.</param>
-public sealed record PbLocal(IReadOnlyList<PbVariable> Variables) : PbStatement;
+public sealed record PbLocal(IReadOnlyList<PbVariable> Variables) : PbStatement {
+
+  /// <summary>Whether the variables are <c>STATIC</c>: zero on the first call, then what the last call left.</summary>
+  public bool IsStatic { get; init; }
+
+}
 
 /// <summary>An assignment: <c>target = value</c>.</summary>
 /// <param name="Target">A variable, an element or a member.</param>
@@ -188,7 +193,12 @@ public sealed record PbLabel(string Name) : PbStatement;
 /// <summary><c>REDIM target(bounds)</c>: a new array in a dynamic array variable.</summary>
 /// <param name="Target">The array variable.</param>
 /// <param name="Bounds">Its bounds.</param>
-public sealed record PbReDim(PbExpression Target, PbBounds Bounds) : PbStatement;
+public sealed record PbReDim(PbExpression Target, PbBounds Bounds) : PbStatement {
+
+  /// <summary>Whether it keeps the elements the old and the new bounds share, <c>REDIM PRESERVE</c>.</summary>
+  public bool Preserve { get; init; }
+
+}
 
 /// <summary><c>SHIFT LEFT</c> or <c>SHIFT RIGHT</c> of an integer variable by a count.</summary>
 /// <param name="Left">Whether the bits move left.</param>
@@ -221,6 +231,10 @@ public sealed record PbRestore : PbStatement;
 /// <summary><c>READ target</c>: the next <c>DATA</c> item into a variable or an element.</summary>
 /// <param name="Target">The variable or element.</param>
 public sealed record PbRead(PbExpression Target) : PbStatement;
+
+/// <summary><c>RANDOMIZE seed</c>: seeds the generator <c>RND</c> draws from.</summary>
+/// <param name="Seed">The seed.</param>
+public sealed record PbRandomize(PbExpression Seed) : PbStatement;
 
 /// <summary><c>PRINT value</c>: a line of standard output.</summary>
 /// <param name="Value">The value.</param>

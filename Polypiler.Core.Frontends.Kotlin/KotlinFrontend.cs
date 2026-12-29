@@ -64,6 +64,20 @@ public static class KotlinFrontend {
   /// <summary>The code of the warning that a guarantee of the source is dropped: the lock of <c>@Synchronized</c>.</summary>
   public const string DroppedGuaranteeCode = "PLY1641";
 
+  /// <summary>
+  /// The caveat of a module that reads the order of a <c>HashMap</c> or a <c>HashSet</c> whose keys the
+  /// JVM hashes by their identity (#2777): an enum entry, an instance of a class that does not override
+  /// <c>hashCode</c>. Their order differs from run to run of the JVM; the imported code keeps the order of
+  /// insertion, which is one of the orders the JVM allows, not one a run of it reproduces.
+  /// </summary>
+  public const string IdentityHashOrder = "kt-identity-hash-order";
+
+  /// <summary>What <see cref="IdentityHashOrder"/> says.</summary>
+  public const string IdentityHashOrderDescription =
+    "the iteration order of a HashMap or a HashSet whose keys are enum entries or objects of a class without hashCode follows "
+    + "their identity hashes, which differ from run to run of the JVM; the imported code iterates in the order of insertion, "
+    + "an order the JVM allows, not a reproducible one";
+
   /// <summary>The registered diagnostic of <see cref="SyntaxErrorCode"/>.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor SyntaxError = new(SyntaxErrorCode, DiagnosticSeverity.Error, ExitCode.InvalidSource, "Kotlin syntax error: {0}", "kotlin.frontend.syntax");
@@ -127,13 +141,69 @@ public static class KotlinFrontend {
     if (syntax.Count > 0)
       return new(null, syntax);
 
-    var lowerer = new KotlinLowerer([.. sources.Select(source => source.FileName)], ModuleName(sources[0].FileName));
-    var module = lowerer.Lower(files);
+    // A file that declares type aliases is read again, each file seeing its own and the public ones (#3830).
+    var cyclic = new HashSet<string>(StringComparer.Ordinal);
+    if (files.Any(file => file.Declarations.OfType<KTypeAlias>().Any()))
+      for (var index = 0; index < files.Count; ++index)
+        files[index] = KotlinParser.Parse(sources[index].Text, index, Aliases(files, index, cyclic));
+
+    // A declared Map or Set a HashMap or a HashSet in the JVM's order reaches takes that order: a refused
+    // lowering that found such a place is lowered again knowing it, until one finds none new (#2796).
+    // A round that meets instantiations of generic classes it did not know lowers the file once more, knowing them.
+    var (names, moduleName) = (sources.Select(source => source.FileName).ToList(), ModuleName(sources[0].FileName));
+    var ordered = new HashSet<KPosition>();
+    var instances = new List<KTypeRef>();
+    KotlinLowerer lowerer;
+    IrModule module;
+    for (var round = 1; ; ++round) {
+      lowerer = new KotlinLowerer(names, moduleName, instances) { JavaOrdered = ordered, CyclicAliases = cyclic };
+      module = lowerer.Lower(files);
+      if (lowerer.MissingInstances.Count > 0 && round < KotlinLowerer.InstanceRounds) {
+        instances.AddRange(lowerer.MissingInstances);
+        continue;
+      }
+
+      if (!lowerer.FoundJavaOrdered || !lowerer.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
+        break;
+    }
+
     if (lowerer.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
       return new(null, lowerer.Diagnostics);
 
     var problems = IrVerifier.Verify(module);
     return problems.Count > 0 ? new(null, [.. lowerer.Diagnostics, .. problems]) : new(module, lowerer.Diagnostics);
+  }
+
+  /// <summary>
+  /// The type aliases a file sees (#3830): the public ones of every file and its own private ones, each
+  /// followed through the aliases it names to a type that is none, nullable where one on the way is. One
+  /// that comes back to itself is left out and named in <paramref name="cyclic"/>.
+  /// </summary>
+  private static Dictionary<string, KTypeRef> Aliases(List<KFile> files, int index, HashSet<string> cyclic) {
+    var declared = new Dictionary<string, KTypeRef>(StringComparer.Ordinal);
+    for (var other = 0; other < files.Count; ++other)
+      foreach (var alias in files[other].Declarations.OfType<KTypeAlias>())
+        if (other == index || !alias.Modifiers.Contains("private"))
+          declared[alias.Name] = alias.Target;
+
+    var seen = new Dictionary<string, KTypeRef>(StringComparer.Ordinal);
+    foreach (var (name, target) in declared) {
+      var type = target;
+      var on = new HashSet<string>(StringComparer.Ordinal) { name };
+      while (type is { Arguments.Count: 0, IsFunction: false } && declared.TryGetValue(type.Name, out var next)) {
+        if (!on.Add(type.Name)) {
+          cyclic.Add(name);
+          break;
+        }
+
+        type = next with { Nullable = next.Nullable || type.Nullable };
+      }
+
+      if (!cyclic.Contains(name))
+        seen[name] = type;
+    }
+
+    return seen;
   }
 
   /// <summary>The name of the module of a file: its name without extension, every character that cannot be in an identifier replaced by <c>_</c>, the first letter in upper case.</summary>

@@ -137,6 +137,28 @@ public sealed class BigIntEmitTests {
     Assert.That(helpers.Select(helper => (helper.Licence, helper.Origin)).Distinct(), Is.EqualTo(new[] { ("MIT", "Hawkynt/Polypiler:Polypiler.Core.Backends.Rust/Helpers/BigInts.cs") }));
   }
 
+  /// <summary>
+  /// A crate whose only arbitrary-precision integer is the value in the middle of a conversion - a
+  /// number made a big integer and cut to 64 bits, as <c>BigInt.asUintN(64, BigInt(x))</c> - names no
+  /// variable of the type, yet carries the struct and its order, and with them the helper the order
+  /// calls (#2882).
+  /// </summary>
+  [Test]
+  public void ConversionThroughTheType_CarriesTheHelperOfItsOrder() {
+    var x = new IrLocal("x", IrType.F64);
+    var text = Emitted(Single(IrType.U64, [x], new IrConvert(IrType.U64, new IrConvert(IrType.BigInt, new IrLocalRef(x), IrConversion.Trap))));
+    Assert.That(text, Does.Contain("ply_big_low(&ply_big_of_f64(x))"));
+    Assert.That(text, Does.Contain("impl Ord for PlyBigInt {"));
+    Assert.That(text, Does.Contain("\nfn ply_big_compare("));
+  }
+
+  /// <summary>A crate that names the type and calls the helper of its order carries that helper once.</summary>
+  [Test]
+  public void TypeAndComparison_CarryTheHelperOnce() {
+    var text = Emitted(Single(IrType.Bool, [A, B], new IrBinary(IrBinaryOp.Less, new IrLocalRef(A), new IrLocalRef(B))));
+    Assert.That(text.Split("\nfn ply_big_compare(").Length - 1, Is.EqualTo(1));
+  }
+
   /// <summary>A crate without the type has neither the struct nor the notice.</summary>
   [Test]
   public void CrateWithoutTheType_HasNoneOfIt() {
@@ -193,5 +215,34 @@ public sealed class BigIntEmitTests {
   [TestCase("fn f(a: &mut [u32]) {\n    for &mut place in a.iter_mut() {\n        g(place);\n    }\n}\n")]
   public void Patterns_ReadBackAsTheyStand(string source)
     => Assert.That(RustPrinter.Print(RustSyntaxReader.Read(source)), Is.EqualTo(source));
+
+
+  private const string Table = """
+    /** @param {bigint} a @param {bigint} b @returns {bigint} */
+    function mix(a, b) { return a ^ b; }
+    /** @type {bigint[]} */
+    const PERMA = [mix(0x243F6A8885A308D3n, 0n), mix(0x13198A2E03707344n, 1n), 7n];
+    """;
+
+  private static IrModule Tabled(string body)
+    => Polypiler.Core.Frontends.JavaScript.JavaScriptFrontend.Import("table.mjs", Table + body).Module!;
+
+  /// <summary>
+  /// A table of BigInts the module computes once and reads by element only (#3162, block/hpc.js): a vector made on first
+  /// use, its elements cloned out; read by its length too.
+  /// </summary>
+  [TestCase("/** @param {int32} i @returns {bigint} */\nexport function at(i) { return PERMA[i & 1]; }")]
+  [TestCase("/** @returns {int32} */\nexport function size() { return PERMA.length; }")]
+  public void TableOfComputedBigInts_ReadByElement_IsMadeOnFirstUse(string body) {
+    var module = Tabled(body);
+    Assert.That(Problems(module), Is.Empty);
+    Assert.That(Emitted(module), Does.Contain("LazyLock<Mutex<Vec<"));
+  }
+
+  /// <summary>The same table written, or handed on whole, is refused by name (#3162).</summary>
+  [TestCase("/** @param {int32} i */\nexport function poke(i) { PERMA[i & 1] = 5n; }")]
+  [TestCase("/** @param {bigint[]} t @returns {bigint} */\nfunction first(t) { return t[0]; }\n/** @returns {bigint} */\nexport function whole() { return first(PERMA); }")]
+  public void TableOfComputedBigInts_WrittenOrWhole_IsRefused(string body)
+    => Assert.That(Problems(Tabled(body)), Has.Some.Contain("'a global of the type bigint[]'"));
 
 }

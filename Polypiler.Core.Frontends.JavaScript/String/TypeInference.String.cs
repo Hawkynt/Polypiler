@@ -29,7 +29,7 @@ internal sealed partial class TypeInference {
         return member.Computed ? JsType.String : member.Property is Identifier { Name: "length" } ? JsType.I32 : JsType.Unknown;
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } callee }:
         var receiver = this.Of(callee.Object);
-        if (receiver is { Kind: JsKind.Array, Element.Kind: JsKind.String } && method == "join")
+        if (receiver is { Kind: JsKind.Array, Element.Kind: JsKind.String or JsKind.Number or JsKind.Boolean or JsKind.BigInt } && method == "join")
           return JsType.String;
 
         if (receiver.Kind == JsKind.String)
@@ -48,7 +48,7 @@ internal sealed partial class TypeInference {
   /// <summary>The type of what a method of a string returns; nothing for a method the lowering refuses.</summary>
   private static JsType StringResult(string method) => method switch {
     "charCodeAt" => JsType.F64,
-    "codePointAt" or "indexOf" or "lastIndexOf" => JsType.I32,
+    "codePointAt" or "indexOf" or "lastIndexOf" or "localeCompare" => JsType.I32,
     "includes" or "startsWith" or "endsWith" => JsType.Boolean,
     "split" => JsType.ArrayOf(JsType.String, true),
     "charAt" or "at" or "substring" or "substr" or "slice" or "concat" or "replace" or "replaceAll" or "trim" or "trimStart" or "trimEnd"
@@ -69,8 +69,9 @@ internal sealed partial class TypeInference {
     var both = first.Kind == JsKind.String && second.Kind == JsKind.String;
     // A number, a BigInt or a truth value joined to text is written as JavaScript writes it (#1315).
     // A variant too, as ToString writes the value it holds (#1593).
-    var written = (first.Kind is JsKind.String or JsKind.Number or JsKind.BigInt or JsKind.Boolean || first.IsDynamic)
-      && (second.Kind is JsKind.String or JsKind.Number or JsKind.BigInt or JsKind.Boolean || second.IsDynamic);
+    // An error too, as name: message (#3703).
+    var written = (first.Kind is JsKind.String or JsKind.Number or JsKind.BigInt or JsKind.Boolean || first.IsDynamic || IsError(first))
+      && (second.Kind is JsKind.String or JsKind.Number or JsKind.BigInt or JsKind.Boolean || second.IsDynamic || IsError(second));
     return op switch {
       Operator.Addition => written ? new(Plan.Concat, JsType.String, Polypiler.Core.IR.IrType.String) : new(Plan.Invalid, JsType.Unknown),
       Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality

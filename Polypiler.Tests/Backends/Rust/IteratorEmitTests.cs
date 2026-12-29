@@ -171,14 +171,14 @@ public sealed class IteratorEmitTests {
 
   [Test]
   public void FunctionValueOfAnIterator_IsCalledThroughItsField() {
-    var text = Emitted("static IEnumerable<int> Mapped(Func<int, int> f, int n) { for (var i = 0; i < n; ++i) yield return f(i); } public static int F() { var t = 0; foreach (var v in Mapped(x => x * 3, 3)) t += v; return t; }");
+    var text = Emitted("static IEnumerable<int> Mapped(Func<int, int> f, int n) { for (var i = 0; i < n; ++i) yield return f(i); } public static int F() { var t = 0; foreach (var v in Mapped(x => x * 3, 3)) t += v; foreach (var v in Mapped(x => x + 1, 2)) t += v; return t; }");
     Assert.That(text, Does.Contain("return Some((self.f)(self.i));"));
   }
 
   [Test]
   public void ObjectParameterOfAnIterator_IsItsOwnRc() {
     var text = Emitted("public sealed class Box { public int V; public Box(int v) { V = v; } } static IEnumerable<int> Ups(Box b, int n) { for (var i = 0; i < n; ++i) yield return b.V + i; } "
-      + "public static int F() { var t = 0; foreach (var v in Ups(new Box(4), 2)) t = t * 10 + v; return t; }");
+      + "public static int F() { var t = 0; foreach (var v in Ups(new Box(4), 2)) t = t * 10 + v; foreach (var v in Ups(new Box(5), 3)) t = t * 10 + v; return t; }");
     Assert.That(text, Does.Contain("    b: Rc<Box>,"));
     Assert.That(text, Does.Contain("fn ups(b: &Rc<Box>, n: i32) -> Ups {"));
     Assert.That(text, Does.Contain("b: Rc::clone(b),"));

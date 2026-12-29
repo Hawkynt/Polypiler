@@ -65,9 +65,9 @@ public sealed class IntegritySteps(ScenarioWorkspace workspace, CommandLog log) 
     info.ArgumentList.Add("-I");
     info.ArgumentList.Add("-c");
     info.ArgumentList.Add($"import zlib; print({expression})");
-    Process process;
+    ChildRun run;
     try {
-      process = Process.Start(info)!;
+      run = ChildProcess.Run(info);
     } catch (Win32Exception exception) {
       if (Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable) == "1")
         Assert.Fail($"toolchain 'python' is not installed: {exception.Message}");
@@ -75,11 +75,7 @@ public sealed class IntegritySteps(ScenarioWorkspace workspace, CommandLog log) 
       return;
     }
 
-    using (process) {
-      var output = process.StandardOutput.ReadToEnd();
-      process.WaitForExit();
-      Assert.That((process.ExitCode, output.Trim()), Is.EqualTo((0, printed)), process.StandardError.ReadToEnd());
-    }
+    Assert.That((run.ExitCode, run.Stdout.Trim()), Is.EqualTo((0, printed)), run.Stderr);
   }
 
   /// <summary>Puts the repository's Adler-32 vector file into the workspace and seals it there.</summary>

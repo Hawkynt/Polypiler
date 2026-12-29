@@ -103,6 +103,15 @@ internal sealed partial class KotlinLowerer {
     if (this._pending.Count > 0)
       throw Refuse(KotlinFrontend.Control, loop.Condition, "the condition of a do-while loop that needs statements is outside the imported subset");
 
+    // Kotlin's condition sees the variables of the body: those it reads are declared before the loop
+    // and assigned where the body declared them (#2709).
+    var read = IrTree.Nodes(condition).OfType<IrLocalRef>().Select(reference => reference.Local).ToHashSet();
+    for (var index = 0; index < statements.Count; ++index)
+      if (statements[index] is IrDeclare declare && read.Contains(declare.Local)) {
+        into.Add(new IrDeclare(declare.Local, null));
+        statements[index] = declare.Initializer is { } initializer ? new IrAssign(declare.Local, initializer) : new IrBlock([]);
+      }
+
     return (IrStmt)new IrDoWhile(new IrBlock(statements), condition);
   }));
 
@@ -129,7 +138,7 @@ internal sealed partial class KotlinLowerer {
     if (this.ForEach(loop, into))
       return;
 
-    var sequence = this.Expression(loop.Range, null);
+    var sequence = this.Value(this.Expression(loop.Range, null));
     if (this.IsProgression(sequence.Type)) {
       this.ProgressionFor(loop, sequence, into);
       return;
@@ -230,6 +239,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A range of a <c>for</c> loop: its first and last element or end, its step and direction, the end inclusive or not.</summary>
   private sealed record CountedRange(KExpression First, KExpression End, bool Inclusive, bool Down, KExpression? Step, KNode At);
 
+  /// <summary>The <c>size</c> <see cref="RangeOf"/> ends <c>indices</c> with, which of a string is its <c>length</c>.</summary>
+  private readonly HashSet<KNode> _indexEnds = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>The range a <c>for</c> loop runs over, where it is one: <c>a..b</c>, <c>a..&lt;b</c>, <c>a until b</c>, <c>a downTo b</c>, each with a <c>step</c>, and <c>array.indices</c>.</summary>
   private CountedRange? RangeOf(KExpression range) {
     switch (range) {
@@ -241,8 +253,11 @@ internal sealed partial class KotlinLowerer {
         return new(binary.Left, binary.Right, false, false, null, binary);
       case KBinary { Operator: "downTo" } binary:
         return new(binary.Left, binary.Right, true, true, null, binary);
-      case KMember { Name: "indices", Receiver: var receiver } member:
-        return new(new KInteger(0, false, false) { At = member.At }, new KMember(receiver, "size", false) { At = member.At }, false, false, null, member);
+      case KMember { Name: "indices", Receiver: var receiver } member: {
+        var size = new KMember(receiver, "size", false) { At = member.At };
+        this._indexEnds.Add(size);
+        return new(new KInteger(0, false, false) { At = member.At }, size, false, false, null, member);
+      }
       default:
         return null;
     }
@@ -490,13 +505,27 @@ internal sealed partial class KotlinLowerer {
     return this.Operator(subject, "==", this.Expression(condition, subject.Type), condition);
   }
 
-  /// <summary><c>value in range</c>: <c>first &lt;= value &amp;&amp; value &lt;= last</c> of a range, the end exclusive for <c>until</c> and <c>..&lt;</c>.</summary>
+  /// <summary>
+  /// <c>value in range</c>: <c>first &lt;= value &amp;&amp; value &lt;= last</c> of a range, the end exclusive for
+  /// <c>until</c> and <c>..&lt;</c>; of a progression with a step, or one held in a variable or a property,
+  /// the elements it steps on (#2922); of a string, an ordinal search for the string or the character.
+  /// </summary>
   private IrExpr Contains(KExpression range, IrExpr value, KNode at) {
     if (this.RangeOf(range) is not { Step: null } bounds) {
-      if (this.RangeOf(range) is null && this.Value(this.Expression(range, null)) is { Type.IsCollection: true } collection)
-        return this.CollectionContains(collection, value, at);
+      if (this.RangeOf(range) is not null)
+        return this.ProgressionContains(this.ProgressionValue((KBinary)range), value, at);
 
-      throw Refuse(KotlinFrontend.Control, at, "an in test of anything but a range or a collection is outside the imported subset");
+      var container = this.Value(this.Expression(range, null));
+      if (container.Type.IsCollection)
+        return this.CollectionContains(container, value, at);
+
+      if (container.Type.IsString)
+        return this.StringContains(container, value, at);
+
+      if (this.IsProgression(container.Type))
+        return this.ProgressionContains(container, value, at);
+
+      throw Refuse(KotlinFrontend.Control, at, "an in test of anything but a range, a progression, a string or a collection is outside the imported subset");
     }
 
     var (low, high) = bounds.Down ? (bounds.End, bounds.First) : (bounds.First, bounds.End);

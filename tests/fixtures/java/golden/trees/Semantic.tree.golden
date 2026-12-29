@@ -1,0 +1,138 @@
+(CompilationUnit 2:1
+  (Class 2:1 "Semantic"
+    (Modifiers 2:1)
+    (Body 2:16
+      (Field 3:3
+        (Modifiers 3:3)
+        (PrimitiveType 3:3 "int")
+        (Variable 3:7 "typeMismatch"
+          (Literal 3:22 "\"text\"")
+        )
+      )
+      (Method 4:8 "undefined"
+        (Modifiers 4:3)
+        (PrimitiveType 4:3 "void")
+        (Parameters 4:17)
+        (Block 4:20
+          (ExpressionStatement 4:22
+            (MethodCall 4:22 "missing"
+              (Arguments 4:29)
+            )
+          )
+          (ExpressionStatement 4:48
+            (Postfix 4:48 "++"
+              (Name 4:33 "unknownVariable")
+            )
+          )
+        )
+      )
+      (Method 5:7 "noReturn"
+        (Modifiers 5:3)
+        (PrimitiveType 5:3 "int")
+        (Parameters 5:15)
+        (Block 5:18)
+      )
+      (Method 6:8 "duplicate"
+        (Modifiers 6:3)
+        (PrimitiveType 6:3 "void")
+        (Parameters 6:17)
+        (Block 6:20
+          (LocalVariable 6:22
+            (Modifiers 6:22)
+            (PrimitiveType 6:22 "int")
+            (Variable 6:26 "a"
+              (Literal 6:30 "1")
+            )
+          )
+          (LocalVariable 6:33
+            (Modifiers 6:33)
+            (PrimitiveType 6:33 "int")
+            (Variable 6:37 "a"
+              (Literal 6:41 "2")
+            )
+          )
+        )
+      )
+      (Method 7:8 "unreachable"
+        (Modifiers 7:3)
+        (PrimitiveType 7:3 "void")
+        (Parameters 7:19)
+        (Block 7:22
+          (Return 7:24)
+          (LocalVariable 7:32
+            (Modifiers 7:32)
+            (PrimitiveType 7:32 "int")
+            (Variable 7:36 "b"
+              (Literal 7:40 "0")
+            )
+          )
+        )
+      )
+      (Method 8:8 "breakOutside"
+        (Modifiers 8:3)
+        (PrimitiveType 8:3 "void")
+        (Parameters 8:20)
+        (Block 8:23
+          (Break 8:25)
+        )
+      )
+      (Method 9:15 "staticThis"
+        (Modifiers 9:3
+          (Modifier 9:3 "static")
+        )
+        (PrimitiveType 9:10 "void")
+        (Parameters 9:25)
+        (Block 9:28
+          (ExpressionStatement 9:35
+            (MethodCall 9:35 "toString"
+              (This 9:30)
+              (Arguments 9:43)
+            )
+          )
+        )
+      )
+      (Method 10:23 "conflicting"
+        (Modifiers 10:3
+          (Modifier 10:3 "abstract")
+          (Modifier 10:12 "final")
+        )
+        (PrimitiveType 10:18 "void")
+        (Parameters 10:34)
+        (Empty 10:36)
+      )
+      (Method 11:8 "wrongCall"
+        (Modifiers 11:3)
+        (PrimitiveType 11:3 "void")
+        (Parameters 11:17)
+        (Block 11:20
+          (ExpressionStatement 11:26
+            (MethodCall 11:26 "noSuchMethod"
+              (Literal 11:22 "\"s\"")
+              (Arguments 11:38)
+            )
+          )
+        )
+      )
+      (Method 12:8 "assignToLiteral"
+        (Modifiers 12:3)
+        (PrimitiveType 12:3 "void")
+        (Parameters 12:23)
+        (Block 12:26
+          (LocalVariable 12:28
+            (Modifiers 12:28)
+            (PrimitiveType 12:28 "int")
+            (Variable 12:32 "c")
+          )
+          (ExpressionStatement 12:39
+            (Assignment 12:39 "="
+              (Parenthesized 12:35
+                (Name 12:36 "c")
+              )
+              (Literal 12:41 "1")
+            )
+          )
+        )
+      )
+    )
+  )
+)

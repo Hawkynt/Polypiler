@@ -66,7 +66,10 @@ public static partial class PowerBasicEmitter {
     [IrTrap.DivideByZero] = 11,
     [IrTrap.IndexOutOfRange] = 9,
     [IrTrap.ArgumentOutOfRange] = 5,
-    [IrTrap.InvalidOperation] = 202
+    [IrTrap.InvalidOperation] = 202,
+    [IrTrap.NullReference] = NullReferenceError,
+    [IrTrap.InvalidCast] = InvalidCastError,
+    [IrTrap.CollectionModified] = CollectionModifiedError
   };
 
   /// <summary>Every fixed helper of the backend a module can carry, by its name, with its licence and origin.</summary>
@@ -151,6 +154,11 @@ public static partial class PowerBasicEmitter {
     var streams = IrStreams.Of(module);
     if (streams.Count > 0)
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in PowerBASIC profile '{profile.Name}'") with { Cause = $"in {name}" })];
+
+    // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
+    var javaHashed = IrCollections.JavaHashed(module);
+    if (javaHashed.Count > 0)
+      return [.. javaHashed.Select(name => InexpressibleDescriptor.At($"'a map or a set in the JVM's order' cannot be expressed in PowerBASIC profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
     var writer = new Writer(profile);
     writer.Module(module);

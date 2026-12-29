@@ -12,8 +12,6 @@ public static partial class VBScriptEmitter {
   private sealed partial class Writer {
 
     private string EmitExpr(IrExpr expression, StringBuilder pre, int indent) {
-      if (!this.CheckType(expression.Type, this._currentFunction?.Name ?? this._module.Name))
-        return "0";
       if (this.IsSharedArray(expression))
         return this.EmitSharedRead(expression, pre, indent);
       return this.EmitExprCore(expression, pre, indent);
@@ -21,8 +19,11 @@ public static partial class VBScriptEmitter {
 
     /// <summary>An expression as its own form: a shared array as its <c>ply_Arr</c>.</summary>
     private string EmitExprCore(IrExpr expression, StringBuilder pre, int indent) {
+      expression = this.Ordered(this.WithoutNaN(expression), pre, indent);
       return expression switch {
-        IrConst c => FormatScalarLiteral(c.Type, c.Value),
+        IrConst { Type.IsLong: true } c => this.EmitBigConstant(LongValue(c.Type.Integral, c.Value)),
+        IrConst c => IsNaN(c.Type, c.Value) ? $"{this.Use(VBScriptHelpers.NaN)}()" : FormatScalarLiteral(c.Type, c.Value),
+        IrBigConst big => this.EmitBigConstant(big.Value),
         IrStrConst s => VBScriptNaming.StringLiteral(s.Value),
         IrConstRef cr => this._constNames[cr.Constant],
         IrLocalRef lr => this.EmitLocalRead(lr.Local),
@@ -43,16 +44,15 @@ public static partial class VBScriptEmitter {
         IrStructEquals se => this.EmitStructEquals(se, pre, indent),
         IrNew objNew => this.EmitObjectNew(objNew, pre, indent),
         IrNull n => NeedsSet(n.Type) ? "Nothing" : "Null",
-        IrMethodCall mc => this.EmitMethodCallCore(mc, pre, indent, isStatement: false),
+        IrMethodCall mc => this.EmitMethodCallCore(mc, pre, indent),
         IrReferenceEquals re => this.EmitReferenceEquals(re, pre, indent),
         IrNone none => NeedsSet(none.Type) ? "Nothing" : "Null",
-        IrSome some when this.MayBeShared(some.Value)
-          => this.ReportConstruct("the optional of a shared array, which VBScript would copy where the IR shares it"),
         IrSome some => this.EmitExpr(some.Value, pre, indent),
         IrIsNone isNone => this.EmitIsAbsent(isNone.Value, pre, indent),
         IrIsNull isNull => this.EmitIsAbsent(isNull.Value, pre, indent),
         IrUnwrap unwrap => this.EmitUnwrap(unwrap, pre, indent),
         IrCoalesce coalesce => this.EmitCoalesce(coalesce, pre, indent),
+        IrBlockValue block => this.EmitBlockValue(block, pre, indent),
         IrThrowExpression te => this.EmitThrowExpr(te, pre, indent),
         IrTypeTest tt => this.EmitTypeTest(tt, pre, indent),
         IrCast cast => this.EmitCast(cast, pre, indent),
@@ -85,13 +85,13 @@ public static partial class VBScriptEmitter {
 
     private string EmitUnary(IrUnary unary, StringBuilder pre, int indent) {
       var operand = this.EmitExpr(unary.Operand, pre, indent);
+      if (IsWide(unary.Type))
+        return this.EmitBigUnary(unary.Op, unary.Type, operand);
       var type = unary.Type.Integral;
       return unary.Op switch {
         IrUnaryOp.LogicalNot => $"(Not ({operand}))",
         IrUnaryOp.BitNot when type.Representation == IrType.I32 => $"{this.Use(VBScriptHelpers.Not32)}({operand})",
-        IrUnaryOp.BitNot when type.Representation == IrType.U32 => $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.Not32)}({operand}))",
-        IrUnaryOp.BitNot when type.Representation == IrType.I64 => $"{this.Use(VBScriptHelpers.Not64)}({operand})",
-        IrUnaryOp.BitNot => $"{this.Use(VBScriptHelpers.U64)}({this.Use(VBScriptHelpers.Not64)}({operand}))",
+        IrUnaryOp.BitNot => $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.Not32)}({operand}))",
         IrUnaryOp.Negate when type.IsFloat => $"(-CDbl({operand}))",
         IrUnaryOp.Negate => this.WrapInteger(type, $"(-CDbl({operand}))"),
         _ => this.WrapInteger(type, $"{this.Use(VBScriptHelpers.CheckRange)}(-CDbl({operand}), {MinDouble(type)}, {MaxDouble(type)})")
@@ -101,17 +101,19 @@ public static partial class VBScriptEmitter {
     private string EmitBinary(IrBinary binary, StringBuilder pre, int indent) {
       if (binary.Op is IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr)
         return this.EmitShortCircuit(binary, pre, indent);
-
       var left = this.EmitExpr(binary.Left, pre, indent);
       var rightPre = new StringBuilder();
       var right = this.EmitExpr(binary.Right, rightPre, indent);
-      if (rightPre.Length > 0) {
+      if (rightPre.Length > 0 || this.MayBeHeld(binary.Left) && this.Disturbs(binary.Right, binary.Left)) {
         var lhs = this.NewTemp("ply_l");
         pre.Append(this.Store(binary.Left.Type, lhs, left, Indent(indent)));
+        this.LeaveOnRaise(pre, Indent(indent));
         pre.Append(rightPre);
         left = lhs;
       }
 
+      if (IsWide(binary.Left.Type))
+        return this.EmitBigBinary(binary.Op, binary.Left.Type, binary.Right, left, right);
       if (TryComparisonOp(binary.Op, out var cmp))
         return $"(({left}) {cmp} ({right}))";
 
@@ -125,42 +127,22 @@ public static partial class VBScriptEmitter {
           _ => $"{this.Use(VBScriptHelpers.FloatRem)}({left}, {right})"
         };
 
-      if (type.IsWord) {
-        var signed = type.IsSigned;
-        return binary.Op switch {
-          IrBinaryOp.Add => this.WrapInteger(type, $"CDbl({left}) + CDbl({right})"),
-          IrBinaryOp.Subtract => this.WrapInteger(type, $"CDbl({left}) - CDbl({right})"),
-          IrBinaryOp.Multiply => signed
-            ? $"{this.Use(VBScriptHelpers.Mul32)}({left}, {right})"
-            : $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.Mul32)}({left}, {right}))",
-          IrBinaryOp.Divide => $"{this.Use(signed ? VBScriptHelpers.Div32 : VBScriptHelpers.UDiv32)}({left}, {right})",
-          IrBinaryOp.Remainder => $"{this.Use(signed ? VBScriptHelpers.Rem32 : VBScriptHelpers.URem32)}({left}, {right})",
-          IrBinaryOp.And => signed ? $"{this.Use(VBScriptHelpers.And32)}({left}, {right})" : $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.And32)}({left}, {right}))",
-          IrBinaryOp.Or => signed ? $"{this.Use(VBScriptHelpers.Or32)}({left}, {right})" : $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.Or32)}({left}, {right}))",
-          IrBinaryOp.Xor => signed ? $"{this.Use(VBScriptHelpers.Xor32)}({left}, {right})" : $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.Xor32)}({left}, {right}))",
-          IrBinaryOp.ShiftLeft => signed ? $"{this.Use(VBScriptHelpers.Shl32)}({left}, {right})" : $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.Shl32)}({left}, {right}))",
-          IrBinaryOp.ShiftRight when signed => $"{this.Use(VBScriptHelpers.Shr32)}({left}, {right})",
-          IrBinaryOp.ShiftRight => $"{this.Use(VBScriptHelpers.UShr32)}({left}, {right})",
-          IrBinaryOp.ShiftRightLogical => signed ? $"{this.Use(VBScriptHelpers.I32)}({this.Use(VBScriptHelpers.UShr32)}({left}, {right}))" : $"{this.Use(VBScriptHelpers.UShr32)}({left}, {right})",
-          _ => this.EmitCheckedBinary(binary.Op, type, left, right)
-        };
-      }
-
-      // 64-bit integers via Double helpers.
-      var signed64 = type.IsSigned;
+      var signed = type.IsSigned;
       return binary.Op switch {
         IrBinaryOp.Add => this.WrapInteger(type, $"CDbl({left}) + CDbl({right})"),
         IrBinaryOp.Subtract => this.WrapInteger(type, $"CDbl({left}) - CDbl({right})"),
-        IrBinaryOp.Multiply => this.WrapInteger(type, $"CDbl({left}) * CDbl({right})"),
-        IrBinaryOp.Divide => $"{this.Use(VBScriptHelpers.Div64)}({left}, {right})",
-        IrBinaryOp.Remainder => $"{this.Use(VBScriptHelpers.Rem64)}({left}, {right})",
-        IrBinaryOp.And => signed64 ? $"{this.Use(VBScriptHelpers.And64)}({left}, {right})" : $"{this.Use(VBScriptHelpers.U64)}({this.Use(VBScriptHelpers.And64)}({left}, {right}))",
-        IrBinaryOp.Or => signed64 ? $"{this.Use(VBScriptHelpers.Or64)}({left}, {right})" : $"{this.Use(VBScriptHelpers.U64)}({this.Use(VBScriptHelpers.Or64)}({left}, {right}))",
-        IrBinaryOp.Xor => signed64 ? $"{this.Use(VBScriptHelpers.Xor64)}({left}, {right})" : $"{this.Use(VBScriptHelpers.U64)}({this.Use(VBScriptHelpers.Xor64)}({left}, {right}))",
-        IrBinaryOp.ShiftLeft => signed64 ? $"{this.Use(VBScriptHelpers.I64)}({this.Use(VBScriptHelpers.Shl64)}({left}, {right}))" : $"{this.Use(VBScriptHelpers.Shl64)}({left}, {right})",
-        IrBinaryOp.ShiftRight when signed64 => $"{this.Use(VBScriptHelpers.Shr64)}({left}, {right})",
-        IrBinaryOp.ShiftRight => $"{this.Use(VBScriptHelpers.UShr64)}({left}, {right})",
-        IrBinaryOp.ShiftRightLogical => signed64 ? $"{this.Use(VBScriptHelpers.I64)}({this.Use(VBScriptHelpers.UShr64)}({left}, {right}))" : $"{this.Use(VBScriptHelpers.UShr64)}({left}, {right})",
+        IrBinaryOp.Multiply => signed
+          ? $"{this.Use(VBScriptHelpers.Mul32)}({left}, {right})"
+          : $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.Mul32)}({left}, {right}))",
+        IrBinaryOp.Divide => $"{this.Use(signed ? VBScriptHelpers.Div32 : VBScriptHelpers.UDiv32)}({left}, {right})",
+        IrBinaryOp.Remainder => $"{this.Use(signed ? VBScriptHelpers.Rem32 : VBScriptHelpers.URem32)}({left}, {right})",
+        IrBinaryOp.And => signed ? $"{this.Use(VBScriptHelpers.And32)}({left}, {right})" : $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.And32)}({left}, {right}))",
+        IrBinaryOp.Or => signed ? $"{this.Use(VBScriptHelpers.Or32)}({left}, {right})" : $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.Or32)}({left}, {right}))",
+        IrBinaryOp.Xor => signed ? $"{this.Use(VBScriptHelpers.Xor32)}({left}, {right})" : $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.Xor32)}({left}, {right}))",
+        IrBinaryOp.ShiftLeft => signed ? $"{this.Use(VBScriptHelpers.Shl32)}({left}, {right})" : $"{this.Use(VBScriptHelpers.U32)}({this.Use(VBScriptHelpers.Shl32)}({left}, {right}))",
+        IrBinaryOp.ShiftRight when signed => $"{this.Use(VBScriptHelpers.Shr32)}({left}, {right})",
+        IrBinaryOp.ShiftRight => $"{this.Use(VBScriptHelpers.UShr32)}({left}, {right})",
+        IrBinaryOp.ShiftRightLogical => signed ? $"{this.Use(VBScriptHelpers.I32)}({this.Use(VBScriptHelpers.UShr32)}({left}, {right}))" : $"{this.Use(VBScriptHelpers.UShr32)}({left}, {right})",
         _ => this.EmitCheckedBinary(binary.Op, type, left, right)
       };
     }
@@ -198,6 +180,8 @@ public static partial class VBScriptEmitter {
     }
 
     private string EmitConvert(IrConvert convert, StringBuilder pre, int indent) {
+      if (IsWide(convert.Type) || IsWide(convert.Operand.Type))
+        return this.EmitBigConvert(convert, pre, indent);
       var operand = this.EmitExpr(convert.Operand, pre, indent);
       var target = convert.Type.Integral;
       var source = convert.Operand.Type.Integral;
@@ -231,15 +215,9 @@ public static partial class VBScriptEmitter {
     };
 
     private string EmitCall(IrCall call, StringBuilder pre, int indent) {
-      var args = this.EmitCallArguments(call.Arguments, this.ParameterSlots(this._functionMap.GetValueOrDefault(call.Function), call.Arguments.Count, 0), pre, indent);
-      return $"{this.ResolveFunctionName(call.Function)}({args})";
+      var args = this.EmitCallArguments(call.Arguments, Callees(this._functionMap.GetValueOrDefault(call.Function)), 0, pre, indent);
+      return $"{this.ResolveFunctionName(call.Function)}({string.Join(", ", args)})";
     }
-
-    /// <summary>The arguments of a call, a shared array as its holder where the parameter shares it.</summary>
-    private string EmitCallArguments(IReadOnlyList<IrExpr> arguments, IReadOnlyList<object?> parameters, StringBuilder pre, int indent)
-      => string.Join(", ", arguments.Select((a, index) => this.IsShared(parameters[index])
-        ? this.EmitHolder(a, pre, indent)
-        : this.CopyIfStruct(a.Type, this.EmitExpr(a, pre, indent), pre, indent)));
 
     private string ResolveFunctionName(string irName) => this._functionNames[irName];
 
@@ -251,6 +229,8 @@ public static partial class VBScriptEmitter {
       var newTmp = this.NewTemp("ply_new");
 
       string ComputeNew(string cur) {
+        if (IsWide(type))
+          return this.EmitBigStep(step, cur);
         var raw = $"CDbl({cur}) {delta}";
         if (type.IsFloat)
           return raw;
@@ -387,6 +367,12 @@ public static partial class VBScriptEmitter {
       pre.Append(pad).Append("Set ").Append(tmp).Append(" = New ").Append(this._typeNames[st]).Append('\n');
       for (var i = 0; i < st.Fields.Count; ++i) {
         var field = st.Fields[i];
+        if (HoldsArray(field.Type) && !this._movedIntoStructures.Contains(sn.Arguments[i]))
+          this.RefuseArrayCopy(null, sn.Arguments[i], $"the field {field.Name}", field);
+        if (this.IsShared(field)) {
+          pre.Append(SetHolder(tmp + "." + fields[field], this.EmitHolder(sn.Arguments[i], pre, indent), pad));
+          continue;
+        }
         var val = this.CopyIfStruct(field.Type, this.EmitExpr(sn.Arguments[i], pre, indent), pre, indent);
         pre.Append(this.Store(field.Type, tmp + "." + fields[field], val, pad, true));
       }
@@ -395,6 +381,7 @@ public static partial class VBScriptEmitter {
 
     private string EmitPlace(IrExpr target, StringBuilder pre, int indent) {
       if (target is IrArrayLoad load) {
+        load = this.Order([load.Array, load.Index], _ => true, -1, pre, indent) is { } ordered ? (IrArrayLoad)IrTree.With(load, ordered) : load;
         var arr = this.EmitExpr(load.Array, pre, indent);
         var idx = this.EmitExpr(load.Index, pre, indent);
         pre.Append(Indent(indent)).Append("Call ").Append(this.Use(VBScriptHelpers.CheckIdx)).Append('(').Append(arr).Append(", ").Append(idx).Append(")\n");
@@ -455,15 +442,12 @@ public static partial class VBScriptEmitter {
       }
 
       var factory = this._ctorFactories[objNew.Constructor];
-      var args = this.EmitCallArguments(objNew.Arguments, this.ParameterSlots(this._functionMap.GetValueOrDefault(objNew.Constructor.Function), objNew.Arguments.Count, 1), pre, indent);
-      return $"{factory}({args})";
+      var args = this.EmitCallArguments(objNew.Arguments, Callees(this._functionMap.GetValueOrDefault(objNew.Constructor.Function)), 1, pre, indent);
+      return $"{factory}({string.Join(", ", args)})";
     }
 
-    private string EmitMethodCallCore(IrMethodCall call, StringBuilder pre, int indent, bool isStatement) {
-      var parameters = this.ParameterSlots(this.Family(call).FirstOrDefault(), call.Arguments.Count, call.Target is null ? 0 : 1);
-      var evalArgs = call.Arguments.Select((a, index) => this.IsShared(parameters[index])
-        ? this.EmitHolder(a, pre, indent)
-        : this.CopyIfStruct(a.Type, this.EmitExpr(a, pre, indent), pre, indent)).ToList();
+    private string EmitMethodCallCore(IrMethodCall call, StringBuilder pre, int indent) {
+      var evalArgs = this.EmitCallArguments(call.Arguments, this.Family(call), call.Target is null ? 0 : 1, pre, indent);
       if (call.Target is null)
         return $"{this.ResolveFunctionName(call.Method.Function)}({string.Join(", ", evalArgs)})";
 
@@ -477,7 +461,6 @@ public static partial class VBScriptEmitter {
       }
 
       var slot = this._methodSlotNames[call.Method.Root];
-      _ = isStatement;
       return $"{tmp}.{slot}({string.Join(", ", evalArgs)})";
     }
 
@@ -504,6 +487,8 @@ public static partial class VBScriptEmitter {
     }
 
     private string EmitIsAbsent(IrExpr value, StringBuilder pre, int indent) {
+      if (this.IsSharedArray(value))
+        return this.EmitHolder(value, pre, indent) + ".IsNone";
       var expr = this.EmitExpr(value, pre, indent);
       return NeedsSet(value.Type) ? $"(({expr}) Is Nothing)" : $"IsNull({expr})";
     }
@@ -587,6 +572,8 @@ public static partial class VBScriptEmitter {
       var r = this.EmitExpr(eq.Right, pre, indent);
       if (eq.Left.Type.Representation == IrType.String)
         return $"(StrComp({l}, {r}, 0) = 0)";
+      if (IsWide(eq.Left.Type))
+        return $"({this.Use(VBScriptBigHelpers.Compare)}({l}, {r}) = 0)";
       return $"(({l}) = ({r}))";
     }
 
@@ -596,6 +583,8 @@ public static partial class VBScriptEmitter {
       var r = this.EmitExpr(cmp.Right, pre, indent);
       if (cmp.Left.Type.Representation == IrType.String)
         return $"StrComp({l}, {r}, 0)";
+      if (IsWide(cmp.Left.Type))
+        return $"CLng({this.Use(VBScriptBigHelpers.Compare)}({l}, {r}))";
       var lv = this.NewTemp("ply_cl");
       var rv = this.NewTemp("ply_cr");
       var res = this.NewTemp("ply_cm");
@@ -612,33 +601,90 @@ public static partial class VBScriptEmitter {
     }
 
     /// <summary>
-    /// A statement intrinsic. The array one changes, when shared, goes through a temporary that is
-    /// written back to its holder, as VBScript passes the member of an object by value (#1785).
+    /// A statement intrinsic. An array it changes that VBScript would pass by value - of a shared
+    /// holder (#1785), of a field, of a captured or a viewed variable (#3381) - goes through a
+    /// temporary that is written back, taken after every argument has been evaluated.
     /// </summary>
     private void EmitVoidIntrinsic(IrIntrinsic intrinsic, StringBuilder pre, int indent) {
-      var pad = Indent(indent);
+      if (FilledOnTheSpot(intrinsic) is { } view) {
+        this.EmitFill(view, intrinsic.Arguments[1], pre, indent);
+        return;
+      }
+
       var changed = intrinsic.Op switch {
         IrIntrinsicOp.ArrayCopy => 2,
         IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig => 0,
         _ => -1
       };
-      var writeBack = "";
+      var place = (Text: "", IsVariable: true);
       var args = new string[intrinsic.Arguments.Count];
       for (var index = 0; index < args.Length; ++index) {
         var argument = intrinsic.Arguments[index];
-        if (index == changed && argument.Type.IsArray && this.MayBeShared(argument)) {
-          var holder = this.EmitChangedHolder(argument, pre, indent);
-          var copy = this.NewTemp("ply_a");
-          pre.Append(pad).Append(copy).Append(" = ").Append(holder).Append(".a\n");
-          writeBack = $"{pad}{holder}.a = {copy}\n";
-          args[index] = copy;
-        } else {
+        if (index == changed && argument.Type.IsArray)
+          args[index] = (place = this.EmitChangedPlace(argument, pre, indent)).Text;
+        else
           args[index] = this.EmitExpr(argument, pre, indent);
-        }
       }
 
-      this.EmitVoidIntrinsic(intrinsic, args, pre, indent);
-      pre.Append(writeBack);
+      this.WithVariable(place, pre, indent, variable => {
+        if (changed >= 0)
+          args[changed] = variable ?? args[changed];
+        this.EmitVoidIntrinsic(intrinsic, args, pre, indent);
+      });
+    }
+
+    /// <summary>The place of an array an intrinsic changes, and whether it is a variable VBScript passes <c>ByRef</c>.</summary>
+    private (string Text, bool IsVariable) EmitChangedPlace(IrExpr array, StringBuilder pre, int indent) {
+      if (this.MayBeShared(array))
+        return (this.EmitChangedHolder(array, pre, indent) + ".a", false);
+      array = this.StoredInto(array, pre, indent);
+      return array switch {
+        IrFieldLoad => (this.EmitPlace(array, pre, indent), false),
+        IrLocalRef { Local: var local } when this._boxedLocals.Contains(local) || this._arrayBoxedLocals.Contains(local) => (this.EmitLocalRead(local), false),
+        _ => (this.EmitExpr(array, pre, indent), true)
+      };
+    }
+
+    /// <summary>Writes a change of a place: through a temporary written back where the place is no variable, for which the change is given <see langword="null"/>.</summary>
+    private void WithVariable((string Text, bool IsVariable) place, StringBuilder pre, int indent, Action<string?> change) {
+      if (place.IsVariable) {
+        change(null);
+        return;
+      }
+
+      var copy = this.NewTemp("ply_a");
+      this.LeaveOnRaise(pre, Indent(indent));
+      pre.Append(Indent(indent)).Append(copy).Append(" = ").Append(place.Text).Append('\n');
+      change(copy);
+      this.LeaveOnRaise(pre, Indent(indent));
+      pre.Append(Indent(indent)).Append(place.Text).Append(" = ").Append(copy).Append('\n');
+    }
+
+    /// <summary>The view of an array made only to be filled, <c>ViewFill(ViewOf(a, ...), v)</c>, or <see langword="null"/>: the array is filled in place (#3381).</summary>
+    private static IrIntrinsic? FilledOnTheSpot(IrExpr node)
+      => node is IrIntrinsic { Op: IrIntrinsicOp.ViewFill, Arguments: [IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [{ Type.IsArray: true }, ..] } view, _] } ? view : null;
+
+    /// <summary>
+    /// Fills an array, or the part a view names. The view checks its part before the value is
+    /// evaluated, so a value that may do anything comes after the check.
+    /// </summary>
+    private void EmitFill(IrIntrinsic view, IrExpr value, StringBuilder pre, int indent) {
+      var pad = Indent(indent);
+      var place = this.EmitChangedPlace(view.Arguments[0], pre, indent);
+      var start = view.Arguments.Count > 1 ? this.EmitExpr(view.Arguments[1], pre, indent) : "0";
+      var count = view.Arguments.Count > 2 ? this.EmitExpr(view.Arguments[2], pre, indent) : "Null";
+      if (view.Arguments.Count > 1 && value is not (IrConst or IrLocalRef)) {
+        var from = this.NewTemp("ply_from");
+        var length = this.NewTemp("ply_n");
+        pre.Append(pad).Append(from).Append(" = ").Append(start).Append('\n');
+        pre.Append(pad).Append(length).Append(" = ").Append(this.Use(VBScriptHelpers.PartLength)).Append('(').Append(place.Text).Append(", ").Append(from).Append(", ").Append(count).Append(")\n");
+        this.LeaveOnRaise(pre, Indent(indent));
+        (start, count) = (from, length);
+      }
+
+      var filling = this.EmitExpr(value, pre, indent);
+      this.WithVariable(place, pre, indent, variable => pre.Append(pad).Append("Call ").Append(this.Use(VBScriptHelpers.ArrFillPart)).Append('(')
+        .Append(variable ?? place.Text).Append(", ").Append(start).Append(", ").Append(count).Append(", ").Append(filling).Append(")\n"));
     }
 
     private void EmitVoidIntrinsic(IrIntrinsic intrinsic, string[] args, StringBuilder pre, int indent) {
@@ -694,10 +740,13 @@ public static partial class VBScriptEmitter {
       if (IrViews.IsViewOperation(intrinsic.Op))
         return this.EmitViewIntrinsic(intrinsic, pre, indent);
 
-      var args = intrinsic.Arguments.Select(a => this.EmitExpr(a, pre, indent)).ToArray();
+      var args = intrinsic.Arguments.Select(a => this.EmitIntegerSource(intrinsic.Op, a, pre, indent) ?? this.EmitExpr(a, pre, indent)).ToArray();
+      if (this.EmitLongIntrinsic(intrinsic, args) is { } wide)
+        return wide;
+
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayOf:
-          return $"Array({string.Join(", ", args)})";
+          return $"Array({string.Join(", ", this.EmitElements(intrinsic, args))})";
 
         case IrIntrinsicOp.Abs: {
           var t = intrinsic.Type.Integral;
@@ -743,6 +792,12 @@ public static partial class VBScriptEmitter {
 
         case IrIntrinsicOp.IsNegative:
           return $"{this.Use(VBScriptHelpers.IsNegative)}({args[0]})";
+
+        case IrIntrinsicOp.FloatBits:
+          return $"{this.Use(intrinsic.Type.IsLong ? VBScriptFloatBitHelpers.Bits64 : VBScriptFloatBitHelpers.Bits32)}({args[0]})";
+
+        case IrIntrinsicOp.BitsFloat:
+          return $"{this.Use(intrinsic.Arguments[0].Type.IsLong ? VBScriptFloatBitHelpers.Number64 : VBScriptFloatBitHelpers.Number32)}({args[0]})";
 
         case IrIntrinsicOp.ToInt32:
           return $"{this.Use(VBScriptHelpers.I32)}(Fix(CDbl({args[0]})))";
@@ -803,6 +858,12 @@ public static partial class VBScriptEmitter {
         case IrIntrinsicOp.FormatBoolEcma:
           return $"LCase({this.Use(VBScriptHelpers.FmtBool)}({args[0]}))";
 
+        case IrIntrinsicOp.ParseIntEcma:
+          return this.EmitParseInt(args, "False");
+
+        case IrIntrinsicOp.RegexTest:
+          return this.EmitRegexTest(intrinsic, args[0]);
+
         // Visual Basic's own conversions, which VBScript's CStr, CDbl and Round are.
         case IrIntrinsicOp.FormatVisualBasic:
           return $"{this.Use(VBScriptHelpers.FmtVb)}({(intrinsic.Arguments[0].Type.Representation == IrType.F32 ? "CSng" : "CDbl")}({args[0]}), {args[1]})";
@@ -827,6 +888,7 @@ public static partial class VBScriptEmitter {
 
     private string EmitStringIntrinsic(IrIntrinsic intrinsic, string[] args) {
       string Needle(int index) => intrinsic.Arguments[index].Type.Representation == IrType.String ? args[index] : $"ChrW({args[index]})";
+      string Trim(int mode) => $"{this.Use(VBScriptHelpers.StrTrim)}({args[0]}, {mode}, {(StringOperations.SetOf(intrinsic) == WhitespaceSet.Ecma ? "True" : "False")})";
       return intrinsic.Op switch {
         IrIntrinsicOp.StrLength => $"Len({args[0]})",
         IrIntrinsicOp.StrCodeUnitAt => $"{this.Use(VBScriptHelpers.StrUnit)}({args[0]}, {args[1]})",
@@ -851,9 +913,9 @@ public static partial class VBScriptEmitter {
         IrIntrinsicOp.StrReplaceFirst => $"{this.Use(VBScriptHelpers.StrReplaceFirst)}({args[0]}, {args[1]}, {args[2]})",
         IrIntrinsicOp.StrSplit => $"{this.Use(VBScriptHelpers.StrSplit)}({args[0]}, {Needle(1)}, {args[2]})",
         IrIntrinsicOp.StrJoin => $"Join({args[1]}, {args[0]})",
-        IrIntrinsicOp.StrTrim => $"{this.Use(VBScriptHelpers.StrTrim)}({args[0]}, 0)",
-        IrIntrinsicOp.StrTrimStart => $"{this.Use(VBScriptHelpers.StrTrim)}({args[0]}, 1)",
-        IrIntrinsicOp.StrTrimEnd => $"{this.Use(VBScriptHelpers.StrTrim)}({args[0]}, 2)",
+        IrIntrinsicOp.StrTrim => Trim(0),
+        IrIntrinsicOp.StrTrimStart => Trim(1),
+        IrIntrinsicOp.StrTrimEnd => Trim(2),
         IrIntrinsicOp.StrPadStart => $"{this.Use(VBScriptHelpers.StrPad)}({args[0]}, {args[1]}, {args[2]}, True)",
         _ => $"{this.Use(VBScriptHelpers.StrPad)}({args[0]}, {args[1]}, {args[2]}, False)"
       };
@@ -864,6 +926,8 @@ public static partial class VBScriptEmitter {
       var pad = Indent(indent);
       switch (intrinsic.Op) {
         case IrIntrinsicOp.EnumHasFlag:
+          if (enumType.Underlying.IsLong)
+            return $"({this.Use(VBScriptBigHelpers.Compare)}({this.Use(VBScriptBigHelpers.And)}({args[0]}, {args[1]}), {args[1]}) = 0)";
           return $"({this.Use(VBScriptHelpers.And32)}({args[0]}, {args[1]}) = {this.Use(VBScriptHelpers.I32)}({args[1]}))";
         case IrIntrinsicOp.EnumNames:
           return $"Array({string.Join(", ", enumType.Ordered.Select(m => VBScriptNaming.StringLiteral(m.Name)))})";
@@ -873,17 +937,19 @@ public static partial class VBScriptEmitter {
           var v = this.NewTemp("ply_ev");
           var res = this.NewTemp("ply_ed");
           pre.Append(pad).Append(v).Append(" = ").Append(args[0]).Append('\n');
-          var checks = enumType.Members.Select(m => $"{v} = {FormatIntLiteral(enumType.Underlying, m.Value)}");
+          var checks = enumType.Members.Select(m => enumType.Underlying.IsLong
+            ? $"{this.Use(VBScriptBigHelpers.Compare)}({v}, {FormatIntLiteral(enumType.Underlying, m.Value)}) = 0"
+            : $"{v} = {FormatIntLiteral(enumType.Underlying, m.Value)}");
           pre.Append(pad).Append(res).Append(" = (").AppendJoin(" Or ", checks).Append(")\n");
           return res;
         }
         case IrIntrinsicOp.EnumToString: {
           var v = this.NewTemp("ply_ev");
           var res = this.NewTemp("ply_es");
-          pre.Append(pad).Append(v).Append(" = ").Append(args[0]).Append('\n');
+          pre.Append(pad).Append(v).Append(" = ").Append(enumType.Underlying.IsLong ? this.EmitBigText(args[0]) : args[0]).Append('\n');
           pre.Append(pad).Append("Select Case ").Append(v).Append('\n');
           foreach (var m in enumType.Members)
-            pre.Append(Indent(indent + 1)).Append("Case ").Append(FormatIntLiteral(enumType.Underlying, m.Value))
+            pre.Append(Indent(indent + 1)).Append("Case ").Append(CaseLabel(enumType.Underlying, m.Value))
               .Append(" : ").Append(res).Append(" = ").Append(VBScriptNaming.StringLiteral(m.Name)).Append('\n');
           pre.Append(Indent(indent + 1)).Append("Case Else : ").Append(res).Append(" = CStr(").Append(v).Append(")\n");
           pre.Append(pad).Append("End Select\n");

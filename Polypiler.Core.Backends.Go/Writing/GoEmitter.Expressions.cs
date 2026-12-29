@@ -34,16 +34,19 @@ public static partial class GoEmitter {
     private static GoCall Call(GoExpr callee, params GoExpr[] arguments) => new(callee, arguments);
 
     /// <summary>A conversion to a Go type.</summary>
-    private GoCall Conversion(IrType type, GoExpr value) => new(this.TypeOf(type), [value]) { Type = type };
+    private GoCall Conversion(IrType type, GoExpr value) => new(this.TypeOf(type), [Length(value)]) { Type = type };
 
     /// <summary>Whether an expression of the tree is an untyped constant of Go: a literal, or a unary minus in front of one.</summary>
     private static bool IsUntyped(GoExpr expression) => expression is GoInt or GoFloat or GoUnary { Operand: GoInt or GoFloat };
 
+    /// <summary>Whether an expression of the tree is a constant of Go, which no statement changes: an untyped one, a text, <c>nil</c>, which gives a variable no type (#3068), or a truth value.</summary>
+    private static bool IsConstant(GoExpr expression) => IsUntyped(expression) || expression is GoString or GoIdent { Name: "nil" or "true" or "false" };
+
     /// <summary>An expression with the Go type of its IR type also where Go would give a constant another: an untyped literal is converted.</summary>
     private GoExpr Typed(GoExpr expression, IrType type) => IsUntyped(expression) ? this.Conversion(type, expression) : expression;
 
-    /// <summary>Whether a variable of a type is declared with the type: a union written as an interface, whose value would give <c>:=</c> the type of a member.</summary>
-    private static bool NeedsDeclaredType(IrType type) => type.UnionType is { } union && !IsTaggedStruct(union);
+    /// <summary>Whether a variable of a type is declared with the type: a union written as an interface, whose value would give <c>:=</c> the type of a member, or an interface, whose value may be written as the pointer to a class.</summary>
+    private static bool NeedsDeclaredType(IrType type) => type.InterfaceType is not null || (type.UnionType is { } union && !IsTaggedStruct(union));
 
     /// <summary>A temporary of the function, declared with its value in the prelude.</summary>
     private GoIdent Hoist(GoExpr value, IrType type) {
@@ -60,18 +63,26 @@ public static partial class GoEmitter {
     /// overflows its type or divides by zero.
     /// </summary>
     private GoExpr Expression(IrExpr expression) {
+      if (this._found.TryGetValue(expression, out var found))
+        return found;
+
       if (expression is IrUnary or IrBinary or IrConvert && IsConstant(expression) && Fold(this._module, expression) is { } folded)
         expression = folded;
 
-      var written = this.Written(expression);
+      var written = this.Kept(expression, this.Written(expression));
       return written.Type is null ? written with { Type = expression.Type } : written;
     }
 
-    private GoExpr Written(IrExpr expression) {
+    private GoExpr Written(IrExpr expression) => this.Nulls(expression) ?? this.Read(expression);
+
+    /// <summary>Writes an expression as Go reads it: a string held through a pointer as the pointer.</summary>
+    private GoExpr Read(IrExpr expression) {
       return expression switch {
         IrConst constant => this.Literal(constant.Type, constant.Value),
         IrStrConst text => this.Text(text.Value),
+        IrBigConst integer => this.Big(integer.Value),
         IrConstRef reference => Name(this._constants[reference.Constant.Name]),
+        IrLocalRef { Local: var list } when this._slices.Contains(list) => new GoUnary("&", Name(this.LocalName(list))),
         IrLocalRef local => Name(this.LocalName(local.Local)),
         IrGlobalRef global => Name(this._globals[global.Global]),
         IrUnary unary => this.Unary(unary),
@@ -79,32 +90,46 @@ public static partial class GoEmitter {
         IrConvert conversion => this.Convert(conversion),
         IrConditional choice => this.Conditional(choice),
         IrArrayLoad load => this.Load(load),
-        IrArrayLength length => this.Conversion(IrType.I32, Call(Name("len"), this.Expression(length.Array))),
-        IrNewArray creation => new GoCall(Name("make"), [this.TypeOf(creation.Type), this.Expression(creation.Length)]) { Type = creation.Type },
+        IrArrayLength length => this.Conversion(IrType.I32, Call(Name("len"), this.Measured(length.Array, this.Expression(length.Array)))),
+        IrNewArray { Type.Element.IsBigInt: true } creation => this.CallHelper(GoHelpers.NewBigs, creation.Type, new GoCall(Name("int"), [this.Expression(creation.Length)])),
+        IrNewArray creation => this.ArrayMade(creation),
         IrCall call => this.CallOf(call),
         IrStep step => this.Step(step),
         IrStructNew creation => this.StructNew(creation),
         IrStructDefault value => new GoComposite(this.TypeOf(value.Type), []) { Type = value.Type },
-        IrFieldLoad load => new GoSelector(this.Expression(load.Target), this.FieldName(load.Field)) { Type = load.Type },
+        IrFieldLoad load when !IsOfLibraryException(load) => new GoSelector(this.Struct(load.Target), this.FieldName(load.Field)) { Type = load.Type },
         IrStructEquals equality => this.StructEquals(equality),
+        IrGenericEquals equality => this.GenericEquals(equality),
+        IrGenericCompare order => this.GenericCompare(order),
         IrIntrinsic intrinsic => this.Intrinsic(intrinsic),
         IrLambda lambda => this.Lambda(lambda),
         IrInvoke invoke => this.Invoke(invoke),
-        IrFunctionRef reference when this._functions.TryGetValue(reference.Function, out var function) => Name(function),
+        IrArraySequence sequence => this.ArraySequence(sequence),
+        IrRef reference => this.Address(reference),
+        IrRefLoad load => this.Through(load.Reference),
+        IrFunctionRef reference when this._functions.ContainsKey(reference.Function) => this.FunctionValue(reference.Function),
         IrBind bind => this.Bind(bind),
+        IrBlockValue block => this.BlockValue(block),
         IrNull { Type.IsFunction: true } => Name("nil"),
-        IrThrowExpression thrown => new GoCall(new GoFuncLit(new GoFuncType([], [new GoField([], this.TypeOf(thrown.Type))]), new GoBlock([this.Panic(thrown.Exception)])), []),
-        _ => this.Optional(expression) ?? this.Union(expression) ?? this.Objects(expression) ?? this.Inexpressible(KindOf(expression))
+        IrThrowExpression thrown => this.Thrown(thrown),
+        IrHost operation => this.Host(operation),
+        _ => this.Optional(expression) ?? this.Union(expression) ?? this.Exceptions(expression) ?? this.Objects(expression) ?? this.Lists(expression) ?? this.Inexpressible(expression switch {
+          IrNull missing => $"Null of {missing.Type}",
+          IrIsNull test => $"IsNull of {test.Value.Type}",
+          _ => KindOf(expression)
+        })
       };
     }
 
     /// <summary>Whether an expression is made of constants and the operators Go folds at compile time.</summary>
     private static bool IsConstant(IrExpr expression) => expression switch {
-      IrConst or IrStrConst => true,
+      IrConst or IrStrConst or IrBigConst => true,
       IrConstRef reference => !reference.Constant.Type.IsArray,
       IrUnary unary => IsConstant(unary.Operand),
+      // The value of a long shift is not worth its digits, nor the time to find them.
+      IrBinary { Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight, Left.Type.IsBigInt: true } shift => IsConstant(shift.Left) && shift.Right is IrConst { Value: > -MostFoldedBits and < MostFoldedBits },
       IrBinary binary => IsConstant(binary.Left) && IsConstant(binary.Right),
-      IrConvert conversion => (conversion.Type.IsNumeric || conversion.Type.Representation == IrType.Bool) && IsConstant(conversion.Operand),
+      IrConvert conversion => (conversion.Type.IsNumeric || conversion.Type.IsBigInt || conversion.Type.Representation == IrType.Bool) && IsConstant(conversion.Operand),
       _ => false
     };
 
@@ -122,6 +147,7 @@ public static partial class GoEmitter {
       return value switch {
         bool truth => new IrConst(IrType.Bool, truth ? 1 : 0),
         string text => new IrStrConst(text),
+        BigInteger integer when integer.GetBitLength() <= MostFoldedBits => new IrBigConst(integer),
         float single => new IrConst(type, IrOperators.Bits(type, single)),
         double number => new IrConst(type, IrOperators.Bits(type, number)),
         sbyte or byte or short or ushort or int or uint or long or char => new IrConst(type, IrOperators.Wrap(type, System.Convert.ToInt64(value, CultureInfo.InvariantCulture))),
@@ -197,7 +223,9 @@ public static partial class GoEmitter {
     /// The operands of a node, left to right, in the order the IR evaluates them: Go evaluates the
     /// calls of an expression in lexical order, but not the reads of an element, a field or a global
     /// around them, nor the statements an operand needs. Where a later operand calls or needs
-    /// statements, an earlier one that reads what that could change is taken into a temporary first.
+    /// statements, an earlier one that reads what that could change, or may panic in front of what it does, is taken
+    /// into a temporary first (<see cref="IsSeenBy"/>, <see cref="IsOrdered"/>), as is one that reads a variable a closure
+    /// writes in front of any call (#3718), unless it is a call itself; a variable that none of them writes is read where it stands.
     /// </summary>
     private GoExpr[] Operands(params IReadOnlyList<IrExpr> operands) {
       var written = operands.Select(this.Capture).ToArray();
@@ -206,30 +234,62 @@ public static partial class GoEmitter {
         this._prelude.AddRange(written[index].Prelude);
         var value = written[index].Value;
         var later = Enumerable.Range(index + 1, operands.Count - index - 1);
-        var hoist = !IsUntyped(value) && operands[index] is not IrConst and not IrConstRef
-          && (later.Any(next => written[next].Prelude.Count > 0)
-            || (later.Any(next => Calls(operands[next])) && ReadsState(operands[index])));
+        var hoist = !IsConstant(value) && operands[index] is not IrConst and not IrConstRef && !this.IsFixed(operands[index])
+          && (IsPassed(operands, index) || (value is GoIdent && operands[index] is IrLocalRef { Local: { Type.IsStruct: false } local }
+            ? later.Any(next => this.MayWrite(operands[next], local))
+            : (!this.IsCalled(operands[index]) && ReadBy(operands[index]).Any(this._shared.Contains) && later.Any(next => this.Calls(operands[next]))) || later.Any(next => written[next].Prelude.Count > 0 && this.IsOrdered(operands[index], operands[next])) || (this.ReadsState(operands[index]) && later.Any(next => this.Calls(operands[next]) && this.IsSeenBy(operands[index], operands[next])))));
         results[index] = hoist ? this.Hoist(value, operands[index].Type) : value;
       }
 
       return results;
     }
 
-    /// <summary>Whether an expression calls a function of the module or a helper that may trap: what could change state or trap before an earlier read.</summary>
-    private static bool Calls(IrExpr expression) => IrTree.Nodes(expression).Any(node => node switch {
-      IrCall or IrStep or IrInvoke or IrBind => true,
-      IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => binary.Left.Type.IsInteger,
-      IrUnary { Op: IrUnaryOp.NegateChecked } => true,
-      IrConvert { Contract: not IrConversion.Wrap } => true,
+    /// <summary>Whether evaluating an expression may give a variable another value: by a step, an assignment, a call it is passed to by reference, or the call of what may run a closure that writes it.</summary>
+    private bool MayWrite(IrExpr expression, IrLocal local)
+      => IrTree.Nodes(expression).Any(node => node switch {
+        IrStep { Target: IrLocalRef stepped } => stepped.Local == local,
+        IrBind bind => bind.Local == local,
+        IrBlockValue block => Writes(block.Body, local),
+        IrCall call => PassedBy(call).Contains(local),
+        _ => false
+      }) || (this._shared.Contains(local) && this.Calls(expression));
+
+    /// <summary>Whether a block itself gives a variable another value, its closures aside.</summary>
+    private static bool Writes(IrBlock body, IrLocal local) => IrTreeStatements(body).Any(statement => statement switch {
+      IrDeclare declaration => declaration.Local == local,
+      IrAssign assignment => assignment.Local == local,
+      IrForEachCollection loop => loop.Element == local || loop.Value == local,
+      IrForEachSequence loop => loop.Element == local,
+      _ => false
+    }) || IrTree.Nodes(body).Any(node => (node is IrStep { Target: IrLocalRef stepped } && stepped.Local == local) || (node is IrBind bind && bind.Local == local) || (node is IrCall call && PassedBy(call).Contains(local)));
+
+    /// <summary>Whether an expression calls a function of the module, the host or a helper that may trap: what could change state or trap before an earlier read.</summary>
+    private bool Calls(IrExpr expression) => IrTree.Nodes(expression).Any(node => node switch {
+      IrCall or IrMethodCall or IrStep or IrInvoke or IrBind or IrHost => true,
+      IrNew created => this._makers.ContainsKey(created.Constructor.Function),
+      IrCollection { Op: IrCollectionOp.MapGet } => !this._found.ContainsKey(node),
+      IrCollection operation => IrCollections.Kind(operation.Op) != IrTypeKind.List && IrCollections.Mutates(operation.Op),
+      IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => (binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt) && !this._fitting.ContainsKey(binary),
+      IrUnary { Op: IrUnaryOp.NegateChecked } => !this._fitting.ContainsKey(node),
+      IrConvert { Contract: not IrConversion.Wrap } => !this._exact.ContainsKey(node) && !this._indexes.Contains(node) && !this._fitting.ContainsKey(node),
+      IrIntrinsic operation => ChangesElements(operation) || MayLeaveView(operation) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
+      IrArrayLength length => this.MayBeNull(length.Array),
+      IrBoundMethod { Receiver: { } receiver } => !this.IsObject(receiver),
+      IrCast { Type.IsObject: true } cast => !cast.Value.Type.IsAssignableTo(cast.Type),
       _ => false
     });
 
-    /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global.</summary>
-    private static bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => node is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength);
+    /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global, a list, a view, what a reference names, a byte of a string, the method of an interface.</summary>
+    private bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => this.IsOfBytes(node) || node is IrBoundMethod { Receiver.Type.ClassType: null } or IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrRefLoad || (node is IrCollection && !this._found.ContainsKey(node)) || (node is IrIntrinsic operation && ReadsElements(operation))
+        // The order of a panic of an operator and a call is open in Go (#3856).
+        || (node is IrBinary division && this._fitting.TryGetValue(division, out var isNeverZero) && !isNeverZero && this.NeverOverflows(division)));
 
     private GoExpr Unary(IrUnary unary) {
+      if (unary.Type.IsBigInt)
+        return NewBig(unary.Op == IrUnaryOp.BitNot ? "Not" : "Neg", this.Expression(unary.Operand));
+
       switch (unary.Op) {
-        case IrUnaryOp.NegateChecked when unary.Type.IsInteger:
+        case IrUnaryOp.NegateChecked when unary.Type.IsInteger && !this._fitting.ContainsKey(unary):
           return this.CallHelper(GoHelpers.Negated(unary.Type), unary.Type, this.Expression(unary.Operand));
         case IrUnaryOp.Negate or IrUnaryOp.NegateChecked:
           return new GoUnary("-", this.Expression(unary.Operand)) { Type = unary.Type };
@@ -287,19 +347,29 @@ public static partial class GoEmitter {
       if (binary.Op is IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr)
         return this.ShortCircuit(binary);
 
+      if (this.EmptyTest(binary) is { } empty)
+        return empty;
+
+      if (this.OrderTest(binary) is { } order)
+        return order;
+
+      if (this.PresenceTest(binary) is { } presence)
+        return presence;
+
       if (type.IsUnion && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)
         return this.UnionEquality(binary);
 
-      if (type.IsObject && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual) {
-        var operands = this.Operands(binary.Left, binary.Right);
-        return new GoBinary(operands[0], OperatorOf(binary.Op)!, operands[1]) { Type = IrType.Bool };
-      }
+      if (type.IsObject && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)
+        return this.Identity(binary.Left, binary.Right, OperatorOf(binary.Op)!);
 
-      if (type.IsBigInt || !(type.IsNumeric || type.Representation == IrType.Bool || (type.IsString && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)))
+      if (type.IsBigInt)
+        return this.BigBinary(binary);
+
+      if (!(type.IsNumeric || type.Representation == IrType.Bool || (type.IsString && binary.Op is IrBinaryOp.Equal or IrBinaryOp.NotEqual)))
         return this.Inexpressible($"{binary.Op} of {type}");
 
       switch (binary.Op) {
-        case IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked when type.IsInteger: {
+        case IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked when type.IsInteger && !this._fitting.ContainsKey(binary): {
           var operands = this.Operands(binary.Left, binary.Right);
           return this.CallHelper(GoHelpers.Checked(binary.Op, type), type, operands);
         }
@@ -334,6 +404,9 @@ public static partial class GoEmitter {
         right = this.Barrier(binary.Right, right);
       }
 
+      if (binary.Op >= IrBinaryOp.Equal && type.IsInteger)
+        (left, right) = Compared(left, right);
+
       return new GoBinary(left, op, right) { Type = binary.Type };
     }
 
@@ -354,20 +427,30 @@ public static partial class GoEmitter {
 
     /// <summary>
     /// The integer division and remainder: Go's own where it does what the IR does - an unsigned one,
-    /// or a signed one by a constant that is neither 0 nor -1 - and otherwise the helper, which traps on
+    /// a signed one by a constant that is neither 0 nor -1, or one the ranges show not to overflow (#3856) - and otherwise the helper, which traps on
     /// the quotient of the smallest value by -1 that Go wraps, and whose divisor is no constant, which
     /// Go would refuse to divide by when it is 0.
     /// </summary>
     private GoExpr Division(IrBinary binary) {
       var type = binary.Left.Type;
       var operands = this.Operands(binary.Left, binary.Right);
-      var native = binary.Right is IrConst { Value: var divisor } && divisor != 0 && (!type.IsSigned || divisor != -1)
-        || (!type.IsSigned && binary.Right is not IrConst);
+      var native = Constant(binary.Right) is { } divisor ? divisor != 0 && (!type.IsSigned || divisor != -1) : !type.IsSigned || this.NeverOverflows(binary);
       if (native)
         return new GoBinary(operands[0], binary.Op == IrBinaryOp.Divide ? "/" : "%", operands[1]) { Type = type };
 
       return this.CallHelper(GoHelpers.Divided(binary.Op, type), type, operands);
     }
+
+    /// <summary>Whether a signed division never overflows. One by constants alone stays with the helper: Go refuses to compile it where they are 0.</summary>
+    private bool NeverOverflows(IrBinary binary) => this._fitting.ContainsKey(binary) && IrTree.Nodes(binary.Right).Any(node => node is not (IrConst or IrConstRef or IrConvert or IrUnary or IrBinary));
+
+    /// <summary>The value of a constant or of one of the module, widened or not; <see langword="null"/> for any other expression.</summary>
+    private static long? Constant(IrExpr expression) => expression switch {
+      IrConst constant => constant.Value,
+      IrConstRef { Constant.Values: [var value], Type.IsInteger: true } => value,
+      IrConvert { Type.IsInteger: true, Operand: IrConstRef { Type.IsInteger: true } operand } conversion when conversion.Type.Bits > operand.Type.Bits && conversion.Type.IsSigned => Constant(operand),
+      _ => null
+    };
 
     /// <summary>
     /// A shift by the IR's masked count: a constant count is masked here, any other by <c>&amp; 31</c>
@@ -400,7 +483,13 @@ public static partial class GoEmitter {
       var (right, prelude) = this.Capture(binary.Right);
       var op = binary.Op == IrBinaryOp.LogicalAnd ? "&&" : "||";
       if (prelude.Count == 0)
-        return new GoBinary(left, op, right) { Type = IrType.Bool };
+        return !this.Calls(binary) && Repeats(left) ? left
+          : BehindNil(left, op, right) is { } tests ? new GoBinary(tests, op, right) { Type = IrType.Bool }
+          : right;
+
+      // A test the chain has already is written once: ReferenceEquals(a, b) && a == b, which go vet reports.
+      bool Repeats(GoExpr chain) => GoSyntaxRewriter.Shape(chain) == GoSyntaxRewriter.Shape(right)
+        || (chain is GoBinary inner && inner.Op == op && (Repeats(inner.Left) || Repeats(inner.Right)));
 
       var result = this.Hoist(left, IrType.Bool);
       var condition = binary.Op == IrBinaryOp.LogicalAnd ? (GoExpr)result : new GoUnary("!", result);
@@ -410,47 +499,39 @@ public static partial class GoEmitter {
 
     /// <summary>The conditional: a variable assigned in the arm that runs, since Go has no conditional expression.</summary>
     private GoExpr Conditional(IrConditional choice) {
-      var condition = this.Expression(choice.Condition);
-      var (whenTrue, truePrelude) = this.Capture(choice.WhenTrue);
-      var (whenFalse, falsePrelude) = this.Capture(choice.WhenFalse);
+      if (this.IsLookup(choice)) {
+        var place = this.MapOperands(this.KeyTestOf(choice.Condition)!.Operation);
+        return new GoIndex(place[0], place[1]);
+      }
+
+      var (clause, condition, ((whenTrue, truePrelude), (whenFalse, falsePrelude))) = this.Chosen(choice, () => (this.Capture(this.As(choice.WhenTrue, choice.Type)), this.Capture(this.As(choice.WhenFalse, choice.Type))));
       var name = Name(this.Temporary());
       if (choice.WhenFalse is IrConst or IrConstRef or IrStrConst && falsePrelude.Count == 0) {
-        this._prelude.Add(new GoVarStmt(new GoValueSpec([name.Name], this.TypeOf(choice.Type), [whenFalse])));
-        this._prelude.Add(new GoIf(null, condition, new GoBlock([.. truePrelude, new GoAssign([name], "=", [whenTrue])]), null));
+        this._prelude.Add(new GoVarStmt(new GoValueSpec([name.Name], this.TypeOf(choice.Type), IsZero(choice.WhenFalse) ? [] : [whenFalse])));
+        this._prelude.Add(new GoIf(clause, condition, new GoBlock([.. truePrelude, Arm(name, whenTrue, choice.WhenTrue, choice.Type)]), null));
         return name;
       }
 
       this._prelude.Add(new GoVarStmt(new GoValueSpec([name.Name], this.TypeOf(choice.Type), [])));
-      this._prelude.Add(new GoIf(null, condition,
-        new GoBlock([.. truePrelude, new GoAssign([name], "=", [whenTrue])]),
-        new GoBlockStmt(new GoBlock([.. falsePrelude, new GoAssign([name], "=", [whenFalse])]))));
+      this._prelude.Add(new GoIf(clause, condition,
+        new GoBlock([.. truePrelude, Arm(name, whenTrue, choice.WhenTrue, choice.Type)]),
+        new GoBlockStmt(new GoBlock([.. falsePrelude, Arm(name, whenFalse, choice.WhenFalse, choice.Type)]))));
       return name;
     }
 
     private GoExpr Load(IrArrayLoad load) {
-      if (!load.Array.Type.IsArray)
+      if (!IsSlice(load.Array.Type))
         return this.Inexpressible($"ArrayLoad of {load.Array.Type}");
 
-      var operands = this.Operands(load.Array, Unclamped(load.Index));
-      return new GoIndex(operands[0], operands[1]) { Type = load.Type };
+      var operands = this.Operands(load.Array, this.Unclamped(load.Index));
+      return this.ElementAt(operands[0], operands[1]) with { Type = load.Type };
     }
-
-    /// <summary>
-    /// An index as Go takes it: a 64-bit or unsigned index that the IR clamps into 32 bits - so that
-    /// a value outside them is out of range rather than wrapped into it - is Go's index as it is, since
-    /// Go indexes with any integer type and panics on every value outside the slice.
-    /// </summary>
-    private static IrExpr Unclamped(IrExpr index) => index switch {
-      IrConvert { Type.Kind: IrTypeKind.I32, Contract: IrConversion.Wrap, Operand: IrIntrinsic { Op: IrIntrinsicOp.Clamp, Arguments: [var value, IrConst { Value: -1 }, IrConst { Value: int.MaxValue }] } } => value,
-      IrConvert { Type.Kind: IrTypeKind.I32, Contract: IrConversion.Wrap, Operand: IrIntrinsic { Op: IrIntrinsicOp.Min, Arguments: [var value, IrConst { Value: int.MaxValue }] } } when !value.Type.IsSigned => value,
-      _ => index
-    };
 
     private GoExpr CallOf(IrCall call) {
       if (!this._functions.TryGetValue(call.Function, out var name))
         return this.Inexpressible($"call of '{call.Function}'");
 
-      var arguments = this.Operands(call.Arguments);
+      var arguments = this.Operands(this._byName.TryGetValue(call.Function, out var called) ? [.. this.As(call.Arguments, called, 0)] : call.Arguments);
       return new GoCall(Name(name), arguments) { Type = call.Type };
     }
 
@@ -464,11 +545,12 @@ public static partial class GoEmitter {
         case IrLocalRef or IrGlobalRef:
           target = this.Expression(step.Target);
           break;
-        case IrArrayLoad { Array.Type.IsArray: true } element: {
-          var operands = this.Operands(element.Array, element.Index);
+        case IrArrayLoad element when IsSlice(element.Array.Type): {
+          var position = this.Unclamped(element.Index);
+          var operands = this.Operands(element.Array, position);
           var array = operands[0] is GoIdent ? operands[0] : this.Hoist(operands[0], element.Array.Type);
-          var index = operands[1] is GoIdent || IsUntyped(operands[1]) ? operands[1] : this.Hoist(operands[1], element.Index.Type);
-          target = new GoIndex(array, index) { Type = step.Type };
+          var index = operands[1] is GoIdent || IsUntyped(operands[1]) ? operands[1] : this.Hoist(operands[1], position.Type);
+          target = this.ElementAt(array, index) with { Type = step.Type };
           break;
         }
         default:
@@ -502,72 +584,41 @@ public static partial class GoEmitter {
       if (creation.Type.Declaration is not IrStructType structure)
         return this.Inexpressible($"StructNew of {creation.Type}");
 
-      var arguments = this.Operands(creation.Arguments);
+      var arguments = this.Operands([.. creation.Arguments.Zip(structure.Fields, (argument, field) => this.As(argument, field.Type))]);
       var elements = structure.Fields.Select((field, index) => (GoExpr)new GoKeyValue(Name(this.FieldName(field)), arguments[index])).ToList();
       return new GoComposite(this.TypeOf(creation.Type), elements) { Type = creation.Type };
     }
 
     /// <summary>
-    /// The equality of two structs: Go's <c>==</c> where it compares as the IR does, and otherwise a
-    /// generated function that compares the floating-point fields so that a NaN equals a NaN, as the IR's
-    /// equality does. A struct with an array field has no equality in Go.
-    /// </summary>
-    private GoExpr StructEquals(IrStructEquals equality) {
-      var operands = this.Operands(equality.Left, equality.Right);
-      if (equality.Left.Type.Declaration is not IrStructType structure)
-        return this.Inexpressible($"StructEquals of {equality.Left.Type}");
-
-      if (Fields(structure).Any(field => field.Type.IsArray || !(field.Type.IsNumeric || field.Type.Representation == IrType.Bool || field.Type.IsStruct || field.Type.IsString)))
-        return this.Inexpressible($"StructEquals of {structure.Name}, which has a field Go cannot compare");
-
-      if (!Fields(structure).Any(field => field.Type.IsFloat))
-        return new GoBinary(operands[0], "==", operands[1]) { Type = IrType.Bool };
-
-      return new GoCall(Name(this.Equality(structure)), operands) { Type = IrType.Bool };
-    }
-
-    /// <summary>Every field of a struct and of the structs it holds, depth first.</summary>
-    private static IEnumerable<IrField> Fields(IrStructType structure)
-      => structure.Fields.SelectMany(field => field.Type.Declaration is IrStructType inner ? Fields(inner).Prepend(field) : [field]);
-
-    /// <summary>The name of the generated equality of a struct type, made the first time it is needed.</summary>
-    private string Equality(IrStructType structure) {
-      if (this._equalities.TryGetValue(structure, out var name))
-        return name;
-
-      name = this.TakeHelper("plyEqual" + this._types[structure]);
-      this._equalities[structure] = name;
-      GoExpr test = Name("true");
-      var parts = new List<GoExpr>();
-      foreach (var field in structure.Fields) {
-        var field_ = this._fields[field];
-        GoExpr Left() => new GoSelector(Name("a"), field_);
-        GoExpr Right() => new GoSelector(Name("b"), field_);
-        parts.Add(field.Type switch {
-          { IsFloat: true } => new GoBinary(new GoBinary(Left(), "==", Right()), "||", new GoBinary(new GoBinary(Left(), "!=", Left()), "&&", new GoBinary(Right(), "!=", Right()))),
-          { Declaration: IrStructType inner } when Fields(inner).Any(nested => nested.Type.IsFloat) => Call(Name(this.Equality(inner)), Left(), Right()),
-          _ => new GoBinary(Left(), "==", Right())
-        });
-      }
-
-      if (parts.Count > 0)
-        test = parts.Skip(1).Aggregate(parts[0], (all, part) => new GoBinary(all, "&&", part));
-
-      var type = Name(this._types[structure]);
-      this._generated.Add(new GoFuncDecl(name, new GoFuncType([new GoField(["a", "b"], type)], [new GoField([], Name("bool"))]),
-        new GoBlock([new GoReturn([test])])) { IsHelper = true });
-      return name;
-    }
-
-    /// <summary>
     /// A conversion: between integers Go's own conversion, which wraps; a checked one through a helper;
     /// to floating point Go's own, which rounds to nearest even; from floating point to an integer a
-    /// helper that saturates or traps, since Go leaves a number outside the range to the implementation.
+    /// helper that saturates or traps, since Go leaves a number outside the range to the implementation; Go's own
+    /// where a test proves the number to be in it (<see cref="GoExactIndexes"/>).
     /// </summary>
     private GoExpr Convert(IrConvert conversion) {
       var (from, to) = (conversion.Operand.Type, conversion.Type);
-      if (!(from.IsNumeric && to.IsNumeric) || from.IsBigInt || to.IsBigInt)
+      if ((from.IsBigInt && to.IsNumeric) || (to.IsBigInt && from.IsNumeric))
+        return this.BigConversion(conversion);
+
+      if (!(from.IsNumeric && to.IsNumeric))
         return from == to ? this.Expression(conversion.Operand) : this.Inexpressible($"Convert from {from} to {to}");
+
+      if (this._exact.TryGetValue(conversion, out var exact))
+        return exact.Type.IsInteger ? this.Convert(new(to, exact, IrConversion.Wrap)) : this.Conversion(to, this.Expression(exact));
+
+      if (this._fitting.ContainsKey(conversion))
+        conversion = conversion with { Contract = IrConversion.Wrap };
+
+      var narrows = conversion.Contract == IrConversion.Wrap && from.IsInteger && to.IsInteger && to.Bits <= from.Bits && GoHelpers.GoName(from) != GoHelpers.GoName(to);
+      if (narrows) {
+        var fewest = this.Fewest(conversion);
+        // What is left may be no conversion, or one of a BigInt or a double, which is written another way.
+        if (fewest is not IrConvert { Operand.Type.IsInteger: true } remaining)
+          return this.Expression(fewest);
+
+        conversion = remaining;
+        from = conversion.Operand.Type;
+      }
 
       var value = this.Expression(conversion.Operand);
       if (from.IsFloat && to.IsInteger) {
@@ -581,34 +632,7 @@ public static partial class GoEmitter {
       if (GoHelpers.GoName(from) == GoHelpers.GoName(to))
         return value;
 
-      // Go's arithmetic on a narrow type wraps as the IR's on the wider one wrapped back: uint8(uint32(a) + uint32(b)) is a + b.
-      if (conversion.Contract == IrConversion.Wrap && to.IsInteger && to.Bits < 32 && Narrowed(conversion.Operand, to) is { } narrow)
-        return this.Expression(narrow);
-
       return this.Conversion(to, value);
-    }
-
-    /// <summary>
-    /// A computation on a wider type of values widened from a narrow one, as the same computation on the
-    /// narrow type, whose Go arithmetic wraps the same way: the sum, difference, product and the bitwise
-    /// operators, of widened values and of constants of the narrow type; <see langword="null"/> otherwise.
-    /// </summary>
-    private static IrExpr? Narrowed(IrExpr value, IrType type) {
-      switch (value) {
-        case IrConvert { Contract: IrConversion.Wrap } widened when widened.Operand.Type == type && IrOperators.Contains(widened.Type, type):
-          return widened.Operand;
-        case IrConst constant when constant.Type.IsInteger && IrOperators.Number(constant.Type, constant.Value) >= IrOperators.Minimum(type)
-          && IrOperators.Number(constant.Type, constant.Value) <= IrOperators.Maximum(type):
-          return new IrConst(type, constant.Value);
-        case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor } binary: {
-          var (left, right) = (Narrowed(binary.Left, type), Narrowed(binary.Right, type));
-          return left is null || right is null || (left is IrConst && right is IrConst) ? null : new IrBinary(binary.Op, left, right);
-        }
-        case IrUnary { Op: IrUnaryOp.BitNot } complement when Narrowed(complement.Operand, type) is { } operand and not IrConst:
-          return new IrUnary(IrUnaryOp.BitNot, operand);
-        default:
-          return null;
-      }
     }
 
     /// <summary>
@@ -617,12 +641,21 @@ public static partial class GoEmitter {
     /// </summary>
     private GoExpr Lambda(IrLambda lambda) {
       var signature = lambda.Type.Signature!;
+      if (lambda.Parameters.Any(parameter => this.PlaceType(parameter) != parameter.Type))
+        this.Inexpressible("a parameter of a function value that is a string that may be null");
+
       var parameters = lambda.Parameters.Select(parameter => new GoField([this.LocalName(parameter)], this.TypeOf(parameter.Type))).ToList();
       IReadOnlyList<GoField> results = signature.Result.Representation == IrType.Void ? [] : [new GoField([], this.TypeOf(signature.Result))];
       this._scopes.Add([.. lambda.Parameters]);
       var saved = this._prelude;
       this._prelude = [];
-      var body = this.Statements(lambda.Body.Statements);
+      var result = this._result;
+      this._result = signature.Result;
+      var enclosed = this._enclosed;
+      this._enclosed = null;
+      var body = this.Statements(lambda.Body.Statements, ends: true);
+      this._enclosed = enclosed;
+      this._result = result;
       this._prelude = saved;
       this._scopes.RemoveAt(this._scopes.Count - 1);
       if (signature.Result.Representation == IrType.Void && body.Count > 0 && body[^1] is GoReturn { Results.Count: 0 })
@@ -636,34 +669,37 @@ public static partial class GoEmitter {
 
     /// <summary>The call of a function value: the callee first, then the arguments; Go panics on a nil one after both, as the IR traps.</summary>
     private GoExpr Invoke(IrInvoke invoke) {
-      var operands = this.Operands([invoke.Callee, .. invoke.Arguments]);
+      var operands = this.Operands([invoke.Callee, .. invoke.Arguments.Zip(invoke.Callee.Type.Signature!.Parameters, this.As)]);
       return new GoCall(operands[0], operands[1..]) { Type = invoke.Type };
     }
 
     /// <summary>An assignment that is a value: the assignment before the use, the variable its value.</summary>
     private GoExpr Bind(IrBind bind) {
-      var value = this.Expression(bind.Value);
+      var given = this.As(bind.Value, this.PlaceType(bind.Local));
+      var value = this.Expression(given);
       if (!this._read.Contains(bind.Local))
         return value;
 
       var target = Name(this.LocalName(bind.Local));
-      this._prelude.Add(new GoAssign([target], "=", [value]));
-      return target with { Type = bind.Type };
+      this._prelude.Add(new GoAssign([target], "=", [value]) { GivesType = this.GivesType(bind.Local, given, value) });
+      return target with { Type = this.PlaceType(bind.Local) };
     }
 
-    /// <summary>The panic of a thrown exception: the message of a library exception, or of the class, as the text of the trap.</summary>
-    private GoStmt Panic(IrExpr exception) {
-      var text = exception switch {
-        IrNew { Arguments: [IrStrConst message, ..] } => message.Value,
-        IrNew { Type.Declaration: IrClassType type } when IrExceptionClass.IsLibrary(type) => IrExceptionClass.DefaultMessage(type),
-        _ => null
-      };
-      if (text is null) {
-        this.Inexpressible("throw of " + KindOf(exception));
-        text = "";
-      }
+    /// <summary>A statement inside an expression: its statements in front of the statement that holds it, and the value.</summary>
+    private GoExpr BlockValue(IrBlockValue block) {
+      var statements = this.Statements(block.Body.Statements);
+      this._prelude.AddRange(statements);
+      return this.Expression(block.Value);
+    }
 
-      return new GoExprStmt(Call(Name("panic"), new GoString(text)));
+    /// <summary>A throw as a value: the call of a function literal that panics, with the statements the message needs in it.</summary>
+    private GoCall Thrown(IrThrowExpression thrown) {
+      var saved = this._prelude;
+      this._prelude = [];
+      var panic = this.Panic(thrown.Exception);
+      var body = new GoBlock([.. this._prelude, panic]);
+      this._prelude = saved;
+      return new GoCall(new GoFuncLit(new GoFuncType([], [new GoField([], this.TypeOf(thrown.Type))]), body), []);
     }
 
   }

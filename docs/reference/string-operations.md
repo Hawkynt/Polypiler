@@ -105,12 +105,32 @@ literal every match of which is one code unit of a class or a maximal run of the
 character, alone, in a group, with `{1}`, a lazy `+?` or a greedy `+` (#2473), the flag `i` included -
 and a constant replacement whose only pattern is `$$`: a function of the module per pattern walks the
 code units and replaces every match with `g` and the first without, so no backend needs a
-regular-expression engine for it; `replaceAll` without `g` is refused, as node throws a `TypeError`. An operand that the translation reads twice - the
+regular-expression engine for it; `replaceAll` without `g` is refused, as node throws a `TypeError`. A pattern anchored at
+one end is a walk from that end (#2854, #3524): `^` followed by characters and classes, each greedy with a count, as
+`/^perk[-_]?/`, or one such atom followed by `$`, as `/=+$/`. Every atom whose count varies takes no code unit an atom after
+it takes, so taking as many as it may is the match ECMA-262 finds; one that takes fewer than its count leaves the string as it is.
+With `g`, `^` changes nothing, and an atom at `$` that may match nothing matches once more after a run it took:
+`"a==".replace(/=*$/g, "x")` is `"axx"`. A pattern that would need to go back, `/^a*ab/`, stays refused. `split` by such a literal
+without a limit is a function of the module per pattern as well, which collects the pieces between the matches,
+an empty one before a match at the start and after one at the end, the whole string where nothing matches (#2743). An operand that the translation reads twice - the
 receiver and the position of `charAt`, the positions of `substring`, a needle `$&` repeats - is
 evaluated once into a local where it has an effect, the receiver first where an argument has one, so
 every effect happens once and in JavaScript's order (#2477).
+`s.localeCompare(t)` without locales or options (#3007) is ICU's root collation on ASCII strings, which node
+uses for a default locale that orders ASCII as root does (`de-DE` and `en-US` do). The weights are those
+of CLDR 48's `common/uca/allkeys_CLDR.txt` (UCA 17.0.0, node 22's ICU 78), copied into a table of the
+module (`PlyJsCollationWeights`): every ASCII code point has one collation element there, so the
+primary weights over the whole string decide first, then the secondary, then the tertiary - lower case
+before upper, `"a" < "A" < "b"` - and the control characters U+0000 to U+0008, U+000E to U+001F and
+U+007F, all of whose weights are 0, count for nothing. Punctuation and digits sort before the letters in
+the file's order (`_` before `-`, `$` last before `0`). The result is -1, 0 or 1, as V8 returns it. A
+function of the module compares the weights level by level, as numbers and never as text, so every target
+computes the same order, the byte strings of C++ included, and none uses its own collation; a comparator
+of `sort` may call it. A code unit beyond U+007F raises a
+`NotSupportedException` by name where JavaScript returns its order: the caveat `js-locale-compare`
+announces it.
 
-Refused, each by name (`PLY1102`): `localeCompare` and the locale methods (`toLocaleUpperCase`,
+Refused, each by name (`PLY1102`): `localeCompare` with locales or options and the locale methods (`toLocaleUpperCase`,
 `toLocaleLowerCase`), `normalize`, tagged templates (`String.raw`), regular expressions but the test of a
 literal and the replace of one class ([below](#regular-expressions)), the patterns
 `` $` ``, `$'` and `$n` and a replacement that is no constant, `replaceAll` with a needle that may be
@@ -166,6 +186,30 @@ A helper checks what the IR traps on and JavaScript would clamp or answer with `
 String literals are written in ASCII with `\uXXXX` escapes in both backends, so an unpaired surrogate
 survives the file.
 
+## JVM backend
+
+A `str` is a `java.lang.String`, a `u16[]` a `char[]` and a `str[]` a `String[]`. The bytecode is the same in
+`jvm/8`, `jvm/17` and `jvm/21` but for `StrRepeat`, whose member `String` has from Java 11 on. A helper is a static
+method of the module's class, written only where it is called.
+
+| IR | JVM |
+| --- | --- |
+| `StrConcat`, `StrEquals`, `StrCompareOrdinal` | `concat`, `Objects.equals`, the sign of `compareTo` |
+| `StrRepeat` | `repeat` for a constant count from 0 on; else helper `$strRepeat`, which checks the count first and on `jvm/8` fills a `StringBuilder` of the final length |
+| `StrFromCodeUnit`, `StrFromCodeUnits`, `StrToCodeUnits` | `String.valueOf` of the `char`, of the array or of its range, `toCharArray` |
+| `StrPadStart`, `StrPadEnd` | helper `$strPad`, a `StringBuilder` of the final length |
+| `StrCodePointAt`, `StrNextCodePoint` | `codePointAt`, `Character.charCount` of it |
+| `StrTrim`, `StrTrimStart`, `StrTrimEnd` | helper `$strTrim` with the table of the set; `trim` and `strip` of Java have others |
+| `StrSplit` | helper `$strSplit`; `split` of Java takes a regular expression |
+
+A negative count is an `ArithmeticException`, an index or a range outside an `IndexOutOfBoundsException`.
+
+## Go backend
+
+A `str` is a Go `string` in UTF-8, which has no form for half of a surrogate pair: an operation whose operand or
+result would be one panics with `half of a surrogate pair`. Every operation has a form ([Go backend](../architecture/GO-BACKEND.md)):
+`strings` where it answers the same question, a helper where a position, a width or a trap counts code units.
+
 ## Interpretations
 
 - A trap is the exception each backend already throws (`IndexOutOfRangeException`,
@@ -216,7 +260,21 @@ module-level `_PATTERN_1 = re.compile(…)` per distinct pattern and flags using
 the expanded sets) and tests with `_PATTERN_N.search(s) is not None`. The Rust backend compiles each
 distinct pattern and flags into static Thompson NFA bytecode and UTF-16 range tables (`PLY_REGEX_OPS_N`,
 `PLY_REGEX_RANGES_N`) executed by the dependency-free helper `ply_regex_test`, refusing oversized
-repetitions that exceed the instruction cap by name (`PLY1550`).
+repetitions that exceed the instruction cap by name (`PLY1550`). The JVM backend walks the same
+program over the UTF-16 code units in the helper `$regexTest`, its instructions and ranges string constants
+of the class: `java.util.regex` matches code points, so `^[^]$` would match a surrogate pair there. A pattern
+of more than 4096 states, or whose ranges fill more than one constant, is refused (`PLY3152`). The Go
+backend writes `var plyPattern = regexp.MustCompile(…)` per pattern and flags and tests with `MatchString`,
+and refuses a pattern that `regexp`, which matches code points, would decide otherwise (`PLY2151`,
+[Go backend](../architecture/GO-BACKEND.md#regular-expressions)).
+The C++ backend (#3207) writes a pattern that is a run of one class as a loop over the text:
+`ply_all_units(s, n, ply_unitsN)`, which is `std::all_of`, for `^c*$`, `^c+$` and `^c{n,}$`, and
+`ply_any_unit(s, ply_unitsN)`, which is `std::any_of`, for `c` and `c+`, with one `constexpr` predicate per class.
+Any other pattern is its program in `constexpr` tables, `ply_regexN` and `ply_regexN_units`, walked by
+`ply_regex_test` without heap and without backtracking. A pattern of more than 4096 instructions is refused
+(`PLY1452`). A `std::string` holds one code unit per byte there, so a class matches its units up to U+00FF.
+The VBScript backend (#3379) makes one `RegExp` of the script engine per pattern and flags,
+`Set ply_rx1 = ply_regex("…")`, from .NET's form of the pattern with `$` for `\z`, and tests with `ply_rx1.Test(s)`.
 
 ### A pattern made when the program runs
 

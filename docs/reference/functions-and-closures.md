@@ -22,6 +22,20 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
 - **Calls.** `IrInvoke(Callee, Arguments)` evaluates the callee, then the arguments left to right,
   then checks the callee: a `null` function value traps with `IrTrap.NullReference` after the
   arguments, as C# (`Invoke` throws) and JavaScript (`TypeError` "f is not a function") both do.
+- **Order in C++.** C++ leaves the order of the arguments of a call and of the operands of an operator open,
+  and evaluates the value of an assignment before its place. The C++ backend evaluates an operand that does
+  not commute with a later one into a variable of its own (#3262): in front of the statement
+  (`std::int32_t held_1 = next(); return weigh(held_1, next());`), or in a lambda called in place where the
+  operand is evaluated conditionally or again. An array or a collection is not copied for it, only the index
+  and the object it is read by are held; one whose variable a later operand gives another array is held itself. Two operands that both may trap and have no effect stay as they are,
+  so which of the two traps is raised is up to the compiler.
+  The receiver of a method call is tested for `null` before its arguments run, so where one of them is held,
+  the receiver is held in front of it, tested.
+  Where a view of a new array is held, the array is held in front of it, as a `std::span` does not keep it.
+- **Called in place.** A statement inside an expression that does not run first in its statement, and a function
+  expression without parameters called where it is made, are `[&]() -> T { … }()` in C++ (#3241). What only such
+  a lambda names stays a plain variable, without a cell. One that only assigns the variable it gives is the
+  assignment `(t = v)` (#3505); where a closure shares the variable, the value is a copy and the lambda stays.
 - **Captures.** A closure captures variables, never values: a captured local is one storage location
   that the function declaring it and every closure capturing it share. A write after the closure was
   made is seen by it (`Late(2)` is 10), a write by it is seen by everybody (`Counter()` is 123,
@@ -34,6 +48,15 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
   starts with the value the old one ended with - ECMA-262 §14.7.4.4 CreatePerIterationEnvironment,
   which a JavaScript `for (let …)` has. A C# `for` and a JavaScript `for (var …)` list none: every
   pass shares the variable (three closures of `i` in a three-pass loop give 9, not 3).
+- **Defaults.** `IrFunction.Defaults` holds the values of the last parameters that a caller in another
+  language may leave out (#2599, #2601), in their order: each a constant of its parameter's type - a
+  number, a truth value, a string, or none or null. Every call inside the module passes them all, so
+  they change nothing the IR computes. The verifier refuses more of them than the parameters after the
+  receiver, and one that is no constant of its parameter's type.
+- **Overloads.** `IrFunction.OverloadOf` names the function of the module whose name a target with
+  overloads gives this one (#2601): an overload with fewer parameters that computes the values of the
+  others, defaults that are no constants, where it is called. The verifier refuses one of itself, of a
+  missing function, of another overload, or of a function with the same parameters.
 - **Local functions.** A local function is a local of a function type that holds one lambda for good
   (`IrClosures.Held`): declared with it, or declared without a value and assigned the lambda once in
   its block. A recursive one captures its own variable, which is therefore declared first.
@@ -57,6 +80,7 @@ A signature takes no view and returns none: a closure may outlive the stack fram
 | --- | --- | --- |
 | lambda `x => …`, `(a, b) => { … }`, anonymous method `delegate (int x) { … }`, `static` lambda | `IrLambda` (a static one has no captures, which the compiler checked) | supported |
 | local function, also recursive and `static`, called before it stands | a local declared where its block starts, assigned its `IrLambda` once every variable of the block it captures is declared - before any call C# admits | supported |
+| local function that takes or returns a `Span<T>` or `ReadOnlySpan<T>` or has a `ref`, `out` or `in` parameter, and a local function such a one calls | a private function of the module, `<function>_<local>`, and `IrCall`s of it; C# output writes it as a local function again where only its function calls it. It may use no variable and no `this` of the function around it, and nothing generic around it | supported (#3101) |
 | method group of a static method of the class / of a method of a class of the file | `IrFunctionRef` / `IrBoundMethod` | supported |
 | `System.Func<…>`, `System.Action<…>` of every arity, a non-generic delegate type of the file | the function type of the signature | supported |
 | `f(x)`, `f.Invoke(x)`, a call of a local function | `IrInvoke` | supported |
@@ -64,6 +88,7 @@ A signature takes no view and returns none: a closure may outlive the stack fram
 | a generic method that takes a `Func<T, …>` | one instantiation per type argument, the function type closed ([generics](generics.md)) | supported |
 | `f += g`, `f -= g`, `f + g` | - | `PLY1002`: "a multicast delegate" |
 | `f == g` of two delegates | - | `PLY1002`: "delegate equality other than with null" |
+| a delegate type that takes or returns a span, where it is used | - | `PLY1002`: "a delegate that takes or returns a span" |
 | `ref`/`out`/`in` and `params` parameters of delegates and lambdas, `async` lambdas and local functions, generic local functions and generic delegate types, method groups of library methods | - | `PLY1002` naming it |
 
 An expression tree (`Expression<Func<…>>`) does not compile against the core library the frontend
@@ -123,8 +148,10 @@ function of the file of fewer parameters is refused as a value there.
 | `foreach` element captured | the element is a local of the loop body, a variable of its own every pass in every version | same | same | same | same | same |
 | `PerIteration`, the body never writes the variable | `for (; …; step) { int i_1 = i; … }` | same | same | same | same | same |
 | `PerIteration`, the body writes it | `for (…) { int i_1 = i; try { … } finally { i = i_1; } }` | same | same | same | same | same |
+| `Defaults` | an overload per default from the last one back, which passes the values: `f(int a) { return f(a, 2); }`; a constructor `: this(x, 4)` | same | `int b = 2`, `int? x = null` | same | same | same |
+| `OverloadOf` | an overload of the function's own name, `f(int a) { var b = a + 1; return f(a, b); }` | same | same | same | same | same |
 
-The rows are capability rows: `anonymous method` (C# 2), `lambda expression` (C# 3), `foreach
+The rows are capability rows: `anonymous method` (C# 2), `lambda expression` (C# 3), `optional parameter` (C# 4), `foreach
 iteration variable of its own per pass` (C# 5, recorded: the element is read into a body local), the
 existing `local function` (C# 7) and `static local function` (C# 8), `static anonymous function`
 (C# 9); `System.Action<T>` (net2.0), `System.Action`, `System.Func<T1…T4, TResult>` and
@@ -177,6 +204,13 @@ return x * x; }` or `delegate { … }`, is the lambda it spells to every pass.
 The rows are capability rows: `=>` (2015, replacement `function`), `let per-iteration binding`
 (2015, replacement `environment object`); `PLY1152` is unreachable for every construct of this page.
 
+## Visual Basic .NET backend
+
+`Function` and `Sub` lambdas, `AddressOf`, `System.Func` and `System.Action` (#3293): the rows of the
+[lowering table](../architecture/VISUALBASIC-BACKEND.md#visual-basic-net). A signature the framework has
+no delegate type for is refused by name (`PLY2656`), as is a lambda of statements below Visual Basic 10
+(`PLY2657`). Classic Visual Basic and VBScript have no function values.
+
 ## Known differences
 
 - A method bound to a `null` receiver traps in the IR when the value is made; the JavaScript closure
@@ -185,6 +219,13 @@ The rows are capability rows: `=>` (2015, replacement `function`), `let per-iter
   or a parameter of the function until the block ends (#2374); the import gives it a local of its own,
   renamed in the target. `var` declared twice, or a name declared twice in one block, stays refused
   ("a second declaration of x").
+- A counter a `for (var …)` header declares is one variable of the function, so the block around the
+  loop reads and writes it after the loop, where it holds what the loop left (#3685): the import declares
+  it in front of the loop. A later `for (var …)` or `var` of the name in that block, or in a block inside
+  it, assigns to the same variable; loops whose counter nothing outside them uses keep one each. A read
+  behind a loop of an inner block, which may not have run, or in a function nested after the loop stays
+  refused, also where the module has a variable or a constant of the name: the `var` hides it everywhere
+  in the function.
 - A lambda of a C# 8 or later source may hide a variable of the function around it; the C# backend
   renames the inner one where a C# 7.3 target would refuse the shadowing.
 - In ES5 the environments of the loops of a lambda body are variables of the function the lambda

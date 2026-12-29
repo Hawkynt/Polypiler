@@ -36,7 +36,7 @@ public static partial class VBScriptEmitter {
     private HashSet<IrLocal> _boxedLocals = new(ReferenceEqualityComparer.Instance);
     private HashSet<IrLocal> _addrBoxedLocals = new(ReferenceEqualityComparer.Instance);
     private HashSet<IrLocal> _arrayBoxedLocals = new(ReferenceEqualityComparer.Instance);
-    private List<(IrLocal Param, string RawName, string BoxName)> _arrayParamSyncs = [];
+    private List<string> _arrayParamSyncs = [];
     private Dictionary<string, IrFunction> _functionMap = new(StringComparer.Ordinal);
 
     private IrModule _module = null!;
@@ -59,6 +59,7 @@ public static partial class VBScriptEmitter {
     public List<Diagnostic> Problems { get; } = [];
 
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
+      module = InPlace.Restore(module);
       this._module = module;
       this._objectVariants = module.Functions.Any(function => IrTree.Nodes(function.Body).OfType<IrVariantOf>().Any(made => made.Tag == IrVariantTag.Object));
       this._sequenceVariants = module.Functions.Any(function => IrTree.Nodes(function.Body).OfType<IrVariantOf>().Any(made => made.Tag == IrVariantTag.Sequence));
@@ -69,6 +70,7 @@ public static partial class VBScriptEmitter {
 
       this._functionMap = module.Functions.ToDictionary(f => f.Name, StringComparer.Ordinal);
       this.AnalyzeSharedArrays(module);
+      this.FindFixedLocals(module);
       var classBlocks = this.EmitTypeDeclarations(module, this._functionMap);
       var functionBlocks = new List<string>(module.Functions.Count);
       foreach (var function in module.Functions)
@@ -131,41 +133,16 @@ public static partial class VBScriptEmitter {
         this.AssignFieldNames(st, st.Fields);
       }
 
-      foreach (var iface in module.Types.OfType<IrInterfaceType>()) {
-        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var method in iface.Methods)
-          this._methodSlotNames[method] = VBScriptNaming.Free(VBScriptNaming.Identifier(method.Name, "m_"), taken);
-      }
-
       var classes = OrderClasses(module.Types.OfType<IrClassType>().Where(c => !c.IsLibrary).ToList());
       foreach (var cls in classes) {
         var name = VBScriptNaming.Free(VBScriptNaming.Identifier(cls.Name, "c_"), this._moduleTaken);
         this._typeNames[cls] = name;
-        this.AssignFieldNames(cls, cls.AllFields);
-
-        var slotTaken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ply_is", "ply_equals", "ply_kind" };
-        foreach (var f in this._fieldNames[cls].Values)
-          slotTaken.Add(f);
-
-        foreach (var method in cls.Methods) {
-          if (method.IsStatic)
-            continue;
-          if (method.Overrides is { } over && this._methodSlotNames.TryGetValue(over.Root, out var baseSlot)) {
-            this._methodSlotNames[method] = baseSlot;
-            slotTaken.Add(baseSlot);
-            continue;
-          }
-          if (method.Implements.Count > 0 && this._methodSlotNames.TryGetValue(method.Implements[0], out var ifaceSlot)) {
-            this._methodSlotNames[method] = ifaceSlot;
-            slotTaken.Add(ifaceSlot);
-            continue;
-          }
-          this._methodSlotNames[method] = VBScriptNaming.Free(VBScriptNaming.Identifier(method.Name, "m_"), slotTaken);
-        }
 
         for (var i = 0; i < cls.Constructors.Count; ++i)
           this._ctorFactories[cls.Constructors[i]] = VBScriptNaming.Free($"new_{name}_{i.ToString(CultureInfo.InvariantCulture)}", this._moduleTaken);
       }
+
+      this.AssignMemberNames([.. module.Types.OfType<IrInterfaceType>()], classes);
 
       foreach (var constant in module.Constants)
         this._constNames[constant] = VBScriptNaming.Free(VBScriptNaming.Identifier(constant.Name, "k_"), this._moduleTaken);
@@ -177,20 +154,6 @@ public static partial class VBScriptEmitter {
         var raw = VBScriptNaming.Identifier(function.Name, "fn_");
         this._functionNames[function.Name] = VBScriptNaming.Free(raw, this._moduleTaken);
       }
-    }
-
-    private void AssignFieldNames(IrTypeDeclaration decl, IReadOnlyList<IrField> fields) {
-      var map = new Dictionary<IrField, string>(ReferenceEqualityComparer.Instance);
-      var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ply_clone", "ply_equals", "ply_is", "ply_kind" };
-      foreach (var field in fields) {
-        if (field == IrExceptionClass.Message)
-          map[field] = "Message";
-        else if (field == IrExceptionClass.InnerException)
-          map[field] = "InnerException";
-        else
-          map[field] = VBScriptNaming.Free(VBScriptNaming.Identifier(field.Name, "f_"), taken);
-      }
-      this._fieldNames[decl] = map;
     }
 
     private static List<IrClassType> OrderClasses(List<IrClassType> classes) {
@@ -213,14 +176,26 @@ public static partial class VBScriptEmitter {
       var dims = new StringBuilder();
       var init = new StringBuilder();
 
+      // A Const takes a literal alone; a value that is a call is a variable set at the start.
+      void Define(string name, string literal) {
+        if (IsPureConstLiteral(literal)) {
+          consts.Append("Const ").Append(name).Append(" = ").Append(literal).Append('\n');
+          return;
+        }
+
+        dims.Append("Dim ").Append(name).Append('\n');
+        init.Append("  ").Append(name).Append(" = ").Append(literal).Append('\n');
+      }
+
       foreach (var @enum in module.Types.OfType<IrEnumType>()) {
         foreach (var member in @enum.Members)
-          consts.Append("Const ").Append(this._enumMembers[@enum][member]).Append(" = ")
-            .Append(FormatIntLiteral(@enum.Underlying, member.Value)).Append('\n');
+          Define(this._enumMembers[@enum][member], FormatIntLiteral(@enum.Underlying, member.Value));
       }
 
       foreach (var constant in module.Constants) {
         var name = this._constNames[constant];
+        if (constant.Values.Any(value => IsNaN(constant.Type.Element ?? constant.Type, value)))
+          this.ReportConstruct($"NaN in the constant {constant.Name}");
         if (constant.Type.IsArray) {
           dims.Append("Dim ").Append(name).Append('\n');
           var elem = constant.Type.Element!;
@@ -232,12 +207,7 @@ public static partial class VBScriptEmitter {
           var lit = constant.Type.Representation == IrType.String
             ? VBScriptNaming.StringLiteral(constant.Strings[0])
             : FormatScalarLiteral(constant.Type, constant.Values[0]);
-          if (IsPureConstLiteral(lit)) {
-            consts.Append("Const ").Append(name).Append(" = ").Append(lit).Append('\n');
-          } else {
-            dims.Append("Dim ").Append(name).Append('\n');
-            init.Append("  ").Append(name).Append(" = ").Append(lit).Append('\n');
-          }
+          Define(name, lit);
         }
       }
 
@@ -246,8 +216,6 @@ public static partial class VBScriptEmitter {
       this._tempCounter = 0;
       var globalInitStmts = new StringBuilder();
       foreach (var global in module.Globals) {
-        if (!this.CheckType(global.Type, global.Name))
-          continue;
         var name = this._globalNames[global];
         dims.Append("Dim ").Append(name).Append('\n');
         if (global.Initializer is { } shared)
@@ -270,7 +238,9 @@ public static partial class VBScriptEmitter {
       if (module.Initializer is { } initFn && this._functionNames.TryGetValue(initFn, out var vbsInit))
         init.Append("  Call ").Append(vbsInit).Append("()\n");
 
-      return (consts.ToString(), dims.ToString(), init.ToString());
+      var regexes = this.EmitRegexes();
+      var integers = this.EmitBigConstants();
+      return (consts.ToString(), regexes.Dims + integers.Dims + dims, regexes.Init + integers.Init + init);
     }
 
     private static bool IsPureConstLiteral(string literal)
@@ -280,9 +250,6 @@ public static partial class VBScriptEmitter {
       var text = new StringBuilder();
 
       foreach (var st in module.Types.OfType<IrStructType>()) {
-        foreach (var f in st.Fields)
-          this.CheckType(f.Type, st.Name);
-
         var name = this._typeNames[st];
         var fields = this._fieldNames[st];
         text.Append("Class ").Append(name).Append('\n');
@@ -291,7 +258,7 @@ public static partial class VBScriptEmitter {
 
         text.Append("  Private Sub Class_Initialize()\n");
         foreach (var field in st.Fields)
-          text.Append(this.Store(field.Type, fields[field], this.DefaultValue(field.Type), "    "));
+          text.Append(this.IsShared(field) ? SetHolder(fields[field], this.EmptyHolder(), "    ") : this.Store(field.Type, fields[field], this.DefaultValue(field.Type), "    "));
         text.Append("  End Sub\n");
 
         text.Append("  Public Function ply_clone()\n");
@@ -301,7 +268,7 @@ public static partial class VBScriptEmitter {
           if (field.Type.IsStruct)
             text.Append("    Set c.").Append(fname).Append(" = ").Append(fname).Append(".ply_clone()\n");
           else
-            text.Append("    ").Append(AssignPrefix(field.Type)).Append("c.").Append(fname).Append(" = ").Append(fname).Append('\n');
+            text.Append("    ").Append(this.IsShared(field) ? "Set " : AssignPrefix(field.Type)).Append("c.").Append(fname).Append(" = ").Append(fname).Append('\n');
         }
         text.Append("    Set ply_clone = c\n  End Function\n");
 
@@ -314,9 +281,6 @@ public static partial class VBScriptEmitter {
 
       var classes = OrderClasses(module.Types.OfType<IrClassType>().Where(c => !c.IsLibrary).ToList());
       foreach (var cls in classes) {
-        foreach (var f in cls.AllFields)
-          this.CheckType(f.Type, cls.Name);
-
         var name = this._typeNames[cls];
         var fields = this._fieldNames[cls];
         var isEx = IrExceptionClass.IsException(cls);
@@ -338,30 +302,13 @@ public static partial class VBScriptEmitter {
         text.Append("    ply_is = (").AppendJoin(" Or ", matches.Select(m => $"t = {VBScriptNaming.StringLiteral(m)}")).Append(")\n");
         text.Append("  End Function\n");
 
-        var emittedSlots = new HashSet<IrMethod>(ReferenceEqualityComparer.Instance);
-        foreach (var ancestor in cls.Lineage) {
-          foreach (var method in ancestor.Methods) {
-            if (method.IsStatic || !emittedSlots.Add(method.Root))
-              continue;
-            var selected = cls.Select(method);
-            if (selected.Dispatch == IrDispatch.Abstract)
-              continue;
-            var fn = functionMap[selected.Function];
-            var slotName = this._methodSlotNames[method.Root];
-            var targetFn = this._functionNames[selected.Function];
-            var extraParams = fn.Parameters.Skip(1).Select((p, idx) => $"{(p.Type.IsArray ? "ByRef" : "ByVal")} p_{idx.ToString(CultureInfo.InvariantCulture)}").ToList();
-            var argNames = new[] { "Me" }.Concat(Enumerable.Range(0, extraParams.Count).Select(idx => $"p_{idx.ToString(CultureInfo.InvariantCulture)}"));
-            if (fn.ReturnType == IrType.Void) {
-              text.Append("  Public Sub ").Append(slotName).Append('(').AppendJoin(", ", extraParams).Append(")\n");
-              text.Append("    Call ").Append(targetFn).Append('(').AppendJoin(", ", argNames).Append(")\n");
-              text.Append("  End Sub\n");
-            } else {
-              text.Append("  Public Function ").Append(slotName).Append('(').AppendJoin(", ", extraParams).Append(")\n");
-              text.Append("    ").Append(this.IsShared(fn) ? "Set " : AssignPrefix(fn.ReturnType)).Append(slotName).Append(" = ").Append(targetFn).Append('(').AppendJoin(", ", argNames).Append(")\n");
-              text.Append("  End Function\n");
-            }
-          }
-        }
+        var slots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var method in cls.Lineage.SelectMany(ancestor => ancestor.Methods).Where(method => !method.IsStatic))
+          this.EmitSlot(this._methodSlotNames[method.Root], cls.Select(method), slots, text);
+        // A method that implements members of several names answers to each of them.
+        foreach (var member in cls.AllInterfaces.SelectMany(type => type.Methods))
+          if (cls.Implementation(member) is { } implementation && this._methodSlotNames.TryGetValue(member, out var slot))
+            this.EmitSlot(slot, cls.Select(implementation), slots, text);
 
         if (cls.IsRecord) {
           text.Append("  Public Function ply_equals(ByVal other)\n");
@@ -391,15 +338,35 @@ public static partial class VBScriptEmitter {
       return text.ToString();
     }
 
+    /// <summary>The member of a class that calls the function of a method, unless the class has the member already.</summary>
+    private void EmitSlot(string slot, IrMethod method, HashSet<string> written, StringBuilder text) {
+      if (method.Dispatch == IrDispatch.Abstract || !written.Add(slot))
+        return;
+
+      var function = this._functionMap[method.Function];
+      var target = this._functionNames[method.Function];
+      var parameters = function.Parameters.Skip(1).Select((parameter, index) => $"{(parameter.Type.IsArray ? "ByRef" : "ByVal")} p_{index.ToString(CultureInfo.InvariantCulture)}").ToList();
+      var arguments = string.Join(", ", Enumerable.Range(0, parameters.Count).Select(index => $"p_{index.ToString(CultureInfo.InvariantCulture)}").Prepend("Me"));
+      var kind = function.ReturnType == IrType.Void ? "Sub" : "Function";
+      text.Append("  Public ").Append(kind).Append(' ').Append(slot).Append('(').AppendJoin(", ", parameters).Append(")\n    ");
+      if (function.ReturnType == IrType.Void)
+        text.Append("Call ");
+      else
+        text.Append(this.IsShared(function) ? "Set " : AssignPrefix(function.ReturnType)).Append(slot).Append(" = ");
+      text.Append(target).Append('(').Append(arguments).Append(")\n  End ").Append(kind).Append('\n');
+    }
+
     private void EmitFieldEqualsCheck(IrField field, string fname, StringBuilder text) {
       if (field.Type.IsStruct)
         text.Append("    If Not ").Append(fname).Append(".ply_equals(other.").Append(fname).Append(") Then ply_equals = False : Exit Function\n");
       else if (field.Type.Representation == IrType.String)
         text.Append("    If StrComp(").Append(fname).Append(", other.").Append(fname).Append(", 0) <> 0 Then ply_equals = False : Exit Function\n");
-      else if (field.Type.IsArray && this.IsShared(field))
-        text.Append("    If Not ").Append(this.Use(VBScriptHelpers.ArrEq)).Append('(').Append(fname).Append(".a, other.").Append(fname).Append(".a) Then ply_equals = False : Exit Function\n");
+      else if (IsWide(field.Type))
+        text.Append("    If ").Append(this.Use(VBScriptBigHelpers.Compare)).Append('(').Append(fname).Append(", other.").Append(fname).Append(") <> 0 Then ply_equals = False : Exit Function\n");
+      else if (this.IsShared(field))
+        text.Append("    If Not ").Append(this.Use(IsWide((field.Type.Underlying ?? field.Type).Element!) ? VBScriptBigHelpers.ArrayEquals : VBScriptHelpers.ArrEq)).Append('(').Append(fname).Append(".a, other.").Append(fname).Append(".a) Then ply_equals = False : Exit Function\n");
       else if (field.Type.IsArray)
-        text.Append("    If Not ").Append(this.Use(VBScriptHelpers.ArrEq)).Append('(').Append(fname).Append(", other.").Append(fname).Append(") Then ply_equals = False : Exit Function\n");
+        text.Append("    If Not ").Append(this.Use(IsWide(field.Type.Element!) ? VBScriptBigHelpers.ArrayEquals : VBScriptHelpers.ArrEq)).Append('(').Append(fname).Append(", other.").Append(fname).Append(") Then ply_equals = False : Exit Function\n");
       else if (NeedsSet(field.Type))
         text.Append("    If Not (").Append(fname).Append(" Is other.").Append(fname).Append(") Then ply_equals = False : Exit Function\n");
       else
@@ -430,51 +397,15 @@ public static partial class VBScriptEmitter {
 
       // Reserve the function name itself so a local never shadows the return assignment target!
       this._localTaken.Add(this._currentFunctionVbsName);
-
-      if (!this.CheckType(function.ReturnType, function.Name))
-        return "";
-      foreach (var p in function.Parameters)
-        this.CheckType(p.Type, function.Name);
-      foreach (var l in function.Locals)
-        this.CheckType(l.Type, function.Name);
+      this.ReserveUsedNames(function.Body);
 
       this.AnalyzeBodyStorage(function.Parameters, function.Locals, function.Body);
       this.AnalyzeArrayCopies(function);
       this.RefuseCollectionArrayCopies(function);
       this._resultSlot = function;
 
-      var paramDecls = new List<string>(function.Parameters.Count);
       var prologue = new StringBuilder();
-      foreach (var p in function.Parameters) {
-        var pname = VBScriptNaming.Free(VBScriptNaming.Identifier(p.Name), this._localTaken);
-        this._locals[p] = pname;
-        if (this._boxedLocals.Contains(p)) {
-          this.Use(VBScriptHelpers.Cell);
-          var rawName = VBScriptNaming.Free("ply_p_" + pname, this._localTaken);
-          paramDecls.Add($"{(p.Type.IsArray ? "ByRef" : "ByVal")} {rawName}");
-          this._declaredDims.Add(pname);
-          prologue.Append("  Set ").Append(pname).Append(" = New ply_Cell\n");
-          prologue.Append(this.Store(p.Type, pname + ".Val", rawName, "  ", true));
-        } else if (this._addrBoxedLocals.Contains(p)) {
-          this.Use(VBScriptHelpers.SpanSupport);
-          var rawName = VBScriptNaming.Free("ply_p_" + pname, this._localTaken);
-          paramDecls.Add($"ByVal {rawName}");
-          this._declaredDims.Add(pname);
-          prologue.Append("  Set ").Append(pname).Append(" = ply_buf_single(").Append(rawName).Append(", ")
-            .Append(ElemKindCode(p.Type)).Append(", ").Append(p.Type.Size.ToString(CultureInfo.InvariantCulture)).Append(")\n");
-        } else if (this._arrayBoxedLocals.Contains(p)) {
-          this.Use(VBScriptHelpers.SpanSupport);
-          var rawName = VBScriptNaming.Free("ply_p_" + pname, this._localTaken);
-          paramDecls.Add($"ByRef {rawName}");
-          this._declaredDims.Add(pname);
-          this._arrayParamSyncs.Add((p, rawName, pname));
-          var elem = p.Type.Element!;
-          prologue.Append("  Set ").Append(pname).Append(" = ply_buf_wrap(").Append(rawName).Append(", ")
-            .Append(ElemKindCode(elem)).Append(", ").Append(elem.Size.ToString(CultureInfo.InvariantCulture)).Append(")\n");
-        } else {
-          paramDecls.Add($"{(p.Type.IsArray && !this.IsShared(p) || this._sequenceVariants && StoresIntoItsArray(function, p) ? "ByRef" : "ByVal")} {pname}");
-        }
-      }
+      var paramDecls = this.EmitParameters(function.Parameters, function.Body, p => p.Type.IsArray && !this.IsShared(p) ? ArrayPassing(function.Body, p) : this._sequenceVariants && StoresIntoItsArray(function, p) ? "ByRef" : "ByVal", prologue, "  ");
 
       foreach (var l in function.Locals) {
         var lname = VBScriptNaming.Free(VBScriptNaming.Identifier(l.Name), this._localTaken);
@@ -537,37 +468,8 @@ public static partial class VBScriptEmitter {
       if (this._arrayParamSyncs.Count == 0)
         return;
       var pad = Indent(indent);
-      foreach (var (_, rawName, boxName) in this._arrayParamSyncs)
-        text.Append(pad).Append("If Not ").Append(boxName).Append(".IsNullArr Then ").Append(rawName).Append(" = ").Append(boxName).Append(".Data\n");
-    }
-
-    private bool CheckType(IrType type, string context) {
-      if (type.IsArray)
-        return this.CheckType(type.Element!, context);
-      if (type.IsOptional)
-        return this.CheckType(type.Underlying!, context);
-      if (type.IsCollection) {
-        var ok = true;
-        if (type.Key is { } key)
-          ok &= this.CheckType(key, context);
-        return ok & this.CheckType(type.Element!, context);
-      }
-      if (type.IsLazySequence || type.IsAsync || type.IsView || type.IsMemory || type.IsPointer)
-        return type.Element is null || type.Element.Representation == IrType.Void || this.CheckType(type.Element, context);
-      if (type.IsFunction) {
-        var sig = type.Signature!;
-        var ok = sig.Result.Representation == IrType.Void || this.CheckType(sig.Result, context);
-        foreach (var p in sig.Parameters)
-          ok &= this.CheckType(p, context);
-        return ok;
-      }
-
-      if (type.Kind == IrTypeKind.BigInt) {
-        this.Problems.Add(Diagnostic.Create(UnsupportedType, null, type.ToString(), this._profile.Name) with { Cause = context });
-        return false;
-      }
-
-      return true;
+      foreach (var sync in this._arrayParamSyncs)
+        text.Append(pad).Append(sync);
     }
 
     private string ReportConstruct(string name) {
@@ -643,27 +545,28 @@ public static partial class VBScriptEmitter {
     }
 
     private static string FormatIntLiteral(IrType type, long value) {
-      if (type.Representation == IrType.U64)
-        return $"CDbl({((ulong)value).ToString(CultureInfo.InvariantCulture)}.0)";
+      if (type.IsLong)
+        return BigLiteral(LongValue(type, value));
       if (type.Representation == IrType.U32) {
         var u = (uint)value;
         return u > int.MaxValue ? $"CDbl({u.ToString(CultureInfo.InvariantCulture)}.0)" : u.ToString(CultureInfo.InvariantCulture);
       }
-      if (type.Representation == IrType.I64)
-        return value is < int.MinValue or > int.MaxValue
-          ? $"CDbl({value.ToString(CultureInfo.InvariantCulture)}.0)"
-          : value.ToString(CultureInfo.InvariantCulture);
       return value.ToString(CultureInfo.InvariantCulture);
     }
 
+    /// <summary>The integer a constant of 64 bits stands for.</summary>
+    private static System.Numerics.BigInteger LongValue(IrType type, long value) => type.IsSigned ? value : unchecked((ulong)value);
+
+    /// <summary>
+    /// The label of a <c>Case</c>: of 64 bits the digits in quotes, as the value selected on is written
+    /// out as text, since <c>Select Case</c> compares no arrays.
+    /// </summary>
+    private static string CaseLabel(IrType type, long value)
+      => type.IsLong ? VBScriptNaming.StringLiteral(LongValue(type, value).ToString(CultureInfo.InvariantCulture)) : FormatIntLiteral(type, value);
+
     private static string FormatFloatLiteral(double value) {
-      if (double.IsNaN(value))
-        return "0.0";
-      if (double.IsPositiveInfinity(value))
-        return "1.79769313486231E+308";
-      if (double.IsNegativeInfinity(value))
-        return "-1.79769313486231E+308";
-      var text = value.ToString("R", CultureInfo.InvariantCulture);
+      // VBScript has no infinity: the largest Double of its sign compares as it does with every other number (#3389).
+      var text = Math.Clamp(value, double.MinValue, double.MaxValue).ToString("R", CultureInfo.InvariantCulture);
       if (!text.Contains('.') && !text.Contains('E') && !text.Contains('e'))
         text += ".0";
       return text;

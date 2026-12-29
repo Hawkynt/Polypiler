@@ -8,6 +8,7 @@ using Polypiler.Tooling.Bench;
 using Polypiler.Tooling.Commands;
 using Polypiler.Tooling.Cost;
 using Polypiler.Tooling.Fuzz;
+using Polypiler.Tooling.Machine;
 using Polypiler.Tooling.Permutations;
 using Polypiler.Tooling.Rebuild;
 using Polypiler.Tooling.Report;
@@ -52,6 +53,7 @@ public static class Program {
       output.WriteLine($"       {Name} {ErrorCatalogueCommand.Verb} {CapabilityMatrixCommand.Report} [--report <file>] [--out <file>] [--check]");
       output.WriteLine($"       {Name} {ErrorCatalogueCommand.Verb} {DashboardCommand.Report} --runs <dir> --commit <sha> --capabilities <file> --out <dir>");
       output.WriteLine($"       {Name} {ErrorCatalogueCommand.Verb} {ShowcaseCommand.Report} [--examples <dir>] [--out <file>] [--polypiler <path>] [--targets <a,b,...>] [--check]");
+      output.WriteLine($"       {Name} {ErrorCatalogueCommand.Verb} {SupportMatrixCommand.Report} [--polypiler <path>] [--check]");
       output.WriteLine($"       {Name} {SpecCommand.Verb} validate [--root <dir>] [--family <folder>] [--diagnostics text|json]");
       output.WriteLine($"       {Name} {SpecCommand.Verb} {SpecCommand.FeatureNames} [--check]");
       output.WriteLine($"       {Name} {CorpusCommand.Verb} import [--source <dir>]... [--update-lock] [--fixture <id>]...");
@@ -62,9 +64,11 @@ public static class Program {
       output.WriteLine($"       {Name} {FuzzCommand.Verb} minimize --target <id> --input <file> [--assembly <path>]...");
       output.WriteLine($"       {Name} {FuzzCommand.Verb} replay [--target <id>] [--assembly <path>]...");
       output.WriteLine($"       {Name} {CiCommand.Verb} audit [--root <dir>]");
-      output.WriteLine($"       {Name} {CiCommand.Verb} matrix (--changed <file> | --all) [--root <dir>]");
+      output.WriteLine($"       {Name} {CiCommand.Verb} matrix (--changed <file> | --all) [--tier full|push] [--root <dir>]");
+      output.WriteLine($"       {Name} {CiCommand.Verb} explain --changed <file> [--root <dir>]");
       output.WriteLine($"       {Name} {CiCommand.Verb} env --layer <name> [--root <dir>]");
       output.WriteLine($"       {Name} {CiCommand.Verb} coverage --reports <dir> [--shards <n>] [--min-line <percent>] [--min-branch <percent>]");
+      output.WriteLine($"       {Name} {TestCommand.Verb} focus [--root <dir>] [--base <ref> | --changed <file>] [--layer <name>] [--print-filter | --run]");
       output.WriteLine($"       {Name} {IntegrityCommand.Verb} check [--base <git ref>]");
       output.WriteLine($"       {Name} {IntegrityCommand.Verb} seal <path>...");
       output.WriteLine($"       {Name} {LicensesCommand.Verb} scan --mode corpus|distribution [--root <dir>] [--report <file>] [--policy <file>]");
@@ -78,6 +82,7 @@ public static class Program {
       output.WriteLine($"       {Name} {CatalogCommand.Verb} build [--spec <dir>] [--catalog <dir>] [--check]");
       output.WriteLine($"       {Name} {CatalogCommand.Verb} check [--catalog <path>]");
       output.WriteLine($"       {Name} {ImportBitPermCommand.Verb} {ImportBitPermCommand.Import} [--fixtures <dir>] [--out <dir>] [--check]");
+      output.WriteLine($"       {Name} {VectorsCommand.Verb} {VectorsCommand.Vectors} --isa x86 --fixture <dir> [--write]");
       output.WriteLine($"       {Name} {RebuildCommand.Verb} check --output <dir> [--runs <n>] [--input <path>]... [--wall-time <seconds>] [--memory <MiB>] -- <toolchain key> <args>");
       output.WriteLine($"       {Name} {RebuildCommand.Verb} compare <first dir> <second dir>");
       output.WriteLine($"       {Name} {GrammarCommand.Verb} generate <grammar> [--out <file.g.cs>] [--namespace <ns>] [--class <name>] [--profile <axis=value>]...");
@@ -111,6 +116,9 @@ public static class Program {
     if (args[0] == ErrorCatalogueCommand.Verb && args.Length > 1 && args[1] == DashboardCommand.Report)
       return DashboardCommand.Run(args[2..], output, error);
 
+    if (args[0] == ErrorCatalogueCommand.Verb && args.Length > 1 && args[1] == SupportMatrixCommand.Report)
+      return SupportMatrixCommand.Run(args[2..], output, error);
+
     if (args[0] == ErrorCatalogueCommand.Verb && args.Length > 1 && args[1] == ShowcaseCommand.Report)
       return ShowcaseCommand.Run(args[2..], output, error);
 
@@ -142,9 +150,13 @@ public static class Program {
       return new CatalogCommand().Run(args[1..], output, error);
     if (args[0] == ImportBitPermCommand.Verb)
       return ImportBitPermCommand.Run(args[1..], output, error);
+    if (args[0] == VectorsCommand.Verb)
+      return new VectorsCommand().Run(args[1..], output, error);
 
     if (args[0] == CiCommand.Verb)
       return CiCommand.Run(args[1..], output, error);
+    if (args[0] == TestCommand.Verb)
+      return TestCommand.Run(args[1..], output, error);
     if (args[0] == RebuildCommand.Verb)
       return new RebuildCommand().Run(args[1..], output, error);
     if (args[0] == GrammarCommand.Verb)

@@ -99,6 +99,7 @@ public static partial class RustEmitter {
 
     /// <summary>An IR expression.</summary>
     private RsExpression Expression(IrExpr expression) => expression switch {
+      IrHost { Op: IrHostOp.SecureRandomBytes } secure => this.SecureBytes(secure),
       IrConst constant when this._standIns.TryGetValue(constant.Type, out var parameter) => new RsCall(new RsPath(parameter + "::default"), []) { Type = constant.Type },
       IrConst constant when TypeName(constant.Type) is not null => Literal(constant),
       IrConst { Type.IsEnum: true } constant => this.EnumConstant(constant),
@@ -113,11 +114,13 @@ public static partial class RustEmitter {
       IrIntrinsic operation when RegexOperations.IsRegex(operation.Op) => this.RegexTest(operation),
       IrLocalRef reference when this._shared.Contains(reference.Local) => this.SharedRead(reference.Local),
       IrLocalRef { Type.IsBigInt: true } reference => this.BigValue(reference),
+      IrLocalRef { Type: { IsOptional: true, Underlying.IsBigInt: true } } reference => new RsMethodCall(new RsPath(this._locals[reference.Local]), "clone", []) { Type = reference.Type },
       IrBigConst constant => this.BigLiteral(constant.Value),
       IrLocalRef { Type.IsFunction: true } reference when this._nested.ContainsKey(reference.Local) => this.FunctionValue(reference),
       IrLocalRef reference when IsBuffer(reference.Type) => this.BufferValue(reference),
       IrLocalRef reference => new RsPath(this._locals[reference.Local]) { Type = reference.Type },
       IrLambda lambda => this.Closure(lambda),
+      IrHost { Op: IrHostOp.Random or IrHostOp.MonotonicClock or IrHostOp.WallClock } host => this.HostValue(host.Op),
       IrSome or IrNone or IrIsNone or IrUnwrap or IrCoalesce or IrBind => this.Optional(expression),
       IrCollection operation => this.Settled(operation, this.Collection),
       IrInvoke invoke => this.Invoke(invoke),
@@ -442,7 +445,7 @@ public static partial class RustEmitter {
         return this.Binary(lazy);
 
       // A choice in the second branch is an else if (clippy's collapsible_else_if); a branch that leaves is a statement of its block.
-      static RsBlock Branch(RsExpression value) => value is RsReturn or RsBreak or RsContinue || value is RsCall { Callee: RsPath { Name: "ply_unhandled" } }
+      static RsBlock Branch(RsExpression value) => value is RsReturn or RsBreak or RsContinue || value is RsCall { Callee: RsPath { Name: "ply_unhandled" or "ply_uncaught" or "ply_thrown" } }
         ? new RsBlock([new RsExpressionStatement(value)], null) : new RsBlock([], value);
       var otherwise = this.Expression(choice.WhenFalse);
       return new RsIf(this.Expression(choice.Condition), Branch(this.Expression(choice.WhenTrue)),

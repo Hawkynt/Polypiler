@@ -89,6 +89,15 @@ internal sealed partial class TypeInference {
         _ => false
       });
 
+  /// <summary>
+  /// What a value stored into a field is made as: where it is a local of the function, every value the local is given, so that
+  /// <c>const a = []; this.v = a</c> makes the field empty as <c>this.v = []</c> does (#2634); any other value as it stands.
+  /// </summary>
+  private static IEnumerable<Node> Making(FunctionModel model, Expression value)
+    => value is Identifier name && model.Bindings.GetValueOrDefault(name) is Variable { IsParameter: false } local
+      && model.Flows.Where(flow => flow.Kind == FlowKind.Assign && flow.Target == local).Select(flow => flow.Node).ToList() is { Count: > 0 } given
+      ? given : [value];
+
   /// <summary>Whether an expression makes an Array of no elements: <c>[]</c>, <c>new Array()</c> or <c>new Array(0)</c>.</summary>
   private static bool Empty(Node made)
     => made is ArrayExpression { Elements.Count: 0 } or NewExpression { Callee: Identifier { Name: "Array" }, Arguments: [] or [NumericLiteral { Value: 0 }] };
@@ -105,7 +114,7 @@ internal sealed partial class TypeInference {
         if ((owner.Field(key) ?? Added(owner, key, store)) is { } field) {
           value = Fresh(field.Variable.Type, store.Right, value);
           if (Binder.Compound(store.Operator) is null)
-            this.Made(field).Add(store.Right);
+            this.Made(field).UnionWith(Making(model, store.Right));
 
 
           var origin = value.IsView && Origin(store.Right) is Identifier read && model.Bindings.GetValueOrDefault(read) is Variable { Type.IsView: true } source
@@ -117,7 +126,7 @@ internal sealed partial class TypeInference {
 
         return owner.Member(MemberKind.Setter, key) is { } setter && this.ModelOf(setter).Parameters.ElementAtOrDefault(0) is { } parameter
           && ((parameter.Declared is null ? this.Pass(parameter, value, store.Right) : parameter.Declared.IsStated && this.Shape(parameter, value, store.Right))
-            | this.Alias(model, store.Right, parameter.Type));
+            | this.Nulled(parameter, value) | this.Alias(model, store.Right, parameter.Type));
       case FlowKind.FieldStep:
         var step = (UpdateExpression)flow.Node;
         var stepped = (MemberExpression)step.Argument;
@@ -127,7 +136,7 @@ internal sealed partial class TypeInference {
         var callee = (MemberExpression)call.Callee;
         // The parameters a call of a method leaves out take undefined, as those of a function do (#2495, #2521).
         if (flow.Missing)
-          return this.Of(callee.Object).Class is { } receiver && Binder.KeyOf(callee) is { } called && this.MethodOf(receiver, called) is { } omitting
+          return this.Of(callee.Object).Class is { } receiver && Binder.KeyOf(callee) is { } called && this.MethodOf(receiver, called, call) is { } omitting
             && this.ModelOf(omitting).Parameters.Skip(flow.Index).Where(parameter => parameter.Default is null || !IsLiteral(parameter.Default))
               .Aggregate(false, (changed, parameter) => changed | (parameter.Declared is null ? this.Pass(parameter, JsType.UndefinedValue, flow.Node)
                 : !this.ModelOf(omitting).IsPublic && this.Absent(parameter)));
@@ -135,11 +144,14 @@ internal sealed partial class TypeInference {
         if (this.CallbackCall(call) is not null || this.LengthFrom(call) is not null)
           return this.Callback(call, flow.Index);
 
-        return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && this.MethodOf(type, name) is { } method
+        return this.Of(callee.Object).Class is { } type && Binder.KeyOf(callee) is { } name && this.MethodOf(type, name, call) is { } method
           && this.ModelOf(method).Parameters.ElementAtOrDefault(flow.Index) is { } argument
           && ((argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node))
             | (argument.Declared is not null && this.Hint(argument, this.Of(flow.Node)))
+            | this.Nulled(argument, this.Of(flow.Node))
             | (argument.Declared is { Kind: JsKind.Array, IsStated: false } && this.Listed(argument, this.Of(flow.Node)))
+            // An object of a class above the one a method states holds the class above, as one passed to a function does (#2753, #2824).
+            | (argument.Declared is { Kind: JsKind.Object } && this.Generalized(argument, this.Of(flow.Node)))
             | this.Alias(model, flow.Node, argument.Type));
     }
   }
@@ -152,7 +164,11 @@ internal sealed partial class TypeInference {
   private static JsType Fresh(JsType? place, Node made, JsType value)
     => IsFresh(made) && value is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { Kind: JsKind.Number } given } && (given.IsInteger || given.IsWhole)
       && place is { Kind: JsKind.Array, IsView: false, Element: { AdmitsWhole: true } element } && JsType.Join(element, given) == element
-      ? JsType.ArrayOf(element, true) : value;
+      ? JsType.ArrayOf(element, true)
+      // An object literal of keys a typedef declares, where JSDoc states the typedef, is an object of its class, as it is lowered (#1409).
+      : place is { Kind: JsKind.Object, Class: { IsTypedef: true } typedef } && value.Kind == JsKind.Record && made is ObjectExpression literal
+        && literal.Properties.All(property => property is Property { Computed: false, Key: Identifier { Name: var key } } && typedef.OwnField(key) is not null)
+      ? place.Present : value;
 
   /// <summary>Whether an expression makes a new Array: a literal, <c>new Array(…)</c>, or the <c>fill</c> of one.</summary>
   private static bool IsFresh(Node made) => made switch {
@@ -184,16 +200,75 @@ internal sealed partial class TypeInference {
   public Candidate? MethodOf(ClassModel owner, string key)
     => owner.Member(MemberKind.Method, key) ?? this.DeclaringMethod(owner, key)?.Member(MemberKind.Method, key);
 
+  /// <summary>The method a call of an object of a class calls, the specialisation of the kind of its argument (#2744) where it is one.</summary>
+  public Candidate? MethodOf(ClassModel owner, string key, CallExpression call) => this.MethodOf(owner, key) is { } method ? this.Specialised(method, call) : null;
+
+  /// <summary>
+  /// Of the specialisations of one method of the source (#2744), the one a call calls: whose alternative is of the kind of the value
+  /// the call passes for the parameter; the method itself where it is no specialisation or no alternative is of that kind.
+  /// </summary>
+  public Candidate Specialised(Candidate method, CallExpression call) {
+    if (method.Alternatives is not { } alternatives)
+      return method;
+
+    var position = method.Function.Params.ToList().FindIndex(declared => declared is Identifier { Name: var name } && alternatives.ContainsKey(name));
+    if (call.Arguments.ElementAtOrDefault(position) is not Expression argument)
+      return method;
+
+    var given = this.Of(argument);
+    var kind = given.Kind != JsKind.Null && given.IsAbsent ? given.Present.Kind : given.Kind;
+    return method.Class!.Members.FirstOrDefault(other => other.Key == method.Key && other.Member == method.Member && other.IsStatic == method.IsStatic && other.Alternatives is not null
+      && this.ModelOf(other).Parameters.ElementAtOrDefault(position)?.Declared?.Kind == kind) ?? method;
+  }
+
   /// <summary>
   /// The class below a class that declares a property the class itself lacks (#2437): the nearest one, from which every other class
   /// that declares it derives; <see langword="null"/> where none does or two unrelated ones do. An object of the class read
   /// for the property is one of that class - <c>this.algorithm.LC</c> of the instance of an algorithm whose field states
   /// the framework's base class - and an object of no such class, which JavaScript reads undefined of, traps.
   /// </summary>
-  public ClassModel? Declaring(ClassModel owner, string key) {
+  public ClassModel? Declaring(ClassModel owner, string key) => this.Declarings(owner, key) is [var nearest] ? nearest : null;
+
+  /// <summary>
+  /// Every class below a class that declares a property the class itself lacks, nearest first (#3556): those no other declaring
+  /// class is above, in the order the file declares them - deoxys-ii's two algorithm classes, which each declare
+  /// <c>SupportedKeySizes</c> below the framework's <c>AeadAlgorithm</c>. Empty where none does.
+  /// </summary>
+  public List<ClassModel> Declarings(ClassModel owner, string key) {
     var declaring = this.Classes.Values.Where(type => type != owner && type.Lineage.Contains(owner)
       && (type.Field(key) is not null || type.Member(MemberKind.Getter, key) is not null)).ToList();
-    return declaring.Where(type => !declaring.Exists(other => other != type && type.Lineage.Contains(other))).ToList() is [var nearest] ? nearest : null;
+    return [.. declaring.Where(type => !declaring.Exists(other => other != type && type.Lineage.Contains(other)))];
+  }
+
+  /// <summary>
+  /// The fields a read of a property may reach, which what is stored into the Array it reads widens or grows (#3556): the field of
+  /// the class the object is of, else that of every nearest class below that declares it. Empty where it reads no field.
+  /// </summary>
+  private List<ClassField> FieldsOf(MemberExpression read) {
+    if (this.Of(read.Object).Class is not { } owner || Binder.KeyOf(read) is not { } key)
+      return [];
+
+    if (owner.Field(key) is { } own)
+      return [own];
+
+    return [.. this.Declarings(owner, key).Select(type => type.Field(key)).OfType<ClassField>()];
+  }
+
+  /// <summary>
+  /// Whether an object of a class has a method of a key, as <c>if (cipherInstance.Dispose)</c> asks (#2823): true where the class
+  /// has the method, own or inherited, and neither it nor a class below has a field or an accessor of the key, which could make
+  /// the property something else; false where no class from it down has anything of the key; <see langword="null"/> where only
+  /// the class of the object could tell.
+  /// </summary>
+  public bool? HasMethod(ClassModel owner, string key) {
+    bool Other(ClassModel type) => type.Field(key) is not null || type.Member(MemberKind.Getter, key) is not null || type.Member(MemberKind.Setter, key) is not null;
+    var below = this.Classes.Values.Where(type => type.Lineage.Contains(owner)).Append(owner).ToList();
+    if (below.Exists(Other))
+      return null;
+    if (owner.Member(MemberKind.Method, key) is not null)
+      return true;
+
+    return below.Exists(type => type.Member(MemberKind.Method, key) is not null) ? null : false;
   }
 
   /// <summary>The type of a property read of an object: a field, or the result of a getter; nothing for anything else.</summary>
@@ -207,8 +282,37 @@ internal sealed partial class TypeInference {
     if (owner.Member(MemberKind.Getter, key) is { } getter)
       return this.ResultOf(this.ModelOf(getter));
 
-    return this.Declaring(owner, key) is { } below ? this.MemberType(below, member) : JsType.Unknown;
+    // The name of an error no store names is the native error's own (#3703).
+    if (key == "name" && owner.Lineage.Any(ancestor => ancestor.IsLibrary))
+      return JsType.String;
+
+    if (this.Declaring(owner, key) is { } below) {
+      // An object of a class above the one that declares the property reads it as undefined, as JavaScript does (#2931).
+      var type = this.MemberType(below, member);
+      return this.MadeAbove(owner, below) ? JsType.Join(type, JsType.UndefinedValue) : type;
+    }
+
+    // One that unrelated classes below declare is what they declare, joined: the lowering reads it as the class the object is (#3556);
+    // an object of none of them reads undefined, as one of a class above does (#2931).
+    if (this.Declarings(owner, key) is not { Count: > 1 } siblings)
+      return JsType.Unknown;
+
+    var joined = siblings.Select(type => this.MemberType(type, member)).Aggregate(JsType.Join);
+    return this.MadeOutside(owner, siblings) ? JsType.Join(joined, JsType.UndefinedValue) : joined;
   }
+
+  /// <summary>
+  /// Whether the file makes an object of a class that is the class or derives from it but not from the class below (#2931): such an
+  /// object may be where a property only the class below has is read, and JavaScript reads undefined of it.
+  /// </summary>
+  public bool MadeAbove(ClassModel owner, ClassModel below) => this.MadeOutside(owner, [below]);
+
+  /// <summary>
+  /// Whether the file makes an object of the class, or of one derived from it, that derives from none of the classes below (#3556):
+  /// such an object reads a property only those classes have as undefined.
+  /// </summary>
+  public bool MadeOutside(ClassModel owner, IReadOnlyCollection<ClassModel> below)
+    => this._models.Values.Append(this.Initializers).Any(model => model?.Made.Any(made => made.Lineage.Contains(owner) && !below.Any(made.Lineage.Contains)) == true);
 
   /// <summary>
   /// The type of a call of a constructor or a method of a base class - nothing, or the method's
@@ -258,7 +362,13 @@ internal sealed partial class TypeInference {
         foreach (var parameter in parameters.Where(parameter => parameter.Entry != entry))
           // A stated T[] takes the kind of array the overrides are passed, its elements staying the stated ones (#1374).
           changed |= parameter.Declared is null ? this.Pass(parameter, entry, parameter.Declaration)
-            : parameter.Declared.IsStated && this.Shape(parameter, entry, parameter.Declaration);
+            : (parameter.Declared.IsStated && this.Shape(parameter, entry, parameter.Declaration))
+              // A stated class gives way to the class above that one of the methods holds, so an override keeps its signature (#2753).
+              | (parameter.Declared.Kind == JsKind.Object && this.Generalized(parameter, entry));
+        // A null passed for an optional parameter of one of them may reach every other one (#2936).
+        if (parameters.Exists(parameter => parameter.Entry.MayBeNull))
+          foreach (var parameter in parameters)
+            changed |= this.Nulled(parameter, JsType.Null);
       }
     }
 

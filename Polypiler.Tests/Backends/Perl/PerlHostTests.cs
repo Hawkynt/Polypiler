@@ -46,32 +46,26 @@ public sealed class PerlHostTests {
       Proc::leave(3);
       print "not reached\n";
       """);
-    if (exit is null)
-      return;
-
     Assert.That(stderr, Is.EqualTo("warned\n"));
     Assert.That(stdout, Is.EqualTo("h\u00e9 \u20ac \ud83d\ude00 \ufffd!\n"));
     Assert.That(exit, Is.EqualTo(3));
   }
 
-  [TestCase(IrHostOp.WallClock)]
+  [TestCase(IrHostOp.LocalOffset)]
   [TestCase(IrHostOp.Input)]
   public void FilesAndClock_AreRefused(IrHostOp op) {
-    var module = new IrModule("Refused", [Function("f", IrType.Void, [], new IrExprStmt(IrHost.Of(op)), new IrReturn(null))]);
+    var module = new IrModule("Refused", [Function("f", IrType.Void, [], new IrExprStmt(op == IrHostOp.LocalOffset ? IrHost.Of(op, new IrConst(IrType.I64, 0L)) : IrHost.Of(op)), new IrReturn(null))]);
     Assert.That(Problems(module), Has.Some.Contains($"PLY1751: operation '{IrHostOperations.Name(op)}'"));
   }
 
-  private static (int? Exit, string Stdout, string Stderr) Run(string moduleSource, string driverBody) {
-    if (!File.Exists("/usr/bin/perl"))
-      return (null, "", "");
-
+  private static (int Exit, string Stdout, string Stderr) Run(string moduleSource, string driverBody) {
     var dir = Path.Combine(Path.GetTempPath(), "polypiler-perl-host-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(dir);
     try {
       File.WriteAllText(Path.Combine(dir, "Proc.pm"), moduleSource);
       var script = Path.Combine(dir, "run.pl");
       File.WriteAllText(script, $"use strict;\nuse warnings;\nuse lib '.';\nuse File::Spec;\nuse Proc;\n{driverBody}\n");
-      var psi = new ProcessStartInfo("/usr/bin/perl") {
+      var psi = new ProcessStartInfo(PerlTool.Executable) {
         WorkingDirectory = dir,
         RedirectStandardOutput = true,
         RedirectStandardError = true,
@@ -87,7 +81,7 @@ public sealed class PerlHostTests {
       var stdout = process.StandardOutput.ReadToEnd();
       var stderr = process.StandardError.ReadToEnd();
       process.WaitForExit();
-      return (process.ExitCode, stdout, stderr);
+      return (process.ExitCode, stdout.Replace("\r\n", "\n", StringComparison.Ordinal), stderr.Replace("\r\n", "\n", StringComparison.Ordinal));
     } finally {
       Directory.Delete(dir, true);
     }

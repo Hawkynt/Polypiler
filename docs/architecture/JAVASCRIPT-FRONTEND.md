@@ -72,6 +72,7 @@ running the user's JavaScript.
 | Typed arrays | Their element type; reads and stores remain typed operations |
 | JSDoc numeric contracts | `int8`, `uint8`/`byte`, `int16`, `uint16`, `int32`/`int`, `uint32`, `int64`, `uint64`, `float32`, `number`/`float64` |
 | `boolean`/`bool`, `string` contracts | `bool` and UTF-16 `str` |
+| A branch a kind test rules out: `typeof x`, `typeof x.length`, `Array.isArray(x)` or the truth of `x`, under `!`, `&&` and `\|\|` (#2373, #2875, #2912) | Left out, and what it does says nothing of the types, where the type the inference gives `x` decides the test against it. JSDoc is a hint here, never a guarantee: the deciding type is the join of what the callers of the file pass, so one that passes `null`, a number or a string keeps the branch. Only a function nobody of the file calls takes its stated type, the type it is translated with, which its signature enforces; a value outside it is a contract violation in the target - C# throws where JavaScript would read the value - not an input the dropped branch handles |
 | Calls and assignments | Constraints propagated through parameters, locals and results |
 | Private functions called with different supported kinds | Specialized copies where the inference can separate the calls |
 | Bounded `BigInt` expressions | A fixed-width integer where the bounds prove it fits; unbounded values are refused |
@@ -86,6 +87,16 @@ and its kin convert nothing, so of a value that is no number they are false. Two
 holds both of, such as a number and an array, are still `PLY1105`. A `++` of a variant inside an
 expression and the `undefined` of a call of a function that returns nothing inside an expression are
 refused by name (`PLY1102`): the IR has no expression that both runs the effect and yields the value.
+
+A translated class is closed (#2849). A concrete class the file defines, and every method of it the
+file does not override itself, is no extension point of the translated API: code outside cannot
+subclass it to change what its methods do. The C# backend seals a class nothing in the file derives
+from and keeps a method no override reaches non-virtual, and a JVM backend makes them final. So
+a call of such a method reaches only the overrides the file defines, and an array handed to it is
+only read when every one of them only reads it (#2756); the copy of narrower numbers a caller takes
+for it (#2519) is decided in the function that hands the array on, whichever function asks. Dispatch
+stays open, and the call is no read, only through an interface or an abstract base class that is
+public and that the file never fully implements itself: one outside code is meant to implement.
 
 The distinction between a number and its integer coercion matters. A double addition is not
 silently changed to wrapping `i32` arithmetic. An inferred integer parameter also narrows the
@@ -126,6 +137,7 @@ claim that every JavaScript input has the same behavior after translation.
 | `js-param-array-inferred` | An unannotated array parameter takes the element/type contract of the arrays its calls supply |
 | `js-sort-order` | An inconsistent double comparator, including NaN cases, is given the translation's stable-sort order |
 | `js-throw-string` | Text thrown out of a function becomes an `Error` carrying that message |
+| `js-locale-compare` | `localeCompare` is ICU's root collation of ASCII strings: a string with a code unit beyond U+007F raises a `NotSupportedException` where JavaScript returns its order, and a default locale that orders ASCII otherwise than root (`da`, `lt`) gives JavaScript another order (#3007) |
 
 ## Refusals and diagnostics
 
@@ -137,7 +149,7 @@ claim that every JavaScript input has the same behavior after translation.
 | `PLY1103` | No longer raised: a `BigInt` nothing bounds is the IR's arbitrary-precision `bigint` (#2383) |
 | `PLY1104` | A requested export does not name a function; exit 3 |
 | `PLY1105` | Value kinds no variant holds both of reach one typed value (a number and an array, say); exit 3 |
-| `PLY1106` | A read may precede definite assignment; exit 3 |
+| `PLY1106` | A read may precede definite assignment; exit 3. Behind `for (;;)` and `while (true)`, what every `break` of the loop has assigned is assigned (#2915) |
 | `PLY1107` | An observed thrown value is not a supported error value; exit 3 |
 
 For example, selecting `--export missing` from the example above receives `PLY1104`. The importer

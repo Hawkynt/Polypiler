@@ -37,20 +37,44 @@ flowchart LR
 | Source | Responsibility |
 | --- | --- |
 | [CSharpFrontend.cs](../../Polypiler.Core.Frontends.CSharp/CSharpFrontend.cs) | `Import`, Roslyn references, compiler diagnostics and the source list |
-| [Lowering.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.cs) | The host class, declarations, method bodies, expressions and type mapping |
+| [Lowering.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.cs) | The module, declarations, method bodies, expressions and type mapping |
+| [Lowering.StaticClasses.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.StaticClasses.cs) | The static classes of the files, the host among them and the names of the others' members |
+| [Lowering.NestedTypes.cs](../../Polypiler.Core.Frontends.CSharp/Objects/Lowering.NestedTypes.cs) | Types nested in a class: their names, where they stand and what they use of the classes around them |
+| [Lowering.LooseMethods.cs](../../Polypiler.Core.Frontends.CSharp/References/Lowering.LooseMethods.cs) | Private and internal methods of a class with parameters by reference, as functions of the module |
+| [Lowering.ClassParts.cs](../../Polypiler.Core.Frontends.CSharp/Objects/Lowering.ClassParts.cs) | Classes declared in several `partial` parts: their members, bases and modifiers together |
+| [Lowering.TypeModules.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.TypeModules.cs) | Files that declare types and no static class: the name of the module and what of it is public |
 | [Integer/](../../Polypiler.Core.Frontends.CSharp/Integer/) | Symbol-based mapping of integer and bit APIs |
 | [Records/](../../Polypiler.Core.Frontends.CSharp/Records/), [Objects/](../../Polypiler.Core.Frontends.CSharp/Objects/) | Value records, classes and their declarations and bodies |
 | [Functions/](../../Polypiler.Core.Frontends.CSharp/Functions/), [Generics/](../../Polypiler.Core.Frontends.CSharp/Generics/) | Function values, captures and generic specialization |
 | [Globals/](../../Polypiler.Core.Frontends.CSharp/Globals/), [Interop/](../../Polypiler.Core.Frontends.CSharp/Interop/) | Module initialization and foreign function declarations |
 | [Sequences/](../../Polypiler.Core.Frontends.CSharp/Sequences/), [String/](../../Polypiler.Core.Frontends.CSharp/String/) | Iterators, LINQ, strings and number/text conversion |
+| [Globals/Lowering.Properties.cs](../../Polypiler.Core.Frontends.CSharp/Globals/Lowering.Properties.cs) | Static properties that are constants, tables among them |
+| [Lowering.Chains.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.Chains.cs) | Assignments whose value is used |
+| [Jumps/](../../Polypiler.Core.Frontends.CSharp/Jumps/) | `goto`, and the `break` and `continue` that leave more than one construct of the IR |
 | [Views/](../../Polypiler.Core.Frontends.CSharp/Views/), [Pointers/](../../Polypiler.Core.Frontends.CSharp/Pointers/) | Bounded views and unsafe source operations |
 
 ## Parsing, binding and the import boundary
 
-`CSharpFrontend.Import(path, source)` imports one file. The overload taking an ordered list of
-`CSharpSource` imports parts of the same host class; it refuses files declaring different host
-classes. Supporting types can be beside or inside that class. Namespaces and `using` directives
-are resolved by Roslyn; the module is named after the host class.
+`CSharpFrontend.Import(path, source)` imports one file; the overload taking an ordered list of
+`CSharpSource` compiles several together. They hold static classes, each in one part or several,
+beside or nested in one another, and supporting types, whose classes may have several parts too, beside or inside them and one another, or types alone. Namespaces and `using` directives are resolved by Roslyn.
+
+The host class is the first static class that is public, with every class around it, or the first
+where none is. The module is named after it and its members keep their names. A field or method of
+any other static class is named after its class as well, `Tables_Crc`, with `_2`, `_3` and so on where
+the source has that name, and is public in the module where it and its class are public. A static class
+inside a class that holds objects is named so too and is never the host. The fields
+of the other classes are initialised before the host's, in source order; an initializer that reads a
+field initialised after it is refused, as is a native function outside the host.
+
+Files without a static class make a module of their classes, records, structs, interfaces and enums.
+It is named after the first public type, or the first where none is public, followed by `Module`:
+`Rc4.cs` with the class `Rc4` makes `Rc4Module`, with `_2`, `_3` and so on where the source has that
+name. The name of the type alone would make the C# output rename the type, as its functions stand in
+a static class of the module's name. Where the source has every type `internal`, they are public in
+the module, but for private ones inside others, as nothing could be reached from outside otherwise; their members keep their visibility.
+Files that declare no such type are refused, and so are files that hold nothing but types whose form
+a use decides, such as a generic class: `a file of types that take their form from a use`.
 
 Parsing uses `LanguageVersion.Latest` of the Roslyn package shipped with the frontend. The
 documented source dialect is C# 14 on .NET 10; the target's `--profile` does not select the source
@@ -71,10 +95,26 @@ become IR operations instead of imported functions.
 | `sbyte` through `ulong`, `char`, `bool` | Fixed-width IR integers, `u16'Char` for `char` (a `u16` kept apart from `ushort`, [ADR 0011](../adr/0011-logical-type-tags.md)), and `bool`; [integer operations](../reference/integer-operations.md) |
 | `float`, `double` | `f32` and `f64`, with explicit conversions and binary32 rounding; [floating-point operations](../reference/floating-point-operations.md) |
 | Numeric arrays and supported array operations | Typed arrays with explicit indexing, copy and fill behavior |
-| `struct`, `readonly struct`, record structs | IR value records and value copies; [records](../reference/records.md) |
+| `a[i]` and `new T[n]` with a `long` or `ulong` | The index or length as an `int`. Where the form of the expression shows that it fits, it is converted; any other index is held at 2147483647, which no array reaches, so that it traps with `IndexOutOfRangeException` as in .NET (a `ulong` from 2^63 with `OverflowException`), and any other length is a checked conversion. In a table of several dimensions and behind `&` they are refused |
+| `x[^n]` of an array, a view, a list or a string | The element at the length less `n` (`Sequences/Lowering.FromEnd.cs`, #3143), read or written. `x` is a variable, or a field or an element reached from one; where the element is written, anything else is evaluated in front of the statement. A read from what a call returns, `F()[^1]`, and an `n` that may change `x` are refused by name |
+| `Array.Copy(s, t, n)`, `Array.Clear(a, i, n)`, `Array.Fill(a, v, i, n)`, `Buffer.BlockCopy` | `ArrayCopy` from index 0, and `ViewFill` of the view of the part (`Collections/Lowering.ArrayParts.cs`, #3144). `Buffer.BlockCopy` counts bytes: it is an `ArrayCopy` between two `byte[]` or two `sbyte[]` and refused for any other pair. 64-bit lengths, copies that convert and whole rows are refused |
+| `Array.Resize(ref a, n)` | Where the length differs, a new array, an `ArrayCopy` of the elements kept and a store into the place (`Collections/Lowering.ArrayResize.cs`, #3591); the same length keeps the array. `a` is a variable, a parameter passed by reference, a field or a row, of numbers or `char`. `null` becomes a new array: the test for it is left out where the source shows that the array is there (`Collections/ArrayPresence.cs`), as its length is read before on every way to the call or every write of the variable, or of the field no other code can write, makes an array. A size that may be negative is checked. Arrays of anything else, static fields, named arguments, the step of a `for`, and a size that calls or assigns behind the field of another object are refused by name |
+| `bool[]` | An array of truth values wherever an array of numbers may stand (#3194). `Array.Fill(a, v)` and `Array.Clear(a)` are a loop of stores (`Collections/Lowering.TruthArrays.cs`), as the IR fills and copies numbers only; `Array.Copy`, `CopyTo`, `Buffer.BlockCopy`, a fill or a clear of a part, and `Span<bool>` are refused |
+| `a & b`, `a \| b`, `a ^ b` of truth values, `ok &= x == y` | Both operands are evaluated (`Lowering.TruthOperators.cs`, #3195). `^` is `!=`. `&` and `\|` are `&&` and `\|\|` where the right operand neither traps nor does anything, or with the operands exchanged where that holds of the left one and the right one cannot change it; otherwise the operation on 1 and 0. Operands of the type `bool?` are refused |
+| `T[][]` of any depth over numbers, truth values or strings | Arrays whose elements are references to rows. An array is made with its rows, or `new T[n][]` is given all of them before one can be read: by a `for` over all rows or stores at the constant indices 0, 1, 2 … behind it, for a field in every constructor (`Collections/RowFill.cs`, #3122). Any other `new T[n][]`, whose missing rows .NET fills with `null`, and `Array.Fill`, `Array.Clear` and `Array.Copy` on whole rows are refused |
+| `"RIFF"u8` as a value, `"…"u8.ToArray()` | One constant table of the module per text (`Utf8_RIFF`, #3128), viewed where it is used; the copy is a new array, and as the value of a `static readonly` field a table by the rules for a list of constants |
+| `Convert.FromHexString(s)`, `Convert.FromBase64String(s)` | Of a constant text the bytes, as a list of constants: a `static readonly` field of one is a constant table (`String/Lowering.TextDecoders.cs`, #3134). A `static` method of the source that only hands its parameter on, `Hex("0A1B")`, is read as the call it stands for. Of any other text a call of a private function of the module that decodes it and throws `FormatException` with the message of .NET. The overloads that take a span are refused |
+| `Convert.ToInt32(s, 2)`, `Convert.ToInt64(s, 8)`, `Convert.ToUInt64(s, 16)` and the other integers of 8 to 64 bits, of a constant base 2, 8 or 16 | A call of a private function of the module, one per type and base, that reads the digits as the bits of the value and throws what .NET throws, with its message (`String/Lowering.RadixParsers.cs`, #3173). Base 10, a base that is no constant and the overloads without one are refused |
+| `BitConverter.GetBytes(v)`, `BitConverter.TryWriteBytes(s, v)` | A call of a private function of the module, one per type of the value, that makes the array, or that tests the length of the span, gives `false` where it is too short, and stores (`Integer/Lowering.ByteWriters.cs`, #3156). As a statement on a span that is long enough by its form - `a.AsSpan(i, 4)`, `s[4..8]`, `s.Slice(i, 4)`, a local array of a constant length or the rest of one - it is the endian store of `BinaryPrimitives.Write…` alone. `Half`, `Int128` and `UInt128` are refused |
+| `static` properties of a static class that are constants: `=> 5`, `{ get; } = 5`, `ReadOnlySpan<T> => [1, 2]`, `=> "…"u8` | A constant of the module. A table that is only indexed, measured or enumerated is a constant table and read without a view; one that is sliced, copied, passed or kept is an array of the module, made once and never written. A property that computes its value, has a setter or gives an array is refused |
+| `struct`, `readonly struct`, record structs | IR value records and value copies, their methods and computed properties functions of the module, `Rect_Right` (`Records/Lowering.StructMembers.cs`, #3217), their automatic properties fields (`Records/Lowering.StructProperties.cs`, #3218); [records](../reference/records.md#c-frontend) |
+| Value tuples of numbers, truth values, enums, structs, tuples and arrays of numbers | One struct of the module per list of element types; a deconstruction is a store per element; [tuples](../reference/records.md#value-tuples-of-c) |
+| `static readonly` tables of tuples of constants that are only read | A constant table per element that is read, [module state](../reference/module-state.md) |
 | Supported classes, record classes and interfaces | IR object identity, constructors, members and dispatch; [classes](../reference/classes.md) |
 | Nullable values and null-aware operators | Explicit optional operations; [optional values](../reference/optional-values.md) |
 | Enums | Named integer types and their operations; [enums](../reference/enums.md) |
+| `is`, `switch` expressions and pattern labels on scalars | Comparisons in the order of the source; [patterns](#patterns) |
+| `goto` forward, `goto case`, `goto default` | `break`, `continue`, flags and tests of the value; [jumps](#jumps) |
 | Delegates, lambdas and local functions | Function references and closures; [functions and closures](../reference/functions-and-closures.md) |
 | Generic methods and supported generic types | Closed instantiations, not open generic IR; [generics](../reference/generics.md) |
 | `List`, `Dictionary`, `HashSet` operations | Typed collections with their equality and enumeration contracts; [collections](../reference/collections.md) |
@@ -89,6 +129,51 @@ The body is structured IR: blocks, conditions, loops, switches, returns, excepti
 scopes. It is not a typed SSA graph with phis. Each family above has restrictions; its reference
 page describes the accepted forms and counterexamples.
 
+## Patterns
+
+`is`, `switch` expressions and the labels of `switch` statements take constant, relational, `not`, `and`,
+`or` and parenthesized patterns on integers, `char`, enums of the file, `float`, `double`, `bool` and
+`string` (constants only), with `when` clauses on arms and labels.
+
+```csharp
+static int Window(int level) => level switch { 1 => 32, 2 or 3 => 64, >= 4 and < 9 => 128, _ => throw new ArgumentException("level") };
+```
+
+- The operand is evaluated once and first. It is copied to a temporary only where it is more than a variable and
+  more than one test reads it, or where a `when` clause may write the variable.
+- A `switch` expression becomes a chain of conditional expressions whose last arm has no test. The compiler decides whether the
+  arms cover every value (`CS8509`, `CS8524`, `CS8846`, also where the source suppresses them); an expression that leaves
+  some out, for which .NET throws `SwitchExpressionException`, is refused.
+- `not > c` stays the negation of the comparison, which a NaN tells from `<= c`.
+- Refused by name (`PLY1002`): type, declaration, `var`, property, positional and list patterns inside these forms, a NaN,
+  `null` beside other patterns, patterns on a nullable value, an operand with work of its own that no pattern reads, and an
+  argument of `base(…)` or `this(…)` that would need a temporary.
+
+## Jumps
+
+The IR has no `goto`. A jump forward and a jump to another section of a `switch` become structured statements (#3234).
+
+```csharp
+switch (tail.Length) {
+  case 3: k = (uint)tail[2] << 16; goto case 2;   // if (v == 3)
+  case 2: k ^= (uint)tail[1] << 8; goto case 1;   // if (v >= 2)
+  case 1: k ^= tail[0]; break;                    // always
+}
+```
+
+- Sections that go to each other are one section of the IR, each part behind a test of the value, which is read once. It is
+  copied to a temporary only where a section may write the variable it is in.
+- A label right behind a loop or a `switch` is reached by leaving it, a label at the end of the body of a loop (`next: ;`) by
+  `continue`. A jump out of several loops sets a flag, tested behind each loop it leaves.
+- For any other label the statements a jump may skip stand in a loop of one pass, `do { … } while (false)`, which the jump
+  leaves; a `break` or `continue` of the source inside it keeps its statement by a flag.
+- A variable that skipped statements declare and that statements behind the label name is declared in front of them. One
+  declared without a value beside a `goto` starts with the default of its type, since a flag hides from the compiler of the
+  target that it is assigned; of a span, a collection or a delegate it is refused.
+- Refused by name (`PLY1002`): a `goto` backwards or to a label in another section of a `switch`, a `goto case` that is not the end of its section, sections that go to each
+  other in a circle, a variable a skipped expression declares (`out var x`, a pattern) that is named behind the label, and a
+  label in a block with a local function that is a closure.
+
 ## Semantic rules
 
 Roslyn's bound types determine promotion, signedness, overload selection for mapped APIs and
@@ -100,8 +185,30 @@ consumer's overflow settings.
 
 The importer keeps evaluation order and models traps, `try`/`catch`/`finally` and disposal in the
 IR. The [exception reference](../reference/exceptions.md) gives their cross-language mapping.
+`System.IO.InvalidDataException` and `System.ArgumentNullException`, the latter only where the source
+throws it, become classes the module declares, which the caveat `cs-exception-class` records.
+The `ThrowIf…` guards of `ArgumentOutOfRangeException` on integers and
+`ArgumentNullException.ThrowIfNull` are lowered to the check and the throw.
+An assignment to a discard, `_ = f()`, evaluates its value where that has an effect or may trap, and is
+nothing where it does not, as in `_ = unused;`.
 Unsafe source is parsed with `allowUnsafe`, but only the bounded pointer forms described in the
 pointer reference lower successfully.
+
+An assignment, simple or compound, is a value in a chain and, of a variable, in any expression. `a[i] = a[i + 1] = v` becomes one
+store after the other from the inside out: the value is computed once, and the object, the array and
+the index of an outer target are copied to a temporary only where the right side could change them or
+where evaluating them may trap. `while ((c = Next()) != 0)` assigns the variable inside the condition.
+`while ((v >>= 1) != 0)` is the same with the value `v >> 1`.
+An assignment to anything else inside a larger expression, `if ((this._count += 64) >= size)`, is a store in
+front of the statement, or at the end of the body of a `do`, and its value what was stored. It is taken where C#
+evaluates it always, once, and behind nothing that could trap or that it changes (#3859). Refused by kind are the
+others - `c && (a[0] = 2) > 1`, `a[i] + (this._n += 1)`, one in the condition of a `for`, in a `do` one to
+anything but a number in a field of `this` or behind a reference - and a discard in a chain. The steps
+`node.Count++` and `--list[i]` follow the same rules.
+
+`(a, b) = (b, a)` evaluates the arrays, the objects and the indices of its targets, then the right side, then
+stores from the left; what a store in between could change waits in a temporary, so a swap of two
+variables takes one. Neither a literal on the right side nor `var (a, b) = (x, y)` makes a struct.
 
 Number/text conversions without a provider use invariant culture in the imported module, rather
 than the caller's thread culture. The caveat `cs-invariant-culture` records this difference. A
@@ -116,13 +223,46 @@ qualification.
 | `PLY1002` | Valid C# outside the supported subset; exit 3 |
 | `PLY1003` | An overflowing constant expression (`CS0220` or `CS0221`); exit 4 |
 
-The host class is not a general overload set: same-named host methods are refused. Parameter
-modifiers such as `ref`, `out`, `in` and `params`, and default parameter values, are also refused
-by this import path. A static constructor, unsupported static property, unknown BCL call or
-unsupported type is not silently omitted. Family-specific diagnostics are listed in the
-[error catalogue](../errors/README.md).
+A call of the IR passes one argument per parameter, in parameter order. A named argument goes to the
+place of its parameter, and an argument the call leaves out is the constant of the declaration the
+compiler bound: for a virtual method, the one the static type of the receiver declares. This holds for
+methods, constructors with `this(…)` and `base(…)`, delegates and local functions. `IrFunction.Defaults`
+keeps the constants, so that C# output has the optional parameters again. A default is a number, a
+truth value, a `char`, an enum member or a string, or `null` for a nullable value, an object, an array
+or a delegate; any other, one beside an attribute such as `[CallerLineNumber]`, and named arguments
+that would change the order of effects are refused. A span or a memory whose default is `default` is an
+empty view where a call leaves it out (#3174). That is no constant `IrFunction.Defaults` could hold, so C#
+output has no default for that parameter and those before it: a caller in another file gives them.
 
-For example, a host method taking `ref int x` is valid C# but receives `PLY1002`; a source that fails
+Methods of a static class may share a name. A call or a method group reaches the overload the
+compiler bound, and every overload is a function of its own: the first public one, or the first
+where none is public, keeps the name, and any other is named after its parameters as well -
+`Decode(int)` beside `Decode(byte)` is `Decode_i32`, one that takes `ref int` `Decode_ref_i32`, one
+without parameters `Decode_void`, with `_2`, `_3` and so on where the source has that name. C#
+output gives a public overload the name of the source again (`IrFunction.OverloadOf`) where C# binds
+each call to it whatever the arguments look like: the overloads take different numbers of arguments,
+or one takes a number where the other takes an array, a span or a string. `byte` and `int` are not
+told apart, since the constant 5 is written alike for both, and `G(int a)` is not told apart from
+`G(int a, int b = 5)`, since a call may leave `b` out. Overloads of which one is generic, native or an
+intrinsic are refused.
+
+A primary constructor of a class, `class State(byte[] data, int size)`, is a constructor of that class:
+it calls the constructor of the base class, `: Base(size)`, and runs the initializers. A parameter that a
+method or an accessor uses is kept in a private field of its name - `data2` where a base class or a
+derived class has a member `data` - which is `readonly` unless a member writes it; one that only
+initializers use, or `nameof` names, is no field. Refused by name are a parameter written in an
+initializer or in an argument of the base class, a lambda in an initializer over a parameter that a member
+writes, and a primary constructor of a struct. In a derived class an initializer may read parameters where
+its value cannot trap, because C# runs it before the constructor of the base class and the IR after it.
+
+`ref`, `out` and `in` parameters are imported on methods of the static classes, on private and internal
+methods of other classes that are not generic, and on local functions that use nothing of the function around them only
+([storage references](../reference/storage-references.md)), `params` nowhere, and a default value not
+on a lambda or a positional record class. A static constructor that shows when it runs, unsupported static
+property, unknown BCL call or unsupported type is not silently omitted. Family-specific diagnostics are
+listed in the [error catalogue](../errors/README.md).
+
+For example, a host method taking `params int[] x` is valid C# but receives `PLY1002`; a source that fails
 Roslyn binding receives `PLY1000` instead. Neither result produces a usable imported module.
 
 ## Verification

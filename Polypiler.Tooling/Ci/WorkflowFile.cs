@@ -23,7 +23,12 @@ public sealed record WorkflowStep(string? Id, string? Name, string Run) {
 /// <summary>One job of a workflow and its steps in order; a job that calls a reusable workflow has none.</summary>
 /// <param name="Id">The job's key under <c>jobs</c>.</param>
 /// <param name="Steps">The steps.</param>
-public sealed record WorkflowJob(string Id, IReadOnlyList<WorkflowStep> Steps);
+public sealed record WorkflowJob(string Id, IReadOnlyList<WorkflowStep> Steps) {
+
+  /// <summary>The job's <c>if</c>, as written; <see langword="null"/> for a job that always runs.</summary>
+  public string? Condition { get; init; }
+
+}
 
 /// <summary>
 /// The jobs and steps of a GitHub Actions workflow, as far as <c>polypiler-tooling ci audit</c> reads
@@ -76,7 +81,7 @@ public sealed class WorkflowFile {
     if (document is not JsonObject root || root["jobs"] is not JsonObject jobs)
       throw new CiEnvironmentException(CiDiagnostics.Unreadable(name, "the workflow has no mapping 'jobs'"));
 
-    return new(jobs.Select(job => new WorkflowJob(job.Key, Steps(job.Value))));
+    return new(jobs.Select(job => new WorkflowJob(job.Key, Steps(job.Value)) { Condition = job.Value is JsonObject mapping ? Text(mapping["if"]) : null }));
   }
 
   private static WorkflowStep[] Steps(JsonNode? job)

@@ -133,6 +133,20 @@ public sealed class SharedStateEmitTests {
     Assert.That(RustCrates.ModuleText(RustCrates.Emit(JavaScript(Registry), Profile("rust2021", "1.59"))), Does.Contain("static PLY_LOADED: Cell<bool> = const { Cell::new(false) };"));
   }
 
+  /// <summary>
+  /// An override of a class without a trait of its own takes the Rc of the slot, and its function the struct: the Rc
+  /// is lent as it is, which Rust derefs, not as <c>&amp;*self</c> (clippy's <c>explicit_auto_deref</c>, #2897).
+  /// </summary>
+  [Test]
+  public void OverrideOfALeafClass_LendsTheRcAsItIs() {
+    var source = Registry.Replace("const all = [];", "class Other extends Base {\n      constructor() { super(); this.name = \"o\"; }\n      make() { return new Maker(new Thing(\"c\")); }\n    }\n    const all = [];")
+      .Replace("register(new Thing(\"bb\"));", "register(new Thing(\"bb\"));\n    register(new Other());");
+    var text = RustCrates.ModuleText(RustCrates.Emit(JavaScript(source)));
+    Assert.That(text, Does.Contain("        other_make(&self)\n"), text);
+    Assert.That(text, Does.Not.Contain("other_make(&*self)"), text);
+    Assert.That(text, Does.Contain("        base_make(&*self)\n"), "the trait's own slot keeps the deref");
+  }
+
   [Test]
   public void MethodThatPassesItsObjectOn_TakesItsRc() {
     var text = RustCrates.ModuleText(RustCrates.Emit(JavaScript(Registry)));

@@ -4,10 +4,12 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Polypiler.Core.Backends.Rust.Naming;
 using Polypiler.Core.Backends.Rust.Printing;
 using Polypiler.Core.Backends.Rust.Syntax;
+using Polypiler.Tooling.Toolchains;
 
 namespace Polypiler.Tooling.Cipher;
 
@@ -208,6 +210,9 @@ public sealed class KatRustApi {
   public string? Field(string type, string name)
     => this._structs.GetValueOrDefault(type)?.Fields.FirstOrDefault(field => field.Name == name && field.Visibility == "pub")?.TypeName;
 
+  /// <summary>Whether a type is a struct of the crate, a class an object is of itself, not a trait an object of many classes may be (#2671).</summary>
+  public bool IsStruct(string type) => this._structs.ContainsKey(type);
+
   /// <summary>Whether a type is another or implements it, itself or through a supertrait.</summary>
   public bool Is(string type, string ancestor) => this.Lineage(type).Contains(ancestor, StringComparer.Ordinal);
 
@@ -301,6 +306,40 @@ public static partial class KatRustCrate {
     ["u128"] = (UInt128.MinValue, UInt128.MaxValue), ["i128"] = (Int128.MinValue, Int128.MaxValue)
   };
 
+  /// <summary>
+  /// The most bytes a recorded value is written as a literal in <c>tests/kat.rs</c>: 64 KiB. Longer
+  /// bytes - kangaroo's 24 MB input among them (#3654) - go to a file of <see cref="DataFolder"/> that
+  /// <c>include_bytes!</c> reads, since rustc takes longer than the run allows on an array literal that long.
+  /// </summary>
+  public const int LiteralBytes = 64 * 1024;
+
+  /// <summary>The folder below <c>tests/</c> that holds the bytes longer than <see cref="LiteralBytes"/>.</summary>
+  public const string DataFolder = "data";
+
+  /// <summary>The file below <c>tests/</c> that holds bytes: the SHA-256 of them as its name, so equal bytes share one file.</summary>
+  public static string DataFile(byte[] bytes) => $"{DataFolder}/{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes))}.bin";
+
+  /// <summary>The bytes of a vector longer than <see cref="LiteralBytes"/>: of its steps, its input and its answer, also inside arrays and instances.</summary>
+  public static IEnumerable<byte[]> Data(KatVector vector)
+    => vector.Steps.SelectMany(step => step.Values).Append(vector.Input).Concat(vector.Answer is { } answer ? [answer] : []).SelectMany(Data);
+
+  private static IEnumerable<byte[]> Data(KatValue value) => value.Kind switch {
+    "bytes" when value.Bytes is { Length: > LiteralBytes } bytes => [bytes],
+    "array" => value.Json.GetProperty("v").EnumerateArray().SelectMany(item => Data(KatValue.Of(item))),
+    "instance" => value.Steps.SelectMany(step => step.Values).SelectMany(Data),
+    _ => []
+  };
+
+  /// <summary>The number types every byte converts to with <c>From</c>.</summary>
+  private static readonly HashSet<string> _widened = new(StringComparer.Ordinal) { "u16", "u32", "u64", "u128", "usize", "i16", "i32", "i64", "i128", "isize", "f32", "f64" };
+
+  /// <summary>Bytes longer than <see cref="LiteralBytes"/> as a vector of a wider number: <c>include_bytes!(..).iter().copied().map(f64::from).collect::&lt;Vec&lt;f64&gt;&gt;()</c>.</summary>
+  private static RsExpression Widened(byte[] bytes, string type)
+    => new RsMethodCall(new RsMethodCall(new RsMethodCall(new RsMethodCall(Included(bytes), "iter", []), "copied", []), "map", [new RsPath(type + "::from")]), $"collect::<Vec<{type}>>", []);
+
+  /// <summary>Bytes longer than <see cref="LiteralBytes"/> as what <c>include_bytes!</c> reads of their file: a <c>&amp;[u8; N]</c>.</summary>
+  private static RsExpression Included(byte[] bytes) => new RsMacro("include_bytes", [new RsString(DataFile(bytes))]);
+
   /// <summary>The name of the test of the vector at an index: <c>kat_1</c> for the first.</summary>
   public static string TestName(int index) => $"kat_{index + 1}";
 
@@ -315,6 +354,11 @@ public static partial class KatRustCrate {
     Directory.CreateDirectory(Path.Combine(folder, "tests"));
     File.WriteAllText(Path.Combine(folder, "Cargo.toml"), Manifest(api.Crate));
     File.WriteAllText(Path.Combine(folder, "tests", "kat.rs"), Source(api, checkable));
+    foreach (var bytes in checkable.SelectMany(entry => Data(entry.Vector))) {
+      var file = Path.Combine(folder, "tests", DataFile(bytes));
+      Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+      File.WriteAllBytes(file, bytes);
+    }
     return [.. checkable.Select(entry => Id(entry.Algorithm, entry.Vector))];
   }
 
@@ -380,7 +424,9 @@ public static partial class KatRustCrate {
       var (result, shape) = Call(api, instance, "Result", []);
       statements.Add(new RsExpressionStatement(new RsCall(new RsPath("check"), [
         new RsReference(false, new RsIndex(Sequence(result, shape), new RsRange(null, null, false))),
-        new RsReference(false, new RsArray([.. vector.Answer!.Bytes!.Select(item => (RsExpression)new RsLiteral(item.ToString(CultureInfo.InvariantCulture)))]))
+        vector.Answer!.Bytes! is { Length: > LiteralBytes } answer
+          ? Included(answer)
+          : new RsReference(false, new RsArray([.. vector.Answer!.Bytes!.Select(item => (RsExpression)new RsLiteral(item.ToString(CultureInfo.InvariantCulture)))]))
       ])));
     } catch (KatRustException problem) {
       statements.Add(new RsExpressionStatement(Panic(problem.Message)));
@@ -447,7 +493,7 @@ public static partial class KatRustCrate {
   /// </summary>
   private static RsStatement Statement(RsExpression call) => call is RsMatch ? new RsLet("_", false, null, call) : new RsExpressionStatement(call);
 
-  /// <summary>What a method gives as a sequence of numbers: a vector, a slice or an array of numbers, also behind an <c>Option</c>; a panic of the test for anything else.</summary>
+  /// <summary>What a method gives as a sequence of numbers: a vector, a slice or an array of numbers or of <c>Option</c>s of numbers, also behind an <c>Option</c>; a panic of the test for anything else.</summary>
   private static RsExpression Sequence(RsExpression result, string type) {
     if (KatRustApi.Generic(type, "Option") is { } optional) {
       result = new RsMethodCall(result, "expect", [new RsString("Result gave nothing, not a sequence of bytes")]);
@@ -461,6 +507,10 @@ public static partial class KatRustCrate {
     }
 
     var element = KatRustApi.Generic(type, "Vec") ?? KatRustApi.Generic(type.TrimStart('&'), "Vec") ?? Slice(type.TrimStart('&').Trim());
+    // An element JavaScript may leave null, solution.push(null) filled in later, is an Option of a number (#2984).
+    if (element is not null && KatRustApi.Generic(element, "Option") is { } present)
+      element = present;
+
     return element is not null && Scalar(element)
       ? result is RsMatch ? new RsParenthesized(result) : result
       : throw new KatRustException($"Result gives {(type.Length == 0 ? "nothing" : type)}, not a sequence of bytes");
@@ -491,8 +541,9 @@ public static partial class KatRustCrate {
         : throw new KatRustException($"{concrete} has no method '{name}' of its own"), MemberCall(api, member, values, holder, name).Expression)!, "");
     }
 
-    // A method a trait object's classes have, not the trait: called on the class the object is (#2563), as Set does.
-    if (api.Member(type, RustNames.Snake(name, api.Edition), values.Count) is null && holder == "instance"
+    // A method a trait object's classes have, not the trait: called on the class the object is (#2563), as Set does;
+    // an instance of a struct is of that class alone (#2671).
+    if (api.Member(type, RustNames.Snake(name, api.Edition), values.Count) is null && holder == "instance" && !api.IsStruct(type)
         && Concretely(api, type, concrete => Call(api, concrete, name, values, "concrete").Expression) is { } converted)
       return (converted, "");
 
@@ -529,8 +580,13 @@ public static partial class KatRustCrate {
       return Free(setter, [value], holder, api);
 
     // A trait object whose classes have the property, not the trait: set on the class the object is, which the
-    // conversions of PlyObject tell (#2487), as JavaScript finds the setter on the object's own class.
-    if (holder == "instance" && Concretely(api, type, concrete => Set(api, concrete, name, value, "concrete")) is { } converted)
+    // conversions of PlyObject tell (#2487), as JavaScript finds the setter on the object's own class. An instance
+    // create_instance gives as its struct is of that class alone: a class beside it with the property is no way to it,
+    // as the key of a test case is not the key of a SipHashInstance (#2671).
+    // Only a class the instance may be takes part: a test case's aad is not the aad of an AEAD instance (#3561).
+    if (holder == "instance" && !api.IsStruct(type) && Concretely(api, type, concrete => api.Is(concrete, type)
+      ? Set(api, concrete, name, value, "concrete")
+      : throw new KatRustException($"{concrete} is not a {type}")) is { } converted)
       return converted;
 
     // The accessor of a field of a trait, else the public field of the class itself, concrete.iv1 (#2563).
@@ -664,6 +720,13 @@ public static partial class KatRustCrate {
         return _integers.ContainsKey(type) ? Integer(big, type, big.ToString(CultureInfo.InvariantCulture)) : Number((double)big, type);
       case "string" when (element ?? vector) == "u16":
         return Text(Units(json.GetRawText()), vector is not null);
+      // Bytes too long for a literal, given as bytes: read from their file.
+      case "bytes" when (element ?? vector) == "u8" && value.Bytes is { Length: > LiteralBytes } bytes:
+        return vector is null ? new RsUnary("*", Included(bytes)) : new RsMethodCall(Included(bytes), "to_vec", []);
+      // Given as a vector or a slice of a wider number, each byte converted: kangaroo's Feed takes Vec<f64> (#3654).
+      case "bytes" when (element ?? vector) is { } wider && _widened.Contains(wider) && (vector is not null || type.StartsWith("[") && !type.Contains(';'))
+          && value.Bytes is { Length: > LiteralBytes } bytes:
+        return Widened(bytes, wider);
       case "bytes" or "typed" or "array" when (element ?? vector) is { } item:
         var items = value.Kind switch {
           "bytes" => Convert.FromHexString(json.GetString()!).Select(octet => Number(octet, item)).ToList(),
@@ -790,6 +853,49 @@ public static partial class KatRustCrate {
 
     return outcomes;
   }
+
+  /// <summary>
+  /// What <c>cargo clippy --message-format json -- -D warnings</c> and <c>cargo fmt --check</c> found in a crate (#2897):
+  /// <c>clippy: 2 findings, first clippy::needless_borrow at sha3.rs:40; fmt: 1 hunk, first at sha3.rs:12</c>, each
+  /// finding by its lint, each hunk of the diff once. <see langword="null"/> where neither finds anything.
+  /// </summary>
+  public static string? Lint(ProcessResult clippy, ProcessResult fmt) {
+    var findings = clippy.StandardOutput.Split('\n').Select(Finding).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+    var hunks = FmtHunk().Matches(fmt.StandardOutput).Select(match => $"{Path.GetFileName(match.Groups["file"].Value)}:{match.Groups["line"].Value}").ToList();
+    string?[] parts = [
+      clippy.TimedOut ? "clippy: timed out" : findings.Count == 0 ? null : $"clippy: {Count(findings.Count, "finding")}, first {findings[0]}",
+      fmt.TimedOut ? "fmt: timed out" : hunks.Count == 0 ? null : $"fmt: {Count(hunks.Count, "hunk")}, first at {hunks[0]}"
+    ];
+    var found = parts.OfType<string>().ToList();
+    return found.Count == 0 ? null : string.Join("; ", found);
+
+    static string Count(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
+  }
+
+  /// <summary>A diagnostic of a lint in a line of Cargo's JSON messages, <c>clippy::needless_borrow at sha3.rs:40</c>.</summary>
+  private static string? Finding(string line) {
+    if (!line.TrimStart().StartsWith('{'))
+      return null;
+
+    try {
+      using var json = JsonDocument.Parse(line);
+      var root = json.RootElement;
+      if (!root.TryGetProperty("reason", out var reason) || reason.GetString() != "compiler-message"
+          || !root.TryGetProperty("message", out var message)
+          || !message.TryGetProperty("code", out var code) || code.ValueKind != JsonValueKind.Object || code.GetProperty("code").GetString() is not { } lint)
+        return null;
+
+      var span = message.GetProperty("spans").EnumerateArray().FirstOrDefault(candidate => candidate.GetProperty("is_primary").GetBoolean());
+      return span.ValueKind == JsonValueKind.Object
+        ? $"{lint} at {Path.GetFileName(span.GetProperty("file_name").GetString())}:{span.GetProperty("line_start").GetInt32()}"
+        : lint;
+    } catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException) {
+      return null;
+    }
+  }
+
+  [GeneratedRegex(@"^Diff in (?<file>.+?):(?<line>\d+):", RegexOptions.Multiline)]
+  private static partial Regex FmtHunk();
 
   /// <summary>
   /// The first error of a build Cargo gave up on: <c>E0599: no method named …</c> of

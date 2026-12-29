@@ -108,4 +108,190 @@ public sealed class FieldReborrowEmitTests {
     Assert.That(RustCrates.Check(JavaScriptFrontend.Import("given.mjs", source).Module!).Select(problem => problem.Message), Has.Some.Contain("touches the field otherwise"));
   }
 
+  /// <summary>A typed array of an object a field holds, <c>this.perm.words</c>, written through the variable the store binds while a method of that object runs (aead/gimli24.js).</summary>
+  private const string Held = """
+    class Perm {
+      constructor() { this.words = new Uint32Array(4); }
+      permute() { for (let i = 0; i < 4; i++) this.words[i] = (this.words[i] * 3 + i) >>> 0; }
+    }
+    class Inst {
+      constructor() { this.perm = new Perm(); }
+      /** @param {int32} n */
+      absorb(n) {
+        const w = n & 3;
+        this.perm.words[w] = (this.perm.words[w] ^ 0x01) >>> 0;
+        this.perm.words[3] = (this.perm.words[3] ^ 0x0100) >>> 0;
+        this.perm.permute();
+      }
+      REPLACE
+    }
+    /** @returns {number} */
+    export function run() { const a = new Inst(); a.absorb(1); a.absorb(6); return a.perm.words[1] + a.perm.words[3]; }
+    """;
+
+  /// <summary>The field of a field read as the field where each use stands: nothing replaces the object or its array while the variable lives (#2900).</summary>
+  [Test]
+  public void AFieldOfAFieldTouchedOtherwise_IsTheField() {
+    var module = JavaScriptFrontend.Import("held.mjs", Held.Replace("REPLACE", "", System.StringComparison.Ordinal)).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Contain(".words.borrow_mut()["));
+  }
+
+  /// <summary>The object replaced after the variable's last use: what the variable named is no longer read.</summary>
+  [Test]
+  public void AFieldOfAFieldWhoseObjectIsReplacedAfterItsLastUse_IsTheField() {
+    var source = Held.Replace("this.perm.permute();", "this.renew();", System.StringComparison.Ordinal).Replace("REPLACE", "renew() { this.perm = new Perm(); }", System.StringComparison.Ordinal);
+    Assert.That(RustCrates.Check(JavaScriptFrontend.Import("after.mjs", source).Module!), Is.Empty);
+  }
+
+  /// <summary>
+  /// The same where a call inside the store replaces the object the field holds: JavaScript stores into the array it read
+  /// before the call, which a read of the field at the store would miss.
+  /// </summary>
+  [Test]
+  public void AFieldOfAFieldWhoseObjectACallReplacesWhileItIsNamed_IsRefused() {
+    var source = Held.Replace("(this.perm.words[w] ^ 0x01) >>> 0", "(this.perm.words[w] ^ this.renew()) >>> 0", System.StringComparison.Ordinal)
+      .Replace("REPLACE", "/** @returns {int32} */\n      renew() { this.perm = new Perm(); return 1; }", System.StringComparison.Ordinal);
+    Assert.That(RustCrates.Check(JavaScriptFrontend.Import("renewed.mjs", source).Module!).Select(problem => problem.Message), Has.Some.Contain("touches the field otherwise"));
+  }
+
+  /// <summary>
+  /// The arrays of an object a field holds, <c>const k1 = this._keyParts.k1;</c> of modes/ede.js (#3286): <c>CALL</c> may replace the
+  /// object, a setter of another box that stores <c>parts</c>, and <c>WRITE</c> may write the variable.
+  /// </summary>
+  private const string Keyed = """
+    class Parts {
+      /** @param {uint8[]} a @param {uint8[]} b */
+      constructor(a, b) { /** @type {uint8[]} */ this.a = a; /** @type {uint8[]} */ this.b = b; }
+    }
+    class Box {
+      constructor() { /** @type {Parts} */ this.parts = new Parts([1, 2], [3, 4]); /** @type {Box} */ this.inner = null; }
+      /** @param {uint8[]} key */
+      set key(key) { this.parts = new Parts(key.slice(0, 2), key.slice(2, 4)); }
+      /** @returns {int32} */
+      sum() {
+        /** @type {uint8[]} */
+        const a = this.parts.a;
+        /** @type {uint8[]} */
+        const b = this.parts.b;
+        CALL
+        WRITE
+        return a[0] + b[1];
+      }
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) { const x = new Box(); x.inner = new Box(); x.key = [k, 2, 3, 4]; return x.sum(); }
+    """;
+
+  private static Polypiler.Core.IR.IrModule KeyedModule(string call, string write)
+    => JavaScriptFrontend.Import("keyed.mjs", Keyed.Replace("CALL", call, System.StringComparison.Ordinal).Replace("WRITE", write, System.StringComparison.Ordinal)).Module!;
+
+  /// <summary>Nothing replaces the object or its arrays while the variables live: they are read as the fields where each use stands.</summary>
+  [Test]
+  public void TheArraysOfAHeldObjectNothingReplaces_AreTheFields() {
+    var module = KeyedModule("", "");
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Not.Contain("let a: "));
+  }
+
+  /// <summary>A call that may replace the object, and nothing writes the arrays: the variables are copies, which stay alike.</summary>
+  [Test]
+  public void TheArraysOfAHeldObjectACallMayReplace_NobodyWrites_AreCopies() {
+    var module = KeyedModule("if (this.inner !== null) this.inner.key = a;", "");
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Match(@"let a: Vec<\w+> = self\s+\.parts\s+\.borrow\(\)[^;]*\.a\s+\.borrow\(\)\s+\.to_vec\(\);"));
+  }
+
+  /// <summary>The same where the function writes the variable: the copy would part from the field's array.</summary>
+  [Test]
+  public void TheArraysOfAHeldObjectACallMayReplace_TheVariableWritten_IsRefused()
+    => Assert.That(RustCrates.Check(KeyedModule("if (this.inner !== null) this.inner.key = a;", "a[0] = 9;")).Select(problem => problem.Message),
+      Has.Some.Contain("touches the field otherwise"));
+
+  /// <summary>The same where another function writes the field's array: the copy would miss the write.</summary>
+  [Test]
+  public void TheArraysOfAHeldObjectACallMayReplace_TheFieldWritten_IsRefused() {
+    var source = Keyed.Replace("CALL", "if (this.inner !== null) this.inner.key = a;", System.StringComparison.Ordinal).Replace("WRITE", "", System.StringComparison.Ordinal)
+      .Replace("/** @returns {int32} */", "poke() { this.parts.a[1] = 7; }\n      /** @returns {int32} */", System.StringComparison.Ordinal);
+    Assert.That(source, Does.Contain("poke()"));
+    Assert.That(RustCrates.Check(JavaScriptFrontend.Import("poked.mjs", source).Module!).Select(problem => problem.Message), Has.Some.Contain("touches the field otherwise"));
+  }
+
+  /// <summary>
+  /// <see cref="Keyed"/> with <c>CALL</c> the call that may replace the object, then <c>WRITE</c>, and with members of the class
+  /// that keep an array they are given, write it and give it back.
+  /// </summary>
+  private static string[] KeptProblems(string write, string members) {
+    if (write.Contains("this.pass", System.StringComparison.Ordinal))
+      members += Pass;
+    // A Windows checkout carries CRLF in raw strings: the anchor and the members are matched with LF.
+    members = members.ReplaceLineEndings("\n");
+    var source = Other + Keyed.ReplaceLineEndings("\n").Replace("CALL", "if (this.inner !== null) this.inner.key = a;", System.StringComparison.Ordinal).Replace("WRITE", write, System.StringComparison.Ordinal)
+      .Replace("/** @returns {int32} */\n  sum", members + "\n  /** @returns {int32} */\n  sum", System.StringComparison.Ordinal);
+    Assert.That(source, Does.Contain(members));
+    var imported = JavaScriptFrontend.Import("kept.mjs", source);
+    Assert.That(imported.Diagnostics, Is.Empty);
+    return [.. RustCrates.Check(imported.Module!).Select(problem => problem.Message)];
+  }
+
+  private const string Other = """
+    class Other {
+      /** @param {uint8[]} c */
+      constructor(c) { /** @type {uint8[]} */ this.c = c; }
+    }
+
+    """;
+
+  /// <summary>What <see cref="Keeper"/> adds where the array is written through the field that keeps it.</summary>
+  private const string Hit = "\n  hit() { this.kept[0] = 33; }";
+
+  /// <summary>A method that hands the array on to <c>keep</c>, only where a case calls it: JSDoc types the parameter of a method nobody calls by its body.</summary>
+  private const string Pass = "\n  /** @param {uint8[]} z */ pass(z) { this.keep(z); }";
+
+  /// <summary>Members that keep an array they are given.</summary>
+  private const string Keeper = """
+    /** @type {uint8[]} */ kept = [0];
+      /** @param {uint8[]} z */ keep(z) { this.kept = z; }
+    """;
+
+  /// <summary>
+  /// The variable goes to a place that writes the array, which .NET shares with the field and a copy would part from it: kept by a
+  /// field written, through a method, a method that calls one, a constructor or the function's own store, or given back.
+  /// </summary>
+  [TestCase("this.kept = a; this.hit();", TestName = "ACopiedArray_StoredInAFieldThatIsWritten_IsRefused")]
+  [TestCase("this.keep(a); this.hit();", TestName = "ACopiedArray_KeptByAMethodInAFieldThatIsWritten_IsRefused")]
+  [TestCase("this.pass(a); this.hit();", TestName = "ACopiedArray_KeptThroughTwoMethodsInAFieldThatIsWritten_IsRefused")]
+  [TestCase("const q = new Other(a); q.c[0] = 12;", TestName = "ACopiedArray_KeptByAConstructorInAFieldThatIsWritten_IsRefused")]
+  public void TheArrayOfAHeldObjectACallMayReplace_GivenToAPlaceThatIsWritten_IsRefused(string write)
+    => Assert.That(KeptProblems(write, Keeper + Hit), Has.Some.Contain("touches the field otherwise").Or.Some.Contain("given away as a whole"));
+
+  /// <summary>The same places where nobody writes the array: the copies stay alike.</summary>
+  [TestCase("this.kept = a;", TestName = "ACopiedArray_StoredInAFieldNobodyWrites_IsCopied")]
+  [TestCase("this.pass(a);", TestName = "ACopiedArray_KeptThroughTwoMethodsInAFieldNobodyWrites_IsCopied")]
+  [TestCase("const q = new Other(a);", TestName = "ACopiedArray_KeptByAConstructorInAFieldNobodyWrites_IsCopied")]
+  [TestCase("const q = a.slice(0, 1); q[0] = 9;", TestName = "ACopiedArray_SlicedAndTheSliceWritten_IsCopied")]
+  [TestCase("for (const x of a) this.n += x;", TestName = "ACopiedArray_Walked_IsCopied")]
+  public void TheArrayOfAHeldObjectACallMayReplace_GivenToAPlaceNobodyWrites_IsNotRefused(string write)
+    => Assert.That(KeptProblems(write, Keeper + "\n  /** @type {int32} */ n = 0;"), Is.Empty);
+
+  /// <summary>A function that gives the variable back shares the field's array with its caller, which may write it.</summary>
+  [Test]
+  public void TheArrayOfAHeldObjectACallMayReplace_GivenBack_IsRefused()
+    => Assert.That(KeptProblems("", """
+      /** @returns {uint8[]} */
+        get() { /** @type {uint8[]} */ const g = this.parts.a; this.inner.key = [9, 8, 7, 6]; return g; }
+        /** @returns {int32} */
+        poke() { const g = this.get(); g[0] = 44; return this.parts.a[0]; }
+      """), Has.Some.Contain("touches the field otherwise").Or.Some.Contain("given away as a whole"));
+
+  /// <summary>An array that may be null is copied where it is one and stays null where it is not.</summary>
+  [Test]
+  public void TheArrayOfAHeldObjectThatMayBeNull_IsCopiedWhereItIsOne() {
+    var source = Keyed.Replace("new Parts(key.slice(0, 2)", "new Parts(key.length > 9 ? key.slice(0, 2) : null", System.StringComparison.Ordinal)
+      .Replace("CALL", "this.inner.key = [9, 8, 7, 6];", System.StringComparison.Ordinal).Replace("WRITE", "if (a === null) return 5;", System.StringComparison.Ordinal);
+    var module = JavaScriptFrontend.Import("maybe.mjs", source).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    Assert.That(RustCrates.ModuleText(RustCrates.Emit(module)), Does.Match(@"let a: Option<Vec<\w+>> =\s+(if [^{]*is_none\(\)|match )"));
+  }
+
 }

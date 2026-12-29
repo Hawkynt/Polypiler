@@ -1,6 +1,7 @@
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
+using Polypiler.Core;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Frontends.JavaScript;
@@ -194,14 +195,27 @@ public sealed class JavaScriptStatedLongNumberTests {
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("string where int64 is expected"), string.Join("; ", result.Diagnostics));
   }
 
-  /// <summary>Exception: <c>&gt;&gt;&gt;</c> of a stated int64 nothing decides is a BigInt, refused as before (node throws a TypeError).</summary>
+  /// <summary>
+  /// Exception: <c>&gt;&gt;&gt;</c> of a stated int64 nothing decides is a BigInt only because nothing decides it, and stays refused:
+  /// a caller from outside may pass a Number, which never throws (#2755). The same holds for one only such a BigInt is passed.
+  /// </summary>
+  [TestCase("/** @param {int64} v */\nexport function f(v) { return v >>> 0; }")]
+  [TestCase("/** @param {int64} v */\nfunction g(v) { return v >>> 0; }\n/** @param {int64} w */\nexport function f(w) { return g(w); }")]
+  public void UnsignedShiftOfUndecidedInt64_IsRefused(string source) {
+    var result = JavaScriptFrontend.Import("m.mjs", source);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(">>> on bigint and number"), string.Join("; ", result.Diagnostics));
+  }
+
+  /// <summary>Error path: a BigInt a call of the file passes there throws node's TypeError, which the caller catches.</summary>
   [Test]
-  public void UnsignedShiftOfUndecidedInt64_IsRefused() {
+  public void UnsignedShiftOfAPassedBigInt_ThrowsATypeError() {
     var result = JavaScriptFrontend.Import("m.mjs", """
       /** @param {int64} v */
-      export function f(v) { return v >>> 0; }
+      function g(v) { return v >>> 0; }
+      export function h() { try { return g(5n); } catch (e) { return -1; } }
       """);
-    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(">>>"), string.Join("; ", result.Diagnostics));
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "h", [])), Is.EqualTo(-1.0));
   }
 
 }

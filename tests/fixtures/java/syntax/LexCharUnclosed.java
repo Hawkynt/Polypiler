@@ -1,0 +1,1 @@
+class LexCharUnclosed { char c = 'ab'; }

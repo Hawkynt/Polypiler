@@ -206,7 +206,7 @@ internal sealed partial class PbLowerer {
       case PbIncrement increment: {
         var place = this.Target(increment.Target);
         var amount = increment.Amount is { } written ? this.Expression(written) : new PbValue(new IrConst(IrType.I16, 1), PbType.Integer);
-        var value = this.Operate(increment.Decrement ? "-" : "+", new(place.Load(), place.Type), amount, at);
+        var value = this.Operate(increment.Decrement ? "-" : "+", this.Read(place), amount, at);
         this.Store(place, value, at, into);
         break;
       }
@@ -279,6 +279,8 @@ internal sealed partial class PbLowerer {
       case PbOpen or PbClose or PbWrite or PbInputFile or PbRecordIo or PbGetBytes or PbPutBytes or PbSeek or PbSetEof or PbKill or PbRename:
         this.FileStatement(statement, into);
         break;
+      case PbMeta { Name: "LINK" }:
+        throw this.Unsupported(at, "$LINK of an object file, or of a unit whose source is not beside it");
       case PbData or PbMeta or PbOptionBase or PbProcedure or PbTypeDeclaration or PbDeclare or PbDefType or PbEquate:
         break;
       default:
@@ -333,6 +335,11 @@ internal sealed partial class PbLowerer {
     if (this.Poke(call, into))
       return;
 
+    if (call.Name.Equals("CHAIN", StringComparison.OrdinalIgnoreCase)) {
+      this.Chain(call, into);
+      return;
+    }
+
     if (this.ProcedureOf(call.Name) is not { } procedure)
       throw _unimportedStatements.Contains(call.Name) ? this.Unsupported(call.At, call.Name.ToUpperInvariant()) : this.Unresolved(call.At, $"the SUB '{call.Name}' is not defined");
     var after = new List<IrStmt>();
@@ -346,7 +353,7 @@ internal sealed partial class PbLowerer {
   private static readonly HashSet<string> _unimportedStatements = new(StringComparer.OrdinalIgnoreCase) {
     "CLS", "COLOR", "LOCATE", "BEEP", "SOUND", "PLAY", "SCREEN", "WIDTH", "VIEW", "WINDOW", "PALETTE", "PSET", "PRESET", "CIRCLE",
     "DRAW", "PAINT", "KEY", "DELAY", "SLEEP", "OUT", "WAIT", "SHELL", "CHDIR", "MKDIR", "RMDIR", "NAME", "FILES", "RANDOMIZE",
-    "MTIMER", "PCOPY", "BLOAD", "BSAVE", "CHAIN", "RUN", "LPRINT", "TRON", "TROFF", "ARRAY", "STRIG", "PEN", "COM", "TIMER"
+    "MTIMER", "PCOPY", "BLOAD", "BSAVE", "RUN", "LPRINT", "TRON", "TROFF", "ARRAY", "STRIG", "PEN", "COM", "TIMER"
   };
 
   /// <summary>An <c>IF</c> from one of its branches on: the condition's statements, then an if whose else holds the branches after it.</summary>
@@ -442,7 +449,8 @@ internal sealed partial class PbLowerer {
         new IrBinary(IrBinaryOp.LogicalAnd, Compare(">=", step, Zero(type.Ir)), Compare("<=", counter.Load(), limit)),
         new IrBinary(IrBinaryOp.LogicalAnd, Compare("<", step, Zero(type.Ir)), Compare(">=", counter.Load(), limit)))
     };
-    var next = this.Converted(this.Operate("+", new(counter.Load(), type), new(step, type), loop.At), type, loop.At);
+    // Under $ERROR NUMERIC a counter that passes the end of its type is error 6, else it wraps.
+    var next = this.Converted(this.Operate("+", new(counter.Load(), type), new(step, type), loop.At), type, loop.At, this.Checks(PbChecks.Numeric) && type.IsInteger);
     return (counter, condition, counter.Store(next));
   }
 
@@ -544,13 +552,17 @@ internal sealed partial class PbLowerer {
     var count = this.Index(shift.Count);
     var value = new PbValue(place.Load(), type);
     IrExpr result;
-    if (!shift.Rotate) {
-      var wide = IsNarrow(type) ? IrType.I32 : IrType.I64;
-      result = new IrBinary(shift.Left ? IrBinaryOp.ShiftLeft : IrBinaryOp.ShiftRight, Widen(value, wide), count);
+    var bits = type.Ir.Bits;
+    var unsigned = bits switch { 8 => IrType.U8, 16 => IrType.U16, 32 => IrType.U32, _ => IrType.I64 };
+    // the bits of the variable as an unsigned number, which SHIFT RIGHT and ROTATE move
+    var pattern = Widen(new(type.Ir == unsigned ? value.Expr : new IrConvert(unsigned, value.Expr), type), IrType.I64);
+    if (shift.Left && !shift.Rotate) {
+      result = new IrBinary(IrBinaryOp.ShiftLeft, Widen(value, IsNarrow(type) ? IrType.I32 : IrType.I64), count);
+    } else if (!shift.Rotate) {
+      // SHIFT RIGHT is logical whatever the variable's sign, as PowerBASIC's SHR is
+      // (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, Ir/IrLowering.cs, LowerShift; LGPL-3.0-or-later)
+      result = new IrBinary(IrBinaryOp.ShiftRightLogical, pattern, count);
     } else {
-      var bits = type.Ir.Bits;
-      var unsigned = bits switch { 8 => IrType.U8, 16 => IrType.U16, 32 => IrType.U32, _ => IrType.I64 };
-      var pattern = Widen(new(type.Ir == unsigned ? value.Expr : new IrConvert(unsigned, value.Expr), type), IrType.I64);
       var amount = new IrBinary(IrBinaryOp.Remainder, count, Int32(bits));
       var back = new IrBinary(IrBinaryOp.Subtract, Int32(bits), amount);
       var (first, second) = shift.Left ? (amount, (IrExpr)back) : (back, amount);
@@ -834,10 +846,13 @@ internal sealed partial class PbLowerer {
         throw this.Unsupported(variable.At, "REDIM PRESERVE of an array an element of which the program takes the address of");
       if (variable.Bounds.Count != array.Rank)
         throw this.Unresolved(variable.At, $"the array '{variable.Name}' has {array.Rank} dimension(s), not {variable.Bounds.Count}");
+      var expanded = this._virtualArrays.Contains(array);
+      if (expanded)
+        into.Add(this.Expanded("PlyEmsGive", array));
 
       for (var dimension = 0; dimension < array.Rank; ++dimension) {
         var bound = variable.Bounds[dimension];
-        var lower = bound.Lower is { } written ? this.Index(written) : Int32(this._optionBase);
+        var lower = bound.Lower is { } written ? this.Index(written) : Int32(this.BaseOf(dim));
         var upper = this.Index(bound.Upper);
         into.AddRange(this.TakePending());
         if (dim.Preserve && dimension < array.Rank - 1)
@@ -856,6 +871,8 @@ internal sealed partial class PbLowerer {
 
       foreach (var leaf in array.Leaves)
         this.Allocate(leaf, length, dim.Preserve, variable.At, into);
+      if (expanded)
+        into.Add(this.Expanded("PlyEmsTake", array));
     }
   }
 
@@ -907,6 +924,8 @@ internal sealed partial class PbLowerer {
         continue;
       }
       if (array.Variables is { } bounds) {
+        if (this._virtualArrays.Contains(array))
+          into.Add(this.Expanded("PlyEmsGive", array));
         foreach (var leaf in array.Leaves)
           into.Add(leaf.Storage.Store(this.NewStorage(leaf.Element, Int32(0))));
         foreach (var (lower, upper) in bounds) {

@@ -1,0 +1,1 @@
+class LexTemplateNested { String s = "a\{ f(new int[] { 1 }) }b"; }

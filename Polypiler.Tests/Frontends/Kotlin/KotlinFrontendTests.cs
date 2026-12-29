@@ -76,12 +76,26 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f(a: Int, b: Int): Int { val x: Long; x = if (a > b) { a.toLong() } else { b.toLong() }; return x.toInt() }", 1, 4, "4")]
   [TestCase("fun f(a: Int, b: Int): Int { require(a > 0) { \"positive\" }; check(b >= 0); return a + b }", 1, 0, "1")]
   [TestCase("fun f(a: Int, b: Int): Int { var t = 0; repeat(a) { i -> t += i * b }; return t }", 4, 2, "12")]
+  // return@repeat leaves one pass of repeat, the innermost or the labelled one (#3418).
+  [TestCase("fun f(a: Int, b: Int): Int { var sum = 0; repeat(a) { if (it == 1) return@repeat; sum += it }; return sum }", 0, 0, "0")]
+  [TestCase("fun f(a: Int, b: Int): Int { var sum = 0; repeat(a) { if (it == 1) return@repeat; sum += it }; return sum }", 1, 0, "0")]
+  [TestCase("fun f(a: Int, b: Int): Int { var sum = 0; repeat(a) { if (it == 1) return@repeat; sum += it }; return sum }", 3, 0, "2")]
+  [TestCase("fun f(a: Int, b: Int): Int { var n = 0; repeat(a) outer@{ i -> repeat(a) { j -> if (j > i) return@repeat; n += 1 } }; return n }", 1, 0, "1")]
+  [TestCase("fun f(a: Int, b: Int): Int { var n = 0; repeat(a) outer@{ i -> repeat(a) { j -> if (j > i) return@repeat; n += 1 } }; return n }", 3, 0, "6")]
+  [TestCase("fun f(a: Int, b: Int): Int { var n = 0; repeat(a) outer@{ i -> repeat(a) { j -> if (j > i) return@outer; n += 10 }; n += 1 }; return n }", 1, 0, "11")]
+  [TestCase("fun f(a: Int, b: Int): Int { var n = 0; repeat(a) outer@{ i -> repeat(a) { j -> if (j > i) return@outer; n += 10 }; n += 1 }; return n }", 3, 0, "61")]
+  [TestCase("fun f(a: Int, b: Int): Int { var n = 0; repeat(a) { i -> for (j in 0 until 3) { if (j == 1) continue; n += 1 }; if (i % 2 == 0) return@repeat; n += 100 }; return n }", 1, 0, "2")]
+  [TestCase("fun f(a: Int, b: Int): Int { var n = 0; repeat(a) { i -> for (j in 0 until 3) { if (j == 1) continue; n += 1 }; if (i % 2 == 0) return@repeat; n += 100 }; return n }", 3, 0, "106")]
+  [TestCase("fun f(a: Int, b: Int): Int { var n = 0; repeat(a) { listOf(1, 2).forEach { if (it == 2) return@repeat; n += it }; n += 10 }; return n }", 0, 0, "0")]
+  [TestCase("fun f(a: Int, b: Int): Int { var n = 0; repeat(a) { listOf(1, 2).forEach { if (it == 2) return@repeat; n += it }; n += 10 }; return n }", 3, 0, "3")]
   [TestCase("fun f(a: Int, b: Int): Int { val x = IntArray(a) { it * b }; return x[a - 1] + x.lastIndex }", 4, 3, "12")]
   [TestCase("fun f(a: Int, b: Int): Int { val c = charArrayOf('a', 'b'); return c[1].code + a + b }", 0, 0, "98")]
   [TestCase("fun f(a: Int, b: Int): Int { val s = \"abc\"; return s[a].code + s.lastIndex + b }", 1, 0, "100")]
   [TestCase("fun f(a: Int, b: Int): Int = (Double.fromBits(a.toLong()).toRawBits() + Float.fromBits(b).toRawBits()).toInt()", 5, 6, "11")]
   [TestCase("fun f(a: Int, b: Int): Int = if (a.toDouble().isNaN() || Double.NaN.isFinite() || (1.0 / b).isInfinite()) 1 else 0", 1, 0, "1")]
   [TestCase("fun f(a: Int, b: Int): Int = (Int.MAX_VALUE + a) + Long.SIZE_BITS + Int.SIZE_BYTES + UInt.MIN_VALUE.toInt() + Byte.MAX_VALUE + b", 1, 0, "-2147483453")]
+  [TestCase("fun f(a: Int, b: Int): Int = Float.SIZE_BYTES * a + Double.SIZE_BITS + Float.SIZE_BITS * b + Double.SIZE_BYTES", 1, 0, "76")]
+  [TestCase("fun f(a: Int, b: Int): Int = Float.SIZE_BYTES * a + Double.SIZE_BITS + Float.SIZE_BITS * b + Double.SIZE_BYTES", 2, 3, "176")]
   [TestCase("fun f(a: Int, b: Int): Int = if (Double.POSITIVE_INFINITY > Double.MAX_VALUE && Float.NEGATIVE_INFINITY < -Float.MAX_VALUE && Double.MIN_VALUE > 0.0) a else b", 1, 2, "1")]
   [TestCase("fun f(a: Int, b: Int): Int = (-a.toLong()).toInt() + (-1.5).toInt() + (+b)", 3, 4, "0")]
   [TestCase("fun f(a: Int, b: Int): Int = kotlin.math.round(2.5).toInt() + kotlin.math.truncate(-2.7).toInt() + Math.abs(-3) + kotlin.math.abs(-1.5f).toInt() + (-a).absoluteValue + b", 1, 0, "5")]
@@ -212,7 +226,7 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f() { g(a = 1) }", "PLY1630")]
   [TestCase("fun f() { val x = object {} }", "PLY1640")]
   [TestCase("fun f(a: Any) { when (a) { is Int -> {} } }", "PLY1640")]
-  [TestCase("fun f(g: Int.() -> Int) {}", "PLY1600")]
+  [TestCase("fun f(g: suspend () -> Int) {}", "PLY1600")]
   [TestCase("fun f() = 99999999999999999999", "PLY1600")]
   [TestCase("fun f() = \"open", "PLY1600")]
   [TestCase("fun f() = 1e", "PLY1600")]
@@ -240,7 +254,7 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f(a: UInt): UInt = a ushr 2", "PLY1601")]
   [TestCase("fun f(a: Boolean): Boolean = a + a", "PLY1601")]
   [TestCase("fun f(a: Byte): Byte { var b = a; b += 1; return b }", "PLY1601")]
-  [TestCase("fun f(a: String): Int = a.toInt()", "PLY1601")]
+  [TestCase("fun f(a: String): Byte = a.toByte()", "PLY1601")]
   [TestCase("fun f(a: Int): Int = a.unknown()", "PLY1601")]
   [TestCase("fun f(a: Double): Double = a.unknown()", "PLY1601")]
   [TestCase("fun f(a: Char): Int = a * 2", "PLY1601")]
@@ -260,11 +274,10 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f(a: Long) { for (x in a) {} }", "PLY1610")]
   [TestCase("fun f(a: IntArray) { for (x in a.withIndex()) {} }", "PLY1610")]
   [TestCase("fun f(a: Int): Boolean = a in 5", "PLY1610")]
-  [TestCase("fun f(a: Int): Int = (0..a).count()", "PLY1630")]
+  [TestCase("fun f(a: Int): Int = (0..a).sum()", "PLY1630")]
   [TestCase("fun g(x: Int): Int = x\nfun f(a: Int): Int = g(when (a) { 1 -> { val b = 2; b } else -> 3 })", "PLY1610")]
   [TestCase("fun f(a: Int) { var x = 0; do { x++ } while (IntArray(x) { it }.size > 0) }", "PLY1610")]
   [TestCase("fun f(a: UIntArray) {}", "PLY1620")]
-  [TestCase("fun f(a: BooleanArray) {}", "PLY1620")]
   [TestCase("fun f(a: String) { a[0] = 'x' }", "PLY1620")]
   [TestCase("fun f(a: String) { a[0]++ }", "PLY1620")]
   [TestCase("fun f(a: Int) { a[0] = 1 }", "PLY1620")]
@@ -272,7 +285,6 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f(a: IntArray): Int = a.unknown()", "PLY1620")]
   [TestCase("fun f(a: String): Int = a.unknown()", "PLY1620")]
   [TestCase("fun f(a: String): Boolean = a.startsWith(1)", "PLY1620")]
-  [TestCase("fun f(a: Double): String = \"$a\"", "PLY1620")]
   [TestCase("fun f() = print(1)", "PLY1630")]
   [TestCase("fun f() = println(1, 2)", "PLY1630")]
   [TestCase("fun f() = g()", "PLY1630")]
@@ -288,6 +300,7 @@ public sealed class KotlinFrontendTests {
   [TestCase("fun f(): Int = { 1 }", "PLY1601")]
   [TestCase("fun f() { require(true) { val a = 1; \"x\" } }", "PLY1630")]
   [TestCase("fun f() { repeat(2) { a, b -> } }", "PLY1630")]
+  [TestCase("fun f() { listOf(1).forEach { return@repeat } }", "PLY1630")]
   [TestCase("fun f(): Int { val a = IntArray(2) { a, b -> 1 }; return 0 }", "PLY1630")]
   [TestCase("fun f(): Int { val a = IntArray(2) { val x = 1 }; return 0 }", "PLY1630")]
   [TestCase("fun f(): Boolean = require(true)", "PLY1630")]
@@ -344,7 +357,7 @@ public sealed class KotlinFrontendTests {
     Assert.Multiple(() => {
       Assert.That(file.Package, Is.EqualTo("a.b"));
       Assert.That(file.Imports, Is.EqualTo(new[] { "kotlin.math.*", "kotlin.math.abs as absolute" }));
-      Assert.That(file.Declarations.Select(declaration => declaration.GetType().Name), Is.EqualTo(new[] { "KFunction", "KClass", "KObject", "KUnsupportedDeclaration", "KProperty", "KFunction" }));
+      Assert.That(file.Declarations.Select(declaration => declaration.GetType().Name), Is.EqualTo(new[] { "KFunction", "KClass", "KObject", "KTypeAlias", "KProperty", "KFunction" }));
       Assert.That(file.Declarations[0].Modifiers, Is.EqualTo(new[] { "private", "inline" }));
       Assert.That(KotlinAstWalker.Descendants(file).Count(), Is.GreaterThan(5));
       Assert.Throws<KotlinSyntaxException>(() => KotlinParser.ParseExpression("1 2", default));

@@ -232,13 +232,15 @@ public static class ReferenceLegalization {
 
     protected IrBlock Block(IrBlock block) => new([.. block.Statements.SelectMany(this.Statement)]);
 
-    /// <summary>A statement; one becomes none, one or several.</summary>
+    /// <summary>A statement; one becomes none, one or several. A block in a block, which <see cref="IrTree.With(IrStmt, IReadOnlyList{IrExpr}, IReadOnlyList{IrBlock})"/> keeps as it is, is rewritten itself.</summary>
     protected virtual IEnumerable<IrStmt> Statement(IrStmt statement)
-      => [IrTree.With(statement, [.. IrTree.Expressions(statement).Select(this.Expression)], [.. IrTree.Blocks(statement).Select(this.Block)])];
+      => statement is IrBlock block ? [this.Block(block)] : [IrTree.With(statement, [.. IrTree.Expressions(statement).Select(this.Expression)], [.. IrTree.Blocks(statement).Select(this.Block)])];
 
     protected virtual IrExpr Expression(IrExpr expression) {
       if (expression is IrLambda lambda)
         return this.Lambda(lambda);
+      if (expression is IrBlockValue value)
+        return new IrBlockValue(this.Block(value.Body), this.Expression(value.Value));
 
       var operands = IrTree.Operands(expression);
       return operands.Count == 0 ? expression : IrTree.With(expression, [.. operands.Select(this.Expression)]);

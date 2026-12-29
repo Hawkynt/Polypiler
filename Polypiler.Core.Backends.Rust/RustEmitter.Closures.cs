@@ -100,10 +100,21 @@ public static partial class RustEmitter {
             assigned.Add(target.Local);
       }
 
-      this._shared = [.. captured.Where(local => assigned.Contains(local) && !this._nested.ContainsKey(local))];
-      foreach (var local in this._shared.Where(local => !IsValue(local.Type)))
+      // A closure called where it is made, as the lowering makes one for a statement inside an expression, runs before
+      // anything after it may assign what it captures: one that does not assign the variable itself sees the value it has
+      // then, a copy (#2901). A value shares its cell as before, and so does an optional value (#2907); another type is
+      // copied rather than refused.
+      var atOnce = IrTree.Nodes(function.Body).OfType<IrInvoke>().Select(invoke => invoke.Callee).OfType<IrLambda>().ToHashSet(ReferenceEqualityComparer.Instance);
+      var held = Lambdas(function.Body).SelectMany(lambda => lambda.Captures.Where(capture => !atOnce.Contains(lambda) || Assigns(lambda, capture))).ToHashSet();
+      this._shared = [.. captured.Where(local => assigned.Contains(local) && !this._nested.ContainsKey(local) && (IsValue(local.Type) || IsOptionalValue(local.Type) || held.Contains(local)))];
+      foreach (var local in this._shared.Where(local => !IsValue(local.Type) && !IsOptionalValue(local.Type)))
         this.Refuse($"a captured variable of the type {local.Type} that is assigned");
     }
+
+    /// <summary>Whether a lambda gives a variable another value: assigns it, declares it without one or steps it.</summary>
+    private static bool Assigns(IrLambda lambda, IrLocal local)
+      => IrClosures.Within(lambda.Body).Any(statement => statement is IrAssign assign && assign.Local == local || statement is IrDeclare { Initializer: null } declare && declare.Local == local)
+        || IrTree.Nodes(lambda.Body).Any(node => node is IrStep { Target: IrLocalRef target } && target.Local == local);
 
     /// <summary>The local functions of a body that capture nothing but one another, the source's local functions without a closure.</summary>
     private static Dictionary<IrLocal, IrLambda> Nested(IrBlock body) {
@@ -189,9 +200,15 @@ public static partial class RustEmitter {
         else if (capture.Type.IsArray)
           value = this.WritesArray(capture) ? this.Refuse("a closure that captures an array that is written")
             : !this.StaysInCall(lambda) ? this.Refuse("a closure that captures an array and may outlive the call it is made for")
+            // An array that may be null stays an Option, which the closure's body reads as one (#2870).
+            : this.IsNullableArray(capture) ? new RsMethodCall(new RsPath(name) { Type = capture.Type }, "clone", []) { Type = capture.Type }
             : this.Vector(place, false);
         else if (capture.Type.IsString)
           value = this.StringValue(place);
+        // A list the closure only reads and that ends with the call it is made for is copied in, as an array is (#3164,
+        // compression/lzwl.js, whose typed-array sort orders indices by a list of the elements).
+        else if (capture.Type.IsList && this.StaysInCall(lambda) && !WritesList(lambda, capture))
+          value = new RsMethodCall(new RsPath(name) { Type = capture.Type }, "clone", []) { Type = capture.Type };
         else if (!IsValue(capture.Type))
           value = this.Refuse($"a closure that captures a variable of the type {capture.Type}");
 
@@ -238,6 +255,17 @@ public static partial class RustEmitter {
     /// write the array the source's closure shares.
     /// </summary>
     private bool StaysInCall(IrLambda lambda) {
+      // A closure called where it is made, the value of a branch that needs statements (block/magma.js's
+      // `this.isInverse ? f(new Uint8Array(this._key)) : g(...)`, #2870), runs once and is gone.
+      if (IrClosures.Within(this._function.Body).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes)
+          .Any(node => node is IrInvoke { Callee: var callee } && ReferenceEquals(callee, lambda)))
+        return true;
+
+      // The comparator of a stable sort, which the sort calls and drops (#3164).
+      if (IrClosures.Within(this._function.Body).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes)
+          .Any(node => node is IrIntrinsic { Op: IrIntrinsicOp.StableSort } sort && sort.Arguments.Any(argument => ReferenceEquals(argument, lambda))))
+        return true;
+
       var call = IrTree.Nodes(this._function.Body).OfType<IrCall>().FirstOrDefault(candidate => candidate.Arguments.Any(argument => ReferenceEquals(argument, lambda)));
       if (call is null || this._module.Functions.FirstOrDefault(function => function.Name == call.Function) is not { } callee)
         return false;
@@ -247,6 +275,14 @@ public static partial class RustEmitter {
       var called = IrTree.Nodes(callee.Body).Count(node => node is IrInvoke { Callee: IrLocalRef reference } && reference.Local == parameter);
       return uses == called && !IrClosures.Captured(callee.Body).Contains(parameter);
     }
+
+    /// <summary>Whether a lambda changes a list variable it captures: sets, adds, inserts, removes or clears, or assigns the variable.</summary>
+    private static bool WritesList(IrLambda lambda, IrLocal local)
+      => IrClosures.Within(lambda.Body).Any(statement => statement is IrAssign assign && assign.Local == local
+        || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrCollection {
+          Op: IrCollectionOp.ListSet or IrCollectionOp.ListAdd or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear,
+          Arguments: [IrLocalRef { Local: var target }, ..]
+        } && target == local));
 
     /// <summary>Whether the function being written, or a closure of it, writes an array variable or passes it on to be written.</summary>
     private bool WritesArray(IrLocal local) {
@@ -414,11 +450,11 @@ public static partial class RustEmitter {
     private RsExpression SharedWrite(IrLocal local, RsExpression value)
       => new RsMethodCall(new RsPath(this._locals[local]) { Type = local.Type }, "set", [value]);
 
-    /// <summary>The declaration of a shared variable: <c>let x = Rc::new(Cell::new(v));</c>, a variable declared without a value starting at its zero.</summary>
+    /// <summary>The declaration of a shared variable: <c>let x = Rc::new(Cell::new(v));</c>, a variable declared without a value starting at its zero, an optional one at <c>None</c>.</summary>
     private RsLet SharedDeclaration(IrLocal local, RsExpression? value) {
       this._uses.Add("std::rc::Rc");
       this._uses.Add("std::cell::Cell");
-      var initial = value ?? (local.Type.IsStruct || local.Type.IsEnum ? new RsCall(new RsPath(this.Type(local.Type) + "::default"), []) : Literal(new IrConst(local.Type, 0)));
+      var initial = value ?? (local.Type.IsOptional ? new RsPath("None") { Type = local.Type } : local.Type.IsStruct || local.Type.IsEnum ? new RsCall(new RsPath(this.Type(local.Type) + "::default"), []) : Literal(new IrConst(local.Type, 0)));
       var cell = new RsCall(new RsPath("Cell::new"), [Suffixed(initial)]);
       return new RsLet(this._locals[local], false, null, new RsCall(new RsPath("Rc::new"), [cell]) { Type = local.Type });
     }

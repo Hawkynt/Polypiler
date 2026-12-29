@@ -20,7 +20,7 @@ internal static class CppNaming {
     "sizeof", "static", "static_assert", "static_cast", "struct", "switch", "template", "this",
     "thread_local", "throw", "true", "try", "typedef", "typeid", "typename", "union", "unsigned",
     "using", "virtual", "void", "volatile", "wchar_t", "while", "xor", "xor_eq",
-    "override", "final", "NULL", "EOF", "std", "main"
+    "override", "final", "NULL", "EOF", "errno", "std", "main"
   };
 
   /// <summary>Converts an identifier to <c>snake_case</c>.</summary>
@@ -84,15 +84,21 @@ internal static class CppNaming {
     return stem.Length > 0 ? stem : "module";
   }
 
-  /// <summary>Derives a valid C++17 nested namespace from an override or an IR module name.</summary>
+  /// <summary>
+  /// Derives a valid C++17 nested namespace from an override or an IR module name. One derived from the module name
+  /// does not begin with a name the C or POSIX library has in the global namespace (<see cref="CppLibraryNames"/>).
+  /// </summary>
   public static string Namespace(string moduleName, string? overrideNamespace) {
-    var raw = !string.IsNullOrWhiteSpace(overrideNamespace) ? overrideNamespace : moduleName;
+    var isGiven = !string.IsNullOrWhiteSpace(overrideNamespace);
+    var raw = isGiven ? overrideNamespace! : moduleName;
     var segments = raw.Replace("::", ".", StringComparison.Ordinal)
       .Split('.', StringSplitOptions.RemoveEmptyEntries)
       .Select(s => Snake(s))
       .Where(s => s.Length > 0)
       .Select(s => Identifier(s, "ns"))
       .ToArray();
+    if (!isGiven && segments.Length > 0 && CppLibraryNames.Contains(segments[0]))
+      segments[0] += "_";
     return segments.Length > 0 ? string.Join("::", segments) : "module_";
   }
 
@@ -109,9 +115,17 @@ internal static class CppNaming {
   }
 
   /// <summary>Formats a C++ <c>std::string</c> literal preserving embedded NULs and non-ASCII bytes safely.</summary>
-  public static string StringLiteral(string value) {
-    var hasNul = value.Contains('\0', StringComparison.Ordinal);
-    var sb = new StringBuilder("std::string(\"");
+  public static string StringLiteral(string value)
+    => HasNul(value) ? $"std::string({Quoted(value)}, {value.Length.ToString(CultureInfo.InvariantCulture)})" : $"std::string({Quoted(value)})";
+
+  /// <summary>A text where a <c>std::string</c> is expected: the literal, or a <c>std::string</c> with its length where a NUL would end it (#3464).</summary>
+  /// <param name="value">The text.</param>
+  public static string Literal(string value) => HasNul(value) ? StringLiteral(value) : Quoted(value);
+
+  private static bool HasNul(string value) => value.Contains('\0', StringComparison.Ordinal);
+
+  private static string Quoted(string value) {
+    var sb = new StringBuilder("\"");
 
     foreach (var ch in value) {
       switch (ch) {
@@ -134,11 +148,7 @@ internal static class CppNaming {
       }
     }
 
-    sb.Append('"');
-    if (hasNul)
-      sb.Append(", ").Append(value.Length.ToString(CultureInfo.InvariantCulture));
-    sb.Append(')');
-    return sb.ToString();
+    return sb.Append('"').ToString();
   }
 
 }
