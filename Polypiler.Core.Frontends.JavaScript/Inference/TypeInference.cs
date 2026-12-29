@@ -289,6 +289,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       }
     } while (this.Promote([.. this.Flowing(models)]));
 
+    this.SettleShapes();
+
     // A parameter with a computed default that every call leaves out enters as the default's type or undefined (#2422).
     foreach (var parameter in models.SelectMany(model => model.Parameters).Where(parameter => parameter.Computed is not null && parameter.Entry is { MayBeUndefined: true, Present.Kind: JsKind.Unknown or JsKind.Null }))
       parameter.Entry = JsType.Join(parameter.Type, JsType.UndefinedValue);
@@ -1053,6 +1055,15 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
     return !counter.Inclusive || (counter.Up ? bound.High < int.MaxValue : bound.Low > int.MinValue);
   }
+
+  /// <summary>
+  /// The least value of the counter of a loop up that stays a 32-bit integer from a start proven non-negative (#2850), wherever it
+  /// is read: nothing but the update writes it, and the update only adds; <see langword="null"/> for any other value.
+  /// </summary>
+  private System.Int128? CountedFrom(Node value)
+    => value is Identifier name && this._scope is { } model && model.Bindings.GetValueOrDefault(name) is Variable counter
+      && model.Counters.FirstOrDefault(entry => entry.Value.Up && entry.Key.Argument is Identifier stepped && model.Bindings.GetValueOrDefault(stepped) == counter && this.Counts(model, entry.Key)) is { Value: { } loop }
+      && this.Of(loop.Start) is { IsInteger: true } start && start.Low >= 0 ? start.Low : null;
 
   /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound.</summary>
   private static JsType Stepped(JsType type) => type.Kind == JsKind.BigInt ? JsType.UnboundedBigInt : JsType.F64;
