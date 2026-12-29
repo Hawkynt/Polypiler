@@ -167,28 +167,33 @@ public static partial class CppEmitter {
     }
 
     /// <summary>
-    /// A comparison of the length of an array, a view or a list with zero as <c>empty()</c> or its negation (#3502);
+    /// A comparison of a length with zero as <c>empty()</c> or its negation (#3502), with or without a sign;
     /// <see langword="null"/> for any other. A <c>size()</c> cast to 32 bits lets g++ warn of a length of 2^32.
     /// </summary>
     private string? EmitEmpty(IrBinary binary) {
-      var (length, isEmpty) = binary switch {
-        { Op: IrBinaryOp.Equal, Left: var left, Right: IrConst { Value: 0 } } => (left, true),
-        { Op: IrBinaryOp.Equal, Left: IrConst { Value: 0 }, Right: var right } => (right, true),
-        { Op: IrBinaryOp.NotEqual or IrBinaryOp.Greater, Left: var left, Right: IrConst { Value: 0 } } => (left, false),
-        { Op: IrBinaryOp.NotEqual or IrBinaryOp.Less, Left: IrConst { Value: 0 }, Right: var right } => (right, false),
+      var (length, isEmpty) = (binary.Op, IsZero(binary.Left), IsZero(binary.Right)) switch {
+        (IrBinaryOp.Equal, _, true) => (binary.Left, true),
+        (IrBinaryOp.Equal, true, _) => (binary.Right, true),
+        (IrBinaryOp.NotEqual or IrBinaryOp.Greater, _, true) => (binary.Left, false),
+        (IrBinaryOp.NotEqual or IrBinaryOp.Less, true, _) => (binary.Right, false),
         _ => (null, false)
       };
-      if (length is null || this.EmitMeasured(length) is not { } container)
+      if (length is null || this.EmitMeasured(Unsigned(length) ?? length) is not { } container)
         return null;
 
       var test = CppText.Member(container, "empty()");
       return isEmpty ? test : CppText.Not(test);
     }
 
-    /// <summary>What a length is the one of: an array, a view or a list; <see langword="null"/> where the expression is none.</summary>
+    private static bool IsZero(IrExpr value) => (Unsigned(value) ?? value) is IrConst { Value: 0 };
+
+    /// <summary>What a conversion to 32 bits without a sign converts, which keeps every length; <see langword="null"/> for any other expression.</summary>
+    private static IrExpr? Unsigned(IrExpr value) => value is IrConvert { Type.Kind: IrTypeKind.U32, Operand: var converted } && converted.Type.Kind == IrTypeKind.I32 && IsWrapping(value) ? converted : null;
+
+    /// <summary>What a length is the one of: an array, a text, a view or a list; <see langword="null"/> where the expression is none.</summary>
     private string? EmitMeasured(IrExpr length) => length switch {
       IrArrayLength measured => this.EmitHeld(measured.Array),
-      IrIntrinsic { Op: IrIntrinsicOp.ViewLength } measured => this.EmitHeld(measured.Arguments[0]),
+      IrIntrinsic { Op: IrIntrinsicOp.ViewLength or IrIntrinsicOp.StrLength } measured => this.EmitHeld(measured.Arguments[0]),
       IrCollection { Op: IrCollectionOp.ListCount } counted => this.EmitCollectionArguments(counted)[0],
       _ => null
     };

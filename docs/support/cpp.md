@@ -102,6 +102,7 @@ the elements of a table and other constants as numbers where their place names t
 a converted constant of 32 bits as its literal,
 and a length compared without a sign as it is,
 `state->size() > 14u` (#4428),
+a length of a text, an array, a view or a list compared with zero as `!text.empty()` (#3502, #4436),
 one of an enumeration by its member in every such place,
 `return Level::Three;` (#4223),
 a counted loop as `for (std::int32_t i = 0; i < n; ++i)` with the operator of C++ where the condition shows that nothing overflows (#3370),
