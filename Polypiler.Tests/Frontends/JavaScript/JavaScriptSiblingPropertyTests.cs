@@ -69,10 +69,47 @@ public sealed class JavaScriptSiblingPropertyTests {
     Assert.That(Convert.ToInt32(_compiled.Method(function).Invoke(null, [])), Is.EqualTo(expected));
   }
 
-  /// <summary>Error path: an object of the base itself, which JavaScript reads undefined of, traps on the cast, as #2437 traps.</summary>
+  /// <summary>Error path: an object of the base itself reads undefined, whose length throws, as node's TypeError.</summary>
   [Test]
-  public void AnObjectOfNoDeclaringClass_Traps()
+  public void AnObjectOfNoDeclaringClass_ThrowsAtTheRead()
     => Assert.That(() => IrInterpreter.Call(_imported.Module!, "base", []), Throws.Exception);
+
+  /// <summary>
+  /// Equivalence class (#2931): where the file makes an object of none of the declaring classes, such an object reads the property
+  /// as undefined, which a test tells and a read of its length throws on, as node's TypeError; one of a declaring class reads its own.
+  /// </summary>
+  [Test]
+  public void AnObjectOfNoDeclaringClass_ReadsUndefined() {
+    var result = JavaScriptFrontend.Import("none.mjs", """
+      class Base { constructor() { this.name = "b"; } }
+      class A extends Base { constructor() { super(); /** @type {int32[]} */ this.k = [1]; } }
+      class B extends Base { constructor() { super(); /** @type {int32[]} */ this.k = [2, 3]; } }
+      /** @param {Base} b @returns {int32} */
+      function size(b) { const k = b.k; return k === undefined ? -1 : k.length; }
+      /** @param {Base} b @returns {int32} */
+      function deref(b) { try { return b.k.length; } catch (e) { return e instanceof TypeError ? -2 : -3; } }
+      /** @returns {string} */ export function run() { return [size(new A()), size(new B()), size(new Base()), deref(new Base()), deref(new B())].join(","); }
+      """);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(result.Module!, CSharpProfile.Default)[0].Content, false);
+    Assert.That(IrInterpreter.Call(result.Module!, "run", []), Is.EqualTo("1,2,-1,-2,2"));
+    Assert.That(compiled.Method("run").Invoke(null, []), Is.EqualTo("1,2,-1,-2,2"));
+  }
+
+  /// <summary>Error path: such a read of a value no null can stand for, an object literal, is refused by name.</summary>
+  [Test]
+  public void AnObjectOfNoDeclaringClass_OfAStruct_IsRefused() {
+    var result = JavaScriptFrontend.Import("struct.mjs", """
+      class Base {}
+      class A extends Base { constructor() { super(); this.k = { a: 1 }; } }
+      class B extends Base { constructor() { super(); this.k = { a: 2 }; } }
+      /** @param {Base} b @returns {number} */
+      function size(b) { return b.k.a; }
+      export function f() { return size(new A()) + size(new B()) + size(new Base()); }
+      """);
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("of an object that may be none of them"));
+  }
 
   /// <summary>Error path: classes below that declare the property of two types are refused by name.</summary>
   [Test]
@@ -162,10 +199,22 @@ public sealed class JavaScriptSiblingPropertyTests {
   [TestCase("return b.s == null;", "a test for null or undefined of b.s")]
   [TestCase("return b?.k === undefined;", "a test for null or undefined of b?.k")]
   [TestCase("return undefined !== b.s;", "a test for null or undefined of b.s")]
-  [TestCase("return Array.isArray(b.k);", "Array.isArray of b.k")]
   public void ATestTheKindWouldDecide_IsRefused(string body, string named) {
     var result = Written(Classes, body, "export function first() { return g(new A()); } export function second() { return g(new Base()); }");
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(named + ", which only some of the classes below declare"));
+  }
+
+  /// <summary>
+  /// Equivalence class (#2931): <c>Array.isArray</c> of the property of an object of none of the declaring classes reads undefined,
+  /// which is no Array, and of one of them the Array it declares; node's values.
+  /// </summary>
+  [Test]
+  public void ArrayIsArrayOfAnObjectOfNone_IsFalse() {
+    var module = Compiled(Classes, "return Array.isArray(b.k) ? 1 : 0;", "export function first() { return g(new A()); } export function second() { return g(new Base()); }", out var compiled);
+    Assert.That(Convert.ToInt32(IrInterpreter.Call(module, "first", [])), Is.EqualTo(1));
+    Assert.That(Convert.ToInt32(IrInterpreter.Call(module, "second", [])), Is.EqualTo(0));
+    Assert.That(Convert.ToInt32(compiled.Method("first").Invoke(null, [])), Is.EqualTo(1));
+    Assert.That(Convert.ToInt32(compiled.Method("second").Invoke(null, [])), Is.EqualTo(0));
   }
 
   private static ImportResult Written(string classes, string body, string calls) => JavaScriptFrontend.Import("stores.mjs", $$"""
