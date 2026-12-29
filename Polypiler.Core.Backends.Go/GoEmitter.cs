@@ -229,6 +229,9 @@ public static partial class GoEmitter {
     // Behind every pass that reads the type of a literal.
     tree = GoPlainElements.Run(tree);
 
+    // Behind the lists too: what is still a pointer there is one here.
+    tree = GoJoinedLists.Run(tree, (capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.Concat, profile), hasNew);
+
     // Behind the lists, which know what an append to a string does and nothing of a builder.
     if (Runs(TextBuilders, passes))
       tree = GoTextBuilders.Run(tree);

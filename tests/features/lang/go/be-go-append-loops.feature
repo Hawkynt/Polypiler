@@ -3,6 +3,7 @@ Feature: Go backend: loops that append an array
   A loop that appends every element of an array or a list is Go's one append of all of them (#3103),
   one over consecutive elements the append of a range, and one that fills a new array with all of them a copy
   (#3378); a loop without passes never touches the list. Any other loop over the indexes of one is a range (#3430).
+  Lists that are joined into a new one are one expression, slices.Concat or append (#4335).
   The bytes a function makes of a word are appended by encoding/binary (#3453).
 
   Scenario: Feeding bytes to an object is one append
@@ -64,6 +65,38 @@ Feature: Go backend: loops that append an array
     When it is translated to Go
     Then the package does not contain "encoding/binary"
     And "f" of 0 is 4012 and of 1 is 4013
+
+  Scenario Outline: Lists that are joined are one expression
+    Given the JavaScript source "function join(a, b) { return a.concat(b); } export function f(n) { const l = []; for (let i = 0; i < (n | 0) + 4; i++) l.push((i * 3 + 1) & 255); const a = l.slice(0, n | 0), b = l.slice(2); const c = join(a, b); c.push(9); let s = c.length; for (let i = 0; i < c.length; i++) s = (s * 5 + c[i]) % 1000003; for (let i = 0; i < a.length; i++) s = (s * 5 + a[i]) % 1000003; return s; }"
+    When it is translated to Go for "<profile>"
+    Then the package contains "<text>"
+    And the package does not contain "appendlist"
+    And "f" of 0 is 609 and of 5 is 70706
+
+    Examples:
+      | profile | text                                                            |
+      | go1.21  | append(append(make([]uint8, 0, len(*a)+len(*b)), *a...), *b...) |
+      | go1.22  | slices.Concat(*a, *b)                                           |
+      | go1.27  | slices.Concat(*a, *b)                                           |
+
+  Scenario: Three lists are joined at once
+    Given the JavaScript source "function join(a, b) { return a.concat(b, a); } export function f(n) { const l = []; for (let i = 0; i < (n | 0) + 4; i++) l.push((i * 3 + 1) & 255); const a = l.slice(0, n | 0), b = l.slice(2); const c = join(a, b); c.push(9); let s = c.length; for (let i = 0; i < c.length; i++) s = (s * 5 + c[i]) % 1000003; for (let i = 0; i < a.length; i++) s = (s * 5 + a[i]) % 1000003; return s; }"
+    When it is translated to Go
+    Then the package contains "slices.Concat(*a, *b, *a)"
+    And "f" of 0 is 609 and of 5 is 124902
+
+  Scenario: A list is copied before the next one is computed that writes to it
+    Given the JavaScript source "function next(a) { a[0] = (a[0] + 1) & 255; return a; } function join(a, b) { return b.concat(next(b)); } export function f(n) { const l = []; for (let i = 0; i < (n | 0) + 4; i++) l.push((i * 3 + 1) & 255); const a = l.slice(0, n | 0), b = l.slice(2); const c = join(a, b); c.push(9); let s = c.length; for (let i = 0; i < c.length; i++) s = (s * 5 + c[i]) % 1000003; for (let i = 0; i < a.length; i++) s = (s * 5 + a[i]) % 1000003; return s; }"
+    When it is translated to Go
+    Then the package contains "append(append([]uint8{}, *b...), *next(b)...)"
+    And the package does not contain "slices.Concat"
+    And "f" of 1 is 562862 and of 5 is 62737
+
+  Scenario: A list that existed grows itself
+    Given the JavaScript source "function join(a, b) { if (a.length > 0) a.push(...b); return a; } export function f(n) { const l = []; for (let i = 0; i < (n | 0) + 4; i++) l.push((i * 3 + 1) & 255); const a = l.slice(0, n | 0), b = l.slice(2); const c = join(a, b); c.push(9); let s = c.length; for (let i = 0; i < c.length; i++) s = (s * 5 + c[i]) % 1000003; for (let i = 0; i < a.length; i++) s = (s * 5 + a[i]) % 1000003; return s; }"
+    When it is translated to Go
+    Then the package does not contain "slices.Concat"
+    And "f" of 0 is 79 and of 5 is 205199
 
   Scenario: The copy of a whole list is Go's own
     Given the JavaScript source "export function f(n) { const a = []; for (let i = 0; i < (n | 0); i++) a.push(i * 3 + 1); const b = a.slice(); b.push(9); b[0] = 7; let s = a.length; for (let i = 0; i < b.length; i++) s = s * 5 + b[i]; for (let i = 0; i < a.length; i++) s = s * 5 + a[i]; return s; }"

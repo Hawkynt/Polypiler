@@ -37,6 +37,7 @@ capability table (`Profiles/GoCapabilities.cs`):
 | `slices`, `clear` | 1.21 | a loop |
 | `cmp` | 1.21 | a helper per type, `plyCompareInt32` |
 | `for i := range n` | 1.22 | a three-clause `for` |
+| `slices.Concat` | 1.22 | `append` to an empty slice |
 | a new loop variable in every pass | 1.22 | a copy in the body |
 | `math/rand/v2` | 1.22 | 53 bits of `crypto/rand`, `plyRandom()` |
 | `for x := range f` | 1.23 | a callback |
@@ -560,6 +561,12 @@ or a list of the type may get shorter, also in a function that is called.
 
 A function of the module that copies the part of a list between two positions, as the frontend writes `a.slice(s, e)`,
 is `slices.Clone(*l)` where it is called with 0 and the largest `int32` (#4308, `GoListCopies`).
+
+Lists that are joined into a new one, `a.concat(b)`, are one expression (#4335, `GoJoinedLists`, over the finished tree):
+`slices.Concat(a, b)` from Go 1.22. It reads its parts when all of them are computed, and is `nil` where none has an
+element. So it needs parts that cannot write to one in front of them, and a package that asks no slice of that element for
+`nil`. Everything else is `append(append([]T{}, a...), b...)`, with `make([]T, 0, len(a)+len(b))` in front where the parts
+are variables. The function of the module that is read off its body still grows a list that existed before.
 
 A loop that appends every element of an array or a list and does nothing else is one append (#3103):
 `*l = append(*l, a...)`, of a list `append(*l, *a...)`. A loop without passes never touches the list, so
