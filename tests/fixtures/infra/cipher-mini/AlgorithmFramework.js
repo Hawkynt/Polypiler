@@ -31,4 +31,12 @@ function RegisterAlgorithm(algorithm) {
   Algorithms.push(algorithm);
 }
 
-module.exports = { Algorithms, Algorithm, IAlgorithmInstance, RegisterAlgorithm };
+/** @param {string} name */
+function Find(name) {
+  for (let i = 0; i < Algorithms.length; i++)
+    if (Algorithms[i].name === name)
+      return Algorithms[i];
+  return null;
+}
+
+module.exports = { Algorithms, Algorithm, IAlgorithmInstance, RegisterAlgorithm, Find };

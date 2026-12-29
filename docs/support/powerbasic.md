@@ -335,6 +335,22 @@ an element outside one is error 9,
 `Array.Fill` and `Array.Clear` reach into the store,
 and a public function still takes and returns native arrays,
 copied into handles and back.
+The statements at the top level of a JavaScript module run once,
+before its first public call,
+and standard output is `PRINT ...;`,
+the line end being part of the text (#2821).
+`polypiler-tooling cipher kat --targets powerbasic` (#2821) spells every vector of a Cipher file out as a JavaScript driver translated with the file,
+builds it with `pbc --optimize` (PB-Compiler builds one 64 KiB near segment,
+PB-Compiler#891) and checks all of them in one DOSBox-X run.
+For the Cipher framework (#2832):
+fields no code reads go with their stores and the objects only they held (O0334),
+` | 0` and `>>>0` are ECMA-262's ToInt32 and ToUint32 (`PlyToI32&`,
+`PlyToU32???`),
+a list literal fills a new list,
+the text of an integer is `LTRIM$(STR$(...))`,
+and a string that may be `null` holds `CHR$(0, 110, 117, 108, 108, 0)` in its place,
+which every operation but equality checks for (`PlyNotNull$`,
+error 91).
 Refused with PLY1250-PLY1265:
 records,
 an interface implemented in two hierarchies,
