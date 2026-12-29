@@ -22,10 +22,79 @@ internal sealed partial class PbLowerer {
 
   private static int AsmArity(string mnemonic) => mnemonic switch {
     "CBW" or "CWD" or "NOP" or "CLC" or "STC" or "CMC" => 0,
-    "INC" or "DEC" or "NEG" or "NOT" or "MUL" or "IMUL" or "DIV" or "IDIV" or "PUSH" or "POP" or "INT" => 1,
+    "INC" or "DEC" or "NEG" or "NOT" or "MUL" or "IMUL" or "DIV" or "IDIV" or "PUSH" or "POP" or "INT" or "CALL" => 1,
     _ => 2
   };
 
+  /// <summary>The most strings the string manager's handles name.</summary>
+  private const int StringHandles = 255;
+
+  /// <summary>Whether the program calls the string manager, whose pointers <c>PEEK</c>, <c>POKE</c> and the inline assembler then follow (#3878).</summary>
+  private bool _callsStrings;
+
+  /// <summary>The keys of the main program's variables an instruction names.</summary>
+  private readonly HashSet<string> _asmNames = new(StringComparer.Ordinal);
+
+  /// <summary>The handles of the main program's strings that instructions name, by the variable's key.</summary>
+  private readonly Dictionary<string, int> _mainHandles = new(StringComparer.Ordinal);
+
+  /// <summary>The strings of a procedure that its instructions name, with their handles.</summary>
+  private readonly Dictionary<PbScope, List<(int Handle, PbSlot Variable)>> _localHandles = [];
+
+  private int _handles;
+
+  /// <summary>The variables the inline assembler of the program names, before any statement is lowered.</summary>
+  private void FindAsmNames(IReadOnlyList<PbStatement> statements) {
+    foreach (var asm in statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).OfType<PbAsm>()) {
+      this._callsStrings |= asm.Mnemonic == "CALL";
+      foreach (var name in AsmNames(asm))
+        this._asmNames.Add(this.MainKey(name.Name, name.Suffix, null, name.At));
+    }
+  }
+
+  /// <summary>The variables an instruction names; what a <c>CALL</c> names is none.</summary>
+  private static IEnumerable<PbName> AsmNames(PbAsm asm)
+    => asm.Mnemonic == "CALL" ? [] : asm.Operands.Select(operand => operand.Variable).OfType<PbName>();
+
+  private int NewHandle(PbAt at)
+    => ++this._handles <= StringHandles ? this._handles : throw this.Unsupported(at, $"inline assembler on more than {StringHandles} strings");
+
+  /// <summary>
+  /// A string of the main program that an instruction names, <see langword="null"/> for any other variable:
+  /// it is the string of its handle, so every instruction, <c>PEEK</c> and <c>POKE</c> of the program
+  /// reaches its characters.
+  /// </summary>
+  private PbSlot? HandledVariable(string name, PbType type, PbAt at) {
+    var key = PbScope.Key(name, type);
+    if (type.Kind != PbKind.String || !this._asmNames.Contains(key))
+      return null;
+    var handle = this._mainHandles[key] = this.NewHandle(at);
+    return new PbSlot(type, null, null) { Memory = this.HandledString(handle) };
+  }
+
+  /// <summary>The string of a handle.</summary>
+  private PbElementPlace HandledString(int handle) => new(this.FileTable("PLYTHSTR", "$"), Int32(handle));
+
+  /// <summary>
+  /// The strings of the procedure being lowered that its instructions name. They are variables of one
+  /// call, so an instruction that reaches memory or the string manager finds copies of them.
+  /// </summary>
+  private List<(int Handle, PbSlot Variable)> LocalHandles() {
+    if (this._scope.IsMain)
+      return [];
+    if (this._localHandles.TryGetValue(this._scope, out var handles))
+      return handles;
+    this._localHandles[this._scope] = handles = [];
+    foreach (var name in Walk(this._scope.Signature!.Source.Body).OfType<PbAsm>().SelectMany(AsmNames))
+      if (this.PlaceOf(name) is PbSlotPlace { Type.Kind: PbKind.String, Slot: var variable } && handles.All(handle => handle.Variable != variable))
+        handles.Add((this.NewHandle(name.At), variable));
+    return handles;
+  }
+
+  /// <summary>
+  /// An instruction. One that reaches memory or the string manager finds the procedure's strings in their
+  /// handles, and what it writes there is theirs after it; outside the procedure their handles are none.
+  /// </summary>
   private void Asm(PbAsm asm, List<IrStmt> into) {
     var (mnemonic, operands, at) = (asm.Mnemonic, asm.Operands, asm.At);
     if (asm.Error is { } error)
@@ -34,8 +103,24 @@ internal sealed partial class PbLowerer {
       throw this.Unresolved(at, $"{mnemonic} takes {AsmArity(mnemonic)} operand(s), not {operands.Count}");
     if (mnemonic is "PUSH" or "POP" && operands[0].Bits == 8)
       throw this.Unresolved(at, $"{mnemonic} of 8 bits: the stack holds words");
+    var memory = operands.Any(operand => operand.Kind == PbAsmOperandKind.Memory);
+    var strings = this._callsStrings && (memory || mnemonic == "CALL") ? this.LocalHandles() : [];
+    foreach (var (handle, variable) in strings)
+      into.Add(this.HandledString(handle).Store(variable.Load()));
+    this.AsmInstruction(mnemonic, operands, at, into);
+    foreach (var (handle, variable) in strings) {
+      if (memory)
+        into.Add(variable.Store(this.HandledString(handle).Load()));
+      into.Add(this.HandledString(handle).Store(new IrStrConst("")));
+    }
+  }
+
+  private void AsmInstruction(string mnemonic, IReadOnlyList<PbAsmOperand> operands, PbAt at, List<IrStmt> into) {
     PbValue Long(IrExpr value) => new(value, PbType.Long);
     switch (mnemonic) {
+      case "CALL":
+        this.AsmCall(operands[0], at, into);
+        return;
       case "NOP":
         return;
       case "CBW" or "CWD":
@@ -100,6 +185,33 @@ internal sealed partial class PbLowerer {
     throw this.Unresolved(at, "the width of the operands is not known: name a register, or write BYTE PTR or WORD PTR");
   }
 
+  /// <summary>
+  /// <c>CALL</c> of the string manager's <c>GetStrLoc</c> or <c>GetStrLen</c> (and <c>GET$LOC</c>, <c>GET$LEN</c>),
+  /// which pop a handle; its <c>GetStrAlloc</c> and <c>RlsStrAlloc</c>, and anything else, are refused.
+  /// </summary>
+  private void AsmCall(PbAsmOperand target, PbAt at, List<IrStmt> into) {
+    var name = target.Kind == PbAsmOperandKind.Variable ? ((PbName)target.Variable!).Name.ToUpperInvariant() + ((PbName)target.Variable!).Suffix : "";
+    switch (name) {
+      case "GETSTRLOC" or "GET$LOC" or "GETSTRLEN" or "GET$LEN":
+        this.Helper(into, "PlyAsmStrings", new PbValue(Int32(name.EndsWith("LOC", StringComparison.Ordinal) ? 1 : 0), PbType.Long));
+        return;
+      case "GETSTRALLOC" or "GET$ALLOC" or "RLSSTRALLOC" or "RLS$ALLOC":
+        throw this.Unsupported(at, $"CALL {name}, a handle no variable owns");
+      default:
+        throw this.Unsupported(at, $"CALL {(name.Length > 0 ? name : "of a place")}");
+    }
+  }
+
+  /// <summary>The handle of a string variable, 0 while it is empty.</summary>
+  private IrExpr AsmHandle(PbExpr variable, PbPlace place) {
+    // the parser names a variable of the inline assembler by a PbName, never an element or a field
+    var name = (PbName)variable;
+    var handle = place is PbSlotPlace { Slot: var slot }
+      ? this.LocalHandles().First(local => local.Variable == slot).Handle
+      : this._mainHandles[this.MainKey(name.Name, name.Suffix, null, name.At)];
+    return this.CallHelper("PlyAsmHandle", new PbValue(Int32(handle), PbType.Long), new PbValue(place.Load(), PbType.String)).Expr;
+  }
+
   /// <summary>The width of a variable an instruction names: a <c>BYTE</c> is 8 bits, an <c>INTEGER</c> or a <c>WORD</c> 16; any other is refused.</summary>
   private int AsmVariableBits(PbExpr variable, PbAt at) {
     var type = this.AsmTarget(variable, at).Type;
@@ -144,6 +256,8 @@ internal sealed partial class PbLowerer {
       case PbAsmOperandKind.Memory:
         return this.CallHelper("PlyAsmPeek", Long(this.AsmSegment(operand)), Long(this.AsmOffset(operand)), Long(Int32(bits))).Expr;
       default: {
+        if (this.AsmTarget(operand.Variable!, at) is { Type.Kind: PbKind.String } text)
+          return this.AsmHandle(operand.Variable!, text);
         var width = this.AsmVariableBits(operand.Variable!, at);
         var value = this.Converted(this.Expression(operand.Variable!), PbType.Long, at);
         into.AddRange(this.TakePending());
@@ -166,6 +280,8 @@ internal sealed partial class PbLowerer {
         return;
       default: {
         var place = this.AsmTarget(operand.Variable!, at);
+        if (place.Type.Kind == PbKind.String)
+          throw this.Unsupported(at, "a handle written to a STRING variable");
         var width = this.AsmVariableBits(operand.Variable!, at);
         // a byte written to a word is its low one
         if (bits < width)

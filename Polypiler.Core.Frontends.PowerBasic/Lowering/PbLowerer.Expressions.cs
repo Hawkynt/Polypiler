@@ -903,7 +903,8 @@ internal sealed partial class PbLowerer {
 
   /// <summary>A call of one of the frontend's helpers, whose parameters are all passed by value.</summary>
   private PbValue CallHelper(string name, params PbValue[] arguments) {
-    var helper = this.Helper(name);
+    // the memory of a program that calls the string manager holds the characters of its strings too
+    var helper = this.Helper(this._callsStrings && name is "PlyAsmPeek" or "PlyAsmPoke" or "PlyPeek" or "PlyPoke" or "PlyPeekAt" or "PlyPokeAt" ? name + "S" : name);
     this.Request(helper);
     var lowered = arguments.Select((argument, index) => this.Converted(argument, helper.Parameters[index].Type, default)).ToList();
     return new(new IrCall(helper.IrName, helper.Returns?.Ir ?? IrType.Void, lowered), helper.Returns ?? PbType.Integer);
