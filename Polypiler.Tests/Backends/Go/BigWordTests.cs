@@ -153,6 +153,30 @@ public sealed class BigWordTests {
     Holds($"let z = {first}; for (let i = 0; i < {passes}; i++) {{ const b = xor(3n, 5n); z = BigInt((n + i) & 255) + (z << {count}n); if (b > 9n) break; }} return (z >> 3n).toString();", "f.z", isWord);
   }
 
+  /// <summary>What a pass adds may have a name, and come from a function of one operator (#4330).</summary>
+  [TestCase("const b = (n + i) & 255; z = (z << 8n) | BigInt(b);", 8, true)]
+  [TestCase("const b = (n + i) & 255; z = (z << 8n) | BigInt(b);", 9, false)]
+  [TestCase("const b = (n + i) & 511; z = (z << 8n) | BigInt(b);", 8, false)]
+  [TestCase("const b = (n + i) & 511; z = (z << 9n) | BigInt(b);", 7, true)]
+  [TestCase("const b = (n + i) & 255, c = b; z = BigInt(c) + (z << 8n);", 8, true)]
+  [TestCase("const b = and(n + i, 255); z = (z << 8n) | BigInt(b);", 8, true)]
+  [TestCase("z = (z << 8n) | BigInt(and(n + i, 255));", 8, true)]
+  [TestCase("z = (z << 8n) | BigInt(and(n + i, 256));", 8, false)]
+  [TestCase("z = (z << 8n) | BigInt(twice(n + i, 255));", 8, false)]
+  [TestCase("let b = (n + i) & 255; if (n > 7) b = n | 0; z = (z << 8n) | BigInt(b >>> 0);", 8, false)]
+  [TestCase("const b = (n + i) | 0; z = (z << 8n) | BigInt(b >>> 0);", 8, false)]
+  public void ACountedLoop_GathersWhatHasAName(string body, int passes, bool isWord) {
+    const string Functions = """
+      /** @param {int32} a @param {int32} b @returns {int32} */
+      function and(a, b) { return a & b; }
+      /** @param {int32} a @param {int32} b @returns {int32} */
+      function twice(a, b) { return and(a, b) + and(a, b); }
+
+      """;
+    var words = Same(Script(Helpers + Functions + $"/** @param {{int32}} n */ export function f(n) {{ let z = 0n; for (let i = 0; i < {passes}; i++) {{ {body} }} return (z >> 3n).toString(); }}"));
+    Assert.That(Of(words, IrType.U64).Contains("f.z"), Is.EqualTo(isWord));
+  }
+
   [TestCase("for (let i = 0; i < n; i++) z = (z << 8n) | 1n;")]
   [TestCase("for (let i = 0; i < 8; i++) { z = (z << 8n) | 1n; if (z < 0x10000000000n) i--; }")]
   [TestCase("for (let i = 0; i < 8; i++) { z = (z << 8n) | 1n; z = (z << 8n) | 1n; }")]

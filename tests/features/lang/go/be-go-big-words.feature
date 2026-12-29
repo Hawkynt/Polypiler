@@ -59,6 +59,23 @@ Feature: Go backend: integers of any size that are words
     Then the package contains "plyBigFromFloat64("
     And "f" of 1 is 1025069339 and of -1 is -440513758
 
+  Scenario Outline: A word is gathered from bytes that have a name
+    Given the JavaScript source "/** @param {int32} n */ export function f(n) { const b = []; for (let i = 0; i < 8; i++) b.push(n * (i + 3)); let v = 0n; for (let i = 0; i < 8; i++) { const next = b[i] & 255; v = (v << 8n) | BigInt(next); } return Number((v >> 33n) ^ (v & 0xFFFFFFn)) | 0; }"
+    When it is translated to Go for "<profile>"
+    Then the package does not contain "big.Int"
+    And "f" of 1 is 25824137 and of -1 is 2114357771
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario: Nine bytes that have a name are more than a word
+    Given the JavaScript source "/** @param {int32} n */ export function f(n) { const b = []; for (let i = 0; i < 9; i++) b.push(n * (i + 3)); let v = 0n; for (let i = 0; i < 9; i++) { const next = b[i] & 255; v = (v << 8n) | BigInt(next); } return Number((v >> 45n) & 0xFFFFFFn) | 0; }"
+    When it is translated to Go
+    Then the package contains "big.Int"
+    And "f" of 1 is 1581096 and of -1 is 15722463
+
   Scenario: A shift that is read whole stays one of any size
     Given the JavaScript source "/** @param {int32} n */ export function f(n) { const x = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n & 0xFFFFFFFFFFFFFFFFn; return Number(((x << BigInt((n & 7) + 60)) >> 70n) & 0xFFFFFFFn) | 0; }"
     When it is translated to Go
