@@ -176,7 +176,11 @@ internal sealed record JsType {
     => this.Kind == JsKind.BigInt ? (argument.Kind == JsKind.Number ? argument : argument.Kind == JsKind.BigInt ? this.Decided : null)
     // A view of the stated elements is a view: the place takes the whole typed array as a view of all of it as well (#2757).
     : argument is { Kind: JsKind.Array, IsView: true, IsStated: false } && this.Element?.Ir is { IsNumeric: true } viewed && viewed == argument.Element!.Ir ? argument
-    // An argument that is a stated array nothing has decided either decides nothing.
+    // A stated Array of numbers nothing has decided, of a function outside callers reach, whose elements the stated ones do not hold, is
+    // an Array, whose stated elements join the ones stated here (#3540): ml-kem's uncalled ntt(poly) of int32[] into CopyArray's uint8[].
+    : argument is { Kind: JsKind.Array, IsView: false, IsStated: true, Element: { Kind: JsKind.Number } given } && this.Element is { Kind: JsKind.Number } stated
+      && Join(stated, given) is var joined && joined.Ir != stated.Ir ? ArrayOf(joined, true)
+    // Any other argument that is a stated array nothing has decided either decides nothing.
     : argument.Kind != JsKind.Array || argument.IsView || argument.IsStated ? null
       : argument.IsGrowable ? ListOf(this.InnerShapedAs(argument))
       : argument.IsPlain ? ArrayOf(this.InnerShapedAs(argument), true)
@@ -265,6 +269,25 @@ internal sealed record JsType {
   /// </summary>
   public bool IsDynamic { get; private init; }
 
+  /// <summary>
+  /// For a conflict of BigInts and Numbers, as an Array of BigInts a helper clears with the Number 0 holds (#3015): the BigInts and the
+  /// Numbers, each joined over the values of its kind, which a closed union of the IR holds together; <see langword="null"/> otherwise.
+  /// </summary>
+  public (JsType Big, JsType Number)? Parts { get; private init; }
+
+  /// <summary>Whether the values are BigInts and Numbers, a closed union of the IR (<see cref="Parts"/>).</summary>
+  public bool IsBigOrNumber => this.Parts is not null;
+
+  /// <summary>The values of BigInts and Numbers both reach, each kind joined on its own.</summary>
+  private static JsType BigOrNumber(JsType big, JsType number) => new(JsKind.Conflict) { Kinds = ("bigint", "number"), Parts = (big, number) };
+
+  /// <summary>The part of a <see cref="IsBigOrNumber"/> type of the kind of another type, or <see langword="null"/> where that is of neither kind.</summary>
+  public JsType? PartLike(JsType other) => other.Kind switch {
+    JsKind.BigInt => this.Parts!.Value.Big,
+    JsKind.Number => this.Parts!.Value.Number,
+    _ => null
+  };
+
   /// <summary>A value of any of the kinds a variant holds: what an operator on one gives where the table states nothing narrower.</summary>
   public static JsType Dynamic { get; } = new(JsKind.Conflict) { Kinds = ("number", "string"), IsDynamic = true };
 
@@ -320,6 +343,9 @@ internal sealed record JsType {
     IrTypeKind.Span or IrTypeKind.ReadOnlySpan => ViewOf(Of(type.Element!)),
     IrTypeKind.Sequence => SequenceOf(Of(type.Element!)),
     IrTypeKind.BigInt => UnboundedBigInt,
+    // A union of a BigInt and a Number is the values of both (#3015); no other union comes from JavaScript.
+    IrTypeKind.Union when type.UnionType!.Members is [var one, var other] && Of(one) is var first && Of(other) is var second && first.Kind != second.Kind
+      => first.Kind == JsKind.BigInt ? BigOrNumber(first, second) : BigOrNumber(second, first),
     _ => new(type.IsLong ? JsKind.BigInt : JsKind.Number) { Low = IrOperators.Minimum(type), High = IrOperators.Maximum(type) }
   };
 
@@ -458,8 +484,8 @@ internal sealed record JsType {
       // stays a list of doubles, as it was before.
       JsKind.Array when this.IsGrowable && this.Element!.Kind == JsKind.Null
         => IrType.List(IrType.Optional(IrType.F64, this.Element.MayBeNull && this.Element.MayBeUndefined ? IrMissing.Null | IrMissing.Undefined : IrMissing.Null)),
-      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed == IrType.Bool || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction || listed.IsOptional && (listed.Underlying!.IsInteger || this.Element.IsHole)) ? listed : IrType.F64),
-      JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element == IrType.Bool || element.IsBigInt || element.IsStruct || element.IsString || element.IsFunction) ? element : IrType.F64),
+      JsKind.Array when this.IsGrowable => IrType.List(this.Element!.Ir is { } listed && (listed.IsNumeric || listed == IrType.Bool || listed.IsBigInt || listed.IsStruct || listed.IsString || listed.IsObject || listed.IsCollection || listed.IsArray || listed.IsFunction || listed.IsUnion || listed.IsOptional && (listed.Underlying!.IsInteger || this.Element.IsHole)) ? listed : IrType.F64),
+      JsKind.Array => IrType.Array(this.Element!.Ir is { } element && (element.IsNumeric || element == IrType.Bool || element.IsBigInt || element.IsStruct || element.IsString || element.IsFunction || element.IsUnion) ? element : IrType.F64),
       JsKind.Function => this.Callable!.Signature,
       JsKind.Record => IrType.Struct(this.Shape!.Registry.Declare(this.Shape)),
       JsKind.Map => IrType.Map(Held(this.Key!), Held(this.Element!), MapOrder.Insertion),
@@ -467,6 +493,7 @@ internal sealed record JsType {
       JsKind.Object => IrType.Object(this.Class!.Ir),
       JsKind.Sequence => this.Element!.Ir is { } produced ? (IrSequences.IsElement(produced) ? IrType.Sequence(produced, false) : null) : this.Element.Kind == JsKind.Unknown ? IrType.Sequence(IrType.F64, false) : null,
       JsKind.Conflict when this.IsDynamic => IrType.Variant,
+      JsKind.Conflict when this.Parts is { Big.Ir: { } big, Number.Ir: { } number } => IrType.Union(big, number),
       _ => null
     };
 
@@ -491,6 +518,7 @@ internal sealed record JsType {
     JsKind.Function => "a function",
     JsKind.Sequence => $"a generator of {this.Element!.Describe()}",
     JsKind.Conflict when this.IsDynamic => "a variant",
+    JsKind.Conflict when this.IsBigOrNumber => "bigint or number",
     _ => "nothing"
   };
 
@@ -525,6 +553,8 @@ internal sealed record JsType {
     IrTypeKind.Function => type.Signature!.ToString(),
     // A value of any kind (ADR 0300), which a field values of two kinds reach holds.
     IrTypeKind.Variant => "any value",
+    // A BigInt or a Number (#3015), as JSDoc writes a union.
+    IrTypeKind.Union => string.Join("|", type.UnionType!.Members.Select(Spell)),
     _ => Spell(type.Element!) + "[]"
   };
 
@@ -535,6 +565,10 @@ internal sealed record JsType {
   /// Two kinds join to a conflict, which stays one whatever else is joined.
   /// </summary>
   public static JsType Join(JsType first, JsType second) {
+    // BigInts and Numbers join each to its own kind (#3015); anything else they meet is a conflict no union holds, which stays one.
+    if ((first.IsBigOrNumber || second.IsBigOrNumber) && first is not { Kind: JsKind.Conflict, IsBigOrNumber: false } && second is not { Kind: JsKind.Conflict, IsBigOrNumber: false })
+      return second.Kind == JsKind.Unknown ? first : first.Kind == JsKind.Unknown ? second : BigOrNumberJoin(first, second);
+
     // A variant joined to a value it does not hold is a conflict no variant holds either.
     if (first.Kind == JsKind.Conflict || second.Kind == JsKind.Unknown)
       return first.IsDynamic && second.Kind != JsKind.Unknown && !second.IsVariantable ? Conflict(first, second) : first;
@@ -560,7 +594,9 @@ internal sealed record JsType {
     }
 
     if (first.Kind != second.Kind)
-      return first.Kind == JsKind.Record && second.Kind == JsKind.Object ? Meet(first, second)
+      return first.Kind == JsKind.BigInt && second.Kind == JsKind.Number ? BigOrNumber(first, second)
+        : first.Kind == JsKind.Number && second.Kind == JsKind.BigInt ? BigOrNumber(second, first)
+        : first.Kind == JsKind.Record && second.Kind == JsKind.Object ? Meet(first, second)
         : second.Kind == JsKind.Record && first.Kind == JsKind.Object ? Meet(second, first)
         : Conflict(first, second);
 
@@ -736,6 +772,18 @@ internal sealed record JsType {
       : first == IrType.F64 ? second : second == IrType.F64 ? first
       : IrOperators.Contains(first, second) ? second : IrOperators.Contains(second, first) ? first : null;
     return narrower is not null || first is null && second is null;
+  }
+
+  /// <summary>Two types of which one holds BigInts and Numbers: the join of each part, or a conflict where a value of another kind comes in.</summary>
+  private static JsType BigOrNumberJoin(JsType first, JsType second) {
+    JsType? Part(JsType type, JsKind kind) => type.Parts is { } parts ? (kind == JsKind.BigInt ? parts.Big : parts.Number) : type.Kind == kind && !type.IsAbsent ? type : null;
+    bool Fits(JsType type) => type.IsBigOrNumber || (type.Kind is JsKind.BigInt or JsKind.Number && !type.IsAbsent);
+    if (!Fits(first) || !Fits(second))
+      return Conflict(first, second);
+
+    JsType Joined(JsKind kind) => Part(first, kind) is { } one && Part(second, kind) is { } other ? Join(one, other) : (Part(first, kind) ?? Part(second, kind))!;
+
+    return BigOrNumber(Joined(JsKind.BigInt), Joined(JsKind.Number));
   }
 
   private static JsType Conflict(JsType first, JsType second)

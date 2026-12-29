@@ -92,6 +92,52 @@ public sealed class PowerBasicTranslateTests {
     Assert.That(error.ToString(), Does.Contain("unknown PowerBASIC dialect 'pb99'"));
   }
 
+  /// <summary>
+  /// A program and its <c>$INCLUDE</c> files are read a byte per character (#3976): PowerBASIC's strings
+  /// are bytes, so the CP437 bytes 128 to 255 of a literal are the characters 128 to 255, never U+FFFD.
+  /// A file that starts with UTF-8's byte order mark is read as UTF-8.
+  /// </summary>
+  [TestCase(new byte[0], "PRINT \"\xC9\"\n", "201", "205")]
+  [TestCase(new byte[] { 0xEF, 0xBB, 0xBF }, "PRINT \"\u00C9\"\n", "201", "205")]
+  public void Source_IsReadAByteToACharacter(byte[] mark, string program, string first, string included) {
+    var bytes = mark.Concat(Bytes(mark.Length == 0, "$INCLUDE \"INC.BI\"\n" + program)).ToArray();
+    File.WriteAllBytes(Path.Combine(this._workspace.FullName, "INC.BI"), Bytes(true, "PRINT \"\xCD\"\n"));
+    File.WriteAllBytes(Path.Combine(this._workspace.FullName, "PROG.BAS"), bytes);
+    var output = Path.Combine(this._workspace.FullName, "out");
+    using var error = new StringWriter();
+    var status = Program.Run(["translate", Path.Combine(this._workspace.FullName, "PROG.BAS"), "--from", "powerbasic", "--to", "csharp", "--output", output], TextWriter.Null, error);
+    Assert.That((status, error.ToString()), Is.EqualTo((0, "")));
+    var csharp = File.ReadAllText(Directory.EnumerateFiles(output, "*.cs").Single());
+    Assert.That(csharp, Does.Not.Contain("\uFFFD").And.Not.Contain("\\uFFFD").IgnoreCase);
+    Assert.That(Literal(csharp, (char)int.Parse(first)) && Literal(csharp, (char)int.Parse(included)), Is.True, csharp);
+  }
+
+  /// <summary>The text as bytes: a byte per character below 256, or UTF-8.</summary>
+  private static byte[] Bytes(bool latin1, string text) => latin1 ? System.Text.Encoding.Latin1.GetBytes(text) : System.Text.Encoding.UTF8.GetBytes(text);
+
+  /// <summary>Whether the C# holds the character, as itself or escaped.</summary>
+  private static bool Literal(string csharp, char character)
+    => csharp.Contains(character) || csharp.Contains($"\\u{(int)character:X4}", StringComparison.OrdinalIgnoreCase) || csharp.Contains($"\\x{(int)character:X2}", StringComparison.OrdinalIgnoreCase);
+
+  /// <summary>The bytes a program writes to a file are the bytes of its source and of <c>CHR$</c>, read back the same (#3976).</summary>
+  [Test, Category("EndToEnd")]
+  public void CSharp_FileBytesAboveAscii_RoundTrip() {
+    const string program = "OPEN \"B.TXT\" FOR OUTPUT AS #1\nPRINT #1, \"\xC9\xCD\"; CHR$(187)\nCLOSE #1\nOPEN \"B.TXT\" FOR INPUT AS #1\nLINE INPUT #1, a$\nCLOSE #1\nOPEN \"C.TXT\" FOR OUTPUT AS #1\nPRINT #1, ASC(a$); ASC(MID$(a$, 2)); ASC(MID$(a$, 3)); LEN(a$)\nCLOSE #1\n";
+    File.WriteAllBytes(Path.Combine(this._workspace.FullName, "PROG.BAS"), Bytes(true, program));
+    var output = Path.Combine(this._workspace.FullName, "out");
+    Assert.That(Program.Run(["translate", Path.Combine(this._workspace.FullName, "PROG.BAS"), "--from", "powerbasic", "--to", "csharp", "--output", output], TextWriter.Null, TextWriter.Null), Is.Zero);
+    var build = Directory.CreateDirectory(Path.Combine(this._workspace.FullName, "run")).FullName;
+    var built = HostFilesEndToEndTests.BuildProgram(File.ReadAllText(Directory.EnumerateFiles(output, "*.cs").Single()), build);
+    var start = new ProcessStartInfo("dotnet", [built]) { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = build };
+    using var process = Process.Start(start)!;
+    var error = process.StandardError.ReadToEndAsync();
+    process.StandardOutput.ReadToEnd();
+    process.WaitForExit();
+    Assert.That((process.ExitCode, error.Result), Is.EqualTo((0, "")));
+    Assert.That(File.ReadAllBytes(Path.Combine(build, "B.TXT")).Take(3), Is.EqualTo(new byte[] { 0xC9, 0xCD, 0xBB }));
+    Assert.That(PowerBasicRun.Normalized(File.ReadAllText(Path.Combine(build, "C.TXT"))), Is.EqualTo(" 201  205  187  3"));
+  }
+
   [Test]
   public void SyntaxError_IsExitCode4()
     => Assert.That(this.Translate("PRINT 1 +\n").Status, Is.EqualTo(4));

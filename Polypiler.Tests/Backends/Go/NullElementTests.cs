@@ -92,7 +92,7 @@ public sealed class NullElementTests {
       F("f", IrType.String, [], new IrDeclare(_array, new IrCall("make", _strings, [])), new IrExprStmt(new IrCall("clear", IrType.Void, [R(_array)])), Return(At(R(_array), N(0))))
     ]) { Globals = [kept] });
     Assert.That(text, Does.Not.Contain("= []string{").And.Not.Contain("= &[]string{\"x\"}\n").And.Not.Contain(" []string {"));
-    Assert.That(text, Does.Contain("var kept []*string = []*string{").And.Contain("func Make() []*string {").And.Contain("func F() *string {").And.Contain("return a[0]"));
+    Assert.That(text, Does.Contain("var kept = []*string{").And.Contain("func Make() []*string {").And.Contain("func F() *string {").And.Contain("return a[0]"));
   }
 
   [Test]

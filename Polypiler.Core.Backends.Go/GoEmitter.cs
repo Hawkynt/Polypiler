@@ -217,9 +217,13 @@ public static partial class GoEmitter {
       tree = GoWordAppends.Run(tree!, profile, detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
 
     tree = GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(tree!), writer.AsksForClasses));
-    tree = GoOutdentedElse.Run(GoLateDeclarations.Run(GoHandedValues.Run(tree)));
+    tree = GoLateDeclarations.Run(GoOwnValues.Run(GoJoinedArms.Run(GoHandedValues.Run(tree))));
+    tree = GoPlainDeclarations.Run(GoCopiedNames.Run(GoNamedCasts.Run(GoPlainConditions.Run(GoCopiedNames.Run(GoHeldPlaces.Run(GoOutdentedElse.Run(tree)))))));
     if ((capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile))
       tree = GoNewValues.Run(tree);
+
+    // Behind every pass that reads the type of a literal.
+    tree = GoPlainElements.Run(tree);
 
     var result = GoTargetPasses.Pipeline.Run(tree!, profile, passes);
     return (result with { Applications = [.. appended, .. result.Applications] }, writer.HelperTexts);
@@ -338,7 +342,7 @@ public static partial class GoEmitter {
   /// <summary>The part of O0005 Go's legalization runs over every function (#3113): conditions that are constants (<see cref="GoDecidedConditions"/>).</summary>
   public static PassEntry DecidedConditions { get; } = new("O0005", "dead-code removal", PassStage.Target, PassKind.Optional);
 
-  /// <summary>The part of O0062 Go's legalization runs over a whole module (#3924): integers of any size that are words of 64 bits (<see cref="GoBigWords"/>).</summary>
+  /// <summary>The part of O0062 Go's legalization runs over a whole module (#3924, #3936): integers of any size that are words of 64 bits (<see cref="GoBigWords"/>).</summary>
   public static PassEntry BigWords { get; } = new("O0062", "Python int specialization", PassStage.Target, PassKind.Optional);
 
   /// <summary>The part of O0006 Go's legalization runs over the functions of the program (#3282): calls of functions that are one operator (<see cref="GoOperatorCalls"/>).</summary>

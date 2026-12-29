@@ -42,6 +42,9 @@ public static partial class GoEmitter {
     /// <summary>The divisions and checked operations that never overflow, with whether they never trap: a divisor may be 0.</summary>
     private Dictionary<IrExpr, bool> _fitting = [];
 
+    /// <summary>The parts of arrays and views that lie in them, each with its positions (#4066).</summary>
+    private readonly Dictionary<IrExpr, GoPart> _parts = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The helpers and library functions the package carries, their texts still empty; none before <see cref="Module"/> ran.</summary>
     public IReadOnlyList<HelperText> HelperTexts { get; private set; } = [];
 
@@ -95,7 +98,7 @@ public static partial class GoEmitter {
       this.Reserve();
       this._nulls = GoNullness.Of(module);
       if (this.KnowsRanges)
-        this._fitting = GoKnownBounds.Fitting(module, this._nulls);
+        this._fitting = GoKnownBounds.Fitting(module, this._nulls, this._parts);
 
       this.FindComparedArrays(module);
       this.FindMaps(module);
