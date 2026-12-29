@@ -98,11 +98,13 @@ public sealed class JvmSequenceTests {
     public class Shape {
       public int Size;
       public virtual IEnumerable<int> Sides() { yield return this.Size; this.Size += 1; yield return this.Size; }
+      public virtual void Grow(int by) { this.Size += by; }
       public virtual int Area(byte a, long b) { return this.Size * a + (int)b; }
       public static IEnumerable<int> Two(int a) { yield return a; yield return a + 1; }
     }
     public sealed class Square : Shape {
-      public override IEnumerable<int> Sides() { foreach (var side in base.Sides()) yield return side * 10; yield return base.Area(200, 7); }
+      public override IEnumerable<int> Sides() { foreach (var side in base.Sides()) yield return side * 10; base.Grow(3); yield return base.Area(200, 7); }
+      public override void Grow(int by) { this.Size += by * 100; }
       public override int Area(byte a, long b) { Func<int> area = () => base.Area(a, b) + base.Area(1, 1); return area(); }
     }
     public static class M {
@@ -171,6 +173,40 @@ public sealed class JvmSequenceTests {
     var module = Imported(Bodies);
 
     Assert.That(Outcomes(module, profile, BodyNames.Select(name => (name, ""))), Is.EqualTo(BodyNames.Select(name => Interpreted(module, name))));
+  }
+
+  /// <summary>Two values of every kind an element may have, through an iterator, a loop over an array and an array kept as a sequence.</summary>
+  [TestCaseSource(nameof(Profiles))]
+  public void Element_KeepsItsValue(string profile) {
+    (string Name, IrExpr First, IrExpr Second)[] kinds = [
+      ("Bool", B(true), B(false)), ("I8", C(IrType.I8, -128), C(IrType.I8, 127)), ("U8", C(IrType.U8, 255), C(IrType.U8, 128)),
+      ("I16", C(IrType.I16, -32768), C(IrType.I16, 5)), ("U16", C(IrType.U16, 65535), C(IrType.U16, 32768)),
+      ("I32", I(int.MinValue), I(int.MaxValue)), ("U32", U32(uint.MaxValue), U32(0)), ("I64", I64(long.MinValue), I64(1)), ("U64", U64(ulong.MaxValue), U64(1)),
+      ("F32", F32(1.5f), F32(-0.25f)), ("F64", F64(1e300), F64(-2.5))
+    ];
+    var functions = new List<IrFunction>();
+    foreach (var (name, first, second) in kinds) {
+      var sequence = IrType.Sequence(first.Type, true);
+      var array = IrType.Array(first.Type);
+      functions.Add(new("Of" + name, false, sequence, [], [], Block(new IrYield(first), new IrYield(second))));
+      var (row, kept, v, w, u, code) = (L("row", array), L("kept", sequence), L("v", first.Type), L("w", first.Type), L("u", first.Type), L("code", IrType.I32));
+      // Numbers narrower than 32 bits are compared as i32.
+      IrExpr Wide(IrExpr value) => value.Type.Representation is var type && (type == IrType.I8 || type == IrType.U8 || type == IrType.I16 || type == IrType.U16) ? new IrConvert(IrType.I32, value) : value;
+      IrStmt Note(IrLocal value) => new IrAssign(code, Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, R(code), I(3)), new IrConditional(Bin(IrBinaryOp.Equal, Wide(R(value)), Wide(first)), I(1), new IrConditional(Bin(IrBinaryOp.Equal, Wide(R(value)), Wide(second)), I(2), I(0)))));
+      functions.Add(new(name, true, IrType.I32, [], [row, kept, v, w, u, code], Block(
+        new IrDeclare(code, I(0)),
+        new IrDeclare(row, new IrNewArray(array, I(2))),
+        new IrStore(R(row), I(0), first),
+        new IrStore(R(row), I(1), second),
+        new IrDeclare(kept, new IrArraySequence(R(row))),
+        new IrForEachSequence(v, new IrCall("Of" + name, sequence, []), Block(Note(v))),
+        new IrForEachSequence(w, new IrArraySequence(R(row)), Block(Note(w))),
+        new IrForEachSequence(u, R(kept), Block(Note(u))),
+        new IrReturn(R(code)))));
+    }
+
+    // 1 2 1 2 1 2 as digits of base 3.
+    Assert.That(Outcomes(new("M", functions), profile, kinds.Select(kind => (kind.Name, ""))), Is.EqualTo(kinds.Select(_ => "455")));
   }
 
   /// <summary>A return without a value ends the sequence, as a yield break does, and runs the finally block.</summary>

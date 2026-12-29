@@ -377,9 +377,6 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(0, this.Self);
         this.EmitExpr(produced.Value);
         this.Code.EmitField(JvmOpcode.Putfield, this._owner.EnsureCursorClass(element), CurrentField, this.Names.Descriptor(element), this.VTypeOf(element));
-        if (!this.Code.IsReachable)
-          return;
-
         var place = this.Code.BeginSuspension();
         this._yields.Add((place, this.HasPending(0)));
         this.EmitState(this._yields.Count);
