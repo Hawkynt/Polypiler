@@ -380,6 +380,22 @@ an optional list an `Option<Rc<RefCell<Vec<T>>>>` that shares the list (#1756).
 An access through a [volatile view](../reference/views.md) is `core::ptr::read_volatile`/`write_volatile` in the spelling functions `ply_volatile_get`/`ply_volatile_set`,
 listed in the unsafe ledger,
 with `--allow-unsafe` (#2048).
+A view handed to a function that writes the view it takes is `&mut [T]` (#2861);
+a table of BigInts the module computes once and reads by element a `Vec` made on first use (#3162);
+the comparator of a typed array's `sort()` owns a copy of the list it orders by (#3164);
+an array a constructor keeps at its last use,
+read before in an earlier argument of the same call,
+is given away (#3170).
+A row of a list read twice in one bounds-checked expression is bound where it is read (#3159);
+a row of a shared list written by a call that reads another row of it,
+at a position that cannot meet,
+takes a copy of that row first,
+and a row of one is filled in place (#3160);
+a list copied once at the top of a function counts only what follows,
+its rows of values too (#3166);
+a view of a field whose positions read the field has them bound first (#3170);
+a variable that only names a module-level array the function writes is that global (#3182);
+a map holds objects of the module's classes (#3188).
 An `f64` expression of integers converted to an integer or compared is computed in `i32` or `i64`,
 as are the `f64` variables only such expressions write and,
 through an integer copy,

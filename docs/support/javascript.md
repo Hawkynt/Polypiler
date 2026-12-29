@@ -50,6 +50,8 @@ which the import announces.
 `BigInt` under `BigInt.asUintN(64, …)`/`asIntN(64, …)` is a 64-bit integer,
 and so is `x & m` of a mask `m` from 0 to 2^64 - 1,
 between 0 and `m` (#2651).
+`BigInt(r)` of the counter of a loop up from a non-negative start is one of no sign,
+which a stated `uint64` takes (#2850).
 `Number` of a `BigInt` is the nearest double,
 ties to even,
 and the integer itself where the `BigInt` is proven one of 32 bits:
@@ -135,6 +137,7 @@ a `switch` on such a number chooses by `===`,
 and `toString(radix)` of one writes the digits V8 writes;
 `--jsdoc-contracts` checks the stated types instead (#2450).
 A property a subclass declares is read through its base class (#2437),
+as undefined of an object of a class above it where the file makes one (#2931),
 an element stored into an Array a field holds widens the field (#2438),
 and `**` of two `BigInt`s is exact,
 a negative exponent the `RangeError` (#2443).
@@ -148,6 +151,12 @@ as functions of the module over the tables the Python frontend's `str.lower` and
 A string method whose translation reads an operand twice takes one with an effect,
 `s.charAt(i++)` or a call,
 evaluated once (#2477).
+`s.localeCompare(t)` on ASCII strings is ICU's root collation,
+its weights copied from CLDR 48's `allkeys_CLDR.txt`,
+letters before case and the control characters ignorable,
+as node gives it;
+beyond ASCII it raises a `NotSupportedException` (caveat `js-locale-compare`),
+and locales or options stay refused (#3007).
 `new Uint8Array(a)` and the other typed arrays of an Array,
 a list or a typed array copy its elements,
 each converted as a store converts it,
@@ -167,7 +176,11 @@ a getter or setter a derived class declares again overrides the base class's,
 and `this.key = …` calls the inherited setter;
 a derived class without a constructor takes the parameters of the nearest one;
 a frozen object of object literals of one shape (`Object.freeze({ HASH: { name: '…', … } })`) is a class of read-only fields whose members are read as new objects;
-`typeof` of a value of a known kind is its constant;
+`typeof` of a value of a known kind is its constant,
+and of an operand with an effect - a call,
+`new`,
+an assignment,
+a step - the operand is evaluated once (#3033);
 `Object.keys(o)` of an object of a known shape,
 and a loop over it,
 are its keys,
@@ -397,6 +410,9 @@ the end of a function and a missing argument,
 a number that may be absent is an optional value,
 and an operator that computes with it applies ToNumber written out (`null` is 0,
 `undefined` a NaN);
+the branch of `r === undefined ? d : r` (and of `!==`,
+`==` and `!=` of `null`) that reads `r` where the test rules the absent value out reads it present,
+also of a result of the file not yet typed (#3002);
 a number or a truth value both absent values reach is an optional of both that says which one it holds,
 and a string both reach a variant (#2029);
 a variant tells them apart too,
@@ -690,7 +706,8 @@ gives JavaScript's pieces (#2743).
 `Object.freeze(a)` of an Array is `a` (caveat `js-frozen`) and `Array.from(a)` of an array,
 a list or a typed array the copy `[...a]` makes (#2343),
 and `Array.from({ length: n }, (_, i) => …)` the array of what the callback returns at every index (#2392);
-an Array and a typed array of one element type share a place (#2344);
+an Array and a typed array of one element type share a place (#2344),
+and `slice` of it is such a place too;
 the fields the methods a constructor calls through `this` assign are fields of the class (#2345);
 a method a derived class declares with another number of parameters hides the base's,
 and a call through the base class stays where no object of the hiding class can reach it,
@@ -704,7 +721,14 @@ a field,
 a method's result or a parameter is a list there too (#2372);
 `ArrayBuffer.isView` is decided by the inferred kind,
 and an `if` such a test,
-`Array.isArray` or `typeof` decides lowers only the branch taken (#2373),
+`Array.isArray` or `typeof` decides lowers only the branch taken (#2373);
+so is a feature test of an array method,
+`src.subarray ? src.subarray(…) : Uint8Array.from(src.slice(…))`,
+under `if`,
+`?:`,
+`!`,
+`&&` and `||`,
+which throws node's TypeError for an array that is null (#3019),
 and what the branch left out does reaches nothing in the inference,
 as the `else` of a `Feed` that pushes its stated `uint8[]` itself where it is no Array (#2650);
 a `let` or `const` of an inner block hides the variable outside it (#2374);
