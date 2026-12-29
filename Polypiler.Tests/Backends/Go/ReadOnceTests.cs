@@ -11,7 +11,7 @@ namespace Polypiler.Tests.Backends.Go;
 [TestFixture]
 public sealed class ReadOnceTests {
 
-  private const string Before = "package p\n\nconst size = 16\n\nconst wide int32 = 16\n\nvar shared []uint32\n\nvar count uint32\n\nfunc g(y uint32) uint32 {\ncount++\nreturn y\n}\n\nfunc made(n int32) *T {\nreturn &T{A: n}\n}\n\nfunc f(w []uint32, l *[]uint32, h *Hash, k, x int32, y uint32, d float64) uint32 {\n";
+  private const string Before = "package p\n\ntype Name string\n\nconst size = 16\n\nconst wide int32 = 16\n\nvar shared []uint32\n\nvar count uint32\n\nfunc g(y uint32) uint32 {\ncount++\nreturn y\n}\n\nfunc made(n int32) *T {\nreturn &T{A: n}\n}\n\nfunc f(w []uint32, l *[]uint32, h *Hash, k, x int32, y uint32, d float64) uint32 {\n";
 
   private static string Print(GoFile tree) => GoPrinter.Print(tree).ReplaceLineEndings("\n");
 
@@ -98,6 +98,50 @@ public sealed class ReadOnceTests {
       Assert.That(Lines(Run(body))[^1], Is.EqualTo(expected));
   }
 
+  /// <summary>
+  /// A conversion and what Go builds in are no calls: <c>float64(h.U) + h.next()</c> gives the field behind the call
+  /// with the go compiler, and the length of a map, the bytes a string is made of and the elements appended may be others then.
+  /// </summary>
+  [TestCase("t := float64(h.U)\nuse(t, g(3))", null)]
+  [TestCase("t := []byte(h.S)\nuse(t, g(3))", null)]
+  [TestCase("t := Name(h.S)\nuse(t, g(3))", null)]
+  [TestCase("t := string(raw(3))\nuse(t, g(3))", null)]
+  [TestCase("t := len(h.M)\nuse(t, g(3))", null)]
+  [TestCase("t := append([]uint32{}, w...)\nuse(t, g(3))", null)]
+  [TestCase("t := int32(g(y) + count)\nuse(t, g(3))", null)]
+  [TestCase("t := int32(uint32(g(y)))\nuse(t, g(3))", "use(int32(uint32(g(y))), g(3))")]
+  [TestCase("t := Name(g(y))\nuse(t, g(3))", "use(Name(g(y)), g(3))")]
+  [TestCase("t := g(y)\nuse(t, int32(g(3)))", "use(g(y), int32(g(3)))")]
+  [TestCase("t := g(y)\nuse(t, len(made(3)))", "use(g(y), len(made(3)))")]
+  [TestCase("t := g(y)\nuse(t, uint32(k))", "use(g(y), uint32(k))")]
+  [TestCase("t := g(y)\nuse(t, len(w))", "use(g(y), len(w))")]
+  [TestCase("m := h.M\nt := g(y)\nuse(t, len(m))", null)]
+  [TestCase("m := h.M\nt := g(y)\nuse(t, uint32(len(m)))", null)]
+  [TestCase("b := raw(3)\nt := g(y)\nuse(t, string(b))", null)]
+  [TestCase("b := raw(3)\nt := g(y)\nuse(t, append(b, 1))", null)]
+  [TestCase("c := closure(3)\nt := c(y)\nuse(t, g(3))", "use(c(y), g(3))")]
+  [TestCase("c := closure(3)\nc = closure(4)\nd := func() {\nc = nil\n}\nt := c(y)\nuse(t, d(3))", null)]
+  public void WhatIsNoCall_KeepsItsTurn(string body, string? expected) => Assert.That(Lines(Run(body))[^1], Is.EqualTo(expected ?? body.Split('\n')[^1]));
+
+  /// <summary>A function that writes nothing may still never end, or panic with what it likes: what may panic beside it stays the first.</summary>
+  [TestCase("t := w[k]\nuse(t, spin(y))", null)]
+  [TestCase("t := w[k]\nuse(t, plyDivInt32(7, k))", null)]
+  [TestCase("t := plyDivInt32(7, k)\nuse(w[k], t)", null)]
+  [TestCase("t := x + 1\nuse(t, spin(y))", "use(x+1, spin(y))")]
+  [TestCase("t := w[k]\nuse(t, w[x])", "use(w[k], w[x])")]
+  [TestCase("t := w[k]\nuse(t, bits.Len32(w[x]))", "use(w[k], bits.Len32(w[x]))")]
+  public void BesideAFunctionThatMayNeverEnd_AReadThatMayPanicKeepsItsTurn(string body, string? expected) {
+    var text = Print(GoReadOnce.Run(GoSyntaxReader.ReadFile(Before.Replace("func made(", "func spin(y uint32) uint32 {\nfor {\n}\n}\n\nfunc made(", StringComparison.Ordinal) + body + "\nend()\n}\n"), false, true));
+    Assert.That(Lines(text)[^1], Is.EqualTo(expected ?? body.Split('\n')[^1]));
+  }
+
+  /// <summary>The method of an interface that is <c>nil</c> panics, and Go leaves open whether in front of the call among its arguments.</summary>
+  [TestCase("o := Object(h)\nt := g(y)\no.put(t)", "o.put(t)")]
+  [TestCase("o := Object(h)\nt := w[k]\no.put(t)", "o.put(t)")]
+  [TestCase("o := Object(h)\nt := x + 1\no.put(t)", "o.put(x + 1)")]
+  [TestCase("o := &Hash{}\nt := g(y)\no.put(t)", "o.put(g(y))")]
+  public void AReceiverThatMayBeNil_IsNotAskedBeforeItsArguments(string body, string expected) => Assert.That(Lines(Run(body))[^1], Is.EqualTo(expected));
+
   /// <summary>A closure reads the variable as well, but nothing writes it behind its declaration.</summary>
   [Test]
   public void AVariableNothingWrites_IsReadWhenever() => Assert.That(Lines(Run("c := func() uint32 { return y }\nt := g(3)\nuse(t, y, c)")), Does.Contain("use(g(3), y, c)"));
@@ -123,13 +167,14 @@ public sealed class ReadOnceTests {
   [TestCase("t := h.next()\nuse(t, h)", true)]
   public void AVariableACallMayReach_IsReadInItsTurn(string body, bool isJoined) => Assert.That(Lines(Run(body)), Has.Some.EqualTo(isJoined ? body.Split('\n')[^1].Replace("t,", body.Split('\n')[^2][5..] + ",", StringComparison.Ordinal) : body.Split('\n')[^1]));
 
-  /// <summary>A function that only reads may stand beside what the value reads.</summary>
+  /// <summary>A function that only reads may stand beside what the value reads, where only one of the two may panic.</summary>
   [Test]
-  public void AFunctionThatWritesNothing_MayStandBesideAField() {
+  public void AFunctionThatWritesNothing_MayStandBesideAVariable() {
     const string Sum = "func sum(l []uint32) uint32 {\ns := uint32(0)\nfor _, x := range l {\ns += x\n}\nreturn s\n}\n";
-    static string Text(string more) => Print(GoReadOnce.Run(GoSyntaxReader.ReadFile("package p\n\n" + more + "\nfunc f(h *Hash) {\nt := h.N\nuse(t, sum(h.W))\n}\n"), false, true));
+    static string Text(string more, string value = "count") => Print(GoReadOnce.Run(GoSyntaxReader.ReadFile("package p\n\nvar count uint32\n\n" + more + "\nfunc f(h *Hash) {\nt := " + value + "\nuse(t, sum(h.W))\n}\n"), false, true));
     Assert.Multiple(() => {
-      Assert.That(Text(Sum), Does.Contain("use(h.N, sum(h.W))"));
+      Assert.That(Text(Sum), Does.Contain("use(count, sum(h.W))"));
+      Assert.That(Text(Sum, "h.N"), Does.Contain("use(t, sum(h.W))"), "the function may panic, and so may the read of a field");
       Assert.That(Text(Sum.Replace("s += x", "l[0] = x", StringComparison.Ordinal)), Does.Contain("use(t, sum(h.W))"));
       Assert.That(Text(""), Does.Contain("use(t, sum(h.W))"));
     });

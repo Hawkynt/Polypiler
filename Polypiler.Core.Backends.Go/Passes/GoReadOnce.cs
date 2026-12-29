@@ -21,6 +21,11 @@ public static class GoReadOnce {
     "nil", "true", "false", "bool", "string", "byte", "rune", "error", "any", "int", "uint", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "float32", "float64", "append", "cap", "len", "make", "max", "min", "new"
   };
 
+  /// <summary>The types of Go whose values share nothing with what they are converted from, and the functions of two such values.</summary>
+  private static readonly HashSet<string> _numeric = new(StringComparer.Ordinal) {
+    "bool", "int", "uint", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "float32", "float64", "min", "max"
+  };
+
   /// <summary>A package without such names.</summary>
   /// <param name="tree">The package, helpers and declarations in one file; the helpers stay as they are written.</param>
   /// <param name="isOrdered">Whether the program can tell two traps of one statement apart; then only one of two parts may trap.</param>
@@ -44,6 +49,15 @@ public static class GoReadOnce {
     /// <summary>Every name the package declares, at its top or in a function.</summary>
     private readonly HashSet<string> _declared;
 
+    /// <summary>The types the package declares.</summary>
+    private readonly HashSet<string> _types;
+
+    /// <summary>The slices, arrays and strings, whose length nothing changes but a store to the variable; that of a map does.</summary>
+    private readonly HashSet<string> _measured;
+
+    /// <summary>The variables that are pointers for certain, whose methods are called even where they are <c>nil</c>.</summary>
+    private readonly HashSet<string> _pointers;
+
     /// <summary>The constants without a type, which take one from where they stand.</summary>
     private readonly HashSet<string> _open;
 
@@ -57,6 +71,9 @@ public static class GoReadOnce {
       }).ToHashSet(StringComparer.Ordinal);
       var pointers = Known(tree, type => type is GoStar, value => value is GoUnary { Op: "&" });
       var slices = Known(tree, type => type is GoArrayType { Length: null }, value => value is GoComposite { LiteralType: GoArrayType { Length: null } } or GoCall { Callee: GoIdent { Name: "append" or "make" } or GoSelector { Target: GoIdent { Name: "slices" } } });
+      this._types = tree.Declarations.OfType<GoTypeDecl>().Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
+      this._measured = Known(tree, type => type is GoArrayType or GoIdent { Name: "string" }, value => value is GoString or GoComposite { LiteralType: GoArrayType } or GoCall { Callee: GoIdent { Name: "make" }, Arguments: [GoArrayType, ..] } or GoCall { Callee: GoIdent { Name: "append" } });
+      this._pointers = pointers;
       this._declared = [.. local, .. top, .. tree.Declarations.OfType<GoVarDecl>().SelectMany(variable => variable.Spec.Names)];
       this._reached = [.. tree.Declarations.SelectMany(GoSyntaxRewriter.DescendantsAndSelf).Select(node => node switch {
         // An array that is sliced, and a value whose method may take a pointer, have their address taken without a sign of it.
@@ -124,6 +141,25 @@ public static class GoReadOnce {
 
     /// <summary>Whether an expression is a package of Go's library.</summary>
     public bool IsImport(GoExpr expression) => expression is GoIdent { Name: var name } && !this._declared.Contains(name) && !_builtin.Contains(name);
+
+    /// <summary>Whether a call is one of a function: not a conversion, and nothing Go builds in.</summary>
+    public bool IsFunction(GoExpr callee) => callee switch {
+      GoIdent { Name: var name } => this._declared.Contains(name) ? !this._types.Contains(name) : !_builtin.Contains(name),
+      GoSelector or GoInstance => true,
+      _ => false
+    };
+
+    /// <summary>Whether a method can be called on a value whatever it holds; one of an interface that is <c>nil</c> panics, perhaps in front of the arguments.</summary>
+    public bool IsPointer(GoExpr receiver) => receiver is GoIdent { Name: var name } && this._pointers.Contains(name);
+
+    /// <summary>Whether a conversion copies its operand, so that nothing written later shows in the result.</summary>
+    public bool IsCopying(GoExpr callee) => callee is GoIdent { Name: var name } && (this._declared.Contains(name) ? this._types.Contains(name) : _numeric.Contains(name));
+
+    /// <summary>Whether the length of a value is fixed as long as its variable is.</summary>
+    public bool IsMeasured(GoExpr value) => value is GoIdent { Name: var name } && this._measured.Contains(name);
+
+    /// <summary>Whether a value calls a function of the package, which may never end or panic with what it likes.</summary>
+    public bool HasFunction(GoExpr value) => GoSyntaxRewriter.DescendantsAndSelf(value).Any(node => node is GoCall { Callee: GoIdent callee } && this.IsFunction(callee));
 
     /// <summary>Whether a value takes its type from where it stands.</summary>
     public bool IsOpen(GoExpr value) => value switch {
@@ -225,7 +261,8 @@ public static class GoReadOnce {
       // An array has no slice unless a variable holds it.
       GoSliceExpr { Target: var target } slice => !GoSyntaxRewriter.Names(target).Contains(name) && this.IsAmong([.. new[] { target, slice.Low, slice.High, slice.Max }.OfType<GoExpr>()], value, name),
       GoComposite composite => this.IsAmong(Parts(composite), value, name),
-      GoCall { Callee: GoSelector { Target: var target }, Arguments: var arguments } => !GoSyntaxRewriter.Names(target).Contains(name) && this.IsAmong(package.IsImport(target) ? arguments : [target, .. arguments], value, name),
+      GoCall { Callee: GoSelector { Target: var target }, Arguments: var arguments } => !GoSyntaxRewriter.Names(target).Contains(name)
+        && (package.IsImport(target) ? this.IsAmong(arguments, value, name) : (package.IsPointer(target) || GoStoredValues.IsPure(value, package.Quiet) && !GoStoredValues.MayTrap(value)) && this.IsAmong([target, .. arguments], value, name)),
       GoCall { Callee: GoIdent or GoArrayType or GoInstance, Arguments: var arguments } => this.IsAmong(arguments, value, name),
       _ => false
     };
@@ -245,9 +282,13 @@ public static class GoReadOnce {
       if (this.IsSettled(part) || this.IsSettled(value))
         return true;
 
-      var (isPure, isPurePart) = (GoStoredValues.IsPure(value, package.Quiet), GoStoredValues.IsPure(part, package.Quiet));
-      return isPure && isPurePart ? !package.IsOrdered || !GoStoredValues.MayTrap(value) || !GoStoredValues.MayTrap(part) : isBehind && IsCall(value) && this.IsOfCalls(part);
+      return GoStoredValues.IsPure(value, package.Quiet) && GoStoredValues.IsPure(part, package.Quiet) && this.MayTrapInAnyOrder(value, part)
+        || isBehind && this.IsCall(value) && this.IsOfCalls(part);
     }
+
+    /// <summary>Whether nobody can tell which of two parts panics: only one does, or both as an index does that is outside.</summary>
+    private bool MayTrapInAnyOrder(GoExpr value, GoExpr part)
+      => !GoStoredValues.MayTrap(value) || !GoStoredValues.MayTrap(part) || !package.IsOrdered && !package.HasFunction(value) && !package.HasFunction(part);
 
     /// <summary>Whether a part reads nothing anybody else can write, and cannot panic.</summary>
     private bool IsSettled(GoExpr part) => part switch {
@@ -258,14 +299,17 @@ public static class GoReadOnce {
       GoUnary { Operand: var operand } => this.IsSettled(operand),
       GoBinary { Op: "/" or "%" or "<<" or ">>" } => false,
       GoBinary { Left: var left, Right: var right } => this.IsSettled(left) && this.IsSettled(right),
-      GoCall { Callee: GoIdent } => !GoStoredValues.MayTrap(part) && GoSyntaxRewriter.Names(part).All(name => settled.Contains(name)),
+      GoCall { Callee: GoIdent { Name: "len" }, Arguments: [var measured] } => package.IsMeasured(measured) && this.IsSettled(measured),
+      GoCall { Callee: var callee, Arguments: var arguments } => package.IsCopying(callee) && arguments.All(this.IsSettled),
       GoComposite composite => Parts(composite).All(this.IsSettled),
       _ => false
     };
 
-    /// <summary>Whether a value is what a call gives, so that nothing of it is read behind a later call.</summary>
-    private static bool IsCall(GoExpr value) => value switch {
-      GoCall => true,
+    /// <summary>Whether a value is what the call of a function gives, so that nothing of it is read behind a later call.</summary>
+    /// <remarks>The go compiler reads <c>h.U</c> behind the call in <c>float64(h.U) + h.next()</c>.</remarks>
+    private bool IsCall(GoExpr value) => value switch {
+      GoCall { Callee: var callee, Arguments: var arguments } => package.IsFunction(callee) ? callee is not GoIdent { Name: var name } || package.IsImport(callee) || settled.Contains(name)
+        : package.IsCopying(callee) && arguments.All(this.IsCall),
       GoUnary { Op: "&", Operand: GoSelector { Target: var target } } => IsCall(target),
       _ => false
     };
@@ -274,6 +318,9 @@ public static class GoReadOnce {
     private bool IsOfCalls(GoExpr part) => part switch {
       GoCall { Callee: var callee, Arguments: var arguments } => arguments.All(this.IsOfCalls) && callee switch {
         GoSelector { Target: var target } => package.IsImport(target) || this.IsOfCalls(target),
+        // What Go builds in reads memory, unless a call has just made it.
+        GoIdent { Name: "len" or "string" } => this.IsSettled(part) || arguments.All(this.IsCall),
+        GoIdent when !package.IsFunction(callee) => package.IsCopying(callee),
         _ => this.IsSettled(callee)
       },
       GoUnary { Operand: var operand } => this.IsOfCalls(operand),
