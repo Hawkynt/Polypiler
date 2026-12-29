@@ -51,7 +51,8 @@ type by the declaration it names.
 
 | Construct | IR | Status |
 | --- | --- | --- |
-| `struct` / `readonly struct` with fields, at the top of the file or nested in the static class | `IrStructType` | supported |
+| `struct` / `readonly struct` with fields, at the top of the file or nested in a class | `IrStructType` | supported |
+| `P p; p.X = v;`, a struct declared without a value and filled field by field (#3668) | the declaration has the default value, `IrStructDefault`; a struct with a field of an array type has none and is refused by name | supported |
 | `record struct R(T a, …)` positional, `readonly record struct` | `IrStructType` with `IsEquatable` | supported |
 | constructor that gives every field a parameter or a constant; `new T()`, `new()`; `default(T)`, `default` | `IrStructNew`, `IrStructDefault` | supported |
 | `{ get; }`, `{ get; init; }`, `{ get; set; }`, `{ get; private set; }`, also in place of a positional parameter, with a parameter or a constant as its value | a field of the struct | supported |
@@ -70,6 +71,7 @@ type by the declaration it names.
 | a struct that implements interfaces of the file | the struct alone; its members are reached directly and as a [type argument](generics.md#strategies) | supported |
 | a struct converted to an interface, an explicit implementation, an interface that is generic or that the file does not declare (`IComparable<T>`) | — | `PLY1002` naming it |
 | `ref struct` that stays in the variable it is made in, `var bits = new BitReader(data)`, its primary constructor included | a variable per field; its methods and computed properties are functions that take the fields they use ([below](#cursors-on-the-stack)) | supported |
+| a field, property or positional parameter of another type than a truth value, a number, either of them with `?`, a struct or an array of numbers: `string`, `ReadOnlyMemory<T>`, an optional struct or tuple, `bool[]` (#3669) | — | `PLY1002`: "a field of the type string of a struct" |
 | `partial`, generic structs, attributes other than `StructLayout`, types nested in a struct | — | `PLY1002` |
 
 A constructor is inlined into the value it builds. Where it takes its parameters in another order

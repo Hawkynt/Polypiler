@@ -9,7 +9,7 @@ public static partial class GoEmitter {
 
     /// <summary>
     /// An operation on the code units of a string, a number's text by ECMA-262 or its conversion of a
-    /// double to 32 bits (#2933), its digits in a radix or a fixed number of them (#3073), a string made of code units (#2994), whose helper panics where half of a
+    /// double to 32 bits (#2933), its digits in a radix or a fixed number of them (#3073), .NET's text of a floating-point number and a number read from a text (#3734), a string made of code units (#2994), whose helper panics where half of a
     /// surrogate pair would be left, or <see langword="null"/> for any other operation. Each reads its operands alone.
     /// </summary>
     private GoExpr? TextOperation(IrIntrinsic intrinsic) {
@@ -37,9 +37,27 @@ public static partial class GoEmitter {
           var operands = this.Operands(arguments);
           return this.CallHelper(GoHelpers.ParseIntEcma, intrinsic.Type, operands[0], operands.Length > 1 ? operands[1] : new GoInt(0));
         }
+        case IrIntrinsicOp.FormatDotNet when arguments[0].Type == IrType.F32:
+          return this.CallHelper(GoHelpers.FormatDotNet, IrType.String, this.Conversion(IrType.F64, this.Expression(arguments[0])), new GoInt(32));
+        case IrIntrinsicOp.FormatDotNet when arguments[0].Type.IsFloat:
+          return this.CallHelper(GoHelpers.FormatDotNet, IrType.String, this.Expression(arguments[0]), new GoInt(64));
+        case IrIntrinsicOp.ParseDotNet:
+          return this.Parsed(intrinsic.Type, this.Expression(arguments[0]));
+        case IrIntrinsicOp.ParseNumberEcma:
+          this.Helper(GoHelpers.EcmaSpace);
+          this.Helper(GoHelpers.EcmaDigit);
+          this.Helper(GoHelpers.ParseIntEcma);
+          this.Helper(GoHelpers.DecimalLength);
+          return this.CallHelper(GoHelpers.ParseNumberEcma, IrType.F64, this.Expression(arguments[0]));
+        case IrIntrinsicOp.ParseFloatEcma:
+          this.Helper(GoHelpers.EcmaSpace);
+          this.Helper(GoHelpers.DecimalLength);
+          return this.CallHelper(GoHelpers.ParseFloatEcma, IrType.F64, this.Expression(arguments[0]));
         case IrIntrinsicOp.ToInt32:
+          this.Helper(GoHelpers.ToInt32Far);
           return this.CallHelper(GoHelpers.ToInt32, IrType.I32, this.Expression(arguments[0]));
         case IrIntrinsicOp.ToUint32:
+          this.Helper(GoHelpers.ToInt32Far);
           return this.Conversion(IrType.U32, this.CallHelper(GoHelpers.ToInt32, IrType.I32, this.Expression(arguments[0])));
         case IrIntrinsicOp.StrSubstring:
           this.Helper(GoHelpers.Utf16Offset);
@@ -55,6 +73,15 @@ public static partial class GoEmitter {
         default:
           return null;
       }
+    }
+
+    /// <summary>A text as .NET's <c>Parse</c> of a type reads it (#3734): the helper reads 64 bits and refuses what the type does not hold.</summary>
+    private GoExpr Parsed(IrType type, GoExpr text) {
+      this.Helper(GoHelpers.NumberTrimmed);
+      this.Helper(type.IsFloat ? GoHelpers.DecimalLength : GoHelpers.Digits);
+      var (helper, wide) = type.IsFloat ? (GoHelpers.ParseReal, IrType.F64) : type.IsSigned ? (GoHelpers.ParseSigned, IrType.I64) : (GoHelpers.ParseUnsigned, IrType.U64);
+      var number = this.CallHelper(helper, wide, text, new GoInt(type.IsInteger ? type.Bits : type == IrType.F32 ? 32 : 64));
+      return type == wide ? number : this.Conversion(type, number);
     }
 
     /// <summary>
