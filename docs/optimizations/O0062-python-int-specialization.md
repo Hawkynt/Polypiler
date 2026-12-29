@@ -120,6 +120,17 @@ The Go backend does the same with `uint64` and `*big.Int` (`GoBigWords`,
 and methods no other type can see or override; all arrays that may be one object change together. The module calls a
 copy of a public function, `rotR64nWords`, whose own signature stays. Unexported fields and globals are words too
 ([#3936](https://github.com/Hawkynt/Polypiler/issues/3936)): the state of a generator is `s0, s1, s2, s3 uint64`.
+An exported method has a copy as well ([#3979](https://github.com/Hawkynt/Polypiler/issues/3979)), unless something else
+than its name may select it, and the public one of the two is a call of the copy
+([#3980](https://github.com/Hawkynt/Polypiler/issues/3980)):
+
+```go
+func (c *City) Mix(v *big.Int) *big.Int {
+	return new(big.Int).SetUint64(c.mixWords(plyBigLow(v)))
+}
+```
+
+It keeps a body of its own where the copy would give another result for a number beyond 64 bits.
 
 A read needs as many low bits as reach its result ([#3944](https://github.com/Hawkynt/Polypiler/issues/3944)): `n` bits of `x >> k` are `n + k` of `x`, and `x & m` needs
 no more of `x` than `m` has. A variable that is assigned again in its own block has a type for each value
