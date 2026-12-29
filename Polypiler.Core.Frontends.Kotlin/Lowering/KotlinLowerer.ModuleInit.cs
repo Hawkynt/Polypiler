@@ -22,9 +22,12 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The globals the module's initializer assigns, which a static initializer cannot read.</summary>
   private readonly HashSet<IrGlobal> _initialized = new(ReferenceEqualityComparer.Instance);
 
-  /// <summary>Whether a value has to be computed by the module's initializer rather than by a static initializer of its global.</summary>
+  /// <summary>
+  /// Whether a value has to be computed by the module's initializer rather than by a static initializer of its global:
+  /// one the IR takes for no static initializer, such as <c>pow</c> or <c>exp</c> (#4226), is too.
+  /// </summary>
   private bool NeedsInitializer(IrExpr value)
-    => this._pending.Count > 0 || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
+    => this._pending.Count > 0 || !IrVerifier.IsStaticInitializer(value) || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
       || node is IrGlobalRef { Global: var global } && this._initialized.Contains(global));
 
   /// <summary>
