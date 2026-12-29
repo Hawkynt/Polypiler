@@ -174,7 +174,9 @@ public interface IIrHostFile {
 /// Its files are an in-memory directory: the current directory <c>.</c> holds the files and directories
 /// added to it, a path's parts are separated by <c>/</c>, and a path may be denied, as a file without
 /// the permission is. A path under the <see cref="WorkingDirectory"/> or starting with <c>./</c> names
-/// the entry of its relative path (#2720).
+/// the entry of its relative path (#2720). The root <c>/</c> and the folders above the working directory
+/// exist as on Linux for a user who may not write there: nothing is made, opened for writing or moved
+/// directly in them (#3801).
 /// </summary>
 /// <param name="arguments">The command-line arguments.</param>
 /// <param name="environment">The environment variables that are set.</param>
@@ -303,6 +305,8 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
     if (mode == IrHostMode.Read && !this._files.ContainsKey(path))
       throw Failure(IrIoErrorKind.NotFound, path);
 
+    this.CheckWritable(path);
+
     if (mode == IrHostMode.Exclusive && this._files.ContainsKey(path))
       throw Failure(IrIoErrorKind.AlreadyExists, path);
 
@@ -315,7 +319,7 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
   /// <inheritdoc />
   public bool Exists(string path) {
     path = this.Relative(path);
-    return this._files.ContainsKey(path) || this._directories.Contains(path);
+    return this._files.ContainsKey(path) || this.IsDirectoryAt(path);
   }
 
   /// <inheritdoc />
@@ -333,6 +337,7 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
     if (this.Exists(path))
       throw Failure(IrIoErrorKind.AlreadyExists, path);
 
+    this.CheckWritable(path);
     if (this._denied.Contains(path))
       throw Failure(IrIoErrorKind.PermissionDenied, path);
 
@@ -356,7 +361,7 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
   public IReadOnlyList<string> List(string path) {
     path = this.Relative(path);
     this.Directory(path);
-    return [.. this.Entries(path).Select(entry => path == "." ? entry : entry[(path.Length + 1)..]).Order(StringComparer.Ordinal)];
+    return [.. this.Entries(path).Select(entry => entry[(entry.LastIndexOf('/') + 1)..]).Order(StringComparer.Ordinal)];
   }
 
   /// <inheritdoc />
@@ -369,7 +374,7 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
   private readonly Dictionary<string, long> _modified = new(StringComparer.Ordinal);
 
   /// <inheritdoc />
-  public bool IsDirectory(string path) => this._directories.Contains(this.Relative(path));
+  public bool IsDirectory(string path) => this.IsDirectoryAt(this.Relative(path));
 
   /// <summary>Sets when a file or a directory last changed, which is the wall clock at its creation unless a test sets it.</summary>
   /// <param name="path">The path.</param>
@@ -390,13 +395,16 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
     if (!this.Exists(from))
       throw Failure(IrIoErrorKind.NotFound, from);
 
-    if (this._denied.Contains(from) || this._denied.Contains(to))
+    if (this._denied.Contains(from) || this._denied.Contains(to) || this.IsAbove(from))
       throw Failure(IrIoErrorKind.PermissionDenied, from);
 
-    if (this._files.Remove(from, out var content)) {
-      if (this._directories.Contains(to))
-        throw Failure(IrIoErrorKind.IsADirectory, to);
+    if (!this.IsAbove(to))
+      this.CheckWritable(to);
 
+    if (this._files.ContainsKey(from) && this.IsDirectoryAt(to))
+      throw Failure(IrIoErrorKind.IsADirectory, to);
+
+    if (this._files.Remove(from, out var content)) {
       this._files[to] = content;
       return;
     }
@@ -404,7 +412,7 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
     if (this._files.ContainsKey(to))
       throw Failure(IrIoErrorKind.NotADirectory, to);
 
-    if (this._directories.Contains(to) && this.Entries(to).Any())
+    if (this.IsDirectoryAt(to) && this.Entries(to).Any())
       throw Failure(IrIoErrorKind.DirectoryNotEmpty, to);
 
     // A directory moves with everything below it.
@@ -438,26 +446,44 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
     return path.Length == 0 && given.Length > 0 ? "." : path;
   }
 
+  /// <summary>Whether a path is the root or a folder above the working directory (#3801).</summary>
+  private bool IsAbove(string path)
+    => path.StartsWith('/') && path != this.WorkingDirectory && this.WorkingDirectory.StartsWith(path == "/" ? path : path + "/", StringComparison.Ordinal);
+
+  /// <summary>Whether a path <see cref="Relative"/> gave names a directory.</summary>
+  private bool IsDirectoryAt(string path) => this._directories.Contains(path) || this.IsAbove(path);
+
+  /// <summary>The path of the directory a path is in, or <see langword="null"/> for a name in the working directory.</summary>
+  private static string? Parent(string path) => path.LastIndexOf('/') switch { < 0 => null, 0 => "/", var end => path[..end] };
+
+  /// <summary>Fails for a path that nothing exists at directly in the root or a folder above the working directory, where the user may not write.</summary>
+  private void CheckWritable(string path) {
+    if (Parent(path) is { } parent && this.IsAbove(parent) && !this.Exists(path))
+      throw Failure(IrIoErrorKind.PermissionDenied, path);
+  }
+
   /// <summary>Fails for a path that names no directory: a file, or nothing.</summary>
   private void Directory(string path) {
     this.CheckParents(path);
     if (this._files.ContainsKey(path))
       throw Failure(IrIoErrorKind.NotADirectory, path);
 
-    if (!this._directories.Contains(path))
+    if (!this.IsDirectoryAt(path))
       throw Failure(IrIoErrorKind.NotFound, path);
   }
 
   /// <summary>The files and directories directly in a directory, by their paths; those of <c>.</c> have no <c>/</c>.</summary>
   private IEnumerable<string> Entries(string path) {
-    var prefix = path == "." ? "" : path + "/";
-    return this._files.Keys.Concat(this._directories).Where(entry => entry != "." && entry.StartsWith(prefix, StringComparison.Ordinal) && entry.IndexOf('/', prefix.Length) < 0 && entry.Length > prefix.Length);
+    var prefix = path switch { "." => "", "/" => path, _ => path + "/" };
+    var entries = this._files.Keys.Concat(this._directories).Where(entry => entry != "." && entry.StartsWith(prefix, StringComparison.Ordinal) && entry.IndexOf('/', prefix.Length) < 0 && entry.Length > prefix.Length);
+    // A folder above the working directory holds the next one on the way to it.
+    return this.IsAbove(path) ? entries.Append(prefix + this.WorkingDirectory[prefix.Length..].Split('/')[0]).Distinct() : entries;
   }
 
   /// <summary>Fails for a path whose directory is missing or a file, that names a directory, or that is denied.</summary>
   private void Check(string path) {
     this.CheckParents(path);
-    if (this._directories.Contains(path))
+    if (this.IsDirectoryAt(path))
       throw Failure(IrIoErrorKind.IsADirectory, path);
 
     if (this._denied.Contains(path))
@@ -467,11 +493,11 @@ public sealed class FixedHost(IReadOnlyList<string> arguments, IReadOnlyDictiona
   /// <summary>Fails for a path a directory of which is missing or a file.</summary>
   private void CheckParents(string path) {
     for (var end = path.IndexOf('/'); end >= 0; end = path.IndexOf('/', end + 1)) {
-      var directory = path[..end];
+      var directory = end == 0 ? "/" : path[..end];
       if (this._files.ContainsKey(directory))
         throw Failure(IrIoErrorKind.NotADirectory, path);
 
-      if (!this._directories.Contains(directory))
+      if (!this.IsDirectoryAt(directory))
         throw Failure(IrIoErrorKind.NotFound, path);
     }
   }

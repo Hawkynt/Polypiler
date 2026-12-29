@@ -210,15 +210,22 @@ internal sealed partial class VbaLowerer {
     """;
 
   private readonly Dictionary<string, Signature> _helperSignatures = new(StringComparer.Ordinal);
-  private Dictionary<string, VbaProcedure>? _helperProcedures;
+  private IReadOnlyDictionary<string, VbaProcedure>? _helperProcedures;
+
+  /// <summary>
+  /// The helpers by name, parsed once per process: their source is a constant and their syntax immutable, and
+  /// what a lowering learns about them it keeps in tables of its own.
+  /// </summary>
+  private static readonly Lazy<IReadOnlyDictionary<string, VbaProcedure>> _parsedHelpers = new(() =>
+    VbaParser.Parse(HelperSource + "\n" + VariantHelperSource + "\n" + LocaleHelperSource + "\n" + CurrencyDateHelperSource + "\n" + DateTextHelperSource + "\n" + PrintHelperSource)
+      .Declarations.Cast<VbaProcedure>().ToDictionary(procedure => procedure.Name, StringComparer.Ordinal));
 
   /// <summary>Reads the helpers once, so that their signatures are known to the calls that name them.</summary>
   private void ReadHelpers() {
     if (this._helperProcedures is not null)
       return;
 
-    var parsed = VbaParser.Parse(HelperSource + "\n" + VariantHelperSource + "\n" + LocaleHelperSource + "\n" + CurrencyDateHelperSource + "\n" + DateTextHelperSource + "\n" + PrintHelperSource);
-    this._helperProcedures = parsed.Declarations.Cast<VbaProcedure>().ToDictionary(procedure => procedure.Name, StringComparer.Ordinal);
+    this._helperProcedures = _parsedHelpers.Value;
     foreach (var procedure in this._helperProcedures.Values)
       // A helper's result holds no array of the script's (#1822).
       this._helperSignatures[procedure.Name] = this.SignatureOf(procedure) is var helper ? helper with { IsPublic = false, ResultTags = helper.ResultTags & ~VbaTags.ArrayFrom0 } : null!;

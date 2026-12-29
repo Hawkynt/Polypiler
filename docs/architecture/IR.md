@@ -530,7 +530,8 @@ a read or write of a closed file traps `FileClosed`, one its mode does not allow
 `UnsupportedOperation`. The host opens, reads and writes bytes (`IIrHostFile`); the interpreter
 decodes, encodes and translates the text (`IrFileText`), so every host reads the same text. A
 `FixedHost` holds its files in memory: the directory `.`, the directories added to it, and paths
-that may be denied. `tests/fixtures/ir/host/files.json` is the oracle's input: CPython's outcome of
+that may be denied. `/` and the folders above its working directory exist and list the way to it, but
+nothing can be made directly in them, as for a Linux user without rights there (#3801). `tests/fixtures/ir/host/files.json` is the oracle's input: CPython's outcome of
 every step, on a host of each line separator, is sealed beside it, and the interpreter, C# and node
 must give it. C# has the row `host files` in every profile and nests the classes `HostFile` and
 `IoError`; JavaScript has `fs` on the `node` host through `process.getBuiltinModule`; every other
