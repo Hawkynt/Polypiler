@@ -390,6 +390,35 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>
+  /// <c>xs.reversed()</c> of a list or a set (#4370): a new list of the elements in the reverse order of
+  /// iteration, a list read from its last index down, a set's elements each put first.
+  /// </summary>
+  private IrExpr Reversed(IrExpr source) {
+    var target = IrType.List(source.Type.Element!);
+    var name = this.Helper($"reversed {source.Type}", target, [new IrLocal("source", source.Type)], parameters => {
+      var made = new IrLocal("made", target);
+      var items = Local(parameters[0]);
+      IrStmt walk;
+      if (source.Type.IsList) {
+        var index = new IrLocal("index", IrType.I32);
+        walk = new IrBlock([
+          new IrDeclare(index, new IrBinary(IrBinaryOp.Subtract, Count(items), Integer(1))),
+          new IrFor(new IrBinary(IrBinaryOp.GreaterOrEqual, Local(index), Integer(0)),
+            new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(made), Get(items, Local(index))]))]),
+            new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Subtract, Local(index), Integer(1)))]))
+        ]);
+      } else {
+        var item = new IrLocal("element", source.Type.Element!);
+        walk = new IrForEachCollection(items, EnumerationMode.Checked, item, null,
+          new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListInsert, IrType.Void, [Local(made), Integer(0), Local(item)]))]));
+      }
+
+      return [new IrDeclare(made, new IrCollection(IrCollectionOp.ListNew, target, [])), walk, new IrReturn(Local(made))];
+    });
+    return new IrCall(name, target, [source]);
+  }
+
+  /// <summary>
   /// <c>xs.distinct()</c> of a list or a set (#3566): a new list of the first occurrence of each element, in order,
   /// compared as Kotlin's equals compares them - through a set of the IR where its equality is Kotlin's, else by a
   /// search of the list made so far.
@@ -939,6 +968,8 @@ internal sealed partial class KotlinLowerer {
         return this.Copy(receiver, IrType.List(element));
       case ("distinct", 0) when !type.IsMap():
         return this.Distinct(receiver);
+      case ("reversed", 0) when !type.IsMap():
+        return this.Reversed(receiver);
       case ("toSet" or "toMutableSet", 0) when !type.IsMap():
         return this.Copy(receiver, this.Checked(IrType.Set(element, MapOrder.Insertion), call));
       case ("addAll", 1) when !type.IsMap():
