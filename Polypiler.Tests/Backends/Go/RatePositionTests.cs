@@ -132,13 +132,14 @@ public sealed class RatePositionTests {
     Assert.That(Rated(Rate(I(int.MaxValue))), Is.EqualTo("i32"), "the largest");
   });
 
-  /// <summary>A variable is followed through three, and one that comes back to itself ends there.</summary>
+  /// <summary>A variable is followed through others, by its interval (#4367) also where it comes back to itself or is stepped.</summary>
   [Test]
-  public void ARateOfOtherVariables_IsFollowedThroughThree() => Assert.Multiple(() => {
+  public void ARateOfOtherVariables_IsFollowed() => Assert.Multiple(() => {
     Assert.That(Rated(new IrDeclare(_q, I(16)), Rate(R(_q))), Is.EqualTo("i32"), "two");
     Assert.That(Rated(new IrDeclare(_t, I(16)), new IrDeclare(_q, R(_t)), Rate(R(_q))), Is.EqualTo("i32"), "three");
-    Assert.That(Rated(new IrDeclare(_u, I(16)), new IrDeclare(_t, R(_u)), new IrDeclare(_q, R(_t)), Rate(R(_q))), Is.EqualTo("f64"), "four");
-    Assert.That(Rated(new IrDeclare(_q, I(16)), Rate(R(_q)), new IrAssign(_q, R(_r))), Is.EqualTo("f64"), "a circle");
+    Assert.That(Rated(new IrDeclare(_u, I(16)), new IrDeclare(_t, R(_u)), new IrDeclare(_q, R(_t)), Rate(R(_q))), Is.EqualTo("i32"), "four");
+    Assert.That(Rated(new IrDeclare(_q, I(16)), Rate(R(_q)), new IrAssign(_q, R(_r))), Is.EqualTo("i32"), "a circle");
+    Assert.That(Rated(Rate(I(16)), new IrExprStmt(new IrStep(R(_r), false, true, false))), Is.EqualTo("i32"), "a step");
   });
 
   [Test]
@@ -153,7 +154,6 @@ public sealed class RatePositionTests {
   /// <summary>What writes a variable otherwise leaves it any value of its type.</summary>
   [Test]
   public void ARateWrittenOtherwise_StepsAFloat() => Assert.Multiple(() => {
-    Assert.That(Rated(Rate(I(16)), new IrExprStmt(new IrStep(R(_r), false, true, false))), Is.EqualTo("f64"), "a step");
     Assert.That(Rated(Rate(I(16)), Sum(new IrBind(_r, R(_n)))), Is.EqualTo("f64"), "a binding");
     var reference = L("ref", IrType.I32) with { Mode = IrLocalMode.Ref };
     Assert.That(Rated(Rate(I(16)), new IrDeclare(reference, new IrRef(R(_r))), new IrRefStore(reference, R(_n))), Is.EqualTo("f64"), "a reference");

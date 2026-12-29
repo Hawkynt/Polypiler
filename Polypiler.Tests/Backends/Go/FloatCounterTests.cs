@@ -406,14 +406,17 @@ public sealed class FloatCounterTests {
     });
   }
 
+  /// <summary>A bound of at most five the pass does not know: a sum with a mask is a number since #4367.</summary>
+  private static IrIntrinsic Open => new(IrIntrinsicOp.Min, IrType.I32, [R(_n), I(5)]);
+
   private static IEnumerable<TestCaseData> Unbounded() {
     var below = Less(R(_k), I(5));
     // By 16 the time bounds it no more (#3919).
     IrStmt[] body = [Sum(R(_j)), Step(_j, 16)];
     TestCaseData Case(string name, IrModule module) => new TestCaseData(module).SetName($"AWayNothingBounds_StaysAFloat({name})");
     yield return Case("a parameter as the bound", Module(new IrDeclare(_j, F64(0)), new IrDeclare(_i, F64(0)), For(Less(R(_i), R(_x)), Step(_i, 1), body)));
-    yield return Case("a counter that may wrap", Walk(F64(0), For(Less(R(_k), Add(I(5), Bin(IrBinaryOp.And, R(_n), I(0)))), Next(2), body)));
-    yield return Case("up to the largest", Walk(F64(0), For(Bin(IrBinaryOp.LessOrEqual, R(_k), Add(I(5), Bin(IrBinaryOp.And, R(_n), I(0)))), Next(), body)));
+    yield return Case("a counter that may wrap", Walk(F64(0), For(Less(R(_k), Open), Next(2), body)));
+    yield return Case("up to the largest", Walk(F64(0), For(Bin(IrBinaryOp.LessOrEqual, R(_k), Open), Next(), body)));
     yield return Case("a counter written twice", Walk(F64(0), For(below, Next(), [.. body, new IrIf(Bin(IrBinaryOp.Equal, R(_k), I(2)), Block(Next()), null)])));
     yield return Case("a counter that turns away", Walk(F64(0), For(Bin(IrBinaryOp.LogicalAnd, Less(R(_k), I(5)), Bin(IrBinaryOp.Greater, R(_j), F64(-1))), Next(0), [.. body, new IrIf(Bin(IrBinaryOp.Greater, R(_j), F64(3)), Block(new IrBreak()), null)])));
     yield return Case("a while with continue", Walk(F64(0), new IrWhile(below, Block([.. body, new IrIf(Bin(IrBinaryOp.LessOrEqual, R(_j), F64(3)), Block(new IrContinue()), null), Next()]))));
