@@ -403,6 +403,10 @@ internal static partial class Strings {
               Some(text) => text.to_string(),
               None => payload.downcast_ref::<String>().cloned().unwrap_or_default(),
           };
+          let kept: Option<(String, Rc<PlyError>)> = PLY_THROWN.with(|thrown| thrown.borrow_mut().take());
+          if let Some(kept) = kept.filter(|kept| kept.0 == text) {
+              return kept.1;
+          }
           let name: &str = if text.starts_with("attempt to ") && text.ends_with(" with overflow") {
               "IntegerOverflow"
           } else if text == "attempt to divide by zero" || text == "attempt to calculate the remainder with a divisor of zero" {
@@ -431,6 +435,20 @@ internal static partial class Strings {
           at == target
       }
       """, []),
+    ["ply_thrown"] = ("""
+      fn ply_thrown(name: &str, error: Rc<PlyError>) -> ! {
+          let mut text: String = name.to_string();
+          text.push_str(": ");
+          text.push_str(&String::from_utf16_lossy(&error.message));
+          PLY_THROWN.with(|thrown| *thrown.borrow_mut() = Some((text.clone(), error)));
+          panic!("{}", text)
+      }
+      """, []),
+    ["ply_uncaught"] = ("""
+      fn ply_uncaught(error: Rc<PlyError>) -> ! {
+          ply_thrown(PLY_ERROR_NAMES[error.class], error)
+      }
+      """, ["ply_thrown"]),
     ["ply_unhandled"] = ("""
       fn ply_unhandled(error: &PlyError) -> ! {
           panic!("{}", PLY_ERROR_NAMES[error.class])
@@ -445,6 +463,11 @@ internal static partial class Strings {
     ["ply_value"] = ("""
       fn ply_value<T: Copy>(value: &Option<T>) -> T {
           value.expect("MissingValue")
+      }
+      """, []),
+    ["ply_value_cloned"] = ("""
+      fn ply_value_cloned<T: Clone>(value: &Option<T>) -> T {
+          value.as_ref().expect("MissingValue").clone()
       }
       """, []),
     ["ply_non_null"] = ("""

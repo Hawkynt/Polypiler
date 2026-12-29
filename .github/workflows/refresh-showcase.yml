@@ -45,9 +45,13 @@ jobs:
           name: translation-showcase
           path: docs/translation-showcase.md
           if-no-files-found: error
+      # Only after a landing: a branch that carried its own README tables would conflict with every other one.
+      - name: Regenerate the support matrix of the README
+        if: ${{ github.ref_name == github.event.repository.default_branch }}
+        run: dotnet run --project Polypiler.Tooling/Polypiler.Tooling.csproj -c Release --no-build -- report support-matrix
       # Signed through the contents API, then the gate is dispatched for the new head, so the pull
       # request can still board the merge train.
       - uses: Hawkynt/RepositoryTemplate/commit-generated-file@v1
         with:
-          file: docs/translation-showcase.md
-          message: '* docs: refresh generated translation showcase'
+          file: docs/translation-showcase.md README.md
+          message: '* docs: refresh generated documents'

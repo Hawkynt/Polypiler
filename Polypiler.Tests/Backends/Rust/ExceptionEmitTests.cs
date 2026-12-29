@@ -175,6 +175,7 @@ public sealed class ExceptionEmitTests {
   [TestCase("public static int F(int a, int b) { int r = 0; for (int i = 0; i < 3; ++i) { try { if (i == a) break; if (i == b) return 7; r += a / b; } catch (Exception) { r = -1; } } return r; }", TestName = "ACatchOfEveryExceptionAroundABreakAndAReturn_IsRefused")]
   [TestCase("public static int F(int a, int b) { try { System.Func<int, int> g = x => x / b; return g(a); } catch (Exception) { return 0; } }", TestName = "ACatchOfEveryExceptionAroundAClosure_IsRefused")]
   [TestCase("public static int F(int a, int b) { try { try { return a / b; } catch (Exception) { return 0; } } catch (X) { return 1; } }", TestName = "ACatchOfEveryExceptionInsideATry_IsRefused")]
+  [TestCase("public static int F(int[] a, int i) { try { while (true) { a[i] = i; ++i; } } catch (Exception e) { return e.Message.Length; } }", TestName = "ACatchThatReadsTheExceptionAroundAnEndlessLoop_IsRefused")]
   [TestCase("public static int F(int a, int b) { int r; try { r = a / b; } catch (Exception) { return 0; } return r; }", TestName = "ACatchOfEveryExceptionAroundTheFirstValueOfAVariable_IsRefused")]
   public void ACatchOfEveryException_ThatCannotBeUnwound_IsRefused(string methods)
     => Assert.That(Problems(methods), Has.Some.Contain("'a catch of a class a trap belongs to, around code that may trap'"));
@@ -205,6 +206,27 @@ public sealed class ExceptionEmitTests {
     foreach (var shape in shapes)
       Assert.That(text, Does.Contain(shape), text);
   }
+
+  /// <summary>
+  /// A throw of the library's class in a function called under a clause that reads the exception (#3222): a panic carries no object,
+  /// so <c>ply_thrown</c> keeps the exception for <c>ply_unwound</c>. A module no clause of which reads one panics with the name alone.
+  /// </summary>
+  [TestCase("Exception", "Exception"), TestCase("ArgumentOutOfRangeException", "ArgumentOutOfRange")]
+  public void AThrowInACalledFunction_UnderAClauseThatReadsTheException_KeepsIt(string type, string name) {
+    var called = "static int G(int[] a, int i) { if (i < 0) throw new " + type + "(\"negative\"); return a[i]; } ";
+    var read = Emitted(called + "public static int F(int[] a, int i) { try { return G(a, i); } catch (Exception e) { return e.Message.Length; } }");
+    Assert.That(read, Does.Match($"ply_thrown\\(\\s*\"{name}\",\\s*ply_error\\("));
+    Assert.That(read, Does.Contain("thread_local! {\n    static PLY_THROWN: RefCell<Option<(String, Rc<PlyError>)>> = const { RefCell::new(None) };\n}"));
+
+    var unread = Emitted(called + "public static int F(int[] a, int i) { try { return G(a, i); } catch (Exception) { return -1; } }");
+    Assert.That(unread, Does.Contain($"panic!(\"{name}\")").And.Not.Contain("PLY_THROWN"));
+  }
+
+  /// <summary>A variable of the function the body returns and a clause or a later statement uses is copied out of the closure, which would take it (E0382); one nothing else uses is handed out.</summary>
+  [TestCase("public static int[] F(int[] a, int i) { var o = new int[2]; try { o[0] = a[i]; return o; } catch (Exception e) { o[1] = e.Message.Length; return o; } }", "Ok(o.clone())")]
+  [TestCase("public static int[] F(int[] a, int i) { var o = new int[2]; try { o[0] = a[i]; if (i == 1) return o; } catch (Exception e) { i = e.Message.Length; } o[1] = i; return o; }", "return Ok(Some(o.clone()));")]
+  public void AVariableTheUnwoundBodyReturns_UsedAfterIt_IsCopied(string methods, string shape)
+    => Assert.That(Emitted(methods), Does.Contain(shape));
 
   /// <summary>
   /// A body that breaks or continues the loop around it (#2625): the closure gives back how it ended and the loop does that after

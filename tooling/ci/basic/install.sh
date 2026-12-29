@@ -25,8 +25,11 @@
 #                compared with.
 #   nasm         nasm and ndisasm built from the release source archive of the pinned version, the
 #                independent assembler and disassembler the 8086 DOS COM emitter is compared with.
+#   z88dk        z88dk-z80asm and z88dk-dis built from the source archive of release v2.5, the independent
+#                assembler and disassembler the Z80 decoder is compared with. The assembler names no release,
+#                only its build, which is the pin; so the release and the archive's SHA-256 are fixed here.
 #
-# llvm, the VICE build, the pcbasic environment, the cc65 and the nasm build are kept in <cache>, which the job
+# llvm, the VICE build, the pcbasic environment and the cc65, nasm and z88dk builds are kept in <cache>, which the job
 # restores and saves with actions/cache under a key of their versions; a filled cache is used as it is.
 #
 # Usage: install.sh <env file> <prefix> <cache>
@@ -163,3 +166,24 @@ if [ ! -x "$nasm_root/bin/ndisasm" ]; then
 fi
 ln -sfn "$nasm_root/bin/nasm" "$prefix/bin/nasm"
 ln -sfn "$nasm_root/bin/ndisasm" "$prefix/bin/ndisasm"
+
+# z88dk: z88dk-z80asm and z88dk-dis only, built once per build into <cache>/z88dk-<build>. The top-level
+# Makefile writes src/config.h, which both programs include.
+z88dk=$(version z88dk)
+z88dk_release=2.5
+z88dk_sha256=2f82eb4f71d27528f3b1902046bac2f77e7326b4a2d836febe284d32a4ec31f9
+z88dk_root="$cache/z88dk-$z88dk"
+if [ ! -x "$z88dk_root/bin/z88dk-dis" ]; then
+  build="$prefix/z88dk-src"
+  rm -rf "$build" && mkdir -p "$build"
+  curl -fsSL --retry 3 -o "$prefix/z88dk.tgz" "https://github.com/z88dk/z88dk/releases/download/v$z88dk_release/z88dk-src-$z88dk_release.tgz"
+  echo "$z88dk_sha256  $prefix/z88dk.tgz" | sha256sum -c - > /dev/null
+  tar -xzf "$prefix/z88dk.tgz" -C "$build" --strip-components 1
+  rm "$prefix/z88dk.tgz"
+  (cd "$build" && make src/config.h > /dev/null && make -C src/z80asm -j"$(nproc)" z88dk-z80asm > /dev/null && make -C src/ticks -j"$(nproc)" z88dk-dis > /dev/null)
+  mkdir -p "$z88dk_root/bin"
+  cp "$build/src/z80asm/z88dk-z80asm" "$build/src/ticks/z88dk-dis" "$z88dk_root/bin/"
+  rm -rf "$build"
+fi
+ln -sfn "$z88dk_root/bin/z88dk-z80asm" "$prefix/bin/z88dk-z80asm"
+ln -sfn "$z88dk_root/bin/z88dk-dis" "$prefix/bin/z88dk-dis"

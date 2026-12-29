@@ -160,6 +160,7 @@ public sealed class ElementAliasEmitTests {
 
   [TestCase("return t.length + t[i][1];", TestName = "ARowOfAListGivenToAReader_IsWrittenInPlace")]
   [TestCase("return i > 0 ? this.deep(t, i - 1) : t[0][1];", TestName = "ARowOfAListGivenToARecursiveReader_IsWrittenInPlace")]
+  [TestCase("const r = t[i]; return r.length + r[0];", TestName = "ARowOfAListGivenToAReaderThatNamesTheRowOnce_IsWrittenInPlace")]
   public void ARowOfAListGivenToAReader_IsWrittenInPlace(string deep) {
     var text = Emitted(Reader.Replace("DEEP", deep, System.StringComparison.Ordinal));
     Assert.That(text, Does.Contain("self.mix(&t, &mut lr);"));
@@ -168,7 +169,10 @@ public sealed class ElementAliasEmitTests {
 
   [TestCase("t[i][1] = 0; return t[i][0];", TestName = "ARowOfAListGivenToAWriter_IsRefused")]
   [TestCase("t[i][1]++; return t[i][0];", TestName = "ARowOfAListGivenToAStepper_IsRefused")]
-  [TestCase("const r = t[i]; return r[0];", TestName = "ARowOfAListGivenToAFunctionNamingARow_IsRefused")]
+  [TestCase("const r = t[i]; r[0] = 1; return 0;", TestName = "ARowOfAListGivenToAFunctionWritingARowItNames_IsRefused")]
+  [TestCase("const r = t[i]; r[0]++; return 0;", TestName = "ARowOfAListGivenToAFunctionSteppingARowItNames_IsRefused")]
+  [TestCase("const r = t[i]; const q = r; return q[0];", TestName = "ARowOfAListGivenToAFunctionHandingOnARowItNames_IsRefused")]
+  [TestCase("let r = t[i]; r = t[0]; r[1] = 2; return 0;", TestName = "ARowOfAListGivenToAFunctionNamingTwoRows_IsRefused")]
   public void ARowOfAListGivenToAFunctionThatMayWriteIt_IsRefused(string deep)
     => Assert.That(Problems(Reader.Replace("DEEP", deep, System.StringComparison.Ordinal)), Is.Not.Empty);
 
@@ -248,5 +252,38 @@ public sealed class ElementAliasEmitTests {
     Assert.That(text, Does.Contain("let temp: Vec<f64> = rows[ply_list_index(col, rows.len())].clone();"));
     Assert.That(text, Does.Contain("rows[index2] = temp;"));
   }
+
+  /// <summary>
+  /// Rows read twice in one expression where a read past the end is <c>undefined</c> (#3159, aead/photon-beetle.js): the second row
+  /// is bound where it is read, after the first row's element, its variable lent for the length and the element.
+  /// </summary>
+  private static string Rows(string read) => """
+    /** @param {uint8[]} state @param {uint8[][]} rows */
+    function pack(state, rows) {
+      for (let i = 0; i < 4; i += 2) state[i >>> 1] = READ;
+    }
+    /** @param {int32} n @returns {int32} */
+    export function f(n) {
+      const s = new Uint8Array(2);
+      /** @type {uint8[][]} */
+      const rows = [];
+      for (let r = 0; r < 2; ++r) rows.push(new Uint8Array(2));
+      rows[1][0] = n;
+      pack(s, rows);
+      return s[0] + s[1];
+    }
+    """.Replace("READ", read, System.StringComparison.Ordinal);
+
+  [TestCase("(rows[i >>> 1][i & 1] & 0xf) | ((rows[i >>> 1][(i + 1) & 1] & 0xf) << 4)", TestName = "TwoReadsOfOneRowInAnExpression_BindTheSecondWhereItIsRead")]
+  [TestCase("rows[i >>> 1][i & 1] | rows[(i + 1) >>> 1][(i + 1) & 1]", TestName = "ReadsOfTwoRowsInAnExpression_BindTheSecondWhereItIsRead")]
+  [TestCase("rows[0][i & 1] | rows[1][i & 1] | rows[0][(i + 1) & 1]", TestName = "ThreeRowReadsInAnExpression_BindEachAfterTheFirstWhereItIsRead")]
+  public void RowsReadInOneExpression(string read) {
+    var text = Emitted(Rows(read));
+    Assert.That(text, Does.Match(@"\(\{\s+t\d+ = rows\[ply_list_index\("));
+  }
+
+  [Test]
+  public void OneRowReadInAnExpression_IsBoundBeforeTheStatement()
+    => Assert.That(Emitted(Rows("rows[i >>> 1][i & 1] & 0xf")), Does.Not.Match(@"\(\{\s+t\d+ = rows\["));
 
 }
