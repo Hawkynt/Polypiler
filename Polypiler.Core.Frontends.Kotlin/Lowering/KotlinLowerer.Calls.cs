@@ -691,6 +691,8 @@ internal sealed partial class KotlinLowerer {
         var high = this.Once(this.Coerce(this.Expression(arguments[1], type), type, arguments[1]), "high");
         return this.EmptyRangeCheck(low, high, Extreme(IrIntrinsicOp.Max, Extreme(IrIntrinsicOp.Min, value, high), low), call);
       }
+      case "coerceIn" when arguments.Count == 1:
+        return this.CoerceInRange(receiver, this.Value(this.Expression(arguments[0], null)), arguments[0]);
       case "floorDiv" or "mod" when arguments.Count == 1 && type.IsSigned:
         return this.Floored(name == "floorDiv", receiver, this.Value(this.Expression(arguments[0], null)), call);
       case "coerceAtLeast" when arguments.Count == 1:
@@ -760,6 +762,26 @@ internal sealed partial class KotlinLowerer {
       default:
         throw Refuse(KotlinFrontend.Scalar, call, $"the member '{name}' of a {type} is outside the imported subset");
     }
+  }
+
+  /// <summary>
+  /// <c>x.coerceIn(range)</c> of an <c>Int</c> with an <c>IntRange</c> or a <c>Long</c> with a <c>LongRange</c> (#4381):
+  /// the range's first where x is below it, its last where x is above it, else x; an empty range throws Kotlin's
+  /// <c>IllegalArgumentException</c> naming it. The receiver is evaluated before the range, each once.
+  /// </summary>
+  private IrExpr CoerceInRange(IrExpr receiver, IrExpr range, KNode at) {
+    if (this.ProgressionElement(range.Type) != receiver.Type)
+      throw Refuse(KotlinFrontend.Scalar, at, $"coerceIn of a {receiver.Type} with a {Spelled(range.Type)} is outside the imported subset: an Int takes an IntRange, a Long a LongRange");
+
+    var value = this.Once(receiver, "value");
+    var bounds = this.Once(range, "range");
+    var container = this.ProgressionOf(range.Type, at);
+    var (low, high) = (new IrFieldLoad(bounds, container.Fields[0]), new IrFieldLoad(bounds, container.Fields[1]));
+    // The text of a range of step 1, which kotlinc admits here alone, is its ends with ".." between them.
+    var message = Concat(Concat(Concat(Concat(new IrStrConst("Cannot coerce value to an empty range: "), this.Text(low, at)), new IrStrConst("..")), this.Text(high, at)), new IrStrConst("."));
+    var coerced = new IrConditional(new IrBinary(IrBinaryOp.Less, value, low), low, new IrConditional(new IrBinary(IrBinaryOp.Greater, value, high), high, value));
+    return new IrConditional(new IrBinary(IrBinaryOp.Greater, low, high),
+      new IrThrowExpression(receiver.Type, this.NewException(IrExceptionClass.ArgumentException, message)), coerced);
   }
 
   /// <summary>
