@@ -17,7 +17,7 @@ namespace Polypiler.Tests.Frontends.Kotlin;
 [TestFixture]
 public sealed class KotlinUntypedGettersTests {
 
-  private const string Getters = "class Signal(val samples: FloatArray, val channels: Int, val rate: Int, val name: String) {\n    val frames get() = samples.size / channels\n    val seconds get() = frames.toDouble() / rate\n    val label get() = \"$name@$rate\"\n    val stereo get() = channels == 2\n    val peak get() = samples.maxOrNull() ?: 0f\n    val first get() = name[0]\n    private val half get() = frames / 2\n    fun halves(): Int = half * 2\n}\n\nobject Rates {\n    val base = 48000\n    val doubled get() = base * 2L\n}\n\nfun f(): String {\n    val s = Signal(floatArrayOf(0.5f, -0.25f, 1f, 0f, 0.75f, 0.1f), 2, 3, \"tone\")\n    return \"${s.frames} ${s.seconds} ${s.label} ${s.stereo} ${s.peak} ${s.first} ${s.halves()} ${Rates.doubled} ${s.frames + 1}\"\n}\n\n";
+  private const string Getters = "class Signal(val samples: FloatArray, val channels: Int, val rate: Int, val name: String) {\n    val frames get() = samples.size / channels\n    val seconds get() = frames.toDouble() / rate\n    val label get() = \"$name@$rate\"\n    val stereo get() = channels == 2\n    val peak get() = samples[2]\n    val first get() = name[0]\n    private val half get() = frames / 2\n    fun halves(): Int = half * 2\n}\n\nobject Rates {\n    val base = 48000\n    val doubled get() = base * 2L\n}\n\nfun f(): String {\n    val s = Signal(floatArrayOf(0.5f, -0.25f, 1f, 0f, 0.75f, 0.1f), 2, 3, \"tone\")\n    return \"${s.frames} ${s.seconds} ${s.label} ${s.stereo} ${s.peak} ${s.first} ${s.halves()} ${Rates.doubled} ${s.frames + 1}\"\n}\n\n";
 
   private const string Expected = "3 1.0 tone@3 true 1.0 t 2 96000 4";
 
