@@ -255,8 +255,24 @@ public static partial class JvmEmitter {
 
       if (cls.IsRecord)
         this.EmitStructuralEqualsMethod(writer, pool, internalName, cls.AllFields, nullCheck: true);
+      this.EmitOwnText(writer, pool, cls, internalName);
 
       this.RegisterExtraClass(internalName, writer.ToBytes());
+    }
+
+    /// <summary>
+    /// The text the source gives the objects of a class (<see cref="IrClassType.Text"/>) as their <c>toString()</c>: what the JVM
+    /// writes of an exception nothing catches, and what a caller in Java gets (#4396). A <c>toString()</c> of the source stays.
+    /// </summary>
+    private void EmitOwnText(ClassFileWriter writer, ConstantPool pool, IrClassType cls, string internalName) {
+      const string name = "toString";
+      if (cls.Text is not { } text || cls.Methods.Any(method => method.Name == name && !method.IsStatic && this._functions[method.Function].Parameters.Count == 1))
+        return;
+
+      var self = new IrLocal("this", IrType.Object(cls));
+      var body = new IrBlock([new IrReturn(new IrCall(text, IrType.String, [new IrLocalRef(self)]))]);
+      var ctx = this.EmitExecutableBody(pool, [self], [], IrType.String, body, receiver: (internalName, self), isConstructor: false);
+      writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic, name, "()Ljava/lang/String;", ctx.Code.Build()));
     }
 
     /// <summary>
