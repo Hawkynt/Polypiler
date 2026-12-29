@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Acornima;
 using Acornima.Ast;
 using Polypiler.Core.Frontends.JavaScript.Inference;
@@ -63,10 +65,55 @@ internal sealed partial class Lowering {
         return this.BigIntRadix(value.Expr, 10);
       case JsKind.Number or JsKind.BigInt:
         return new IrIntrinsic(IrIntrinsicOp.FormatEcma, _str, [value.Expr.Type.IsInteger ? value.Expr : this.Float(value, node)]);
+      case JsKind.Object when TypeInference.IsError(value.Type):
+        return this.ErrorText(value.Expr, value.Type.Class!);
       default:
         throw this.Unsupported(node, $"{value.Type.Describe()} as {role}");
     }
   }
+
+  /// <summary>
+  /// The text of an error as Error.prototype.toString writes it (ECMA-262 §20.5.3.4, #3703): the name, a colon and a
+  /// space, and the message; the name alone where the message is empty, the message alone where the name is.
+  /// </summary>
+  private IrExpr ErrorText(IrExpr error, ClassModel owner) {
+    var message = owner.Field("message")!.Ir!;
+    IrExpr Empty(IrExpr text) => new IrBinary(IrBinaryOp.Equal, new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [text]), new IrConst(IrType.I32, 0));
+    IrExpr Joined(IrExpr name, IrExpr text) => new IrIntrinsic(IrIntrinsicOp.StrConcat, _str, [new IrIntrinsic(IrIntrinsicOp.StrConcat, _str, [name, new IrStrConst(": ")]), text]);
+    if (this.NamedBelow(owner).Count == 0) {
+      var native = this.ErrorName(error, error, owner);
+      var (said, again) = this.Bound(new IrFieldLoad(error, message));
+      return native is IrStrConst { Value.Length: 0 } ? again : new IrConditional(Empty(said), native, Joined(native, again));
+    }
+
+    var (first, held) = this.Bound(error);
+    var (named, name) = this.Bound(this.ErrorName(first, held, owner));
+    var (text, read) = this.Bound(new IrFieldLoad(held, message));
+    return new IrConditional(Empty(named), new IrFieldLoad(held, message), new IrConditional(Empty(text), name, Joined(name, read)));
+  }
+
+  /// <summary>
+  /// The name of an error (#3703): the field a store of it makes - of the class, or by a type test of each class below
+  /// that has one - and otherwise the native error's own, Error.prototype.name. <paramref name="first"/> is the object
+  /// where it is read first, <paramref name="again"/> where it is read again.
+  /// </summary>
+  private IrExpr ErrorName(IrExpr first, IrExpr again, ClassModel owner) {
+    if (owner.Field("name") is { Ir: { } field })
+      return new IrFieldLoad(first, field);
+
+    IrExpr name = new IrStrConst(owner.Lineage.First(ancestor => ancestor.IsLibrary).Name);
+    var below = this.NamedBelow(owner);
+    for (var index = below.Count - 1; index >= 0; --index) {
+      var type = IrType.Object(below[index].Ir);
+      name = new IrConditional(new IrTypeTest(index == 0 ? first : again, type), new IrFieldLoad(new IrCast(type, again), below[index].OwnField("name")!.Ir!), name);
+    }
+
+    return name;
+  }
+
+  /// <summary>The classes below one, or the class itself, that hold the name of an error as a field of their own.</summary>
+  private List<ClassModel> NamedBelow(ClassModel owner)
+    => [.. types.Classes.Values.Distinct().Where(type => type.OwnField("name") is { Ir: not null } && type.Lineage.Contains(owner) && type.Lineage.Any(ancestor => ancestor.IsLibrary))];
 
   /// <summary>A string a parser takes; any other value is refused, which JavaScript would convert to text first.</summary>
   private IrExpr Parsed(Node node, string function) {
@@ -104,6 +151,8 @@ internal sealed partial class Lowering {
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } callee } call
         when method is "toString" or "toFixed" or "toPrecision" or "toExponential" or "toLocaleString" && types.Of(callee.Object).Kind is JsKind.Number or JsKind.BigInt or JsKind.Boolean:
         return this.NumberMethod(call, callee, method);
+      case CallExpression { Arguments: [], Callee: MemberExpression { Computed: false, Property: Identifier { Name: "toString" } } callee } when TypeInference.IsError(types.Of(callee.Object)):
+        return this.Written(callee.Object, "the object of toString");
       default:
         return null;
     }

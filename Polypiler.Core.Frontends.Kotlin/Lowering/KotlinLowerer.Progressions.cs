@@ -172,6 +172,86 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(helper, IrType.Bool, [progression, element]);
   }
 
+  /// <summary>
+  /// <c>xs.indices</c> of a list, a set, a string or an array (#3394): the <c>IntRange</c> <c>0..size - 1</c>, made once
+  /// where it is read, so that elements added later do not widen it.
+  /// </summary>
+  private IrExpr Indices(IrExpr size, KNode at) => new IrCall(this.UntilHelper(at), this.ProgressionType(at), [new IrConst(IrType.I32, 0), size]);
+
+  /// <summary>
+  /// A function of a progression the standard library gives every <c>IntProgression</c> (#3394): <c>reversed()</c>,
+  /// <c>toList()</c>, <c>count()</c> and <c>contains(x)</c>, the last as <c>x in p</c> (#2922); <see langword="null"/> for any other.
+  /// </summary>
+  private IrExpr? ProgressionCall(IrExpr progression, KMember member, KCall call) {
+    if (call.Trailing is not null)
+      return null;
+
+    switch (member.Name, call.Arguments) {
+      case ("reversed", []): {
+        var container = this._progression!;
+        var value = this.Once(progression, "progression");
+        IrExpr Field(int index) => new IrFieldLoad(value, container.Fields[index]);
+        return new IrCall(this.ProgressionHelper(call), progression.Type, [Field(1), Field(0), new IrUnary(IrUnaryOp.Negate, Field(2))]);
+      }
+      case ("toList", []):
+        return new IrCall(this.ProgressionList(call), IrType.List(IrType.I32), [progression]);
+      case ("count", []):
+        return new IrCall(this.ProgressionCount(call), IrType.I32, [progression]);
+      case ("contains", [var element and not KNamedArgument]):
+        return this.Value(this.Expression(element, IrType.I32)) is { Type: var type } held && type == IrType.I32 && !this.IsChar(held)
+          ? this.ProgressionContains(progression, held, call)
+          : null;
+      default:
+        return null;
+    }
+  }
+
+  /// <summary><c>p.toList()</c>: the elements from <c>first</c> to <c>last</c> by <c>step</c>, counted as <see cref="ProgressionFor"/> counts them.</summary>
+  private string ProgressionList(KNode at) {
+    var container = this.Progression(at);
+    var type = this.ProgressionType(at);
+    return this.Helper("progression list", IrType.List(IrType.I32), [new IrLocal("progression", type)], parameters => {
+      IrExpr Field(int index) => new IrFieldLoad(new IrLocalRef(parameters[0]), container.Fields[index]);
+      var list = new IrLocal("list", IrType.List(IrType.I32));
+      var (counter, last, step, go) = (new IrLocal("counter", IrType.I32), new IrLocal("last", IrType.I32), new IrLocal("step", IrType.I32), new IrLocal("more", IrType.Bool));
+      return [
+        new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, list.Type, [])),
+        new IrDeclare(counter, Field(0)),
+        new IrDeclare(last, Field(1)),
+        new IrDeclare(step, Field(2)),
+        new IrDeclare(go, new IrConditional(new IrBinary(IrBinaryOp.Greater, new IrLocalRef(step), new IrConst(IrType.I32, 0)),
+          new IrBinary(IrBinaryOp.LessOrEqual, new IrLocalRef(counter), new IrLocalRef(last)), new IrBinary(IrBinaryOp.GreaterOrEqual, new IrLocalRef(counter), new IrLocalRef(last)))),
+        new IrFor(new IrLocalRef(go), new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), new IrLocalRef(counter)]))]), new IrBlock([
+          new IrAssign(go, new IrBinary(IrBinaryOp.NotEqual, new IrLocalRef(counter), new IrLocalRef(last))),
+          new IrAssign(counter, new IrConditional(new IrLocalRef(go), new IrBinary(IrBinaryOp.Add, new IrLocalRef(counter), new IrLocalRef(step)), new IrLocalRef(counter)))
+        ])),
+        new IrReturn(new IrLocalRef(list))
+      ];
+    });
+  }
+
+  /// <summary>
+  /// <c>p.count()</c>: <c>(last - first) / step + 1</c> in Long where the progression has elements, and the
+  /// standard library's <c>ArithmeticException</c> "Count overflow has happened." where they are more than an Int counts.
+  /// </summary>
+  private string ProgressionCount(KNode at) {
+    var container = this.Progression(at);
+    var type = this.ProgressionType(at);
+    return this.Helper("progression count", IrType.I32, [new IrLocal("progression", type)], parameters => {
+      IrExpr Field(int index) => new IrFieldLoad(new IrLocalRef(parameters[0]), container.Fields[index]);
+      IrExpr Long(IrExpr value) => new IrConvert(IrType.I64, value);
+      var count = new IrLocal("count", IrType.I64);
+      return [
+        new IrIf(this.ProgressionEmpty(new IrLocalRef(parameters[0])), new IrBlock([new IrReturn(new IrConst(IrType.I32, 0))]), null),
+        new IrDeclare(count, new IrBinary(IrBinaryOp.Add, new IrBinary(IrBinaryOp.Divide, new IrBinary(IrBinaryOp.Subtract, Long(Field(1)), Long(Field(0))), Long(Field(2))), new IrConst(IrType.I64, 1))),
+        new IrIf(new IrBinary(IrBinaryOp.Greater, new IrLocalRef(count), new IrConst(IrType.I64, int.MaxValue)),
+          new IrBlock([new IrThrow(this.NewException(IrExceptionClass.ArithmeticException, "Count overflow has happened."))]), null),
+        new IrReturn(new IrConvert(IrType.I32, new IrLocalRef(count)))
+      ];
+    });
+  }
+
+
   /// <summary><c>p.isEmpty()</c>: no element, as the direction of the step says.</summary>
   private IrExpr ProgressionEmpty(IrExpr progression) {
     var container = this._progression!;

@@ -126,7 +126,7 @@ internal sealed partial class TypeInference {
 
         return owner.Member(MemberKind.Setter, key) is { } setter && this.ModelOf(setter).Parameters.ElementAtOrDefault(0) is { } parameter
           && ((parameter.Declared is null ? this.Pass(parameter, value, store.Right) : parameter.Declared.IsStated && this.Shape(parameter, value, store.Right))
-            | this.Alias(model, store.Right, parameter.Type));
+            | this.Nulled(parameter, value) | this.Alias(model, store.Right, parameter.Type));
       case FlowKind.FieldStep:
         var step = (UpdateExpression)flow.Node;
         var stepped = (MemberExpression)step.Argument;
@@ -148,7 +148,10 @@ internal sealed partial class TypeInference {
           && this.ModelOf(method).Parameters.ElementAtOrDefault(flow.Index) is { } argument
           && ((argument.Declared is null ? this.Pass(argument, this.Of(flow.Node), flow.Node) : argument.Declared.IsStated && this.Shape(argument, this.Of(flow.Node), flow.Node))
             | (argument.Declared is not null && this.Hint(argument, this.Of(flow.Node)))
+            | this.Nulled(argument, this.Of(flow.Node))
             | (argument.Declared is { Kind: JsKind.Array, IsStated: false } && this.Listed(argument, this.Of(flow.Node)))
+            // An object of a class above the one a method states holds the class above, as one passed to a function does (#2753, #2824).
+            | (argument.Declared is { Kind: JsKind.Object } && this.Generalized(argument, this.Of(flow.Node)))
             | this.Alias(model, flow.Node, argument.Type));
     }
   }
@@ -258,8 +261,24 @@ internal sealed partial class TypeInference {
     if (owner.Member(MemberKind.Getter, key) is { } getter)
       return this.ResultOf(this.ModelOf(getter));
 
-    return this.Declaring(owner, key) is { } below ? this.MemberType(below, member) : JsType.Unknown;
+    // The name of an error no store names is the native error's own (#3703).
+    if (key == "name" && owner.Lineage.Any(ancestor => ancestor.IsLibrary))
+      return JsType.String;
+
+    if (this.Declaring(owner, key) is not { } below)
+      return JsType.Unknown;
+
+    // An object of a class above the one that declares the property reads it as undefined, as JavaScript does (#2931).
+    var type = this.MemberType(below, member);
+    return this.MadeAbove(owner, below) ? JsType.Join(type, JsType.UndefinedValue) : type;
   }
+
+  /// <summary>
+  /// Whether the file makes an object of a class that is the class or derives from it but not from the class below (#2931): such an
+  /// object may be where a property only the class below has is read, and JavaScript reads undefined of it.
+  /// </summary>
+  public bool MadeAbove(ClassModel owner, ClassModel below)
+    => this._models.Values.Append(this.Initializers).Any(model => model?.Made.Any(made => made.Lineage.Contains(owner) && !made.Lineage.Contains(below)) == true);
 
   /// <summary>
   /// The type of a call of a constructor or a method of a base class - nothing, or the method's
@@ -309,7 +328,13 @@ internal sealed partial class TypeInference {
         foreach (var parameter in parameters.Where(parameter => parameter.Entry != entry))
           // A stated T[] takes the kind of array the overrides are passed, its elements staying the stated ones (#1374).
           changed |= parameter.Declared is null ? this.Pass(parameter, entry, parameter.Declaration)
-            : parameter.Declared.IsStated && this.Shape(parameter, entry, parameter.Declaration);
+            : (parameter.Declared.IsStated && this.Shape(parameter, entry, parameter.Declaration))
+              // A stated class gives way to the class above that one of the methods holds, so an override keeps its signature (#2753).
+              | (parameter.Declared.Kind == JsKind.Object && this.Generalized(parameter, entry));
+        // A null passed for an optional parameter of one of them may reach every other one (#2936).
+        if (parameters.Exists(parameter => parameter.Entry.MayBeNull))
+          foreach (var parameter in parameters)
+            changed |= this.Nulled(parameter, JsType.Null);
       }
     }
 

@@ -289,6 +289,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       }
     } while (this.Promote([.. this.Flowing(models)]));
 
+    this.SettleShapes();
+
     // A parameter with a computed default that every call leaves out enters as the default's type or undefined (#2422).
     foreach (var parameter in models.SelectMany(model => model.Parameters).Where(parameter => parameter.Computed is not null && parameter.Entry is { MayBeUndefined: true, Present.Kind: JsKind.Unknown or JsKind.Null }))
       parameter.Entry = JsType.Join(parameter.Type, JsType.UndefinedValue);
@@ -504,7 +506,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   private bool Apply(FunctionModel model, Flow flow) {
     switch (flow.Kind) {
       case FlowKind.Assign:
-        return this.Reach(flow.Target!, Fresh(flow.Target!.Stated, flow.Node, this.Of(flow.Node)), flow.Node) | this.Alias(model, flow.Node, flow.Target!.Type);
+        // A const read only as a condition holds the truth of its value (#2930).
+        var assigned = this.IsTruth(flow.Target!) ? JsType.Boolean : this.Of(flow.Node);
+        return this.Reach(flow.Target!, Fresh(flow.Target!.Stated, flow.Node, assigned), flow.Node) | this.Alias(model, flow.Node, flow.Target!.Type);
       case FlowKind.Grow:
         return this.Grow(model, flow);
       case FlowKind.FieldGrow:
@@ -600,6 +604,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
             && this.Alias(model, flow.Node, called.Type))
           | (called is { Declared: not null } absent && flow.Missing && this.LeftOut(this.ModelOf(flow.Callee!), absent))
           | (called is { Declared: not null } passed && !flow.Missing && !this.ModelOf(flow.Callee!).IsPublic && this.Absent(passed, this.Of(flow.Node)))
+          | (called is { Declared: not null } nulled && !flow.Missing && this.Nulled(nulled, this.Of(flow.Node)))
           | (called is not null && !flow.Missing && this.Overrun(model, flow.Node, this.ModelOf(flow.Callee!), called));
     }
   }
@@ -718,7 +723,27 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return false;
 
     var absence = argument.MayBeNull && argument.MayBeUndefined ? JsType.Join(JsType.Null, JsType.UndefinedValue) : argument.MayBeNull ? JsType.Null : JsType.UndefinedValue;
-    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, absence);
+    // A string both reach is a variant, which holds either already (#2029).
+    var entry = JsType.Join(parameter.Entry, absence);
+    if (entry == parameter.Entry)
+      return false;
+
+    parameter.Type = parameter.Entry = entry;
+    this._known.Clear();
+    return true;
+  }
+
+  /// <summary>
+  /// An optional parameter, <c>[name]</c>, is its stated type or undefined (#2936). A null an argument may be is one more absent value
+  /// of it, also where the function is called from outside, so that what tells null from undefined sees both. Says whether a type
+  /// changed.
+  /// </summary>
+  private bool Nulled(Variable parameter, JsType argument) {
+    if (parameter.Declared is not { MayBeUndefined: true } || !argument.MayBeNull || parameter.Entry.MayBeNull || parameter.Entry.Kind == JsKind.Conflict)
+      return false;
+
+    parameter.Entry = parameter.Entry.OrNull();
+    parameter.Type = parameter.Type.Kind == JsKind.Conflict ? parameter.Type : parameter.Type.OrNull();
     this._known.Clear();
     return true;
   }
@@ -757,10 +782,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   }
 
   private bool Absent(Variable parameter) {
-    if (parameter.Entry.MayBeUndefined)
+    // A string null reaches as well is a variant, which holds undefined already (#2029).
+    var entry = JsType.Join(parameter.Entry, JsType.UndefinedValue);
+    if (parameter.Entry.MayBeUndefined || entry == parameter.Entry)
       return false;
 
-    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, JsType.UndefinedValue);
+    parameter.Type = parameter.Entry = entry;
     this._known.Clear();
     return true;
   }
@@ -1028,6 +1055,15 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
     return !counter.Inclusive || (counter.Up ? bound.High < int.MaxValue : bound.Low > int.MinValue);
   }
+
+  /// <summary>
+  /// The least value of the counter of a loop up that stays a 32-bit integer from a start proven non-negative (#2850), wherever it
+  /// is read: nothing but the update writes it, and the update only adds; <see langword="null"/> for any other value.
+  /// </summary>
+  private System.Int128? CountedFrom(Node value)
+    => value is Identifier name && this._scope is { } model && model.Bindings.GetValueOrDefault(name) is Variable counter
+      && model.Counters.FirstOrDefault(entry => entry.Value.Up && entry.Key.Argument is Identifier stepped && model.Bindings.GetValueOrDefault(stepped) == counter && this.Counts(model, entry.Key)) is { Value: { } loop }
+      && this.Of(loop.Start) is { IsInteger: true } start && start.Low >= 0 ? start.Low : null;
 
   /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound.</summary>
   private static JsType Stepped(JsType type) => type.Kind == JsKind.BigInt ? JsType.UnboundedBigInt : JsType.F64;

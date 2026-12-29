@@ -1474,6 +1474,10 @@ public static partial class JvmEmitter {
       }
 
       private void EmitUnbox(IrType underlying) {
+        // Like EmitBox: an arbitrary-precision integer is in no box (#2850).
+        if (underlying.IsBigInt)
+          return;
+
         var (boxClass, unboxMethod) = JvmTypeMapper.BoxInfo(underlying);
         var primDesc = this.Names.Descriptor(underlying);
         this.Code.EmitInvoke(JvmOpcode.Invokevirtual, boxClass, unboxMethod, $"(){primDesc}", 0, this.VTypeOf(underlying));

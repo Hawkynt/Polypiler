@@ -15,7 +15,7 @@ namespace Polypiler.Tests.Backends.Cpp;
 [TestFixture]
 public sealed class CppControlAndExceptionsTests {
 
-  [Test]
+  [Test, Category("Slow")]
   public void ControlFlowLoopsAndSwitch_ParityAcrossAllStandards() {
     var n = L("n", IrType.I32);
     var sum = L("sum", IrType.I32);
@@ -126,7 +126,7 @@ public sealed class CppControlAndExceptionsTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void TryCatchFinallyRethrowAndCustomExceptions_ParityAcrossAllStandards() {
     var customEx = new IrClassType("CustomError");
     customEx.Define([]);
