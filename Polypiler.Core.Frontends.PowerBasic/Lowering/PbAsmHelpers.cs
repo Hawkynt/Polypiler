@@ -60,6 +60,92 @@ internal static class PbAsmHelpers {
       IF bits = 16 THEN PLYMEM?(PlyMemAt&(s, o + 1)) = (v \ 256) AND 255
     END SUB
 
+    ' The string manager's word handles, as PB-Compiler's portable run time models them (docs/BACKENDS.md,
+    ' PortableRuntime.AsmHandles.cs, pin 8e2e3064): handle k, 1 to 255, is the string PLYTHSTR$(k), whose
+    ' characters lie in segment &HF000 plus k at offsets that index them, and 0 is the empty string. The
+    ' lowering gives each string variable the inline assembler names its k.
+    FUNCTION PlyAsmHandle&(BYVAL k AS LONG, BYVAL v AS STRING)
+      IF LEN(v) > 0 THEN PlyAsmHandle& = k
+    END FUNCTION
+
+    ' The handle whose characters a place in memory is, 0 for conventional memory; error 5 for a place
+    ' past the end, as any is of a handle that is no string
+    FUNCTION PlyAsmString&(BYVAL s AS LONG, BYVAL o AS LONG, BYVAL bits AS LONG)
+      s = s - &HF000&
+      IF s < 1 OR s > 255 THEN EXIT FUNCTION
+      IF o + bits \ 8 > LEN(PLYTHSTR$(s)) THEN PlyError 5
+      PlyAsmString& = s
+    END FUNCTION
+
+    ' PlyAsmPeek and PlyAsmPoke of a program that calls the string manager
+    FUNCTION PlyAsmPeekS&(BYVAL s AS LONG, BYVAL o AS LONG, BYVAL bits AS LONG)
+      DIM h AS LONG
+      o = o AND 65535
+      h = PlyAsmString&(s, o, bits)
+      IF h = 0 THEN
+        PlyAsmPeekS& = PlyAsmPeek&(s, o, bits)
+      ELSE
+        PlyAsmPeekS& = ASC(MID$(PLYTHSTR$(h), o + 1, 1))
+        IF bits = 16 THEN PlyAsmPeekS& = PlyAsmPeekS& + ASC(MID$(PLYTHSTR$(h), o + 2, 1)) * 256
+      END IF
+    END FUNCTION
+
+    SUB PlyAsmPokeS(BYVAL s AS LONG, BYVAL o AS LONG, BYVAL v AS LONG, BYVAL bits AS LONG)
+      DIM h AS LONG, t AS STRING
+      o = o AND 65535
+      h = PlyAsmString&(s, o, bits)
+      IF h = 0 THEN
+        PlyAsmPoke s, o, v, bits
+        EXIT SUB
+      END IF
+      t = CHR$(v AND 255)
+      IF bits = 16 THEN t = t + CHR$((v \ 256) AND 255)
+      PLYTHSTR$(h) = LEFT$(PLYTHSTR$(h), o) + t + MID$(PLYTHSTR$(h), o + 1 + LEN(t))
+    END SUB
+
+    ' PEEK, POKE, PEEK$ and POKE$ of such a program: DEF SEG's segment may be an INTEGER's negative one
+    FUNCTION PlyPeekS%(BYVAL o AS LONG)
+      PlyPeekS% = PlyAsmPeekS&(PLYGSEG& AND 65535, o, 8)
+    END FUNCTION
+
+    SUB PlyPokeS(BYVAL o AS LONG, BYVAL v AS LONG)
+      PlyAsmPokeS PLYGSEG& AND 65535, o, v, 8
+    END SUB
+
+    FUNCTION PlyPeekAtS$(BYVAL s AS LONG, BYVAL o AS LONG, BYVAL n AS LONG)
+      DIM t AS STRING, i AS LONG
+      FOR i = 0 TO n - 1
+        t = t + CHR$(PlyAsmPeekS&(s AND 65535, o + i, 8))
+      NEXT
+      PlyPeekAtS$ = t
+    END FUNCTION
+
+    SUB PlyPokeAtS(BYVAL s AS LONG, BYVAL o AS LONG, BYVAL t AS STRING)
+      DIM i AS LONG
+      FOR i = 1 TO LEN(t)
+        PlyAsmPokeS s AND 65535, o + i - 1, ASC(t, i), 8
+      NEXT
+    END SUB
+
+    ' CALL GetStrLoc (loc <> 0) or GetStrLen: the handle popped, CX the length, and DX:AX the far
+    ' pointer at the characters or AX the length; error 5 for a handle that is no string
+    SUB PlyAsmStrings(BYVAL loc AS LONG)
+      DIM h AS LONG, n AS LONG
+      h = PlyAsmPop&
+      IF h > 255 THEN PlyError 5
+      IF h > 0 THEN
+        n = LEN(PLYTHSTR$(h))
+        IF n = 0 THEN PlyError 5
+      END IF
+      PLYTREG&(3) = n
+      IF loc THEN
+        PLYTREG&(1) = 0
+        IF h > 0 THEN PLYTREG&(4) = &HF000& + h ELSE PLYTREG&(4) = 0
+      ELSE
+        PLYTREG&(1) = n
+      END IF
+    END SUB
+
     SUB PlyAsmPush(BYVAL v AS LONG)
       PLYTREG&(10) = (PLYTREG&(10) - 2) AND 65535
       PlyAsmPoke -1, PLYTREG&(10), v, 16

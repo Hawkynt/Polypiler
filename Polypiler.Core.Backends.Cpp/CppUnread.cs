@@ -23,7 +23,7 @@ internal static class CppUnread {
   }
 
   /// <summary>Whether g++ warns of a variable of a type: one without a destructor.</summary>
-  private static bool IsWarnedOf(IrType type) => type.Representation == IrType.Bool || type.Integral.IsNumeric || type.IsPointer || type.IsView || type.IsMemory;
+  private static bool IsWarnedOf(IrType type) => type.Representation == IrType.Bool || type.Integral.IsNumeric || type.IsPointer || type.IsView;
 
   /// <summary>The blocks of statements an expression holds itself.</summary>
   private static IEnumerable<IrBlock> Inner(IrExpr node) => node switch {

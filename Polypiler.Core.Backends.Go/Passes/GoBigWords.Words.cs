@@ -258,7 +258,11 @@ public static partial class GoBigWords {
         case IrCall or IrMethodCall when this._calls.Called(this, expression) is { IsChanged: true } called:
           var arguments = IrTree.Operands(expression).Zip(called.Function.Parameters, (argument, parameter) => this.Stored(argument, called.IsWord(parameter)));
           var type = called._result.Root.IsWord ? Of(expression.Type) : expression.Type;
-          return IrTree.With(expression is IrCall call ? call with { Function = called.Name, Type = type } : expression with { Type = type }, [.. arguments]);
+          return IrTree.With(expression switch {
+            IrCall call => call with { Function = called.Name, Type = type },
+            IrMethodCall call when called.Method is { } copy => call with { Method = copy, Type = type },
+            _ => expression with { Type = type }
+          }, [.. arguments]);
       }
 
       var filled = this.Filled(expression) is { IsWord: true };

@@ -1,6 +1,6 @@
 @EndToEnd @Layer.jvm
 Feature: Whole-number arithmetic on the JVM
-  O0030 on the JVM (#3018, #3198, #3460, #3463): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on integers;
+  O0030 on the JVM (#3018, #3198, #3460, #3463, #3957, #3987): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on integers;
   what shows the sign of a zero stays a double.
 
   Scenario: An index of whole numbers is computed with integers
@@ -80,3 +80,68 @@ Feature: Whole-number arithmetic on the JVM
     When it is translated to JVM bytecode
     Then the method g has floating-point instructions
     And java prints "0 1 1 1 0" for g of -1 to 3, as node does
+
+  Scenario: A length handed to a helper is an integer
+    Given the JavaScript
+      """
+      /** @param {Int32Array} a @param {number} n */
+      function sum(a, n) { let t = 0; for (let i = 0; i < n; i += 2) t = (t * 31 + a[i]) | 0; return t; }
+      const T = new Int32Array([3, 1, 4, 1, 5, 9, 2, 6]);
+      export function f(k) { return (sum(T, T.length - 1) + k) | 0; }
+      """
+    When it is translated to JVM bytecode
+    Then the method sum has no floating-point instruction
+    And java prints "93374 93375" for f of 0 to 1, as node does
+
+  Scenario: A helper that also gets a fraction keeps its double
+    Given the JavaScript
+      """
+      /** @param {Int32Array} a @param {number} n */
+      function sum(a, n) { let t = 0; for (let i = 0; i < n; i += 2) t = (t * 31 + a[i]) | 0; return t; }
+      const T = new Int32Array([3, 1, 4, 1, 5, 9, 2, 6]);
+      export function f(k) { return (sum(T, T.length - 1) + sum(T, (k | 0) / 2)) | 0; }
+      """
+    When it is translated to JVM bytecode
+    Then the method sum has floating-point instructions
+    And java prints "93374 93377" for f of 0 to 1, as node does
+
+  Scenario: The calls inside the module of an exported function go to a copy
+    Given the JavaScript
+      """
+      /** @param {Int32Array} a @param {number} n */
+      export function sum(a, n) { let t = 0; for (let i = 0; i < n; i += 2) t = (t * 31 + a[i]) | 0; return t; }
+      const T = new Int32Array([3, 1, 4, 1, 5, 9, 2, 6]);
+      export function f(k) { return (sum(T, T.length - 1) + k) | 0; }
+      """
+    When it is translated to JVM bytecode
+    Then the method sum has floating-point instructions
+    And the method sum$whole has no floating-point instruction
+    And java prints "93374 93375" for f of 0 to 1, as node does
+
+  Scenario: A size in a constant field of an object is read as an integer
+    Given the JavaScript
+      """
+      const T = new Int32Array([3, 1, 4, 1, 5, 9, 2, 6]);
+      class Sized {
+        constructor(kind) { this.RATE = kind === 0 ? 16 : 24; this.WORDS = this.RATE / 4; }
+        sum() { let t = 0; for (let i = 0; i < this.WORDS / 2; ++i) t = (t * 31 + T[i + this.WORDS / 2]) | 0; return t; }
+      }
+      export function f(k) { return new Sized(k | 0).sum(); }
+      """
+    When it is translated to JVM bytecode
+    Then the class Sized compares no doubles
+    And java prints "125 1125" for f of 0 to 1, as node does
+
+  Scenario: A field that also gets a fraction keeps its double
+    Given the JavaScript
+      """
+      const T = new Int32Array([3, 1, 4, 1, 5, 9, 2, 6]);
+      class Sized {
+        constructor(kind) { this.RATE = kind === 0 ? 16 : 18; this.WORDS = this.RATE / 4; }
+        sum() { let t = 0; for (let i = 0; i < this.WORDS; ++i) t = (t * 31 + T[i]) | 0; return t; }
+      }
+      export function f(k) { return new Sized(k | 0).sum(); }
+      """
+    When it is translated to JVM bytecode
+    Then the class Sized compares doubles
+    And java prints "90459 2804234" for f of 0 to 1, as node does

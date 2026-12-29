@@ -82,6 +82,9 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   /// <summary><c>val (a, b) = value</c>: the value once, then each name its <c>componentN()</c>, in order.</summary>
   private void Destructure(KDestructuring destructuring, List<IrStmt> into) {
+    if (this.DestructureMatch(destructuring, into))
+      return;
+
     var value = this.Expression(destructuring.Initializer, null);
     if (this.ContainerOf(value.Type) is not { } container)
       throw Refuse(KotlinFrontend.Type, destructuring, $"the destructuring of a {value.Type} is outside the imported subset");
@@ -128,6 +131,9 @@ internal sealed partial class KotlinLowerer {
       this.MarkChar(uninitialised, variable.Type);
       return;
     }
+
+    if (this.DeclareOperatingSystemName(variable, variable.Initializer, into))
+      return;
 
     if (this.Branching(variable.Initializer) && (declared ?? this.BranchType(variable.Initializer)) is { } branchType) {
       var target = this.NewLocal(variable.Name, branchType);

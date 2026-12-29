@@ -146,6 +146,17 @@ public sealed class PowerBasicListTests {
   }
 
   [Test]
+  public void ListOfARefusedArray_IsThatRefusal_NotACrash() {
+    var view = IrType.Span(IrType.U8);
+    var a = new IrLocal("a", IrType.Array(IrType.U8));
+    var copied = new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(IrType.U8), [new IrIntrinsic(IrIntrinsicOp.ViewOf, view, [new IrLocalRef(a)])]);
+    var function = new IrFunction("F", true, IrType.List(IrType.U8), [a], [], new IrBlock([
+      new IrReturn(new IrCollection(IrCollectionOp.ListFromArray, IrType.List(IrType.U8), [copied]))]));
+    var problems = PowerBasicEmitter.Check(new IrModule("M", [function]), PowerBasicProfile.Default);
+    Assert.That(problems.Select(problem => problem.Message), Has.Some.Contains("'View"));
+  }
+
+  [Test]
   public void TheStore_GrowsByDoubling_UpToOneArray()
     => Assert.That(Emitted(Operations), Does.Contain("IF c > 16382 THEN").And.Contain("REDIM PRESERVE PlyELong(0 TO c - 1)").And.Contain("IF o + PlySeqs(h).Cap = PlyELongTop THEN"));
 
