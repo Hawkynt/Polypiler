@@ -296,10 +296,16 @@ every value written to it in the method:
 | Construct | Where the bounds allow it | Else |
 | --- | --- | --- |
 | `<`, `<=`, `>`, `>=` of unsigned integers | `if_icmp<cond>`, `lcmp` | `compareUnsigned` |
-| `/`, `%` of unsigned integers | `idiv`, `irem`, `ldiv`, `lrem` | `divideUnsigned`, `remainderUnsigned` |
+| `/`, `%` of unsigned integers | `idiv`, `irem`, `ldiv`, `lrem` | by a constant as below, else `divideUnsigned`, `remainderUnsigned` |
 | `/`, `%` of signed integers | `idiv`, `irem`, `ldiv`, `lrem` | the check for overflow first |
 | unsigned to a wider integer or a float | `i2l`, `i2d`, `l2d` | the mask, the two halves |
 | to a narrower integer | nothing, `l2i` | the mask, `i2b`, `i2s`, `i2c`, the check of a trap |
+
+HotSpot multiplies where `ldiv` has a constant divisor, but compiles `Integer.remainderUnsigned` to a division of the
+processor. So an unsigned number divided by a constant is written without the library
+([#4279](https://github.com/Hawkynt/Polypiler/issues/4279)): `x / 8` is `x >>> 3`, `x % 8` is `x & 7`, and a `u32` by any
+other constant below 2<sup>31</sup> is a division of `long`, `(int)((x & 0xFFFFFFFFL) % 65521)`. A larger constant, and
+one of `u64` that is no power of two, stays with the library.
 
 A `u8` local in a slot holds 0 to 255 and is loaded without a mask. A parameter, an element, a field, a
 result and a local other code writes too have the bound of their type.
