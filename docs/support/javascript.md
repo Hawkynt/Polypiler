@@ -379,8 +379,11 @@ its overrides share one inferred signature,
 and a variable reached by several classes has their nearest common base.
 A function the file does not export that its calls pass arrays or values of two kinds is copied per kind ([generics](../reference/generics.md#javascript-frontend));
 an exported one keeps one type per parameter (`PLY1105`).
+`delete o.k` as a statement leaves `undefined` and a mark that the key is gone,
+which a copy of the keys honours,
+and refuses the reads that would see it otherwise (#3834).
 A property added outside the constructor,
-`delete`,
+`delete` as a value,
 a computed member name,
 prototype mutation,
 `Object.setPrototypeOf`,
