@@ -145,4 +145,17 @@ for lo, hi in ranges("DerivedCoreProperties.txt", "Cased"):
 for lo, hi in ranges("DerivedCoreProperties.txt", "Case_Ignorable"):
     casing.append("I %X %X" % (lo, hi))
 write("casing.txt.gz", casing, casing_out)
-print(len(names), len(patterns), len(props), len(casing))
+
+# The General_Category Letter (Lu, Ll, Lt, Lm, Lo) as ranges "L", which the regular expressions of the
+# IR read for the property escape \p{L} (ECMA-262 §22.2.2.9).
+categories = []
+start = previous = None
+for point in [point for point in range(0x110000) if assigned.get(point, "Cn") in ("Lu", "Ll", "Lt", "Lm", "Lo")] + [None]:
+    if point is not None and previous is not None and point == previous + 1:
+        previous = point
+        continue
+    if start is not None:
+        categories.append("L %X %X" % (start, previous))
+    start = previous = point
+write("categories.txt.gz", categories, casing_out)
+print(len(names), len(patterns), len(props), len(casing), len(categories))

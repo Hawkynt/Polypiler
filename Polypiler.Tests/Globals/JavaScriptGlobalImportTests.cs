@@ -81,7 +81,7 @@ public sealed class JavaScriptGlobalImportTests {
   [TestCase("const C = [];", "")]
   [TestCase("const C = [1, , 2];", "'an array literal with a hole' is not supported yet")]
   [TestCase("const C = [1, x];", "'x' is not supported yet")]
-  [TestCase("const C = [1, 2n];", "'int64 where float64 is expected' is not supported yet")]
+  [TestCase("const C = [1, 2n];", "")]
   [TestCase("const C = new Uint8Array([1n]);", "'bigint as a number' is not supported yet")]
   [TestCase("const C = new BigInt64Array([1]);", "'number as an element of a int64 array' is not supported yet")]
   [TestCase("const T = [1, 2]; function g() { T[0] = 1; }", "")]
@@ -115,11 +115,11 @@ public sealed class JavaScriptGlobalImportTests {
     Assert.That(result.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Message)), Has.Some.EqualTo((code, message)));
   }
 
-  /// <summary>A variable of the module that a Number and a BigInt reach is a variant that holds either, as node gives "1,1,bigint" (#4184).</summary>
+  /// <summary>A variable of the module that a Number, a BigInt and a string reach is a variant that holds each, as node gives "1,1bigint,a" (#4184).</summary>
   [Test]
-  public void ANumberAndABigIntInAVariableOfTheModule_MakeItAVariant() {
-    var source = "let x = 1; function k() { x = 1n; return 0; } export function f() { const a = String(x); k(); return a + ',' + String(x) + ',' + typeof x; }";
-    Assert.That(Calls(source, "f"), Is.EqualTo(new[] { "1,1,bigint" }));
+  public void ANumberABigIntAndAStringInAVariableOfTheModule_MakeItAVariant() {
+    var source = "let x = 1; function k() { x = 1n; return 0; } function h() { x = 'a'; return 0; } export function f() { const a = String(x); k(); const b = String(x) + typeof x; h(); return a + ',' + b + ',' + x; }";
+    Assert.That(Calls(source, "f"), Is.EqualTo(new[] { "1,1bigint,a" }));
   }
 
   /// <summary>A module without variables that functions use may do what it likes at its top level, as before.</summary>

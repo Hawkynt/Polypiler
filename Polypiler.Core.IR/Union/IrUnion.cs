@@ -75,8 +75,8 @@ public sealed record IrUnion(int Member, object? Value);
 
 /// <summary>
 /// The rules of the closed tagged unions (ADR 0300, level 5). A union type has two to four distinct
-/// members, each a scalar (a number or <c>bool</c>), a string, a struct, an object reference or an
-/// optional value; no variant, no union and no <c>void</c>. A value holds exactly one member:
+/// members, each a scalar (a number or <c>bool</c>), a BigInt, a string, a struct, an object reference or
+/// an optional value; no variant, no union and no <c>void</c>. A value holds exactly one member:
 /// <see cref="IrUnionOf"/> makes one, <see cref="IrUnionTagOf"/> reads which member it holds and
 /// <see cref="IrUnionValue"/> its payload, which traps on another member. Two values of one union type
 /// are equal (<c>==</c>) when they hold the same member with equal payloads.
@@ -89,24 +89,26 @@ public static class IrUnions {
   /// <summary>The most members of a union.</summary>
   public const int MaxMembers = 4;
 
-  /// <summary>Whether a type may be a member of a union: a scalar, a string, a struct, an object reference or an optional value.</summary>
+  /// <summary>Whether a type may be a member of a union: a scalar, a BigInt, a string, a struct, an object reference or an optional value.</summary>
   /// <param name="type">The type.</param>
   public static bool IsMember(IrType type) {
     ArgumentNullException.ThrowIfNull(type);
-    return type.IsNumeric || type.Representation == IrType.Bool || type.IsString || type.IsStruct || type.IsObject || type.IsOptional;
+    return type.IsNumeric || type.Representation == IrType.Bool || type.IsBigInt || type.IsString || type.IsStruct || type.IsObject || type.IsOptional;
   }
 
   /// <summary>
   /// What is wrong with a union type, as the verifier reports it: <c>union of &lt;n&gt; members</c> outside
   /// two to four, and <c>union member &lt;t&gt; not allowed</c> for a member of another kind and for a
-  /// member given twice; none for a valid union or a type that is no union.
+  /// member given twice; none for a valid union or a type that is no union. A union a type holds, as
+  /// the element of an array or a list, the key of a map or the value of an optional, is checked too.
   /// </summary>
   /// <param name="type">The type.</param>
   /// <returns>The reasons, in member order.</returns>
   public static IReadOnlyList<string> Problems(IrType type) {
     ArgumentNullException.ThrowIfNull(type);
+    var held = new[] { type.Element, type.Key, type.Underlying }.OfType<IrType>().Distinct(ReferenceEqualityComparer.Instance).Cast<IrType>();
     if (type.UnionType is not { } union)
-      return [];
+      return [.. held.SelectMany(Problems)];
 
     var problems = new List<string>();
     if (union.Members.Count is < MinMembers or > MaxMembers)
@@ -130,14 +132,62 @@ public static class IrUnions {
     return type.UnionType is { } union && member >= 0 && member < union.Members.Count ? union.Members[member] : null;
   }
 
-  /// <summary>Whether a module uses a union anywhere: in a signature, a local, a global or an expression.</summary>
+  /// <summary>
+  /// The member a new element of a union array holds (#3015): the first member, when it is a number, a
+  /// truth value or a BigInt, whose zero it then holds; <see langword="null"/> for a union whose first
+  /// member has no zero, of which no array is created, and for a type that is no union.
+  /// </summary>
+  /// <param name="type">The union type.</param>
+  /// <returns>The first member's type.</returns>
+  public static IrType? Zero(IrType type) {
+    ArgumentNullException.ThrowIfNull(type);
+    return type.UnionType is { } union && union.Members[0] is { } first && (first.IsNumeric || first.Representation == IrType.Bool || first.IsBigInt) ? first : null;
+  }
+
+  /// <summary>The value a new element of a union array holds (#3015): its first member's zero, or <see langword="null"/> where <see cref="Zero"/> finds none.</summary>
+  /// <param name="type">The union type.</param>
+  /// <returns>The value, which a backend writes as it writes any <see cref="IrUnionOf"/>.</returns>
+  public static IrUnionOf? Fresh(IrType type) {
+    if (Zero(type) is not { } first)
+      return null;
+
+    IrExpr zero = first.IsBigInt ? new IrBigConst(System.Numerics.BigInteger.Zero) : new IrConst(first, 0);
+    return new IrUnionOf(type, 0, zero);
+  }
+
+  /// <summary>
+  /// Every union type a module names, in the order of first use: of its globals, of each function's parameters,
+  /// locals, result and expressions, and of the fields of its types; the type itself, or one it holds as an
+  /// element, a key, the value of an optional, a member or a part of a signature. An array may be made of a union
+  /// no value or variable of the module has (#3015).
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <returns>The unions, each once.</returns>
+  public static IReadOnlyList<IrUnionType> Named(IrModule module) {
+    ArgumentNullException.ThrowIfNull(module);
+    static IEnumerable<IrType> Types(IrFunction function) => function.Parameters.Concat(function.Locals).Select(local => local.Type).Append(function.ReturnType)
+      .Concat(IrTree.Nodes(function.Body).SelectMany(node => node is IrLambda lambda ? lambda.Locals.Select(local => local.Type).Prepend(lambda.Type) : [node.Type]));
+
+    var (unions, seen, visited) = (new List<IrUnionType>(), new HashSet<IrUnionType>(), new HashSet<IrType>());
+    void Visit(IrType? type) {
+      if (type is null || !visited.Add(type))
+        return;
+
+      if (type.UnionType is { } union && seen.Add(union))
+        unions.Add(union);
+      IEnumerable<IrType?> held = [type.Key, type.Element, type.Underlying, .. type.UnionType?.Members ?? [], .. type.Signature?.Parameters ?? [], type.Signature?.Result];
+      foreach (var part in held)
+        Visit(part);
+    }
+
+    foreach (var type in module.Globals.Select(global => global.Type).Concat(module.Functions.SelectMany(Types)).Concat(module.Types.SelectMany(declared => declared.Fields).Select(field => field.Type)))
+      Visit(type);
+    return unions;
+  }
+
+  /// <summary>Whether a module names a union anywhere (<see cref="Named"/>).</summary>
   /// <param name="module">The module.</param>
   /// <returns><see langword="true"/> when a backend must be able to write one.</returns>
-  public static bool Uses(IrModule module) {
-    ArgumentNullException.ThrowIfNull(module);
-    return module.Globals.Any(global => global.Type.IsUnion)
-      || module.Functions.Any(function => function.ReturnType.IsUnion || function.Parameters.Concat(function.Locals).Any(local => local.Type.IsUnion)
-        || IrTree.Nodes(function.Body).Any(node => node.Type.IsUnion));
-  }
+  public static bool Uses(IrModule module) => Named(module).Count > 0;
 
 }

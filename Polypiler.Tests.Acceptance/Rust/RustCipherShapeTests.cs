@@ -13,8 +13,8 @@ namespace Polypiler.Tests.Acceptance.Rust;
 /// back from an object the function keeps to itself (ecc/parvaresh-vardy-code.js), a catch of every exception around code that
 /// may panic (ecc/cortex-code.js), a variable given a value that borrows it (compression/huffman.js, block/darkcrypt-rijndael256.js), a new array a closure
 /// writes (compression/snappy.js), tables functions make, made on first use (compression/bcm.js), a list a spread binds (block/tea.js), two
-/// collections rotated through a third (compression/tunstall.js), a list reversed in place (compression/ans.js), a catch around a loop's step that breaks the loop (compression/golomb-bitstream.js), the bounds check of a read of a field's array (block/xtea.js) and a
-/// BigInt global made from another (asymmetric/x25519.js). They give what the interpreter gives, which is node's.
+/// collections rotated through a third (compression/tunstall.js), a list reversed in place (compression/ans.js), a catch around a loop's step that breaks the loop (compression/golomb-bitstream.js), the bounds check of a read of a field's array (block/xtea.js) a
+/// BigInt global made from another (asymmetric/x25519.js) and lists copied once filled (compression/zstd.js). They give what the interpreter gives, which is node's.
 /// </summary>
 [TestFixture, Category("Acceptance"), Category("EndToEnd")]
 [Layer("rust")]
@@ -567,6 +567,60 @@ public sealed class RustCipherShapeTests {
     PrototypeCall[] calls = [new("chosen", [0]), new("chosen", [5]), new("either", [0]), new("either", [5])];
     var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
     Assert.That(expected, Is.EqualTo(new[] { "19", "54", "20", "60" }));
+    Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
+  }
+
+  private const string Levels = """
+    /** @param {int32} k @returns {number} */
+    export function g(k) {
+      /** @type {float64[]} */
+      const base = [];
+      /** @type {int32[][]} */
+      const rows = [];
+      for (let i = 0; i < 4; i++) {
+        base.push(k + i);
+        /** @type {int32[]} */
+        const single = [i];
+        rows.push(single);
+      }
+      base.push(9);
+      /** @type {float64[]} */
+      let prev = base;
+      /** @type {int32[][]} */
+      let prevRows = rows;
+      for (let level = 0; level < 3; level++) {
+        /** @type {float64[]} */
+        const next = [];
+        /** @type {int32[][]} */
+        const nextRows = [];
+        for (let i = 0; i + 1 < prev.length; i += 2) {
+          next.push(prev[i] + prev[i + 1]);
+          nextRows.push(prevRows[i].concat(prevRows[i + 1]));
+        }
+        for (let i = 0; i < base.length; i++) {
+          next.push(base[i]);
+          nextRows.push(rows[i]);
+        }
+          prev = next;
+        prevRows = nextRows;
+      }
+      let total = 0;
+      for (let i = 0; i < prev.length; i++) {
+        /** @type {int32[]} */
+        const r = prevRows[i];
+        total += prev[i] + r.length * 100 + r[0];
+      }
+      return total;
+    }
+    """;
+
+  /// <summary>A list of numbers and a list of arrays copied once filled, then each level's lists moved in (compression/zstd.js, #3288).</summary>
+  [TestCase(OverflowChecks.Panic)]
+  [TestCase(OverflowChecks.Wrap)]
+  public async Task ListsCopiedOnceFilled_RunAsTheInterpreterDoes(OverflowChecks checks) {
+    var module = JavaScriptFrontend.Import("levels.mjs", Levels).Module!;
+    PrototypeCall[] calls = [new("g", [0]), new("g", [3])];
+    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
     Assert.That(await RustRun.OutcomesAsync(module, calls, checks), Is.EqualTo(expected));
   }
 
