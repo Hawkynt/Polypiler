@@ -186,21 +186,50 @@ public sealed class JavaScriptSiblingPropertyTests {
   }
 
   /// <summary>
-  /// Error path: a test the kind of the property would decide, where an object of another class reads undefined, is refused by name
-  /// rather than decided: <c>typeof b.n</c> gave "number" of a <c>new Base()</c>, of which node gives "undefined".
+  /// Equivalence classes (#2931): a test the kind of the property decides, where the file makes an object of none of the declaring
+  /// classes, gives node's value for that object as for one of them: <c>typeof b.n</c> is "undefined" of a <c>new Base()</c>.
+  /// </summary>
+  [TestCase("return typeof b.n;", "number", "undefined")]
+  [TestCase("return typeof b.k;", "object", "undefined")]
+  [TestCase("return typeof b.s === \"undefined\";", "false", "true")]
+  [TestCase("return b.n === undefined;", "false", "true")]
+  [TestCase("return b.n != null;", "true", "false")]
+  [TestCase("return b.k === undefined;", "false", "true")]
+  [TestCase("return b.s == null;", "false", "true")]
+  [TestCase("return b?.k === undefined;", "false", "true")]
+  [TestCase("return undefined !== b.s;", "true", "false")]
+  public void ATestTheKindDecides_GivesNodesValue(string body, string first, string second) {
+    var module = Compiled(Classes, body, """
+      /** @param {Base} b @returns {string} */
+      function told(b) { try { return String(g(b)); } catch (e) { return e instanceof TypeError ? "TypeError" : "other"; } }
+      /** @returns {string} */ export function first() { return told(new A()); }
+      /** @returns {string} */ export function second() { return told(new Base()); }
+      """, out var compiled);
+    Assert.That(IrInterpreter.Call(module, "first", []), Is.EqualTo(first));
+    Assert.That(IrInterpreter.Call(module, "second", []), Is.EqualTo(second));
+    Assert.That(compiled.Method("first").Invoke(null, []), Is.EqualTo(first));
+    Assert.That(compiled.Method("second").Invoke(null, []), Is.EqualTo(second));
+  }
+
+  /// <summary>
+  /// Error path: typeof of a read through the property, <c>typeof b.k.length</c>, throws in node where the object reads undefined, and
+  /// is refused by name rather than told without the read.
+  /// </summary>
+  [Test]
+  public void ATypeofReadingThroughTheProperty_IsRefused() {
+    var result = Written(Classes, "return typeof b.k.length;", "export function first() { return g(new A()); } export function second() { return g(new Base()); }");
+    Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("typeof of b.k.length, which only some of the classes below declare"));
+  }
+
+  /// <summary>
+  /// Error path: where the file makes no object of none of the declaring classes, the read casts to the last of them, and a test the
+  /// kind would decide is refused by name rather than decided.
   /// </summary>
   [TestCase("return typeof b.n;", "typeof of b.n")]
-  [TestCase("return typeof b.k;", "typeof of b.k")]
-  [TestCase("return typeof b.k.length;", "typeof of b.k.length")]
-  [TestCase("return typeof b.s === \"undefined\";", "typeof of b.s")]
-  [TestCase("return b.n === undefined;", "a test for null or undefined of b.n")]
-  [TestCase("return b.n != null;", "a test for null or undefined of b.n")]
   [TestCase("return b.k === undefined;", "a test for null or undefined of b.k")]
-  [TestCase("return b.s == null;", "a test for null or undefined of b.s")]
-  [TestCase("return b?.k === undefined;", "a test for null or undefined of b?.k")]
-  [TestCase("return undefined !== b.s;", "a test for null or undefined of b.s")]
+  [TestCase("return Array.isArray(b.k);", "Array.isArray of b.k")]
   public void ATestTheKindWouldDecide_IsRefused(string body, string named) {
-    var result = Written(Classes, body, "export function first() { return g(new A()); } export function second() { return g(new Base()); }");
+    var result = Written(Classes, body, "export function first() { return g(new A()); } export function second() { return g(new B()); }");
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(named + ", which only some of the classes below declare"));
   }
 
