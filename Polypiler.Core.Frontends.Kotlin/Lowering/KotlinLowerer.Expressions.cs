@@ -303,6 +303,11 @@ internal sealed partial class KotlinLowerer {
     if (member.Receiver is KName { Name: var owner } && Scalar(owner) is { } type && this.Scope.Find(owner) is null)
       return this.TypeConstant(type, member);
 
+    // IntRange.EMPTY and LongRange.EMPTY (#4328): the standard library's 1..0.
+    if (member is { Name: "EMPTY", Receiver: KName { Name: "IntRange" or "LongRange" or "kotlin.ranges.IntRange" or "kotlin.ranges.LongRange" } range } && this.Scope.Find(range.Name) is null
+        && ProgressionElementNamed(range.Name) is { } element)
+      return this.NewProgression(member, element, Number(element, 1), Number(element, 0), Number(element, 1));
+
     if (this.SingletonValue(member) is { } instance)
       return instance;
 
@@ -634,7 +639,7 @@ internal sealed partial class KotlinLowerer {
       if (left.Type != right.Type)
         throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {left.Type} and a {right.Type}, which are never equal");
 
-      IrExpr same = op is "==" or "!=" && this.IsProgression(left.Type) ? new IrCall(this.ProgressionEquals(at), IrType.Bool, [left, right])
+      IrExpr same = op is "==" or "!=" && this.IsProgression(left.Type) ? new IrCall(this.ProgressionEquals(at, left.Type), IrType.Bool, [left, right])
         : op is "==" or "!=" && this.IsJavaFile(left.Type) ? new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [this.PathOf(left), this.PathOf(right)])
         : op is "==" or "!=" && this.IsByteOrder(left.Type) ? Binary(IrBinaryOp.Equal, this.OrderLittle(left), this.OrderLittle(right))
         : op is "==" or "!=" && this.ResultValue(left.Type) is not null ? throw Refuse(KotlinFrontend.Function, at, "== of two Results is outside the imported subset")

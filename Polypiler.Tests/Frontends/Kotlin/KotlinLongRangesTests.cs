@@ -31,6 +31,15 @@ public sealed class KotlinLongRangesTests {
   public void LongRanges_AreKotlins()
     => Assert.That(PrototypeFixture.InterpretedOutcome(Import(Ranges), new PrototypeCall("f", [])), Is.EqualTo(Expected));
 
+  // An Int in a LongRange is widened; contains(x) is x in p; ends the whole range of Long apart count without overflow.
+  [TestCase("fun f(a: Long): Boolean = 3 in (0L..a)", "true")]
+  [TestCase("fun f(a: Long): Boolean = (0L..a).contains(9L)", "false")]
+  [TestCase("fun f(a: Long): Boolean = (0..a.toInt()).contains(1L)", "true")]
+  [TestCase("fun f(a: Long): Boolean = (0L..a step 2).contains(4L)", "true")]
+  [TestCase("fun f(a: Long): Int = (a downTo Long.MIN_VALUE step Long.MAX_VALUE).count()", "2")]
+  public void TheEdgesOfLongRanges_AreKotlins(string source, string expected)
+    => Assert.That(PrototypeFixture.InterpretedOutcome(Import(source), new PrototypeCall("f", [5L])), Is.EqualTo(expected));
+
   [TestCase("fun f(a: Long): Long = (0L..a step 0L).last", "trap: argument out of range")]
   [TestCase("fun f(a: Long): Long = (0L..a step -2L).last", "trap: argument out of range")]
   public void AStepThatIsNotPositive_Throws(string source, string expected)
@@ -38,6 +47,7 @@ public sealed class KotlinLongRangesTests {
 
   [TestCase("fun f(a: Long): String = \"${0L..a}\"", "PLY1620")]
   [TestCase("fun f(a: ULong): ULong = (0uL..a).last", "PLY1640")]
+  [TestCase("fun f(a: Long): Boolean = 'c' in (0L..a step 2)", "PLY1640")]
   public void OutsideTheSubset_IsRefused(string source, string code)
     => Assert.That(KotlinFrontend.Import("Snippet.kt", source).Diagnostics.Select(diagnostic => diagnostic.Code), Does.Contain(code));
 

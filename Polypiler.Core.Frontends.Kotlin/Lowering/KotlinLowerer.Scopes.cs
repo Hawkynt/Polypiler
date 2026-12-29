@@ -209,8 +209,8 @@ internal sealed partial class KotlinLowerer {
       return container.Enum is { } enumeration ? IrType.Enum(enumeration) : ReferenceOf(container);
     }
 
-    if (IsProgressionName(type.Name) && type.Arguments.Count == 0)
-      return this.ProgressionType(type);
+    if (ProgressionElementNamed(type.Name) is { } progression && type.Arguments.Count == 0)
+      return this.ProgressionType(type, progression);
 
     if (this.RegexTypeNamed(type, type) is { } regex)
       return regex;

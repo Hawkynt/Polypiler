@@ -513,7 +513,7 @@ internal sealed partial class KotlinLowerer {
   private IrExpr Contains(KExpression range, IrExpr value, KNode at) {
     if (this.RangeOf(range) is not { Step: null } bounds) {
       if (this.RangeOf(range) is not null)
-        return this.ProgressionContains(this.ProgressionValue((KBinary)range), value, at);
+        return this.ProgressionContains(this.ProgressionValue((KBinary)range), value, at, true);
 
       var container = this.Value(this.Expression(range, null));
       if (container.Type.IsCollection)

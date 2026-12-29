@@ -129,7 +129,7 @@ internal sealed partial class KotlinLowerer {
         new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(groups), part])),
         new IrAssign(index, Binary(IrBinaryOp.Add, Local(index), Integer(2)))
       ])),
-      new IrAssign(into, new IrNew(IrType.Object(type), type.Constructors[0], [Get(Local(groups), Integer(0)), Local(groups), this.NewProgression(at, first, last, Integer(1))]))
+      new IrAssign(into, new IrNew(IrType.Object(type), type.Constructors[0], [Get(Local(groups), Integer(0)), Local(groups), this.NewProgression(at, IrType.I32, first, last, Integer(1))]))
     ];
   }
 
