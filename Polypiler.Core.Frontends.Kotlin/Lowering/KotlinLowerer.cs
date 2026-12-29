@@ -145,12 +145,12 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.FindWritten(kotlin);
     this.FindEarlierOperands(kotlin, []);
     this.LowerConstantsFirst(kotlin.Declarations);
-    foreach (var declaration in kotlin.Declarations) {
-      if (declaration is KProperty { Receiver: null } property && !this._constantsFirst.Contains(property))
-        this.Guard(declaration, () => this.LowerProperty(property, this._file));
-      else if (declaration is KClass or KObject && this._file.Nested.GetValueOrDefault(declaration is KClass type ? type.Name : ((KObject)declaration).Name ?? "") is { } container)
-        this.LowerStatics(container);
-    }
+    foreach (var declaration in kotlin.Declarations)
+      if (((declaration as KClass)?.Name ?? (declaration as KObject)?.Name) is { } named)
+        this._topLevel.TryAdd(named, declaration);
+
+    foreach (var declaration in kotlin.Declarations)
+      this.LowerStaticsOf(declaration);
 
     this.PlanDefaults();
     this.DefineMembers(this._file);
