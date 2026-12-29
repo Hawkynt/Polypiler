@@ -220,7 +220,11 @@ internal sealed partial class Lowering {
 
   /// <summary>A property read of an object: a field, or the call of a getter.</summary>
   private IrExpr Property(MemberExpression member, ClassModel owner, IrExpr? held = null) {
-    var key = Binder.KeyOf(member) ?? throw this.Unsupported(member, "a computed member name");
+    // The key a copy by key binds the property to, read as a plain field (#2955); any other string key, by a dispatch.
+    if (Binder.KeyOf(member) is null && types.BoundKey(member) is null && this.KeyedField(member, owner, held) is { } keyed)
+      return keyed;
+
+    var key = Binder.KeyOf(member) ?? types.BoundKey(member) ?? throw this.Unsupported(member, "a computed member name");
     // A field derived classes declare accessors over is read through the getter of the object's class (#1402).
     if (owner.Field(key) is { Getter: { } virtualGetter } read)
       return this.Site(new IrMethodCall(read.Ir!.Type, virtualGetter, (held ?? this.Expression(member.Object)), []) { Kind = IrMethodCallKind.Virtual }, member);
@@ -397,6 +401,9 @@ internal sealed partial class Lowering {
     // A member of a frozen object is made anew where it is read: its identity is not kept (#1371).
     if (new[] { left, right }.Select(node => types.Of(node)).FirstOrDefault(type => type.Class?.Frozen is not null) is { } frozen)
       throw this.Unsupported(whole, $"a comparison of members of the frozen object {frozen.Class!.Name} by identity");
+
+    if (this.IsBytesOver(left) || this.IsBytesOver(right))
+      throw this.Unsupported(whole, "a comparison of a typed array over an ArrayBuffer by identity");
 
     var first = this.Expression(left);
     var second = this.Expression(right);
