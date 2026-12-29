@@ -12,7 +12,8 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// stack, and here never the variable it is made in, so the variable is a variable per field, <c>bits_position</c>.
 /// A method is a function of the module that takes the fields it and what it calls use, those they write by
 /// reference, after its own parameters: C# hands the cursor over by reference, so what the arguments do to it is
-/// seen by the method. No object is made, and the view it reads is never stored.
+/// seen by the method. A function that takes a cursor by reference takes the fields it uses the same way (#3914).
+/// No object is made, and the view it reads is never stored.
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -31,7 +32,7 @@ internal sealed partial class Lowering {
   private sealed record Cursor(INamedTypeSymbol Type, string Path, BoundModel Model, IReadOnlyList<CursorField> Fields) {
 
     /// <summary>What the members looked at so far use and write.</summary>
-    public Dictionary<SyntaxNode, (HashSet<ISymbol> Used, HashSet<ISymbol> Written)> Uses { get; } = [];
+    public Dictionary<(SyntaxNode Code, int Parameter), (HashSet<ISymbol> Used, HashSet<ISymbol> Written)> Uses { get; } = [];
 
   }
 
@@ -39,6 +40,9 @@ internal sealed partial class Lowering {
 
   /// <summary>The variables of the fields of every cursor that is in a variable of the function being lowered.</summary>
   private readonly Dictionary<ISymbol, Dictionary<ISymbol, IrLocal>> _cursorVariables = new(SymbolEqualityComparer.Default);
+
+  /// <summary>The parameters that are the fields of the cursor whose member is being lowered, whose names the fields it is handed leave alone.</summary>
+  private IReadOnlyList<IrLocal> _ownFields = [];
 
   /// <summary>Whether a struct is one that never leaves the stack.</summary>
   private static bool IsRefStruct(TypeDeclarationSyntax type) => type.Modifiers.Any(SyntaxKind.RefKeyword);
@@ -123,7 +127,7 @@ internal sealed partial class Lowering {
     return fields;
 
     static void RefusePassing(ParameterListSyntax parameters) {
-      if (parameters.Parameters.FirstOrDefault(parameter => parameter.Modifiers.Count > 0) is { } passed)
+      if (parameters.Parameters.FirstOrDefault(parameter => PassingOf(parameter).Count > 0) is { } passed)
         throw new UnsupportedException(passed, "a constructor parameter with a modifier");
     }
   }
@@ -142,48 +146,75 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// The fields of a cursor that code of its own needs, itself or in the members it calls on the same cursor, and
+  /// The fields of a cursor that code needs, itself or in what it calls on the same cursor or hands it to, and
   /// those it writes or hands out by reference.
   /// </summary>
-  private static (HashSet<ISymbol> Used, HashSet<ISymbol> Written) UsesOf(Cursor cursor, SyntaxNode code) {
-    if (cursor.Uses.TryGetValue(code, out var known))
+  /// <param name="cursor">The cursor.</param>
+  /// <param name="code">A member of the cursor, or a method that takes it.</param>
+  /// <param name="handed">The parameter of the method the cursor is, or <see langword="null"/> where it is <c>this</c>.</param>
+  private static (HashSet<ISymbol> Used, HashSet<ISymbol> Written) UsesOf(Cursor cursor, SyntaxNode code, IParameterSymbol? handed = null) {
+    var key = (code, handed?.Ordinal ?? -1);
+    if (cursor.Uses.TryGetValue(key, out var known))
       return known;
 
     var fields = cursor.Fields.Select(field => field.Symbol).ToHashSet(SymbolEqualityComparer.Default);
     var used = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
     var written = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-    var seen = new HashSet<SyntaxNode> { code };
-    var open = new Stack<SyntaxNode>(seen);
+    var seen = new HashSet<(SyntaxNode, int)> { key };
+    var open = new Stack<(SyntaxNode Code, IParameterSymbol? Handed)>([(code, handed)]);
     while (open.TryPop(out var next))
-      foreach (var node in next.DescendantNodesAndSelf().OfType<ExpressionSyntax>()) {
-        if (Member(node) is { } member) {
+      foreach (var node in next.Code.DescendantNodesAndSelf().OfType<ExpressionSyntax>()) {
+        if (Member(node, next.Handed) is { } member) {
           if (fields.Contains(member))
             used.Add(member);
-          else if (member is IMethodSymbol or IPropertySymbol && member.DeclaringSyntaxReferences[0].GetSyntax() is var body && seen.Add(body))
-            open.Push(body);
+          else
+            Open(member, null);
         }
 
         if (WrittenBy(node) is { } target)
-          written.UnionWith(Targets(target).Where(fields.Contains));
+          written.UnionWith(Targets(target, next.Handed).Where(fields.Contains));
+
+        if (node.Parent is ArgumentSyntax argument && IsCursor(node, next.Handed) && ParameterOf(cursor.Model, argument) is { ContainingSymbol: { } taker } parameter)
+          Open(taker, parameter);
       }
 
-    return cursor.Uses[code] = (used, written);
+    return cursor.Uses[key] = (used, written);
 
-    // An instance member of the cursor the code belongs to, not of another one of the same type.
-    ISymbol? Member(ExpressionSyntax node)
-      => node is IdentifierNameSyntax && !(node.Parent is MemberAccessExpressionSyntax access && access.Name == node && access.Expression is not ThisExpressionSyntax)
+    void Open(ISymbol member, IParameterSymbol? parameter) {
+      if (member.DeclaringSyntaxReferences[0].GetSyntax() is var body && seen.Add((body, parameter?.Ordinal ?? -1)))
+        open.Push((body, parameter));
+    }
+
+    // Whether an expression is the cursor, and not another one of the same type.
+    bool IsCursor(ExpressionSyntax node, IParameterSymbol? named) => Bare(node) switch {
+      ThisExpressionSyntax => named is null,
+      IdentifierNameSyntax name => named is not null && SymbolEqualityComparer.Default.Equals(cursor.Model.GetSymbolInfo(name).Symbol, named),
+      _ => false
+    };
+
+    // An instance member of the cursor: a name alone means one of this.
+    ISymbol? Member(ExpressionSyntax node, IParameterSymbol? named)
+      => node is IdentifierNameSyntax && (node.Parent is MemberAccessExpressionSyntax access && access.Name == node ? IsCursor(access.Expression, named) : named is null)
         && cursor.Model.GetSymbolInfo(node).Symbol is { IsStatic: false } symbol && (fields.Contains(symbol) || SymbolEqualityComparer.Default.Equals(symbol.ContainingType, cursor.Type) && symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary } or IPropertySymbol)
           ? symbol
           : null;
 
     // A field, or the field a part of a struct is in.
-    IEnumerable<ISymbol> Targets(ExpressionSyntax place) => Bare(place) switch {
-      TupleExpressionSyntax targets => targets.Arguments.SelectMany(target => Targets(target.Expression)),
-      IdentifierNameSyntax name => Member(name) is { } member ? [member] : [],
-      MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } access => Targets(access.Name),
-      MemberAccessExpressionSyntax access when cursor.Model.GetTypeInfo(access.Expression).Type is { IsValueType: true } => Targets(access.Expression),
+    IEnumerable<ISymbol> Targets(ExpressionSyntax place, IParameterSymbol? named) => Bare(place) switch {
+      TupleExpressionSyntax targets => targets.Arguments.SelectMany(target => Targets(target.Expression, named)),
+      IdentifierNameSyntax name => Member(name, named) is { } member ? [member] : [],
+      MemberAccessExpressionSyntax access when IsCursor(access.Expression, named) => Targets(access.Name, named),
+      MemberAccessExpressionSyntax access when cursor.Model.GetTypeInfo(access.Expression).Type is { IsValueType: true } => Targets(access.Expression, named),
       _ => []
     };
+  }
+
+  /// <summary>The parameter of a method of the source an argument of a call is for, as it is declared, or <see langword="null"/>.</summary>
+  private static IParameterSymbol? ParameterOf(BoundModel semantics, ArgumentSyntax argument) {
+    if (argument.Parent is not ArgumentListSyntax { Parent: InvocationExpressionSyntax invocation } list || semantics.GetSymbolInfo(invocation).Symbol is not IMethodSymbol { OriginalDefinition: { DeclaringSyntaxReferences.IsEmpty: false } method })
+      return null;
+
+    return argument.NameColon is { Name.Identifier.ValueText: var name } ? method.Parameters.First(parameter => parameter.Name == name) : method.Parameters[list.Arguments.IndexOf(argument)];
   }
 
   /// <summary>A method or a computed property of a cursor as a function, which takes the fields it needs after its own parameters.</summary>
@@ -197,24 +228,68 @@ internal sealed partial class Lowering {
       .Where(token => token.IsKind(SyntaxKind.IdentifierToken) && !(token.Parent is IdentifierNameSyntax named && model.GetSymbolInfo(named).Symbol is { } symbol && used.Contains(symbol)))
       .Select(token => token.ValueText)
       .ToHashSet();
-    var fields = new List<IrLocal>();
-    foreach (var field in cursor.Fields.Where(field => used.Contains(field.Symbol))) {
-      var isWritten = written.Contains(field.Symbol);
-      if (isWritten && (field.Type.IsStruct || field.Type.IsView || field.Type.IsMemory))
-        throw new UnsupportedException(node, $"{Describe(node)}, which writes the field {field.Symbol.Name} of the type {field.Type}");
-
-      fields.Add(new(Free(field.Name, taken), field.Type) { Mode = isWritten ? IrLocalMode.Ref : IrLocalMode.Value });
-    }
-
+    var fields = cursor.Fields.Where(field => used.Contains(field.Symbol)).Select(field => TakenField(field, field.Name, written.Contains(field.Symbol), taken, node, Describe(node))).ToList();
+    this._ownFields = fields;
     var function = this.Function(name, false, method, node, parameters, null, () => {
       foreach (var (field, variable) in cursor.Fields.Where(field => used.Contains(field.Symbol)).Zip(fields))
         this._variables[field.Symbol] = variable;
 
       return [];
     }, block, expression);
+    this._ownFields = [];
     this.RefuseHiding(node, fields);
     return function with { Parameters = [.. function.Parameters, .. fields], Defaults = [] };
   }
+
+  /// <summary>The parameter a field of a cursor is, by reference where the function writes it.</summary>
+  private static IrLocal TakenField(CursorField field, string name, bool isWritten, HashSet<string> taken, SyntaxNode node, string taker)
+    => isWritten && (field.Type.IsStruct || field.Type.IsView || field.Type.IsMemory)
+      ? throw new UnsupportedException(node, $"{taker}, which writes the field {field.Symbol.Name} of the type {field.Type}")
+      : new(Free(name, taken), field.Type) { Mode = isWritten ? IrLocalMode.Ref : IrLocalMode.Value };
+
+  /// <summary>The cursor a parameter takes by reference, or <see langword="null"/>: one passed by value is a copy.</summary>
+  private Cursor? HandedCursor(IParameterSymbol parameter)
+    => parameter.RefKind is RefKind.Ref or RefKind.In or RefKind.RefReadOnlyParameter && parameter.Type is INamedTypeSymbol type ? this._cursors.GetValueOrDefault(type) : null;
+
+  private static string HandedName(IParameterSymbol parameter, CursorField field) => $"{parameter.Name}_{field.Name}";
+
+  /// <summary>The parameters of a function for the fields it uses of a cursor it takes by reference, <c>bits_position</c>.</summary>
+  private IEnumerable<IrLocal> HandedFields(Cursor cursor, IParameterSymbol parameter, SyntaxNode node, IEnumerable<IrLocal> others) {
+    var (used, written) = UsesOf(cursor, node, parameter.OriginalDefinition);
+    // C# calls a member that may write on a copy.
+    if (parameter.RefKind != RefKind.Ref && written.Count > 0)
+      throw new UnsupportedException(node, $"a member that writes the ref struct {cursor.Type.Name}, called on a parameter that is only read");
+
+    var taken = node.DescendantTokens().Where(token => token.IsKind(SyntaxKind.IdentifierToken)).Select(token => token.ValueText).ToHashSet();
+    taken.UnionWith(others.Concat(this._ownFields).Select(other => other.Name));
+    var variables = new Dictionary<ISymbol, IrLocal>(SymbolEqualityComparer.Default);
+    foreach (var field in cursor.Fields.Where(field => used.Contains(field.Symbol)))
+      variables[field.Symbol] = TakenField(field, HandedName(parameter, field), written.Contains(field.Symbol), taken, node, $"the function {parameter.ContainingSymbol.Name}");
+
+    this._cursorVariables[parameter] = variables;
+    return variables.Values;
+  }
+
+  /// <summary>The fields a function needs of a cursor it is handed, as the arguments that follow the others.</summary>
+  private List<IrExpr> HandedArguments(Cursor cursor, IParameterSymbol parameter, ExpressionSyntax named) {
+    if (parameter.ContainingSymbol is IMethodSymbol { MethodKind: MethodKind.Constructor })
+      throw new UnsupportedException(named, $"the ref struct {cursor.Type.Name} passed to a constructor");
+
+    var variables = this.CursorVariables(named) ?? throw InNoVariable(cursor, named);
+    return FieldArguments(cursor, variables, UsesOf(cursor, parameter.ContainingSymbol.OriginalDefinition.DeclaringSyntaxReferences[0].GetSyntax(), parameter.OriginalDefinition));
+  }
+
+  /// <summary>Refuses a call that hands a function one cursor twice, or a cursor and a field of it: it would write one field under two names.</summary>
+  private void RefuseSecondNames(IReadOnlyList<(IParameterSymbol Parameter, Cursor Cursor, ExpressionSyntax Named)> handed, IReadOnlyList<ArgumentSyntax> arguments) {
+    var seen = new HashSet<Dictionary<ISymbol, IrLocal>>();
+    foreach (var (_, cursor, named) in handed)
+      if (this.CursorVariables(named) is { } variables && (!seen.Add(variables) || this.PassedField(variables, arguments) is not null))
+        throw new UnsupportedException(named, $"the ref struct {cursor.Type.Name} passed by reference twice in one call");
+  }
+
+  /// <summary>The argument that passes one of the variables of a cursor by reference, or <see langword="null"/>.</summary>
+  private ArgumentSyntax? PassedField(Dictionary<ISymbol, IrLocal> variables, IReadOnlyList<ArgumentSyntax> arguments)
+    => arguments.FirstOrDefault(argument => argument.RefKindKeyword.Kind() is SyntaxKind.RefKeyword or SyntaxKind.OutKeyword && this.VariableOf(argument.Expression) is { } passed && variables.Any(field => this.IsCursorField(field.Key) && field.Value == passed));
 
   /// <summary>A name, or the name with the first number from 2 on that is not taken; it is taken then.</summary>
   private static string Free(string name, HashSet<string> taken) {
@@ -271,15 +346,20 @@ internal sealed partial class Lowering {
       throw InNoVariable(cursor, access);
 
     // The member would write one field under two names.
-    if (arguments.FirstOrDefault(argument => argument.RefKindKeyword.Kind() is SyntaxKind.RefKeyword or SyntaxKind.OutKeyword && this.VariableOf(argument.Expression) is { } passed && cursor.Fields.Any(field => variables.GetValueOrDefault(field.Symbol) == passed)) is { } twice)
+    if (this.PassedField(variables, arguments) is { } twice)
       throw new UnsupportedException(twice, $"a field of the ref struct {cursor.Type.Name} passed by reference to a member of it");
 
-    var (used, written) = UsesOf(cursor, member.DeclaringSyntaxReferences[0].GetSyntax());
-    return [.. cursor.Fields.Where(field => used.Contains(field.Symbol)).Select(field => {
-      var held = Held(variables[field.Symbol]);
-      return written.Contains(field.Symbol) ? new IrRef(held) : held;
-    })];
+    if (arguments.FirstOrDefault(argument => this.CursorVariables(argument.Expression) == variables) is { } same)
+      throw new UnsupportedException(same, $"the ref struct {cursor.Type.Name} passed by reference to a member of it");
+
+    return FieldArguments(cursor, variables, UsesOf(cursor, member.DeclaringSyntaxReferences[0].GetSyntax()));
   }
+
+  private static List<IrExpr> FieldArguments(Cursor cursor, Dictionary<ISymbol, IrLocal> variables, (HashSet<ISymbol> Used, HashSet<ISymbol> Written) uses)
+    => [.. cursor.Fields.Where(field => uses.Used.Contains(field.Symbol)).Select(field => {
+      var held = Held(variables[field.Symbol]);
+      return uses.Written.Contains(field.Symbol) ? new IrRef(held) : held;
+    })];
 
   /// <summary>
   /// Declares a variable of a cursor, <c>var bits = new BitReader(data)</c>: a variable per field, given what the

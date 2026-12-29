@@ -151,8 +151,8 @@ public sealed class ParserBenchTests {
   private const int Every = -1;
 
   /// <summary>
-  /// Test design 4: the parsers of this build - Go, Java, Kotlin, Python, Rust and classic Visual Basic - run
-  /// on their fixtures. A corpus meant to parse completely expects every file it holds, so a new fixture
+  /// Test design 4: the parsers of this build - Go, Java, Kotlin, Python, Rust, classic Visual Basic and x86
+  /// assembler text - run on their fixtures. A corpus meant to parse completely expects every file it holds, so a new fixture
   /// needs no edit here, and a file the parser refuses is named (#3732). The Java corpus holds javac's
   /// refusals too (BadOctal.java, CaseOutsideSwitch.java, ...), so it keeps the count it accepts.
   /// </summary>
@@ -162,6 +162,7 @@ public sealed class ParserBenchTests {
   [TestCase("python", "python/syntax", Every)]
   [TestCase("rust", "prototype/rust", Every)]
   [TestCase("visualbasic", "visualbasic/classic", Every)]
+  [TestCase("x86-asm", "x86-asm/accept", Every)]
   public void TheBuildsParsers_Run(string language, string corpus, int accepted) {
     var folder = Path.Combine(PrototypeFixture.RepositoryRoot, "tests", "fixtures", corpus);
     var bench = ParserBenchLanguages.All[language];
@@ -216,6 +217,8 @@ public sealed class ParserBenchTests {
   [TestCase("visualbasic", "Public Function F(ParamArray a())\nEnd Function\n", false)]
   [TestCase("rust", "fn f() {}\n", true)]
   [TestCase("rust", "fn f( {\n", false)]
+  [TestCase("x86-asm", "nop\n", true)]
+  [TestCase("x86-asm", "movq qx, qy\n", false)]
   public void TheBuildsParsers_GiveVerdicts(string language, string source, bool accepted)
     => Assert.That(ParserBenchLanguages.All[language].Parsers[0].Accepts(System.Text.Encoding.UTF8.GetBytes(source)), Is.EqualTo(accepted));
 

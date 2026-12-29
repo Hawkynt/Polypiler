@@ -272,7 +272,7 @@ public static partial class GoEmitter {
       IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => (binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt) && !this._fitting.ContainsKey(binary),
       IrUnary { Op: IrUnaryOp.NegateChecked } => !this._fitting.ContainsKey(node),
       IrConvert { Contract: not IrConversion.Wrap } => !this._exact.ContainsKey(node) && !this._indexes.Contains(node) && !this._fitting.ContainsKey(node),
-      IrIntrinsic operation => ChangesElements(operation) || MayLeaveView(operation) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
+      IrIntrinsic operation => ChangesElements(operation) || (MayLeaveView(operation) && !this._parts.ContainsKey(operation)) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
       IrArrayLength length => this.MayBeNull(length.Array),
       IrBoundMethod { Receiver: { } receiver } => !this.IsObject(receiver),
       IrCast { Type.IsObject: true } cast => !cast.Value.Type.IsAssignableTo(cast.Type),
