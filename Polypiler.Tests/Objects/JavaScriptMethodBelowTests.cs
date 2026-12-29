@@ -108,13 +108,34 @@ public sealed class JavaScriptMethodBelowTests {
   }
 
   /// <summary>
+  /// Boundaries (#4165): a call through a field every store of which holds a declaring class keeps the cast, as a read does; an
+  /// argument that only reads is left in the call.
+  /// </summary>
+  [TestCase("", "((Derived)this.o).only((double)this.k)")]
+  [TestCase("/** @param {Holder} h @param {Exported} e */ export function g(h, e) { h.o = e; }", "(this.o as Derived).only((double)this.k)")]
+  public void TheStoresOfTheField_DecideTheCast(string more, string written) {
+    var module = Imported($$"""
+      class Base { constructor() { this.n = 1; } }
+      class Derived extends Base { constructor() { super(); this.v = 7; } only(a) { return this.v + a; } }
+      export class Exported extends Base { }
+      class Holder { constructor() { /** @type {Base} */ this.o = new Derived(); this.k = 1; } run() { return this.o.only(this.k); } }
+      const all = [new Holder()];
+      /** @param {int32} i @returns {int32} */
+      export function run(i) { return all[i].run(); }
+      {{more}}
+      """);
+    Assert.That(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, Does.Contain(written));
+    Assert.That(Convert.ToInt32(IrInterpreter.Call(module, "run", [0])), Is.EqualTo(8));
+  }
+
+  /// <summary>
   /// Boundaries (#4165): where every object the module makes of the class or below is one of the class that declares the method,
-  /// the cast stays, and it cannot trap; a class the module exports may be made outside it, which leaves the object read as one of
-  /// the class or none, and an object of a class of the platform is of no class of the module.
+  /// the cast stays, and it cannot trap; so it does beside a class the module exports, where the only store of the field holds what
+  /// the module gives it, and an object of a class of the platform is of no class of the module.
   /// </summary>
   [TestCase("new Holder(new Derived())", "", false)]
   [TestCase("new Holder(new Derived()), new Holder(new Base())", "", true)]
-  [TestCase("new Holder(new Derived())", "export class Exported extends Base { }", true)]
+  [TestCase("new Holder(new Derived())", "export class Exported extends Base { }", false)]
   [TestCase("new Holder(new Derived())", "export function g() { return new Uint8Array(2).length + new Map().size; }", false)]
   public void TheObjectsTheModuleMakes_DecideTheCast(string made, string more, bool other) {
     var module = Imported($$"""

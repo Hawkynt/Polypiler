@@ -115,13 +115,14 @@ internal sealed partial class Lowering {
         var below = owner.Member(MemberKind.Method, key) is null ? types.DeclaringMethod(owner, key) : null;
         this.Hidden(call, callee, below ?? owner, invoked);
         var target = below is null ? this.Expression(callee.Object)
-          : this.Always(owner, [below]) ? new IrCast(IrType.Object(below.Ir), this.Expression(callee.Object))
+          : this.Always(owner, [below]) || this.Stored(callee.Object, [below]) ? new IrCast(IrType.Object(below.Ir), this.Expression(callee.Object))
           : new IrAsCast(IrType.Object(below.Ir), this.Expression(callee.Object));
         var reached = ClassModel.MethodOf(invoked);
         var passed = this.Arguments(call, call.Arguments, invoked);
-        // JavaScript evaluates the arguments before it finds nothing to call, so one that does something is evaluated ahead of the call.
+        // JavaScript evaluates the arguments before it finds nothing to call, so where one does more than read,
+        // they are evaluated ahead of the call.
         var before = new List<IrStmt>();
-        if (target is IrAsCast && !passed.All(IrPurity.IsSideEffectFree)) {
+        if (target is IrAsCast && passed.SelectMany(IrTree.Nodes).Any(node => node is not (IrFieldLoad or IrGlobalRef or IrNewArray) && !IrPurity.IsSideEffectFreeNode(node))) {
           target = this.Once(target, before);
           passed = [.. passed.Select(argument => argument is IrConst ? argument : this.Kept(argument, before))];
         }
