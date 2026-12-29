@@ -340,8 +340,11 @@ internal sealed class JvmModuleNames {
   /// <summary>The internal JVM name of the main module class.</summary>
   public string ModuleInternalName { get; }
 
-  /// <summary>The internal JVM name of the module's restartable sequence interface.</summary>
-  public string SequenceInterfaceName => this.ModuleInternalName + "$Seq";
+  /// <summary>The internal JVM name of the interface of the module's sequences of <paramref name="element"/> (#4400).</summary>
+  public string SequenceInterfaceName(IrType element) => this.ModuleInternalName + "$Seq_" + this.TypeKey(element);
+
+  /// <summary>The internal JVM name of the class of the cursors over the module's sequences of <paramref name="element"/>.</summary>
+  public string CursorClassName(IrType element) => this.ModuleInternalName + "$Cursor_" + this.TypeKey(element);
 
   /// <summary>Returns the internal JVM name for a declared struct, class, interface, or library exception class.</summary>
   public string DeclarationInternalName(IrTypeDeclaration decl) {
@@ -429,7 +432,7 @@ internal sealed class JvmModuleNames {
     if (type.Kind == IrTypeKind.Set)
       return this.LinkedTableName(type) ?? "java/util/LinkedHashSet";
     if (type.IsLazySequence)
-      return this.SequenceInterfaceName;
+      return this.SequenceInterfaceName(type.Element!);
     if (type.IsAsync)
       return "java/util/concurrent/CompletableFuture";
     if (type.IsView || type.IsMemory)

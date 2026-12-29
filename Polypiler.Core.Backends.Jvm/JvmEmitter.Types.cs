@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Polypiler.Core.Backends.Jvm.Bytecode;
 using Polypiler.Core.Backends.Jvm.ClassFile;
@@ -242,22 +243,61 @@ public static partial class JvmEmitter {
           writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic | ClassFileWriter.AccAbstract, methodName, desc, null));
         } else if (method.IsStatic) {
           var desc = this._names.MethodDescriptor(fn);
-          var ctx = this.EmitExecutableBody(pool, fn.Parameters, fn.Locals, fn.ReturnType, fn.Body, receiver: null, isConstructor: false);
-          writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic | ClassFileWriter.AccStatic, methodName, desc, ctx.Code.Build()));
+          writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic | ClassFileWriter.AccStatic, methodName, desc, this.EmitBody(pool, fn, receiver: null).Code.Build()));
         } else {
           var desc = this._names.MethodDescriptor(fn, skipFirstParam: true);
-          var ctx = this.EmitExecutableBody(pool, fn.Parameters, fn.Locals, fn.ReturnType, fn.Body,
-            receiver: (internalName, fn.Parameters[0]), isConstructor: false);
           var mFlags = (ushort)(ClassFileWriter.AccPublic | (method.IsSealedOverride ? ClassFileWriter.AccFinal : 0));
-          writer.AddMethod(new JvmMethodDef(mFlags, methodName, desc, ctx.Code.Build()));
+          writer.AddMethod(new JvmMethodDef(mFlags, methodName, desc, this.EmitBody(pool, fn, internalName).Code.Build()));
         }
       }
 
+      this.EmitBaseCallMethods(writer, pool, cls, internalName);
       if (cls.IsRecord)
         this.EmitStructuralEqualsMethod(writer, pool, internalName, cls.AllFields, nullCheck: true);
       this.EmitOwnText(writer, pool, cls, internalName);
 
       this.RegisterExtraClass(internalName, writer.ToBytes());
+    }
+
+    /// <summary>The static method of a class that calls a base method for code of the class that stands in a class of its own: only the class itself may name the method of its base.</summary>
+    private string BaseCallMethod(IrClassType cls, IrMethod method) {
+      if (!this._baseCalls.TryGetValue(cls, out var called))
+        this._baseCalls.Add(cls, called = []);
+      var index = called.IndexOf(method);
+      if (index < 0) {
+        index = called.Count;
+        called.Add(method);
+      }
+
+      return BaseCallName(index);
+    }
+
+    private static string BaseCallName(int index) => "super$" + index.ToString(CultureInfo.InvariantCulture);
+
+    private void EmitBaseCallMethods(ClassFileWriter writer, ConstantPool pool, IrClassType cls, string internalName) {
+      if (!this._baseCalls.TryGetValue(cls, out var called))
+        return;
+
+      for (var i = 0; i < called.Count; ++i) {
+        var function = this._functions[called[i].Function];
+        var context = new MethodContext(this, pool, [], function.ReturnType, receiver: (internalName, null));
+        var parameters = function.Parameters.Skip(1).Select(parameter => context.VTypeOf(parameter.Type)).ToList();
+        var self = VType.Object(pool.AddClass(internalName));
+        var code = new JvmCodeBuilder(pool, [self, .. parameters]);
+        code.EmitLoad(0, self);
+        var slot = 1;
+        foreach (var parameter in parameters) {
+          code.EmitLoad((ushort)slot, parameter);
+          slot += parameter.Slots;
+        }
+
+        var descriptor = this._names.MethodDescriptor(function, skipFirstParam: true);
+        var isVoid = function.ReturnType.Representation == IrType.Void;
+        code.EmitInvoke(JvmOpcode.Invokespecial, this._names.DeclarationInternalName(this._methodOwners[called[i]]), JvmTypeMapper.SanitizeIdentifier(called[i].Name),
+          descriptor, parameters.Count, isVoid ? null : context.VTypeOf(function.ReturnType));
+        code.EmitReturn(isVoid ? JvmOpcode.Return : JvmTypeMapper.ReturnOpcode(function.ReturnType));
+        writer.AddMethod(new(ClassFileWriter.AccStatic | ClassFileWriter.AccSynthetic, BaseCallName(i), $"(L{internalName};{descriptor[1..]}", code.Build()));
+      }
     }
 
     /// <summary>
@@ -604,6 +644,8 @@ public static partial class JvmEmitter {
           if (call.Kind == IrMethodCallKind.Interface) {
             var argSlots = call.Arguments.Sum(a => JvmTypeMapper.SlotCount(a.Type));
             this.Code.EmitInvokeInterface(ownerInternal, methodName, desc, call.Arguments.Count, argSlots, retVType);
+          } else if (call.Kind == IrMethodCallKind.Base && this.Names.DeclarationInternalName(call.Target!.Type.ClassType!) is var caller && caller != this._receiverInternalName) {
+            this.Code.EmitInvoke(JvmOpcode.Invokestatic, caller, this._owner.BaseCallMethod(call.Target.Type.ClassType!, call.Method), $"(L{caller};{desc[1..]}", call.Arguments.Count + 1, retVType);
           } else if (call.Kind == IrMethodCallKind.Base) {
             this.Code.EmitInvoke(JvmOpcode.Invokespecial, ownerInternal, methodName, desc, call.Arguments.Count, retVType);
           } else {

@@ -27,6 +27,9 @@ public static partial class JvmEmitter {
 
     /// <summary>The classes whose constructors a derived class's constructor runs none of (<see cref="IrConstructor.SkipsBase"/>).</summary>
     private readonly HashSet<IrClassType> _skippedBases = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>For each class the base methods that code of the class calls from a class of its own, an iterator or a lambda.</summary>
+    private readonly Dictionary<IrClassType, List<IrMethod>> _baseCalls = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrModuleConst, string> _constFieldNames = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The static final <c>VarHandle</c> field of each array descriptor a volatile view accesses (#2049).</summary>
@@ -253,27 +256,7 @@ public static partial class JvmEmitter {
       var methodName = JvmTypeMapper.SanitizeIdentifier(function.Name);
       var descriptor = this._names.MethodDescriptor(function);
 
-      if (IrSequences.IsIterator(function)) {
-        var iterClass = this.EmitIteratorClass(function);
-        var ctx = new MethodContext(this, this._pool, function.Parameters, function.ReturnType);
-        ctx.Code.EmitNew(iterClass);
-        ctx.Code.EmitDup();
-        foreach (var param in function.Parameters) {
-          var vtype = ctx.VTypeOf(param.Type);
-          ctx.Code.EmitLoad(ctx.SlotOf(param), vtype);
-          if (param.Type.IsStruct)
-            this.EmitStructCopyCall(ctx.Code, param.Type.StructType!);
-        }
-
-        var ctorDesc = this._names.MethodDescriptor([.. function.Parameters.Select(p => p.Type)], IrType.Void);
-        ctx.Code.EmitInvoke(JvmOpcode.Invokespecial, iterClass, "<init>", ctorDesc, function.Parameters.Count);
-        ctx.Code.EmitReturn(JvmOpcode.Areturn);
-        writer.AddMethod(new JvmMethodDef(flags, methodName, descriptor, ctx.Code.Build()));
-        return;
-      }
-
-      var bodyCtx = this.EmitExecutableBody(this._pool, function.Parameters, function.Locals, function.ReturnType, function.Body, receiver: null, isConstructor: false);
-      writer.AddMethod(new JvmMethodDef(flags, methodName, descriptor, bodyCtx.Code.Build()));
+      writer.AddMethod(new JvmMethodDef(flags, methodName, descriptor, this.EmitBody(this._pool, function, receiver: null).Code.Build()));
     }
 
     private MethodContext EmitExecutableBody(
@@ -377,7 +360,6 @@ public static partial class JvmEmitter {
       private readonly ConstantPool _pool;
       private readonly IrType _returnType;
       private readonly string? _receiverInternalName;
-      private ushort? _yieldListSlot;
       private readonly Dictionary<IrLocal, ushort> _slots = new(ReferenceEqualityComparer.Instance);
       private JvmValueBounds _bounds = new();
       private readonly Dictionary<IrLocal, VType> _localVTypes = new(ReferenceEqualityComparer.Instance);
@@ -916,6 +898,11 @@ public static partial class JvmEmitter {
       }
 
       private void EmitReturn(IrReturn ret) {
+        if (this._returnType.IsLazySequence) {
+          this.EmitYieldBreak();
+          return;
+        }
+
         if (this._returnType.IsAsync) {
           var elem = this._returnType.Element!;
           if (elem.Representation == IrType.Void) {

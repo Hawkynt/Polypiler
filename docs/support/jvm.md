@@ -53,7 +53,7 @@ handlers that tell an index outside a list from one outside an array and from an
 and a division by zero,
 an overflow,
 a changed collection and a format error apart (#3094),
-restartable iterators,
+iterators and generators that run [only as far as their consumer asks](../reference/sequences.md#jvm-backend) (#4400),
 `CompletableFuture` async/await,
 spans whose accesses are [short methods of their class](../architecture/BACKENDS.md#views-in-the-jvm-backend) (#3279),
 bounded pointers and BMI2 bit permutations,
