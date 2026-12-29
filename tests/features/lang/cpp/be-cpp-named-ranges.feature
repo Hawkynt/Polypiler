@@ -3,7 +3,7 @@ Feature: C++ proves ranges with the constants of the module
   A constant of the module bounds a loop and divides as the number it stands for does, and the C++ names it.
 
   Scenario Outline: A counter below a constant and a remainder by one
-    Given the C# class body "static readonly int Size = 8; static readonly int Step = 3; public static int F(int i) { var a = new int[8]; for (var k = 0; k < Size; ++k) a[k] = k * i; var s = 0; for (var k = 0; k < Size; ++k) s += a[(k + Step) % Size] / Step; return s * 100 + i % Size; }"
+    Given the C# class body "static readonly int Size = 8; static readonly int Step = 3; public static int F(int i) { var a = new int[8]; for (var k = 0; k < Size; ++k) a[k] = k * i; var s = 0; for (var j = 0; j < Size; ++j) s += a[(j + Step) % Size] / Step; return s * 100 + i % Size; }"
     When it is translated to C++ for "<profile>" and compiled with g++
     Then the C++ contains "a[k] = "
     And the C++ contains "% ply_c_size]"
