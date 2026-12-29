@@ -66,7 +66,9 @@ public static class GoReadOnce {
       }).OfType<string>().Where(this._declared.Contains)];
       this._open = tree.Declarations.OfType<GoConstDecl>().Where(constant => constant.Spec.SpecType is null).SelectMany(constant => constant.Spec.Names).ToHashSet(StringComparer.Ordinal);
       var variables = tree.Declarations.OfType<GoVarDecl>().SelectMany(variable => variable.Spec.Names);
-      this.Quiet = GoJoinedLists.Quiet(tree.Declarations.OfType<GoFuncDecl>().Where(function => function.Receiver is null && !local.Contains(function.Name)).ToDictionary(function => function.Name, StringComparer.Ordinal));
+      this.Quiet = GoJoinedLists.Quiet(tree.Declarations.OfType<GoFuncDecl>().Where(function => function.Receiver is null && !local.Contains(function.Name))
+        // Go calls every function init of a package, and no program does.
+        .DistinctBy(function => function.Name).ToDictionary(function => function.Name, StringComparer.Ordinal));
       this._fixed = [.. top.Concat(_builtin.Where(name => !this._declared.Contains(name))).Where(name => !local.Contains(name)), .. local.Except(top).Except(variables).Except(tree.Declarations.SelectMany(declaration => Written(declaration, pointers)))];
       (this.IsOrdered, this.HasNew) = (isOrdered, hasNew && !this._declared.Contains("new"));
     }

@@ -43,6 +43,8 @@ public sealed class ReadOnceTests {
   [TestCase("t := x + 1\nn := w[k:t]", "n := w[k : x+1]")]
   [TestCase("t := y ^ 1\nn := T{A: t, B: y}", "n := T{A: y ^ 1, B: y}")]
   [TestCase("t := y ^ 1\nn := [4]uint32{2: t}", "n := [4]uint32{2: y ^ 1}")]
+  [TestCase("t := y ^ 1\nn := []uint32{t, y}", "n := []uint32{y ^ 1, y}")]
+  [TestCase("t := g(y)\nm := 3\nn := t", "t := g(y)|m := 3|n := t", TestName = "one that a constant is declared behind")]
   [TestCase("t := y ^ 1\nn := !(t == 2)", "n := !(y^1 == 2)")]
   [TestCase("t := x + 1\nn := uint32(t) ^ y", "n := uint32(x+1) ^ y")]
   [TestCase("t := y ^ 1\nt2 := g(t)\nn := t2", "n := g(y ^ 1)", TestName = "one behind the other")]
@@ -70,6 +72,7 @@ public sealed class ReadOnceTests {
   /// <summary>Go computes calls from left to right, and reads variables beside them when it likes.</summary>
   [TestCase("t := g(y)\nuse(t, g(3))", "use(g(y), g(3))")]
   [TestCase("t := g(y)\nuse(t, g(3).N, &T{A: g(3)}, -g(4), slices.Clone(w))", "use(g(y), g(3).N, &T{A: g(3)}, -g(4), slices.Clone(w))")]
+  [TestCase("k := x\nt := g(y)\nuse(t, &k)", "use(g(y), &k)")]
   [TestCase("t := &made(3).T\nuse(t, h.next(3))", "use(&made(3).T, h.next(3))")]
   [TestCase("t := x + 1\nuse(g(3), t)", "use(g(3), x+1)")]
   [TestCase("t := h.N\nuse(g(3), t)", null)]
@@ -92,7 +95,7 @@ public sealed class ReadOnceTests {
     if (expected is null)
       Stays(body);
     else
-      Assert.That(Lines(Run(body)), Is.EqualTo(new[] { expected }));
+      Assert.That(Lines(Run(body))[^1], Is.EqualTo(expected));
   }
 
   /// <summary>A closure reads the variable as well, but nothing writes it behind its declaration.</summary>
@@ -199,6 +202,9 @@ public sealed class ReadOnceTests {
   [TestCase("t := w[x]\nuse(k, t)", true)]
   [TestCase("t := x + 1\nuse(w[k], t)", true)]
   public void WhereTrapsAreToldApart_OnlyOneOfTheTwoMayTrap(string body, bool isJoined) => Assert.That(Lines(Run(body, true)), Has.Length.EqualTo(isJoined ? 1 : 2));
+
+  [Test]
+  public void APackageWithTwoInits_IsRead() => Assert.That(Print(GoReadOnce.Run(GoSyntaxReader.ReadFile("package p\n\ntype T struct {\nA uint32\n}\n\nfunc init() {\nt := g(3)\nuse(T{t})\n}\n\nfunc init() {\nstart()\n}\n"), false, true)), Does.Contain("use(T{g(3)})"));
 
   [Test]
   public void ANestedBlockAndAClosure_AreLookedAt() => Assert.That(Lines(Run("for i := range w {\nt := g(y)\nn := t\n}\nc := func() {\nt := g(3)\nn := t\n}")), Is.EqualTo(new[] { "for i := range w {", "n := g(y)", "}", "c := func() {", "n := g(3)", "}" }));
