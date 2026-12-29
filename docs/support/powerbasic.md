@@ -196,7 +196,10 @@ and reads array initializer literals `DIM a%() = {10,
 20 TO 25,
 ..b}`,
 typing an array without suffix or type from its widest element (#4127),
-`TYPE` members `SUB` and `FUNCTION` called as `o.M` with the record as `THIS` (#4177).
+`TYPE` members `SUB` and `FUNCTION` called as `o.M` with the record as `THIS` (#4177),
+`TYPE` members `PROPERTY GET`/`SET` as blocks,
+one-liners or bodiless over `FIELD`,
+and `PROPERTY P AS T` (#4178).
 Not yet:
 devices,
 `ON KEY`,

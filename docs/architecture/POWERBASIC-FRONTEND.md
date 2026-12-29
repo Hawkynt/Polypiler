@@ -131,7 +131,17 @@ name. `o.M a`, `o.M(a)` and `o.M` call a member as a statement, the parentheses 
 `o.F(a)` and `o.F` call a `FUNCTION` member in an expression where the `TYPE` has no field `F`. A call is
 resolved from the record's static type; a member call on a value that is no record, or of a member the
 `TYPE` lacks, is refused. pbc refuses a member call on an array element, which this frontend makes as on
-any other record. `PROPERTY` members, constructors and `USING` are not read yet.
+any other record. Constructors and `USING` are not read yet.
+
+A pb36 `PROPERTY GET P [AS T]` member (#4178, "TYPE properties") is lifted to a `FUNCTION Type.get_P`, a
+`PROPERTY SET P [AS T]` to a `SUB Type.set_P` whose second parameter is `BYVAL VALUE`; a `SET` without `AS`
+takes its `GET`'s type. Each accessor is a block up to `END PROPERTY`, a one-liner `= expression` (what a
+`GET` gives, what a `SET` stores) or bodiless (the hidden field read, `VALUE` written); `PROPERTY P AS T` is
+both bodiless accessors. As in pbc an accessor is a block when `END PROPERTY` starts a line before the next
+member or `END TYPE`. Inside an accessor `FIELD` names the hidden field of `THIS`, which the record carries
+only where some accessor names it. `o.P` reads through the `GET` and `o.P = v` calls the `SET` where the
+`TYPE` has no field `P`; assigning a property without `SET` is refused. Parentheses after an accessor's
+name, the explicit setter parameter and `=>` one-liners are refused with pbc's messages.
 
 pb36 also computes integer `+`, `-`, `*` and negation exactly (#4166, `ExactIntegerArithmetic`): over
 operands of at most four bytes the result is the narrowest of `INTEGER`, `LONG` and `QUAD` that holds

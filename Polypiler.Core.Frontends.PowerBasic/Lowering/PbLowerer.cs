@@ -348,10 +348,19 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       record.Arrays[variable.Name] = new PbArrayField(type, [.. bounds.Select(bound => ((long)bound.Lower, (long)bound.Upper))], names);
     }
 
+    // a pb36 property whose accessors name FIELD keeps its value in a hidden field (#4178)
+    foreach (var accessor in declaration.Methods.Where(method => method.Backing is not null && !record.Fields.ContainsKey(method.Backing) && Walk(method.Body).SelectMany(Expressions).SelectMany(Descendants).Any(NamesField))) {
+      var type = this.TypeOf(accessor.Backing!, "", accessor.Returns ?? accessor.Parameters[^1].Type, accessor.At).Stored;
+      record.Fields[accessor.Backing!] = type;
+      record.Ordered.Add((accessor.Backing!, type));
+    }
+
     if (declaration.IsUnion)
       this.Overlay(record);
     this._records[declaration.Name] = record;
   }
+
+  private static bool NamesField(PbExpr expression) => expression is PbName { Suffix: "" } name && name.Name.Equals(Parsing.PbParser.FieldWord, StringComparison.OrdinalIgnoreCase);
 
   /// <summary>The type of a name: its <c>AS</c> clause, else its suffix, else the default of its first letter.</summary>
   private PbType TypeOf(string name, string suffix, PbTypeRef? declared, PbAt at) {
