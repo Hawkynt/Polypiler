@@ -86,7 +86,7 @@ FNV-1a 64 and 32, SplitMix64, xorshift64 and xorshift32 written the idiomatic wa
 the emitted Python and the C# compiler's build, on arguments from 0 to beyond 2^70 and negative; node agrees
 with the interpreter on the emitted JavaScript. No solver, no timeout path.
 
-## Words across functions, in C++
+## Words across functions, in C++ and Go
 
 The pass sees one function at a time. The C++ backend goes on over the whole module (`CppWords`,
 [#3626](https://github.com/Hawkynt/Polypiler/issues/3626)). It first writes the functions of `bigint` that
@@ -114,6 +114,35 @@ std::uint64_t temp2 = s0 + maj;
 
 `x >> n | x << 64 - n` in `rot_r64n` is `std::rotr(x, n)`. Fields, globals, lists, methods and exported
 functions keep `PlyBigInt`. `--opt none` and `--disable-opt O0062` switch it off.
+
+The Go backend does the same with `uint64` and `*big.Int` (`GoBigWords`,
+[#3924](https://github.com/Hawkynt/Polypiler/issues/3924)), and further through lists, parameters that are arrays,
+and methods no other type can see or override; all arrays that may be one object change together. The module calls a
+copy of a public function, `rotR64nWords`, whose own signature stays. Unexported fields and globals are words too
+([#3936](https://github.com/Hawkynt/Polypiler/issues/3936)): the state of a generator is `s0, s1, s2, s3 uint64`.
+An exported method has a copy as well ([#3979](https://github.com/Hawkynt/Polypiler/issues/3979)), unless something else
+than its name may select it, and the public one of the two is a call of the copy
+([#3980](https://github.com/Hawkynt/Polypiler/issues/3980)):
+
+```go
+func (c *City) Mix(v *big.Int) *big.Int {
+	return new(big.Int).SetUint64(c.mixWords(plyBigLow(v)))
+}
+```
+
+It keeps a body of its own where the copy would give another result for a number beyond 64 bits.
+
+A read needs as many low bits as reach its result ([#3944](https://github.com/Hawkynt/Polypiler/issues/3944)): `n` bits of `x >> k` are `n + k` of `x`, and `x & m` needs
+no more of `x` than `m` has. A variable that is assigned again in its own block has a type for each value
+([#3945](https://github.com/Hawkynt/Polypiler/issues/3945)), and the counter of a loop bounds the counts of its shifts
+([#3946](https://github.com/Hawkynt/Polypiler/issues/3946)). It does not fire where the bits needed pass 64, where a
+count may be negative or 64, or where a lambda or a reference sees the variable.
+
+A rotation is `bits.RotateLeft64(x, -n)`:
+
+```go
+s1 := bits.RotateLeft64(e, -14) ^ bits.RotateLeft64(e, -18) ^ bits.RotateLeft64(e, -41)
+```
 
 ## When it must not fire
 

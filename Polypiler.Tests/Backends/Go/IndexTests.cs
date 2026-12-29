@@ -205,8 +205,8 @@ public sealed class IndexTests {
     Assert.Multiple(() => {
       Assert.That(Value(shared), Is.EqualTo($"return {_CHECK}int64(n)*4 + 1)"));
       Assert.That(Done(new IrExprStmt(new IrCollection(IrCollectionOp.ListInsert, IrType.Void, [R(S), shared, I(1)]))), Does.Contain(_CHECK));
-      // One node in two places is written one way.
-      Assert.That(Value(Bin(IrBinaryOp.Add, At(A, shared), shared)), Does.Contain($"a[{_CHECK}int64(n)*4+1)]"));
+      // One node in two places is two (#3941): the index is Go's to check, the number is not.
+      Assert.That(Value(Bin(IrBinaryOp.Add, At(A, shared), shared)), Is.EqualTo($"t := a[int64(n)*4+1]\nreturn t + {_CHECK}int64(n)*4+1)"));
     });
   }
 

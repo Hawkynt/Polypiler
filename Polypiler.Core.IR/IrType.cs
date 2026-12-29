@@ -496,10 +496,11 @@ public sealed record IrType {
   public bool IsOptional => this.Kind == IrTypeKind.Optional;
 
   /// <summary>
-  /// Whether a type may be the underlying type of an optional one: a truth value, a number, a struct, or a memory, the view a variable
-  /// or a field keeps (#2848, ADR 0305). A span is no optional value: it may be of the stack.
+  /// Whether a type may be the underlying type of an optional one: a truth value, a number, an arbitrary-precision
+  /// integer (#2850), a struct, or a memory, the view a variable or a field keeps (#2848, ADR 0305).
+  /// A span is no optional value: it may be of the stack.
   /// </summary>
-  public bool IsOptionalValue => this == Bool || this.IsNumeric || this.IsStruct || this.IsMemory;
+  public bool IsOptionalValue => this == Bool || this.IsNumeric || this.IsStruct || this.IsBigInt || this.IsMemory;
 
   /// <summary>
   /// Whether a type is a reference an optional may hold (#1756): a map, a list, an array, an object, a
@@ -642,7 +643,7 @@ public sealed record IrType {
 
   /// <summary>
   /// Whether the type can be the type of a local: not void, an array only of numbers, of structs, of
-  /// strings, of arbitrary-precision integers, of the dynamic type or of references - objects, arrays,
+  /// strings, of arbitrary-precision integers, of the dynamic type, of a union (#3015) or of references - objects, arrays,
   /// lists and references that may be null (#2568) -, a view, a memory or a stream only of numbers, a pointer only to a number or to <c>void</c>,
   /// and a union, whose members the verifier checks with reasons of their own (<see cref="IrUnions.Problems"/>).
   /// </summary>
@@ -653,7 +654,7 @@ public sealed record IrType {
     : this.IsStream ? this.Element!.IsNumeric
     : this.IsAsync ? false
     : this.IsUnion ? true
-    : this.Kind != IrTypeKind.Void && (this.Element is null || this.Element.IsNumeric || (this.IsArray && this.Element == Bool) || (!this.IsView && !this.IsMemory && (this.Element.IsStruct || this.Element.IsBigInt || this.Element.IsString || this.Element.IsFunction || (this.IsArray && (this.Element.IsVariant || this.Element.IsObject || (this.Element.IsArray || this.Element.IsCollection) && this.Element.IsStorable || this.Element.IsOptional && this.Element.Underlying!.IsOptionalReference && this.Element.IsStorable)))));
+    : this.Kind != IrTypeKind.Void && (this.Element is null || this.Element.IsNumeric || (this.IsArray && this.Element == Bool) || (!this.IsView && !this.IsMemory && (this.Element.IsStruct || this.Element.IsBigInt || this.Element.IsString || this.Element.IsFunction || (this.IsArray && (this.Element.IsVariant || this.Element.IsUnion || this.Element.IsObject || (this.Element.IsArray || this.Element.IsCollection) && this.Element.IsStorable || this.Element.IsOptional && this.Element.Underlying!.IsOptionalReference && this.Element.IsStorable)))));
 
   /// <summary>Whether the type is an array of references - of objects, arrays, lists or references that may be null (#2568) - which a typed array of the target cannot hold.</summary>
   public bool IsReferenceArray => this.IsArray && this.Element is { IsObject: true } or { IsArray: true } or { IsCollection: true } or { IsOptional: true };

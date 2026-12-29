@@ -168,7 +168,7 @@ public static partial class RustEmitter {
     /// </summary>
     private bool IsSharedRowPath(IrExpr collection)
       => collection is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var outer, IrConst or IrLocalRef or IrConstRef] }
-        && IsFieldPath(outer) && this.IsSharedCollection(collection.Type) && !this.IsNullableCollection(collection.Type);
+        && IsFieldPath(outer) && this.IsSharedCollection(collection.Type);
 
     /// <summary>Whether a value is a variable or a field reached from one through fields, <c>this.perm.S</c>: read twice, it is the same.</summary>
     private static bool IsFieldPath(IrExpr value) => value is IrLocalRef or IrGlobalRef || value is IrFieldLoad { Target: var target } && IsFieldPath(target);
@@ -183,6 +183,10 @@ public static partial class RustEmitter {
     private RsExpression? SharedListTarget(IrExpr array, List<RsStatement> into) {
       if (array is not IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var collection, var position] } || !IsFieldPath(collection) && !this.IsSharedRowPath(collection))
         return null;
+
+      // Each other place that holds a row holds a copy of it, which the write would miss.
+      if (!IsFieldPath(collection) && !this.RowsHeldOnce(collection.Type))
+        return this.Refuse("a row of a list in a list, written while another place may hold it");
 
       var name = this.Temporary("at");
       into.Add(new RsLet(name, false, null, this.Helper("ply_list_index", IrType.U64, this.Expression(position), new RsMethodCall(this.CollectionPlace(collection), "len", []))));

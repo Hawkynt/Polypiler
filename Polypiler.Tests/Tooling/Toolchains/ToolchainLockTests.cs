@@ -167,6 +167,10 @@ public sealed class ToolchainLockTests {
   [TestCase("roots: []", "property 'roots' of 'fake' must be a list of at least one string", TestName = "roots must not be empty")]
   [TestCase("roots: [RUSTUP_HOME, /opt/miri]", "root '/opt/miri' of 'fake' is not the name of an environment variable", TestName = "A root is a variable, not a path")]
   [TestCase("roots: [1MIRI]", "root '1MIRI' of 'fake' is not the name of an environment variable", TestName = "A variable does not start with a digit")]
+  [TestCase("extensions: mbstring", "property 'extensions' of 'fake' must be a list of at least one string", TestName = "extensions must be a list")]
+  [TestCase("extensions: []", "property 'extensions' of 'fake' must be a list of at least one string", TestName = "extensions must not be empty")]
+  [TestCase("extensions: [mbstring, Dom]", "extension 'Dom' of 'fake' is not the name of an extension", TestName = "An extension is named in lower case")]
+  [TestCase("extensions: [ext/zip.so]", "extension 'ext/zip.so' of 'fake' is not the name of an extension", TestName = "An extension is a name, not a file")]
   [TestCase("versionPattern: '(?<version>'", "versionPattern of 'fake' is not a regular expression: ", TestName = "A pattern that does not compile is refused")]
   [TestCase("licence: *anchor", "property 'licence' of 'fake' must be a string", TestName = "An alias is not a string")]
   public void Property_IsRefusedWithItsReason(string line, string reason) {
@@ -193,6 +197,13 @@ public sealed class ToolchainLockTests {
     var toolchains = Parse(Entry("a", extra: "roots: [RUSTUP_HOME, RUST_MIRI_HOME, _x9]"), Entry("b"));
     Assert.That(toolchains["a"].Roots, Is.EqualTo(new[] { "RUSTUP_HOME", "RUST_MIRI_HOME", "_x9" }));
     Assert.That(toolchains["b"].Roots, Is.Empty);
+  }
+
+  [Test]
+  public void Extensions_AreTheNamesOfTheEntry_AndNoneUnlessGiven() {
+    var toolchains = Parse(Entry("a", extra: "extensions: [mbstring, pdo_sqlite, x9]"), Entry("b"));
+    Assert.That(toolchains["a"].Extensions, Is.EqualTo(new[] { "mbstring", "pdo_sqlite", "x9" }));
+    Assert.That(toolchains["b"].Extensions, Is.Empty);
   }
 
   [Test]
