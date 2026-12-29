@@ -1,0 +1,1 @@
+- tests/fixtures/kotlin/golden/trees/kotlin_Charsets.kt.tree.golden: the tree of Charsets.kt extended by UTF-16, a charset as a value and a range of bytes (#3374) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)

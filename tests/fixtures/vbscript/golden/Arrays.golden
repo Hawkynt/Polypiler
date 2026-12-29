@@ -2385,7 +2385,7 @@ def _float_is_negative_f(x: float) -> bool:
 
 def _float_is_negative(x: float) -> bool:
     return struct.unpack("<q", struct.pack("<d", x))[0] < 0
-#### vbscript Arrays.vbs 36912
+#### vbscript Arrays.vbs 36848
 Option Explicit
 
 Function ply_u8(ByVal x)
@@ -2758,15 +2758,13 @@ Function StringArrayReDim()
   ply4 = s
   ply5 = "-"
   ply6 = ""
-  ply7 = 0
-  Do While ((ply7) < ((UBound(ply4) + 1)))
+  For ply7 = 0 To UBound(ply4)
     If ((ply7) > (0)) Then
       ply6 = (ply6 & ply5)
     End If
     Call ply_chk_idx(ply4, ply7)
     ply6 = (ply6 & PlyVarCStr(ply4(ply7)))
-    ply7 = ply_i32(CDbl(ply7) + CDbl(1))
-  Loop
+  Next
   StringArrayReDim_2 = ply6
   StringArrayReDim = CStr(StringArrayReDim_2)
   Exit Function

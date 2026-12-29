@@ -7,7 +7,7 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Backends.Go;
 
 /// <summary>
-/// Which reads of a string or an array of a function are known not to give <c>null</c> (#2965): behind a
+/// Which reads of a string, an array or an object (#3855) of a function are known not to give <c>null</c> (#2965): behind a
 /// test for <c>null</c>, or behind a read that would have trapped on it. A place is a variable, a field of a
 /// variable, a global, or the element of an array of strings in one of these at an index of variables and
 /// constants (#3123); what may write it takes the knowledge away again: an assignment, a store to the field
@@ -69,7 +69,7 @@ internal sealed class GoProvenNull {
     this.Block(function.Body, new([], false));
   }
 
-  private static bool IsTracked(IrType type) => type.IsString || type.IsArray;
+  private static bool IsTracked(IrType type) => type.IsString || type.IsArray || type.IsObject;
 
   /// <summary>Whether a node may run code that writes a field or a global.</summary>
   private static bool Calls(IrExpr node) => node is IrCall or IrMethodCall or IrInvoke or IrNew or IrSequence or IrCursor or IrAwait or IrAsync or IrHost or IrForeignCall or IrBlockValue or IrGenericEquals or IrGenericCompare;
@@ -88,6 +88,25 @@ internal sealed class GoProvenNull {
       => this.PlacesOf(load.Array).Where(place => place.Index is null).Select(place => place with { Index = index }),
     _ => []
   };
+
+  /// <summary>The object an expression traps without, <c>null</c> for any other expression.</summary>
+  private static IrExpr? HolderOf(IrExpr expression) => expression switch {
+    IrFieldLoad { Target: { Type.IsObject: true } target } => target,
+    IrMethodCall { Target: { Type.IsObject: true } target } => target,
+    _ => null
+  };
+
+  /// <summary>
+  /// Knows the object a field was read of or a method was called on. A call may have written every place but a
+  /// variable, and an operand behind the object may have written that one.
+  /// </summary>
+  private void KnowHolder(IrExpr expression, State state) {
+    if (HolderOf(expression) is not { } holder || IrTree.Nodes(expression).Any(node => node is IrBind or IrStep or IrBlockValue))
+      return;
+
+    var isQuiet = IsQuiet(expression);
+    state.Places.UnionWith(this.PlacesOf(holder).Where(place => isQuiet || !place.IsShared));
+  }
 
   private void Know(IrExpr value, State state) {
     if (IsTracked(value.Type))
@@ -110,7 +129,8 @@ internal sealed class GoProvenNull {
 
   /// <summary>Whether a value just walked is never <c>null</c>, whatever the module does.</summary>
   private bool IsValue(IrExpr value) => value switch {
-    IrStrConst or IrConstRef or IrNewArray or IrIntrinsic => true,
+    IrStrConst or IrConstRef or IrNewArray or IrIntrinsic or IrNew => true,
+    IrCast cast => this.IsValue(cast.Value),
     IrCollection { Op: IrCollectionOp.ListCopyToArray } => true,
     IrConditional choice => this.IsValue(choice.WhenTrue) && this.IsValue(choice.WhenFalse),
     IrBind bind => this.IsValue(bind.Value),
@@ -149,6 +169,13 @@ internal sealed class GoProvenNull {
         this.Expression(test.Value, state);
         var given = state.Copy();
         this.Know(test.Value, given);
+        return (state.Copy(), given);
+      }
+      // The null test of an object (#3855).
+      case IrReferenceEquals { Left: var left, Right: var right } when left is IrNull != right is IrNull && (left is IrNull ? right : left) is { Type.IsObject: true } tested: {
+        this.Expression(tested, state);
+        var given = state.Copy();
+        this.Know(tested, given);
         return (state.Copy(), given);
       }
       default:
@@ -219,6 +246,8 @@ internal sealed class GoProvenNull {
     if (IrTree.Operands(expression).All(IsQuiet))
       foreach (var value in read)
         this.Know(value, state);
+
+    this.KnowHolder(expression, state);
   }
 
   private void Written(IrLocal local, IrExpr? value, State state) {
@@ -241,7 +270,7 @@ internal sealed class GoProvenNull {
       }
       case IrWhile or IrFor or IrDoWhile or IrForEachCollection or IrForEachSequence:
         return this.Loop(statement, state);
-      case IrReturn or IrThrow or IrRethrow or IrBreak or IrContinue:
+      case IrReturn or IrYieldBreak or IrThrow or IrRethrow or IrBreak or IrContinue:
         foreach (var value in IrTree.Expressions(statement))
           this.Expression(value, state);
 
@@ -268,11 +297,15 @@ internal sealed class GoProvenNull {
           this.Know(new IrGlobalRef(assignment.Global), state);
 
         return state;
-      case IrRefStore:
+      // The consumer runs before what follows a yield.
+      case IrRefStore or IrYield or IrYieldFrom:
         ForgetShared(state);
         return state;
       case IrFieldStore store:
         ForgetField(store.Field, state);
+        if (IsQuiet(store.Target) && IsQuiet(store.Value))
+          this.Know(store.Target, state);
+
         if (this.IsValue(store.Value))
           this.Know(new IrFieldLoad(store.Target, store.Field), state);
 
@@ -359,6 +392,13 @@ internal sealed class GoProvenNull {
           foreach (var variable in new[] { loop.Element, loop.Value }.OfType<IrLocal>())
             ForgetLocal(variable, state);
 
+          break;
+        case IrForEachSequence loop:
+          ForgetLocal(loop.Element, state);
+          ForgetShared(state);
+          break;
+        case IrYield or IrYieldFrom:
+          ForgetShared(state);
           break;
       }
 

@@ -249,12 +249,12 @@ public sealed class IrIntegralFloatsTests {
       Assert.That(IrVerifier.Verify(IrIntegralFloats.Lower(module, IrType.BigInt)), Is.Empty.Or.Not.Empty);
     }
 
-    // A variable the integer would be already, and a variable inside a block value written there.
+    // A variable whose integer another variable is already takes a name of its own (#3344), and a variable inside a block value written there stays.
     var big = new IrLocal("p", IrType.BigInt);
     var clash = new IrModule("M", [new IrFunction("R", true, IrType.I32, [A, B], [p, big], new IrBlock([
       new IrDeclare(big, new IrBigConst(1)), new IrDeclare(p, F(A)), new IrReturn(ToI32(Op(IrBinaryOp.Add, Read(p), C(1))))
     ]))]);
-    Assert.That(Typed(clash, IrType.BigInt), Is.EqualTo("p:f64 p:bigint"));
+    Assert.That(Typed(clash, IrType.BigInt), Is.EqualTo("p2:bigint p:bigint"));
     Assert.That(Typed(clash, IrType.I64), Is.EqualTo("p:i32 p:bigint"));
     var valued = new IrModule("M", [new IrFunction("R", true, IrType.I32, [A, B], [p], new IrBlock([
       new IrDeclare(p, F(A)),
@@ -262,6 +262,35 @@ public sealed class IrIntegralFloatsTests {
       new IrReturn(ToI32(Op(IrBinaryOp.Add, Read(p), C(1))))
     ]))]);
     Assert.That(Typed(valued, IrType.BigInt), Is.EqualTo("p:f64"));
+  }
+
+  /// <summary>
+  /// Happy path, boundary and equivalence classes of #3344 (Cipher's cross.js KeccakF, whose lane index <c>i = 2 * x</c> shares its name
+  /// with the counter <c>i</c> of another loop): a variable whose integer would be another local or a parameter is narrowed under the
+  /// first name of a number from 2 up that the function has nowhere; one without a clash keeps its name.
+  /// </summary>
+  [Test]
+  public void AVariable_WhoseIntegerAnotherVariableIs_IsNarrowedUnderANameOfItsOwn() {
+    var (p, counter, taken) = (Float("p"), new IrLocal("p", IrType.I32), Float("p2"));
+    var module = new IrModule("M", [new IrFunction("R", true, IrType.I32, [A, B], [p, counter, taken], new IrBlock([
+      new IrDeclare(counter, new IrConst(IrType.I32, 3)), new IrDeclare(taken, C(0.5)), new IrDeclare(p, F(A)),
+      new IrReturn(ToI32(Op(IrBinaryOp.Add, Op(IrBinaryOp.Add, Read(p), F(counter)), Op(IrBinaryOp.Multiply, Read(taken), C(2)))))
+    ]))]);
+    Same(module);
+    Assert.That(Typed(module, IrType.I64), Is.EqualTo("p3:i32 p:i32 p2:f64"));
+    Assert.That(Typed(module, IrType.BigInt), Is.EqualTo("p:bigint p:i32 p2:f64"));
+
+    var a = Float("a");
+    var parameter = new IrModule("M", [new IrFunction("R", true, IrType.I32, [A, B], [a], new IrBlock([
+      new IrDeclare(a, F(A)), new IrReturn(ToI32(Op(IrBinaryOp.Add, Read(a), C(1))))
+    ]))]);
+    Same(parameter);
+    Assert.That(Typed(parameter, IrType.I64), Is.EqualTo("a2:i32"));
+
+    var alone = new IrModule("M", [new IrFunction("R", true, IrType.I32, [A, B], [p], new IrBlock([
+      new IrDeclare(p, F(A)), new IrReturn(ToI32(Op(IrBinaryOp.Add, Read(p), C(1))))
+    ]))]);
+    Assert.That(Typed(alone, IrType.I64), Is.EqualTo("p:i32"));
   }
 
   [Test]

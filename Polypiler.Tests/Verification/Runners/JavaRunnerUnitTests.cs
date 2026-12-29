@@ -473,7 +473,7 @@ public sealed class JavaRunnerUnitTests {
 
   [Test]
   public void ExecuteFunction_ReportsWhatIsNotTheProtocol() {
-    var runner = new Scripted(Built(), Result(RunOutcome.Completed, 0, "hello\n05000000\n"), Result(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 5000L)));
+    var runner = new Scripted(Built(), Result(RunOutcome.Completed, 0, "hello\n05000000\n"), Result(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 5000L)));
     var java = new JavaRunner(runner, this._workspace);
     var built = java.Compile(Input(Add));
     var stray = Assert.Throws<LanguageRunnerException>(() => java.ExecuteFunction(built.Directory, "M.add", _ints, [new byte[8]]))!;
