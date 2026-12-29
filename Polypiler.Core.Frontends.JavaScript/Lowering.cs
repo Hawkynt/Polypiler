@@ -782,6 +782,9 @@ internal sealed partial class Lowering(TypeInference types) {
     var value = init is null ? null : types.IsTruth(variable) ? this.Condition(init) : this.Value(init, local.Type);
     variable.Local = local;
     this._locals.Add(local);
+    if (variable.IsConstant && local.Type == IrType.F64 && value is not null && this.Magnitude(value) is { } bits)
+      this._magnitudes[local] = bits;
+
     if (value is null && (local.Type.IsArray || local.Type.IsObject))
       this._unassigned[variable] = (into, into.Count);
 
