@@ -173,4 +173,41 @@ public sealed class KotlinRegexTests {
   public void AGroupPastTheLast_Throws(string source, string text)
     => Assert.That(Run(source, text), Does.Contain("out of range"));
 
+  // Two groups are equal by their value and range, as the data class MatchGroup is: in ==, a list and a when
+  // (kotlinc 2.4.21); the same text at another place is another group.
+  [TestCase("return \"${m.groups[0] == m.groups[1]} ${m.groups[0] != m.groups[1]}\"", "aab", "true false")]
+  [TestCase("return \"${m.groups[0]!! == m.groups[1]!!} ${m.groups[0]!! != m.groups[1]!!}\"", "aab", "true false")]
+  [TestCase("return \"\" + (m.groups[1] == Regex(\"(a+)b\").find(s)?.let { it.groups[1] })", "aab", "true")]
+  [TestCase("return \"\" + (m.groups[1] == Regex(\"b(a+)\").find(s)!!.groups[1])", "aabaa", "false")]
+  [TestCase("return \"\" + listOf(m.groups[0]!!).contains(m.groups[1]!!)", "aab", "true")]
+  [TestCase("return when (m.groups[0]) { m.groups[1] -> \"same\"; else -> \"other\" }", "aab", "same")]
+  public void TwoGroups_AreEqualByValueAndRange(string statement, string text, string expected)
+    => Assert.That(Run($"fun f(s: String): String {{\n  val m = Regex(\"(a+)\").find(s)!!\n  {statement}\n}}", text), Is.EqualTo(expected));
+
+  // The equality is a function of the module only where two groups are compared, under a name every target can write.
+  [TestCase("m.groups[0] == m.groups[1]", 1)]
+  [TestCase("m.groups[0] == null", 0)]
+  public void TheEqualityOfGroups_IsMadeWhereItIsUsed(string condition, int expected) {
+    var module = Import($"fun f(s: String): Boolean {{\n  val m = Regex(\"(a+)\").find(s)!!\n  return {condition}\n}}");
+    Assert.Multiple(() => {
+      Assert.That(module.Functions.Count(function => function.Name == "kotlin_match_group_equals"), Is.EqualTo(expected));
+      Assert.That(module.Functions.Select(function => function.Name), Has.None.EqualTo("MatchGroup.equals"));
+    });
+  }
+
+  // The JVM makes a group anew at each read, so === tells nothing the translation keeps; the text of a group needs that of its
+  // range; sets and maps of data classes are refused for every class.
+  [TestCase("return \"\" + (m.groups[0] === m.groups[0])", "identity of a MatchGroup")]
+  [TestCase("return \"\" + (m.groups[0]!! !== m.groups[1]!!)", "identity of a MatchGroup")]
+  [TestCase("return \"\" + m.groups[0]", "text of a MatchGroup")]
+  [TestCase("return \"\" + setOf(m.groups[0]!!, m.groups[1]!!).size", "equals and hashCode")]
+  [TestCase("return \"\" + mapOf(m.groups[1]!! to 1)[m.groups[0]!!]", "equals and hashCode")]
+  public void WhatIsNotKeptOfAGroup_IsRefused(string statement, string expected) {
+    var result = KotlinFrontend.Import("Snippet.kt", $"fun f(s: String): String {{\n  val m = Regex(\"(a+)\").find(s)!!\n  {statement}\n}}");
+    Assert.Multiple(() => {
+      Assert.That(result.Module, Is.Null);
+      Assert.That(string.Join("\n", result.Diagnostics), Does.Contain(expected));
+    });
+  }
+
 }

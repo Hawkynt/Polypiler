@@ -86,10 +86,23 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The class of the groups of a match, made at the first use.</summary>
   private Container? _group;
 
-  /// <summary>The class of a group of a match: its <c>value</c> and its <c>range</c> (#3865).</summary>
-  private Container GroupClass(KNode at) => this._group ??= this.LibraryClass("MatchGroup", [
-    ("value", TypeRef("String"), IrType.String), ("range", TypeRef("IntRange"), this.ProgressionType(at)), (HiddenFound, TypeRef("Boolean"), IrType.Bool)
-  ], at);
+  /// <summary>
+  /// The class of a group of a match: its <c>value</c> and its <c>range</c> (#3865). It is a data class, as in
+  /// Kotlin: two groups are equal by both, and a group a program reaches always took part in its match.
+  /// </summary>
+  private Container GroupClass(KNode at) {
+    if (this._group is { } made)
+      return made;
+
+    var container = this.LibraryClass("MatchGroup", [
+      ("value", TypeRef("String"), IrType.String), ("range", TypeRef("IntRange"), this.ProgressionType(at)), (HiddenFound, TypeRef("Boolean"), IrType.Bool)
+    ], at);
+    container.Class = container.Class! with { Modifiers = ["data"] };
+    return this._group = container;
+  }
+
+  /// <summary>Whether a type is that of a group of a match.</summary>
+  private bool IsGroup(IrType type) => this._group is { } made && type == IrType.Object(made.Type!);
 
   /// <summary>The field of a group that tells whether it took part in the match.</summary>
   private const string HiddenFound = "kotlin_found";
