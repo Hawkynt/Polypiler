@@ -23,14 +23,14 @@ internal sealed partial class Lowering {
   private readonly Dictionary<string, FieldStores?> _stores = [];
 
   /// <summary>
-  /// Whether every object the field <paramref name="read"/> reads, <c>holder.key</c>, or the constant that holds it, is one of
+  /// Whether every object the field <paramref name="read"/> reads, <c>holder.key</c>, or the constant that holds it, is of one of
   /// <paramref name="below"/> or none (#4165): for each class at or below the holder's class that the module may hold objects of,
   /// the last store the constructor nearest it in its lineage makes of the key at its top level stores one of
   /// <paramref name="below"/>, and so does every other store that can reach an object of the class - in a method of the class or
   /// of one above it, or of an object that is not <c>this</c>. A store of a value whose class is not known, or one of the key the
   /// program makes in a way not seen here, proves nothing.
   /// </summary>
-  private bool Stored(Expression read, ClassModel below) {
+  private bool Stored(Expression read, IReadOnlyCollection<ClassModel> below) {
     // A constant of the function holds what its initializer gives, /** @type {LakeKeyak} */ const alg = this.algorithm.
     if (read is Identifier && this._model.Bindings.GetValueOrDefault(read) is Variable { IsConstant: true } local
         && FieldStores.Within(this._model.Candidate.Function.Body, true).OfType<VariableDeclarator>().FirstOrDefault(declarator => declarator.Id == local.Declaration) is { Init: { } initializer })
@@ -62,12 +62,12 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// Whether a store stores an object of <paramref name="below"/>, or of a class below it, or null; where it is the store of a
+  /// Whether a store stores an object of one of <paramref name="below"/>, or of a class below one, or null; where it is the store of a
   /// constructor of the class at <paramref name="at"/> of <paramref name="lineage"/>, a parameter it stores is followed down the
   /// calls of <c>super</c> to what the constructor of the class gives.
   /// </summary>
-  private bool Fits(FieldStore store, ClassModel below, List<ClassModel> lineage, int at)
-    => this.ClassOf(store.Assignment.Right, store.Function, lineage, at) is { } stored && stored.Lineage.Contains(below);
+  private bool Fits(FieldStore store, IReadOnlyCollection<ClassModel> below, List<ClassModel> lineage, int at)
+    => this.ClassOf(store.Assignment.Right, store.Function, lineage, at) is { } stored && below.Any(stored.Lineage.Contains);
 
   /// <summary>
   /// The class of what an expression of a function gives, or <see langword="null"/> where it is not known: <c>this</c>, an object
@@ -140,14 +140,15 @@ internal sealed partial class Lowering {
   /// <summary>
   /// The truth of a read of a property only a class below has, of an object nothing proves to be one of it (#4165): node counts
   /// the undefined it reads of an object of another class as false, so the read counts as true only of an object of the class,
-  /// and there as its value does - chc's <c>if (blockCipher.SupportedBlockSizes &amp;&amp; …)</c> of a cipher the registry finds.
+  /// and there as its value does - chc's <c>if (blockCipher.SupportedBlockSizes &amp;&amp; …)</c> of a cipher the registry finds. Where
+  /// the file makes such an object, the read itself may be undefined (#2931).
   /// <see langword="null"/> for any other node.
   /// </summary>
   private IrExpr? BelowTruth(Node node) {
     if (node is not MemberExpression { Computed: false } member || Binder.KeyOf(member) is not { } key
         || types.Of(member.Object) is not { Kind: JsKind.Object, Class: { } owner } || owner.Field(key) is not null
         || owner.Member(MemberKind.Getter, key) is not null || owner.Member(MemberKind.Method, key) is not null || owner.Member(MemberKind.Setter, key) is not null
-        || types.Declaring(owner, key) is not { } below || this.Always(owner, below) || this.Stored(member.Object, below))
+        || types.Declaring(owner, key) is not { } below || types.MadeAbove(owner, below) || this.Always(owner, [below]) || this.Stored(member.Object, [below]))
       return null;
 
     var (first, again) = this.Bound(this.Expression(member.Object));

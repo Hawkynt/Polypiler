@@ -115,7 +115,7 @@ internal sealed partial class Lowering {
         var below = owner.Member(MemberKind.Method, key) is null ? types.DeclaringMethod(owner, key) : null;
         this.Hidden(call, callee, below ?? owner, invoked);
         var target = below is null ? this.Expression(callee.Object)
-          : this.Always(owner, below) ? new IrCast(IrType.Object(below.Ir), this.Expression(callee.Object))
+          : this.Always(owner, [below]) ? new IrCast(IrType.Object(below.Ir), this.Expression(callee.Object))
           : new IrAsCast(IrType.Object(below.Ir), this.Expression(callee.Object));
         var reached = ClassModel.MethodOf(invoked);
         return this.Site(new IrMethodCall(types.ModelOf(invoked).ReturnType, reached, target, this.Arguments(call, call.Arguments, invoked)) { Kind = Dispatch(reached) }, call);
@@ -223,7 +223,11 @@ internal sealed partial class Lowering {
 
   /// <summary>A property read of an object: a field, or the call of a getter.</summary>
   private IrExpr Property(MemberExpression member, ClassModel owner, IrExpr? held = null) {
-    var key = Binder.KeyOf(member) ?? throw this.Unsupported(member, "a computed member name");
+    // The key a copy by key binds the property to, read as a plain field (#2955); any other string key, by a dispatch.
+    if (Binder.KeyOf(member) is null && types.BoundKey(member) is null && this.KeyedField(member, owner, held) is { } keyed)
+      return keyed;
+
+    var key = Binder.KeyOf(member) ?? types.BoundKey(member) ?? throw this.Unsupported(member, "a computed member name");
     // A field derived classes declare accessors over is read through the getter of the object's class (#1402).
     if (owner.Field(key) is { Getter: { } virtualGetter } read)
       return this.Site(new IrMethodCall(read.Ir!.Type, virtualGetter, (held ?? this.Expression(member.Object)), []) { Kind = IrMethodCallKind.Virtual }, member);
@@ -240,15 +244,55 @@ internal sealed partial class Lowering {
     if (owner.Member(MemberKind.Getter, key) is { } getter)
       return this.Site(new IrMethodCall(types.ModelOf(getter).ReturnType, ClassModel.MethodOf(getter), (held ?? this.Expression(member.Object)), []) { Kind = Dispatch(ClassModel.MethodOf(getter)) }, member);
 
-    // A property a class below declares is read of the object as one of that class (#2437), where every object of the class the
-    // module may hold is one, or every store of the field read stores one; of any other, node reads undefined, which no cast
-    // gives, so the read is refused (#4165) unless node goes on to fail on it.
-    if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declaring(owner, key) is { } below)
-      return this.Always(owner, below) || this.Stored(member.Object, below)
-        ? this.Property(member, below, new IrCast(IrType.Object(below.Ir), this.Expression(member.Object)))
-        // A read node goes on to fail on throws its TypeError at the read, of the object as one of the class or none.
-        : this.Dereferenced(member) ? this.Property(member, below, new IrAsCast(IrType.Object(below.Ir), this.Expression(member.Object)))
-        : throw this.Unsupported(member, $"the property {key} of {owner.Name}, which only some objects of it have");
+    // A property a class below declares is read of the object as one of that class (#2437), where the file makes no object of another.
+    if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declaring(owner, key) is { } below) {
+      if (!types.MadeAbove(owner, below))
+        return this.Property(member, below, this.Downcast(member, owner, key, [below], below, this.Expression(member.Object)));
+
+      // Where the file makes objects of a class above, one of them reads the property as undefined, as JavaScript does, and the read
+      // tests the class rather than trap (#2931). Null, or a variable nothing was assigned to, is no such object: it goes on to the
+      // read, which throws as JavaScript's does.
+      var reached = types.Of(member);
+      var type = reached.Ir is { IsOptional: true } or { IsNullable: true } ? reached.Ir
+        : throw this.Unsupported(member, $"the property {key} only a class below {owner.Name} has, of an object that may be one of {owner.Name}");
+      var into = new List<IrStmt>();
+      var target = this.Once(this.Expression(member.Object), into);
+      var present = this.To(new Typed(this.Property(member, below, new IrCast(IrType.Object(below.Ir), target)), reached.Present), type, member);
+      IrExpr absent = type.IsOptional ? None(type, true) : new IrNull(type);
+      IrExpr has = new IrTypeTest(target, IrType.Object(below.Ir));
+      if (types.Of(member.Object).IsAbsent || this._model.Bindings.GetValueOrDefault(member.Object) is Variable { IsUninitialized: true })
+        has = new IrBinary(IrBinaryOp.LogicalOr, new IrIsNull(target), has);
+
+      var chosen = new IrConditional(has, present, absent);
+      return into.Count == 0 ? chosen : new IrBlockValue(new IrBlock(into), chosen);
+    }
+
+    // One that unrelated classes below declare alike is read as the one the object is, tested in turn (#3556). Where the file makes
+    // no object of none of them, the last is cast, which null passes on to the read; where it does, such an object reads undefined,
+    // as one of a class above does (#2931).
+    if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declarings(owner, key) is { Count: > 1 } siblings) {
+      var (first, again) = this.Bound(this.Expression(member.Object));
+      var outside = types.MadeOutside(owner, siblings);
+      var reads = siblings.Select((type, index) => (Class: IrType.Object(type.Ir), Read: this.Property(member, type,
+        index < siblings.Count - 1 || outside ? new IrCast(IrType.Object(type.Ir), again) : this.Downcast(member, owner, key, siblings, type, again)))).ToList();
+      if (reads.Select(read => read.Read.Type).Distinct().Count() > 1)
+        throw this.Unsupported(member, $"the property {key} of {owner.Name}, which the classes below declare as {string.Join(" and ", reads.Select(read => JsType.Spell(read.Read.Type)).Distinct())}");
+
+      IrExpr chain = reads[^1].Read;
+      var last = reads.Count - 1;
+      if (outside) {
+        var reached = types.Of(member);
+        var type = reached.Ir is { IsOptional: true } or { IsNullable: true } ? reached.Ir
+          : throw this.Unsupported(member, $"the property {key} only classes below {owner.Name} have, of an object that may be none of them");
+        reads = [.. reads.Select(read => (read.Class, Read: this.To(new Typed(read.Read, reached.Present), type, member)))];
+        chain = type.IsOptional ? None(type, true) : new IrNull(type);
+        last = reads.Count;
+      }
+
+      for (var index = last - 1; index >= 0; --index)
+        chain = new IrConditional(new IrTypeTest(index == 0 ? first : again, reads[index].Class), reads[index].Read, chain);
+      return chain;
+    }
 
     throw this.Unsupported(member, owner.Member(MemberKind.Method, key) is not null
       ? "a method taken from its object"
@@ -256,11 +300,23 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>
-  /// Whether every object of a class or of a class below it that the module may hold is one of <paramref name="below"/> (#4165):
+  /// The object of a read of a property only classes below its class declare, as one of <paramref name="to"/>, the only one of them
+  /// left to be (#4165): a cast where every object the module may hold there is of one of them, or every store of the field read
+  /// stores one. An object outside code makes of an exported class, or the module of a class it computes, may be none of them, and
+  /// node reads undefined of it, which a cast traps on: a read node goes on to fail on at once throws its TypeError at the read, of
+  /// the object as one of the class or none, and any other is refused.
+  /// </summary>
+  private IrExpr Downcast(MemberExpression member, ClassModel owner, string key, IReadOnlyCollection<ClassModel> below, ClassModel to, IrExpr target)
+    => this.Always(owner, below) || this.Stored(member.Object, below) ? new IrCast(IrType.Object(to.Ir), target)
+      : this.Dereferenced(member) ? new IrAsCast(IrType.Object(to.Ir), target)
+      : throw this.Unsupported(member, $"the property {key} of {owner.Name}, which only some objects of it have");
+
+  /// <summary>
+  /// Whether every object of a class or of a class below it that the module may hold is of one of <paramref name="below"/> (#4165):
   /// then a cast to it cannot trap.
   /// </summary>
-  private bool Always(ClassModel owner, ClassModel below)
-    => types.Classes.Values.Where(type => type.Lineage.Contains(owner) && this.MayHold(type)).All(type => type.Lineage.Contains(below));
+  private bool Always(ClassModel owner, IReadOnlyCollection<ClassModel> below)
+    => types.Classes.Values.Where(type => type.Lineage.Contains(owner) && this.MayHold(type)).All(type => below.Any(type.Lineage.Contains));
 
   /// <summary>
   /// An assignment to a property: a static field of a class, a field of an object, or the setter of
