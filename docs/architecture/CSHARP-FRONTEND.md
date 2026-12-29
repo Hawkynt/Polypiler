@@ -194,12 +194,17 @@ nothing where it does not, as in `_ = unused;`.
 Unsafe source is parsed with `allowUnsafe`, but only the bounded pointer forms described in the
 pointer reference lower successfully.
 
-An assignment is a value in a chain and, of a variable, in any expression. `a[i] = a[i + 1] = v` becomes one
+An assignment, simple or compound, is a value in a chain and, of a variable, in any expression. `a[i] = a[i + 1] = v` becomes one
 store after the other from the inside out: the value is computed once, and the object, the array and
 the index of an outer target are copied to a temporary only where the right side could change them or
 where evaluating them may trap. `while ((c = Next()) != 0)` assigns the variable inside the condition.
-An assignment to anything else inside a larger expression, a compound assignment to anything but a
-variable whose value is used, and a discard in a chain are refused.
+`while ((v >>= 1) != 0)` is the same with the value `v >> 1`.
+An assignment to anything else inside a larger expression, `if ((this._count += 64) >= size)`, is a store in
+front of the statement, or at the end of the body of a `do`, and its value what was stored. It is taken where C#
+evaluates it always, once, and behind nothing that could trap or that it changes (#3859). Refused by kind are the
+others - `c && (a[0] = 2) > 1`, `a[i] + (this._n += 1)`, one in the condition of a `for`, in a `do` one to
+anything but a number in a field of `this` or behind a reference - and a discard in a chain. The steps
+`node.Count++` and `--list[i]` follow the same rules.
 
 `(a, b) = (b, a)` evaluates the arrays, the objects and the indices of its targets, then the right side, then
 stores from the left; what a store in between could change waits in a temporary, so a swap of two

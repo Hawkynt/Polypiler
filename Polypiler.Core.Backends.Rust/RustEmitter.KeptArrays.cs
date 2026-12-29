@@ -65,14 +65,16 @@ public static partial class RustEmitter {
     /// <summary>Whether an argument is an array its caller, or the caller's caller, names after the call while one side writes it.</summary>
     private bool Diverges(IrFunction caller, IrStmt call, IrExpr argument, IrField field, HashSet<(string, int)> seen) {
       switch (argument) {
-        case IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } or IrCall or IrMethodCall or IrNull:
+        // A copy a view makes is a new array too, `v.slice(0, n)` of a typed array (#3904, asymmetric/hqc.js).
+        case IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf or IrIntrinsicOp.ViewToArray } or IrCall or IrMethodCall or IrNull:
           return false;
         case IrConditional choice:
           return this.Diverges(caller, call, choice.WhenTrue, field, seen) || this.Diverges(caller, call, choice.WhenFalse, field, seen);
         case IrLocalRef { Local: var local }:
           if (caller.Parameters.Contains(local) && this.MayDiverge(caller.Name, caller.Parameters.ToList().IndexOf(local), field, seen))
             return true;
-          if (Moves.IsLast(caller.Body, call, local))
+          // At its last use, also where the call reads it before in an argument that runs first (#3170).
+          if (Moves.IsLast(caller.Body, call, local) || Moves.IsLastAfterEarlierArguments(caller.Body, call, local, argument, this.FunctionsByName()))
             return false;
 
           bool Names(IrExpr array) => array is IrLocalRef { Local: var other } && ReferenceEquals(other, local);

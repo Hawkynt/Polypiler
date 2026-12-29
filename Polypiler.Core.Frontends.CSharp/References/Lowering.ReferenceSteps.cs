@@ -11,7 +11,8 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// <summary>
 /// Steps of parameters passed by reference (#3041) and of fields of <c>this</c> (#3093) whose value is used, as in
 /// <c>data[pos++]</c>. The step is a store no expression of the IR is, so it runs in front of the statement:
-/// only where C# takes it always and once, and where nothing C# evaluates before it could trap or change.
+/// only where C# takes it always and once, and where nothing C# evaluates before it could trap or change. The same
+/// holds for a step of a field of another object or of a struct and of an element of a collection (#3859).
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -19,7 +20,7 @@ internal sealed partial class Lowering {
   private readonly Dictionary<ExpressionSyntax, IrExpr> _stepped = [];
 
   /// <summary>
-  /// Takes the steps of parameters passed by reference and of fields of <c>this</c> in an expression, the checks of the capacities of
+  /// Takes the steps of parameters passed by reference and of fields of <c>this</c> in an expression, the stores to anything but a variable, the checks of the capacities of
   /// collections, the collections joined of spreads and elements and those copied from another in front of the statement that begins with it. The first step that cannot be moved ends this, and is refused where its value is read.
   /// </summary>
   /// <param name="root">The expression.</param>
@@ -27,7 +28,7 @@ internal sealed partial class Lowering {
   /// <param name="behind">Receives the steps of pointers the caller takes behind the statement, or <see langword="null"/> where nothing can stand there.</param>
   private void StepsInFront(ExpressionSyntax root, List<IrStmt> into, List<ExpressionSyntax>? behind = null) {
     var candidates = root.DescendantNodesAndSelf(node => node is not AnonymousFunctionExpressionSyntax && !(node is CollectionExpressionSyntax joined && IsJoined(joined))).OfType<ExpressionSyntax>()
-      .Where(node => node is BaseObjectCreationExpressionSyntax || StepOf(node) is not null || IsJoined(node))
+      .Where(node => node is BaseObjectCreationExpressionSyntax || StepOf(node) is not null || IsJoined(node) || this.IsStoredInFront(node) && (node != root || behind is null)) // the statement itself is lowered behind this
       .OrderBy(node => node.Span.End); // a step in a capacity comes before its check
     foreach (var step in candidates) {
       if (step is BaseObjectCreationExpressionSyntax creation) {
@@ -35,8 +36,21 @@ internal sealed partial class Lowering {
         this.CopyInFront(creation, root, into);
       } else if (step is CollectionExpressionSyntax collection)
         this.JoinInFront(collection, root, into);
+      else if (step is AssignmentExpressionSyntax assignment && !this.StoreInFront(assignment, root, into))
+        return;
 
-      if (StepOf(step) is not { } operand || !this.IsSteppedInFront(operand))
+      if (StepOf(step) is not { } operand)
+        continue;
+
+      if (this.IsSteppedAsPlace(operand)) {
+        if (!this.RunsFirst(step, root, this.EffectsOf(step)))
+          return;
+
+        this.StepPlace(step, operand, into);
+        continue;
+      }
+
+      if (!this.IsSteppedInFront(operand))
         continue;
 
       if (this.VariableOf(operand) is { Type.IsPointer: true } pointer) {
@@ -67,8 +81,29 @@ internal sealed partial class Lowering {
       return variable.IsReference ? IsNumber(variable.Type) : variable.Type.IsPointer;
 
     return this.IsFieldOfThis(operand) && IsNumber(this.Map(model.GetTypeInfo(operand).Type, operand));
+  }
 
-    static bool IsNumber(IrType type) => type.IsInteger || type.IsFloat;
+  private static bool IsNumber(IrType type) => type.IsInteger || type.IsFloat;
+
+  /// <summary>Whether a step of an operand is a store to a place found once: a number in a field of another object or of a struct, or in an element of a collection.</summary>
+  private bool IsSteppedAsPlace(ExpressionSyntax operand) => operand switch {
+    ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element => this.CollectionOf(element.Expression) is not null,
+    MemberAccessExpressionSyntax member => model.GetSymbolInfo(member).Symbol is IFieldSymbol or IPropertySymbol
+      && !this.IsComputed(member) && !this.IsFieldOfThis(member) && this.VariableOf(member) is null && this.GlobalOf(member) is null,
+    _ => false
+  } && IsNumber(this.Map(model.GetTypeInfo(operand).Type, operand));
+
+  /// <summary>Takes a step of such a place and keeps the value it has where it stands.</summary>
+  private void StepPlace(ExpressionSyntax step, ExpressionSyntax operand, List<IrStmt> into) {
+    var (read, write) = this.Target(operand, into, true);
+    var isPostfix = step is PostfixUnaryExpressionSyntax;
+    var before = isPostfix ? this.Once(read(), into) : read();
+    var after = this.Stepped(before, operand, IsIncrement(step));
+    if (!isPostfix)
+      after = this.Once(after, into);
+
+    into.Add(write(after));
+    this._stepped[step] = isPostfix ? before : after;
   }
 
   /// <summary>Whether an expression names a field, or a property without accessors of its own, of <c>this</c>.</summary>

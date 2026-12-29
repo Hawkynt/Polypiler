@@ -167,6 +167,24 @@ internal static class GoDriver {
     }
   }
 
+  /// <summary>The functions the compiler inlines calls of while it builds a generated module, by what <c>-gcflags=-m</c> reports.</summary>
+  /// <param name="files">The files of the generated module.</param>
+  /// <returns>The name of every such function, once.</returns>
+  public static IReadOnlyList<string> Inlined(IReadOnlyList<GeneratedFile> files) {
+    const string Report = "inlining call to ";
+    var directory = Directory.CreateTempSubdirectory("polypiler-go-inlined-").FullName;
+    try {
+      foreach (var file in files)
+        File.WriteAllText(Path.Combine(directory, file.Path), file.Content);
+
+      var (exit, output) = Run(directory, "build", "-gcflags=-m", ".");
+      Assert.That(exit, Is.Zero, output);
+      return [.. output.Split('\n').Where(line => line.Contains(Report, StringComparison.Ordinal)).Select(line => line[(line.IndexOf(Report, StringComparison.Ordinal) + Report.Length)..].Trim()).Distinct()];
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
   /// <summary>Runs a <c>go</c> command in a folder and returns its exit code and output, both streams.</summary>
   public static (int ExitCode, string Output) Run(string directory, params string[] arguments) {
     var result = Execute("go", directory, arguments);
