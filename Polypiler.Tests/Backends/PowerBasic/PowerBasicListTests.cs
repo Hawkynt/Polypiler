@@ -114,6 +114,38 @@ public sealed class PowerBasicListTests {
   }
 
   [Test]
+  public void ListLiteral_IsANewListThatTakesEachElementInOrder() {
+    var type = IrType.List(IrType.U8);
+    var a = new IrLocal("a", type);
+    var function = new IrFunction("F", true, IrType.I32, [], [a], new IrBlock([
+      new IrDeclare(a, new IrCollection(IrCollectionOp.ListOf, type, [new IrConst(IrType.U8, 1), new IrConst(IrType.U8, 2)])),
+      new IrReturn(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrLocalRef(a)]))]));
+    var text = Written(new IrModule("M", [function]));
+    Assert.That(text, Does.Match(@"(list\w*) = PlyLNewByte&\(0\)\n\s*CALL PlyLAddByte\(\1, 1\)\n\s*CALL PlyLAddByte\(\1, 2\)\n\s*a = \1"));
+  }
+
+  [Test]
+  public void ListLiteralOfArrays_PoolsEachArray() {
+    var type = IrType.List(IrType.Array(IrType.U8));
+    var a = new IrLocal("a", type);
+    var element = new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.U8), [new IrConst(IrType.U8, 7)]);
+    var function = new IrFunction("F", true, IrType.I32, [], [a], new IrBlock([
+      new IrDeclare(a, new IrCollection(IrCollectionOp.ListOf, type, [element])),
+      new IrReturn(new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrLocalRef(a)]))]));
+    var problems = PowerBasicEmitter.Check(new IrModule("M", [function]), PowerBasicProfile.Default);
+    Assert.That(problems.Select(problem => problem.Message), Has.None.Contains("ListOf"));
+  }
+
+  [Test]
+  public void ListOfLists_IsRefusedWithItsOperation() {
+    var type = IrType.List(IrType.List(IrType.U8));
+    var function = new IrFunction("F", true, IrType.Void, [], [], new IrBlock([
+      new IrExprStmt(new IrCollection(IrCollectionOp.ListOf, type, []))]));
+    var problems = PowerBasicEmitter.Check(new IrModule("M", [function]), PowerBasicProfile.Default);
+    Assert.That(problems.Select(problem => problem.Message), Has.Some.Contains("the list operation ListOf on list<list<u8>>"));
+  }
+
+  [Test]
   public void TheStore_GrowsByDoubling_UpToOneArray()
     => Assert.That(Emitted(Operations), Does.Contain("IF c > 16382 THEN").And.Contain("REDIM PRESERVE PlyELong(0 TO c - 1)").And.Contain("IF o + PlySeqs(h).Cap = PlyELongTop THEN"));
 

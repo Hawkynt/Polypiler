@@ -13,9 +13,9 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-big-words.feature</c> (#3924): <c>BigInt</c> of JavaScript held in
-/// 64-bit words where its values are such words, vetted, built and run by the pinned go, its values the written-out
-/// ones and the interpreter's.
+/// The steps of <c>tests/features/lang/go/be-go-big-words.feature</c> (#3924, #3936, #3944, #3945, #3946):
+/// <c>BigInt</c> of JavaScript held in 64-bit words where its values are such words, vetted, built and run by the pinned
+/// go, its values the written-out ones and the interpreter's.
 /// </summary>
 [Binding, Scope(Feature = "Go backend: integers of any size that are words")]
 public sealed class GoBigWordSteps {

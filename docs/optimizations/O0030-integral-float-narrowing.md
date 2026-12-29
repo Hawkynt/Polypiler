@@ -590,6 +590,23 @@ sum += ply_c_delta;
 
 A product a double may round, `ToUint32(a * b)` of two words, stays a call, and so does a fraction.
 
+Behind those two runs `CppWholeNumbers` ([#3883](https://github.com/Hawkynt/Polypiler/issues/3883)), which follows variables
+through the steps of loops that something else bounds, and parameters and results through the calls of the module, by the
+rules of [Go](#in-go). The conditions that are constants are looked for again behind it, since an interval decides some of
+them. A global whose number took the place of its last read is not written, and neither is a function or a global that only
+a branch switched off named: g++ reports each of them.
+
+```cpp
+// darkcrypt-gtea21.js, before
+static double sbox(std::uint32_t row, std::uint32_t col) { return static_cast<double>(ply_at(ply_deref(ply_g_sbox), …)); }
+double b0 = sbox(r0, (w >> 24) & 255u);
+return (((ply_float_to_int<std::uint32_t, true>(b0) << 24) | …
+// after
+static std::int32_t sbox_whole(std::uint32_t row, std::uint32_t col) { return static_cast<std::int32_t>(ply_at(ply_deref(ply_g_sbox), …)); }
+std::int32_t b0 = sbox_whole(r0, (w >> 24) & 255u);
+return (((static_cast<std::uint32_t>(b0) << 24) | …
+```
+
 What the emitter knows of the variables goes further ([#3612](https://github.com/Hawkynt/Polypiler/issues/3612)):
 `CppProvenRanges` asks `RangeAnalysis` for the state at every statement, and where the exact result is an `i32`, a sum,
 a difference or a product of 32 bits has the operator of `std::int32_t`, a conversion from 64 bits loses its test and is

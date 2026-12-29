@@ -76,7 +76,7 @@ int Work() {
 - A callback: the function calls a function value that may call it again (`may be re-entered through Invoke in @F`).
 - The address given away, or a lambda that may run after the function returned (`address escapes at ...`).
 - Two functions use the global (`used by 2 functions`), an array global (`not scalar`), a static field
-  (`external`), an iterator or async function (`@F is resumable`), a function a reference names
+  (`external`), a volatile global, whose every access stays as written (`volatile`, #2362), an iterator or async function (`@F is resumable`), a function a reference names
   (`@F is address-taken`), a global another global's initializer reads (`read by the initializer of @h`).
 
 Each refusal is in the opt-report as `O0389 not applied: global @<g>: <reason>`.

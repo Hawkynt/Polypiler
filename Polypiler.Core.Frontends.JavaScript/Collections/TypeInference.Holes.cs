@@ -52,7 +52,7 @@ internal sealed partial class TypeInference {
   /// <summary>Lets a store into the Array a field holds leave holes where it may; says whether the type of the field changed.</summary>
   private bool Holes(FunctionModel model, ClassField field, AssignmentExpression store, MemberExpression held) {
     var flows = this._models.Values.SelectMany(each => each.Flows).Where(flow => flow.Kind is FlowKind.FieldElement or FlowKind.FieldGrow
-      && flow.Source is MemberExpression member && Binder.KeyOf(member) == field.Key && ReferenceEquals(this.Of(member.Object).Class?.Field(field.Key), field)).ToList();
+      && flow.Source is MemberExpression member && Binder.KeyOf(member) == field.Key && this.FieldsOf(member).Contains(field)).ToList();
     var stores = flows.Where(flow => flow.Kind == FlowKind.FieldElement).Select(flow => (AssignmentExpression)flow.Node).ToList();
     // A growth of a field of the name through any object counts: which class an object is of is known only as the inference goes on,
     // and a field of one class may be reached through another, so only no growth of the name at all lets holes be fixed.

@@ -57,6 +57,9 @@ internal sealed class Variable(string name, Node declaration, bool isParameter) 
   /// </summary>
   public int Shadow { get; init; }
 
+  /// <summary>Whether the variable is one a <c>for (var …)</c> header declares that is used outside the loops of its name (#3685).</summary>
+  public bool Outlives { get; set; }
+
   /// <summary>The spelling of the type a <c>@type</c> tag states before the declaration of a local, or <see langword="null"/> (#1416).</summary>
   public string? Spelling { get; set; }
 
@@ -368,6 +371,18 @@ internal sealed class FunctionModel(Candidate candidate) {
   /// <summary>The declarations that the scoping rules refuse, each with what it is.</summary>
   public Dictionary<Node, string> Refused { get; } = [];
 
+  /// <summary>The names the var declarations of the body declare (#3685).</summary>
+  public VarNames Vars { get; set; } = VarNames.None;
+
+  /// <summary>
+  /// Whether a var of the function, or of one around it, declares a name (#3685). Where the scope has no such variable, the
+  /// name still is that of the var, whose value is not followed there, and none of the module.
+  /// </summary>
+  public bool IsVar(string name) => this.Vars.Declares(name) || this.Candidate.Parent?.IsVar(name) == true;
+
+  /// <summary>The names of var declarations that declare a variable again, which are assignments to it or nothing (#3685).</summary>
+  public HashSet<Identifier> Redeclared { get; } = [];
+
   /// <summary>How values reach the variables, the result and the parameters of called functions.</summary>
   public List<Flow> Flows { get; } = [];
 
@@ -391,6 +406,9 @@ internal sealed class FunctionModel(Candidate candidate) {
 
   /// <summary>The functions of the file the body calls, each once.</summary>
   public List<Candidate> Callees { get; } = [];
+
+  /// <summary>The classes of the file the body makes objects of with <c>new</c> (#2931).</summary>
+  public HashSet<ClassModel> Made { get; } = [];
 
   /// <summary>The functions nested in the body - arrows, function expressions, function declarations - by their node.</summary>
   public Dictionary<Node, Candidate> Nested { get; } = [];

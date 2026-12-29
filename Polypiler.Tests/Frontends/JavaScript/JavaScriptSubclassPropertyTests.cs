@@ -13,7 +13,7 @@ namespace Polypiler.Tests.Frontends.JavaScript;
 /// <summary>
 /// A property a class below declares, read of an object of its base class (#2437), as the instance classes of the Cipher corpus
 /// read <c>this.algorithm.LC</c> through the framework's field of the base class <c>Algorithm</c>: the object is read as one of
-/// the nearest class that declares it. The expected values are node's.
+/// the nearest class that declares it, and an object of no such class reads it as undefined (#2931). The expected values are node's.
 /// </summary>
 [TestFixture]
 public sealed class JavaScriptSubclassPropertyTests {
@@ -32,7 +32,7 @@ public sealed class JavaScriptSubclassPropertyTests {
     }
     function reader(n) { if (n > 0) return new Reader(new Deep()); return new Reader(new Middle()); }
     export function read(n) { const r = reader(n); return r.depth() * 100 + r.twice() + r.named(); }
-    export function wrong() { return new Reader(new Other()).depth(); }
+    export function wrong() { return String(new Reader(new Other()).depth()); }
     """;
 
   private static ImportResult _imported = null!;
@@ -56,14 +56,24 @@ public sealed class JavaScriptSubclassPropertyTests {
     Assert.That(Convert.ToDouble(compiled.Method("read").Invoke(null, [argument])), Is.EqualTo(expected));
   }
 
-  /// <summary>Error path: an object of no class that declares the key, which JavaScript reads undefined of, traps on the cast.</summary>
+  /// <summary>
+  /// Error path: an object of no class that declares the key reads it as undefined, as JavaScript does, and never traps (#2931): the
+  /// file makes an object of a class above the declaring one, so the read tests the object's class.
+  /// </summary>
   [Test]
-  public void ObjectOfAnotherClass_Traps()
-    => Assert.That(() => IrInterpreter.Call(_imported.Module!, "wrong", []), Throws.Exception);
+  public void ObjectOfAnotherClass_ReadsUndefined() {
+    Assert.That(IrInterpreter.Call(_imported.Module!, "wrong", []), Is.EqualTo("undefined"), "interpreted");
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(_imported.Module!, CSharpProfile.Default)[0].Content, false);
+    Assert.That(compiled.Method("wrong").Invoke(null, []), Is.EqualTo("undefined"), "C#");
+  }
 
-  /// <summary>Error path: two classes that declare the key and derive from neither of each other leave it refused.</summary>
-  [Test]
-  public void KeyOfTwoUnrelatedClasses_IsRefused() {
+  /// <summary>
+  /// Equivalence class: two classes that declare the key and derive from neither of each other are tested in turn, and the object
+  /// is read as the one it is (#3556); the refusal moved to declarations of two types (<see cref="JavaScriptSiblingPropertyTests"/>).
+  /// </summary>
+  [TestCase(1.0, 1.0)]
+  [TestCase(0.0, 2.0)]
+  public void KeyOfTwoUnrelatedClasses_IsReadAsEither(double argument, double expected) {
     var imported = JavaScriptFrontend.Import("unrelated.mjs", """
       class Algorithm { constructor() { this.name = "a"; } }
       class A extends Algorithm { constructor() { super(); this.depth = 1; } }
@@ -71,8 +81,8 @@ public sealed class JavaScriptSubclassPropertyTests {
       class Holder { constructor(algorithm) { /** @type {Algorithm} */ this.algorithm = algorithm; } depth() { return this.algorithm.depth; } }
       export function f(n) { if (n > 0) return new Holder(new A()).depth(); return new Holder(new B()).depth(); }
       """);
-    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message),
-      Has.Some.Contains("the property depth of Algorithm, which it does not have"));
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(imported.Module!, "f", [argument])), Is.EqualTo(expected));
   }
 
 }
