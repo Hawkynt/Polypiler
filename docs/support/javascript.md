@@ -901,4 +901,14 @@ and an optional parameter JSDoc states as a class is that class or `undefined` (
 a `BigInt` that may be `null` or `undefined` is an optional `BigInt`,
 read where a test of `null` or an early `if (x === null) return` proves it present,
 and beside a present `BigInt` one that may be absent traps where node throws its TypeError,
-while two that may both be absent are refused (#2850).
+while two that may both be absent are refused (#2850);
+an Array of BigInts a helper clears with the Number 0,
+as `OpCodes.ClearArray` clears the state of `hash/whirlpool.js`,
+holds BigInts and Numbers both,
+a [closed union](../reference/unions.md):
+an operator takes the member of its other operand's kind and throws node's `TypeError` where the element holds the other one,
+`typeof`,
+`String`,
+`Number`,
+`===` and a test of truth ask the tag,
+and an operator on two such values is refused by name (#3015).

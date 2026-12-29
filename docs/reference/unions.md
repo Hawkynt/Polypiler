@@ -85,12 +85,14 @@ at the caller as well, since it is one array.
 - **Into the union.** A value goes in as the member of its kind.
 - **An operator** on such a value and one of either kind takes the member of the other operand's kind.
   Where the value holds the other member, it throws node's `TypeError` (`Cannot mix BigInt and other
-  types, use explicit conversions`), as JavaScript throws it on a BigInt beside a Number. A place of a
-  stated type takes its member the same way.
+  types, use explicit conversions`), as JavaScript throws it on a BigInt beside a Number, after the
+  effects of its right operand. A compound assignment reads and stores the element the same way. A place
+  of a stated type takes its member the same way.
 - **The tag is asked** by `typeof`, `String`, `Number`, a test of truth and `===` or `!==` against a
   value of either kind. A member of the other kind is never strictly equal.
-- **Refused by name:** an operator on two such values, `==` and `!=`, and `===` against a value that is
-  computed.
+- **Refused by name:** an operator on two such values, `==` and `!=`, `<`, `<=`, `>` and `>=`, by which
+  JavaScript compares a BigInt with a Number, `===` against a value that is computed, `++` and `--`,
+  `indexOf` and `includes` of a list of them, and a field of a class that both reach.
 
 A new `Array(n)` of the union holds the zero of its first member, as a new array of the union does.
 

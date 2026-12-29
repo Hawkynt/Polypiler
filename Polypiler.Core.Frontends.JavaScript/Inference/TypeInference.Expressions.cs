@@ -503,7 +503,8 @@ internal sealed partial class TypeInference {
     if (op is Operator.StrictEquality or Operator.StrictInequality)
       return (a.IsBigOrNumber ? b : a).Kind is JsKind.BigInt or JsKind.Number ? new(Plan.UnionIdentity, JsType.Boolean, IrType.Bool) : new(Plan.Invalid, JsType.Boolean);
 
-    if (op is Operator.Equality or Operator.Inequality)
+    // JavaScript compares a BigInt with a Number by their values, which takes no member and throws nothing.
+    if (op is Operator.Equality or Operator.Inequality or Operator.LessThan or Operator.LessThanOrEqual or Operator.GreaterThan or Operator.GreaterThanOrEqual)
       return new(Plan.Invalid, JsType.Boolean);
 
     var (union, node, other) = a.IsBigOrNumber ? (a, left, b) : (b, right, a);

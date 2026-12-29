@@ -177,6 +177,14 @@ public sealed class JavaScriptBigIntOrNumberTests {
   [TestCase("return String(a[0] === Ops.Seven());", "=== of a bigint or number and a value that is computed")]
   [TestCase("return Ops.Text(a[0]);", "bigint or number where string is expected")]
   [TestCase("let x = a[0]; if (k > 1) x = \"s\"; return String(x);", "'x' holds both bigint and string")]
+  [TestCase("return String(a[0] < 5);", "'< on bigint or number and number' is not supported yet")]
+  [TestCase("return String(2n <= a[0]);", "'<= on bigint and bigint or number' is not supported yet")]
+  [TestCase("return String(a[0] > 5n);", "'> on bigint or number and bigint' is not supported yet")]
+  [TestCase("return String(k >= a[0]);", "'>= on number and bigint or number' is not supported yet")]
+  [TestCase("return String(a.indexOf(2n));", "'indexOf of a list of BigInts and Numbers' is not supported yet")]
+  [TestCase("return String(a.includes(0));", "'includes of a list of BigInts and Numbers' is not supported yet")]
+  [TestCase("let x = a[0]; x++; return String(x);", "'++ on bigint or number' is not supported yet")]
+  [TestCase("let x = a[0]; return String(--x);", "'-- on bigint or number' is not supported yet")]
   public void WhatHasNoSingleReading_IsRefusedByName(string body, string reason) {
     var imported = JavaScriptFrontend.Import("either.mjs", $$"""
       const Ops = {
@@ -192,6 +200,74 @@ public sealed class JavaScriptBigIntOrNumberTests {
       """, null);
 
     Assert.That(imported.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains(reason));
+  }
+
+  /// <summary>
+  /// A compound assignment takes the member the operator needs and stores what it makes; the TypeError comes after the effects of the right
+  /// operand, which node evaluates first (ECMA-262 §13.15.4). The counts are what node counts.
+  /// </summary>
+  private const string Assigned = """
+    const Ops = {
+      /** @template T @param {T[]} arr @param {int32} n */
+      ClearSome: function(arr, n) { for (let i = 0; i < n && i < arr.length; ++i) arr[i] = 0; }
+    };
+    class Counter {
+      constructor() { this.reads = 0; }
+      get four() { this.reads = this.reads + 1; return 4n; }
+      /** @returns {BigInt} */
+      three() { this.reads = this.reads + 1; return 3n; }
+    }
+    /** @param {int32} k @returns {string} */
+    export function plusBig(k) { const a = [5n, 7n]; Ops.ClearSome(a, k); a[0] += 2n; return typeof a[0] + String(a[0]) + String(a[1]); }
+    /** @param {int32} k @returns {string} */
+    export function plusNumber(k) { const a = [5n, 7n]; Ops.ClearSome(a, k); a[0] += 2; return typeof a[0] + String(a[0]) + String(a[1]); }
+    /** @param {int32} k @returns {string} */
+    export function plusInList(k) { const a = [5n]; a.push(7n); Ops.ClearSome(a, k); a[1] ^= 1n; return String(a[0]) + String(a[1]); }
+    /** @param {int32} k @returns {string} */
+    export function calledFirst(k) { const c = new Counter(); const a = [5n]; Ops.ClearSome(a, k); try { const r = a[0] ^ c.three(); return String(r) + "," + c.reads; } catch (e) { return "threw," + c.reads; } }
+    /** @param {int32} k @returns {string} */
+    export function calledInside(k) { const c = new Counter(); const a = [5n]; Ops.ClearSome(a, k); try { const r = a[0] * (c.three() + 1n); return String(r) + "," + c.reads; } catch (e) { return "threw," + c.reads; } }
+    /** @param {int32} k @returns {string} */
+    export function calledByCompound(k) { const c = new Counter(); const a = [5n]; Ops.ClearSome(a, k); try { a[0] -= c.three(); return String(a[0]) + "," + c.reads; } catch (e) { return "threw," + c.reads; } }
+    /** @param {int32} k @returns {string} */
+    export function calledOnTheLeft(k) { const c = new Counter(); const a = [5n]; Ops.ClearSome(a, k); try { const r = c.three() - a[0]; return String(r) + "," + c.reads; } catch (e) { return "threw," + c.reads; } }
+    /** @param {int32} k @returns {string} */
+    export function getterFirst(k) { const c = new Counter(); const a = [5n]; Ops.ClearSome(a, k); try { const r = a[0] + c.four; return String(r) + "," + c.reads; } catch (e) { return "threw," + c.reads; } }
+    /** @param {int32} k @returns {string} */
+    export function changedMeanwhile(k) { let x = 5n; if (k > 0) x = 0; try { const r = x ^ (x = 6, 6n); return String(r) + "," + String(x); } catch (e) { return "threw," + String(x); } }
+    """;
+
+  /// <summary>What node answers to each call of <see cref="Assigned"/> for no element cleared, one, both; <see langword="null"/> where node throws its TypeError.</summary>
+  private static IEnumerable<TestCaseData> AssignedAnswers() {
+    (string, string?[])[] answers = [
+      ("plusBig", ["bigint77", null, null]), ("plusNumber", [null, "number27", "number20"]), ("plusInList", ["56", "06", null]),
+      ("calledFirst", ["6,1", "threw,1", "threw,1"]), ("calledInside", ["20,1", "threw,1", "threw,1"]), ("calledByCompound", ["2,1", "threw,1", "threw,1"]),
+      ("calledOnTheLeft", ["-2,1", "threw,1", "threw,1"]), ("getterFirst", ["9,1", "threw,1", "threw,1"]), ("changedMeanwhile", ["3,6", "threw,6", "threw,6"])
+    ];
+    foreach (var (function, results) in answers)
+      for (var count = 0; count < results.Length; ++count)
+        yield return new TestCaseData(function, count, results[count]).SetName($"{function}({count})");
+  }
+
+  private static readonly Lazy<IrModule> _assigned = new(() => Imported(Assigned));
+
+  private static readonly Lazy<GeneratedCSharp> _compiledAssigned = new(() => GeneratedCSharp.Compile(LegalizedCSharp.Emit(_assigned.Value, CSharpProfile.Default)[0].Content, false));
+
+  [TestCaseSource(nameof(AssignedAnswers))]
+  public void TheInterpreter_ThrowsAfterTheRightOperand_AndStoresWhatAnAssignmentMakes(string function, int count, string? node) {
+    if (node is null)
+      Assert.That(() => IrInterpreter.Call(_assigned.Value, function, [count]), Throws.InstanceOf<IrException>().With.Message.EqualTo(Mixed));
+    else
+      Assert.That(IrInterpreter.Call(_assigned.Value, function, [count]), Is.EqualTo(node));
+  }
+
+  [TestCaseSource(nameof(AssignedAnswers)), Category("Slow")]
+  public void CSharp_ThrowsAfterTheRightOperand_AndStoresWhatAnAssignmentMakes(string function, int count, string? node) {
+    var method = _compiledAssigned.Value.Method(function);
+    if (node is null)
+      Assert.That(() => method.Invoke(null, [count]), Throws.InstanceOf<TargetInvocationException>().With.InnerException.Message.EqualTo(Mixed));
+    else
+      Assert.That(method.Invoke(null, [count]), Is.EqualTo(node));
   }
 
   [TestCaseSource(nameof(Answers))]

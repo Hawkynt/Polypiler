@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Acornima;
 using Acornima.Ast;
@@ -48,6 +49,49 @@ internal sealed partial class Lowering {
     var (once, again) = this.Bound(value.Expr);
     var taken = this.To(new Typed(new IrUnionValue(again, member) { IsTested = true }, part), type, node);
     return new IrConditional(IsMember(once, member), taken, this.Mixed(type));
+  }
+
+  /// <summary>The operand behind one that is a BigInt or a Number, by that one, where it has an effect node runs before it throws the TypeError.</summary>
+  private readonly Dictionary<Node, Node> _followers = [];
+
+  /// <summary>By the operand behind it, the test that a BigInt or a Number holds the other member than the operator takes.</summary>
+  private readonly Dictionary<Node, IrExpr> _mismatches = [];
+
+  /// <summary>Whether evaluating a node may do more than give a value: a call, an allocation, an assignment, a step, or a read through a getter.</summary>
+  private bool Acts(Node node)
+    => Contains(node, part => part is CallExpression or NewExpression or UpdateExpression or AssignmentExpression or AwaitExpression or YieldExpression or TaggedTemplateExpression
+      || part is MemberExpression { Computed: false } member && (types.Names.StaticGetter(member) is not null
+        || types.Of(member.Object).Class is { } owner && Binder.KeyOf(member) is { } key && (owner.Member(MemberKind.Getter, key) is not null || owner.Field(key)?.Getter is not null)));
+
+  /// <summary>
+  /// The member an operator takes of its first operand where the second has an effect: JavaScript evaluates both and then throws the
+  /// TypeError (ECMA-262 §13.15.4), so the value is kept, zero stands for a member it does not hold, and the second operand tests it.
+  /// </summary>
+  private IrExpr FromUnionBefore(Typed value, IrType type, Node node, Node follower) {
+    var kept = new IrLocal($"$t{this._locals.Count}", value.Expr.Type);
+    this._locals.Add(kept);
+    this._bound.Add(kept);
+    var again = new Typed(new IrLocalRef(kept), value.Type);
+    // The member is one of the union, so what it is taken as needs no conversion that could throw.
+    var member = MemberOf(kept.Type, type);
+    this._mismatches[follower] = new IrBinary(IrBinaryOp.NotEqual, new IrUnionTagOf(again.Expr), new IrConst(IrType.I32, member));
+    IrExpr zero = type.IsBigInt ? new IrBigConst(System.Numerics.BigInteger.Zero) : new IrConst(type, 0);
+    return new IrConditional(IsMember(new IrBind(kept, value.Expr), member), new IrUnionValue(again.Expr, member) { IsTested = true }, zero);
+  }
+
+  /// <summary>The second operand of an operator, then the TypeError where the first holds the member the operator does not take.</summary>
+  private IrBlockValue ThenChecked(IrExpr value, IrExpr mismatch) {
+    var statements = new List<IrStmt>();
+    var kept = this.Once(value, statements);
+    // The value is dropped, so the helper of a Number does: it needs no conversion.
+    statements.Add(new IrIf(mismatch, new IrBlock([new IrExprStmt(this.Mixed(IrType.F64))]), null));
+    return new IrBlockValue(new IrBlock(statements), kept);
+  }
+
+  /// <summary>Refuses <c>++</c> and <c>--</c> of a BigInt or a Number, which step each by a one of its own kind.</summary>
+  private void RefuseUnionStep(UpdateExpression step) {
+    if (types.Of(step.Argument).IsBigOrNumber)
+      throw this.Unsupported(step, $"{(step.Operator == Operator.Increment ? "++" : "--")} on {types.Of(step.Argument).Describe()}");
   }
 
   /// <summary>

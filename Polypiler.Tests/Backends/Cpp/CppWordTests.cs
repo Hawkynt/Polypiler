@@ -65,6 +65,14 @@ public sealed class CppWordTests {
     return words;
   }
 
+  /// <summary>A function that only throws returns a word like its calls do, though no BigInt stands in it: the TypeError of an operator on a BigInt or a Number (#3015).</summary>
+  [Test]
+  public void AFunctionThatOnlyThrows_ReturnsAWordAsItsCallsDo() {
+    var words = Same(F("let v = 1n; if (n > 2) v = 2; v += 1n; return String(v);"));
+    var thrower = words.Functions.Single(function => function.Name == "$mixed0");
+    Assert.That(thrower.ReturnType, Is.EqualTo(IrType.U64));
+  }
+
   /// <summary>The variables, parameters and results of a type or of arrays of it, as <c>function.name</c>, a result without a name.</summary>
   private static string[] Of(IrModule module, IrType type) => [.. module.Functions.SelectMany(function => function.Parameters.Concat(function.Locals).Distinct()
     .Where(local => local.Type == type || local.Type == IrType.Array(type)).Select(local => $"{function.Name}.{local.Name}").Concat(function.ReturnType == type ? [function.Name] : []))];

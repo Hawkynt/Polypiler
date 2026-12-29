@@ -28,17 +28,25 @@ internal sealed partial class Lowering {
 
   /// <summary>Lowers an expression where the given coercion is applied to its value.</summary>
   private IrExpr Expression(Node node, Coercion coercion = Coercion.None) {
-    if (this._substitutes.TryGetValue(node, out var substitute))
-      return substitute;
+    // The operand behind a BigInt or a Number: node evaluates it before it throws the TypeError of the first (#3015).
+    if (this._mismatches.Remove(node, out var mismatch))
+      return this.ThenChecked(this.Expression(node, coercion), mismatch);
 
     // An operand that is a BigInt or a Number is the member an operator takes of it (#3015), node's TypeError where it holds the other.
+    // What a compound assignment reads is a substitute, of the union as well.
     if (types.PartAt(node) is { Ir: { } taken } && this._taking.Add(node))
       try {
         var whole = this.Expression(node, coercion);
-        return this.FromUnion(new Typed(whole, JsType.Of(whole.Type)), taken, node);
+        var operand = new Typed(whole, JsType.Of(whole.Type));
+        return !whole.Type.IsUnion ? whole
+          : this._followers.Remove(node, out var follower) ? this.FromUnionBefore(operand, taken, node, follower)
+          : this.FromUnion(operand, taken, node);
       } finally {
         this._taking.Remove(node);
       }
+
+    if (this._substitutes.TryGetValue(node, out var substitute))
+      return substitute;
 
     // The key of a key loop is the constant of the key being written out; a test of it against a literal is decided (#1373).
     if (this.KeyOf(node) is { } key)
@@ -213,6 +221,7 @@ internal sealed partial class Lowering {
   /// array stores, which is not what JavaScript's prefix form yields, so that form is refused.
   /// </summary>
   private IrExpr StepValue(UpdateExpression step) {
+    this.RefuseUnionStep(step);
     if (step.Argument is MemberExpression member && this.FieldStepValue(step, member) is { } field)
       return field;
 
@@ -352,6 +361,9 @@ internal sealed partial class Lowering {
 
     var operation = types.Decide(op, left, right, coercion);
     var operand = operation.Operand!;
+    if (types.PartAt(left) is not null && this.Acts(right))
+      this._followers[left] = right;
+
     IrExpr expression;
     switch (operation.Plan) {
       case Plan.Bitwise:
@@ -430,6 +442,10 @@ internal sealed partial class Lowering {
 
         throw this.Unsupported(whole, $"{OperatorText(op)} on {types.Of(left).Describe()} and {types.Of(right).Describe()}");
     }
+
+    // An operator that reads its operands in another way than one by one would lose the TypeError.
+    if (this._followers.Remove(left) | this._mismatches.Remove(right))
+      throw this.Unsupported(whole, $"{OperatorText(op)} on {types.Whole(left).Describe()} and an operand with an effect");
 
     return new Typed(expression, operation.Result);
   }
