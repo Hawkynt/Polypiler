@@ -299,7 +299,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         changed |= this.Unify();
         changed |= this.RecordFields();
       }
-    } while (this.Promote([.. this.Flowing(models)]));
+    } while (this.Promote([.. this.Flowing(models)]) || this.SettlePresentReads());
 
     this.SettleShapes();
 
@@ -649,13 +649,18 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// </summary>
   private bool Listed(Variable parameter, JsType argument) {
     if (argument is not { Kind: JsKind.Array, IsPlain: true, IsGrowable: true, IsView: false }
-        || parameter.Entry is not { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } entry
-        || parameter.Type is not { Kind: JsKind.Array, IsPlain: true, IsGrowable: false, IsView: false } type
+        || parameter.Entry is not { Kind: JsKind.Array, IsPlain: true, IsView: false } entry
+        || parameter.Type is not { Kind: JsKind.Array, IsPlain: true, IsView: false } type
         || JsType.Join(entry.Element!, argument.Element!).Kind == JsKind.Conflict)
       return false;
 
-    parameter.Entry = entry.Grown;
-    parameter.Type = type.Grown;
+    // The holes of the list passed are holes of the parameter's, which its tests for undefined see (#3952).
+    var holed = argument.Element!.IsHole && !entry.Element!.IsHole;
+    if (!holed && (entry.IsGrowable || type.IsGrowable))
+      return false;
+
+    parameter.Entry = holed ? entry.WithHoles : entry.Grown;
+    parameter.Type = holed ? type.WithHoles : type.Grown;
     this._known.Clear();
     return true;
   }
@@ -718,6 +723,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
     // So does one of BigInts wider than the 64 bits JSDoc states (#2628), as one of 64-bit BigInts that reaches a place of any does (#2527).
     var fitted = element.Kind == given.Kind && element.Kind is JsKind.Number or JsKind.BigInt ? JsType.Join(element, given) : Fitted(element, given);
+    // The holes of a list of arrays passed are holes of the parameter's, which its tests for undefined see (#3952).
+    if (given.IsHole && !fitted.IsHole)
+      fitted = JsType.Holed(fitted);
+
     return fitted == element ? shaped : shaped.IsGrowable ? JsType.ListOf(fitted) : JsType.ArrayOf(fitted, true);
   }
 
@@ -838,7 +847,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     // A list and a typed array of numbers that reach a parameter the function only reads: the list of the elements of both,
     // into which a typed array passed is copied - nobody writes the copy, so nobody sees it is one (#2431).
     if (entry.Kind == JsKind.Conflict && parameter.IsShaped && Copyable(parameter.Entry, shaped)
-        && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.OnlyRead(owner, parameter)) {
+        && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner
+        && this.OnlyRead(owner, parameter, IsOfBytesOrWords(parameter.Entry) || IsOfBytesOrWords(shaped))) {
       entry = JsType.MixedListOf(JsType.Join(parameter.Entry.Element!, shaped.Element!));
       parameter.IsCopiedIn = true;
     }
@@ -864,23 +874,32 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     => first is { Kind: JsKind.Array, IsView: false, Element.Kind: JsKind.Number } && second is { Kind: JsKind.Array, IsView: false, Element.Kind: JsKind.Number }
       && first.IsGrowable != second.IsGrowable;
 
-  /// <summary>Whether its function only reads the elements and the length of a parameter (#2453), see <see cref="OnlyRead"/>.</summary>
-  public bool OnlyReads(Variable parameter) {
-    if (this._readOnly.TryGetValue(parameter, out var known))
+  /// <summary>
+  /// Whether an array may be a typed array, whose <c>slice</c> is a typed array again: it wraps what is stored and keeps its length,
+  /// which the slice of a copy of other elements, or of a list, does not (#3542). One JSDoc states as <c>T[]</c>, which nothing decides, is taken as an Array.
+  /// </summary>
+  public static bool IsOfBytesOrWords(JsType type) => type.IsMixed || type is { Kind: JsKind.Array, IsPlain: false, IsStated: false };
+
+  /// <summary>
+  /// Whether its function only reads the elements and the length of a parameter (#2453), see <see cref="OnlyRead"/>;
+  /// <paramref name="typed"/> says that a typed array is copied into it.
+  /// </summary>
+  public bool OnlyReads(Variable parameter, bool typed = false) {
+    if (this._readOnly.TryGetValue((parameter, typed), out var known))
       return known;
 
     // A parameter handed on to the function that asks is read there while the question is open: a cycle of hand-overs writes nothing
     // the functions on it do not write themselves. Only an answer that rests on no open question is kept, and a no always.
-    if (!this._reading.Add(parameter))
+    if (!this._reading.Add((parameter, typed)))
       return true;
 
     var reads = parameter.IsParameter
-      && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.OnlyRead(owner, parameter)
-      && this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(owner.Parameters.IndexOf(parameter)) is { } overriding && this.OnlyReads(overriding))
+      && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.OnlyRead(owner, parameter, typed)
+      && this.OverridesOf(owner).TrueForAll(below => below.Parameters.ElementAtOrDefault(owner.Parameters.IndexOf(parameter)) is { } overriding && this.OnlyReads(overriding, typed))
       && !this.IsOpen(owner);
-    this._reading.Remove(parameter);
+    this._reading.Remove((parameter, typed));
     if (!reads || this._reading.Count == 0)
-      this._readOnly[parameter] = reads;
+      this._readOnly[(parameter, typed)] = reads;
 
     return reads;
   }
@@ -912,8 +931,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     }
   }
 
-  private readonly Dictionary<Variable, bool> _readOnly = new(ReferenceEqualityComparer.Instance);
-  private readonly HashSet<Variable> _reading = new(ReferenceEqualityComparer.Instance);
+  private readonly Dictionary<(Variable Parameter, bool Typed), bool> _readOnly = [];
+  private readonly HashSet<(Variable Parameter, bool Typed)> _reading = [];
 
   /// <summary>
   /// The parameter a call of a function or a method of the file hands an argument to (#2756), or <see langword="null"/> for a call of
@@ -963,6 +982,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return parent switch {
           MemberExpression { Computed: false } named when named.Property == node => true,
           MemberExpression { Computed: false, Property: Identifier { Name: "length" } } counted when counted.Object == node => true,
+          // The new Array of a slice holds the rows themselves, and a write through it reaches them (#3542).
+          MemberExpression { Computed: false, Property: Identifier { Name: "slice" } } sliced when sliced.Object == node => false,
           MemberExpression { Computed: true } element when element.Object == node => above is VariableDeclarator { Id: Identifier held } declared && declared.Init == parent
             && scope.Bindings.GetValueOrDefault(held) is Variable local && this.OnlyRead(scope, local)
             || above is CallExpression handing && this.HandedTo(scope, handing, element) is { } next && this.OnlyReads(next),
@@ -980,10 +1001,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
   /// <summary>
   /// Whether the function only reads the elements and the length of a parameter (#2431): every use of it takes an element
-  /// that nothing writes, or its length, or hands it on to a parameter of a function or a method of the file that only reads it (#2839). Calling a method of it,
-  /// or writing an element of it, is no read.
+  /// that nothing writes, or its length, or hands it on to a parameter of a function or a method of the file that only reads it (#2839). Calling a method of it but
+  /// <c>slice</c> (#3542), or writing an element of it, is no read.
   /// </summary>
-  private bool OnlyRead(FunctionModel model, Variable parameter) {
+  private bool OnlyRead(FunctionModel model, Variable parameter, bool typed = false) {
     // A nested function reads its own names: one it declares itself is another variable.
     bool Reads(Node node, Node? parent, Node? above, FunctionModel scope) {
       if (node is IFunction nested && node != model.Candidate.Function && this._binders.Keys.FirstOrDefault(inner => inner.Candidate.Function == nested) is { } inner)
@@ -996,7 +1017,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
         // Handed on to a function or a method of the file that only reads it there, it is read (#2756).
         if (parent is CallExpression handing && handing.Callee != node && this.HandedTo(scope, handing, node) is { } handed)
-          return this.OnlyReads(handed);
+          return this.OnlyReads(handed, typed);
         // A variable of the function's own is declared there; what it starts as is no use of it (#2839).
         if (parent is VariableDeclarator { Id: var declared } && declared == node && !parameter.IsParameter)
           return true;
@@ -1017,6 +1038,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
             || parent is NewExpression { Callee: Identifier { Name: var made }, Arguments: [var copied] } && copied == node && TypedArrays.ContainsKey(made)
             || parent is CallExpression { Callee: MemberExpression { Computed: false, Object: Identifier { Name: "Array" }, Property: Identifier { Name: "from" } }, Arguments: [var from] } && from == node)
           return true;
+
+        // slice reads the length and the elements and writes only the new Array (ECMA-262 §23.1.3.28, #3542); its arguments are read on.
+        // The slice of a typed array is one of its own type (§23.2.3.27), which the slice of a copy is not.
+        if (parent is MemberExpression { Computed: false, Property: Identifier { Name: "slice" } } sliced && sliced.Object == node && above is CallExpression slicing && slicing.Callee == parent)
+          return !typed;
 
         return parent is MemberExpression { Object: var held } read && held == node && (read.Computed || read.Property is Identifier { Name: "length" })
           && above switch {
@@ -1101,9 +1127,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       variable.Evidence = evidence;
 
     variable.Type = joined;
-    // A parameter that holds a list or an Array of wider numbers than enter it is that one array, so what enters it holds them as well (#2428).
-    if (variable.IsParameter && joined is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } holds } && variable.Entry is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } entered } entry
-        && entry.IsGrowable == joined.IsGrowable && holds != entered && JsType.Join(entered, holds) == holds) {
+    // A parameter that holds a list or an Array of wider numbers than enter it is that one array, so what enters it holds them as well (#2428),
+    // and so is one that holds BigInts and Numbers where one of either enters it, as an Array of BigInts a helper clears with 0 (#3015).
+    if (variable.IsParameter && joined is { Kind: JsKind.Array, IsPlain: true, Element: { } holds } && variable.Entry is { Kind: JsKind.Array, IsPlain: true, Element: { } entered } entry
+        && (holds.Kind == JsKind.Number && entered.Kind == JsKind.Number || holds.IsBigOrNumber && (entered.Kind is JsKind.Number or JsKind.BigInt || entered.IsBigOrNumber)) && entry.IsGrowable == joined.IsGrowable && holds != entered && JsType.Join(entered, holds) == holds) {
       var widened = joined.IsGrowable ? JsType.ListOf(holds) : JsType.ArrayOf(holds, true);
       variable.Entry = entry.MayBeNull ? JsType.Join(widened, JsType.Null) : widened;
       variable.HoldsWider = true;

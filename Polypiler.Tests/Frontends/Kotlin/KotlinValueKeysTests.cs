@@ -41,6 +41,20 @@ public sealed class KotlinValueKeysTests {
     Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, []), Is.EqualTo(Expected));
   }
 
+  // A data class that holds itself through a nullable property is a key by the fields of each level (#2817).
+  private const string Linked = "data class Node(val v: Int, val next: Node?)\nfun f(a: Int): String = \"\" + setOf(Node(1, Node(a, null)), Node(1, Node(2, null))).size + \" \" + mapOf(Node(a, null) to \"x\")[Node(2, null)]";
+
+  [TestCase(2, "1 x")]
+  [TestCase(3, "2 null")]
+  public void AKeyThatHoldsItsOwnClass_IsKotlins(int a, string expected) {
+    var module = Import(Linked);
+    Assert.Multiple(() => {
+      Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [a])), Is.EqualTo(expected));
+      var text = LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content;
+      Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, [a]), Is.EqualTo(expected), text);
+    });
+  }
+
   [Test]
   public void TheJavaScriptBackend_RefusesValueKeys() {
     var module = Import("data class P(val a: Int)\nfun f(a: Int): Int = setOf(P(a), P(1)).size\n");
