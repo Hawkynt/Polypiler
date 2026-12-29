@@ -171,6 +171,12 @@ public static partial class PowerBasicEmitter {
           return new PbName(this.LocalName(bind.Local));
         case IrInvoke { Callee: IrLambda { Parameters.Count: 0 } lambda, Arguments.Count: 0 } when IsInPlace(lambda):
           return this.InPlace(lambda);
+        case IrHost { Op: IrHostOp.Random }:
+          return new PbName(this.Helper(PowerBasicHelpers.Random));
+        case IrHost { Op: IrHostOp.MonotonicClock }:
+          return new PbName(this.Helper(PowerBasicHelpers.MonotonicClock));
+        case IrHost { Op: IrHostOp.WallClock }:
+          return new PbName(this.Helper(PowerBasicHelpers.WallClock));
         case IrThrowExpression thrown when this.StorageOf(thrown.Type) is not null:
           this.Throw(thrown.Exception);
           return thrown.Type.IsString ? new PbString("") : this.Literal(thrown.Type, 0);
