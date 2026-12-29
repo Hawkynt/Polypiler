@@ -767,7 +767,9 @@ a cache that starts null,
 is an object of a class made for its keys (#2793);
 a top-level `new Array(n)` the top level fills is a variable of the module,
 and `a.fill(v)` as a statement stores into its elements (#2500);
-a property a file adds to objects of a class outside the constructor is a field that starts `undefined` (#2378);
+a property a file adds to objects of a class outside the constructor is a field that starts `undefined`,
+which a copy of the keys of a literal takes too (#2378,
+#3832);
 `Array.isArray` of a field of a required file's class that only `null` reaches is a test of `null` (#2379);
 a file a UMD wrapper requires as a statement of its own is linked before the module,
 with what it does when loaded (#2380),
