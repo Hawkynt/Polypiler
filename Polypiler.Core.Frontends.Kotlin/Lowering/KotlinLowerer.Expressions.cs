@@ -161,7 +161,13 @@ internal sealed partial class KotlinLowerer {
 
   private static bool Fits(Int128 value, IrType type) => value >= IrOperators.Minimum(type) && value <= IrOperators.Maximum(type);
 
-  private IrExpr Expression(KExpression expression, IrType? expected) {
+  private IrExpr Expression(KExpression expression, IrType? expected)
+    => this._ahead.TryGetValue(expression, out var held) ? new IrLocalRef(held)
+      : this.JumpsInside(expression) ? this.InOrder(expression, expected)
+      : this.Ordered(Operands(expression), () => this.InOrder(expression, expected));
+
+  /// <summary>An expression whose operands are lowered where they stand.</summary>
+  private IrExpr InOrder(KExpression expression, IrType? expected) {
     switch (expression) {
       case KInteger integer:
         return Integer(integer, expected);
@@ -529,15 +535,21 @@ internal sealed partial class KotlinLowerer {
     return this.Name(name);
   }
 
+  /// <summary><c>value in container</c> and <c>value !in container</c>.</summary>
+  private IrExpr Membership(KBinary binary) {
+    var value = this.Once(this.Expression(binary.Left, null), "value");
+    var inside = this.OperatorContains(binary.Right, value, binary) ?? this.Contains(binary.Right, value, binary);
+    return binary.Operator == "in" ? inside : new IrUnary(IrUnaryOp.LogicalNot, inside);
+  }
+
   private IrExpr Binary(KBinary binary, IrType? expected) {
     switch (binary.Operator) {
       case "&&" or "||":
         return this.ShortCircuit(binary);
-      case "in" or "!in": {
-        var value = this.Once(this.Expression(binary.Left, null), "value");
-        var inside = this.OperatorContains(binary.Right, value, binary) ?? this.Contains(binary.Right, value, binary);
-        return binary.Operator == "in" ? inside : new IrUnary(IrUnaryOp.LogicalNot, inside);
-      }
+      case "in" or "!in" when this.HoldsJump(binary.Right):
+        return this.After(RangeOperands(binary.Right), () => this.Membership(binary));
+      case "in" or "!in":
+        return this.Membership(binary);
       case ".." or "..<" or "until" or "downTo" or "step":
         return this.ProgressionValue(binary);
       case "?:":
@@ -854,6 +866,9 @@ internal sealed partial class KotlinLowerer {
     if (conditional.Else is null)
       throw Refuse(KotlinFrontend.Control, conditional, "an if without an else has no value");
 
+    if (this.JumpingValue(conditional, [conditional.Then, conditional.Else], expected) is { } jumping)
+      return jumping;
+
     if (Last(conditional.Then) is not { } then || Last(conditional.Else) is not { } otherwise || IsStatements(conditional.Then) || IsStatements(conditional.Else))
       throw Refuse(KotlinFrontend.Control, conditional, "an if whose branches hold statements has a value only as an initializer, an assignment or a return");
 
@@ -956,6 +971,9 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>when</c> as a value of one expression per branch: a chain of conditional values.</summary>
   private IrExpr WhenValue(KWhen choice, IrType? expected) {
+    if (this.JumpingValue(choice, [.. choice.Entries.Select(entry => entry.Body)], expected) is { } jumping)
+      return jumping;
+
     if (choice.Entries.Any(entry => IsStatements(entry.Body)))
       throw Refuse(KotlinFrontend.Control, choice, "a when whose branches hold statements has a value only as an initializer, an assignment or a return");
 
