@@ -12,7 +12,7 @@ namespace Polypiler.Tests.Backends.Cpp;
 
 /// <summary>
 /// What a function is passed stays what it was while the function gives the place it was read from another
-/// value, or lets go what holds that place (#3226). Each function returns what the interpreter gives and the
+/// value, or lets go what holds that place (#3226, #3350). Each function returns what the interpreter gives and the
 /// source says, in C++17, C++20 and C++23.
 /// </summary>
 [TestFixture]
@@ -132,6 +132,81 @@ public sealed class CppLentTests {
     }
     """;
 
+  /// <summary>The places a <c>bigint</c> is read from (#3350), its digits in the value (64 bits) and in an array (700 bits).</summary>
+  private const string BigInts = """
+    export class Counter {
+      /** @param {bigint} start */
+      constructor(start) { /** @type {bigint} */ this.at = start; /** @type {bigint} */ this.fixed = start; }
+      /** @param {bigint} seen @returns {bigint} */
+      reset(seen) { this.at = 1n; return seen + this.at; }
+      /** @param {bigint} seen @returns {bigint} */
+      handOn(seen) { return this.reset(seen) + seen; }
+      /** @param {bigint} read @returns {bigint} */
+      look(read) { return read + this.fixed; }
+      /** @param {bigint} read @param {bigint} other @returns {bigint} */
+      mixed(read, other) { return read * 10n + other; }
+      /** @returns {bigint} */
+      both() { return this.mixed(this.at, this.reset(this.at)); }
+      /** @returns {bigint} */
+      own() { return this.reset(this.at); }
+      /** @returns {bigint} */
+      handed() { return this.handOn(this.at); }
+      /** @returns {bigint} */
+      kept() { return this.look(this.at); }
+    }
+    export class Skipping extends Counter {
+      /** @param {bigint} start */
+      constructor(start) { super(start); }
+      /** @param {bigint} read @returns {bigint} */
+      look(read) { this.at = 9n; return read + this.at; }
+    }
+    export class Holder {
+      constructor() { /** @type {Counter} */ this.head = new Counter(1n << 700n); }
+      /** @param {bigint} seen @returns {bigint} */
+      drop(seen) { this.head = new Counter(2n); return seen >> 690n; }
+      /** @returns {bigint} */
+      run() { return this.drop(this.head.at); }
+    }
+    /** @type {bigint} */
+    let state = 1n << 700n;
+    /** @param {bigint} seen @returns {bigint} */
+    function advance(seen) { state = 3n; return (seen >> 699n) + state; }
+    /** @param {bigint[]} words @param {bigint} seen @returns {bigint} */
+    function clear(words, seen) { words[0] = 0n; return seen; }
+    /** @param {bigint} seen @param {function(): void} change @returns {bigint} */
+    function during(seen, change) { change(); return seen; }
+    /** @param {bigint} a @param {bigint} b @returns {bigint} */
+    function gcd(a, b) { while (b !== 0n) { const rest = a % b; a = b; b = rest; } return a; }
+    /** @param {bigint} added @returns {function(bigint): bigint} */
+    function adder(added) { return (/** @type {bigint} */ value) => value + added; }
+    /** @returns {bigint} */
+    export function own() { return new Counter(5n).own(); }
+    /** @returns {bigint} */
+    export function handed() { return new Counter(5n).handed(); }
+    /** @returns {bigint} */
+    export function kept() { return new Counter(5n).kept(); }
+    /** @returns {bigint} */
+    export function slot() { return new Skipping(5n).kept(); }
+    /** @returns {bigint} */
+    export function object() { return new Holder().run(); }
+    /** @returns {bigint} */
+    export function global() { return advance(state); }
+    /** @returns {bigint} */
+    export function element() { const words = [7n, 8n]; return clear(words, words[0]) + words[0]; }
+    /** @returns {bigint} */
+    export function captured() { let word = 6n; const seen = during(word, () => { word = 1n; }); return seen * 10n + word; }
+    /** @returns {bigint} */
+    export function assigned() { const a = 48n; return gcd(a, 36n) + a; }
+    /** @returns {bigint} */
+    export function twice() { return new Counter(3n).both(); }
+    /** @returns {bigint} */
+    export function closure() { const add = adder(1n << 70n); return add(4n) >> 68n; }
+    """;
+
+  /// <summary>What node v22 gives for each of <see cref="BigInts"/>.</summary>
+  private static readonly (string Name, string Value)[] _bigInts = [("own", "6"), ("handed", "11"), ("kept", "10"), ("slot", "14"), ("object", "1024"), ("global", "5"),
+    ("element", "7"), ("captured", "61"), ("assigned", "60"), ("twice", "34"), ("closure", "4")];
+
   private static readonly string[] _script = ["own", "handed", "either", "name", "data", "global", "element", "grown", "captured"];
   private static readonly int[] _expected = [3, 6, 3, 41, 52, 6, 4, 45, 51];
 
@@ -152,13 +227,13 @@ public sealed class CppLentTests {
       """, output => Assert.That(output, Is.EqualTo(string.Join(' ', expected))));
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void AParameter_KeepsWhatItWasPassed() => Runs(Import(Script), _script, _expected);
 
-  [Test]
+  [Test, Category("Slow")]
   public void AParameter_KeepsWhatItWasPassed_AcrossSlotsAndClosures() => Runs(Import(Indirect), ["slots", "closures"], [33, 31]);
 
-  [Test]
+  [Test, Category("Slow")]
   public void AParameter_KeepsTheValueOfAMap() => Runs(ImportCSharp(Maps), ["Maps"], [41]);
 
   /// <summary>Test design 8 and 9: no copy is made that nobody could see.</summary>
@@ -167,6 +242,35 @@ public sealed class CppLentTests {
     var header = Header(Import(Kept));
     Assert.That(header, Does.Contain("change(const std::string& still)").And.Contain("look(const std::string& read)").And.Contain("rename(const std::string& given)"));
   }
+
+  /// <summary>#3350: a parameter of an integer of any size keeps its value whatever the call replaces.</summary>
+  [Test, Category("Slow")]
+  public void ABigIntParameter_KeepsWhatItWasPassed() {
+    var module = Import(BigInts);
+    Assert.Multiple(() => {
+      foreach (var (name, value) in _bigInts)
+        Assert.That(Eval(module, module.Functions.Single(function => function.IsPublic && function.Name.Split('.')[^1] == name).Name)?.ToString(), Is.EqualTo(value), name);
+    });
+    CompileAndRunAllStandards(module, $$"""
+      #include "snippet.hpp"
+      #include <iostream>
+      int main() { std::cout << {{string.Join(" << ' ' << ", _bigInts.Select(expected => $"snippet::{expected.Name}().to_double()"))}}; }
+      """, output => Assert.That(output, Is.EqualTo(string.Join(' ', _bigInts.Select(expected => expected.Value)))));
+  }
+
+  /// <summary>#3350: a reference where nothing replaces what the parameter names, a value where a call does, where a method of the slot does, or where the function does.</summary>
+  [TestCase("PlyBigInt Counter::mixed(const PlyBigInt& read, const PlyBigInt& other) {")]
+  [TestCase("adder(const PlyBigInt& added) {")]
+  [TestCase("Counter::Counter(const PlyBigInt& start)")]
+  [TestCase("PlyBigInt Counter::reset(PlyBigInt seen) {")]
+  [TestCase("PlyBigInt Counter::look(PlyBigInt read) {")]
+  [TestCase("PlyBigInt Skipping::look(PlyBigInt read) {")]
+  [TestCase("PlyBigInt Holder::drop(PlyBigInt seen) {")]
+  [TestCase("static PlyBigInt advance(PlyBigInt seen) {")]
+  [TestCase("static PlyBigInt clear(std::vector<PlyBigInt>& words, PlyBigInt seen) {")]
+  [TestCase("static PlyBigInt gcd(PlyBigInt a, PlyBigInt b) {")]
+  public void ABigIntParameter_IsAReferenceWhereNothingReplacesWhatItNames(string definition)
+    => Assert.That(CppEmitter.Emit(Legalize(Import(BigInts), CppProfile.Cpp20), CppProfile.Cpp20).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content, Does.Contain(definition));
 
   private static string Header(IrModule module)
     => CppEmitter.Emit(Legalize(module, CppProfile.Cpp20), CppProfile.Cpp20).Single(file => file.Path.EndsWith(".hpp", StringComparison.Ordinal)).Content;
@@ -187,7 +291,7 @@ public sealed class CppLentTests {
     IrExpr argument = way switch {
       "global" => new IrGlobalRef(title),
       "other" => new IrGlobalRef(other),
-      "choice" => new IrConditional(B(true), new IrGlobalRef(other), new IrGlobalRef(title)),
+      "choice" => new IrConditional(new IrIsNone(new IrGlobalRef(maybe)), new IrGlobalRef(other), new IrGlobalRef(title)),
       "coalesce" => new IrCoalesce(new IrGlobalRef(maybe), new IrStrConst("d")),
       "unwrap" => new IrUnwrap(new IrGlobalRef(maybe)),
       "union" => new IrUnionValue(new IrGlobalRef(either), 1),

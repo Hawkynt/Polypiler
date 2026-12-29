@@ -124,11 +124,10 @@ internal static class CorpusLayer {
     start.ArgumentList.Add(script);
     foreach (var argument in arguments)
       start.ArgumentList.Add(argument);
-    using var process = System.Diagnostics.Process.Start(start)!;
-    var error = process.StandardError.ReadToEndAsync();
-    var output = process.StandardOutput.ReadToEnd();
-    process.WaitForExit();
-    return new(process.ExitCode, output, error.Result);
+    var process = ChildProcess.Run(start);
+    var error = process.Stderr;
+    var output = process.Stdout;
+    return new(process.ExitCode, output, error);
   }
 
 }

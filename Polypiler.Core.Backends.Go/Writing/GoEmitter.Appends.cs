@@ -14,7 +14,7 @@ public static partial class GoEmitter {
     /// A loop from 0 up to the length of an array or a list whose passes append its element and do nothing
     /// else, as the one append it is: <c>*l = append(*l, a...)</c>. Where the list, or an object it is read
     /// from, may be <c>nil</c>, the append stands behind <c>if len(a) > 0</c>: a loop without passes never
-    /// touches it. A list appended to itself has no end in the source; here it is doubled.
+    /// touches it. It has a pass where the statement in front has left without one (#3927). A list appended to itself has no end in the source; here it is doubled.
     /// </summary>
     /// <param name="counter">The counter, which nothing but the loop reads.</param>
     /// <param name="first">The value the counter starts with.</param>
@@ -23,16 +23,11 @@ public static partial class GoEmitter {
     /// <param name="step">The step.</param>
     /// <returns>The statement, or <see langword="null"/> for any other loop.</returns>
     private GoStmt? AppendAll(IrLocal counter, IrExpr first, IrExpr condition, IReadOnlyList<IrStmt> body, IrStmt step) {
-      if (first is not IrConst { Value: 0 } || !IsNext(step, counter) || condition is not IrBinary { Op: IrBinaryOp.Less, Left: IrLocalRef { Local: var tested } } test || tested != counter)
+      if (first is not IrConst { Value: 0 } || Limit(counter, condition, step) is not { } limit)
         return null;
 
-      var source = Whole(test.Right) switch {
-        IrArrayLength { Array: var array } when IsSlice(array.Type) => array,
-        IrCollection { Op: IrCollectionOp.ListCount, Arguments: [var list] } => list,
-        _ => null
-      };
-      return source is not null && IsPath(source) && Appended(body) is var (target, value) && Element(value) is var (from, index) && from == source
-        && Whole(index) is IrLocalRef { Local: var read } && read == counter
+      return Measured(limit) is { } source && IsPath(source) && Appended(body) is var (target, value) && Element(value) is var (from, index) && from == source
+        && IsCounter(index, counter)
         ? this.AppendAll(target, source)
         : null;
     }
@@ -54,8 +49,18 @@ public static partial class GoEmitter {
       if (this.IsMade(target))
         return Become(list, Append(Items(list), measured, true));
 
+      if (this._ahead is IrIf { Else: null, Then.Statements: [.., IrReturn or IrThrow], Condition: var left } && IsEmpty(left, source))
+        return Become(list, Append(Items(list), items, true));
+
       return new GoIf(null, new GoBinary(Call(Name("len"), measured), ">", new GoInt(0)), new GoBlock([Become(list, Append(Items(list), items, true))]), null);
     }
+
+    /// <summary>Whether a condition holds wherever an array or a list has no element.</summary>
+    private static bool IsEmpty(IrExpr condition, IrExpr source) => condition switch {
+      IrBinary { Op: IrBinaryOp.LogicalOr } either => IsEmpty(either.Left, source) || IsEmpty(either.Right, source),
+      IrBinary { Op: IrBinaryOp.Equal, Left: var length, Right: IrConst { Value: 0 } } => Measured(length) == source,
+      _ => false
+    };
 
     /// <summary>The list a body appends one value to, and the value; a temporary the append alone reads stands for what it was made from.</summary>
     private static (IrExpr List, IrExpr Value)? Appended(IReadOnlyList<IrStmt> body) {
@@ -102,7 +107,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether a list is there whatever happened before: a variable that only ever holds lists made for it, or such a field of the object of the method.</summary>
     private bool IsMade(IrExpr list) => list switch {
-      IrLocalRef { Local: var local } => this._made.Contains(local),
+      IrLocalRef { Local: var local } => this._made.Contains(local) || this._slices.Contains(local),
       IrFieldLoad { Target: IrLocalRef { Local: var holder }, Field: var field } => holder == this._receiver && this._nulls.HoldsMadeLists(field),
       _ => false
     };

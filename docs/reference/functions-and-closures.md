@@ -34,7 +34,8 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
   Where a view of a new array is held, the array is held in front of it, as a `std::span` does not keep it.
 - **Called in place.** A statement inside an expression that does not run first in its statement, and a function
   expression without parameters called where it is made, are `[&]() -> T { … }()` in C++ (#3241). What only such
-  a lambda names stays a plain variable, without a cell.
+  a lambda names stays a plain variable, without a cell. One that only assigns the variable it gives is the
+  assignment `(t = v)` (#3505); where a closure shares the variable, the value is a copy and the lambda stays.
 - **Captures.** A closure captures variables, never values: a captured local is one storage location
   that the function declaring it and every closure capturing it share. A write after the closure was
   made is seen by it (`Late(2)` is 10), a write by it is seen by everybody (`Counter()` is 123,
@@ -218,6 +219,13 @@ no delegate type for is refused by name (`PLY2656`), as is a lambda of statement
   or a parameter of the function until the block ends (#2374); the import gives it a local of its own,
   renamed in the target. `var` declared twice, or a name declared twice in one block, stays refused
   ("a second declaration of x").
+- A counter a `for (var …)` header declares is one variable of the function, so the block around the
+  loop reads and writes it after the loop, where it holds what the loop left (#3685): the import declares
+  it in front of the loop. A later `for (var …)` or `var` of the name in that block, or in a block inside
+  it, assigns to the same variable; loops whose counter nothing outside them uses keep one each. A read
+  behind a loop of an inner block, which may not have run, or in a function nested after the loop stays
+  refused, also where the module has a variable or a constant of the name: the `var` hides it everywhere
+  in the function.
 - A lambda of a C# 8 or later source may hide a variable of the function around it; the C# backend
   renames the inner one where a C# 7.3 target would refuse the shadowing.
 - In ES5 the environments of the loops of a lambda body are variables of the function the lambda

@@ -125,9 +125,17 @@ internal sealed partial class KotlinLowerer {
       return this.IsChar(left) ? this.Char(held) : held;
     }
 
-    var fallback = binary.Right is KThrowExpression raise
+    // The statements b needs - the body of an inlined also or let - run only where a holds none (#3991).
+    var fallback = this.Branch(() => binary.Right is KThrowExpression raise
       ? new IrThrowExpression(underlying, this.Expression(raise.Value, null))
-      : this.Expression(binary.Right, expected is { IsOptional: true } ? expected : underlying);
+      : this.Expression(binary.Right, expected is { IsOptional: true } ? expected : underlying));
+    // Objects of two classes: the nearest supertype both have (#2921), Movie? ?: Show? an Item?.
+    if (fallback is not IrThrowExpression && this.SharedSupertype(left.Type, fallback.Type) is { Underlying: { } common } shared && common != underlying) {
+      left = this.Coerce(left, shared, binary.Left);
+      underlying = common;
+      fallback = this.Coerce(fallback, fallback.Type.IsOptional ? shared : common, binary.Right);
+    }
+
     if (fallback.Type.IsOptional && fallback.Type != left.Type)
       throw Refuse(KotlinFrontend.Type, binary, $"the elvis operator of a {left.Type} and a {fallback.Type}, whose common type the imported subset does not have");
 

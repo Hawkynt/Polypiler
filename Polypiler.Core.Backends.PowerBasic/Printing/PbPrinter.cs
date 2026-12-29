@@ -184,7 +184,7 @@ public static class PbPrinter {
     Trivia(text, statement.Leading, depth);
     switch (statement) {
       case PbLocal local:
-        Line(text, depth, "LOCAL " + string.Join(", ", local.Variables.Select(Variable)));
+        Line(text, depth, (local.IsStatic ? "STATIC " : "LOCAL ") + string.Join(", ", local.Variables.Select(Variable)));
         break;
       case PbAssign assign:
         Line(text, depth, Expression(assign.Target) + " = " + Expression(assign.Value));
@@ -266,6 +266,9 @@ public static class PbPrinter {
         break;
       case PbPrint print:
         Line(text, depth, "PRINT " + Expression(print.Value));
+        break;
+      case PbRandomize randomize:
+        Line(text, depth, "RANDOMIZE " + Expression(randomize.Seed));
         break;
       default:
         throw new ArgumentException($"The statement '{statement.GetType().Name}' cannot be printed.", nameof(statement));

@@ -128,7 +128,8 @@ public sealed class CrossLanguageRunner(ISandbox sandbox, IToolchainResolver too
   private RunResult Violated(StepResult step, RunPlan plan, string directory) {
     var limits = plan.Limits;
     var (outcome, diagnostic) = step.End switch {
-      StepEnd.TimedOut => (RunOutcome.TimedOut, Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, (long)limits.WallTime.TotalMilliseconds)),
+      StepEnd.TimedOut => (RunOutcome.TimedOut, Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", (long)limits.WallTime.TotalMilliseconds)),
+      StepEnd.CpuExceeded => (RunOutcome.TimedOut, Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "processor time", (long)limits.CpuTime!.Value.TotalMilliseconds)),
       StepEnd.MemoryExceeded => (RunOutcome.MemoryExceeded, Diagnostic.Create(RunnerDiagnostics.MemoryLimitExceeded, null, limits.MemoryBytes)),
       _ => (RunOutcome.OutputExceeded, Diagnostic.Create(RunnerDiagnostics.OutputLimitExceeded, null, limits.OutputBytes))
     };

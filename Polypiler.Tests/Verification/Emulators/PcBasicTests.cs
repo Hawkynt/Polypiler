@@ -22,7 +22,7 @@ namespace Polypiler.Tests.Verification.Emulators;
 public sealed class PcBasicTests {
 
   private static readonly byte[] _print1 = [0xFF, 0x09, 0x00, 0x0A, 0x00, 0x91, 0x20, 0x12, 0x00, 0x00, 0x00, 0x1A];
-  private static readonly Diagnostic _timeLimit = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 5000L);
+  private static readonly Diagnostic _timeLimit = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 5000L);
 
   private static RunResult Wrote(params byte[] bytes)
     => Run(RunOutcome.Completed, 0) with { Collected = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal) { ["OUT"] = bytes } };

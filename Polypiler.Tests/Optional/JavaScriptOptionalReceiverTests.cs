@@ -46,6 +46,8 @@ public sealed class JavaScriptOptionalReceiverTests {
     export function unguarded(n) { let x = null; if (n > 0) x = BigInt(n); return x.toString(2); }
     /** @param {number} n */
     export function number(n) { let y = null; if (n > 0) y = n; return y.toString(16); }
+    /** @param {number} n */
+    export function plain(n) { let y = null; if (n > 0) y = n; return y.toString(); }
     class S {
       constructor() { this._r = null; }
       /** @param {BigInt|null} value */
@@ -98,6 +100,8 @@ public sealed class JavaScriptOptionalReceiverTests {
   [TestCase("unguarded", 0.0, null, true)]
   [TestCase("number", 255.0, "ff", false)]
   [TestCase("number", 0.0, null, true)]
+  [TestCase("plain", 255.0, "255", false)]
+  [TestCase("plain", 0.0, null, true)]
   public void AReceiverThatMayBeNull_TrapsWhereNodeThrows(string function, double n, string? expected, bool throws) {
     if (throws) {
       Assert.That(() => IrInterpreter.Call(_module.Value, function, [n]), Throws.Exception, "interpreted");

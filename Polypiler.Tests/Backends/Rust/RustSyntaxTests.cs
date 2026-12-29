@@ -153,6 +153,55 @@ public sealed class RustSyntaxTests {
     Assert.That(RustPrinter.Print(new RsInlineModule("m", [])), Is.EqualTo("mod m {\n}\n"));
   }
 
+  /// <summary>A statement that starts with an if and goes on with a method call, a field or `?` reads as rustc reads it: one expression (#3372).</summary>
+  [TestCase(".")]
+  [TestCase("?")]
+  public void AStatementThatStartsWithAnIf_ReadsOnAfterIt(string next) {
+    var choice = new RsIf(P("c"), new RsBlock([], new RsCall(P("Some"), [P("a")])), new RsBlockExpression(new RsBlock([], P("None"))));
+    RsExpression chain = next == "." ? new RsMethodCall(new RsField(new RsMethodCall(choice, "expect", [new RsString("NullReference")]), "key"), "set", [L("2")]) : new RsTry(choice);
+    var text = Function(new RsBlock([new RsExpressionStatement(chain)], L("0")));
+    var read = RustSyntaxReader.Read(text);
+    Assert.That(RustPrinter.Print(read), Is.EqualTo(text));
+    Assert.That(RustSyntaxRewriter.DescendantsAndSelf(read).OfType<RsBlock>().First(block => block.Statements.Count == 1).Statements.Single(),
+      Is.InstanceOf<RsExpressionStatement>().With.Property(nameof(RsExpressionStatement.Expression)).InstanceOf(next == "." ? typeof(RsMethodCall) : typeof(RsTry)));
+  }
+
+  /// <summary>Boundary: an operator after a statement that starts with an if starts the next statement, as `*x = 1;` does in rustc.</summary>
+  [Test]
+  public void AnOperatorAfterAStatementThatStartsWithAnIf_StartsTheNextStatement() {
+    var body = RustSyntaxReader.Read("fn f(x: &mut u32) { if c { g(); } else { h(); } *x = 1; }").Items.OfType<RsFunction>().Single().Body;
+    Assert.That(body.Statements, Has.Count.EqualTo(2));
+    Assert.That(body.Statements[0], Is.InstanceOf<RsExpressionStatement>().With.Property(nameof(RsExpressionStatement.Expression)).InstanceOf<RsIf>());
+    Assert.That(body.Statements[1], Is.InstanceOf<RsExpressionStatement>().With.Property(nameof(RsExpressionStatement.Expression)).InstanceOf<RsAssign>());
+  }
+
+  /// <summary>A statement that starts with an if, goes on with postfix forms and stores through an index reads as rustc reads it: one assignment (#3796).</summary>
+  [Test]
+  public void AStatementThatStartsWithAnIf_ReadsAnIndexAndAnAssignmentAfterItsPostfixForms() {
+    var choice = new RsIf(P("c"), new RsBlock([], new RsCall(P("Some"), [P("a")])), new RsBlockExpression(new RsBlock([], P("None"))));
+    var place = new RsIndex(new RsMethodCall(new RsField(new RsMethodCall(choice, "expect", [new RsString("NullReference")]), "estimate"), "borrow_mut", []), P("i"));
+    var text = Function(new RsBlock([new RsExpressionStatement(new RsAssign(place, "=", L("0.0")))], L("0")));
+    var read = RustSyntaxReader.Read(text);
+    Assert.That(RustPrinter.Print(read), Is.EqualTo(text));
+    Assert.That(read.Items.OfType<RsFunction>().Single().Body.Statements.Single(),
+      Is.InstanceOf<RsExpressionStatement>().With.Property(nameof(RsExpressionStatement.Expression)).InstanceOf<RsAssign>());
+  }
+
+  /// <summary>Each block kind, each first postfix form and each operator after them reads as one statement of the operator's node (#3796).</summary>
+  [TestCase("if c { a } else { b }.f = 1;", typeof(RsAssign))]
+  [TestCase("if c { a } else { b }.f += 1;", typeof(RsAssign))]
+  [TestCase("if c { a } else { b }.len() + 1;", typeof(RsBinary))]
+  [TestCase("if c { a } else { b }? as u32;", typeof(RsCast))]
+  [TestCase("if c { a } else { b }.f..2;", typeof(RsRange))]
+  [TestCase("match x { _ => a }.f = 1;", typeof(RsAssign))]
+  [TestCase("{ a }.f[0] = 1;", typeof(RsAssign))]
+  [TestCase("if c { a } else { b }.f[0];", typeof(RsIndex))]
+  public void AStatementThatStartsWithABlock_ReadsTheOperatorsAfterItsPostfixForms(string statement, Type node) {
+    var body = RustSyntaxReader.Read($"fn f() {{ {statement} }}").Items.OfType<RsFunction>().Single().Body;
+    Assert.That(body.Statements.Single(), Is.InstanceOf<RsExpressionStatement>().With.Property(nameof(RsExpressionStatement.Expression)).InstanceOf(node));
+  }
+
+  [TestCase("fn f() { if c { a } else { b }.f = ; }")]
   [TestCase("fn f( {}")]
   [TestCase("union U {}")]
   [TestCase("fn f() { a b }")]

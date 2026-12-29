@@ -10,7 +10,8 @@ using static Polypiler.Tests.Backends.Jvm.JvmTestRunner;
 namespace Polypiler.Tests.Backends.Jvm;
 
 /// <summary>
-/// The low word of 64-bit arithmetic is computed on <c>int</c> (#3259). The oracles are the 64-bit arithmetic of .NET and
+/// The low word of 64-bit arithmetic is computed on <c>int</c> (#3259), and so are quotients, shifts to the right and
+/// comparisons of operands that fit one (#3731). The oracles are the 64-bit arithmetic of .NET and
 /// the verifier of java.
 /// </summary>
 [TestFixture]
@@ -46,6 +47,7 @@ public sealed class JvmLowWordTests {
     IrConvert convert => Wrap(convert.Type, Value(convert.Operand, locals)),
     IrUnary { Op: IrUnaryOp.Negate } unary => Wrap(unary.Type, unchecked(-Value(unary.Operand, locals))),
     IrUnary unary => Wrap(unary.Type, ~Value(unary.Operand, locals)),
+    IrConditional choice => Value(Value(choice.Condition, locals) != 0 ? choice.WhenTrue : choice.WhenFalse, locals),
     IrBinary binary => Wrap(binary.Type, Value(binary, Value(binary.Left, locals), Value(binary.Right, locals))),
     _ => throw new NotSupportedException(expression.GetType().Name)
   };
@@ -60,6 +62,15 @@ public sealed class JvmLowWordTests {
     IrBinaryOp.ShiftLeft => left << (int)right,
     IrBinaryOp.ShiftRight when binary.Type.Integral == IrType.U64 => (long)((ulong)left >> (int)right),
     IrBinaryOp.ShiftRight => left >> (int)right,
+    IrBinaryOp.ShiftRightLogical => left >>> (int)right,
+    IrBinaryOp.Divide => binary.Type.Integral == IrType.U64 ? (long)((ulong)left / (ulong)right) : left / right,
+    IrBinaryOp.Remainder => binary.Type.Integral == IrType.U64 ? (long)((ulong)left % (ulong)right) : left % right,
+    IrBinaryOp.Equal => left == right ? 1 : 0,
+    IrBinaryOp.NotEqual => left != right ? 1 : 0,
+    IrBinaryOp.LessOrEqual => left <= right ? 1 : 0,
+    IrBinaryOp.Greater => left > right ? 1 : 0,
+    IrBinaryOp.GreaterOrEqual => left >= right ? 1 : 0,
+    IrBinaryOp.Less => left < right ? 1 : 0,
     _ => throw new NotSupportedException(binary.Op.ToString())
   });
 
@@ -135,6 +146,18 @@ public sealed class JvmLowWordTests {
     Assert.That(code.Contains("lshl"), Is.EqualTo(!onInt));
   }
 
+  /// <summary>A choice of two integers that need no conversion is one of <c>int</c> (#3463); one of a <c>long</c> stays one, cut once.</summary>
+  [Test]
+  public void AChoice_IsOfIntsWhereNeitherSideIsCut() {
+    var less = Bin(IrBinaryOp.Less, R(_x), R(_y));
+    var ints = Bin(IrBinaryOp.Add, new IrConditional(less, Long(_i), Long(_u)), I64(1));
+    var longs = new[] { new IrConditional(less, R(_x), Long(_i)), new IrConditional(less, Long(_i), R(_x)) };
+    Assert.That(Code(new IrConditional(less, Long(_i), I64(1))), Does.Not.Contain("i2l").And.Not.Contain("l2i"));
+    foreach (var choice in longs)
+      Assert.That(Code(choice).Count(instruction => instruction == "l2i"), Is.EqualTo(1));
+    AgreesWithDotNet([To(IrType.I32, ints), .. longs.Select(value => To(IrType.I32, value))], JvmProfile.Default);
+  }
+
   /// <summary>Test design 3: a count that is no constant may be 32 or more.</summary>
   [Test]
   public void AnUnknownCount_StaysOnLong() => Assert.That(Code(Bin(IrBinaryOp.ShiftLeft, Long(_i), R(_i))), Does.Contain("lshl").And.Not.Contain("ishl"));
@@ -153,6 +176,130 @@ public sealed class JvmLowWordTests {
   public void WhatHighBitsReach_StaysOnLong(IrBinaryOp op, string instruction) {
     var count = op is IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical ? I(3) : I64(3);
     Assert.That(Code(Bin(IrBinaryOp.Add, Bin(op, R(_x), count), I64(1))).Where(name => name == instruction || name == "iadd"), Is.EqualTo(new[] { instruction, "iadd" }));
+  }
+
+  /// <summary>A number from 0 to 15, one from -8 to 7 and one of a byte, as 64-bit integers.</summary>
+  private static IrExpr Nibble(IrType type) => To(type, Bin(IrBinaryOp.And, R(_i), I(15)));
+
+  private static IrExpr Signed() => Bin(IrBinaryOp.Subtract, Nibble(IrType.I64), I64(8));
+
+  private static readonly IrBinaryOp[] _comparisons = [IrBinaryOp.Equal, IrBinaryOp.NotEqual, IrBinaryOp.Less, IrBinaryOp.LessOrEqual, IrBinaryOp.Greater, IrBinaryOp.GreaterOrEqual];
+
+  private static IEnumerable<TestCaseData> IntArithmetic() {
+    IrExpr plus(IrExpr left, long right) => Bin(IrBinaryOp.Add, left, I64(right));
+    IrExpr any = Long(_i);
+    IEnumerable<(string Name, IrExpr Value, string[] Code)> cases = [
+      ("remainder", Bin(IrBinaryOp.Remainder, plus(Nibble(IrType.I64), 4), I64(5)), ["iload_0", "bipush", "iand", "iconst_4", "iadd", "iconst_5", "irem", "ireturn"]),
+      ("remainder of any int", Bin(IrBinaryOp.Remainder, any, I64(5)), ["iload_0", "iconst_5", "irem", "ireturn"]),
+      ("remainder of a negative", Bin(IrBinaryOp.Remainder, Signed(), I64(3)), ["iload_0", "bipush", "iand", "bipush", "isub", "iconst_3", "irem", "ireturn"]),
+      ("remainder of u64", Bin(IrBinaryOp.Remainder, Nibble(IrType.U64), U64(5)), ["iload_0", "bipush", "iand", "iconst_5", "irem", "ireturn"]),
+      ("quotient", Bin(IrBinaryOp.Divide, any, I64(4)), ["iload_0", "iconst_4", "idiv", "ireturn"]),
+      ("quotient by a byte", Bin(IrBinaryOp.Divide, any, Bin(IrBinaryOp.Add, Nibble(IrType.I64), I64(1))), ["iload_0", "iload_0", "bipush", "iand", "iconst_1", "iadd", "idiv", "ireturn"]),
+      ("remainder of a remainder", Bin(IrBinaryOp.Remainder, plus(Bin(IrBinaryOp.Remainder, any, I64(5)), 5), I64(5)), ["iload_0", "iconst_5", "irem", "iconst_5", "iadd", "iconst_5", "irem", "ireturn"]),
+      ("shift", Bin(IrBinaryOp.ShiftRight, any, I(2)), ["iload_0", "iconst_2", "ishr", "ireturn"]),
+      ("shift by 31", Bin(IrBinaryOp.ShiftRight, any, I(31)), ["iload_0", "bipush", "ishr", "ireturn"]),
+      ("shift by 63", Bin(IrBinaryOp.ShiftRight, any, I(63)), ["iload_0", "bipush", "ishr", "ireturn"]),
+      ("shift by 64", Bin(IrBinaryOp.ShiftRight, any, I(66)), ["iload_0", "iconst_2", "ishr", "ireturn"]),
+      ("logical shift", Bin(IrBinaryOp.ShiftRightLogical, Nibble(IrType.I64), I(2)), ["iload_0", "bipush", "iand", "iconst_2", "ishr", "ireturn"]),
+      ("one long that fits", Bin(IrBinaryOp.Remainder, Bin(IrBinaryOp.And, R(_x), I64(255)), I64(5)), ["lload_1", "l2i", "sipush", "iand", "iconst_5", "irem", "ireturn"])
+    ];
+    return cases.Select(entry => new TestCaseData(entry.Value, entry.Code).SetArgDisplayNames(entry.Name));
+  }
+
+  /// <summary>Test design 1, 6 and 9 of #3731: what fits an <c>int</c> is divided and shifted as one.</summary>
+  [TestCaseSource(nameof(IntArithmetic))]
+  public void WhatFitsAnInt_IsDividedOnInt(object value, string[] code) => Assert.That(Code((IrExpr)value), Is.EqualTo(code));
+
+  private static IEnumerable<TestCaseData> LongArithmetic() {
+    IrExpr sum(long by) => Bin(IrBinaryOp.Add, Long(_i), I64(by));
+    IEnumerable<(string Name, IrExpr Value, string Instruction)> cases = [
+      ("a sum above int", Bin(IrBinaryOp.Remainder, sum(1), I64(5)), "lrem"),
+      ("a difference below int", Bin(IrBinaryOp.Divide, sum(-1), I64(5)), "ldiv"),
+      ("a divisor above int", Bin(IrBinaryOp.Remainder, Long(_i), I64(1L << 31)), "lrem"),
+      ("the smallest int by -1", Bin(IrBinaryOp.Divide, Long(_i), I64(-1)), "ldiv"),
+      ("the smallest int by any", Bin(IrBinaryOp.Remainder, Long(_i), Long(_i)), "lrem"),
+      ("a u32", Bin(IrBinaryOp.Remainder, To(IrType.I64, To(IrType.U32, R(_i))), I64(5)), "lrem"),
+      ("a negative u64", Bin(IrBinaryOp.Remainder, To(IrType.U64, R(_i)), U64(5)), "remainderUnsigned"),
+      ("two longs", Bin(IrBinaryOp.Remainder, Bin(IrBinaryOp.And, R(_x), I64(255)), Bin(IrBinaryOp.Or, Bin(IrBinaryOp.And, R(_y), I64(255)), I64(1))), "lrem"),
+      ("a shifted sum", Bin(IrBinaryOp.ShiftRight, sum(1), I(1)), "lshr"),
+      ("a logical shift of a negative", Bin(IrBinaryOp.ShiftRightLogical, Long(_i), I(1)), "lushr"),
+      ("a shift by a variable", Bin(IrBinaryOp.ShiftRight, Long(_i), R(_i)), "lshr")
+    ];
+    return cases.Select(entry => new TestCaseData(entry.Value, entry.Instruction).SetArgDisplayNames(entry.Name));
+  }
+
+  /// <summary>Test design 4, 5 and 9 of #3731: what may leave <c>int</c>, or overflow in it, stays on <c>long</c>.</summary>
+  [TestCaseSource(nameof(LongArithmetic))]
+  public void WhatMayLeaveInt_StaysOnLong(object value, string instruction) {
+    var code = Code((IrExpr)value);
+    Assert.That(code, instruction == "remainderUnsigned" ? Does.Contain("invokestatic") : Does.Contain(instruction));
+    Assert.That(code, Has.None.EqualTo("irem").And.None.EqualTo("idiv").And.None.EqualTo("ishr"));
+  }
+
+  /// <summary>Test design 4 of #3731: the last sum and the last difference that are an <c>int</c>.</summary>
+  [TestCase(IrBinaryOp.Add, int.MaxValue - 15L, true), TestCase(IrBinaryOp.Add, int.MaxValue - 14L, false)]
+  [TestCase(IrBinaryOp.Subtract, 1L << 31, true), TestCase(IrBinaryOp.Subtract, (1L << 31) + 1, false)]
+  public void ASum_IsAnIntUpToTheEndsOfInt(IrBinaryOp op, long by, bool onInt)
+    => Assert.That(Code(Bin(IrBinaryOp.Remainder, Bin(op, Nibble(IrType.I64), I64(by)), I64(5))).Contains("irem"), Is.EqualTo(onInt));
+
+  /// <summary>Test design 2 of #3731: two 64-bit integers that fit are compared as <c>int</c>s, and one with 0 by its sign.</summary>
+  [Test]
+  public void WhatFitsAnInt_IsComparedOnInt() {
+    string[] Compare(IrExpr left, IrExpr right) => Code(new IrConditional(Bin(IrBinaryOp.Less, left, right), I64(1), I64(0)));
+    Assert.Multiple(() => {
+      Assert.That(Compare(Long(_i), I64(5)).Take(3), Is.EqualTo(new[] { "iload_0", "iconst_5", "if_icmpge" }));
+      Assert.That(Compare(Bin(IrBinaryOp.Remainder, Signed(), I64(4)), I64(0)).Skip(5).Take(3), Is.EqualTo(new[] { "iconst_4", "irem", "ifge" }));
+      Assert.That(Compare(Nibble(IrType.U64), U64(5)), Does.Not.Contain("invokestatic").And.Contain("if_icmpge"));
+      // A long is no int without a conversion, and the largest number of a side may be one too many.
+      Assert.That(Compare(Bin(IrBinaryOp.And, R(_x), I64(255)), I64(5)), Does.Contain("lcmp"));
+      Assert.That(Compare(Long(_i), R(_x)), Does.Contain("lcmp"));
+      Assert.That(Compare(Bin(IrBinaryOp.Add, Long(_i), I64(1)), I64(5)), Does.Contain("lcmp"));
+      Assert.That(Compare(Long(_i), I64(1L << 31)), Does.Contain("lcmp"));
+      Assert.That(Compare(To(IrType.U64, R(_i)), U64(5)), Does.Contain("invokestatic"));
+    });
+  }
+
+  /// <summary>Test design 8 of #3731: a trap that the range excludes is not tested for, one below 0 is where the target is unsigned.</summary>
+  [Test]
+  public void ATrapTheRangeExcludes_HasNoCheck() {
+    Assert.That(Code(Signed(), IrConversion.Trap), Is.EqualTo(new[] { "iload_0", "bipush", "iand", "bipush", "isub", "ireturn" }));
+    Assert.That(Code(Bin(IrBinaryOp.Subtract, Long(_i), I64(1)), IrConversion.Trap), Does.Contain("invokestatic"));
+    Assert.That(Code(To(IrType.I64, To(IrType.U32, Signed(), IrConversion.Trap))), Does.Contain("athrow"));
+  }
+
+  /// <summary>Test design 5, 6 and 10 of #3731: every operation on operands inside and outside of <c>int</c>.</summary>
+  [TestCaseSource(typeof(JvmProfile), nameof(JvmProfile.Names))]
+  public void EveryQuotientShiftAndComparison_IsTheOneOfDotNet(string profile) {
+    IrExpr[] signed = [Long(_i), Signed(), Long(_u), Long(_b), Long(_s), Bin(IrBinaryOp.Add, Long(_i), I64(1)), Bin(IrBinaryOp.Subtract, Long(_i), I64(1)), new IrUnary(IrUnaryOp.Negate, Long(_i)), R(_x)];
+    IrExpr[] unsigned = [To(IrType.U64, R(_i)), Nibble(IrType.U64), To(IrType.U64, R(_u)), To(IrType.U64, R(_b)), To(IrType.U64, R(_x))];
+    // Never 0; -1 only beside a dividend that is not the smallest long.
+    IrExpr[] divisors = [I64(3), I64(-7), I64(int.MinValue), I64(1L << 31), Bin(IrBinaryOp.Or, Nibble(IrType.I64), I64(1)), Bin(IrBinaryOp.Or, Long(_b), I64(16))];
+    int[] counts = [0, 1, 31, 32, 63, 64];
+    IrExpr[] results = [
+      .. signed.SelectMany(left => divisors.SelectMany(right => new[] { Bin(IrBinaryOp.Divide, left, right), Bin(IrBinaryOp.Remainder, left, right) })),
+      .. signed.Take(8).SelectMany(left => new[] { Bin(IrBinaryOp.Divide, left, I64(-1)), Bin(IrBinaryOp.Remainder, left, I64(-1)) }),
+      .. unsigned.SelectMany(left => new IrExpr[] { U64(3), U64(1ul << 31), Bin(IrBinaryOp.Or, Nibble(IrType.U64), U64(1)) }.SelectMany(right => new[] { Bin(IrBinaryOp.Divide, left, right), Bin(IrBinaryOp.Remainder, left, right) })),
+      .. signed.Concat(unsigned).SelectMany(left => counts.SelectMany(count => new[] { Bin(IrBinaryOp.ShiftRight, left, I(count)), Bin(IrBinaryOp.ShiftRightLogical, left, I(count)) })),
+      .. signed.SelectMany(left => signed.Append(I64(0)).Append(I64(int.MaxValue)).SelectMany(right => _comparisons.Select(op => new IrConditional(Bin(op, left, right), I64(1), I64(0)))))
+    ];
+    AgreesWithDotNet([.. results.Select((value, index) => To(index % 5 == 4 ? IrType.I16 : IrType.I32, value))], JvmProfile.Parse(profile));
+  }
+
+  /// <summary>Test design 7 of #3731: a division by 0 on <c>int</c> throws as the one on <c>long</c>.</summary>
+  [Test]
+  public void ADivisionByZero_Throws() {
+    IrFunction Of(string name, IrBinaryOp op) => Function(name, IrType.I32, [_i], new IrReturn(To(IrType.I32, Bin(op, I64(9), Long(_i)))));
+    var module = new IrModule("Zero", [Of("Quotient", IrBinaryOp.Divide), Of("Remainder", IrBinaryOp.Remainder)]);
+    Assert.That(JvmMethodLengths.Instructions(module).Values.SelectMany(code => code), Does.Contain("idiv").And.Contain("irem").And.Not.Contain("ldiv").And.Not.Contain("lrem"));
+    Assert.That(RunHarness(JvmEmitter.Emit(module), """
+      public class Harness {
+        public static void main(String[] args) {
+          System.out.print(Zero.Quotient(-2) + " " + Zero.Remainder(-2));
+          try { System.out.print(Zero.Quotient(0)); } catch (ArithmeticException thrown) { System.out.print(" !"); }
+          try { System.out.print(Zero.Remainder(0)); } catch (ArithmeticException thrown) { System.out.print(" !"); }
+        }
+      }
+      """), Is.EqualTo("-4 1 ! !"));
   }
 
   /// <summary>Test design 7: a conversion that traps is left out where its operand always fits, by type or by its bounds.</summary>
@@ -200,22 +347,58 @@ public sealed class JvmLowWordTests {
     Assert.That(Code(Bin(IrBinaryOp.And, R(_x), I64(0x7FFFFFFF))), Is.EqualTo(new[] { "lload_1", "l2i", "ldc", "iand", "ireturn" }));
   }
 
-  /// <summary>Test design 9: random expressions of up to five levels.</summary>
-  [Test]
-  public void RandomExpressions_AgreeWithDotNet() {
-    var random = new Random(3259);
+  /// <summary>Random 64-bit expressions of up to so many levels over the parameters and the values at the ends of the types.</summary>
+  private static Func<IrType, int, IrExpr> RandomWide(Random random) {
     IrLocal[] narrower = [_i, _u, _b, _s];
-    IrExpr Wide(IrType type, int depth) => (depth == 0 ? random.Next(3) : random.Next(12)) switch {
+    return Wide;
+
+    IrExpr Wide(IrType type, int depth) => (depth == 0 ? random.Next(3) : random.Next(15)) switch {
       0 => new IrConst(type, _values[random.Next(_values.Length)]),
       1 => To(type, R(narrower[random.Next(narrower.Length)])),
       2 => To(type, R(random.Next(2) == 0 ? _x : _y)),
       3 => new IrUnary(IrUnaryOp.BitNot, Wide(type, depth - 1)),
       4 => Bin(IrBinaryOp.ShiftLeft, Wide(type, depth - 1), I(random.Next(70))),
       5 => Bin(IrBinaryOp.ShiftRight, Wide(type, depth - 1), I(random.Next(70))),
+      12 => Bin(random.Next(2) == 0 ? IrBinaryOp.Divide : IrBinaryOp.Remainder, Wide(type, depth - 1), new IrConst(type, random.Next(2) == 0 ? 7 : 1L << 31)),
+      13 => new IrConditional(Bin(_comparisons[type == IrType.I64 ? random.Next(6) : random.Next(2)], Wide(type, depth - 1), Wide(type, depth - 1)), Wide(type, 0), Wide(type, 0)),
+      14 => Bin(IrBinaryOp.ShiftRightLogical, Wide(type, depth - 1), I(random.Next(70))),
       6 => To(type, To(_narrow[random.Next(_narrow.Length)], Wide(type == IrType.I64 ? IrType.U64 : IrType.I64, depth - 1))),
       _ => Bin(_closed[random.Next(_closed.Length)], Wide(type, depth - 1), Wide(type, depth - 1))
     };
-    AgreesWithDotNet([.. Enumerable.Range(0, 400).Select(index => (IrExpr)To(_narrow[index % _narrow.Length], Wide(index % 2 == 0 ? IrType.I64 : IrType.U64, 5)))], JvmProfile.Default);
+  }
+
+  /// <summary>Test design 3 of #3731: what .NET computes for a random expression, and for each part of it, is in its range.</summary>
+  [Test]
+  public void Range_HoldsWhatDotNetComputes() {
+    var random = new Random(3731);
+    var (wide, bounds, outside, narrowed) = (RandomWide(random), new JvmValueBounds(), new List<string>(), 0);
+    for (var round = 0; round < 3_000; ++round) {
+      var expression = wide(round % 2 == 0 ? IrType.I64 : IrType.U64, 4);
+      foreach (var part in IrTree.Nodes(expression).Where(node => node.Type.IsInteger)) {
+        var (min, max) = bounds.Range(part);
+        narrowed += min > IrOperators.Minimum(part.Type) || max < IrOperators.Maximum(part.Type) ? 1 : 0;
+        for (var row = 0; row < _values.Length; ++row) {
+          var (first, second, third) = (_values[row], _values[(row + 5) % _values.Length], _values[random.Next(_values.Length)]);
+          var bits = Value(part, new Dictionary<IrLocal, long> {
+            [_i] = Wrap(IrType.I32, first), [_u] = Wrap(IrType.U32, second), [_b] = Wrap(IrType.U8, second), [_s] = Wrap(IrType.I16, third), [_x] = second, [_y] = third
+          });
+          var value = part.Type == IrType.U64 ? (Int128)(ulong)bits : bits;
+          if (value < min || value > max)
+            outside.Add($"{part}: {value} is not in {min} to {max}");
+        }
+      }
+    }
+
+    Assert.That(outside.Take(3), Is.Empty);
+    Assert.That(narrowed, Is.GreaterThan(3_000), "the check says nothing where every range is the one of the type");
+  }
+
+  /// <summary>Test design 9: random expressions of up to five levels.</summary>
+  [Test]
+  public void RandomExpressions_AgreeWithDotNet() {
+    var random = new Random(3259);
+    var wide = RandomWide(random);
+    AgreesWithDotNet([.. Enumerable.Range(0, 400).Select(index => (IrExpr)To(_narrow[index % _narrow.Length], wide(index % 2 == 0 ? IrType.I64 : IrType.U64, 5)))], JvmProfile.Default);
   }
 
 }

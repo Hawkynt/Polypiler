@@ -51,6 +51,8 @@ public static partial class JvmEmitter {
       this._functions = module.Functions.ToDictionary(f => f.Name, StringComparer.Ordinal);
       this._foreignFunctions = module.ForeignFunctions.ToDictionary(f => f.Name, StringComparer.Ordinal);
       this._bigConstants = BigConstants(module);
+      this._wordFields = new(module);
+      this._ownArrays = new(() => new(module));
 
       foreach (var decl in module.Types) {
         if (decl is IrInterfaceType iface) {
@@ -753,6 +755,12 @@ public static partial class JvmEmitter {
       }
 
       private void EmitIf(IrIf conditional) {
+        if (Decided(conditional.Condition) is { } known) {
+          if ((known ? conditional.Then : conditional.Else) is { } taken)
+            this.EmitStmt(taken);
+          return;
+        }
+
         var elseLabel = this.Code.DefineLabel();
         this.EmitJump(conditional.Condition, false, elseLabel);
         this.EmitStmt(conditional.Then);
@@ -768,10 +776,13 @@ public static partial class JvmEmitter {
       }
 
       private void EmitWhile(IrWhile loop) {
+        if (Decided(loop.Condition) == false)
+          return;
+
         var condLabel = this.Code.DefineLabel();
         var breakLabel = this.Code.DefineLabel();
         this.Code.MarkLabel(condLabel);
-        this.EmitLoopTest(loop.Condition, false, breakLabel);
+        this.EmitJump(loop.Condition, false, breakLabel);
         this._controls.Push((breakLabel, condLabel, this._finallyBlocks.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
@@ -788,31 +799,20 @@ public static partial class JvmEmitter {
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.MarkLabel(condLabel);
-        this.EmitLoopTest(loop.Condition, true, bodyLabel);
+        this.EmitJump(loop.Condition, true, bodyLabel);
         this.Code.MarkLabel(breakLabel);
       }
 
-      /// <summary>
-      /// Jumps to <paramref name="target"/> where the condition is <paramref name="when"/>. The constant true
-      /// is not tested: a jump behind the loop, which nothing takes, may have no instruction to go to.
-      /// </summary>
-      private void EmitLoopTest(IrExpr condition, bool when, JvmLabel target) {
-        if (condition is IrConst { Value: 1 }) {
-          if (when)
-            this.Code.EmitGoto(target);
-          return;
-        }
-
-        this.EmitJump(condition, when, target);
-      }
-
       private void EmitFor(IrFor loop) {
+        if (Decided(loop.Condition) == false)
+          return;
+
         var condLabel = this.Code.DefineLabel();
         var stepLabel = this.Code.DefineLabel();
         var breakLabel = this.Code.DefineLabel();
         this.EmitClonePerIterationCells(loop.PerIteration);
         this.Code.MarkLabel(condLabel);
-        this.EmitLoopTest(loop.Condition, false, breakLabel);
+        this.EmitJump(loop.Condition, false, breakLabel);
         this._controls.Push((breakLabel, stepLabel, this._finallyBlocks.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
@@ -1160,6 +1160,10 @@ public static partial class JvmEmitter {
           case IrConvert conv:
             this.EmitConvert(conv);
             break;
+          case IrConditional choice when Decided(choice.Condition) is { } known:
+            this.EmitExpr(known ? choice.WhenTrue : choice.WhenFalse);
+            this.Code.CoerceStackTop(this.VTypeOf(choice.Type));
+            break;
           case IrConditional choice: {
             var falseLabel = this.Code.DefineLabel();
             var endLabel = this.Code.DefineLabel();
@@ -1338,20 +1342,24 @@ public static partial class JvmEmitter {
       }
 
       private void EmitNewArray(IrNewArray create) {
-        var lenSlot = this.Code.AllocateLocal(VType.Int);
-        this.EmitExpr(create.Length);
-        this.Code.EmitStore(lenSlot, VType.Int);
-        this.Code.EmitLoad(lenSlot, VType.Int);
-        var okLabel = this.Code.DefineLabel();
-        this.Code.EmitBranch(JvmOpcode.Ifge, okLabel);
-        this.EmitThrowOverflow("Array length must not be negative.");
-        this.Code.MarkLabel(okLabel);
-        this.Code.EmitLoad(lenSlot, VType.Int);
+        this.EmitArrayLength(create.Length, "Array length must not be negative.");
         var elem = create.Type.Element!;
+        var lenSlot = (ushort)0;
+        if (elem.StructType is { HasDefault: true }) {
+          lenSlot = this.Code.AllocateLocal(VType.Int);
+          this.Code.EmitDup();
+          this.Code.EmitStore(lenSlot, VType.Int);
+        }
+
         this._owner.EmitArrayAlloc(this.Code, elem, this.Names.Descriptor(create.Type));
         if (elem.IsBigInt) {
           this.Code.EmitDup();
           this._owner.EmitBigConstant(this.Code, BigInteger.Zero);
+          this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/util/Arrays", "fill", "([Ljava/lang/Object;Ljava/lang/Object;)V", 2);
+        } else if (IrUnions.Fresh(elem) is { } fresh) {
+          // A new element of a union is its first member's zero (#3015); a value is never changed in place, so the elements share it.
+          this.Code.EmitDup();
+          this.EmitExpr(fresh);
           this.Code.EmitInvoke(JvmOpcode.Invokestatic, "java/util/Arrays", "fill", "([Ljava/lang/Object;Ljava/lang/Object;)V", 2);
         } else if (elem.StructType is { HasDefault: true } st) {
           var arrVType = this.VTypeOf(create.Type);
@@ -1378,6 +1386,22 @@ public static partial class JvmEmitter {
           this.Code.MarkLabel(loopEnd);
           this.Code.EmitLoad(arrSlot, arrVType);
         }
+      }
+
+      /// <summary>
+      /// The length of a new array on the stack. A negative one traps with the text; <see cref="JvmValueBounds"/> tells
+      /// where it cannot be negative and needs no test (#3529).
+      /// </summary>
+      private void EmitArrayLength(IrExpr length, string text) {
+        this.EmitExpr(length);
+        if (this._bounds.IsNeverNegative(length))
+          return;
+
+        var okLabel = this.Code.DefineLabel();
+        this.Code.EmitDup();
+        this.Code.EmitBranch(JvmOpcode.Ifge, okLabel);
+        this.EmitThrowOverflow(text);
+        this.Code.MarkLabel(okLabel);
       }
 
       private void EmitCall(IrCall call) {
@@ -1450,6 +1474,10 @@ public static partial class JvmEmitter {
       }
 
       private void EmitUnbox(IrType underlying) {
+        // Like EmitBox: an arbitrary-precision integer is in no box (#2850).
+        if (underlying.IsBigInt)
+          return;
+
         var (boxClass, unboxMethod) = JvmTypeMapper.BoxInfo(underlying);
         var primDesc = this.Names.Descriptor(underlying);
         this.Code.EmitInvoke(JvmOpcode.Invokevirtual, boxClass, unboxMethod, $"(){primDesc}", 0, this.VTypeOf(underlying));
@@ -1513,6 +1541,11 @@ public static partial class JvmEmitter {
       private void EmitUnary(IrUnary unary) {
         if (unary.Operand.Type.IsBigInt) {
           this.EmitBigUnary(unary);
+          return;
+        }
+
+        if (unary.Op == IrUnaryOp.LogicalNot && Decided(unary) is { } known) {
+          this.Code.EmitConstInt(known ? 1 : 0);
           return;
         }
 
@@ -1639,6 +1672,11 @@ public static partial class JvmEmitter {
       private void EmitCheckedArithmetic(IrBinaryOp op, IrType type, IrExpr left, IrExpr right) {
         this.EmitExpr(left);
         this.EmitExpr(right);
+        this.EmitCheckedOperation(op, type);
+      }
+
+      /// <summary>The checked operation of the two values on the stack.</summary>
+      private void EmitCheckedOperation(IrBinaryOp op, IrType type) {
         if (type.IsSigned) {
           var method = op switch {
             IrBinaryOp.AddChecked => "addExact",
@@ -1815,14 +1853,21 @@ public static partial class JvmEmitter {
       /// Whether <c>idiv</c>, <c>irem</c> and their forms for <c>long</c> give the quotient (#3133): of an unsigned type
       /// where no operand uses the sign bit, of a signed one where the operands cannot be the minimum and -1.
       /// </summary>
-      private bool NeedsNoDivisionCheck(IrType type, IrExpr left, IrExpr right) {
-        var (dividend, divisor) = (this._bounds.IsNeverNegative(left), this._bounds.IsNeverNegative(right));
-        return type.IsSigned
-          ? dividend || divisor || right is IrConst { Value: not -1 } || (left is IrConst { Value: var number } && number != (long)IrOperators.Minimum(type))
-          : dividend && divisor;
+      private bool NeedsNoDivisionCheck(IrType type, IrExpr left, IrExpr right)
+        => type.IsSigned ? this.NeverOverflows(type, left, right) : this._bounds.IsNeverNegative(left) && this._bounds.IsNeverNegative(right);
+
+      /// <summary>Whether a signed quotient is never the one of the minimum of its type and -1, which the type does not hold.</summary>
+      private bool NeverOverflows(IrType type, IrExpr left, IrExpr right) {
+        var divisor = this._bounds.Range(right);
+        return this._bounds.Range(left).Min > IrOperators.Minimum(type) || divisor.Min > -1 || divisor.Max < -1;
       }
 
       private void EmitShortCircuit(IrBinary binary) {
+        if (Decided(binary.Left) is not null || Decided(binary.Right) is not null) {
+          this.EmitPartlyDecided(binary);
+          return;
+        }
+
         var shortLabel = this.Code.DefineLabel();
         var endLabel = this.Code.DefineLabel();
         var decides = binary.Op == IrBinaryOp.LogicalOr;
@@ -1834,12 +1879,33 @@ public static partial class JvmEmitter {
         this.Code.MarkLabel(endLabel);
       }
 
+      /// <summary>The value of an and or an or with a constant operand (#3517): the other operand, or what the constant decides.</summary>
+      private void EmitPartlyDecided(IrBinary binary) {
+        var decides = binary.Op == IrBinaryOp.LogicalOr;
+        if (Decided(binary) is { } known) {
+          this.Code.EmitConstInt(known ? 1 : 0);
+        } else if (Decided(binary.Left) is not null) {
+          this.EmitExpr(binary.Right);
+        } else {
+          this.EmitExpr(binary.Left);
+          if (Decided(binary.Right) != decides)
+            return;
+
+          this.Code.EmitPop();
+          this.Code.EmitConstInt(decides ? 1 : 0);
+        }
+      }
+
       private void EmitConvert(IrConvert conv) {
+        if (conv.Type == IrType.U64 && this._owner._wordFields.IsHeldLoad(conv.Operand)) {
+          this.EmitWordField((IrFieldLoad)conv.Operand);
+          return;
+        }
+
         var src = conv.Operand.Type.Integral;
         var dst = conv.Type.Integral;
         // An unsigned number without the sign bit is the signed one, and one the target holds is not cut (#3133).
-        var bound = src.IsInteger ? this._bounds.Of(conv.Operand) : null;
-        var fits = dst.IsInteger && bound <= (ulong)IrOperators.Maximum(dst);
+        var fits = src.IsInteger && dst.IsInteger && this._bounds.Fits(conv.Operand, dst);
         if (src.IsLong && dst.IsInteger && !dst.IsLong && (fits || conv.Contract == IrConversion.Wrap) && this.TryEmitLowWord(conv.Operand)) {
           this.EmitIntWrapConvert(IrType.I32, fits ? IrType.I32 : dst);
           return;

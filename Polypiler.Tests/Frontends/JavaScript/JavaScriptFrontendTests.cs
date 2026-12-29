@@ -526,7 +526,6 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("return a.length;", "a as an array, which is number")]
   [TestCase("return d[t];", "boolean as an index")]
   [TestCase("return d[d];", "uint8[] as an index")]
-  [TestCase("return typeof f(a, u, c, t, d);", "typeof of an operand with an effect")]
   [TestCase("return void a;", "void")]
   [TestCase("return delete a.x;", "delete")]
   [TestCase("return t !== d;", "!== on boolean and uint8[]")]
