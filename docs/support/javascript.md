@@ -935,4 +935,15 @@ an operator takes the member of its other operand's kind and throws node's `Type
 `Number`,
 `===` and a test of truth ask the tag,
 and an operator on two such values is refused by name (#3015);
-`toString` of a number or a `BigInt` that may be absent traps where node throws its TypeError (#2996).
+`toString` of a number or a `BigInt` that may be absent traps where node throws its TypeError (#2996);
+a field of `this` that `if (!this.f) throw`,
+`if (this.f === null) return`,
+an `||` of such tests,
+`if (this.f && …)` or `?:` proves present reads present behind the test,
+while neither the test nor anything between may write it,
+directly or through a function,
+constructor,
+field initializer,
+getter,
+setter,
+generator or callback it may run (#2995).
