@@ -41,6 +41,12 @@ public sealed class CppDecidedConditionSteps : IDisposable {
   [Then(@"^the decided C\+\+ has a constant condition$")]
   public void HasOne() => Assert.That(File.ReadAllText(this.Source), Does.Match(Constant));
 
+  [Then(@"^the decided C\+\+ contains ""(.*)""$")]
+  public void Contains(string text) => Assert.That(File.ReadAllText(this.Source), Does.Contain(text));
+
+  [Then(@"^the decided C\+\+ does not contain ""(.*)""$")]
+  public void ContainsNot(string text) => Assert.That(File.ReadAllText(this.Source), Does.Not.Contain(text));
+
   [Then(@"^""f"" of the decided C\+\+ gives (-?\d+) for (-?\d+) and (-?\d+) for (-?\d+)$")]
   public void Gives(int first, int of, int second, int other) {
     new RequiresToolchainAttribute("gcc").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));

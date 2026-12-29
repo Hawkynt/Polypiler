@@ -240,6 +240,110 @@ public sealed class CppDecidedConditionTests {
     });
   }
 
+  private static IrExpr? Compared(IrBinaryOp op, IrType type, long constant, IrExpr? left = null) {
+    var comparison = Bin(op, left ?? R(L("v", type)), new IrConst(type, constant));
+    return CppWideRanges.Answer(comparison) is { } answer ? B(answer) : null;
+  }
+
+  /// <summary>On the least and the most number of each type, and one inside of them (#4267).</summary>
+  [Test]
+  public void AComparisonWithTheEndOfAType_IsAnswered_OneInsideOfItIsNot() => Assert.Multiple(() => {
+    foreach (var (type, least, most) in new[] {
+      (IrType.U8, 0L, 255L), (IrType.I8, -128, 127), (IrType.U16, 0, 65535), (IrType.I16, -32768, 32767),
+      (IrType.U32, 0, uint.MaxValue), (IrType.I32, int.MinValue, int.MaxValue), (IrType.U64, 0, -1), (IrType.I64, long.MinValue, long.MaxValue)
+    }) {
+      Assert.That(Compared(IrBinaryOp.Less, type, least), Is.EqualTo(_no), $"{type} < least");
+      Assert.That(Compared(IrBinaryOp.GreaterOrEqual, type, least), Is.EqualTo(_yes), $"{type} >= least");
+      Assert.That(Compared(IrBinaryOp.Greater, type, most), Is.EqualTo(_no), $"{type} > most");
+      Assert.That(Compared(IrBinaryOp.LessOrEqual, type, most), Is.EqualTo(_yes), $"{type} <= most");
+      foreach (var (op, value) in new[] {
+        (IrBinaryOp.LessOrEqual, least), (IrBinaryOp.Greater, least), (IrBinaryOp.Less, least + 1), (IrBinaryOp.Equal, least), (IrBinaryOp.NotEqual, least),
+        (IrBinaryOp.GreaterOrEqual, most), (IrBinaryOp.Less, most), (IrBinaryOp.Greater, most - 1), (IrBinaryOp.Equal, most), (IrBinaryOp.NotEqual, most)
+      })
+        Assert.That(Compared(op, type, value), Is.Null, $"{type} {op} {value}");
+    }
+  });
+
+  [Test]
+  public void AWidenedNumber_HasTheRangeOfWhatItWas() {
+    IrExpr Wide(IrType type, params IrType[] through) => through.Aggregate((IrExpr)R(L("v", type)), (value, next) => new IrConvert(next, value));
+    Assert.Multiple(() => {
+      Assert.That(Compared(IrBinaryOp.Less, IrType.I32, 0, Wide(IrType.U8, IrType.I32)), Is.EqualTo(_no));
+      Assert.That(Compared(IrBinaryOp.Equal, IrType.I32, -1, Wide(IrType.U8, IrType.I32)), Is.EqualTo(_no));
+      Assert.That(Compared(IrBinaryOp.NotEqual, IrType.I32, 256, Wide(IrType.U8, IrType.I32)), Is.EqualTo(_yes));
+      Assert.That(Compared(IrBinaryOp.Equal, IrType.I32, 255, Wide(IrType.U8, IrType.I32)), Is.Null);
+      Assert.That(Compared(IrBinaryOp.Greater, IrType.I32, 255, Wide(IrType.U8, IrType.U16, IrType.I32)), Is.EqualTo(_no), "twice");
+      Assert.That(Compared(IrBinaryOp.Greater, IrType.U32, 127, Wide(IrType.I8, IrType.U32)), Is.Null, "-1 is a large number");
+      Assert.That(Compared(IrBinaryOp.Less, IrType.I8, 0, Wide(IrType.U8, IrType.I8)), Is.Null, "200 is a number below zero");
+      Assert.That(Compared(IrBinaryOp.Less, IrType.I32, 0, Wide(IrType.F64, IrType.I32)), Is.Null, "of a float");
+      Assert.That(CppWideRanges.Answer(Bin(IrBinaryOp.Less, F64(1), F64(0))), Is.Null, "floats");
+      Assert.That(CppWideRanges.Answer(Bin(IrBinaryOp.Add, U(1), U(2))), Is.Null, "no comparison");
+    });
+  }
+
+  [Test]
+  public void ABranchTheTypesDecide_IsNotWritten() {
+    var word = new IrConvert(IrType.U32, R(_x));
+    Assert.Multiple(() => {
+      Assert.That(Text(new IrIf(Bin(IrBinaryOp.Less, word, U(0)), Block(Set(1)), null), _end), Is.EqualTo("  return x;"));
+      Assert.That(Text(new IrIf(Bin(IrBinaryOp.Less, word, U(0)), Block(Set(1)), Block(Set(2))), _end), Is.EqualTo("  x = 2;\n  return x;"));
+      Assert.That(Text(new IrIf(Or(Bin(IrBinaryOp.Less, word, U(0)), R(_t)), Block(Set(1)), null), _end), Is.EqualTo("  if (t) {\n    x = 1;\n  }\n  return x;"));
+      Assert.That(Text(new IrIf(Bin(IrBinaryOp.LessOrEqual, word, U(0)), Block(Set(1)), null), _end), Does.Contain("if ("));
+      Assert.That(Text(TargetPassOptions.None, new IrIf(Bin(IrBinaryOp.Less, word, U(0)), Block(Set(1)), null), _end), Does.Contain("if (false)"));
+    });
+  }
+
+  /// <summary>What the operands do is done in front of the branch, in their order.</summary>
+  [Test]
+  public void WhatADecidedTestDoes_IsStillDone() {
+    IrExpr Called(long value) => new IrConvert(IrType.I32, new IrCall("h", IrType.U8, [I(value)]));
+    var log = new IrGlobal("log", IrType.I32, I(0));
+    IrModule Of(IrExpr test, IrBlock? otherwise) => new("M", [
+      Function("f", IrType.I32, [_x], new IrIf(test, Block(Set(1)), otherwise), new IrReturn(Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, new IrGlobalRef(log), I(10)), R(_x)))),
+      Function("h", IrType.U8, [_y], new IrGlobalAssign(log, Bin(IrBinaryOp.Add, Bin(IrBinaryOp.Multiply, new IrGlobalRef(log), I(10)), R(_y))), new IrReturn(new IrConvert(IrType.U8, R(_y))))
+    ]) { Globals = [log] };
+    Assert.Multiple(() => {
+      foreach (var (test, otherwise, count, result) in new (IrExpr, IrBlock?, int, int)[] {
+        (Bin(IrBinaryOp.Less, Called(3), I(0)), null, 1, 37),
+        (Bin(IrBinaryOp.Less, Called(3), I(0)), Block(Set(2)), 1, 32),
+        (Bin(IrBinaryOp.GreaterOrEqual, Called(3), I(0)), Block(Set(2)), 1, 31),
+        (Bin(IrBinaryOp.Greater, new IrConvert(IrType.I64, Called(3)), new IrConvert(IrType.I64, Called(4))), null, 0, 347)
+      }) {
+        var module = Of(test, otherwise);
+        var decided = Decided(module);
+        Assert.That(decided.Functions[0].Body.Statements.OfType<IrExprStmt>().Count(), Is.EqualTo(count));
+        Assert.That(decided.Functions[0].Body.Statements.OfType<IrIf>().Count(), Is.EqualTo(1 - count));
+        Assert.That(Eval(module, "f", 7), Is.EqualTo(result), "before");
+        Assert.That(Eval(decided, "f", 7), Is.EqualTo(result), "after");
+      }
+    });
+  }
+
+  /// <summary>g++ warns of a conversion and of an element nobody reads (#4267).</summary>
+  [Test]
+  public void AValueNobodyReads_HasNoConversion_UnlessItMayTrap() {
+    var items = L("a", IrType.Array(IrType.I32));
+    var called = new IrCall("n", IrType.F64, [R(_x)]);
+    var module = new IrModule("M", [
+      Function("f", IrType.Void, [_x],
+        new IrExprStmt(new IrConvert(IrType.F64, new IrConvert(IrType.I32, called, IrConversion.Saturate))),
+        new IrExprStmt(new IrConvert(IrType.F64, new IrConvert(IrType.I32, called, IrConversion.Trap))),
+        new IrDeclare(items, new IrNewArray(items.Type, I(2))),
+        new IrExprStmt(new IrArrayLoad(R(items), I(1))),
+        new IrExprStmt(new IrArrayLoad(R(items), R(_x)))),
+      Function("n", IrType.F64, [_x], new IrReturn(new IrConvert(IrType.F64, R(_x))))
+    ]);
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var source = CppEmitter.Emit(module).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
+    var lines = source[source.LastIndexOf("void f(", StringComparison.Ordinal)..].Split('\n').Select(line => line.Trim()).ToList();
+    Assert.Multiple(() => {
+      Assert.That(lines[1], Is.EqualTo("n(x);"));
+      Assert.That(lines[2], Does.Match(@"^ply_\w+<.*>\(n\(x\)\);$"));
+      Assert.That(lines[4], Is.EqualTo("static_cast<void>(a[1]);"));
+      Assert.That(lines[5], Is.EqualTo("ply_at(a, x);"));
+    });
+  }
+
   /// <summary>The branches the writer leaves out, whether the pass ran or not.</summary>
   [Test]
   public void AnEmptyBranch_IsNotWritten_WhereTheOtherTestSaysAsMuch() {

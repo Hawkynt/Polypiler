@@ -30,3 +30,32 @@ Feature: C++ has no condition the types decide
       | option              |
       | --opt none          |
       | --disable-opt O0005 |
+
+  Scenario Outline: A test the type of a number decides is not written
+    Given the decided module "function word(a, b) { return (a | (b << 8)) >>> 0; } export function f(n) { const d = new Uint8Array([n | 0, 1]); const w = word(d[0], d[1]); if (w < 0) throw new Error('negative'); let k = 0; for (let i = 0; i < d.length; i++) if (d[i] === -1) k++; return w + k; }"
+    When the decided module is translated to C++ with "<option>"
+    Then the decided C++ does not contain "negative"
+    And "f" of the decided C++ gives 261 for 5 and 510 for -2
+
+    Examples:
+      | option              |
+      | --profile cpp/cpp17 |
+      | --profile cpp/cpp20 |
+      | --profile cpp/cpp23 |
+
+  Scenario Outline: A test inside the range of the type is written
+    Given the decided module "function word(a, b) { return (a | (b << 8)) >>> 0; } export function f(n) { const d = new Uint8Array([n | 0, 0]); const w = word(d[0], d[1]); if (w <= 0) return -1; return w; }"
+    When the decided module is translated to C++ with "<option>"
+    Then the decided C++ contains "return -1;"
+    And "f" of the decided C++ gives -1 for 0 and 254 for -2
+
+    Examples:
+      | option              |
+      | --profile cpp/cpp20 |
+      | --opt none          |
+
+  Scenario: The conversion of a number nobody reads is not written
+    Given the decided module "class G { constructor(n) { this.n = n; } _step() { /** @type {uint32} */ let s = 0; for (let i = 0; i < 4; i++) s ^= (this.n >> i) & 1; this.n = this.n + 1 | 0; return s; } run() { for (let i = 0; i < 3; i++) this._step(); return (this._step() & 255) + this.n; } } export function f(n) { return new G(n | 0).run(); }"
+    When the decided module is translated to C++ with "--profile cpp/cpp20"
+    Then the decided C++ does not contain "static_cast<double>(this->step());"
+    And "f" of the decided C++ gives 10 for 5 and 3 for -2

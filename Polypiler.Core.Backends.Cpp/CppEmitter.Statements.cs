@@ -133,8 +133,8 @@ public static partial class CppEmitter {
           text.Append(pad).Append("static_cast<void>(").Append(this.EmitAlone(value)).Append(");\n");
           break;
 
-        case IrExprStmt exprStmt:
-          text.Append(pad).Append(this.EmitAlone(exprStmt.Expression)).Append(";\n");
+        case IrExprStmt { Expression: var value }:
+          text.Append(pad).Append(this.EmitUnread(value)).Append(";\n");
           break;
 
         case IrIf @if:

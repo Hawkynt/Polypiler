@@ -98,8 +98,8 @@ public static partial class CppEmitter {
     if (IntegralFloatNarrowing.Run(FloatCounters.Run(whole, passes), IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
       module = CppOperatorCalls.WithoutEmptied(module, decides ? CppDecidedConditions.Decide(narrowed) : narrowed);
     // The words behind the trees: what is left of the floats is read as a word or is none. The next O0030 computes with them.
-    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default))
-      module = IntegralFloatNarrowing.Run(CppWordNumbers.Run(module), IrType.I64, passes);
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && IntegralFloatNarrowing.Run(CppWordNumbers.Run(module), IrType.I64, passes) is var words && !ReferenceEquals(words, module))
+      module = decides ? CppOperatorCalls.WithoutEmptied(module, CppDecidedConditions.Decide(words)) : words;
     // Again behind O0030: an index and a length that were floats are integers now, which have ranges and names.
     module = CppListStores.Settle(module);
     module = CppInPlace.Lower(IrMissingSets.ToStructs(module));
