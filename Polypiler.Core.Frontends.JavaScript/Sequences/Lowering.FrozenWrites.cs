@@ -37,6 +37,8 @@ internal sealed partial class Lowering {
         return (element.Object, "a step of an element");
       case UnaryExpression { Operator: Operator.Delete, Argument: MemberExpression element } when this.IsPlainArray(element.Object):
         return (element.Object, "delete of an element");
+      case CallExpression applied when Binder.PushApply(applied) is { Receiver: var receiver } && this.IsPlainArray(receiver):
+        return (receiver, "push");
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } called } when _mutating.Contains(method) && this.IsPlainArray(called.Object):
         return (called.Object, method);
       default:

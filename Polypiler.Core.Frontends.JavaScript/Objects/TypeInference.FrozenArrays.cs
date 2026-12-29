@@ -122,7 +122,8 @@ internal sealed partial class TypeInference {
     if (places.Freezes.Count == 0)
       return Freezing.Never;
 
-    if (!places.ByNode.TryGetValue(array, out var cell))
+    // Copies of one function share its nodes: the place is the one of the copy the write stands in, where it has one.
+    if (!places.Values.TryGetValue((model, array), out var cell) && !places.ByNode.TryGetValue(array, out cell))
       return Freezing.Possible;
 
     var root = Find(cell);
@@ -461,19 +462,41 @@ internal sealed partial class TypeInference {
   /// </summary>
   private static void Propagate(FrozenPlaces places, IReadOnlyList<(Cell From, Cell To)> flows, Dictionary<Cell, HashSet<CallExpression>> into) {
     var edges = new HashSet<(Cell From, Cell To)>();
-    var pending = new Queue<(Cell From, Cell To)>();
-    void Edge(Cell from, Cell to) {
+    var next = new Dictionary<Cell, List<Cell>>(ReferenceEqualityComparer.Instance);
+    bool Edge(Cell from, Cell to) {
       var key = (Find(from), Find(to));
-      if (key.Item1 != key.Item2 && edges.Add(key))
-        pending.Enqueue(key);
+      if (key.Item1 == key.Item2 || !edges.Add(key))
+        return false;
+
+      if (!next.TryGetValue(key.Item1, out var targets))
+        next[key.Item1] = targets = [];
+
+      targets.Add(key.Item2);
+      return true;
     }
 
     foreach (var (from, to) in flows)
       Edge(from, to);
 
-    while (pending.TryDequeue(out var edge))
-      if (edge.From.Element is { } given && edge.To.Element is { } taken)
-        Edge(given, taken);
+    // The elements flow with the Array. A place that only hands it on - a parameter returned or passed as it is - has no place of
+    // elements of its own, so they flow to the nearest places behind it that have one.
+    for (var grown = true; grown;) {
+      grown = false;
+      foreach (var start in next.Keys.Where(cell => cell.Element is not null).ToList()) {
+        var seen = new HashSet<Cell>(ReferenceEqualityComparer.Instance) { start };
+        var pending = new Stack<Cell>(next[start]);
+        while (pending.TryPop(out var at)) {
+          if (!seen.Add(at))
+            continue;
+
+          if (at.Element is { } taken)
+            grown |= Edge(start.Element!, taken);
+          else if (next.TryGetValue(at, out var onward))
+            foreach (var cell in onward)
+              pending.Push(cell);
+        }
+      }
+    }
 
     var back = new Dictionary<Cell, HashSet<CallExpression>>(ReferenceEqualityComparer.Instance);
     var ahead = new Dictionary<Cell, HashSet<CallExpression>>(ReferenceEqualityComparer.Instance);
@@ -641,6 +664,13 @@ internal sealed partial class TypeInference {
 
         return;
       case ExpressionStatement expression:
+        // A yielded value is an element of what the generator gives, and so is every element of what yield* goes over (#3477).
+        if (expression.Expression is YieldExpression { Argument: { } produced } yielding) {
+          var given = this.FrozenValue(places, model, produced);
+          places.Flows.Add((yielding.Delegate ? ElementOf(given) : given, ElementOf(this.PlaceOf(places, model))));
+          return;
+        }
+
         this.FrozenValue(places, model, expression.Expression);
         return;
       case ReturnStatement { Argument: { } returned }:
@@ -733,7 +763,15 @@ internal sealed partial class TypeInference {
     var holder = this.FrozenValue(places, model, member.Object);
     if (member.Computed) {
       this.FrozenValue(places, model, member.Property);
-      return this.Of(member.Object).Kind == JsKind.Array ? ElementOf(holder) : Unfollowed();
+      if (this.Of(member.Object).Kind == JsKind.Array)
+        return ElementOf(holder);
+
+      // A field by a key: the one a copy by key or a literal names, else any of them, as well as what the file does not follow (#2955).
+      var place = Unfollowed();
+      foreach (var field in this.KeyedFields(member))
+        places.Flows.Add(reading ? (this.PlaceOf(places, field.Variable), place) : (place, this.PlaceOf(places, field.Variable)));
+
+      return place;
     }
 
     if (Binder.KeyOf(member) is not { } key)
@@ -754,6 +792,47 @@ internal sealed partial class TypeInference {
     return Unfollowed();
   }
 
+  /// <summary>
+  /// The fields <c>o[key]</c> may name: of the class of the object, those above it and those below it, which the object may be of; only
+  /// the one of the key where a copy by key or a literal says it.
+  /// </summary>
+  private IEnumerable<ClassField> KeyedFields(MemberExpression member) {
+    if (this.Of(member.Object).Class is not { } type)
+      return [];
+
+    var key = member.Property is StringLiteral { Value: var literal } ? literal : this.BoundKey(member);
+    return this.Classes.Values.Append(type).Where(other => other.Lineage.Contains(type) || type.Lineage.Contains(other))
+      .SelectMany(other => other.Fields).Where(field => key is null || field.Key == key).Distinct();
+  }
+
+  /// <summary>
+  /// <c>a[key] = b[key]</c> of objects and one variable <c>key</c>, the copy a loop over the keys makes: each field of <c>b</c> flows into
+  /// the field of <c>a</c> of the same key only, or to where the file does not follow where <c>a</c> has none.
+  /// </summary>
+  private bool CopiedByKey(FrozenPlaces places, FunctionModel model, AssignmentExpression assignment) {
+    if (assignment is not {
+      Operator: Operator.Assignment,
+      Left: MemberExpression { Computed: true, Property: Identifier into } target,
+      Right: MemberExpression { Computed: true, Property: Identifier from } source
+    } || model.Bindings.GetValueOrDefault(into) is not Variable key || model.Bindings.GetValueOrDefault(from) != key
+        || this.Of(target.Object).Class is null || this.Of(source.Object).Class is null)
+      return false;
+
+    this.FrozenValue(places, model, target.Object);
+    this.FrozenValue(places, model, source);
+    var taking = this.KeyedFields(target).ToLookup(field => field.Key);
+    foreach (var field in this.KeyedFields(source)) {
+      var held = this.PlaceOf(places, field.Variable);
+      if (!taking.Contains(field.Key))
+        Escape(places, held);
+
+      foreach (var taken in taking[field.Key])
+        places.Flows.Add((held, this.PlaceOf(places, taken.Variable)));
+    }
+
+    return true;
+  }
+
   /// <summary>The class of places the value of an expression is in; visits what it holds on the way.</summary>
   private Cell FrozenValue(FrozenPlaces places, FunctionModel model, Node node) {
     if (places.Values.TryGetValue((model, node), out var known))
@@ -761,8 +840,22 @@ internal sealed partial class TypeInference {
 
     var cell = this.FrozenValueOf(places, model, node);
     places.Values[(model, node)] = cell;
-    places.ByNode[node] = places.ByNode.TryGetValue(node, out var other) ? Union(other, cell) : cell;
+    places.ByNode[node] = places.ByNode.TryGetValue(node, out var other) ? Either(places, other, cell) : cell;
     return cell;
+  }
+
+  /// <summary>
+  /// What a node that several copies of a function share may hold: the places of each flow into it, which joins none of them, so that
+  /// the copy of <c>o[key]</c> for one key is not the copy for another.
+  /// </summary>
+  private static Cell Either(FrozenPlaces places, Cell first, Cell second) {
+    if (Find(first) == Find(second))
+      return first;
+
+    var either = new Cell();
+    places.Flows.Add((first, either));
+    places.Flows.Add((second, either));
+    return either;
   }
 
   private Cell FrozenValueOf(FrozenPlaces places, FunctionModel model, Node node) {
@@ -837,6 +930,8 @@ internal sealed partial class TypeInference {
           this.FrozenValue(places, model, part);
 
         return this.FrozenValue(places, model, sequence.Expressions[^1]);
+      case AssignmentExpression copy when this.CopiedByKey(places, model, copy):
+        return this.FrozenValue(places, model, copy.Right);
       case AssignmentExpression assignment:
         var assigned = this.FrozenValue(places, model, assignment.Right);
         if (assignment.Operator is Operator.Assignment or Operator.LogicalAndAssignment or Operator.LogicalOrAssignment or Operator.NullishCoalescingAssignment) {
@@ -1021,12 +1116,23 @@ internal sealed partial class TypeInference {
       return held;
     }
 
-    if (call.Callee is Super) {
-      if (model.Candidate.Class?.Base?.Initial is { } initial)
-        this.Passed(places, model, call.Arguments, this.ModelOf(initial));
-      else
-        this.Escaped(places, model, call.Arguments);
+    // super(…), super.m(…), Base.call(this, …) and C.prototype.m.call(o, …) run a member of the file, whose parameters take what is passed.
+    if (Inheritance.Of(call, model.Candidate.Class, this.Names.ClassNamed) is { } inherited) {
+      if (inherited.Receiver is { } receiving)
+        this.FrozenValue(places, model, receiving);
 
+      if (inherited.Member is not { } member) {
+        this.Escaped(places, model, inherited.Arguments);
+        return inherited.IsConstructor ? Fresh() : Source(places);
+      }
+
+      var run = this.ModelOf(member);
+      this.Passed(places, model, inherited.Arguments, run);
+      return inherited.IsConstructor ? Fresh() : Returned(places, this.PlaceOf(places, run));
+    }
+
+    if (Binder.PushApply(call) is var (pushed, elements)) {
+      places.Flows.Add((ElementOf(this.FrozenValue(places, model, elements.Argument)), ElementOf(this.FrozenValue(places, model, pushed))));
       return Fresh();
     }
 
@@ -1039,9 +1145,9 @@ internal sealed partial class TypeInference {
     }
 
     if (call.Callee is (ArrowFunctionExpression or FunctionExpression) && model.Nested.TryGetValue(call.Callee, out var inline)) {
-      var run = this.ModelOf(inline);
-      this.Passed(places, model, call.Arguments, run);
-      return Returned(places, this.PlaceOf(places, run));
+      var ran = this.ModelOf(inline);
+      this.Passed(places, model, call.Arguments, ran);
+      return Returned(places, this.PlaceOf(places, ran));
     }
 
     if (call.Callee is MemberExpression { Computed: false } invoked && Binder.KeyOf(invoked) is { } key) {

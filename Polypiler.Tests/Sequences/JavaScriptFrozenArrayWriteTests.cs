@@ -158,6 +158,39 @@ public sealed class JavaScriptFrozenArrayWriteTests {
   }
 
   /// <summary>
+  /// Equivalence classes of the ways a frozen Array reaches a write through a generator, <c>push.apply</c>, a field a key names, a member
+  /// run by <c>call</c>, and functions that only hand an Array of Arrays on. Each write throws in node and is refused by name.
+  /// </summary>
+  [TestCase("function* g(a) { yield a; } export function f() { let s = 0; for (const v of g(Object.freeze([1]))) { v[0] = 9; s += v[0]; } return s; }", "a store into an element")]
+  [TestCase("function* h() { yield Object.freeze([1]); } function* g() { yield* h(); } export function f() { let s = 0; for (const v of g()) { v[0] = 9; s += v[0]; } return s; }", "a store into an element")]
+  [TestCase("export function f(n) { const a = [1, 2]; if (n > 3) Object.freeze(a); a.push.apply(a, [n]); return a.length; }", "push")]
+  [TestCase("const T = [Object.freeze([1, 2])]; export function f() { const l = []; l.push.apply(l, T); l[0][0] = 9; return l[0][0]; }", "a store into an element")]
+  [TestCase("class V { constructor(k, m) { this.k = k; this.m = m; } } function g(v, key) { return v[key]; } export function f() { const v = new V(Object.freeze([1]), [4]); const a = g(v, 'k'); a[0] = 9; return a[0]; }", "a store into an element")]
+  [TestCase("class V { constructor(k, m) { this.k = k; this.m = m; } } function g(v, key) { return v[key]; } export function f(n) { const v = new V(Object.freeze([1]), [4]); const a = g(v, n > 0 ? 'k' : 'm'); a[0] = 9; return a[0]; }", "a store into an element")]
+  [TestCase("class V { constructor(k, m) { this.k = k; this.m = m; } } function g(v, key) { Object.freeze(v[key]); } export function f() { const v = new V([1], [4]); g(v, 'k'); v.k[0] = 9; return v.k[0]; }", "a store into an element")]
+  [TestCase("class V { constructor(k, m) { this.k = k; this.m = m; } } export function f() { const v = new V(Object.freeze([1]), [4]); for (const k of Object.keys(v)) v[k][0] = 9; return v.k[0]; }", "a store into an element")]
+  [TestCase("class V { constructor(k, m) { this.k = k; this.m = m; } } class I { constructor() { this.k = [0]; this.m = [0]; } } export function f() { const v = new V(Object.freeze([1]), [4]); const i = new I(); for (const k of Object.keys(v)) i[k] = v[k]; i.k[0] = 9; return i.k[0]; }", "a store into an element")]
+  [TestCase("function A(k) { this.k = k; } A.prototype.w = function (i) { this.k[i] = 9; return this.k[i]; }; function B(k) { A.call(this, k); this.z = 1; } B.prototype = Object.create(A.prototype); B.prototype.constructor = B; export function f() { const b = new B(Object.freeze([1])); return b.w(0); }", "a store into an element")]
+  [TestCase("function A(k) { this.k = Object.freeze(k); } function B(k) { A.call(this, k); this.z = 1; } B.prototype = Object.create(A.prototype); B.prototype.constructor = B; export function f() { const k = [1]; const b = new B(k); k[0] = 9; return b.k[0]; }", "a store into an element")]
+  [TestCase("class A { constructor() { this.q = 0; } w(a) { a[0] = 9; return a[0]; } } export function f() { const o = new A(); return A.prototype.w.call(o, Object.freeze([1])); }", "a store into an element")]
+  [TestCase("const T = [Object.freeze([1])]; function id(a) { return a; } function w(a) { a[0][0] = 9; return a[0][0]; } export function f() { return w(id(id(T))); }", "a store into an element")]
+  [TestCase("function fr(a) { a.forEach(r => { Object.freeze(r); }); } function v(a) { fr(a); } export function f() { const l = [[1], [3]]; v(l); l[0][0] = 9; return l[0][0]; }", "a store into an element")]
+  public void AFreezeThatTakesALongerWay_IsRefused(string source, string write) => AFreezeThatReachesAWrite_IsRefused(source, write);
+
+  /// <summary>The same ways beside a frozen Array that takes another key, class or call: the write reaches an Array nothing froze, and is made as node makes it.</summary>
+  [TestCase("class V { constructor(k, m) { this.k = k; this.m = m; } } function g(v, key) { return v[key]; } export function f(n) { const v = new V(Object.freeze([1]), [4]); const a = g(v, 'm'); const b = g(v, 'k'); a[0] = n; return a[0] + b[0]; }", 6.0)]
+  [TestCase("class V { constructor(k, m) { this.k = k; this.m = m; } } class I { constructor() { this.k = [0]; this.m = [0]; } } export function f(n) { const v = new V(Object.freeze([1]), [4]); const i = new I(); for (const k of Object.keys(v)) i[k] = v[k]; i.m[0] = n; return i.m[0] + v.k[0]; }", 6.0)]
+  [TestCase("function* g(n) { yield [n]; } const T = Object.freeze([1]); export function f(n) { let s = 0; for (const v of g(n)) { v[0] += 1; s += v[0]; } return s + T[0] - 1; }", 6.0)]
+  [TestCase("function g(a, b) { a.push.apply(a, b); return a.length; } const T = Object.freeze([1, 2]); export function f(n) { return g([n], T) + 3; }", 6.0)]
+  [TestCase("function A(k) { this.k = k; } function B(k) { A.call(this, k); this.z = 1; } B.prototype = Object.create(A.prototype); B.prototype.constructor = B; const T = Object.freeze([1]); export function f(n) { const b = new B([n]); b.k[0] = n; return b.k[0] + T[0]; }", 6.0)]
+  [TestCase("function id(a) { return a; } const T = Object.freeze([[1]]); export function f(n) { const l = id([[n]]); l[0][0] = n; return l[0][0] + T[0][0]; }", 6.0)]
+  public void AnotherArrayOnTheSameWay_IsWritten(string source, double expected) {
+    var result = Translate(source);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [5.0])), Is.EqualTo(expected));
+  }
+
+  /// <summary>
   /// Equivalence classes of the ways a frozen Array reaches a write: a field, a result, an element of an array, a loop over one, the
   /// parameter of a callback of forEach and of reduce, the result of map, a destructuring, a choice, a getter, a
   /// constructor's super call and a static field. Each write may meet the frozen Array, which node throws on, and is refused by name.
