@@ -48,6 +48,18 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// <summary>Whether a JSDoc integer type of a parameter is a contract rather than a hint (#2450).</summary>
   public bool Contracts { get; init; }
 
+  /// <summary>The names the entry file of a linked script exports, whose assignments the script blanks (#3477).</summary>
+  public IReadOnlyCollection<string> Exported { get; init; } = [];
+
+  /// <summary>
+  /// The warnings of the writes made on the promise of a read-only boundary (#3753), each once, in the order they were lowered: what a
+  /// target that does not type the boundary reports.
+  /// </summary>
+  public List<Diagnostic> BoundaryWrites { get; } = [];
+
+  /// <summary>The refusals of the same writes, for a module whose marks the IR cannot hold.</summary>
+  public List<Diagnostic> BoundaryRefusals { get; } = [];
+
   /// <summary>2^53, the largest integer from which a Number counts by one: Number.MAX_SAFE_INTEGER + 1.</summary>
   private static readonly System.Int128 Safe = System.Int128.One << 53;
 
@@ -513,7 +525,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return this.Grow(model, flow);
       case FlowKind.FieldGrow:
         var member = (MemberExpression)flow.Source!;
-        return this.Of(member.Object).Class?.Field(Binder.KeyOf(member)!) is { } grown && this.Grow(model, flow with { Kind = FlowKind.Grow, Target = grown.Variable });
+        return this.FieldsOf(member).Aggregate(false, (changed, grown) => changed | this.Grow(model, flow with { Kind = FlowKind.Grow, Target = grown.Variable }));
       case FlowKind.ElementGrow:
         return this.ElementGrow(model, flow);
       case FlowKind.Entry:
@@ -540,11 +552,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       // An element stored into the Array a field holds joins its elements as one stored into a variable's does (#2438).
       case FlowKind.FieldElement:
         var held = (MemberExpression)flow.Source!;
-        return this.Of(held.Object).Class?.Field(Binder.KeyOf(held)!) is { } array
-          && (this.Apply(model, flow with { Kind = FlowKind.Store, Target = array.Variable })
+        return this.FieldsOf(held).Aggregate(false, (changed, array) => changed
+          | (this.Apply(model, flow with { Kind = FlowKind.Store, Target = array.Variable })
             | (array.Variable.Type is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } fixedField && !this.Inside(model, array, (AssignmentExpression)flow.Node, held)
               && this.Reach(array.Variable, fixedField.Grown, flow.Node))
-            | this.Holes(model, array, (AssignmentExpression)flow.Node, held));
+            | this.Holes(model, array, (AssignmentExpression)flow.Node, held)));
       case FlowKind.Fill:
         var fill = (CallExpression)flow.Node;
         return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true }
@@ -1089,9 +1101,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       variable.Evidence = evidence;
 
     variable.Type = joined;
-    // A parameter that holds a list or an Array of wider numbers than enter it is that one array, so what enters it holds them as well (#2428).
-    if (variable.IsParameter && joined is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } holds } && variable.Entry is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } entered } entry
-        && entry.IsGrowable == joined.IsGrowable && holds != entered && JsType.Join(entered, holds) == holds) {
+    // A parameter that holds a list or an Array of wider numbers than enter it is that one array, so what enters it holds them as well (#2428),
+    // and so is one that holds BigInts and Numbers where one of either enters it, as an Array of BigInts a helper clears with 0 (#3015).
+    if (variable.IsParameter && joined is { Kind: JsKind.Array, IsPlain: true, Element: { } holds } && variable.Entry is { Kind: JsKind.Array, IsPlain: true, Element: { } entered } entry
+        && (holds.Kind == JsKind.Number && entered.Kind == JsKind.Number || holds.IsBigOrNumber && (entered.Kind is JsKind.Number or JsKind.BigInt || entered.IsBigOrNumber)) && entry.IsGrowable == joined.IsGrowable && holds != entered && JsType.Join(entered, holds) == holds) {
       var widened = joined.IsGrowable ? JsType.ListOf(holds) : JsType.ArrayOf(holds, true);
       variable.Entry = entry.MayBeNull ? JsType.Join(widened, JsType.Null) : widened;
       variable.HoldsWider = true;

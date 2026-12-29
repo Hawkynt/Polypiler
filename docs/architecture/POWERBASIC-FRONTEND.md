@@ -27,6 +27,11 @@ beside it, is refused with PLY1201.
 
 ## Parsing
 
+`polypiler translate` reads a program and the files it includes a byte per character (#3976): PowerBASIC's
+strings are bytes and DOS sources hold CP437 above 127, so the bytes 0 to 255 are the characters 0 to 255.
+A file that starts with UTF-8's byte order mark is read as UTF-8. Standard output is still written as UTF-8
+(#3977); files keep a byte per character.
+
 `Parsing/PbLexer.cs` reads the source line by line: it joins the lines a ` _` continues, drops a
 Ctrl+Z at the end, evaluates `$IF`/`$ELSEIF`/`$ELSE`/`$ENDIF` over the equates defined so far (`%NAME =
 constant`), reads `$INCLUDE` files and the sources of `$LINK` units up to 16 deep, splits `NEXT i, j` into two `NEXT`s and keeps the
@@ -286,6 +291,12 @@ empty where it is not set; `ENVIRON$(n)` is refused. `DIR$(mask)` starts a searc
 mask names and `DIR$` goes on with it, matching names without regard to case, `*` any run of characters
 and `?` any one; a directory counts as an entry like a file. `MKDIR` and `RMDIR` are the host's, failing
 with errors 75 and 76; `CHDIR` to a directory that is there makes it the one relative paths are in.
+
+A string the program builds is at most 32750 bytes, or what `$STRING n` gives, as PB-Compiler's
+Ir/IrModule.cs `StringLengthLimitFor` holds it (#3985): 1006, 2030, 4078, 8174, 16366 and 32750 bytes for 1,
+2, 4, 8, 16 and 32 KB, 32750 for any other value. A concatenation, `STRING$`, `SPACE$`, `REPEAT$` or `INPUT$`
+of a file past it is error 15, "String too long", before the string is stored; a constant within it is not
+checked.
 
 ## ARRAY SORT and ARRAY SCAN
 

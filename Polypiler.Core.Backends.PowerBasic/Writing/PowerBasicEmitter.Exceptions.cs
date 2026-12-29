@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Backends.PowerBasic.Passes;
 using Polypiler.Core.Backends.PowerBasic.Syntax;
 using Polypiler.Core.IR;
 
@@ -90,6 +91,15 @@ public static partial class PowerBasicEmitter {
         else
           others.Add(declaration);
       }
+
+      // A field no code reads or writes has no place in its record (O0334, #2821).
+      foreach (var node in module.Functions.SelectMany(function => IrTree.Nodes(function.Body)))
+        if (node is IrFieldLoad load)
+          this._touchedFields.Add(load.Field.Name);
+      this._nullStrings = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes))
+        .Any(node => node is IrNull { Type.IsString: true } or IrIsNull { Value.Type.IsString: true });
+      foreach (var (store, _) in module.Functions.SelectMany(function => PowerBasicUnreadFields.Stores(function.Body, false)))
+        this._touchedFields.Add(store.Field.Name);
 
       foreach (var declaration in this.ObjectClasses(others, module.Types, functions))
         this.Refuse(TypeUnsupportedDescriptor, $"the type '{declaration.Name}' ({declaration.GetType().Name[2..]}) has no PowerBASIC representation in profile '{profile.Name}'");

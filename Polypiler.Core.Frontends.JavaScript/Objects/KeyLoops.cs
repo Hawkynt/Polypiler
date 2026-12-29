@@ -41,6 +41,27 @@ internal sealed record KeyLoop(Identifier Key, Expression Object, Node Body) {
   public bool Jumps => Lowering.Contains(this.Body, node => node is ReturnStatement or BreakStatement or ContinueStatement or YieldExpression or AwaitExpression);
 
   /// <summary>
+  /// Whether the body does nothing but copy the keys, <c>r[key] = o[key]</c>, under a condition that changes nothing or none: a
+  /// key the object lacks then leaves undefined in the copy, which reads as the key it lacks.
+  /// </summary>
+  public bool CopiesOnly => this.Body is Expression body ? this.Copies(body) : !Lowering.Contains(this.Body, node => node switch {
+    ExpressionStatement { Expression: var effect } => !this.Copies(effect),
+    AssignmentExpression assignment => !this.Copies(assignment),
+    CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "includes" or "indexOf" or "startsWith" or "endsWith" } } } => false,
+    CallExpression or NewExpression or UpdateExpression => true,
+    _ => false
+  });
+
+  private bool Copies(Expression effect) => this.Object is Identifier { Name: var from } && effect is AssignmentExpression {
+    Operator: Acornima.Operator.Assignment,
+    Left: MemberExpression { Computed: true, Object: Identifier, Property: Identifier { Name: var stored } },
+    Right: MemberExpression { Computed: true, Object: Identifier { Name: var read }, Property: Identifier { Name: var taken } }
+  } && stored == this.Key.Name && taken == stored && read == from;
+
+  /// <summary>The key that some objects of the classes got from a store outside the constructor and others may lack (#2378), or <see langword="null"/>.</summary>
+  public static string? Late(IEnumerable<ClassModel> classes) => classes.SelectMany(type => type.Keys.Where(key => type.Field(key) is { IsLate: true })).FirstOrDefault();
+
+  /// <summary>
   /// The keys of an object of a type, in the order <c>Object.keys</c> gives them; <see langword="null"/>
   /// for a type of no known shape, and for a class with a field derived classes declare accessors over,
   /// which is an own key of an object of its class only (#1402).
@@ -73,6 +94,10 @@ internal sealed partial class Lowering {
     if (type.Class is { } owner && types.Shapes.Classes.Below(owner) is { Count: > 1 } classes) {
       if (loop.Object is not Identifier || this._model.Bindings.GetValueOrDefault(loop.Object) is not Variable narrowed)
         throw this.Unsupported(loop.Object, $"Object.keys of {types.Text(loop.Object)}, which may be an object of a synthesized class and is no variable");
+
+      // Which of the objects has the key is known when the program runs, and only a copy of the keys comes out the same without knowing it (#3832).
+      if (JavaScript.KeyLoop.Late(classes) is { } late && !loop.CopiesOnly)
+        throw this.Unsupported(loop.Object, $"a loop over the keys of {types.Text(loop.Object)} that does more than copy them, one of which, {late}, a store adds to some of the objects");
 
       var target = this.Expression(loop.Object);
       IrStmt? choice = null;
@@ -158,6 +183,9 @@ internal sealed partial class Lowering {
     static IrExpr Keys(IEnumerable<string> keys) => new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(IrType.String), [.. keys.Select(key => (IrExpr)new IrStrConst(key))]);
     // An object that may be of a class made for literals or for copied keys has the keys of its class (#1388).
     if (type.Class is { } owner && types.Shapes.Classes.Below(owner) is { Count: > 1 } classes) {
+      if (JavaScript.KeyLoop.Late(classes) is { } late)
+        throw this.Unsupported(call, $"Object.keys of {types.Text(target)}, one key of which, {late}, a store adds to some of the objects");
+
       var value = this.Expression(target);
       return classes.Reverse().Skip(1).Aggregate(Keys(owner.Keys), (rest, below) => new IrConditional(new IrTypeTest(value, IrType.Object(below.Ir)), Keys(below.Keys), rest));
     }

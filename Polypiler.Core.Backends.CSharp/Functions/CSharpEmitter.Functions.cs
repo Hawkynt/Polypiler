@@ -31,6 +31,7 @@ public static partial class CSharpEmitter {
     IrTypeKind.F32 => "Single",
     IrTypeKind.F64 => "Double",
     IrTypeKind.String => "String",
+    IrTypeKind.BigInt => "BigInteger",
     IrTypeKind.Array => Readable(type.Element!, declared) + "Array",
     IrTypeKind.Span => Readable(type.Element!, declared) + "Span",
     IrTypeKind.ReadOnlySpan => Readable(type.Element!, declared) + "ReadOnlySpan",

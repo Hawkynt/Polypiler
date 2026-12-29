@@ -139,8 +139,10 @@ internal sealed partial class TypeInference {
     var changed = false;
     foreach (var type in this.Shapes.Classes.Below(source)) {
       var lacking = type.Keys.Where(key => created.Field(key) is null && !created.HasInstanceMember(key)).ToList();
-      if (lacking.Count == 0)
+      if (lacking.Count == 0) {
+        this.Shapes.Classes.Unextend(creation, type);
         continue;
+      }
 
       var extension = this.Shapes.Classes.Extend(creation, created, flow.Source!, type, lacking);
       foreach (var key in lacking) {
@@ -150,6 +152,8 @@ internal sealed partial class TypeInference {
           extension.Fields.Add(field);
         }
 
+        // The copy lacks the key where the object it is taken from does (#3832).
+        field.IsLate |= type.Field(key) is { IsLate: true };
         var value = copied ? type.Field(key)?.Variable.Type ?? JsType.Unknown : this.Of(store.Right);
         changed |= this.Reach(field.Variable, value.Stored(), store.Right);
       }
