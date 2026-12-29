@@ -146,6 +146,8 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | function of the program that is one operator, `Add32(a, b)` (#3282) | the operator where it is called: `bits.RotateLeft32(e, -6) ^ bits.RotateLeft32(e, -11)` for `Xor32(RotR32(e, 6), RotR32(e, 11))`. `GoOperatorCalls` runs last in the legalization, over functions of integers whose body comes to one operator; conversions and what reduces the count of a shift are not counted. A call stays where its arguments would run in another order or another number of times. Part of [O0006](../optimizations/O0006-inlining.md): off by `--opt none` and `--disable-opt O0006` |
 | the initializer of the module (#2888) | `func init()`, which Go runs once when the package is loaded, after the variables have their values; a trap in it is a panic while loading. Nothing else of the package is named `init`: a function, a global or a constant of that name takes the next free one, `init2` |
 | optional of a slice, a map, a function value or an exception (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
+| optional of an integer of any size (#4228) | the `*big.Int` it is; none `nil`, `x == nil`: nothing changes one once it is a value, so there is no `**big.Int` |
+| optional of a struct (#4209) | `*P`; some `&P{X: 1}` of a struct made there, `new(p)` of any other, up to go1.25 `&[]P{p}[0]`; unwrap `*p`, a field of it `p.X`. Nothing writes through the pointer, so copies of the optional share it |
 | optional of a string, a number or a truth value | `*string`, `*int32`, …; some `new(x)`, of a constant of another type than its default `new(int32(8))`, up to go1.25 `&[]string{x}[0]` (#3942); unwrap `*x` |
 | class with methods or a base class ([classes](../reference/classes.md), #2898) | a struct held through a pointer, the struct of the base class embedded first; methods with a receiver, `func (c *Counter) Next() int32`, the getter of `p` `P()` and its setter `SetP(v)`; a static method and a static field a function and a variable of the package; `NewCounter(start)` makes the object and holds the body of the constructor, which has a function of its own, `counterCtor(c, start)`, where another constructor calls it or it returns early |
 | a new object in `New…` (#3590) | the stores the body begins with are in the literal, those into fields of a base class in the literal of its struct: `&TestCase{LinkItem: LinkItem{Text: text}, Input: input}`; `return &T{F: x}` where nothing else is left. A field whose value is the zero of its Go type is left out, also where `counterCtor(c, start)` begins with it. The first store whose value reads the object, or whose order a program could tell, stays a statement with everything behind it: Go leaves open whether a variable is read before or after a call beside it |
@@ -339,7 +341,9 @@ gives, every such call may give (#3717). An exported parameter
 the module does not test is taken to be given a value; a caller passes an empty array as an empty slice,
 since `nil` is `null`. `GoProvenNull` walks each function once for what a test or an earlier read has
 shown: behind `x != nil &&`, in the arm of an `if`, after an `if x == nil` that leaves; until the variable, or
-the field of any object, may be written, which for fields and globals is every call. What is shown holds
+the field of any object, may be written, which for fields and globals is every call. An optional value of any kind
+is known the same way (#4229): `if p != nil { return *p }` reads without a second test that would panic with
+`missing value`, and a test for `undefined` alone shows nothing where the value may be `null`. What is shown holds
 for one place of the module, so `GoSingleNodes` first copies every node of the IR that stands in two: a pass
 that uses a tree twice does not leave the check of its first read on the second.
 

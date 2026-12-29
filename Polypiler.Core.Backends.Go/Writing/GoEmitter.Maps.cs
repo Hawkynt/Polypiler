@@ -62,8 +62,8 @@ public static partial class GoEmitter {
       return operation.Op switch {
         IrCollectionOp.MapCount or IrCollectionOp.SetCount => this.Conversion(IrType.I32, isOrdered ? new GoSelector(operands[0], "count") : Call(Name("len"), operands[0])),
         IrCollectionOp.MapGet => Of("get", GoHelpers.MapGet),
-        IrCollectionOp.MapTryGet when operation.Type.IsOptional => Of("lookup", GoHelpers.MapFind),
-        // A missing object is the zero value of its type, nil.
+        IrCollectionOp.MapTryGet when operation.Type.Underlying is { } held && IsHeldByPointer(held) => Of("lookup", GoHelpers.MapFind),
+        // A missing object or number of any size is the zero value of its type, nil.
         IrCollectionOp.MapTryGet => isOrdered ? Call(new GoSelector(operands[0], "value"), operands[1]) : new GoIndex(operands[0], operands[1]),
         IrCollectionOp.MapContainsKey or IrCollectionOp.SetContains => Of("has", GoHelpers.MapHas),
         IrCollectionOp.MapTryAdd or IrCollectionOp.SetAdd => Of("tryAdd", GoHelpers.MapTryAdd),
