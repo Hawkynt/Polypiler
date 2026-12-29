@@ -26,7 +26,7 @@ internal static partial class ModuleState {
       if (constant.Declaration is { } declaration)
         declared[constant.Constant] = declaration.Start;
 
-    var read = ConstantsRead(functions, classes);
+    var read = ConstantsRead(functions, classes, lowering);
     IrModuleConst? Late(IEnumerable<IrExpr> nodes, int start)
       => Reached(nodes, read, classes).FirstOrDefault(constant => declared.GetValueOrDefault(constant, -1) > start);
 
@@ -36,14 +36,14 @@ internal static partial class ModuleState {
         diagnostics.Add(lowering.ReadEarly(global.Initializer!, late.Name));
 
     foreach (var (statement, node) in lowering.ModuleSites)
-      if (Late(IrTree.Nodes(statement), node.Start) is { } late)
+      if (Late(IrTree.Nodes(statement).Concat(LabelReads(node, lowering)), node.Start) is { } late)
         diagnostics.Add(lowering.ReadEarly(node, late.Name));
   }
 
   /// <summary>The constants each function reads, directly or through what it runs: the least fixed point over the calls.</summary>
-  private static Dictionary<string, HashSet<IrModuleConst>> ConstantsRead(IReadOnlyList<IrFunction> functions, IEnumerable<IrClassType> classes) {
+  private static Dictionary<string, HashSet<IrModuleConst>> ConstantsRead(IReadOnlyList<IrFunction> functions, IEnumerable<IrClassType> classes, Lowering lowering) {
     var read = functions.GroupBy(function => function.Name).ToDictionary(named => named.Key,
-      named => named.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrConstRef>().Select(reference => reference.Constant).ToHashSet<IrModuleConst>(ReferenceEqualityComparer.Instance));
+      named => named.SelectMany(function => IrTree.Nodes(function.Body)).Concat(LabelReads(named.Key, lowering)).OfType<IrConstRef>().Select(reference => reference.Constant).ToHashSet<IrModuleConst>(ReferenceEqualityComparer.Instance));
     var overriders = Overriders(classes);
     var calls = functions.Select(function => (function.Name, Callees: Runs(IrTree.Nodes(function.Body), overriders).Where(read.ContainsKey).Distinct().ToList())).ToList();
     for (var changed = true; changed;) {

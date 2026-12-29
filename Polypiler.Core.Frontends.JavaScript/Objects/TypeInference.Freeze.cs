@@ -45,7 +45,7 @@ internal sealed partial class TypeInference {
   /// <summary>
   /// The integer a member of a frozen object of a class of the file always holds (#4129), the shape of an enum written as a class:
   /// <c>const M = new Modes()</c>, whose constructor stores <c>this.ADD = 0</c> as a statement of its own and then freezes
-  /// <c>this</c>. Nothing else in the module stores the member, the class derives from none and none from it, and no accessor stands
+  /// <c>this</c>, no <c>return</c> before that. Nothing else in the module stores the member, the class derives from none and none from it, and no accessor stands
   /// for the member, so <c>M.ADD</c> is 0 wherever it is read; <see langword="null"/> for any other expression.
   /// </summary>
   public long? FrozenConstant(Expression expression) {
@@ -73,7 +73,7 @@ internal sealed partial class TypeInference {
     var freezing = statements.Skip(at + 1).OfType<CallExpression>().FirstOrDefault(call => this._binders[built].Builtin(call) == "Object.freeze"
       && call.Arguments is [ThisExpression]);
     // A freeze the import takes is one Freezable allows, nothing storing a field behind it; the import refuses any other.
-    return at >= 0 && freezing is not null ? constant : null;
+    return at >= 0 && freezing is not null && !constructor.Function.Body.DescendantNodes().Any(node => node is ReturnStatement && node.Start < freezing.Start) ? constant : null;
 
     // A whole number of 32 bits, written as it is or negated; -0 is none, as no integer is.
     static long? Integer(Expression literal) {

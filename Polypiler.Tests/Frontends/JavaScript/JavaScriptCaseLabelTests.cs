@@ -142,7 +142,7 @@ public sealed class JavaScriptCaseLabelTests {
   /// <summary>
   /// Equivalence classes of a member of an object of a class, whose fields a JSDoc type makes integers of 32 bits: folded where the
   /// object is frozen as an enum written as a class is, so the switch keeps its labels; chosen by position where the class derives
-  /// from another, the member is stored twice, the variable is a <c>let</c>, or the object is never frozen. Without the JSDoc type a
+  /// from another, the member is stored twice, the constructor may return before the freeze, the variable is a <c>let</c>, or the object is never frozen. Without the JSDoc type a
   /// member the module stores only once is the literal the inference knows and keeps its label too; one that is a fraction or -0
   /// (which === 0) is no integer label. The values are node's for 5, 6, 0 and 7.
   /// </summary>
@@ -153,6 +153,7 @@ public sealed class JavaScriptCaseLabelTests {
   [TestCase("class E { constructor() { /** @type {int32} */ this.A = 5; /** @type {int32} */ this.B = 6; } } const M = new E();", new[] { 1.0, 2.0, 3.0, 3.0 }, new long[] { 0, 1 })]
   [TestCase("class E { constructor() { this.A = 5.5; this.B = 6; Object.freeze(this); } } const M = new E();", new[] { 3.0, 2.0, 3.0, 3.0 }, new long[] { 0, 1 })]
   [TestCase("class E { constructor() { this.A = -0; this.B = 6; Object.freeze(this); } } const M = new E();", new[] { 3.0, 2.0, 1.0, 3.0 }, new long[] { 0, 1 })]
+  [TestCase("class E { constructor(z) { /** @type {int32} */ this.A = 5; /** @type {int32} */ this.B = 6; if (z) return; Object.freeze(this); } } const M = new E(false);", new[] { 1.0, 2.0, 3.0, 3.0 }, new long[] { 0, 1 })]
   [TestCase("class E { constructor() { this.A = 5; this.B = 6; } } const M = new E();", new[] { 1.0, 2.0, 3.0, 3.0 }, new long[] { 5, 6 })]
   public void AMemberThatIsNotFolded_IsComparedWhereTheSwitchRuns(string declarations, double[] expected, long[] labels) {
     var result = JavaScriptFrontend.Import("m.mjs", declarations + "\nexport function s(m) { switch (m | 0) { case M.A: return 1; case M.B: return 2; default: return 3; } }");
@@ -168,5 +169,31 @@ public sealed class JavaScriptCaseLabelTests {
   [TestCase("export function f(v) { switch (v / 2) { case 'a': return 1; default: return 2; } }")]
   public void ALabelThatIsNoNumber_IsRefused(string source)
     => Assert.That(JavaScriptFrontend.Import("m.mjs", source).Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { "'the case label 'a'' is not supported yet" }));
+
+  /// <summary>
+  /// Boundary of the fold: a label whose value is a literal but that does more than give it runs where the switch evaluates it, only
+  /// until a label matches, and what it writes leaves the value chosen by as it was. The values are node's for 0 to 5.
+  /// </summary>
+  [TestCase("let c = 0; export function s(n) { c = 0; let r = 0; switch (n | 0) { case 0: r = 1; break; case (c++, 3): r = 2; break; case 4: r = 3; break; } return r * 10 + c; }", new[] { 10.0, 1.0, 1.0, 21.0, 31.0, 1.0 })]
+  [TestCase("let c = 0; export function s(n) { c = 0; let r = 0; switch (n / 2) { case 0: r = 1; break; case (c++, 3): r = 2; break; case 1: r = 3; break; } return r * 10 + c; }", new[] { 10.0, 1.0, 31.0, 1.0, 1.0, 1.0 })]
+  [TestCase("export function s(n) { let v = n | 0; switch (v) { case (v = 5, 1): return 10 + v; case 5: return 20 + v; case 2: return 30 + v; } return v; }", new[] { 5.0, 15.0, 35.0, 5.0, 5.0, 25.0 })]
+  public void ALabelWithAnEffect_RunsWhereTheSwitchEvaluatesIt(string source, double[] expected) {
+    var result = JavaScriptFrontend.Import("m.mjs", source);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    var type = result.Module!.Functions.Single(each => each.Name == "s").Parameters[0].Type;
+    Assert.That(Enumerable.Range(0, 6).Select(value => Convert.ToDouble(IrInterpreter.Call(result.Module!, "s", [type == IrType.I32 ? value : (object)(double)value]))), Is.EqualTo(expected));
+  }
+
+  /// <summary>
+  /// Error path: a folded label reads its variable or constant all the same, so a switch the module runs before it computes that one,
+  /// where node throws a ReferenceError, is refused as any other read of it is - through a function and at the top level.
+  /// </summary>
+  [TestCase("class E { constructor() { /** @type {int32} */ this.A = 1; Object.freeze(this); } } function g(n) { switch (n | 0) { case M.A: return 1; } return 3; } let early = 0; early = g(1); const M = new E(); export function s(n) { return g(n) + early; }", "M")]
+  [TestCase("class E { constructor() { /** @type {int32} */ this.A = 1; Object.freeze(this); } } function g(n) { switch (n / 2) { case M.A: return 1; } return 3; } let early = 0; early = g(1); const M = new E(); export function s(n) { return g(n) + early; }", "M")]
+  [TestCase("class E { constructor() { /** @type {int32} */ this.A = 1; Object.freeze(this); } } let early = 1; switch (early) { case M.A: early = 2; } const M = new E(); export function s(n) { switch (n | 0) { case M.A: return early; } return 3; }", "M")]
+  [TestCase("function g(n) { switch (n | 0) { case K: return 1; } return 3; } let early = 0; early = g(1); const K = 1; export function s(n) { return g(n) + early; }", "K")]
+  [TestCase("let early = 1; switch (early) { case K: early = 2; } const K = 1; export function s(n) { return n + early + K; }", "K")]
+  public void ALabelReadBeforeTheModuleComputesIt_IsRefused(string source, string name)
+    => Assert.That(JavaScriptFrontend.Import("m.mjs", source).Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { $"'{name}, read before the module computes it' is not supported yet" }));
 
 }

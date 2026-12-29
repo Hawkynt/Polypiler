@@ -64,6 +64,14 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>Every statement of the body of <see cref="ModuleInitializer"/> as lowered, with the statement of the source it comes from.</summary>
   public Dictionary<IrStmt, Node> ModuleSites { get; } = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>
+  /// The variables and constants of the module that folded case labels read, by the lowered function they stand in, each with its
+  /// place in the source: the switch keeps the integer alone, and the order of the module is checked with these (#4129).
+  /// </summary>
+  public Dictionary<string, List<(IrExpr Read, Node At)>> LabelReads { get; } = [];
+
+  private readonly List<(IrExpr Read, Node At)> _labelReads = [];
+
   /// <summary>The constants of the enclosing scope that the lowered functions use.</summary>
   public HashSet<ModuleConstant> Constants { get; } = [];
 
@@ -88,6 +96,7 @@ internal sealed partial class Lowering(TypeInference types) {
     this._model = model;
     this._locals.Clear();
     this._unassigned.Clear();
+    this._labelReads.Clear();
     this.ResetJumps();
     this._assigned = [];
     this._receiver = null;
@@ -165,7 +174,11 @@ internal sealed partial class Lowering(TypeInference types) {
       }
 
       List<IrLocal> parameters = [.. receiver is null ? [] : (IrLocal[])[receiver], .. model.Parameters.Take(given).Select(parameter => parameter.Parameter!)];
-      return new IrFunction(shaped ? ShapeName(model, given) : model.Candidate.Name, model.IsPublic && model.Candidate.Class is null, this.Declared(model), parameters, this._locals.ToList(), body) {
+      var name = shaped ? ShapeName(model, given) : model.Candidate.Name;
+      if (this._labelReads.Count > 0)
+        this.LabelReads[name] = [.. this._labelReads];
+
+      return new IrFunction(name, model.IsPublic && model.Candidate.Class is null, this.Declared(model), parameters, this._locals.ToList(), body) {
         Absent = this._returnType.IsOptional ? AbsentResult(model) : IrAbsent.Null,
         OverloadOf = shaped ? model.Candidate.Name : null
       };
@@ -625,7 +638,7 @@ internal sealed partial class Lowering(TypeInference types) {
     // A switch on a string chooses by the position of the section whose label is equal to the value, found in source order: the first of two equal labels wins.
     var text = selector.Type.Kind == JsKind.String ? this.Once(selector.Expr, into) : null;
     // So does one on a number that may be no integer of 32 bits, by ===: a NaN matches no label, -0 the label 0 (#2450).
-    var number = text is null && selector.Type is { Kind: JsKind.Number, Enum: null, IsWord: false } ? this.Once(this.Float(selector, choice.Discriminant), into) : null;
+    var number = text is null && selector.Type is { Kind: JsKind.Number, Enum: null, IsWord: false } ? this.Chooser(this.Float(selector, choice.Discriminant), choice, into) : null;
     var chosen = new List<(int Section, List<IrExpr> Labels)>();
     var group = new List<IrExpr>();
     if (text is null && number is null && !selector.Type.IsWord)
@@ -637,7 +650,7 @@ internal sealed partial class Lowering(TypeInference types) {
     // first label that is === to the value, the labels evaluated in source order and none behind the one that matches (#4129).
     var word = text is null && number is null && selector.Type.Enum is null
       && choice.Cases.Any(section => section.Test is { } test && !(this.Label(test) is { } value && value >= IrOperators.Minimum(type) && value <= IrOperators.Maximum(type)))
-      ? this.Once(Convert(selector.Expr, type), into) : null;
+      ? this.Chooser(Convert(selector.Expr, type), choice, into) : null;
     var before = this._assigned;
     var sections = new List<IrSwitchSection>();
     var seen = new HashSet<long>();
@@ -669,6 +682,7 @@ internal sealed partial class Lowering(TypeInference types) {
         if (!seen.Add(label))
           throw this.Unsupported(section.Test, $"a second case label {label}");
 
+        this.NoteReads(section.Test);
         labels.Add(label);
       }
 
@@ -732,11 +746,43 @@ internal sealed partial class Lowering(TypeInference types) {
 
   /// <summary>
   /// The integer a case label stands for: a literal, or a member of a frozen object that always holds one (#4129), which a target
-  /// writes as a label of its own switch; <see langword="null"/> for any other label.
+  /// writes as a label of its own switch; <see langword="null"/> for any other label, and for one that does more than give its value,
+  /// <c>case (c++, 3)</c>, which runs where the switch evaluates it.
   /// </summary>
   private long? Label(Expression test) {
+    if (Acts(test))
+      return null;
+
     var label = types.Of(test);
     return label.IsInteger && label.IsLiteral && label.Low == label.High ? (long)label.Low : types.FrozenConstant(test);
+  }
+
+  /// <summary>Whether a label may do more than give its value: assign, step, call, make an object or wait.</summary>
+  private static bool Acts(Expression test)
+    => test.DescendantNodesAndSelf().Any(node => node is AssignmentExpression or UpdateExpression or CallExpression or NewExpression or AwaitExpression or YieldExpression);
+
+  /// <summary>The number a <c>switch</c> chooses by, evaluated once before its labels: a copy of a variable where a label may write that variable.</summary>
+  private IrExpr Chooser(IrExpr value, SwitchStatement choice, List<IrStmt> into) {
+    if (value is not IrLocalRef || !choice.Cases.Any(section => section.Test is { } test && Acts(test)))
+      return this.Once(value, into);
+
+    var copy = new IrLocal($"$t{this._locals.Count}", value.Type);
+    this._locals.Add(copy);
+    into.Add(new IrDeclare(copy, value));
+    return new IrLocalRef(copy);
+  }
+
+  /// <summary>Notes the variables and constants of the module a folded label reads, of which the lowered switch has no trace.</summary>
+  private void NoteReads(Expression test) {
+    foreach (var name in test.DescendantNodesAndSelf().OfType<Identifier>())
+      switch (this._model.Bindings.GetValueOrDefault(name)) {
+        case Variable { Global: { } global }:
+          this._labelReads.Add((new IrGlobalRef(global), name));
+          break;
+        case ModuleConstant constant:
+          this._labelReads.Add((new IrConstRef(constant.Constant), name));
+          break;
+      }
   }
 
   /// <summary>
@@ -746,6 +792,9 @@ internal sealed partial class Lowering(TypeInference types) {
   /// </summary>
   private IrExpr Matches(Expression test, IrExpr? number, IrExpr? word, IrType type) {
     var constant = this.Label(test);
+    if (constant is not null)
+      this.NoteReads(test);
+
     if (word is not null && constant is { } value && value >= IrOperators.Minimum(type) && value <= IrOperators.Maximum(type))
       return new IrBinary(IrBinaryOp.Equal, word, new IrConst(type, value));
 

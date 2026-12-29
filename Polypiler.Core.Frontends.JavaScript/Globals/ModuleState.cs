@@ -133,7 +133,7 @@ internal static partial class ModuleState {
       _ => System.Array.Empty<string>()
     });
 
-    var bodies = functions.ToDictionary(function => function.Name, function => IrTree.Nodes(function.Body).ToList());
+    var bodies = functions.ToDictionary(function => function.Name, function => IrTree.Nodes(function.Body).Concat(LabelReads(function.Name, lowering)).ToList());
     foreach (var global in state.Where(global => global.Global is not null)) {
       var declared = global.Declaration.Start;
       var early = sites.Where(site => site.Value.Start < declared).ToList();
@@ -150,7 +150,7 @@ internal static partial class ModuleState {
       }
 
       foreach (var (statement, node) in early) {
-        var nodes = IrTree.Nodes(statement).ToList();
+        var nodes = IrTree.Nodes(statement).Concat(LabelReads(node, lowering)).ToList();
         if (nodes.Any(part => part is IrGlobalRef reference && reference.Global == global.Global) || Reached(nodes).Any(readers.Contains)) {
           diagnostics.Add(lowering.ReadEarly(node, global.Name));
           break;
@@ -158,6 +158,13 @@ internal static partial class ModuleState {
       }
     }
   }
+
+  /// <summary>The reads of the case labels folded in a function, of which its body has no trace (#4129).</summary>
+  private static IEnumerable<IrExpr> LabelReads(string function, Lowering lowering) => lowering.LabelReads.GetValueOrDefault(function, []).Select(label => label.Read);
+
+  /// <summary>The reads of the case labels folded within a statement of the source.</summary>
+  private static IEnumerable<IrExpr> LabelReads(Node statement, Lowering lowering)
+    => lowering.LabelReads.Values.SelectMany(labels => labels).Where(label => label.At.Start >= statement.Start && label.At.End <= statement.End).Select(label => label.Read);
 
   /// <summary>Whether a statement at the top level only declares: a function, a variable, an import or an export, or the directive <c>"use strict"</c>.</summary>
   private static bool IsDeclaration(Statement statement)
