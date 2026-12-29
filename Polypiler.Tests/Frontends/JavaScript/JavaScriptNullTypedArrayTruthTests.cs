@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core;
@@ -168,6 +169,35 @@ public sealed class JavaScriptNullTypedArrayTruthTests {
     var method = GeneratedCSharp.Compile(CSharp(module), false).Method("f");
     var thrown = Assert.Throws<TargetInvocationException>(() => method.Invoke(null, [true]));
     Assert.That(thrown!.InnerException, Is.InstanceOf<NullReferenceException>());
+  }
+
+  /// <summary>
+  /// A null adds nothing to the type of a parameter whose calls already pass a list and a view: the import ends. The time limit
+  /// is there because the inference once never did.
+  /// </summary>
+  private static Task<ImportResult> ImportedOfTwoKinds(string body, string calls) {
+    var source = $$"""
+      /** @param {uint8[]} b @returns {number} */
+      function g(b) { {{body}} b[0] = 4; return b.length; }
+      /** @param {int32} n @returns {number} */
+      export function f(n) { const l = []; l.push(n); const m = new Uint8Array(3); return {{calls}}; }
+      """;
+    return Task.Run(() => JavaScriptFrontend.Import("truth.mjs", source)).WaitAsync(TimeSpan.FromSeconds(30));
+  }
+
+  [Test]
+  public async Task NullBesideAListAndAView_GivesNodesValueAndTraps() {
+    var imported = await ImportedOfTwoKinds("", "g(l) + g(m.subarray(1)) + g(m) + (n > 9 ? g(null) : 0)");
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty);
+    AssertRuns(imported.Module!, "f", [4], 6);
+    var method = GeneratedCSharp.Compile(CSharp(imported.Module!), false).Method("f");
+    Assert.That(Assert.Throws<TargetInvocationException>(() => method.Invoke(null, [10]))!.InnerException, Is.InstanceOf<NullReferenceException>());
+  }
+
+  [Test]
+  public async Task NullBesideAListAndAView_ATestOfTheParameterIsRefused() {
+    var imported = await ImportedOfTwoKinds("if (!b) return 1;", "g(null) + g(l) + g(m.subarray(1)) + g(m)");
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY1102" }));
   }
 
 }

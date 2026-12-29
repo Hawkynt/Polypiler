@@ -802,7 +802,12 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     if (argument is not { Kind: JsKind.Null or JsKind.Array, MayBeNull: true } || parameter.Declared!.Kind != JsKind.Array || parameter.Entry.MayBeNull)
       return false;
 
-    parameter.Type = parameter.Entry = JsType.Join(parameter.Entry, JsType.Null);
+    // A parameter whose calls pass arrays of two kinds is a conflict, which null leaves as it is: no change, or the inference never ends.
+    var entry = JsType.Join(parameter.Entry, JsType.Null);
+    if (entry == parameter.Entry)
+      return false;
+
+    parameter.Type = parameter.Entry = entry;
     this._known.Clear();
     return true;
   }
