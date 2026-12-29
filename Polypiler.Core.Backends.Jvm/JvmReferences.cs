@@ -8,7 +8,8 @@ namespace Polypiler.Core.Backends.Jvm;
 
 /// <summary>
 /// The parameters passed by reference on the JVM (#3104, ADR 0013 decision 4), which has no reference to storage. One of
-/// a primitive type is an array and an index, <c>static void Mix(long[] a, int aAt, long[] b, int bAt)</c>, where
+/// a primitive type, an array or an object (#4277) is an array and an index,
+/// <c>static void Mix(long[] a, int aAt, long[] b, int bAt)</c>, where
 /// every call passes it something an array can hold: an element as its array and its index, a variable as the one
 /// element of an array it lives in, a value passed <c>in</c> as an array of its own. Nothing is boxed and no closure is
 /// made, and two references to one place see each other's writes. Every other one is the accessor box of
@@ -36,13 +37,13 @@ internal static class JvmReferences {
   }
 
   /// <summary>
-  /// The reference parameters that are an array and an index: those of a primitive type no call passes anything
-  /// else. A parameter that is a box passes one on, so the rest is taken away until nothing changes.
+  /// The reference parameters that are an array and an index: those <see cref="IsElement"/> takes that no call passes
+  /// anything else. A parameter that is a box passes one on, so the rest is taken away until nothing changes.
   /// </summary>
   private static HashSet<(string Function, int Index)> Elements(IrModule module) {
     var elements = module.Functions
       .SelectMany(function => function.Parameters.Select((parameter, index) => (Parameter: parameter, Key: (function.Name, index))))
-      .Where(entry => entry.Parameter.IsReference && !entry.Parameter.Type.IsVolatile && (entry.Parameter.Type.IsNumeric || entry.Parameter.Type.Representation == IrType.Bool))
+      .Where(entry => entry.Parameter.IsReference && IsElement(entry.Parameter.Type))
       .Select(entry => entry.Key).ToHashSet();
 
     var passed = new List<((string, int) Key, IrFunction Caller, HashSet<IrLocal> Renewed, IrExpr Place)>();
@@ -65,6 +66,10 @@ internal static class JvmReferences {
       _ => false
     };
   }
+
+  /// <summary>Whether an array of one element can hold a variable of a type: a number, a truth value, an array or an object. The IR makes no array of strings without its elements.</summary>
+  private static bool IsElement(IrType type)
+    => !type.IsVolatile && (type.IsNumeric || type.Representation == IrType.Bool || type.IsObject || type.IsArray);
 
   /// <summary>Every statement of a function, those of its lambdas and of the blocks in its expressions included.</summary>
   private static IEnumerable<IrStmt> Statements(IrStmt statement)
