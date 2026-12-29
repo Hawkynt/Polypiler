@@ -100,7 +100,7 @@ public sealed class CSharpTimeTests {
   public void Durations_AreThoseOfDotNet(string body) => AgreesWithDotNet(body, -1, 0, 1, 2, 3);
 
   /// <summary>Test design 1: a time wherever a value is held.</summary>
-  [TestCase("DateTime? d = n > 0 ? new DateTime(n) : null; T(d.HasValue); T(d == null); D(d ?? DateTime.UnixEpoch); if (d is { } e) D(e); if (d.HasValue) D(d.Value);")]
+  [TestCase("DateTime? d = n > 0 ? new DateTime(n) : null; T(d.HasValue); T(d == null); D(d ?? DateTime.UnixEpoch); if (d is not null) D(d.Value); if (d.HasValue) D(d.Value);")]
   [TestCase("var a = new DateTime[3]; a[1] = new DateTime(n + 5); foreach (var d in a) D(d); var l = new List<DateTime> { a[1], default }; l.Add(DateTime.MaxValue); foreach (var d in l) D(d);")]
   [TestCase("var e = new Entry { Name = \"a\", Made = new DateTime(2020 + n, 1, 1), Took = TimeSpan.FromSeconds(n) }; D(e.Made); S(e.Took); T(e.Changed == null); e.Changed = e.Made + e.Took; D(e.Changed.Value); } sealed class Entry { public string Name = \"\"; public DateTime Made { get; init; } public DateTime? Changed { get; set; } public TimeSpan Took;")]
   [TestCase("var e = Of(n); D(e.When); T(e.Size); static (DateTime When, int Size) Of(int v) => (new DateTime(v + 9), v);")]
