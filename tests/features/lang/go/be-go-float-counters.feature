@@ -138,7 +138,7 @@ Feature: Go backend: counters of loops
     Given the JavaScript source "function at(b, off) { return b[off] | 0; } /** @param {int32} n */ export function f(n) { const b = new Uint8Array([10, 20, 30, 40, 50, 60]); let t = at(b, n / 2) * 100; for (let i = 0; i < 3; i++) t += at(b, i * 2); return t; }"
     When it is translated to Go
     Then the package contains "off float64)"
-    And the package contains "off int64)"
+    And the package contains "off int32)"
     And "f" of 0 is 1090 and of 1 is 90
     And "f" of 2 is 2090 and of 3 is 90
 

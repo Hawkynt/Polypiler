@@ -411,6 +411,12 @@ It may begin at a constant of the module, or at a global that no function writes
 the package can write: that is its number, computed from its initializer (numbers, other such globals, `+ - * / %`,
 `Math.floor`, `Math.trunc`). A tree of such numbers converted to an integer is written as the integer.
 
+A variable that is an integer from the start has an interval too
+([#4367](https://github.com/Hawkynt/Polypiler/issues/4367)), found the same way, and keeps its type: `f64(i) * 65536`
+with `i` counted in an `i32` from 0 is no more negative than with `i` counted in an `f64`. An integer wraps around where a
+double goes on, so a variable that a step may take out of its type is not known, and a condition outlives a step
+only on the side the wrapped number falls on: `i <= k` is `i <= k + 1` behind `i++`, `i >= 0` is nothing.
+
 ```go
 // twofish.js, before
 k := rOUNDSUBKEYS // float64

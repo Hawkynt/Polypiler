@@ -2,7 +2,8 @@
 Feature: Go backend: whole numbers below bounds, through lengths and behind checks
   The parts of O0030 that find more counters and lengths to be integers: a minimum, a choice and a rounded quotient of
   whole numbers (#3910), a counter below a bound that is a fraction or only given in part (#3909), and one that only the
-  check of a conversion bounds (#3908), or nothing but the time its steps take (#3919). The numbers are those Node.js gives.
+  check of a conversion bounds (#3908), or nothing but the time its steps take (#3919), and counters
+  that are integers from the start (#4367). The numbers are those Node.js gives.
 
   Scenario: A loop up to the smaller of two lengths counts with integers
     Given the JavaScript source "/** @param {uint8[]} a */ function g(a) { let t = 0; for (let i = 0; i < Math.min(16, a.length); i++) t = (t * 31 + a[i]) | 0; return t; } export function f(n) { return g(new Uint8Array(n | 0).fill(7)); }"
@@ -75,3 +76,23 @@ Feature: Go backend: whole numbers below bounds, through lengths and behind chec
     When it is translated to Go
     Then the package contains "pos := float64(0.0)"
     And "f" of 2 is 4803335 and of 4 is 5031
+
+  Scenario: A counter that is an integer from the start is as good as one that is a number
+    Given the JavaScript source "/** @param {uint8[]} a @param {int32} k */ function g(a, k) { let t = 0; for (let i = 0; i < k; i++) t += a.slice(i * 65536, i * 65536 + 3).length; return t; } export function f(n) { return g(new Uint8Array(65538), n | 0); }"
+    When it is translated to Go
+    Then the package does not contain "math.Trunc("
+    And the package does not contain "plyFloatToInt32Sat("
+    And the package contains "int64(i)*65536"
+    And "f" of 1 is 3 and of 3 is 5
+
+  Scenario: An integer counter from below zero keeps the test for it
+    Given the JavaScript source "/** @param {uint8[]} a @param {int32} k */ function g(a, k) { let t = 0; for (let i = -1; i < k; i++) t = (t * 31 + a.slice(i * 2, i * 2 + 3).length) | 0; return t; } export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 5]), n | 0); }"
+    When it is translated to Go
+    Then the package does not contain "plyFloatToInt32Sat("
+    And "f" of 2 is 96 and of 3 is 2977
+
+  Scenario: Rows and columns counted with integers are an index of integers
+    Given the JavaScript source "/** @param {uint8[]} a @param {int32} k */ function g(a, k) { let t = 0; for (let r = 0; r < 4; r++) for (let c = 0; c < k; c++) if (c < 3) t = (t * 31 + a[(r * 3 + c) % 12]) | 0; return t; } export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), n | 0); }"
+    When it is translated to Go
+    Then the package contains "(r*3 + c) % 12"
+    And "f" of 2 is -657798844 and of 3 is -1332001594
