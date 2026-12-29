@@ -21,8 +21,9 @@ public static class PowerBasicViews {
   public static IrModule Run(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
     var changed = false;
+    var replaced = module.Functions.SelectMany(function => IrBodies.Statements(function.Body)).OfType<IrGlobalAssign>().Select(assign => assign.Global).ToHashSet();
     var functions = module.Functions.Select(function => {
-      var rewriting = new Rewriting(function.Parameters.Concat(function.Locals).Select(local => local.Name));
+      var rewriting = new Rewriting(replaced, function.Parameters.Concat(function.Locals).Select(local => local.Name));
       var body = rewriting.Block(function.Body);
       if (rewriting.Temporaries.Count == 0)
         return function;
@@ -43,7 +44,7 @@ public static class PowerBasicViews {
 
   }
 
-  private sealed class Rewriting(IEnumerable<string> names) {
+  private sealed class Rewriting(HashSet<IrGlobal> replaced, IEnumerable<string> names) {
 
     /// <summary>The names of the function's variables, which PowerBASIC tells apart without case.</summary>
     private readonly HashSet<string> _names = new(names, StringComparer.OrdinalIgnoreCase);
@@ -91,11 +92,10 @@ public static class PowerBasicViews {
     };
 
     /// <summary>
-    /// Whether evaluating an expression may give a name another array: a call may do so to a field, a statement
-    /// inside the expression or a reference passed on to a variable too. A global of an array type is never
-    /// assigned (<see cref="IrVerifier"/>), so nothing replaces its array.
+    /// Whether evaluating an expression may give a name another array: a call may do so to a field or to
+    /// a global the module assigns, a statement inside the expression or a reference passed on to a variable too.
     /// </summary>
-    private static bool MayReplace(IrExpr name, IrExpr expression) => name is not IrGlobalRef && IrTree.Nodes(expression).Any(node => node switch {
+    private bool MayReplace(IrExpr name, IrExpr expression) => (name is not IrGlobalRef global || replaced.Contains(global.Global)) && IrTree.Nodes(expression).Any(node => node switch {
       IrFieldLoad or IrGlobalRef or IrNewArray => false,
       IrCall or IrMethodCall or IrNew => name is not IrLocalRef,
       _ => !IrPurity.IsSideEffectFreeNode(node)

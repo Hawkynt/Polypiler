@@ -168,8 +168,8 @@ public sealed class PowerBasicViewsTests {
 
   /// <summary>
   /// A call in a bound, in the second view or in the value may give a field another array, and a statement
-  /// inside an expression a variable: the view keeps the array it was made of. A call changes no variable,
-  /// and nothing assigns a global of an array type.
+  /// inside an expression a variable: the view keeps the array it was made of. A call changes no variable
+  /// and no global the module never assigns.
   /// </summary>
   [TestCase("bound", 1)]
   [TestCase("value", 1)]
@@ -206,12 +206,14 @@ public sealed class PowerBasicViewsTests {
     Assert.That(Nodes(run).OfType<IrDeclare>().Count(declare => declare is { Local.Type.IsArray: true, Initializer: IrLocalRef or IrFieldLoad or IrGlobalRef }), Is.EqualTo(held));
   }
 
-  /// <summary>What the pass relies on: a module that gives a global of an array type another array is ill-typed.</summary>
+  /// <summary>A global that a function of the module assigns is held as a field is.</summary>
   [Test]
-  public void GlobalOfAnArrayType_IsNeverAssigned() {
+  public void GlobalTheModuleAssigns_IsHeldBeforeACall() {
     var global = new IrGlobal("G", _bytes, null);
-    var module = Module(IrType.Void, [], new IrGlobalAssign(global, new IrNewArray(_bytes, I32(1)))) with { Globals = [global] };
-    Assert.That(IrVerifier.Verify(module).Select(problem => problem.Message), Has.Some.Contains("the array global 'G' is assigned"));
+    var module = Module(IrType.Void, [], new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewFill, IrType.Void, [View(new IrGlobalRef(global), new IrCall("Next", IrType.I32, [])), new IrConst(IrType.U8, 7)])));
+    var next = new IrFunction("Next", false, IrType.I32, [], [], new IrBlock([new IrGlobalAssign(global, new IrNewArray(_bytes, I32(1))), new IrReturn(I32(0))]));
+    var run = PowerBasicViews.Run(module with { Functions = [.. module.Functions, next] });
+    Assert.That(Nodes(run).OfType<IrDeclare>().Count(declare => declare is { Local.Type.IsArray: true, Initializer: IrGlobalRef }), Is.EqualTo(1));
   }
 
   /// <summary>PowerBASIC's names have no case, so a temporary keeps off a name of the function in any.</summary>
