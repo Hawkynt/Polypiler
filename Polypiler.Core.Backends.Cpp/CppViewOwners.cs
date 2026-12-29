@@ -10,7 +10,8 @@ namespace Polypiler.Core.Backends.Cpp;
 /// else keeps while a view of it is in scope - a new one, what a call returns, a variable of an inner block or one
 /// that is written meanwhile, by a function that is called too (#3884) - is held in a variable declared beside the
 /// view. A view that is assigned another one takes over the array of that one as well. The array of a view that is an
-/// argument is held where the call itself writes what keeps it.
+/// argument is held where the call itself writes what keeps it. A memory keeps its array itself (#3894): a view of it is
+/// one of the memory, as a view of an array is one of the array.
 /// </summary>
 internal sealed class CppViewOwners {
 
@@ -68,7 +69,7 @@ internal sealed class CppViewOwners {
   /// <returns>The module; one without such a view is the same one.</returns>
   public static IrModule Hold(IrModule module, Action<IrFunction, string> refuse) {
     var lasting = new Lasting(module);
-    var functions = module.Functions.Select(function => Named(function).Any(IsHolder) || IsHolder(function.ReturnType) || IrTree.Nodes(function.Body).Any(node => IsHolder(node.Type))
+    var functions = module.Functions.Select(function => Named(function).Any(IsWindow) || IsWindow(function.ReturnType) || IrTree.Nodes(function.Body).Any(node => IsWindow(node.Type))
       ? new CppViewOwners(Tabled(function, out var tables), tables, lasting, construct => refuse(function, construct)).Held() : function).ToList();
     return functions.SequenceEqual(module.Functions, ReferenceEqualityComparer.Instance) ? module : module with { Functions = functions };
   }
@@ -77,7 +78,14 @@ internal sealed class CppViewOwners {
     .Concat(function.Body.Statements.SelectMany(IrTree.Nodes).OfType<IrLambda>().SelectMany(lambda => lambda.Locals)).Select(local => local.Type);
 
   /// <summary>Whether a value of a type names elements it does not own.</summary>
-  private static bool IsHolder(IrType type) => type.IsView || type.IsMemory;
+  private static bool IsHolder(IrType type) => type.IsView;
+
+  /// <summary>Whether a value of a type names elements, its own or not.</summary>
+  private static bool IsWindow(IrType type) => type.IsView || type.IsMemory;
+
+  /// <summary>Whether what a memory is made of outlives the function; an array of no elements has none that ends.</summary>
+  private bool OutlivesOrIsEmpty(IrExpr part) => part is IrConditional choice ? this.OutlivesOrIsEmpty(choice.WhenTrue) && this.OutlivesOrIsEmpty(choice.WhenFalse)
+    : IsEmpty(part) || this.IsTable(part) || this.Outlives(part);
 
   /// <summary>
   /// A function whose read-only views of constants written down in the source are made of a variable each, which is a
@@ -96,7 +104,7 @@ internal sealed class CppViewOwners {
       if (value is not (IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.Reinterpret } or IrConditional))
         return value;
       // So is a view of the view a condition chooses, unless both are variables.
-      if (value is IrIntrinsic { Arguments: [IrConditional { WhenTrue: not IrLocalRef } or IrConditional { WhenFalse: not IrLocalRef }, ..] } part && part.Arguments[0] is IrConditional viewed && IsHolder(viewed.Type)
+      if (value is IrIntrinsic { Arguments: [IrConditional { WhenTrue: not IrLocalRef } or IrConditional { WhenFalse: not IrLocalRef }, ..] } part && part.Arguments[0] is IrConditional viewed && IsWindow(viewed.Type)
         && part.Arguments.Skip(1).All(argument => argument is IrConst or IrLocalRef))
         value = new IrConditional(viewed.Condition, part with { Arguments = [viewed.WhenTrue, .. part.Arguments.Skip(1)] }, part with { Arguments = [viewed.WhenFalse, .. part.Arguments.Skip(1)] });
       // A view of the table or of the array, if any, a condition chooses is the view the condition chooses.
@@ -119,9 +127,9 @@ internal sealed class CppViewOwners {
 
       var front = new List<IrStmt>();
       statement = statement switch {
-        IrDeclare { Initializer: { } first } declare when IsHolder(first.Type) => Value(first, declare.Local.Name, front) is var value && ReferenceEquals(value, first) ? declare : declare with { Initializer = value },
-        IrAssign assign when IsHolder(assign.Value.Type) => Value(assign.Value, assign.Local.Name, front) is var value && ReferenceEquals(value, assign.Value) ? assign : assign with { Value = value },
-        IrReturn { Value: { } returned } result when IsHolder(returned.Type) => Value(returned, "result", front) is var value && ReferenceEquals(value, returned) ? result : result with { Value = value },
+        IrDeclare { Initializer: { } first } declare when IsWindow(first.Type) => Value(first, declare.Local.Name, front) is var value && ReferenceEquals(value, first) ? declare : declare with { Initializer = value },
+        IrAssign assign when IsWindow(assign.Value.Type) => Value(assign.Value, assign.Local.Name, front) is var value && ReferenceEquals(value, assign.Value) ? assign : assign with { Value = value },
+        IrReturn { Value: { } returned } result when IsWindow(returned.Type) => Value(returned, "result", front) is var value && ReferenceEquals(value, returned) ? result : result with { Value = value },
         _ => statement
       };
       var blocks = IrTree.Blocks(statement);
@@ -249,7 +257,7 @@ internal sealed class CppViewOwners {
   };
 
   private static IEnumerable<IrExpr> Given(IrExpr call)
-    => (call is IrMethodCall method ? method.Arguments : ((IrCall)call).Arguments).Where(argument => IsHolder(argument.Type) || argument.Type.IsArray);
+    => (call is IrMethodCall method ? method.Arguments : ((IrCall)call).Arguments).Where(argument => IsHolder(argument.Type) || argument.Type.IsArray || argument.Type.IsMemory);
 
   private bool IsTable(IrExpr array) => array is IrLocalRef { Local: var local } && this._tables.Contains(local);
 
@@ -267,6 +275,7 @@ internal sealed class CppViewOwners {
       && (this._function.Parameters.Contains(local) || this._others.ContainsKey(local)) && List(this._others, local).ToList().All(this.Outlives)),
     IrCall { Function: var called, Arguments: var given } => this._lasting.Contains(called) && given.All(this.IsLent),
     IrMethodCall { Kind: IrMethodCallKind.Direct, Method.Function: var called } call => this._lasting.Contains(called) && IrTree.Operands(call).All(this.IsLent),
+    IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice, Type.IsMemory: true, Arguments: [var part, ..] } => this.OutlivesOrIsEmpty(part),
     IrFieldLoad { Target: var target } => this.Outlives(target),
     IrArrayLoad { Array: var array } => this.Outlives(array),
     IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet, Arguments: [var container, _] } => this.Outlives(container),
@@ -291,6 +300,7 @@ internal sealed class CppViewOwners {
     IrArrayLoad load => !written.Elements.Contains(load.Type) && this.IsKept(load.Array, sites, written),
     IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet, Arguments: [var container, _] } => !written.Containers.Contains(container.Type) && this.IsKept(container, sites, written),
     IrUnwrap unwrap => this.IsKept(unwrap.Value, sites, written),
+    IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice, Type.IsMemory: true, Arguments: [var part, ..] } => this.IsKept(part, sites, written),
     IrCast cast => this.IsKept(cast.Value, sites, written),
     IrConditional choice => this.IsKept(choice.WhenTrue, sites, written) && this.IsKept(choice.WhenFalse, sites, written),
     _ => false
@@ -492,7 +502,7 @@ internal sealed class CppViewOwners {
       return value;
 
     IrExpr Argument(IrExpr argument) => IsHolder(argument.Type) ? this.Owned(argument, owner)
-      : argument.Type.IsArray && owner(argument) is { } held ? new IrBind(held, argument) : argument;
+      : (argument.Type.IsArray || argument.Type.IsMemory) && owner(argument) is { } held ? new IrBind(held, argument) : argument;
     return IrTree.With(value, [.. IrTree.Operands(value).Select(Argument)]);
   }
 

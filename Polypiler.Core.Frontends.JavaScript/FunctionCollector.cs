@@ -254,7 +254,7 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
     if (this._globals.Count == 0)
       return;
 
-    var held = this._constants.Select(constant => constant.Name).Concat(this._globals.Select(global => global.Name))
+    var held = this._constants.Select(constant => constant.Name).Concat(this._globals.Select(global => global.Name)).Concat(this._aliases.Keys)
       .Concat(this._enums.Select(named => named.Name)).Concat(this._candidates.Select(candidate => candidate.Owner).OfType<string>()).ToHashSet();
     this.Effects = [.. program.Body.Where(statement => statement switch {
       FunctionDeclaration or ClassDeclaration or Directive or EmptyStatement or ImportDeclaration or ExportNamedDeclaration or ExportDefaultDeclaration or ExportAllDeclaration => false,
@@ -329,6 +329,13 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         continue;
 
       var constant = declaration.Kind == VariableDeclarationKind.Const;
+      // A const that names a const array of the module declared before it, const GF256_BYTE_MUL = GF256_MUL, is that variable:
+      // two names of one array, which a write through either changes for both (#3810).
+      if (constant && !exported && declarator.Init is Identifier { Name: var other } && this.Aliased(other) is { } named) {
+        this._aliases[name] = new(name, named, declarator);
+        continue;
+      }
+
       // A const a function reads that new makes - a parameter set of a class of the file - is state the module makes when it loads (#2752).
       if (constant && !IsArray(declarator.Init) && !this.IsComputed(name, declarator)
           && !(declarator.Init is NewExpression { Callee: Identifier { Name: var made } } && this._classNames.Contains(made) && this._readInFunctions.Contains(name)))
@@ -347,6 +354,25 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
         Problem = exported ? $"the exported variable {name}" : null,
         Spelling = declaration.Declarations.Count == 1 ? JsDoc.TypeSpelling(this.Documentation(statement)) : null
       });
+    }
+  }
+
+  private readonly Dictionary<string, ModuleAlias> _aliases = new(System.StringComparer.Ordinal);
+
+  /// <summary>The const array of the module a name declared so far names: one a const declares with an array, or an alias of one.</summary>
+  private Variable? Aliased(string name)
+    => this._aliases.TryGetValue(name, out var aliased) ? aliased.Variable
+      : this._globals.LastOrDefault(global => global.Name == name) is { IsConstant: true, Initializer: var made } named && IsArray(made) ? named : null;
+
+  /// <summary>
+  /// The consts of the module that name a const array of it declared before them, in source order (#3810). A name that a variable, a
+  /// constant or a function of the module has as well names no alias.
+  /// </summary>
+  public IReadOnlyList<ModuleAlias> Aliases {
+    get {
+      var taken = this.Constants.Select(constant => constant.Name).Concat(this._globals.Select(global => global.Name)).Concat(this._candidates.Select(candidate => candidate.Name)).ToHashSet();
+      var globals = this.Globals;
+      return [.. this._aliases.Values.Where(alias => !taken.Contains(alias.Name) && globals.Contains(alias.Variable)).OrderBy(alias => alias.Declaration.Start)];
     }
   }
 
@@ -593,3 +619,9 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   }
 
 }
+
+/// <summary>A <c>const</c> of the module that names a <c>const</c> array of it, <c>const GF256_BYTE_MUL = GF256_MUL</c> (#3810).</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Variable">The variable of the array it names.</param>
+/// <param name="Declaration">Its declarator, before which the name has no value yet.</param>
+internal sealed record ModuleAlias(string Name, Variable Variable, Node Declaration);

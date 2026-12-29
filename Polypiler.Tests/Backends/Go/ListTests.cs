@@ -58,7 +58,7 @@ public sealed class ListTests {
   public void NewLists_AreAddressesOfLiterals() => Assert.Multiple(() => {
     Assert.That(Returned(Op(IrCollectionOp.ListNew, Ints), null), Is.EqualTo("return &[]int32{}"));
     Assert.That(Returned(Op(IrCollectionOp.ListOf, Ints, I(1), I(2)), null), Is.EqualTo("return &[]int32{1, 2}"));
-    Assert.That(Returned(Op(IrCollectionOp.ListOf, IrType.List(Ints), R(List), Op(IrCollectionOp.ListNew, Ints)), null, List), Is.EqualTo("return &[]*[]int32{l, &[]int32{}}"));
+    Assert.That(Returned(Op(IrCollectionOp.ListOf, IrType.List(Ints), R(List), Op(IrCollectionOp.ListNew, Ints)), null, List), Is.EqualTo("return &[]*[]int32{l, {}}"));
     Assert.That(Returned(Op(IrCollectionOp.ListOf, Ints, [.. Enumerable.Range(0, 9).Select(value => I(value))]), null), Is.EqualTo("return &[]int32{\n\t0, 1, 2, 3, 4, 5, 6, 7,\n\t8,\n}"));
   });
 
@@ -304,7 +304,7 @@ public sealed class ListTests {
     var (element, called) = (L("x", IrType.I32), L("g", IrType.Function(IrType.Void)));
     var module = new IrModule("M", [new IrFunction("f", true, IrType.Void, [List, called], [element], Block(
       new IrForEachCollection(R(List), EnumerationMode.Live, element, null, Block(new IrExprStmt(new IrInvoke(IrType.Void, R(called), []))))))]);
-    Assert.That(BodyOf(module), Does.StartWith("t := l\nfor t2 := 0; t2 < len(*t); t2++ {"));
+    Assert.That(BodyOf(module), Does.StartWith("for t2 := 0; t2 < len(*l); t2++ {"));
   }
 
 }

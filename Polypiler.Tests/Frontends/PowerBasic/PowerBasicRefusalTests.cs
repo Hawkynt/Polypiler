@@ -73,7 +73,7 @@ public sealed class PowerBasicRefusalTests {
     new object[] { "SCREEN 12\n", "PLY1201", "SCREEN" },
     new object[] { "x = INP(0)\n", "PLY1201", "INP" },
     new object[] { "x = STRPTR(y$)\n", "PLY1201", "STRPTR" },
-    new object[] { "! mov ax, 1\n", "PLY1201", "inline assembler" },
+    new object[] { "! out dx, al\n", "PLY1201", "OUT" },
     new object[] { "PRINT USING$()\n", "PLY1202", "USING$ takes a format" },
     new object[] { "PRINT USING 1; 2\n", "PLY1202", "type mismatch" },
     new object[] { "ON ERROR GOTO Nowhere\n", "PLY1202", "the label 'Nowhere' is not defined in this procedure" },

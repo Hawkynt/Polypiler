@@ -55,7 +55,7 @@ internal sealed partial class Lowering {
           // Two parts of a class may list the same one.
           if (named is { TypeKind: TypeKind.Interface } && this._interfaces.TryGetValue(named, out var contract))
             interfaces.AddRange(interfaces.Contains(contract) ? [] : [contract]);
-          else if (IsLeftOut(named))
+          else if (IsLeftOut(named) || (named is { TypeKind: TypeKind.Interface } && StreamClasses.Declares(listed)))
             continue;
           else if (named is { TypeKind: TypeKind.Interface })
             throw new UnsupportedException(listed, named.IsGenericType ? "a generic interface" : $"the interface {named.Name}, which the file does not declare");

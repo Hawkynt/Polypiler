@@ -48,6 +48,11 @@ internal sealed partial class Lowering {
     if (!TypeInference.IsCallbackMethod(method))
       return null;
 
+    // JavaScript skips the holes of an Array in every method but find and findIndex, and sorts them to the end (ECMA-262 23.1.3); the
+    // list holds one as the undefined a store may have put there, so the callback would run on it (#3952).
+    if (receiver.Element!.IsHole && method is not ("find" or "findIndex"))
+      throw this.Unsupported(call, $"{method} of an Array that may have holes, which JavaScript does not give the callback");
+
     // A typed array maps into one of its own kind, which converts what the callback returns; a double needs no conversion.
     if (receiver.IsView || (!receiver.IsPlain && method is "map" or "flatMap" && receiver.Element!.Ir != IrType.F64))
       throw this.Unsupported(call, $"{method} of {receiver.Describe()}");

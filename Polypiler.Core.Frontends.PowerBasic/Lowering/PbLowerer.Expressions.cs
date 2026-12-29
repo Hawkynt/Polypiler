@@ -114,6 +114,7 @@ internal sealed partial class PbLowerer {
     PbInteger literal => IntegerLiteral(literal),
     PbFloat literal => FloatLiteral(literal),
     PbString literal => new(new IrStrConst(literal.Value), PbType.String),
+    PbAsmCondition condition => this.AsmCondition(condition),
     PbParenthesized parenthesized => this.Expression(parenthesized.Inner),
     PbName name => this.NameValue(name),
     PbCall { Target: PbMember } call => this.PlaceOf(call) is { Fields: null } element ? this.Read(element) : throw this.Unresolved(call.At, "a record is no value here"),
@@ -300,7 +301,7 @@ internal sealed partial class PbLowerer {
       if (!left.Type.IsString || !right.Type.IsString)
         throw this.Unresolved(binary.At, $"type mismatch: '{binary.Operator}' of a {left.Type} and a {right.Type}");
       if (op == "+")
-        return new(Concat(left.Expr, right.Expr), PbType.String);
+        return this.Limited(Concat(this.Unlimited(left.Expr), this.Unlimited(right.Expr)));
       if (Relation(op) is { } relation)
         return Comparison(new IrBinary(relation, Intrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, left.Expr, right.Expr), Int32(0)));
       throw this.Mismatch(binary.At, binary.Operator, PbType.String);

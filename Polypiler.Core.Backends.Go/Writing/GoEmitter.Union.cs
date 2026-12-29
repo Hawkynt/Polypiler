@@ -33,17 +33,12 @@ public static partial class GoEmitter {
 
     /// <summary>Names every union the module uses, in the order of first use: the members' names joined by <c>Or</c>.</summary>
     private void NameUnions(IrModule module) {
-      IEnumerable<IrType> Types(IrFunction function) => function.Parameters.Concat(function.Locals).Select(local => local.Type).Append(function.ReturnType)
-        .Concat(IrTree.Nodes(function.Body).OfType<IrExpr>().Select(expression => expression.Type));
-
-      var types = module.Globals.Select(global => global.Type).Concat(module.Functions.SelectMany(Types));
-      foreach (var union in types.Select(type => type.UnionType).OfType<IrUnionType>())
-        if (!this._unions.ContainsKey(union)) {
-          var name = this.Take(string.Join("Or", union.Members.Select(ReadableName)));
-          this._unions[union] = name;
-          if (!IsTaggedStruct(union))
-            this._unionMembers[union] = [.. union.Members.Select(member => this.Take(name + ReadableName(member)))];
-        }
+      foreach (var union in IrUnions.Named(module)) {
+        var name = this.Take(string.Join("Or", union.Members.Select(ReadableName)));
+        this._unions[union] = name;
+        if (!IsTaggedStruct(union))
+          this._unionMembers[union] = [.. union.Members.Select(member => this.Take(name + ReadableName(member)))];
+      }
     }
 
     /// <summary>The name of a member type in the name of a union: <c>Int32</c>, <c>String</c>, <c>OptionalInt32</c>, the name of a struct or class.</summary>
