@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Cli;
+using Polypiler.Core;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
@@ -202,6 +203,21 @@ public sealed class JavaScriptBigIntVariantTests {
     var result = JavaScriptFrontend.Import("snippet.mjs", "export function f(n) { let x = 1; if (n > 0) x = 2n; if (n > 1) x = 'a'; return String(x) + typeof x; }");
     Assert.That(result.Diagnostics, Is.Empty, () => string.Join("\n", result.Diagnostics));
     Assert.That(new[] { 0.0, 1.0, 2.0 }.Select(n => IrInterpreter.Call(result.Module!, "f", [n])), Is.EqualTo(new[] { "1number", "2bigint", "astring" }));
+  }
+
+  /// <summary>An element of a list of BigInts a helper clears with 0, a union, that a string joins in a variable makes the variable a variant, as node gives "1bigint,0number,sstring".</summary>
+  [Test]
+  public void AUnionElementAStringJoins_IsAVariant() {
+    var result = JavaScriptFrontend.Import("either.mjs", """
+      const Ops = {
+        /** @template T @param {T[]} arr @param {int32} n */
+        ClearSome: function(arr, n) { for (let i = 0; i < n && i < arr.length; ++i) arr[i] = 0; }
+      };
+      /** @param {int32} k @returns {string} */
+      export function f(k) { const a = [1n, 2n]; Ops.ClearSome(a, k); let x = a[0]; if (k > 1) x = "s"; return String(x) + typeof x; }
+      """);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, () => string.Join("\n", result.Diagnostics));
+    Assert.That(new[] { 0, 1, 2 }.Select(k => IrInterpreter.Call(result.Module!, "f", [k])), Is.EqualTo(new[] { "1bigint", "0number", "sstring" }));
   }
 
   /// <summary>++ of a variant that may hold a BigInt steps by 1n where it holds one, which no helper does yet: refused by name.</summary>
