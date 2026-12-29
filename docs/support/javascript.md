@@ -808,6 +808,10 @@ and `!a`,
 `a == null`,
 a typed array made of `a` and `Array.from(a)` only read it (#2611);
 a file a function of the factory binds with `const M = require('…')` is linked under that name (#2615),
+a function that destructures a required file,
+`const { x } = M;`,
+takes its declarations as the top level does,
+where nothing writes them once it is loaded (#3773),
 and `C.prototype.m.call(o, …)` runs C's method on an object of C where no class it may be of replaces the method (#2616);
 an undeclared method parameter of which a method no Number has is called takes what the calls pass (#2617);
 so does one a method only stores into fields or passes on,
