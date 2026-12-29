@@ -828,10 +828,20 @@ internal static class PerlHelpers {
           our ($_ply_bi_lib, %_ply_bi_pow2);
           my $lib = $_ply_bi_lib //= Math::BigInt->config('lib');
           my $sign = $value->{sign};
+          # The size of the value decides without any power of two: zero stays zero, and a magnitude of d digits is
+          # below 2 ** (4 * d), so that a shift to the right by as many bits leaves 0 or -1.
+          return 0 if $lib->_is_zero($value->{value});
+          return $sign eq '+' ? 0 : -1 if $count < 0 && -$count >= 4 * $lib->_len($value->{value});
           my $magnitude = $lib->_copy($value->{value});
           # Math::BigInt::Calc keeps decimal limbs and works out 2 ** n for every binary shift: the power is
-          # worked out once per count and the magnitude multiplied or divided by it (#4056).
-          my $power = $_ply_bi_pow2{abs $count} //= $lib->_pow($lib->_new(2), $lib->_new(abs $count));
+          # worked out once per count and the magnitude multiplied or divided by it (#4056). The powers of counts
+          # beyond 4096 are not kept: a loop over ever larger counts would hold all of them.
+          my $bits = abs $count;
+          my $power = $_ply_bi_pow2{$bits};
+          unless (defined $power) {
+              $power = $lib->_pow($lib->_new(2), $lib->_new($bits));
+              $_ply_bi_pow2{$bits} = $power if $bits <= 4096;
+          }
           if ($count >= 0) {
               $magnitude = $lib->_mul($magnitude, $power);
           } elsif ($sign eq '+') {
