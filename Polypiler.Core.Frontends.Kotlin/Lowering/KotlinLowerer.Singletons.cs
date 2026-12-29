@@ -98,8 +98,21 @@ internal sealed partial class KotlinLowerer {
     => this.Helper($"text {data.Type!.Name}", IrType.String, [new IrLocal("value", IrType.Object(data.Type))], _ => [new IrReturn(new IrStrConst(data.SimpleName))]);
 
   /// <summary>The instance of the object with supertypes an expression names, or <see langword="null"/>.</summary>
-  private IrExpr? SingletonValue(KExpression expression)
-    => this.NamedContainer(expression) is { } container && this._singletons.TryGetValue(container, out var global) ? new IrGlobalRef(global) : null;
+  /// <remarks>
+  /// While the types of the fields are worked out, before the globals are declared, an object with supertypes is a value of
+  /// its class that is never evaluated (#4337): the initializer is lowered for its type alone.
+  /// </remarks>
+  private IrExpr? SingletonValue(KExpression expression) {
+    if (this.NamedContainer(expression) is not { } container)
+      return null;
+
+    if (this._singletons.TryGetValue(container, out var global))
+      return new IrGlobalRef(global);
+
+    return this._typingFields && container is { Class: { } type, Type: not null, Failed: false } && this._singletonClasses.Contains(type)
+      ? new IrThrowExpression(ReferenceOf(container), new IrConst(IrType.I32, 0))
+      : null;
+  }
 
   #endregion
 }

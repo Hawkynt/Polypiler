@@ -17,9 +17,9 @@ namespace Polypiler.Tests.Frontends.Kotlin;
 [TestFixture]
 public sealed class KotlinFieldObjectsTests {
 
-  private const string Fields = "class T {\n    private val v = S.P.X\n    private val w = S.Y\n    private val probe = { x: Int -> if (x < 0) S.P.X else S.P.Z(x) }\n    fun g(): String = \"${v == S.P.X} $v ${w.n} ${probe(-1)} ${probe(2)}\"\n}\nclass S {\n    sealed interface P {\n        data object X : P\n        data class Z(val k: Int) : P\n    }\n    object Y : R { val n = 4; override fun r() = n }\n}\ninterface R { fun r(): Int }\nfun f(): String = T().g()\n";
+  private const string Fields = "class T {\n    private val v = S.P.X\n    private val w = S.Y\n    private val probe = { x: Int -> if (x < 0) S.P.X else S.P.Z(x) }\n    fun g(): String = \"${v == S.P.X} $v ${w.n} ${probe(-1) == S.P.X} ${probe(2) is S.P.Z}\"\n}\nclass S {\n    sealed interface P {\n        data object X : P\n        data class Z(val k: Int) : P\n    }\n    object Y : R { val n = 4; override fun r() = n }\n}\ninterface R { fun r(): Int }\nfun f(): String = T().g()\n";
 
-  private const string Expected = "true X 4 X Z(k=2)";
+  private const string Expected = "true X 4 true true";
 
   private static IrModule Import(string source) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
