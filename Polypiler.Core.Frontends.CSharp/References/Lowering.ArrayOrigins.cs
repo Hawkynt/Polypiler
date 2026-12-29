@@ -35,22 +35,24 @@ internal sealed partial class Lowering {
     if (method.Name == "GetArrayDataReference")
       return new(this.Read(arguments[0].Expression), new IrConst(IrType.I32, 0));
 
-    var from = this.ElementOfArray(arguments[0].Expression, method);
+    var from = this.ElementOfArray(arguments[0].Expression, NoElement(method));
     var offset = this.OffsetOf(arguments[1].Expression, method);
     var isStart = from.Index is IrConst { Value: 0 };
     return new(from.Array, isStart && method.Name == "Add" ? offset : new IrBinary(method.Name == "Add" ? IrBinaryOp.Add : IrBinaryOp.Subtract, from.Index, offset));
   }
 
   /// <summary>
-  /// The element of an array a reference handed to a method of <c>Unsafe</c> names. An element written there, <c>ref a[i]</c>,
+  /// The element of an array a reference names that is handed to a method of <c>Unsafe</c> or to a parameter that walks (#4295). An element written there, <c>ref a[i]</c>,
   /// is refused: its index is checked by itself. So is one of a span, behind whose end the array it is a part of may go on.
   /// </summary>
-  private IrArrayLoad ElementOfArray(ExpressionSyntax reference, IMethodSymbol method) {
+  private IrArrayLoad ElementOfArray(ExpressionSyntax reference, string refusal) {
     var place = Bare(reference);
     return (place is IdentifierNameSyntax ? this.ElementNamed(place) : this.ElementBehind(place)) is { Array.Type.IsArray: true } element
       ? element
-      : throw new UnsupportedException(reference, $"Unsafe.{method.Name} of a reference other than one into an array");
+      : throw new UnsupportedException(reference, refusal);
   }
+
+  private static string NoElement(IMethodSymbol method) => $"Unsafe.{method.Name} of a reference other than one into an array";
 
   /// <summary>The number of elements a reference moves by. A native integer is read where it is another integer converted.</summary>
   private IrExpr OffsetOf(ExpressionSyntax expression, IMethodSymbol method) {
@@ -102,7 +104,7 @@ internal sealed partial class Lowering {
         || method.Name != name || method.ContainingType.ToDisplayString() != UnsafeClass)
       return null;
 
-    return this.ElementOfArray(call.ArgumentList.Arguments[0].Expression, method);
+    return this.ElementOfArray(call.ArgumentList.Arguments[0].Expression, NoElement(method));
   }
 
 }
