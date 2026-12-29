@@ -927,7 +927,8 @@ internal sealed partial class KotlinLowerer {
       if (this._helpers.ContainsKey(name) || this._building.Contains(name))
         return name;
     } else {
-      name = this.TakeName(key);
+      // The library's own class has a helper of the frontend's naming, not one of a class of the program (#3865).
+      name = this.TakeName(this.IsGroup(IrType.Object(container.Type)) ? "kotlin_match_group_equals" : key);
       this._enumHelpers[key] = name;
     }
 

@@ -298,6 +298,9 @@ internal sealed partial class KotlinLowerer {
     if (member.Safe)
       return this.Safe(member.Receiver, receiver => member with { Receiver = receiver, Safe = false }, null);
 
+    if (this.GroupCount(member) is { } count)
+      return count;
+
     this.NoteReadView(member);
 
     if (member.Receiver is KReference { Name: "class" } literal)
@@ -674,6 +677,10 @@ internal sealed partial class KotlinLowerer {
       if (left.Type != right.Type)
         throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {left.Type} and a {right.Type}, which are never equal");
 
+      // The JVM makes a group anew at each read of a match's groups, which the translation does not (#3865).
+      if (op is "===" or "!==" && this.IsGroup(left.Type))
+        throw Refuse(KotlinFrontend.Function, at, "the identity of a MatchGroup is outside the imported subset: == compares its value and range");
+
       IrExpr same = op is "==" or "!=" && this.IsProgression(left.Type) ? new IrCall(this.ProgressionEquals(at), IrType.Bool, [left, right])
         : op is "==" or "!=" && this.IsJavaFile(left.Type) ? new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [this.PathOf(left), this.PathOf(right)])
         : op is "==" or "!=" && this.IsByteOrder(left.Type) ? Binary(IrBinaryOp.Equal, this.OrderLittle(left), this.OrderLittle(right))
@@ -860,7 +867,7 @@ internal sealed partial class KotlinLowerer {
     if (value.Type.IsObject && this.OwnText(value, at) is { } own)
       return own;
 
-    if (this.DataClassOf(value.Type) is { } data)
+    if (this.DataClassOf(value.Type) is { } data && !this.IsGroup(value.Type))
       return this.DataText(data, value, at);
 
     if (this.IsJavaFile(value.Type))
