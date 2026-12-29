@@ -32,6 +32,13 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   /// <summary>The variables of the function each inner block's declarations hide, by the list of names the block declares (#2374).</summary>
   private readonly Dictionary<List<string>, List<(string Name, Variable Hidden)>> _shadows = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>
+  /// The variables of the <c>for (var …)</c> loops that ended, by name, with the names of the block around the loop
+  /// (#3685): a var is one of the whole function, so the block names it after the loop, until the block ends. A later
+  /// declaration of the name in the block, or in one inside it, is an assignment to the same variable.
+  /// </summary>
+  private readonly Dictionary<string, (Variable Counter, List<string> Around)> _ended = [];
+
   /// <summary>The callee of the call being read, which is no use of a function as a value.</summary>
   private Node? _callee;
 
@@ -216,8 +223,24 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   }
 
   /// <summary>The local, the parameter or else the variable of the module a name names in the current scope.</summary>
-  private bool Lookup(string name, out Variable variable)
-    => this._scope.TryGetValue(name, out variable!) || this.Globals.TryGetValue(name, out variable!);
+  private bool Lookup(string name, out Variable variable) {
+    if (this._scope.TryGetValue(name, out variable!))
+      return true;
+
+    // The var of a loop the block ran before is what the loop left in it (#3685).
+    if (this._ended.TryGetValue(name, out var ended)) {
+      variable = ended.Counter;
+      return true;
+    }
+
+    return !model.IsVar(name) && this.Globals.TryGetValue(name, out variable!);
+  }
+
+  /// <summary>The constant of the module a name names that <see cref="Lookup"/> found no variable for.</summary>
+  private bool Constant(string name, out ModuleConstant constant) {
+    constant = null!;
+    return !model.IsVar(name) && constants.TryGetValue(name, out constant!);
+  }
 
   /// <summary>Binds the parameters and the body.</summary>
   public void Bind() {
@@ -252,6 +275,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       return;
     }
 
+    model.Vars = VarNames.Of(model.Candidate.Function.Body);
     var body = ((FunctionBody)model.Candidate.Function.Body).Body;
     var functions = this.Hoist(body);
     var rest = body.SkipWhile(this.IsPrologue).ToList();
@@ -339,6 +363,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
   }
 
   private void Leave(List<string> outer) {
+    // The block that a loop's var outlived ends, and with it every name it has of one (#3685).
+    foreach (var (name, _) in this._ended.Where(ended => ended.Value.Around == this._declared).ToList())
+      this._ended.Remove(name);
+
     foreach (var name in this._declared) {
       this._scope.Remove(name);
       if (this._hidden.Remove(name, out var hidden)) {
@@ -420,6 +448,11 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           model.Counters[update] = counter;
 
         this.Leave(outer);
+        if (model.Vars.Outlive(loop))
+          foreach (var id in ((VariableDeclaration)loop.Init!).Declarations.Select(declarator => (Identifier)declarator.Id))
+            if (model.Bindings.GetValueOrDefault(id) is Variable ended && this._ended.TryAdd(id.Name, (ended, outer)))
+              ended.Outlives = true;
+
         break;
       case SwitchStatement choice:
         this.Expression(choice.Discriminant);
@@ -466,7 +499,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
       var outer = this._declared;
       this._declared = [];
       if (handler.Param is Identifier caught) {
-        if (this._scope.ContainsKey(caught.Name)) {
+        if (this._scope.ContainsKey(caught.Name) || this._ended.ContainsKey(caught.Name)) {
           model.Refused[caught] = $"a second declaration of {caught.Name}";
         } else if (this.Classes.Values.FirstOrDefault(type => type.Ir == Polypiler.Core.IR.IrExceptionClass.Exception) is { } error) {
           var variable = new Variable(caught.Name, caught, false) { Type = JsType.Object(error) };
@@ -494,6 +527,14 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         this.Expression(declarator.Init);
 
       switch (declarator.Id) {
+        case Identifier id when declaration.Kind == VariableDeclarationKind.Var && !this._scope.ContainsKey(id.Name) && this._ended.TryGetValue(id.Name, out var same):
+          // Another var of the name is the variable the loop before left, which takes the value (#3685).
+          model.Bindings[id] = same.Counter;
+          model.Redeclared.Add(id);
+          if (declarator.Init is not null)
+            model.Flows.Add(new Flow(FlowKind.Assign, declarator.Init, same.Counter));
+
+          break;
         case Identifier id when this.Declare(id, declaration, declarator.Init) is { } variable && declarator.Init is not null:
           model.Flows.Add(new Flow(FlowKind.Assign, declarator.Init, variable));
           // The one object a const made by new holds is what properties copied into it extend (#1388).
@@ -571,6 +612,14 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
         shadowed.Add((id.Name, visible));
         shadow = ++this._shadowCount;
       }
+    } else if (this._ended.ContainsKey(id.Name)) {
+      // The variable a loop left is declared in front of that loop: only a let or const of an inner block is one beside it (#3685).
+      if (!blockScoped) {
+        model.Refused[id] = $"a second declaration of {id.Name}";
+        return null;
+      }
+
+      shadow = ++this._shadowCount;
     }
 
     var variable = new Variable(id.Name, id, false) {
@@ -762,6 +811,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     if (this.Lookup(identifier.Name, out var variable)) {
       model.Bindings[identifier] = variable;
       variable.Uses.Add((coercion, use));
+    } else if (model.IsVar(identifier.Name)) {
+      // Nothing of the file is what the name means: the lowering refuses it by its spelling.
+      return;
     } else if (constants.TryGetValue(identifier.Name, out var constant)) {
       model.Bindings[identifier] = constant;
     } else if (!ReferenceEquals(identifier, this._callee) && candidates.Find(candidate => candidate is { IsProperty: false, Class: null } && candidate.Name == identifier.Name) is { } function) {
@@ -786,7 +838,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           } else {
             model.Flows.Add(new Flow(FlowKind.Assign, assignment.Right, variable));
           }
-        } else if (constants.TryGetValue(target.Name, out var constant)) {
+        } else if (this.Constant(target.Name, out var constant)) {
           model.Bindings[target] = constant;
         }
 
@@ -802,7 +854,7 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
           if (this.Lookup(part.Name, out var assigned)) {
             model.Bindings[part] = assigned;
             this.Element(part, assignment.Right, at, assigned);
-          } else if (constants.TryGetValue(part.Name, out var fixedValue)) {
+          } else if (this.Constant(part.Name, out var fixedValue)) {
             model.Bindings[part] = fixedValue;
           }
         }
