@@ -481,13 +481,18 @@ internal sealed partial class Lowering {
     if (this.Diverges(choice.Consequent) || this.Diverges(choice.Alternate))
       throw this.NoValue(choice);
 
-    var condition = this.Condition(choice.Test);
     if (types.Of(choice).Ir is not { IsStorable: true } type) {
+      this.Condition(choice.Test);
       this.Expression(choice.Consequent);
       this.Expression(choice.Alternate);
       throw this.Unsupported(choice, $"?: on {types.Of(choice.Consequent).Describe()} and {types.Of(choice.Alternate).Describe()}");
     }
 
+    // A test of whether an array has a method is decided by its type: only the branch taken is lowered (#3019).
+    if (this.ArrayMethodTest(choice.Test) is { } decided)
+      return this.Checked(decided, this.Value(decided.Holds ? choice.Consequent : choice.Alternate, type));
+
+    var condition = this.Condition(choice.Test);
     var (whenTrue, whenFalse) = this.Narrowed(choice.Test);
     // The branch that reads what the test proves present reads it present (#1409).
     var proven = types.PresentBranch(choice);
@@ -1058,6 +1063,10 @@ internal sealed partial class Lowering {
   private IrExpr Condition(Node node) {
     if (node is LogicalExpression loose && this.EitherAbsent(loose) is { } absent)
       return absent;
+
+    // Before the operands are lowered: one that whether an array has a method rules out is not (#3019).
+    if (this.ArrayMethodTruth(node) is { } feature)
+      return feature;
 
     if (node is LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } logical) {
       var or = logical.Operator == Operator.LogicalOr;
