@@ -69,6 +69,11 @@ public sealed class CSharpRowPathTests {
   [TestCase("ReadOnlySpan<int> x = [1, 2, 3]; var a = new int[x.Length][]; for (var i = 0; i < x.Length; ++i) a[i] = [x[i], n];")]
   [TestCase("var a = new int[n][]; int G(int i) => a[i][0] + 1; for (var i = 0; i < n; ++i) a[i] = [i]; if (n > 1) a[0][0] = G(1);")]
   [TestCase("var a = new int[n][]; for (var i = 0; i < n; ++i) { a[i] = new int[2]; foreach (var j in a[i]) { if (j > 9) break; a[i][1] += i; } }")]
+  [TestCase("var a = new int[3][]; for (var i = a.Length - 1; i >= 0; --i) a[i] = [i, n];")]
+  [TestCase("var a = new int[2][]; { a[0] = [n]; a[1] = [1]; ++n; }")]
+  [TestCase("var a = new int[4][]; if (n > 1) { a[0] = [n]; a[2] = [1]; a[3] = [2]; } else { a[2] = [3]; a[1] = [4]; a[3] = [n]; } a[0] = [a[2][0]]; a[1] = [a[3][0]];")]
+  [TestCase("var x = \"abc\" + n; var a = new int[x.Length * 2][]; for (var i = 0; i < x.Length * 2; ++i) a[i] = [i];")]
+  [TestCase("Span<int> x = stackalloc int[4]; var a = new int[x.Length][]; for (var i = 0; i < x.Length; ++i) a[i] = [x[i]];")]
   public void RowsGivenOnEveryPath(string rows)
     => AgreesWithDotNet($"public static int F(int n) {{ {rows}{Sum} }}", "", 0, 1, 2, 5, -1);
 
@@ -131,6 +136,8 @@ public sealed class CSharpRowPathTests {
   [TestCase("private int[][] _b { get; } public int Width { get; private set; } public State(int n) { this._b = new int[2][]; for (var i = 0; i < 2; ++i) { this.Width = i + n; this._b[i] = [n, this.Width]; } }")]
   [TestCase("private int[][] _b { get; } = new int[2][]; public State(int n) { for (var i = 0; i < 2; ++i) this._b[i] = [n, i]; }")]
   [TestCase("private readonly int[][] _b = new int[2][]; private int _k; public State(int n) { this._k = n; for (var i = 0; i < 2; ++i) this._b[i] = this.Made(i); } private int[] Made(int i) { if (i > 7) return [0, 0]; return [this._k, this.Twice]; } private int Twice => this._k * 2;")]
+  [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { var o = new Pair { X = n }; for (var i = 0; i < 2; ++i) this._b[i] = [o.X, this.Down(n)]; } private int Down(int k) => k > 0 ? this.Down(k - 1) + 2 : 0; private sealed class Pair { public int X { get; set; } }")]
+  [TestCase("private int[][] _b { get; } = new int[2][]; private int[][][] _d { get; } = new int[2][][]; public State(int n) { for (var i = 0; i < 2; ++i) { this._d[i] = new int[2][]; this._d[i][0] = [n]; this._d[i][1] = this._b[i] = [i, n]; } }")]
   [TestCase("private readonly int[][] _b; public State(int n) { if (n > 1) { this._b = new int[2][]; this._b[0] = [n, 1]; this._b[1] = [2, n]; } else this._b = [[1, 1], [2, 2]]; }")]
   [TestCase("private readonly int[][] _b = new int[2][]; private readonly int[][][] _d = new int[2][][]; public State(int n) { for (var i = 0; i < 2; ++i) { this._d[i] = new int[3][]; for (var j = 2; j >= 0; --j) this._d[i][j] = [n, i * j]; this._b[i] = this._d[i][1]; } }")]
   public void AMemberGivenInTheConstructor(string members)
@@ -170,6 +177,22 @@ public sealed class CSharpRowPathTests {
   [TestCase("int[][] a = [[1]]; for (var k = 0; k < 2; ++k) { a = new int[2][]; a[0] = [1]; while (n == k) { if (n > 0) goto end; } a[1] = [2]; } end: return a[1][0];")]
   [TestCase("List<int[]> l = [[1]]; var a = new int[l.Count][]; for (var i = 0; i < l.Count; ++i) { a[i] = l[i]; l.RemoveAt(0); } return 1;")]
   [TestCase("var a = new int[n][]; for (var i = 0; i < n; ++i) { try { a[i] = [1 / i]; } catch (DivideByZeroException) { } } return a[0].Length;")]
+  [TestCase("var a = new int[n][]; for (var i = 0; ; ++i) { if (i == n) break; a[i] = [1]; } return 1;")]
+  [TestCase("var a = new int[n][]; for (var i = 0; i != n; ++i) a[i] = [1]; return 1;")]
+  [TestCase("var i = 0; var a = new int[n][]; for (; i < n; ++i) a[i] = [1]; return 1;")]
+  [TestCase("var i = 0; var a = new int[n][]; for (i += 1; i < n; ++i) a[i] = [1]; return 1;")]
+  [TestCase("var i = 0; var a = new int[n][]; for (i = 0; n < i; ++i) a[i] = [1]; return 1;")]
+  [TestCase("var a = new int[3][]; for (var i = 3; i >= 0; --i) a[i] = [1]; return 1;")]
+  [TestCase("var a = new int[3][]; for (var i = 0; i < 4; ++i) a[i] = [1]; return 1;")]
+  [TestCase("var a = new int[3][]; for (var i = 0; i <= 7; ++i) a[i] = [1]; return 1;")]
+  [TestCase("var a = new int[3][]; for (var i = 1; i < 1; ++i) a[i] = [1]; return 1;")]
+  [TestCase("var k = n; var a = new int[n + 1][]; for (var i = 0; i < n + k; ++i) a[i] = [1]; return 1;")]
+  [TestCase("var a = new int[n * 2][]; for (var i = 0; i < n + 2; ++i) a[i] = [1]; return 1;")]
+  [TestCase("var a = new int[(int)(long)n][]; for (var i = 0; i < (byte)(long)n; ++i) a[i] = [1]; return 1;")]
+  [TestCase("var a = new int[2][]; if (n > 1) { a[0] = [n]; } else { a[0] = [1]; } if (n > 2) a[1] = [1]; else { ++n; } return a[1][0];")]
+  [TestCase("for (int[][] a = [[1]]; n > 0; --n) { a = new int[1][]; a[0] = [1]; } return 1;")]
+  [TestCase("int[][][] a = [[[1]], [[1]]]; a[n] = new int[1][]; a[n - 1] = a[n]; a[n][0] = [1]; return 1;")]
+  [TestCase("int[][][] a = new int[2][][]; a[n - 1] = new int[1][]; a[n - 1][0] = [1]; return 1;")]
   public void ARowOnePathMisses_IsRefused(string body) => IsRefused($"public static int F(int n) {{ {body} }}");
 
   /// <summary>Test design 5: a row that is such an array itself, reached before its own rows are given.</summary>
@@ -192,6 +215,13 @@ public sealed class CSharpRowPathTests {
   [Test]
   public void ARowOfAParameter_IsRefused()
     => IsRefused("public static int F(int[][][] a) { a[0] = new int[1][]; a[0][0] = [1]; return 1; }");
+
+  /// <summary>Test design 5: a count passed by reference, and one of another object of the class.</summary>
+  [TestCase("public static int F(ref int n) { var a = new int[n][]; for (var i = 0; i < n; ++i) a[i] = [1]; return 1; }", "")]
+  [TestCase("public static int F(int n) => n;", "public sealed class State { private readonly int _n; public State(int n) { this._n = n; } public int Get(State o) { var a = new int[this._n][]; for (var i = 0; i < o._n; ++i) a[i] = [1]; return 1; } }")]
+  [TestCase("public static int F(int n) => n;", "public sealed class State { private readonly int _n; public State(int n) { this._n = n; } public int Get(State o) { var a = new int[o._n][]; for (var i = 0; i < _n; ++i) a[i] = [1]; return 1; } }")]
+  [TestCase("public static int F(int n) => n;", "public sealed class State(int n) { public int Get() { int[][][] a = new int[2][][]; a[n] = new int[1][]; a[n][0] = [1]; return n; } }")]
+  public void ACountOrAPlaceSomethingElseHolds_IsRefused(string members, string types) => IsRefused(members, types);
 
   /// <summary>Test design 5: counts something may write between the creation and the end of the loop.</summary>
   [TestCase("private int _n; public State(int n) { this._n = n; } public void Bump() => --this._n;")]
@@ -217,6 +247,9 @@ public sealed class CSharpRowPathTests {
   [TestCase("private readonly int[][] _b; public State(int n) { this._b = new int[2][]; this._b[0] = [this.G()]; this._b[1] = [n]; } private int G() => this.H(); private int H() => this._b[1].Length;")]
   [TestCase("private readonly int[][] _b; public State(int n) { this._b = new int[2][]; this._b[0] = [this.G()]; this._b[1] = [n]; } private int G() => K(this); private static int K(State s) => s._b.Length;")]
   [TestCase("private readonly int[][] _b; public State(int n) { this._b = new int[2][]; this._b[0] = [this.P]; this._b[1] = [n]; } private int P => this._b[1].Length;")]
+  [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) => Console.Write(n);")]
+  [TestCase("private readonly int[][] _b; public State(int n) { this._b = new int[2][]; this._b[0] = [this.GetHashCode()]; this._b[1] = [n]; }")]
+  [TestCase("private readonly int[][] _b; public State(int n) { State o = new State(); this._b = new int[2][]; this._b[0] = [o._b[0][0]]; this._b[1] = [n]; } public State() { this._b = [[1], [2]]; }")]
   [TestCase("private readonly int[][] _b; public State(int n) { try { this._b = new int[2][]; this._b[0] = [1 / n]; this._b[1] = [n]; } catch (DivideByZeroException) { } }")]
   [TestCase("private int[][] _b { get => field; set => field = value; } public State(int n) { this._b = new int[2][]; this._b[0] = [n]; this._b[1] = [n]; }")]
   [TestCase("private int[][] _b = [[1]]; public State(int n) { } public void Make(int n) { this._b = new int[1][]; this._b[0] = [1]; }")]

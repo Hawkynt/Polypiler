@@ -69,7 +69,7 @@ internal sealed partial class RowFill {
 
   /// <summary>Whether two names mean a member of one object: of this one, or of what two equal expressions give.</summary>
   private bool IsSameOwner(ExpressionSyntax left, ExpressionSyntax right, List<ISymbol> named)
-    => IsOwn(left) && IsOwn(right) || left is MemberAccessExpressionSyntax { Expression: var one } && right is MemberAccessExpressionSyntax { Expression: var other } && !IsOwn(left) && !IsOwn(right) && this.IsSame(one, other, named);
+    => IsOwn(left) ? IsOwn(right) : !IsOwn(right) && this.IsSame(((MemberAccessExpressionSyntax)left).Expression, ((MemberAccessExpressionSyntax)right).Expression, named);
 
   /// <summary>Whether a type has one length for good: an array, a string or a span.</summary>
   private static bool IsMeasurable(INamedTypeSymbol type) => type is { SpecialType: SpecialType.System_Array or SpecialType.System_String } or { ContainingNamespace.Name: "System", Name: "Span" or "ReadOnlySpan" };
@@ -96,14 +96,9 @@ internal sealed partial class RowFill {
   private static IEnumerable<ExpressionSyntax> WritesOf(SyntaxNode node, ISymbol member)
     => node.DescendantNodes().OfType<IdentifierNameSyntax>().Where(name => name.Identifier.Text == member.Name)
       .Select(name => name.Parent is MemberAccessExpressionSyntax access && access.Name == name ? access : (ExpressionSyntax)name)
-      .Where(target => target.Parent switch {
-        AssignmentExpressionSyntax store => store.Left == target,
-        PrefixUnaryExpressionSyntax prefix => prefix.Kind() is SyntaxKind.PreIncrementExpression or SyntaxKind.PreDecrementExpression or SyntaxKind.AddressOfExpression,
-        PostfixUnaryExpressionSyntax postfix => postfix.Kind() is SyntaxKind.PostIncrementExpression or SyntaxKind.PostDecrementExpression,
-        ArgumentSyntax argument => !argument.RefKindKeyword.IsKind(SyntaxKind.None) || argument.Parent is TupleExpressionSyntax,
-        RefExpressionSyntax => true,
-        _ => false
-      });
+      .Where(target => target.Parent is AssignmentExpressionSyntax store && store.Left == target
+        || target.Parent is ArgumentSyntax argument && (!argument.RefKindKeyword.IsKind(SyntaxKind.None) || argument.Parent is TupleExpressionSyntax)
+        || target.Parent!.Kind() is SyntaxKind.PreIncrementExpression or SyntaxKind.PreDecrementExpression or SyntaxKind.PostIncrementExpression or SyntaxKind.PostDecrementExpression or SyntaxKind.AddressOfExpression or SyntaxKind.RefExpression);
 
   /// <summary>Whether a name is a parameter of a primary constructor, which any member may write between two reads.</summary>
   private static bool IsKeptByObject(SemanticModel model, ExpressionSyntax name)

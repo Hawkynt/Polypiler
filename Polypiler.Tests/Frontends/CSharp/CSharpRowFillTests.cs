@@ -127,7 +127,7 @@ public sealed class CSharpRowFillTests {
   [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { this._b[0] = [P]; this._b[1] = [n]; } int P => this._b.Length;")]
   [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { this._b[0] = [H(this)]; this._b[1] = [n]; } static int H(State s) => 1;")]
   [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { this._b[0] = [n]; this._b[1] = [ToString().Length]; }")]
-  [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { State o = new State(); this._b[0] = [o._b.Length]; this._b[1] = [n]; } public State() : this(1) { }")]
+  [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { State o = new State(); this._b[0] = [o._b[0].Length]; this._b[1] = [n]; } public State() : this(1) { }")]
   [TestCase("private readonly int[][] _b = new int[2][]; public State(int n) { Func<int> f = () => 1; this._b[0] = [n]; this._b[1] = [f()]; }")]
   [TestCase("private static int _n = 2; private readonly int[][] _b = new int[_n][]; public State(int _n) { for (var i = 0; i < _n; ++i) this._b[i] = [1]; }")]
   [TestCase("private int[][] _b = [[1]]; public State(int n) { } public void Make(int n) { this._b = new int[n][]; for (var i = 0; i < n; ++i) this._b[i] = [1]; }")]

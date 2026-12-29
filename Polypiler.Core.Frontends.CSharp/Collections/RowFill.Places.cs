@@ -26,10 +26,7 @@ internal sealed partial class RowFill {
   private static Place? PlaceOf(SemanticModel model, ExpressionSyntax target, StatementSyntax statement) {
     var variables = new List<ISymbol?>();
     var constants = new List<int?>();
-    for (; target is ElementAccessExpressionSyntax element; target = element.Expression) {
-      if (element.ArgumentList.Arguments is not [{ Expression: var index }])
-        return null;
-
+    for (; target is ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: var index }] } element; target = element.Expression) {
       var constant = Constant(model, index);
       var variable = model.GetSymbolInfo(index).Symbol is ILocalSymbol { RefKind: RefKind.None } or IParameterSymbol { RefKind: RefKind.None } && !IsKeptByObject(model, index) ? model.GetSymbolInfo(index).Symbol : null;
       if (constant is null && variable is null)
@@ -85,12 +82,11 @@ internal sealed partial class RowFill {
 
   /// <summary>Whether the declaration of the root gives it no array, or a new one without rows of its own.</summary>
   private bool IsNewAtDeclaration() {
-    var value = place.Root.DeclaringSyntaxReferences[0].GetSyntax() switch {
-      VariableDeclaratorSyntax declarator => declarator.Initializer?.Value,
-      PropertyDeclarationSyntax property => property.Initializer?.Value,
-      _ => null
+    var initializer = place.Root.DeclaringSyntaxReferences[0].GetSyntax() switch {
+      PropertyDeclarationSyntax property => property.Initializer,
+      var declarator => ((VariableDeclaratorSyntax)declarator).Initializer
     };
-    return value is null or ArrayCreationExpressionSyntax { Initializer: null };
+    return initializer?.Value is null or ArrayCreationExpressionSyntax { Initializer: null };
   }
 
   /// <summary>Whether the constructor, up to a statement, keeps the object to itself where a member of it holds the array.</summary>
@@ -131,7 +127,7 @@ internal sealed partial class RowFill {
         return false;
 
       var (array, depth) = this.Climb(use, place.Depth);
-      if (depth < place.Depth)
+      if (depth < place.Depth || !IsOwn(this.Climb(use, 0).Array))
         return IsMeasured(array);
 
       return this.Compare(array) switch {
@@ -178,26 +174,18 @@ internal sealed partial class RowFill {
           continue;
 
         if (at is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.SubtractExpression or (int)SyntaxKind.AddExpression } other && this.Is(other.Left, variable) && Constant(model, other.Right) is not (null or 0))
-          return this.IsOwnArray(array) ? false : null;
+          return false;
       } else if (Constant(model, at) is { } constant) {
         if (constant == place.Constants[level])
           continue;
 
-        return this.IsOwnArray(array) ? false : null;
+        return false;
       }
 
       isSame = false;
     }
 
-    return isSame && IsOwn(array) ? true : null;
-  }
-
-  /// <summary>Whether what an index is taken of leads to the root of this object, not of another one.</summary>
-  private bool IsOwnArray(ExpressionSyntax array) {
-    while (array is ElementAccessExpressionSyntax element)
-      array = element.Expression;
-
-    return IsOwn(array);
+    return isSame ? true : null;
   }
 
   private static bool IsMeasured(ExpressionSyntax array) => array.Parent is MemberAccessExpressionSyntax { Name.Identifier.Text: "Length" };
@@ -213,7 +201,7 @@ internal sealed partial class RowFill {
     for (; root is ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element; ++depth)
       root = element.Expression;
 
-    return depth == place.Depth && this.Is(root, place.Root) && this.Compare(expression) == true;
+    return depth == place.Depth && IsOwn(root) && this.Is(root, place.Root) && this.Compare(expression) == true;
   }
 
   private static bool IsOwn(ExpressionSyntax expression) => expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax };

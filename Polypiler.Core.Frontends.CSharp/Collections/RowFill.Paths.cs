@@ -141,7 +141,7 @@ internal sealed partial class RowFill {
       return null;
 
     var round = given with { Round = range.Index, IsBelowGiven = !range.IsDown && range.From <= given.Below };
-    if (this.After(loop.Statement, round) is not { } behind || !(behind.IsAll || behind.IsRoundGiven))
+    if (this.After(loop.Statement, round) is not { IsRoundGiven: true })
       return null;
 
     var next = round with { IsRoundGiven = true };
@@ -160,15 +160,17 @@ internal sealed partial class RowFill {
       return null;
 
     // The counter is on the left of <, <=, > or >=.
-    var (tested, bound, kind) = condition.Kind() switch {
-      SyntaxKind.LessThanExpression when !this.IsCounter(loop, condition.Left) => (condition.Right, condition.Left, SyntaxKind.GreaterThanExpression),
-      SyntaxKind.LessThanOrEqualExpression when !this.IsCounter(loop, condition.Left) => (condition.Right, condition.Left, SyntaxKind.GreaterThanOrEqualExpression),
-      SyntaxKind.GreaterThanExpression when !this.IsCounter(loop, condition.Left) => (condition.Right, condition.Left, SyntaxKind.LessThanExpression),
-      SyntaxKind.GreaterThanOrEqualExpression when !this.IsCounter(loop, condition.Left) => (condition.Right, condition.Left, SyntaxKind.LessThanOrEqualExpression),
-      var plain => (condition.Left, condition.Right, plain)
-    };
-    if (!this.IsCounter(loop, tested) || model.GetSymbolInfo(tested).Symbol is not { } index || this.StartOf(loop, index) is not { } start)
+    var (tested, bound, kind) = this.StartOf(loop, condition.Left) is not null ? (condition.Left, condition.Right, condition.Kind()) : (condition.Right, condition.Left, condition.Kind() switch {
+      SyntaxKind.LessThanExpression => SyntaxKind.GreaterThanExpression,
+      SyntaxKind.LessThanOrEqualExpression => SyntaxKind.GreaterThanOrEqualExpression,
+      SyntaxKind.GreaterThanExpression => SyntaxKind.LessThanExpression,
+      SyntaxKind.GreaterThanOrEqualExpression => SyntaxKind.LessThanOrEqualExpression,
+      var other => other
+    });
+    if (this.StartOf(loop, tested) is not { } start)
       return null;
+
+    var index = model.GetSymbolInfo(tested).Symbol!;
 
     var steps = loop.Incrementors.Where(step => model.AnalyzeDataFlow(step)!.WrittenInside.Contains(index, SymbolEqualityComparer.Default)).ToArray();
     if (steps is not [PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax])
@@ -202,15 +204,9 @@ internal sealed partial class RowFill {
     }
   }
 
-  /// <summary>Whether an expression is a variable the head of a loop gives its first value.</summary>
-  private bool IsCounter(ForStatementSyntax loop, ExpressionSyntax expression) => model.GetSymbolInfo(expression).Symbol is ILocalSymbol symbol && this.StartOf(loop, symbol) is not null;
-
-  /// <summary>The value the head of a loop gives a variable.</summary>
-  private ExpressionSyntax? StartOf(ForStatementSyntax loop, ISymbol index) {
-    if (loop.Declaration is { } declaration)
-      return declaration.Variables.FirstOrDefault(variable => SymbolEqualityComparer.Default.Equals(model.GetDeclaredSymbol(variable), index))?.Initializer?.Value;
-
-    return loop.Initializers is [AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } start] && this.Is(start.Left, index) ? start.Right : null;
-  }
+  /// <summary>The value the head of a loop gives a variable, or <see langword="null"/> for anything but its counters.</summary>
+  private ExpressionSyntax? StartOf(ForStatementSyntax loop, ExpressionSyntax tested) => model.GetSymbolInfo(tested).Symbol is not ILocalSymbol index ? null
+    : loop.Declaration is { } declaration ? declaration.Variables.FirstOrDefault(variable => SymbolEqualityComparer.Default.Equals(model.GetDeclaredSymbol(variable), index))?.Initializer?.Value
+    : loop.Initializers is [AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } start] && this.Is(start.Left, index) ? start.Right : null;
 
 }
