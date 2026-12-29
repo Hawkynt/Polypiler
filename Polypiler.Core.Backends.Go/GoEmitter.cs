@@ -233,7 +233,8 @@ public static partial class GoEmitter {
     tree = GoJoinedLists.Run(tree, (capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.Concat, profile), hasNew);
     tree = GoJoinedWords.Run(tree, profile, Runs(WordAppends, passes), detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
 
-    tree = GoReadParts.Run(tree);
+    // Behind the passes that read a name to know a list by, and in front of the elements: one may be a literal then.
+    tree = GoReadOnce.Run(GoReadParts.Run(tree), writer.AsksForClasses, hasNew);
 
     // Behind the lists, which know what an append to a string does and nothing of a builder.
     if (Runs(TextBuilders, passes))

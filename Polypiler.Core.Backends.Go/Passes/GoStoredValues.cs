@@ -73,7 +73,7 @@ public static class GoStoredValues {
   };
 
   /// <summary>Whether a place is the same one whatever a call writes, and nothing but the store itself traps.</summary>
-  private static bool IsSettledPlace(GoExpr place, IReadOnlySet<string> own) => place switch {
+  internal static bool IsSettledPlace(GoExpr place, IReadOnlySet<string> own) => place switch {
     GoSelector { Target: GoIdent target } => own.Contains(target.Name),
     GoIndex { Target: GoIdent target, Index: var index } => own.Contains(target.Name) && IsSettled(index, own),
     _ => IsSettled(place, own)

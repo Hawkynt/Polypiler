@@ -1,0 +1,202 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Core.Backends.Go.Passes;
+using Polypiler.Core.Backends.Go.Printing;
+using Polypiler.Core.Backends.Go.Syntax;
+
+namespace Polypiler.Tests.Backends.Go;
+
+/// <summary>Values only the statement behind them reads (#4416). The packages are built and run in <c>tests/features/lang/go/be-go-stored-values.feature</c>.</summary>
+[TestFixture]
+public sealed class ReadOnceTests {
+
+  private const string Before = "package p\n\nconst size = 16\n\nconst wide int32 = 16\n\nvar shared []uint32\n\nvar count uint32\n\nfunc g(y uint32) uint32 {\ncount++\nreturn y\n}\n\nfunc f(w []uint32, l *[]uint32, h *Hash, k, x int32, y uint32, d float64) uint32 {\n";
+
+  private static string Print(GoFile tree) => GoPrinter.Print(tree).ReplaceLineEndings("\n");
+
+  private static string Run(string body, bool isOrdered = false, bool hasNew = true) => Print(GoReadOnce.Run(GoSyntaxReader.ReadFile(Before + body + "\nend()\n}\n"), isOrdered, hasNew));
+
+  private static string[] Lines(string text) => [.. text.Split('\n').Select(line => line.Trim()).SkipWhile(line => !line.StartsWith("func f(", StringComparison.Ordinal)).Skip(1).TakeWhile(line => line != "end()").Where(line => line.Length > 0)];
+
+  private static void Stays(string body, bool isOrdered = false, bool hasNew = true) => Assert.That(string.Concat(Lines(Run(body, isOrdered, hasNew))).Replace(" ", "", StringComparison.Ordinal), Is.EqualTo(body.Replace("\n", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal)));
+
+  [TestCase("t := slices.Clone(w)\ntemp := t", "temp := slices.Clone(w)")]
+  [TestCase("t := 5\nn := t", "n := 5", TestName = "a constant a variable is declared with")]
+  [TestCase("t := g(y)\nvar n uint32 = t", "var n uint32 = g(y)")]
+  [TestCase("t := g(y)\nh.A = t", "h.A = g(y)")]
+  [TestCase("t := g(y)\ny = t", "y = g(y)")]
+  [TestCase("t := g(y)\ny += t", "y += g(y)")]
+  [TestCase("t := []uint32{y, 1}\nw = t", "w = []uint32{y, 1}")]
+  [TestCase("t := h.N\nuse(t, k)", "use(h.N, k)")]
+  [TestCase("t := h.N\nuse(w[k], t)", "use(w[k], h.N)")]
+  [TestCase("t := g(y)\nh.take(k, t)", "h.take(k, g(y))")]
+  [TestCase("t := g(y)\nreturn t", "return g(y)")]
+  [TestCase("t := g(y)\nif t > 3 {\nk = 1\n}", "if g(y) > 3 {|k = 1|}")]
+  [TestCase("t := g(y)\nswitch t {\ncase 1:\nk = 1\n}", "switch g(y) {|case 1:|k = 1|}")]
+  [TestCase("t := parts(w)\nfor _, b := range *t {\nk += b\n}", "for _, b := range *parts(w) {|k += b|}")]
+  [TestCase("t := parts(w, &T{A: 1})\nfor _, b := range t {\nk += b\n}", "for _, b := range parts(w, &T{A: 1}) {|k += b|}")]
+  [TestCase("t := parts(w, &T{A: 1})[k]\nif t > 3 {\nk = 1\n}", "if parts(w, &T{A: 1})[k] > 3 {|k = 1|}")]
+  [TestCase("t := h.V\nn := t.(uint32) ^ 1", "n := h.V.(uint32) ^ 1")]
+  [TestCase("t := h.W\nn := t[k] ^ y", "n := h.W[k] ^ y")]
+  [TestCase("t := h.O\nn := t.A", "n := h.O.A")]
+  [TestCase("t := x + 1\nn := w[k:t]", "n := w[k : x+1]")]
+  [TestCase("t := y ^ 1\nn := T{A: t, B: y}", "n := T{A: y ^ 1, B: y}")]
+  [TestCase("t := y ^ 1\nn := [4]uint32{2: t}", "n := [4]uint32{2: y ^ 1}")]
+  [TestCase("t := y ^ 1\nn := !(t == 2)", "n := !(y^1 == 2)")]
+  [TestCase("t := x + 1\nn := uint32(t) ^ y", "n := uint32(x+1) ^ y")]
+  [TestCase("t := y ^ 1\nt2 := g(t)\nn := t2", "n := g(y ^ 1)", TestName = "one behind the other")]
+  [TestCase("t := d * d\nn := t * d", "n := d * d * d")]
+  [TestCase("t := d + d\nn := t - d", "n := d + d - d")]
+  public void AValueReadOnce_StandsWhereItIsRead(string body, string expected) => Assert.That(string.Join('|', Lines(Run(body))), Is.EqualTo(expected));
+
+  [TestCase("t := slices.Clone(w)\nh.W = &t", "h.W = new(slices.Clone(w))")]
+  [TestCase("t := []uint32{y}\nh.W = &t", "h.W = &[]uint32{y}")]
+  [TestCase("t := []uint32{y}\nuse(k, &t)", "use(k, &[]uint32{y})")]
+  public void AnAddress_IsThatOfANewValue(string body, string expected) => Assert.That(Lines(Run(body)), Is.EqualTo(new[] { expected }));
+
+  [Test]
+  public void WithoutNew_OnlyALiteralHasAnAddress() {
+    Stays("t := slices.Clone(w)\nh.W = &t", hasNew: false);
+    Assert.That(Lines(Run("t := []uint32{y}\nh.W = &t", hasNew: false)), Is.EqualTo(new[] { "h.W = &[]uint32{y}" }));
+  }
+
+  [Test]
+  public void WhereThePackageHasAFunctionNew_ItIsNotCalled() {
+    var text = Print(GoReadOnce.Run(GoSyntaxReader.ReadFile("package p\n\nfunc new(x []uint32) *[]uint32 {\nreturn &x\n}\n\nfunc f(w []uint32, h *Hash) {\nt := slices.Clone(w)\nh.W = &t\n}\n"), false, true));
+    Assert.That(text, Does.Contain("h.W = &t"));
+  }
+
+  /// <summary>Go computes calls from left to right, and reads variables beside them when it likes.</summary>
+  [TestCase("t := g(y)\nuse(t, g(3))", "use(g(y), g(3))")]
+  [TestCase("t := g(y)\nuse(t, g(3).N, &T{A: g(3)}, -g(4), slices.Clone(w))", "use(g(y), g(3).N, &T{A: g(3)}, -g(4), slices.Clone(w))")]
+  [TestCase("t := &made(3).T\nuse(t, h.next(3))", "use(&made(3).T, h.next(3))")]
+  [TestCase("t := x + 1\nuse(g(3), t)", "use(g(3), x+1)")]
+  [TestCase("t := h.N\nuse(g(3), t)", null)]
+  [TestCase("t := g(y)\nuse(g(3), t)", null)]
+  [TestCase("t := g(y)\nuse(t, count)", null)]
+  [TestCase("t := g(y)\nuse(t, h.N)", null)]
+  [TestCase("t := g(y)\nuse(t, w[k])", null)]
+  [TestCase("t := g(y)\nuse(t, y/3)", null)]
+  [TestCase("t := g(y)\nuse(t, g(h.N))", null)]
+  [TestCase("t := g(y)\nuse(t, h.O.next(3))", null)]
+  [TestCase("t := h.N\nuse(t, g(3))", null)]
+  [TestCase("t := &h.O.T\nuse(t, g(3))", null)]
+  [TestCase("t := *made(3)\nuse(t, g(3))", null)]
+  [TestCase("t := g(y)\n(*l)[k] = t", null)]
+  [TestCase("t := g(y)\nshared[k] = t", null)]
+  [TestCase("t := g(y)\nh.O.A = t", null)]
+  [TestCase("t := g(y)\nw[k] ^= t", null)]
+  [TestCase("t := g(y)\nw[k] = t", "w[k] = g(y)")]
+  public void BesideACall_AValueKeepsItsTurn(string body, string? expected) {
+    if (expected is null)
+      Stays(body);
+    else
+      Assert.That(Lines(Run(body)), Is.EqualTo(new[] { expected }));
+  }
+
+  /// <summary>A closure reads the variable as well, but nothing writes it behind its declaration.</summary>
+  [Test]
+  public void AVariableNothingWrites_IsReadWhenever() => Assert.That(Lines(Run("c := func() uint32 { return y }\nt := g(3)\nuse(t, y, c)")), Does.Contain("use(g(3), y, c)"));
+
+  /// <summary>The address of a field of a pointer is none of the pointer.</summary>
+  [Test]
+  public void AFieldOfAPointer_IsAPlaceNoCallMoves() => Assert.That(Lines(Run("c := &Hash{}\nstart(&c.Base)\nt := g(y)\nc.A = t")), Does.Contain("c.A = g(y)"));
+
+  /// <summary>A function that only reads may stand beside what the value reads.</summary>
+  [Test]
+  public void AFunctionThatWritesNothing_MayStandBesideAField() {
+    const string Sum = "func sum(l []uint32) uint32 {\ns := uint32(0)\nfor _, x := range l {\ns += x\n}\nreturn s\n}\n";
+    static string Text(string more) => Print(GoReadOnce.Run(GoSyntaxReader.ReadFile("package p\n\n" + more + "\nfunc f(h *Hash) {\nt := h.N\nuse(t, sum(h.W))\n}\n"), false, true));
+    Assert.Multiple(() => {
+      Assert.That(Text(Sum), Does.Contain("use(h.N, sum(h.W))"));
+      Assert.That(Text(Sum.Replace("s += x", "l[0] = x", StringComparison.Ordinal)), Does.Contain("use(t, sum(h.W))"));
+      Assert.That(Text(""), Does.Contain("use(t, sum(h.W))"));
+    });
+  }
+
+  [TestCase("y = 1", TestName = "assigned")]
+  [TestCase("y++", TestName = "stepped")]
+  [TestCase("p := &y", TestName = "its address taken")]
+  [TestCase("p := &y.A", TestName = "the address of a field of it taken")]
+  [TestCase("y, z := g2(3)", TestName = "given one of two results")]
+  [TestCase("for y = range w {\n}", TestName = "set by a range")]
+  public void AVariableOfAClosureThatIsWritten_IsReadInItsTurn(string write) => Assert.That(Lines(Run("c := func() {\n" + write + "\n}\nt := g(3)\nuse(t, y, c)")), Does.Contain("use(t, y, c)"));
+
+  [TestCase("t := x + 1\nn := t > 3 && k > 2", "n := x+1 > 3 && k > 2")]
+  [TestCase("t := g(y)\nn := t > 3 || k > 2", "n := g(y) > 3 || k > 2")]
+  [TestCase("t := x + 1\nn := k > 2 && t > 3", "n := k > 2 && x+1 > 3")]
+  [TestCase("t := g(y)\nn := k > 2 && t > 3", null)]
+  [TestCase("t := w[k]\nn := k > 2 || t > 3", null)]
+  public void BehindAnd_StandsOnlyWhatDoesNothing(string body, string? expected) {
+    if (expected is null)
+      Stays(body);
+    else
+      Assert.That(Lines(Run(body)), Is.EqualTo(new[] { expected }));
+  }
+
+  [TestCase("a := g(y)\nn := a", TestName = "a name of the source")]
+  [TestCase("t := g(y)\nn := t\nm := t", TestName = "read again")]
+  [TestCase("t := g(y)\nk = 1\nn := t", TestName = "another statement between")]
+  [TestCase("t := g(y)\nn := t + t", TestName = "read twice in one statement")]
+  [TestCase("t := g(y)\nc := func() uint32 {\nreturn t\n}", TestName = "read in a closure")]
+  [TestCase("t := func() {\n}\nc := t", TestName = "a closure")]
+  [TestCase("t := g(y)\nfor k < t {\nk++\n}", TestName = "read by every pass")]
+  [TestCase("t := g(y)\nfor _, b := range w {\nk += b + t\n}", TestName = "read in the body")]
+  [TestCase("t := g(y)\nif k > 1 {\ny = t\n}", TestName = "read in an arm")]
+  [TestCase("t := g(y)\nif n := t; n > 1 {\nk = 1\n}", TestName = "read by the first statement of an if")]
+  [TestCase("t := h.V\nswitch v := t.(type) {\ncase uint32:\nk = 1\n}", TestName = "a switch of types")]
+  [TestCase("t := k\nt++", TestName = "stepped, the name")]
+  [TestCase("t := k\nt = 5", TestName = "written, the name")]
+  [TestCase("t := x + 1\nw[t] = y", TestName = "a place")]
+  [TestCase("t := h.O\nt.A = y", TestName = "a place of what may be a value")]
+  [TestCase("t, t2 := g2(y)\nn := t", TestName = "two results, one read")]
+  [TestCase("t := 5\nuse(t)", TestName = "a constant")]
+  [TestCase("t := -5\nuse(t)", TestName = "a negative constant")]
+  [TestCase("t := size\nuse(t)", TestName = "a named constant")]
+  [TestCase("t := size*2 + 1\nuse(t)", TestName = "a sum of constants")]
+  [TestCase("t := math.MaxInt64\nuse(t)", TestName = "a constant of the library")]
+  [TestCase("t := min(3, size)\nuse(t)", TestName = "the smaller of two constants")]
+  [TestCase("t := int32(8)\nn := t * k", TestName = "a constant with a type")]
+  [TestCase("t := 1 << k\nn := uint32(t)", TestName = "a shift whose type the place would give")]
+  [TestCase("t := d * d\nn := t + d", TestName = "a product Go could round with the sum")]
+  [TestCase("t := d * d\nn := d - t", TestName = "a product Go could round with the difference")]
+  [TestCase("t := -(d * d)\nn := t + d", TestName = "a negative product")]
+  [TestCase("t := d * d\nd += t", TestName = "a product added to a variable")]
+  [TestCase("t := d * d\nn := -t", TestName = "the negative of a product")]
+  [TestCase("t := T{A: 1}\nif t == h.T {\nk = 1\n}", TestName = "a literal whose brace would open the body")]
+  [TestCase("t := h2(k)\nt.reset()", TestName = "the receiver of a method")]
+  [TestCase("t := digest(w)\nn := t[:]", TestName = "the slice of an array")]
+  [TestCase("t := digest(w)\nn := &t[0]", TestName = "the address of an element")]
+  [TestCase("t := &T{A: 1}\nn := *t", TestName = "the value of a new pointer")]
+  [TestCase("t := closure(y)\nt(3)", TestName = "a function that is called")]
+  [TestCase("t := w[k]\nw[k] = t", TestName = "a store of what stands there, which go vet refuses")]
+  [TestCase("t := g(y)\nn, m := g2(t), h.N", TestName = "one of two values, beside a field")]
+  public void AnyOtherVariable_Stays(string body) => Stays(body);
+
+  [TestCase("t := wide\nuse(t)", "use(wide)", TestName = "a named constant with a type")]
+  public void AValueWithAType_Goes(string body, string expected) => Assert.That(Lines(Run(body)), Is.EqualTo(new[] { expected }));
+
+  /// <summary>Where a program can tell two traps apart, the first one stays the first.</summary>
+  [TestCase("t := w[x]\nuse(w[k], t)", false)]
+  [TestCase("t := w[x]\nuse(k, t)", true)]
+  [TestCase("t := x + 1\nuse(w[k], t)", true)]
+  public void WhereTrapsAreToldApart_OnlyOneOfTheTwoMayTrap(string body, bool isJoined) => Assert.That(Lines(Run(body, true)), Has.Length.EqualTo(isJoined ? 1 : 2));
+
+  [Test]
+  public void ANestedBlockAndAClosure_AreLookedAt() => Assert.That(Lines(Run("for i := range w {\nt := g(y)\nn := t\n}\nc := func() {\nt := g(3)\nn := t\n}")), Is.EqualTo(new[] { "for i := range w {", "n := g(y)", "}", "c := func() {", "n := g(3)", "}" }));
+
+  [Test]
+  public void TheCommentsOfBoth_Stay() => Assert.That(Lines(Run("// first\nt := g(y)\n// second\nn := t")), Is.EqualTo(new[] { "// first", "// second", "n := g(y)" }));
+
+  [Test]
+  public void AHelper_StaysAsItIs() {
+    var tree = GoSyntaxReader.ReadFile(Before + "t := g(y)\nn := t\nreturn n\n}\n");
+    var helpers = tree with { Declarations = [.. tree.Declarations.Select(declaration => declaration is GoFuncDecl function ? function with { IsHelper = true } : declaration)] };
+    Assert.That(Print(GoReadOnce.Run(helpers, false, true)), Is.EqualTo(Print(helpers)));
+  }
+
+  [Test]
+  public void NoPackage_IsRefused() => Assert.That(() => GoReadOnce.Run(null!, false, true), Throws.ArgumentNullException);
+
+}

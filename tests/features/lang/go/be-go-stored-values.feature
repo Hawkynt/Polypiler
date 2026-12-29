@@ -33,3 +33,23 @@ Feature: Go backend: values stored where they are made
     Given the JavaScript source "export function f(x) { const w = new Uint32Array(4); let s = 0; for (let i = 0; i < 4; i++) { const v = (x * i) >>> 0; w[i] = v; s = (s + v) >>> 0; } return s ^ w[3]; }"
     When it is translated to Go for "go1.27"
     Then the package contains "w[i] = v"
+
+  Scenario Outline: A value read once by the next statement gives what .NET gives
+    Given the C# methods that read values once
+    When it is translated to Go for "<profile>"
+    Then every call gives what .NET gives
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario: A copy with a name of the source has no other
+    Given the JavaScript source "export function f(/** @type {Uint8Array} */ a) { let left = a.slice(); let right = a.slice(); for (let i = 0; i < 4; i++) { const temp = right.slice(); right[i] ^= left[i]; left = temp; } return left[0] ^ right[1]; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "temp := slices.Clone(right)"
+
+  Scenario: A field a later call writes keeps its name
+    Given the C# methods that read values once
+    When it is translated to Go for "go1.27"
+    Then the package contains " := h.N"

@@ -188,7 +188,12 @@ write `x`, `a[i] op= y` where `y` writes nothing (#3044); what is narrowed or jo
 are not associative. What the writer names for a second use that is gone is written into the one store behind it, value, index
 and slice (#4176, `Passes/GoStoredValues.cs`): `w[p] += mx` for `t := w[p] + mx` and `w[p] = t`. The value of a call keeps its
 name where the call could move the place, `t := g(y)`, `(*l)[k] = t`, since Go leaves the order of calls and the variables
-beside them open. A variable without a first value, `var t *string`, which for one the IR only binds inside an
+beside them open. A value any other statement reads once, right behind it, stands there too (#4416, `Passes/GoReadOnce.cs`,
+behind the passes that make lists slices): `temp := slices.Clone(right)`, `return concat(a, b)`,
+`for _, b := range blocks(x)`, `h.W = new(slices.Clone(w))` for `&t`. It does where each other part of the statement reads
+only what no call can write and cannot panic, or the value does, or neither writes anything, or both are calls and the
+part stands behind the value; behind `&&` and `||` stands only what neither writes nor panics. A constant, a product
+beside a sum, which Go may round once, the receiver of a method and what is sliced keep their name. A variable without a first value, `var t *string`, which for one the IR only binds inside an
 expression stands at the top of the function, is declared with the value it gets, `t := a.Name`, where that assignment
 is the first statement to name it and stands among the same ones
 (#3949, `Passes/GoLateDeclarations.cs`), or in the one arm, clause or loop that names it; behind any other first use
