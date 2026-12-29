@@ -119,6 +119,61 @@ public sealed class JavaScriptPresentFieldTests {
     Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("bigint or null as a bigint"));
   }
 
+  /// <summary>
+  /// A class whose <c>Run</c> stands between a test and a read of <c>this._p</c>, with what may write the field in between.
+  /// </summary>
+  private static string Program(string declarations, string members, string body) => $$"""
+    let held = null;
+    {{declarations}}
+    class D {
+      constructor() { this._p = null; this._q = null; this._n = 0; }
+      /** @param {number} n */
+      Set(n) { this._p = BigInt(n) + 7n; this._q = 5n; this._n = n; held = this; }
+      {{members}}
+      /** @param {number} n @returns {string} */
+      Run(n) { {{body}} }
+    }
+    export function f(n) { const d = new D(); if (n > 0) d.Set(n); return d.Run(n); }
+    """;
+
+  private const string Guard = "if (!this._p) return 'none'; ";
+  private const string Read = "return String(this._p);";
+
+  private static IrModule Translated(string source) {
+    var result = JavaScriptFrontend.Import("between.mjs", source);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(IrVerifier.Verify(result.Module!), Is.Empty);
+    return result.Module!;
+  }
+
+  /// <summary>
+  /// A write that runs between the test and the read, one case per way it is reached: the read gives <c>null</c>, as in node, where a
+  /// read proved present would trap or give another text.
+  /// </summary>
+  [TestCase("in the test  and", "", "Clear() { this._p = null; return true; }", "if (this._p && this.Clear()) { return String(this._p); } return 'none';")]
+  [TestCase("in the test  or", "", "Clear() { this._p = null; return false; }", "if (!this._p || this.Clear()) return 'none'; " + Read)]
+  [TestCase("in the test  conditional", "", "Clear() { this._p = null; return true; }", "return this._p && this.Clear() ? String(this._p) : 'none';")]
+  [TestCase("in the test  nested", "", "Clear() { this._p = null; return true; }", "if (this._q && (this._p && this.Clear())) { return String(this._p); } return 'none';")]
+  [TestCase("through recursion", "function b(o, n) { a(o, n - 1); }\nfunction a(o, n) { if (n > 0) b(o, n); o._p = null; }", "Other() { if (!this._p) return 1; a(this, 1); return 2; }", Guard + "b(this, 1); " + Read)]
+  [TestCase("in an inherited constructor", "class B { constructor() { held._p = null; } }\nclass E extends B { }", "", Guard + "const e = new E(); " + Read)]
+  [TestCase("through super", "class B { constructor() { held._p = null; } }\nclass M extends B { }\nclass E extends M { constructor() { super(); this.x = 1; } }", "", Guard + "const e = new E(); " + Read)]
+  [TestCase("in a field initializer", "function wipe() { held._p = null; return 1; }\nclass E { x = wipe(); constructor() { this.y = 1; } }", "", Guard + "const e = new E(); " + Read)]
+  [TestCase("in a default parameter", "function wipe0(o) { o._p = null; return 1; }\nfunction wipe(o, x = wipe0(o)) { return x; }", "", Guard + "wipe(this); " + Read)]
+  [TestCase("in a callback a variable holds", "", "", "const cb = (x) => { this._p = null; return x; }; " + Guard + "const m = [1].map(cb); " + Read)]
+  [TestCase("in a callback a function calls", "function ap(cb) { return cb(1); }", "", "const cb = (x) => { this._p = null; return x; }; " + Guard + "const m = ap(cb); " + Read)]
+  [TestCase("in a generator iterated later", "", "* It() { yield 1; this._p = null; }", "const it = this.It(); " + Guard + "for (const x of it) { } " + Read)]
+  [TestCase("in a static method", "", "static Clear(o) { o._p = null; }", Guard + "D.Clear(this); " + Read)]
+  [TestCase("in a setter", "", "set z(v) { this._p = null; }", Guard + "this.z = 1; " + Read)]
+  [TestCase("in a getter", "", "get z() { this._p = null; return 1; }", Guard + "const q = this.z; " + Read)]
+  [TestCase("in a local that hides a function", "function ok(o) { return 1; }", "", Guard + "const ok = (o) => { o._p = null; return 2; }; ok(this); " + Read)]
+  [TestCase("in a nested function", "", "", Guard + "function w(o) { o._p = null; } w(this); " + Read)]
+  public void AWriteThatRunsBetween_IsRead(string way, string declarations, string members, string body) {
+    var source = Program(declarations, members, body);
+    var module = Translated(source);
+    Assert.That(IrInterpreter.Call(module, "f", [0.0]), Is.EqualTo("none"), way);
+    Assert.That(IrInterpreter.Call(module, "f", [1.0]), Is.EqualTo("null"), way);
+  }
+
   /// <summary>Python, Perl and Rust write the module.</summary>
   [Test]
   public void EveryTarget_WritesTheModule() {
