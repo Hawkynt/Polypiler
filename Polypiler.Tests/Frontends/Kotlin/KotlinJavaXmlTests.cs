@@ -252,7 +252,7 @@ public sealed class KotlinJavaXmlTests {
   [TestCase("fun f(s: String): String = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(s.byteInputStream(Charsets.UTF_32)).nodeName", "the bytes of a charset but US-ASCII, ISO-8859-1, UTF-8, UTF-16, UTF-16BE and UTF-16LE")]
   [TestCase("fun f(s: String): String = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(s.byteInputStream(java.nio.charset.Charset.forName(\"UTF-8\"))).nodeName", "the bytes of a charset but US-ASCII")]
   [TestCase("fun f() { DocumentBuilderFactory.newInstance().setFeature(\"http://apache.org/xml/features/nonvalidating/load-external-dtd\", true) }", "a feature of DocumentBuilderFactory but XMLConstants.FEATURE_SECURE_PROCESSING and disallow-doctype-decl")]
-  [TestCase("fun f(s: String): String = DocumentBuilderFactory.newInstance().run { newDocumentBuilder() }.parse(s).nodeName", "run, whose lambda sees its receiver as this")]
+  [TestCase("fun f(s: String): String = DocumentBuilderFactory.newInstance().run { newDocumentBuilder() }.parse(s).nodeName", "run of a DocumentBuilderFactory, whose lambda sees its receiver as this")]
   [TestCase("fun f() { DocumentBuilderFactory.newInstance().setValidating(true) }", "setValidating of anything but the default")]
   [TestCase("fun f() { DocumentBuilderFactory.newInstance().setSchema(null) }", "the member 'setSchema' of javax.xml.parsers.DocumentBuilderFactory")]
   [TestCase("fun f() { DocumentBuilderFactory.newInstance().newDocumentBuilder().setEntityResolver { _, _ -> null } }", "an entity resolver but")]
