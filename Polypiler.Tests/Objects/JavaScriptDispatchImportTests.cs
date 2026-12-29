@@ -126,7 +126,7 @@ public sealed class JavaScriptDispatchImportTests {
     "the member a of a base class declared again")]
   [TestCase("export class A { } export class B extends A { constructor() { this.b = 1; super(); } } export function f() { return new B().b; }",
     "a constructor of a derived class that does not begin with the call of the constructor of its base class")]
-  [TestCase("export class A { } export class B extends A { m() { return super.n(); } } export function f() { return 1; }", "the method n of A, which it does not have")]
+  [TestCase("export class A { } export class B extends A { m() { return super.n(); } } export function f() { return 1; }", "a call of the method n, which A does not have, whose value is used")]
   [TestCase("export class A { } export class B extends A { m() { return super.x; } } export function f() { return 1; }", "super.x, which reads no getter of the base class")]
   [TestCase("function A() { } function B() { A.call(this); } B.prototype = Object.create(A.prototype); B.prototype.constructor = B; "
     + "B.prototype.m = function () { A.call(this); return 1; }; function f() { return new B().m(); }", "a call of the constructor of the base class outside a constructor")]

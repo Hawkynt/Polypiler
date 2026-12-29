@@ -315,6 +315,8 @@ the hashes `sha3`,
 the ciphers `tea`,
 `xtea` and `diamond2`,
 the hash `haval` and the codes `cortex` and `kerdock` among others pass every known-answer test;
+of the Cipher corpus (Hawkynt.github.io@48928fc), all 4608 known-answer vectors of its 887 files with vectors pass in Rust,
+and the 11 files without vectors compile;
 an array a constructor keeps in a field,
 used by its caller after the construction,
 is used through the field (`o.field[i] = v`),

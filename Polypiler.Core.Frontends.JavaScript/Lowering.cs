@@ -819,7 +819,8 @@ internal sealed partial class Lowering(TypeInference types) {
         break;
       case CallExpression or AwaitExpression:
         this._statement = expression;
-        into.Add(new IrExprStmt(this.Expression(expression)));
+        var effect = this.Expression(expression);
+        into.Add(effect is IrThrowExpression { Type.Kind: IrTypeKind.Void } thrown ? new IrThrow(thrown.Exception) : new IrExprStmt(effect));
         break;
       case SequenceExpression sequence:
         foreach (var part in sequence.Expressions)

@@ -361,6 +361,7 @@ and an object or an array counts as true unless it is `null`.
 [Hierarchies](../reference/classes.md#inheritance-interfaces-and-dispatch):
 `class B extends A` with `super(…)`,
 `super.m(…)` and `super` accessors,
+a `super.m(…)` statement of a method no base class has as the TypeError node throws there, once arguments without an effect are evaluated (#4157),
 ES5 chains of `Object.create(A.prototype)` with `A.call(this, …)` and `A.prototype.m.call(this, …)`,
 `instanceof` with a class of the file;
 a method a subclass overrides is virtual,

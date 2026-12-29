@@ -354,12 +354,30 @@ internal sealed partial class Lowering {
     }
 
     if (reference.Member is not { } method)
-      throw this.Unsupported(node, $"the method {reference.Key} of {reference.Owner.Name}, which it does not have");
+      return this.Missing(reference, node);
 
     var called = ClassModel.MethodOf(method);
     return new IrMethodCall(types.ModelOf(method).ReturnType, called, self, this.Arguments(node, reference.Arguments, method)) {
       Kind = called.IsVirtual ? IrMethodCallKind.Base : IrMethodCallKind.Direct
     };
+  }
+
+  /// <summary>
+  /// A call through <c>super</c> of a method no class up the chain declares (#4157, stream/shrinking-generator.js's
+  /// <c>super.ClearData()</c>): node throws a TypeError at the call once its arguments are evaluated (ECMA-262 §13.3.6.2), the
+  /// NullReferenceException that stands for it, with node's message. Only a call that is a statement, which <see cref="Effect"/> makes a throw statement; arguments that may
+  /// have an effect and a value that is used stay refused.
+  /// </summary>
+  private IrThrowExpression Missing(BaseReference reference, Node node) {
+    if (!ReferenceEquals(node, this._statement))
+      throw this.Unsupported(node, $"a call of the method {reference.Key}, which {reference.Owner.Name} does not have, whose value is used");
+
+    if (reference.Arguments.Any(argument => argument is not Expression given || !IrPurity.IsPure(this.Expression(given))))
+      throw this.Unsupported(node, $"a call of the method {reference.Key}, which {reference.Owner.Name} does not have, whose arguments may have an effect");
+
+    var thrown = new IrNew(IrType.Object(IrExceptionClass.NullReferenceException), IrExceptionClass.Constructor(IrExceptionClass.NullReferenceException, 1),
+      [new IrStrConst($"(intermediate value).{reference.Key} is not a function")]);
+    return new IrThrowExpression(IrType.Void, thrown);
   }
 
   /// <summary>
