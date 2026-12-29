@@ -142,12 +142,13 @@ into a narrower variable wraps there. `PRINT`, `STR$` and `WRITE` write every di
 PowerBASIC 3.5's in both dialects.
 
 Also under pb36, `DIM x [AS type] = value` declares a scalar and then assigns the value to it (#4143,
-docs/PB36.md "DIM with initializer"). A variable with neither a suffix nor an `AS` type is declared when the
-lowering reaches its `DIM`, with the type PB-Compiler's binder gives the value. That is the type `PRINT`
-shows the value with: `42` an `INTEGER`, `100000` a `LONG`, `1.5` a `SINGLE`, an integer sum or product a
-`SINGLE` or a `DOUBLE`, a fixed-length string one of its length. The name's DEFtype plays no part. A record
-or an `ASCIIZ` value is refused. `FUNCTION f(...) [AS type] = expression` is a function whose body is the one
-assignment of its result ("Expression-bodied FUNCTION"). Under pb35 both are syntax errors that name pb36.
+docs/PB36-LANGUAGE.md "DIM with initializer"). A variable with neither a suffix nor an `AS` type is declared
+when the lowering reaches its `DIM`, with the type PB-Compiler's binder gives the value, by the same rules as
+an untyped array initializer: `42` an `INTEGER`, `100000` a `LONG`, `1.5` a `SINGLE`, `K% + 1` or `-K%` a
+`LONG` and `N& * 2` a `QUAD` (exact arithmetic), `1 / 3` a `SINGLE`, a fixed-length string one of its
+length. The name's DEFtype plays no part. A record or an `ASCIIZ` value, which pbc accepts, is still
+refused here. `FUNCTION f(...) [AS type] = expression` is a function whose body is the one assignment of its
+result ("Expression-bodied FUNCTION"). Under pb35 both are syntax errors that name pb36.
 
 ## Output
 
