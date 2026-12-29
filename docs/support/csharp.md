@@ -100,6 +100,7 @@ with their deconstruction,
 `params` arrays (#4113),
 ranges of a string and `string.IsNullOrEmpty` (#4112,
 caveat `cs-null-text`),
+strings that may be `null` (#4346),
 swaps,
 `==` and constant tables,
 `DateTime` and `TimeSpan` as [structs of the module](../reference/records.md#times-and-durations-of-c) (caveat `cs-date-time`) - with the promotions and conversions of C# and `checked`/`unchecked`;

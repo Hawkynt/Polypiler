@@ -465,11 +465,12 @@ internal sealed partial class Lowering {
   /// <summary>
   /// The field initializers of a class as stores into the new object, in declaration order. C# runs
   /// those of a derived class before the constructor of its base class, the IR after it: an
-  /// initializer of a derived class may therefore have no effect and read nothing that could change.
+  /// initializer of a derived class may therefore have no effect and read nothing that could change. A
+  /// string field that starts as <c>null</c> is given it here, so that every target sees that it may be (#4346).
   /// </summary>
   private List<IrStmt> Initializers(List<(IrField Field, ExpressionSyntax Value)> initializers, IrClassType? owner = null) {
     var (file, semantics) = (path, model);
-    var statements = new List<IrStmt>();
+    List<IrStmt> statements = [.. (owner?.Fields ?? []).Where(this._nullFields.Contains).Select(field => new IrFieldStore(new IrLocalRef(this._receiver!), field, new IrNull(field.Type)))];
     foreach (var entry in initializers) {
       this.Enter(entry.Value);
       var value = Convert(this.CollectionInitialized(entry.Value, statements, null)?.Value ?? this.Written(entry.Value, entry.Field.Type), entry.Field.Type);

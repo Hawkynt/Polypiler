@@ -144,7 +144,7 @@ public sealed class CSharpStringImportTests {
   [TestCase("public static string F(string a) => a.Normalize();", "string.Normalize()")]
   [TestCase("public static string F(string a) => string.Format(\"{0}\", a);", "string.Format(string, object)")]
   [TestCase("public static string F(string a) => new System.Text.StringBuilder(a).ToString();", "StringBuilder.ToString")]
-  [TestCase("public static string F() => null;", "null of the type string")]
+  [TestCase("static T None<T>() => default; public static string F() => None<string>();", "default of the type str, which is null")]
   [TestCase("public static string[] F(int n) => new string[n];", "new string[n], an array of strings without its elements, which .NET fills with null")]
   [TestCase("public static string F(string a) => a + 1m;", "string + decimal")]
   [TestCase("public static string F(int n) => $\"{n:N2}\";", "string + int with the format \"N2\"")]

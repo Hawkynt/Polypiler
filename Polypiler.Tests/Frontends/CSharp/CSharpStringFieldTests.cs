@@ -9,7 +9,7 @@ namespace Polypiler.Tests.Frontends.CSharp;
 
 /// <summary>
 /// String members of classes (#3616): what the module computes against the C# compiler's build of the same
-/// source, and the refusal of a field that may be null when it is read.
+/// source; the strings that may be null are in <see cref="CSharpNullTextTests"/>.
 /// </summary>
 [TestFixture]
 public sealed class CSharpStringFieldTests {
@@ -49,6 +49,10 @@ public sealed class CSharpStringFieldTests {
   [TestCase("class E { public string Name = \"none\"; }", "return Sum(new E().Name) + n;")]
   [TestCase("class E { public string Name { get; set; } = string.Empty; public string? Note { get; init; } = \"n\"; }", "var e = new E { Note = \"o\" + n }; return Sum(new E().Name) + Sum(new E().Note) + Sum(e.Note);")]
   [TestCase("class E(string name) { public string Path => \"/\" + name; }", "return Sum(new E(\"x\" + n).Path);")]
+  [TestCase("class E { public string? Note { get; set; } }", "return new E().Note == null ? 1 : 2;")]
+  [TestCase("class E(int k) { public string Name { get; set; } public int K => k; }", "return Sum(\"n\" + new E(n).Name) + new E(n).K;")]
+  [TestCase("class E { public string A = \"\", B; }", "return Sum(new E().A + new E().B) + n;")]
+  [TestCase("class E { public string A = null; }", "return (new E().A ?? \"none\").Length + n;")]
   [TestCase("class E(string name) { public string Name { get; } = name + \"!\"; }", "return Sum(new E(\"x\" + n).Name);")]
   public void Member_HoldsItsString(string types, string body) => AgreesWithDotNet(types, body);
 
@@ -73,7 +77,7 @@ public sealed class CSharpStringFieldTests {
   [TestCase("public E(int n) { int a; (a, _k) = (n, 2); string t; (t, _s) = (\"t\", \"s\" + a); _k += t.Length; }")]
   public void Constructor_AssignsTheField(string constructor) => AgreesWithDotNet($"class P {{ public int V; public int Get() => V * 2; }} {Entry}{constructor} public int G() => Size() * 1000 + _k; }}", "return new E(n).G();");
 
-  /// <summary>Test design 4 and 5: something may read the field while it is null, or nothing assigns it.</summary>
+  /// <summary>Something may read the field while it is null, or nothing assigns it: it is null then (#4346).</summary>
   [TestCase("public E(int n) { }")]
   [TestCase("")]
   [TestCase("public E() { } public E(int n) { _s = \"s\"; }")]
@@ -90,19 +94,13 @@ public sealed class CSharpStringFieldTests {
   [TestCase("public E(int n) { (_k, _s) = (Size(), \"s\"); }")]
   [TestCase("public E(int n) { Func<int> f = () => _s.Length; _k = f(); _s = \"s\"; }")]
   [TestCase("public E(int n) { _k = Later(); _s = \"s\"; int Later() => _s.Length; }")]
-  [TestCase("public E(int n) { _k = this.Early(); _s = \"s\"; }")]
   public void Constructor_LeavesTheFieldNull(string constructor)
-    => IsRefused($"{Entry}{constructor} }} static class X {{ public static int Early(this object o) => 1; }}", "return n;", "a string field that may be null, _s");
+    => AgreesWithDotNet($"{Entry}{constructor} public string Text() => \"<\" + _s + \">\" + _k; }}", constructor == "" ? "return Sum(new E().Text()) + n;" : "return Sum(new E(n).Text());");
 
   /// <summary>Test design 5: the other members and values that stay refused.</summary>
-  [TestCase("class E { public string? Note { get; set; } }", "return n;", "a string field that may be null, Note")]
-  [TestCase("class E(int k) { public string Name { get; set; } public int K => k; }", "return n;", "a string field that may be null, Name")]
-  [TestCase("class E { public string A = \"\", B; }", "return n;", "a string field that may be null, B")]
-  [TestCase("class E { public string A = null; }", "return n;", "null of the type string")]
   [TestCase("class E { static string _a; public int G() => _a.Length; }", "return n;", "a string field without an initializer, _a")]
   [TestCase("record R(string A);", "return n;", "a field of the type str")]
   [TestCase("record R(int A) { public string B { get; init; } = \"\"; }", "return n;", "a field of the type str")]
-  [TestCase("class E { public string A = \"\"; }", "E e = n > 2 ? new E() : null; var s = e?.A; return n;", "?. of the type str")]
   public void Member_IsRefused(string types, string body, string reason) => IsRefused(types, body, reason);
 
   /// <summary>Test design 6: a generic class that holds strings, and derived classes.</summary>
@@ -116,8 +114,8 @@ public sealed class CSharpStringFieldTests {
   public void BaseMember_InFrontOfTheAssignment() {
     const string types = "class A {{ public int K = 3; public int M() => K; }} class B : A {{ readonly string _s; int _k; public B(int n) {{ _k = {0}; _s = \"s\" + n; }} public string G() => _s + _k; }}";
     AgreesWithDotNet(string.Format(types, "K + this.K + base.K"), "return Sum(new B(n).G());");
-    IsRefused(string.Format(types, "base.M()"), "return Sum(new B(n).G());", "a string field that may be null, _s");
-    IsRefused(string.Format(types, "M()"), "return Sum(new B(n).G());", "a string field that may be null, _s");
+    AgreesWithDotNet(string.Format(types, "base.M()"), "return Sum(new B(n).G());");
+    AgreesWithDotNet(string.Format(types, "M()"), "return Sum(new B(n).G());");
   }
 
   [Test]

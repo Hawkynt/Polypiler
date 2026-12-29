@@ -99,6 +99,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     this.FindWholeTables(parts);
     this.FindHandedOnTables(parts);
     this.FindWalkedParameters(parts);
+    this.FindNullTexts(parts);
     foreach (var (file, semantics, type) in owners) {
       path = file;
       model = semantics;
@@ -117,6 +118,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
+    this.RefuseNullTexts();
     this.ClassConstants();
     this.Globals();
     this.DeclareForeign(classes);
@@ -898,7 +900,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// <param name="current">What its target holds.</param>
   private IrExpr CompoundValue(AssignmentExpressionSyntax assignment, IrExpr current) {
     if (assignment.IsKind(SyntaxKind.AddAssignmentExpression) && current.Type.IsString) {
-      var pieces = new List<IrExpr> { current };
+      var pieces = new List<IrExpr> { this.OrEmpty(current, assignment.Left) };
       this.Pieces(assignment.Right, pieces);
       return Concatenated(pieces);
     }
@@ -1086,7 +1088,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (expression is StackAllocArrayCreationExpressionSyntax or ImplicitStackAllocArrayCreationExpressionSyntax)
       return this.StackAlloc(expression, info.ConvertedType);
     if (info.ConvertedType?.SpecialType == SpecialType.System_String && model.GetConstantValue(expression) is { HasValue: true, Value: null })
-      throw new UnsupportedException(expression, "null of the type string");
+      return new IrNull(IrType.String);
 
     if (expression is CollectionExpressionSyntax collection) {
       var type = this.Map(this.CollectionType(collection), expression);
