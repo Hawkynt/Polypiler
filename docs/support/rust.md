@@ -320,7 +320,8 @@ the hash `haval` and the codes `cortex` and `kerdock` among others pass every kn
 an array a constructor keeps in a field,
 used by its caller after the construction,
 is used through the field (`o.field[i] = v`),
-and one whose caller writes it after in any other way is refused rather than copied,
+and a slice of the caller's array is a new one,
+one whose caller writes it after in any other way is refused rather than copied,
 unless no object the module makes runs the keeping setter where the caller calls it or nothing that runs reads the field (`chc`);
 a catch of every exception around code that may trap as `std::panic::catch_unwind`,
 one that reads the exception with the panic made the exception thrown, or that of its trap's class and message;
