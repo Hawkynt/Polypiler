@@ -522,7 +522,7 @@ public static partial class PerlEmitter {
           or PerlHelpers.BigNormal or PerlHelpers.BigOfMagnitude or PerlHelpers.BigParts or PerlHelpers.BigSum or PerlHelpers.BigAdd or PerlHelpers.BigSubtract or PerlHelpers.BigMultiply or PerlHelpers.BigAnd or PerlHelpers.BigOr
           or PerlHelpers.BigXor or PerlHelpers.BigNegate or PerlHelpers.BigNot or PerlHelpers.BigText or PerlHelpers.BigToFloat or PerlHelpers.BigCompare)
         this._usesBigInt = true;
-      if (name is PerlHelpers.BigDivide or PerlHelpers.BigShift or PerlHelpers.BigAdd or PerlHelpers.BigSubtract or PerlHelpers.BigMultiply
+      if (name is PerlHelpers.BigDivide or PerlHelpers.BigShift or PerlHelpers.BigMultiply
           or PerlHelpers.BigAnd or PerlHelpers.BigOr or PerlHelpers.BigXor or PerlHelpers.BigNegate or PerlHelpers.BigNot)
         this._usedHelpers.Add(PerlHelpers.BigNormal);
       if (name == PerlHelpers.BigSubtractTwoTo64)

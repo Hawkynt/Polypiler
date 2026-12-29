@@ -814,6 +814,20 @@ public sealed class PerlEcmaOperationsTests {
       """);
   }
 
+  /// <summary>A sum or a difference brings only the helpers it calls: <c>_ply_bi_norm</c> is not among them any more (#4063).</summary>
+  [TestCase(IrBinaryOp.Add, "_ply_bi_add")]
+  [TestCase(IrBinaryOp.Subtract, "_ply_bi_sub")]
+  public void SumAndDifference_BringOnlyTheHelpersTheyCall(IrBinaryOp op, string helper) {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var text = Emit(new IrModule("Sums", [Function("f", IrType.BigInt, [a, b], new IrReturn(Bin(op, R(a), R(b))))]));
+    Assert.Multiple(() => {
+      foreach (var name in new[] { helper, "_ply_bi_sum", "_ply_bi_parts", "_ply_bi_of_mag" })
+        Assert.That(text, Does.Contain($"sub {name} {{"));
+      Assert.That(text, Does.Not.Contain("sub _ply_bi_norm {"));
+    });
+  }
+
   /// <summary>
   /// The remainder of two finite doubles with a divisor other than zero goes to fmod after one test in
   /// plain arithmetic, without the four POSIX tests (#4058); the other operands give what node gives.
