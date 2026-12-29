@@ -31,9 +31,6 @@ public sealed class JavaScriptSliceReadTests {
     return result.Module!;
   }
 
-  private static string Refusal(string source)
-    => string.Join("; ", JavaScriptFrontend.Import("slice.mjs", source).Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message));
-
   /// <summary>
   /// Happy path, boundaries and equivalence classes in the interpreter and in C#: the shape of ml-kem, <c>slice()</c> of the empty
   /// Array, <c>slice(-1)</c> and <c>slice(0, 1)</c>, and <c>slice</c> beside an element read and the length. The narrower Array is
@@ -56,15 +53,22 @@ public sealed class JavaScriptSliceReadTests {
     Assert.That(System.Convert.ToDouble(compiled.Method("f").Invoke(null, [bytes])), Is.EqualTo(expected));
   }
 
-  /// <summary>Error paths: <c>slice</c> beside a write of an element, or beside <c>fill</c>, which writes the receiver, keeps the refusal.</summary>
+  /// <summary>
+  /// Equivalence class: <c>slice</c> beside a write of an element, or beside <c>fill</c>, which writes the receiver. The function is
+  /// copied for each type of Array it is called with, so the write reaches the caller's own Array and no copy is made; node's value.
+  /// </summary>
   [TestCase("const o = a.slice(); a[0] = 1; return o[0];")]
   [TestCase("const o = a.slice(); a.fill(0); return o[0];")]
-  public void AParameterAlsoWritten_IsRefused(string body)
-    => Assert.That(Refusal(Wide + $$"""
+  public void AParameterAlsoWritten_IsWrittenInTheCopyOfItsType(string body) {
+    var module = Imported(Wide + $$"""
       /** @param {uint8[]} a @returns {number} */
       function cat(a) { {{body}} }
       /** @param {uint8[]} k @returns {number} */
       export function f(k) { /** @type {uint8[]} */ const z = k.slice(-1); return cat(hash(k)) + cat(z); }
-      """), Does.Contain("is expected"));
+      """);
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(module, "f", [new byte[] { 7, 9 }])), Is.EqualTo(11.0));
+    Assert.That(System.Convert.ToDouble(compiled.Method("f").Invoke(null, [new byte[] { 7, 9 }])), Is.EqualTo(11.0));
+  }
 
 }
