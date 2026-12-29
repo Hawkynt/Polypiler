@@ -1171,7 +1171,7 @@ internal sealed partial class KotlinLowerer {
             return container;
         }
 
-        return null;
+        return this.ImportedNested(name);
       case KMember { Safe: false, Receiver: var receiver, Name: var name } when this.NamedContainer(receiver) is { } outer:
         return outer.Nested.GetValueOrDefault(name);
       default:
@@ -1419,7 +1419,7 @@ internal sealed partial class KotlinLowerer {
         return this.Construct(nested, call);
     }
 
-    return null;
+    return this.ImportedNested(name) is { } imported ? this.Construct(imported, call) : null;
   }
 
   /// <summary>The functions of objects declared before their turn, by <see cref="DeclareEarly"/>.</summary>

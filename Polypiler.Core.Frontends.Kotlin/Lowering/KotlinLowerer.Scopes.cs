@@ -249,10 +249,37 @@ internal sealed partial class KotlinLowerer {
       }
     }
 
+    found ??= this.ImportedNested(parts[0]);
     for (var index = 1; found is not null && index < parts.Length; ++index)
       found = found.Nested.GetValueOrDefault(parts[index]);
 
     return found;
+  }
+
+  /// <summary>
+  /// A type nested in a class of the files that an import names by its full name, <c>import pkg.Outer.Inner</c>, for its
+  /// simple name (#4320): the path after the package, from the first part that names a type of the file down its nested
+  /// types; <see langword="null"/> where no import ends in the name or the path names no such type.
+  /// </summary>
+  private Container? ImportedNested(string name) {
+    foreach (var import in this._imports) {
+      var path = import.Split('.');
+      if (path.Length < 2 || path[^1] != name)
+        continue;
+
+      var start = Array.FindIndex(path, part => this._file.Nested.ContainsKey(part));
+      if (start < 0 || start == path.Length - 1)
+        continue;
+
+      var found = this._file.Nested[path[start]];
+      for (var index = start + 1; found is not null && index < path.Length; ++index)
+        found = found.Nested.GetValueOrDefault(path[index]);
+
+      if (found is not null)
+        return found;
+    }
+
+    return null;
   }
 
   /// <summary>The IR type of a Kotlin scalar type, <c>Char</c> as the <c>u16</c> of its code unit and <c>String</c> as <c>str</c>.</summary>
