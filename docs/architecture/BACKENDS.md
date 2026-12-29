@@ -417,6 +417,12 @@ whole too - a call, a copy, a comparison, a word of bytes - the one view of the 
 A local that is only handed on stays a view. A slice of the array is a view as before. The exceptions are
 those of the view.
 
+`Round(Span<int> p)` takes an `int[]` where every call gives it all of such an array
+([#4384](https://github.com/Hawkynt/Polypiler/issues/4384)), and the caller then makes no view for it. The function has to
+be one only calls in functions of the module reach - not public, no method, no function value, not called in a closure -
+and may ask `p` only for its elements, its length, a fill or a part, or hand it on to another such parameter. One call
+with a slice or with a span of somebody else keeps the view for all.
+
 ## Checked conversions of floats in the JVM backend
 
 `d2i` and `d2l` saturate and give 0 for a NaN, and the JDK has no checked form for a `double`. A conversion

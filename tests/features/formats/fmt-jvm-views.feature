@@ -29,13 +29,25 @@ Feature: Accesses to a view on the JVM
     Given the C# byte method "static uint Rounds(byte[] b, int i) { Span<uint> t = stackalloc uint[4]; for (var k = 0; k < 4; ++k) t[k] = b[k]; Round(t); Round(t); return t[i] + t[0] * 100u; } static void Round(Span<uint> t) { t[0] += t[1]; }"
     When it is translated for jvm/21
     Then java returns 503 for Rounds at 2 of the bytes 1 to 10
-    And the method Rounds makes a view
+    And the method Rounds makes no view
 
-  Scenario: A span that is only handed on stays a view
+  Scenario: A round function that also gets a part of an array keeps its view
+    Given the C# byte method "static uint Parts(byte[] b, int i) { Span<uint> t = stackalloc uint[4]; for (var k = 0; k < 4; ++k) t[k] = b[k]; Round(t); Round(t.Slice(1)); return t[i] + t[0] * 100u; } static void Round(Span<uint> t) { t[0] += t[1]; }"
+    When it is translated for jvm/21
+    Then java returns 305 for Parts at 1 of the bytes 1 to 10
+    And the method Parts makes a view
+
+  Scenario: An index behind the array is refused in the function it is given to
+    Given the C# byte method "static uint Beyond(byte[] b, int i) { Span<byte> t = stackalloc byte[3]; Set(t, i); b[0] = 9; return t[0]; } static void Set(Span<byte> t, int i) { t[i] = 1; }"
+    When it is translated for jvm/21
+    Then java throws an ArrayIndexOutOfBoundsException for Beyond at 3 of the bytes 1 to 10 and leaves "01 02 03 04 05 06 07 08 09 0A"
+    And the method Beyond makes no view
+
+  Scenario: A span that is only handed on is an array for the functions it is given to
     Given the C# byte method "static uint Handed(byte[] b, int i) { Span<byte> t = stackalloc byte[3]; Set(t, b[i]); Set(t, b[i]); return Last(t); } static void Set(Span<byte> t, byte v) { t[2] += v; } static uint Last(Span<byte> t) => t[2];"
     When it is translated for jvm/21
     Then java returns 16 for Handed at 7 of the bytes 1 to 10
-    And the method Handed makes a view
+    And the method Handed makes no view
 
   Scenario: A span that is copied into has a view for the copy
     Given the C# byte method "static uint Given(byte[] b, int i) { Span<byte> t = stackalloc byte[3]; b.AsSpan(i, 3).CopyTo(t); return t[2]; }"
