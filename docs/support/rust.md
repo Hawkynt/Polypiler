@@ -207,6 +207,8 @@ a packing or a size refused with `PLY1584`),
 structs holding arrays with `Vec` fields,
 moved at their last read;
 a second variable of an array or a list borrowing it (`let r = &mut v;`) where the source is read again only after;
+a second variable given an array that neither writes while both hold it a shared borrow (`let b: &[u8] = &a;`) where it is declared with it and kept by nothing,
+else a copy of its own (`vpacked = vbar.clone();`);
 strings as UTF-16 code units (`Vec<u16>`/`&[u16]`) with their searches,
 splits,
 trims and joins;
