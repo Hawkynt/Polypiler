@@ -299,6 +299,9 @@ public static partial class IrVerifier {
         case IrUsing scope:
           this.Using(scope);
           break;
+        case IrMonitor monitor:
+          this.Monitor(monitor);
+          break;
         case IrRefStore store:
           this.RefStore(store);
           break;
