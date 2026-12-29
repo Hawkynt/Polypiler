@@ -264,7 +264,7 @@ internal sealed partial class Lowering {
     var fields = type.StructType!.Fields;
     var values = entries.Select(entry => Convert(this.Value(entry.Value), entry.Field.Type)).ToList();
     var positions = entries.Select(entry => fields.ToList().IndexOf(entry.Field)).ToList();
-    if (!positions.SequenceEqual(positions.Order()) && !values.All(Simple))
+    if (!IsInFieldOrder(type, entries) && !values.All(Simple))
       throw new UnsupportedException(node, "an object initializer with effects in an order other than that of the fields");
 
     return new IrStructNew(type, [.. fields.Select((field, index) => positions.IndexOf(index) is var at and >= 0 ? values[at] : this.Zero(field.Type, node))]);
@@ -294,12 +294,18 @@ internal sealed partial class Lowering {
         || this.Map(model.GetTypeInfo(creation).Type, creation) is not { IsStruct: true } type)
       return (this.Value(value), []);
 
-    // A read-only field is given its value where the struct is made.
+    // A read-only field is given its value where the struct is made. So is a struct the compiler converts on its way, to
+    // its nullable type or by an operator of the source (#4231), unless the entries stand in another order than the fields.
     var entered = this.Entries(initializer);
-    if (entered.Any(entry => entry.Field.IsReadOnly))
-      return (this.Built(type, entered, creation), []);
+    var info = model.GetTypeInfo(creation);
+    var isConverted = !SymbolEqualityComparer.Default.Equals(info.Type, info.ConvertedType);
+    if (entered.Any(entry => entry.Field.IsReadOnly) || isConverted && !(IsNullableValue(info.ConvertedType) && this.ConversionInserted(creation) is null && !IsInFieldOrder(type, entered)))
+      return (this.Value(creation), []);
 
     var start = this.Default(type, creation);
+    if (isConverted)
+      declared = null;
+
     var target = declared ?? this.Local($"$t{this._localBase + this._locals.Count}", type);
     var stores = entered
       .Select(entry => (IrStmt)new IrFieldStore(new IrLocalRef(target), entry.Field, Convert(this.Value(entry.Value), entry.Field.Type)))
@@ -309,7 +315,15 @@ internal sealed partial class Lowering {
 
     into.Add(new IrDeclare(target, start));
     into.AddRange(stores);
-    return (new IrLocalRef(target), []);
+    var filled = new IrLocalRef(target);
+    return (isConverted ? this.Converted(filled, this.Map(info.ConvertedType, creation)) : filled, []);
+  }
+
+  /// <summary>Whether the entries of an object initializer stand in the order of the fields they give values.</summary>
+  private static bool IsInFieldOrder(IrType type, List<(IrField Field, ExpressionSyntax Value)> entries) {
+    var fields = type.StructType!.Fields.ToList();
+    var positions = entries.ConvertAll(entry => fields.IndexOf(entry.Field));
+    return positions.SequenceEqual(positions.Order());
   }
 
   /// <summary>The default value of a struct type, which one with a field of an array type has none of.</summary>
