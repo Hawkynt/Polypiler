@@ -87,16 +87,16 @@ KFile(At: 0:0, Declarations: [
     KParameter(At: 39:11, Name: "a", Type: KTypeRef(At: 39:14, Name: "Int"))], Result: KTypeRef(At: 39:20, Name: "Int"))
   KFunction(At: 41:1, Expression: KTemplate(At: 41:34, Parts: [
     KCall(Arguments: [
-      KTemplate(At: 1:7, Parts: [
-        KString(At: 1:7, Value: "g")
-        KName(At: 1:7, Name: "a")])
-      KName(At: 1:14, Name: "a")], At: 1:6, Callee: KName(At: 1:1, Name: "Place"))]), Name: "stringText", Parameters: [
+      KTemplate(At: 41:43, Parts: [
+        KString(At: 41:43, Value: "g")
+        KName(At: 41:43, Name: "a")])
+      KName(At: 41:50, Name: "a")], At: 41:42, Callee: KName(At: 41:37, Name: "Place"))]), Name: "stringText", Parameters: [
     KParameter(At: 41:16, Name: "a", Type: KTypeRef(At: 41:19, Name: "Int"))], Result: KTypeRef(At: 41:25, Name: "String"))
   KFunction(At: 43:1, Expression: KTemplate(At: 43:31, Parts: [
     KCall(Arguments: [
-      KName(At: 1:12, Name: "a")
-      KBinary(At: 1:17, Left: KName(At: 1:15, Name: "a"), Operator: "*", Right: KInteger(At: 1:19, Value: 2))], At: 1:11, Callee: KName(At: 1:1, Name: "Place"), TypeArguments: [
-      KTypeRef(At: 1:7, Name: "Int")])]), Name: "intText", Parameters: [
+      KName(At: 43:45, Name: "a")
+      KBinary(At: 43:50, Left: KName(At: 43:48, Name: "a"), Operator: "*", Right: KInteger(At: 43:52, Value: 2))], At: 43:44, Callee: KName(At: 43:34, Name: "Place"), TypeArguments: [
+      KTypeRef(At: 43:40, Name: "Int")])]), Name: "intText", Parameters: [
     KParameter(At: 43:13, Name: "a", Type: KTypeRef(At: 43:16, Name: "Int"))], Result: KTypeRef(At: 43:22, Name: "String"))
   KFunction(At: 45:1, Body: KBlock(At: 45:29, Statements: [
     KVariable(At: 46:5, Initializer: KCall(Arguments: [
@@ -108,9 +108,9 @@ KFile(At: 0:0, Declarations: [
     KParameter(At: 45:13, Name: "a", Type: KTypeRef(At: 45:16, Name: "Int"))], Result: KTypeRef(At: 45:22, Name: "String"))
   KFunction(At: 50:1, Expression: KTemplate(At: 50:30, Parts: [
     KCall(Arguments: [
-      KNamedArgument(At: 1:20, Name: "count", Value: KBinary(At: 1:30, Left: KName(At: 1:28, Name: "a"), Operator: "+", Right: KInteger(At: 1:32, Value: 1)))], At: 1:19, Callee: KMember(At: 1:14, Name: "copy", Receiver: KCall(Arguments: [
-      KString(At: 1:7, Value: "k")
-      KName(At: 1:12, Name: "a")], At: 1:6, Callee: KName(At: 1:1, Name: "Place"))))]), Name: "copied", Parameters: [
+      KNamedArgument(At: 50:52, Name: "count", Value: KBinary(At: 50:62, Left: KName(At: 50:60, Name: "a"), Operator: "+", Right: KInteger(At: 50:64, Value: 1)))], At: 50:51, Callee: KMember(At: 50:46, Name: "copy", Receiver: KCall(Arguments: [
+      KString(At: 50:39, Value: "k")
+      KName(At: 50:44, Name: "a")], At: 50:38, Callee: KName(At: 50:33, Name: "Place"))))]), Name: "copied", Parameters: [
     KParameter(At: 50:12, Name: "a", Type: KTypeRef(At: 50:15, Name: "Int"))], Result: KTypeRef(At: 50:21, Name: "String"))
   KFunction(At: 52:1, Expression: KBinary(At: 52:50, Left: KCall(Arguments: [
     KString(At: 52:42, Value: "k")
@@ -152,11 +152,11 @@ KFile(At: 0:0, Declarations: [
     KVariable(At: 68:5, Initializer: KCall(Arguments: [
       KName(At: 68:30, Name: "a")], At: 68:29, Callee: KMember(At: 68:24, Name: "pick", Receiver: KName(At: 68:18, Name: "holder"))), Name: "picked")
     KReturn(At: 69:5, Value: KTemplate(At: 69:12, Parts: [
-      KCall(At: 1:12, Callee: KMember(At: 1:7, Name: "size", Receiver: KName(At: 1:1, Name: "holder")))
+      KCall(At: 69:26, Callee: KMember(At: 69:21, Name: "size", Receiver: KName(At: 69:15, Name: "holder")))
       KString(At: 69:12, Value: ":")
-      KBinary(At: 1:8, Left: KName(At: 1:1, Name: "picked"), Operator: "?:", Right: KString(At: 1:11, Value: "none"))
+      KBinary(At: 69:39, Left: KName(At: 69:32, Name: "picked"), Operator: "?:", Right: KString(At: 69:42, Value: "none"))
       KString(At: 69:12, Value: ":")
-      KMember(At: 1:7, Name: "picked", Receiver: KName(At: 1:1, Name: "holder"))]))]), Name: "held", Parameters: [
+      KMember(At: 69:58, Name: "picked", Receiver: KName(At: 69:52, Name: "holder"))]))]), Name: "held", Parameters: [
     KParameter(At: 66:10, Name: "a", Type: KTypeRef(At: 66:13, Name: "Int"))], Result: KTypeRef(At: 66:19, Name: "String"))
   KFunction(At: 72:1, Expression: KBinary(At: 72:45, Left: KCall(Arguments: [
     KCall(Arguments: [
