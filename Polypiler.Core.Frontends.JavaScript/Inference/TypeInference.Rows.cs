@@ -24,6 +24,100 @@ internal sealed partial class TypeInference {
     => parameter.IsParameter && this._binders.Keys.FirstOrDefault(model => model.Parameters.Contains(parameter)) is { } owner && this.ReadOnly(parameter, owner, 1);
 
   /// <summary>
+  /// Whether a new list a <c>slice</c> or a <c>concat</c> makes of rows reaches a variable whose rows nobody writes, from rows
+  /// nobody writes (#2810): the declaration it initialises names a variable every use of which reads its rows only, or adds
+  /// to it, stores into it or sets its length, and each list it copies is a variable of the function every other use of
+  /// which reads its rows only. No row is written under another name either, from the copy to the last use of it
+  /// (<see cref="Undisturbed"/>). A copy of the rows is then seen by no one.
+  /// </summary>
+  public bool OnlyReadsRowsOf(Node value, FunctionModel model) {
+    var parents = this.Parents(model);
+    if (value is not CallExpression { Callee: MemberExpression { Computed: false, Object: var receiver, Property: Identifier { Name: "slice" or "concat" } method } } call
+      || parents.GetValueOrDefault(value) is not VariableDeclarator { Id: Identifier name } declarator || declarator.Init != value
+      || this.Bound(model, name, parents) is not { } place)
+      return false;
+
+    // The lists copied: every other use of each reads its rows only.
+    var sources = method.Name == "concat" ? [receiver, .. call.Arguments] : new List<Node> { receiver };
+    return sources.TrueForAll(source => source is Identifier named && this.Bound(model, named, parents) is { } variable
+        && this.Uses(variable, model, parents).All(use => call.Callee == parents.GetValueOrDefault(use) || call.Arguments.Contains(use) || !HandsOutRows(use, parents) && this.Read(use, model, parents, 1)))
+      && this.Uses(place, model, parents).All(use => Adds(use, parents) || !HandsOutRows(use, parents) && this.Read(use, model, parents, 1))
+      && this.Undisturbed(declarator, place, model, parents);
+  }
+
+  /// <summary>Whether a use of a list of rows calls a method of it that returns its rows or compares them by identity.</summary>
+  private static bool HandsOutRows(Node node, Dictionary<Node, Node> parents)
+    => parents.GetValueOrDefault(node) is MemberExpression { Computed: false, Property: Identifier { Name: "slice" or "concat" or "at" or "indexOf" or "lastIndexOf" or "includes" } } called && called.Object == node;
+
+  /// <summary>
+  /// Whether nothing between the declaration of a copy of rows and the last statement of its block that uses it can write a row
+  /// under another name - a variable or a field that holds the same row: no member is written there but the copy's own, and nothing
+  /// is called but its own methods, methods that write nothing, those of Math, and what takes the copy or a row of it. Where a
+  /// variable takes a row of the copy, the last statement is that of the block. A <c>var</c>, whose uses may lie before the
+  /// declaration or outside the block, and a use in a nested function, which may run later, do not count as such.
+  /// </summary>
+  private bool Undisturbed(VariableDeclarator declarator, Variable place, FunctionModel model, Dictionary<Node, Node> parents) {
+    if (parents.GetValueOrDefault(declarator) is not VariableDeclaration { Declarations.Count: 1, Kind: not VariableDeclarationKind.Var } declaration
+      || parents.GetValueOrDefault(declaration) is not BlockStatement around)
+      return false;
+
+    List<Node> block = [.. around.Body];
+    var first = block.IndexOf(declaration) + 1;
+    var last = first - 1;
+    foreach (var use in this.Uses(place, model, parents)) {
+      Node at = use;
+      while (parents[at] != around) {
+        at = parents[at];
+        if (at is IFunction)
+          return false;
+      }
+
+      var taken = parents.GetValueOrDefault(use) is MemberExpression { Computed: true } row && row.Object == use ? row : (Node)use;
+      if (parents.GetValueOrDefault(taken) is VariableDeclarator named) {
+        if (parents.GetValueOrDefault(named) is not VariableDeclaration { Kind: not VariableDeclarationKind.Var })
+          return false;
+
+        last = block.Count - 1;
+      }
+
+      last = int.Max(last, block.IndexOf(at));
+    }
+
+    return block.Skip(first).Take(last - first + 1).SelectMany(statement => statement.DescendantNodesAndSelf()).All(node => node switch {
+      AssignmentExpression { Left: Identifier } => true,
+      AssignmentExpression { Left: MemberExpression written } => Own(written.Object) && Adds(written.Object, parents),
+      AssignmentExpression => false,
+      UpdateExpression step => step.Argument is Identifier,
+      ForInStatement each => each.Left is VariableDeclaration,
+      ForOfStatement each => each.Left is VariableDeclaration,
+      UnaryExpression { Operator: Acornima.Operator.Delete } or NewExpression or AwaitExpression or YieldExpression or TaggedTemplateExpression => false,
+      CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } callee } invoked
+        => Own(callee.Object) && Adds(callee.Object, parents) || UnwrittenMethods.Contains(method) || callee.Object is Identifier { Name: "Math" } || invoked.Arguments.Any(Takes),
+      CallExpression invoked => invoked.Arguments.Any(Takes),
+      _ => true
+    });
+
+    bool Own(Node node) => node is Identifier name && this.Bound(model, name, parents) == place;
+    bool Takes(Node argument) => Own(argument) || argument is MemberExpression { Computed: true } row && Own(row.Object);
+  }
+
+  /// <summary>The names of the function that stand for a variable and do not declare it.</summary>
+  private IEnumerable<Identifier> Uses(Variable variable, FunctionModel model, Dictionary<Node, Node> parents)
+    => parents.Keys.OfType<Identifier>().Where(node => node.Name == variable.Name && this.Bound(model, node, parents) == variable && !Declares(node, parents));
+
+  /// <summary>Whether a use of a list changes the list and none of its rows: a <c>push</c> or an <c>unshift</c> of rows, a store of one, a new length.</summary>
+  private static bool Adds(Node node, Dictionary<Node, Node> parents) {
+    var parent = parents.GetValueOrDefault(node);
+    var above = parent is null ? null : parents.GetValueOrDefault(parent);
+    return parent switch {
+      MemberExpression { Computed: false, Property: Identifier { Name: "push" or "unshift" } } added when added.Object == node => above is CallExpression invoked && invoked.Callee == added,
+      MemberExpression { Computed: false, Property: Identifier { Name: "length" } } length when length.Object == node => above is AssignmentExpression { Operator: Acornima.Operator.Assignment } set && set.Left == length,
+      MemberExpression { Computed: true } element when element.Object == node => above is AssignmentExpression { Operator: Acornima.Operator.Assignment } stored && stored.Left == element,
+      _ => false
+    };
+  }
+
+  /// <summary>
   /// Whether every use of a variable reads it, and below <paramref name="depth"/> levels of rows reads them, only. A use under
   /// way is taken as one, so that a function calling itself reads what it reads elsewhere.
   /// </summary>
@@ -34,8 +128,7 @@ internal sealed partial class TypeInference {
       return true;
 
     var parents = this.Parents(model);
-    var read = parents.Keys.OfType<Identifier>().Where(node => node.Name == variable.Name && this.Bound(model, node, parents) == variable && !Declares(node, parents))
-      .All(node => this.Read(node, model, parents, depth));
+    var read = this.Uses(variable, model, parents).All(node => this.Read(node, model, parents, depth));
     this._rowsChecked.Remove((variable, depth));
     // An answer that took a use under way as a read holds once that use is decided: only one with none under way is kept.
     if (this._rowsChecked.Count == 0)
@@ -101,13 +194,29 @@ internal sealed partial class TypeInference {
   /// </summary>
   private (Variable Parameter, FunctionModel Model)? Receiving(FunctionModel model, CallExpression call, Node argument) {
     var index = call.Arguments.TakeWhile(item => item != argument).Count();
-    var callee = model.Flows.FirstOrDefault(flow => flow.Kind == FlowKind.Argument && flow.Node == argument)?.Callee
-      ?? (call.Callee is MemberExpression invoked && this.Of(invoked.Object).Class is { } owner && Binder.KeyOf(invoked) is { } key ? this.MethodOf(owner, key) : null);
+    var callee = model.Flows.FirstOrDefault(flow => flow.Kind == FlowKind.Argument && flow.Node == argument)?.Callee ?? this.MethodCalled(model, call);
     if (callee is null or { IsOverridden: true })
       return null;
 
     var target = this.ModelOf(callee);
     return index < target.Parameters.Count ? (target.Parameters[index], target) : null;
+  }
+
+  /// <summary>
+  /// The method of a class of the file a call names on a receiver, typed in the function that makes the call, whichever function
+  /// asks (#3827): <c>sc.Inject(parts[i])</c> asked about from a caller of the function that holds <c>sc</c>.
+  /// </summary>
+  private Candidate? MethodCalled(FunctionModel model, CallExpression call) {
+    if (call.Callee is not MemberExpression invoked || Binder.KeyOf(invoked) is not { } key)
+      return null;
+
+    var asking = this._scope;
+    this.Enter(model);
+    try {
+      return this.Of(invoked.Object).Class is { } owner ? this.MethodOf(owner, key) : null;
+    } finally {
+      this._scope = asking;
+    }
   }
 
   /// <summary>Whether a member is read rather than written, stepped, deleted, called or destructured into.</summary>

@@ -20,9 +20,11 @@ internal sealed partial class Lowering {
 
     switch (method.ContainingType.ToDisplayString(), method.Name, operands.Count) {
       case ("System.Array", "Copy", 3):
+        this.RefuseRanks(operands[0], operands[1], "Array.Copy");
         var (from, to) = this.CopiedArrays(operands[0], operands[1], "Array.Copy");
         return new(IrIntrinsicOp.ArrayCopy, type, [from, Zero(IrType.I32), to, Zero(IrType.I32), this.Value(operands[2])]);
       case ("System.Array", "Copy", 5):
+        this.RefuseRanks(operands[0], operands[2], "Array.Copy");
         var (source, target) = this.CopiedArrays(operands[0], operands[2], "Array.Copy");
         return new(IrIntrinsicOp.ArrayCopy, type, [source, this.Value(operands[1]), target, this.Value(operands[3]), this.Value(operands[4])]);
       case ("System.Buffer", "BlockCopy", 5):

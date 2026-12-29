@@ -114,6 +114,7 @@ public static partial class RustEmitter {
       IrIntrinsic operation when RegexOperations.IsRegex(operation.Op) => this.RegexTest(operation),
       IrLocalRef reference when this._shared.Contains(reference.Local) => this.SharedRead(reference.Local),
       IrLocalRef { Type.IsBigInt: true } reference => this.BigValue(reference),
+      IrLocalRef { Type: { IsOptional: true, Underlying.IsBigInt: true } } reference => new RsMethodCall(new RsPath(this._locals[reference.Local]), "clone", []) { Type = reference.Type },
       IrBigConst constant => this.BigLiteral(constant.Value),
       IrLocalRef { Type.IsFunction: true } reference when this._nested.ContainsKey(reference.Local) => this.FunctionValue(reference),
       IrLocalRef reference when IsBuffer(reference.Type) => this.BufferValue(reference),
