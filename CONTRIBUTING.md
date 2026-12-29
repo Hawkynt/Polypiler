@@ -48,6 +48,8 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   them offline. A test reads one with `CorpusFixture.Open("<fixture id>")`. A new fixture entry is
   added with `corpus import --update-lock`, and `corpus discover --repository <owner/repo> --glob
   <pattern>` prints stubs for it.
+  A fetch in which nothing arrives for a minute, or that the network or the server ends, is tried up to
+  three times; a commit or repository that does not exist is reported at once.
 - Expected values the repository keeps itself are golden files: every `*.vectors.json` and every file
   in a `golden/` folder below `tests/fixtures` or `tests/vectors`, and every file a
   `golden.provenance.json` marker covers (the MPFR vectors of `tests/vectors/float`, the node
@@ -212,7 +214,8 @@ the layers `ci matrix --tier push` selects for the paths changed since the merge
 layer file's `push` decides: `paths` (the default) runs the layer's job when a changed path matches its
 `paths`, `always` on every push, `never` on none, `focus` runs the job `core-focus` instead - format,
 spec validation, the CI audit and the focused selection of `test focus --layer core`, on Linux and
-Windows. `always: true` is the train's setting and plays no part here: `core` is `focus`, and `corpus`
+Windows, each in two parts side by side: the backend tests and every other one. On Linux the
+selection leaves out the fast tier, which the job `smoke` of the same run has on the same commit. `always: true` is the train's setting and plays no part here: `core` is `focus`, and `corpus`
 runs on push only when its `paths` match. The structural jobs `golden integrity`, `generated documents`
 and `licence fence` run on every push. Every push-tier job belongs to the Smoke run, so a failure in
 one fails Smoke, the check the train boards on. The job summary of `push tier selection` lists the
@@ -220,6 +223,13 @@ layers each changed path selects; `ci explain` prints the same table for a pull 
 
 **Train.** The train dispatches `ci.yml` without inputs, and so does `release.yml`: every job runs, as
 it always did.
+
+**One build per operating system.** The job `shared-build` of `ci.yml` builds the solution in Release
+with warnings as errors, once on Linux and once on Windows, and the jobs that test it unpack that build
+with the action `.github/actions/shared-build` instead of building it again. A new job on
+`ubuntu-latest` or Windows does the same: `needs: shared-build`, the action right after the checkout,
+then `dotnet test --no-build` or `dotnet run --no-build`. `layer-native` (an Arch Linux container and
+macOS) and the coverage shards (a Debug build) build for themselves.
 
 **When the train fails where the push tier did not look.** A batch that fails in a layer the push tier
 did not run for the failing pull request shows a gap in that layer's `paths` (or `push`). The pull
@@ -232,11 +242,19 @@ in the pull request.
 Both test projects declare `[assembly: Parallelizable(ParallelScope.All)]` with
 `FixtureLifeCycle(LifeCycle.InstancePerTestCase)`: every case gets its own fixture instance and runs
 beside the others, one NUnit worker per logical processor. `Polypiler.Tests` runs with the server
-garbage collector, because most of its tests allocate hard. What that asks of a test:
+garbage collector, because most of its tests allocate hard, and both projects run without tiered PGO
+(`TieredPGO`): most methods of a run are called too few times to pay back their instrumented code
+(#4121). What that asks of a test:
 
 - **Share nothing mutable.** A working directory comes from the `[SetUp]` of the case. A cache is a
   `ConcurrentDictionary` of `Lazy` values, filled during the run and never written to disk — the
   compiled fixtures, the builds of `GeneratedCSharp`, the translations of the acceptance tests.
+  Never fill one under a `lock` over the whole cache: every other test that wants a value waits for the
+  one being made.
+- **Compile against shared references.** A test that calls Roslyn takes the assemblies of the running .NET
+  from `RuntimeReferences.Of` and passes `concurrentBuild: false`: a `MetadataReference` of its own makes
+  Roslyn read the core library again for every compilation, and a parallel compilation competes with the
+  other tests for the same processors.
 - **Process-wide state is the exception.** A test that swaps `Console.Out` is `[NonParallelizable]`,
   with a comment saying why; nothing else is.
 - **One case per fixture and profile.** A test that loops over fixtures, profiles or millions of
@@ -546,6 +564,14 @@ generator as an analyzer (the build step in [grammars](docs/architecture/GRAMMAR
 dotnet run --project Polypiler.Tooling -c Release -- grammar generate <path/to/grammar.pgram>   # the same text, written beside a grammar no project builds
 ```
 
+### Unpaired surrogates in test arguments
+
+An attribute stores its strings as UTF-8, which cannot hold an unpaired surrogate: `[TestCase("\uD83D")]`
+runs with U+FFFD. A `const` does not help, since the attribute copies its value. Pass such text through
+`[TestCaseSource]` of a static field or property, or build it inside the snippet from a valid pair
+(`s.substring(0, 1)`), as `KotlinRegexTemplatesTests` does. `AttributeTextTests` reports the file and line
+of every attribute argument that breaks this.
+
 ## Commit conventions
 
 - One concern per commit, with a descriptive body.
@@ -553,21 +579,20 @@ dotnet run --project Polypiler.Tooling -c Release -- grammar generate <path/to/g
   `!` critical todo. Never begin with "fix"/"changed"/"modified".
 - Write everything as if authored by hand: no AI attribution anywhere.
 
-### Rebasing onto a README conflict
+### The support matrix
 
-Pull requests that widen a language each edit their row of the README support matrix
-(`## 🧩 Support matrix`), so two of them in flight conflict on the same line. The row is one line
-per language on purpose - it is what the `repo-readme` check and readers scan - so the conflict is
-resolved, not avoided:
+The tables of the README's support matrix are generated; a pull request never edits them. What a
+language or format supports stands in its own file, `docs/support/<id>.md`:
 
-1. Rebase onto `main` (`git rebase origin/main`) and open the README at the conflict.
-2. Take `main`'s row as the base and carry across only the words your change adds: the profile or
-   construct it newly supports, or the limit it lifts. Never take your side wholesale - that
-   silently drops what the pull request merged before yours added.
-3. Where both sides reword the same clause, keep the wording that states what works today and
-   check it against the tests of both changes.
-4. `git add README.md`, `git -c core.commentChar=";" rebase --continue` (the comment character keeps a
-   subject that starts with `#`), then build and run the tests before you push.
+- The metadata between the `---` lines gives its row: `name`, `table` (`languages` or `formats`),
+  `order`, `dialect`, `reads` and `writes` (`full`, `partial` or `planned`), and the names
+  `translate --from` and `--to` take for it (`sources`, `targets`; `visualbasic:vbnet/` takes only the
+  profiles with that prefix).
+- The notes below break the line at every clause, so that two changes to one language merge.
+
+A language or profile `polypiler` registers and no file names, and a name it does not register, fail
+`SupportMatrixTests`; `polypiler-tooling report support-matrix --check` says the same. The refresh on
+`main` writes the tables after a landing.
 
 ## Code style
 

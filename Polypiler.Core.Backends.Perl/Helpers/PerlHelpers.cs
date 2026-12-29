@@ -74,6 +74,8 @@ internal static class PerlHelpers {
   public const string HostWrite = "_ply_host_write";
   public const string HostPlatform = "_ply_host_platform";
   public const string HostSecure = "_ply_host_secure";
+  public const string HostMonotonicClock = "_ply_host_monotonic_clock";
+  public const string HostWallClock = "_ply_host_wall_clock";
 
   public static IReadOnlyList<string> Order { get; } = [
     FloatSignBit, FloatDivide, FloatDivide56, FloatRemainder, FloatRemainder56,
@@ -84,7 +86,8 @@ internal static class PerlHelpers {
     ToUint32, ToInt32, ParseIntEcma, ParseFloatEcma, FormatRadix,
     BigNormal, BigOfMagnitude, BigParts, BigSum, BigCompare, BigAdd, BigSubtract, BigSubtractTwoTo64, BigMultiply, BigAnd, BigOr, BigXor, BigNegate, BigNot, BigText, BigToFloat,
     BigWrapAdd, BigWrapSubtract, BigWrapMultiply,
-    BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure
+    BigDivide, BigShift, BigShiftLow, BigToInteger, FloatToBig, RoundHalfUp, FixedEcma, HostWrite, HostPlatform, HostSecure,
+    HostMonotonicClock, HostWallClock
   ];
 
   public static IReadOnlyDictionary<string, string> Bodies { get; } = new Dictionary<string, string> {
@@ -461,6 +464,24 @@ internal static class PerlHelpers {
           return $data;
       }
       """,
+    // The clocks of performance.now and Date.now (#2586) in nanoseconds, as the IR states them. The
+    // monotonic clock is CLOCK_MONOTONIC where Time::HiRes has it and the wall clock where it has not;
+    // the wall clock's seconds and microseconds stay integers, exact on a 64-bit perl.
+    [HostMonotonicClock] = """
+      sub _ply_host_monotonic_clock {
+          require Time::HiRes;
+          my $seconds = eval { Time::HiRes::clock_gettime(Time::HiRes::CLOCK_MONOTONIC()) };
+          $seconds = Time::HiRes::time() unless defined $seconds;
+          return int($seconds * 1000000000);
+      }
+      """,
+    [HostWallClock] = """
+      sub _ply_host_wall_clock {
+          require Time::HiRes;
+          my ($seconds, $microseconds) = Time::HiRes::gettimeofday();
+          return $seconds * 1000000000 + $microseconds * 1000;
+      }
+      """,
     [ToUint32] = """
       sub _ply_to_uint32 {
           my $v = $_[0];
@@ -834,10 +855,20 @@ internal static class PerlHelpers {
           our ($_ply_bi_lib, %_ply_bi_pow2);
           my $lib = $_ply_bi_lib //= Math::BigInt->config('lib');
           my $sign = $value->{sign};
+          # The size of the value decides without any power of two: zero stays zero, and a magnitude of d digits is
+          # below 2 ** (4 * d), so that a shift to the right by as many bits leaves 0 or -1.
+          return 0 if $lib->_is_zero($value->{value});
+          return $sign eq '+' ? 0 : -1 if $count < 0 && -$count >= 4 * $lib->_len($value->{value});
           my $magnitude = $lib->_copy($value->{value});
           # Math::BigInt::Calc keeps decimal limbs and works out 2 ** n for every binary shift: the power is
-          # worked out once per count and the magnitude multiplied or divided by it (#4056).
-          my $power = $_ply_bi_pow2{abs $count} //= $lib->_pow($lib->_new(2), $lib->_new(abs $count));
+          # worked out once per count and the magnitude multiplied or divided by it (#4056). The powers of counts
+          # beyond 4096 are not kept: a loop over ever larger counts would hold all of them.
+          my $bits = abs $count;
+          my $power = $_ply_bi_pow2{$bits};
+          unless (defined $power) {
+              $power = $lib->_pow($lib->_new(2), $lib->_new($bits));
+              $_ply_bi_pow2{$bits} = $power if $bits <= 4096;
+          }
           if ($count >= 0) {
               $magnitude = $lib->_mul($magnitude, $power);
           } elsif ($sign eq '+') {

@@ -11,7 +11,8 @@ public static partial class CppEmitter {
   private sealed partial class Writer {
 
     /// <summary>The value of an expression in the form of its place (<see cref="CppForm"/>).</summary>
-    private string EmitExpr(IrExpr expression) => IsNew(expression) ? this.Shared(expression, this.EmitValue(expression)) : this.EmitValue(expression);
+    private string EmitExpr(IrExpr expression) => this.EmitTake(expression) is { } block ? this.Shared(expression, block)
+      : IsNew(expression) ? this.Shared(expression, this.EmitValue(expression)) : this.EmitValue(expression);
 
     /// <summary>An expression as C++ gives it: a new container by value.</summary>
     private string EmitValue(IrExpr expression) {
@@ -355,6 +356,9 @@ public static partial class CppEmitter {
 
       if (this.BitFunction(intrinsic.Op) is { } function)
         return this.EmitBitCall(function, intrinsic, intrinsic.Arguments.Count > 1 ? $", {this.EmitAlone(intrinsic.Arguments[1])}" : "");
+
+      if (intrinsic is { Op: IrIntrinsicOp.ViewOf, Type.IsMemory: true })
+        return this.EmitMemory(intrinsic);
 
       var args = (intrinsic.Op is IrIntrinsicOp.ViewFill or IrIntrinsicOp.ViewToArray ? intrinsic.Arguments.Select(Whole) : intrinsic.Arguments).Select(argument => CppText.Alone(this.EmitHeld(argument))).ToArray();
       switch (intrinsic.Op) {
@@ -736,6 +740,8 @@ public static partial class CppEmitter {
       var arguments = collection.Arguments;
       if (arguments.Count == 0)
         return [];
+      if (collection.Op == IrCollectionOp.ListCount && this.FrontOf(arguments[0]) is { } front)
+        return [front];
 
       var form = this.FormOf(arguments[0]);
       var isMap = arguments[0].Type.Kind == IrTypeKind.Map;
@@ -893,6 +899,15 @@ public static partial class CppEmitter {
           return $"{CppHelpers.ViewReinterpret}<{dstSpan}>({args[0]})";
         }
       }
+    }
+
+    /// <summary>A memory of an array, which it shares, or of another memory; where nothing shares the array, it ends before the array does.</summary>
+    private string EmitMemory(IrIntrinsic made) {
+      var array = made.Arguments[0];
+      var held = !CppForm.IsContainer(array.Type) || this.FormOf(array) is not { IsShared: true } form ? CppText.Alone(this.EmitHeld(array))
+        : form.MayBeNull && !this.IsPresent(array) ? $"{this.Helper(CppHelpers.NonNull)}({this.EmitAlone(array)})" : this.EmitAlone(array);
+      var whole = $"{this.CppType(made.Type, inHeader: false)}({held})";
+      return made.Arguments.Count == 1 ? whole : $"{this.Helper(CppHelpers.ViewSlice)}({whole}, {string.Join(", ", made.Arguments.Skip(1).Select(this.EmitAlone))})";
     }
 
     private string EmitPointerIntrinsic(IrIntrinsic intrinsic, string[] args) {

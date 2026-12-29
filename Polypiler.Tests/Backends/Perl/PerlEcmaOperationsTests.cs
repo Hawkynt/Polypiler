@@ -678,6 +678,54 @@ public sealed class PerlEcmaOperationsTests {
   }
 
   /// <summary>
+  /// A shift whose result the size of the value decides works out no power of two (#4056): zero stays zero, and a shift
+  /// to the right by more bits than the value has gives 0 or -1, as node does, whatever the count.
+  /// </summary>
+  [TestCase("shl(0, 1000000000)", "0")]
+  [TestCase("shr(B('1180591620717411303424'), 2147483647)", "0")]
+  [TestCase("shr(B('-1180591620717411303424'), 2147483647)", "-1")]
+  [TestCase("shr(B('1180591620717411303424'), 70)", "1")]
+  [TestCase("shr(B('1180591620717411303424'), 71)", "0")]
+  [TestCase("shr(B('-1180591620717411303424'), 70)", "-1")]
+  [TestCase("shr(B('-1180591620717411303425'), 70)", "-2")]
+  [TestCase("shr(B('9999999999999999999999'), 73)", "1")]
+  [TestCase("shr(B('9999999999999999999999'), 87)", "0")]
+  [TestCase("shr(B('9999999999999999999999'), 88)", "0")]
+  [TestCase("shr(B('-9999999999999999999999'), 88)", "-1")]
+  public void ShiftOfAMathBigInt_ByAnyCount_IsDecidedByTheSizeOfTheValue(string call, string expected)
+    => RunPerl(Emit(ShiftModule()), "Shifts", $$"""
+      alarm 20;
+      sub B { Math::BigInt->new($_[0]) }
+      my $got = Shifts::{{call}};
+      die "got $got\n" unless "$got" eq '{{expected}}';
+      """);
+
+  /// <summary>
+  /// The powers of two are kept for counts up to 4096 (#4056): a loop over ever larger counts would hold every power it
+  /// ever made.
+  /// </summary>
+  [Test]
+  public void ShiftOfAMathBigInt_KeepsThePowersOfSmallCountsAlone()
+    => RunPerl(Emit(ShiftModule()), "Shifts", """
+      my $value = Math::BigInt->new('1180591620717411303424');
+      for my $count (4095, 4096, 4097, 5000) {
+        my $there = Shifts::shl($value, $count);
+        die "$count: not a round trip\n" unless Shifts::shr($there, $count) == $value;
+      }
+      my $kept = join ',', sort { $a <=> $b } keys %Shifts::_ply_bi_pow2;
+      die "kept $kept\n" unless $kept eq '4095,4096';
+      """);
+
+  private static IrModule ShiftModule() {
+    var a = L("a", IrType.BigInt);
+    var n = L("n", IrType.I32);
+    return new IrModule("Shifts", [
+      Function("shr", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftRight, R(a), R(n)))),
+      Function("shl", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftLeft, R(a), R(n))))
+    ]);
+  }
+
+  /// <summary>
   /// A product beyond 64 bits multiplies the magnitudes in the library of Math::BigInt, without
   /// <c>new</c>, <c>bmul</c> and <c>round</c> (#4057); a result inside the plain bounds stays plain.
   /// </summary>

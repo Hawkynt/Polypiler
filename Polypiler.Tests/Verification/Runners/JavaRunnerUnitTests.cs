@@ -487,6 +487,18 @@ public sealed class JavaRunnerUnitTests {
     });
   }
 
+  /// <summary>A run ended at its time limit is that, whatever part of an answer it had written (#2878).</summary>
+  [TestCase("")]
+  [TestCase("0500")]
+  [TestCase("05000000\n")]
+  public void ARunThatTimesOut_IsNoProtocolError(string output) {
+    var runner = new Scripted(Built(), Result(RunOutcome.TimedOut, -1, output, "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 5000L)));
+    var java = new JavaRunner(runner, this._workspace);
+    var built = java.Compile(Input(Add));
+    var error = Assert.Throws<LanguageRunnerException>(() => java.ExecuteFunction(built.Directory, "M.add", _ints, [new byte[8]]))!;
+    Assert.That(error.Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY0031" }));
+  }
+
   [Test]
   public void Explain_NamesTheExpectedAndActualValues() {
     var vectors = VectorFile.Parse("""
