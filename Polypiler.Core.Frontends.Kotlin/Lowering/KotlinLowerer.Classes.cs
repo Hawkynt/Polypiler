@@ -705,6 +705,7 @@ internal sealed partial class KotlinLowerer {
     container.IrMethods.Add(getter);
     container.IrProperties.Add(new IrProperty(property.Name, type) { Getter = getter, Visibility = getter.Visibility });
     container.Members[property.Name] = new InstanceProperty(property.Name, type, null, getter, false, false, isPrivate, container);
+    this.MarkCharGetter(getter, property.Type);
     var body = new KFunction(property.Name, [], property.Type, property.Getter!.Body, property.Getter.Expression) { At = property.At };
     this._bodies.Add(new Signature(property.Name, irName, [], [], type, !isPrivate, body) { Owner = container, Kind = Callable.Getter, Method = getter });
   }
@@ -1235,10 +1236,23 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, at, $"'{name}' is private in '{owner.Name}'");
   }
 
-  /// <summary>The value of a property of an instance: its field, or a call of its getter.</summary>
+  /// <summary>The value of a property of an instance: its field, or a call of its getter, a character where the getter is one's (#4357).</summary>
   private IrExpr Read(InstanceProperty member, IrExpr target, KNode at) {
     this.CheckAccess(member.Private, member.Owner, member.Name, at);
-    return member.Field is { } field ? new IrFieldLoad(target, field) : new IrMethodCall(member.Type, member.Getter!, target, []) { Kind = this.CallKind(member.Getter!) };
+    if (member.Field is { } field)
+      return new IrFieldLoad(target, field);
+
+    var call = new IrMethodCall(member.Type, member.Getter!, target, []) { Kind = this.CallKind(member.Getter!) };
+    return this._charGetters.Contains(member.Getter!) ? this.Char(call) : call;
+  }
+
+  /// <summary>The getters of properties declared <c>Char</c> or <c>Char?</c>, whose reads are characters, not numbers (#4357).</summary>
+  private readonly HashSet<IrMethod> _charGetters = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>Notes a getter as a character's where the property is declared <c>Char</c> or <c>Char?</c>.</summary>
+  private void MarkCharGetter(IrMethod getter, KTypeRef? type) {
+    if (type is { } declared && Unqualified(declared.Name) == "Char")
+      this._charGetters.Add(getter);
   }
 
   /// <summary>The value of a static property of a container.</summary>
