@@ -107,4 +107,56 @@ public sealed class JavaScriptArrayListHoleTests {
     Assert.That(() => GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false).Method("indexed").Invoke(null, []), Throws.Exception);
   }
 
+  /// <summary>
+  /// A hole reaches a parameter JSDoc states as an Array of arrays: its comparison with undefined is no constant, whether the function
+  /// takes the list from one call or from two, of which one passes a list without holes, or hands it on.
+  /// </summary>
+  [TestCase("return missing(holes(), 0);", 1.0)]
+  [TestCase("return missing(holes(), 2);", 0.0)]
+  [TestCase("return missing(full(), 0) * 10 + missing(holes(), 0);", 1.0)]
+  [TestCase("return missing(holes(), 0) * 10 + missing(full(), 0);", 10.0)]
+  [TestCase("return handed(holes());", 1.0)]
+  public void AHoleReadThroughAStatedParameter_IsUndefined(string body, double node) {
+    var result = JavaScriptFrontend.Import("stated.mjs", $$"""
+      /** @returns {number[][]} */
+      function holes() { /** @type {number[][]} */ const a = []; a[2] = [5]; return a; }
+      /** @returns {number[][]} */
+      function full() { /** @type {number[][]} */ const a = []; a.push([1]); return a; }
+      /** @param {number[][]} a @param {number} i @returns {number} */
+      function missing(a, i) { return a[i] === undefined ? 1 : 0; }
+      /** @param {number[][]} a @returns {number} */
+      function handed(a) { return missing(a, 1); }
+      export function f() { {{body}} }
+      """);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [])), Is.EqualTo(node));
+  }
+
+  /// <summary>
+  /// Error path: a method that skips the holes of an Array (ECMA-262 23.1.3) never runs its callback on them, which the list of the
+  /// translation cannot tell from an undefined stored, so it is refused by name, for rows and for numbers alike.
+  /// </summary>
+  [Test]
+  public void ACallbackThatSkipsHoles_IsRefused(
+    [Values("a.forEach(x => { c++; })", "c = a.map(x => 1).length", "c = a.filter(x => true).length", "c = a.some(x => true) ? 1 : 0",
+      "c = a.every(x => true) ? 1 : 0", "c = a.reduce((s, x) => s + 1, 0)", "c = a.reduceRight((s, x) => s + 1, 0)")] string call,
+    [Values("number[][]|[5]", "Uint32Array[]|new Uint32Array(1)", "number[]|5")] string kind) {
+    var parts = kind.Split('|');
+    var result = JavaScriptFrontend.Import("skips.mjs", $"export function f() {{ /** @type {{{parts[0]}}} */ const a = []; a[2] = {parts[1]}; let c = 0; {call}; return c; }}");
+    var errors = result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToList();
+    Assert.That(errors, Has.Count.EqualTo(1));
+    Assert.That(errors[0].Code, Is.EqualTo("PLY1102"));
+    Assert.That(errors[0].Message, Does.Contain("may have holes"));
+  }
+
+  /// <summary>Equivalence class: <c>findIndex</c> visits the holes, as undefined, and so stays; a list filled in order keeps every method.</summary>
+  [TestCase("/** @type {number[][]} */ const a = []; a[2] = [5]; return a.findIndex(x => x === undefined);", 0.0)]
+  [TestCase("/** @type {number[][]} */ const a = []; a[2] = [5]; return a.findIndex(x => x !== undefined);", 2.0)]
+  [TestCase("/** @type {number[][]} */ const a = []; for (let i = 0; i < 3; i++) a[i] = [i]; let c = 0; a.forEach(x => { c += x[0]; }); return c;", 3.0)]
+  public void ACallbackThatSkipsNoHole_Runs(string body, double node) {
+    var result = JavaScriptFrontend.Import("visits.mjs", $"export function f() {{ {body} }}");
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(result.Module!, "f", [])), Is.EqualTo(node));
+  }
+
 }

@@ -706,6 +706,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
 
     // So does one of BigInts wider than the 64 bits JSDoc states (#2628), as one of 64-bit BigInts that reaches a place of any does (#2527).
     var fitted = element.Kind == given.Kind && element.Kind is JsKind.Number or JsKind.BigInt ? JsType.Join(element, given) : Fitted(element, given);
+    // The holes of a list of arrays passed are holes of the parameter's, which its tests for undefined see (#3952).
+    if (given.IsHole && !fitted.IsHole)
+      fitted = JsType.Holed(fitted);
+
     return fitted == element ? shaped : shaped.IsGrowable ? JsType.ListOf(fitted) : JsType.ArrayOf(fitted, true);
   }
 
