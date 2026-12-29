@@ -162,10 +162,12 @@ internal sealed partial class Lowering {
     if (kind is null)
       throw this.Unsupported(unary, $"typeof of {types.Text(unary.Argument)}, whose kind is not known");
 
-    // An operand with an effect is evaluated once, for the effect, and typeof tells the kind of what it gives (ECMA-262 §13.5.3).
+    // An operand with an effect is evaluated once, for the effect, and typeof tells the kind of what it gives (ECMA-262 §13.5.3); so
+    // is one that may throw, a read of a property of what may be null or undefined, whose TypeError is the typeof's (#4205).
     var value = this.Expression(unary.Argument);
     var effect = IrTree.Nodes(value).Any(HasEffect);
-    IrExpr Constant() => effect ? new IrBlockValue(new IrBlock([.. this.Discarded(value)]), new IrStrConst(kind)) : new IrStrConst(kind);
+    var throws = !effect && this.MayThrow(unary.Argument);
+    IrExpr Constant() => effect || throws ? new IrBlockValue(new IrBlock([.. effect ? this.Discarded(value) : this.Kept(value)]), new IrStrConst(kind)) : new IrStrConst(kind);
 
     // Of an object, an array or null alike typeof is object; where an absent value of another spelling reaches the value, a test tells.
     if (type.Kind == JsKind.Null || !type.IsAbsent)
@@ -220,6 +222,21 @@ internal sealed partial class Lowering {
         this._locals.Add(temporary);
         return [new IrDeclare(temporary, value)];
     }
+  }
+
+  /// <summary>
+  /// Whether evaluating an expression may throw though it has no effect (#4205): a read of a property, not through <c>?.</c>, of a
+  /// value that may be null or undefined - <c>a.length</c> of an array a caller passes null for, <c>b.k.length</c> of a property an
+  /// object of a class above the declaring one reads as undefined (#2931).
+  /// </summary>
+  private bool MayThrow(Node operand)
+    => operand.DescendantNodesAndSelf().OfType<MemberExpression>().Any(member => !member.Optional && member.Object is not (ThisExpression or Super) && types.Of(member.Object).IsAbsent);
+
+  /// <summary>A value with no effect evaluated for what it may throw: into a temporary nothing reads.</summary>
+  private IEnumerable<IrStmt> Kept(IrExpr value) {
+    var temporary = new IrLocal($"$t{this._locals.Count}", value.Type);
+    this._locals.Add(temporary);
+    return [new IrDeclare(temporary, value)];
   }
 
   /// <summary>A comparison of two strings: equality by code unit, order by the sign of the ordinal comparison (ECMA-262 §7.2.13).</summary>
