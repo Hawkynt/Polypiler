@@ -145,7 +145,12 @@ and `toString(radix)` of one writes the digits V8 writes;
 A property a subclass declares is read through its base class (#2437),
 as undefined of an object of a class above it where the file makes one (#2931),
 one that unrelated subclasses declare alike as the class the object is, tested in turn (#3556),
-as undefined of an object of none of them where the file makes one,
+as undefined of an object of none of them where the file makes one;
+where only outside code can make such an object, of a class the file exports,
+and the stores of the field read do not rule it out,
+the read throws the TypeError where node goes on to fail on `undefined` at once,
+a test of its truth counts the object as false,
+and any other is refused by name (#4165),
 an element stored into an Array a field holds widens the field (#2438),
 and `**` of two `BigInt`s is exact,
 a negative exponent the `RangeError` (#2443).
@@ -827,8 +832,10 @@ so does one a method only stores into fields or passes on,
 `super(algorithm)`,
 unless the calls pass a number or nothing,
 which leaves the double;
-a method a class below the object's class declares is called through a cast to that class,
-which traps where JavaScript throws its TypeError (#2619),
+a method a class below the object's class declares is called of the object as one of that class (#2619),
+and of one of it or none where the file may hold another,
+whose call throws the TypeError JavaScript throws,
+after its arguments (#4165),
 and `super.m(…)` of a method no class above has throws that TypeError after its arguments (#3691);
 an object of a class above the one JSDoc states for a parameter of a function or a method is passed as it is,
 and the parameter,
