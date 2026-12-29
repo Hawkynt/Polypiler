@@ -396,10 +396,6 @@ internal sealed partial class KotlinLowerer {
       return array.Type == type ? array : throw Refuse(KotlinFrontend.Function, varargs.Parts[0], $"a spread of a {array.Type} into a vararg of {type}");
     }
 
-    // The array is made at its length and filled, which the IR has of elements with a zero only.
-    if (element.IsString || element.IsArray)
-      throw Refuse(KotlinFrontend.Type, varargs.Parts.First(part => part is KSpread), $"a spread into a vararg of {(element.IsString ? "strings" : "arrays")} is outside the imported subset");
-
     var parts = new List<(IrExpr Value, bool Spread)>();
     foreach (var part in varargs.Parts) {
       if (part is KSpread spread) {
@@ -413,6 +409,11 @@ internal sealed partial class KotlinLowerer {
       }
     }
 
+    // The IR makes an array of strings or of arrays only with its elements: they are gathered into a list (#4373).
+    if (element.IsString || element.IsArray)
+      return this.Gathered(type, parts);
+
+    // An array of numbers or truth values is made at its length and filled.
     IrExpr length = new IrConst(IrType.I32, parts.Count(part => !part.Spread));
     foreach (var (value, _) in parts.Where(part => part.Spread))
       length = new IrBinary(IrBinaryOp.Add, length, new IrArrayLength(value));
@@ -437,6 +438,30 @@ internal sealed partial class KotlinLowerer {
     }
 
     return new IrLocalRef(result);
+  }
+
+  /// <summary>
+  /// The array of a <c>vararg</c> of strings or of arrays with a spread among its parts (#4373): each single value and
+  /// each element of a spread array added in order to a list, which is copied into the array.
+  /// </summary>
+  private IrExpr Gathered(IrType type, List<(IrExpr Value, bool Spread)> parts) {
+    var list = this.NewLocal("gathered", IrType.List(type.Element!));
+    this._pending.Add(new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, list.Type, [])));
+    IrStmt Add(IrExpr value) => new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), value]));
+    foreach (var (value, spread) in parts) {
+      if (!spread) {
+        this._pending.Add(Add(value));
+        continue;
+      }
+
+      var index = this.NewLocal("index", IrType.I32);
+      this._pending.Add(new IrDeclare(index, new IrConst(IrType.I32, 0)));
+      this._pending.Add(new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), new IrArrayLength(value)),
+        new IrBlock([Add(new IrArrayLoad(value, new IrLocalRef(index)))]),
+        new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))])));
+    }
+
+    return this.Copy(new IrCollection(IrCollectionOp.ListCopyToArray, type, [new IrLocalRef(list)]), "varargs");
   }
 
   /// <summary>A default of a parameter, lowered in the scope of its function: the parameters before it are the call's values, <c>this</c> its receiver.</summary>
