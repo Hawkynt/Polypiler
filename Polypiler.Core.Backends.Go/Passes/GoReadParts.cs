@@ -34,7 +34,8 @@ public static class GoReadParts {
     }
 
     var slices = new GoOwnedSlices(tree, names.Values);
-    var declarations = tree.Declarations.Select(declaration => declaration is GoFuncDecl { IsHelper: false } function ? new Caller(slices, names, function).Rewritten() : declaration).ToList();
+    var elements = twins.ToDictionary(twin => twin.Key, twin => ((GoIdent)((GoArrayType)twin.Value.Signature.Parameters[0].FieldType).Element).Name, StringComparer.Ordinal);
+    var declarations = tree.Declarations.Select(declaration => declaration is GoFuncDecl { IsHelper: false } function ? new Caller(slices, names, elements, function).Rewritten() : declaration).ToList();
     var used = Named(declarations);
 
     // A function nobody asks for a copy any more gives the part itself, under its own name.
@@ -74,7 +75,7 @@ public static class GoReadParts {
   }
 
   /// <summary>One function whose copies are looked at.</summary>
-  private sealed class Caller(GoOwnedSlices slices, Dictionary<string, string> twins, GoFuncDecl function) {
+  private sealed class Caller(GoOwnedSlices slices, Dictionary<string, string> twins, Dictionary<string, string> elements, GoFuncDecl function) {
 
     /// <summary>A name no variable has: what stands for a copy no variable holds.</summary>
     private const string Held = "·";
@@ -118,7 +119,10 @@ public static class GoReadParts {
     }
 
     private bool IsIdle(GoExpr copy, IReadOnlyList<GoStmt> readers, string name, GoExpr source)
-      => this._facts.OnlyReads(readers, name, source) && (copy is GoCall { Callee: GoIdent { Name: not "append" } } || new ElementReads(slices).Are(readers, name, this._facts));
+      => this._facts.OnlyReads(readers, name, source, this.Element((GoCall)copy)) && (copy is GoCall { Callee: GoIdent { Name: not "append" } } || new ElementReads(slices).Are(readers, name, this._facts));
+
+    /// <summary>The type of what is copied, one of <see cref="_scalars"/>.</summary>
+    private string Element(GoCall copy) => elements.GetValueOrDefault(((GoIdent)copy.Callee).Name) ?? ((GoIdent)((GoArrayType)((GoComposite)copy.Arguments[0]).LiteralType!).Element).Name;
 
     /// <summary>What stands in the place of a copy that is not needed; <see langword="null"/> for anything else.</summary>
     private GoExpr? Part(GoExpr expression, GoExpr? held) {

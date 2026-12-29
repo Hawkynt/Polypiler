@@ -260,6 +260,313 @@ public sealed class ReadPartTests {
 
   #endregion
 
+  #region Stores by the type of the element
+
+  /// <summary>What the functions below store into, one field for each type.</summary>
+  private const string _state = """
+    type Row [4]uint8
+
+    type Bytes []uint8
+
+    type Pair struct {
+      low uint8
+    }
+
+    type W struct {
+      words []uint32
+      held *[]uint64
+      flags []bool
+      octets []byte
+      named Bytes
+      table [][]uint32
+      rows [][]uint8
+      blocks []Row
+      pairs []Pair
+      either []uint8
+      sum *big.Int
+      counts map[int32][]uint32
+      order []string
+    }
+
+    type V struct {
+      either []uint32
+      stream *W
+    }
+
+    var words []uint32 = []uint32{1, 2}
+
+    var masks = [2]uint32{1, 2}
+
+    func (w *W) mix(i int32) {
+      t := w.words
+      t[i] ^= 1
+    }
+
+    func (w *W) crypt(a []uint8) []uint8 {
+      w.mix(0)
+      r := make([]uint8, len(a))
+      copy(r, a)
+      return r
+    }
+
+    func swap(d []uint32) {
+      d[0], d[1] = d[1], d[0]
+    }
+
+    func store[T any](d []T, v T) {
+      kept = d
+      d[0] = v
+    }
+
+    func numbers(n int32) []uint32 {
+      return words[n:]
+    }
+
+    func (w *W) numbers() *[]uint64 {
+      return w.held
+    }
+
+    func pick(a []uint8, isOther bool) []uint8 {
+      return a
+    }
+
+
+    """;
+
+  private static readonly string _arrays = _state.ReplaceLineEndings("\n") + "func (r *Row) keep() {\n}\n\nfunc turned(m [4]uint8) [4]uint8 {\nm[0] = m[1]\nreturn m\n}\n\n";
+
+  private static bool IsPartBeside(string between) => IsPart($"x := slice0(a, 0, n)\n{between}\nreturn b[:x[0]]", _state.ReplaceLineEndings("\n"));
+
+  /// <summary>Go reads memory as one type alone: no slice of words has an element that is a byte of the part.</summary>
+  [TestCase("w2 := s.words\nw2[0] = 1")]
+  [TestCase("s.words[n] = 1")]
+  [TestCase("s.words[n]++")]
+  [TestCase("(*s.held)[n] = 1")]
+  [TestCase("t := s.held\n(*t)[0] = 1")]
+  [TestCase("t := &s.words\n(*t)[0] = 1")]
+  [TestCase("s.flags[0] = true")]
+  [TestCase("s.table[0][1] = 1")]
+  [TestCase("t := s.table[1]\nt[0] = 1")]
+  [TestCase("copy(s.words[2:], w)")]
+  [TestCase("clear(s.words)")]
+  [TestCase("w[0] = 1")]
+  [TestCase("words[0] = 1")]
+  [TestCase("masks[0] = 1")]
+  [TestCase("swap(s.words)")]
+  [TestCase("swap(words[1:])")]
+  [TestCase("s.mix(3)")]
+  [TestCase("y := s.crypt(x)\n_ = y")]
+  [TestCase("t := numbers(n)\nt[0] = 1")]
+  [TestCase("(*s.numbers())[0] = 1")]
+  [TestCase("t := append(s.words, 1)\nt[0] = 1")]
+  [TestCase("t := s.any.([]uint32)\nt[0] = 1")]
+  [TestCase("var t []uint32 = s.other\nt[0] = 1")]
+  [TestCase("var t []uint32\nt = s.other\nt[0] = 1")]
+  [TestCase("var t = s.words\nt[0] = 1")]
+  [TestCase("s.counts[1][0] = 1")]
+  [TestCase("s.order[0] = \"a\"")]
+  [TestCase("t := new([]uint32)\n(*t)[0] = 1")]
+  [TestCase("t := new(s.words)\n(*t)[0] = 1")]
+  [TestCase("t := []uint32(s.other)\nt[0] = 1")]
+  [TestCase("s.stream.words[0] = 1")]
+  [TestCase("s.sum.Add(s.sum, big.NewInt(3))")]
+  [TestCase("t := new(big.Int).Set(s.sum)\nt.Mul(t, s.sum)")]
+  [TestCase("y := s.words\nfor i := range y {\ny[i] = 0\n}")]
+  [TestCase("for _, row := range s.table {\nrow[0] = 1\n}")]
+  [TestCase("for i, row := range s.table {\nrow[i] = 1\n}")]
+  public void AStoreIntoElementsOfAnotherType_ChangesNoPart(string between) => Assert.That(IsPartBeside(between), Is.True);
+
+  /// <summary>What gives a slice its type, one declaration for each.</summary>
+  private static readonly string _origins = """
+    type Q[T any] struct {
+      items []T
+      count int32
+    }
+
+    type Words []uint32
+
+    type X struct {
+      runes []rune
+      signs []int32
+      grid *[2]uint32
+      lines *[2][]uint32
+      sized [size]uint32
+      calls []func()
+      name string
+      clash []uint32
+      sum *big.Int
+      any interface{}
+    }
+
+    var mirrored = words
+
+    var strange = elsewhere
+
+    var words []uint32 = []uint32{1, 2}
+
+    func reset[T any](q *Q[T]) {
+      q.words[0] = 1
+      q.words = nil
+    }
+
+    func (q *Q[T]) empty() {
+      words[0] = 1
+    }
+
+    func (x *X) mark(a []uint32, k int32) {
+      a[0] = 1
+    }
+
+    func (y *Y) mark(k int32, a []uint32) {
+      a[0] = 1
+    }
+
+    func (x *X) Words() []uint32 {
+      return words
+    }
+
+    func (x *X) words() []uint32 {
+      return words
+    }
+
+    func (x *X) pair() ([]uint32, bool) {
+      return words, true
+    }
+
+    func (x *X) clash() []uint32 {
+      return words
+    }
+
+    func share(x *X) *uint8 {
+      d := x.Words()
+      return &x.octets[len(d)]
+    }
+
+
+    """.ReplaceLineEndings("\n");
+
+  [TestCase("x.runes[0] = 1", true)]
+  [TestCase("x.signs[0] = 1", true)]
+  [TestCase("x.grid[0] = 1", true)]
+  [TestCase("t := x.grid[:]\nt[0] = 1", true)]
+  [TestCase("x.lines[0][1] = 1", true)]
+  [TestCase("t := (*x.lines)[1]\nt[0] = 1", true)]
+  [TestCase("*x.grid = [2]uint32{1}", true)]
+  [TestCase("mirrored[0] = 1", true)]
+  [TestCase("x.mark(w, n)", true)]
+  [TestCase("x.mark(w, true)", true)]
+  [TestCase("x.words()[0] = 1", true)]
+  [TestCase("x.Words()[0] = 1", true)]
+  [TestCase("y := X{}\ny.Words()[0] = 1", true)]
+  [TestCase("x.name = x.name + \"a\"", true)]
+  [TestCase("t := x.name + \"a\"\nr := t[1:]\nt = r[1:]", true)]
+  [TestCase("t := \"a\" + x.other\nr := t[1:]\nt = r", true)]
+  [TestCase("t := x.sum\nt.Add(t, x.sum)", true)]
+  [TestCase("t := map[int32][]uint32{1: w}\nfor i := range t {\nt[i][0] = 1\n}", true)]
+  [TestCase("t := x.sum\nfor range t {\nn++\n}", true)]
+  [TestCase("t := x.name\nfor range t {\nn++\n}", true)]
+  [TestCase("t := new(Words)\n(*t)[0] = 1", true)]
+  [TestCase("t := new(*[2]uint32)\n(**t)[0] = 1", false)]
+  [TestCase("t := new([2]uint32)\nt[0] = 1", true)]
+  [TestCase("t := int32(n)\nr := &t\n*r = 1", false)]
+  [TestCase("m := [2]*uint32{}\nm[0] = nil", true)]
+  [TestCase("t := n + n\nr := &t\nt = 2\n*r = 3", false)]
+  [TestCase("x.sized[0] = 1", false)]
+  [TestCase("t := x.sized\nr := t[:]\nr[0] = 1", false)]
+  [TestCase("x.calls[0] = nil", false)]
+  [TestCase("x.items[0] = 1", false)]
+  [TestCase("reset(x.q)", false)]
+  [TestCase("x.q.empty()", false)]
+  [TestCase("strange[0] = 1", false)]
+  [TestCase("t := &x.other\n(*t)[0] = 1", false)]
+  [TestCase("t := new(x.other)\n(*t)[0] = 1", false)]
+  [TestCase("t := new(x.sum)\n(*t)[0] = 1", false)]
+  [TestCase("t := x.other[1:]\nt[0] = 1", false)]
+  [TestCase("t := *x.other\nt[0] = 1", false)]
+  [TestCase("x.clash()[0] = 1", false)]
+  [TestCase("x.other.Words()[0] = 1", false)]
+  [TestCase("t := Words(x.other)\nt[0] = 1", false)]
+  [TestCase("t, ok := x.pair()\nn = int32(len(ok))\nt[0] = 1", false)]
+  [TestCase("x.pair()[0] = 1", false)]
+  [TestCase("switch t := x.any.(type) {\ncase []uint8:\nt[0] = 1\n}", false)]
+  [TestCase("func(d []uint32) {\nd[0] = 1\n}(w)", false)]
+  public void TheTypeOfASlice_IsThatOfItsDeclaration(string between, bool isPart)
+    => Assert.That(IsPart($"x := slice0(a, 0, n)\n{between.Replace("x.", "p2.", StringComparison.Ordinal)}\nreturn b[:x[0]]", _origins + "var p2 *X = nil\n\n"), Is.EqualTo(isPart));
+
+  /// <summary>A package where an array of bytes, one of words and an element are sliced or pointed to.</summary>
+  private static bool IsPartOfShared(string between) => IsPart($"x := slice0(a, 0, n)\n{between}\nreturn b[:x[0]]", _state.ReplaceLineEndings("\n") + "type Z struct {\nstate [4]uint8\nkeys [4]uint32\nbuffer []uint8\nlow *uint8\nhigh *uint32\n}\n\nvar row Row\n\nfunc all(z *Z, d []uint8) *uint8 {\nz.buffer = z.state[:]\ns := z.keys[:]\ns = s[1:]\nr := row[:]\nreturn &d[len(s)+len(r)]\n}\n\n");
+
+  [TestCase("z.keys = [4]uint32{1}")]
+  [TestCase("z.buffer = b")]
+  [TestCase("words = w")]
+  [TestCase("*z.high = 1")]
+  [TestCase("masks = [2]uint32{3, 4}")]
+  [TestCase("text := \"ab\"\ntext = text[1:] + text\nn = int32(len(text))")]
+  [TestCase("m := [2]uint32{1, 2}\nt := m[:]\nm = [2]uint32{3, 4}\nn = int32(t[0])")]
+  public void APlaceWithoutBytes_ChangesNoPart(string between) => Assert.That(IsPartOfShared(between), Is.True);
+
+  [TestCase("z.state = [4]uint8{1}")]
+  [TestCase("row = Row{1}")]
+  [TestCase("*z.low = 1")]
+  [TestCase("*z.other = 1")]
+  [TestCase("*s = W{}")]
+  [TestCase("m := [2]byte{1, 2}\nt := m[:]\nm = [2]byte{3, 4}\nn = int32(t[0])")]
+  [TestCase("s.count = 1")]
+  public void APlaceWithBytes_NeedsTheCopy(string between) => Assert.That(IsPartOfShared(between), Is.False);
+
+  [TestCase("m := [2]uint8{1, 2}\nm[0] = 3\nn = int32(m[0])", true)]
+  [TestCase("var m [2]uint8\nm[0]++\nn = int32(m[0])", true)]
+  [TestCase("var m [2][2]uint8\nm[0][1] = 3\nn = int32(m[0][1])", true)]
+  [TestCase("n = int32(turned([4]uint8{1})[0])", true)]
+  [TestCase("s.blocks[0][1] = 3", false)]
+  public void AnArrayOfTheFunction_IsWrittenForItself(string between, bool isPart) => Assert.That(IsPart($"x := slice0(a, 0, n)\n{between}\nreturn b[:x[0]]", _arrays), Is.EqualTo(isPart));
+
+  /// <summary>The part is of a field that may be the array by now.</summary>
+  [TestCase("m := [2]uint8{1, 2}", "m[0] = 3", true)]
+  [TestCase("m := [2]uint8{1, 2}\ns.octets = m[:]", "m[0] = 3", false)]
+  [TestCase("m := [2]uint8{1, 2}\nt := &m\ns.array = t", "m[0] = 3", false)]
+  [TestCase("m := [2]uint8{1, 2}\ns.first = &m[0]", "m[0] = 3", false)]
+  [TestCase("var m [2][2]uint8\ns.octets = m[1][:]", "m[1][1] = 3", false)]
+  [TestCase("m := &[2]uint8{1, 2}\ns.array = m", "m[0] = 3", false)]
+  [TestCase("m := Row{1, 2}\nm.keep()", "m[0] = 3", false)]
+  [TestCase("var m [2]Row\nm[1].keep()", "m[1][0] = 3", false)]
+  [TestCase("rows := [][2]uint8{}\ns.array = &rows[0]", "rows[0][1] = 3", false)]
+  public void AnArrayOfTheFunction_IsSharedWhereItIsSliced(string before, string between, bool isPart)
+    => Assert.That(IsPart($"{before}\nx := slice0(s.octets, 0, n)\n{between}\nreturn b[:x[0]]", _arrays), Is.EqualTo(isPart));
+
+  [Test]
+  public void AFlagThatIsHandedOver_IsNoSliceSomebodyWrites() {
+    var more = "func turn(a []uint8, isBack bool) []uint8 {\nif isBack {\na[0] = 1\n}\nreturn a\n}\n\n";
+    Assert.That(IsPart("x := slice0(a, 0, n)\nd := make([]uint8, 4)\nturn(d, true)\nreturn b[:x[0]]", more), Is.True);
+    Assert.That(IsPart("x := slice0(a, 0, n)\nturn(b, true)\nreturn b[:x[0]]", more), Is.False);
+  }
+
+  /// <summary>Elements that are bytes, that have bytes in them, and those nobody knows the type of.</summary>
+  [TestCase("s.octets[0] = 1", TestName = "byte is uint8")]
+  [TestCase("s.named[0] = 1", TestName = "a named slice of bytes")]
+  [TestCase("s.rows[0][0] = 1", TestName = "a row of bytes")]
+  [TestCase("s.blocks[0] = Row{1}", TestName = "an element that is an array of bytes")]
+  [TestCase("s.blocks[0][1] = 1", TestName = "a byte of such an element")]
+  [TestCase("s.pairs[0] = Pair{1}", TestName = "an element that is a struct")]
+  [TestCase("s.either[0] = 1", TestName = "a field two structs have with two types")]
+  [TestCase("s.other[0] = 1", TestName = "a field nobody declares")]
+  [TestCase("t := s.words\nif n > 1 {\nt := s.octets\nt[0] = 1\n}\nt[0] = 2", TestName = "a name two variables have")]
+  [TestCase("w := s.octets\nw[0] = 1", TestName = "a parameter hidden by a variable")]
+  [TestCase("store(s.octets, 1)", TestName = "a type parameter")]
+  [TestCase("s.words, s.octets[0] = w, 1", TestName = "the second place of an assignment")]
+  [TestCase("s.words[0] = 1\ns.octets[0] = 1", TestName = "both")]
+  [TestCase("t := s.any.([]uint8)\nt[0] = 1", TestName = "an asserted slice of bytes")]
+  [TestCase("t, ok := s.any.([]uint32)\n_ = ok\nt[0] = 1", TestName = "a value of two")]
+  [TestCase("rand.Read(s.octets)", TestName = "the library writes bytes")]
+  [TestCase("json.Unmarshal(s.other, s)", TestName = "the library writes what a pointer leads to")]
+  [TestCase("json.Unmarshal(s.other, &s.rows)", TestName = "the library writes the rows of rows")]
+  [TestCase("s.sum.FillBytes(s.octets)", TestName = "a number writes bytes")]
+  [TestCase("for _, row := range s.rows {\nrow[0] = 1\n}", TestName = "the rows of a loop")]
+  [TestCase("t := s.words\nif n > 1 {\nt := t[1:]\nt[0] = 1\n}", TestName = "a name made of one like it")]
+  public void AStoreThatMayBeAByte_NeedsTheCopy(string between) => Assert.That(IsPartBeside(between), Is.False);
+
+  #endregion
+
   #region Copies written in place
 
   [TestCase("x := append([]uint8{}, a[:n]...)\nreturn b[:x[0]]", "x := a[:n]\nreturn b[:x[0]]")]

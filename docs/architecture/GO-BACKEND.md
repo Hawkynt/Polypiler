@@ -726,7 +726,13 @@ the passes that make lists slices and arrays):
 back; `part0` has the same body with `r = l[i:j:len(l)]`, so its bounds and its panics are the same. Where nobody needs
 the copy any more, `slice0` itself gives the part, and there is no `part0`. The elements are
 numbers, strings or `bool`. A slice that one variable of the function holds alone is written by its name; for any other
-every store counts, also of a called function, but for one into a slice made since. Two parameters may be one slice.
+every store into elements of its type counts, also of a called function, but for one into a slice made since. Two
+parameters may be one slice.
+
+A store changes elements of one type (#4426, `Passes/GoStoredTypes.cs`): `d.words[0] ^= 1` leaves every `[]uint8` as it is,
+since the output has no `unsafe`. The type is read off the declarations by name. Where two that have the name differ, or
+none is found, the store may change anything, as do one into a struct or a pointer, a function that is a value, a closure
+and a generic function. An array of a function that is neither sliced nor pointed to is no memory of a slice.
 
 ## Indexes
 
