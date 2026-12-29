@@ -33,6 +33,7 @@ static and dynamic arrays of any rank with `DIM`,
 `SUB`,
 `FUNCTION` and `DEF FN` with `SHARED` and `STATIC`,
 `COMMON` and `CHAIN` to the program itself,
+inline assembler on the registers of `REG` (#2776),
 arguments by reference where the procedure writes them,
 `IF`,
 `SELECT CASE`,
@@ -127,6 +128,8 @@ where `CLS` and `LOCATE` move the cursor `POS` and `CSRLIN` read and `COLOR`,
 `WIDTH`,
 `PALETTE`,
 `BEEP` and `SOUND` do nothing;
+`$STRING` and the longest string,
+error 15 past it (#3985);
 the string,
 environment and directory functions (#2405):
 `TALLY`,
@@ -202,7 +205,7 @@ devices,
 `ON KEY`,
 the graphics screen,
 `CHAIN` to another program,
-inline assembler,
+the instructions of the machine in inline assembler,
 `$LINK` of object files.
 The PowerBASIC runner (#248) is the oracle the backend is checked against:
 the pinned PB-Compiler (`pbc`) builds the DOS program and DOSBox-X runs it,
@@ -346,6 +349,24 @@ an element outside one is error 9,
 `Array.Fill` and `Array.Clear` reach into the store,
 and a public function still takes and returns native arrays,
 copied into handles and back.
+The statements at the top level of a JavaScript module run once,
+before its first public call,
+and standard output is `PRINT ...;`,
+the line end being part of the text (#2821).
+`polypiler-tooling cipher kat --targets powerbasic` (#2821) spells every vector of a Cipher file out as a JavaScript driver translated with the file,
+builds it with `pbc --optimize` (PB-Compiler builds one 64 KiB near segment,
+PB-Compiler#891) and checks all of them in one DOSBox-X run.
+For the Cipher framework (#2832):
+fields no code reads go with their stores and the objects only they held (O0334),
+` | 0` and `>>>0` are ECMA-262's ToInt32 and ToUint32 (`PlyToI32&`,
+`PlyToU32???`),
+a list literal fills a new list,
+the text of an integer is `LTRIM$(STR$(...))` and of a double ECMA-262's shortest digits (`PlyFmtD$`,
+an exact decimal expansion of its rounding interval in limbs of nine digits,
+#2836),
+and a string that may be `null` holds `CHR$(0, 110, 117, 108, 108, 0)` in its place,
+which every operation but equality checks for (`PlyNotNull$`,
+error 91).
 Refused with PLY1250-PLY1265:
 records,
 an interface implemented in two hierarchies,

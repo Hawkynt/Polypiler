@@ -48,6 +48,8 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   them offline. A test reads one with `CorpusFixture.Open("<fixture id>")`. A new fixture entry is
   added with `corpus import --update-lock`, and `corpus discover --repository <owner/repo> --glob
   <pattern>` prints stubs for it.
+  A fetch in which nothing arrives for a minute, or that the network or the server ends, is tried up to
+  three times; a commit or repository that does not exist is reported at once.
 - Expected values the repository keeps itself are golden files: every `*.vectors.json` and every file
   in a `golden/` folder below `tests/fixtures` or `tests/vectors`, and every file a
   `golden.provenance.json` marker covers (the MPFR vectors of `tests/vectors/float`, the node
@@ -240,11 +242,19 @@ in the pull request.
 Both test projects declare `[assembly: Parallelizable(ParallelScope.All)]` with
 `FixtureLifeCycle(LifeCycle.InstancePerTestCase)`: every case gets its own fixture instance and runs
 beside the others, one NUnit worker per logical processor. `Polypiler.Tests` runs with the server
-garbage collector, because most of its tests allocate hard. What that asks of a test:
+garbage collector, because most of its tests allocate hard, and both projects run without tiered PGO
+(`TieredPGO`): most methods of a run are called too few times to pay back their instrumented code
+(#4121). What that asks of a test:
 
 - **Share nothing mutable.** A working directory comes from the `[SetUp]` of the case. A cache is a
   `ConcurrentDictionary` of `Lazy` values, filled during the run and never written to disk — the
   compiled fixtures, the builds of `GeneratedCSharp`, the translations of the acceptance tests.
+  Never fill one under a `lock` over the whole cache: every other test that wants a value waits for the
+  one being made.
+- **Compile against shared references.** A test that calls Roslyn takes the assemblies of the running .NET
+  from `RuntimeReferences.Of` and passes `concurrentBuild: false`: a `MetadataReference` of its own makes
+  Roslyn read the core library again for every compilation, and a parallel compilation competes with the
+  other tests for the same processors.
 - **Process-wide state is the exception.** A test that swaps `Console.Out` is `[NonParallelizable]`,
   with a comment saying why; nothing else is.
 - **One case per fixture and profile.** A test that loops over fixtures, profiles or millions of

@@ -108,8 +108,7 @@ internal sealed partial class KotlinLowerer {
         return this.Function(name.Name, call, expected);
       case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
-      case KMember { Name: "startsWith", Receiver: KCall { Callee: KMember { Receiver: KName { Name: "System" }, Name: "getProperty" }, Arguments: [KString { Value: "os.name" }] } }
-        when call.Arguments.Count == 1 && call.Trailing is null && this.Scope.Find("System") is null && this.TypeNamed("System") is null:
+      case KMember { Name: "startsWith", Safe: false, Receiver: var receiver } when call.Arguments.Count == 1 && call.Trailing is null && this.HoldsOperatingSystemName(receiver):
         return this.OperatingSystemStarts(call.Arguments[0]);
       case KMember { Name: "toFloat" or "toDouble" } member when member.Receiver is KCall { Callee: KMember { Name: "setScale", Receiver: KCall { Callee: KName { Name: "BigDecimal" } } constructor } } scaled
         && call.Arguments.Count == 0 && call.Trailing is null && this.Scope.Find("BigDecimal") is null && this.TypeNamed("BigDecimal") is null:
@@ -124,6 +123,8 @@ internal sealed partial class KotlinLowerer {
         return java;
       case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "io" } } member when this.QualifiedJavaIo(member, call) is { } io:
         return io;
+      case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "util" }, Name: "Random" } when this.JavaIsThePackage:
+        return this.NewJavaRandom(call);
       case KMember member when this.ReceiverInvoke(member, call) is { } invoked:
         return invoked;
       case KMember member:
@@ -166,6 +167,9 @@ internal sealed partial class KotlinLowerer {
     if (!mathOnly && this.Scope.Find(name) is null && this.BuiltString(name, call) is { } text)
       return text;
 
+    if (!mathOnly && name == "Random")
+      this.CheckRandomOfTheFile(call);
+
     if (!mathOnly && this.ContainerCall(name, folded) is { } called)
       return called;
 
@@ -202,6 +206,8 @@ internal sealed partial class KotlinLowerer {
     switch (name) {
       case "String" when arguments.Count is >= 1 and <= 4 && call.Trailing is null && arguments.All(argument => argument is not (KNamedArgument or KSpread)) && this.TypeNamed(name) is null:
         return this.StringOfCodeUnits(arguments, call);
+      case "Random" when this.IsJavaRandomConstructor(name):
+        return this.NewJavaRandom(call);
       case "StringBuilder" when this.IsStringBuilderConstructor(name):
         return this.NewStringBuilder(call);
       case "File" when this.IsJavaFileConstructor(name):
@@ -550,6 +556,9 @@ internal sealed partial class KotlinLowerer {
     if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name == "orEmpty" && arguments.Count == 0)
       return this.OrEmpty(raw);
 
+    if (raw.Type is { IsOptional: true, Underlying: { IsArray: true } or { IsCollection: true } } && member.Name == "orEmpty" && arguments.Count == 0)
+      return this.OrEmptyOf(raw);
+
     if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name is "isNullOrEmpty" or "isNullOrBlank" && arguments.Count == 0) {
       var text = this.Once(raw, "text");
       var unwrapped = new IrUnwrap(text) { IsTested = true };
@@ -829,7 +838,7 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary><c>array[index]</c>, or the <c>Char</c> of a string at an index.</summary>
-  private IrExpr Index(KIndex index) => this.Index(index, this.Value(this.Expression(index.Receiver, null)));
+  private IrExpr Index(KIndex index) => this.GroupOfMatch(index) ?? this.Index(index, this.Value(this.Expression(index.Receiver, null)));
 
   /// <summary>An index of a receiver already lowered: an <c>operator fun get</c> of its class, an element of an array, a list, a map or a string.</summary>
   private IrExpr Index(KIndex index, IrExpr receiver) {

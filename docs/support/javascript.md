@@ -62,6 +62,11 @@ the variable,
 field,
 parameter or result it is read from widens with it,
 and a new copy is converted (#2428).
+A stated `T[]` of numbers nothing in the file decides,
+a parameter of a method only callers outside reach,
+passed where JSDoc states elements that do not hold its own,
+is an Array,
+and the parameter takes the elements of both (#3540).
 An Array written past its length is a list unless the write is proven inside it,
 an array pushed into a list of lists is one of them,
 and a typed array handed to a list a function only reads is copied into it (#2431),
@@ -90,7 +95,8 @@ an Array of Arrays whose elements reach a list holds lists,
 through a `for…of`,
 an element read and the function or method that returns it (#2511);
 `Uint8Array.from(a)` and the `from` of every typed array make what `new Uint8Array(a)` makes (#2515);
-an array of narrower numbers a function only reads is copied into the wider array it expects (#2519);
+an array of narrower numbers a function only reads is copied into the wider array it expects (#2519),
+`slice` of it counting as a read (#3542);
 a function of the file that only reads an Array is copied once per element type its calls pass when one is a typed array or stated,
 named after it (`sha512Hash<u8[]>`, #2849);
 a constructor function that gives its instances methods with `this.m = function (…) { … }`,
@@ -138,6 +144,8 @@ and `toString(radix)` of one writes the digits V8 writes;
 `--jsdoc-contracts` checks the stated types instead (#2450).
 A property a subclass declares is read through its base class (#2437),
 as undefined of an object of a class above it where the file makes one (#2931),
+one that unrelated subclasses declare alike as the class the object is, tested in turn (#3556),
+as undefined of an object of none of them where the file makes one,
 an element stored into an Array a field holds widens the field (#2438),
 and `**` of two `BigInt`s is exact,
 a negative exponent the `RangeError` (#2443).
@@ -147,7 +155,8 @@ as does a module the wrapper binds to a name it never reads (#2446).
 the final sigma rule included,
 as functions of the module over the tables the Python frontend's `str.lower` and `upper` share (#2470).
 `replace` and `replaceAll` with a regular expression every match of which is one code unit of a class or a run of them (`/[^A-Z]/g`,
-`/\s+/g`) are a walk over the code units (#2473).
+`/\s+/g`) are a walk over the code units (#2473),
+and so is one anchored at one end, `/=+$/` or `/^perk[-_]?/` (#2854, #3524).
 A string method whose translation reads an operand twice takes one with an effect,
 `s.charAt(i++)` or a call,
 evaluated once (#2477).
@@ -251,7 +260,8 @@ array literals,
 exact `Math` functions,
 `Math.abs`/`min`/`max`/`sign` of proven integers as integer operations,
 every function and constant of `Math` but `random` (`Math.pow` and `**` as ECMA-262's exponentiation,
-which keeps `pow(1, NaN)` and `pow(±1, ±∞)` a NaN),
+which keeps `pow(1, NaN)` and `pow(±1, ±∞)` a NaN;
+a power of 2 to a whole exponent that is never NaN and fits the int32 takes it as that integer, #3401),
 `Number.isNaN`/`isFinite`/`isInteger`/`isSafeInteger`,
 the global `isNaN`/`isFinite` of a number,
 the constants of `Number` and the global `Infinity` and `NaN` (#2486) ([floating-point operations](../reference/floating-point-operations.md)),
@@ -317,7 +327,8 @@ a list or a typed array),
 `codePointAt`,
 `switch` on a string and `for…of` by code point,
 as `JavaScriptStringApi` lists them,
-and `/pattern/flags.test(s)` of a regular-expression literal with the matches of ECMAScript in C# and JavaScript ([regular expressions](../reference/string-operations.md#regular-expressions));
+and `/pattern/flags.test(s)` of a regular-expression literal with the matches of ECMAScript in C# and JavaScript,
+the flag `u` and `\p{L}` among them (#3768) ([regular expressions](../reference/string-operations.md#regular-expressions));
 `localeCompare`,
 case mapping and other regular expressions are refused by name.
 [Numbers to text and back](../reference/number-text.md) by ECMA-262's rules:
@@ -490,7 +501,7 @@ a comparator with effects,
 No mutable object literals;
 no `Map` keyed by object literals,
 no callbacks of arrays.
-A [closed union](../reference/unions.md) is its members' own values where `typeof` tells them apart,
+A [closed union](../reference/unions.md) is its members' own values where `typeof` tells them apart (a BigInt member as `bigint`, #3015),
 else a `[tag, payload]` pair;
 the [record of a shape](../reference/records.md#records-of-structural-shapes-1588) a plain object made by a factory.
 The backend writes every construct the C# frontend imports as an ES module:
@@ -703,7 +714,10 @@ truth values and BigInts writes each element as ToString does (#2739).
 `split` by a regular expression of one class of code units,
 `/[\s,:;]+/`,
 gives JavaScript's pieces (#2743).
-`Object.freeze(a)` of an Array is `a` (caveat `js-frozen`) and `Array.from(a)` of an array,
+`Object.freeze(a)` of an Array is `a`,
+and a write to it once frozen throws node's `TypeError` where the freeze is known and is refused by name where it is only possible (#3477),
+while one that only an Array outside code passes in could make throw is made as written with the warning PLY1109 on a target that does not type the frozen boundary read-only (#3753);
+`Array.from(a)` of an array,
 a list or a typed array the copy `[...a]` makes (#2343),
 and `Array.from({ length: n }, (_, i) => …)` the array of what the callback returns at every index (#2392);
 an Array and a typed array of one element type share a place (#2344),
@@ -731,7 +745,8 @@ under `if`,
 which throws node's TypeError for an array that is null (#3019),
 and what the branch left out does reaches nothing in the inference,
 as the `else` of a `Feed` that pushes its stated `uint8[]` itself where it is no Array (#2650);
-a `let` or `const` of an inner block hides the variable outside it (#2374);
+a `let` or `const` of an inner block hides the variable outside it (#2374),
+and the counter of a `for (var …)` is read after its loop in the block around it (#3685);
 a field declared without a value reads `undefined`,
 and a class of its own without a constructor gets the empty one (#2375),
 as does a field that code the constructor runs reads before the constructor assigns it (#3432);
@@ -753,7 +768,9 @@ a cache that starts null,
 is an object of a class made for its keys (#2793);
 a top-level `new Array(n)` the top level fills is a variable of the module,
 and `a.fill(v)` as a statement stores into its elements (#2500);
-a property a file adds to objects of a class outside the constructor is a field that starts `undefined` (#2378);
+a property a file adds to objects of a class outside the constructor is a field that starts `undefined`,
+which a copy of the keys of a literal takes too (#2378,
+#3832);
 `Array.isArray` of a field of a required file's class that only `null` reaches is a test of `null` (#2379);
 a file a UMD wrapper requires as a statement of its own is linked before the module,
 with what it does when loaded (#2380),
@@ -794,6 +811,10 @@ and `!a`,
 `a == null`,
 a typed array made of `a` and `Array.from(a)` only read it (#2611);
 a file a function of the factory binds with `const M = require('…')` is linked under that name (#2615),
+a function that destructures a required file,
+`const { x } = M;`,
+takes its declarations as the top level does,
+where nothing writes them once it is loaded (#3773),
 and `C.prototype.m.call(o, …)` runs C's method on an object of C where no class it may be of replaces the method (#2616);
 an undeclared method parameter of which a method no Number has is called takes what the calls pass (#2617);
 so does one a method only stores into fields or passes on,
@@ -802,7 +823,8 @@ so does one a method only stores into fields or passes on,
 unless the calls pass a number or nothing,
 which leaves the double;
 a method a class below the object's class declares is called through a cast to that class,
-which traps where JavaScript throws its TypeError (#2619);
+which traps where JavaScript throws its TypeError (#2619),
+and `super.m(…)` of a method no class above has throws that TypeError after its arguments (#3691);
 an object of a class above the one JSDoc states for a parameter of a function or a method is passed as it is,
 and the parameter,
 with that of every override of the method,
@@ -832,6 +854,9 @@ A `const` that names a number,
 truth value or string constant declared before it,
 `const FOLD = N`,
 is a constant of the same value (#2663).
+A `const` that names a `const` array of the module declared before it,
+`const GF256_BYTE_MUL = GF256_MUL`,
+is that array: a write through either name is seen through the other (#3810).
 `concat` joins an argument JSDoc states as `T[]` that no call decides as an Array (#2665).
 A computed `const` that only the initializers of variables of the module read,
 `const GF = build(); const EXP = GF[0]`,
@@ -860,6 +885,8 @@ an Array made empty and filled at indices no counter steps,
 as a table filled through a permutation,
 leaves holes and is a list of optional numbers whose holes read undefined,
 and any other Array throws a RangeError 'store past the end leaves a hole' (#2732);
+a store past the end of an Array of arrays built by index grows it with holes that read undefined (#3952),
+and a callback method that skips holes, as `forEach` and `map` do, is refused for an Array that may have them;
 an element read outside a list of objects is null and a store past its end grows it with null references,
 where the module never tells null from undefined at the value (#3372);
 a destructuring swap of a literal of lists is typed by the lists (#2758);
@@ -892,7 +919,8 @@ and a parameter JSDoc states as `uint8[]` is a view where a view reaches it,
 while a parameter of an override JSDoc states nothing for takes what it states on the method it overrides (#2757);
 a branch that a `typeof` test of a value of known type never takes says nothing of the types (#2875);
 so does one the truth of an array and `typeof` of its `length` rule out,
-by the types the callers pass (#2912);
+by the types the callers pass (#2912),
+a `null` passed for a parameter JSDoc states as a typed array among them (#4004);
 behind `for (;;)` and `while (true)` what every `break` assigned is assigned (#2915);
 `x === null || x === undefined` is the loose test of both absent values (#2876);
 `Object.freeze` of an object of a class that nothing writes afterwards is the object,
@@ -900,4 +928,26 @@ and an optional parameter JSDoc states as a class is that class or `undefined` (
 a `BigInt` that may be `null` or `undefined` is an optional `BigInt`,
 read where a test of `null` or an early `if (x === null) return` proves it present,
 and beside a present `BigInt` one that may be absent traps where node throws its TypeError,
-while two that may both be absent are refused (#2850).
+while two that may both be absent are refused (#2850);
+an Array of BigInts a helper clears with the Number 0,
+as `OpCodes.ClearArray` clears the state of `hash/whirlpool.js`,
+holds BigInts and Numbers both,
+a [closed union](../reference/unions.md):
+an operator takes the member of its other operand's kind and throws node's `TypeError` where the element holds the other one,
+`typeof`,
+`String`,
+`Number`,
+`===` and a test of truth ask the tag,
+and an operator on two such values is refused by name (#3015);
+`toString` of a number or a `BigInt` that may be absent traps where node throws its TypeError (#2996);
+a field of `this` that `if (!this.f) throw`,
+`if (this.f === null) return`,
+an `||` of such tests,
+`if (this.f && …)` or `?:` proves present reads present behind the test,
+while neither the test nor anything between may write it,
+directly or through a function,
+constructor,
+field initializer,
+getter,
+setter,
+generator or callback it may run (#2995).

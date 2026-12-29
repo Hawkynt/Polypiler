@@ -43,8 +43,6 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>Whether a lowered function stores a Number that may have a fraction where JSDoc states an integer type, which is checked there.</summary>
   public bool TrapsFraction { get; private set; }
 
-  /// <summary>Whether an array is handed to <c>Object.freeze</c>, which the translation takes as the array itself (#2343).</summary>
-  public bool Freezes { get; private set; }
 
   /// <summary>Whether an Array another place may hold is copied into a list where a list is expected (#2571).</summary>
   public bool CopiesArray { get; private set; }
@@ -181,11 +179,11 @@ internal sealed partial class Lowering(TypeInference types) {
   /// </summary>
   private void CheckType(JsType type, string name, Node evidence, bool variable = false) {
 
-    if (type is { Kind: JsKind.Conflict, IsDynamic: false })
+    if (type is { Kind: JsKind.Conflict, IsDynamic: false, IsBigOrNumber: false })
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"'{name}' holds both {type.Kinds.First} and {type.Kinds.Second}");
 
     // An Array the program stores values of two kinds into - new Array(n), then a string and a number (#1406).
-    if (variable && type is { Kind: JsKind.Array, Element.Kind: JsKind.Conflict })
+    if (variable && type is { Kind: JsKind.Array, Element: { Kind: JsKind.Conflict, IsBigOrNumber: false } })
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"the elements of '{name}' hold both {type.Element.Kinds.First} and {type.Element.Kinds.Second}");
 
     // An object literal that may be absent has no type of the IR: a struct is never null. A string only undefined reaches is a
@@ -326,7 +324,13 @@ internal sealed partial class Lowering(TypeInference types) {
         }, into);
         break;
       case ForStatement loop:
-        this.Targeted(JumpKind.Loop, () => this.For(loop), into);
+        // A var of the header that is used after the loop is declared in front of it, where the use sees it (#3685).
+        var outliving = loop.Init is VariableDeclaration { Kind: VariableDeclarationKind.Var } header
+          && header.Declarations.Any(declarator => declarator.Id is Identifier id && this._model.Bindings.GetValueOrDefault(id) is Variable { Outlives: true });
+        if (outliving)
+          this.Declaration((VariableDeclaration)loop.Init!, into);
+
+        this.Targeted(JumpKind.Loop, () => this.For(loop, outliving), into);
         break;
       case ForOfStatement loop:
         this.Targeted(JumpKind.Loop, () => this.SequenceForOf(loop) ?? this.KeyedForOf(loop) ?? this.ListForOf(loop) ?? this.ForOf(loop), into);
@@ -568,11 +572,12 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>
   /// A <c>for</c> becomes a block holding its initializer and the loop. Without a <c>continue</c> the
   /// loop is a <c>while</c> whose body ends with the update, which is the same loop; with one it is
-  /// the <c>for</c> of the IR, whose step also follows a pass that <c>continue</c> ended.
+  /// the <c>for</c> of the IR, whose step also follows a pass that <c>continue</c> ended. A header the block
+  /// around has <paramref name="declared"/> already is not declared again (#3685).
   /// </summary>
-  private IrBlock For(ForStatement loop) {
+  private IrBlock For(ForStatement loop, bool declared) {
     var statements = new List<IrStmt>();
-    if (loop.Init is VariableDeclaration declaration)
+    if (loop.Init is VariableDeclaration declaration && !declared)
       this.Declaration(declaration, statements);
     else if (loop.Init is Expression initializer)
       this.Effect(initializer, statements);
@@ -749,6 +754,14 @@ internal sealed partial class Lowering(TypeInference types) {
       if (declarator.Id is not Identifier id)
         throw this.Unsupported(declarator.Id, "a destructuring declaration");
 
+      // A var that is declared already takes the value, and without one keeps its own (#3685).
+      if (this._model.Redeclared.Contains(id)) {
+        if (declarator.Init is not null)
+          this.Effect(new AssignmentExpression(Operator.Assignment, id, declarator.Init) { Range = declarator.Range, Location = declarator.Location }, into);
+
+        continue;
+      }
+
       this.Declared(id, declarator.Init, into, declarator);
     }
   }
@@ -782,6 +795,9 @@ internal sealed partial class Lowering(TypeInference types) {
     var value = init is null ? null : types.IsTruth(variable) ? this.Condition(init) : this.Value(init, local.Type);
     variable.Local = local;
     this._locals.Add(local);
+    if (variable.IsConstant && local.Type == IrType.F64 && value is not null && this.Magnitude(value) is { } bits)
+      this._magnitudes[local] = bits;
+
     if (value is null && (local.Type.IsArray || local.Type.IsObject))
       this._unassigned[variable] = (into, into.Count);
 
@@ -793,6 +809,15 @@ internal sealed partial class Lowering(TypeInference types) {
 
   /// <summary>Lowers an expression that stands as a statement: an assignment, a step, a call, or several separated by commas.</summary>
   private void Effect(Expression expression, List<IrStmt> into) {
+    // A write to an Array that may be frozen throws, or is refused (#3477).
+    if (this.FrozenWrite(expression) is { } frozen) {
+      into.Add(new IrExprStmt(frozen));
+      return;
+    }
+
+    if (expression is AssignmentExpression { Right: AssignmentExpression } chained)
+      this.FrozenChain(chained);
+
     if (expression is AssignmentExpression { Operator: Operator.Assignment, Right: AssignmentExpression { Operator: Operator.Assignment } } chain) {
       this.Chain(chain, into);
       return;
@@ -810,6 +835,8 @@ internal sealed partial class Lowering(TypeInference types) {
         break;
       case CallExpression call when this.ByteStore(call) is { } store:
         into.Add(store);
+        break;
+      case CallExpression missing when this.MissingSuper(missing, into):
         break;
       // Object.freeze(a) as a statement changes nothing the translation keeps: a name it hands over is not even read.
       case CallExpression freeze when types.Names.Builtin(freeze) == "Object.freeze":
@@ -1015,6 +1042,7 @@ internal sealed partial class Lowering(TypeInference types) {
   /// store into that array does, which is the step of the IR.
   /// </summary>
   private void Step(UpdateExpression step, List<IrStmt> into) {
+    this.RefuseUnionStep(step);
     if (this.ObjectStep(step, into))
       return;
 

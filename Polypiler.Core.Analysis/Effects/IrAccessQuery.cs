@@ -115,7 +115,7 @@ public sealed class IrAccessQuery {
         accesses.Add(Field(store.Field, IrAccessMode.Write));
         break;
       case IrGlobalAssign assign:
-        accesses.Add(Plain(new IrPlace(IrPlaceKind.Global, assign.Global.Name), IrAccessMode.Write));
+        accesses.Add(Global(assign.Global, IrAccessMode.Write));
         break;
       case IrAssign assign:
         accesses.Add(Plain(new IrPlace(IrPlaceKind.Local, assign.Local.Name), IrAccessMode.Write));
@@ -166,7 +166,7 @@ public sealed class IrAccessQuery {
       case IrFieldLoad:
         break;
       case IrGlobalRef reference:
-        accesses.Add(Plain(new IrPlace(IrPlaceKind.Global, reference.Global.Name), IrAccessMode.Read));
+        accesses.Add(Global(reference.Global, IrAccessMode.Read));
         break;
       case IrLocalRef reference:
         accesses.Add(Plain(new IrPlace(IrPlaceKind.Local, reference.Local.Name), IrAccessMode.Read));
@@ -225,7 +225,10 @@ public sealed class IrAccessQuery {
   }
 
   private static IrAccess Field(IrField field, IrAccessMode mode)
-    => new(new IrPlace(IrPlaceKind.Field, field.Name), mode, false, IrAccessRegion.Unknown, ValueRange.Of(0), 1, 1, FaultKind.Null);
+    => new(new IrPlace(IrPlaceKind.Field, field.Name), field.IsVolatile ? IrAccessMode.ReadWrite : mode, field.IsVolatile, IrAccessRegion.Unknown, ValueRange.Of(0), 1, 1, FaultKind.Null);
+
+  private static IrAccess Global(IrGlobal global, IrAccessMode mode)
+    => Plain(new IrPlace(IrPlaceKind.Global, global.Name), global.IsVolatile ? IrAccessMode.ReadWrite : mode) with { Volatile = global.IsVolatile };
 
   private static IrAccess Plain(IrPlace target, IrAccessMode mode) => new(target, mode, false, IrAccessRegion.Unknown, ValueRange.Of(0), 1, 1, null);
 

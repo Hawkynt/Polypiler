@@ -3,6 +3,8 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- A test run calls most methods too few times to pay back the instrumented code tiered PGO runs first (#4121). -->
+    <TieredPGO>false</TieredPGO>
     <!-- The tests run in parallel, one worker per logical processor, and most of them allocate hard
          (Roslyn, the interpreter): one GC heap per processor keeps the workers from waiting on each
          other's collections. -->
@@ -85,6 +87,7 @@
     <ProjectReference Include="..\Polypiler.Core.Frontends.Elf\Polypiler.Core.Frontends.Elf.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.JavaScript\Polypiler.Core.Frontends.JavaScript.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Kotlin\Polypiler.Core.Frontends.Kotlin.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.X86.Asm\Polypiler.Core.Frontends.X86.Asm.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Jvm\Polypiler.Core.Frontends.Jvm.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Msil\Polypiler.Core.Frontends.Msil.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Perl\Polypiler.Core.Frontends.Perl.csproj" />
