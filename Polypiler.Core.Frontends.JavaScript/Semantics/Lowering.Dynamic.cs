@@ -63,10 +63,11 @@ internal sealed partial class Lowering {
       return new IrConditional(new IrIsNull(first), Missing(value.Type), new IrVariantOf(IrVariantTag.String, again));
     }
 
-    // What is left is a value a variant holds that is present: a truth value, a number or a string.
+    // What is left is a value a variant holds that is present: a truth value, a number, a BigInt (#4184) or a string.
     return value.Type.Kind switch {
       JsKind.Boolean => new IrVariantOf(IrVariantTag.Bool, expr),
       JsKind.Number => new IrVariantOf(IrVariantTag.F64, Convert(expr, IrType.F64)),
+      JsKind.BigInt => new IrVariantOf(IrVariantTag.BigInt, Convert(expr, IrType.BigInt)),
       _ => new IrVariantOf(IrVariantTag.String, expr)
     };
   }
@@ -91,6 +92,28 @@ internal sealed partial class Lowering {
     var a = this.Boxed(this.Evaluate(left), left);
     var b = this.Boxed(this.Evaluate(right), right);
     IrExpr Code(int code) => new IrConst(IrType.I32, code);
+    // Beside a value that may be a BigInt the arithmetic and bitwise operators give a variant, which holds the BigInt of two (#4184).
+    if (types.Of(left).MayHoldBig || types.Of(right).MayHoldBig) {
+      switch (op) {
+        case Operator.Subtraction or Operator.Multiplication or Operator.Division or Operator.Remainder or Operator.Exponentiation:
+          return this.Helper(JsHelpers.BigArithmetic, IrType.Variant, Code(op switch {
+            Operator.Subtraction => 0,
+            Operator.Multiplication => 1,
+            Operator.Division => 2,
+            Operator.Remainder => 3,
+            _ => 4
+          }), a, b);
+        case Operator.BitwiseAnd or Operator.BitwiseOr or Operator.BitwiseXor or Operator.LeftShift or Operator.RightShift:
+          return this.Helper(JsHelpers.BigBits, IrType.Variant, Code(op switch {
+            Operator.BitwiseAnd => 0,
+            Operator.BitwiseOr => 1,
+            Operator.BitwiseXor => 2,
+            Operator.LeftShift => 3,
+            _ => 4
+          }), a, b);
+      }
+    }
+
     return op switch {
       Operator.Addition => this.Helper(JsHelpers.Add, IrType.Variant, a, b),
       Operator.Subtraction => this.Helper(JsHelpers.Arithmetic, IrType.F64, Code(0), a, b),
