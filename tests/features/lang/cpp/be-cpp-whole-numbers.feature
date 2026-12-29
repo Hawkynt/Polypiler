@@ -109,3 +109,15 @@ Feature: C++ computes whole numbers with integers
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
     Then the whole-number C++ does not contain "double k"
     And "f" of the whole-number C++ gives 9276 for 1 and 9284 for 9
+
+  Scenario: A counter below a fraction whose remainder is an index is an integer
+    Given the whole-number module "const T = [3, 1, 4, 1, 5, 9, 2, 6]; /** @param {int32} n */ export function f(n) { const x = (n & 15) / 2; let s = 0; for (let i = 0; i < x; i++) { const b = T[(i + 1) % 8]; s = (s * 3 + b) | 0; } return s; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::int64_t i = 0LL"
+        And "f" of the whole-number C++ gives 0 for 0 and 71 for 7
+
+  Scenario: A counter nothing reads as an integer stays a double
+    Given the whole-number module "/** @param {int32} n */ export function f(n) { const x = (n & 15) / 2; let s = 0; for (let i = 0; i < x; i++) s += i / 4; return Math.floor(s * 100) | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "double i = 0.0"
+    And "f" of the whole-number C++ gives 0 for 0 and 150 for 7

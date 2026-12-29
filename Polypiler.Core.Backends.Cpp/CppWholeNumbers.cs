@@ -24,12 +24,19 @@ internal static partial class CppWholeNumbers {
   /// <summary>The most rounds the intervals take to settle before the variables still growing are given up.</summary>
   private const int Rounds = 16;
 
+  /// <summary>
+  /// The most times one call is taken to run a statement where nothing says how often (#3919): at one a nanosecond that is
+  /// three days. A step of 16, the block of most ciphers, stays below 2^53 until then.
+  /// </summary>
+  private const long MostPasses = 1L << 48;
+
   /// <summary>The module with the counters of its loops made integers.</summary>
   /// <param name="module">The module.</param>
+  /// <param name="byTime">Whether a loop nothing bounds ends as well: after <see cref="MostPasses"/>. What a bound gives is narrower, so that is for what is left.</param>
   /// <returns>The module rebuilt, or itself where it has none.</returns>
-  public static IrModule Run(IrModule module) {
+  public static IrModule Run(IrModule module, bool byTime = false) {
     ArgumentNullException.ThrowIfNull(module);
-    return new Calls(module).Lowered();
+    return new Calls(module, byTime ? MostPasses : null).Lowered();
   }
 
   /// <summary>The whole numbers from one to another; none where the lowest is above the highest.</summary>
@@ -110,7 +117,8 @@ internal static partial class CppWholeNumbers {
   /// <param name="parameters">Its <c>f64</c> parameters the calls of the module are followed for.</param>
   /// <param name="constants">The numbers of the globals nothing writes, by name.</param>
   /// <param name="results">What a call in the function gives; <see langword="null"/> where it need not be a whole number.</param>
-  private sealed class Counters(IrFunction function, IReadOnlyList<IrLocal> parameters, IReadOnlyDictionary<string, double> constants, Func<Counters, Site, Interval?> results) {
+  /// <param name="most">The most times a statement runs where nothing says how often; <see langword="null"/> where that leaves its variables floats.</param>
+  private sealed class Counters(IrFunction function, IReadOnlyList<IrLocal> parameters, IReadOnlyDictionary<string, double> constants, Func<Counters, Site, Interval?> results, long? most) {
 
     /// <summary>The values written to each <c>f64</c> variable of the function.</summary>
     private readonly Dictionary<IrLocal, List<Write>> _writes = function.Locals.Where(local => local is { Type.Kind: IrTypeKind.F64, IsReference: false }).Concat(parameters).Distinct().ToDictionary(local => local, _ => new List<Write>());
@@ -194,7 +202,8 @@ internal static partial class CppWholeNumbers {
     /// <returns>Whether that chose any more than the last time.</returns>
     public bool Choose(IEnumerable<IrExpr> passed) {
       var before = this._retyped.Count + this.Wanted.Count;
-      var pending = new Queue<IrLocal>(this._intervals.Keys.Where(local => this._writes[local].Any(write => write.Guards.Any(guard => guard.Local == local) && Leaves(write.Value).Contains(local))));
+      // Being stepped is no reason where the time alone bounds a variable: one only added to a float would be converted in every pass.
+      var pending = new Queue<IrLocal>(this._intervals.Keys.Where(local => most is null && this._writes[local].Any(write => write.Guards.Any(guard => guard.Local == local) && Leaves(write.Value).Contains(local))));
       var trees = this._converted.Where(tree => this.Of(tree.Value, tree.Guards) is not null).Select(tree => tree.Value).Concat(passed);
       foreach (var tree in this.Result is null ? trees : trees.Concat(this._returns.Select(write => write.Value)))
         Read(tree);
@@ -372,8 +381,11 @@ internal static partial class CppWholeNumbers {
 
         Int128 times = 1;
         foreach (var loop in stride.Loops)
-          if (this.Passes(loop) is not { } passes || (times *= passes) >= (Int128)Limit)
+          if ((this.Passes(loop) ?? most) is not { } passes)
             return null;
+          else
+            // However many loops are around it, the time for its passes is the same.
+            times = Int128.Min(times * passes, most ?? (Int128)Limit);
 
         if (by.IsNone)
           continue;

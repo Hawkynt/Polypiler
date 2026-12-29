@@ -630,6 +630,12 @@ static void g_words(std::array<std::uint32_t, 16>& state, …) {
   ply_at(state, d) = std::rotr(ply_at(state, d) ^ ply_at(state, a), 16);
 ```
 
+A counter below a bound of type `double` is bounded by the time as in Go ([#4315](https://github.com/Hawkynt/Polypiler/issues/4315)):
+`CppWholeNumbers` runs once more behind the conditions, the passes and the checks, and takes one call to run a statement at
+most 2^48 times, three days at one a nanosecond. Go takes twice as many; with 2^48 a step of 16, the block of most
+ciphers, stays below 2^53, one of 32 does not. All loops around a statement share that time. The variable has 64 bits, and
+is an integer only where something reads it as one.
+
 What the emitter knows of the variables goes further ([#3612](https://github.com/Hawkynt/Polypiler/issues/3612)):
 `CppProvenRanges` asks `RangeAnalysis` for the state at every statement, and where the exact result is an `i32`, a sum,
 a difference or a product of 32 bits has the operator of `std::int32_t`, a conversion from 64 bits loses its test and is

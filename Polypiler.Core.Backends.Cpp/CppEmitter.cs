@@ -97,6 +97,11 @@ public static partial class CppEmitter {
     var whole = Runs(IntegralFloats, passes ?? TargetPassOptions.Default) ? CppWholeNumbers.Run(module) : module;
     if (IntegralFloatNarrowing.Run(FloatCounters.Run(whole, passes), IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
       module = CppOperatorCalls.WithoutEmptied(module, decides ? CppDecidedConditions.Decide(narrowed) : narrowed);
+    // What none of them bounds the time does.
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && CppWholeNumbers.Run(module, byTime: true) is var timed && !ReferenceEquals(timed, module)) {
+      timed = IntegralFloatNarrowing.Run(FloatCounters.Run(timed, passes), IrType.I64, passes);
+      module = decides ? CppOperatorCalls.WithoutEmptied(module, CppDecidedConditions.Decide(timed)) : timed;
+    }
     // The words behind the trees: what is left of the floats is read as a word or is none. The next O0030 computes with them.
     if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && IntegralFloatNarrowing.Run(CppWordNumbers.Run(module), IrType.I64, passes) is var words && !ReferenceEquals(words, module))
       module = decides ? CppOperatorCalls.WithoutEmptied(module, CppDecidedConditions.Decide(words)) : words;
