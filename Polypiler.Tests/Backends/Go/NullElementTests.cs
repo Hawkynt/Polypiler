@@ -73,7 +73,7 @@ public sealed class NullElementTests {
   public void AnElementTestedOrGivenNull_IsAPointer() {
     Assert.That(Emit(F("f", IrType.Bool, [_array], Return(IsNull(At(R(_array), N(0)))))), Does.Contain("func F(a []*string) bool {\n\treturn a[0] == nil\n}"));
     Assert.That(Emit(F("f", IrType.Void, [_array], Clear(R(_array)))), Does.Contain("func F(a []*string) {\n\ta[0] = nil\n}"));
-    Assert.That(Emit(F("f", _strings, [], Return(Made(Text("x"), _null)))), Does.Contain("func F() []*string {\n\treturn []*string{&[]string{\"x\"}[0], nil}\n}"));
+    Assert.That(Emit(F("f", _strings, [], Return(Made(Text("x"), _null)))), Does.Contain("func F() []*string {\n\treturn []*string{new(\"x\"), nil}\n}"));
     Assert.That(Emit(F("f", IrType.Bool, [_array], Return(new IrReferenceEquals(_null, At(R(_array), N(0)))))), Does.Contain("return a[0] == nil"));
   }
 
