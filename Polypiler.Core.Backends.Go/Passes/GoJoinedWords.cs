@@ -102,11 +102,13 @@ public static class GoJoinedWords {
       return null;
 
     var target = new GoIdent(made);
-    return function with { Body = function.Body with { Statements = [
+    List<GoStmt> statements = [
       first with { Right = [new GoCall(new GoIdent("make"), [kind, new GoBinary(leftLength, "+", rightLength)])] },
       new GoExprStmt(new GoCall(new GoIdent("copy"), [target, new GoIdent(head)])),
       new GoExprStmt(new GoCall(new GoIdent("copy"), [new GoSliceExpr(target, at, null), new GoIdent(tail)])),
-      new GoReturn([target])] } };
+      new GoReturn([target])
+    ];
+    return function with { Body = function.Body with { Statements = statements } };
 
     static bool IsCopy(string name) => name.StartsWith("plyCopy", StringComparison.Ordinal);
   }
