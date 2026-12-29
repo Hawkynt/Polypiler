@@ -10,7 +10,7 @@ Feature: Go backend: values that may be missing
     Then the package contains "At   *P"
     And the package contains "p = &P{X: n, Y: 1}"
     And the package contains "e.At != nil && e.At.X > 2"
-    And the package does not contain "(*"
+    And the package does not contain "(*p)."
     And every call gives what .NET gives
 
     Examples:

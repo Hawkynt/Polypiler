@@ -17,7 +17,7 @@ public static partial class GoEmitter {
     /// truth value or struct (#4209), which have no <c>nil</c>, so that their optional is a pointer,
     /// <c>*string</c>, <c>*int32</c> or <c>*P</c>.
     /// </summary>
-    private static bool IsOptionalReference(IrType type) => type.IsOptional && type.Underlying is { } held && (held.IsOptionalReference || held.IsBigInt || IsHeldByPointer(held));
+    private static bool IsOptionalReference(IrType type) => type.Underlying is { } held && (held.IsOptionalReference || held.IsBigInt || IsHeldByPointer(held));
 
     /// <summary>Whether an optional of a type holds it through a pointer: a string, a number, a truth value or a struct. Nothing writes through it, so copies of the optional share it.</summary>
     private static bool IsHeldByPointer(IrType held) => held.IsString || held.IsStruct || IsScalar(held);
