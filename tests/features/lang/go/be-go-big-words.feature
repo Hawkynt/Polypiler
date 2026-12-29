@@ -41,6 +41,24 @@ Feature: Go backend: integers of any size that are words
     And the package does not contain "plyBigLsh"
     And "f" of 4 is -419264185 and of -1 is -415153804
 
+  Scenario Outline: The low bits of a number need no integer of any size
+    Given the JavaScript source "/** @param {int32} n */ export function f(n) { const v = [0, -1, 9007199254740992, 9223372036854774784, 9223372036854775808, 9223372036854777856, -9223372036854775808, -9223372036854777856, 18446744073709551616, 1e300, 27670116110564327424]; let s = 0; for (let i = 0; i < v.length; i++) s = (s * 31 + Number(((BigInt(v[i] * n) & 0xFFFFFFFFFFFFFFFFn) >> 11n) % 1000003n)) | 0; return s; }"
+    When it is translated to Go for "<profile>"
+    Then the package contains "plyFloatLow64("
+    And the package does not contain "big.Float"
+    And "f" of 1 is 1576885642 and of -1 is -1818945189
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario: A number read whole is one of any size
+    Given the JavaScript source "/** @param {int32} n */ export function f(n) { const v = [0, -1, 9223372036854774784, 9223372036854775808, -9223372036854777856, 1e30]; let s = 0; for (let i = 0; i < v.length; i++) s = (s * 31 + Number((BigInt(v[i] * n) + 2n ** 70n) % 1000003n)) | 0; return s; }"
+    When it is translated to Go
+    Then the package contains "plyBigFromFloat64("
+    And "f" of 1 is 1025069339 and of -1 is -440513758
+
   Scenario: A shift that is read whole stays one of any size
     Given the JavaScript source "/** @param {int32} n */ export function f(n) { const x = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n & 0xFFFFFFFFFFFFFFFFn; return Number(((x << BigInt((n & 7) + 60)) >> 70n) & 0xFFFFFFFn) | 0; }"
     When it is translated to Go

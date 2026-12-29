@@ -167,6 +167,18 @@ public sealed class BigIntEmissionTests {
     Assert.That(Body(IrType.BigInt, [single], new IrConvert(IrType.BigInt, R(single), IrConversion.Trap)), Does.Contain("return plyBigFromFloat64(float64(x))"));
   }
 
+  /// <summary>The low bits of a double need no integer of any size (#4329), and one of 63 bits needs no <c>big.Float</c>.</summary>
+  [Test]
+  public void LowBits_OfADouble_AreRead_WithoutAnInteger() {
+    IrConvert Low(IrType type, IrLocal number) => new(type, new IrConvert(IrType.BigInt, R(number), IrConversion.Trap));
+    var text = Emit(Returning(IrType.U64, [_x], Low(IrType.U64, _x)));
+    Assert.That(text, Does.Contain("return plyFloatLow64(x)").And.Contain("func plyFloatLow64(x float64) uint64 {").And.Contain("return uint64(int64(x))").And.Not.Contain("big."));
+    Assert.That(Body(IrType.U8, [_x], Low(IrType.U8, _x)), Does.Contain("return uint8(plyFloatLow64(x))"));
+    var single = L("x", IrType.F32);
+    Assert.That(Body(IrType.U64, [single], Low(IrType.U64, single)), Does.Contain("return plyFloatLow64(float64(x))"));
+    Assert.That(Emit(Returning(IrType.BigInt, [_x], new IrConvert(IrType.BigInt, R(_x), IrConversion.Trap))), Does.Contain("return big.NewInt(int64(x))").And.Contain("big.NewFloat(x).Int(nil)"));
+  }
+
   [Test]
   public void PlacesNothingWasStoredInto_HoldZero_NotNil() {
     var local = L("v", IrType.BigInt);

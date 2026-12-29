@@ -395,6 +395,9 @@ public static partial class GoEmitter {
 
     if (Runs(DecidedConditions, passes))
       module = GoDecidedConditions.Run(module);
+    // The part of O0062 in front of the integers (#4329): the count of a shift is one of them then.
+    if (Runs(BigWords, passes))
+      module = GoNumberConversions.Run(module);
 
     // The words behind the trees: what is left of the floats is read as a word or is none. The next O0030 computes with them.
     if (narrows)
@@ -413,6 +416,9 @@ public static partial class GoEmitter {
     legalized = GoBigWords.WithoutEmptied(whole, legalized);
     if (narrows)
       legalized = IrIntegralFloats.Lower(legalized, IrType.I64);
+    // Again: a number may have become an integer just now.
+    if (Runs(BigWords, passes))
+      legalized = GoNumberConversions.Run(legalized);
 
     // Last: O0030 knows the functions of its results by their calls.
     return Runs(OperatorCalls, passes) ? GoOperatorCalls.Run(legalized) : legalized;

@@ -417,6 +417,7 @@ caller of the package must not change one it gave or got.
 | from an integer | `big.NewInt(int64(x))`, `new(big.Int).SetUint64(x)` |
 | to an integer, wrapping; checked | `uint8(plyBigLow(a))`, the low 64 bits read from the words without a new integer; `plyBigToInt32(a)`, `integer overflow` outside the type. `Int64` and `Uint64` of a value outside their range are undefined |
 | to `f64`; from floating point | `plyBigToFloat64(a)`, the nearest number, ties to even, an infinity beyond; `plyBigFromFloat64(x)`, truncated, `integer overflow` for a NaN or an infinity |
+| from floating point, and from there to an integer (#4329, `GoNumberConversions`) | none in between: `plyFloatToInt32Checked(x)`, checked; `uint8(plyFloatLow64(x))`, wrapping. An integer that was a `number` on the way is converted itself: `big.NewInt(int64(i))` |
 | a local, global, field or element of a new array nothing was stored into | the constant 0, where Go would leave `nil`: `v := plyBig0`, `&T{Sum: plyBig0}`, `plyNewBigs(int(n))`. A field that is stored into first gets none |
 
 A number that is a word of 64 bits is `uint64` instead, across the functions, methods, arrays and lists of the
