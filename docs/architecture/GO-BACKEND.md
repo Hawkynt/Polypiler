@@ -206,7 +206,8 @@ where a variable would only hold the pointer for it and no call or other panic o
 another one holds is that one (#3994, `Passes/GoCopiedNames.cs`): `x = a[k]`, `k++` for `t := k`, `k++`, `x = a[t]`, and
 `key := v` for `t := v` and a later `key := t`; not where a closure, an address or a write in between could tell. A
 negation goes inside its condition where that asks for no further `!`, `a == nil || *a == ""`, and not into an order
-of floats, which `NaN` would answer differently; a truth value is not compared with `true`; an `if` around nothing is
+of floats, which `NaN` would answer differently; a truth value is not compared with `true`; a literal stands behind
+`==` and `!=`, `len(a) == 0`, while `0 <= i && i < n` stays (#4200); an `if` around nothing is
 not written where its condition neither writes nor traps (#3995, #3996, `Passes/GoPlainConditions.cs`). The class of
 an object is asked for once (#4043, `Passes/GoNamedCasts.cs`): `if dog := plyAnimalAsDog(a); dog != nil { … dog.Name … }`
 for a test whose block casts `a` again, and `dog := plyAnimalToDog(a)` in front of statements that repeat that cast, where
