@@ -204,7 +204,7 @@ public static partial class GoEmitter {
       module = GoKnownBounds.Run(GoSaturatedClamps.Run(module));
 
     // Behind the last pass over the module: what the writer proves holds for a node in one place.
-    module = GoSingleNodes.Run(module);
+    module = GoSingleNodes.Run(Walked(module, passes));
     var problems = IrVerifier.Verify(module).Concat(Settings(module, options)).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options)) { ReadsWords = Runs(WordCalls, passes), KnowsRanges = Runs(KnownBounds, passes) };
     var tree = problems.Count > 0 ? null : writer.Module(module);
@@ -312,6 +312,11 @@ public static partial class GoEmitter {
   /// <summary>The part of O0141 that runs over the tree (#3453): bytes of a word a function gives and a caller appends (<see cref="GoWordAppends"/>).</summary>
   public static PassEntry WordAppends { get; } = new("O0141", "endian store from byte stores", PassStage.Target, PassKind.Optional);
 
+  /// <summary>The module with its loops over strings: without the tests of an index the loop has answered.</summary>
+  private static IrModule Walked(IrModule module, TargetPassOptions passes) {
+    return Runs(KnownBounds, passes) && Runs(DecidedConditions, passes) ? GoDecidedConditions.Run(GoKnownBounds.WithoutTests(module)) : module;
+  }
+
   /// <summary>
   /// Whether the backend writes a floating-point operation of the table itself: only those that have
   /// no portable implementation - the square root, which <c>math.Sqrt</c> rounds correctly, the
@@ -328,7 +333,7 @@ public static partial class GoEmitter {
   /// <summary>The part of O0012 that runs in front of the writer (#3335): lengths of strings a loop asks for (<see cref="GoLoopLengths"/>).</summary>
   public static PassEntry LoopLengths { get; } = new("O0012", "loop-invariant code motion", PassStage.Target, PassKind.Optional);
 
-  /// <summary>The part of O0008 that runs in front of the writer (#3334): minima and maxima whose answer is known (<see cref="GoKnownBounds"/>), and clamps a saturating conversion makes idle (#3670, <see cref="GoSaturatedClamps"/>).</summary>
+  /// <summary>The part of O0008 that runs in front of the writer (#3334): minima and maxima whose answer is known (<see cref="GoKnownBounds"/>), and clamps a saturating conversion makes idle (#3670, <see cref="GoSaturatedClamps"/>), and tests of an index that always hold (#4246).</summary>
   public static PassEntry KnownBounds { get; } = new("O0008", "range and known-bits simplification", PassStage.Target, PassKind.Optional);
 
   /// <summary>

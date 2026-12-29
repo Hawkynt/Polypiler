@@ -182,6 +182,10 @@ public sealed partial class GoKnownBounds {
     if (this._asked is null && IsReadable(expression))
       return this.Unclamped(expression, point);
 
+    // In front of its sides, one of which may be the constant already.
+    if (this._tests && this.Tested(expression, point) is { } tested)
+      return tested;
+
     var operands = IrTree.Operands(expression);
     var written = operands.Select(operand => this.Expression(operand, point)).ToList();
     if (!Same(written, operands))
