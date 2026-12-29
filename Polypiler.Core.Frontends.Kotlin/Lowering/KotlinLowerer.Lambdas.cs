@@ -428,6 +428,13 @@ internal sealed partial class KotlinLowerer {
     if (member.Name == "joinToString" && call.Trailing is null && call.Arguments.Count <= 1 && call.Arguments.All(argument => argument is not (KLambda or KNamedArgument or KSpread)))
       call = call with { Trailing = new KLambda([], [new KExpressionStatement(new KName("it") { At = call.At }) { At = call.At }]) { At = call.At } };
 
+    // zipWithNext() is the transform that pairs the two neighbours, { a, b -> a to b } (#4278).
+    if (member.Name == "zipWithNext" && call.Trailing is null && call.Arguments.Count == 0)
+      call = call with {
+        Trailing = new KLambda([new KParameter("a", null, null) { At = call.At }, new KParameter("b", null, null) { At = call.At }],
+          [new KExpressionStatement(new KBinary(new KName("a") { At = call.At }, "to", new KName("b") { At = call.At }) { At = call.At }) { At = call.At }]) { At = call.At }
+      };
+
     if (LambdaOf(call) is not { } lambda)
       return null;
 
@@ -443,7 +450,7 @@ internal sealed partial class KotlinLowerer {
       case "forEach" or "forEachIndexed" or "map" or "mapIndexed" or "filter" or "filterNot" or "any" or "all" or "none" or "count"
         or "sumOf" or "firstOrNull" or "lastOrNull" or "first" or "last" or "indexOfFirst" or "indexOfLast" or "maxOf" or "minOf"
         or "maxByOrNull" or "minByOrNull" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending"
-        or "flatMap":
+        or "flatMap" or "zipWithNext":
         return this.Looping(member, call, lambda, others, expected);
       default:
         return null;
@@ -454,7 +461,7 @@ internal sealed partial class KotlinLowerer {
   private static readonly HashSet<string> _higherOrder = new(StringComparer.Ordinal) {
     "let", "also", "run", "apply", "takeIf", "takeUnless", "forEach", "forEachIndexed", "map", "mapIndexed", "filter", "filterNot", "any", "all", "none", "count",
     "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "fold", "joinToString",
-    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues", "flatMap"
+    "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues", "flatMap", "zipWithNext"
   };
 
   /// <summary>
@@ -746,6 +753,31 @@ internal sealed partial class KotlinLowerer {
         });
         statements.Add(new IrExprStmt(new IrCall(this.StableSort(listType, keyType, name == "sortedByDescending"), IrType.Void, [new IrLocalRef(items), new IrLocalRef(keys)])));
         result = new IrLocalRef(items);
+        break;
+      }
+      // zipWithNext { a, b -> … } (#4278): the lambda of each element and the one before it, from the second element on.
+      case "zipWithNext": {
+        if (others.Count != 0)
+          throw Refuse(KotlinFrontend.Function, call, "zipWithNext takes the lambda alone");
+        if (isChar)
+          throw Refuse(KotlinFrontend.Type, call, "zipWithNext of a String is outside the imported subset: its neighbours would be numbers");
+        if (element.IsOptional)
+          throw Refuse(KotlinFrontend.Type, call, $"zipWithNext of a list of nullable {Spelled(element.Underlying!)} elements is outside the imported subset");
+
+        var produced = Result([element, element]);
+        var type = this.Checked(IrType.List(produced), call);
+        var list = this.NewLocal("zipped", type);
+        var previous = this.NewLocal("previous", IrType.Optional(element));
+        statements.Add(new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, type, [])));
+        statements.Add(new IrDeclare(previous, new IrNone(IrType.Optional(element))));
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var pair = new List<IrStmt>();
+          var target = this.Inline(lambda, name, [new IrUnwrap(new IrLocalRef(previous)) { IsTested = true }, value], produced, pair)!;
+          pair.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), new IrLocalRef(target)])));
+          body.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(new IrLocalRef(previous))), new IrBlock(pair), null));
+          body.Add(new IrAssign(previous, new IrSome(value)));
+        });
+        result = new IrLocalRef(list);
         break;
       }
       case "fold": {
