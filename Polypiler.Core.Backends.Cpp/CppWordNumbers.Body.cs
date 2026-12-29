@@ -176,15 +176,44 @@ internal static partial class CppWordNumbers {
           return this.Elements(expression, elements);
         case IrCollection { Op: IrCollectionOp.ListNew or IrCollectionOp.ListOf, Arguments: var elements }:
           return this.Elements(expression, elements);
-        // The elements of one are written to the other: one type for both.
-        case IrCollection { Op: IrCollectionOp.ListFromArray or IrCollectionOp.ListCopyToArray, Arguments: [var source] }:
-          return Number.Join(this.Made(expression), this.List(source));
+        // The elements of one are written to the other. Nobody else has the array that is made for it: one type for both.
+        case var copy when Source(copy) is { } source:
+          var (read, written) = (this.List(source), this.Made(expression));
+          if (IsNew(source))
+            return Number.Join(written, read);
+
+          calls.Flows.Add((read, written));
+          ++this._depth;
+          this.Reads(read, written, Use.Float);
+          --this._depth;
+          return written;
+        case IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [var part] } when IsOfList(part):
+          return Number.Join(this.Made(expression), this.Viewed(part));
+        case IrCall { Arguments: [var integers] } call when calls.Copies.Widened(call.Function) is { } integer:
+          this.Visit(integers);
+          var widened = this.Made(expression);
+          ++this._depth;
+          this.Writes(widened, Holding(integer), 1);
+          --this._depth;
+          return widened;
+        case IrBlockValue value:
+          this.Block(value.Body);
+          return this.List(value.Value);
         case IrCall or IrMethodCall:
           return this.Called(expression)?._result.Root ?? new Number { IsPinned = true };
         default:
           this.Inside(expression);
           return new() { IsPinned = true };
       }
+    }
+
+    /// <summary>The numbers of the array or the list a view shows, whose range is read.</summary>
+    private Number Viewed(IrExpr view) {
+      var operands = IrTree.Operands(view);
+      var number = view is IrIntrinsic { Op: IrIntrinsicOp.Slice } ? this.Viewed(operands[0]) : this.List(operands[0]);
+      foreach (var bound in operands.Skip(1))
+        this.Visit(bound);
+      return number;
     }
 
     private Number Made(IrExpr expression) {
@@ -309,7 +338,7 @@ internal static partial class CppWordNumbers {
     }
 
     /// <summary>An integer before it was widened.</summary>
-    private static IrExpr Inner(IrExpr integer)
+    public static IrExpr Inner(IrExpr integer)
       => integer is IrConvert { Operand: { Type.IsInteger: true } inner } && inner.Type.Bits < integer.Type.Bits && (integer.Type.IsSigned || !inner.Type.IsSigned) ? Inner(inner) : integer;
 
     /// <summary>What is inside an expression, by its kind.</summary>
@@ -336,6 +365,12 @@ internal static partial class CppWordNumbers {
           return;
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear, Arguments: var stored } when IsList(stored[0].Type):
           this.Filled(stored);
+          return;
+        case IrIntrinsic { Op: IrIntrinsicOp.ViewFill, Arguments: [var view, var fill] } when IsOfList(view):
+          this.Into(this.Viewed(view), fill);
+          return;
+        case IrIntrinsic { Op: IrIntrinsicOp.ViewCopy, Arguments: [var source, var target] } when IsOfList(source) && IsOfList(target):
+          Number.Join(this.Viewed(source), this.Viewed(target));
           return;
         case IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy, Arguments: [var source, var from, var target, var to, var length] } when IsList(source.Type):
           Number.Join(this.List(source), this.List(target));
@@ -513,7 +548,10 @@ internal static partial class CppWordNumbers {
         return expression.Type == IrType.F64 ? Read(called) : called;
       }
 
-      if (this._made.TryGetValue(expression, out var made) && made.Root.Type is { } element) {
+      if (this._made.TryGetValue(expression, out var made) && this.Copied(expression, operands.Count > 0 ? operands[0] : null, made.Root.Type) is { } copy)
+        return copy;
+
+      if (made?.Root.Type is { } element) {
         var type = Of(expression.Type, element);
         return IrTree.With(expression with { Type = type }, [.. operands.Select(operand => operand.Type == IrType.F64 ? Typed(operand, element) : operand)]);
       }
@@ -528,6 +566,8 @@ internal static partial class CppWordNumbers {
             return Read(IrTree.With(expression, operands));
           case IrCollection { Op: IrCollectionOp.ListGet }:
             return Read(IrTree.With(expression with { Type = held }, operands));
+          case IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice } view:
+            return IrTree.With(view with { Type = view.Type.Kind == IrTypeKind.Span ? IrType.Span(held) : IrType.ReadOnlySpan(held) }, operands);
           case IrCollection or IrIntrinsic:
             return IrTree.With(expression, [.. operands.Select(operand => operand.Type == IrType.F64 ? Typed(operand, held) : operand)]);
         }
@@ -537,6 +577,24 @@ internal static partial class CppWordNumbers {
         IrIntrinsic { Op: IrIntrinsicOp.ToInt32 or IrIntrinsicOp.ToUint32 } when operands[0] is IrConvert { Operand: { Type.IsInteger: true, Type.Bits: <= 32 } } => Typed(operands[0], expression.Type),
         _ => IrTree.With(expression, operands)
       };
+    }
+
+    /// <summary>A copy of an array whose elements change their type on the way; <see langword="null"/> where they do not.</summary>
+    /// <param name="copy">The expression as it was.</param>
+    /// <param name="operand">What it copies, as it is now.</param>
+    /// <param name="type">The integers it holds from now on; <see langword="null"/> for the numbers of before.</param>
+    private IrExpr? Copied(IrExpr copy, IrExpr? operand, IrType? type) {
+      if (copy is IrCall)
+        return type is null ? null : calls.Copies.Of(operand!, type);
+      if (Source(copy) is null)
+        return null;
+
+      var source = operand is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var viewed] } ? viewed : operand!;
+      if (source.Type.Element == (type ?? IrType.F64))
+        return null;
+
+      var converted = calls.Copies.Of(source, type ?? IrType.F64);
+      return copy.Type.IsList ? new IrCollection(IrCollectionOp.ListFromArray, IrType.List(converted.Type.Element!), [converted]) { Origins = copy.Origins } : converted with { Origins = copy.Origins };
     }
 
     /// <summary>An integer as the number it was; anything else as it is.</summary>

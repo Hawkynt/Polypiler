@@ -630,6 +630,27 @@ static void g_words(std::array<std::uint32_t, 16>& state, …) {
   ply_at(state, d) = std::rotr(ply_at(state, d) ^ ply_at(state, a), 16);
 ```
 
+The elements of a copy are numbers of their own ([#4351](https://github.com/Hawkynt/Polypiler/issues/4351)): `[...s]`, a list made of
+an array and an array made of a list write each element of the one to the other, so that `s` may hold words where the copy is
+kept as numbers, and a copy may hold words of an array a caller gives. Where the two types differ a private function
+`converted0` copies and converts, which counts as a conversion in a loop; a copy that only words are read of takes `ToInt32` or
+`ToUint32` of any number. The function a frontend writes for `[...bytes]` gives each call the type it asks for. A slice and a
+copy of a new array have the type of their source. Views that are made where they are used are followed: `s.fill(0)`, a slice,
+the parts of `[...a, ...b]`. A loop that appends all of the words to a list of doubles is one `insert`.
+
+```cpp
+// gost.js, a step of Kuznyechik, before
+void l_transformation(const std::shared_ptr<std::vector<double>>& state) { …
+  x = static_cast<double>(static_cast<std::uint32_t>(ply_to_int32(x)) ^ this->gf_multiply(static_cast<std::uint32_t>(ply_to_int32(ply_at(*state, i))), …));
+… round_keys->push_back(std::make_shared<std::vector<double>>(left->begin(), left->end()));
+// after
+void l_transformation(const std::shared_ptr<std::vector<std::uint32_t>>& state) { …
+  x ^= this->gf_multiply(ply_at(*state, i), …);
+… round_keys->push_back(converted1(left));
+```
+
+A copy that is read as a fraction keeps its doubles, and so does an array that is kept itself, `kept.push(s)`.
+
 A counter below a bound of type `double` is bounded by the time as in Go ([#4315](https://github.com/Hawkynt/Polypiler/issues/4315)):
 `CppWholeNumbers` runs once more behind the conditions, the passes and the checks, and takes one call to run a statement at
 most 2^48 times, three days at one a nanosecond. Go takes twice as many; with 2^48 a step of 16, the block of most

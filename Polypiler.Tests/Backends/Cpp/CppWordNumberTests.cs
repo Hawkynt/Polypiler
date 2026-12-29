@@ -17,7 +17,7 @@ namespace Polypiler.Tests.Backends.Cpp;
 /// run in <c>tests/features/lang/cpp/be-cpp-word-numbers.feature</c>.
 /// </summary>
 [TestFixture]
-public sealed class CppWordNumberTests {
+public sealed partial class CppWordNumberTests {
 
   private static readonly IrType _array = IrType.Array(IrType.F64);
   private static readonly IrType _list = IrType.List(IrType.F64);

@@ -107,6 +107,9 @@ internal static partial class CppWordNumbers {
     /// <summary>Whether every value is one of <see cref="Integer"/>.</summary>
     public bool IsExact => this.Held is Held.None or Held.Negative or Held.Large;
 
+    /// <summary>Whether it may be of either type: every value fits both, or it is only read as a word.</summary>
+    public bool IsOfEither => this.Held is Held.None || !this.IsExact;
+
     /// <summary>The type of the integers among the values.</summary>
     public IrType Integer => this.Held is Held.None || (this.Held & (Held.Negative | Held.Large)) == Held.Negative ? IrType.I32 : IrType.U32;
 
@@ -158,6 +161,12 @@ internal static partial class CppWordNumbers {
     /// <summary>The whole numbers the floats made of integers can be.</summary>
     public CppWholeTrees Whole { get; }
 
+    /// <summary>The functions that copy an array into one of another type.</summary>
+    public Copies Copies { get; }
+
+    /// <summary>The numbers whose values are copied into a new array, and those they are copied to.</summary>
+    public List<(Number From, Number To)> Flows { get; } = [];
+
     /// <summary>The functions by name, each with the body that is there anyway.</summary>
     private readonly Dictionary<string, Body> _originals = new(StringComparer.Ordinal);
 
@@ -182,6 +191,7 @@ internal static partial class CppWordNumbers {
     public Calls(IrModule module) {
       this._module = module;
       this.Whole = new(module);
+      this.Copies = new(module);
       var classes = module.Types.OfType<IrClassType>().ToList();
       foreach (var field in classes.Where(type => type is { IsRecord: false, IsLibrary: false, IsShape: false, HasValue: false }).SelectMany(type => type.Fields.Where(field => IsFollowed(field.Type) && type.PropertyOf(field) is null && CppWordFacts.IsInternal(field.Visibility, field.Name))))
         if (CppWordClasses.CanChange(module, other => ReferenceEquals(other, field)))
@@ -192,8 +202,9 @@ internal static partial class CppWordNumbers {
       var named = module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).SelectMany(Elsewhere).Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).Select(Name).OfType<string>()).ToHashSet(StringComparer.Ordinal);
       foreach (var function in module.Functions) {
         var isMethod = methods.Contains(function.Name);
-        var isFixed = function.IsPublic || function.Defaults.Count > 0 || left.Contains(function.Name) || named.Contains(function.Name) || methods[function.Name].Any(method => method.IsVirtual || method.Kind != IrMethodKind.Method || method.Implements.Count > 0);
-        var isCopied = isFixed && !isMethod && !left.Contains(function.Name) && Signature(function).Any(IsFollowed);
+        // What copies an array is asked for by the types of each call.
+        var isFixed = this.Copies.Widened(function.Name) is not null || function.IsPublic || function.Defaults.Count > 0 || left.Contains(function.Name) || named.Contains(function.Name) || methods[function.Name].Any(method => method.IsVirtual || method.Kind != IrMethodKind.Method || method.Implements.Count > 0);
+        var isCopied = isFixed && this.Copies.Widened(function.Name) is null && !isMethod && !left.Contains(function.Name) && Signature(function).Any(IsFollowed);
         if (isCopied)
           this._copied.Add(function.Name);
         this._originals.Add(function.Name, new(function, this, isFixed, left.Contains(function.Name), isCopied && Signature(function).Any(IsList)));
@@ -215,7 +226,7 @@ internal static partial class CppWordNumbers {
       _ => Name(node) is { } name ? [name] : []
     };
 
-    private static string? Name(IrExpr node) => node switch {
+    public static string? Name(IrExpr node) => node switch {
       IrCall call => call.Function,
       IrMethodCall call => call.Method.Function,
       IrFunctionRef reference => reference.Function,
@@ -277,7 +288,7 @@ internal static partial class CppWordNumbers {
       if (this._originals.Values.All(body => ReferenceEquals(written[body], body.Function)))
         return this._module;
 
-      return CppWordClasses.Run(this._module with { Functions = [.. this._module.Functions.SelectMany(function => new[] { this._originals[function.Name], this._copies.GetValueOrDefault(function.Name) }).Where(body => body is not null && written.ContainsKey(body)).Select(body => written[body!])] }, this._retyped);
+      return CppWordClasses.Run(this._module with { Functions = this.Copies.Called([.. this._module.Functions.SelectMany(function => new[] { this._originals[function.Name], this._copies.GetValueOrDefault(function.Name) }).Where(body => body is not null && written.ContainsKey(body)).Select(body => written[body!])]) }, this._retyped);
     }
 
     /// <summary>Counts the loops around the calls of every body.</summary>
@@ -320,6 +331,10 @@ internal static partial class CppWordNumbers {
 
       foreach (var number in chosen)
         number.Type = number.Integer;
+
+      // A copy between two types of integers converts them: where one of both fits either type, it takes that of the other.
+      while (this.Flows.Select(flow => (From: flow.From.Root, To: flow.To.Root)).FirstOrDefault(flow => flow.From.Type is { } from && flow.To.Type is { } to && from != to && (from == IrType.I32 ? flow.From : flow.To).IsOfEither) is ({ } first, { } second))
+        first.Type = second.Type = IrType.U32;
     }
 
     /// <summary>Finds what the numbers may hold: what is written to them, found to a fixed point.</summary>

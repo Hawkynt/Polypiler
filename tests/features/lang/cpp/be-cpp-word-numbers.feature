@@ -76,6 +76,45 @@ Feature: C++ holds numbers only words are read of in words
     And "f" of the whole-number C++ gives 572805220 for 5 and -1739552299 for -1
     And "f" of the whole-number C++ gives 1349561083 for -70000 and 147377489 for 2147483647
 
+  Scenario Outline: A state of words stays one where copies of it are kept as numbers
+    Given the whole-number module "/** @param {number[]} s @param {int32} k */ function mix(s, k) { for (let i = 0; i < 4; i++) s[i] = (s[i] ^ (s[(i + 1) & 3] << 3) ^ k) >>> 0; } export function f(n) { const kept = []; const s = new Array(4); s.fill(0); s[1] = n >>> 0; for (let r = 0; r < 3; r++) { mix(s, r); kept.push([...s]); } return (kept[0][1] / 2 + kept[2][0] / 4 + kept[1][3]) | 0; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "std::array<std::uint32_t, 4> s{};"
+    And the whole-number C++ contains "kept.push_back(converted0(s));"
+    And "f" of the whole-number C++ gives 340 for 5 and -1073741883 for -1
+    And "f" of the whole-number C++ gives -1078396813 for -70000 and 2147483589 for 2147483647
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A copy only words are read of holds words, whatever a caller gives
+    Given the whole-number module "/** @param {number[]} a @param {int32} k */ export function g(a, k) { const s = [...a]; for (let r = 0; r < 5; r++) for (let i = 0; i < 4; i++) s[i] = (s[i] ^ (s[(i + r) & 3] >>> 3) ^ k) | 0; return s[0] ^ s[1] ^ s[2] ^ s[3]; } export function f(n) { return g([n, n / 2, NaN, n * 4294967296.5], 7); }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "g(const std::vector<double>& a, std::int32_t k) {"
+    And the whole-number C++ contains "std::vector<std::int32_t> s = converted0(a);"
+    And "f" of the whole-number C++ gives 5 for 5 and -477103904 for -1
+    And "f" of the whole-number C++ gives -478070934 for -70000 and 29564407 for 2147483647
+
+  Scenario: A copy that is read as a fraction stays one of doubles
+    Given the whole-number module "export function f(n) { const a = [n | 0, 7]; const s = [...a]; for (let r = 0; r < 5; r++) s[1] = (s[1] ^ (s[0] << r)) / 2; return (s[1] * 8 + a[0]) | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::vector<double> s"
+    And the whole-number C++ does not contain "converted"
+    And "f" of the whole-number C++ gives 261 for 5 and -53 for -1
+    And "f" of the whole-number C++ gives -5336828 for -70000 and -1610612789 for 2147483647
+
+  Scenario: Words that are appended to a list of doubles are one insert
+    Given the whole-number module "export function f(n) { const out = []; const s = [n >>> 0, 5, 9]; for (let r = 0; r < 3; r++) { s[r] = (s[r] ^ (s[(r + 1) % 3] << 1)) >>> 0; for (let i = 0; i < s.length; i++) out.push(s[i]); } out.push(0.5); let t = 0; for (let i = 0; i < out.length; i++) t = t / 2 + out[i]; return t | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::array<std::uint32_t, 3> s"
+    And the whole-number C++ contains "out.insert(out.end(), s.begin(), s.end());"
+    And the whole-number C++ does not contain "converted"
+    And "f" of the whole-number C++ gives 21 for 5 and -1535115273 for -1
+    And "f" of the whole-number C++ gives -1535195221 for -70000 and -1841299465 for 2147483647
+
   Scenario: The pass is switched off
     Given the whole-number module "export function mix(r, k) { r[0] = (r[0] ^ k ^ (r[2] & r[3])) | 0; r[1] = (r[1] ^ (r[0] << 3)) >>> 0; } export function f(n) { const r = [n | 0, n >>> 16, 3000000000, -7]; for (let i = 0; i < 4; i++) mix(r, i); return r[0] ^ (r[1] << 8) ^ r[2]; }"
     When the whole-number module is translated to C++ with "--disable-opt O0030"
