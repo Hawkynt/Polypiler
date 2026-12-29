@@ -211,8 +211,10 @@ public static partial class JvmEmitter {
       var pool = this.NewPool();
       var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName, flags, superInternal, ifaces);
 
-      foreach (var field in cls.Fields)
+      foreach (var field in cls.Fields) {
+        this.EnsureViewClass(field.Type);
         writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic, JvmTypeMapper.SanitizeIdentifier(field.Name), this._names.Descriptor(this._wordFields.IsHeld(field) ? IrType.U64 : field.Type)));
+      }
 
       // Constructors
       if (cls.Constructors.Count == 0) {
@@ -297,6 +299,9 @@ public static partial class JvmEmitter {
       var fn = this._functions[ctor.Function];
       var desc = this._names.MethodDescriptor(fn, skipFirstParam: true);
       var ctx = new MethodContext(this, pool, fn.Parameters, IrType.Void, receiver: (internalName, fn.Parameters[0]), isConstructor: true);
+      foreach (var parameter in fn.Parameters)
+        this.EnsureViewClass(parameter.Type);
+
       ctx.PrepareBodyStorage(fn.Parameters, fn.Locals, fn.Body);
 
       var thisType = VType.Object(pool.AddClass(internalName));

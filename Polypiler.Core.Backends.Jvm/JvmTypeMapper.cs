@@ -409,6 +409,9 @@ internal sealed class JvmModuleNames {
     // So is an optional arbitrary-precision integer, which is no primitive a box holds (#2850).
     if (type is { IsOptional: true, Underlying.IsBigInt: true })
       return JvmTypeMapper.BigIntegerClass;
+    // And an optional view a variable or a field keeps, which is a reference to the class of its span (#4110, #4256).
+    if (type is { IsOptional: true, Underlying.IsMemory: true })
+      return this.SpanClassName(type.Underlying.Element!);
     if (type.IsOptional)
       return type.Underlying!.IsStruct ? this.DeclarationInternalName(type.Underlying.Declaration!) : JvmTypeMapper.BoxInfo(type.Underlying).BoxInternalName;
     if (type.IsArray)

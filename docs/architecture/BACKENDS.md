@@ -395,7 +395,9 @@ each number type of the JVM. What the module does with a view is a call of a met
 ([#3279](https://github.com/Hawkynt/Polypiler/issues/3279)): `get` and `set`, `slice` and the static `of`,
 `copyTo`, `tryCopyTo`, `fill`, `contentEquals` and `toArray`, `getVolatile` and `setVolatile`, and for words of
 a view of bytes `getShortLE` to `setLongBE`. `JvmEmitter.Views.cs` writes a method when its first call is
-written, so a class has only those its module uses.
+written, so a class has only those its module uses. A view that may be null, as a typed array of JavaScript a variable
+keeps, is a reference to that class, null for none, and in no box
+([#4110](https://github.com/Hawkynt/Polypiler/issues/4110)).
 
 The checks lie inside the methods. HotSpot inlines every method of up to 35 bytes, which `get` and `set` keep
 to, and a hot one of up to 325; it never compiles one of 8,000 bytes or more, which a function reached when

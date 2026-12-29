@@ -288,8 +288,8 @@ public static partial class JvmEmitter {
       var ctx = new MethodContext(this, pool, parameters, returnType, receiver, isConstructor, closureCaptures);
       ctx.PrepareBodyStorage(parameters, locals, body);
       // The verifier and reflection load the classes of the signature, those of values the body never touches too (#3104).
-      foreach (var view in parameters.Select(parameter => parameter.Type).Append(returnType).Where(type => type.IsView || type.IsMemory))
-        this.EnsureSpanClass(view.Element!);
+      foreach (var type in parameters.Select(parameter => parameter.Type).Append(returnType))
+        this.EnsureViewClass(type);
 
       if (returnType.IsAsync) {
         ctx.EmitAsyncBody(body);
@@ -1474,8 +1474,8 @@ public static partial class JvmEmitter {
       }
 
       private void EmitUnbox(IrType underlying) {
-        // Like EmitBox: an arbitrary-precision integer is in no box (#2850).
-        if (underlying.IsBigInt)
+        // Like EmitBox: an arbitrary-precision integer (#2850) and a view (#4110) are in no box.
+        if (!JvmTypeMapper.IsJvmPrimitive(underlying))
           return;
 
         var (boxClass, unboxMethod) = JvmTypeMapper.BoxInfo(underlying);
