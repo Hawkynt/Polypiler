@@ -110,4 +110,12 @@ public sealed class ArrayIdentityTests {
     });
   }
 
+  /// <summary>Two arrays of variants, which Go does not have, are refused by the name of the type (#4230).</summary>
+  [Test]
+  public void ArraysOfVariants_AreRefusedByName() {
+    var (a, b) = (new IrLocal("a", IrType.Array(IrType.Variant)), new IrLocal("b", IrType.Array(IrType.Variant)));
+    var problems = GoIr.Problems(GoIr.Returning(IrType.Bool, [a, b], new IrReferenceEquals(new IrLocalRef(a), new IrLocalRef(b))));
+    Assert.That(problems, Has.Some.Contains("PLY2150").And.Some.Contains("'variant'").And.None.Contains("PLY0100"));
+  }
+
 }
