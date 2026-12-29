@@ -72,6 +72,7 @@ public sealed class KeptArrayEmitTests {
   [TestCase("const h = wrap(data);\n  return h.at(2);", TestName = "AnArrayAFunctionHandsOnAtItsLastUse_IsCopied")]
   [TestCase("const h = deep(data, 2);\n  return h.at(2);", TestName = "AnArrayAFunctionHandsToItselfAtItsLastUse_IsCopied")]
   [TestCase("const pair = new Pair();\n  const h = new Holder(pair.left);\n  return h.at(2) + pair.left[1];", TestName = "AFieldOfAnotherObjectNobodyWrites_IsCopied")]
+  [TestCase("const t = new Int32Array([k, 2, 3, 4]);\n  const h = new Holder(t.slice(0, 4));\n  t[2] = 40;\n  return h.at(2) + t[2];", TestName = "ASliceOfATypedArrayTheCallerWritesAfter_IsCopied")]
   public void ACallerThatGivesTheArrayAway_OrWritesItBeforeOnly_IsNotRefused(string tail)
     => Assert.That(Problems(Body(tail)), Has.None.Contain(Refusal));
 
@@ -86,6 +87,45 @@ public sealed class KeptArrayEmitTests {
   [TestCase("const h = new Holder(data);\n  if (k > 0) { data[1] = k; }\n  return h.at(1) + data[1];", TestName = "TheCallerWritesTheArrayInABlockAfter_IsForwarded")]
   public void ACallerThatUsesTheArrayAfter_ThroughTheField_IsNotRefused(string tail)
     => Assert.That(Problems(Body(tail)), Has.None.Contain(Refusal));
+
+  /// <summary>
+  /// An element of a local list of arrays handed to a constructor that keeps it (#3807, asymmetric/sike.js's
+  /// <c>ladder3pt(pk[0], ..)</c>): the list's arrays nobody writes after stay alike with the field's copy; a write of one of
+  /// them after the call, through the list or a variable, or the list handed on, keeps the refusal.
+  /// </summary>
+  [TestCase("const h = new Holder(rows[0]);\n  return h.at(1) + rows[0][1] + rows[1][0];", false, TestName = "AnElementOfAListNobodyWritesAfter_IsCopied")]
+  [TestCase("const h = new Holder(rows[k & 1]);\n  return h.at(1) + rows[1][1];", false, TestName = "AnElementAtAVariableIndex_IsCopied")]
+  [TestCase("rows[0][2] = k;\n  const h = new Holder(rows[0]);\n  return h.at(2) + rows[0][1];", false, TestName = "AnElementWrittenBeforeTheCallOnly_IsCopied")]
+  [TestCase("const h = wrap(rows[0]);\n  return h.at(1) + rows[0][1];", false, TestName = "AnElementAFunctionHandsOn_IsCopied")]
+  [TestCase("const h = new Holder(rows[0]);\n  rows[0][1] = k;\n  return h.at(1);", true, TestName = "AnElementWrittenAfter_IsRefused")]
+  [TestCase("const h = new Holder(rows[0]);\n  const r = rows[0];\n  r[2] = k;\n  return h.at(2);", true, TestName = "AnElementWrittenAfterThroughAVariable_IsRefused")]
+  [TestCase("const h = new Holder(rows[0]);\n  zero(rows[1]);\n  return h.at(0);", true, TestName = "AnElementAFunctionWritesAfter_IsRefused")]
+  [TestCase("const h = new Holder(rows[0]);\n  zeroAll(rows);\n  return h.at(0);", true, TestName = "TheListHandedOnAfter_IsRefused")]
+  public void AnElementOfALocalList(string tail, bool refused) {
+    var problems = Problems("""
+
+      /** @param {int32[][]} list */
+      function zeroAll(list) { list[0][0] = 0; }
+      /** @param {int32} k @returns {int32} */
+      export function run(k) {
+        /** @type {int32[][]} */
+        const rows = [fresh(), fresh()];
+
+      """ + "  " + tail + "\n}\n");
+    Assert.That(problems, refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal));
+  }
+
+  [Test]
+  public void AnElementOfAListParameter_IsRefused()
+    => Assert.That(Problems("""
+
+      /** @param {int32[][]} rows @param {int32} k @returns {int32} */
+      export function run(rows, k) {
+        const h = new Holder(rows[0]);
+        rows[0][1] = k;
+        return h.at(1);
+      }
+      """), Has.Some.Contain(Refusal));
 
   /// <summary>An array variable assigned again after the construction is not the field's array any more, so it is not forwarded.</summary>
   [Test]
@@ -366,6 +406,39 @@ public sealed class KeptArrayEmitTests {
     Assert.That(problems, refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal));
   }
 
+  private const string Twins = """
+
+    class Twin {
+      /** @param {int32} n @param {int32[]} data */
+      constructor(n, data) { /** @type {int32} */ this.n = n; /** @type {int32[]} */ this.data = data; }
+      /** @param {int32} i @returns {int32} */
+      at(i) { return (this.data[i & 3] + this.n) | 0; }
+    }
+    class Late {
+      /** @param {int32[]} data @param {int32} n */
+      constructor(data, n) { /** @type {int32[]} */ this.data = data; /** @type {int32} */ this.n = n; }
+      /** @param {int32} i @returns {int32} */
+      at(i) { return (this.data[i & 3] + this.n) | 0; }
+    }
+    /** @param {int32[]} a @returns {int32} */
+    function total(a) { return (a[0] + a[1]) | 0; }
+    """;
+
+  /// <summary>
+  /// An array the call that keeps it also reads in an argument before it, <c>new Twin(total(d), d)</c> (#3170,
+  /// asymmetric/hawk.js): given away where nothing names it after, also in a loop that makes it anew each pass; still
+  /// refused where it is written after, in a loop around it that does not make it, or read in an argument after the kept one.
+  /// </summary>
+  [TestCase("for (let r = 0; r < 3; r++) {\n    const d = [k, r, 3, 4];\n    d[0] = (k + r) | 0;\n    if (r < 1) continue;\n    return new Twin(total(d), d).at(1);\n  }\n  return 0;", false, TestName = "AnArrayMadeInTheLoopAndReadBeforeTheKeptArgument_IsCopied")]
+  [TestCase("const h = new Twin(total(data), data);\n  return h.at(1);", false, TestName = "AnArrayReadBeforeTheKeptArgumentAtItsLastUse_IsCopied")]
+  [TestCase("return new Twin(total(data), data).at(2);", false, TestName = "AnArrayReadBeforeTheKeptArgumentInAReturn_IsCopied")]
+  [TestCase("let s = 0;\n  for (let r = 0; r < 2; r++) { data[r] = k; const h = new Twin(total(data), data); s += h.at(r); }\n  return s;", true, TestName = "AnArrayReadBeforeTheKeptArgumentAndWrittenInTheLoopAround_IsRefused")]
+  [TestCase("let s = 0;\n  for (let r = 0; r < 2; r++) { data[r] = k; const h = new Late(data, total(data)); s += h.at(r); }\n  return s;", true, TestName = "AnArrayReadAfterTheKeptArgument_IsRefused")]
+  public void AnArrayTheCallReadsBeforeKeepingIt(string tail, bool refused) {
+    var problems = Problems(Twins + Body(tail));
+    Assert.That(problems, refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal), string.Join("\n", problems));
+  }
+
   private static string Body(string tail) => """
 
     /** @param {int32} k @returns {int32} */
@@ -375,5 +448,80 @@ public sealed class KeptArrayEmitTests {
       for (let i = 0; i < 4; i++) data[i] = (i + k) | 0;
 
     """ + "  " + tail + "\n}\n";
+
+  /// <summary>
+  /// An array the call reads before in an argument that keeps it or hands it back lies in two places after the call (#3170):
+  /// the copy a field takes would miss the write of the other, so the array stays refused.
+  /// </summary>
+  [TestCase("pub", TestName = "AnArrayGivenTwice_IsRefused")]
+  [TestCase("id(pub)", TestName = "AnArrayAFunctionHandsBack_IsRefused")]
+  [TestCase("again(pub)", TestName = "AnArrayAFunctionHandsBackThroughAVariable_IsRefused")]
+  [TestCase("new Inner(pub).p", TestName = "AnArrayAnotherObjectKeeps_IsRefused")]
+  [TestCase("pick(n, pub)", TestName = "AnArrayAFunctionMayHandBack_IsRefused")]
+  public void AnArrayAnEarlierArgumentKeeps(string earlier) => Assert.That(Twice(earlier), Has.Some.Contain("an array a field keeps that its caller writes after"));
+
+  [TestCase("copied(pub)", TestName = "AnArrayAFunctionCopies_IsGivenAway")]
+  [TestCase("new Uint8Array([pub[0], pub.length])", TestName = "AnArrayReadByElement_IsGivenAway")]
+  public void AnArrayAnEarlierArgumentOnlyReads(string earlier) => Assert.That(Twice(earlier), Is.Empty);
+
+  /// <summary>
+  /// An array the call reads before in a function that makes a list of it, <c>new HawkKeyPair(EncodePrivate(.., pub), pub)</c>
+  /// where <c>EncodePrivate</c> hashes <c>Shake([pub], n)</c> (#3170, asymmetric/hawk.js): given away where the function the list goes
+  /// to only reads its rows, also as a list copy of it where other calls pass lists; refused where it hands a row back or keeps one.
+  /// </summary>
+  [TestCase("function summedOf(p) { return summed([p]); }", false, TestName = "AnArrayInAListAFunctionReadsTheRowsOf_IsGivenAway")]
+  [TestCase("function summedOf(p) { return summed([new Uint8Array([7]), p]); }", false, TestName = "AnArrayAfterANewOneInAListAFunctionReadsTheRowsOf_IsGivenAway")]
+  [TestCase("function summedOf(p) { return summed([p]); }\n      /** @param {int32} n @returns {int32} */\n      export function g(n) { const m = []; m.push(n & 255); return summed([m])[0]; }", false, TestName = "AnArrayCopiedIntoAListOfListsAFunctionReadsTheRowsOf_IsGivenAway")]
+  [TestCase("function summedOf(p) { return first([p]); }", true, TestName = "AnArrayInAListAFunctionHandsARowOfBack_IsRefused")]
+  [TestCase("function summedOf(p) { return new Pair(rows([p])[0], new Uint8Array(1)).a; }", true, TestName = "AnArrayInAListAnotherObjectKeeps_IsRefused")]
+  public void AnArrayAnEarlierArgumentReadsThroughAList(string helper, bool refused) {
+    var problems = RustCrates.Check(JavaScriptFrontend.Import("listed.mjs", """
+      class Pair {
+        /** @param {uint8[]} a @param {uint8[]} b */
+        constructor(a, b) { /** @type {uint8[]} */ this.a = a; /** @type {uint8[]} */ this.b = b; }
+      }
+      /** @param {uint8[][]} ps @returns {uint8[]} */
+      function summed(ps) { const r = new Uint8Array(1); for (const p of ps) r[0] = (r[0] + p[0]) & 255; return r; }
+      /** @param {uint8[][]} ps @returns {uint8[]} */
+      function first(ps) { return ps[0]; }
+      /** @param {uint8[][]} ps @returns {uint8[][]} */
+      function rows(ps) { return ps; }
+      /** @param {uint8[]} p @returns {uint8[]} */
+      HELPER
+      /** @param {int32} n @returns {Pair} */
+      function make(n) {
+        for (let r = 0; r < 3; ++r) {
+          const pub = new Uint8Array([n, r]);
+          pub[1] = (n + r) & 255;
+          if (r < 1) continue;
+          return new Pair(summedOf(pub), pub);
+        }
+        return new Pair(new Uint8Array(1), new Uint8Array(2));
+      }
+      /** @param {int32} n @returns {int32} */
+      export function f(n) { const k = make(n); return k.a[0] * 1000 + k.b[1]; }
+      """.Replace("HELPER", helper, System.StringComparison.Ordinal)).Module!).Select(problem => problem.Message).ToArray();
+    Assert.That(problems, refused ? Has.Some.Contain(Refusal) : Has.None.Contain(Refusal), string.Join("\n", problems));
+  }
+
+  private static string[] Twice(string earlier) => [.. RustCrates.Check(JavaScriptFrontend.Import("twice.mjs", """
+    class Inner { /** @param {uint8[]} p */ constructor(p) { /** @type {uint8[]} */ this.p = p; } }
+    class Pair {
+      /** @param {uint8[]} a @param {uint8[]} b */
+      constructor(a, b) { /** @type {uint8[]} */ this.a = a; /** @type {uint8[]} */ this.b = b; }
+    }
+    /** @param {uint8[]} p @returns {uint8[]} */
+    function id(p) { return p; }
+    /** @param {uint8[]} p @returns {uint8[]} */
+    function again(p) { const q = p; return q; }
+    /** @param {int32} n @param {uint8[]} p @returns {uint8[]} */
+    function pick(n, p) { return n > 1 ? p : new Uint8Array(1); }
+    /** @param {uint8[]} p @returns {uint8[]} */
+    function copied(p) { const r = new Uint8Array(p.length); for (let i = 0; i < p.length; ++i) r[i] = p[i]; return r; }
+    /** @param {int32} n @returns {Pair} */
+    function make(n) { const pub = new Uint8Array([n, 2]); return new Pair(EARLIER, pub); }
+    /** @param {int32} n @returns {int32} */
+    export function f(n) { const k = make(n); k.b[0] += 1; return k.a[0] * 100 + k.b[0]; }
+    """.Replace("EARLIER", earlier, System.StringComparison.Ordinal)).Module!).Select(problem => problem.Message)];
 
 }

@@ -72,8 +72,8 @@ public sealed class ObjectLiteralTests {
 
   /// <summary>An empty text is the zero of a <c>string</c>, not of the <c>*string</c> of a field that may be <c>null</c>.</summary>
   [TestCase("", "&T{}")]
-  [TestCase("class U { constructor(x) { this.n = x + 1; this.s = 'a'; } }\nexport function g() { const u = new U(2); const n = u.n; if (n > 2) u.s = null; return u.s === null; }", "S: &[]string{\"a\"}[0]}")]
-  [TestCase("export function g() { return new T(null).s === null; }", "S: &[]string{\"\"}[0]")]
+  [TestCase("class U { constructor(x) { this.n = x + 1; this.s = 'a'; } }\nexport function g() { const u = new U(2); const n = u.n; if (n > 2) u.s = null; return u.s === null; }", "S: new(\"a\")}")]
+  [TestCase("export function g() { return new T(null).s === null; }", "S: new(\"\")")]
   public void AnEmptyText_IsLeftOutOfAString(string more, string form) {
     var imported = JavaScriptFrontend.Import("t.js", $"class T {{ /** @param {{string}} s */ constructor(s) {{ this.s = s; }} }}\n/** @returns {{number}} */\nexport function f() {{ return new T('').s.length; }}\n{more}");
     Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics));

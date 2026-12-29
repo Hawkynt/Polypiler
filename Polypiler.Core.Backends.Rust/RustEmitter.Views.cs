@@ -17,14 +17,17 @@ public static partial class RustEmitter {
     private string ViewType(IrType type, bool written) => $"&{(written ? "mut " : "")}[{this.ElementType(type)}]";
 
     /// <summary>Whether the function being written stores into the elements of a view variable.</summary>
-    private bool WritesView(IrLocal local) {
+    private bool WritesView(IrLocal local) => Polypiler.Core.Backends.Rust.Emit.ArrayOwnership.WritesView(this._function, local, this.FunctionsByName());
+
+    /// <summary>The functions of the module by name.</summary>
+    private Dictionary<string, IrFunction> FunctionsByName() {
       // The module changes while the writer prepares it: the functions are those of the one it writes now.
       if (!ReferenceEquals(this._functionsOf, this._module)) {
         this._functionsOf = this._module;
         this._functionsByName = this._module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
       }
 
-      return Polypiler.Core.Backends.Rust.Emit.ArrayOwnership.WritesView(this._function, local, this._functionsByName);
+      return this._functionsByName;
     }
 
     private IrModule? _functionsOf;
@@ -52,6 +55,8 @@ public static partial class RustEmitter {
           return this.Binary(this.ViewSource(arguments[0], false), "==", this.ViewSource(arguments[1], false), IrType.Bool);
         case IrIntrinsicOp.ViewFill when LockedRoot(arguments[0]) is { } global:
           return this.LockedFill(global, arguments[0], arguments[1]);
+        case IrIntrinsicOp.ViewFill when arguments[0] is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var whole] } && this.SharedRowFilled(whole, arguments[1]) is { } row:
+          return new RsMethodCall(row, "fill", [this.ElementValue(arguments[1])]);
         case IrIntrinsicOp.ViewFill:
           return new RsMethodCall(this.ViewSource(arguments[0], true), "fill", [this.ElementValue(arguments[1])]);
         case IrIntrinsicOp.ViewCopy:
@@ -59,6 +64,20 @@ public static partial class RustEmitter {
         default:
           return this.Refuse(operation.Op.ToString());
       }
+    }
+
+    /// <summary>
+    /// The row of a shared list a fill writes, <c>ply_list_row_mut(&amp;mut rows.borrow_mut(), i).fill(0)</c> (aead/tiaoxin.js's
+    /// <c>this.T6[4].fill(0)</c>): the list is borrowed for the statement, before the position and the value are read, so only
+    /// where neither of them reads a list, calls anything or changes anything, and the list holds no null. <see langword="null"/> otherwise.
+    /// </summary>
+    private RsExpression? SharedRowFilled(IrExpr array, IrExpr value) {
+      if (array is not IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, var position] } element
+          || !this.IsSharedCollection(list.Type) || !IsFieldPath(list) || this._arrayNulls.ElementsMayBeNull(list.Type)
+          || new[] { value, position }.Any(other => IrTree.Nodes(other).Any(node => node is IrCollection or IrCall or IrMethodCall or IrInvoke or IrStep or IrBind or IrFieldLoad { Type.IsCollection: true })))
+        return null;
+
+      return this.HelperCall("ply_list_row_mut", element.Type, [new RsReference(true, this.CollectionPlace(list, true)), this.Expression(position)]);
     }
 
     /// <summary>
@@ -70,6 +89,8 @@ public static partial class RustEmitter {
     private RsExpression ViewCopy(IrExpr source, IrExpr target) {
       if (this.ViewRootOf(source) is { } from && from == this.ViewRootOf(target))
         return this.CopyWithin(source, target) ?? this.Refuse("a view copied onto a view of the same array");
+      if (this.SharedRowCopy(source, target) is { } copied)
+        return copied;
 
       var value = this.ViewSource(source, false);
       if (value is RsPath) {
@@ -84,6 +105,27 @@ public static partial class RustEmitter {
       var into = this.HelperCall("ply_view_mut", target.Type, [this.ViewSource(target, true), new RsLiteral("0"), measured]);
       var statements = new List<RsStatement>();
       statements.Add(new RsLet(name, false, null, this.Guarded(value, statements)));
+      return new RsBlockExpression(new RsBlock(statements, new RsMethodCall(into, "copy_from_slice", [bound])));
+    }
+
+    /// <summary>
+    /// A copy into a whole row of a shared list, <c>octets[k].set(rawSeed)</c> of block/darkcrypt-khufu512.js: the source is bound
+    /// first, then the position, and the list is borrowed exclusive for the copy alone - <c>list.borrow_mut()[at]</c> - which only a
+    /// source that names the list, or calls what might, could find held; such a source keeps the copy refused.
+    /// </summary>
+    private RsExpression? SharedRowCopy(IrExpr source, IrExpr target) {
+      if (target is not IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, _] } row] }
+          || !this.IsSharedCollection(list.Type) || !IsFieldPath(list) && !this.IsSharedRowPath(list)
+          || IrTree.Nodes(source).Any(node => node is IrCall or IrMethodCall or IrInvoke or IrStep or IrBind or IrCollection || node.Equals(list)))
+        return null;
+
+      var statements = new List<RsStatement>();
+      var name = this.Temporary("source");
+      statements.Add(new RsLet(name, false, null, this.Guarded(this.ViewSource(source, false), statements)));
+      var place = this.SharedListTarget(row, statements)!;
+      var bound = new RsPath(name) { Type = source.Type };
+      var measured = this.Cast(new RsMethodCall(bound, "len", []) { Type = IrType.U64 }, IrType.I32);
+      var into = this.HelperCall("ply_view_mut", target.Type, [new RsReference(true, place) { Type = row.Type }, new RsLiteral("0"), measured]);
       return new RsBlockExpression(new RsBlock(statements, new RsMethodCall(into, "copy_from_slice", [bound])));
     }
 

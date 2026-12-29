@@ -108,6 +108,9 @@ internal sealed class CppTables {
         // The load of an element that is stepped is a node of its own, and no read.
         if (node is IrStep { Target: IrArrayLoad stepped })
           this.Count(stepped.Array, 0, -1);
+        // Nor is the one of an element passed by reference.
+        if (node is IrRef { Place: IrArrayLoad passed })
+          this.Count(passed.Array, 0, -1);
       }
     }
 

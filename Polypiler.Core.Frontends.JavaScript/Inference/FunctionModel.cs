@@ -325,17 +325,29 @@ internal sealed record Flow(FlowKind Kind, Node Node, Variable? Target = null, C
 
 }
 
-/// <summary>A branch an <c>Array.isArray</c> (#2650) or a <c>typeof</c> comparison (#2849) of a variable guards.</summary>
+/// <summary>A branch an <c>Array.isArray</c> (#2650), a <c>typeof</c> comparison (#2849) or the truth (#2912) of a variable guards.</summary>
 /// <param name="Tested">The variable tested.</param>
 /// <param name="Holds">Whether the branch runs where the test holds - the variable is an <c>Array</c>, or of the kind - or where it does not.</param>
 /// <param name="Typeof">The kind a <c>typeof</c> comparison names, such as <c>number</c>; <see langword="null"/> for <c>Array.isArray</c>.</param>
-internal sealed record KindGuard(Variable Tested, bool Holds, string? Typeof = null);
+/// <param name="Member">The member of the variable <c>typeof</c> tests, <c>length</c> of <c>typeof x.length</c> (#2912); <see langword="null"/> for the variable itself.</param>
+/// <param name="Truth">Whether the test is the truth of the variable, <c>if (x)</c> (#2912).</param>
+/// <param name="Parts">The guards of an <c>&amp;&amp;</c> or <c>||</c> of tests (#2912): the branch runs where all of them do, or any of them; <see langword="null"/> for a single test.</param>
+/// <param name="All">Whether every one of <paramref name="Parts"/> runs the branch, or any one.</param>
+internal sealed record KindGuard(Variable Tested, bool Holds, string? Typeof = null, string? Member = null, bool Truth = false, IReadOnlyList<KindGuard>? Parts = null, bool All = false);
 
 /// <summary>A constant of the scope that encloses the functions: a number, or a table of numbers.</summary>
 /// <param name="Name">The name.</param>
 /// <param name="Type">The type of the value, an array type for a table.</param>
 /// <param name="Constant">The constant in the IR.</param>
-internal sealed record ModuleConstant(string Name, JsType Type, IrModuleConst Constant);
+internal sealed record ModuleConstant(string Name, JsType Type, IrModuleConst Constant) {
+
+  /// <summary>
+  /// The declarator of the <c>const</c>, before which the module finds it in its temporal dead zone (#3841); <see langword="null"/>
+  /// for a constant no declaration of the source makes.
+  /// </summary>
+  public Node? Declaration { get; init; }
+
+}
 
 /// <summary>What the inference knows about one function.</summary>
 /// <param name="candidate">The function.</param>
@@ -394,6 +406,9 @@ internal sealed class FunctionModel(Candidate candidate) {
 
   /// <summary>The functions of the file the body calls, each once.</summary>
   public List<Candidate> Callees { get; } = [];
+
+  /// <summary>The classes of the file the body makes objects of with <c>new</c> (#2931).</summary>
+  public HashSet<ClassModel> Made { get; } = [];
 
   /// <summary>The functions nested in the body - arrows, function expressions, function declarations - by their node.</summary>
   public Dictionary<Node, Candidate> Nested { get; } = [];
