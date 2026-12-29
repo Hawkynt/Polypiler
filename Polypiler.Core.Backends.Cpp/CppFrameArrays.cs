@@ -287,7 +287,7 @@ internal sealed class CppFrameArrays {
   private void LeaveRecursive(IrModule module) {
     var calls = new CppCalledWrites(module);
     foreach (var (function, rooms) in this._rooms)
-      if (rooms.Any(room => room.Stack is not null || this.IsInFrame(room.Form!)) && (calls.Reached(function.Body.Statements) is not { } reached || reached.Contains(function.Name))) {
+      if (rooms.Any(room => room.Stack is not null || this.IsInFrame(room.Form!)) && calls.MayRunAgain(function)) {
         this._heap.UnionWith(rooms.Select(room => room.Form).OfType<CppForm>());
         rooms.Clear();
       }

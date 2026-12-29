@@ -419,6 +419,34 @@ public sealed class CppFrameArrayTests {
     Assert.That(source, Does.Not.Contain("std::array<"));
   }
 
+  /// <summary>A function value runs one of those the module makes: no reason to keep an array on the heap unless that one comes back (#4352).</summary>
+  [TestCase("Lambda", true)]
+  [TestCase("Method", true)]
+  [TestCase("Bound", true)]
+  [TestCase("LambdaBack", false)]
+  [TestCase("MethodBack", false)]
+  [TestCase("BoundBack", false)]
+  [TestCase("Own", false)]
+  [TestCase("Given", false)]
+  [TestCase("Steps", false)]
+  [Category("Slow")]
+  public void ACallOfAFunctionValue_IsNoCallOfTheFunction(string name, bool isInFrame) {
+    const string body = "{ var a = new int[2]; a[1] = i; return {0} + a[1]; }";
+    var function = name switch {
+      "Lambda" => "static Func<int, int> Make() => x => x * 3; public static int F(int i) " + body.Replace("{0}", "Make()(i)"),
+      "Method" => "static int Three(int x) => x * 3; static Func<int, int> Make() => Three; public static int F(int i) " + body.Replace("{0}", "Make()(i)"),
+      "Bound" => "static Func<int, int> Make() => new Times(3).Of; public static int F(int i) " + body.Replace("{0}", "Make()(i)"),
+      "LambdaBack" => "static Func<int, int> Make() => x => x > 3 ? F(x - 3) : x; public static int F(int i) " + body.Replace("{0}", "Make()(i)"),
+      "MethodBack" => "static int Less(int x) => x > 3 ? F(x - 3) : x; static Func<int, int> Make() => Less; public static int F(int i) " + body.Replace("{0}", "Make()(i)"),
+      "BoundBack" => "static Func<int, int> Make() => new Times(3).Back; public static int F(int i) " + body.Replace("{0}", "Make()(i)"),
+      "Own" => "public static int F(int i) { Func<int, int> g = x => x + 1; var a = new int[2]; a[1] = i; return g(i) + a[1]; }",
+      "Given" => "public static int G(Func<int, int> g, int i) " + body.Replace("{0}", "g(i)") + " static int Three(int x) => x * 3; public static int F(int i) => G(Three, i);",
+      _ => "static IEnumerable<int> Up(int n) { for (var k = 0; k < n; ++k) yield return k; } public static int F(int i) { var a = new int[2]; a[1] = i; foreach (var x in Up(i)) a[0] += x; return a[0] + a[1]; }"
+    };
+    var source = Source(ImportCSharp("using System; using System.Collections.Generic; public sealed class Times { private readonly int _k; public Times(int k) { _k = k; } public int Of(int x) => x * _k; public int Back(int x) => x > 3 ? Values.F(x - _k) : x; } public static class Values { " + function + " }"), CppProfile.Cpp20);
+    Assert.That(source.Contains("std::array<std::int32_t, 2> a{}", StringComparison.Ordinal), Is.EqualTo(isInFrame), source);
+  }
+
   /// <summary>Test design 5: one page for all arrays of a function, in the order they are declared.</summary>
   [TestCase(1024, 1, "a")]
   [TestCase(1023, 4, "a b")]
