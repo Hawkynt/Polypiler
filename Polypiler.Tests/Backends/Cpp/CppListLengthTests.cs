@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Backends.Cpp;
@@ -220,6 +221,57 @@ public sealed class CppListLengthTests {
       Plain(Make(To(IrType.I32, R(W), IrConversion.Trap)), If(Less(To(IrType.I64, R(K)), R(W)), Write()));
       Tested(Make(To(IrType.I32, R(W))), If(Less(To(IrType.I64, R(K)), R(W)), Write()));
       Tested(Make(To(IrType.I32, R(D), IrConversion.Trap)), If(Less(To(IrType.F64, R(K)), R(D)), Write()));
+    });
+  }
+
+  private static CppLengthTerm? Term(IrExpr value) => CppLengthTerm.Of(value, reference => reference.Local == J ? null : reference, new HashSet<string> { "hidden" });
+
+  /// <summary>Test design of #4212, 4: the lists and arrays whose length is one, and what is no number with a name.</summary>
+  [Test]
+  public void ATerm_IsMadeOfWhatHasAName() {
+    var box = new IrStructType("Box");
+    var (row, list, hidden) = (new IrField("row", Row, false), new IrField("list", Ints, false), new IrField("hidden", Ints, false));
+    box.Define([row, list, hidden]);
+    var held = R(L("b", IrType.Struct(box)));
+    IrExpr Counted(IrExpr of) => Op(IrCollectionOp.ListCount, IrType.I32, of);
+    var (rows, lists) = (new IrGlobalRef(new("rows", Row, new IrNewArray(Row, I(1)))), new IrGlobalRef(new("lists", Ints, Listed(1))));
+    Assert.Multiple(() => {
+      Assert.That(Term(new IrArrayLength(new IrFieldLoad(held, row)))!.HasCount, Is.False);
+      Assert.That(Term(new IrArrayLength(rows))!.HasCount, Is.False);
+      Assert.That(Term(Counted(new IrFieldLoad(held, list)))!.HasCount, Is.True);
+      Assert.That(Term(Counted(lists))!.HasCount, Is.True);
+      Assert.That(Term(Counted(new IrFieldLoad(held, hidden))), Is.Null);
+      Assert.That(Term(Counted(Listed(2))), Is.Null);
+      Assert.That(Term(new IrArrayLength(new IrNewArray(Row, I(2)))), Is.Null);
+      Assert.That(Term(Op(IrCollectionOp.ListGet, IrType.I32, R(Y), I(0))), Is.Null);
+      Assert.That(Term(new IrFieldLoad(new IrStructDefault(IrType.Struct(box)), row)), Is.Null);
+      Assert.That(Term(new IrUnary(IrUnaryOp.LogicalNot, B(true))), Is.Null);
+      Assert.That(Term(new IrUnary(IrUnaryOp.Negate, R(J))), Is.Null);
+      Assert.That(Term(new IrConvert(IrType.U8, R(J))), Is.Null);
+      Assert.That(Term(Bin(IrBinaryOp.Add, R(J), I(1))), Is.Null);
+      Assert.That(Term(Bin(IrBinaryOp.Add, R(N), R(J))), Is.Null);
+      Assert.That(Term(Less(R(N), I(1))), Is.Null);
+      Assert.That(Term(Enumerable.Range(0, 60).Aggregate((IrExpr)R(N), (sum, _) => Plus(sum, 1))), Is.Null, "too long to remember");
+      Assert.That(Term(R(N))!.Equals(null), Is.False);
+    });
+  }
+
+  /// <summary>Test design of #4212, 6: the types a number goes through.</summary>
+  [Test]
+  public void ATerm_LeavesOutTheConversionsThatKeepEveryNumber() {
+    var kind = IrType.Enum(new IrEnumType("Kind", IrType.I32, [new("Low", 3)]));
+    static IrExpr To(IrType type, IrExpr value, IrConversion contract = IrConversion.Wrap) => new IrConvert(type, value, contract);
+    var (n, w) = (R(N), R(W));
+    Assert.Multiple(() => {
+      Assert.That(Term(To(IrType.I64, n)), Is.EqualTo(Term(n)));
+      Assert.That(Term(To(IrType.F64, n)), Is.EqualTo(Term(n)));
+      Assert.That(Term(To(IrType.U8, n, IrConversion.Trap)), Is.EqualTo(Term(n)));
+      Assert.That(Term(To(IrType.F64, w)), Is.Not.EqualTo(Term(w)));
+      Assert.That(Term(To(IrType.F32, n)), Is.Not.EqualTo(Term(n)));
+      Assert.That(Term(To(IrType.U32, n)), Is.Not.EqualTo(Term(n)));
+      Assert.That(Term(To(kind, n)), Is.Not.EqualTo(Term(n)));
+      Assert.That(Term(To(IrType.I32, R(L("e", kind)))), Is.Not.EqualTo(Term(R(L("e", kind)))));
+      Assert.That(Term(To(IrType.I32, R(D), IrConversion.Trap)), Is.Not.EqualTo(Term(R(D))));
     });
   }
 
