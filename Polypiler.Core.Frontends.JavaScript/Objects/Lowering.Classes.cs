@@ -220,7 +220,11 @@ internal sealed partial class Lowering {
 
   /// <summary>A property read of an object: a field, or the call of a getter.</summary>
   private IrExpr Property(MemberExpression member, ClassModel owner, IrExpr? held = null) {
-    var key = Binder.KeyOf(member) ?? throw this.Unsupported(member, "a computed member name");
+    // The key a copy by key binds the property to, read as a plain field (#2955); any other string key, by a dispatch.
+    if (Binder.KeyOf(member) is null && types.BoundKey(member) is null && this.KeyedField(member, owner, held) is { } keyed)
+      return keyed;
+
+    var key = Binder.KeyOf(member) ?? types.BoundKey(member) ?? throw this.Unsupported(member, "a computed member name");
     // A field derived classes declare accessors over is read through the getter of the object's class (#1402).
     if (owner.Field(key) is { Getter: { } virtualGetter } read)
       return this.Site(new IrMethodCall(read.Ir!.Type, virtualGetter, (held ?? this.Expression(member.Object)), []) { Kind = IrMethodCallKind.Virtual }, member);
@@ -238,8 +242,52 @@ internal sealed partial class Lowering {
       return this.Site(new IrMethodCall(types.ModelOf(getter).ReturnType, ClassModel.MethodOf(getter), (held ?? this.Expression(member.Object)), []) { Kind = Dispatch(ClassModel.MethodOf(getter)) }, member);
 
     // A property a class below declares is read of the object as one of that class (#2437).
-    if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declaring(owner, key) is { } below)
-      return this.Property(member, below, new IrCast(IrType.Object(below.Ir), this.Expression(member.Object)));
+    if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declaring(owner, key) is { } below) {
+      if (!types.MadeAbove(owner, below))
+        return this.Property(member, below, new IrCast(IrType.Object(below.Ir), this.Expression(member.Object)));
+
+      // Where the file makes objects of a class above, one of them reads the property as undefined, as JavaScript does, and the read
+      // tests the class rather than trap (#2931). Null, or a variable nothing was assigned to, is no such object: it goes on to the
+      // read, which throws as JavaScript's does.
+      var reached = types.Of(member);
+      var type = reached.Ir is { IsOptional: true } or { IsNullable: true } ? reached.Ir
+        : throw this.Unsupported(member, $"the property {key} only a class below {owner.Name} has, of an object that may be one of {owner.Name}");
+      var into = new List<IrStmt>();
+      var target = this.Once(this.Expression(member.Object), into);
+      var present = this.To(new Typed(this.Property(member, below, new IrCast(IrType.Object(below.Ir), target)), reached.Present), type, member);
+      IrExpr absent = type.IsOptional ? None(type, true) : new IrNull(type);
+      IrExpr has = new IrTypeTest(target, IrType.Object(below.Ir));
+      if (types.Of(member.Object).IsAbsent || this._model.Bindings.GetValueOrDefault(member.Object) is Variable { IsUninitialized: true })
+        has = new IrBinary(IrBinaryOp.LogicalOr, new IrIsNull(target), has);
+
+      var chosen = new IrConditional(has, present, absent);
+      return into.Count == 0 ? chosen : new IrBlockValue(new IrBlock(into), chosen);
+    }
+
+    // One that unrelated classes below declare alike is read as the one the object is, tested in turn (#3556). Where the file makes
+    // no object of none of them, the last is cast, which null passes on to the read; where it does, such an object reads undefined,
+    // as one of a class above does (#2931).
+    if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declarings(owner, key) is { Count: > 1 } siblings) {
+      var (first, again) = this.Bound(this.Expression(member.Object));
+      var reads = siblings.Select(type => (Class: IrType.Object(type.Ir), Read: this.Property(member, type, new IrCast(IrType.Object(type.Ir), again)))).ToList();
+      if (reads.Select(read => read.Read.Type).Distinct().Count() > 1)
+        throw this.Unsupported(member, $"the property {key} of {owner.Name}, which the classes below declare as {string.Join(" and ", reads.Select(read => JsType.Spell(read.Read.Type)).Distinct())}");
+
+      IrExpr chain = reads[^1].Read;
+      var last = reads.Count - 1;
+      if (types.MadeOutside(owner, siblings)) {
+        var reached = types.Of(member);
+        var type = reached.Ir is { IsOptional: true } or { IsNullable: true } ? reached.Ir
+          : throw this.Unsupported(member, $"the property {key} only classes below {owner.Name} have, of an object that may be none of them");
+        reads = [.. reads.Select(read => (read.Class, Read: this.To(new Typed(read.Read, reached.Present), type, member)))];
+        chain = type.IsOptional ? None(type, true) : new IrNull(type);
+        last = reads.Count;
+      }
+
+      for (var index = last - 1; index >= 0; --index)
+        chain = new IrConditional(new IrTypeTest(index == 0 ? first : again, reads[index].Class), reads[index].Read, chain);
+      return chain;
+    }
 
     throw this.Unsupported(member, owner.Member(MemberKind.Method, key) is not null
       ? "a method taken from its object"
@@ -338,6 +386,58 @@ internal sealed partial class Lowering {
       Kind = called.IsVirtual ? IrMethodCallKind.Base : IrMethodCallKind.Direct
     };
   }
+
+  /// <summary>
+  /// <c>super.m(…)</c> as a statement where no class of the file above has <c>m</c> (#3691): <c>super.m</c> is <c>undefined</c>, so
+  /// the call evaluates its arguments, in order, and then throws node's TypeError (ECMA-262 §13.3.7.1, §13.3.6.2). The throw is
+  /// a call of a function of the module, as no target sees a statement behind it it would call unreachable. Where node may find
+  /// something under the key it is refused as before (<see cref="MayInherit"/>).
+  /// </summary>
+  private bool MissingSuper(CallExpression call, List<IrStmt> into) {
+    if (call.Callee is not MemberExpression { Object: Super, Computed: false }
+        || Inheritance.Of(call, this._model.Candidate.Class, types.Names.ClassNamed) is not { Member: null, IsConstructor: false, Receiver: null } reference
+        || MayInherit(reference.Owner, reference.Key, this._model.Candidate.IsStatic))
+      return false;
+
+    // An argument that does nothing - a constant, a function, a read - is left out. An assignment and a call are statements of their
+    // own; the value of anything else goes into a variable, as not every target takes an operator or a ?: as a statement.
+    foreach (var argument in call.Arguments.Where(argument => argument is not (Acornima.Ast.Literal or FunctionExpression or ArrowFunctionExpression or ThisExpression) && types.Names.Callee(argument) is null)) {
+      if (argument is AssignmentExpression or UpdateExpression) {
+        this.Effect(argument, into);
+        continue;
+      }
+
+      var effect = this.Expression(argument);
+      if (effect is IrCall or IrMethodCall)
+        into.Add(new IrExprStmt(effect));
+      else if (effect is not (IrNull or IrStrConst) && !IrPurity.IsPure(effect))
+        this.Once(effect, into);
+    }
+
+    var name = $"$notFunction_{reference.Key}";
+    if (this._notFunctions.Add(name))
+      this.Callbacks.Add(new IrFunction(name, false, IrType.Void, [], [], new IrBlock([
+        new IrThrow(new IrNew(IrType.Object(IrExceptionClass.NullReferenceException), IrExceptionClass.Constructor(IrExceptionClass.NullReferenceException, 1),
+          [new IrStrConst($"(intermediate value).{reference.Key} is not a function")]))])));
+
+    into.Add(new IrExprStmt(new IrCall(name, IrType.Void, [])));
+    return true;
+  }
+
+  /// <summary>
+  /// Whether <c>super.key</c> may be something although no class above declares the method: a class of the library has members of
+  /// its own, a class handed to other code may have been given some, an accessor runs, a static field may hold a function, and
+  /// every prototype ends at <c>Object.prototype</c>, every class at <c>Function.prototype</c>.
+  /// </summary>
+  private static bool MayInherit(ClassModel above, string key, bool isStatic)
+    => _prototypeNames.Contains(key) || isStatic && _functionNames.Contains(key)
+      || above.Lineage.Any(type => type.IsLibrary || type.IsHandedOn || isStatic && type.Statics.ContainsKey(key) || type.Members.Any(member => member.Key == key && member.IsStatic == isStatic));
+
+  /// <summary>The names of <c>Function.prototype</c> whose read gives a function or throws an error of its own.</summary>
+  private static readonly string[] _functionNames = ["call", "apply", "bind", "caller", "arguments"];
+
+  /// <summary>The functions that throw the TypeError of a call of a method no class above has, by name (#3691).</summary>
+  private readonly HashSet<string> _notFunctions = [];
 
   /// <summary>
   /// <c>C.prototype.m.call(o, …)</c> (#2616): the method of C itself, not an override, runs on an object of C or of a class below it.

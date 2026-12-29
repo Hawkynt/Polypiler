@@ -21,11 +21,17 @@ internal sealed partial class Lowering {
   /// </summary>
   private List<IrExpr> Arguments(IMethodSymbol method, IReadOnlyList<ArgumentSyntax> arguments, SyntaxNode node) {
     var values = new IrExpr?[method.Parameters.Length];
+    var handed = new List<(IParameterSymbol Parameter, Cursor Cursor, ExpressionSyntax Named)>();
     var written = new List<(int Position, IrExpr Value)>();
     for (var index = 0; index < arguments.Count; ++index) {
       var position = arguments[index].NameColon is { Name.Identifier.ValueText: var name } ? method.Parameters.First(parameter => parameter.Name == name).Ordinal : index;
       if (position >= values.Length)
         throw new UnsupportedException(node, "a params parameter");
+
+      if (this.HandedCursor(method.Parameters[position]) is { } cursor) {
+        handed.Add((method.Parameters[position], cursor, arguments[index].Expression));
+        continue;
+      }
 
       written.Add((position, values[position] = this.Argument(arguments[index], method.Parameters[position])));
     }
@@ -35,7 +41,12 @@ internal sealed partial class Lowering {
     if (moving.Zip(moving.Skip(1)).Any(pair => pair.First.Position > pair.Second.Position) && !moving.All(argument => Simple(argument.Value)))
       throw new UnsupportedException(node, "named arguments with effects in an order other than that of the parameters");
 
-    return [.. values.Select((value, index) => value ?? this.LeftOut(method.Parameters[index], node))];
+    // C# passes where a cursor is, so its fields are read behind the other arguments.
+    this.RefuseSecondNames(handed, arguments);
+    return [
+      .. values.Select((value, index) => (Value: value, Parameter: method.Parameters[index])).Where(entry => this.HandedCursor(entry.Parameter) is null).Select(entry => entry.Value ?? this.LeftOut(entry.Parameter, node)),
+      .. handed.OrderBy(entry => entry.Parameter.Ordinal).SelectMany(entry => this.HandedArguments(entry.Cursor, entry.Parameter, entry.Named))
+    ];
   }
 
   /// <summary>The arguments of a call that passes by value only, such as one through a delegate or of a method of an object.</summary>
