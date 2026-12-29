@@ -132,6 +132,14 @@ into a narrower variable wraps there. `PRINT`, `STR$` and `WRITE` write every di
 (`ExactIntegerText`), where pb35 prints it as a real. Under `$ERROR OVERFLOW ON` the typing stays
 PowerBASIC 3.5's in both dialects.
 
+pb36's `ENUM Name [AS type] ... END ENUM` and `TYPE Name AS type` (#4242, docs/PB36-LANGUAGE.md "ENUM
+blocks", "Type aliases") name types before anything is lowered: an alias resolves to what it names, chains
+transitively, and an `ENUM` names its type, `INTEGER` without `AS`. A name that is a type already, a
+keyword or a `TYPE` among them, is refused, and so is a chain that comes back to itself. The members are
+constants of the enum's type that count up from 0 or from the value set before, a later one of the same
+name replacing the earlier; a member folds to its constant wherever it is read, bounds and `CASE` labels
+included, unless a variable of its name is in scope.
+
 ## Output
 
 `PRINT` writes a number as `STR$` does, with a space after it; `;` and `,` separators, `TAB` and `SPC`

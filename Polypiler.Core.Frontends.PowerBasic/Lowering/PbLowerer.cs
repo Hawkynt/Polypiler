@@ -104,6 +104,12 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
   private readonly Dictionary<string, PbRecord> _records = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<string, PbValue> _equates = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>pb36's type aliases and the names of its <c>ENUM</c>s (#4242), each the type it names.</summary>
+  private readonly Dictionary<string, PbTypeRef> _aliases = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>The members of pb36's <c>ENUM</c>s (#4242), each the constant it folds to.</summary>
+  private readonly Dictionary<string, PbValue> _members = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<string, PbSignature> _procedures = new(StringComparer.OrdinalIgnoreCase);
   private readonly List<IrGlobal> _globals = [];
   private readonly HashSet<string> _moduleNames = new(StringComparer.OrdinalIgnoreCase);
@@ -200,7 +206,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
   /// <summary>The statements of the main program: all but the procedures and the declarations.</summary>
   private static List<PbStatement> MainBody(IReadOnlyList<PbStatement> statements)
-    => [.. statements.Where(statement => statement is not (PbProcedure or PbTypeDeclaration or PbDefType or PbEquate or PbDeclare))];
+    => [.. statements.Where(statement => statement is not (PbProcedure or PbTypeDeclaration or PbDefType or PbEquate or PbDeclare or PbTypeAlias or PbEnum))];
 
   /// <summary>The declarations of the program before any statement is lowered: <c>DEFtype</c>s, <c>TYPE</c>s, equates, procedures, the main program's variables and the <c>DATA</c> of the whole program.</summary>
   private void Collect(IReadOnlyList<PbStatement> statements) {
@@ -230,6 +236,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         this._bases[statement] = current;
       }
     }
+
+    this.DeclareAliases(statements);
 
     // a TYPE's array fields take their lower bounds from OPTION BASE, and its bounds may be equates
     foreach (var type in statements.OfType<PbTypeDeclaration>())
@@ -349,6 +357,43 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     this._records[declaration.Name] = record;
   }
 
+  /// <summary>
+  /// pb36's type aliases and <c>ENUM</c>s (#4242, docs/PB36-LANGUAGE.md "ENUM blocks", "Type aliases"): a name that
+  /// is a type already is refused, and so is a chain of aliases that comes back to itself. An <c>ENUM</c> names
+  /// its type, <c>INTEGER</c> without <c>AS</c>; its members count up from 0 or from the value set before.
+  /// </summary>
+  private void DeclareAliases(IReadOnlyList<PbStatement> statements) {
+    var records = statements.OfType<PbTypeDeclaration>().Select(record => record.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    foreach (var statement in statements) {
+      var (name, type) = statement switch {
+        PbTypeAlias alias => (alias.Name, alias.Type),
+        PbEnum enumeration => (enumeration.Name, enumeration.Type ?? new PbTypeRef("INTEGER", null, enumeration.At)),
+        _ => (null, null)
+      };
+      if (name is null)
+        continue;
+      if (PbType.OfKeyword(name) is not null || records.Contains(name) || !this._aliases.TryAdd(name, type!))
+        throw this.Unresolved(statement.At, $"duplicate type name '{name}'");
+    }
+
+    foreach (var (name, type) in this._aliases) {
+      var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { name };
+      for (var next = type; this._aliases.TryGetValue(next.Name, out var target); next = target)
+        if (!seen.Add(next.Name))
+          throw this.Unresolved(type.At, $"type alias '{name}' is circular");
+    }
+
+    foreach (var enumeration in statements.OfType<PbEnum>()) {
+      var type = this.TypeOf(enumeration.Name, "", this._aliases[enumeration.Name], enumeration.At);
+      var next = 0L;
+      foreach (var member in enumeration.Members) {
+        var value = member.Value is { } written ? this.ConstantInteger(written, member.At) : next;
+        this._members[member.Name] = new(new IrConst(type.Ir, IrOperators.Wrap(type.Ir, value)), type);
+        next = value + 1;
+      }
+    }
+  }
+
   /// <summary>The type of a name: its <c>AS</c> clause, else its suffix, else the default of its first letter.</summary>
   private PbType TypeOf(string name, string suffix, PbTypeRef? declared, PbAt at) {
     // a pointer is the DWORD of a segment and an offset; what it points at must be a type
@@ -370,6 +415,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
       if (PbType.OfKeyword(declared.Name) is { } keyword)
         return keyword;
+      if (this._aliases.TryGetValue(declared.Name, out var aliased))
+        return this.TypeOf(name, suffix, aliased, at);
       if (this._records.TryGetValue(declared.Name, out var record))
         return record.Union ?? PbType.Of(record);
       throw this.Unresolved(declared.At, $"the type '{declared.Name}' is not declared");

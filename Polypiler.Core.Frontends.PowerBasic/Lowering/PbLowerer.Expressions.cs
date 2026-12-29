@@ -632,6 +632,10 @@ internal sealed partial class PbLowerer {
     if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && function.Name.Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
       return new(result.Load(), result.Type);
 
+    // a member of a pb36 ENUM (#4242) unless a variable of its name is in scope
+    if (name.Suffix.Length == 0 && this._members.TryGetValue(name.Name, out var member) && !this.IsVariable(name))
+      return member;
+
     if (this.ProcedureOf(name.Name) is { IsFunction: true } called && !this.IsVariable(name))
       return this.Call(called, [], name.At);
 

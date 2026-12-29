@@ -281,7 +281,7 @@ internal sealed partial class PbLowerer {
         break;
       case PbMeta { Name: "LINK" }:
         throw this.Unsupported(at, "$LINK of an object file, or of a unit whose source is not beside it");
-      case PbData or PbMeta or PbOptionBase or PbProcedure or PbTypeDeclaration or PbDeclare or PbDefType or PbEquate:
+      case PbData or PbMeta or PbOptionBase or PbProcedure or PbTypeDeclaration or PbDeclare or PbDefType or PbEquate or PbTypeAlias or PbEnum:
         break;
       default:
         throw this.Unsupported(at, statement.GetType().Name);
