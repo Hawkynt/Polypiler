@@ -121,6 +121,8 @@ public sealed class JvmWordArrayFieldsTests {
   [TestCase("class A { #w; constructor(n) { this.#w = [cut(BigInt(n)), 2n]; } run() { this.#w[0] = cut(this.#w[0] * 3n); return this.#w[0] + this.#w[1]; } }", "return new A(n).run().toString();", "A._w", TestName = "AnArrayField_ThatIsPrivate")]
   [TestCase("class A { constructor(n) { this.w = [cut(BigInt(n)), 2n]; } run() { this.w[0] = cut(this.w[0] * 3n); return this.w[0] + this.w[1]; } }", "return new A(n).run().toString();", "", TestName = "AnArrayField_WithAPublicName")]
   [TestCase("class A { constructor(n) { /** @type {bigint[]} */ this._w = []; for (let i = 0; i < 5; i++) this._w.push(cut(BigInt(n + i))); } run() { this._w.pop(); return this._w[0] * 7n + this._w[3] + BigInt(this._w.length); } }", "return new A(n).run().toString();", "A._w", TestName = "AListField_ThatGrows")]
+  [TestCase("class A { constructor(n) { /** @type {bigint[]} */ this._w = []; for (let i = 0; i < n % 3; i++) this._w.push(cut(BigInt(n + i))); } run() { const last = this._w.pop(); return last === undefined ? 7n : last * 5n + BigInt(this._w.length); } }", "return new A(n).run().toString();", "", TestName = "AListField_WhoseLastElementIsUsed")]
+  [TestCase("class A { constructor(n) { /** @type {bigint[]} */ this._w = [cut(BigInt(n))]; } run() { this._w.pop(); this._w.pop(); this._w.push(3n); return this._w[0] + BigInt(this._w.length); } }", "return new A(n).run().toString();", "A._w", TestName = "AListField_PoppedWhenEmpty")]
   [TestCase("class A { " + Pair + " run() { const w = this._w; w[1] = cut(w[0] * 5n); this._w[0] = 9n; return w[0] * 1000n + this._w[1]; } }", "return new A(n).run().toString();", "A._w", TestName = "AnArrayField_WithAnotherName")]
   [TestCase("class A { constructor(n) { this._w = [cut(BigInt(n)), 2n]; this._u = this._w; } run() { this._u[1] = 11n; this._w = [this._w[1], this._u[0]]; return this._w[0] * 1000n + this._w[1]; } }", "return new A(n).run().toString();", "A._w A._u", TestName = "AnArrayField_StoredIntoAnother")]
   [TestCase("class A { constructor(n) { this._w = [cut(BigInt(n)), 2n]; this._u = this._w; } run() { this._u[1] = 1n << 70n; return this._w[1] + this._w[0]; } }", "return new A(n).run().toString();", "", TestName = "AnArrayField_WidenedThroughAnother")]
@@ -143,6 +145,18 @@ public sealed class JvmWordArrayFieldsTests {
     Assert.That(module.Types.SelectMany(type => type.Fields), Is.EqualTo(before).Using<IrField>(ReferenceEqualityComparer.Instance.Equals));
     RunsAs(module);
   }
+
+  /// <summary>
+  /// An optional BigInt (#2850) is the reference, null for none: made, tested, unwrapped, taken off a list, and the left side of <c>??</c>.
+  /// The interpreter is the oracle of <see cref="RunsAs"/>; the numbers are wider than any box.
+  /// </summary>
+  [TestCase("const x = maybe(n); if (x === null) return 'none'; return (x + 1n).toString();")]
+  [TestCase("const x = maybe(n); return (x ?? 9n).toString();")]
+  [TestCase("const x = maybe(n); return x ? 'true' : 'false';")]
+  [TestCase("const x = maybe(n); try { return (1n + x).toString(); } catch (e) { return 'throws'; }")]
+  [TestCase("/** @type {bigint[]} */ const w = []; for (let i = 0; i < n % 4; i++) w.push(BigInt(i) << 70n); const last = w.pop(), first = w.shift(); return (last === undefined ? '-' : last.toString()) + (first === undefined ? '-' : first.toString()) + w.length;")]
+  public void AnOptionalBigInt_IsTheReference(string body)
+    => RunsAs(Same(Script($"/** @param {{number}} n @returns {{bigint|null}} */\nfunction maybe(n) {{ return n % 2 === 0 ? null : BigInt(n) << 70n; }}\nexport function f(n) {{ {body} }}")));
 
   private static IrModule Sharp(string source) {
     var imported = Polypiler.Core.Frontends.CSharp.CSharpFrontend.Import("Words.cs", "using System; using System.Collections.Generic;\n" + source);

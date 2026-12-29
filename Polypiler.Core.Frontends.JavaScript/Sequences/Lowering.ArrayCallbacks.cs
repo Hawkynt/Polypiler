@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Acornima.Ast;
 using Polypiler.Core.Frontends.JavaScript.Inference;
+using Polypiler.Core.Frontends.JavaScript.Semantics;
 using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Frontends.JavaScript;
@@ -50,6 +51,10 @@ internal sealed partial class Lowering {
     // A typed array maps into one of its own kind, which converts what the callback returns; a double needs no conversion.
     if (receiver.IsView || (!receiver.IsPlain && method is "map" or "flatMap" && receiver.Element!.Ir != IrType.F64))
       throw this.Unsupported(call, $"{method} of {receiver.Describe()}");
+
+    // So does a place an Array and a typed array of one array type both reach (#2344): the Array's map would keep what the typed array wraps.
+    if (receiver.IsMixed && method is "map" or "flatMap" && receiver.Element!.Ir != IrType.F64)
+      throw this.Unsupported(call, $"{method} of a value that is an Array or a typed array");
 
     if (method == "sort" && call.Arguments.Count == 0) {
       if (receiver.IsPlain)
@@ -176,7 +181,8 @@ internal sealed partial class Lowering {
   /// <summary>
   /// A comparator of <c>sort</c> has no effect: ECMA-262 leaves the order of its calls to the engine, so
   /// that an effect would differ between engines and the translation. It assigns to its own locals
-  /// only and calls nothing; a function of the file as a comparator is refused, its body unseen here.
+  /// only and calls nothing but the collation of <c>localeCompare</c> (#3007), which writes nothing; a function of the file as a
+  /// comparator is refused, its body unseen here.
   /// </summary>
   private void CheckComparator(IrExpr comparator, Node node) {
     const string effects = "a sort comparator with effects, whose call order ECMA-262 leaves to the engine";
@@ -190,6 +196,7 @@ internal sealed partial class Lowering {
       _ => false
     });
     var calls = IrTree.Nodes(lambda.Body).Any(expression => expression switch {
+      IrCall { Function: JsHelpers.LocaleCompare } => false,
       IrCall or IrInvoke or IrMethodCall or IrNew => true,
       IrStep { Target: IrLocalRef reference } => !own.Contains(reference.Local),
       IrStep => true,
