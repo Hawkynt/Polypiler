@@ -39,6 +39,8 @@ internal sealed class Nullness {
     IrConditional choice => this.MayBeNull(function, choice.WhenTrue) || this.MayBeNull(function, choice.WhenFalse),
     IrCast cast => this.MayBeNull(function, cast.Value),
     IrCollection { Op: IrCollectionOp.ListGet } read => this._elements.Contains(read.Arguments[0].Type),
+    // A map's value found, which TryGetValue gives where it finds the key: null only where the map holds null (#3188).
+    IrCollection { Op: IrCollectionOp.MapGet } read => this._elements.Contains(read.Arguments[0].Type),
     _ => true
   };
 
@@ -74,6 +76,10 @@ internal sealed class Nullness {
               break;
             case IrAssign assign when IsReference(assign.Local.Type) && facts.MayBeNull(function.Name, assign.Value):
               changed |= facts._variables.Add((function.Name, assign.Local));
+              break;
+            // A loop over a collection that may hold null meets it (#3188): a map's in its values.
+            case IrForEachCollection loop when (loop.Collection.Type.Kind == IrTypeKind.Map ? loop.Value : loop.Element) is { } met && IsReference(met.Type) && facts._elements.Contains(loop.Collection.Type):
+              changed |= facts._variables.Add((function.Name, met));
               break;
             case IrReturn { Value: { } value } when IsReference(function.ReturnType.IsAsync ? function.ReturnType.Element! : function.ReturnType) && facts.MayBeNull(function.Name, value):
               changed |= facts._results.Add(function.Name);
