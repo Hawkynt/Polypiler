@@ -491,6 +491,34 @@ public sealed class CppFrameArrayTests {
     Assert.That(source.Contains("std::array<", StringComparison.Ordinal), Is.EqualTo(isInFrame), source);
   }
 
+  /// <summary>Test design of #4435: functions of the module around those legalization copies from the libraries, whose small arrays are in the frame.</summary>
+  private const string OfLibrary = """
+    using System;
+    public static class Angles {
+      public static long Cosine(int i) => BitConverter.DoubleToInt64Bits(Math.Cos(i * 100000.0 + 0.5));
+      public static long Sine(int i) => BitConverter.DoubleToInt64Bits(Math.Sin(i * 0.4)) ^ BitConverter.DoubleToInt64Bits(Math.Sin(i * -1e300));
+      public static long Zeros(int i) => BitConverter.DoubleToInt64Bits(Math.Sin(i > 0 ? 0.0 : -0.0)) ^ BitConverter.DoubleToInt64Bits(Math.Cos(i > 0 ? 0.0 : -0.0));
+      public static int Numbers(int i) { var x = i > 0 ? double.PositiveInfinity : double.NaN; return (double.IsNaN(Math.Cos(x)) ? 1 : 0) + (double.IsNaN(Math.Sin(x)) ? 2 : 0) + (double.IsNaN(Math.Pow(x, 2.5)) ? 4 : 0); }
+      public static long Power(int i) => BitConverter.DoubleToInt64Bits(Math.Pow(i + 1.5, 3.25)) ^ BitConverter.DoubleToInt64Bits(Math.Pow(i * 0.3 + 2.0, i * -7.7));
+    }
+    """;
+
+  [Test, Category("Slow")]
+  public void AnArrayOfALibraryFunction_IsInTheFrame([Values] CppStandard standard) {
+    var source = Check(OfLibrary, standard);
+    Assert.Multiple(() => {
+      Assert.That(source, Does.Contain("  std::array<double, 1> reduced{};\n").And.Contain("static std::int32_t float_trig_reduce_large(double x, std::array<double, 1>& reduced)"), "one its callee writes");
+      Assert.That(source, Does.Contain("static std::array<std::uint64_t, 4> float_pow_dint_at("), "one a callee gives");
+      Assert.That(Vectors(source), Is.Empty);
+    });
+  }
+
+  /// <summary>Test design of #4435, 4: the array a public function gives is none of the library, and stays one.</summary>
+  [Test]
+  public void AnArrayOthersSeeBesideALibraryFunction_StaysOnTheHeap()
+    => Assert.That(Source(Legalize(ImportCSharp("using System; public static class Angles { public static double[] F(int i) => new[] { Math.Cos(i * 100000.0) }; }"), CppProfile.Cpp20), CppProfile.Cpp20),
+      Does.Contain("std::vector<double> f(std::int32_t i)").And.Contain("  std::array<double, 1> reduced{};\n"));
+
   /// <summary>Test design 5: one page for all arrays of a function, in the order they are declared.</summary>
   [TestCase(1024, 1, "a")]
   [TestCase(1023, 4, "a b")]
