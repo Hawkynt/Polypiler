@@ -41,6 +41,10 @@ internal sealed partial class Lowering {
     if (type == IrType.Void)
       throw this.Unsupported(node, $"the undefined of {types.Text(node)} inside an expression");
 
+    // A BigInt or a Number (#3015) goes in by its tag: the member it holds as that kind's own (#4184).
+    if (value.Type.IsBigOrNumber && type.UnionType is not null)
+      return this.Split(value, part => this.Boxed(part, node));
+
     if (HoldsBoth(type)) {
       // An optional of both missing values says which one it holds (#2029).
       var (held, test) = this.Bound(expr);
