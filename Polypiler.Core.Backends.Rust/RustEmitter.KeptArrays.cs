@@ -146,6 +146,13 @@ public static partial class RustEmitter {
         || this._arrays.Values.Any(facts => facts.FieldAliases.Any(alias => alias.Value.Field == field && facts.MutableLocals.Contains(alias.Key)));
     }
 
+    /// <summary>Whether any function of the module writes the elements of the arrays a field holds, whatever object it is of.</summary>
+    private bool ElementsWritten(IrField field) {
+      bool Loads(IrExpr array) => array is IrFieldLoad load && load.Field == field;
+      return this._module.Functions.Any(function => IrClosures.Within(function.Body).Any(statement => this.WritesArray(statement, Loads)))
+        || this._arrays.Values.Any(facts => facts.FieldAliases.Any(alias => alias.Value.Field == field && facts.MutableLocals.Contains(alias.Key)));
+    }
+
     /// <summary>
     /// Whether a function that writes a field may write the array the function being written stores there: it writes the field of an
     /// object other than its own, or it is a method of a class some object of which - of the class or one derived from it - runs the

@@ -525,7 +525,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         return this.Grow(model, flow);
       case FlowKind.FieldGrow:
         var member = (MemberExpression)flow.Source!;
-        return this.Of(member.Object).Class?.Field(Binder.KeyOf(member)!) is { } grown && this.Grow(model, flow with { Kind = FlowKind.Grow, Target = grown.Variable });
+        return this.FieldsOf(member).Aggregate(false, (changed, grown) => changed | this.Grow(model, flow with { Kind = FlowKind.Grow, Target = grown.Variable }));
       case FlowKind.ElementGrow:
         return this.ElementGrow(model, flow);
       case FlowKind.Entry:
@@ -552,11 +552,11 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       // An element stored into the Array a field holds joins its elements as one stored into a variable's does (#2438).
       case FlowKind.FieldElement:
         var held = (MemberExpression)flow.Source!;
-        return this.Of(held.Object).Class?.Field(Binder.KeyOf(held)!) is { } array
-          && (this.Apply(model, flow with { Kind = FlowKind.Store, Target = array.Variable })
+        return this.FieldsOf(held).Aggregate(false, (changed, array) => changed
+          | (this.Apply(model, flow with { Kind = FlowKind.Store, Target = array.Variable })
             | (array.Variable.Type is { Kind: JsKind.Array, IsPlain: true, IsGrowable: false } fixedField && !this.Inside(model, array, (AssignmentExpression)flow.Node, held)
               && this.Reach(array.Variable, fixedField.Grown, flow.Node))
-            | this.Holes(model, array, (AssignmentExpression)flow.Node, held));
+            | this.Holes(model, array, (AssignmentExpression)flow.Node, held)));
       case FlowKind.Fill:
         var fill = (CallExpression)flow.Node;
         return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true }

@@ -1189,6 +1189,9 @@ internal sealed partial class Lowering {
     if (tested && value.Expr.Type.IsNullable && (value.Type.IsAbsent || effect && !value.Expr.Type.IsList))
       return new IrUnary(IrUnaryOp.LogicalNot, new IrIsNull(value.Expr));
 
+    if (TestsClass(value.Expr))
+      throw this.Unsupported(node, $"{name} of {types.Text(node)}, which only some of the classes below declare");
+
     if (effect)
       throw this.Unsupported(node, $"{name} of an operand with an effect");
 
