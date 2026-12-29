@@ -184,6 +184,9 @@ internal sealed partial class PbLowerer {
     switch (statement) {
       case PbDefer:
         throw this.Unsupported(at, "DEFER in a body that jumps (a label, GOTO, GOSUB, ON ERROR or RESUME)");
+      case PbAssign assign when this.ConstructorOf(assign) is { } constructor:
+        this.CallStatement(constructor, into);
+        break;
       case PbAssign assign when this.SetterOf(assign) is { } setter:
         this.CallStatement(setter, into);
         break;

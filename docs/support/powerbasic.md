@@ -201,7 +201,8 @@ typing an array without suffix or type from its widest element (#4127),
 one-liners or bodiless over `FIELD`,
 and `PROPERTY P AS T` (#4178),
 `DEFER` run when its block exits,
-also on a fault (#4194).
+also on a fault (#4194),
+constructors `r = Type(args)` and `USING r = Type(args)` or `USING r AS Type` with `r.Dispose` deferred (#4180).
 Not yet:
 devices,
 `ON KEY`,

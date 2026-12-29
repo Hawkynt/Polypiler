@@ -657,6 +657,24 @@ internal sealed partial class PbLowerer {
   }
 
   /// <summary>
+  /// The constructor call a pb36 <c>r = Type(args)</c> is (#4180): the member <c>SUB Type</c> of the record's
+  /// <c>TYPE</c> called with <c>r</c> as <c>THIS</c>, which it overwrites in place; <see langword="null"/> for any
+  /// other assignment.
+  /// </summary>
+  private PbCallStatement? ConstructorOf(PbAssign assign) {
+    var (name, arguments) = assign.Value switch {
+      PbCall { Target: PbName { Suffix: "" } called } call => (called.Name, call.Arguments),
+      _ => (null, (IReadOnlyList<PbExpr>)[])
+    };
+    if (name is null || this.RecordPlace(assign.Target)?.Type.Record is not { } record || !record.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+      return null;
+    var constructor = record.Name + "." + record.Name;
+    return this.ProcedureOf(constructor) is { IsFunction: false, Source.Member: not null }
+      ? new(constructor, "", [assign.Target, .. arguments], assign.At)
+      : throw this.Unresolved(assign.At, $"TYPE {record.Name} has no constructor (a member SUB {record.Name})");
+  }
+
+  /// <summary>
   /// What <c>FIELD</c> stands for inside a pb36 property accessor (#4178): the hidden field of <c>THIS</c> that keeps
   /// the property's value; <see langword="null"/> for any other name and outside accessors.
   /// </summary>

@@ -1,0 +1,73 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using Polypiler.Core.Frontends.PowerBasic;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Tests.Frontends.PowerBasic;
+
+/// <summary>
+/// pb36's <c>TYPE</c> constructors and <c>USING</c> (#4180), as PB-Compiler's docs/PB36-LANGUAGE.md ("Constructors",
+/// "USING") specifies them: <c>r = Type(args)</c> calls the member <c>SUB Type</c> with <c>r</c> as <c>THIS</c>;
+/// <c>USING</c> declares the record and defers its <c>Dispose</c>.
+/// Every expected value and message below is what <c>pbc --platform x64 --dialect pb36</c>
+/// (Hawkynt/PB-Compiler@5db87d643d1250588ca1315018218ce1c33f038e) prints for the same program, except where a
+/// case says otherwise.
+/// </summary>
+[TestFixture]
+public sealed class PowerBasicTypeConstructorTests {
+
+  private static PowerBasicImportResult Import(string source, string dialect)
+    => PowerBasicFrontend.Import("T.BAS", source, new() { Dialect = dialect });
+
+  private static string Run(string source) {
+    var result = Import(source, "pb36");
+    Assert.That(result.Diagnostics, Is.Empty, () => string.Join("\n", result.Diagnostics));
+    var host = new FixedHost([], new Dictionary<string, string>());
+    try {
+      IrInterpreter.InstantiateHosted(result.Module!, host).Call("Main", []);
+    } catch (IrExitException) {
+      // END ends the program.
+    }
+
+    return PowerBasicRun.Normalized(host.Output);
+  }
+
+  private static void AssertRefused(string program, string dialect, string message) {
+    var result = Import(program, dialect);
+    Assert.That((result.Module, result.Diagnostics.Count > 0 && result.Diagnostics[0].Message.Contains(message)), Is.EqualTo(((IrModule?)null, true)), () => string.Join("\n", result.Diagnostics));
+  }
+
+  [TestCase("TYPE Point\n  x AS LONG\n  y AS LONG\n  SUB Point(BYVAL px AS LONG, BYVAL py AS LONG)\n    THIS.x = px\n    THIS.y = py\n  END SUB\nEND TYPE\nDIM p AS Point\np = Point(3, 4)\nPRINT p.x\nPRINT p.y\n", " 3\n 4")]
+  [TestCase("TYPE Point\n  x AS LONG\n  y AS LONG\n  SUB Point(BYVAL px AS LONG, BYVAL py AS LONG)\n    THIS.x = px\n    THIS.y = py\n  END SUB\n  FUNCTION Sum() AS LONG\n    Sum = THIS.x + THIS.y\n  END FUNCTION\nEND TYPE\nDIM p AS Point, q AS Point\np.x = 9\np = Point(3, 4)\nq = Point(p.y, 10)\nPRINT p.x; p.y; q.x; q.y; q.Sum\n", " 3  4  4  10  14")]
+  [TestCase("TYPE Z\n  n AS INTEGER\n  SUB Z()\n    THIS.n = 5\n  END SUB\nEND TYPE\nDIM a AS Z\na.n = 1\na = Z()\nPRINT a.n\n", " 5")]
+  [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\n  SUB Dispose()\n    PRINT \"disposed\"; THIS.Handle\n  END SUB\nEND TYPE\nSUB Work()\n  DIM r AS Res, s AS Res\n  r = Res(42)\n  s = Res(43)\n  PRINT r.Handle; s.Handle\nEND SUB\nWork\n", " 42  43")]
+  [TestCase("TYPE Point\n  x AS LONG\n  SUB Point(BYVAL px AS LONG)\n    THIS.x = px * 2\n  END SUB\nEND TYPE\nDIM ps(1 TO 2) AS Point\nps(2) = Point(4)\nPRINT ps(1).x; ps(2).x\n", " 0  8")]
+  [TestCase("TYPE Point\n  x AS LONG\n  SUB Point(BYVAL px AS LONG)\n    THIS.x = THIS.x + px\n  END SUB\nEND TYPE\nDIM p AS Point\np.x = 10\np = Point(1)\nPRINT p.x\n", " 11")]
+  [TestCase("' @title: USING (scope-guaranteed Dispose)\n' @desc:  USING v = Type(args) constructs and schedules v.Dispose() via DEFER - TRY/FINALLY guarantees it on the fault path too.\nTYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\n  SUB Dispose()\n    PRINT \"disposed\"; THIS.Handle\n  END SUB\nEND TYPE\nSUB Work()\n  USING r = Res(42)\n  PRINT \"using\"; r.Handle\nEND SUB\nWork\n", "using 42\ndisposed 42")]
+  [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\n  SUB Dispose()\n    PRINT \"disposed\"; THIS.Handle\n  END SUB\nEND TYPE\nSUB Work()\n  USING r AS Res\n  PRINT \"using\"; r.Handle\nEND SUB\nWork\n", "using 0\ndisposed 0")]
+  [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\n  SUB Dispose()\n    PRINT \"disposed\"; THIS.Handle\n  END SUB\nEND TYPE\nUSING r = Res(7)\nPRINT \"main\"; r.Handle\n", "main 7\ndisposed 7")]
+  [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\n  SUB Dispose()\n    PRINT \"disposed\"; THIS.Handle\n  END SUB\nEND TYPE\nSUB Work()\n  USING r = Res(5)\n  PRINT \"before\"\n  ERROR 9\nEND SUB\nON ERROR GOTO h\nWork\nPRINT \"back\"\nEND\nh:\nPRINT \"err\"; ERR\nRESUME NEXT\n", "before\ndisposed 5\nerr 9\nback")]
+  [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\n  SUB Dispose()\n    PRINT \"disposed\"; THIS.Handle\n  END SUB\nEND TYPE\nSUB Work()\n  PRINT \"start\"\n  USING r = Res(8)\nEND SUB\nWork\nPRINT \"main\"\n", "start\ndisposed 8\nmain")]
+  public void AConstructorOrUsing_Runs(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  /// <summary>pbc loses the second USING's constructor values (PB-Compiler#1025) and skips Dispose on EXIT SUB (PB-Compiler#1024); the specification, as here, does neither.</summary>
+  [Test]
+  public void TwoUsings_DisposeLastInFirstOut_AlsoOnExitSub()
+    => Assert.That(Run("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\n  SUB Dispose()\n    PRINT \"disposed\"; THIS.Handle\n  END SUB\nEND TYPE\nSUB Work(BYVAL early AS INTEGER)\n  USING r = Res(42)\n  USING s = Res(43)\n  PRINT \"using\"; r.Handle; s.Handle\n  IF early THEN EXIT SUB\n  PRINT \"end\"\nEND SUB\nWork 0\nWork 1\nPRINT \"main\"\n"), Is.EqualTo("using 42  43\nend\ndisposed 43\ndisposed 42\nusing 42  43\ndisposed 43\ndisposed 42\nmain"));
+
+  [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\nEND TYPE\nSUB Work()\n  USING r = Res(42)\nEND SUB\n", "TYPE Res has no method Dispose")]
+  [TestCase("TYPE Res\n  Handle AS LONG\nEND TYPE\nSUB Work()\n  USING r AS Res\nEND SUB\n", "TYPE Res has no method Dispose")]
+  [TestCase("TYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\n  SUB Dispose()\n    PRINT \"disposed\"; THIS.Handle\n  END SUB\nEND TYPE\nSUB Work()\n  USING r AS Res(42)\nEND SUB\n", "USING r AS Res(...) was removed in pb36: write USING r = Res(...) to run the constructor, as DIM r = Res(...) does")]
+  [TestCase("TYPE Point\n  x AS LONG\n  y AS LONG\nEND TYPE\nDIM p AS Point\np = Point(3, 4)\n", "TYPE Point has no constructor (a member SUB Point)")]
+  [TestCase("TYPE Point\n  x AS LONG\n  SUB Point(BYVAL px AS LONG)\n    THIS.x = px\n  END SUB\nEND TYPE\nDIM p AS Point\np = Point(3, 4)\n", "Point.Point")]
+  [TestCase("TYPE Point\n  x AS LONG\n  SUB Point(BYVAL px AS LONG)\n    THIS.x = px\n  END SUB\nEND TYPE\nDIM p AS Point\nDIM n AS LONG\nn = Point(3)\n", "")]
+  public void AWrongConstructorOrUsing_IsRefused(string program, string message)
+    => AssertRefused(program, "pb36", message);
+
+  [TestCase("' @title: USING (scope-guaranteed Dispose)\n' @desc:  USING v = Type(args) constructs and schedules v.Dispose() via DEFER - TRY/FINALLY guarantees it on the fault path too.\nTYPE Res\n  Handle AS LONG\n  SUB Res(BYVAL h AS LONG)\n    THIS.Handle = h\n  END SUB\n  SUB Dispose()\n    PRINT \"disposed\"; THIS.Handle\n  END SUB\nEND TYPE\nSUB Work()\n  USING r = Res(42)\n  PRINT \"using\"; r.Handle\nEND SUB\nWork\n")]
+  [TestCase("TYPE Res\n  Handle AS LONG\nEND TYPE\nSUB Work()\n  USING r AS Res\nEND SUB\n")]
+  [TestCase("TYPE Point\n  x AS LONG\n  y AS LONG\n  SUB Point(BYVAL px AS LONG, BYVAL py AS LONG)\n    THIS.x = px\n    THIS.y = py\n  END SUB\nEND TYPE\nDIM p AS Point\np = Point(3, 4)\nPRINT p.x\nPRINT p.y\n")]
+  public void AConstructorOrUsing_IsPb36(string program)
+    => AssertRefused(program, "pb35", "pb36");
+}
