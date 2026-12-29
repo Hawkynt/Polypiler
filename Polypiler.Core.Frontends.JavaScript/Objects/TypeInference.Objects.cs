@@ -292,16 +292,27 @@ internal sealed partial class TypeInference {
       return this.MadeAbove(owner, below) ? JsType.Join(type, JsType.UndefinedValue) : type;
     }
 
-    // One that unrelated classes below declare is what they declare, joined: the lowering reads it as the class the object is (#3556).
-    return this.Declarings(owner, key) is { Count: > 1 } siblings ? siblings.Select(type => this.MemberType(type, member)).Aggregate(JsType.Join) : JsType.Unknown;
+    // One that unrelated classes below declare is what they declare, joined: the lowering reads it as the class the object is (#3556);
+    // an object of none of them reads undefined, as one of a class above does (#2931).
+    if (this.Declarings(owner, key) is not { Count: > 1 } siblings)
+      return JsType.Unknown;
+
+    var joined = siblings.Select(type => this.MemberType(type, member)).Aggregate(JsType.Join);
+    return this.MadeOutside(owner, siblings) ? JsType.Join(joined, JsType.UndefinedValue) : joined;
   }
 
   /// <summary>
   /// Whether the file makes an object of a class that is the class or derives from it but not from the class below (#2931): such an
   /// object may be where a property only the class below has is read, and JavaScript reads undefined of it.
   /// </summary>
-  public bool MadeAbove(ClassModel owner, ClassModel below)
-    => this._models.Values.Append(this.Initializers).Any(model => model?.Made.Any(made => made.Lineage.Contains(owner) && !made.Lineage.Contains(below)) == true);
+  public bool MadeAbove(ClassModel owner, ClassModel below) => this.MadeOutside(owner, [below]);
+
+  /// <summary>
+  /// Whether the file makes an object of the class, or of one derived from it, that derives from none of the classes below (#3556):
+  /// such an object reads a property only those classes have as undefined.
+  /// </summary>
+  public bool MadeOutside(ClassModel owner, IReadOnlyCollection<ClassModel> below)
+    => this._models.Values.Append(this.Initializers).Any(model => model?.Made.Any(made => made.Lineage.Contains(owner) && !below.Any(made.Lineage.Contains)) == true);
 
   /// <summary>
   /// The type of a call of a constructor or a method of a base class - nothing, or the method's

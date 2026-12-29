@@ -264,16 +264,27 @@ internal sealed partial class Lowering {
       return into.Count == 0 ? chosen : new IrBlockValue(new IrBlock(into), chosen);
     }
 
-    // One that unrelated classes below declare alike is read as the one the object is, tested in turn; an object of none traps on
-    // the last cast, as JavaScript reads undefined of it (#3556).
+    // One that unrelated classes below declare alike is read as the one the object is, tested in turn (#3556). Where the file makes
+    // no object of none of them, the last is cast, which null passes on to the read; where it does, such an object reads undefined,
+    // as one of a class above does (#2931).
     if (held is null && owner.Member(MemberKind.Method, key) is null && owner.Member(MemberKind.Setter, key) is null && types.Declarings(owner, key) is { Count: > 1 } siblings) {
       var (first, again) = this.Bound(this.Expression(member.Object));
       var reads = siblings.Select(type => (Class: IrType.Object(type.Ir), Read: this.Property(member, type, new IrCast(IrType.Object(type.Ir), again)))).ToList();
       if (reads.Select(read => read.Read.Type).Distinct().Count() > 1)
         throw this.Unsupported(member, $"the property {key} of {owner.Name}, which the classes below declare as {string.Join(" and ", reads.Select(read => JsType.Spell(read.Read.Type)).Distinct())}");
 
-      var chain = reads[^1].Read;
-      for (var index = reads.Count - 2; index >= 0; --index)
+      IrExpr chain = reads[^1].Read;
+      var last = reads.Count - 1;
+      if (types.MadeOutside(owner, siblings)) {
+        var reached = types.Of(member);
+        var type = reached.Ir is { IsOptional: true } or { IsNullable: true } ? reached.Ir
+          : throw this.Unsupported(member, $"the property {key} only classes below {owner.Name} have, of an object that may be none of them");
+        reads = [.. reads.Select(read => (read.Class, Read: this.To(new Typed(read.Read, reached.Present), type, member)))];
+        chain = type.IsOptional ? None(type, true) : new IrNull(type);
+        last = reads.Count;
+      }
+
+      for (var index = last - 1; index >= 0; --index)
         chain = new IrConditional(new IrTypeTest(index == 0 ? first : again, reads[index].Class), reads[index].Read, chain);
       return chain;
     }
