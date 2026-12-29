@@ -191,9 +191,25 @@ public sealed class JavaScriptCaseLabelTests {
   [TestCase("class E { constructor() { /** @type {int32} */ this.A = 1; Object.freeze(this); } } function g(n) { switch (n | 0) { case M.A: return 1; } return 3; } let early = 0; early = g(1); const M = new E(); export function s(n) { return g(n) + early; }", "M")]
   [TestCase("class E { constructor() { /** @type {int32} */ this.A = 1; Object.freeze(this); } } function g(n) { switch (n / 2) { case M.A: return 1; } return 3; } let early = 0; early = g(1); const M = new E(); export function s(n) { return g(n) + early; }", "M")]
   [TestCase("class E { constructor() { /** @type {int32} */ this.A = 1; Object.freeze(this); } } let early = 1; switch (early) { case M.A: early = 2; } const M = new E(); export function s(n) { switch (n | 0) { case M.A: return early; } return 3; }", "M")]
+  [TestCase("function g(n) { switch (n | 0) { case K: return 1; } return 3; } const early = g(1); const K = 1; export function s(n) { return g(n) + early; }", "K")]
   [TestCase("function g(n) { switch (n | 0) { case K: return 1; } return 3; } let early = 0; early = g(1); const K = 1; export function s(n) { return g(n) + early; }", "K")]
   [TestCase("let early = 1; switch (early) { case K: early = 2; } const K = 1; export function s(n) { return n + early + K; }", "K")]
   public void ALabelReadBeforeTheModuleComputesIt_IsRefused(string source, string name)
     => Assert.That(JavaScriptFrontend.Import("m.mjs", source).Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { $"'{name}, read before the module computes it' is not supported yet" }));
+
+  /// <summary>
+  /// The same of the initializer of a variable that calls the function, kept or folded to the constant it computes: refused where the
+  /// frozen object is declared after it, node's value where it is declared before.
+  /// </summary>
+  [Test]
+  public void AnInitializerThatReachesALabel_IsTakenOnlyBehindItsObject() {
+    const string Object = "class E { constructor() { /** @type {int32} */ this.A = 1; Object.freeze(this); } } function g(n) { switch (n | 0) { case M.A: return 1; } return 3; } ";
+    var refused = JavaScriptFrontend.Import("m.mjs", Object + "const early = g(1); const M = new E(); export function s(n) { return g(n) * 10 + early; }");
+    Assert.That(refused.Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { "'an initializer that calls g, which reads or writes a variable of the module' is not supported yet" }));
+    var sized = JavaScriptFrontend.Import("m.mjs", Object + "function make(n) { return new Uint8Array(g(n)); } const early = make(1); const M = new E(); export function s(n) { return g(n) * 10 + early.length; }");
+    Assert.That(sized.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Not.Empty);
+    var taken = JavaScriptFrontend.Import("m.mjs", Object + "const M = new E(); const early = g(1); export function s(n) { return g(n) * 10 + early; }").Module!;
+    Assert.That(new[] { 1.0, 2.0 }.Select(value => Convert.ToDouble(IrInterpreter.Call(taken, "s", [value]))), Is.EqualTo(new[] { 11.0, 31.0 }));
+  }
 
 }
