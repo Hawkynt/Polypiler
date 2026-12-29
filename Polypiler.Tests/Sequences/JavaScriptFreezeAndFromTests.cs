@@ -95,7 +95,7 @@ public sealed class JavaScriptFreezeAndFromTests {
   [TestCase("const A = [1]; export function f() { return Object.freeze(A, A).length; }", "Object.freeze with 2 arguments")]
   [TestCase("export function f() { return Array.from(3).length; }", "Array.from of number")]
   [TestCase("export function f() { return Array.from([1], x => x + 1).length; }", "Array.from with 2 arguments")]
-  [TestCase("function g(k) { return k.slice(0).length; } export function f() { return g(Array.from(new Uint8Array([1]))) + g(new Uint8Array(1)); }", "slice of a value that is an Array or a typed array")]
+  [TestCase("function g(k) { return k.map((x) => x * 300)[0]; } export function f() { return g(Array.from(new Uint8Array([1]))) + g(new Uint8Array(1)); }", "map of a value that is an Array or a typed array")]
   [TestCase("function g(k) { return Array.isArray(k) ? 1 : 0; } export function f() { return g(Array.from(new Uint8Array([1]))) + g(new Uint8Array(1)); }", "Array.isArray of a value that is an Array or a typed array")]
   public void Unsupported_IsRefused(string source, string message) {
     var result = Translate(source);

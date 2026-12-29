@@ -104,7 +104,7 @@ public sealed class ListTests {
       Assert.That(Text([List, Index], null, Do(IrCollectionOp.ListSet, R(List), R(Index), Bin(IrBinaryOp.Add, Get(R(Index)), I(1)))), Is.EqualTo("(*l)[i]++"));
       Assert.That(Text([List], null, Do(IrCollectionOp.ListSet, R(List), I(0), Bin(IrBinaryOp.Subtract, Get(I(0)), I(1)))), Is.EqualTo("(*l)[0]--"));
       Assert.That(Text([List, Index, other], null, Do(IrCollectionOp.ListSet, R(List), R(Index), Bin(IrBinaryOp.Add, Get(R(other)), I(1)))), Is.EqualTo("(*l)[i] = (*l)[k] + 1"), "another element");
-      Assert.That(Text([List, Index, Value], null, Do(IrCollectionOp.ListSet, R(List), R(Index), Bin(IrBinaryOp.ShiftLeft, Get(R(Index)), R(Value)))), Is.EqualTo("(*l)[i] = (*l)[i] << (v & 31)"));
+      Assert.That(Text([List, Index, Value], null, Do(IrCollectionOp.ListSet, R(List), R(Index), Bin(IrBinaryOp.ShiftLeft, Get(R(Index)), R(Value)))), Is.EqualTo("(*l)[i] <<= v & 31"));
       Assert.That(Text([List, Index], null, new IrExprStmt(Get(R(Index)))), Is.EqualTo("_ = (*l)[i]"), "a read that may panic");
     });
   }
@@ -130,7 +130,7 @@ public sealed class ListTests {
     Assert.Multiple(() => {
       Assert.That(Text([List], null, new IrExprStmt(Op(IrCollectionOp.ListRemoveLast, IrType.Optional(IrType.I32), R(List)))), Is.EqualTo("if n := len(*l); n > 0 {\n\t*l = (*l)[:n-1]\n}"));
       Assert.That(Returned(Op(IrCollectionOp.ListRemoveLast, IrType.Optional(IrType.I32), R(List)), null, List),
-        Is.EqualTo("var t *int32\nif n := len(*l); n > 0 {\n\tt = &[]int32{(*l)[n-1]}[0]\n\t*l = (*l)[:n-1]\n}\nreturn t"));
+        Is.EqualTo("var t *int32\nif n := len(*l); n > 0 {\n\tt = new((*l)[n-1])\n\t*l = (*l)[:n-1]\n}\nreturn t"));
     });
   }
 

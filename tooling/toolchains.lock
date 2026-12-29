@@ -96,6 +96,11 @@
 #               fixtures of tests/fixtures/retro/mos6502. Pinned to 2.18 rather than the later tag
 #               V2.19, whose binaries still report 2.18, so that tag, probe and pin agree. Used only as
 #               an external process.
+#   z88dk       the independent Z80 assembler and disassembler of the Z80 decoder (#1052): z88dk-z80asm and
+#               z88dk-dis of the release v2.5, built from its source archive z88dk-src-2.5.tgz by the BASIC
+#               layer (tooling/ci/basic/install.sh) and on the development host. The assembler reports no
+#               release number, only its build "26997-37960a1a59-20261111", which is that release's and is the
+#               pin. Clarified Artistic License; used only as an external process.
 #   netfx       the .NET Framework of the windows-latest runner (windows-2025-vs2026 image 20261207.335.1:
 #               4.8.9363.0), as Windows PowerShell's RuntimeInformation.FrameworkDescription names it. The
 #               workflow cost-bench.yml runs the net2.0 cost harness on it, standing in for CLR 2.0 (#2201).
@@ -108,6 +113,10 @@
 #               tests/fixtures/types/halfquad/testfloat (#384) and tests/fixtures/types/f80/testfloat
 #               (#131); only the full f80 sweep runs it, when POLYPILER_TESTFLOAT_GEN names it. testfloat_gen prints no
 #               version, so the probe is a wrapper that answers --version with the commit.
+#   qemu-i386   the i386 user-mode emulator of the same qemu-user-static package as qemu-user
+#               (11.1.3-1 of the Arch Linux archive, which the native layer installs): the reference
+#               of the x86 oracle (#941). An external process only; its GPL code never enters the
+#               repository.
 #   others      no test runs them yet. Not installed: the latest stable upstream release
 #               (aflplusplus, fbc, fpc, ilspy-cli, nasm, php, qemu-user, wabt, wasmtime, z3).
 schema: 1
@@ -158,6 +167,14 @@ toolchains:
     platforms: [windows]
     licence: LicenseRef-Microsoft-Windows
     source: https://learn.microsoft.com/windows-server/get-started/windows-server-release-info
+  composer:
+    version: "2.11.4"
+    probe: [composer, --version]
+    versionPattern: '^Composer version (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux, windows, macos]
+    licence: MIT
+    source: https://getcomposer.org/download/2.11.4/composer.phar
+    roots: [POLYPILER_PHP_ARTIFACTS]
   # The single-header test framework of generated C++ packages, vendored verbatim under
   # Vendored/doctest (MIT); CppRunner.RunTests compiles against that copy. The probe preprocesses the
   # header with the host gcc and pastes its version macros into one line; it runs from the
@@ -392,13 +409,37 @@ toolchains:
     licence: GPL-2.0-or-later
     source: https://vice-emu.sourceforge.io/
     oracleOnly: true
+  # The PHP runner (#727) starts php with -n, so no ini file is read: every extension the runner,
+  # Composer and PHPUnit need (ctype, dom, filter, mbstring, phar, tokenizer, xml, xmlwriter, openssl,
+  # zlib) is compiled into the build the layer pyperl makes from the php.net tarball; a build with
+  # shared extensions lists them under 'extensions'. The packages below are installed by that layer's
+  # install step into the Composer cache named by POLYPILER_PHP_ARTIFACTS (tooling/ci/php/composer.lock),
+  # next to the installed.json of that install, whose version of the package the probe prints.
   php:
     version: "8.5.12"
     probe: [php, --version]
     versionPattern: '^PHP (?<version>\d+\.\d+\.\d+)'
     platforms: [linux, windows, macos]
     licence: PHP-3.01
-    source: https://www.php.net/downloads.php
+    source: https://www.php.net/distributions/php-8.5.12.tar.xz
+  php-parser:
+    version: "5.10.0"
+    kind: package
+    requires: php
+    probe: [php, -n, -r, 'foreach (json_decode((string) @file_get_contents(getenv("POLYPILER_PHP_ARTIFACTS") . "/installed.json"), true)["packages"] ?? [] as $p) if ($p["name"] === "nikic/php-parser") echo ltrim($p["version"], "v"), PHP_EOL;']
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://github.com/nikic/PHP-Parser/releases/tag/v5.10.0
+  phpunit:
+    version: "13.5.2"
+    kind: package
+    requires: php
+    probe: [php, -n, -r, 'foreach (json_decode((string) @file_get_contents(getenv("POLYPILER_PHP_ARTIFACTS") . "/installed.json"), true)["packages"] ?? [] as $p) if ($p["name"] === "phpunit/phpunit") echo ltrim($p["version"], "v"), PHP_EOL;']
+    versionPattern: '^(?<version>\d+\.\d+\.\d+)$'
+    platforms: [linux, windows, macos]
+    licence: BSD-3-Clause
+    source: https://github.com/sebastianbergmann/phpunit/releases/tag/13.5.2
   py65:
     version: "1.2.0"
     probe: [python3, -c, "import importlib.metadata as m, py65.devices.mpu6502; print('py65', m.version('py65'))"]
@@ -415,6 +456,13 @@ toolchains:
     platforms: [linux, windows, macos]
     licence: PSF-2.0
     source: https://www.python.org/downloads/
+  qemu-i386:
+    version: "11.1.3"
+    probe: [qemu-i386, --version]
+    versionPattern: 'version (?<version>\d+\.\d+\.\d+)'
+    platforms: [linux]
+    licence: GPL-2.0-only
+    source: https://download.qemu.org/
   qemu-user:
     version: "11.1.3"
     probe: [qemu-x86_64, --version]
@@ -623,4 +671,12 @@ toolchains:
     platforms: [linux, windows, macos]
     licence: MIT
     source: https://github.com/Z3Prover/z3/releases
+    oracleOnly: true
+  z88dk:
+    version: "26997-37960a1a59-20261111"
+    probe: [z88dk-z80asm]
+    versionPattern: '^Z80 Macro Assembler (?<version>\S+)'
+    platforms: [linux]
+    licence: ClArtistic
+    source: https://github.com/z88dk/z88dk/releases/tag/v2.5
     oracleOnly: true

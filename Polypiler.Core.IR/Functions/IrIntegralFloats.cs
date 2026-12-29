@@ -648,7 +648,7 @@ public static class IrIntegralFloats {
       if (ranges.Count == 0)
         return function;
 
-      var retyped = ranges.ToDictionary(pair => pair.Key, pair => new IrLocal(pair.Key.Name, this.Storage(pair.Value)));
+      var retyped = this.Retyped(function, ranges);
       var proven = this.Proven(function.Name);
       foreach (var (local, range) in ranges)
         proven[retyped[local]] = range;
@@ -666,6 +666,24 @@ public static class IrIntegralFloats {
       }
     }
 
+    /// <summary>
+    /// The integer variable of each float variable of a web: of its own name, or, where the function has that variable already
+    /// - the counter <c>i</c> beside the index <c>i = 2 * x</c> of Keccak (#3344) - of the first name with a number from 2 up
+    /// that no variable of the function has.
+    /// </summary>
+    private Dictionary<IrLocal, IrLocal> Retyped(IrFunction function, Dictionary<IrLocal, (BigInteger Low, BigInteger High)> ranges) {
+      var variables = function.Locals.Concat(function.Parameters).ToHashSet();
+      var names = variables.Select(local => local.Name).ToHashSet();
+      var retyped = new Dictionary<IrLocal, IrLocal>();
+      foreach (var (local, range) in ranges) {
+        var narrowed = new IrLocal(local.Name, this.Storage(range));
+        retyped[local] = variables.Contains(narrowed) ? new IrLocal(Unique(local.Name, names), narrowed.Type) : narrowed;
+        names.Add(retyped[local].Name);
+      }
+
+      return retyped;
+    }
+
     private Dictionary<IrLocal, (BigInteger, BigInteger)> Proven(string function) {
       if (!this._variables.TryGetValue(function, out var proven))
         this._variables[function] = proven = [];
@@ -675,9 +693,9 @@ public static class IrIntegralFloats {
     /// <summary>
     /// The intervals of the variables of a web, each the union of its values' given the others', and the
     /// variables that may hold a negative zero: a variable whose value is no integral tree, which still
-    /// grows after <see cref="Rounds"/> rounds, whose integer would be a variable the function has
-    /// already, or which is read where no integral tree takes it - as a float, where the sign of a zero is
-    /// seen too - leaves the web, and the rest settle again.
+    /// grows after <see cref="Rounds"/> rounds, or which is read where no integral tree takes it - as a float,
+    /// where the sign of a zero is seen too - leaves the web, and the rest settle again. One whose integer
+    /// the function has already stays and takes another name (#3344).
     /// </summary>
     private (Dictionary<IrLocal, (BigInteger Low, BigInteger High)>, HashSet<IrLocal>) Settle(IrFunction function, HashSet<IrLocal> web, Dictionary<IrLocal, List<IrExpr>> values) {
       while (web.Count > 0) {
@@ -713,7 +731,6 @@ public static class IrIntegralFloats {
             break;
 
           if (growing.Count == 0) {
-            leaving.UnionWith(web.Where(local => function.Locals.Concat(function.Parameters).Contains(new IrLocal(local.Name, this.Storage(ranges[local])))));
             // A variable read where the float itself is needed gains nothing and loses a conversion per read, and the sign of a zero may be seen there.
             var passed = new HashSet<IrLocal>();
             leaving.UnionWith(Exposed(function.Body, web, false, web, value => Range(value, known) is not null, passed,

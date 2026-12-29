@@ -15,15 +15,15 @@ public static partial class CSharpEmitter {
     /// runtime initialises it as it initialises a constant table (<c>beforefieldinit</c>). The
     /// initializer is static, so the order cannot be observed. An array global is <c>readonly</c>:
     /// its elements change, the array does not. A global without an initializer is given its zero
-    /// all the same: the compiler warns about a field nothing assigns (CS0649); for a delegate and an
-    /// object that is <c>null</c>.
+    /// all the same: the compiler warns about a field nothing assigns (CS0649); for a delegate, an
+    /// object and a collection that is <c>null</c> (#3863).
     /// </summary>
     private CsField Global(IrGlobal global) {
       var name = this._members[global.Name];
       // A global nothing writes after its initializer is read-only, or a constant (#2601).
       // One that nothing reads is internal, which C# does not warn of (CS0414).
       IReadOnlyList<string> modifiers = [this.Unread(global) ? "internal" : "private", .. Storage(global)];
-      var initializer = global.Initializer ?? (global.Type.IsFunction || global.Type.IsObject ? new IrNull(global.Type) : new IrConst(global.Type, 0));
+      var initializer = global.Initializer ?? (global.Type.IsFunction || global.Type.IsObject || global.Type.IsCollection ? new IrNull(global.Type) : new IrConst(global.Type, 0));
       var value = this.Stored(initializer);
       // As in an expression-bodied method, whatever wraps around stands in an unchecked context of its own.
       if (Expressions(initializer).Any(this.Wraps) && !Traps(Promoted(initializer)))
