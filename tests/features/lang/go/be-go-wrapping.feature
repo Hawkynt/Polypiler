@@ -39,3 +39,15 @@ Feature: Go backend: bit operations on the type they end in
     When it is translated to Go
     Then the package contains "uint32(n>>1)"
     And "g" of 5 is 2 and of -2 is 295
+
+  Scenario: A word joined by one function and made unsigned by another needs no conversion
+    Given the JavaScript source "function xor32(a, b) { return (a ^ b) >>> 0; } function toUint32(v) { return v >>> 0; } export function j(n) { const rk = new Uint32Array([1, 0x80000002, 3]); let s = (n | 0) >>> 0; s = toUint32(xor32(s, rk[1])); return s % 65536; }"
+    When it is translated to Go
+    Then the package does not contain "int32(s)"
+    And "j" of 5 is 7 and of 65535 is 65533
+
+  Scenario: An arithmetic shift made unsigned by another function stays on int32
+    Given the JavaScript source "function sar32(a, n) { return (a >> n) >>> 0; } function toUint32(v) { return v >>> 0; } export function q(n) { let s = (n | 0) >>> 0; s = toUint32(sar32(s, 1)); return s % 65536; }"
+    When it is translated to Go
+    Then the package contains "int32(s)"
+    And "q" of 5 is 2 and of 65537 is 32768
