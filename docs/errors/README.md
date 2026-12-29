@@ -557,6 +557,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3432](PLY3432.md) | error | 70 (InternalError) | `label '<label>' is not defined` | ISA-6502-ENCODE |
 | [PLY3433](PLY3433.md) | error | 70 (InternalError) | `label '<label>' is defined twice` | ISA-6502-ENCODE |
 | [PLY3450](PLY3450.md) | error | 7 (OracleFailure) | `fixture '<fixture>' cannot be run by the <oracle> oracle: <reason>` | ISA-6502-ORACLE |
+| [PLY3460](PLY3460.md) | warning | — | `$<address>: opcode $<opcode> is a reserved <length>-byte NOP on <cpu>` | ISA-65C02-DECODE |
 
 ## PLY3500–PLY3599 · z80-8080-68000
 
