@@ -290,8 +290,9 @@ public sealed class PowerBasicDifferentialTests {
   }
 
   /// <summary>
-  /// #3587: a copy between views, a fill of a part and an array of a part, in range, at the ends and outside
-  /// them, which throws an argument out of range before anything is written, agree with the interpreter's.
+  /// #3587: a copy between views, one into a slice of a view, a fill of a part and an array of a part, in range,
+  /// at the ends and outside them, which throws an argument out of range before anything is written, agree with
+  /// the interpreter's.
   /// </summary>
   [TestCase("pb35")]
   [TestCase("pb36")]
@@ -302,6 +303,8 @@ public sealed class PowerBasicDifferentialTests {
     var module = new IrModule("Views", [
       new IrFunction("CopyInto", true, IrType.Void, [a, b, s], [], new IrBlock([
         new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [View(a), View(b, new IrLocalRef(s))]))])),
+      new IrFunction("CopyIntoSlice", true, IrType.Void, [a, b, s, l], [], new IrBlock([
+        new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [View(a), new IrIntrinsic(IrIntrinsicOp.Slice, IrType.Span(IrType.U8), [View(b, new IrLocalRef(s)), new IrLocalRef(l)])]))])),
       new IrFunction("FillPart", true, IrType.Void, [a, s, l], [], new IrBlock([
         new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewFill, IrType.Void, [View(a, new IrLocalRef(s), new IrLocalRef(l)), new IrConst(IrType.U8, 9)]))])),
       new IrFunction("PartOf", true, bytes, [a, s], [], new IrBlock([
@@ -313,6 +316,8 @@ public sealed class PowerBasicDifferentialTests {
     List<PrototypeCall> calls = [
       new("CopyInto", [new byte[] { 7, 8 }, Four(), 0]), new("CopyInto", [new byte[] { 7, 8 }, Four(), 2]), new("CopyInto", [new byte[] { 7, 8 }, Four(), 3]),
       new("CopyInto", [new byte[] { 7, 8 }, Four(), 5]), new("CopyInto", [new byte[] { 7, 8 }, Four(), -1]), new("CopyInto", [Array.Empty<byte>(), Four(), 4]),
+      new("CopyIntoSlice", [new byte[] { 7, 8 }, Four(), 1, 1]), new("CopyIntoSlice", [new byte[] { 7, 8 }, Four(), 1, 2]), new("CopyIntoSlice", [new byte[] { 7, 8 }, Four(), 1, 4]),
+      new("CopyIntoSlice", [new byte[] { 7, 8 }, Four(), 1, -1]), new("CopyIntoSlice", [Array.Empty<byte>(), Four(), 1, 3]),
       new("FillPart", [Four(), 1, 2]), new("FillPart", [Four(), 0, 4]), new("FillPart", [Four(), 4, 0]), new("FillPart", [Four(), 3, 2]), new("FillPart", [Four(), -1, 1]), new("FillPart", [Four(), 1, -1]),
       new("PartOf", [Four(), 0]), new("PartOf", [Four(), 3]), new("PartOf", [Four(), 4]), new("PartOf", [Four(), 5])
     ];
