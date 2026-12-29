@@ -53,6 +53,7 @@ public static class Program {
       output.WriteLine($"       {Name} {ErrorCatalogueCommand.Verb} {CapabilityMatrixCommand.Report} [--report <file>] [--out <file>] [--check]");
       output.WriteLine($"       {Name} {ErrorCatalogueCommand.Verb} {DashboardCommand.Report} --runs <dir> --commit <sha> --capabilities <file> --out <dir>");
       output.WriteLine($"       {Name} {ErrorCatalogueCommand.Verb} {ShowcaseCommand.Report} [--examples <dir>] [--out <file>] [--polypiler <path>] [--targets <a,b,...>] [--check]");
+      output.WriteLine($"       {Name} {ErrorCatalogueCommand.Verb} {SupportMatrixCommand.Report} [--polypiler <path>] [--check]");
       output.WriteLine($"       {Name} {SpecCommand.Verb} validate [--root <dir>] [--family <folder>] [--diagnostics text|json]");
       output.WriteLine($"       {Name} {SpecCommand.Verb} {SpecCommand.FeatureNames} [--check]");
       output.WriteLine($"       {Name} {CorpusCommand.Verb} import [--source <dir>]... [--update-lock] [--fixture <id>]...");
@@ -114,6 +115,9 @@ public static class Program {
 
     if (args[0] == ErrorCatalogueCommand.Verb && args.Length > 1 && args[1] == DashboardCommand.Report)
       return DashboardCommand.Run(args[2..], output, error);
+
+    if (args[0] == ErrorCatalogueCommand.Verb && args.Length > 1 && args[1] == SupportMatrixCommand.Report)
+      return SupportMatrixCommand.Run(args[2..], output, error);
 
     if (args[0] == ErrorCatalogueCommand.Verb && args.Length > 1 && args[1] == ShowcaseCommand.Report)
       return ShowcaseCommand.Run(args[2..], output, error);
