@@ -131,8 +131,9 @@ public sealed class ExactIndexTests {
     Unproven(Written(new IrWhile(Test(R(_x)), Block(Mix(read)))), "the condition of a loop");
     Unproven(Written(Mix(new IrConditional(Test(R(_x)), I(0), read))), "the other value");
     Unproven(Written(Tested(Mix(Read(Clamp(R(_y)))))), "another variable");
-    // The text of a node is written once for each place it stands in, and one of them is not behind the test.
-    Assert.That(Count(Written(Tested(Mix(read)), Mix(read)), Clamped), Is.EqualTo(2), "one node in both places");
+    // One node in two places is two reads (#3941): the one behind the test is exact, the other keeps the helper.
+    var both = Written(Tested(Mix(read)), Mix(read));
+    Assert.That((Count(both, "a[int32(x)]"), Count(both, "a[" + Clamped)), Is.EqualTo((1, 1)), $"one node in both places\n{both}");
   });
 
   [Test]
@@ -181,7 +182,7 @@ public sealed class ExactIndexTests {
     var text = Written(set, new IrIf(Bound(index, value), Block(Mix(read)), null));
     Assert.Multiple(() => {
       Proven(text, "if");
-      Assert.That(text, Does.Contain("t = x * 0.5\n").And.Contain("float64(int32(t)) == t").And.Contain("a[int32(t)]"));
+      Assert.That(text, Does.Contain("t := x * 0.5\n").And.Contain("float64(int32(t)) == t").And.Contain("a[int32(t)]"));
       Proven(Written(set, Mix(new IrConditional(Bound(index, value), read, I(0)))), "? :");
       Unproven(Written(set, new IrIf(Bound(index, value), Block(new IrAssign(index, F64(1)), Mix(read)), null)), "written behind the test");
       Unproven(Written(set, Mix(new IrConditional(Bound(index, value), new IrBlockValue(Block(new IrAssign(index, F64(1))), read), I(0)))), "written again in the statement");
@@ -228,7 +229,7 @@ public sealed class ExactIndexTests {
     var bound = new IrConvert(IrType.F64, new IrBind(wide, Bin(IrBinaryOp.Multiply, Wide(R(_n)), Wide(R(_n)))));
     var index = new IrConvert(IrType.F64, R(wide));
     var text = Written(new IrDeclare(wide, null), new IrIf(Whole(bound, index, R(wide)), Block(Mix(Read(Clamp(index)))), null));
-    Assert.That(text, Does.Contain("w = int64(n) * int64(n)\n").And.Contain("uint32(int32(w)) && int64(int32(w)) == w").And.Contain("a[int32(w)]").And.Not.Contain("float64("));
+    Assert.That(text, Does.Contain("w := int64(n) * int64(n)\n").And.Contain("uint32(int32(w)) && int64(int32(w)) == w").And.Contain("a[int32(w)]").And.Not.Contain("float64("));
   }
 
   /// <summary>The length is computed before anything is compared: a conversion in it is not proven.</summary>
