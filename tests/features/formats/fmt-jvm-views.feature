@@ -32,12 +32,12 @@ Feature: Accesses to a view on the JVM
     And the method Rounds makes a view
 
   Scenario: A span that is only handed on stays a view
-    Given the C# byte method "static uint Handed(byte[] b, int i) { Span<byte> t = stackalloc byte[3]; Set(t, b[i]); Set(t, b[i]); return t[2]; } static void Set(Span<byte> t, byte v) { t[2] += v; }"
+    Given the C# byte method "static uint Handed(byte[] b, int i) { Span<byte> t = stackalloc byte[3]; Set(t, b[i]); Set(t, b[i]); return Last(t); } static void Set(Span<byte> t, byte v) { t[2] += v; } static uint Last(Span<byte> t) => t[2];"
     When it is translated for jvm/21
     Then java returns 16 for Handed at 7 of the bytes 1 to 10
     And the method Handed makes a view
 
-  Scenario: A view is made for the copy into a span
+  Scenario: A span that is copied into has a view for the copy
     Given the C# byte method "static uint Given(byte[] b, int i) { Span<byte> t = stackalloc byte[3]; b.AsSpan(i, 3).CopyTo(t); return t[2]; }"
     When it is translated for jvm/21
     Then java returns 10 for Given at 7 of the bytes 1 to 10

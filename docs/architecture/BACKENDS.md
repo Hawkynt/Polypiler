@@ -412,9 +412,9 @@ A local span over a whole new array needs no such object ([#3736](https://github
 `JvmWholeViews` makes `Span<int> t = stackalloc int[64]` an `int[]`, so `t[i]` is `iaload`, `t.Length` is
 `arraylength` and `t.Fill(v)` is `Arrays.fill`. Every value of the local has to be a `stackalloc`, a new array, a
 list of elements or a choice between such, and no closure may capture it. Where something asks for the view as a
-whole - a call, a copy, a comparison, a word of bytes - a view of the array is made there
-([#4282](https://github.com/Hawkynt/Polypiler/issues/4282)): `Round(t)` passes `Span_I.of(t)`. A local that is asked
-for so more often than for its elements stays a view. A slice of the array is a view as before. The exceptions are
+whole too - a call, a copy, a comparison, a word of bytes - the one view of the array is made beside it
+([#4282](https://github.com/Hawkynt/Polypiler/issues/4282)): `t[i]` is still `iaload`, and `Round(t)` passes the view.
+A local that is only handed on stays a view. A slice of the array is a view as before. The exceptions are
 those of the view.
 
 ## Checked conversions of floats in the JVM backend

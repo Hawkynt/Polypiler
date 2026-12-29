@@ -118,7 +118,7 @@ public sealed class JvmWholeViewTests {
 
   private static IrExprStmt Copy(IrExpr from, IrExpr to) => new(Do(IrIntrinsicOp.ViewCopy, IrType.Void, from, to));
 
-  /// <summary>Functions that ask for a span as a whole (#4282), at most as often as for an element, each with the C# it stands for.</summary>
+  /// <summary>Functions that ask for a span as a whole and for its elements (#4282), each with the C# it stands for.</summary>
   private static readonly (string Name, IrStmt[] Body, Func<int, int> Expected)[] _handed = [
     ("Passed", [New(_t), Put(_t, I(0), R(_i)), new IrDeclare(_sum, new IrCall("Raise", IrType.I32, [R(_t)])), Return(Add(R(_sum), At(_t, I(0))))], i => unchecked(4 + i + 1)),
     ("Behind", [New(_t), new IrExprStmt(new IrCall("Raise", IrType.I32, [R(_t)])), Return(At(_t, R(_i)))], i => {
@@ -144,6 +144,11 @@ public sealed class JvmWholeViewTests {
       p[1] = 7;
       return t[i];
     }),
+    ("PassedAgain", [New(_t), new IrExprStmt(new IrCall("Raise", IrType.I32, [R(_t)])), new IrAssign(_t, View(Of(5, 6))), new IrDeclare(_sum, new IrCall("Raise", IrType.I32, [R(_t)])), Return(Add(R(_sum), At(_t, R(_i))))], i => 2 + new Span<int>([6, 6])[i]),
+    ("PassedInALoop", [new IrDeclare(_sum, I(0)), .. Loop(I(3), New(_t), Put(_t, I(0), R(_k)), new IrExprStmt(new IrCall("Raise", IrType.I32, [R(_t)])), new IrAssign(_sum, Add(R(_sum), At(_t, R(_i))))), Return(R(_sum))], i => {
+      Span<int> sums = [6, 0, 0, 0];
+      return sums[i];
+    }),
     ("ReadOnly", [New(_t), Put(_t, I(1), I(7)), new IrDeclare(_r, View(R(_t), _readOnly)), Return(At(_r, R(_i)))], i => {
       Span<int> t = stackalloc int[4];
       t[1] = 7;
@@ -161,26 +166,28 @@ public sealed class JvmWholeViewTests {
 
   private static IEnumerable<TestCaseData> Handed() => _handed.Select(function => new TestCaseData(Whole(function)).SetArgDisplayNames(function.Name));
 
-  /// <summary>#4282, test design 1: the span is an array, and a view of it is made where it is asked for as a whole.</summary>
+  /// <summary>#4282, test design 1: the elements are those of an array, and the local is the view made beside each array.</summary>
   [TestCaseSource(nameof(Handed))]
   public void ASpanHandedOn_IsAnArray(IrFunction function) {
     var module = JvmWholeViews.Run(new("Whole", [function, _raise]));
     Assert.That(IrVerifier.Verify(module), Is.Empty);
-    Assert.That(module.Functions[0].Locals, Has.None.SameAs(_t).And.None.SameAs(_bytes));
-    Assert.That(IrTree.Nodes(module.Functions[0].Body).OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewOf && node.Arguments[0] is IrLocalRef { Type.IsArray: true }), Is.Not.Empty);
+    IrLocal[] made = [_t, _s, _bytes];
+    var nodes = IrTree.Nodes(module.Functions[0].Body).ToList();
+    Assert.That(nodes.OfType<IrArrayLoad>().Where(load => load.Array is IrLocalRef { Local: var local } && made.Contains(local, ReferenceEqualityComparer.Instance)), Is.Empty);
+    Assert.That(nodes.OfType<IrIntrinsic>().Count(node => node is { Op: IrIntrinsicOp.ViewOf, Arguments: [IrLocalRef { Type.IsArray: true }] }), Is.EqualTo(function.Name is "PassedAgain" or "CopiedBetween" or "CopiedShorter" ? 2 : 1));
     Assert.That(module.Functions[1], Is.SameAs(_raise));
   }
 
-  /// <summary>#4282, test design 2: as many accesses as uses as a whole, and one fewer.</summary>
-  [TestCase(1, 1, false)]
-  [TestCase(1, 2, true)]
-  [TestCase(3, 3, false)]
-  [TestCase(3, 4, true)]
-  public void ASpan_IsAnArrayWhereItsElementsAreAskedForAsOften(int accesses, int uses, bool isView) {
+  /// <summary>#4282, test design 2: however often it is asked for as a whole, one view is made; without an access the span stays as it is.</summary>
+  [TestCase(1, 0, 0)]
+  [TestCase(1, 1, 1)]
+  [TestCase(1, 4, 1)]
+  public void ASpanWithAnAccess_HasOneViewAtMost(int accesses, int uses, int views) {
     var body = Enumerable.Repeat<IrStmt>(Put(_t, I(0), I(1)), accesses).Concat(Enumerable.Repeat<IrStmt>(new IrExprStmt(new IrCall("Raise", IrType.I32, [R(_t)])), uses));
-    var module = JvmWholeViews.Run(new("Whole", [Function("F", IrType.I32, [_i], [New(_t), .. body, Return(Length(R(_t)))]), _raise]));
+    var module = JvmWholeViews.Run(new("Whole", [Function("F", IrType.I32, [_i], [New(_t), .. body, Return(I(0))]), _raise]));
     Assert.That(IrVerifier.Verify(module), Is.Empty);
-    Assert.That(module.Functions[0].Locals.Any(local => local.Type.IsView), Is.EqualTo(isView));
+    Assert.That(module.Functions[0].Locals.Count(local => local.Type.IsArray), Is.EqualTo(1));
+    Assert.That(IrTree.Nodes(module.Functions[0].Body).OfType<IrIntrinsic>().Count(node => node.Op == IrIntrinsicOp.ViewOf), Is.EqualTo(views));
   }
 
   private static IEnumerable<TestCaseData> Arrays() => _arrays.Select(function => new TestCaseData(Whole(function)).SetArgDisplayNames(function.Name));
@@ -304,7 +311,7 @@ public sealed class JvmWholeViewTests {
   [Test]
   public void EachSpan_IsDecidedForItself() {
     var other = Function("G", IrType.I32, [_i], Return(R(_i)));
-    var module = JvmWholeViews.Run(new("Whole", [Function("F", IrType.I32, [_p], New(_t), New(_s), Copy(R(_p), R(_s)), Copy(R(_s), R(_p)), Return(Add(At(_t, I(0)), At(_s, I(0))))), other]));
+    var module = JvmWholeViews.Run(new("Whole", [Function("F", IrType.I32, [_p], New(_t), New(_s), Copy(R(_p), R(_s)), Return(At(_t, I(0)))), other]));
     Assert.That(IrVerifier.Verify(module), Is.Empty);
     Assert.That(module.Functions[0].Locals.Where(local => local.Type.IsView), Is.EqualTo(new[] { _s }));
     Assert.That(module.Functions[1], Is.SameAs(other));
