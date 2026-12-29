@@ -267,6 +267,9 @@ internal static class CppTestHarness {
       WorkingDirectory = workingDir,
       RedirectStandardOutput = true,
       RedirectStandardError = true,
+      // The programs write UTF-8; without this, Windows reads it with the code page of the console.
+      StandardOutputEncoding = Encoding.UTF8,
+      StandardErrorEncoding = Encoding.UTF8,
       UseShellExecute = false
     };
     foreach (var arg in arguments)
