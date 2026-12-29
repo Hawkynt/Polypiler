@@ -10,7 +10,7 @@ namespace Polypiler.Tests.Backends.Cpp;
 /// <summary>Copies of arrays, whose elements are numbers of their own (#4351).</summary>
 public sealed partial class CppWordNumberTests {
 
-  private static readonly IrLocal _k = L("k", IrType.List(_array));
+  private static readonly IrLocal _k = L("k", IrType.List(IrType.Array(IrType.F64)));
 
   private static IrIntrinsic View(IrExpr viewed, params IrExpr[] range) => new(IrIntrinsicOp.ViewOf, IrType.Span(IrType.F64), [viewed, .. range]);
 
@@ -93,6 +93,28 @@ public sealed partial class CppWordNumberTests {
       Assert.That(alone.Functions.Skip(1).Select(function => $"{function.Name}:{function.ReturnType}"), Is.EqualTo(new[] { "$converted0:i32[]" }));
       Assert.That(both.Functions.Skip(1).Select(function => $"{function.Name}:{function.ReturnType}"), Is.EqualTo(new[] { "$widen0:f64[]", "$converted0:i32[]" }));
       Assert.That(both.Functions[0].Locals, Does.Contain(L("a", IrType.Array(IrType.I32))));
+    });
+  }
+
+  /// <summary>Words widened to numbers only words are read of stay the words they are: no function copies them, and one that is made there is not copied at all.</summary>
+  [Test]
+  public void WidenedWords_AreACopyWithoutAFunction() {
+    var words = L("p", IrType.Array(IrType.I32));
+    var widen = Own("$widen0", _array, [words], new IrDeclare(_b, new IrNewArray(_array, new IrArrayLength(R(words)))), new IrDeclare(_i, I(0)),
+      new IrFor(Bin(IrBinaryOp.Less, R(_i), new IrArrayLength(R(words))), Block(new IrStore(R(_b), R(_i), Float(new IrArrayLoad(R(words), R(_i))))), Block(new IrAssign(_i, Bin(IrBinaryOp.Add, R(_i), I(1))))), new IrReturn(R(_b)));
+    var given = L("q", words.Type);
+    var made = new IrIntrinsic(IrIntrinsicOp.ArrayOf, words.Type, [R(_n), I(7)]);
+    (string Functions, IrExpr? Copy) Of(IrExpr source) {
+      var lowered = Lowered(Module([new IrDeclare(given, made), new IrDeclare(_a, Call("$widen0", _array, source)), Mixed(_a), new IrReturn(Word(At(_a, I(1))))], widen));
+      return (string.Join(",", lowered.Functions.Select(function => function.Name)), lowered.Functions[0].Body.Statements.OfType<IrDeclare>().Single(declare => declare.Local.Name == "a").Initializer);
+    }
+
+    var (functions, copy) = Of(R(given));
+    Assert.Multiple(() => {
+      Assert.That(functions, Is.EqualTo("f"));
+      Assert.That(copy is IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [IrLocalRef { Local: var copied }] } view] } whole && copied == given && view.Type.Element == IrType.I32 && whole.Type == words.Type, Is.True);
+      Assert.That(Of(made).Copy, Is.SameAs(made));
+      Assert.That(Of(new IrNull(words.Type)).Copy, Is.TypeOf<IrIntrinsic>(), "a copy of nothing throws, it is no null");
     });
   }
 

@@ -585,7 +585,9 @@ internal static partial class CppWordNumbers {
     /// <param name="type">The integers it holds from now on; <see langword="null"/> for the numbers of before.</param>
     private IrExpr? Copied(IrExpr copy, IrExpr? operand, IrType? type) {
       if (copy is IrCall)
-        return type is null ? null : calls.Copies.Of(operand!, type);
+        return type is null ? null : operand!.Type.Element != type ? calls.Copies.Of(operand, type) : operand is not IrNull && IsNew(operand) ? operand
+          // Nothing to convert is left: a copy of the words as they are.
+          : new IrIntrinsic(IrIntrinsicOp.ViewToArray, operand.Type, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(type), [operand])]) { Origins = copy.Origins };
       if (Source(copy) is null)
         return null;
 
