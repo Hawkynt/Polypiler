@@ -300,7 +300,8 @@ Java code may give a public method any number, so its signature stays. The calls
 ([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `JvmWholeCopies.cs`). A static method has one, and one that no
 class overrides, called on the caller's own object or on one the caller made: `new Finder(n).at(p)`, or a variable that every
 declaration gives a `new` and nothing else writes ([#4225](https://github.com/Hawkynt/Polypiler/issues/4225)). Any other object
-may be `null`, which java checks where it calls the method itself. A constructor, a method that calls its base class and a
+may be `null`, which java checks where it calls the method itself. Where the calls on objects others made give a method fractions, its copy is there for
+the calls of the class itself alone. A constructor, a method that calls its base class and a
 function of more than 500 nodes have none. What a public method calls with numbers of others has a copy too, so that those numbers do not
 reach the calls of the module.
 

@@ -107,6 +107,17 @@ public sealed class JvmWholeCopiesTests {
     Assert.That(Same(module).Functions.Any(function => function.Name.Contains("at$whole", StringComparison.Ordinal)), Is.False);
   }
 
+  /// <summary>#4225, test design 2: a fraction another caller passes to its object leaves the calls of the class itself their copy.</summary>
+  [Test]
+  public void AFractionFromOutside_LeavesTheCopyToTheClass() {
+    var legalized = Same(Script(Finder.Replace("at(p) {", "at(p) { if (p === 6) return this.at(T.length - 5);", StringComparison.Ordinal).Replace("} } ", "} all() { return this.at(T.length - 3); } } ", StringComparison.Ordinal)
+      + "export function f(n) { n = n | 0; const finder = new Finder(n); return (finder.all() + finder.at(n / 2)) | 0; }"));
+    Assert.That(Signatures(legalized, "at$whole"), Is.EqualTo("at$whole(i32)"));
+    var calls = IrTree.Nodes(legalized.Functions.Single(function => function.Name == "f").Body).ToList();
+    Assert.That(calls.OfType<IrMethodCall>().Any(call => call.Arguments.Count == 1), Is.True);
+    Assert.That(calls.OfType<IrCall>().Any(call => call.Function == "at$whole"), Is.False);
+  }
+
   /// <summary>#4225, test design 3: one variable of the name and type that something else gives its value takes the copy from all of them.</summary>
   [TestCase("another object", true)]
   [TestCase("no first value", false)]

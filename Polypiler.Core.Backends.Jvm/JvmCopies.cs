@@ -29,12 +29,20 @@ internal abstract class JvmCopies : JvmWords.Mapper {
   /// <summary>The names the functions of the module have.</summary>
   private readonly HashSet<string> _taken;
 
-  /// <summary>The variables of the function whose body is looked at that hold an object for sure: the one a method was called on, and those it has made.</summary>
-  private HashSet<IrLocal> _objects = [];
+  /// <summary>The methods whose copy is only for the calls a class makes on its own object.</summary>
+  private readonly IReadOnlySet<string> _own;
+
+  /// <summary>The object the method whose body is looked at was called on; <see langword="null"/> in any other function.</summary>
+  private IrLocal? _receiver;
+
+  /// <summary>The variables of that function that hold an object it has made.</summary>
+  private HashSet<IrLocal> _made = [];
 
   /// <summary>Looks at the classes of a module; no function has a copy yet.</summary>
   /// <param name="module">The module.</param>
-  protected JvmCopies(IrModule module) {
+  /// <param name="own">The methods whose copy no call on an object the caller has made goes to; <see langword="null"/> for none.</param>
+  protected JvmCopies(IrModule module, IReadOnlySet<string>? own = null) {
+    this._own = own ?? new HashSet<string>();
     this._taken = module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
     var types = module.Types.OfType<IrClassType>().ToList();
     this.Methods = types.SelectMany(type => type.Methods).ToDictionary(method => method.Function, StringComparer.Ordinal);
@@ -47,7 +55,7 @@ internal abstract class JvmCopies : JvmWords.Mapper {
   /// <summary>The functions each one calls where a copy could take the place, itself aside.</summary>
   protected IEnumerable<(string Caller, string Called)> Calls(IrModule module) {
     foreach (var function in module.Functions) {
-      this._objects = this.ObjectsOf(function);
+      this.Enter(function);
       foreach (var called in IrTree.Nodes(function.Body).Select(this.Called).OfType<string>().Where(name => name != function.Name).ToHashSet(StringComparer.Ordinal))
         yield return (function.Name, called);
     }
@@ -72,12 +80,8 @@ internal abstract class JvmCopies : JvmWords.Mapper {
   /// <summary>Whether a call in <see cref="Original"/> stays one of the function, though that has a copy.</summary>
   protected abstract bool IsKept(IrExpr call);
 
-  private HashSet<IrLocal> ObjectsOf(IrFunction function) {
-    var made = Made(function);
-    if (this._instances.Contains(function.Name))
-      made.Add(function.Parameters[0]);
-    return made;
-  }
+  private void Enter(IrFunction function)
+    => (this._receiver, this._made) = (this._instances.Contains(function.Name) ? function.Parameters[0] : null, Made(function));
 
   /// <summary>
   /// The variables that hold a new object from their declaration on: every one of that name and type has a <c>new</c> as its
@@ -119,14 +123,16 @@ internal abstract class JvmCopies : JvmWords.Mapper {
   /// <summary>The function an expression calls, where a copy could take its place; <see langword="null"/> for none.</summary>
   private string? Called(IrExpr expression) => expression switch {
     IrCall call => call.Function,
-    IrMethodCall { Kind: IrMethodCallKind.Direct } call when call.Method.IsStatic || call.Target is IrNew || call.Target is IrLocalRef target && this._objects.Contains(target.Local) => call.Method.Function,
+    IrMethodCall { Kind: IrMethodCallKind.Direct } call when call.Method.IsStatic || call.Target is IrLocalRef target && target.Local == this._receiver || this.IsMade(call.Target) && !this._own.Contains(call.Method.Function) => call.Method.Function,
     _ => null
   };
+
+  private bool IsMade(IrExpr? target) => target is IrNew || target is IrLocalRef local && this._made.Contains(local.Local);
 
   private IEnumerable<IrFunction> WithCopy(IrFunction function) {
     // Nobody knows what others give the function itself, so the calls it makes to itself do not go to its copy.
     this.Original = function.Name;
-    this._objects = this.ObjectsOf(function);
+    this.Enter(function);
     yield return function with { Body = this.Block(function.Body) };
     this.Original = null;
     if (this.Names.TryGetValue(function.Name, out var name))
