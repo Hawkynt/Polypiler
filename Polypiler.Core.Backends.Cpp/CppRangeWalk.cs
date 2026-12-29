@@ -44,7 +44,9 @@ internal abstract class CppRangeWalk {
       return false;
 
     try {
-      this.Block(function.Body, new RangeAnalysis(function, budget));
+      // The analysis knows numbers, not the constants that stand for them.
+      var written = CppNamedNumbers.Written(function);
+      this.Block(function.Body, written.Body, new RangeAnalysis(written, budget));
       return true;
     } catch (FactBudgetException) {
       return false;
@@ -57,20 +59,23 @@ internal abstract class CppRangeWalk {
       this.Note(node, null);
   }
 
-  private void Block(IrBlock block, RangeAnalysis ranges) {
+  /// <summary>Shows the expressions of a block, with the states of the block the analysis looked at, which has the same statements.</summary>
+  private void Block(IrBlock block, IrBlock analysed, RangeAnalysis ranges) {
     for (var index = 0; index < block.Statements.Count; ++index) {
       var statement = block.Statements[index];
       // The condition of a loop and the filter of a catch are asked where the state in front of the statement no longer holds.
       var isHere = statement is not (IrWhile or IrDoWhile or IrFor or IrTry);
       var expressions = IrTree.Expressions(statement).ToList();
       // Nor does it behind a write beside it: in `rows[m++][m] = v` the second index is another one.
-      var state = isHere && expressions.All(expression => TreeDataflow<ValueRange>.Writes(expression).Count == 0) ? ranges.StateAt(new ProgramPoint(block, index)) : null;
+      var state = isHere && expressions.All(expression => TreeDataflow<ValueRange>.Writes(expression).Count == 0) ? ranges.StateAt(new ProgramPoint(analysed, index)) : null;
       foreach (var expression in expressions)
         this.Add(expression, state);
-      foreach (var inner in statement is IrBlock nested ? [nested] : IrTree.Blocks(statement))
-        this.Block(inner, ranges);
+      foreach (var (inner, other) in Inner(statement).Zip(Inner(analysed.Statements[index])))
+        this.Block(inner, other, ranges);
     }
   }
+
+  private static IReadOnlyList<IrBlock> Inner(IrStmt statement) => statement is IrBlock nested ? [nested] : IrTree.Blocks(statement);
 
   /// <summary>Notes what is proven of an expression and all in it; nothing without a state.</summary>
   private void Add(IrExpr expression, FactState<ValueRange>? state) {
@@ -85,12 +90,20 @@ internal abstract class CppRangeWalk {
       this.Add(operand, state);
   }
 
+  /// <summary>Whether a type of integers has a number.</summary>
+  internal static bool Holds(IrType type, Int128 number) => ValueRange.Of(type).Covers(ValueRange.Of(number));
+
+  /// <summary>The one number an integer can be wherever it stands; <see langword="null"/> where there are more.</summary>
+  internal static Int128? OnlyNumber(IrExpr value) => RangeOf(value, null) is { IsEmpty: false, Min: var least, Max: var most } && least == most ? least : null;
+
   /// <summary>The numbers an integer can be in a state, at worst all of its type.</summary>
   protected static ValueRange RangeOf(IrExpr value, FactState<ValueRange>? state) {
     var type = ValueRange.Of(value.Type);
     switch (value) {
       case IrConst constant:
         return ValueRange.Of(IrOperators.Number(constant.Type, constant.Value));
+      case IrConstRef when CppNamedNumbers.Of(value) is { } number:
+        return ValueRange.Of(number);
       case IrLocalRef reference:
         return state is null ? type : RangeDomain.Instance.Meet(state.Fact(reference.Local), type);
       case IrArrayLength or IrCollection { Op: IrCollectionOp.ListCount } or IrIntrinsic { Op: IrIntrinsicOp.StrLength }:
@@ -103,15 +116,15 @@ internal abstract class CppRangeWalk {
       case IrBinary { Op: IrBinaryOp.And } mask:
         var (left, right) = (RangeOf(mask.Left, state), RangeOf(mask.Right, state));
         return left.Min < 0 && right.Min < 0 ? type : new(0, left.Min < 0 ? right.Max : right.Min < 0 ? left.Max : Int128.Min(left.Max, right.Max));
-      case IrBinary { Op: IrBinaryOp.Remainder, Right: IrConst { Value: > 0 } divisor } remainder when RangeOf(remainder.Left, state) is { IsEmpty: false } dividend:
-        return new(Int128.Clamp(dividend.Min, 1 - divisor.Value, 0), Int128.Clamp(dividend.Max, 0, divisor.Value - 1));
-      case IrBinary { Op: IrBinaryOp.Divide, Right: IrConst { Value: > 0 } divisor } quotient when RangeOf(quotient.Left, state) is { IsEmpty: false } divided:
-        return new(divided.Min / divisor.Value, divided.Max / divisor.Value);
+      case IrBinary { Op: IrBinaryOp.Remainder } remainder when CppNamedNumbers.Of(remainder.Right) is { } divisor && divisor > 0 && RangeOf(remainder.Left, state) is { IsEmpty: false } dividend:
+        return new(Int128.Clamp(dividend.Min, 1 - divisor, 0), Int128.Clamp(dividend.Max, 0, divisor - 1));
+      case IrBinary { Op: IrBinaryOp.Divide } quotient when CppNamedNumbers.Of(quotient.Right) is { } by && by > 0 && RangeOf(quotient.Left, state) is { IsEmpty: false } divided:
+        return new(divided.Min / by, divided.Max / by);
       case IrBinary { Op: IrBinaryOp.Or or IrBinaryOp.Xor } bits:
         var (one, other) = (RangeOf(bits.Left, state), RangeOf(bits.Right, state));
         return one.IsEmpty || other.IsEmpty || one.Min < 0 || other.Min < 0 ? type : new(0, Filled(Int128.Max(one.Max, other.Max)));
-      case IrBinary { Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical, Right: IrConst count } shift when RangeOf(shift.Left, state) is { IsEmpty: false } shifted:
-        return Shifted(shift.Op, shifted, (int)(count.Value & (shift.Type.Bits - 1)), type);
+      case IrBinary { Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight or IrBinaryOp.ShiftRightLogical } shift when CppNamedNumbers.Of(shift.Right) is { } count && RangeOf(shift.Left, state) is { IsEmpty: false } shifted:
+        return Shifted(shift.Op, shifted, (int)(count & (shift.Type.Bits - 1)), type);
       // So large as two u64 can be, their product is no Int128.
       case IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply, Type.Kind: not IrTypeKind.U64 } sum:
         var exact = Exact(sum, state);

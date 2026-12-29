@@ -90,7 +90,7 @@ internal sealed class CppFrameArrays {
 
   /// <summary>Whether an expression makes an array or a list a <c>std::array</c> can be.</summary>
   /// <param name="expression">The expression.</param>
-  public static bool IsMade(IrExpr expression) => expression is IrNewArray { Length: IrConst } || Elements(expression).Count > 0;
+  public static bool IsMade(IrExpr expression) => expression is IrNewArray { Length: var length } && CppNamedNumbers.Computed(length) is not null || Elements(expression).Count > 0;
 
   /// <summary>The elements a new array or list is written with; none for one of zeros.</summary>
   /// <param name="value">The new array or list.</param>
@@ -103,8 +103,8 @@ internal sealed class CppFrameArrays {
 
   /// <summary>The number of elements of a new array or list, 0 where it is not known.</summary>
   private static long Count(IrExpr? value) => value switch {
-    IrNewArray { Length: IrConst { Value: var length } } => length,
-    IrIntrinsic { Op: IrIntrinsicOp.StackAlloc, Arguments: [IrConst { Value: var length }] } => length,
+    IrNewArray { Length: var length } => (long)(CppNamedNumbers.Computed(length) ?? 0),
+    IrIntrinsic { Op: IrIntrinsicOp.StackAlloc, Arguments: [var length] } => (long)(CppNamedNumbers.Computed(length) ?? 0),
     _ => Elements(value).Count
   };
 

@@ -19,7 +19,7 @@ public static partial class CppEmitter {
       if (expression.Type.IsBigInt && FoldedBig(expression) is { } folded)
         return this.BigConstant(folded);
       if (CppFrameArrays.IsMade(expression) && this.FormOf(expression) is { Length: not null })
-        return $"{this.HeldTypeOf(expression)}{{{this.EmitElements(CppFrameArrays.Elements(expression), expression)}}}";
+        return $"{this.FrameTypeOf(expression)}{{{this.EmitElements(CppFrameArrays.Elements(expression), expression)}}}";
 
       if (this._forms.IsTaken(this.FunctionName, expression) && this.FormOf(expression) is { IsShared: false, Length: null }) {
         this._sourceIncludes.Add("<utility>");
@@ -321,6 +321,19 @@ public static partial class CppEmitter {
 
       var variable = this.Temp("ply_held");
       return ($"auto {variable} = {this.EmitAlone(container)}; ", this.FormOf(container) is { IsShared: true } ? $"(*{variable})" : variable);
+    }
+
+    /// <summary>The type of a new array in the frame, with the length as the source names it: <c>std::array&lt;std::uint8_t, ply_c_size&gt;</c>.</summary>
+    private string FrameTypeOf(IrExpr made) {
+      if (made is not IrNewArray { Length: not IrConst and var length })
+        return this.HeldTypeOf(made);
+      // Before C++20 a shift to the right is a helper that runs, which no type can call.
+      if (this._profile.Standard < CppStandard.Cpp20 && IrTree.Nodes(length).Any(node => node is IrBinary { Op: IrBinaryOp.ShiftRight }))
+        return this.HeldTypeOf(made);
+
+      this._sourceIncludes.Add("<array>");
+      var text = this.EmitAlone(length);
+      return $"std::array<{this.ElementTypeOf(made)}, {(text.Contains(">>", StringComparison.Ordinal) ? $"({text})" : text)}>";
     }
 
     private string EmitNewArray(IrNewArray array) {
