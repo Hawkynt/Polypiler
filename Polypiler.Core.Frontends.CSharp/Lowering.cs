@@ -92,6 +92,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     }
 
     this.NameStructMembers();
+    this.FindStaticGetters(classes);
     List<(string Path, BoundModel Model, TypeDeclarationSyntax Type)> owners = [.. this._structParts, .. classes.Select(part => (part.Path, part.Model, (TypeDeclarationSyntax)part.Type))];
     this.DeclareOverloads(owners);
     this.FindWrittenArrays(parts);
@@ -122,10 +123,16 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     foreach (var (file, semantics, type) in classes) {
       path = file;
       model = semantics;
-      foreach (var member in type.Members.Where(member => member is not (FieldDeclarationSyntax or PropertyDeclarationSyntax) && !IsStruct(member) && !IsClass(member) && !IsStaticClass(member) && !IsEnumDeclaration(member) && !IsStaticConstructor(member))) {
+      foreach (var member in type.Members.Where(member => member is not FieldDeclarationSyntax && !(member is PropertyDeclarationSyntax property && !this.IsGetter(semantics.GetDeclaredSymbol(property)!)) && !IsStruct(member) && !IsClass(member) && !IsStaticClass(member) && !IsEnumDeclaration(member) && !IsStaticConstructor(member))) {
         try {
           if (member is DelegateDeclarationSyntax delegateType) {
             this.DelegateDeclaration(delegateType);
+            continue;
+          }
+
+          if (member is PropertyDeclarationSyntax computed) {
+            functions.Add(this.StaticGetter(computed));
+            functions.AddRange(this.LiftedFunctions());
             continue;
           }
 
@@ -148,6 +155,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       }
     }
 
+    functions.AddRange(this.ShownState());
+    functions.AddRange(this.StructConstants());
     functions.AddRange(this.StructFunctions());
     functions.AddRange(this.StructMakers());
     functions.AddRange(this.StructOperatorBodies());
@@ -161,6 +170,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     functions.AddRange(this._tupleMakers);
     if (this._diagnostics.Count == 0)
       this.RequireTypes(parts);
+    if (this._diagnostics.Count == 0 && this._structConstants.Count > 0)
+      functions = this.WithConstants(name, functions);
     if (this._diagnostics.Count == 0)
       this.CheckInitializers(name, functions);
     if (this._diagnostics.Count == 0)
@@ -210,7 +221,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
       var type = IsGrid(symbol.Type) ? this.GridType(field, variable, symbol) : this.Map(symbol.Type, field.Declaration.Type);
       if (!constant && this.IsState(field, variable, symbol)) {
-        this.State(field, variable, symbol, type);
+        this.State(variable, variable.Initializer?.Value, symbol, type, field.Modifiers.Any(SyntaxKind.ReadOnlyKeyword), false);
         continue;
       }
 
@@ -1154,6 +1165,12 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.StructMember(expression, type) is { } structMember)
       return structMember;
+
+    if (this.StaticGetterCall(expression, type) is { } computed)
+      return computed;
+
+    if (this.NoElements(expression, type) is { } nothing)
+      return nothing;
 
     if (this.OptionalNatural(expression, type) is { } optionalNode)
       return optionalNode;

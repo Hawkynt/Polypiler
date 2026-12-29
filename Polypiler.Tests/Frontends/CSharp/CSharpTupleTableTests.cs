@@ -141,7 +141,7 @@ public sealed class CSharpTupleTableTests {
   [TestCase("return N[n].Item2 + N[n].Item1.Item1;", "the table N of tuples with an element of the type (int, int)")]
   [TestCase("return B[n].A ? 1 : 0;", "the table B of tuples with an element of the type bool")]
   [TestCase("return S[n].A.Length;", "the table S of tuples with an element of the type string that is null")]
-  [TestCase("return P[n].A;", "a public mutable static field P")]
+  [TestCase("return P[n].A;", "a static field of the type Tuple_i32_i32[]")]
   [TestCase("return M[n].A;", "a static field of the type Tuple_i32_i32[]")]
   [TestCase("return D[n].A;", "a static field of the type Tuple_i32_i32[]")]
   [TestCase("return C[n].A;", "a static field of the type Tuple_i32_i32[]")]

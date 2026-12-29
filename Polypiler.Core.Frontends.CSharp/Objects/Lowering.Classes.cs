@@ -136,7 +136,7 @@ internal sealed partial class Lowering {
     var properties = new List<IrProperty>();
     var methods = new List<IrMethod>();
     var constructors = new List<IrConstructor>();
-    var statics = new List<IFieldSymbol>();
+    var statics = new List<ISymbol>();
     var names = new MemberNames(declared.Name, symbol);
     this.FindNamedByInitializers(members);
     if (type is RecordDeclarationSyntax { ParameterList: { } positional } record) {
@@ -200,7 +200,7 @@ internal sealed partial class Lowering {
             throw new UnsupportedException(member, $"a static field of the type {fieldSymbol.Type.ToDisplayString()}");
 
           this._staticOwners[fieldSymbol] = declared;
-          this.State(member, variable, fieldSymbol, fieldType, true);
+          this.State(variable, variable.Initializer?.Value, fieldSymbol, fieldType, fieldSymbol.IsReadOnly, true);
           statics.Add(fieldSymbol);
           continue;
         }
@@ -216,7 +216,7 @@ internal sealed partial class Lowering {
     foreach (var member in members.OfType<PropertyDeclarationSyntax>()) {
       this.Enter(member);
       if (IsShared(member)) {
-        this.ClassConstant(member, declared);
+        this.ClassProperty(member, declared, methods, statics, names);
         continue;
       }
 
@@ -295,7 +295,7 @@ internal sealed partial class Lowering {
     => constructor.ContainingType.IsRecord && constructor.Parameters is [{ RefKind: RefKind.None } other] && SymbolEqualityComparer.Default.Equals(other.Type, constructor.ContainingType);
 
   /// <summary>The members of each class, until the globals its static fields are have been made.</summary>
-  private readonly Dictionary<IrClassType, (List<IrConstructor>, List<IrMethod>, List<IrProperty>, List<IFieldSymbol>)> _members = [];
+  private readonly Dictionary<IrClassType, (List<IrConstructor>, List<IrMethod>, List<IrProperty>, List<ISymbol>)> _members = [];
 
   /// <summary>The receiver of a member of a class: the parameter <c>this</c>.</summary>
   private static IrLocal Receiver(IrClassType owner) => new("this", IrType.Object(owner));
