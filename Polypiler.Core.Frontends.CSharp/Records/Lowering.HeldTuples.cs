@@ -51,10 +51,22 @@ internal sealed partial class Lowering {
 
   private static UnsupportedException NoDefault(IrType type, SyntaxNode node) => new(node, $"the default value of the tuple {type}, whose text or collection is null");
 
-  /// <summary>Refuses a comparison of tuples by the elements, or a hash code of one, in an operation that would go by identity.</summary>
+  /// <summary>
+  /// Refuses a comparison .NET makes otherwise than field by field: tuples by the elements, which would go by identity
+  /// here, and a time (#4206), whose kind .NET leaves out. A hash code of one is no other thing.
+  /// </summary>
   private void RefuseComparison(IrType type, SyntaxNode node, string what) {
     if (this.IsHeldTuple(type))
       throw new UnsupportedException(node, $"{what} the tuple {type}, which .NET compares by its elements");
+    if (this.HoldsTime(type, []))
+      throw new UnsupportedException(node, $"{what} {type}, which .NET compares without the kind of its DateTime");
   }
+
+  /// <summary>Whether a value compared field by field is a time of the module or has one in a field.</summary>
+  private bool HoldsTime(IrType type, HashSet<IrTypeDeclaration> seen) => (type.Underlying ?? type).Declaration switch {
+    IrStructType declared => this._structs.Any(entry => entry.Value == declared && TimeSource.IsTime(entry.Key)) || declared.Fields.Any(field => this.HoldsTime(field.Type, seen)),
+    IrClassType { IsRecord: true } declared => seen.Add(declared) && declared.AllFields.Any(field => this.HoldsTime(field.Type, seen)),
+    _ => false
+  };
 
 }

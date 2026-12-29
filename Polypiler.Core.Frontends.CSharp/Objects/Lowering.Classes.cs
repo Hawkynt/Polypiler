@@ -551,7 +551,7 @@ internal sealed partial class Lowering {
 
         if (method is { Name: "Equals", Parameters: [{ Type: var other }] } && this.ClassOf(method.ContainingType) is { IsRecord: true }
             && SymbolEqualityComparer.Default.Equals(other, method.ContainingType) && invocation.Expression is MemberAccessExpressionSyntax receiver2)
-          return new IrStructEquals(this.Value(receiver2.Expression), this.Value(invocation.ArgumentList.Arguments[0].Expression));
+          return this.RecordEquality(this.Value(receiver2.Expression), this.Value(invocation.ArgumentList.Arguments[0].Expression), invocation);
 
         if (this.LooseCall(invocation, method, type) is { } loose)
           return loose;
@@ -621,6 +621,12 @@ internal sealed partial class Lowering {
       : throw new UnsupportedException(node, $"a comparison of {first.Type} with {second.Type}");
   }
 
+  /// <summary>Two records compared field by field.</summary>
+  private IrStructEquals RecordEquality(IrExpr left, IrExpr right, SyntaxNode node) {
+    this.RefuseComparison(left.Type, node, "the equality of");
+    return new(left, right);
+  }
+
   /// <summary>
   /// <c>==</c> and <c>!=</c> where an operand is an object or <c>null</c>: identity, and for a record
   /// the field-wise equality its operators define; <see langword="null"/> for a comparison of anything else.
@@ -634,7 +640,7 @@ internal sealed partial class Lowering {
       return null;
 
     IrExpr equal = owner.ClassType is { IsRecord: true }
-      ? new IrStructEquals(this.Reference(binary.Left, binary.Right, binary), this.Reference(binary.Right, binary.Left, binary))
+      ? this.RecordEquality(this.Reference(binary.Left, binary.Right, binary), this.Reference(binary.Right, binary.Left, binary), binary)
       : this.Identity(binary.Left, binary.Right, binary);
     return binary.IsKind(SyntaxKind.EqualsExpression) ? equal : new IrUnary(IrUnaryOp.LogicalNot, equal);
   }

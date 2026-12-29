@@ -41,6 +41,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// diagnostic names the file it stands in.
   /// </summary>
   public ImportResult Run(IReadOnlyList<(string Path, BoundModel Model, CompilationUnitSyntax Root)> parts) {
+    foreach (var (node, what) in this.Missing)
+      this.Report(new UnsupportedException(node, what));
+
     var functions = new List<IrFunction>();
     var classes = new List<(string Path, BoundModel Model, ClassDeclarationSyntax Type)>();
     var structs = new List<(string Path, BoundModel Model, TypeDeclarationSyntax Type)>();
@@ -170,6 +173,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     };
     if (this._namesListInterface)
       module = module with { Caveats = [.. module.Caveats, CSharpFrontend.ListInterface] };
+    if (parts.Any(part => TimeSource.Declares(part.Root)))
+      module = module with { Caveats = [.. module.Caveats, CSharpFrontend.DateTime] };
     if (this._asksForNoText)
       module = module with { Caveats = [.. module.Caveats, CSharpFrontend.NullText] };
     if (this._sortsByComparison)
@@ -254,6 +259,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     };
     return new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, elements.Select(element => Convert(this.Value(element), type.Element!)).ToList());
   }
+
+  /// <summary>What the source uses of a type of .NET that a module can declare itself, but not with that member (#4206).</summary>
+  public IReadOnlyList<(SyntaxNode Node, string What)> Missing { get; init; } = [];
 
   private void Report(UnsupportedException unsupported) {
     var position = unsupported.Node.GetLocation().GetLineSpan().StartLinePosition;
@@ -1409,7 +1417,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     // Equals(T) of a record struct is its field-wise equality; Equals(object) is another method.
     if (method is { Name: "Equals", Parameters: [{ Type: INamedTypeSymbol other }] } && this._structs.ContainsKey(method.ContainingType)
         && SymbolEqualityComparer.Default.Equals(other, method.ContainingType) && invocation.Expression is MemberAccessExpressionSyntax receiver)
-      return new IrStructEquals(this.Value(receiver.Expression), this.Value(arguments[0].Expression));
+      return this.Equality(IrBinaryOp.Equal, this.Value(receiver.Expression), this.Value(arguments[0].Expression), invocation);
 
     if (this.Rented(invocation) is { } rented)
       return rented;

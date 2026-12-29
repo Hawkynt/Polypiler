@@ -38,6 +38,7 @@ namespace Polypiler.Tests.Acceptance.Prototype;
 [Scope(Feature = "Spans of truth values in C# sources")]
 [Scope(Feature = "Fields that hold collections in C# sources")]
 [Scope(Feature = "Encodings in C# sources")]
+[Scope(Feature = "DateTime and TimeSpan in C# sources")]
 [Scope(Feature = "Object initializers inside expressions in C# sources")]
 [Scope(Feature = "Tuples with a text in C# sources")]
 [Scope(Feature = "Parts of a text in C# sources")]

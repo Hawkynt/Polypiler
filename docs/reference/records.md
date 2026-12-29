@@ -177,6 +177,24 @@ a copy cannot be told from the original; a comparison and a default value could 
 | `==` with a floating-point or array element, or where the sources pass an element by reference | — | `PLY1002` |
 | an element that may be absent, such as `int?`; a nested deconstruction; `Deconstruct` methods; `Equals`, `GetHashCode`, `ToString`; a dictionary or set of tuples; a static field of tuples other than a [constant table](module-state.md#c-frontend) that is only read | — | `PLY1002` |
 
+### Times and durations of C#
+
+No target has `System.DateTime`: a `Date` of JavaScript counts milliseconds, `datetime` of Python
+microseconds, and each has another range. A C# source that names `DateTime` or `TimeSpan` is imported with
+both as structs of the module (#4206): `Ticks`, tenths of a microsecond since the year 1, and the `Kind` of a
+time. The members, functions of the module like those of any struct, are
+
+- the constructors of ticks and of year to millisecond, with and without a `DateTimeKind`;
+- `Date`, `TimeOfDay`, `Year` to `Millisecond`, `DayOfWeek`, `DayOfYear`; `MinValue`, `MaxValue`, `UnixEpoch`;
+- `AddTicks` to `AddYears`, `Add`, `Subtract`, `+`, `-`, the comparisons, `CompareTo`, `Compare`, `Equals` of a time;
+- `IsLeapYear`, `DaysInMonth`, `SpecifyKind`, `FromFileTimeUtc`;
+- of `TimeSpan` the constructors, `Days` to `Milliseconds`, `TotalDays` to `TotalMilliseconds`, `FromTicks` to
+  `FromDays`, `Duration`, `Negate`, `+`, `-` and the comparisons.
+
+The module holds those its source uses. The caveat `cs-date-time` says that a caller converts between them and the
+type of its language. `Now`, `UtcNow`, `Today`, `ToLocalTime`, `ToUniversalTime`, `ToFileTimeUtc` (which converts a
+local time), `Parse`, `ToString` and `DateTimeOffset` need a clock, a time zone or a text and are refused.
+
 ## JavaScript frontend
 
 An object literal is a value record when the program cannot tell a copy from a reference: it is never

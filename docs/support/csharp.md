@@ -87,7 +87,8 @@ with their deconstruction,
 ranges of a string and `string.IsNullOrEmpty` (#4112,
 caveat `cs-null-text`),
 swaps,
-`==` and constant tables - with the promotions and conversions of C# and `checked`/`unchecked`;
+`==` and constant tables,
+`DateTime` and `TimeSpan` as [structs of the module](../reference/records.md#times-and-durations-of-c) (caveat `cs-date-time`) - with the promotions and conversions of C# and `checked`/`unchecked`;
 `if`,
 `while`,
 `do`,
