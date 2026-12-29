@@ -200,7 +200,7 @@ public static class GoJoinedLists {
   /// The functions that write to nothing but variables of their own, each of which holds a number or a slice the function
   /// made: a part of a list that is copied, a sum of bytes.
   /// </summary>
-  private static HashSet<string> Quiet(Dictionary<string, GoFuncDecl> functions) {
+  internal static HashSet<string> Quiet(Dictionary<string, GoFuncDecl> functions) {
     var quiet = functions.Values.Where(function => !function.IsHelper && Writes(function)).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
     while (quiet.RemoveWhere(name => !Calls(functions[name]).All(call => call is GoIdent { Name: var called } && (called is "append" or "make" || quiet.Contains(called) || GoStoredValues.IsPure(new GoCall(call, []))))) > 0) { }
     return quiet;

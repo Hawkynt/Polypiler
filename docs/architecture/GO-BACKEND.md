@@ -568,6 +568,15 @@ element. So it needs parts that cannot write to one in front of them, and a pack
 `nil`. Everything else is `append(append([]T{}, a...), b...)`, with `make([]T, 0, len(a)+len(b))` in front where the parts
 are variables. The function of the module that is read off its body still grows a list that existed before.
 
+A function that copies two lists into a new one, `[...a, ...b]` with both of one element type, stays a call: for the
+few bytes of a block `slices.Concat` takes longer. It is `make([]T, len(a)+len(b))` and two `copy` (#4347, `GoJoinedWords`).
+Where such calls join the bytes of words, `return concat0(unpack32LE(a), unpack32LE(b))` or `t := …`, one slice of the whole
+length takes them, from profile `go1.21` on: `out := make([]uint8, 0, 8)`, `out = binary.LittleEndian.AppendUint32(out, a)`
+and so on, `return out`. A variable, a field or a literal between the words is appended in its turn, where no part writes
+anything. The array of a word declared directly in front, `x := unpack32LEArray(a)`, is the word where it is read only
+there. A private function nobody calls any more leaves the package. Part of O0141, off by `--opt none` and
+`--disable-opt O0141`; the `copy` is not.
+
 A loop that appends every element of an array or a list and does nothing else is one append (#3103):
 `*l = append(*l, a...)`, of a list `append(*l, *a...)`. A loop without passes never touches the list, so
 the append stands in `if len(a) > 0 { … }` where the list may be `nil`; it does not where the function made

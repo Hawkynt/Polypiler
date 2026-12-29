@@ -4,7 +4,7 @@ Feature: Go backend: loops that append an array
   one over consecutive elements the append of a range, and one that fills a new array with all of them a copy
   (#3378); a loop without passes never touches the list. Any other loop over the indexes of one is a range (#3430).
   Lists that are joined into a new one are one expression, slices.Concat or append (#4335).
-  The bytes a function makes of a word are appended by encoding/binary (#3453).
+  The bytes a function makes of a word are appended by encoding/binary (#3453), also where several are joined (#4347).
 
   Scenario: Feeding bytes to an object is one append
     Given the JavaScript source "class C { constructor() { this.b = []; } feed(d) { for (let i = 0; i < d.length; i++) this.b.push(d[i]); } } export function f(n) { const c = new C(); const d = [n | 0, 7]; c.feed(d); c.feed(d); return c.b.length * 100 + c.b[2]; }"
@@ -110,3 +110,34 @@ Feature: Go backend: loops that append an array
     When it is translated to Go
     Then the package contains "2147483647"
     And "f" of 1 is 14 and of 4 is 3234
+
+  Scenario Outline: The words of a block are appended to one slice
+    Given the JavaScript source "function word(w) { return [(w >>> 24) & 255, (w >>> 16) & 255, (w >>> 8) & 255, w & 255]; } function block(a, b) { return [...word(a), ...word(b)]; } export function f(n) { const r = block((n | 0) * 70001 >>> 0, (n | 0) + 9 >>> 0); r.push(3); let s = r.length; for (let i = 0; i < r.length; i++) s = (s * 31 + r[i]) % 1000003; return s; }"
+    When it is translated to Go for "<profile>"
+    Then the package contains "<text>"
+    And "f" of 0 is 578666 and of 5 is 165747
+
+    Examples:
+      | profile | text                           |
+      | go1.18  | copy(r[len(a):], b)            |
+      | go1.21  | binary.BigEndian.AppendUint32( |
+      | go1.27  | binary.BigEndian.AppendUint32( |
+
+  Scenario: A list in front of a word is appended in its turn
+    Given the JavaScript source "function word(w) { return [(w >>> 24) & 255, (w >>> 16) & 255, (w >>> 8) & 255, w & 255]; } function salted(l, a) { return [...l, ...word(a), ...l]; } export function f(n) { const l = []; for (let i = 0; i < (n | 0); i++) l.push(i * 7 & 255); const r = salted(l, (n | 0) * 70001 >>> 0); r.push(3); let s = r.length; for (let i = 0; i < r.length; i++) s = (s * 31 + r[i]) % 1000003; return s; }"
+    When it is translated to Go
+    Then the package contains "+4)"
+    And the package contains "binary.BigEndian.AppendUint32("
+    And "f" of 0 is 145329 and of 5 is 428766
+
+  Scenario: Words of a function that counts are computed in their order
+    Given the JavaScript source "let k = 1; function word(w) { return [(w >>> 24) & 255, (w >>> 16) & 255, (w >>> 8) & 255, w & 255]; } function next() { k = (k * 75 + 74) % 65537; return k; } function block() { return [...word(next()), ...word(next()), ...word(next())]; } export function f(n) { k = n | 0; const r = block(); let s = r.length; for (let i = 0; i < r.length; i++) s = (s * 31 + r[i]) % 1000003; return s; }"
+    When it is translated to Go
+    Then "f" of 0 is 124027 and of 5 is 815779
+
+  Scenario: Two lists are joined by a function that copies
+    Given the JavaScript source "function join(a, b) { return [...a, ...b]; } export function f(n) { const l = []; for (let i = 0; i < (n | 0); i++) l.push(i * 7 & 255); const r = join(l, l); r.push(l.length); let s = r.length; for (let i = 0; i < r.length; i++) s = (s * 31 + r[i]) % 1000003; return s; }"
+    When it is translated to Go
+    Then the package does not contain "AppendUint32"
+    And the package does not contain "plyCopy"
+    And "f" of 0 is 31 and of 5 is 922463
