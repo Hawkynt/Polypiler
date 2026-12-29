@@ -147,3 +147,18 @@ fun updates(a: Int): String {
     for ((k, v) in m) text += "$k=$v,"
     return text
 }
+
+data class Spot(val x: Int, val label: String, val wide: Long)
+
+// Keys of a pair and of a data class of an Int, a String and a Long (#2817): the Java hash 31 * h + hash(property).
+fun valueKeys(a: Int): String {
+    val pairs = HashSet<Pair<Int, Int>>()
+    for (i in 0 until 20) pairs.add((a + i % 7) to (i * a % 5))
+    val spots = HashMap<Spot, Int>()
+    for (i in 0 until 14) spots[Spot(i - a, "s${i % 4}", a.toLong() * 1000003L + i)] = i
+    var text = ""
+    for (p in pairs) text += "${p.first}:${p.second},"
+    text += "|"
+    for (s in spots.keys) text += "${s.x}${s.label}=${spots[s]},"
+    return text
+}
