@@ -284,12 +284,14 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   everywhere, where .NET takes the one of the platform. The parameter name has to be a constant and the
   message must not be nullable; `ParamName` and `ActualValue` cannot be read. The C# backend still writes the
   message of an `ArgumentOutOfRangeException` as its parameter name (#3040).
-  `System.IO.InvalidDataException`, which no operation of the IR throws, is a class the
-  module declares (#2913): sealed, derived from `Exception`, with those of its three constructors the
+  `System.IO.InvalidDataException` and `System.IO.EndOfStreamException`, which no operation of the IR throws,
+  are classes the module declares (#2913, #3934): sealed, derived from `Exception`, with those of their three constructors the
   source calls and .NET's text for one made without a message. The module then carries the caveat
   **`cs-exception-class`**: a caller outside it that catches the class of .NET does not catch the
-  module's, one that catches `System.Exception` does. Any other library exception class - `IOException`
-  and those derived from it among them, since a host operation throws `IoError` -
+  module's, one that catches `System.Exception` does. A module that sorts by a comparison of the source carries
+  **`cs-sort`** (#3937): what the comparison throws leaves the sort as it is, where .NET wraps it in an
+  `InvalidOperationException`. Any other library exception class - `IOException`,
+  the base class of `EndOfStreamException` in .NET, and the others derived from it among them, since a host operation throws `IoError` -
   and any other member of an exception are refused by name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
   `super(m)` and `super(m, { cause })`, such a class without a constructor down to `Error`, whose implicit
