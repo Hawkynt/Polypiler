@@ -37,6 +37,7 @@ using Polypiler.Core.Frontends.Rust.Cargo;
 using Polypiler.Core.Frontends.VBScript;
 using Polypiler.Core.Frontends.VisualBasic;
 using Polypiler.Core.Frontends.VisualBasic.Net;
+using Polypiler.Core.Frontends.X86.Asm;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
 using Polypiler.Core.Legalize.Capabilities;
@@ -240,7 +241,8 @@ public sealed partial class TranslateCommand : ICliCommand {
     new("go", [], _ => null, ImportGo),
     new("powerbasic", [new(PbDialectOption, "<" + string.Join('|', PowerBasicFrontend.Dialects) + ">")], PbDialectMisuse, ImportPowerBasic),
     new("kotlin", [new(KotlinWithOption, "<file>")], _ => null, ImportKotlin),
-    new("java", [new(JavaReleaseOption, "<" + string.Join('|', JavaFrontend.Releases) + ">")], JavaReleaseMisuse, ImportJava)
+    new("java", [new(JavaReleaseOption, "<" + string.Join('|', JavaFrontend.Releases) + ">")], JavaReleaseMisuse, ImportJava),
+    new("x86-asm", [], _ => null, ImportX86Asm)
   ];
 
   /// <summary>The target languages; another one is another entry.</summary>
@@ -605,6 +607,11 @@ public sealed partial class TranslateCommand : ICliCommand {
   /// every change of a target pass is written to the error stream as a note, as the rules are.
   /// </summary>
   private static int Emit(IrModule module, IReadOnlyDictionary<string, string> options, CliContext context, Backend backend, Record? record = null) {
+    // A write the frontend made as written although outside code may pass a frozen Array into it (#3753) is a warning on every backend
+    // that does not give the frozen Arrays the module lets out a read-only type: the warning names the gap.
+    foreach (var warning in IrFrozenBoundary.Warnings(module, backend.HonoursFrozenBoundary))
+      context.Report(warning);
+
     // An optional of several missing values (#2029) is written natively or as a struct where the target
     // writes it, and as a variant, which holds the missing values as tags of their own, everywhere else.
     // A field of such a type is not lowered yet, so every backend refuses it.
@@ -621,6 +628,10 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     if (!backend.WritesMissingSets)
       module = IrMissingSets.ToVariants(module);
+
+    // A backend that types no boundary read-only has reported what the marks were for; the passes need not keep them.
+    if (!backend.HonoursFrozenBoundary)
+      module = module with { FrozenBoundary = IrFrozenBoundary.None };
 
     // A reference local - perl's foreach aliasing among them - is written as its place on every target
     // (ADR 0013 decision 4); only a parameter passed by reference needs a form of the target's own.
@@ -926,6 +937,16 @@ public sealed partial class TranslateCommand : ICliCommand {
     var failure = imported.Diagnostics.Any(diagnostic => diagnostic.Code == KotlinFrontend.SyntaxErrorCode) ? InvalidSource : UnsupportedConstruct;
     IReadOnlyList<ManifestMessage> caveats = identityOrder ? [new ManifestMessage(KotlinFrontend.IdentityHashOrder, KotlinFrontend.IdentityHashOrderDescription)] : [];
     return (imported.Module, failure, caveats);
+  }
+
+  // The parse gate of x86 assembler text (#1684): a file that parses is refused until #912 assembles it.
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportX86Asm(
+    string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var imported = X86AsmFrontend.Import(file, source);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    return (null, (int)imported.Diagnostics[0].ExitCode!.Value, []);
   }
 
   private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportCpp(
@@ -1657,6 +1678,13 @@ public sealed partial class TranslateCommand : ICliCommand {
 
     /// <summary>Whether the backend writes closed unions (#1596, #1598, #1599), so that the de-dynamicization makes them (ADR 0300 level 5).</summary>
     public bool WritesUnions { get; init; }
+
+    /// <summary>
+    /// Whether the backend gives every frozen Array the module lets out a read-only type at the boundary - each marked field, static,
+    /// result and exported constant (#3753) - so that the writes the frontend made on that promise need no refusal. A backend claims it
+    /// only with the test that no marked value of a module prints writable.
+    /// </summary>
+    public bool HonoursFrozenBoundary { get; init; }
 
     /// <summary>The forms the backend writes a block value in where it stands, which legalization did not take out (#1994).</summary>
     public IrBlockValueForms BlockValueForms { get; init; }

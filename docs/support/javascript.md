@@ -704,7 +704,10 @@ truth values and BigInts writes each element as ToString does (#2739).
 `split` by a regular expression of one class of code units,
 `/[\s,:;]+/`,
 gives JavaScript's pieces (#2743).
-`Object.freeze(a)` of an Array is `a` (caveat `js-frozen`) and `Array.from(a)` of an array,
+`Object.freeze(a)` of an Array is `a`,
+and a write to it once frozen throws node's `TypeError` where the freeze is known and is refused by name where it is only possible (#3477),
+while one that only an Array outside code passes in could make throw is made as written with the warning PLY1109 on a target that does not type the frozen boundary read-only (#3753);
+`Array.from(a)` of an array,
 a list or a typed array the copy `[...a]` makes (#2343),
 and `Array.from({ length: n }, (_, i) => …)` the array of what the callback returns at every index (#2392);
 an Array and a typed array of one element type share a place (#2344),
@@ -911,4 +914,5 @@ an operator takes the member of its other operand's kind and throws node's `Type
 `String`,
 `Number`,
 `===` and a test of truth ask the tag,
-and an operator on two such values is refused by name (#3015).
+and an operator on two such values is refused by name (#3015);
+`toString` of a number or a `BigInt` that may be absent traps where node throws its TypeError (#2996).
