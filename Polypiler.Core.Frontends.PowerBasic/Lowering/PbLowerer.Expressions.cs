@@ -782,6 +782,11 @@ internal sealed partial class PbLowerer {
     switch (expression) {
       case PbName { Name: var name } when name.StartsWith('%'):
         return null;
+      case PbResult statement:
+        // PowerBASIC 3.50 takes FUNCTION = only in a FUNCTION; elsewhere, in DEF FN too, it is error 446
+        return this._scope.Signature is { IsFunction: true, IsDefFn: false }
+          ? new PbSlotPlace(this._scope.Result!)
+          : throw this.Unresolved(statement.At, "FUNCTION = stands only in a FUNCTION (PowerBASIC's error 446, FUNCTION expected)");
       case PbName name:
         if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && function.Name.Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
           return new PbSlotPlace(result);
