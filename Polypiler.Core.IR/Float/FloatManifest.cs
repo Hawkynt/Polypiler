@@ -144,7 +144,7 @@ public static class FloatManifest {
       case IrReturn { Value: { } value }:
         Collect(value, found);
         break;
-      case IrThrow or IrTry or IrUsing or IrForEachCollection or IrYield or IrYieldFrom or IrForEachSequence:
+      case IrThrow or IrTry or IrUsing or IrMonitor or IrForEachCollection or IrYield or IrYieldFrom or IrForEachSequence:
         foreach (var expression in IrTree.Expressions(statement))
           Collect(expression, found);
 

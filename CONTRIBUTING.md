@@ -48,6 +48,8 @@ to claim issues. Once you're on the list, `/claim` works on every `state:ready` 
   them offline. A test reads one with `CorpusFixture.Open("<fixture id>")`. A new fixture entry is
   added with `corpus import --update-lock`, and `corpus discover --repository <owner/repo> --glob
   <pattern>` prints stubs for it.
+  A fetch in which nothing arrives for a minute, or that the network or the server ends, is tried up to
+  three times; a commit or repository that does not exist is reported at once.
 - Expected values the repository keeps itself are golden files: every `*.vectors.json` and every file
   in a `golden/` folder below `tests/fixtures` or `tests/vectors`, and every file a
   `golden.provenance.json` marker covers (the MPFR vectors of `tests/vectors/float`, the node

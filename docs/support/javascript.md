@@ -62,6 +62,11 @@ the variable,
 field,
 parameter or result it is read from widens with it,
 and a new copy is converted (#2428).
+A stated `T[]` of numbers nothing in the file decides,
+a parameter of a method only callers outside reach,
+passed where JSDoc states elements that do not hold its own,
+is an Array,
+and the parameter takes the elements of both (#3540).
 An Array written past its length is a list unless the write is proven inside it,
 an array pushed into a list of lists is one of them,
 and a typed array handed to a list a function only reads is copied into it (#2431),
@@ -149,7 +154,8 @@ as does a module the wrapper binds to a name it never reads (#2446).
 the final sigma rule included,
 as functions of the module over the tables the Python frontend's `str.lower` and `upper` share (#2470).
 `replace` and `replaceAll` with a regular expression every match of which is one code unit of a class or a run of them (`/[^A-Z]/g`,
-`/\s+/g`) are a walk over the code units (#2473).
+`/\s+/g`) are a walk over the code units (#2473),
+and so is one anchored at one end, `/=+$/` or `/^perk[-_]?/` (#2854, #3524).
 A string method whose translation reads an operand twice takes one with an effect,
 `s.charAt(i++)` or a call,
 evaluated once (#2477).
@@ -253,7 +259,8 @@ array literals,
 exact `Math` functions,
 `Math.abs`/`min`/`max`/`sign` of proven integers as integer operations,
 every function and constant of `Math` but `random` (`Math.pow` and `**` as ECMA-262's exponentiation,
-which keeps `pow(1, NaN)` and `pow(±1, ±∞)` a NaN),
+which keeps `pow(1, NaN)` and `pow(±1, ±∞)` a NaN;
+a power of 2 to a whole exponent that is never NaN and fits the int32 takes it as that integer, #3401),
 `Number.isNaN`/`isFinite`/`isInteger`/`isSafeInteger`,
 the global `isNaN`/`isFinite` of a number,
 the constants of `Number` and the global `Infinity` and `NaN` (#2486) ([floating-point operations](../reference/floating-point-operations.md)),
@@ -492,7 +499,7 @@ a comparator with effects,
 No mutable object literals;
 no `Map` keyed by object literals,
 no callbacks of arrays.
-A [closed union](../reference/unions.md) is its members' own values where `typeof` tells them apart,
+A [closed union](../reference/unions.md) is its members' own values where `typeof` tells them apart (a BigInt member as `bigint`, #3015),
 else a `[tag, payload]` pair;
 the [record of a shape](../reference/records.md#records-of-structural-shapes-1588) a plain object made by a factory.
 The backend writes every construct the C# frontend imports as an ES module:
@@ -705,7 +712,10 @@ truth values and BigInts writes each element as ToString does (#2739).
 `split` by a regular expression of one class of code units,
 `/[\s,:;]+/`,
 gives JavaScript's pieces (#2743).
-`Object.freeze(a)` of an Array is `a` (caveat `js-frozen`) and `Array.from(a)` of an array,
+`Object.freeze(a)` of an Array is `a`,
+and a write to it once frozen throws node's `TypeError` where the freeze is known and is refused by name where it is only possible (#3477),
+while one that only an Array outside code passes in could make throw is made as written with the warning PLY1109 on a target that does not type the frozen boundary read-only (#3753);
+`Array.from(a)` of an array,
 a list or a typed array the copy `[...a]` makes (#2343),
 and `Array.from({ length: n }, (_, i) => …)` the array of what the callback returns at every index (#2392);
 an Array and a typed array of one element type share a place (#2344),
@@ -902,4 +912,5 @@ and an optional parameter JSDoc states as a class is that class or `undefined` (
 a `BigInt` that may be `null` or `undefined` is an optional `BigInt`,
 read where a test of `null` or an early `if (x === null) return` proves it present,
 and beside a present `BigInt` one that may be absent traps where node throws its TypeError,
-while two that may both be absent are refused (#2850).
+while two that may both be absent are refused (#2850);
+`toString` of a number or a `BigInt` that may be absent traps where node throws its TypeError (#2996).

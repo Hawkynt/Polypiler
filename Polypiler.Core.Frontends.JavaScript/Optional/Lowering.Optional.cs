@@ -86,6 +86,7 @@ internal sealed partial class Lowering {
         new IrConditional(new IrIsNone(test), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, double.NaN)), present)), JsType.F64);
     }
 
+    // Of an arbitrary-precision integer the zero is its own constant (#2996).
     if (value.Type.MayBeNull)
       return new Typed(new IrCoalesce(value.Expr, underlying.IsBigInt ? new IrBigConst(0) : new IrConst(underlying, 0)), value.Type.Present);
 
