@@ -1616,6 +1616,15 @@ codes:
     area: javascript
     owner: "#1323"
     surfaces: standard error of polypiler translate --from javascript
+  - code: PLY1109
+    severity: warning
+    title: frozen case of a write not enforced on the target
+    message: "<write> of '<array>', into which outside code may pass a frozen Array: the frozen case is not enforced on this target"
+    strict: true
+    rule: javascript.frozen-boundary
+    area: javascript
+    owner: "#3753"
+    surfaces: "standard error of polypiler translate --from javascript, for a target that does not type the frozen boundary read-only; the translation goes on"
   - code: PLY1152
     severity: error
     exit: UnsupportedConstruct

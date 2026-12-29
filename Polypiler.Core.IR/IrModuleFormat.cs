@@ -76,6 +76,9 @@ public static partial class IrModuleFormat {
   /// </summary>
   private const byte PackedTable = 0xF6;
 
+  /// <summary>The byte that opens the table of the frozen boundary (<see cref="IrModule.FrozenBoundary"/>, #3753), last, of a module that marks anything.</summary>
+  private const byte FrozenTable = 0xF5;
+
   /// <summary>The kinds of origin, as the byte before each origin says.</summary>
   private enum OriginKind : byte {
     Span, Address, Synthetic
@@ -350,6 +353,7 @@ public static partial class IrModuleFormat {
 
       this.Overlays(module);
       this.PackedRecords(module);
+      this.FrozenBoundary(module);
     }
 
     /// <summary>The origins of a node, after <see cref="Located"/>.</summary>
@@ -1424,7 +1428,7 @@ public static partial class IrModuleFormat {
         Aliasing = this.Overlays()
       };
       this.PackedRecords();
-      return module;
+      return module with { FrozenBoundary = this.FrozenBoundary() };
     }
 
     /// <summary>The language of the semantics table, when the bytes go on with one; any other byte is left for the check of the end.</summary>
