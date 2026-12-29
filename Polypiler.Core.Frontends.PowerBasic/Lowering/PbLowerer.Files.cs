@@ -34,9 +34,11 @@ internal sealed partial class PbLowerer {
     if (this._fileTable.TryGetValue(key, out var array))
       return array;
     var element = PbType.OfSuffix(suffix)!;
-    var global = new IrGlobal(this.ModuleName(name), IrType.Array(element.Ir), this.NewStorage(element, Int32(16)));
+    // PLYTH...: the 256 handles of the string manager; the others, the 16 files
+    var size = name.StartsWith("PLYTH", StringComparison.Ordinal) ? 256 : 16;
+    var global = new IrGlobal(this.ModuleName(name), IrType.Array(element.Ir), this.NewStorage(element, Int32(size)));
     this._globals.Add(global);
-    array = new PbArray(new PbSlot(element, null, global), element, 1, [(Int32(0), Int32(15))], null);
+    array = new PbArray(new PbSlot(element, null, global), element, 1, [(Int32(0), Int32(size - 1))], null);
     this._fileTable[key] = array;
     return array;
   }
@@ -148,7 +150,7 @@ internal sealed partial class PbLowerer {
         continue;
       }
 
-      var text = value.Type.IsInteger && value.Type.Kind != PbKind.Quad ? this.NumberText(value) : this.CallHelper("PlyStrDouble", value);
+      var text = value.Type.IsInteger && (value.Type.Kind != PbKind.Quad || this.ExactText) ? this.NumberText(value) : this.CallHelper("PlyStrDouble", value);
       pieces.Add(this.CallHelper("PlyLtrim", text).Expr);
     }
 

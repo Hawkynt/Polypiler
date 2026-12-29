@@ -204,10 +204,11 @@ internal sealed partial class KotlinLowerer {
       var type = lambda.Body.LastOrDefault() switch {
         KExpressionStatement { Expression: KIf { Else: not null } or KWhen or KTry } branching => this.BranchType(((KExpressionStatement)branching).Expression) ?? IrType.Void,
         KExpressionStatement { Expression: KThrowExpression or KJumpExpression or KIf { Else: null } or KCall { Callee: KName { Name: "println" or "print" } } } => IrType.Void,
-        // A safe call stays nullable: { x?.let(::C) } gives a C? (#2740); any other value is the one
-        // kotlinc proved it holds, a smart cast of a nullable variable included.
-        KExpressionStatement { Expression: var last } when nullable || IsSafeAccess(last) => this.Expression(last, null).Type,
-        KExpressionStatement { Expression: var last } => this.Value(this.Expression(last, null)).Type,
+        // A variable is the value kotlinc proved it holds, a smart cast of a nullable one included; any
+        // other expression keeps its type, which no smart cast reaches: a safe call, { x?.let(::C) } a C?
+        // (#2740), and a call, an index or a member read, { m.put(k, it) } the previous value or null (#4087).
+        KExpressionStatement { Expression: KName last } when !nullable => this.Value(this.Expression(last, null)).Type,
+        KExpressionStatement { Expression: var last } => this.Expression(last, null).Type,
         _ => IrType.Void
       };
       // A return@label null makes the value nullable: if (x) return@let null; x * 2 is an Int?.
@@ -218,9 +219,6 @@ internal sealed partial class KotlinLowerer {
       this._flags.RemoveRange(flags, this._flags.Count - flags);
     }
   }));
-
-  /// <summary>Whether an expression is a safe call or a safe read of a member, <c>x?.f()</c> or <c>x?.p</c>, whose value is nullable by its form.</summary>
-  private static bool IsSafeAccess(KExpression expression) => expression is KMember { Safe: true } or KCall { Callee: KMember { Safe: true } };
 
   /// <summary>The statements of a lambda's body, the last expression handed to <paramref name="last"/>.</summary>
   private void LambdaBody(KLambda lambda, LambdaFrame frame, List<IrStmt> into, Action<KExpression> last) {
@@ -440,6 +438,8 @@ internal sealed partial class KotlinLowerer {
       // A safe call is the call of the map its receiver holds, which the safe call lowers (#2798).
       case "mapValues" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { } probed && (probed.IsOptional ? probed.Underlying! : probed).Kind == IrTypeKind.Map:
         return this.MapValues(member, call, lambda);
+      case "mapNotNull" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { } entries && (entries.IsOptional ? entries.Underlying! : entries).Kind == IrTypeKind.Map:
+        return this.MapNotNull(member, call, lambda);
       case "forEach" or "forEachIndexed" or "map" or "mapIndexed" or "filter" or "filterNot" or "any" or "all" or "none" or "count"
         or "sumOf" or "firstOrNull" or "lastOrNull" or "first" or "last" or "indexOfFirst" or "indexOfLast" or "maxOf" or "minOf"
         or "maxByOrNull" or "minByOrNull" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending"
@@ -480,6 +480,37 @@ internal sealed partial class KotlinLowerer {
     var body = new List<IrStmt>();
     var target = this.Inline(lambda, "mapValues", [new IrNew(entryType, entry.Type!.Constructors[0], [new IrLocalRef(key), new IrLocalRef(value)])], produced, body)!;
     body.Add(new IrExprStmt(new IrCollection(IrCollectionOp.MapPut, IrType.Void, [new IrLocalRef(made), new IrLocalRef(key), new IrLocalRef(target)])));
+    statements.Add(new IrForEachCollection(new IrLocalRef(source), EnumerationMode.Checked, key, value, new IrBlock(body)));
+    this.Restore(saved, statements);
+    return new IrLocalRef(made);
+  }
+
+  /// <summary>
+  /// <c>m.mapNotNull { (k, v) -> … }</c> of a map (#3566): a list of the lambda's values that are not null, of each
+  /// entry in the map's order, as the library fills an <c>ArrayList</c>.
+  /// </summary>
+  private IrExpr MapNotNull(KMember member, KCall call, KLambda lambda) {
+    var statements = new List<IrStmt>();
+    var saved = this._pending.ToList();
+    this._pending.Clear();
+    var map = this.Value(this.Expression(member.Receiver, null));
+    var entry = this.Entry(map.Type.Key!, map.Type.Element!, call);
+    var entryType = IrType.Object(entry.Type!);
+    var produced = this.InferResult(lambda, [entryType], "mapNotNull");
+    var type = this.Checked(IrType.List(produced.IsOptional ? produced.Underlying! : produced), call);
+    var source = this.NewLocal("source", map.Type);
+    var made = this.NewLocal("mapped", type);
+    var key = this.NewLocal("key", map.Type.Key!);
+    var value = this.NewLocal("value", map.Type.Element!);
+    statements.Add(new IrDeclare(source, map));
+    statements.Add(new IrDeclare(made, new IrCollection(IrCollectionOp.ListNew, type, [])));
+    var body = new List<IrStmt>();
+    var target = this.Inline(lambda, "mapNotNull", [new IrNew(entryType, entry.Type!.Constructors[0], [new IrLocalRef(key), new IrLocalRef(value)])], produced, body)!;
+    // A lambda that is never null adds every value, as the library's does.
+    body.Add(produced.IsOptional
+      ? new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(new IrLocalRef(target))),
+        new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(made), new IrUnwrap(new IrLocalRef(target)) { IsTested = true }]))]), null)
+      : new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(made), new IrLocalRef(target)])));
     statements.Add(new IrForEachCollection(new IrLocalRef(source), EnumerationMode.Checked, key, value, new IrBlock(body)));
     this.Restore(saved, statements);
     return new IrLocalRef(made);

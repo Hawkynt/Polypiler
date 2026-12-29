@@ -97,3 +97,26 @@ streams it reaches are the host's: `HostStreamOpen(path)` opens a file for readi
 `StreamOver`, which no frontend makes yet, naming the function. Every other backend refuses a function that
 uses a stream, naming it: none has a target form yet (Rust `Read`/`Write`, a callback pair in C, a file
 handle in Perl), which the backends' runtime mapping adds.
+
+## Streams of a C# source
+
+The C# frontend does not use the type: only the C# backend has a form for it, and a codec has to run in
+every target. A source that names `Stream`, or does more with a `MemoryStream` than collect output in it
+([collections](collections.md)), is imported with both as classes of the module (#3950): one array of
+bytes, a length and a position, declared in C# in `Streams/StreamClasses.cs` and lowered like any class of
+the source, without a virtual member. The members are
+
+- `new MemoryStream()`, `(int capacity)`, `(byte[])`, `(byte[], bool writable)`: an array is the stream's
+  own, which does not grow;
+- `ReadByte`, `Read` and `ReadExactly` of a span and of a part of an array, `ReadAtLeast`, `WriteByte`,
+  `Write` of a span and of a part of an array;
+- `Position`, `Length`, `Seek`, `SetLength`, `CopyTo`, `WriteTo`, `ToArray`, `CanRead`, `CanSeek`,
+  `CanWrite`; `Flush`, `Close`, `Dispose` and the end of a `using`, which are nothing.
+
+The module holds those its source uses, and always `MemoryStream()`, `Write` of a span, `Position` and
+`ToArray`, with which a caller makes a stream, fills it and takes its bytes. A capacity is checked and not
+kept: many targets tell constructors apart by their number of parameters. The caveat `cs-memory-stream` says that every stream
+is one in memory, that a closed one goes on working, and that `NotSupportedException` stands for .NET's
+`IOException` (a seek in front of the beginning, a stream too long). A source that uses anything else - a
+class derived from `Stream`, an asynchronous member, a `BinaryReader`, a file - is refused with
+`System.IO.Stream`.

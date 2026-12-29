@@ -1,0 +1,145 @@
+# The verdicts of clang 23.1.7 -std=c17 -fsyntax-only on tests/fixtures/c/syntax:
+# <file> accepted | refused <line>:<column> <clang's message>; the first error by position, the first reported of those at one place.
+C23Alignas.c refused 1:1 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]
+C23Attribute.c accepted
+C23Binary.c accepted
+C23BitInt.c accepted
+C23Bool.c refused 1:1 unknown type name 'bool'
+C23BoolUsedAsName.c accepted
+C23Constexpr.c refused 1:1 unknown type name 'constexpr'
+C23DigitSeparator.c refused 1:10 expected ';' after top level declarator
+C23LabelAtEnd.c accepted
+C23LabelDeclaration.c accepted
+C23Nullptr.c refused 1:10 use of undeclared identifier 'nullptr'
+C23StaticAssert.c refused 1:1 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]
+C23ThreadLocal.c refused 1:1 unknown type name 'thread_local'
+C23True.c refused 1:9 use of undeclared identifier 'true'
+C23Typeof.c refused 2:11 expected function body after function declarator
+C23Utf8Char.c refused 1:9 use of undeclared identifier 'u8'
+CommentsOnly.c accepted
+Complex.c accepted
+Conditional.c accepted
+CrLf.c accepted
+DeclarationWithoutDeclarator.c accepted
+Declarations.c accepted
+Define.c accepted
+Empty.c accepted
+ErrAlignasParen.c refused 1:9 expected '('
+ErrArrayDeclarator.c refused 1:7 expected expression
+ErrArrayOfFunctionCall.c refused 2:15 expected expression
+ErrArrow.c refused 3:13 expected identifier
+ErrAtExpression.c refused 2:10 expected expression
+ErrAtTop.c refused 1:5 expected identifier or '('
+ErrAtomicParen.c refused 1:13 expected ')'
+ErrBackslash.c refused 1:9 expected expression
+ErrBitFieldWidth.c refused 1:25 expected expression
+ErrBreakSemicolon.c refused 2:19 expected ';' after break statement
+ErrCaseBrace.c refused 3:7 expected ':' after 'case'
+ErrCaseExpression.c refused 2:21 expected expression
+ErrCastOperand.c refused 2:16 expected expression
+ErrCloseBracket.c refused 2:10 expected ']'
+ErrCloseParen.c refused 2:16 expected ')'
+ErrColonForSemicolon.c refused 2:13 expected ';' at end of declaration
+ErrCommaBeforeBrace.c refused 2:8 expected ';' after expression
+ErrCommaInDeclaration.c refused 1:8 expected identifier or '('
+ErrCompoundLiteral.c refused 1:23 expected '}'
+ErrConditionalColon.c refused 2:16 expected ':'
+ErrDeclaratorAfterComma.c refused 1:7 expected ';' after top level declarator
+ErrDeclaratorAfterCommaSemicolon.c refused 1:8 expected identifier or '('
+ErrDeclaratorCommaAtLineEnd.c refused 1:6 expected ';' at end of declaration
+ErrDeclaratorParen.c refused 1:8 expected ')'
+ErrDefaultArgument.c refused 1:14 C does not support default arguments
+ErrDesignatorAssignment.c refused 1:22 expected expression
+ErrDesignatorEquals.c refused 1:20 expected expression
+ErrDesignatorMember.c refused 1:29 expected a field designator, such as '.field = 4'
+ErrDoWhileSemicolon.c refused 2:17 expected ';' after do/while statement
+ErrElse.c refused 2:3 expected expression
+ErrEmptyChar.c refused 1:10 expected expression
+ErrEnumComma.c refused 1:12 expected identifier
+ErrEnumEmpty.c refused 1:10 use of empty enum
+ErrExpectedExpression.c refused 1:9 expected expression
+ErrExponent.c refused 1:13 exponent has no digits
+ErrExtraBrace.c refused 2:1 extraneous closing brace ('}')
+ErrExtraneousParenthesis.c refused 2:9 extraneous ')' before ';'
+ErrForDeclaration.c refused 2:18 expected ';' in 'for' statement specifier
+ErrForDeclaratorAfterComma.c refused 2:19 expected identifier or '('
+ErrForStep.c refused 2:22 expected expression
+ErrForUnclosed.c refused 3:1 expected expression
+ErrFunctionBody.c refused 1:13 expected function body after function declarator
+ErrGenericAssociation.c refused 1:21 expected a type
+ErrGenericColon.c refused 1:24 expected ':'
+ErrGotoLabel.c refused 2:8 expected identifier
+ErrHash.c refused 1:9 expected expression
+ErrHexDigits.c refused 1:10 invalid suffix 'x' on integer constant
+ErrIfCloseParen.c refused 2:9 expected ')'
+ErrIfParen.c refused 2:6 expected '(' after 'if'
+ErrImplicitInt.c refused 1:1 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]
+ErrImplicitIntFunctionBody.c refused 1:10 expected ')'
+ErrImplicitIntParenthesized.c refused 1:3 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]
+ErrImplicitIntPointer.c refused 1:2 type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]
+ErrIncrementOperand.c refused 2:7 expected expression
+ErrMemberAfterComma.c refused 1:18 expected ';' at end of declaration list
+ErrMemberName.c refused 3:12 expected identifier
+ErrMemberNameless.c refused 1:26 expected member name or ';' after declaration specifiers
+ErrMemberWithoutSpecifiers.c refused 1:12 type name requires a specifier or qualifier
+ErrMissingCase.c refused 3:3 expected 'case' keyword before expression
+ErrMissingSemicolon.c refused 1:6 expected ';' after top level declarator
+ErrMissingSemicolonBlock.c refused 2:12 expected ';' at end of declaration
+ErrMissingSemicolonExpression.c refused 2:8 expected ';' after expression
+ErrMissingSemicolonReturn.c refused 2:11 expected ';' after return statement
+ErrMissingSemicolonStruct.c refused 1:20 expected ';' after struct
+ErrMixedPrefixes.c refused 1:23 unsupported non-standard concatenation of string literals
+ErrNamelessArray.c refused 1:9 expected identifier or '('
+ErrNamelessArrayNested.c refused 1:11 expected identifier or '('
+ErrNamelessArrayPointer.c refused 1:7 expected identifier or '('
+ErrNamelessArrayUnclosed.c refused 3:1 expected expression
+ErrNamelessArrayWithoutType.c refused 2:10 expected identifier or '('
+ErrNestedBlocks.c refused 2:2065 bracket nesting level exceeded maximum of 2048
+ErrNestedInitializer.c refused 2:2063 bracket nesting level exceeded maximum of 2048
+ErrOctalDigit.c refused 1:10 invalid digit '9' in octal constant
+ErrOperand.c refused 2:14 expected expression
+ErrParameterEquals.c refused 1:8 expected parameter declarator
+ErrParameterMissing.c refused 1:13 expected parameter declarator
+ErrParameterStorageClass.c refused 1:8 invalid storage class specifier in function declarator
+ErrParameterTwoNames.c refused 1:14 expected ')'
+ErrPointerNoName.c refused 1:6 expected identifier or '('
+ErrReturnTop.c refused 2:1 expected identifier or '('
+ErrSizeofType.c refused 1:19 expected ')'
+ErrStatementAtTop.c refused 1:1 expected identifier or '('
+ErrStaticAssertComma.c refused 1:17 expected ','
+ErrStaticAssertParenthesis.c refused 1:16 expected '('
+ErrStructBody.c refused 1:20 expected '}'
+ErrStructMember.c refused 1:20 expected ';' at end of declaration list
+ErrStructNoSemicolonInside.c refused 1:17 expected ';' at end of declaration list
+ErrStructTag.c refused 1:18 expected ';' after struct
+ErrSuffix.c refused 1:11 invalid digit 'a' in decimal constant
+ErrSwitchParen.c refused 2:10 expected '(' after 'switch'
+ErrTagBodyThenTwoNames.c refused 1:20 expected ';' after struct
+ErrTagOnPreviousLine.c refused 1:9 expected ';' after struct
+ErrTypeName.c refused 1:22 expected expression
+ErrUnclosedBlock.c refused 2:9 expected '}'
+ErrUnclosedChar.c refused 1:10 expected expression
+ErrUnclosedComment.c refused 1:8 unterminated /* comment
+ErrUnclosedNested.c refused 2:4 expected '}'
+ErrUnclosedParameterList.c refused 1:13 expected ')'
+ErrUnclosedString.c refused 1:17 expected expression
+ErrUnknownType.c refused 1:1 unknown type name 'foo'
+ErrWhileParen.c refused 2:9 expected '(' after 'while'
+Expressions.c accepted
+Functions.c accepted
+GnuExtensions.c accepted
+Headers.c accepted
+Imaginary.c refused 1:1 imaginary types are not supported
+Initializers.c accepted
+KAndR.c accepted
+Lexical.c accepted
+LineDirectives.c accepted
+LocalInclude.c accepted
+NestedBlocks.c accepted
+NestedExpression.c accepted
+NullCharacter.c accepted
+Statements.c accepted
+Structs.c accepted
+TypedefName.c accepted
+TypedefShadowed.c accepted
+UniversalCharacterName.c accepted

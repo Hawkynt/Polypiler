@@ -15,7 +15,16 @@ with `GOSUB DWORD` and `GOTO DWORD`. `MEMMODEL` dimensions `VIRTUAL` arrays, whi
 take expanded memory, and a `HUGE` one past 64 KB that `ERASE` keeps the bounds of, and asks `FRE` the
 other ways. `INTRPTS` sets registers with `REG` and asks DOS and the BIOS through `CALL INTERRUPT` for
 the version, characters out, keys of `INTRPTS.IN`, the cursor, the date, the time and the timer ticks, a
-service neither has and the end. Each `.expected` is
+service neither has and the end. `ASMOPS` runs inline assembler on the registers and on `WORD`, `INTEGER`
+and `BYTE` variables: moves, sums and differences with their carry, a loop on `JNZ`, `MUL`, `DIV` and
+`IDIV` after `CWD`, the shifts, `PUSH` and `POP`, signed and unsigned jumps, `ADC`, `XCHG`, `NEG`, `NOT`,
+`INC` and `INT 21h`. `STRLOC` pushes a string's handle and calls the string manager's `GetStrLoc`, as
+PB-Compiler's `DIFF20` does, reads the first character and the length, writes a character through the
+pointer and asks `GetStrLen`. Each `.expected` but `STRLOC.expected` is
 what the program prints when it is built by the pinned PB-Compiler
 (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e) for Linux with `pbc --platform x64` and
 run in an empty directory.
+`pbc --platform x64` cannot build `STRLOC`, since `GetStrLoc` is not a symbol of that target: its three
+lines are what the pinned PB-Compiler's DOS build prints under DOSBox-X for the same program with the
+character stored through `AL` before the first `PRINT`, as that build takes no number stored through
+`ES:[BX]` and does not keep `BX` across a `PRINT`.
