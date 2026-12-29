@@ -909,7 +909,10 @@ so a helper of `a ^ b` called with Numbers computes on Numbers,
 and one called with Numbers and BigInts gets a copy per kind (#2677);
 an operator between a `BigInt` and a Number literal throws the `TypeError` node throws,
 never converting either (#2755);
-a variant holds a `BigInt` beside the other kinds,
+a place a `BigInt`,
+or a `BigInt` or a Number,
+and a value of another kind reach is a variant that holds the `BigInt` beside the other kinds,
+while a place only BigInts and Numbers reach stays their union,
 whose arithmetic and bitwise operators compute two BigInts exactly and throw the `TypeError` beside any other kind,
 and whose comparisons,
 equalities,
