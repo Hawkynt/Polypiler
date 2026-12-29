@@ -1,0 +1,12 @@
+{
+  "name": "polypiler/sample-package",
+  "description": "The PHPUnit fixture of the PHP runner (#727): two tests, one of which fails on purpose.",
+  "type": "library",
+  "license": "LGPL-3.0-or-later",
+  "autoload": { "psr-4": { "Sample\\": "src/" } },
+  "require": { "php": ">=8.5" },
+  "require-dev": { "phpunit/phpunit": "13.5.2" },
+  "config": {
+    "platform": { "php": "8.5.12" }
+  }
+}

@@ -136,8 +136,8 @@ internal sealed partial class Lowering {
   /// <summary>
   /// <c>typeof x</c> of a value whose kind the types know (#1372): the constant of that kind, and of a
   /// value an absent value may reach a test of absence - <c>typeof null</c> is <c>object</c>,
-  /// <c>typeof undefined</c> is <c>undefined</c>. The operand is read for nothing but its kind, so it
-  /// may have no effect; a place both absent values reach cannot be told apart.
+  /// <c>typeof undefined</c> is <c>undefined</c>. An operand with an effect is evaluated once for it (#3033);
+  /// a place both absent values reach cannot be told apart.
   /// </summary>
   private IrExpr TypeOf(UnaryExpression unary) {
     var type = types.Of(unary.Argument);
@@ -162,26 +162,64 @@ internal sealed partial class Lowering {
     if (kind is null)
       throw this.Unsupported(unary, $"typeof of {types.Text(unary.Argument)}, whose kind is not known");
 
+    // An operand with an effect is evaluated once, for the effect, and typeof tells the kind of what it gives (ECMA-262 §13.5.3).
     var value = this.Expression(unary.Argument);
-    if (IrTree.Nodes(value).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrBind or IrCollection))
-      throw this.Unsupported(unary, "typeof of an operand with an effect");
+    var effect = IrTree.Nodes(value).Any(HasEffect);
+    IrExpr Constant() => effect ? new IrBlockValue(new IrBlock([.. this.Discarded(value)]), new IrStrConst(kind)) : new IrStrConst(kind);
 
     // Of an object, an array or null alike typeof is object; where an absent value of another spelling reaches the value, a test tells.
     if (type.Kind == JsKind.Null || !type.IsAbsent)
-      return new IrStrConst(kind);
+      return Constant();
+
+    var (first, again) = effect ? this.Bound(value) : (value, value);
 
     // Of an optional of both missing values typeof tells which one it holds (#2029).
     if (HoldsBoth(value.Type))
-      return new IrConditional(IsNull(value), new IrStrConst("object"), new IrConditional(new IrIsNone(value), new IrStrConst("undefined"), new IrStrConst(kind)));
+      return new IrConditional(IsNull(first), new IrStrConst("object"), new IrConditional(new IrIsNone(again), new IrStrConst("undefined"), new IrStrConst(kind)));
 
     if (type.MayBeNull && type.MayBeUndefined)
       throw this.Refuse(unary, JavaScriptFrontend.MixedKindsDescriptor, $"typeof of '{types.Text(unary.Argument)}', which holds both null and undefined");
 
     var absent = type.MayBeNull ? "object" : "undefined";
     if (absent == kind)
-      return new IrStrConst(kind);
+      return Constant();
 
-    return new IrConditional(value.Type.IsOptional ? new IrIsNone(value) : new IrIsNull(value), new IrStrConst(absent), new IrStrConst(kind));
+    return new IrConditional(value.Type.IsOptional ? new IrIsNone(first) : new IrIsNull(first), new IrStrConst(absent), new IrStrConst(kind));
+  }
+
+  /// <summary>
+  /// Whether a node does more than give a value: a call of any kind, a step, an allocation, an operation of a collection or the
+  /// host other than the count of a list, or statements in front of a value, as an assignment is lowered to. Of statements that
+  /// only declare a temporary the values count, which a walk of the tree meets as nodes of their own.
+  /// </summary>
+  private static bool HasEffect(IrExpr part) => part switch {
+    IrCall or IrMethodCall or IrInvoke or IrForeignCall or IrHost or IrNew => true,
+    IrCollection { Op: IrCollectionOp.ListCount } => false,
+    IrStep or IrBind or IrCollection or IrSequence or IrCursor => true,
+    IrAwait or IrAsync or IrThrowExpression => true,
+    IrBlockValue { Body: var body } => body.Statements.Any(statement => statement is not IrDeclare),
+    _ => false
+  };
+
+  /// <summary>
+  /// The statements that evaluate a value for its effects and drop it: a call, a step or an allocation as it stands, an
+  /// assignment without the read of what it assigned, and anything else into a temporary, as an operator or a choice between
+  /// values is no statement in most targets.
+  /// </summary>
+  private IEnumerable<IrStmt> Discarded(IrExpr value) {
+    if (!IrTree.Nodes(value).Any(HasEffect))
+      return [];
+
+    switch (value) {
+      case IrBlockValue block:
+        return [.. block.Body.Statements, .. this.Discarded(block.Value)];
+      case IrCall or IrMethodCall or IrInvoke or IrNew or IrStep:
+        return [new IrExprStmt(value)];
+      default:
+        var temporary = new IrLocal($"$t{this._locals.Count}", value.Type);
+        this._locals.Add(temporary);
+        return [new IrDeclare(temporary, value)];
+    }
   }
 
   /// <summary>A comparison of two strings: equality by code unit, order by the sign of the ordinal comparison (ECMA-262 §7.2.13).</summary>
@@ -398,7 +436,14 @@ internal sealed partial class Lowering {
       case "repeat":
         Takes(1, 1);
         return Str(IrIntrinsicOp.StrRepeat, _str, text, this.StringPosition(arguments[0]));
-      case "localeCompare" or "toLocaleUpperCase" or "toLocaleLowerCase":
+      case "localeCompare":
+        // Without locales or options, ICU's root collation, which is a table on ASCII (#3007).
+        if (arguments.Count > 1)
+          throw this.Unsupported(call, "localeCompare with locales or options, which depend on the locale");
+
+        Takes(1, 1);
+        return this.Helper(JsHelpers.LocaleCompare, IrType.I32, text, this.Text(arguments[0], "an argument of localeCompare"));
+      case "toLocaleUpperCase" or "toLocaleLowerCase":
         throw this.Unsupported(call, $"{method}, which depends on the locale");
       case "toUpperCase" or "toLowerCase":
         Takes(0, 0);
