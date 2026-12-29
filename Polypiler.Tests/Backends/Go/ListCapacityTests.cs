@@ -7,7 +7,7 @@ using Polypiler.Core.Backends.Go.Syntax;
 
 namespace Polypiler.Tests.Backends.Go;
 
-/// <summary>Slices made with the capacity their appends need (#3900). The packages are built and run in <c>tests/features/lang/go/be-go-capacities.feature</c>.</summary>
+/// <summary>Slices made with the capacity their appends need (#3900, #4437). The packages are built and run in <c>tests/features/lang/go/be-go-capacities.feature</c>.</summary>
 [TestFixture]
 public sealed class ListCapacityTests {
 
@@ -130,6 +130,47 @@ public sealed class ListCapacityTests {
   [TestCase("j += 1", "l = append(l, 1)", "-")]
   [TestCase("i--", "l = append(l, 1)", "-")]
   public void AStep_DividesTheLength(string post, string body, string capacity) => Assert.That(Capacity(Loop("int32(len(a))", body, post: post)), Is.EqualTo(capacity));
+
+  [TestCase("int32(3)", ">=", "0", "i--", "4")]
+  [TestCase("int32(3)", ">", "0", "i--", "3")]
+  [TestCase("3", ">", "-1", "i--", "4")]
+  [TestCase("16", ">=", "1", "i--", "16")]
+  [TestCase("15", ">=", "0", "i -= 4", "4")]
+  [TestCase("16", ">=", "0", "i -= 4", "5")]
+  [TestCase("16", ">", "0", "i -= 4", "4")]
+  [TestCase("rounds", ">", "0", "i--", "8")]
+  [TestCase("65535", ">=", "0", "i--", "65536")]
+  [TestCase("65536", ">=", "0", "i--", "-")]
+  [TestCase("1", ">=", "0", "i--", "2")]
+  [TestCase("0", ">=", "0", "i--", "-")]
+  [TestCase("0", ">", "5", "i--", "-")]
+  [TestCase("3", ">=", "n", "i--", "-")]
+  [TestCase("n", ">=", "0", "i--", "-")]
+  [TestCase("3", ">=", "0", "i++", "-")]
+  [TestCase("3", ">=", "0", "i += 4", "-")]
+  [TestCase("3", ">=", "0", "i -= 0", "-")]
+  [TestCase("3", ">=", "0", "i -= n", "-")]
+  [TestCase("3", ">=", "0", "j--", "-")]
+  [TestCase("3", "!=", "0", "i--", "-")]
+  [TestCase("int32(len(a)) - 1", ">=", "0", "i--", "len(a)")]
+  [TestCase("int32(len(a) - 1)", ">", "-1", "i--", "len(a)")]
+  [TestCase("int32(len(*p)) - 1", ">=", "0", "i--", "len(*p)")]
+  [TestCase("int32(len(a)) - 1", ">=", "0", "i -= 4", "(len(a)+3)/4")]
+  [TestCase("int32(len(a)) - 1", ">", "0", "i--", "-")]
+  [TestCase("int32(len(a)) - 1", ">=", "1", "i--", "-")]
+  [TestCase("int32(len(a)) - 2", ">=", "0", "i--", "-")]
+  [TestCase("int32(len(a)) + 1", ">=", "0", "i--", "-")]
+  [TestCase("int32(len(a))", ">=", "0", "i--", "-")]
+  [TestCase("n - 1", ">=", "0", "i--", "-")]
+  [TestCase("plyUTF16Len(x) - 1", ">=", "0", "i--", "-")]
+  public void ALoopThatCountsDown_IsCounted(string start, string op, string end, string post, string capacity)
+    => Assert.That(Capacity(Loop(end, start: start, op: op, post: post)), Is.EqualTo(capacity));
+
+  [TestCase("for i := int32(0); i < 8; i++ {\nfor j := int32(3); j >= 0; j-- {\nl = append(l, 1)\n}\n}", "32")]
+  [TestCase("for i := int32(3); i >= 0; i-- {\ni--\nl = append(l, 1)\n}", "-")]
+  [TestCase("for i := int32(3); i >= 0; i-- {\nl = append(l, 1)\nif n > 0 {\nbreak\n}\n}", "-")]
+  [TestCase("l = append(l, 1)\nfor i := int32(len(*p)) - 1; i >= 0; i-- {\nl = append(l, 1)\n}", "-")]
+  public void ALoopThatCountsDown_IsALoopLikeTheOthers(string statements, string capacity) => Assert.That(Capacity(statements), Is.EqualTo(capacity));
 
   [TestCase("for i := int32(1); i < int32(len(a)); i++ {\nl = append(l, 1)\n}")]
   [TestCase("for i := int32(0); i <= int32(len(a)); i++ {\nl = append(l, 1)\n}")]

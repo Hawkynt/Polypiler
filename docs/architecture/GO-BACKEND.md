@@ -698,6 +698,15 @@ the length it asks for. An end the program is only given does not count - all of
 loop may panic long before that end - nor does a constant above 65536 elements, or more than 256 for one of a length. A slice with one more append under a
 condition, or whose address a function or a variable is given, is made without a capacity, and so is one with a single
 append, which allocates once by itself.
+A loop may count down as well (#4437), from a constant or from the last element of what exists: the four bits of
+`for j := int32(3); j >= 0; j--` in each of eight passes are `make([]uint8, 0, 32)`.
+
+`make` gives zeros, so none are stored behind it (#4437, `Passes/GoZeroFills.cs`, over the finished tree):
+
+| Go before | Go after | where |
+| --- | --- | --- |
+| `l := make([]bool, n)`, `for i := int32(0); i < n; i++ { l[i] = false }` | `l := make([]bool, n)` | the loop does nothing else, ends at the length or before it, and the value is the zero value of a type that is known; a loop that may end behind the slice panics and stays |
+| `r := make([][]uint8, 0, 16)`, `for i := int32(0); i < 16; i++ { r = append(r, nil) }` | `r := make([][]uint8, 16)` | the loop appends one zero value in each pass, as often as there is room |
 
 A copy between the two is left out where nobody needs it (#3906, `Passes/GoIdleCopies.cs`, over the finished tree):
 
