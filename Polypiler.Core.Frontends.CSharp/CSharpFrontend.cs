@@ -66,6 +66,25 @@ public static class CSharpFrontend {
   public const string ExceptionClass = "cs-exception-class";
 
   /// <summary>
+  /// The caveat of a module that makes a new array where the source rents one from <c>ArrayPool&lt;T&gt;.Shared</c>:
+  /// it has the length asked for and holds zeros, where the array of .NET may be longer and hold what was left in it.
+  /// </summary>
+  public const string RentedArray = "cs-rented-array";
+
+  /// <summary>
+  /// The caveat of a module that disposes a <c>MemoryStream</c> something may still hold: a write to it, or its
+  /// length, throws <c>ObjectDisposedException</c> in .NET, and goes on as if nothing had happened here.
+  /// </summary>
+  public const string DisposedStream = "cs-disposed-stream";
+
+  /// <summary>
+  /// The caveat of a module that declares <c>System.IO.Stream</c> and <c>MemoryStream</c> as classes of its own:
+  /// every stream is one in memory, closing one is nothing, and where .NET throws <c>IOException</c> -
+  /// a seek in front of the beginning, a stream too long - it throws <c>NotSupportedException</c>.
+  /// </summary>
+  public const string MemoryStream = "cs-memory-stream";
+
+  /// <summary>
   /// The caveat of a module that sorts by a comparison of the source: what the comparison throws, such as an
   /// index out of range, leaves the sort as it is, where .NET wraps it in an <c>InvalidOperationException</c>.
   /// </summary>
@@ -179,7 +198,7 @@ public static class CSharpFrontend {
     if (errors.Count > 0)
       return new(null, errors);
 
-    compilation = ScalarPaths.Of(compilation);
+    compilation = ScalarPaths.Of(StreamClasses.Of(compilation));
     var model = new BoundModel(compilation.GetSemanticModel(compilation.SyntaxTrees[0]));
     var parts = compilation.SyntaxTrees.Select(tree => (tree.FilePath, model.Of(tree), tree.GetCompilationUnitRoot())).ToList();
     return new Lowering(parts[0].FilePath, model) { Requested = instantiations, Intrinsics = intrinsics }.Run(parts);

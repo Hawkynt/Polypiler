@@ -42,8 +42,8 @@ public sealed class CppUnreadTests {
 
   [Test]
   public void EveryNumberWithoutADestructor_IsFound() {
-    var locals = new[] { L("a", IrType.U8), L("b", IrType.F64), L("c", IrType.Bool), L("d", IrType.Pointer(IrType.U8)), L("e", IrType.ReadOnlySpan(IrType.U8)), L("f", IrType.Memory(IrType.U8)) };
-    Assert.That(CppUnread.Of(Block([.. locals.Select(local => new IrDeclare(local, null)), new IrDeclare(L("g", _bytes), null), new IrDeclare(L("h", IrType.String), null)])), Is.EquivalentTo(locals));
+    var locals = new[] { L("a", IrType.U8), L("b", IrType.F64), L("c", IrType.Bool), L("d", IrType.Pointer(IrType.U8)), L("e", IrType.ReadOnlySpan(IrType.U8)) };
+    Assert.That(CppUnread.Of(Block([.. locals.Select(local => new IrDeclare(local, null)), new IrDeclare(L("f", IrType.Memory(IrType.U8)), null), new IrDeclare(L("g", _bytes), null), new IrDeclare(L("h", IrType.String), null)])), Is.EquivalentTo(locals));
   }
 
 }

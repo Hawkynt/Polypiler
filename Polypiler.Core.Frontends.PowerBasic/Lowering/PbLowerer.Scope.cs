@@ -137,7 +137,9 @@ internal sealed partial class PbLowerer {
       foreach (var statement in Walk(body)) {
         if (statement is not PbDim dim)
           continue;
-        foreach (var source in dim.Variables) {
+        foreach (var written in dim.Variables) {
+          // DIM a() = { ... } without a type takes the widest type of its values (#4127)
+          var source = written.Elements is { } values ? written with { Type = owner.InferredElement(written, values) } : written;
           if (!this.IsMain && dim.Kind == PbDeclareKind.Shared) {
             this.LinkShared(source);
             continue;

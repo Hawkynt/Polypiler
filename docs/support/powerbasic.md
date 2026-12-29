@@ -189,6 +189,16 @@ Integer `+`,
 `-` and `*` keep their full value and print as the `SINGLE` or `DOUBLE` PowerBASIC types them,
 and a `QUAD` prints as a real.
 Twenty golden programs of PB-Compiler print the same text as C#.
+Under `--dialect pb36` (PB-Compiler's superset) it computes integer `+`,
+`-`,
+`*` and negation exactly,
+in the narrowest of `INTEGER`,
+`LONG` and `QUAD` that holds the result,
+and prints a `QUAD` with every digit (#4166),
+and reads array initializer literals `DIM a%() = {10,
+20 TO 25,
+..b}`,
+typing an array without suffix or type from its widest element (#4127).
 Not yet:
 devices,
 `ON KEY`,
@@ -350,7 +360,9 @@ fields no code reads go with their stores and the objects only they held (O0334)
 ` | 0` and `>>>0` are ECMA-262's ToInt32 and ToUint32 (`PlyToI32&`,
 `PlyToU32???`),
 a list literal fills a new list,
-the text of an integer is `LTRIM$(STR$(...))`,
+the text of an integer is `LTRIM$(STR$(...))` and of a double ECMA-262's shortest digits (`PlyFmtD$`,
+an exact decimal expansion of its rounding interval in limbs of nine digits,
+#2836),
 and a string that may be `null` holds `CHR$(0, 110, 117, 108, 108, 0)` in its place,
 which every operation but equality checks for (`PlyNotNull$`,
 error 91).
