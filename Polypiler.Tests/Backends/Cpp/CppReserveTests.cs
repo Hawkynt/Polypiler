@@ -110,6 +110,90 @@ public sealed class CppReserveTests {
     Assert.That(source, Does.Contain("  list.reserve(data.size());\n  second.reserve(data.size());\n  for ("));
   }
 
+  private const string Given = "static_cast<std::size_t>(std::max<std::int32_t>(n, 0))";
+
+  private static IrExpr Element => new IrArrayLoad(R(_data), Bin(IrBinaryOp.Xor, R(_i), I(1)));
+
+  /// <summary>The C++ of a loop that can throw and ends at a named constant.</summary>
+  private static string UpToNamed(long value) {
+    var rounds = new IrModuleConst("rounds", IrType.I32, [value]);
+    var function = Function("f", _numbers, [_data], new IrDeclare(_list, New), Start(), For(new IrConstRef(rounds), Append(_list, Element)), new IrReturn(R(_list)));
+    return SourceOf(new IrModule("Lists", [function]) { Constants = [rounds] }, CppProfile.Cpp20);
+  }
+
+  /// <summary>A named constant is as good as the literal, also in front of a loop that can throw (#3750).</summary>
+  [TestCase(0L)]
+  [TestCase(65536L)]
+  public void ANamedConstant_IsReserved(long value)
+    => Assert.That(UpToNamed(value), Does.Match(@"  list\.reserve\(static_cast<std::size_t>\(\w*rounds\)\);\n  for \("));
+
+  [TestCase(-1L)]
+  [TestCase(65537L)]
+  public void ANamedConstantBelowZeroOrAboveTheLimit_IsNotReserved(long value)
+    => Assert.That(UpToNamed(value), Does.Contain("push_back").And.Not.Contain("reserve("));
+
+  private static IEnumerable<TestCaseData> GivenNumbers() {
+    TestCaseData Case(string name, string size, params IrStmt[] statements) => new TestCaseData(size, statements).SetArgDisplayNames(name);
+    var written = Given.Replace("(n,", "(end,", StringComparison.Ordinal);
+    yield return Case("a parameter", Given, Start(), For(R(_n), Push));
+    yield return Case("a variable written before", written, new IrDeclare(_end, Length), new IrAssign(_end, R(_n)), Start(), For(R(_end), Push));
+    yield return Case("a variable without a value at first", written, new IrDeclare(_end, null), new IrAssign(_end, R(_n)), Start(), For(R(_end), Push));
+    yield return Case("a wider integer", Given, Start(), Widened(As(IrType.I64, R(_n))));
+    yield return Case("a floating-point number of an integer", Given, Start(), Widened(new IrConvert(IrType.F64, R(_n))));
+    yield return Case("a step of 4 and two appends", $"({Given} + 3) / 4 * 2", Start(), Stepped(4, R(_n), Push, Push));
+    var value = L("value", IrType.I32);
+    yield return Case("a declared value", Given, Start(), For(R(_n), new IrDeclare(value, Bin(IrBinaryOp.Xor, R(_i), I(3))), Append(_list, R(value))));
+    yield return Case("a constant", Given, Start(), For(R(_n), Append(_list, I(0))));
+  }
+
+  /// <summary>A number the program is only given, where every pass is certain to append (#3750).</summary>
+  [TestCaseSource(nameof(GivenNumbers))]
+  public void AGivenNumber_IsReservedWhereEveryPassAppends(string size, IrStmt[] statements)
+    => Assert.That(Emitted(statements), Does.Contain($"  list.reserve({size});\n  for ("));
+
+  private static IEnumerable<TestCaseData> Types() {
+    yield return new TestCaseData(IrType.U32, "static_cast<std::size_t>(count)").SetArgDisplayNames("u32");
+    yield return new TestCaseData(IrType.U64, "static_cast<std::size_t>(count)").SetArgDisplayNames("u64");
+    yield return new TestCaseData(IrType.I64, "static_cast<std::size_t>(std::max<std::int64_t>(count, 0LL))").SetArgDisplayNames("i64");
+  }
+
+  /// <summary>Only a signed number can be below zero.</summary>
+  [TestCaseSource(nameof(Types))]
+  public void AGivenNumber_IsReservedByItsType(IrType type, string size) {
+    var (i, count) = (L("i", type), L("count", type));
+    var loop = new IrFor(Bin(IrBinaryOp.Less, R(i), R(count)), Block(Append(_list, I(7))), Block(new IrAssign(i, Bin(IrBinaryOp.Add, R(i), new IrConst(type, 1)))));
+    var function = Function("f", _numbers, [count], new IrDeclare(_list, New), new IrDeclare(i, new IrConst(type, 0)), loop, new IrReturn(R(_list)));
+    Assert.That(SourceOf(new("Lists", [function]), CppProfile.Cpp20), Does.Contain($"  list.reserve({size});\n  for ("));
+  }
+
+  /// <summary>Rows that are <c>null</c> or empty lists cannot throw either.</summary>
+  [Test]
+  public void RowsThatAreNullOrNew_AreReserved([Values] bool isNull) {
+    var rows = L("rows", IrType.List(_numbers));
+    var row = isNull ? new IrNull(_numbers) : New;
+    var function = Function("f", rows.Type, [_n], new IrDeclare(rows, new IrCollection(IrCollectionOp.ListNew, rows.Type, [])), Start(), For(R(_n), Append(rows, row)), new IrReturn(R(rows)));
+    Assert.That(SourceOf(new("Lists", [function]), CppProfile.Cpp20), Does.Contain($"reserve({Given});\n  for ("));
+  }
+
+  private static IEnumerable<TestCaseData> Uncertain() {
+    TestCaseData Case(string name, IrExpr end, params IrStmt[] body) => new TestCaseData(end, body).SetArgDisplayNames(name);
+    var value = L("value", IrType.I32);
+    yield return Case("an element of an array", R(_n), Append(_list, Element));
+    yield return Case("a declared element of an array", R(_n), new IrDeclare(value, Element), Append(_list, R(value)));
+    yield return Case("a division", R(_n), Append(_list, Bin(IrBinaryOp.Divide, I(9), R(_i))));
+    yield return Case("the end is written", R(_n), Push, new IrAssign(_n, I(3)));
+    yield return Case("the counter is written", R(_n), Push, new IrAssign(_i, I(3)));
+    yield return Case("a loop in the body", R(_n), Push, new IrWhile(Bin(IrBinaryOp.Less, R(_n), I(3)), Block(Append(_list, I(1)))));
+    yield return Case("a removal", R(_n), Push, new IrExprStmt(new IrCollection(IrCollectionOp.ListClear, IrType.Void, [R(_other)])));
+    yield return Case("the counter as the end", R(_i), Push);
+    yield return Case("a number cut to 8 bits", As(IrType.I32, As(IrType.I8, R(_n))), Push);
+    yield return Case("a number of another sign", As(IrType.I32, As(IrType.U32, R(_n))), Push);
+  }
+
+  [TestCaseSource(nameof(Uncertain))]
+  public void AGivenNumber_IsNotReservedWhereAPassMayNotAppend(IrExpr end, IrStmt[] body)
+    => Assert.That(Emitted(Start(), For(end, body)), Does.Contain("push_back").And.Not.Contain("reserve("));
+
   private static IEnumerable<TestCaseData> Others() {
     TestCaseData Case(string name, params IrStmt[] statements) => new TestCaseData((object)statements).SetArgDisplayNames(name);
     IrFor Loop(IrBinaryOp op, IrExpr end, IrStmt step) => new(Bin(op, R(_i), end), Block(Push), Block(step));
@@ -121,13 +205,10 @@ public sealed class CppReserveTests {
     yield return Case("a constant below zero", Start(), For(I(-1), Push));
     yield return Case("a great constant", Start(), For(I(65537), Push));
     yield return Case("a constant of floating point", Start(), Widened(F64(5)));
-    yield return Case("a parameter", Start(), For(R(_n), Push));
     yield return Case("a sum", Start(), For(Bin(IrBinaryOp.Add, Length, I(1)), Push));
     yield return Case("the smaller of a length and a parameter", Start(), For(Smaller(Length, R(_n)), Push));
     yield return Case("the greater of two", Start(), For(new IrIntrinsic(IrIntrinsicOp.Max, IrType.I32, [Length, I(4)]), Push));
-    yield return Case("a length cut to 8 bits", new IrDeclare(_end, As(IrType.I32, As(IrType.I8, Length))), Start(), For(R(_end), Push));
-    yield return Case("a variable without a value", new IrDeclare(_end, null), new IrAssign(_end, R(_n)), Start(), For(R(_end), Push));
-    yield return Case("a variable written in between", new IrDeclare(_end, Length), new IrAssign(_end, R(_n)), Start(), For(R(_end), Push));
+    yield return Case("a length cut to 8 bits", new IrDeclare(_end, As(IrType.I32, As(IrType.I8, Length))), Start(), For(R(_end), Append(_list, Element)));
     yield return Case("the length of what a call gives", Start(), For(new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [new IrStrConst("A"), new IrStrConst("B")])]), Push));
     yield return Case("the counter", Start(), For(R(_i), Push));
     yield return Case("another start", Start(1), For(Length, Push));
@@ -229,6 +310,73 @@ public sealed class CppReserveTests {
         check([](const std::vector<std::int32_t>& data, int n) { return lists::f12(data, n); }, 1, 2);
         check([](const std::vector<std::int32_t>& data, int n) { return lists::f31(data, n); }, 3, 1);
         check([](const std::vector<std::int32_t>& data, int n) { return lists::f32(data, n); }, 3, 2);
+        std::cout << "checked";
+      }
+      """);
+    Assert.That(output, Is.EqualTo("checked"));
+  }
+
+  /// <summary>A number an object holds, which nothing in the loop can write (#3750).</summary>
+  [Test]
+  public void ANumberInAField_IsReserved() {
+    var module = ImportCSharp("""
+      using System.Collections.Generic;
+
+      public sealed class Code {
+        private int _size;
+
+        public void Resize(int size) => this._size = size;
+
+        public List<int> Zeros() {
+          var list = new List<int>();
+          for (int i = 0; i < this._size; ++i)
+            list.Add(0);
+          return list;
+        }
+      }
+
+      public static class Lists {
+        public static int F(int size) {
+          var code = new Code();
+          code.Resize(size);
+          return code.Zeros().Count;
+        }
+      }
+      """);
+    Assert.That(SourceOf(Legalize(module, CppProfile.Cpp20), CppProfile.Cpp20), Does.Contain("reserve(static_cast<std::size_t>(std::max<std::int32_t>(this->size, 0)));"));
+  }
+
+  /// <summary>A given number below zero is no pass, and one above has room for exactly what is appended (#3750).</summary>
+  [Test, Category("Slow")]
+  public void TheElementsUpToAGivenNumber_AreThoseOfTheLoop([Values] CppStandard standard) {
+    var profile = AllProfiles.Single(candidate => candidate.Standard == standard);
+    IrFunction Case(int step, int appends)
+      => Function($"g{step}{appends}", _numbers, [_n], new IrDeclare(_list, New), Block(Start(), Stepped(step, R(_n), [.. Enumerable.Repeat(Push, appends)])), new IrReturn(R(_list)));
+    var module = Legalize(new("Lists", [Case(1, 1), Case(1, 2), Case(3, 1), Case(3, 2)]), profile);
+    Assert.That(SourceOf(module, profile).Split(".reserve("), Has.Length.EqualTo(5));
+    var output = CompileAndRun(module, profile, """
+      #include "lists.hpp"
+      #include <iostream>
+      #include <limits>
+
+      template <typename F>
+      static void check(F call, int step, int appends) {
+        for (int n : {std::numeric_limits<int>::min(), -1, 0, 1, 2, 3, 4, 8}) {
+          std::vector<std::int32_t> expected;
+          for (int i = 0; i < n; i += step)
+            for (int k = 0; k < appends; ++k)
+              expected.push_back(i ^ n);
+          const std::vector<std::int32_t> actual = call(n);
+          if (actual != expected || actual.capacity() != actual.size())
+            std::cout << step << ' ' << appends << ' ' << n << " differs\n";
+        }
+      }
+
+      int main() {
+        check([](int n) { return lists::g11(n); }, 1, 1);
+        check([](int n) { return lists::g12(n); }, 1, 2);
+        check([](int n) { return lists::g31(n); }, 3, 1);
+        check([](int n) { return lists::g32(n); }, 3, 2);
         std::cout << "checked";
       }
       """);

@@ -299,6 +299,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       }
     } while (this.Promote([.. this.Flowing(models)]));
 
+    this.SettleShapes();
+
     // A parameter with a computed default that every call leaves out enters as the default's type or undefined (#2422).
     foreach (var parameter in models.SelectMany(model => model.Parameters).Where(parameter => parameter.Computed is not null && parameter.Entry is { MayBeUndefined: true, Present.Kind: JsKind.Unknown or JsKind.Null }))
       parameter.Entry = JsType.Join(parameter.Type, JsType.UndefinedValue);
@@ -514,7 +516,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   private bool Apply(FunctionModel model, Flow flow) {
     switch (flow.Kind) {
       case FlowKind.Assign:
-        return this.Reach(flow.Target!, Fresh(flow.Target!.Stated, flow.Node, this.Of(flow.Node)), flow.Node) | this.Alias(model, flow.Node, flow.Target!.Type);
+        // A const read only as a condition holds the truth of its value (#2930).
+        var assigned = this.IsTruth(flow.Target!) ? JsType.Boolean : this.Of(flow.Node);
+        return this.Reach(flow.Target!, Fresh(flow.Target!.Stated, flow.Node, assigned), flow.Node) | this.Alias(model, flow.Node, flow.Target!.Type);
       case FlowKind.Grow:
         return this.Grow(model, flow);
       case FlowKind.FieldGrow:
@@ -1074,6 +1078,15 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     return true;
   }
 
+  /// <summary>
+  /// The least value of the counter of a loop up that stays a 32-bit integer from a start proven non-negative (#2850), wherever it
+  /// is read: nothing but the update writes it, and the update only adds; <see langword="null"/> for any other value.
+  /// </summary>
+  private System.Int128? CountedFrom(Node value)
+    => value is Identifier name && this._scope is { } model && model.Bindings.GetValueOrDefault(name) is Variable counter
+      && model.Counters.FirstOrDefault(entry => entry.Value.Up && entry.Key.Argument is Identifier stepped && model.Bindings.GetValueOrDefault(stepped) == counter && this.Counts(model, entry.Key)) is { Value: { } loop }
+      && this.Of(loop.Start) is { IsInteger: true } start && start.Low >= 0 ? start.Low : null;
+
   /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound.</summary>
   private static JsType Stepped(JsType type) => type.Kind == JsKind.BigInt ? JsType.UnboundedBigInt : JsType.F64;
 
@@ -1123,7 +1136,6 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// itself, as the result of a recursion without an end is. Says whether there was such a place.
   /// </summary>
   private bool Promote(List<FunctionModel> models) {
-    // A stated 64-bit integer no Number and no BigInt reached is the BigInt it states, before anything it feeds is promoted.
     // A counter whose bound nothing gave a type steps as any counter does (#3844).
     if (this._waitingSteps.Except(this._releasedSteps).Any()) {
       this._releasedSteps.UnionWith(this._waitingSteps);
@@ -1131,6 +1143,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return true;
     }
 
+    // A stated 64-bit integer no Number and no BigInt reached is the BigInt it states, before anything it feeds is promoted.
     var promoted = false;
     // What enters a parameter decides it, what a field holds decides the field.
     foreach (var (place, stated, isParameter) in this._statedLongs.Where(item => (item.IsParameter ? item.Place.Entry : item.Place.Type).Kind is JsKind.Unknown or JsKind.Null)) {

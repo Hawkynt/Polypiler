@@ -184,6 +184,20 @@ public static partial class RustEmitter {
         return false;
 
       var store = following.ToList().FindIndex(statement => statement is IrFieldStore { Target: IrLocalRef target } stored && ReferenceEquals(target.Local, owner) && stored.Field == load.Field);
+      // A direct call of a method of the object that gives the field another array before it touches the field otherwise - a setter,
+      // `this.signature = bytes` in asymmetric/dilithium.js's Verify - stores it as well, where nothing touches the field before.
+      // A method called directly is a call of its function with the object first once objects are lowered.
+      var first = following.ToList().FindIndex(statement => this.TouchesField(new IrBlock([statement]), load.Field));
+      string? method = null;
+      IReadOnlyList<IrExpr> arguments = [];
+      if (first >= 0 && following[first] is IrExprStmt { Expression: IrMethodCall { Kind: IrMethodCallKind.Direct, Target: IrLocalRef { Local: var called } } direct } && ReferenceEquals(called, owner))
+        (method, arguments) = (direct.Method.Function, direct.Arguments);
+      else if (first >= 0 && following[first] is IrExprStmt { Expression: IrCall { Arguments: [IrLocalRef { Local: var receiver }, ..] } lowered } && ReferenceEquals(receiver, owner))
+        (method, arguments) = (lowered.Function, [.. lowered.Arguments.Skip(1)]);
+      if ((store < 0 || first < store) && method is not null && !arguments.Any(argument => this.TouchesField(new IrBlock([new IrExprStmt(argument)]), load.Field))
+          && this._module.Functions.FirstOrDefault(candidate => candidate.Name == method) is { } callee && this.StoresFirst(callee, load.Field))
+        return !ArrayOwnership.Statements(new IrBlock([.. following.Take(first)])).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, owner));
+
       // An object the function makes and keeps to itself, whose field nothing touches once the variable has it: nobody can
       // see the field again, so the variable may take its array (#2563, ecc/parvaresh-vardy-code.js).
       if (store < 0)
@@ -192,6 +206,17 @@ public static partial class RustEmitter {
       var before = new List<IrStmt>(following.Take(store)) { new IrExprStmt(((IrFieldStore)following[store]).Value) };
       return !this.TouchesField(new IrBlock(before), load.Field)
         && !ArrayOwnership.Statements(new IrBlock(before)).Any(statement => statement is IrAssign assign && ReferenceEquals(assign.Local, owner));
+    }
+
+    /// <summary>Whether a method's first statement that touches a field of its object stores the field, with a value that does not touch it.</summary>
+    private bool StoresFirst(IrFunction method, IrField field) {
+      if (method.Parameters.Count == 0)
+        return false;
+
+      var self = method.Parameters[0];
+      var first = method.Body.Statements.FirstOrDefault(statement => this.TouchesField(new IrBlock([statement]), field));
+      return first is IrFieldStore { Target: IrLocalRef { Local: var target }, Value: var value } stored && ReferenceEquals(target, self) && stored.Field == field
+        && !this.TouchesField(new IrBlock([new IrExprStmt(value)]), field);
     }
 
     /// <summary>
