@@ -200,6 +200,9 @@ internal sealed partial class KotlinLowerer {
       return this.Arrayed(this.TypeOf(argument), type);
 
     if (this.TypeNamed(type.Name) is { } container) {
+      if (type.Name == "Random" && ReferenceEquals(container.Outer, this._file))
+        this.CheckRandomOfTheFile(type);
+
       if (container.Class is null)
         throw Refuse(KotlinFrontend.Type, type, $"the object '{type.Name}' is no type");
 
@@ -220,6 +223,9 @@ internal sealed partial class KotlinLowerer {
 
     if (this.JavaNioTypeNamed(type) is { } nio)
       return nio;
+
+    if (this.JavaRandomTypeNamed(type) is { } random)
+      return random;
 
     if (this.CharsetTypeNamed(type) is { } charset)
       return charset;
