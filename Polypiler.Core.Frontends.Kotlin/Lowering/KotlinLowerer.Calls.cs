@@ -253,6 +253,11 @@ internal sealed partial class KotlinLowerer {
     if (this.ArrayCall(name, call, expected) is { } array)
       return array;
 
+    if (name is "List" or "MutableList" && arguments.Count == 1 && arguments[0] is not (KNamedArgument or KSpread) && call.Trailing is { } listInitializer && this.TypeNamed(name) is null) {
+      var size = this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0]);
+      return this.FilledList(this.ElementWanted(call, expected, IrTypeKind.List) ?? this.InitializedType(listInitializer), size, listInitializer, call);
+    }
+
     if (_arrayFactories.TryGetValue(name, out var element)) {
       var values = arguments.Select(argument => this.Coerce(this.Expression(argument, element), element, argument)).ToList();
       return new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(element), values);
