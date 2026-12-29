@@ -255,8 +255,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     value = this.Coerce(value, type, property.Initializer);
     var irName = container.Type is { } owner ? this.TakeName($"{owner.Name}.{property.Name}")
       : this._reserved.GetValueOrDefault(property) ?? this.TakeName(property.Name);
-    var initialized = this.NeedsInitializer(value);
     var isConst = property.Modifiers.Contains("const");
+    var initialized = this.NeedsInitializer(value) || !isConst && !type.IsArray && this.FollowsStatements;
     if (container.Type is null && !property.Mutable && !initialized && this.ConstantOf(irName, type, value) is { } constant) {
       // A const val is a constant of the language, any other val a value its callers read where they run (#2601).
       constant = constant with { IsPublic = !isPrivate && !container.IsPrivate, IsValue = !isConst };

@@ -170,6 +170,19 @@ records two caveats:
 | `vbnet-invariant-culture` | fixed to the invariant culture | `CStr`, `ToString` and `&` of a number write it as the invariant culture does, where .NET writes it in the culture of the thread (`2,5` under de-DE) |
 | `vbnet-nothing-string` | `Nothing` is the empty string | a `String` that holds `Nothing` holds `""`: concatenation, `=`, `Len` and `Select Case` treat both alike in Visual Basic, `.Length` throws a `NullReferenceException` for `Nothing` and gives 0 for `""`; `s Is Nothing` is refused |
 
+## Kotlin: when the properties of an object are initialized
+
+An `object` and the companion of a class are initialized on their first use, as in Kotlin (#3879). What
+differs:
+
+- The companion of an enum class or an interface, and the one instance of an object with supertypes in
+  every target but C#, are initialized when the module is loaded (#4402, #3967).
+- A `String` or another reference a function reads before its initializer has run is empty text or the
+  start value of its type, where Kotlin reads `null` and throws a `NullPointerException`.
+- `list.map(O::f)` and the other inlined functions initialize `O` at the first element, so not at all for
+  an empty list, where Kotlin does it before the loop.
+- An exception in an initializer is thrown as it is, not as an `ExceptionInInitializerError` (#3968).
+
 ## Oracle differences
 
 These calls differ because the original runtime does something its own specification does not say,

@@ -1032,7 +1032,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private void LowerStaticInit(KInit init, Container container) {
     if (this._initOwner is null)
-      throw Refuse(KotlinFrontend.Function, init, "an init block of the file's object is outside the imported subset");
+      throw Refuse(KotlinFrontend.Function, init, "an init block of the file's object, or of the companion of an enum class or an interface, is outside the imported subset");
 
     this.BeginFunction(null);
     this._localNames.UnionWith(this.InitLocalNames);
@@ -1065,14 +1065,19 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, property, $"the array property '{property.Name}' that an init block assigns is outside the imported subset");
 
     var isPrivate = property.Modifiers.Contains("private");
-    var start = type.IsString ? new IrStrConst("") : type.IsNumeric || type.Representation == IrType.Bool ? new IrConst(type, 0) : (IrExpr?)null;
-    var global = new IrGlobal(this.TakeName($"{container.Type!.Name}.{property.Name}"), type, start) {
-      Mutability = IrGlobalMutability.Mutable, Visibility = isPrivate || this._privateStatics.Contains(property) ? IrVisibility.Private : IrVisibility.Public
+    var global = new IrGlobal(this.TakeName($"{container.Type!.Name}.{property.Name}"), type, StartOf(type)) {
+      Mutability = IrGlobalMutability.Mutable, Visibility = isPrivate || this._privateStatics.Contains(property) ? IrVisibility.Private : IrVisibility.Public,
+      IsVolatile = IsVolatile(property.Annotations)
     };
+    if (Unqualified(property.Type!.Name) == "Char")
+      this._charStatics.Add(global);
+
     this._globals.Add(global);
     container.StaticFields.Add(global);
     this._initialized.Add(global);
-    container.Properties[property.Name] = new Property(type, null, global, property.Mutable) { IsPrivate = isPrivate };
+    container.Properties[property.Name] = new Property(type, null, global, property.Mutable) {
+      IsPrivate = isPrivate, PrivateSetter = property.Setter?.Modifiers.Contains("private") == true
+    };
   }
 
   /// <summary>A property of an object or a companion, checked, then lowered as a static.</summary>
@@ -1112,10 +1117,11 @@ internal sealed partial class KotlinLowerer {
       KObject { Name: { } name } => this._file.Nested.GetValueOrDefault(name),
       _ => null
     };
+    // An init block of an object reads others as an initializer does (#3879).
     var initializers = container is null
       ? declaration is KProperty { Receiver: null, Initializer: { } own } ? [own] : []
-      : this.AllContainers(container).SelectMany(inner => inner.Statics.OfType<KProperty>())
-        .Where(property => property.Receiver is null).Select(property => property.Initializer).OfType<KExpression>().ToList();
+      : this.AllContainers(container).SelectMany(inner => inner.Statics)
+        .Select(member => member switch { KProperty { Receiver: null } property => (KNode?)property.Initializer, KInit init => init.Body, _ => null }).OfType<KNode>().ToList();
     foreach (var read in initializers.SelectMany(this.ObjectsRead).Distinct())
       this.LowerStaticsOf(read);
 
@@ -1125,8 +1131,8 @@ internal sealed partial class KotlinLowerer {
       this.LowerStatics(container);
   }
 
-  /// <summary>The top-level classes and objects of the file whose static property an initializer reads as <c>Owner.name</c>.</summary>
-  private IEnumerable<KDeclaration> ObjectsRead(KExpression initializer)
+  /// <summary>The top-level classes and objects of the file whose static property an initializer or an <c>init</c> block reads as <c>Owner.name</c>.</summary>
+  private IEnumerable<KDeclaration> ObjectsRead(KNode initializer)
     => KotlinAstWalker.Descendants(initializer).Select(pair => pair.Node)
       .OfType<KMember>().Where(member => member.Receiver is KName)
       .Select(member => (Owner: ((KName)member.Receiver).Name, member.Name))
@@ -1272,6 +1278,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The object or class a name or a qualified name stands for, where no variable or property of that name hides it.</summary>
   private Container? NamedContainer(KExpression expression) {
     switch (expression) {
+      // The object itself in its init blocks and initializers, whose statics have no instance (#3879).
+      case KName { Name: "this" } when this._this is null && this._builders.Count == 0 && this._initOwner is { } initialized && ReferenceEquals(this._container, initialized):
+        return initialized;
       case KName { Name: var name } when this.Scope.Find(name) is null && !this.IsValueName(name):
         foreach (var container in this.Containers) {
           if (container.Nested.TryGetValue(name, out var nested))

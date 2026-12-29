@@ -24,8 +24,15 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Whether a value has to be computed by the module's initializer rather than by a static initializer of its global.</summary>
   private bool NeedsInitializer(IrExpr value)
-    => this._pending.Count > 0 || this._initOwner is { } owner && owner.Statics.Any(member => member is KInit) || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
+    => this._pending.Count > 0 || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
       || node is IrGlobalRef { Global: var global } && this._initialized.Contains(global));
+
+  /// <summary>
+  /// Whether statements of the object being lowered run before the property that comes next (#3879): they read
+  /// it at its zero and may write a <c>var</c>, whose own initializer has the last word, so its value is assigned
+  /// in source order. Only a <c>const val</c> has its value from the start; an array is made once, at the start too.
+  /// </summary>
+  private bool FollowsStatements => this._initOwner is { } owner && this._objectInits.GetValueOrDefault(owner) is { Statements.Count: > 0 };
 
   /// <summary>
   /// The global of a property the module's initializer assigns: the statements before the value and the
@@ -46,7 +53,7 @@ internal sealed partial class KotlinLowerer {
       statements.Add(new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void,
         [value, new IrConst(IrType.I32, 0), new IrGlobalRef(global), new IrConst(IrType.I32, 0), new IrArrayLength(value)])));
     } else {
-      global = new IrGlobal(name, type, type.IsString ? new IrStrConst("") : null) { Visibility = visibility, IsVolatile = IsVolatile(property.Annotations) };
+      global = new IrGlobal(name, type, StartOf(type)) { Visibility = visibility, IsVolatile = IsVolatile(property.Annotations) };
       statements.Add(new IrGlobalAssign(global, value));
     }
 
@@ -54,6 +61,9 @@ internal sealed partial class KotlinLowerer {
     this._initialized.Add(global);
     return global;
   }
+
+  /// <summary>What a global an initializer assigns holds until then: empty text, no value of a nullable, else the zero of its type.</summary>
+  private static IrExpr? StartOf(IrType type) => type.IsString ? new IrStrConst("") : type.IsOptional ? new IrNone(type) : null;
 
   /// <summary>Statements of an initializer: of the object whose statics are being lowered (#3879), else of the module.</summary>
   private void Initialize(List<IrStmt> statements) {
@@ -105,30 +115,48 @@ internal sealed partial class KotlinLowerer {
     if (this._objectInits.TryGetValue(container, out var made))
       return made;
 
-    var method = new IrMethod("kotlin_initialize", this.TakeName($"{container.Type!.Name}.kotlin_initialize"), true);
+    // A subclass names its own apart, so that it does not hide the one of its superclass.
+    var method = new IrMethod(container.Base is null ? "kotlin_initialize" : $"kotlin_initialize_{container.Type!.Name}", this.TakeName($"{container.Type!.Name}.kotlin_initialize"), true);
     container.IrMethods.Add(method);
     return this._objectInits[container] = new ObjectInit(method);
   }
 
   /// <summary>
-  /// Whether a use of a container runs its initializer first: a class of the module other than the one
-  /// whose members are being lowered, with statements to run - or, before its statics are lowered, with
-  /// a property or an <c>init</c> block that may give it some.
+  /// Whether a container has an initializer to run: a class of the module with statements to run - or,
+  /// before its statics are lowered, with a property or an <c>init</c> block that may give it some.
   /// </summary>
   private bool NeedsInit(Container owner)
-    => owner.Type is not null && !ReferenceEquals(owner, this._file) && !ReferenceEquals(this._container, owner)
+    => owner.Type is not null && !ReferenceEquals(owner, this._file)
       && (this._objectInits.TryGetValue(owner, out var init) && init.Statements.Count > 0
         || !this._staticsLowered.Contains(owner) && owner.Statics.Any(member => member is KInit or KProperty { Receiver: null, Initializer: not null }));
 
-  /// <summary>A use of a container, after its initializer where it needs one (#3879).</summary>
+  /// <summary>
+  /// Whether the code being lowered runs only once a container is initialized: its own members do, but for
+  /// those of a superclass of an object with supertypes, whose instance some targets make at load.
+  /// </summary>
+  private bool IsInitialized(Container container)
+    => ReferenceEquals(this._container, container) && (ReferenceEquals(this._initOwner, container) || !this.IsSingletonBase(container));
+
+  /// <summary>
+  /// The calls that initialize a container before a use of it (#3879), none where nothing needs it: of its
+  /// superclasses from the outermost in, whose statics the JVM initializes before a class's own, then its own.
+  /// </summary>
+  private List<IrStmt> RunInits(Container owner) {
+    var runs = new List<IrStmt>();
+    for (var used = owner; used is not null && !this.IsInitialized(used); used = used.Base)
+      if (this.NeedsInit(used))
+        runs.Insert(0, new IrExprStmt(new IrMethodCall(IrType.Void, this.InitOf(used).Method, null, [])));
+
+    return runs;
+  }
+
+  /// <summary>A use of a container, after the initializers it needs (#3879).</summary>
   private IrExpr Initialized(Container owner, IrExpr use)
-    => this.NeedsInit(owner) ? new IrBlockValue(new IrBlock([this.RunInit(owner)]), use) : use;
+    => this.RunInits(owner) is { Count: > 0 } runs ? new IrBlockValue(new IrBlock(runs), use) : use;
 
-  /// <summary>A store into a static of a container, after its initializer where it needs one (#3879).</summary>
+  /// <summary>A store into a static of a container, after the initializers it needs (#3879).</summary>
   private IrStmt Initialized(Container owner, IrStmt store)
-    => this.NeedsInit(owner) ? new IrBlock([this.RunInit(owner), store]) : store;
-
-  private IrStmt RunInit(Container owner) => new IrExprStmt(new IrMethodCall(IrType.Void, this.InitOf(owner).Method, null, []));
+    => this.RunInits(owner) is { Count: > 0 } runs ? new IrBlock([.. runs, store]) : store;
 
   /// <summary>The flags of the initializers with statements, statics of their classes, made before the classes' members are defined.</summary>
   private void SealInits() {

@@ -89,6 +89,57 @@ public sealed class KotlinObjectInitTests {
   public void AConstVal_InitializesNothing()
     => Assert.That(Printed("object K {\n  const val LIMIT = 7\n  val x = 1.also { println(\"K \" + it) }\n}\n\nfun f() {\n  println(K.LIMIT)\n}"), Is.EqualTo("7~"));
 
+  // An init block that reads an object declared further down initializes that one inside its own.
+  [Test]
+  public void AnInitBlock_ReadsALaterObject()
+    => Assert.That(Printed("object E {\n  val a: Int\n  init {\n    println(\"E init\")\n    a = N.b + 1\n  }\n}\n\nobject N {\n  val b: Int\n  init {\n    println(\"N init\")\n    b = 41\n  }\n}\n\nfun f() {\n  println(\"main\")\n  println(E.a)\n}"),
+      Is.EqualTo("main~E init~N init~42~"));
+
+  // The superclass is initialized before its subclass, by an instance and by a function of the companion alike.
+  [TestCase("val d = D(1)\n  println(\"made\")", "m~B.k 5~D.j 6~made~")]
+  [TestCase("println(D.g())", "m~B.k 5~D.j 6~3~")]
+  public void ASuperclass_IsInitializedFirst(string use, string expected)
+    => Assert.That(Printed("open class B(val n: Int) {\n  companion object {\n    val k = 5.also { println(\"B.k \" + it) }\n  }\n}\n\nclass D(n: Int) : B(n) {\n  companion object {\n    val j = 6.also { println(\"D.j \" + it) }\n    fun g(): Int = 3\n  }\n}\n\n"
+      + "fun f() {\n  println(\"m\")\n  " + use + "\n}"), Is.EqualTo(expected));
+
+  // The constructor of the superclass of an object reads the companion, whichever of the two a target makes first.
+  [Test]
+  public void TheSuperclassOfAnObject_IsInitializedBeforeItsConstructorReadsIt()
+    => Assert.That(Printed("open class B(val n: Int) {\n  val w = n + k\n  companion object {\n    val k = 5.also { println(\"B.k \" + it) }\n  }\n}\n\nobject Q : B(3)\n\nfun f() {\n  println(\"m\")\n  println(Q.w)\n}"), Is.EqualTo("m~B.k 5~8~"));
+
+  // A reference to a function or a property holds the object, so making it initializes the object.
+  [TestCase("O::g", "Int")]
+  [TestCase("O::x", "")]
+  public void AReference_InitializesTheObject(string reference, string parameter)
+    => Assert.That(Printed("object O {\n  val x = 1.also { println(\"O \" + it) }\n  fun g(n: Int): Int = n\n}\n\nfun ap(h: (" + parameter + ") -> Int): Int {\n  println(\"ap\")\n  return h(" + (parameter.Length > 0 ? "1" : "") + ")\n}\n\nfun f() {\n  println(\"m\")\n  println(ap(" + reference + "))\n}"),
+      Is.EqualTo("m~O 1~ap~1~"));
+
+  // A read that initializes the object first keeps the type Char, as does one an init block assigns.
+  [Test]
+  public void AChar_StaysACharacter()
+    => Assert.That(Printed("object O {\n  val c = 'x'.also { println(\"O \" + it) }\n  val d: Char\n  init {\n    d = 'y'\n  }\n}\n\nfun f() {\n  println(O.c)\n  println(\"${O.d}\")\n}"), Is.EqualTo("O x~x~y~"));
+
+  // An init block names the object this; a nullable property has no value before it.
+  [Test]
+  public void AnInitBlock_AssignsThroughThisAndANullable()
+    => Assert.That(Printed("class V(val n: Int)\n\nobject O {\n  var a: Int\n  val v: V?\n  init {\n    this.a = 4\n    this.a += 1\n    this.g()\n    v = V(3)\n  }\n  fun g() {\n    println(\"g\" + a)\n  }\n}\n\nfun f() {\n  println(O.a)\n  println(O.v?.n ?: 0)\n}"), Is.EqualTo("g5~5~3~"));
+
+  // Statics are assigned in source order: a function the first one calls reads the later ones at zero, a const val at its value.
+  [TestCase("val a = g()\n  val z = 5\n  const val c = 7\n  fun g(): Int = z * 100 + c", "7~5~")]
+  [TestCase("val a = g()\n  var z = 5\n  fun g(): Int {\n    z = 9\n    return 1\n  }", "1~5~")]
+  public void Statics_AreAssignedInSourceOrder(string members, string expected)
+    => Assert.That(Printed("object O {\n  " + members + "\n}\n\nfun f() {\n  println(O.a)\n  println(O.z)\n}"), Is.EqualTo(expected));
+
+  // An init block fills an array the object makes.
+  [Test]
+  public void AnInitBlock_FillsAnArray()
+    => Assert.That(Printed("object O {\n  val t = IntArray(5)\n  init {\n    println(\"fill\")\n    for (i in 0 until 5) t[i] = i * i\n  }\n}\n\nfun f() {\n  println(\"m\")\n  println(O.t[4])\n}"), Is.EqualTo("m~fill~16~"));
+
+  // A class in the object steps its property, after its initializer.
+  [Test]
+  public void AStep_InAClassOfTheObject()
+    => Assert.That(Printed("object O {\n  var x = 1.also { println(\"O \" + it) }\n  class P {\n    fun q(): Int = x++\n  }\n}\n\nfun f() {\n  val p = O.P()\n  println(\"p\")\n  println(p.q())\n  println(O.x)\n}"), Is.EqualTo("p~O 1~1~2~"));
+
   // The statements move out of the module's initializer into the object's, a static method of its class.
   [Test]
   public void TheObjectsStatements_AreItsOwnInitializer() {
@@ -103,6 +154,7 @@ public sealed class KotlinObjectInitTests {
 
   // An init block of the file's own object, and an array property an init block assigns, are refused.
   [TestCase("object Snippet {\n  init {\n    println(1)\n  }\n}\nfun f(): Int = 1", "an init block of the file's object")]
+  [TestCase("enum class E {\n  P;\n  companion object {\n    init {\n      println(1)\n    }\n  }\n}\nfun f(): Int = 1", "the companion of an enum class")]
   [TestCase("object A {\n  val xs: IntArray\n  init {\n    xs = IntArray(2)\n  }\n}\nfun f(): Int = A.xs.size", "the array property 'xs' that an init block assigns")]
   public void OutsideTheSubset_IsRefused(string source, string message) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
