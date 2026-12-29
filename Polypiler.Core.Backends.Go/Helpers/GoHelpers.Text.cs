@@ -34,14 +34,20 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper of the value of a digit of up to radix 36, 36 for anything else; <see cref="ParseIntEcma"/> calls it.</summary>
   public const string EcmaDigit = "plyEcmaDigit";
 
-  /// <summary>The name of the helper of ECMA-262's <c>ToInt32</c> (§7.1.6).</summary>
+  /// <summary>The name of the helper of ECMA-262's <c>ToInt32</c> (§7.1.6); it calls <see cref="ToInt32Far"/>.</summary>
   public const string ToInt32 = "plyToInt32";
+
+  /// <summary>The name of the helper of <see cref="ToInt32"/> for the numbers no <c>int64</c> holds.</summary>
+  public const string ToInt32Far = "plyToInt32Far";
 
   /// <summary>The name of the helper of the equality of two strings that may both be <c>null</c> (#2965).</summary>
   public const string EqualText = "plyEqualText";
 
   /// <summary>The name of the helper of a new array of strings that may be <c>null</c>, each the empty string: they share one, which no pointer writes (#3123).</summary>
   public const string EmptyTexts = "plyEmptyTexts";
+
+  /// <summary>The name of the helper of a new array whose elements all hold one value, which a new array of a union holds (#3015); it is generic, as every Go of the profiles is.</summary>
+  public const string Filled = "plyFilled";
 
   /// <summary>The name of the helper of the byte at which a number of UTF-16 code units ends, which panics inside a surrogate pair and behind the string (#2994).</summary>
   public const string Utf16Offset = "plyUTF16Offset";
@@ -76,6 +82,15 @@ internal static partial class GoHelpers {
       	empty := &[]string{""}[0]
       	for i := range a {
       		a[i] = empty
+      	}
+      	return a
+      }
+      """,
+    [Filled] = """
+      func plyFilled[T any](n int32, value T) []T {
+      	a := make([]T, n)
+      	for i := range a {
+      		a[i] = value
       	}
       	return a
       }
@@ -346,16 +361,23 @@ internal static partial class GoHelpers {
       """,
     // Go leaves the conversion of a double outside the range of the integer to the implementation: inside
     // that of int64 it truncates, and int32 of an int64 keeps the low bits, which is the value modulo 2^32.
-    // The remainder of an infinity is a NaN.
+    // The compiler inlines a function up to a cost of 80, and this one is in every round of a cipher: it costs 73,
+    // with the remainder inside 87. A call counts 57, or what the function called costs where that is inlined too,
+    // so the other one has to stay above 80; it costs 119 (#3958).
     [ToInt32] = """
       func plyToInt32(x float64) int32 {
-      	if !(x > -9223372036854775808 && x < 9223372036854775808) {
-      		x = math.Mod(x, 4294967296)
-      		if x != x {
-      			return 0
-      		}
+      	if x > -9223372036854775808 && x < 9223372036854775808 {
+      		return int32(int64(x))
       	}
-      	return int32(int64(x))
+      	return plyToInt32Far(x)
+      }
+      """,
+    [ToInt32Far] = """
+      func plyToInt32Far(x float64) int32 {
+      	if math.IsNaN(x) || math.IsInf(x, 0) {
+      		return 0
+      	}
+      	return int32(int64(math.Mod(x, 4294967296)))
       }
       """
   };

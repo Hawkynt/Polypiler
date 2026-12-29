@@ -1,6 +1,6 @@
 namespace Polypiler.Core.MachineSemantics.Mos6502;
 
-/// <summary>The 13 addressing modes of the NMOS 6502.</summary>
+/// <summary>The 13 addressing modes of the NMOS 6502, followed by the three the 65C02 variants add (#1029).</summary>
 public enum AddressingMode {
 
   /// <summary>No operand: <c>RTS</c>.</summary>
@@ -40,6 +40,15 @@ public enum AddressingMode {
   IndirectIndexedY,
 
   /// <summary>A signed offset from the address after the instruction, for the eight branches.</summary>
-  Relative
+  Relative,
+
+  /// <summary>The address stored at a page-zero address (65C02): <c>LDA ($FB)</c>.</summary>
+  ZeroPageIndirect,
+
+  /// <summary>The address stored at a 16-bit address plus X (65C02), for <c>JMP ($2000,X)</c> only.</summary>
+  AbsoluteIndexedIndirect,
+
+  /// <summary>A page-zero address and a signed offset from the address after the instruction, for <c>BBRn</c> and <c>BBSn</c>: <c>BBR0 $10,$C008</c>.</summary>
+  ZeroPageRelative
 
 }

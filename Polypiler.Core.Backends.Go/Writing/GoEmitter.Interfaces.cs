@@ -136,9 +136,10 @@ public static partial class GoEmitter {
     /// <summary>Whether a function gives the interface a value is cast to: that of another object, or of a pointer that may be <c>nil</c>.</summary>
     private bool IsConverted(IrExpr value, IrType type) => !value.Type.IsAssignableTo(type) || (value.Type.ClassType is not null && !this.IsObject(value));
 
-    /// <summary>A value as an operand from which Go infers the type of the elements of a list, which would be the pointer to a class or an interface that extends that of the elements: converted.</summary>
+    /// <summary>A value as an operand from which Go infers the type of the elements of a list, which would be the pointer to a class or an interface that extends that of the elements, or the struct of the member a union is made of (#3015): converted.</summary>
     private GoExpr AsElement(GoExpr written, IrExpr value, IrType element)
-      => element.InterfaceType is null || value is IrNull || this.IsWrittenAs(this.As(value, element), element) ? written : this.Conversion(element, written);
+      => element.UnionType is { } union && value is IrUnionOf && !IsTaggedStruct(union) ? new GoCall(this.TypeOf(element), [written])
+        : element.InterfaceType is null || value is IrNull || this.IsWrittenAs(this.As(value, element), element) ? written : this.Conversion(element, written);
 
     /// <summary>Whether a value may be a record, which is compared by its fields where the IR asks for an equality: of a record class, or of an interface one implements.</summary>
     private bool MayBeRecord(IrType type) => type.ClassType is { IsRecord: true }

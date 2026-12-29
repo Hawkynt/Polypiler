@@ -19,8 +19,17 @@ internal sealed partial class KotlinLowerer {
     /// <summary>The Kotlin name, the names of the declarations around it in front: <c>Outer.Inner</c>.</summary>
     public string Name { get; } = name;
 
-    /// <summary>The simple name.</summary>
-    public string SimpleName => this.Name[(this.Name.LastIndexOf('.') + 1)..];
+    /// <summary>The simple name: of an instantiation of a generic class the generic class's.</summary>
+    public string SimpleName => this.GenericName ?? this.Name[(this.Name.LastIndexOf('.') + 1)..];
+
+    /// <summary>The name of the generic class an instantiation is one of, or <see langword="null"/>.</summary>
+    public string? GenericName { get; init; }
+
+    /// <summary>The type an instantiation of a generic class is, <c>Place&lt;String&gt;</c>, its arguments the canonical types (<see cref="Canonical"/>); <see langword="null"/> for any other.</summary>
+    public KTypeRef? Reference { get; init; }
+
+    /// <summary>The types the type parameters of an instantiation stand for, by name; empty for any other.</summary>
+    public IReadOnlyDictionary<string, KTypeRef> TypeArguments { get; init; } = new Dictionary<string, KTypeRef>(StringComparer.Ordinal);
 
     public Container? Outer { get; } = outer;
 
@@ -52,6 +61,9 @@ internal sealed partial class KotlinLowerer {
     public List<IrField> Fields { get; } = [];
 
     public List<IrMethod> IrMethods { get; } = [];
+
+    /// <summary>The generic functions declared into the container, by name, and whether each is a method of its instances (#2565).</summary>
+    public Dictionary<string, (KFunction Function, bool Instance)> Generics { get; } = new(StringComparer.Ordinal);
 
     public List<IrProperty> IrProperties { get; } = [];
 
@@ -133,7 +145,12 @@ internal sealed partial class KotlinLowerer {
   /// A property of an instance: a field, or a getter without one. A <c>val</c> is written only by the
   /// constructor; a private setter only by the members of its class.
   /// </summary>
-  private sealed record InstanceProperty(string Name, IrType Type, IrField? Field, IrMethod? Getter, bool Mutable, bool PrivateSetter, bool Private, Container Owner);
+  private sealed record InstanceProperty(string Name, IrType Type, IrField? Field, IrMethod? Getter, bool Mutable, bool PrivateSetter, bool Private, Container Owner) {
+
+    /// <summary>The setter of a computed <c>var</c>, which every store calls (#2566).</summary>
+    public IrMethod? Setter { get; init; }
+
+  }
 
   /// <summary>What a signature is: a function of the module, a method, a getter or a constructor of a class, a member function of an enum class (a function of the module whose first parameter is the receiver).</summary>
   private enum Callable { Function, Method, Getter, Constructor, EnumMethod, DefaultMethod, Extension }
@@ -141,14 +158,30 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The annotations without an effect on what a program computes.</summary>
   private static readonly HashSet<string> _inertAnnotations = new(StringComparer.Ordinal) {
     "JvmStatic", "JvmField", "JvmOverloads", "JvmName", "Suppress", "SuppressWarnings", "Deprecated", "file", "kotlin.jvm.JvmStatic", "kotlin.Suppress",
-    "Volatile", "kotlin.jvm.Volatile", "OptIn", "kotlin.OptIn", "androidx.annotation.OptIn", "Throws", "kotlin.Throws", "kotlin.jvm.Throws",
+    "OptIn", "kotlin.OptIn", "androidx.annotation.OptIn", "Throws", "kotlin.Throws", "kotlin.jvm.Throws",
     "PublishedApi", "kotlin.PublishedApi", "JvmSynthetic", "kotlin.jvm.JvmSynthetic", "JvmWildcard", "JvmSuppressWildcards", "Strictfp", "kotlin.jvm.Strictfp",
     "SinceKotlin", "Keep", "VisibleForTesting", "RequiresApi", "ChecksSdkIntAtLeast", "CallSuper", "CheckResult", "MainThread", "WorkerThread", "UiThread",
     "AnyThread", "Nullable", "NonNull"
   };
 
-  /// <summary>The annotations whose guarantee the single-threaded IR drops, with a warning: the lock of a synchronized function.</summary>
+  /// <summary>The annotation of a volatile property, whose field or global the IR marks volatile (#2362).</summary>
+  private static readonly HashSet<string> _volatileAnnotations = new(StringComparer.Ordinal) { "Volatile", "kotlin.jvm.Volatile" };
+
+  /// <summary>The annotation of a synchronized function: a monitor on the receiver of a member function (#2362), a warning that the lock is dropped anywhere else.</summary>
   private static readonly HashSet<string> _droppedAnnotations = new(StringComparer.Ordinal) { "Synchronized", "kotlin.jvm.Synchronized" };
+
+  /// <summary>Whether annotations make a property volatile.</summary>
+  private static bool IsVolatile(IEnumerable<string> annotations) => annotations.Any(_volatileAnnotations.Contains);
+
+  /// <summary>
+  /// Whether the lock of a function is dropped, with a warning: it is <c>@Synchronized</c> but no member of a class, so it has
+  /// no instance to hold the monitor of - a function of the file, an object or a companion, an extension.
+  /// </summary>
+  private static bool Unlocked(KFunction function, Container container, bool instance)
+    => IsSynchronized(function.Annotations) && !(instance && container.Type is not null && function.Receiver is null);
+
+  /// <summary>Whether annotations make a function synchronized.</summary>
+  private static bool IsSynchronized(IEnumerable<string> annotations) => annotations.Any(_droppedAnnotations.Contains);
 
   /// <summary>The modifiers of a class or object the subset reads; any other is refused.</summary>
   private static readonly HashSet<string> _classModifiers = new(StringComparer.Ordinal) { "public", "internal", "private", "final", "companion", "enum", "data", "open", "abstract", "sealed" };
@@ -187,15 +220,17 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// Drops the annotations of a declaration. Those that change nothing a program computes
-  /// (<c>@Volatile</c> in the single-threaded IR, <c>@OptIn</c>, <c>@Throws</c> …) go silently;
-  /// <c>@Synchronized</c> with a warning that its lock is dropped, any other (<c>@Serializable</c>,
-  /// <c>@Inject</c>, one of the program) with a warning that what it means is dropped.
+  /// (<c>@OptIn</c>, <c>@Throws</c> …) go silently; <c>@Volatile</c> marks the field or global of its property (#2362).
+  /// <c>@Synchronized</c> of a function is the function's to lower (<paramref name="function"/>); on anything else it is
+  /// kept with a warning that its lock is dropped. Any other (<c>@Serializable</c>, <c>@Inject</c>, one of the program)
+  /// goes with a warning that what it means is dropped.
   /// </summary>
-  private void CheckAnnotations(IEnumerable<string> annotations, KNode at) {
+  private void CheckAnnotations(IEnumerable<string> annotations, KNode at, bool function = false) {
     foreach (var annotation in annotations)
-      if (_droppedAnnotations.Contains(annotation))
-        this.Report(KotlinFrontend.DroppedGuarantee, at.At, $"the lock of '@{annotation}' is dropped: the translated code does not synchronize");
-      else if (!_inertAnnotations.Contains(annotation))
+      if (_droppedAnnotations.Contains(annotation)) {
+        if (!function)
+          this.Report(KotlinFrontend.DroppedGuarantee, at.At, $"the lock of '@{annotation}' is dropped: the translated code does not synchronize");
+      } else if (!_inertAnnotations.Contains(annotation) && !_volatileAnnotations.Contains(annotation))
         this.Report(KotlinFrontend.DroppedGuarantee, at.At, $"the annotation '@{annotation}' is dropped: the translated code does nothing it would generate or mean");
   }
 
@@ -240,6 +275,9 @@ internal sealed partial class KotlinLowerer {
             container.Statics.AddRange(named.Members.Where(member => member is not (KClass or KObject)));
             this.DeclareTypes([.. named.Members.Where(member => member is KClass or KObject)], container);
           });
+          break;
+        case KClass { TypeParameters.Count: > 0 } generic:
+          this.Guard(generic, () => this.DeclareTemplate(generic, owner));
           break;
         case KClass type:
           this.Guard(type, () => {
@@ -328,7 +366,7 @@ internal sealed partial class KotlinLowerer {
   private readonly Dictionary<Container, bool> _opened = [];
 
   private Container Nest(Container owner, string name, KDeclaration declaration) {
-    if (owner.Nested.ContainsKey(name))
+    if (owner.Nested.ContainsKey(name) || ReferenceEquals(owner, this._file) && this._classTemplates.ContainsKey(name))
       throw Refuse(KotlinFrontend.Type, declaration, $"the name '{name}' is declared twice");
 
     var container = new Container(owner.Name.Length == 0 ? name : owner.Name + "." + name, owner);
@@ -368,8 +406,6 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Type, declaration, $"the enum class '{declaration.Name}' without entries is outside the imported subset");
 
     CheckModifiers(declaration, _classModifiers, $"the class '{declaration.Name}'");
-    if (declaration.TypeParameters.Count > 0)
-      throw Refuse(KotlinFrontend.Type, declaration, $"the generic class '{declaration.Name}' is outside the imported subset");
 
     if (declaration.Supertypes.Count > 0 && declaration.Modifiers.Contains("enum"))
       throw Refuse(KotlinFrontend.Type, declaration.Supertypes[0], $"the supertype of the enum class '{declaration.Name}' is outside the imported subset");
@@ -452,7 +488,7 @@ internal sealed partial class KotlinLowerer {
       if (parameter.Modifiers.FirstOrDefault(modifier => !_memberModifiers.Contains(modifier)) is { } modifier)
         throw Refuse(KotlinFrontend.Type, parameter, $"the modifier '{modifier}' of the property '{parameter.Name}' is outside the imported subset");
 
-      this.AddMember(container, parameter.Name, this.TypeOf(parameter.Type), parameter.Binding == "var", parameter.Modifiers.Contains("private"), privateSetter: false, parameter, parameter.Modifiers);
+      this.AddMember(container, parameter.Name, this.TypeOf(parameter.Type), parameter.Binding == "var", parameter.Modifiers.Contains("private"), privateSetter: false, parameter, parameter.Modifiers, IsVolatile(parameter.Annotations));
       if (Unqualified(parameter.Type.Name) == "Char")
         this._charFields.Add(container.Fields[^1]);
     }
@@ -465,6 +501,11 @@ internal sealed partial class KotlinLowerer {
       CheckModifiers(property, _memberModifiers, $"the property '{property.Name}'");
       if (property.Modifiers.Contains("const"))
         throw Refuse(KotlinFrontend.Type, property, $"the const property '{property.Name}' outside an object");
+
+      if (IsComputedVar(property)) {
+        this.AddAccessors(container, property, this.TypeOf(property.Type!));
+        continue;
+      }
 
       if (property.Setter is { } setter && (setter.Body is not null || setter.Expression is not null))
         throw Refuse(KotlinFrontend.Type, setter, $"a custom setter of the property '{property.Name}' is outside the imported subset");
@@ -494,7 +535,7 @@ internal sealed partial class KotlinLowerer {
 
       var isChar = property.Type is { Name: var typeName } && Unqualified(typeName) == "Char";
       var fieldType = property.Type is { } explicitType ? this.TypeOf(explicitType) : this.InitializerType(container, type, property, out isChar);
-      this.AddMember(container, property.Name, fieldType, property.Mutable, property.Modifiers.Contains("private"), property.Setter?.Modifiers.Contains("private") == true, property, property.Modifiers);
+      this.AddMember(container, property.Name, fieldType, property.Mutable, property.Modifiers.Contains("private"), property.Setter?.Modifiers.Contains("private") == true, property, property.Modifiers, IsVolatile(property.Annotations));
       if (isChar)
         this._charFields.Add(container.Fields[^1]);
     }
@@ -608,9 +649,13 @@ internal sealed partial class KotlinLowerer {
     => !name.Contains('.') && this.DeclaresFunction(name) ? null
       : this.TypeNamed(name) is { Type: { } type, Class: not null, Interface: null, Enum: null, IsAbstract: false, Failed: false } ? IrType.Object(type) : null;
 
-  private void AddMember(Container container, string name, IrType type, bool mutable, bool isPrivate, bool privateSetter, KNode at, IReadOnlyList<string>? modifiers = null) {
+  private void AddMember(Container container, string name, IrType type, bool mutable, bool isPrivate, bool privateSetter, KNode at, IReadOnlyList<string>? modifiers = null, bool isVolatile = false) {
     if (container.Members.ContainsKey(name))
       throw Refuse(KotlinFrontend.Function, at, $"the property '{name}' is declared twice");
+
+    // kotlinc refuses @Volatile on a val: nothing writes it after its initialization.
+    if (isVolatile && !mutable)
+      throw Refuse(KotlinFrontend.Type, at, $"the val '{name}' is @Volatile, which only a var may be");
 
     var implemented = this.OverriddenBy(container, name, modifiers ?? [], at);
     if (implemented.Count > 0 && mutable)
@@ -618,7 +663,7 @@ internal sealed partial class KotlinLowerer {
 
     // A property that overrides one of an interface keeps its value in a field of its own name and
     // is read through the getter that implements the interface's.
-    var field = new IrField(implemented.Count > 0 ? name + "_" : name, type, !mutable) { Visibility = isPrivate ? this.Hidden(container) : IrVisibility.Public };
+    var field = new IrField(implemented.Count > 0 ? name + "_" : name, type, !mutable) { Visibility = isPrivate ? this.Hidden(container) : IrVisibility.Public, IsVolatile = isVolatile };
     container.Fields.Add(field);
     if (implemented.Count > 0) {
       var irName = this.TakeName($"{container.Type!.Name}.get_{name}");
@@ -662,6 +707,26 @@ internal sealed partial class KotlinLowerer {
     container.Members[property.Name] = new InstanceProperty(property.Name, type, null, getter, false, false, isPrivate, container);
     var body = new KFunction(property.Name, [], property.Type, property.Getter!.Body, property.Getter.Expression) { At = property.At };
     this._bodies.Add(new Signature(property.Name, irName, [], [], type, !isPrivate, body) { Owner = container, Kind = Callable.Getter, Method = getter });
+  }
+
+  /// <summary>
+  /// A computed <c>var</c> of a class (<see cref="IsComputedVar"/>): a getter as <see cref="AddGetter"/>
+  /// makes and a setter method of the instances that takes the value, both accessors of one property (#2566).
+  /// </summary>
+  private void AddAccessors(Container container, KProperty property, IrType type) {
+    this.AddGetter(container, property, type, []);
+    var read = container.Members[property.Name];
+    var setter = new IrMethod(property.Name, this.TakeName($"{container.Type!.Name}.set_{property.Name}"), false) {
+      Kind = IrMethodKind.Setter, Visibility = read.Getter!.Visibility, Dispatch = IrDispatch.Instance
+    };
+    container.IrMethods.Add(setter);
+    var index = container.IrProperties.FindIndex(declared => declared.Getter == read.Getter);
+    container.IrProperties[index] = new IrProperty(property.Name, type) { Getter = read.Getter, Setter = setter, HasSetter = true, Visibility = read.Getter.Visibility };
+    container.Members[property.Name] = read with { Mutable = true, Setter = setter };
+    var accessor = property.Setter!;
+    var parameter = new KParameter(accessor.Parameter ?? "value", property.Type, null) { At = accessor.At };
+    var body = new KFunction(property.Name, [parameter], new KTypeRef("Unit", [], false) { At = accessor.At }, accessor.Body, accessor.Expression) { At = accessor.At };
+    this._bodies.Add(new Signature(property.Name, setter.Function, [type], [null], IrType.Void, !property.Modifiers.Contains("private"), body) { Owner = container, Kind = Callable.Method, Method = setter });
   }
 
   private readonly HashSet<Container> _declared = new(ReferenceEqualityComparer.Instance);
@@ -717,7 +782,7 @@ internal sealed partial class KotlinLowerer {
   }
 
   private void DeclareFunction(KFunction function, Container container, bool instance, string? stem = null) {
-    CheckAnnotations(function.Annotations, function);
+    CheckAnnotations(function.Annotations, function, function: !Unlocked(function, container, instance));
     if (!ReferenceEquals(container, this._file))
       CheckModifiers(function, _memberModifiers, $"the function '{function.Name}'");
 
@@ -738,7 +803,7 @@ internal sealed partial class KotlinLowerer {
         return;
       }
 
-      if (!instance && ReferenceEquals(container, this._file) && this._generics.ContainsKey(function.Name))
+      if (container.Generics.ContainsKey(function.Name))
         throw Refuse(KotlinFrontend.Type, function, $"the generic function '{function.Name}' has an overload, which is outside the imported subset");
 
       var table = instance ? container.Methods : container.Functions;
@@ -862,7 +927,8 @@ internal sealed partial class KotlinLowerer {
       if (this._helpers.ContainsKey(name) || this._building.Contains(name))
         return name;
     } else {
-      name = this.TakeName(key);
+      // The library's own class has a helper of the frontend's naming, not one of a class of the program (#3865).
+      name = this.TakeName(this.IsGroup(IrType.Object(container.Type)) ? "kotlin_match_group_equals" : key);
       this._enumHelpers[key] = name;
     }
 
@@ -951,7 +1017,9 @@ internal sealed partial class KotlinLowerer {
   private void LowerStatic(KProperty property, Container container) {
     CheckAnnotations(property.Annotations, property);
     CheckModifiers(property, _memberModifiers, $"the property '{property.Name}'");
-    if (property is not { Getter: { Body: not null } or { Expression: not null }, Setter: null, Mutable: false, Initializer: null } && (property.Getter is not null || property.Setter is not null))
+    // A setter without a body only narrows who assigns the field: var x = … private set (#3568).
+    var narrowed = property is { Getter: null, Mutable: true, Setter: { Body: null, Expression: null } };
+    if (!narrowed && property is not { Getter: { Body: not null } or { Expression: not null }, Setter: null, Mutable: false, Initializer: null } && !IsComputedVar(property) && (property.Getter is not null || property.Setter is not null))
       throw Refuse(KotlinFrontend.Type, (KNode?)property.Getter ?? property.Setter!, $"an accessor of the property '{property.Name}' of an object is outside the imported subset");
 
     this._container = container;
@@ -961,6 +1029,51 @@ internal sealed partial class KotlinLowerer {
       this._container = this._file;
     }
   }
+
+  /// <summary>The declarations of the file whose statics <see cref="LowerStaticsOf"/> has taken, done or under way.</summary>
+  private readonly HashSet<KDeclaration> _staticsTaken = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>
+  /// The statics of a declaration of the file in source order - a property of the file, or the
+  /// properties of a class's companion or of an object and of the objects in it - after those of
+  /// every top-level object their initializers read (#3862). Kotlin initialises an object when it is
+  /// first used, so the read initialises an object declared further down first; the module's
+  /// initializer computes its statics first in the same way. Two objects that read each other have
+  /// no such order: the one taken second finds the first unlowered and is refused where it stands.
+  /// </summary>
+  private void LowerStaticsOf(KDeclaration declaration) {
+    if (!this._staticsTaken.Add(declaration))
+      return;
+
+    var container = declaration switch {
+      KClass type => this._file.Nested.GetValueOrDefault(type.Name),
+      KObject { Name: { } name } => this._file.Nested.GetValueOrDefault(name),
+      _ => null
+    };
+    var initializers = container is null
+      ? declaration is KProperty { Receiver: null, Initializer: { } own } ? [own] : []
+      : this.AllContainers(container).SelectMany(inner => inner.Statics.OfType<KProperty>())
+        .Where(property => property.Receiver is null).Select(property => property.Initializer).OfType<KExpression>().ToList();
+    foreach (var read in initializers.SelectMany(this.ObjectsRead).Distinct())
+      this.LowerStaticsOf(read);
+
+    if (declaration is KProperty { Receiver: null } property && !this._constantsFirst.Contains(property))
+      this.Guard(declaration, () => this.LowerProperty(property, this._file));
+    else if (container is not null)
+      this.LowerStatics(container);
+  }
+
+  /// <summary>The top-level classes and objects of the file whose static property an initializer reads as <c>Owner.name</c>.</summary>
+  private IEnumerable<KDeclaration> ObjectsRead(KExpression initializer)
+    => KotlinAstWalker.Descendants(initializer).Select(pair => pair.Node)
+      .OfType<KMember>().Where(member => member.Receiver is KName)
+      .Select(member => (Owner: ((KName)member.Receiver).Name, member.Name))
+      .Where(read => this._file.Nested.GetValueOrDefault(read.Owner) is { } owner
+        && owner.Statics.OfType<KProperty>().Any(property => property.Receiver is null && property.Name == read.Name))
+      .Select(read => this._topLevel.GetValueOrDefault(read.Owner)).OfType<KDeclaration>();
+
+  /// <summary>The top-level classes and objects of the file by their names.</summary>
+  private readonly Dictionary<string, KDeclaration> _topLevel = [];
 
   /// <summary>The <c>const val</c>s lowered before every other property, which the source-order pass skips.</summary>
   private readonly HashSet<KProperty> _constantsFirst = new(ReferenceEqualityComparer.Instance);
@@ -1157,6 +1270,9 @@ internal sealed partial class KotlinLowerer {
     this.CheckAccess(member.Private, member.Owner, member.Name, at);
     var initializing = this._function is { Kind: Callable.Constructor } constructor && ReferenceEquals(constructor.Owner, member.Owner)
       && member.Owner.AssignedInInit.Contains(member.Name) && member.Field is not null;
+    if (!initializing && member.Setter is { } setter)
+      return (member.Type, value => new IrExprStmt(new IrMethodCall(IrType.Void, setter, target, [value]) { Kind = this.CallKind(setter) }));
+
     if (!initializing && (!member.Mutable || member.Field is null))
       throw Refuse(KotlinFrontend.Function, at, $"'{member.Name}' is a val and cannot be reassigned");
 
@@ -1170,6 +1286,10 @@ internal sealed partial class KotlinLowerer {
     this.CheckAccess(property.IsPrivate, owner, name, at);
     if (!property.Mutable)
       throw Refuse(KotlinFrontend.Function, at, $"'{name}' is a val and cannot be reassigned");
+
+    this.CheckAccess(property.PrivateSetter, owner, name + "'s setter", at);
+    if (property.Setter is { } setter)
+      return (property.Type, value => new IrExprStmt(this.Invoke(setter, null, [value], at)));
 
     var global = property.Global!;
     return (global.Type, value => new IrGlobalAssign(global, value));
@@ -1279,6 +1399,9 @@ internal sealed partial class KotlinLowerer {
     if (this.IsJavaFile(receiver.Type))
       return this.JavaFileProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw JavaFileMemberRefused(member, member.Name);
 
+    if (this.IsJavaRandom(receiver.Type))
+      return this.ExtensionRead(receiver, member) ?? throw JavaRandomMemberRefused(member, member.Name);
+
     if (this.IsJavaStream(receiver.Type))
       return this.JavaStreamProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw JavaStreamMemberRefused(member, this.JavaStreamName(receiver.Type), member.Name);
 
@@ -1338,8 +1461,11 @@ internal sealed partial class KotlinLowerer {
       if (container.Functions.TryGetValue(name, out var functions))
         return this.UserCall(name, functions, call, null);
 
-      if (ReferenceEquals(container, this._file) && this._generics.TryGetValue(name, out var templates))
-        return this.GenericCall(templates[0], call);
+      if (container.Generics.TryGetValue(name, out var generic) && (!generic.Instance || this.ThisOf(container) is not null))
+        return this.GenericCall(generic.Function, call, container, generic.Instance ? this.ThisOf(container) : null);
+
+      if (ReferenceEquals(container, this._file) && this._classTemplates.TryGetValue(name, out var template))
+        return this.Construct(this.Instance(template, this.ClassTypeArguments(template, call), call), call);
 
       if (container.Nested.TryGetValue(name, out var nested))
         return this.Construct(nested, call);
@@ -1415,6 +1541,9 @@ internal sealed partial class KotlinLowerer {
     if (owner.Functions.TryGetValue(member.Name, out var functions))
       return this.UserCall(member.Name, functions, call, null);
 
+    if (owner.Generics.TryGetValue(member.Name, out var generic) && !generic.Instance)
+      return this.GenericCall(generic.Function, call, owner, null);
+
     if (owner.Nested.TryGetValue(member.Name, out var nested))
       return this.IsInner(nested) ? throw Refuse(KotlinFrontend.Type, call, $"the inner class '{nested.Name}' is made by an instance of '{owner.Name}'") : this.Construct(nested, call);
 
@@ -1438,6 +1567,9 @@ internal sealed partial class KotlinLowerer {
     if (this.IsJavaFile(receiver.Type))
       return this.JavaFileCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaFileMemberRefused(call, member.Name);
 
+    if (this.IsJavaRandom(receiver.Type))
+      return this.JavaRandomCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaRandomMemberRefused(call, member.Name);
+
     if (this.IsByteBuffer(receiver.Type))
       return this.ByteBufferCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaNioMemberRefused(call, "ByteBuffer", member.Name);
 
@@ -1458,8 +1590,12 @@ internal sealed partial class KotlinLowerer {
     if (container.Nested.TryGetValue(member.Name, out var inner) && this.IsInner(inner) && this.MethodsOf(container, member.Name) is null)
       return this.Construct(inner, call, receiver);
 
-    return this.MethodsOf(container, member.Name) is { } methods
-      ? this.UserCall(member.Name, methods, call, receiver)
+    if (this.MethodsOf(container, member.Name) is { } methods)
+      return this.UserCall(member.Name, methods, call, receiver);
+
+    // A generic method of the class or of a class it extends, specialized on its owner (#2565).
+    return container.Supers.FirstOrDefault(super => super.Generics.GetValueOrDefault(member.Name) is { Instance: true }) is { } owner
+      ? this.GenericCall(owner.Generics[member.Name].Function, call, owner, receiver)
       : this.ExtensionCall(receiver, member, call) ?? throw Refuse(KotlinFrontend.Function, call, $"the class '{container.Name}' has no function '{member.Name}'");
   }
 

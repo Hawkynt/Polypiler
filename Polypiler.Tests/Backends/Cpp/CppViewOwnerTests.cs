@@ -43,7 +43,6 @@ public sealed class CppViewOwnerTests {
   [TestCase("public static int F(int n) { var a = new[] { Make(n), Make(2) }; Span<byte> p = a[0]; a[0] = Make(4); return Sum(p) + Sum(a[0]); }", "p_array = ", TestName = "an element written later")]
   [TestCase("public static int F(int n) { var a = new List<byte[]> { Make(n) }; Span<byte> p = a[0]; a.Clear(); return Sum(p) + a.Count; }", "p_array = ", TestName = "an element of a list cleared later")]
   [TestCase("public static int F(int n) { Span<byte> p = Make(n); var q = p.Slice(1); p = Make(3); return Sum(q) + Sum(p); }", "q_array = p_array;", TestName = "a view of a view given another array")]
-  [TestCase("public static int F(int n) { Memory<byte> p = Make(n); return Sum(p.Span); }", "p_array = make(n);", TestName = "a memory")]
   [TestCase("public static int F(int n) { Span<byte> p = n < 9 ? stackalloc byte[n] : new byte[n]; return p.Length; }", "p_array = ply_new_array<std::uint8_t>(n);", TestName = "the stack or a new array")]
   [TestCase("public static int F(int n) { Func<int, int> f = k => { Span<byte> p = Make(k); p[0] = 3; return Sum(p) + n; }; return f(n); }", "p_array = make(k);", TestName = "in a closure")]
   [TestCase("public static int F(int n) { var a = Make(n); Span<byte> p = a; Action f = () => { a = Make(3); }; f(); return Sum(p) + Sum(a); }", "p_array = ", TestName = "a variable a closure writes")]

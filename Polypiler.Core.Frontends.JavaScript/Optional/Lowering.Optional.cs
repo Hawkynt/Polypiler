@@ -86,8 +86,13 @@ internal sealed partial class Lowering {
         new IrConditional(new IrIsNone(test), new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, double.NaN)), present)), JsType.F64);
     }
 
+    // Of an arbitrary-precision integer the zero is its own constant (#2996).
     if (value.Type.MayBeNull)
-      return new Typed(new IrCoalesce(value.Expr, new IrConst(underlying, 0)), value.Type.Present);
+      return new Typed(new IrCoalesce(value.Expr, underlying.IsBigInt ? new IrBigConst(0) : new IrConst(underlying, 0)), value.Type.Present);
+
+    // undefined is a NaN, which no BigInt is (#2850).
+    if (underlying.IsBigInt)
+      throw this.Unsupported(node, $"{types.Text(node)} as a number, which may be undefined");
 
     // An integer an optional key of a typedef states (#1409) is a double here, a NaN where it is undefined.
     if (underlying.IsNumeric && underlying != IrType.F64) {
@@ -223,6 +228,9 @@ internal sealed partial class Lowering {
       throw this.Refuse(other, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(other)}' may be null or undefined, and the program tells them apart");
 
     var value = this.Expression(other);
+    if (TestsClass(value))
+      throw this.Unsupported(other, $"a test for null or undefined of {types.Text(other)}, which only some of the classes below declare");
+
     IrExpr test;
     if (this.TakenAsNull(other) && value.Type.IsNullable) {
       // A stated reference its function tests for null or undefined takes either from a caller, and holds both as its null (#2818),
@@ -284,6 +292,30 @@ internal sealed partial class Lowering {
   /// <summary>The test of a value the absent value it is compared with never reaches: false, where nothing else happens in it.</summary>
   private IrConst Never(IrExpr value, Node node)
     => IrShapeFree(value) ? new IrConst(IrType.Bool, 0) : throw this.Unsupported(node, $"a test for null or undefined of {types.Text(node)}, which is never either");
+
+  /// <summary>
+  /// Whether a value is read as the class its object is, chosen by a test, and casts to the last class rather than read undefined
+  /// (#3556): an object of none of the classes reads undefined in JavaScript, so what the kind of the value alone would decide - a
+  /// test for undefined, typeof, Array.isArray - is not decided. A read that gives undefined after the tests, where the file makes
+  /// such an object (#2931), decides it.
+  /// </summary>
+  private static bool TestsClass(IrExpr value) => IrTree.Nodes(value).Any(node => node is IrConditional chosen && Casts(chosen));
+
+  /// <summary>
+  /// Whether a value reads further through a read chosen by a class test (#2931, #3556): <c>b.k.length</c>, which throws where the
+  /// object reads <c>b.k</c> as undefined, so that typeof cannot tell its kind without the read.
+  /// </summary>
+  private static bool ReadsThroughClassTest(IrExpr value) {
+    var chain = new HashSet<IrExpr>(ReferenceEqualityComparer.Instance);
+    for (var link = value is IrBlockValue { Value: { } given } ? given : value; link is IrConditional step; link = step.WhenFalse)
+      chain.Add(step);
+    return IrTree.Nodes(value).Any(node => node is IrConditional chosen && !chain.Contains(chosen) && IrTree.Nodes(chosen.Condition).Any(test => test is IrTypeTest));
+  }
+
+  /// <summary>Whether a chain of class tests ends in a read of the last class rather than in an absent value.</summary>
+  private static bool Casts(IrConditional chosen)
+    => IrTree.Nodes(chosen.Condition).Any(node => node is IrTypeTest)
+      && (chosen.WhenFalse is IrConditional next ? Casts(next) : chosen.WhenFalse is not (IrNone or IrNull));
 
   private static bool IrShapeFree(IrExpr value) => IrTree.Nodes(value).All(node => node is not (IrCall or IrStep or IrBind or IrNew or IrMethodCall));
 
@@ -381,29 +413,57 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// The variable a test of <c>x == null</c>, <c>x != null</c> or a strict one proves present where it
-  /// is true and where it is false; <see langword="null"/> for a side it proves nothing for.
+  /// is true and where it is false; <see langword="null"/> for a side it proves nothing for. No test proves
+  /// anything of a variable a closure assigns, which any call after the test may run.
   /// </summary>
   private (IrLocal? WhenTrue, IrLocal? WhenFalse) Narrowed(Node test) {
     if (test is not BinaryExpression { Operator: Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality } compared)
       return (null, null);
 
     var names = types.Names;
-    var other = names.IsAbsentLiteral(compared.Right) ? compared.Left : names.IsAbsentLiteral(compared.Left) ? compared.Right : null;
-    if (other is not Identifier identifier || this._model.Bindings.GetValueOrDefault(identifier) is not Variable { Local: { Type.IsOptional: true } local, IsGlobal: false })
+    var (literal, other) = names.IsAbsentLiteral(compared.Right) ? (compared.Right, compared.Left) : names.IsAbsentLiteral(compared.Left) ? (compared.Left, compared.Right) : (null, null);
+    if (other is not Identifier identifier || this._model.Bindings.GetValueOrDefault(identifier) is not Variable { Local: { Type.IsOptional: true } local, IsGlobal: false } variable
+        || this.WrittenByClosure(variable))
       return (null, null);
 
-    // A strict test for one absent value proves nothing where both may reach.
+    // A strict test for one absent value proves nothing where both may reach, or where only the other one does.
     var equal = compared.Operator is Operator.Equality or Operator.StrictEquality;
-    if (compared.Operator is Operator.StrictEquality or Operator.StrictInequality && HoldsBoth(local.Type))
+    var type = types.Of(identifier);
+    if (compared.Operator is Operator.StrictEquality or Operator.StrictInequality
+        && (HoldsBoth(local.Type) || !(literal is NullLiteral ? type.MayBeNull : type.MayBeUndefined) && !this.TakenAsNull(identifier)))
       return (null, null);
 
     return equal ? (null, local) : (local, null);
   }
 
+  /// <summary>Whether a part of the source assigns or steps a variable, by itself, in a pattern or as the variable of a loop.</summary>
+  private static bool Assigns(Node part, IrLocal variable) {
+    bool Names(Node place) => place is Identifier { Name: var name } && name == variable.Name
+      || place is ArrayPattern or ObjectPattern && Contains(place, node => node is Identifier { Name: var bound } && bound == variable.Name);
+    return Contains(part, node => node switch {
+      AssignmentExpression assignment => Names(assignment.Left),
+      UpdateExpression step => Names(step.Argument),
+      ForOfStatement loop => Names(loop.Left),
+      ForInStatement loop => Names(loop.Left),
+      _ => false
+    });
+  }
+
+  /// <summary>Whether a function inside the one that declares a variable, at any depth, assigns or steps it (#2850).</summary>
+  private bool WrittenByClosure(Variable variable) {
+    var outermost = this._model;
+    while (outermost.Candidate.Parent is { } parent)
+      outermost = parent;
+
+    bool Writes(FunctionModel model) => !model.Locals.Contains(variable) && !model.Parameters.Contains(variable)
+      && model.Flows.Exists(flow => flow.Target == variable && flow.Kind is FlowKind.Assign or FlowKind.Compound or FlowKind.Step);
+    bool Within(FunctionModel model) => Writes(model) || model.Nested.Values.Any(nested => Within(types.ModelOf(nested)));
+    return Within(outermost);
+  }
+
   /// <summary>Lowers a part with a variable proven present in it, unless the part assigns the variable.</summary>
   private T Within<T>(IrLocal? present, Node part, System.Func<T> lower) {
-    if (present is null || this._present.Contains(present)
-        || Contains(part, node => node is AssignmentExpression { Left: Identifier { Name: var name } } && name == present.Name || node is UpdateExpression { Argument: Identifier { Name: var stepped } } && stepped == present.Name))
+    if (present is null || this._present.Contains(present) || Assigns(part, present))
       return lower();
 
     this._present.Add(present);
