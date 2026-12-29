@@ -54,6 +54,9 @@ public sealed class JvmWholeNumberSteps {
   [Then(@"^the method ([\w$]+) has floating-point instructions$")]
   public void Doubles(string method) => Assert.That(this.FloatingInstructions(method), Is.Positive);
 
+  [Then(@"^there is no method ([\w$]+)$")]
+  public void Missing(string method) => Assert.That(JvmTools.Listing(this._work!.FullName, "-p", "-c", "Whole.class"), Does.Not.Contain($" {method}("));
+
   [Then(@"^the class (\w+) compares (doubles|no doubles)$")]
   public void Compares(string type, string compared) {
     var file = Directory.EnumerateFiles(this._work!.FullName, $"*{type}.class").Select(Path.GetFileName).Single()!;

@@ -9,8 +9,8 @@ namespace Polypiler.Core.Backends.Jvm;
 /// Gives a function that others than the module can call a copy for the calls inside the module (#3400): of the copy
 /// every argument is known, so its signature can change, while the function itself keeps the one Java code knows. A method
 /// has one too (#3558): a function of the module whose first parameter is the object, for the calls that select the
-/// method itself, no override of it, on an object that is there for sure - the one the caller was called on - and
-/// for those of a static method.
+/// method itself, no override of it, on an object that is there for sure - the one the caller was called on, or one it
+/// has made itself (#4225) - and for those of a static method.
 /// </summary>
 internal abstract class JvmCopies : JvmWords.Mapper {
 
@@ -29,8 +29,8 @@ internal abstract class JvmCopies : JvmWords.Mapper {
   /// <summary>The names the functions of the module have.</summary>
   private readonly HashSet<string> _taken;
 
-  /// <summary>The object the method whose body is looked at was called on; <see langword="null"/> in any other function.</summary>
-  private IrLocal? _receiver;
+  /// <summary>The variables of the function whose body is looked at that hold an object for sure: the one a method was called on, and those it has made.</summary>
+  private HashSet<IrLocal> _objects = [];
 
   /// <summary>Looks at the classes of a module; no function has a copy yet.</summary>
   /// <param name="module">The module.</param>
@@ -47,7 +47,7 @@ internal abstract class JvmCopies : JvmWords.Mapper {
   /// <summary>The functions each one calls where a copy could take the place, itself aside.</summary>
   protected IEnumerable<(string Caller, string Called)> Calls(IrModule module) {
     foreach (var function in module.Functions) {
-      this._receiver = this.ReceiverOf(function);
+      this._objects = this.ObjectsOf(function);
       foreach (var called in IrTree.Nodes(function.Body).Select(this.Called).OfType<string>().Where(name => name != function.Name).ToHashSet(StringComparer.Ordinal))
         yield return (function.Name, called);
     }
@@ -72,19 +72,61 @@ internal abstract class JvmCopies : JvmWords.Mapper {
   /// <summary>Whether a call in <see cref="Original"/> stays one of the function, though that has a copy.</summary>
   protected abstract bool IsKept(IrExpr call);
 
-  private IrLocal? ReceiverOf(IrFunction function) => this._instances.Contains(function.Name) ? function.Parameters[0] : null;
+  private HashSet<IrLocal> ObjectsOf(IrFunction function) {
+    var made = Made(function);
+    if (this._instances.Contains(function.Name))
+      made.Add(function.Parameters[0]);
+    return made;
+  }
+
+  /// <summary>
+  /// The variables that hold a new object from their declaration on: every one of that name and type has a <c>new</c> as its
+  /// first value, and nothing else writes it. No use stands in front of the declaration, so none sees a <c>null</c>.
+  /// </summary>
+  private static HashSet<IrLocal> Made(IrFunction function) {
+    var made = new HashSet<IrLocal>();
+    var others = function.Parameters.ToHashSet();
+    foreach (var statement in JvmWordWalk.Statements(function.Body))
+      if (statement is IrDeclare { Initializer: IrNew } declare)
+        made.Add(declare.Local);
+      else
+        others.UnionWith(Written(statement));
+    if (made.Count == 0)
+      return made;
+
+    foreach (var node in IrTree.Nodes(function.Body))
+      others.UnionWith(node switch {
+        IrLambda lambda => lambda.Parameters,
+        IrBind bind => [bind.Local],
+        IrRef { Place: IrLocalRef place } => [place.Local],
+        _ => []
+      });
+    made.ExceptWith(others);
+    return made;
+  }
+
+  /// <summary>The variables a statement itself writes, not those of the statements inside it. A step writes numbers only.</summary>
+  private static IEnumerable<IrLocal> Written(IrStmt statement) => statement switch {
+    IrDeclare declare => [declare.Local],
+    IrAssign assign => [assign.Local],
+    IrForEachCollection loop => new[] { loop.Element, loop.Value }.OfType<IrLocal>(),
+    IrForEachSequence loop => [loop.Element],
+    IrUsing scope => [scope.Resource],
+    IrTry attempt => attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>(),
+    _ => []
+  };
 
   /// <summary>The function an expression calls, where a copy could take its place; <see langword="null"/> for none.</summary>
   private string? Called(IrExpr expression) => expression switch {
     IrCall call => call.Function,
-    IrMethodCall { Kind: IrMethodCallKind.Direct } call when call.Method.IsStatic || call.Target is IrLocalRef target && target.Local == this._receiver => call.Method.Function,
+    IrMethodCall { Kind: IrMethodCallKind.Direct } call when call.Method.IsStatic || call.Target is IrNew || call.Target is IrLocalRef target && this._objects.Contains(target.Local) => call.Method.Function,
     _ => null
   };
 
   private IEnumerable<IrFunction> WithCopy(IrFunction function) {
     // Nobody knows what others give the function itself, so the calls it makes to itself do not go to its copy.
     this.Original = function.Name;
-    this._receiver = this.ReceiverOf(function);
+    this._objects = this.ObjectsOf(function);
     yield return function with { Body = this.Block(function.Body) };
     this.Original = null;
     if (this.Names.TryGetValue(function.Name, out var name))

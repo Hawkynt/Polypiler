@@ -365,7 +365,8 @@ it makes fewer of them than the function.
 A method has such a copy too ([#3558](https://github.com/Hawkynt/Polypiler/issues/3558)): `_sipRound(BigInteger[])` of
 `hash/siphash` stays, and the class itself calls `_sipRound$word(SipHashInstance, long[])`, a function of the module that
 takes the object first. The calls that go there are those of a static method, and those on the object the caller itself
-was called on, which is never `null`, of a method no class of the module overrides. A Java class that extends the
+was called on, or on one it made (a `new`, or a variable that never holds anything else,
+[#4225](https://github.com/Hawkynt/Polypiler/issues/4225)), neither of which is ever `null`, of a method no class of the module overrides. A Java class that extends the
 translated one and overrides such a method is therefore not asked by the calls inside of it. A method that calls the one
 it overrides has no copy, and neither has a constructor.
 

@@ -297,9 +297,11 @@ iconst_m1; istore_2; iload_1; …; ifle; getstatic K; iload_1; iaload; goto; ico
 
 Java code may give a public method any number, so its signature stays. The calls inside the module go to a copy of it,
 `<name>$whole`, where that takes or gives an integer in place of a `double`
-([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `JvmWholeCopies.cs`). A static method has one, and one called on the
-caller's own object that no class overrides; a constructor, a method that calls its base class and a function of more than
-500 nodes have none. What a public method calls with numbers of others has a copy too, so that those numbers do not
+([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `JvmWholeCopies.cs`). A static method has one, and one that no
+class overrides, called on the caller's own object or on one the caller made: `new Finder(n).at(p)`, or a variable that every
+declaration gives a `new` and nothing else writes ([#4225](https://github.com/Hawkynt/Polypiler/issues/4225)). Any other object
+may be `null`, which java checks where it calls the method itself. A constructor, a method that calls its base class and a
+function of more than 500 nodes have none. What a public method calls with numbers of others has a copy too, so that those numbers do not
 reach the calls of the module.
 
 ```text

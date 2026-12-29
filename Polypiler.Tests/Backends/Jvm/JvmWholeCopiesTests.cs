@@ -79,6 +79,73 @@ public sealed class JvmWholeCopiesTests {
     Assert.That((copy.IsPublic, copy.Parameters.Count, copy.Parameters[1].Type), Is.EqualTo((false, 2, IrType.I32)));
   }
 
+  private const string Finder = "const T = new Int32Array([3, 1, 4, 1, 5, 9, 2, 6, 5]); class Finder { constructor(k) { this.k = k | 0; } /** @param {number} p */ at(p) { if (p > 7) throw new Error('far'); let t = this.k; for (let i = 0; i < p; ++i) t = (t * 31 + T[i]) | 0; return t; } } ";
+
+  /// <summary>#4225, test design 1: an object the caller has just made is there for sure, in a variable that holds nothing else or in none.</summary>
+  [TestCase("const finder = new Finder(n); return finder.at(T.length - 3);")]
+  [TestCase("return new Finder(n).at(T.length - 3);")]
+  [TestCase("let t = 0; for (let i = 0; i < 3; ++i) { const finder = new Finder(i); t = (t * 7 + finder.at(T.length - 3 - i)) | 0; } return t;")]
+  [TestCase("let t = 0; { const finder = new Finder(n); t = finder.at(T.length - 3); } { const finder = new Finder(2); t = (t + finder.at(T.length - 4)) | 0; } return t;")]
+  [TestCase("const finder = new Finder(n); let t = 0; [1, 2, 3].forEach(x => { t = (t * 7 + finder.k + x) | 0; }); return t + finder.at(T.length - 5);")]
+  [TestCase("const finder = new Finder(n); let t = 1; try { t = finder.at(T.length - 3); t = finder.at(T.length - 1); } catch (e) { t = -t; } return t;")]
+  [TestCase("const finder = new Near(n); return finder.at(T.length - 3) + finder.near();")]
+  public void AMethodOfAnObjectTheCallerMade_HasACopy(string body) {
+    var legalized = Same(Script(Finder + $"class Near extends Finder {{ constructor(k) {{ super(k + 1); }} near() {{ return this.k; }} }} export function f(n) {{ n = n | 0; {body} }}"));
+    Assert.That(legalized.Functions.Any(function => function.Name == "at$whole"), Is.True);
+  }
+
+  /// <summary>#4225, test design 2: an object that may be missing, or that comes from elsewhere, is asked for its method, which java checks.</summary>
+  [TestCase("", "let finder = null; if (n > 1) finder = new Finder(n); return finder.at(T.length - 3);", TestName = "AnObjectThatMayBeMissing")]
+  [TestCase("", "let finder = new Finder(n); if (n > 1) finder = new Finder(3); return finder.at(T.length - 3);", TestName = "AVariableAssignedAgain")]
+  [TestCase("/** @param {Finder} finder */ function ask(finder) { return finder.at(T.length - 3); }", "return ask(new Finder(n));", TestName = "AParameter")]
+  [TestCase("class Holder { constructor(n) { this.finder = new Finder(n); } }", "const holder = new Holder(n); return holder.finder.at(T.length - 3);", TestName = "AField")]
+  [TestCase("", "const finder = new Finder(n); let t = 0; [1, 2, 3].forEach(x => { t = (t * 7 + finder.at(T.length - 3)) | 0; }); return t;", TestName = "ACallInAClosure")]
+  [TestCase("", "const finders = [new Finder(n), new Finder(2)]; return finders[1].at(T.length - 3);", TestName = "AnElement")]
+  [TestCase("class Other extends Finder { constructor(k) { super(k); } /** @param {number} p */ at(p) { return p | 0; } }", "const finder = new Finder(n), other = new Other(n); return finder.at(T.length - 3) + other.at(T.length - 4);", TestName = "AnOverriddenMethod")]
+  public void AMethodOfAnotherObject_HasNoCopy(string more, string body) {
+    var module = Script($"{Finder}{more} export function f(n) {{ n = n | 0; {body} }}");
+    Assert.That(Same(module).Functions.Any(function => function.Name.Contains("at$whole", StringComparison.Ordinal)), Is.False);
+  }
+
+  /// <summary>#4225, test design 3: one variable of the name and type that something else gives its value takes the copy from all of them.</summary>
+  [TestCase("another object", true)]
+  [TestCase("no first value", false)]
+  [TestCase("null", false)]
+  [TestCase("assignment", false)]
+  [TestCase("binding", false)]
+  [TestCase("reference", false)]
+  [TestCase("lambda parameter", false)]
+  [TestCase("caught exception", false)]
+  [TestCase("resource", false)]
+  [TestCase("sequence", false)]
+  [TestCase("element", false)]
+  [TestCase("value", false)]
+  public void AVariableOfTheSameName_IsAnObjectForSureToo(string kind, bool hasCopy) {
+    var module = Script(Finder + "export function f(n) { n = n | 0; const finder = new Finder(n); return finder.at(T.length - 3); }");
+    var f = module.Functions.Single(function => function.Name == "f");
+    var declared = JvmWordWalk.Statements(f.Body).OfType<IrDeclare>().Single(declare => declare.Initializer is IrNew);
+    var (finder, nothing, empty) = (declared.Local, new IrNull(declared.Local.Type), new IrBlock([]));
+    var method = module.Types.OfType<IrClassType>().Single().Methods[0];
+    IrStmt more = kind switch {
+      "another object" => new IrDeclare(finder, declared.Initializer),
+      "no first value" => new IrDeclare(finder, null),
+      "null" => new IrDeclare(finder, nothing),
+      "assignment" => new IrAssign(finder, nothing),
+      "binding" => new IrExprStmt(new IrBind(finder, nothing)),
+      "reference" => new IrExprStmt(new IrRef(R(finder))),
+      "lambda parameter" => new IrExprStmt(new IrLambda(IrType.Function(IrType.Void, finder.Type), [], [finder], [], empty)),
+      "caught exception" => new IrTry(empty, [new IrCatch((IrClassType)module.Types.OfType<IrClassType>().Single(), finder, null, empty)], null),
+      "resource" => new IrUsing(finder, nothing, method, empty),
+      "sequence" => new IrForEachSequence(finder, nothing, empty),
+      "element" => new IrForEachCollection(nothing, default, finder, null, empty),
+      _ => new IrForEachCollection(nothing, default, null, finder, empty)
+    };
+
+    // Only the choice of the copies is asked for: the statement stands where it never runs, and need not make sense there.
+    var changed = module with { Functions = [.. module.Functions.Select(function => function == f ? f with { Body = new([.. f.Body.Statements, new IrIf(new IrConst(IrType.Bool, 0), new([more]), null)]) } : function)] };
+    Assert.That(JvmWholeCopies.Run(changed, null).Functions.Any(function => function.Name == "at$whole"), Is.EqualTo(hasCopy));
+  }
+
   /// <summary>#3987, test design 1 and 3: the method reads a field in capitals as an integer; Java code may write a coordinate, and any other field.</summary>
   [TestCase("WORDS", true)]
   [TestCase("DX", true)]
