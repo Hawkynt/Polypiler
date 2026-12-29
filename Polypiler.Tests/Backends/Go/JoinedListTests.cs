@@ -137,6 +137,18 @@ public sealed class JoinedListTests {
     Assert.That(GoJoinedLists.Run(tree, true, true), Is.SameAs(tree));
   }
 
+  /// <summary>The functions of a package after the pass, by name.</summary>
+  private static string Functions(string source) => string.Join(" ", GoJoinedLists.Run(Read(source), true, false).Declarations.OfType<GoFuncDecl>().Select(own => own.Name));
+
+  [Test]
+  public void AFunctionNobodyCallsAnyMore_IsGone() {
+    var both = Around("return *joined(joined(&[]uint8{}, &a), &b)") + "\n" + Joined;
+    Assert.That(Functions(both), Is.EqualTo("f"));
+    Assert.That(Functions(both + "\n" + Around("return *joined(&a, &b)").Replace("f(", "g(", StringComparison.Ordinal)), Is.EqualTo("f joined g"));
+    Assert.That(Functions(both + "\nvar join = joined\n"), Is.EqualTo("f joined"));
+    Assert.That(Functions(both.Replace("joined", "Joined", StringComparison.Ordinal)), Is.EqualTo("f Joined"));
+  }
+
   [Test]
   public void AHelper_IsNoFunctionOfTheModule() {
     var tree = Read(Around("return *plyJoined(&[]uint8{}, &b)") + "\n" + Joined.Replace("joined", "plyJoined", StringComparison.Ordinal));

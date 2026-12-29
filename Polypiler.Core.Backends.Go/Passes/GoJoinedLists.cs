@@ -36,7 +36,13 @@ public static class GoJoinedLists {
 
     var quiet = Quiet(functions);
     var asked = new Dictionary<string, bool>(StringComparer.Ordinal);
-    return tree with { Declarations = [.. tree.Declarations.Select(declaration => declaration is GoFuncDecl { IsHelper: false } own && !joiners.ContainsKey(own.Name) ? own with { Body = Rewritten(own.Body) } : declaration)] };
+    List<GoDecl> written = [.. tree.Declarations.Select(declaration => declaration is GoFuncDecl { IsHelper: false } own && !joiners.ContainsKey(own.Name) ? own with { Body = Rewritten(own.Body) } : declaration)];
+
+    // A private function nothing names any more goes.
+    var named = written.Where(declaration => !IsJoiner(declaration)).SelectMany(GoSyntaxRewriter.Names).ToHashSet(StringComparer.Ordinal);
+    return tree with { Declarations = [.. written.Where(declaration => !IsJoiner(declaration) || named.Contains(((GoFuncDecl)declaration).Name) || char.IsUpper(((GoFuncDecl)declaration).Name[0]))] };
+
+    bool IsJoiner(GoDecl declaration) => declaration is GoFuncDecl { Receiver: null, Name: var name } && joiners.ContainsKey(name);
 
     T Rewritten<T>(T node) where T : GoNode => (T)GoSyntaxRewriter.Replace(node, expression => expression switch {
       GoStar { Operand: GoCall call } => Joined(call),

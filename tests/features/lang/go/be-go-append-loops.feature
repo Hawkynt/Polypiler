@@ -85,12 +85,12 @@ Feature: Go backend: loops that append an array
     Then the package contains "slices.Concat(*a, *b, *a)"
     And "f" of 0 is 609 and of 5 is 124902
 
-  Scenario: A list is copied before the next one is computed that writes to it
-    Given the JavaScript source "function next(a) { a[0] = (a[0] + 1) & 255; return a; } function join(a, b) { return b.concat(next(b)); } export function f(n) { const l = []; for (let i = 0; i < (n | 0) + 4; i++) l.push((i * 3 + 1) & 255); const a = l.slice(0, n | 0), b = l.slice(2); const c = join(a, b); c.push(9); let s = c.length; for (let i = 0; i < c.length; i++) s = (s * 5 + c[i]) % 1000003; for (let i = 0; i < a.length; i++) s = (s * 5 + a[i]) % 1000003; return s; }"
+  Scenario: A list is copied before the next one is computed by a function that writes
+    Given the JavaScript source "function next(a) { a[0] = (a[0] + 1) & 255; return a; } function join(a, b) { return a.concat(next(b)); } export function f(n) { const l = []; for (let i = 0; i < (n | 0) + 4; i++) l.push((i * 3 + 1) & 255); const a = l.slice(0, n | 0), b = l.slice(2); const c = join(a, b); c.push(9); let s = c.length; for (let i = 0; i < c.length; i++) s = (s * 5 + c[i]) % 1000003; for (let i = 0; i < a.length; i++) s = (s * 5 + a[i]) % 1000003; return s; }"
     When it is translated to Go
-    Then the package contains "append(append([]uint8{}, *b...), *next(b)...)"
+    Then the package contains "append(append([]uint8{}, *a...), *next(b)...)"
     And the package does not contain "slices.Concat"
-    And "f" of 1 is 562862 and of 5 is 62737
+    And "f" of 1 is 87871 and of 5 is 210599
 
   Scenario: A list that existed grows itself
     Given the JavaScript source "function join(a, b) { if (a.length > 0) a.push(...b); return a; } export function f(n) { const l = []; for (let i = 0; i < (n | 0) + 4; i++) l.push((i * 3 + 1) & 255); const a = l.slice(0, n | 0), b = l.slice(2); const c = join(a, b); c.push(9); let s = c.length; for (let i = 0; i < c.length; i++) s = (s * 5 + c[i]) % 1000003; for (let i = 0; i < a.length; i++) s = (s * 5 + a[i]) % 1000003; return s; }"
