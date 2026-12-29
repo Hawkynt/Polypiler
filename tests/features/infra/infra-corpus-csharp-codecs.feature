@@ -25,6 +25,13 @@ Feature: C# codecs of the corpus are held against the original run by dotnet
     And the call "Decode 05020215" gave "050709"
     And the original and "csharp" both throw on "Decode 04"
 
+  Scenario: A decoder is checked with streams of an encoder that is not translated
+    Given the C# corpus of "tests/fixtures/infra/csharp-mini"
+    When the entry "mini.decoder" is checked on "csharp"
+    Then every case of "csharp" passes
+    And the call "Decode 05020215" gave "050709"
+    And the original and "csharp" both throw on "Decode 04"
+
   Scenario: A translation that accepts what the original rejects fails
     Given the C# corpus of "tests/fixtures/infra/csharp-mini"
     And the translation has ">" in place of the first "!="

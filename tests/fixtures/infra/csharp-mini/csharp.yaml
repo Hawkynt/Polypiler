@@ -81,3 +81,24 @@ entries:
         vectors:
           - { arguments: ['05020215'], expected: '050709', source: 'the steps 5, 2 and 2 and the sum 21' }
           - { arguments: ['04'], expected: 'throws', source: 'the sum of nothing is 0' }
+  - id: mini.decoder
+    fixture: mini.csharp
+    type: StepBytes
+    uses: [StepReader]
+    adapter: |
+      public static byte[] Encode(ReadOnlySpan<byte> data) {
+        using var output = new MemoryStream();
+        var writer = new StepWriter(output);
+        writer.Write(data);
+        writer.Finish();
+        return output.ToArray();
+      }
+
+      public static byte[] Decode(ReadOnlySpan<byte> data) => StepReader.Read(data);
+    methods:
+      - name: Decode
+        throws: true
+        decodes: StepBytes.Encode
+        vectors:
+          - { arguments: ['05020215'], expected: '050709', source: 'the steps 5, 2 and 2 and the sum 21' }
+          - { arguments: ['04'], expected: 'throws', source: 'the sum of nothing is 0' }

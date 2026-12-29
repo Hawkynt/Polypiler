@@ -71,7 +71,7 @@ public sealed class CSharpCorpusAdapterTests {
   public void List_ReadsTheAdapter_AndLeavesItOutOtherwise() {
     var entries = CSharpCorpusList.Load(this._root).Entries;
     Assert.That(entries.Single(entry => entry.Id == "mini.adapted").Adapter, Does.StartWith("public static byte[] Encode("));
-    Assert.That(entries.Where(entry => entry.Id != "mini.adapted").Select(entry => entry.Adapter), Is.All.Null);
+    Assert.That(entries.Where(entry => entry.Id is not ("mini.adapted" or "mini.decoder")).Select(entry => entry.Adapter), Is.All.Null);
   }
 
   // --- the file of the adapter -------------------------------------------------------------------------
@@ -92,6 +92,30 @@ public sealed class CSharpCorpusAdapterTests {
     var source = CSharpCorpusSource.Cut(Entry(uses: ["A"]), file, "MIT", [InN]);
     Assert.That((source.Namespace, source.Type, source.Methods.Single().Name), Is.EqualTo(("N", "Host", "One")));
     Assert.That(source.Text, Does.Match(@"(?s)namespace N;\s+public static class Host \{.*public static class A \{"));
+  }
+
+  /// <summary>A public method the entry does not list is compiled with the original only (#4221); what the listed ones share is translated.</summary>
+  [Test]
+  public void Adapter_IsCutWithoutThePublicMethodsTheEntryDoesNotList() {
+    const string members = $"{Members}\npublic static byte[] Two(ReadOnlySpan<byte> data) => B.G(data);\nprivate static int Shared() => 1;\npublic const int Kept = 2;";
+    var file = CSharpCorpusSource.Adapter(Entry(), members, [InN]);
+    var entry = Entry(uses: ["A"]) with { Adapter = members };
+    Assert.That(CSharpCorpusSource.Cut(entry, file, "MIT", [InN]).Text, Does.Contain("int One(").And.Contain("int Shared(").And.Contain("Kept").And.Not.Contain("Two("));
+    Assert.That(CSharpCorpusSource.Cut(entry with { Adapter = null }, file, "MIT", [InN]).Text, Does.Contain("Two("), "an upstream class stays whole");
+  }
+
+  /// <summary>The types stand in one namespace, so a name that goes through one of the others loses it (#4221).</summary>
+  [TestCase("M.N.B.G()", "return B.G()")]
+  [TestCase("N.B.G()", "return B.G()")]
+  [TestCase("new N.B().H", "return new B().H")]
+  [TestCase("N.C.G()", "return N.C.G()")]
+  [TestCase("O.B.G()", "return O.B.G()")]
+  [TestCase("x.N.B", "return x.N.B")]
+  [TestCase("x.B.G()", "return x.B.G()")]
+  public void Cut_TakesTheNamespacesOfTheFixtureOutOfNames(string written, string expected) {
+    var type = $"namespace M;\npublic static class Host {{ public static int One(int x) {{ return {written}; }} }}";
+    var cut = CSharpCorpusSource.Cut(Entry(uses: ["B"]), type, "MIT", ["namespace M.N;\npublic class B;", "public class C;"]);
+    Assert.That(cut.Text, Does.Contain($"{expected};"));
   }
 
   /// <summary>Test design 5.</summary>

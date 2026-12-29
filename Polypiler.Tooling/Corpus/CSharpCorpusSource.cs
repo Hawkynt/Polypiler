@@ -26,7 +26,8 @@ public sealed record CSharpCorpusSignature(string Name, IReadOnlyList<string> Pa
 /// <summary>
 /// One class cut out of an upstream file (#2886), as the C# frontend takes it: a file of its own with the
 /// usings of the original, those <c>ImplicitUsings</c> adds to every file of the upstream projects, its
-/// namespace and the class, with the types it uses behind it (#3858). The text of every type is that of the original.
+/// namespace and the class, with the types it uses behind it (#3858). The text of every type is that of the
+/// original, but for names that go through a namespace of the fixture, which the cut file does not have (#4221).
 /// </summary>
 /// <param name="Namespace">The namespace of the class, empty for none.</param>
 /// <param name="Type">The class.</param>
@@ -73,7 +74,10 @@ public sealed record CSharpCorpusSource(string Namespace, string Type, IReadOnly
     var usings = _implicit.Select(space => $"using {space};")
       .Concat(used.Select(part => part.Root).Prepend(root).Distinct().SelectMany(file => file.Usings.Concat(Scope(file)?.Usings ?? [])).Where(declared => declared.Name is not { } space || !spaces.Contains(space.ToString())).Select(declared => declared.ToString()))
       .Distinct(StringComparer.Ordinal);
-    var types = used.Select(part => part.Type).Prepend(type).Select(part => part.ToFullString().TrimStart('\r', '\n').TrimEnd());
+    // What only the original runs, the encoder of a decoder for one, needs no translation.
+    var kept = entry.Adapter is null ? type : type.RemoveNodes(type.Members.OfType<MethodDeclarationSyntax>().Where(method => method.Modifiers.Any(SyntaxKind.PublicKeyword) && methods.TrueForAll(listed => listed.Name != method.Identifier.Text)), SyntaxRemoveOptions.KeepNoTrivia)!;
+    var names = new Unqualified(used.Select(part => (Scope(part.Root)?.Name.ToString() ?? "", Name(part.Type)!)).ToHashSet());
+    var types = used.Select(part => part.Type).Prepend(kept).Select(part => names.Visit(part)!.ToFullString().TrimStart('\r', '\n').TrimEnd());
     var cut = $"// SPDX-License-Identifier: {licence}\n{string.Join('\n', usings)}\n\n{(name.Length == 0 ? "" : $"namespace {name};\n\n")}{string.Join("\n\n", types)}\n";
     return new(name, entry.Type, methods, cut);
   }
@@ -135,6 +139,22 @@ public sealed record CSharpCorpusSource(string Namespace, string Type, IReadOnly
     }
 
     return used;
+  }
+
+  /// <summary>Takes the namespace out of the name of a used type, written whole or from any part of it on.</summary>
+  private sealed class Unqualified(IReadOnlySet<(string Space, string Type)> used) : CSharpSyntaxRewriter {
+
+    public override SyntaxNode? VisitQualifiedName(QualifiedNameSyntax node)
+      => this.Names(node.Left, node.Right) ? node.Right.WithTriviaFrom(node) : base.VisitQualifiedName(node);
+
+    public override SyntaxNode? VisitMemberAccessExpression(MemberAccessExpressionSyntax node)
+      => this.Names(node.Expression, node.Name) ? node.Name.WithTriviaFrom(node) : base.VisitMemberAccessExpression(node);
+
+    private bool Names(SyntaxNode left, SimpleNameSyntax right) {
+      var space = left.ToString();
+      return used.Any(type => type.Type == right.Identifier.Text && (type.Space == space || type.Space.EndsWith("." + space, StringComparison.Ordinal)));
+    }
+
   }
 
   private static string? Name(MemberDeclarationSyntax member) => member switch {
