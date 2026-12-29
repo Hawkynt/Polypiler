@@ -192,6 +192,7 @@ and for a key from outside a dispatch over the object's fields that reads `undef
 their common type or the variant - the fields of one kind where only `===` and `!==` with values of that kind use the read,
 `const size = set[field]; if (size === length)` - and refuses a key of the prototype (#2955);
 an object literal that reaches a place objects of a class reach is an object of a class made for its shape,
+as is one with a string value (#4162),
 which runs no constructor and which `instanceof` of the class does not take,
 and keys copied from it into a `new C` make that `new` one of a class with them as fields ([records](../reference/records.md#records-where-objects-of-a-class-are-kept-1388));
 JSDoc's `T[]` of numbers is an `Array`,

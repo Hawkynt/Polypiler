@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Acornima;
@@ -79,7 +80,58 @@ internal sealed partial class TypeInference {
     if (!this._literals.Exists(seen => seen.Literal == literal))
       this._literals.Add((this._scope, literal));
 
-    return this.Shapes.Classes.RecordOf(keys) is { } made ? JsType.Object(made) : JsType.Record(new RecordShape(this.Shapes, keys, types) { Origin = literal });
+    if (this.Shapes.Classes.RecordOf(keys) is { } made)
+      return JsType.Object(made);
+
+    var shape = new RecordShape(this.Shapes, keys, types) { Origin = literal };
+    if (types.Exists(type => type.Kind == JsKind.String) && !this.ReadByKey(literal))
+      this._stringRecords[literal] = shape;
+
+    return JsType.Record(shape);
+  }
+
+  /// <summary>
+  /// Whether a literal is the value of a variable some member expression reads or writes at a computed key, by name in the
+  /// function: such an object is a table (#2825) or none the subset takes, never a record of its keys (#4162).
+  /// </summary>
+  private bool ReadByKey(ObjectExpression literal) {
+    if (this._scope?.Candidate.Function is not { Body: { } body })
+      return false;
+
+    string? name = null;
+    var computed = new HashSet<string>(StringComparer.Ordinal);
+    void Walk(Node node) {
+      if (node is VariableDeclarator { Id: Identifier id } declarator && declarator.Init == literal)
+        name = id.Name;
+      else if (node is MemberExpression { Computed: true, Object: Identifier target })
+        computed.Add(target.Name);
+
+      foreach (var child in node.ChildNodes)
+        Walk(child);
+    }
+
+    Walk(body);
+    return name is not null && computed.Contains(name);
+  }
+
+  /// <summary>The shape of each object literal with a string value, which a struct cannot hold (#4162).</summary>
+  private readonly Dictionary<ObjectExpression, RecordShape> _stringRecords = [];
+
+  /// <summary>
+  /// Makes the literals with a string value that met no class objects of the class made for their keys once nothing else changes
+  /// (#4162, block/ff.js's vectors <c>{ n: 'Sample #1', r: 10, p: '0123456789' }</c>): a struct holds no string, and a literal that meets
+  /// objects of a class is one of the class made for it (#1388) before. Says whether one was made.
+  /// </summary>
+  private bool StringRecords() {
+    var made = false;
+    foreach (var shape in this._stringRecords.Values.Where(shape => this.Shapes.Classes.RecordOf(shape.Keys) is null).ToList())
+      made |= this.Shapes.Classes.Alone(shape) is not null;
+
+    this._stringRecords.Clear();
+    if (made)
+      this._known.Clear();
+
+    return made;
   }
 
   /// <summary>Every object literal of the file the subset takes, with the function it stands in.</summary>
