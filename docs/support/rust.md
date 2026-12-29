@@ -155,6 +155,7 @@ Backend:
 a Cargo package - `Cargo.toml` without dependencies,
 `src/lib.rs` with `#![forbid(unsafe_code)]` (`#![deny(unsafe_code)]` where `--allow-unsafe` let in the one unsafe spelling function) and the lints the code needs allowed,
 a parameter or a local the finished code never reads named with `_` or left out,
+no statement for an empty `if` on a condition that neither acts nor traps, type tests included (#4265),
 `src/<module>.rs` - every integer type,
 `src/lib.rs` with `#![forbid(unsafe_code)]` and the lints the code needs allowed,
 `src/<module>.rs`,
