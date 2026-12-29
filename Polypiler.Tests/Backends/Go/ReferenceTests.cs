@@ -98,7 +98,7 @@ public sealed class ReferenceTests {
       Assert.That(Using(new IrDeclare(_i, R(_k)), new IrReturn(Next(To(_i)))), Does.Contain("return Next(&i)"));
       Assert.That(Using(made, new IrReturn(Next(new IrRef(new IrArrayLoad(R(a), R(_k)))))), Does.Contain("return Next(&a[k])"));
       Assert.That(stored, Does.Contain("return Next(&count)"));
-      Assert.That(Written("move"), Does.Contain("moved.X = moved.X + k").And.Contain("bump(&moved.Y)"));
+      Assert.That(Written("move"), Does.Contain("moved.X += k").And.Contain("bump(&moved.Y)"));
       Assert.That(Written("Struct"), Does.Contain("move(&p, k)").And.Contain("bump(&p.X)").And.Contain("other := p"));
       Assert.That(Written("Structs"), Does.Contain("move(&ps[k], 7)").And.Contain("bump(&ps[1].X)"));
     });
@@ -129,8 +129,8 @@ public sealed class ReferenceTests {
   [Test]
   public void AStringThatMayBeNull_IsAPointerToAPointer() {
     Assert.Multiple(() => {
-      Assert.That(Written("clear_"), Does.StartWith("func clear_(text **string, k int32) {").And.Contain("*text = nil").And.Contain("*text = &[]string{\"text\"}[0]"));
-      Assert.That(Written("Null"), Does.Contain("s := &[]string{\"ab\"}[0]").And.Contain("clear_(&s, k)"));
+      Assert.That(Written("clear_"), Does.StartWith("func clear_(text **string, k int32) {").And.Contain("*text = nil").And.Contain("*text = new(\"text\")"));
+      Assert.That(Written("Null"), Does.Contain("s := new(\"ab\")").And.Contain("clear_(&s, k)"));
       Assert.That(Written("hollow"), Does.StartWith("func hollow(texts *[]*string, k int32) {").And.Contain("clear_(&(*texts)[k], 1)"));
       Assert.That(Written("Element"), Does.Contain("a := []*string{").And.Contain("clear_(&a[1], k)"));
       Assert.That(Written("Replaced"), Does.Contain("a := []*string{").And.Contain("hollow(&a, k)"));

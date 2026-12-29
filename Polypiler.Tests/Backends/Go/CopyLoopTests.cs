@@ -77,11 +77,11 @@ public sealed class CopyLoopTests {
 
   [Test]
   public void ARangeOfAnArrayOrAList_IsOneAppend() => Assert.Multiple(() => {
-    Assert.That(After(Loop(R(A), R(B), Part)), Is.EqualTo("if a < b {\n\t*l = append(*l, d[a:b:len(d)]...)\n}"));
-    Assert.That(After(Loop(R(A), R(B), Add(List, Get(S, R(I))))), Is.EqualTo("if a < b {\n\t*l = append(*l, (*s)[a:b:len(*s)]...)\n}"));
-    Assert.That(After(Loop(GoIr.I(0), R(B), Part)), Is.EqualTo("if b > 0 {\n\t*l = append(*l, d[:b:len(d)]...)\n}"));
-    Assert.That(After(Loop(GoIr.I(2), Length(E), Part)), Is.EqualTo("if len(e) > 2 {\n\t*l = append(*l, d[2:len(e):len(d)]...)\n}"));
-    Assert.That(After(Loop(R(A), Length(D), Part)), Is.EqualTo("if a < int32(len(d)) {\n\t*l = append(*l, d[a:]...)\n}"));
+    Assert.That(After(Loop(R(A), R(B), Part)), Is.EqualTo("if a < b {\n\tl = append(l, d[a:b:len(d)]...)\n}"));
+    Assert.That(After(Loop(R(A), R(B), Add(List, Get(S, R(I))))), Is.EqualTo("if a < b {\n\tl = append(l, (*s)[a:b:len(*s)]...)\n}"));
+    Assert.That(After(Loop(GoIr.I(0), R(B), Part)), Is.EqualTo("if b > 0 {\n\tl = append(l, d[:b:len(d)]...)\n}"));
+    Assert.That(After(Loop(GoIr.I(2), Length(E), Part)), Is.EqualTo("if len(e) > 2 {\n\tl = append(l, d[2:len(e):len(d)]...)\n}"));
+    Assert.That(After(Loop(R(A), Length(D), Part)), Is.EqualTo("if a < int32(len(d)) {\n\tl = append(l, d[a:]...)\n}"));
     Assert.That(After(Loop(R(A), R(B), new IrDeclare(Element, At(D)), Add(List, R(Element)))), Does.Contain("d[a:b:len(d)]..."));
   });
 
@@ -94,8 +94,8 @@ public sealed class CopyLoopTests {
 
   [Test]
   public void ConstantBounds_AreComparedHere() => Assert.Multiple(() => {
-    Assert.That(After(Loop(GoIr.I(0), GoIr.I(4), Part)), Is.EqualTo("*l = append(*l, d[:4:len(d)]...)"));
-    Assert.That(After(Loop(GoIr.I(3), GoIr.I(4), Part)), Is.EqualTo("*l = append(*l, d[3:4:len(d)]...)"));
+    Assert.That(After(Loop(GoIr.I(0), GoIr.I(4), Part)), Is.EqualTo("l = append(l, d[:4:len(d)]...)"));
+    Assert.That(After(Loop(GoIr.I(3), GoIr.I(4), Part)), Is.EqualTo("l = append(l, d[3:4:len(d)]...)"));
     Stays(After(Loop(GoIr.I(4), GoIr.I(4), Part)));
     Stays(After(Loop(GoIr.I(-1), GoIr.I(4), Part)));
     Stays(After(Loop(GoIr.I(-1), Length(D), Part)));
@@ -106,7 +106,7 @@ public sealed class CopyLoopTests {
     IrStmt[] start = [Made, new IrDeclare(I, GoIr.I(0)), new IrIf(Bin(IrBinaryOp.Greater, R(A), GoIr.I(0)), Block(new IrAssign(I, R(A))), null)];
     var loop = Passes(R(B), IrBinaryOp.Less, Next(), Part);
     var other = new IrWhile(Bin(IrBinaryOp.Less, R(I), R(B)), Block(Part, new IrExprStmt(new IrStep(R(I), true, true, false))));
-    const string One = "if i < b {\n\t*l = append(*l, d[i:b:len(d)]...)\n}";
+    const string One = "if i < b {\n\tl = append(l, d[i:b:len(d)]...)\n}";
     Assert.Multiple(() => {
       Assert.That(Text([.. start, loop]), Does.EndWith(One));
       Assert.That(Text([.. start, other]), Does.EndWith(One));

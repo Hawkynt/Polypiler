@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
+using Polypiler.Core.Optimize.Target;
 
 namespace Polypiler.Core.Backends.Jvm;
 
 /// <summary>
 /// The part of O0030 that sees through functions which only convert the number they are given (#3460),
 /// <c>function ToUint32(value) { return value &gt;&gt;&gt; 0; }</c>. A sum handed to one is an <c>f64</c> whose
-/// conversion stands in another function; with the conversion in the place of the call, <see cref="JvmCounters"/> and
+/// conversion stands in another function; with the conversion in the place of the call, <see cref="FloatCounters"/> and
 /// <see cref="IrIntegralFloats"/> compute the sum, and a variable that holds it, with integers. A call whose argument
 /// they could not compute so stays.
 /// </summary>

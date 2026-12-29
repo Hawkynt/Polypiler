@@ -19,6 +19,9 @@ internal sealed class JvmWordFacts {
   /// <summary>After so many rounds the facts grow in large steps.</summary>
   private const int Patience = 6;
 
+  /// <summary>After it has grown so often, the range of a field grows in large steps.</summary>
+  private const int Growths = 8;
+
   /// <summary>The most nodes of a function whose result is found for each call.</summary>
   private const int Small = 60;
 
@@ -49,8 +52,8 @@ internal sealed class JvmWordFacts {
   /// <summary>Those that are held in two <c>long</c>, as one was not enough (#3630).</summary>
   private readonly HashSet<string> _pairFields = new(StringComparer.Ordinal);
 
-  /// <summary>Those the module puts a number into that is not in <see cref="JvmWholeRange.Double"/>.</summary>
-  private readonly HashSet<string> _wide = new(StringComparer.Ordinal);
+  /// <summary>The numbers the module puts into a field that go beyond a word, and how often they have grown (#3866).</summary>
+  private readonly Dictionary<string, (JvmWholeRange Range, int Times)> _ranges = new(StringComparer.Ordinal);
 
   /// <summary>The fields two others can stand for.</summary>
   private readonly Lazy<IReadOnlySet<string>> _splittable;
@@ -166,7 +169,7 @@ internal sealed class JvmWordFacts {
 
   /// <summary>Whether an expression reads what an array, a list, a map, a field or a global holds.</summary>
   public static bool IsLoad(IrExpr expression)
-    => expression is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListRemoveLast or IrCollectionOp.MapGet };
+    => expression is IrArrayLoad or IrFieldLoad or IrGlobalRef or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet };
 
   /// <summary>The walk over a function, or <see langword="null"/> for one that never runs.</summary>
   public JvmWordWalk? WalkOf(string function) => this._walks.GetValueOrDefault(function);
@@ -186,14 +189,13 @@ internal sealed class JvmWordFacts {
 
   /// <summary>
   /// Takes a variable back that is read whole at a place where it may be no word: from one <c>long</c> to two, a parameter
-  /// aside, and from there to an arbitrary-precision integer.
+  /// too (#3645), and from there to an arbitrary-precision integer.
   /// </summary>
   /// <returns>Whether it was held in one or two until now.</returns>
   public bool Widen(string function, IrLocal local) {
     if (!this._words[function].Remove(local))
       return this._pairs[function].Remove(local);
-    if (!this.IsParameter(function, local))
-      this._pairs[function].Add(local);
+    this._pairs[function].Add(local);
     return true;
   }
 
@@ -202,6 +204,14 @@ internal sealed class JvmWordFacts {
 
   /// <summary>Whether an argument of a call goes to a parameter that is held in a <c>long</c>.</summary>
   public bool TakesWord(string function, int index) => this.WordsOf(function) is { Count: > 0 } words && words.Contains(this._functions[function].Parameters[index]);
+
+  /// <summary>The parameter an argument of a call goes to as two <c>long</c> (#3645); <see langword="null"/> where it does not.</summary>
+  public IrLocal? PairTaking(string function, int index)
+    => this.PairsOf(function) is { Count: > 0 } pairs && this._functions[function].Parameters[index] is var parameter && pairs.Contains(parameter) ? parameter : null;
+
+  /// <summary>Whether only the module calls a function and every number it gives is in <c>[0, 2^128)</c>, but not every one a word.</summary>
+  public bool ReturnsDouble(string function)
+    => this._own.Contains(function) && this._functions[function].ReturnType.IsBigInt && !this.ReturnsWord(function) && this._results.GetValueOrDefault(function) is { } range && range.IsIn(JvmWholeRange.Double);
 
   /// <summary>Looks for the facts.</summary>
   /// <returns>Whether they were found within the budget.</returns>
@@ -297,23 +307,39 @@ internal sealed class JvmWordFacts {
     return isKnown ? this.Arrays.HasWords(function, holder) : this.HoldsWords;
   }
 
-  /// <summary>Whether every number the module puts into the field an expression reads is in <see cref="JvmWholeRange.Double"/>.</summary>
-  public bool IsDoubleLoad(IrFieldLoad load) {
+  /// <summary>The numbers the module puts into the field an expression reads, a word at least; <see langword="null"/> for a field that is not followed.</summary>
+  public JvmWholeRange? RangeOf(IrFieldLoad load) {
     if (!this.IsFollowed(load.Field))
-      return false;
-    this._read.Add(WideOf(load.Field));
-    return !this._wide.Contains(load.Field.Name);
+      return null;
+    this._read.Add(RangeFactOf(load.Field.Name));
+    return this.RangeOf(load.Field.Name).Range;
   }
 
-  private static (string Field, string Fact) WideOf(IrField field) => (field.Name, nameof(_wide));
+  private (JvmWholeRange Range, int Times) RangeOf(string field) => this._ranges.GetValueOrDefault(field, (JvmWholeRange.Word, 0));
+
+  private static (string Field, string Fact) RangeFactOf(string field) => (field, nameof(_ranges));
+
+  /// <summary>
+  /// Takes a number a field gets. The step of a generator that masks its state and shifts it goes over 64 bits by as many
+  /// as it is shifted, but no further: that shows after a few rounds.
+  /// </summary>
+  private void Store(string field, JvmWholeRange range) {
+    var (known, times) = this.RangeOf(field);
+    var grown = times < Growths ? known.With(range) : known.Widened(range);
+    if (grown == known)
+      return;
+
+    this._ranges[field] = (grown, times + 1);
+    this.Changed(RangeFactOf(field));
+  }
 
   /// <summary>Takes a number an array, a field or a global gets that may be one of <see cref="Arrays"/>.</summary>
   /// <param name="function">The function that writes it.</param>
   /// <param name="array">The expression that gives the array, or reads the field or global.</param>
   /// <param name="range">The number.</param>
   public void Store(string function, IrExpr array, JvmWholeRange? range) {
-    if (array is IrFieldLoad { Field: var field } && !(range is { } stored && stored.IsIn(JvmWholeRange.Double)) && this._wide.Add(field.Name))
-      this.Changed(WideOf(field));
+    if (array is IrFieldLoad { Field: var field } && this.IsFollowed(field))
+      this.Store(field.Name, range ?? JvmWholeRange.All);
     var isKnown = this.Arrays.IsKnown(function, array);
     if (isKnown && (range is not { } number || !number.IsIn(JvmWholeRange.Word)))
       if (this.Arrays.Widen(function, array))

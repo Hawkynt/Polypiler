@@ -27,7 +27,7 @@ public sealed class ModuleInitializerTests {
   public void Initializer_IsFuncInit(string name, string profile) {
     var module = Starting(name, new IrGlobalAssign(_counter, Bin(IrBinaryOp.Multiply, new IrGlobalRef(_counter), I(3))));
     Assert.That(Problems(module, profile), Is.Empty);
-    Assert.That(Emit(module, profile), Does.Contain("var counter int32 = 5\n").And.Contain("func init() {\n\tcounter = counter * 3\n}\n"));
+    Assert.That(Emit(module, profile), Does.Contain("var counter int32 = 5\n").And.Contain("func init() {\n\tcounter *= 3\n}\n"));
   }
 
   [Test]
