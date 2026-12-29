@@ -661,6 +661,10 @@ Go indexes with an integer of any type and panics on every value outside the sli
 `plyConvInt64ToInt32`: `x[int64(i)*4+1]`, also of a list, a view, a step, a write and the word at `b[int64(i)*4:]`.
 Where the ranges show the index to be an `i32` it is computed on 32 bits if that takes no conversion (#3920):
 `x[i*4+1]` in a loop over `i`.
+An index checked in front of its element, for an append or a store, is the number itself as well (#4195,
+`Passes/GoCheckedIndexes.cs`): `if i == int64(len(a))` for `t := plyConvInt64ToInt32(i)` and `if t == int32(len(a))`, where
+every path from the check takes an element there, or finds the index equal to a length, before anything the program can
+see: a write to more than a variable of its own, a call that may write, a loop, a jump.
 Go's panic is then `index out of range` for `integer overflow`. The conversion stays
 
 - in a module that asks for a class of the library ([exceptions](#exceptions)), which can tell the two;
