@@ -170,6 +170,8 @@ internal sealed partial class KotlinLowerer {
         return Held(new IrConditional(new IrBinary(IrBinaryOp.Equal, Size(array), Integer(0)),
           new IrThrowExpression(element, this.NewException(IrExceptionClass.KeyNotFoundException, "Array is empty.")), new IrArrayLoad(array, at)));
       }
+      case ("contentHashCode", 0) when element.IsFloat && call.Trailing is null:
+        return new IrCall(this.ArrayContentHash(type), IrType.I32, [receiver]);
       case ("maxOrNull" or "minOrNull", 0) when element.IsInteger && !isChar:
         return new IrCall(this.ArrayExtreme(type, name == "maxOrNull"), IrType.Optional(element), [receiver]);
       case ("sum", 0) when element.IsInteger && !isChar || element.IsFloat:
@@ -298,6 +300,24 @@ internal sealed partial class KotlinLowerer {
     });
     return new IrCall(name, result, [receiver]);
   }
+
+  /// <summary>
+  /// The function of <c>contentHashCode()</c> of a <c>FloatArray</c> or a <c>DoubleArray</c>, <c>java.util.Arrays.hashCode</c>
+  /// (#3514): 1, then <c>31 * h</c> plus the JVM's hash of each element, wrapping in <c>Int</c>.
+  /// </summary>
+  private string ArrayContentHash(IrType type) => this.Helper($"contentHashCode {type}", IrType.I32, [new IrLocal("array", type)], parameters => {
+    var array = Local(parameters[0]);
+    var (hash, index) = (new IrLocal("hash", IrType.I32), new IrLocal("index", IrType.I32));
+    var element = this.ElementFloatHash(new IrArrayLoad(array, Local(index)));
+    return [
+      new IrDeclare(hash, Integer(1)),
+      new IrDeclare(index, Integer(0)),
+      new IrFor(new IrBinary(IrBinaryOp.Less, Local(index), new IrArrayLength(array)),
+        new IrBlock([new IrAssign(hash, new IrBinary(IrBinaryOp.Add, new IrBinary(IrBinaryOp.Multiply, Local(hash), Integer(31)), element))]),
+        new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, Local(index), Integer(1)))])),
+      new IrReturn(Local(hash))
+    ];
+  });
 
   /// <summary>The function of <c>contentEquals</c>: the same length and every element equal as Kotlin's equals says.</summary>
   private string ArrayContentEquals(IrType type) => this.Helper($"contentEquals {type}", IrType.Bool, [new IrLocal("a", type), new IrLocal("b", type)], parameters => {
