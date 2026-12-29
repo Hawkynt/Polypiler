@@ -146,6 +146,11 @@ public sealed class KotlinScopeReceiversTests {
   private const string MaybeName = Logged + "fun f(p: String): String { val g = nul(p.isEmpty()); return g.run { this?.name ?: \"none\" } }";
   private const string MaybeUnused = Logged + "val name = \"top\"\nfun f(p: String): String { val g = nul(p.isEmpty()); return with(g) { name } }";
 
+  private const string MaybeOfTheClass = Logged + "class C { fun exists(): Boolean = false\n fun t(g: File?): Boolean = g.run { exists() } }\nfun f(p: String): String = C().t(nul(p.isEmpty())).toString()";
+  private const string MaybeInner = Logged + "fun f(p: String): String { val g = nul(p.isEmpty()); return with(g) { StringBuilder(p).run { \"${this.length}\" } } }";
+
+  [TestCase(MaybeOfTheClass, "run of a receiver that may be null is outside the imported subset", TestName = "MaybeOfTheClass")]
+  [TestCase(MaybeInner, "with of a receiver that may be null is outside the imported subset", TestName = "MaybeInner")]
   [TestCase(MaybeCall, "with of a receiver that may be null is outside the imported subset", TestName = "MaybeCall")]
   [TestCase(MaybeName, "run of a receiver that may be null is outside the imported subset", TestName = "MaybeName")]
   [TestCase(MaybeUnused, "with of a receiver that may be null is outside the imported subset", TestName = "MaybeUnused")]

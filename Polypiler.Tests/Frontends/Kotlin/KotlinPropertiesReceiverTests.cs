@@ -93,4 +93,56 @@ public sealed class KotlinPropertiesReceiverTests {
   [TestCase(Entries, "the member 'entries' of java.util.Properties is outside the imported subset", TestName = "{m}(entries)")]
   public void AMemberOfThePropertiesTheSubsetDoesNotHave_IsRefusedAndNotTakenFromOutside(string source, string named)
     => Assert.That(Diagnostics(source), Does.Contain(named));
+
+  private const string Maybe = "fun maybe(p: String): Properties? { if (p.isEmpty()) return null; val q = Properties(); q.setProperty(\"a\", p); return q }\n";
+  private const string ByCall = Maybe + "fun f(p: String): String { val q = maybe(p); if (q != null) return q.run { getProperty(\"a\") }; return \"none\" }";
+  private const string InText = Maybe + "fun f(p: String): String { val q = maybe(p); val sb = StringBuilder(\"<\"); if (q != null) q.apply { sb.apply { append(getProperty(\"a\")) } }; return sb.toString() }";
+  private const string InNewText = Maybe + "fun f(p: String): String { val q = maybe(p); return if (q != null) with(q) { StringBuilder(\"<\").run { append(getProperty(\"a\")); toString() } } else \"none\" }";
+  private const string InBuiltText = Maybe + "fun f(p: String): String { val q = maybe(p); return if (q != null) with(q) { buildString { append(getProperty(\"a\")) } } else \"none\" }";
+  private const string InFile = Maybe + "fun f(p: String): String { val q = maybe(p); return if (q != null) with(q) { File(\"/x\").run { name + size } } else \"none\" }";
+  private const string SameName = Maybe + "fun f(p: String): String { val q = maybe(p); return if (q != null) with(q) { val size = size; for (i in 1..size) setProperty(\"k$i\", \"v\"); \"$size\" } else \"none\" }";
+  private const string InLocalFunction = Maybe + "fun f(p: String): String { val q = maybe(p); return if (q != null) with(q) { fun n(): Int = size; \"${n()}\" } else \"none\" }";
+  private const string InCatch = Maybe + "fun f(p: String): String { val q = maybe(p); return if (q != null) with(q) { try { \"x\".toInt().toString() } catch (e: NumberFormatException) { getProperty(\"a\") } } else \"none\" }";
+
+  [TestCase(ByCall, "v", "v", TestName = "{m}(ByCall)")]
+  [TestCase(ByCall, "", "none", TestName = "{m}(ByCall, null)")]
+  [TestCase(InText, "v", "<v", TestName = "{m}(InText)")]
+  [TestCase(InText, "", "<", TestName = "{m}(InText, null)")]
+  [TestCase(InNewText, "v", "<v", TestName = "{m}(InNewText)")]
+  [TestCase(InBuiltText, "v", "v", TestName = "{m}(InBuiltText)")]
+  [TestCase(InFile, "v", "x1", TestName = "{m}(InFile)")]
+  [TestCase(SameName, "v", "1", TestName = "{m}(SameName)")]
+  [TestCase(InLocalFunction, "v", "1", TestName = "{m}(InLocalFunction)")]
+  [TestCase(InCatch, "v", "v", TestName = "{m}(InCatch)")]
+  public void AReceiverOnlyASmartCastMakesNoNull_IsProvenByAMemberNothingElseHas(string source, string argument, string expected)
+    => Assert.That(Run(source, argument), Is.EqualTo(expected));
+
+  // kotlinc takes each of these for a null, too: the function or the property is another's.
+  private const string OfTheClass = Maybe + "class C { fun isEmpty(): Boolean = false\n fun t(q: Properties?): Boolean = q.run { isEmpty() } }\nfun f(p: String): String = C().t(maybe(p)).toString()";
+  private const string OfAnObject = Maybe + "object O { fun isEmpty(): Boolean = false\n fun t(q: Properties?): Boolean = q.run { isEmpty() } }\nfun f(p: String): String = O.t(maybe(p)).toString()";
+  private const string OfAFurther = Maybe + "fun f(p: String): String { val q = maybe(p); return StringBuilder(p).run { with(q) { isEmpty() } }.toString() }";
+  private const string OfAnInner = Maybe + "fun f(p: String): String { val q = maybe(p); return with(q) { StringBuilder(\"x\").run { isEmpty() } }.toString() }";
+  private const string ThisOfAnInner = Maybe + "fun f(p: String): String { val q = maybe(p); return with(q) { StringBuilder(\"x\").run { this.length } }.toString() }";
+  private const string OfABuilder = Maybe + "fun f(p: String): String { val q = maybe(p); return with(q) { buildList { add(1); add(size) } }.toString() }";
+  private const string OfAnUnknown = Maybe + "fun text(): StringBuilder = StringBuilder(\"x\")\nfun f(p: String): String { val q = maybe(p); return with(q) { text().run { isEmpty() } }.toString() }";
+  private const string OfALocal = Maybe + "fun f(p: String): String { val q = maybe(p); return with(q) { fun isEmpty(): Boolean = false; isEmpty() }.toString() }";
+  private const string OfALocalValue = Maybe + "fun f(p: String): String { val q = maybe(p); return with(q) { val size = 3; size }.toString() }";
+  private const string OfAnyValue = Maybe + "fun f(p: String): String { val q = maybe(p); return with(q) { this.toString() } }";
+  private const string OfAnExtension = Maybe + "fun Properties?.n(): Int = 7\nfun f(p: String): String { val q = maybe(p); return with(q) { this.n() }.toString() }";
+  private const string OfALoop = Maybe + "fun f(p: String): String { val q = maybe(p); return with(q) { var n = 0; for (size in 1..3) n += size; n }.toString() }";
+
+  [TestCase(OfTheClass, TestName = "{m}(class)")]
+  [TestCase(OfAnObject, TestName = "{m}(object)")]
+  [TestCase(OfAFurther, TestName = "{m}(receiver further out)")]
+  [TestCase(OfAnInner, TestName = "{m}(inner receiver)")]
+  [TestCase(ThisOfAnInner, TestName = "{m}(this of an inner receiver)")]
+  [TestCase(OfABuilder, TestName = "{m}(inner builder)")]
+  [TestCase(OfAnUnknown, TestName = "{m}(inner receiver of a call)")]
+  [TestCase(OfALocal, TestName = "{m}(local function)")]
+  [TestCase(OfALocalValue, TestName = "{m}(local value)")]
+  [TestCase(OfAnyValue, TestName = "{m}(function of every value)")]
+  [TestCase(OfAnExtension, TestName = "{m}(extension of a nullable type)")]
+  [TestCase(OfALoop, TestName = "{m}(loop variable)")]
+  public void ANameSomethingElseMayHave_ProvesNoReceiver(string source)
+    => Assert.That(Diagnostics(source), Does.Contain("of a receiver that may be null is outside the imported subset"));
 }

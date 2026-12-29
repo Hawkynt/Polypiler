@@ -179,15 +179,86 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// Whether a lambda proves its nullable receiver to hold a value: it calls or reads a member of it, <c>this.path</c> or
   /// <c>path</c>, which kotlinc takes only where a smart cast made the receiver no <c>null</c>. Only a variable or a property
-  /// is cast so; any other expression of a nullable type may be <c>null</c>.
+  /// is cast so; any other expression of a nullable type may be <c>null</c>. A name something else may have - the class
+  /// around it, a receiver further out or in, a declaration of the lambda - proves nothing: of a <c>null</c> kotlinc takes that.
   /// </summary>
-  private bool ProvesReceiver(KExpression receiver, KLambda lambda, HashSet<string> functions, HashSet<string> properties)
-    => receiver is KName or KMember { Safe: false } && KotlinAstWalker.Descendants(lambda).Any(pair => pair.Node switch {
-      KMember { Safe: false, Receiver: KName { Name: "this" } } => true,
-      KCall { Callee: KName { Name: var called } } => functions.Contains(called) && this.Scope.Find(called) is null && !this._functions.ContainsKey(called),
-      KName { Name: var used } => properties.Contains(used) && this.Scope.Find(used) is null && this.PropertyName((KName)pair.Node) is null,
-      _ => false
-    });
+  private bool ProvesReceiver(KExpression receiver, KLambda lambda, HashSet<string> functions, HashSet<string> properties) {
+    return receiver is KName or KMember { Safe: false } && Proves(lambda, true, []);
+
+    // Whether a node calls or reads a member of the receiver, which this names where innermost; hidden are the names something in the lambda takes.
+    bool Proves(KNode node, bool innermost, HashSet<string> hidden) => node switch {
+      KMember { Safe: false, Receiver: KName { Name: "this" }, Name: var member } when innermost && !this.TakesNull(member) => true,
+      KCall { Callee: KName { Name: var called } } when functions.Contains(called) && !hidden.Contains(called) && !this.CallsAnother(called) => true,
+      KName { Name: var used } name when properties.Contains(used) && !hidden.Contains(used) && !this.NamesAnother(name) => true,
+      KCall call when LambdaOf(call) is { } inner && (IsReceiverScope(call) || call.Callee is KName { Name: "buildString" } || call.Callee is KName { Name: var builder } && BuilderKind(builder) is not null)
+        => KotlinAstWalker.Children(call).Where(child => !ReferenceEquals(child, inner)).Any(child => Proves(child, innermost, hidden))
+          || this.InnerMembers(call) is { } members && Proves(inner, false, [.. hidden, .. members]),
+      KLambda body => InTurn(body.Body, innermost, [.. hidden, .. body.Parameters.Select(parameter => parameter.Name)]),
+      KBlock block => InTurn(block.Statements, innermost, [.. hidden]),
+      KFor loop => Proves(loop.Range, innermost, hidden) || Proves(loop.Body, innermost, [.. hidden, loop.Variable]),
+      KCatch clause => Proves(clause.Body, innermost, [.. hidden, clause.Name]),
+      KFunction { Receiver: not null } or KObjectExpression or KLocalClass => false,
+      KFunction function => KotlinAstWalker.Children(function).Any(child => Proves(child, innermost, [.. hidden, .. function.Parameters.Select(parameter => parameter.Name)])),
+      _ => KotlinAstWalker.Children(node).Any(child => Proves(child, innermost, hidden))
+    };
+
+    // The statements of a block: a name one declares is hidden in those after it, a function's in its own body too.
+    bool InTurn(IReadOnlyList<KStatement> statements, bool innermost, HashSet<string> hidden) {
+      foreach (var statement in statements) {
+        if (statement is KLocalFunction { Function: var function })
+          hidden.Add(function.Name);
+
+        if (Proves(statement, innermost, hidden))
+          return true;
+
+        if (statement is KVariable variable)
+          hidden.Add(variable.Name);
+        else if (statement is KDestructuring destructuring)
+          hidden.UnionWith(destructuring.Names);
+      }
+
+      return false;
+    }
+  }
+
+  /// <summary>Whether <c>this.name</c> is a call or a read a <c>null</c> takes too: a function every value has, or an extension of the file on a nullable type.</summary>
+  private bool TakesNull(string name) => OfEveryObject(name) || name == "equals"
+    || new[] { this._extensions, this._extensionProperties }.Any(table => table.TryGetValue(name, out var extensions) && extensions.Any(extension => extension.Receiver is { IsOptional: true }));
+
+  /// <summary>Whether an unqualified call in a receiver's lambda may be of something but the receiver: a variable, a function of the file or of a class or an object around it, a receiver further out, or what every value has.</summary>
+  private bool CallsAnother(string name) => OfEveryObject(name) || this.Scope.Find(name) is not null || this.Scope.FindFunction(name) is not null || this._functions.ContainsKey(name)
+    || this._builders.Any(builder => this.MembersOf(builder).Contains(name))
+    || this.Containers.Any(container => this.MethodsOf(container, name) is not null || container.Functions.ContainsKey(name) || container.Generics.ContainsKey(name)
+      || container.Statics.OfType<KFunction>().Any(function => function.Name == name));
+
+  /// <summary>Whether an unqualified name in a receiver's lambda may be of something but the receiver: a variable, a property around it, or a receiver further out.</summary>
+  private bool NamesAnother(KName name) => this.Scope.Find(name.Name) is not null || this.PropertyName(name) is not null
+    || this._builders.Any(builder => builder.Kind switch {
+      IrTypeKind.String => _textReceiverProperties,
+      IrTypeKind.Object when this.IsFileReceiver(builder) => _fileReceiverProperties,
+      _ => _propertiesReceiverProperties
+    } is var properties && properties.Contains(name.Name));
+
+  /// <summary>
+  /// The names the receiver of a builder or of <c>run</c>, <c>apply</c> or <c>with</c> in a lambda has, which it takes before
+  /// one further out; <see langword="null"/> where the receiver is not a variable, a property or a new object whose type is known.
+  /// </summary>
+  private IEnumerable<string>? InnerMembers(KCall call) {
+    if (call.Callee is KName { Name: "buildString" })
+      return _textBuilderMembers.Concat(_textReceiverProperties);
+
+    if (call.Callee is KName { Name: not "with" })
+      return _builderMembers.Append("size");
+
+    var receiver = call.Callee is KMember member ? member.Receiver : call.Arguments.FirstOrDefault();
+    var type = receiver is KName name ? this.Scope.Find(name.Name)?.Local.Type ?? this.PropertyName(name)?.Type : null;
+    var made = receiver is KCall { Callee: KName { Name: var constructor } } ? constructor : null;
+    var held = type is { IsOptional: true, Underlying: { } value } ? value : type;
+    return made is not null && this.IsStringBuilderConstructor(made) || held is not null && this.IsStringBuilder(held) ? _textBuilderMembers.Concat(_textReceiverProperties)
+      : made is not null && this.IsJavaFileConstructor(made) || held is not null && this.IsJavaFile(held) ? _fileReceiverMembers.Concat(_fileReceiverProperties)
+      : made is not null && this.IsJavaPropertiesConstructor(made) || held is not null && this.IsJavaProperties(held) ? _propertiesReceiverMembers.Concat(_propertiesReceiverProperties)
+      : null;
+  }
 
   /// <summary>
   /// <c>run</c>, <c>apply</c> or <c>with</c> of <paramref name="receiver"/>: the receiver held in a local the lambda sees as
