@@ -84,11 +84,10 @@ internal sealed partial class CppListStores {
       return known;
 
     this._results[name] = null;
-    if (!this._functions.TryGetValue(name, out var function))
-      return null;
+    var function = this._functions[name];
 
     // What a finally block does comes behind the return.
-    if (function.ReturnType is { IsList: false, IsArray: false } || IrSequences.IsIterator(function) || Statements(function.Body).Any(statement => statement is IrTry or IrUsing))
+    if (Statements(function.Body).Any(statement => statement is IrTry or IrUsing))
       return null;
 
     var walk = new CppListStores(this);
@@ -103,7 +102,7 @@ internal sealed partial class CppListStores {
 
     var (made, written) = (this._returned[0].Made, this.ChangesOf(function.Body.Statements).Locals);
     if (made is not null && this._returned.All(result => made.Equals(result.Made))
-      && IrTree.Nodes(made.Value!).OfType<IrLocalRef>().All(read => function.Parameters.Contains(read.Local) && !read.Local.IsReference && !written.Contains(read.Local)))
+      && IrTree.Nodes(made.Value!).OfType<IrLocalRef>().All(read => function.Parameters.Contains(read.Local) && !written.Contains(read.Local)))
       return made.Value;
 
     return this._returned.Min(result => result.Least) is > 0 and var least ? new IrConst(IrType.I32, least) : null;
@@ -111,9 +110,7 @@ internal sealed partial class CppListStores {
 
   /// <summary>The number a call gives back where its function does nothing but test it, such as <c>PlyJsInteger(n)</c>.</summary>
   private (IrExpr Number, bool IsWhole)? Given(IrCall call) {
-    if (!this._functions.TryGetValue(call.Function, out var function))
-      return null;
-
+    var function = this._functions[call.Function];
     if (!this._numbers.TryGetValue(call.Function, out var known))
       this._numbers[call.Function] = known = this.Tested(function);
 
@@ -122,7 +119,7 @@ internal sealed partial class CppListStores {
 
   private (IrExpr Number, bool IsWhole)? Tested(IrFunction function) {
     if (function.Body.Statements is not { Count: > 0 } statements || statements[^1] is not IrReturn { Value: { } number }
-      || !(number is IrConst || (number is IrLocalRef { Local: { IsReference: false } local } && function.Parameters.Contains(local))))
+      || !(number is IrConst || (number is IrLocalRef { Local: var local } && function.Parameters.Contains(local))))
       return null;
 
     var tests = statements.SkipLast(1).ToList();

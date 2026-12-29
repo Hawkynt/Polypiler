@@ -123,6 +123,18 @@ public sealed class CppListResultTests {
     });
   }
 
+  /// <summary>Test design of #4218, 4: the functions whose length says nothing where they are called.</summary>
+  [Test]
+  public void ALengthTheCallerCannotName_KeepsTheAppend() {
+    var any = Function("any", IrType.I32, [], new IrReturn(new IrGlobalRef(Total)));
+    bool Below(params IrStmt[] body) => Appends([Making([N], body), any], new IrDeclare(X, Make(R(N))), If(Less(R(K), R(N)), Write(R(K))));
+    Assert.Multiple(() => {
+      Assert.That(Below(new IrDeclare(M, new IrCall("any", IrType.I32, [])), new IrReturn(Zeros(R(M)))), Is.True, "a variable of the function");
+      Assert.That(Below(new IrAssign(N, Plus(R(N), -1)), new IrReturn(Zeros(R(N)))), Is.True, "the parameter was written before");
+      Assert.That(Below(Throwing(Less(R(N), I(100))), new IrThrow(new IrNew(IrType.Object(IrExceptionClass.ArithmeticException), IrExceptionClass.Constructor(IrExceptionClass.ArithmeticException, 1), [new IrStrConst("none")]))), Is.True, "no return at all");
+    });
+  }
+
   /// <summary>Test design of #4218, 4: several returns, a constant at each.</summary>
   [TestCase(1, false)]
   [TestCase(2, true)]
@@ -186,8 +198,16 @@ public sealed class CppListResultTests {
       Assert.That(Behind(Loop(I(0), below, step, Add(X), Do(IrCollectionOp.ListRemoveAt, R(X), I(0)))), Is.True);
       Assert.That(Behind(Loop(I(0), below, step, Add(X), new IrAssign(X, Listed(1)))), Is.True);
       Assert.That(Behind(Loop(I(0), below, step, New(S), Add(S))), Is.True, "another list");
+      Assert.That(Behind(Loop(I(0), Less(R(I0), new IrStep(R(N), true, false, false)), step, Add(X))), Is.True, "an end that changes itself");
     });
   }
+
+  [TestCase(0)]
+  [TestCase(-1)]
+  public void ALoopWithoutAPass_AppendsNothing(int end) => Assert.Multiple(() => {
+    Assert.That(Appends([], [New(X), Add(X), .. Count(I0, I(end), Add(X)), Write(I(0))]), Is.False);
+    Assert.That(Appends([], [New(X), Add(X), .. Count(I0, I(end), Add(X)), Write(I(1))]), Is.True);
+  });
 
   [Test]
   public void AVeryGreatEnd_IsNoNumberOfElements()
@@ -202,7 +222,9 @@ public sealed class CppListResultTests {
   /// <summary>Test design of #4218, 6: a floating-point length needs the test that it is a whole number.</summary>
   [Test]
   public void ATestedNumber_IsTheNumber() {
-    var tested = Bin(IrBinaryOp.NotEqual, new IrIntrinsic(IrIntrinsicOp.Truncate, IrType.F64, [R(V)]), R(V));
+    var tested = Bin(IrBinaryOp.NotEqual, Truncated(R(V)), R(V));
+    IrExpr Truncated(IrExpr value) => new IrIntrinsic(IrIntrinsicOp.Truncate, IrType.F64, [value]);
+    IrExpr Floor(IrExpr value) => new IrIntrinsic(IrIntrinsicOp.Floor, IrType.F64, [value]);
     IrExpr Length(IrExpr value) => To(IrType.U32, new IrCall("whole", IrType.F64, [value]), IrConversion.Trap);
     bool Below(IrFunction whole) => Appends([whole], new IrDeclare(X, Zeros(Length(R(D)))), If(Less(To(IrType.F64, R(K)), R(D)), Write(R(K))));
     Assert.Multiple(() => {
@@ -211,6 +233,14 @@ public sealed class CppListResultTests {
       Assert.That(Below(Whole(IrType.F64, Throwing(tested), new IrReturn(Bin(IrBinaryOp.Add, R(V), F64(1))))), Is.True);
       Assert.That(Below(Whole(IrType.F64, Throwing(tested), new IrAssign(V, F64(1)), new IrReturn(R(V)))), Is.True);
       Assert.That(Below(Whole(IrType.F64, Throwing(tested), If(Less(R(V), F64(1)), new IrReturn(F64(7))), new IrReturn(R(V)))), Is.True);
+      foreach (var other in new[] {
+        Less(R(V), F64(0)), Bin(IrBinaryOp.NotEqual, R(V), F64(3)), Bin(IrBinaryOp.NotEqual, Floor(R(V)), R(V)), Bin(IrBinaryOp.Equal, Truncated(R(V)), R(V)),
+        Bin(IrBinaryOp.NotEqual, Truncated(F64(3)), R(V)), Bin(IrBinaryOp.NotEqual, Truncated(R(V)), F64(3)), new IrConst(IrType.Bool, 0)
+      })
+        Assert.That(Below(Whole(IrType.F64, Throwing(other), new IrReturn(R(V)))), Is.True, "a test, but not for a whole number");
+      Assert.That(Below(Whole(IrType.F64, Throwing(Less(R(V), F64(0))), Throwing(tested), new IrReturn(R(V)))), Is.False);
+      Assert.That(Below(Whole(IrType.F64, Throwing(tested), new IrDeclare(D, F64(4)), new IrReturn(R(D)))), Is.True, "a variable of the function");
+      Assert.That(Below(Whole(IrType.F64, new IrIf(tested, Block(new IrReturn(F64(1))), Block(new IrReturn(R(V)))))), Is.True, "the last statement is no return");
       Assert.That(Appends([Whole(IrType.F64, Throwing(tested), new IrReturn(R(V)))], new IrDeclare(X, Zeros(Length(R(D)))),
         If(Less(To(IrType.F64, R(W)), R(D)), Write(To(IrType.I32, R(W), IrConversion.Trap)))), Is.False, "a counter of 64 bits that was found to fit");
       Assert.That(Appends([Whole(IrType.I32, new IrReturn(I(4)))], new IrDeclare(X, Zeros(To(IrType.U32, new IrCall("whole", IrType.I32, [R(K)])))), Write(I(3))), Is.False);
