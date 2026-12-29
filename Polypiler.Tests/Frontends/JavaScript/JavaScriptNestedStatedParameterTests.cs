@@ -129,6 +129,20 @@ public sealed class JavaScriptNestedStatedParameterTests {
   [TestCase("/** @param {Unknown} v @returns {number} r */ function g(v) { return v + 1; }", "return g(k);", 4.0)]
   public void WhatACallPasses_ComesBeforeTheComment(string nested, string body, double node) => AssertOf3(nested, body, node);
 
+  /// <summary>Error path: a literal of numbers where a function of the file or a method states an array of a class stays refused, by name.</summary>
+  [TestCase("/** @param {P[]} a @returns {number} r */ function g(a) { return a.length; }", "g([1])")]
+  [TestCase("class Q { /** @param {P[]} a @returns {number} r */ g(a) { return a.length; } }", "new Q().g([1])")]
+  public void ALiteralOfNumbers_WhereAFunctionOfTheFileStatesAnArrayOfAClass_IsRefused(string declaration, string call) {
+    var result = Import($$"""
+      class P { constructor(x) { this.x = x; } }
+      {{declaration}}
+      /** @param {int32} k @returns {number} result */
+      export function f(k) { return {{call}} + k; }
+      """);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Message),
+      Has.Some.Contains("where P is expected"));
+  }
+
   /// <summary>Holds the translation of a function with a nested one to node's value for 3, in the interpreter and in C#.</summary>
   private static void AssertOf3(string nested, string body, double node) {
     var result = Import($$"""
