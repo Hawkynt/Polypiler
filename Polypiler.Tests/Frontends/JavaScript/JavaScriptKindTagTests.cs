@@ -72,14 +72,48 @@ public sealed class JavaScriptKindTagTests {
     }
     """;
 
+  private const string Chosen = """
+    class TestCase {
+      /** @param {uint8[]} input @param {uint8[]} expected */
+      constructor(input, expected) { this.input = input; this.expected = expected; }
+    }
+    class Algorithm { constructor() { /** @type {TestCase[]} */ this.tests = []; } }
+    class Sample extends Algorithm {
+      constructor() {
+        super();
+        this.tests = [
+          { text: "typed", input: [1], expected: new Uint8Array([3, 4]) },
+          { text: "plain", input: [4], expected: [5] },
+          { text: "none", input: [6] },
+          new TestCase([6, 7, 8], [9])
+        ];
+      }
+    }
+    function process(test) {
+      if (!(test instanceof TestCase)) {
+        const first = test.input;
+        const expected = test.expected !== undefined ? test.expected : [];
+        const result = new TestCase(first, expected);
+        return Array.isArray(result.expected) ? 1000 + result.expected.length : 2000 + result.expected.length;
+      }
+      if (!Array.isArray(test.expected)) return -1;
+      return test.expected.length;
+    }
+    /** @returns {number} */
+    export function run() { let s = 0; for (const t of new Sample().tests) s = s * 10000 + process(t); return s; }
+    """;
+
   /// <summary>
   /// Happy path, boundaries and equivalence: literal vectors of a typed array and of an Array and a TestCase of an Array, each
   /// told apart after the copy into a new TestCase (node gives 200210010003); a constructor of its own and one of a derived
   /// class, a plain store of a typed array, a copy from another object's field and through a field of another class (node
-  /// gives 211211). The field and its kind are fields of the class in C#.
+  /// gives 211211); a constant that chooses between a vector's field and an empty Array, as <c>_processTestVector</c> does
+  /// for a vector without <c>expected</c>, of the side it takes (#2850, node gives 2002100110000001). The field and its kind are
+  /// fields of the class in C#.
   /// </summary>
   [TestCase(Vectors, 200210010003.0)]
   [TestCase(Stores, 211211.0)]
+  [TestCase(Chosen, 2002100110000001.0)]
   public void AFieldArrayIsArrayTests_CarriesItsKind(string source, double node) {
     var imported = JavaScriptFrontend.Import("kinds.mjs", source);
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
@@ -90,6 +124,20 @@ public sealed class JavaScriptKindTagTests {
     Assert.That(text, Does.Contain("public bool ").And.Contain("_isArray;"), text);
     var compiled = GeneratedCSharp.Compile(text, false);
     Assert.That(Convert.ToDouble(compiled.Method("run").Invoke(null, [])), Is.EqualTo(node));
+  }
+
+  /// <summary>
+  /// Error paths (#2850): a choice whose kind the test cannot tell again - kept in a variable, followed by a store before the
+  /// use, or chosen by a call - stays refused by name.
+  /// </summary>
+  [TestCase("const expected = ", "let expected = ")]
+  [TestCase("    const result = new TestCase(first, expected);", "    test.expected = [1];\n    const result = new TestCase(first, expected);")]
+  [TestCase("test.expected !== undefined ? test.expected : []", "Array.isArray(test.input) ? test.expected : []")]
+  public void AChoiceItsKindCannotBeToldAgain_IsRefusedByName(string from, string to) {
+    var changed = Chosen.Replace(from, to, StringComparison.Ordinal);
+    Assert.That(changed, Is.Not.EqualTo(Chosen));
+    Assert.That(JavaScriptFrontend.Import("kinds.mjs", changed).Diagnostics.Select(diagnostic => diagnostic.Message),
+      Has.Some.EqualTo("'a value stored into expected, which Array.isArray tests, that may be an Array or a typed array or absent' is not supported yet"));
   }
 
   private const string Prelude = """
