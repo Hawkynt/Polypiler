@@ -31,7 +31,7 @@ public static class JavaScriptArrayApi {
     new("a.indexOf(v), a.includes(v)", "ListIndexOfStrict, ListIncludesSameValueZero (#1328)"),
     new("a callback that is an arrow, a function expression or a function of the file, taking (element, index, array) as far as its parameters reach", "an IrLambda or an IrFunctionRef"),
     new("a.sort() of an Array", "", "sort() without a comparator, which orders the elements by their text"),
-    new("a.sort(cmp) with a comparator that writes anything but its own locals or calls a function", "", "a sort comparator with effects, whose call order ECMA-262 leaves to the engine"),
+    new("a.sort(cmp) with a comparator that writes anything but its own locals or calls a function other than localeCompare", "", "a sort comparator with effects, whose call order ECMA-262 leaves to the engine"),
     new("a.findLast(cb), a.findLastIndex(cb)", "", "of an array, which ECMAScript 2023 added"),
     new("a.copyWithin(…)", "", "copyWithin of an array"),
     new("a callback that is a function of the library, such as parseInt", "", "as the callback of"),
