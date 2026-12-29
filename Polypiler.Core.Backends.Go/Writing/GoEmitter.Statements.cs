@@ -57,6 +57,7 @@ public static partial class GoEmitter {
       this._ok = null;
       this._exact.Clear();
       this._indexes.Clear();
+      this._remainders.Clear();
       this._ascii = function is null ? GoAsciiTexts.None : GoAsciiTexts.Of(function);
       this._units = function is null ? [] : UnitsOf(function);
       this._scopes.Clear();

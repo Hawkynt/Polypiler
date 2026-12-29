@@ -225,20 +225,26 @@ public static partial class GoEmitter {
     /// around them, nor the statements an operand needs. Where a later operand calls or needs
     /// statements, an earlier one that reads what that could change, or may panic in front of what it does, is taken
     /// into a temporary first (<see cref="IsSeenBy"/>, <see cref="IsOrdered"/>), as is one that reads a variable a closure
-    /// writes in front of any call (#3718), unless it is a call itself; a variable that none of them writes is read where it stands.
+    /// writes in front of any call (#3718), unless it is a call itself, and as is one that may not swap with a later one
+    /// that is taken into a temporary (#4420); a variable that none of them writes is read where it stands.
     /// </summary>
     private GoExpr[] Operands(params IReadOnlyList<IrExpr> operands) {
       var written = operands.Select(this.Capture).ToArray();
       var results = new GoExpr[operands.Count];
-      for (var index = 0; index < operands.Count; ++index) {
-        this._prelude.AddRange(written[index].Prelude);
+      var waits = new bool[operands.Count];
+      // From the last to the first: one that is taken into a temporary passes those in front of it that are not.
+      for (var index = operands.Count - 1; index >= 0; --index) {
         var value = written[index].Value;
         var later = Enumerable.Range(index + 1, operands.Count - index - 1);
-        var hoist = !IsConstant(value) && operands[index] is not IrConst and not IrConstRef && !this.IsFixed(operands[index])
+        waits[index] = !IsConstant(value) && operands[index] is not IrConst and not IrConstRef && !this.IsFixed(operands[index])
           && (IsPassed(operands, index) || (value is GoIdent && operands[index] is IrLocalRef { Local: { Type.IsStruct: false } local }
             ? later.Any(next => this.MayWrite(operands[next], local))
-            : (!this.IsCalled(operands[index]) && ReadBy(operands[index]).Any(this._shared.Contains) && later.Any(next => this.Calls(operands[next]))) || later.Any(next => written[next].Prelude.Count > 0 && this.IsOrdered(operands[index], operands[next])) || (this.ReadsState(operands[index]) && later.Any(next => this.Calls(operands[next]) && this.IsSeenBy(operands[index], operands[next])))));
-        results[index] = hoist ? this.Hoist(value, operands[index].Type) : value;
+            : (!this.IsCalled(operands[index]) && ReadBy(operands[index]).Any(this._shared.Contains) && later.Any(next => this.Calls(operands[next]))) || later.Any(next => (waits[next] || written[next].Prelude.Count > 0) && this.IsOrdered(operands[index], operands[next])) || (this.ReadsState(operands[index]) && later.Any(next => this.Calls(operands[next]) && this.IsSeenBy(operands[index], operands[next])))));
+      }
+
+      for (var index = 0; index < operands.Count; ++index) {
+        this._prelude.AddRange(written[index].Prelude);
+        results[index] = waits[index] ? this.Hoist(written[index].Value, operands[index].Type) : written[index].Value;
       }
 
       return results;
@@ -282,7 +288,7 @@ public static partial class GoEmitter {
     /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global, a list, a view, what a reference names, a byte of a string, the method of an interface.</summary>
     private bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => this.IsOfBytes(node) || node is IrBoundMethod { Receiver.Type.ClassType: null } or IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrRefLoad || (node is IrCollection && !this._found.ContainsKey(node)) || (node is IrIntrinsic operation && ReadsElements(operation))
         // The order of a panic of an operator and a call is open in Go (#3856).
-        || (node is IrBinary division && this._fitting.TryGetValue(division, out var isNeverZero) && !isNeverZero && this.NeverOverflows(division)));
+        || (node is IrBinary division && (this._remainders.ContainsKey(division) || (this._fitting.TryGetValue(division, out var isNeverZero) && !isNeverZero && this.NeverOverflows(division)))));
 
     private GoExpr Unary(IrUnary unary) {
       if (unary.Type.IsBigInt)
@@ -434,7 +440,7 @@ public static partial class GoEmitter {
     private GoExpr Division(IrBinary binary) {
       var type = binary.Left.Type;
       var operands = this.Operands(binary.Left, binary.Right);
-      var native = Constant(binary.Right) is { } divisor ? divisor != 0 && (!type.IsSigned || divisor != -1) : !type.IsSigned || this.NeverOverflows(binary);
+      var native = Constant(binary.Right) is { } divisor ? divisor != 0 && (!type.IsSigned || divisor != -1) : !type.IsSigned || this.NeverOverflows(binary) || this._remainders.ContainsKey(binary);
       if (native)
         return new GoBinary(operands[0], binary.Op == IrBinaryOp.Divide ? "/" : "%", operands[1]) { Type = type };
 

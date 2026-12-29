@@ -59,6 +59,15 @@ internal sealed partial class Lowering(TypeInference types) {
   /// <summary>The methods that hide an inherited method of the same key with another number of parameters (#2371).</summary>
   public IReadOnlyList<Candidate> Hiders { get; init; } = [];
 
+  /// <summary>
+  /// Whether the module may hold an object of exactly a class (#4165): one it makes with <c>new</c> or exports, which outside code
+  /// may make; any class where it makes objects of a class it computes.
+  /// </summary>
+  public Func<ClassModel, bool> MayHold { get; init; } = _ => true;
+
+  /// <summary>Whether the module makes an object of exactly a class itself (#4165), or of a class it computes, which may be any.</summary>
+  public Func<ClassModel, bool> Makes { get; init; } = _ => true;
+
   /// <summary>Every statement of the body of <see cref="ModuleInitializer"/> as lowered, with the statement of the source it comes from.</summary>
   public Dictionary<IrStmt, Node> ModuleSites { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -1205,6 +1214,11 @@ internal sealed partial class Lowering(TypeInference types) {
     if (expression is IrLocalRef or IrConst or IrGlobalRef { Type.IsArray: true })
       return expression;
 
+    return this.Kept(expression, into);
+  }
+
+  /// <summary>The value an expression has now, kept in a temporary that nothing evaluated later changes.</summary>
+  private IrExpr Kept(IrExpr expression, List<IrStmt> into) {
     var temporary = new IrLocal($"$t{this._locals.Count}", expression.Type);
     this._locals.Add(temporary);
     into.Add(new IrDeclare(temporary, expression));
