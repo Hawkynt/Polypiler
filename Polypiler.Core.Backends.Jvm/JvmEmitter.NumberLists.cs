@@ -607,7 +607,7 @@ public static partial class JvmEmitter {
           this.Code.EmitLoad(index, VType.Int);
           this.CallNumberList(list, "get", $"(I){this.Names.Descriptor(type.Element!)}", 1, type.Element!);
         });
-        this._controls.Push((end, next, this._finallyBlocks.Count));
+        this._controls.Push((end, next, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.MarkLabel(next);

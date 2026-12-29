@@ -985,7 +985,7 @@ public static partial class JvmEmitter {
           });
         }
 
-        this._controls.Push((breakLabel, condLabel, this._finallyBlocks.Count));
+        this._controls.Push((breakLabel, condLabel, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.EmitGoto(condLabel);
@@ -1068,7 +1068,7 @@ public static partial class JvmEmitter {
             this._owner.EmitStructCopyCall(this.Code, loop.Element.Type.StructType!);
         });
 
-        this._controls.Push((breakLabel, stepLabel, this._finallyBlocks.Count));
+        this._controls.Push((breakLabel, stepLabel, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.MarkLabel(stepLabel);

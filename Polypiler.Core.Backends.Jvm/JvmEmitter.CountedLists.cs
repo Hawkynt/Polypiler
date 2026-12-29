@@ -122,7 +122,7 @@ public static partial class JvmEmitter {
           if (loop.Element.Type.IsStruct)
             this._owner.EmitStructCopyCall(this.Code, loop.Element.Type.StructType!);
         });
-        this._controls.Push((end, next, this._finallyBlocks.Count));
+        this._controls.Push((end, next, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.MarkLabel(next);

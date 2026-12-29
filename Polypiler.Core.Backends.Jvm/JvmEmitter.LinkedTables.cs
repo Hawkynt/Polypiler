@@ -537,7 +537,7 @@ public static partial class JvmEmitter {
 
         Take(loop.Element, "key");
         Take(loop.Value, "value");
-        this._controls.Push((end, next, this._finallyBlocks.Count));
+        this._controls.Push((end, next, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.EmitGoto(next);

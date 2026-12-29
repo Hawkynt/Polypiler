@@ -386,7 +386,7 @@ public static partial class JvmEmitter {
       private readonly Dictionary<IrLocal, (string FieldName, string CellClass)> _closureCaptures = new(ReferenceEqualityComparer.Instance);
       private readonly Dictionary<IrLocal, (ushort ArraySlot, VType ArrayVType)> _addressedLocals = new(ReferenceEqualityComparer.Instance);
       private readonly Stack<(JvmLabel BreakLabel, JvmLabel? ContinueLabel, int FinallyDepth)> _controls = new();
-      private readonly List<IrBlock> _finallyBlocks = [];
+      private readonly List<TryScope> _tries = [];
       private readonly Stack<ushort> _catchExSlots = new();
 
       public JvmCodeBuilder Code { get; }
@@ -783,7 +783,7 @@ public static partial class JvmEmitter {
         var breakLabel = this.Code.DefineLabel();
         this.Code.MarkLabel(condLabel);
         this.EmitJump(loop.Condition, false, breakLabel);
-        this._controls.Push((breakLabel, condLabel, this._finallyBlocks.Count));
+        this._controls.Push((breakLabel, condLabel, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.EmitGoto(condLabel);
@@ -795,7 +795,7 @@ public static partial class JvmEmitter {
         var condLabel = this.Code.DefineLabel();
         var breakLabel = this.Code.DefineLabel();
         this.Code.MarkLabel(bodyLabel);
-        this._controls.Push((breakLabel, condLabel, this._finallyBlocks.Count));
+        this._controls.Push((breakLabel, condLabel, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.MarkLabel(condLabel);
@@ -813,7 +813,7 @@ public static partial class JvmEmitter {
         this.EmitClonePerIterationCells(loop.PerIteration);
         this.Code.MarkLabel(condLabel);
         this.EmitJump(loop.Condition, false, breakLabel);
-        this._controls.Push((breakLabel, stepLabel, this._finallyBlocks.Count));
+        this._controls.Push((breakLabel, stepLabel, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.MarkLabel(stepLabel);
@@ -893,7 +893,7 @@ public static partial class JvmEmitter {
           }
         }
 
-        this._controls.Push((breakLabel, null, this._finallyBlocks.Count));
+        this._controls.Push((breakLabel, null, this._tries.Count));
         for (var i = 0; i < choice.Sections.Count; ++i) {
           this.Code.MarkLabel(sectionLabels[i]);
           this.EmitStmt(choice.Sections[i].Body);
@@ -925,7 +925,7 @@ public static partial class JvmEmitter {
           } else {
             this.EmitExpr(ret.Value!);
             this.EmitBox(elem);
-            if (this._finallyBlocks.Count > 0) {
+            if (this.HasPending(0)) {
               var objType = VType.Object(this.Pool.AddClass("java/lang/Object"));
               var tmpSlot = this.Code.AllocateLocal(objType);
               this.Code.EmitStore(tmpSlot, objType);
@@ -943,7 +943,7 @@ public static partial class JvmEmitter {
 
         if (ret.Value is { } value) {
           this.EmitExpr(value);
-          if (this._finallyBlocks.Count > 0) {
+          if (this.HasPending(0)) {
             var retVType = this.VTypeOf(this._returnType);
             var tmpSlot = this.Code.AllocateLocal(retVType);
             this.Code.EmitStore(tmpSlot, retVType);
@@ -958,37 +958,76 @@ public static partial class JvmEmitter {
         }
       }
 
+      /// <summary>
+      /// A try whose body or handler is being written, with what has to run when control leaves it, and the places of it where
+      /// that is written for a jump out of it: what throws there is outside of the try (#4398).
+      /// </summary>
+      private sealed class TryScope(Action? leave) {
+
+        /// <summary>Writes what runs when control leaves the try; <see langword="null"/> for a try with handlers only.</summary>
+        public Action? Leave { get; } = leave;
+
+        /// <summary>The places inside the try its handlers do not cover, in the order of the code.</summary>
+        public List<(JvmLabel Start, JvmLabel End)> Left { get; } = [];
+
+      }
+
+      /// <summary>Whether something has to run when control leaves the tries behind a depth.</summary>
+      private bool HasPending(int targetDepth) => this._tries.Skip(targetDepth).Any(scope => scope.Leave is not null);
+
       private void EmitEnclosingFinallies(int targetDepth) {
-        if (this._finallyBlocks.Count <= targetDepth)
+        if (!this.HasPending(targetDepth))
           return;
 
-        var saved = new List<IrBlock>();
-        while (this._finallyBlocks.Count > targetDepth) {
-          var block = this._finallyBlocks[^1];
-          this._finallyBlocks.RemoveAt(this._finallyBlocks.Count - 1);
-          saved.Add(block);
-          this.EmitStmt(block);
+        var left = new List<(TryScope Scope, JvmLabel Start)>();
+        while (this._tries.Count > targetDepth) {
+          var scope = this._tries[^1];
+          this._tries.RemoveAt(this._tries.Count - 1);
+          var start = this.Code.DefineLabel();
+          this.Code.MarkLabel(start);
+          left.Add((scope, start));
+          scope.Leave?.Invoke();
         }
 
-        for (var i = saved.Count - 1; i >= 0; --i)
-          this._finallyBlocks.Add(saved[i]);
+        var end = this.Code.DefineLabel();
+        this.Code.MarkLabel(end);
+        foreach (var (scope, start) in Enumerable.Reverse(left)) {
+          scope.Left.Add((start, end));
+          this._tries.Add(scope);
+        }
+      }
+
+      /// <summary>The scope of a try with a finally block or without one, entered.</summary>
+      private TryScope EnterTry(IrBlock? final) {
+        var scope = new TryScope(final is null ? null : () => this.EmitStmt(final));
+        this._tries.Add(scope);
+        return scope;
+      }
+
+      private void LeaveTry() => this._tries.RemoveAt(this._tries.Count - 1);
+
+      /// <summary>Covers a try with a handler, but for the places where control has left it.</summary>
+      private void AddHandler(TryScope scope, JvmLabel start, JvmLabel end, JvmLabel handler, ushort catchType) {
+        foreach (var (leftAt, backAt) in scope.Left) {
+          this.Code.AddExceptionRange(start, leftAt, handler, catchType);
+          start = backAt;
+        }
+
+        this.Code.AddExceptionRange(start, end, handler, catchType);
       }
 
       private void EmitTry(IrTry attempt) {
         var tryStart = this.Code.DefineLabel();
         var tryEnd = this.Code.DefineLabel();
         var afterAll = this.Code.DefineLabel();
-        var catchRanges = new List<(JvmLabel Start, JvmLabel End)>();
+        var catchRanges = new List<(TryScope Scope, JvmLabel Start, JvmLabel End)>();
 
-        if (attempt.Finally is { } fin)
-          this._finallyBlocks.Add(fin);
-
+        var scope = this.EnterTry(attempt.Finally);
         this.Code.MarkLabel(tryStart);
         this.EmitStmt(attempt.Body);
         this.Code.MarkLabel(tryEnd);
 
-        if (attempt.Finally is not null)
-          this._finallyBlocks.RemoveAt(this._finallyBlocks.Count - 1);
+        this.LeaveTry();
 
         if (this.Code.IsReachable) {
           if (attempt.Finally is { } normalFin)
@@ -1000,7 +1039,7 @@ public static partial class JvmEmitter {
         if (hasFilters && attempt.Catches.Count > 0) {
           // Unified Throwable dispatcher so a false `when` filter falls through to subsequent catch clauses.
           var dispatchLabel = this.Code.DefineLabel();
-          this.Code.AddExceptionRange(tryStart, tryEnd, dispatchLabel, 0);
+          this.AddHandler(scope, tryStart, tryEnd, dispatchLabel, 0);
           this.Code.MarkHandler(dispatchLabel, 0);
           var throwableType = VType.Object(this.Pool.AddClass("java/lang/Throwable"));
           var rawExSlot = this.Code.AllocateLocal(throwableType);
@@ -1046,7 +1085,7 @@ public static partial class JvmEmitter {
             var handlerLabel = this.Code.DefineLabel();
             var catchInternal = this.Names.DeclarationInternalName(clause.Class);
             var catchCpIdx = this.Pool.AddClass(catchInternal);
-            this.Code.AddExceptionRange(tryStart, tryEnd, handlerLabel, catchCpIdx);
+            this.AddHandler(scope, tryStart, tryEnd, handlerLabel, catchCpIdx);
             this.Code.MarkHandler(handlerLabel, catchCpIdx);
 
             var exVType = VType.Object(catchCpIdx);
@@ -1068,9 +1107,9 @@ public static partial class JvmEmitter {
         if (attempt.Finally is { } exceptionalFin) {
           var finallyHandler = this.Code.DefineLabel();
           if (!hasFilters || attempt.Catches.Count == 0)
-            this.Code.AddExceptionRange(tryStart, tryEnd, finallyHandler, 0);
-          foreach (var (cbStart, cbEnd) in catchRanges)
-            this.Code.AddExceptionRange(cbStart, cbEnd, finallyHandler, 0);
+            this.AddHandler(scope, tryStart, tryEnd, finallyHandler, 0);
+          foreach (var (handled, start, end) in catchRanges)
+            this.AddHandler(handled, start, end, finallyHandler, 0);
 
           if (catchRanges.Count > 0 || !hasFilters || attempt.Catches.Count == 0) {
             this.Code.MarkHandler(finallyHandler, 0);
@@ -1088,17 +1127,17 @@ public static partial class JvmEmitter {
         this.Code.MarkLabel(afterAll);
       }
 
-      private void EmitCatchBody(IrBlock? finallyBlock, IrBlock body, ushort exSlot, JvmLabel afterAll, List<(JvmLabel Start, JvmLabel End)> catchRanges) {
+      private void EmitCatchBody(IrBlock? finallyBlock, IrBlock body, ushort exSlot, JvmLabel afterAll, List<(TryScope Scope, JvmLabel Start, JvmLabel End)> catchRanges) {
         this._catchExSlots.Push(exSlot);
         if (finallyBlock is { } catchFin) {
           var catchBodyStart = this.Code.DefineLabel();
           var catchBodyEnd = this.Code.DefineLabel();
-          this._finallyBlocks.Add(catchFin);
+          var scope = this.EnterTry(catchFin);
           this.Code.MarkLabel(catchBodyStart);
           this.EmitStmt(body);
           this.Code.MarkLabel(catchBodyEnd);
-          this._finallyBlocks.RemoveAt(this._finallyBlocks.Count - 1);
-          catchRanges.Add((catchBodyStart, catchBodyEnd));
+          this.LeaveTry();
+          catchRanges.Add((scope, catchBodyStart, catchBodyEnd));
           if (this.Code.IsReachable) {
             this.EmitStmt(catchFin);
             this.Code.EmitGoto(afterAll);
