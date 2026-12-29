@@ -39,6 +39,25 @@ public sealed class RustSortCaptureTests {
     }
     """;
 
+  private const string NullableKeys = """
+    class H {
+      constructor() { /** @type {float64[]} */ this.xs = []; }
+      /** @param {float64} v */
+      add(v) { this.xs.push(v); }
+      clear() { this.xs = null; }
+    }
+    /** @param {int32} n @returns {int32} */
+    export function keys(n) {
+      const h = new H(); h.add(n); h.add(1);
+      const k = new Float64Array(4);
+      for (let i = 0; i < 4; ++i) k[i] = (i * n) % 5;
+      k.sort();
+      const m = h.xs.length;
+      if (n > 100) h.clear();
+      return k[0] * 1000 + k[1] * 100 + k[2] * 10 + k[3] + m;
+    }
+    """;
+
   private const string Keys = """
     class H {
       constructor() { /** @type {float64[]} */ this.xs = []; }
@@ -64,14 +83,16 @@ public sealed class RustSortCaptureTests {
     Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(expected));
   }
 
-  /// <summary>The default sort of a typed array whose copy is a shared list (compression/lzwl.js): the order node gives.</summary>
+  /// <summary>The default sort of a typed array whose copy is a shared list (compression/lzwl.js), also one that may be null (asymmetric/classic-mceliece.js): the order node gives.</summary>
   [Test]
   public async Task TheSortOfATypedArrayWhoseCopyIsShared_SortsAsNodeDoes() {
-    var module = JavaScriptFrontend.Import("keys.mjs", Keys).Module!;
-    PrototypeCall[] calls = [new("keys", [3]), new("keys", [2])];
-    var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
-    Assert.That(expected, Is.EqualTo(new[] { "136", "126" }), "what node gives");
-    Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(expected));
+    foreach (var source in new[] { Keys, NullableKeys }) {
+      var module = JavaScriptFrontend.Import("keys.mjs", source).Module!;
+      PrototypeCall[] calls = [new("keys", [3]), new("keys", [2])];
+      var expected = System.Array.ConvertAll(calls, call => PrototypeFixture.InterpretedOutcome(module, call));
+      Assert.That(expected, Is.EqualTo(new[] { "136", "126" }), "what node gives");
+      Assert.That(await RustRun.OutcomesAsync(module, calls, OverflowChecks.Panic), Is.EqualTo(expected));
+    }
   }
 
 }

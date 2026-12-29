@@ -45,7 +45,7 @@ public sealed class SortCaptureEmitTests {
     }
     """;
 
-  internal const string Keys = """
+  private const string Keys = """
     class H {
       constructor() { /** @type {float64[]} */ this.xs = []; }
       /** @param {float64} v */
@@ -61,6 +61,25 @@ public sealed class SortCaptureEmitTests {
     }
     """;
 
+  private const string NullableKeys = """
+    class H {
+      constructor() { /** @type {float64[]} */ this.xs = []; }
+      /** @param {float64} v */
+      add(v) { this.xs.push(v); }
+      clear() { this.xs = null; }
+    }
+    /** @param {int32} n @returns {int32} */
+    export function keys(n) {
+      const h = new H(); h.add(n); h.add(1);
+      const k = new Float64Array(4);
+      for (let i = 0; i < 4; ++i) k[i] = (i * n) % 5;
+      k.sort();
+      const m = h.xs.length;
+      if (n > 100) h.clear();
+      return k[0] * 1000 + k[1] * 100 + k[2] * 10 + k[3] + m;
+    }
+    """;
+
   private static string[] Problems(string source)
     => [.. RustCrates.Check(JavaScriptFrontend.Import("sort.mjs", source).Module!).Select(problem => problem.Message)];
 
@@ -73,6 +92,14 @@ public sealed class SortCaptureEmitTests {
   /// <summary>The copy a sort helper makes is a shared list where a field holds a list of its type (compression/lzwl.js): the closure holds its Rc.</summary>
   [Test]
   public void TheCopyOfASortThatIsASharedList_IsTaken() => Assert.That(Problems(Keys), Is.Empty);
+
+  /// <summary>A shared list of a type that may be null (asymmetric/classic-mceliece.js): the closure holds a clone of its Option.</summary>
+  [Test]
+  public void TheCopyOfASortThatIsASharedListThatMayBeNull_IsItsOptionCloned() {
+    var text = RustCrates.ModuleText(RustCrates.Emit(JavaScriptFrontend.Import("sort.mjs", NullableKeys).Module!));
+    Assert.That(text, Does.Contain("let copy = copy.clone();"), text);
+    Assert.That(text, Does.Not.Contain("Rc::clone(&copy)"), text);
+  }
 
   [TestCase("value[0] = 9;", TestName = "AnArrayWrittenAfterTheSort_IsRefused")]
   public void ATableWrittenWhileTheClosureMayLive(string after)
