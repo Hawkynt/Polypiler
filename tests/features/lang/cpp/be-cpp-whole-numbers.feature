@@ -114,10 +114,30 @@ Feature: C++ computes whole numbers with integers
     Given the whole-number module "const T = [3, 1, 4, 1, 5, 9, 2, 6]; /** @param {int32} n */ export function f(n) { const x = (n & 15) / 2; let s = 0; for (let i = 0; i < x; i++) { const b = T[(i + 1) % 8]; s = (s * 3 + b) | 0; } return s; }"
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
     Then the whole-number C++ contains "std::int64_t i = 0LL"
-        And "f" of the whole-number C++ gives 0 for 0 and 71 for 7
+    And the whole-number C++ does not contain "std::fmod"
+    And "f" of the whole-number C++ gives 0 for 0 and 71 for 7
 
   Scenario: A counter nothing reads as an integer stays a double
     Given the whole-number module "/** @param {int32} n */ export function f(n) { const x = (n & 15) / 2; let s = 0; for (let i = 0; i < x; i++) s += i / 4; return Math.floor(s * 100) | 0; }"
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
     Then the whole-number C++ contains "double i = 0.0"
     And "f" of the whole-number C++ gives 0 for 0 and 150 for 7
+
+  Scenario: A key repeated by its length is indexed by integers
+    Given the whole-number module "/** @param {uint8[]} key */ function g(key) { let s = 0; for (let i = 0; i < 7; i++) { const b = key[i % key.length]; s = (s * 3 + b) | 0; } return s; } /** @param {int32} n */ export function f(n) { return g(new Uint8Array([n, 7, 9])); }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ does not contain "std::fmod"
+    And "f" of the whole-number C++ gives 3277 for 1 and 7819 for 7
+
+  Scenario: A remainder by 0 is unequal to every number
+    Given the whole-number module "/** @param {int32} n */ export function f(n) { return 14 % n !== 0 ? 1 : 2; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "(n == 0) ||"
+    And the whole-number C++ does not contain "std::fmod"
+    And "f" of the whole-number C++ gives 1 for 0 and 2 for 7
+
+  Scenario: A word of a remainder by 0 is 0
+    Given the whole-number module "export function f(n) { return (7 % (n | 0)) | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "(n == 0) ? 0 : ply_rem<std::int32_t>(7, n)"
+    And "f" of the whole-number C++ gives 0 for 0 and 3 for 4

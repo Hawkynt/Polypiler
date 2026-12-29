@@ -102,6 +102,8 @@ public static partial class CppEmitter {
       timed = IntegralFloatNarrowing.Run(FloatCounters.Run(timed, passes), IrType.I64, passes);
       module = decides ? CppOperatorCalls.WithoutEmptied(module, CppDecidedConditions.Decide(timed)) : timed;
     }
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default))
+      module = CppIntegerRemainders.Run(module);
     // The words behind the trees: what is left of the floats is read as a word or is none. The next O0030 computes with them.
     if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && IntegralFloatNarrowing.Run(CppWordNumbers.Run(module), IrType.I64, passes) is var words && !ReferenceEquals(words, module))
       module = decides ? CppOperatorCalls.WithoutEmptied(module, CppDecidedConditions.Decide(words)) : words;

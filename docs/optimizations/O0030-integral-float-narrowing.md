@@ -636,6 +636,22 @@ most 2^48 times, three days at one a nanosecond. Go takes twice as many; with 2^
 ciphers, stays below 2^53, one of 32 does not. All loops around a statement share that time. The variable has 64 bits, and
 is an integer only where something reads it as one.
 
+A remainder of whole numbers is one of integers where it is converted to an integer or compared
+([#4316](https://github.com/Hawkynt/Polypiler/issues/4316), by the rules of `GoIntegerRemainders`), as neither sees the
+sign of a `-0`. A divisor that may be 0 makes a NaN: as an index that throws, and `ply_rem` throws as well, though
+`std::domain_error` for `std::overflow_error`, so that a module that asks for a library class of exceptions keeps the
+conversion. `a % b !== 0` is `(b == 0) || ((a % b) != 0)`. Read by `ToInt32` the NaN is 0, for which `IrIntegralFloats` has a
+choice already. A remainder kept as a `double` stays one.
+
+```cpp
+// groestl.js, the mixing of a column, before
+for (double col = 0.0; col < this->cols; ++col) {
+  … ply_at(column, ply_float_to_int<std::int32_t, true>(std::fmod(static_cast<double>(row_2) + static_cast<double>(k), static_cast<double>(ply_c_rows))))
+// after
+for (std::int64_t col = 0LL; static_cast<double>(col) < this->cols; ply_pre_inc(col)) {
+  … column[(row_2 + k) % ply_c_rows]
+```
+
 What the emitter knows of the variables goes further ([#3612](https://github.com/Hawkynt/Polypiler/issues/3612)):
 `CppProvenRanges` asks `RangeAnalysis` for the state at every statement, and where the exact result is an `i32`, a sum,
 a difference or a product of 32 bits has the operator of `std::int32_t`, a conversion from 64 bits loses its test and is
