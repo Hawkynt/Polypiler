@@ -42,13 +42,13 @@ Feature: C++ steps a variable where its value is used
       | cpp/cpp23 |
 
   Scenario: A static field that is given a step of itself is stepped first
-    Given the stepping C# function "static uint F(uint a, uint b) { _n = a; _n = _n++ * b; return _n; } private static uint _n;"
+    Given the stepping C# function "static uint F(uint a, uint b) { _n += a; _n = _n++ * b; return _n; } private static uint _n;"
     When the steps are translated to C++ for "cpp/cpp20" and compiled with g++
     Then the stepping C++ contains "ply_g_n++"
     And the stepping program prints "12" for 3 and 4
 
   Scenario: A checked step of a static field that overflows leaves the field as it was
-    Given the stepping C# function "static int F(int a, int b) { _n = a; try { b = checked(_n++); } catch (System.OverflowException) { return _n - b; } return _n + b; } private static int _n;"
+    Given the stepping C# function "static int F(int a, int b) { _n += a; try { b = checked(_n++); } catch (System.OverflowException) { return _n - b; } return _n + b; } private static int _n;"
     When the steps are translated to C++ for "cpp/cpp20" and compiled with g++
     Then the stepping C++ contains "std::exchange(ply_g_n, "
     And the stepping program prints "2147483640" for 2147483647 and 7
