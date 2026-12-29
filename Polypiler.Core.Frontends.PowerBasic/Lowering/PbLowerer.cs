@@ -357,6 +357,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       return PbType.Dword;
     }
 
+    if (declared is { IsNullable: true })
+      return PbType.Of(this.NullableRecord(declared with { IsNullable = false }, at));
+
     if (declared is not null) {
       if (declared.Length is { } length) {
         var asciiz = string.Equals(declared.Name, "ASCIIZ", StringComparison.OrdinalIgnoreCase);
@@ -379,6 +382,30 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       return PbType.OfSuffix(suffix) ?? throw this.Unresolved(at, $"the suffix '{suffix}' names no type");
     return this.Default(name);
   }
+
+  /// <summary>The stem of the records pb36's nullables are, as PB-Compiler names them (<c>$nul@Integer</c>).</summary>
+  internal const string NullableStem = "$NUL@";
+
+  /// <summary>
+  /// The record of pb36's nullable of a type (#4208): an <c>INTEGER</c> <c>HasValue</c> and a <c>Value</c> of the
+  /// type, one record per type, made when a declaration first names it.
+  /// </summary>
+  private PbRecord NullableRecord(PbTypeRef inner, PbAt at) {
+    var value = this.TypeOf("", "", inner, at);
+    var name = NullableStem + inner.Name;
+    if (this._records.TryGetValue(name, out var known))
+      return known;
+    var record = new PbRecord(name);
+    foreach (var (field, type) in new[] { ("HasValue", PbType.Integer), ("Value", value.Stored) }) {
+      record.Fields[field] = type;
+      record.Ordered.Add((field, type));
+    }
+
+    this._records[name] = record;
+    return record;
+  }
+
+  private static bool IsNullable(PbRecord? record) => record?.Name.StartsWith(NullableStem, StringComparison.Ordinal) == true;
 
   private PbType Default(string name) => char.IsAsciiLetter(name[0]) ? this._defaults[char.ToUpperInvariant(name[0]) - 'A'] : PbType.Single;
 
@@ -528,6 +555,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       PbUnary unary => [unary.Operand],
       PbBinary binary => [binary.Left, binary.Right],
       PbTernary ternary => [ternary.Condition, ternary.WhenTrue, ternary.WhenFalse],
+      PbCoalesce coalesce => [coalesce.Nullable, coalesce.Default],
+      PbNullMember member => [member.Nullable],
       PbParenthesized parenthesized => [parenthesized.Inner],
       PbAny any => [any.Value],
       PbDeref deref => deref.Index is { } index ? [deref.Pointer, index] : [deref.Pointer],

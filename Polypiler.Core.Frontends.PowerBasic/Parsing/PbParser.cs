@@ -105,6 +105,26 @@ internal sealed partial class PbParser {
   /// numbers of a range <c>lo TO hi</c> up or down, and the elements of a spread <c>..arr</c>; what lies past the
   /// array's upper bound is dropped, and the elements it does not reach keep their zero.
   /// </summary>
+  private const string NullableDialect = "nullable types ('AS T?', NOTHING, '??' and '?.') need the pb36 dialect";
+
+  /// <summary>pb36's <c>??</c> (#4208).</summary>
+  private string Coalescing(PbToken keyword)
+    => this._pb36 ? "??" : throw new PbSyntaxException(keyword.File, keyword.Line, NullableDialect);
+
+  /// <summary>A name in an expression; under pb36 a <c>??</c> suffix glued to a value after it is refused, as PB-Compiler refuses it.</summary>
+  private PbName Named(PbToken name)
+    => this._pb36 && name.GluedCoalesce
+      ? throw new PbSyntaxException(name.File, name.Line, "a '??' glued to a value is the WORD suffix in pb36: put a space before '??' to coalesce, e.g. a ?? 15")
+      : new(name.Text, name.Suffix, At(name));
+
+  /// <summary>A type after <c>AS</c>: under pb36 a type keyword or <c>TYPE</c> with one <c>?</c> is its nullable (#4208).</summary>
+  private PbTypeRef TypeReference(PbToken name, PbExpr? length, PbToken? pointer) {
+    var nullable = name.Suffix == "?";
+    if (nullable && !this._pb36)
+      throw new PbSyntaxException(name.File, name.Line, NullableDialect);
+    return new(name.Text.ToUpperInvariant(), length, At(name)) { IsPointer = pointer is not null, IsNullable = nullable };
+  }
+
   /// <summary>pb36's ternary <c>IF(c, a, b)</c> (#4198).</summary>
   private PbTernary Ternary(PbToken keyword, PbExpr condition, PbExpr whenTrue, PbExpr whenFalse)
     => this._pb36 ? new(condition, whenTrue, whenFalse, At(keyword)) : throw new PbSyntaxException(keyword.File, keyword.Line, "the ternary IF() needs the pb36 dialect");
@@ -476,6 +496,7 @@ internal sealed partial class PbParser {
     if (operations is null)
       return left;
 
+    // x ?? d (#4208)
     // ANDALSO and ORELSE are the ternary IF(a, b <> 0, 0) and IF(a, -1, b <> 0), as pb36 lowers them
     foreach (var operation in operations) {
       var at = left.At;
@@ -484,6 +505,7 @@ internal sealed partial class PbParser {
       left = operation.Operator switch {
         "ANDALSO" => new PbTernary(left, Truth(operation.Right), new PbInteger(0, "", false, 1, at), at),
         "ORELSE" => new PbTernary(left, True(), Truth(operation.Right), at),
+        "??" => new PbCoalesce(left, operation.Right, at),
         _ => new PbBinary(left, operation.Operator, operation.Right, at)
       };
     }
@@ -491,12 +513,19 @@ internal sealed partial class PbParser {
     return left;
   }
 
-  private static PbExpr Suffixes(PbExpr primary, List<PbSuffix>? suffixes) {
+  private PbExpr Suffixes(PbExpr primary, List<PbSuffix>? suffixes) {
     if (suffixes is null)
       return primary;
 
-    foreach (var suffix in suffixes)
-      primary = suffix.Member is { } member ? new PbMember(primary, member, primary.At, suffix.Suffix) : new PbCall(primary, suffix.Arguments!, primary.At);
+    var first = true;
+    foreach (var suffix in suffixes) {
+      // pb36's x?.m (#4208): a single '?' before a member is the null-conditional access, not a BYTE suffix
+      if (first && this._pb36 && primary is PbName { Suffix: "?" } nullable && suffix.Member is { } conditional)
+        primary = new PbNullMember(nullable with { Suffix = "" }, conditional, suffix.Suffix, primary.At);
+      else
+        primary = suffix.Member is { } member ? new PbMember(primary, member, primary.At, suffix.Suffix) : new PbCall(primary, suffix.Arguments!, primary.At);
+      first = false;
+    }
 
     return primary;
   }

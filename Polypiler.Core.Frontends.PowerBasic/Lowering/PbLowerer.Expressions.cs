@@ -115,6 +115,7 @@ internal sealed partial class PbLowerer {
     PbFloat literal => FloatLiteral(literal),
     PbString literal => new(new IrStrConst(literal.Value), PbType.String),
     PbParenthesized parenthesized => this.Expression(parenthesized.Inner),
+    PbName name when this.NullablePlace(name) is not null => this.NullableValue(name),
     PbName name => this.NameValue(name),
     PbCall { Target: PbMember } call => this.PlaceOf(call) is { Fields: null } element ? this.Read(element) : throw this.Unresolved(call.At, "a record is no value here"),
     PbCall call => this.CallValue(call),
@@ -122,6 +123,8 @@ internal sealed partial class PbLowerer {
     PbUnary unary => this.Unary(unary),
     PbBinary binary => this.Binary(binary),
     PbTernary ternary => this.Ternary(ternary),
+    PbCoalesce coalesce => this.Coalesce(coalesce),
+    PbNullMember member => this.Ternary(new PbTernary(Has(member.Nullable), ValueOf(member), this.ZeroOf(ValueOf(member)), member.At)),
     PbAny => throw this.Unresolved(expression.At, "ANY stands only in INSTR, TALLY, EXTRACT$ and REMOVE$"),
     PbDeref deref => this.Deref(deref) is { Fields: null } target ? this.Read(target) : throw this.Unresolved(deref.At, "a record is no value here"),
     _ => throw this.Unsupported(expression.At, expression.GetType().Name)
@@ -305,7 +308,7 @@ internal sealed partial class PbLowerer {
   private PbRefusal Mismatch(PbAt at, string operation, PbType type) => this.Unresolved(at, $"type mismatch: '{operation}' does not take a {type}");
 
   private PbValue Binary(PbBinary binary) {
-    if (binary.Operator is "=" or "<>" && this.RecordPlace(binary.Left) is { } left)
+    if (binary.Operator is "=" or "<>" && this.RecordPlace(binary.Left) is { } left && !IsNullable(left.Type.Record))
       return this.RecordComparison(binary, left);
     var (a, b) = (this.Expression(binary.Left), this.Expression(binary.Right));
     // An integer literal that an INTEGER holds counts as one of two bytes in arithmetic, whatever its suffix,
@@ -478,6 +481,45 @@ internal sealed partial class PbLowerer {
     return new(new IrLocalRef(result), type);
   }
 
+  /// <summary>The place of a pb36 nullable (#4208) an expression names, or <see langword="null"/>.</summary>
+  private PbPlace? NullablePlace(PbExpr expression)
+    => expression is PbName or PbMember or PbCall && this.RecordPlace(expression) is { } place && IsNullable(place.Type.Record) ? place : null;
+
+  private static PbMember Has(PbExpr nullable) => new(nullable, "HasValue", nullable.At);
+
+  private static PbMember ValueOf(PbExpr nullable) => new(nullable, "Value", nullable.At);
+
+  private static PbMember ValueOf(PbNullMember member) => new(ValueOf(member.Nullable), member.Name, member.At, member.Suffix);
+
+  /// <summary>The zero of the type an expression has, or <c>""</c> of a string: the default of <c>x?.m</c> without <c>??</c>.</summary>
+  private PbExpr ZeroOf(PbExpr expression) {
+    var saved = this.TakePending();
+    var type = this.Expression(expression).Type;
+    this._pending = saved;
+    return type.IsString ? new PbString("", expression.At) : new PbInteger(0, "", false, 1, expression.At);
+  }
+
+  /// <summary>
+  /// pb36's <c>x ?? d</c> (#4208): <c>IF(x.HasValue, x.Value, d)</c>, or for <c>x?.m ?? d</c>
+  /// <c>IF(x.HasValue, x.Value.m, d)</c>, so <c>d</c> is evaluated only when <c>x</c> is empty.
+  /// </summary>
+  private PbValue Coalesce(PbCoalesce coalesce) => coalesce.Nullable switch {
+    PbNullMember member => this.Ternary(new PbTernary(Has(member.Nullable), ValueOf(member), coalesce.Default, coalesce.At)),
+    var nullable when this.NullablePlace(nullable) is not null => this.Ternary(new PbTernary(Has(nullable), ValueOf(nullable), coalesce.Default, coalesce.At)),
+    _ => throw this.Unresolved(coalesce.At, "'??' needs a nullable on its left (a variable declared AS T?)")
+  };
+
+  /// <summary>A pb36 nullable read as a value (#4208): its <c>Value</c>, after an empty one raised error 5.</summary>
+  private PbValue NullableValue(PbExpr nullable) {
+    var outer = this.TakePending();
+    var raise = new List<IrStmt>();
+    this.ErrorStatement(new PbRaise(new PbInteger(5, "", false, 1, nullable.At), nullable.At), raise);
+    outer.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, this.Condition(Has(nullable))), new IrBlock(raise), null));
+    outer.AddRange(this.TakePending());
+    this._pending = outer;
+    return this.Expression(ValueOf(nullable));
+  }
+
   /// <summary>The truth of a condition: a number that is not zero.</summary>
   private IrExpr Condition(PbExpr expression) {
     // AND and OR of relations whose right side calls nothing are the logical operators: both give the same truth, and short-circuiting skips nothing observable.
@@ -504,6 +546,8 @@ internal sealed partial class PbLowerer {
     PbUnary unary => Calls(unary.Operand),
     PbBinary binary => Calls(binary.Left) || Calls(binary.Right),
     PbTernary ternary => Calls(ternary.Condition) || Calls(ternary.WhenTrue) || Calls(ternary.WhenFalse),
+    PbCoalesce coalesce => Calls(coalesce.Nullable) || Calls(coalesce.Default),
+    PbNullMember member => Calls(member.Nullable),
     PbMember member => Calls(member.Target),
     _ => false
   };

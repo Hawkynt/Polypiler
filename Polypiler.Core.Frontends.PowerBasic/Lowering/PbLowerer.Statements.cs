@@ -302,6 +302,20 @@ internal sealed partial class PbLowerer {
 
   private void Assign(PbAssign assign, List<IrStmt> into) {
     var place = this.Target(assign.Target);
+    // a pb36 nullable (#4208): NOTHING clears it, a value sets both fields, another nullable is copied whole
+    if (IsNullable(place.Type.Record)) {
+      if (assign.Value is PbName { Name: var nothing, Suffix: "" } && nothing.Equals("NOTHING", StringComparison.OrdinalIgnoreCase)) {
+        this.Assign(new PbAssign(Has(assign.Target), new PbInteger(0, "", false, 1, assign.At), assign.At), into);
+        return;
+      }
+
+      if (this.PlaceOf(assign.Value)?.Type.Record != place.Type.Record) {
+        this.Assign(new PbAssign(ValueOf(assign.Target), assign.Value, assign.At), into);
+        this.Assign(new PbAssign(Has(assign.Target), new PbUnary("-", new PbInteger(1, "", false, 1, assign.At), assign.At), assign.At), into);
+        return;
+      }
+    }
+
     if (place.Fields is not null) {
       // A record is assigned field by field.
       var source = this.PlaceOf(assign.Value);

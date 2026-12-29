@@ -265,7 +265,7 @@ internal sealed class PbLexer {
 
         // PRINT#1 is PRINT #1: after the statements of the files a '#' is the file number's, not a suffix.
         var suffix = at < line.Length && line[at] == '#' && _fileStatements.Contains(word) ? "" : Suffix(line, ref at);
-        tokens.Add(Make(PbTokenKind.Name, word, start) with { Suffix = suffix });
+        tokens.Add(Make(PbTokenKind.Name, word, start) with { Suffix = suffix, GluedCoalesce = suffix is "??" or "???" && GluedValue(line, at) });
         continue;
       }
 
@@ -311,6 +311,13 @@ internal sealed class PbLexer {
         }
       }
 
+      // pb36's ?? (#4208) where it is no suffix
+      if (two == "??") {
+        tokens.Add(Make(PbTokenKind.Symbol, "??", at));
+        at += 2;
+        continue;
+      }
+
       if ("()=<>+-*/\\^&,.:;#[]@{}".Contains(c, StringComparison.Ordinal)) {
         tokens.Add(Make(PbTokenKind.Symbol, c.ToString(), at));
         statementStart = c == ':';
@@ -322,6 +329,13 @@ internal sealed class PbLexer {
     }
 
     return tokens;
+  }
+
+  /// <summary>Whether a value - a digit, a string, a <c>$</c> - follows a suffix after blanks, as PB-Compiler's lexer tests it.</summary>
+  private static bool GluedValue(string line, int at) {
+    while (at < line.Length && line[at] is ' ' or '\t')
+      ++at;
+    return at < line.Length && (char.IsAsciiDigit(line[at]) || line[at] is '"' or '$');
   }
 
   private static bool IsPart(char c) => char.IsAsciiLetterOrDigit(c) || c == '_';

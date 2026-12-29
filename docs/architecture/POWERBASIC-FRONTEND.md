@@ -139,6 +139,15 @@ temporary of an argument passed by reference), an `IF` into a temporary, so thos
 The parser lowers `a ANDALSO b` to `IF(a, b <> 0, 0)` and `a ORELSE b` to `IF(a, -1, b <> 0)` as pbc does,
 at the precedence of `AND` and `OR`. pb35 refuses all three.
 
+A pb36 nullable `AS T?` (#4208, "Nullable types") is a record of its own per type, `$NUL@T`, of an
+`INTEGER` `HasValue` and a `Value` of `T` - a number, a string or a `TYPE`. `x = NOTHING` clears
+`HasValue`, `x = value` sets both fields and `x = y` of another nullable copies the record. Read as a value
+it is its `Value` after a test that raises error 5 when it is empty; `x.Value` and `x.HasValue` written out
+are plain fields. `x ?? d` is `IF(x.HasValue, x.Value, d)` at the loosest precedence, `x?.m` is
+`IF(x.HasValue, x.Value.m, d)` with the default of a `??` after it, else 0 or `""`. As in pbc's lexer a
+`??` with a blank before it coalesces and one glued to a name is the `WORD` suffix, refused where a digit,
+a string or a `$` follows it (`a??15`).
+
 ## Output
 
 `PRINT` writes a number as `STR$` does, with a space after it; `;` and `,` separators, `TAB` and `SPC`

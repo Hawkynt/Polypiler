@@ -17,6 +17,9 @@ internal sealed record PbTypeRef(string Name, PbExpr? Length, PbAt At) : PbNode(
   /// <summary>Whether the type is a pointer to the type named: <c>AS INTEGER PTR</c>.</summary>
   public bool IsPointer { get; init; }
 
+  /// <summary>Whether the type is pb36's nullable of the type named: <c>AS INTEGER?</c> (#4208).</summary>
+  public bool IsNullable { get; init; }
+
 }
 
 /// <summary>The bounds of one dimension of an array: <c>upper</c> or <c>lower TO upper</c>.</summary>
@@ -326,6 +329,12 @@ internal sealed record PbCall(PbExpr Target, IReadOnlyList<PbExpr> Arguments, Pb
 
 /// <summary><c>record.field</c>.</summary>
 internal sealed record PbMember(PbExpr Target, string Name, PbAt At, string Suffix = "") : PbExpr(At);
+
+/// <summary>pb36's <c>x ?? d</c> (#4208): the value of the nullable <c>x</c>, or <c>d</c> when it is empty.</summary>
+internal sealed record PbCoalesce(PbExpr Nullable, PbExpr Default, PbAt At) : PbExpr(At);
+
+/// <summary>pb36's <c>x?.m</c> (#4208): the member of the nullable's value, or the default when it is empty.</summary>
+internal sealed record PbNullMember(PbExpr Nullable, string Name, string Suffix, PbAt At) : PbExpr(At);
 
 internal sealed record PbUnary(string Operator, PbExpr Operand, PbAt At) : PbExpr(At);
 
