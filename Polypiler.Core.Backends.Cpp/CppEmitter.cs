@@ -60,7 +60,7 @@ public static partial class CppEmitter {
   /// <summary>The part of O0451 the legalization runs over a whole module (#4334): arrays of numbers put together with one allocation (<see cref="CppJoins"/>).</summary>
   public static PassEntry Joins { get; } = new("O0451", "multi-concatenation", PassStage.Target, PassKind.Optional);
 
-  /// <summary>The part of O0010 the legalization runs over a whole module (#4365): elements converted from where they are (<see cref="CppElementCopies"/>).</summary>
+  /// <summary>The part of O0010 the legalization runs over a whole module (#4365, #4401): elements converted from where they are (<see cref="CppElementCopies"/>) and copies of whole lists (<see cref="CppListCopies"/>).</summary>
   public static PassEntry ElementCopies { get; } = new("O0010", "copy elision", PassStage.Target, PassKind.Optional);
 
   private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
@@ -123,7 +123,7 @@ public static partial class CppEmitter {
     // Last: O0030 knows the functions of its results by their calls.
     legalized = Runs(OperatorCalls, passes ?? TargetPassOptions.Default) ? CppOperatorCalls.Run(legalized) : legalized;
     // Nothing behind them has to know what a copy or a join reads: the types of the elements are settled.
-    legalized = Runs(ElementCopies, passes ?? TargetPassOptions.Default) ? CppElementCopies.Run(legalized) : legalized;
+    legalized = Runs(ElementCopies, passes ?? TargetPassOptions.Default) ? CppElementCopies.Run(CppListCopies.Run(legalized)) : legalized;
     return Runs(Joins, passes ?? TargetPassOptions.Default) ? CppJoins.Run(legalized) : legalized;
   }
 

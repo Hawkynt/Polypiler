@@ -50,7 +50,7 @@ internal sealed class CppElementCopies : CppMapper {
   /// <summary>What a copy is made of: the container itself where the copy is one of all its elements, down to the first one.</summary>
   /// <param name="copied">The value copied.</param>
   public static IrExpr Origin(IrExpr copied) => copied switch {
-    IrCollection { Op: IrCollectionOp.ListCopyToArray, Arguments: [var list] } => Origin(list),
+    IrCollection { Op: IrCollectionOp.ListCopyToArray or IrCollectionOp.ListFromArray, Arguments: [var elements] } => Origin(elements),
     IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [{ Type.IsVolatile: false } view] } => view is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [{ Type.Kind: IrTypeKind.Array or IrTypeKind.List } container] } ? Origin(container) : view,
     _ => copied
   };
