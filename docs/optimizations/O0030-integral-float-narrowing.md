@@ -641,7 +641,29 @@ A remainder of whole numbers is one of integers where it is converted to an inte
 sign of a `-0`. A divisor that may be 0 makes a NaN: as an index that throws, and `ply_rem` throws as well, though
 `std::domain_error` for `std::overflow_error`, so that a module that asks for a library class of exceptions keeps the
 conversion. `a % b !== 0` is `(b == 0) || ((a % b) != 0)`. Read by `ToInt32` the NaN is 0, for which `IrIntegralFloats` has a
-choice already. A remainder kept as a `double` stays one.
+choice already.
+
+A remainder kept in a variable is an integer where nothing tells its `-0` from 0
+([#4331](https://github.com/Hawkynt/Polypiler/issues/4331)). `CppZeroSigns` follows every read: a comparison and a conversion
+to an integer do not, `+`, `-`, `*`, `%`, a negation, `floor`, `trunc` and a choice hand it on to what reads them, and so does a
+write to another `f64` variable; a division, a call, a field, an element, a `return` and a closure see it. Behind
+`p = p % 64` it is known that `-64 < p < 64`, so that `p -= 32` stays in 32 bits. A copy that returns an array it also returns
+to others has another one for the frames, `rotl64_whole_frames`.
+
+```cpp
+// keyak.js, the rotation of a 64-bit word in two halves, before
+double positions_0 = static_cast<double>(positions);
+positions_0 = std::fmod(positions_0, 64.0);
+if (positions_0 < 32.0) {
+  lane = {((low << (ply_to_int32(positions_0) & 31)) | (high >> (ply_to_int32(32.0 - positions_0) & 31))), …};
+// after
+std::int32_t positions_0 = positions;
+positions_0 = positions_0 % 64;
+if (positions_0 < 32) {
+  lane = {((low << (positions_0 & 31)) | (high >> (static_cast<std::int32_t>(32u - static_cast<std::uint32_t>(positions_0)) & 31))), …};
+```
+
+It stays a `double` where the sign is asked for, `1 / r < 0` behind `r = n % 8`, and where the divisor may be 0.
 
 ```cpp
 // groestl.js, the mixing of a column, before
