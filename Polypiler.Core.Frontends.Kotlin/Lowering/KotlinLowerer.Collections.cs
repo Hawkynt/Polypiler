@@ -62,8 +62,8 @@ internal sealed partial class KotlinLowerer {
     IrType? made = (name, type.Arguments.Count) switch {
       ("List" or "MutableList" or "ArrayList" or "ArrayDeque" or "Collection" or "MutableCollection" or "Iterable" or "MutableIterable", 1) => IrType.List(Argument(0)),
       // One a HashMap or a HashSet in the JVM's order reaches keeps that order (#2796).
-      ("Set" or "MutableSet", 1) when this.JavaOrdered.Contains(type.At) && IrCollections.HasJavaHash(Argument(0)) => IrType.Set(Argument(0), MapOrder.JavaHash),
-      ("Map" or "MutableMap", 2) when this.JavaOrdered.Contains(type.At) && IrCollections.HasJavaHash(Argument(0)) => IrType.Map(Argument(0), Argument(1), MapOrder.JavaHash),
+      ("Set" or "MutableSet", 1) when this.JavaOrdered.Contains(type.At) && this.HasJavaHash(Argument(0)) => IrType.Set(Argument(0), MapOrder.JavaHash),
+      ("Map" or "MutableMap", 2) when this.JavaOrdered.Contains(type.At) && this.HasJavaHash(Argument(0)) => IrType.Map(Argument(0), Argument(1), MapOrder.JavaHash),
       ("Set" or "MutableSet" or "LinkedHashSet", 1) => IrType.Set(Argument(0), MapOrder.Insertion),
       ("Map" or "MutableMap" or "LinkedHashMap", 2) => IrType.Map(Argument(0), Argument(1), MapOrder.Insertion),
       ("Result", 1) when this.TypeNamed("Result") is null => this.ResultTypeOf(type),
@@ -479,7 +479,7 @@ internal sealed partial class KotlinLowerer {
   /// the module says; any other key is refused.
   /// </summary>
   private MapOrder HashOrder(IrType key, string name, KNode at) {
-    if (IrCollections.HasJavaHash(key))
+    if (this.HasJavaHash(key))
       return MapOrder.JavaHash;
 
     if (!key.IsEnum && !(key.ClassType is { } owner && this.IdentityHashed(key, owner)))
@@ -488,6 +488,28 @@ internal sealed partial class KotlinLowerer {
     // The order of insertion is one the JVM allows, not one it reproduces: the module says so.
     this._identityHashOrder = true;
     return MapOrder.Insertion;
+  }
+
+  /// <summary>
+  /// Whether a key has the Java hash of <see cref="MapOrder.JavaHash"/> while the bodies are lowered, before the classes have
+  /// their values: a type of <see cref="IrCollections.HasJavaHash(IrType)"/>, or a data class, a pair or a triple without an
+  /// <c>equals</c> or <c>hashCode</c> of its own each of whose properties has one (#2817), so that its equality's fields are all its
+  /// properties, from which the IR computes the hash Kotlin's generated <c>hashCode</c> does.
+  /// </summary>
+  private bool HasJavaHash(IrType key) => this.HasJavaHash(key, []);
+
+  private bool HasJavaHash(IrType key, HashSet<Container> within) {
+    if (!key.IsObject)
+      return IrCollections.HasJavaHash(key);
+
+    if (key.IsOptional || this.DataClassOf(key) is not { Class.Constructor: { } properties } data || this.HasOwnEquality(key) || !within.Add(data))
+      return false;
+
+    try {
+      return properties.All(property => data.Members.TryGetValue(property.Name, out var member) && member.Field is { } field && this.HasJavaHash(field.Type, within));
+    } finally {
+      within.Remove(data);
+    }
   }
 
   /// <summary>Whether instances of a class are hashed by their identity: no data class, pair or triple, and no class of its hierarchy overrides <c>hashCode</c>.</summary>

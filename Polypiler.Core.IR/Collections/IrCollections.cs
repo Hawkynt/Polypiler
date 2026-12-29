@@ -272,11 +272,32 @@ public static class IrCollections {
   public static IReadOnlyList<(string Name, string Construct)> CSharpOnlyKeyed(IrModule module)
     => [.. JavaHashed(module).Select(name => (name, "a map or a set in the JVM's order")), .. ValueKeyed(module).Select(name => (name, "a map or a set keyed by value"))];
 
-  /// <summary>Whether a key type has the Java hash <see cref="MapOrder.JavaHash"/> orders by: a string, a truth value, a signed integer; no enum, which the JVM hashes by identity.</summary>
+  /// <summary>
+  /// Whether a key type has the Java hash <see cref="MapOrder.JavaHash"/> orders by: a string, a truth value, a signed integer; no
+  /// enum, which the JVM hashes by identity. An object of a class with a value equality and no hash of its own (#2817) has the
+  /// hash of Kotlin's data classes, pairs and triples, <c>31 * h + hash(field)</c> over its <see cref="IrClassType.EqualityFields"/>
+  /// from 0, where each field is of a type with a Java hash; a class whose value is not given yet (<see cref="IrClassType.HasValue"/>),
+  /// as while a frontend lowers the bodies, is taken to have one, which the module's verification checks.
+  /// </summary>
   /// <param name="key">The key type.</param>
   /// <returns><see langword="true"/> for the key types of the order.</returns>
-  public static bool HasJavaHash(IrType key) => key.IsString || !key.IsEnum && (key.Representation == IrType.Bool
-    || key.Representation is { Kind: IrTypeKind.I8 or IrTypeKind.I16 or IrTypeKind.I32 or IrTypeKind.I64 });
+  public static bool HasJavaHash(IrType key) => HasJavaHash(key, []);
+
+  /// <param name="key">The key type.</param>
+  /// <param name="within">The classes whose fields are being checked, around this one: a class that holds itself has no hash.</param>
+  private static bool HasJavaHash(IrType key, HashSet<IrClassType> within) {
+    if (key.IsString || !key.IsEnum && (key.Representation == IrType.Bool || key.Representation is { Kind: IrTypeKind.I8 or IrTypeKind.I16 or IrTypeKind.I32 or IrTypeKind.I64 }))
+      return true;
+
+    if (key is not { IsObject: true, IsOptional: false } || key.ClassType is not { } type || !within.Add(type))
+      return false;
+
+    try {
+      return !type.HasValue || type is { Equality: not null, Hash: null, EqualityFields.Count: > 0 } && type.EqualityFields.All(field => HasJavaHash(field.Type, within));
+    } finally {
+      within.Remove(type);
+    }
+  }
 
   /// <summary>
   /// The type of a value that may be absent, as <see cref="IrCollectionOp.ListRemoveLast"/> and
