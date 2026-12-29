@@ -385,7 +385,10 @@ internal sealed partial class Lowering {
       case Plan.Big:
         // A quotient and a remainder of arbitrary-precision integers trap on a zero divisor, where JavaScript throws a RangeError.
         this.Divides |= op is Operator.Division or Operator.Remainder;
-        expression = new IrBinary(Operation(op), this.Big(left, coercion, operand), op is Operator.LeftShift or Operator.RightShift ? this.Count(right) : this.Big(right, coercion, operand));
+        // An operand that may be absent beside one that is a present BigInt throws where it is absent (#2850).
+        var shifts = op is Operator.LeftShift or Operator.RightShift;
+        expression = new IrBinary(Operation(op), this.Big(left, coercion, operand, !types.Of(right).IsAbsent),
+          shifts ? this.Count(right, !types.Of(left).IsAbsent) : this.Big(right, coercion, operand, !types.Of(left).IsAbsent));
         break;
       case Plan.Identity:
         expression = this.Identity(op, left, right, whole);
@@ -462,12 +465,12 @@ internal sealed partial class Lowering {
   /// The count of a <c>BigInt</c> shift as the <c>i32</c> the IR shifts by: a literal as it is, any
   /// other <c>BigInt</c> converted with the overflow trap, where JavaScript runs out of memory.
   /// </summary>
-  private IrExpr Count(Node count) {
+  private IrExpr Count(Node count, bool throwsAbsent = false) {
     if (count is BigIntLiteral literal && literal.Value >= int.MinValue && literal.Value <= int.MaxValue)
       return new IrConst(IrType.I32, (long)literal.Value);
 
-    var value = this.Evaluate(count);
-    if (value.Type.Kind != JsKind.BigInt)
+    var value = this.Held(this.Evaluate(count), throwsAbsent);
+    if (value.Type is not { Kind: JsKind.BigInt, IsAbsent: false })
       throw this.Unsupported(count, $"{value.Type.Describe()} as a bigint");
 
     this.TrapsRange = true;
@@ -478,13 +481,18 @@ internal sealed partial class Lowering {
     if (this.Diverges(choice.Consequent) || this.Diverges(choice.Alternate))
       throw this.NoValue(choice);
 
-    var condition = this.Condition(choice.Test);
     if (types.Of(choice).Ir is not { IsStorable: true } type) {
+      this.Condition(choice.Test);
       this.Expression(choice.Consequent);
       this.Expression(choice.Alternate);
       throw this.Unsupported(choice, $"?: on {types.Of(choice.Consequent).Describe()} and {types.Of(choice.Alternate).Describe()}");
     }
 
+    // A test of whether an array has a method is decided by its type: only the branch taken is lowered (#3019).
+    if (this.ArrayMethodTest(choice.Test) is { } decided)
+      return this.Checked(decided, this.Value(decided.Holds ? choice.Consequent : choice.Alternate, type));
+
+    var condition = this.Condition(choice.Test);
     var (whenTrue, whenFalse) = this.Narrowed(choice.Test);
     // The branch that reads what the test proves present reads it present (#1409).
     var proven = types.PresentBranch(choice);
@@ -1056,6 +1064,10 @@ internal sealed partial class Lowering {
     if (node is LogicalExpression loose && this.EitherAbsent(loose) is { } absent)
       return absent;
 
+    // Before the operands are lowered: one that whether an array has a method rules out is not (#3019).
+    if (this.ArrayMethodTruth(node) is { } feature)
+      return feature;
+
     if (node is LogicalExpression { Operator: Operator.LogicalAnd or Operator.LogicalOr } logical) {
       var or = logical.Operator == Operator.LogicalOr;
       var (whenTrue, whenFalse) = this.Narrowed(logical.Left);
@@ -1099,6 +1111,14 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether a value that is evaluated already counts as true, by the rules of <see cref="Condition"/>.</summary>
   private IrExpr Truth(Typed evaluated, Node node) {
+    // An absent BigInt is false, whichever absent value it is, and a present one is true unless it is 0n (#2850).
+    if (evaluated is { Type: { Kind: JsKind.BigInt, MayBeUndefined: true }, Expr.Type: { IsOptional: true, Underlying.IsBigInt: true } }
+        && !(evaluated.Expr is IrLocalRef { Local: var tested } && this._present.Contains(tested))) {
+      var (held, read) = this.Bound(evaluated.Expr);
+      return new IrBinary(IrBinaryOp.LogicalAnd, new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(held)),
+        new IrBinary(IrBinaryOp.NotEqual, new IrUnwrap(read) { IsTested = true }, new IrBigConst(0)));
+    }
+
     var value = this.Present(evaluated, node);
     switch (value.Type.Kind) {
       case JsKind.Boolean:
@@ -1212,10 +1232,22 @@ internal sealed partial class Lowering {
   private IrExpr Word(Node node, Coercion coercion, IrType type) => Convert(this.Present(this.Evaluate(node, TypeInference.Modulo(coercion)), node).Expr, type);
 
   /// <summary>An operand of a 64-bit operation under a wrapper: a <c>BigInt</c> of which only the value modulo 2^64 matters.</summary>
-  private IrExpr Big(Node node, Coercion coercion, IrType type) {
-    var value = this.Evaluate(node, coercion);
+  private IrExpr Big(Node node, Coercion coercion, IrType type, bool throwsAbsent = false) {
+    var value = this.Held(this.Evaluate(node, coercion), throwsAbsent);
     return value.Type is { Kind: JsKind.BigInt, IsAbsent: false } ? Convert(value.Expr, type) : throw this.Unsupported(node, $"{value.Type.Describe()} as a bigint");
   }
+
+  /// <summary>
+  /// The BigInt an operand that may be absent holds (#2850): the variable a test proved present, or, beside a BigInt that is
+  /// present, the value unwrapped where it is read. <c>null op 1n</c> throws a TypeError, as ToNumeric makes the Number 0 of null, and
+  /// the unwrap traps there and nowhere else. Anywhere else - <c>null * null</c> is the Number 0, <c>~null</c> is -1 - the value stays
+  /// as it is, which the caller refuses.
+  /// </summary>
+  private Typed Held(Typed value, bool throwsAbsent)
+    => value is not { Type.Kind: JsKind.BigInt, Expr.Type.IsOptional: true } ? value
+      : value.Expr is IrLocalRef { Local: var local } && this._present.Contains(local) ? new Typed(new IrUnwrap(value.Expr) { IsTested = true }, value.Type.Present)
+      : throwsAbsent && value.Type.IsAbsent ? new Typed(new IrUnwrap(value.Expr), value.Type.Present)
+      : value;
 
   /// <summary>
   /// An expression where a type is fixed: a result, an argument, the value of a variable. An array
@@ -1542,6 +1574,11 @@ internal sealed partial class Lowering {
       return into.Count == 0 ? made : new IrBlockValue(new IrBlock(into), made);
     }
 
+    // A new list of arrays a slice or a concat makes where a variable of lists is declared, or of lists where one of arrays is, is a
+    // new one of copies of its rows where nobody writes the rows of the one or the other: nobody sees they are copies (#2810).
+    if (Renests(from, type) && types.OnlyReadsRowsOf(node, this._model))
+      return this.Renested(value.Expr, type);
+
     // Every BigInt is an arbitrary-precision integer.
     if (type.IsBigInt && value.Type.Kind == JsKind.BigInt)
       return Convert(value.Expr, type);
@@ -1568,6 +1605,10 @@ internal sealed partial class Lowering {
     var exact = value.Type.Kind is JsKind.Number or JsKind.BigInt && type.IsNumeric && (type.IsInteger
       ? value.Type.Float == 0 && !value.Type.IsUnbounded && value.Type.Within(type) && from.IsLong == type.IsLong
       : type == IrType.F64 && value.Type.Kind == JsKind.Number);
+    // The undefined of a call that returns nothing, where the IR has no expression for the call and its value.
+    if (from == IrType.Void && value is { Type.Kind: JsKind.Undefined, Expr: not IrNull })
+      throw this.Unsupported(node, $"the undefined of {types.Text(node)} inside an expression");
+
     return exact ? Convert(value.Expr, type) : throw this.Unsupported(node, $"{JsType.Spell(value.Type.Ir ?? from)} where {JsType.Spell(type)} is expected");
   }
 
