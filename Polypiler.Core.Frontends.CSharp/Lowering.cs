@@ -162,7 +162,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     var module = new IrModule(name, functions, [.. this._constants.Values, .. this.TupleColumns, .. this._literals.Values]) {
       Initializer = this._initializer, Types = [.. this._types], Globals = [.. this._initialized.Select(entry => entry.Global)],
-      Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[]],
+      Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[], .. this._rents ? [CSharpFrontend.RentedArray] : (string[])[], .. this._disposesBuffers ? [CSharpFrontend.DisposedStream] : (string[])[], .. parts.Any(part => StreamClasses.Declares(part.Root)) ? [CSharpFrontend.MemoryStream] : (string[])[]],
       ForeignFunctions = this.ForeignFunctions, ScopeFunctions = this.ScopeFunctions(functions)
     };
     if (this._sortsByComparison)
@@ -403,6 +403,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.CollectionType(type, node) is { } collection)
       return collection;
+
+    if (IsMemoryStream(type))
+      return _bytes;
 
     if (this.SequenceType(type, node) is { } sequence)
       return sequence;
@@ -689,6 +692,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// statement being lowered, and the initializers stay in place as assignments.
   /// </summary>
   private void Declaration(VariableDeclarationSyntax declaration, List<IrStmt> into, List<IrStmt>? scope) {
+    // Any other resource of a using is a scope of its own.
+    if (declaration.Parent is UsingStatementSyntax or LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 })
+      this.EndOfBuffers(declaration);
+
     foreach (var variable in declaration.Variables) {
       var symbol = (ILocalSymbol)model.GetDeclaredSymbol(variable)!;
       if (symbol.Type is INamedTypeSymbol stacked && this._cursors.TryGetValue(stacked, out var cursor)) {
@@ -696,15 +703,12 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         continue;
       }
 
-      var isBuffer = IsMemoryStream(symbol.Type);
-      var local = this.Local(symbol.Name, isBuffer ? _bytes : IsGrid(symbol.Type) ? this.GridPlace(symbol, (IArrayTypeSymbol)symbol.Type, variable, declaration.Type) : this.Map(symbol.Type, declaration.Type));
+      var local = this.Local(symbol.Name, IsGrid(symbol.Type) ? this.GridPlace(symbol, (IArrayTypeSymbol)symbol.Type, variable, declaration.Type) : this.Map(symbol.Type, declaration.Type));
       IrExpr? initializer = null;
       IrExpr? standing = null;
       List<IrStmt> after = [];
       List<ExpressionSyntax> behind = [];
-      if (isBuffer)
-        initializer = this.Buffer(symbol, variable, declaration.Parent is UsingStatementSyntax or LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 }, into);
-      else if (variable.Initializer?.Value is InitializerExpressionSyntax list)
+      if (variable.Initializer?.Value is InitializerExpressionSyntax list)
         initializer = this.ArrayOf(local.Type, list);
       else if (variable.Initializer is { } given) {
         this.StepsInFront(given.Value, into, behind);
@@ -765,7 +769,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into):
         break;
-      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.ArrayResize(invocation, into) || this.TruthFill(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
+      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.ArrayResize(invocation, into) || this.Reversal(invocation, into) || this.Returned(invocation) || this.TruthFill(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
         break;
       // The body of what returns nothing, "=> throw e".
       case ThrowExpressionSyntax thrown:
@@ -917,6 +921,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// than a variable or a constant are evaluated once into a temporary, as C# evaluates them once.
   /// </summary>
   private (Func<IrExpr> Read, Func<IrExpr, IrStmt> Write) Target(ExpressionSyntax target, List<IrStmt> into, bool alsoRead) {
+    this.RefuseMovedBuffer(target);
     if (this.PointerTarget(target, into, alsoRead) is { } pointed)
       return pointed;
 
@@ -1084,11 +1089,11 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.GenericNatural(expression, type) is { } generic)
       return generic;
 
-    if (this.CollectionNatural(expression, type) is { } collectionNode)
-      return collectionNode;
-
     if (this.BufferNatural(expression) is { } buffered)
       return buffered;
+
+    if (this.CollectionNatural(expression, type) is { } collectionNode)
+      return collectionNode;
 
     if (this.ObjectNatural(expression, type) is { } objectNode)
       return objectNode;
@@ -1344,6 +1349,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (method is { Name: "Equals", Parameters: [{ Type: INamedTypeSymbol other }] } && this._structs.ContainsKey(method.ContainingType)
         && SymbolEqualityComparer.Default.Equals(other, method.ContainingType) && invocation.Expression is MemberAccessExpressionSyntax receiver)
       return new IrStructEquals(this.Value(receiver.Expression), this.Value(arguments[0].Expression));
+
+    if (this.Rented(invocation) is { } rented)
+      return rented;
 
     if (this.ViewCall(invocation, method, type) is { } view)
       return view;

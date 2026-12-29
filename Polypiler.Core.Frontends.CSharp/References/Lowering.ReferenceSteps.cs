@@ -28,13 +28,15 @@ internal sealed partial class Lowering {
   /// <param name="behind">Receives the steps of pointers the caller takes behind the statement, or <see langword="null"/> where nothing can stand there.</param>
   private void StepsInFront(ExpressionSyntax root, List<IrStmt> into, List<ExpressionSyntax>? behind = null) {
     var candidates = root.DescendantNodesAndSelf(node => node is not AnonymousFunctionExpressionSyntax && !(node is CollectionExpressionSyntax joined && IsJoined(joined))).OfType<ExpressionSyntax>()
-      .Where(node => node is BaseObjectCreationExpressionSyntax || IsTested(node) || StepOf(node) is not null || IsJoined(node) || this.IsStoredInFront(node) && (node != root || behind is null)) // the statement itself is lowered behind this
+      .Where(node => node is BaseObjectCreationExpressionSyntax || this.IsOfSharedPool(node, "Rent") || IsTested(node) || StepOf(node) is not null || IsJoined(node) || this.IsStoredInFront(node) && (node != root || behind is null)) // the statement itself is lowered behind this
       .OrderBy(node => node.Span.End); // a step in a capacity comes before its check
     foreach (var step in candidates) {
       if (step is BaseObjectCreationExpressionSyntax creation) {
         this.CapacityInFront(creation, root, into);
         this.CopyInFront(creation, root, into);
-      } else if (step is CollectionExpressionSyntax collection)
+      } else if (step is InvocationExpressionSyntax rent)
+        this.RentedInFront(rent, root, into);
+      else if (step is CollectionExpressionSyntax collection)
         this.JoinInFront(collection, root, into);
       else if (step is TupleExpressionSyntax tuple)
         this.PartsInFront(tuple, root, into);
