@@ -1125,6 +1125,11 @@ internal sealed partial class Lowering(TypeInference types) {
     if (expression is IrLocalRef or IrConst or IrGlobalRef { Type.IsArray: true })
       return expression;
 
+    return this.Kept(expression, into);
+  }
+
+  /// <summary>The value an expression has now, kept in a temporary that nothing evaluated later changes.</summary>
+  private IrExpr Kept(IrExpr expression, List<IrStmt> into) {
     var temporary = new IrLocal($"$t{this._locals.Count}", expression.Type);
     this._locals.Add(temporary);
     into.Add(new IrDeclare(temporary, expression));

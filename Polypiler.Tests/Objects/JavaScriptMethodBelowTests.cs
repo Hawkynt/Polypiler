@@ -88,6 +88,26 @@ public sealed class JavaScriptMethodBelowTests {
   }
 
   /// <summary>
+  /// Boundary (#4165): the arguments are evaluated, in their order, before the call finds no method, as JavaScript evaluates them:
+  /// a value read before a later argument writes its variable is the one passed. Node gives 21 without the method and 712 with it.
+  /// </summary>
+  [TestCase(0, 21)]
+  [TestCase(1, 712)]
+  public void TheArgumentsOfAMissingMethod_AreEvaluatedFirst(int index, int node) {
+    var module = Imported("""
+      class Base { constructor() { this.n = 1; } }
+      class Derived extends Base { constructor() { super(); this.v = 7; } only(a, b) { return this.v * 100 + a * 10 + b; } }
+      /** @type {Base[]} */
+      const all = [new Base(), new Derived()];
+      /** @param {int32} i @returns {int32} */
+      export function run(i) { let c = 1; try { return all[i].only(c, c = 2); } catch (e) { return c * 10 + (e instanceof TypeError ? 1 : 2); } }
+      """);
+    Assert.That(Convert.ToInt32(IrInterpreter.Call(module, "run", [index])), Is.EqualTo(node));
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(Convert.ToInt32(compiled.Method("run").Invoke(null, [index])), Is.EqualTo(node));
+  }
+
+  /// <summary>
   /// Boundaries (#4165): where every object the module makes of the class or below is one of the class that declares the method,
   /// the cast stays, and it cannot trap; a class the module exports may be made outside it, which leaves the object read as one of
   /// the class or none, and an object of a class of the platform is of no class of the module.

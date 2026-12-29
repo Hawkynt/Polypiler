@@ -118,7 +118,16 @@ internal sealed partial class Lowering {
           : this.Always(owner, [below]) ? new IrCast(IrType.Object(below.Ir), this.Expression(callee.Object))
           : new IrAsCast(IrType.Object(below.Ir), this.Expression(callee.Object));
         var reached = ClassModel.MethodOf(invoked);
-        return this.Site(new IrMethodCall(types.ModelOf(invoked).ReturnType, reached, target, this.Arguments(call, call.Arguments, invoked)) { Kind = Dispatch(reached) }, call);
+        var passed = this.Arguments(call, call.Arguments, invoked);
+        // JavaScript evaluates the arguments before it finds nothing to call, so one that does something is evaluated ahead of the call.
+        var before = new List<IrStmt>();
+        if (target is IrAsCast && !passed.All(IrPurity.IsSideEffectFree)) {
+          target = this.Once(target, before);
+          passed = [.. passed.Select(argument => argument is IrConst ? argument : this.Kept(argument, before))];
+        }
+
+        var invocation = this.Site(new IrMethodCall(types.ModelOf(invoked).ReturnType, reached, target, passed) { Kind = Dispatch(reached) }, call);
+        return before.Count == 0 ? invocation : new IrBlockValue(new IrBlock(before), invocation);
       case MemberExpression { Object: MemberExpression { Property: Identifier { Name: "prototype" } } } member:
         throw this.Unsupported(member, "prototype mutation");
       case Identifier identifier when !this._model.Bindings.ContainsKey(identifier) && types.Names.ClassNamed(identifier) is not null:
