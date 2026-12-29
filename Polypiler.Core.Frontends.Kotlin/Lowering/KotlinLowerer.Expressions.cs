@@ -584,6 +584,10 @@ internal sealed partial class KotlinLowerer {
     if (left.Type.IsString && op == "+")
       return Concat(left, this.Text(right, at));
 
+    // a + b of two primitive arrays of one type: a new array of a's elements and then b's (#4322).
+    if (op == "+" && left.Type is { IsArray: true, Element: { IsNumeric: true } or { Kind: IrTypeKind.Bool } } && right.Type == left.Type && !this.IsCharArray(left))
+      return new IrCall(this.ArrayPlus(left.Type), left.Type, [left, right]);
+
     if (left.Type.IsString && right.Type.IsString && op is "==" or "!=" or "<" or "<=" or ">" or ">=") {
       if (op is "==" or "!=") {
         var equal = new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [left, right]);

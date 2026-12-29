@@ -220,6 +220,18 @@ internal sealed partial class KotlinLowerer {
     return destination;
   }
 
+  /// <summary>The function of <c>a + b</c> of two primitive arrays: a new array of both lengths, a copied to its start and b after it.</summary>
+  private string ArrayPlus(IrType type) => this.Helper($"plus {type}", type, [new IrLocal("a", type), new IrLocal("b", type)], parameters => {
+    var (a, b) = (Local(parameters[0]), Local(parameters[1]));
+    var joined = new IrLocal("joined", type);
+    return [
+      new IrDeclare(joined, new IrNewArray(type, new IrBinary(IrBinaryOp.Add, new IrArrayLength(a), new IrArrayLength(b)))),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [a, Integer(0), Local(joined), Integer(0), new IrArrayLength(a)])),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [b, Integer(0), Local(joined), new IrArrayLength(a), new IrArrayLength(b)])),
+      new IrReturn(Local(joined))
+    ];
+  });
+
   /// <summary>The function of <c>copyOf(length)</c>: a new array of the length, the elements that fit copied, the rest zero.</summary>
   private string ArrayCopyOf(IrType type) => this.Helper($"copyOf {type}", type, [new IrLocal("array", type), new IrLocal("length", IrType.I32)], parameters => {
     var (array, length) = (Local(parameters[0]), Local(parameters[1]));
