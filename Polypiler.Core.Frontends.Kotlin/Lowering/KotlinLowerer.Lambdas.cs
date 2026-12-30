@@ -418,6 +418,9 @@ internal sealed partial class KotlinLowerer {
   /// <c>takeIf</c> and <c>takeUnless</c>. <see langword="null"/> where the call is none of them.
   /// </summary>
   private IrExpr? HigherOrder(KMember member, KCall call, IrType? expected) {
+    if (member.Name == "zipWithNext" && this.IsDeclared(member, call))
+      return null;
+
     // A callable reference in the lambda's place is the lambda it stands for: list.map(::f).
     if (call.Trailing is null && call.Arguments.LastOrDefault() is KReference { Name: not "class" } reference && _higherOrder.Contains(member.Name))
       call = call with { Arguments = [.. call.Arguments.SkipLast(1), this.ReferenceLambda(reference, null).Lambda] };
@@ -455,6 +458,30 @@ internal sealed partial class KotlinLowerer {
       default:
         return null;
     }
+  }
+
+  /// <summary>
+  /// Whether a call is one of a function the program declares, which hides the library's of the same name: of an
+  /// object, a class or an interface of the program, or an extension of the receiver's type that takes the arguments.
+  /// </summary>
+  private bool IsDeclared(KMember member, KCall call) {
+    if (this.StaticContainer(member.Receiver) is not null)
+      return true;
+
+    if (this.ProbedType(member.Receiver) is not { } probed)
+      return false;
+
+    var type = probed.IsOptional ? probed.Underlying! : probed;
+    if (this.ContainerOf(type) is { } own && (this.MethodsOf(own, member.Name) is not null || own.Supers.Any(super => super.Generics.ContainsKey(member.Name))))
+      return true;
+
+    // A trailing lambda is the last parameter, a function; those between it and the arguments have defaults.
+    var given = call.Arguments.Count;
+    return this.ExtensionsOf(this._extensions, type, member.Name) is { } extensions && extensions.Any(extension => {
+      var taken = extension.Parameters.Count - (call.Trailing is null ? 0 : 1);
+      return given <= taken && extension.Defaults.Take(taken).Skip(given).All(value => value is not null)
+        && (call.Trailing is null || SignatureOf(extension.Parameters[^1]) is not null);
+    });
   }
 
   /// <summary>The functions of the library <see cref="HigherOrder"/> inlines.</summary>

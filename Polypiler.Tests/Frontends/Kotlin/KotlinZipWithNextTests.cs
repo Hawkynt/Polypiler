@@ -48,11 +48,35 @@ public sealed class KotlinZipWithNextTests {
   public void ZipWithNext_HasKotlinsMeaning(string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected));
 
+  // A zipWithNext the program declares is the one it calls: a class's, an interface's through a safe call, an
+  // extension, with a default too; an extension of another type or other parameters leaves the library's.
+  [TestCase("class P(val n: Int) { fun zipWithNext(): Int = n + 1 }\nfun f(): String = P(4).zipWithNext().toString()", "5")]
+  [TestCase("interface Z { fun zipWithNext(): Int }\nclass P(val n: Int) : Z { override fun zipWithNext(): Int = n + 1 }\nfun g(z: Z?): Int = z?.zipWithNext() ?: -1\nfun f(): String = \"${g(P(4))} ${g(null)}\"", "5 -1")]
+  [TestCase("fun List<Int>.zipWithNext(): Int = size * 7\nfun f(): String = listOf(1, 2).zipWithNext().toString()", "14")]
+  [TestCase("fun List<Int>.zipWithNext(by: Int = 3): Int = size * by\nfun f(): String = listOf(1, 2).zipWithNext().toString()", "6")]
+  [TestCase("fun List<String>.zipWithNext(): Int = 7\nfun f(): String = listOf(1, 2).zipWithNext().joinToString(\";\")", "(1, 2)")]
+  [TestCase("fun List<Int>.zipWithNext(by: Int): Int = by\nfun f(): String = listOf(1, 2).zipWithNext().joinToString(\";\") + listOf(1, 2).zipWithNext(9)", "(1, 2)9")]
+  [TestCase("fun List<Int>.zipWithNext(by: Int): Int = by\nfun f(): String = listOf(1, 2).zipWithNext { a, b -> a + b }.joinToString()", "3")]
+  [TestCase("open class B { fun <T> zipWithNext(x: T): T = x }\nclass P : B()\nfun f(): String = P().zipWithNext(4).toString()", "4")]
+  [TestCase("object O { fun zipWithNext(): Int = 8 }\nfun f(): String = O.zipWithNext().toString()", "8")]
+  public void AZipWithNextOfTheProgram_IsTheOneCalled(string source, string expected)
+    => Assert.That(Run(source), Is.EqualTo(expected));
+
   [TestCase("fun f(): String = \"abc\".zipWithNext().joinToString()", "zipWithNext of a String")]
   [TestCase("fun f(): String = listOf<Int?>(1, null).zipWithNext { a, b -> a == b }.joinToString()", "zipWithNext of a list of nullable")]
   public void TheOutOfScopeForms_AreRefusedByName(string source, string message) {
     var result = KotlinFrontend.Import("Snippet.kt", Frame + source);
     Assert.That(string.Join("\n", result.Diagnostics.Select(diagnostic => diagnostic.Message)), Does.Contain(message));
+  }
+
+  // An extension that takes a trailing lambda hides the library's too: refused, never taken for the library's.
+  [Test]
+  public void ATrailingLambdaOfADeclaredExtension_IsNotTheLibrarys() {
+    var result = KotlinFrontend.Import("Snippet.kt", "fun List<Int>.zipWithNext(g: (Int, Int) -> Int): Int = g(3, size)\nfun f(): String = listOf(1, 2).zipWithNext { a, b -> a * b }.toString()");
+    if (result.Module is { } module)
+      Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [])), Is.EqualTo("6"));
+    else
+      Assert.That(result.Diagnostics[0].Message, Does.Contain("no function 'zipWithNext' takes"));
   }
 
   [Test]
