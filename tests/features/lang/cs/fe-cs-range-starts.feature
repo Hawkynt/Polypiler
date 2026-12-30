@@ -4,7 +4,7 @@ Feature: Ranges with a computed start in C# sources
 
   @EndToEnd
   Scenario: The start of a range is computed
-    Given the C# method "public static int F(int n) { ReadOnlySpan<byte> s = new byte[] { 1, 2, 3, 4, 5, 6 }; long from = n; var part = s[(int)from..(int)(from + 2)]; return part.Length * 100 + part[0]; }"
+    Given the C# method "public static int F(int n) { System.ReadOnlySpan<byte> s = new byte[] { 1, 2, 3, 4, 5, 6 }; long from = n; var part = s[(int)from..(int)(from + 2)]; return part.Length * 100 + part[0]; }"
     When it is translated and node calls F(3)
     Then the result is 204
 

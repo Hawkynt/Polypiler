@@ -14,10 +14,17 @@ Feature: Patterns on scalar values in C# sources
     Then the exit code is 3
     And stderr contains "a switch expression that does not cover every value"
 
-  Scenario: A property pattern with a type is refused by name
-    Given the file "Snippet.cs" with content "public static class Snippet { public static bool F(int[] a) => a is int[] { Length: 3 }; }"
+  Scenario: A property pattern with another type than the value's is refused by name
+    Given the file "Snippet.cs" with content "public class A { public int N; } public class B : A { public int M; } public static class Snippet { static int K(A a) => a is B { M: 3 } ? 1 : 0; public static int F(int n) { var b = new B(); b.M = n; return K(b); } }"
     When I run "polypiler translate Snippet.cs --from csharp --to python --output out"
     Then the exit code is 3
+    And stderr contains "'RecursivePattern'"
+
+  @EndToEnd
+  Scenario: A property pattern with the value's own type asks for a value and its members
+    Given the C# method "private static int K(int[] a) => a is int[] { Length: 3 } ? 1 : 0; public static int F(int n) => K(new int[n]) * 100 + K(new int[2]) * 10 + K(null) + 5;"
+    When it is translated and node calls F(3)
+    Then the result is 105
 
   @EndToEnd
   Scenario Outline: A choice by two values is a comparison of each
