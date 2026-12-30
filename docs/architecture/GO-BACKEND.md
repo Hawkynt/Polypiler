@@ -581,8 +581,8 @@ It is known behind a read or write of the element, behind the append itself, and
 compared the index with the length; it is forgotten when a variable, field or global it names is written
 or a list of the type may get shorter, also in a function that is called.
 
-A loop that appends every element of an array, a list or a view and does nothing else is one append (#3103,
-#4486): `*l = append(*l, a...)`, of a list `append(*l, *a...)`, of a span `ms = append(ms, header...)`. A loop without passes never touches the list, so
+A loop that appends every element of an array or a list and does nothing else is one append (#3103):
+`*l = append(*l, a...)`, of a list `append(*l, *a...)`. A loop without passes never touches the list, so
 the append stands in `if len(a) > 0 { … }` where the list may be `nil`; it does not where the function made
 the list itself, or where the field of the method's object holds nothing but lists made for it. A list
 appended to itself under two names has no end in the source; Go doubles it once.
@@ -591,9 +591,7 @@ A loop that appends the elements from `i` up to `j` is one append of the range (
 `if i < j { *l = append(*l, a[i:j:len(a)]...) }`, of a list `(*a)[i:j:len(*a)]`, up to the end `a[i:]`. The
 third index holds the range inside the length, since Go slices up to the capacity. The range panics where
 the loop did, but in front of the first append, so the list is private (`GoPrivateLists`), or the range runs
-from a constant to the end, which cannot panic. Elements behind a place, `a[p+i]`, are the range moved by it
-(#4492): `l = append(l, a[p:p+n:len(a)]...)`, of literals `state[16:24:len(state)]`; `p` is a sum of variables and
-literals, and a list never takes a range of itself, which grows while the loop reads it. The counter is declared by the loop, or nothing reads it
+from a constant to the end, which cannot panic. The counter is declared by the loop, or nothing reads it
 after it. A loop that stores every element of an array or a list into the array made for them directly in
 front of it is Go's copy: `t := make([]T, len(a))` and `copy(t, a)`. Neither touches an array that may be
 `null` before its length was asked.
@@ -613,6 +611,12 @@ is. Nobody can tell where the list is private (`GoPrivateLists`): made by the de
 which from there up to the append stands for nothing but operations on the list, with no `try` in between.
 To any other list the appends are joined where the values behind the first are constants, variables and
 arithmetic that wraps on them. A value that reads the list itself waits for the append before it.
+
+The append of all elements also takes a view (#4486), `ms = append(ms, header...)`, but no array of strings that
+holds `null` for a list of strings (#4491): a `*string` is no `string`, and the read of the element is `PLY2151`.
+The append of a range also takes elements behind a place, `a[p+i]` (#4492), where `p` is a sum of variables and
+literals: `l = append(l, a[p:p+n:len(a)]...)`, of literals `state[16:24:len(state)]`. A list never takes a range of
+itself, since it grows while the loop reads it.
 
 An index outside the list panics with Go's own message, as that of an array does
 ([exceptions](../reference/exceptions.md#go)). Go leaves open whether `*l` is read before or after a
