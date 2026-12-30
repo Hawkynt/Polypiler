@@ -121,7 +121,7 @@ public static partial class CppEmitter {
     /// takes it modulo the width: from 64 on nothing but the sign is left, and below 0 it is one to the left.
     /// </summary>
     private string? EmitShiftedWord(IrConvert convert) {
-      if (convert is not { Contract: IrConversion.Wrap, Type.IsInteger: true, Operand: IrBinary { Op: IrBinaryOp.ShiftRight, Left: IrConvert { Type.IsBigInt: true, Operand: { Type.IsInteger: true } word }, Right: var count } })
+      if (convert is not { Contract: IrConversion.Wrap, Type.IsInteger: true, Operand: IrBinary { Op: IrBinaryOp.ShiftRight, Left: IrConvert { Type.IsBigInt: true, Operand: { Type: { IsInteger: true, IsEnum: false } } word }, Right: var count } })
         return null;
 
       if (count is IrConst { Value: >= 0 and < 64 } || (count is not IrConst && this.IsBelow64(count)))
