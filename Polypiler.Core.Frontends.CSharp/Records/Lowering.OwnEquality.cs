@@ -120,9 +120,9 @@ internal sealed partial class Lowering {
   /// <summary>Whether two values of a field are compared here as <c>EqualityComparer&lt;T&gt;.Default</c> compares them.</summary>
   private bool IsComparable(IrType type) => type switch {
     { IsOptional: true, Underlying: { } held } => !held.IsStruct && this.IsComparable(held),
-    { StructType: { } value } => value.IsEquatable && !this.HoldsTime(type, []),
+    { StructType: { } value } => value.IsEquatable && !this.HoldsTime(type),
     // The object behind an interface may be a record.
-    { IsObject: true } => type.InterfaceType is null && !this.IsHeldTuple(type) && !(this.IsHeldStruct(type) && type.ClassType is { IsRecord: false }) && !this.HoldsTime(type, []),
+    { IsObject: true } => type.InterfaceType is null && !this.IsHeldTuple(type) && !(this.IsHeldStruct(type) && type.ClassType is { IsRecord: false }) && !this.HoldsTime(type),
     _ => type.IsNumeric || type.Representation == IrType.Bool || type.IsString || type.IsArray || type.IsCollection
   };
 

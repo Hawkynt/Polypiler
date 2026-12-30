@@ -62,14 +62,24 @@ internal sealed partial class Lowering {
       throw new UnsupportedException(node, $"{what} the struct {type}, which .NET compares by its fields");
     if (this.HasOwnEquality(type))
       throw new UnsupportedException(node, $"{what} {type}, which compares by a function of its own");
-    if (this.HoldsTime(type, []))
+    if (this.HoldsTime(type))
       throw new UnsupportedException(node, $"{what} {type}, which .NET compares without the kind of its DateTime");
   }
 
   /// <summary>Whether a value compared field by field is a time of the module or has one in a field.</summary>
-  private bool HoldsTime(IrType type, HashSet<IrTypeDeclaration> seen) => (type.Underlying ?? type).Declaration switch {
-    IrStructType declared => this._structs.Any(entry => entry.Value == declared && TimeSource.IsTime(entry.Key)) || declared.Fields.Any(field => this.HoldsTime(field.Type, seen)),
-    IrClassType { IsRecord: true } declared => seen.Add(declared) && declared.AllFields.Any(field => this.HoldsTime(field.Type, seen)),
+  private bool HoldsTime(IrType type) => (type.Underlying ?? type).Declaration switch {
+    // The struct made for a tuple has no type of the source.
+    IrStructType declared => this._structs.FirstOrDefault(entry => entry.Value == declared).Key is { } symbol ? HoldsTime(symbol, []) : declared.Fields.Any(field => this.HoldsTime(field.Type)),
+    IrClassType { IsRecord: true } declared => HoldsTime(this._classes.First(entry => entry.Value == declared).Key, []),
+    _ => false
+  };
+
+  /// <summary>The same of a type of the source, whose fields the IR may not know yet: a class further up names it as a key (#4484).</summary>
+  private static bool HoldsTime(ITypeSymbol type, HashSet<ITypeSymbol> seen) => type switch {
+    INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } optional => HoldsTime(optional.TypeArguments[0], seen),
+    INamedTypeSymbol named when TimeSource.IsTime(named) => true,
+    { IsRecord: true } or { TypeKind: TypeKind.Struct, SpecialType: SpecialType.None }
+      => seen.Add(type) && type.GetMembers().OfType<IFieldSymbol>().Any(field => !field.IsStatic && HoldsTime(field.Type, seen)),
     _ => false
   };
 
