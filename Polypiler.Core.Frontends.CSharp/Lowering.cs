@@ -1128,7 +1128,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (converted.IsCollection && natural.Type != converted)
       return this.ToList(natural, converted, expression);
 
-    return converted.IsView || converted.IsMemory ? ToView(this.Viewable(natural, expression), converted)
+    return converted.IsView || converted.IsMemory ? this.ViewOfArray(natural, expression, converted)
       : converted.IsPointer ? ToPointer(natural, converted)
       : this.Converted(natural, converted);
   }

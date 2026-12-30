@@ -124,6 +124,21 @@ public sealed class CSharpNullArrayTests {
     Assert.That(Tests(module), Is.EqualTo(1));
   }
 
+  /// <summary>Test design 5: the choice is between views, so a view that is returned is of no array the function made; a start with an effect runs once, behind the array.</summary>
+  [TestCase("static ReadOnlySpan<byte> V(byte[] a, int n) => n < 2 ? a : default; public static int F(int n) => Sum(V(new byte[] { 1, 2 }, n));")]
+  [TestCase("static ReadOnlySpan<byte> V(byte[] a, int n) => n < 2 ? null : (a); public static int F(int n) => Sum(V(new byte[] { 1, 2 }, n));")]
+  [TestCase("sealed class E { byte[]? _late; byte[] Late() { if (_late == null) _late = new byte[3]; return _late!; } public Span<byte> V() => Late().AsSpan(1); } public static int F(int n) => Sum(new E().V()) + n;")]
+  [TestCase("static Span<byte> V(byte[]? a, int n) => a.AsSpan(n, 0); public static int F(int n) => Sum(V(n > 1 ? new byte[n] : null, n > 1 ? 1 : 0));")]
+  public void Choice_IsBetweenViews(string members) {
+    var module = AgreesWithDotNet("", members);
+    Assert.That(module.Functions.SelectMany(made => IrTree.Nodes(made.Body)).OfType<IrIntrinsic>().Where(made => made.Op == IrIntrinsicOp.ViewOf && made.Arguments[0] is IrConditional), Is.Empty);
+  }
+
+  /// <summary>Test design 5: a start that is no variable is evaluated once, whichever array it is of.</summary>
+  [TestCase("static int _at; static int At() => _at++; public static int F(int n) { _at = 0; return Sum((n == 0 ? new byte[2] : Pick(n)).AsSpan(At())) * 10 + _at; }")]
+  [TestCase("public static int F(int n) => Sum(Pick(n).AsSpan(n - n, n > 0 ? 2 : 0));")]
+  public void Start_IsEvaluatedOnce(string members) => AgreesWithDotNet("", members);
+
   /// <summary>Test design 6: what .NET does not make a view of still throws for null.</summary>
   [TestCase("return Pick(n).Length;")]
   [TestCase("return Pick(n)[0];")]
