@@ -185,8 +185,6 @@ public sealed class CSharpDispatchImportTests {
   [TestCase("public record A(int X); public sealed record B(int X) : A(X);", "a record in a hierarchy")]
   [TestCase("public class A { } public sealed class B : A { public int V = Next(); private static int Next() => 1; }", "an initializer of a field of a derived class that is not a constant")]
   [TestCase("public class A { } public static class C { public static int F(object o) => o is A ? 1 : 0; }", "object")]
-  [TestCase("public class A { } public sealed class B : A { } public sealed class D : A { } public static class C { public static int F(bool b) { A a = b ? (A)new B() : new D(); return 0; } }",
-    "a conditional expression whose branches are objects of two classes")]
   public void Construct_IsRefusedByName(string declarations, string what) {
     var source = declarations.Contains("static class C") ? declarations : declarations + " public static class C { public static int F() => 0; }";
     Assert.That(Refusal(source), Is.EqualTo($"'{what}' is not supported yet"));

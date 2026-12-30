@@ -17,87 +17,18 @@ internal static partial class JvmWords {
   internal const int ArrayCopyLimit = 500;
 
   /// <summary>
-  /// Gives a function that others than the module can call a copy for the calls inside the module (#3400): of the copy
-  /// every argument is known, so it can take and give words, while the function itself keeps its signature. A method has
-  /// one too (#3558): a function of the module whose first parameter is the object, for the calls that select the
-  /// method itself, no override of it, on an object that is there for sure - the one the caller was called on - and
-  /// for those of a static method.
+  /// The copies that take and give words in place of arbitrary-precision integers (#3400).
   /// </summary>
-  private sealed class Copies : Mapper {
-
-    /// <summary>The copies by the functions they are of.</summary>
-    private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
-
-    /// <summary>The methods by their functions, without the constructors.</summary>
-    private readonly Dictionary<string, IrMethod> _methods;
-
-    /// <summary>The function whose body is rebuilt, where that is no copy.</summary>
-    private string? _original;
-
-    /// <summary>The constructors and the methods that are called on an object.</summary>
-    private readonly HashSet<string> _instances;
-
-    /// <summary>The object the method whose body is looked at was called on; <see langword="null"/> in any other function.</summary>
-    private IrLocal? _receiver;
+  private sealed class Copies : JvmCopies {
 
     /// <summary>Chooses the functions.</summary>
     /// <param name="module">The module.</param>
     /// <param name="facts">What is known of its functions; nothing has to be found yet.</param>
-    public Copies(IrModule module, JvmWordFacts facts) {
-      var names = module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
-      var types = module.Types.OfType<IrClassType>().ToList();
-      this._methods = types.SelectMany(type => type.Methods).ToDictionary(method => method.Function, StringComparer.Ordinal);
-      this._instances = types.SelectMany(type => type.Constructors.Select(constructor => constructor.Function)).Concat(this._methods.Values.Where(method => !method.IsStatic).Select(method => method.Function)).ToHashSet(StringComparer.Ordinal);
-      var called = new HashSet<string>(StringComparer.Ordinal);
-      foreach (var function in module.Functions) {
-        this._receiver = this.ReceiverOf(function);
-        called.UnionWith(IrTree.Nodes(function.Body).Select(this.Called).OfType<string>().Where(name => name != function.Name));
-      }
-
-      foreach (var function in module.Functions) {
-        if (!called.Contains(function.Name) || facts.IsOwn(function.Name) || !HasBigInt(function) || CallsBase(function) || IrTree.Nodes(function.Body).Skip(HasArray(function) ? ArrayCopyLimit : CopyLimit).Any())
-          continue;
-
-        var name = (this._methods.TryGetValue(function.Name, out var method) ? method.Name : function.Name) + "$word";
-        while (!names.Add(name))
-          name += "$";
-        this._names.Add(function.Name, name);
-      }
-    }
-
-    /// <summary>Whether no function has a copy.</summary>
-    public bool IsEmpty => this._names.Count == 0;
-
-    private IrLocal? ReceiverOf(IrFunction function) => this._instances.Contains(function.Name) ? function.Parameters[0] : null;
-
-    /// <summary>The function an expression calls, where a copy could take its place; <see langword="null"/> for none.</summary>
-    private string? Called(IrExpr expression) => expression switch {
-      IrCall call => call.Function,
-      IrMethodCall { Kind: IrMethodCallKind.Direct } call when call.Method.IsStatic || call.Target is IrLocalRef target && target.Local == this._receiver => call.Method.Function,
-      _ => null
-    };
-
-    /// <summary>Whether a method calls one its class overrides, which only a method of that class can do on the JVM.</summary>
-    private static bool CallsBase(IrFunction function) => IrTree.Nodes(function.Body).Any(node => node is IrMethodCall { Kind: IrMethodCallKind.Base });
-
-    /// <summary>The module with the copies, each behind its function, and the calls that go to them.</summary>
-    public IrModule AddTo(IrModule module) => module with { Functions = [.. module.Functions.SelectMany(this.WithCopy)] };
-
-    private IEnumerable<IrFunction> WithCopy(IrFunction function) {
-      // Nobody knows what others give the function itself, so the calls it makes to itself do not go to its copy.
-      this._original = function.Name;
-      this._receiver = this.ReceiverOf(function);
-      yield return function with { Body = this.Block(function.Body) };
-      this._original = null;
-      if (this._names.TryGetValue(function.Name, out var name))
-        yield return function with { Name = name, IsPublic = false, Defaults = [], OverloadOf = null, Body = this.Block(function.Body) };
-    }
-
-    protected override IrExpr Value(IrExpr expression) {
-      var inside = this.Inside(expression);
-      if (this.Called(inside) is not { } function || function == this._original || this.IsGivenOn(inside) || !this._names.TryGetValue(function, out var name))
-        return inside;
-      return new IrCall(name, inside.Type, IrTree.Operands(inside)) { Origins = inside.Origins };
+    public Copies(IrModule module, JvmWordFacts facts) : base(module) {
+      var called = this.Calls(module).Select(call => call.Called).ToHashSet(StringComparer.Ordinal);
+      foreach (var function in module.Functions)
+        if (called.Contains(function.Name) && !facts.IsOwn(function.Name) && HasBigInt(function) && !CallsBase(function) && !IrTree.Nodes(function.Body).Skip(HasArray(function) ? ArrayCopyLimit : CopyLimit).Any())
+          this.Add(function.Name, "$word");
     }
 
     /// <summary>
@@ -107,9 +38,9 @@ internal static partial class JvmWords {
     public IrModule Kept(IrModule module) {
       // A copy that goes takes its own calls with it, which may be the ones another one stayed for.
       while (this.Useless(module) is { Count: > 0 } useless) {
-        module = new Returned(useless, this._methods).Run(module);
+        module = new Returned(useless, this.Methods).Run(module);
         foreach (var function in useless.Values)
-          this._names.Remove(function.Name);
+          this.Names.Remove(function.Name);
       }
 
       return module;
@@ -120,7 +51,7 @@ internal static partial class JvmWords {
       var functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
       var fields = new JvmWordFields(module);
       var given = module.Functions.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrCall>().Where(call => call.Function != function.Name && call.Arguments.Any(argument => IsComputedWord(argument, fields)))).Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
-      return this._names.Where(pair => !given.Contains(pair.Value) && functions[pair.Value].Parameters.Count == functions[pair.Key].Parameters.Count && !TakesArray(functions[pair.Value], functions[pair.Key]) && this.Made(functions[pair.Value], fields) >= this.Made(functions[pair.Key], fields)).ToDictionary(pair => pair.Value, pair => functions[pair.Key], StringComparer.Ordinal);
+      return this.Names.Where(pair => !given.Contains(pair.Value) && functions[pair.Value].Parameters.Count == functions[pair.Key].Parameters.Count && !TakesArray(functions[pair.Value], functions[pair.Key]) && this.Made(functions[pair.Value], fields) >= this.Made(functions[pair.Key], fields)).ToDictionary(pair => pair.Value, pair => functions[pair.Key], StringComparer.Ordinal);
     }
 
     private static bool HasBigInt(IrFunction function) => function.ReturnType.IsBigInt || function.Parameters.Any(parameter => parameter.Type.IsBigInt) || HasArray(function);
@@ -131,7 +62,7 @@ internal static partial class JvmWords {
     /// Whether a function that has a copy itself hands an array on. Only others still call it, with any numbers, so its
     /// arrays go to the functions the others know: in a copy they would take back the arrays of the module.
     /// </summary>
-    private bool IsGivenOn(IrExpr call) => this._original is { } original && this._names.ContainsKey(original) && IrTree.Operands(call).Any(argument => JvmWordArrays.IsArray(argument.Type));
+    protected override bool IsKept(IrExpr call) => this.Original is { } original && this.Names.ContainsKey(original) && IrTree.Operands(call).Any(argument => JvmWordArrays.IsArray(argument.Type));
 
     /// <summary>Whether a copy takes or gives an array of words, which the function it is of does not know (#3420).</summary>
     private static bool TakesArray(IrFunction copy, IrFunction function)
@@ -143,7 +74,7 @@ internal static partial class JvmWords {
 
     /// <summary>How many places of a function make an arbitrary-precision integer; not the ones a call of a copy is the reason for.</summary>
     private int Made(IrFunction function, JvmWordFields fields) => -fields.Unmade(function) + IrTree.Nodes(function.Body).Count(node => node is IrBinary { Type.IsBigInt: true } or IrUnary { Type.IsBigInt: true }
-      || node is IrConvert { Type.IsBigInt: true, Operand: var operand } && !((operand is IrBlockValue block ? block.Value : operand) is IrCall call && this._names.ContainsValue(call.Function)));
+      || node is IrConvert { Type.IsBigInt: true, Operand: var operand } && !((operand is IrBlockValue block ? block.Value : operand) is IrCall call && this.Names.ContainsValue(call.Function)));
 
   }
 

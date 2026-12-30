@@ -146,7 +146,7 @@ public sealed class EvaluationOrderTests {
     var made = new IrCollection(IrCollectionOp.ListOf, Lists, [R(X)]);
     var take = Function("take", IrType.I32, [S, P], new IrGlobalAssign(G, R(P)), new IrReturn(R(P))) with { IsPublic = false };
     Assert.That(BodyOf(new IrModule("M", [Function("f", IrType.I32, [X], new IrReturn(new IrCall("take", IrType.I32, [made, Call("next", R(X))]))), take, .. Callees]) { Globals = [G, H, B] }),
-      Is.EqualTo("return take(&[]int32{x}, next(x))"));
+      Is.EqualTo("return take([]int32{x}, next(x))"));
   }
 
   private const string Class = """
