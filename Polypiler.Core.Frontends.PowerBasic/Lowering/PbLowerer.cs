@@ -378,6 +378,9 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
   /// <summary>The type of a name: its <c>AS</c> clause, else its suffix, else the default of its first letter.</summary>
   private PbType TypeOf(string name, string suffix, PbTypeRef? declared, PbAt at) {
+    if (declared is { IsNullable: true })
+      return PbType.Of(this.NullableRecord(declared with { IsNullable = false }, at));
+
     // a pointer is the DWORD of a segment and an offset; what it points at must be a type
     if (declared is { IsPointer: true }) {
       if (!string.Equals(declared.Name, this._declaring, StringComparison.OrdinalIgnoreCase))
@@ -428,6 +431,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// </summary>
   private PbSignature Signature(PbProcedure procedure) {
     PbType? returns = procedure.IsFunction ? this.TypeOf(procedure.Name, procedure.Suffix, procedure.Returns, procedure.At).Stored : null;
+    if (returns?.Record is not null)
+      throw this.Unsupported(procedure.At, $"the FUNCTION '{procedure.Name}' that returns a {returns}");
     var written = Written(procedure.Body);
     var parameters = new List<(PbParameter, PbType, bool)>();
     foreach (var parameter in procedure.Parameters) {
@@ -557,6 +562,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     PbUnary unary => [unary.Operand],
     PbBinary binary => [binary.Left, binary.Right],
     PbTernary ternary => [ternary.Condition, ternary.WhenTrue, ternary.WhenFalse],
+    PbCoalesce coalesce => [coalesce.Nullable, coalesce.Default],
+    PbNullMember member => [member.Nullable],
     PbParenthesized parenthesized => [parenthesized.Inner],
     PbAny any => [any.Value],
     PbDeref deref => deref.Index is { } index ? [deref.Pointer, index] : [deref.Pointer],

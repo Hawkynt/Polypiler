@@ -220,7 +220,8 @@ and reads array initializer literals `DIM a%() = {10,
 typing an array without suffix or type from its widest element (#4127),
 `FOR EACH v IN` an array (#4134),
 `DIM x [AS type] = value` with the type inferred as PB-Compiler infers it and `FUNCTION f(...) = expression` (#4143),
-and the ternary `IF(c, a, b)` and `ANDALSO`/`ORELSE`, which evaluate only what they need (#4198).
+the ternary `IF(c, a, b)` and `ANDALSO`/`ORELSE`, which evaluate only what they need (#4198),
+and nullables `AS T?` with `NOTHING`, `??` and `?.`, error 5 for an empty one read as a value (#4208).
 Not yet:
 devices,
 `ON KEY`,

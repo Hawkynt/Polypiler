@@ -292,7 +292,8 @@ and one that may be null is an optional memory,
 which the Rust backend refuses (#2848);
 a `const` table of rows that mix strings with other values,
 read at constant positions,
-is rows of a class (#2847).
+is rows of a class (#2847),
+and `table.map(t => t[k])` of such a table of constants is the array of that position's constants (#4160).
 The backend writes a [pointer](../reference/pointers.md) of a C# source as a region and a byte offset - two variables,
 `[region, offset]` where it is passed - whose every load and store is checked,
 a reinterpreting read through a little-endian `DataView` or,
@@ -385,6 +386,8 @@ ES5 chains of `Object.create(A.prototype)` with `A.call(this, …)` and `A.proto
 `instanceof` with a class of the file;
 a method a subclass overrides is virtual,
 its overrides share one inferred signature,
+a getter that gives another type than the one it replaces is a property of its own, which a read through its class finds,
+while a read through a class above whose object may be of it is refused (#4158),
 and a variable reached by several classes has their nearest common base.
 A function the file does not export that its calls pass arrays or values of two kinds is copied per kind ([generics](../reference/generics.md#javascript-frontend));
 an exported one keeps one type per parameter (`PLY1105`).

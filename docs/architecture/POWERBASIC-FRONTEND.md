@@ -176,6 +176,19 @@ temporaries, so everything runs in the order of the source. The condition of a l
 tested inside the loop; one tested after its body that an `ITERATE` reaches is tested at the start of each pass
 but the first, statements included.
 
+A pb36 nullable `AS T?` or `AS T ?` (#4208, "Nullable types") is a record of its own per type, `$NUL@T`, of an
+`INTEGER` `HasValue` and a `Value` of `T` - a number, a string or a `TYPE`, no pointer and no string of a
+given length. `x = NOTHING` clears `HasValue`, `x = value` sets both fields, `x = y` of a nullable of the same
+type copies the record; one of another type is refused, as pbc refuses it. Read as a value it is its `Value`
+after a test that raises error 5 when it is empty. The test is an `IrBlockValue` where the value is read, so it
+runs after what stands before it in the statement and not at all in an arm that is not taken; a comparison or
+a copy of a whole `TYPE` raises it too, where pbc's x64 target reads the empty one. `LEN` and `SIZEOF` take the
+record, `x.Value` and `x.HasValue` written out are plain fields. `x ?? d` is `IF(x.HasValue, x.Value, d)` at the
+loosest precedence, `x?.m` is `IF(x.HasValue, x.Value.m, d)` with the default of a `??` after it, else 0 or
+`""`; a subscript of `x` is evaluated once. `NOTHING` is reserved and stands nowhere else. As in pbc's lexer a
+`??` with a blank before it coalesces and one glued to a name is the `WORD` suffix, refused where a digit, a
+string or a `$` follows it (`a??15`) or a bracket or a string precedes it (`f(x)??5`).
+
 ## Output
 
 `PRINT` writes a number as `STR$` does, with a space after it, and the items before one that may raise
