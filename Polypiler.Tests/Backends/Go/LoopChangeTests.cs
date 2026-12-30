@@ -46,6 +46,28 @@ public sealed class LoopChangeTests {
   [TestCase("if (x > n) s++; else l.Clear();", TestName = "Go checked loop: in the other arm and a step")]
   public void AStepBehindAChange_IsRefused(string body) => Assert.That(InLoop(body), Has.One.Items.And.All.Contain("PLY2160").And.All.Contain("a checked loop over a list<i32>"));
 
+  // #4457: a collection nothing but its variable can reach is not the one the loop goes over.
+  [TestCase("public static List<int> F(List<int> l) { var r = new List<int>(); foreach (var x in l) r.Add(x * 2); return r; }", TestName = "Go own collection: an append")]
+  [TestCase("public static List<int> F(List<int> l) { var r = new List<int>(l); foreach (var x in l) if (x > 1) { r[0] = x; r.Insert(0, x); } else r.Clear(); return r; }", TestName = "Go own collection: every change of a copy")]
+  [TestCase("public static int F(List<int> l) { var s = 0; foreach (var x in l) { var r = new List<int>(); r.Add(x); foreach (var y in r) s += y; } return s; }", TestName = "Go own collection: made in the loop, looped over in it")]
+  [TestCase("public static List<int> F(List<int> l) { var r = new List<int>(); foreach (var x in l) foreach (var y in l) { try { r.Add(x / y); } catch (DivideByZeroException) { r.Add(0); } } return r; }", TestName = "Go own collection: two loops and a try")]
+  [TestCase("private static List<int> M(List<int> l) { var r = new List<int>(); foreach (var x in l) r.Add(x); return r; } public static int F(List<int> l) { var s = 0; foreach (var x in l) s += M(l).Count; return s; }", TestName = "Go own collection: in a function the loop calls")]
+  [TestCase("public static int F(List<int> l) { Func<int, int> g = x => { var r = new List<int>(); r.Add(x); return r.Count; }; " + Loop, TestName = "Go own collection: in a function value the loop calls")]
+  [TestCase("public static Dictionary<int, int> F(Dictionary<int, int> d) { var r = new Dictionary<int, int>(); foreach (var p in d) r[p.Value] = p.Key; return r; }", TestName = "Go own collection: a map")]
+  [TestCase("public static HashSet<int> F(HashSet<int> d) { var r = new HashSet<int>(); foreach (var p in d) if (r.Add(p / 2)) r.Remove(3); return r; }", TestName = "Go own collection: a set")]
+  public void AChangeOfAnotherCollection_IsNoneForTheLoop(string members) => Assert.That(Problems(members), Is.Empty);
+
+  [TestCase("public static List<int> F(List<int> l) { var r = new List<int>(); r.Add(1); foreach (var x in r) r.Add(x); return r; }", TestName = "Go own collection: the one looped over")]
+  [TestCase("public static List<int> F(List<int> l) { var r = new List<int>(); var q = r; foreach (var x in q) r.Add(x); return r; }", TestName = "Go own collection: another variable for it")]
+  [TestCase("private static List<int> _k = new List<int>(); public static List<int> F(List<int> l) { var r = new List<int>(); _k = r; foreach (var x in _k) r.Add(x); return r; }", TestName = "Go own collection: stored before the loop")]
+  [TestCase("public static List<int> F(List<int> l) { var r = new List<int>(); foreach (var x in l) { r.Add(x); l = r; } return r; }", TestName = "Go own collection: stored in the loop")]
+  [TestCase("public static List<int> F(List<int> l) { var r = new List<int>(); r = l; foreach (var x in l) r.Add(x); return r; }", TestName = "Go own collection: the variable gets the other list")]
+  [TestCase("public static List<int> F(List<int> l) { var r = new List<int>(); Action a = () => r = l; a(); foreach (var x in l) r.Add(x); return r; }", TestName = "Go own collection: a closure gives it the other list")]
+  [TestCase("private static int Grow(List<int> l) { l.Add(1); return 1; } public static List<int> F(List<int> l) { var r = new List<int>(); foreach (var x in l) r.Add(Grow(l)); return r; }", TestName = "Go own collection: the value changes the list")]
+  [TestCase("public static List<int> F(List<int> l, List<int> r) { foreach (var x in l) r.Add(x); return r; }", TestName = "Go own collection: a parameter")]
+  [TestCase("public static Dictionary<int, int> F() { var r = new Dictionary<int, int>(); r[1] = 1; foreach (var p in r) r[p.Value + 1] = p.Key; return r; }", TestName = "Go own collection: the map looped over")]
+  public void AChangeThatMayBeOfTheCollection_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
+
   private const string Loop = "var s = 0; foreach (var x in l) s += g(x); return s; }";
 
   // Row 1 and the first of row 3: what the functions of the module do is known.

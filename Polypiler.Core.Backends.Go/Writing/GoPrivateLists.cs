@@ -8,6 +8,7 @@ namespace Polypiler.Core.Backends.Go;
 /// The appends to lists nothing but one variable can reach yet (#3107): the list was made by the
 /// declaration of the variable, and until the append the variable stood for nothing but operations on the
 /// list. No call can read such a list, and after a panic nobody does, so when it gets its elements cannot be seen.
+/// The changes of such a list, map or set alike, are none of a collection a loop goes over (#4457).
 /// </summary>
 internal static class GoPrivateLists {
 
@@ -17,6 +18,21 @@ internal static class GoPrivateLists {
     var found = new HashSet<IrStmt>(ReferenceEqualityComparer.Instance);
     Visit(function.Body, found);
     return found;
+  }
+
+  /// <summary>The operations of a block, and of the closures in it, that change a list, a map or a set nothing but its variable can reach yet, by reference.</summary>
+  /// <param name="block">The body of a function.</param>
+  /// <param name="found">Receives them.</param>
+  public static void Changes(IrBlock block, HashSet<IrExpr> found) {
+    for (var index = 0; index < block.Statements.Count; ++index) {
+      var statement = block.Statements[index];
+      if (statement is IrDeclare { Local: var own, Initializer: IrCollection { Op: var made } } && IrCollections.Constructs(made))
+        found.UnionWith(block.Statements.Skip(index + 1).TakeWhile(next => !Exposes(next, own)).SelectMany(IrTree.Nodes)
+          .Where(node => node is IrCollection { Op: not IrCollectionOp.ListOf, Arguments: [IrLocalRef { Local: var changed }, ..] } && changed == own));
+
+      foreach (var inner in Blocks(statement).Concat(IrTree.Expressions(statement).SelectMany(IrTree.Nodes).OfType<IrLambda>().Select(lambda => lambda.Body)))
+        Changes(inner, found);
+    }
   }
 
   private static void Visit(IrBlock block, HashSet<IrStmt> found) {
@@ -45,7 +61,7 @@ internal static class GoPrivateLists {
   public static (IrExpr List, IrExpr Value)? Appended(IrStmt statement)
     => statement is IrExprStmt { Expression: IrCollection { Op: IrCollectionOp.ListAdd, Arguments: [var list, var value] } } ? (list, value) : null;
 
-  /// <summary>Whether a statement uses a variable for anything but operations on the list it holds, or gives it another value.</summary>
+  /// <summary>Whether a statement uses a variable for anything but operations on the collection it holds, or gives it another value.</summary>
   private static bool Exposes(IrStmt statement, IrLocal list) {
     var uses = 0;
     foreach (var node in IrTree.Nodes(statement))

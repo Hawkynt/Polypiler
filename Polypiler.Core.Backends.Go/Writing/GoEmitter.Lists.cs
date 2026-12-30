@@ -13,6 +13,9 @@ public static partial class GoEmitter {
     /// <summary>Whether a function may change a list of a type, once it was asked: by the name, the type and whether a written element counts.</summary>
     private readonly Dictionary<(string Function, IrType List, bool Elements), bool> _changing = [];
 
+    /// <summary>The operations that change a collection nothing but its own variable can reach yet.</summary>
+    private readonly HashSet<IrExpr> _ownChanges = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>Whether a call of a function value of a number of parameters may change a list of a type.</summary>
     private readonly Dictionary<(int Parameters, IrType List, bool Elements), bool> _changingValues = [];
 
@@ -305,13 +308,14 @@ public static partial class GoEmitter {
     /// Whether expressions may change a list of a type, themselves or through a function they call: its
     /// length, or an element as well where <paramref name="elements"/> counts one; of a map with it what it holds, without it the keys it gets. A list of another
     /// type is another list; of a function value from outside or a method of an interface no class implements nothing is known.
+    /// A change of a collection nothing but its own variable can reach yet is none of the one that is asked for.
     /// </summary>
     private bool MayChange(IEnumerable<IrExpr> nodes, IrType list, bool elements)
       => nodes.Any(node => this.ChangesItself(node, list, elements) || this.Reached(node).Any(function => this.MayChange(function, list, elements)) || (node is IrInvoke invoke && this.MayChange(invoke, list, elements)));
 
     /// <summary>Whether an expression may change a list of a type without a function of the module, or runs what nothing is known of.</summary>
     private bool ChangesItself(IrExpr node, IrType list, bool elements) => node is IrCollection operation
-      ? (elements ? IrCollections.Mutates(operation.Op) : IrCollections.Invalidates(operation.Op) && operation.Op != IrCollectionOp.ListSet) && operation.Arguments[0].Type == list
+      ? (elements ? IrCollections.Mutates(operation.Op) : IrCollections.Invalidates(operation.Op) && operation.Op != IrCollectionOp.ListSet) && operation.Arguments[0].Type == list && !this._ownChanges.Contains(operation)
       : (node is IrInvoke invoke && this.RunBy(invoke) is null) || (node is IrMethodCall { Kind: IrMethodCallKind.Interface } && !this.Reached(node).Any()) || ((node.Type.IsLazySequence || node is IrCursor { Op: IrCursorOp.MoveNext }) && this.MayChangeBetween(list, elements));
 
     /// <summary>Whether a call of a function value may change a list of a type.</summary>

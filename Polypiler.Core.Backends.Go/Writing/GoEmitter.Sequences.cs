@@ -165,7 +165,7 @@ public static partial class GoEmitter {
     /// <summary>
     /// Whether what runs beside a suspended iterator of the module may change a list of a type: the body of any loop over
     /// a sequence, or of any iterator, and everything where the module steps cursors, which stay open between two statements
-    /// of any function. An append to a list nothing else can reach yet changes none that is looped over.
+    /// of any function.
     /// </summary>
     private bool MayChangeBetween(IrType list, bool elements) {
       if (this._changedBetween.TryGetValue((list, elements), out var known))
@@ -177,8 +177,7 @@ public static partial class GoEmitter {
       return this._changedBetween[(list, elements)] = this._module.Functions.Any(function => {
         var statements = AllStatements(function.Body).ToList();
         IEnumerable<IrStmt> beside = this._stepsCursors.Value || IrSequences.IsIterator(function) ? statements : statements.OfType<IrForEachSequence>().SelectMany(loop => AllStatements(loop.Body));
-        var appends = GoPrivateLists.Appends(function);
-        return this.MayChange(beside.Where(statement => !appends.Contains(statement)).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes), list, elements);
+        return this.MayChange(beside.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes), list, elements);
       });
     }
 

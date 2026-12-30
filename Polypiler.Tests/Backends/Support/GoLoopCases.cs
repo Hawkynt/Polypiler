@@ -29,6 +29,10 @@ internal static class GoLoopCases {
       public static int Throw(int[] a, int n) { var l = new List<int>(a); try { return Thrower(l, n); } catch (InvalidOperationException) { return -1 - l.Count; } }
       public static int[] Deep(int[] a, int n) { var l = new List<int>(a); foreach (var x in l) { if (x > 0) { if (x % 2 == 1) n += x; else if (x > n) { foreach (var y in a) l.Add(y); break; } else n--; } } l.Add(n); return l.ToArray(); }
       public static int Map(int n) { var d = new Dictionary<int, int>(); d[1] = 5; d[2] = 6; d[3] = n; foreach (var p in d) if (p.Value == n) { d[p.Key + 10] = 1; break; } var s = 0; foreach (var p in d) s = s * 100 + p.Key + p.Value; return s; }
+      public static int[] Own(int[] a, int n) { var l = new List<int>(a); var r = new List<int>(l); foreach (var x in l) { var o = new List<int>(); o.Add(x); foreach (var y in o) r.Add(y + n); if (x > n) r.Insert(0, x); else r[r.Count - 1] = n; if (r.Count > 7) r.Clear(); } return r.ToArray(); }
+      private static List<int> Doubled(List<int> l) { var r = new List<int>(); foreach (var x in l) r.Add(x * 2); return r; }
+      public static int[] Called(int[] a, int n) { var l = new List<int>(a); var r = new List<int>(); foreach (var x in l) foreach (var y in Doubled(l)) if (y > x + n) r.Add(y - x); return r.ToArray(); }
+      public static int Inverse(int n) { var d = new Dictionary<int, int>(); d[1] = n; d[2] = 6; d[n] = 4; var r = new Dictionary<int, int>(); var h = new HashSet<int>(); foreach (var p in d) { r[p.Value] = p.Key; h.Add(p.Key % 3); } var s = h.Count; foreach (var p in r) s = s * 10 + p.Key - p.Value; return s; }
       public static int Set(int n) { var h = new HashSet<int>(); h.Add(4); h.Add(n); foreach (var x in h) if (x == n) { h.Add(77); break; } return h.Count; }
     }
     """;
@@ -67,8 +71,8 @@ internal static class GoLoopCases {
 
   /// <summary>The calls of <see cref="Changes"/>: the change at the first step, at the last, at one between and at none.</summary>
   public static IReadOnlyList<PrototypeCall> ChangeCalls { get; } = [
-    .. new[] { "Steps", "Named", "Counted", "Map", "Set" }.SelectMany(method => new[] { -2, 0, 4, 5, 6, 9 }.Select(number => new PrototypeCall(method, [number]))),
-    .. new[] { "Break", "At", "Return", "Throw", "Deep" }.SelectMany(method => _arrays.SelectMany(array => new[] { 0, 1, 4, 5, 6, 8 }.Select(number => new PrototypeCall(method, [array, number]))))
+    .. new[] { "Steps", "Named", "Counted", "Map", "Set", "Inverse" }.SelectMany(method => new[] { -2, 0, 4, 5, 6, 9 }.Select(number => new PrototypeCall(method, [number]))),
+    .. new[] { "Break", "At", "Return", "Throw", "Deep", "Own", "Called" }.SelectMany(method => _arrays.SelectMany(array => new[] { 0, 1, 4, 5, 6, 8 }.Select(number => new PrototypeCall(method, [array, number]))))
   ];
 
   /// <summary>The calls of <see cref="Slots"/>: no key taken, one and all of them; keys that are absent; one added twice.</summary>
