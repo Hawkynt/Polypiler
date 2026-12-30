@@ -129,10 +129,12 @@ internal sealed class GoProvenNull {
 
   /// <summary>Forgets every element where an operation gives a list or a map other arrays at a place it has (#4528); one added at its end moves none.</summary>
   private static void ForgetHeld(IrExpr node, State state) {
-    if (node is IrCollection { Op: IrCollectionOp.ListSet or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear
-      or IrCollectionOp.MapPut or IrCollectionOp.MapRemove or IrCollectionOp.MapClear } operation && operation.Arguments[0].Type.Element is { IsArray: true })
+    if (node is IrCollection operation && Moves(operation.Op) && operation.Arguments[0].Type.Element is { IsArray: true })
       state.Places.RemoveWhere(place => place.Index is not null);
   }
+
+  private static bool Moves(IrCollectionOp op) => op is IrCollectionOp.ListSet or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear
+    or IrCollectionOp.MapPut or IrCollectionOp.MapRemove or IrCollectionOp.MapClear;
 
   private static void ForgetShared(State state) => state.Places.RemoveWhere(place => place.IsShared);
 

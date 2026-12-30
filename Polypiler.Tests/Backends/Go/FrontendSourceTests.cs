@@ -192,6 +192,9 @@ public sealed class FrontendSourceTests {
   [TestCase("public static int F(int i) { var l = new List<int[]> { new[] { 2 }, new[] { 3 } }; l.Add(null); int s = l[i].Length; for (int k = 0; k < 2; k++) { s += l[i].Length; l.RemoveAt(0); } return s; }", 2, TestName = "Go missing arrays: a removal in a loop")]
   [TestCase("public static int F(int i) { var d = new Dictionary<string, int[]> { [\"a\"] = null }; return d[\"a\"].Length + d[\"a\"].Length; }", 1, TestName = "Go missing arrays: one check for a key")]
   [TestCase("public static int F(int i) { var l = new List<int[]> { new[] { 2 }, new[] { 3 } }; IEnumerable<int[]> e = l; l.Add(null); int s = 0; foreach (var r in e) s += r.Length; return s; }", 1, TestName = "Go missing arrays: a loop over a sequence of a list")]
+  [TestCase("static List<int[]> _l = new(); public static int F(int i) { var l = new List<int[]> { new[] { 2 }, new[] { 3 } }; _l = l; _l.Add(null); return l[i].Length; }", 1, TestName = "Go missing arrays: a global given another list")]
+  [TestCase("public static int F(int i) { int[][] a = [[1], null]; var l = new List<int[]>(a); return l[i].Length; }", 1, TestName = "Go missing arrays: a list made of an array")]
+  [TestCase("public static int F(int i) { var l = new List<int[]> { new[] { 2 }, new[] { 3 } }; Func<List<int[]>> g = () => l; g().Add(null); return l[i].Length; }", 1, TestName = "Go missing arrays: the result of a closure")]
   public void EveryNameOfACollection_IsAskedAlike(string members, int checks)
     => Assert.That(OfCSharp(members).Split("len(plyNotNilInt32s(").Length - 1, Is.EqualTo(checks));
 
