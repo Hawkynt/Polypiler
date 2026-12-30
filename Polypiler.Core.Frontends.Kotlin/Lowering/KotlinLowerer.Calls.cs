@@ -268,6 +268,11 @@ internal sealed partial class KotlinLowerer {
     if (this.ArrayCall(name, call, expected) is { } array)
       return array;
 
+    if (name is "List" or "MutableList" && arguments.Count == 1 && arguments[0] is not (KNamedArgument or KSpread) && call.Trailing is { } listInitializer && this.TypeNamed(name) is null) {
+      var size = this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0]);
+      return this.FilledList(this.ElementWanted(call, expected, IrTypeKind.List) ?? this.InitializedType(listInitializer), size, listInitializer, call);
+    }
+
     if (_arrayFactories.TryGetValue(name, out var element)) {
       var values = arguments.Select(argument => this.Coerce(this.Expression(argument, element), element, argument)).ToList();
       return new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(element), values);
@@ -290,6 +295,10 @@ internal sealed partial class KotlinLowerer {
   /// trailing ones filled with their defaults; the arguments are evaluated in order.
   /// </summary>
   private IrExpr UserCall(string name, List<Signature> overloads, KCall call, IrExpr? receiver) {
+    // A trailing lambda is the last argument of any function of the program (#4297).
+    if (call.Trailing is { } trailing)
+      call = call with { Arguments = [.. call.Arguments, trailing], Trailing = null };
+
     var candidates = overloads.Where(candidate => candidate.Parameters.Count >= Packed(candidate.Declaration.Parameters, call).Arguments.Count).ToList();
     // One candidate is the call: what does not fit it is refused for what it is.
     if (candidates is [var only] && this.Arguments(only, call, receiver, strict: true) is { } fitting)
