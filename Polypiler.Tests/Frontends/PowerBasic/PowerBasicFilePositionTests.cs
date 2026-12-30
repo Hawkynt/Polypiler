@@ -53,6 +53,32 @@ public sealed class PowerBasicFilePositionTests {
   public void Print_WritesTheItemsBeforeAnError(string print, string expected)
     => Assert.That(Run(Written + print), Is.EqualTo(expected));
 
+  // The error, SEEK and LOC are PowerBASIC 3.50 PBC.EXE's (#4102); LOF, and where the text after it goes, are
+  // those of PB-Compiler's DOS build under DOSBox-X: over what is there, zeros up to a position past the end.
+  [TestCase("OUTPUT", -1, " 63  7  0  7 [hello13 10 122 ]")]
+  [TestCase("OUTPUT", 0, " 0  0  0  7 [zello13 10 ]")]
+  [TestCase("OUTPUT", 1, " 0  1  0  7 [hzllo13 10 ]")]
+  [TestCase("OUTPUT", 6, " 0  6  0  7 [hello13 122 ]")]
+  [TestCase("OUTPUT", 7, " 0  7  0  7 [hello13 10 122 ]")]
+  [TestCase("OUTPUT", 9, " 0  9  0  7 [hello13 10 0 0 122 ]")]
+  [TestCase("APPEND", -1, " 63  14  0  14 [hello13 10 hello13 10 122 ]")]
+  [TestCase("APPEND", 2, " 0  2  0  14 [hezlo13 10 hello13 10 ]")]
+  [TestCase("APPEND", 14, " 0  14  0  14 [hello13 10 hello13 10 122 ]")]
+  public void Seek_OfAFileWrittenInSequence_MovesIt(string mode, int position, string expected) {
+    var program = "OPEN \"S.TXT\" FOR OUTPUT AS #1\nPRINT #1, \"hello\"\nCLOSE #1\nOPEN \"S.TXT\" FOR " + mode
+      + $" AS #1\nPRINT #1, \"hello\"\nON ERROR RESUME NEXT\nSEEK #1, {position}\nPRINT ERR; SEEK(1); LOC(1); LOF(1);\nPRINT #1, \"z\";\nCLOSE #1\n"
+      + "OPEN \"S.TXT\" FOR BINARY AS #1\nGET$ #1, 99, a$\nPRINT \"[\";\nFOR i% = 1 TO LEN(a$)\nc% = ASC(MID$(a$, i%, 1))\n"
+      + "IF c% < 32 OR c% = 122 THEN PRINT LTRIM$(STR$(c%)); \" \"; ELSE PRINT CHR$(c%);\nNEXT\nPRINT \"]\"\n";
+    Assert.That(Run(program), Is.EqualTo(expected.Replace("z", "122 ")));
+  }
+
+  [Test]
+  public void Seek_OfAFileWrittenInSequence_ThatMovedBefore_MovesItAgain() {
+    const string program = Written + "SEEK #1, 1\nPRINT #1, \"X\";\nPRINT SEEK(1); LOF(1)\nSEEK #1, 0\nPRINT #1, \"Y\";\nSEEK #1, 5\nPRINT #1, \"end\"\nPRINT SEEK(1); LOF(1)\nCLOSE #1\n"
+      + "OPEN \"A.TXT\" FOR INPUT AS #1\nLINE INPUT #1, a$\nLINE INPUT #1, b$\nPRINT a$; b$\nSEEK #1, 1\nLINE INPUT #1, a$\nPRINT a$\n";
+    Assert.That(Run(program), Is.EqualTo(" 2  5\n 10  10\nYXcend\nXc"));
+  }
+
   [TestCase("", " 0  5  5")]
   [TestCase("CLOSE #1\nOPEN \"A.TXT\" FOR APPEND AS #1\n", " 0  5  5")]
   [TestCase("CLOSE #1\nOPEN \"A.TXT\" FOR APPEND AS #1\nPRINT #1, \"de\"\n", " 0  9  9")]

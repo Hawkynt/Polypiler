@@ -60,7 +60,7 @@ public sealed class PowerBasicFileTests {
     ["OPEN \"A\" FOR OUTPUT AS #1: PRINT EOF(1)", "Error 54 \n", 3],
     ["NAME \"NONE\" AS \"B\"", "Error 53 \n", 3],
     ["OPEN \"A\" FOR OUTPUT AS #1: PUT$ #1, \"x\": GET$ #1, 1, a$: PRINT \"[\"; a$; \"]\"", "[]\nafter\n", null],
-    ["OPEN \"A\" FOR OUTPUT AS #1: SEEK #1, 5: PUT$ #1, \"x\": PRINT SEEK(1)", " 1 \nafter\n", null]
+    ["OPEN \"A\" FOR OUTPUT AS #1: SEEK #1, 5: PUT$ #1, \"x\": PRINT SEEK(1)", " 6 \nafter\n", null]
   ];
 
   [TestCaseSource(nameof(_errors))]

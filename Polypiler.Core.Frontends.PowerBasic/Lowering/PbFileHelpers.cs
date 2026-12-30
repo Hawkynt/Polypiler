@@ -8,7 +8,8 @@ namespace Polypiler.Core.Frontends.PowerBasic.Lowering;
 /// <c>PLYTBASE&amp;</c> and <c>PLYTDIRTY&amp;</c>. A file read, or one of <c>RANDOM</c> or <c>BINARY</c>
 /// access, is read whole into <c>PLYTDATA$</c> when it is opened, one character per byte, and written
 /// back whole when it is closed if the program wrote to it; one written in sequence keeps only what it
-/// has not yet appended to the host's file there, and <c>PLYTBASE&amp;</c> counts what it has. Besides
+/// has not yet appended to the host's file there, and <c>PLYTBASE&amp;</c> counts what it has, until a
+/// <c>SEEK</c> moves it: from then on, <c>PLYTWHOLE&amp;</c> set, it is held whole as the others are. Besides
 /// the IR's operations of <see cref="PbHelpers"/> they name the host's files: <c>PLYEXISTS(path)</c>,
 /// <c>PLYLOAD$(path)</c>, the statements <c>PLYSAVE path, text</c>, <c>PLYAPPEND path, text</c> and
 /// <c>PLYREMOVE path</c>, which set <c>PLYIOSTATUS</c> to the error a failure is, and
@@ -110,13 +111,14 @@ internal static class PbFileHelpers {
       PLYTLAST&(n) = 0
       PLYTCOL&(n) = 0
       PLYTDIRTY&(n) = 0
+      PLYTWHOLE&(n) = PlySequential&(m) = 0
       PLYTFIELD$(n) = ""
       PLYTFEND&(n) = 0
     END SUB
 
-    ' What a file of a mode has not yet given the host, given it
-    SUB PlyStore(BYVAL n AS LONG, BYVAL m AS LONG)
-      IF PlySequential&(m) THEN
+    ' What a file has not yet given the host, given it
+    SUB PlyStore(BYVAL n AS LONG)
+      IF PLYTWHOLE&(n) = 0 THEN
         IF LEN(PLYTDATA$(n)) > 0 THEN
           PLYAPPEND PLYTPATH$(n), PLYTDATA$(n)
           PLYTBASE&(n) = PLYTBASE&(n) + LEN(PLYTDATA$(n))
@@ -131,12 +133,10 @@ internal static class PbFileHelpers {
 
     ' CLOSE of a number that is not open does nothing
     SUB PlyClose(BYVAL n AS LONG)
-      DIM m AS LONG
       IF n < 1 OR n > 15 THEN EXIT SUB
-      m = PLYTMODE&(n)
-      IF m = 0 THEN EXIT SUB
+      IF PLYTMODE&(n) = 0 THEN EXIT SUB
       PLYTMODE&(n) = 0
-      PlyStore n, m
+      PlyStore n
       PLYTDATA$(n) = ""
     END SUB
 
@@ -161,12 +161,11 @@ internal static class PbFileHelpers {
     ' Bytes written where the file is: appended to a file written in sequence, else over what is
     ' there; a file opened for INPUT takes none, as a write the host refuses writes nothing
     SUB PlyFPut(BYVAL n AS LONG, BYVAL s AS STRING)
-      DIM d AS STRING, p AS LONG, m AS LONG
-      m = PLYTMODE&(n)
-      IF m = 1 THEN EXIT SUB
-      IF PlySequential&(m) THEN
+      DIM d AS STRING, p AS LONG
+      IF PLYTMODE&(n) = 1 THEN EXIT SUB
+      IF PLYTWHOLE&(n) = 0 THEN
         PLYTDATA$(n) = PLYTDATA$(n) + s
-        IF LEN(PLYTDATA$(n)) >= 8192 THEN PlyStore n, m
+        IF LEN(PLYTDATA$(n)) >= 8192 THEN PlyStore n
         EXIT SUB
       END IF
       d = PLYTDATA$(n)
@@ -333,12 +332,12 @@ internal static class PbFileHelpers {
     END FUNCTION
 
     ' SEEK(n): where the file is, in bytes from 0; a RANDOM file at the number of its next record, a
-    ' file written in sequence at its end
+    ' file written in sequence at its end unless a SEEK moved it
     FUNCTION PlySeekAt&(BYVAL n AS LONG)
       n = PlyFile&(n)
       IF PLYTMODE&(n) = 4 THEN
         PlySeekAt& = PLYTPOS&(n) \ PLYTREC&(n) + 1
-      ELSEIF PlySequential&(PLYTMODE&(n)) THEN
+      ELSEIF PLYTWHOLE&(n) = 0 THEN
         PlySeekAt& = PLYTBASE&(n) + LEN(PLYTDATA$(n))
       ELSE
         PlySeekAt& = PLYTPOS&(n)
@@ -361,17 +360,25 @@ internal static class PbFileHelpers {
     END FUNCTION
 
     ' SEEK #n, position: a position below 0, or below the first record of a RANDOM file, is error 63
-    ' and the file stays where it is; a RANDOM file goes to the start of that record, a file written in
-    ' sequence stays at its end
+    ' and the file stays where it is; a RANDOM file goes to the start of that record. A file written in
+    ' sequence is held whole once it leaves its end, and what is written then goes over what is there
     SUB PlySeek(BYVAL n AS LONG, BYVAL p AS LONG)
       n = PlyFile&(n)
       IF p < 0 THEN PlyError 63
       IF PLYTMODE&(n) = 4 THEN
         IF p < 1 THEN PlyError 63
         PLYTPOS&(n) = (p - 1) * PLYTREC&(n)
-      ELSEIF PlySequential&(PLYTMODE&(n)) = 0 THEN
-        PLYTPOS&(n) = p
+        EXIT SUB
       END IF
+      IF PLYTWHOLE&(n) = 0 THEN
+        IF p = PLYTBASE&(n) + LEN(PLYTDATA$(n)) THEN EXIT SUB
+        PlyStore n
+        PLYTDATA$(n) = PLYLOAD$(PLYTPATH$(n))
+        IF PLYIOSTATUS THEN PlyIoFailed PLYTPATH$(n)
+        PLYTBASE&(n) = 0
+        PLYTWHOLE&(n) = -1
+      END IF
+      PLYTPOS&(n) = p
     END SUB
 
     ' SETEOF: a file of RANDOM or BINARY access ends where the program is in it, cut or padded with zeros

@@ -197,31 +197,32 @@ are the ten bytes of an x87 extended real, as PowerBASIC 3.50 PBC.EXE writes and
 exponent 32767 - and `CVE` rounds the 64-bit significand once to the nearest double, ties to even,
 subnormals too, and is error 5 on fewer than ten bytes. What PBC.EXE was not asked follows the x87 unit
 itself: a NaN is made quiet and keeps the upper bits of its payload, and a significand without its integer
-bit is the default NaN.
-The positions follow PowerBASIC 3.50 too: `SEEK` below 0, or below
-record 1 of a RANDOM file, is error 63 and leaves the file where it is (#4102). A `FIELD` window past the end of the record is error 50, the windows
-before it in the statement bound (#4103). `EOF` of a file written in sequence (OUTPUT or APPEND) is error 54
-and its `LOC` is 0, while `SEEK` is its length; `LOC` of a file read in sequence counts the 128-byte
-blocks read (#4104). A RANDOM file counts records: `SEEK #n, r` goes to the start of
-record r, `SEEK(n)` is the next record and `LOC(n)` the last one read or written, and a `GET` or `PUT`
-leaves the file at the start of the record after the one it reached, whatever the size of the value
-(#4105). `INPUT$(n, #f)` reads only a file opened for INPUT and checks before
-it reads: a BINARY file is error 54, a RANDOM file 62, a negative count 5 and a count past the longest
-string 15, the file staying where it is; a count past the end of the file is error 62 with the file at
-its end (#4106). `GET` and `PUT` of a BINARY file name a byte from 0, as `SEEK` does,
-those of a RANDOM file a record from 1; a position below the first is error 63, and `GET$` of a
-negative count error 15 (#4116). `INPUT` of the keyboard reads one line, as `LINE INPUT` does, and takes
-its variables from it: a field the line lacks is empty and one past the last variable is dropped (#4107). They keep a
-table of the file numbers 1 to 15 in global arrays. A file read, or opened for `RANDOM` or `BINARY`,
-is read whole when it is opened - one character per byte, through the host's files as Latin-1 text
-with nothing translated - and written back whole when it is closed if the program wrote to it; one
-written in sequence is appended to the host's file in pieces. `END`, the end of the main program and
-an error close every file. A record is laid out as PowerBASIC lays it out in memory: integers
-little-endian, reals in IEEE 754, `STRING * n` as its characters, `ASCIIZ * n` as its characters
-followed by NULs up to n bytes; read back, it ends at its first NUL, or takes all n bytes where they
-hold none, as PB-Compiler's build reads it. A line `PRINT #` or `WRITE #` writes ends with a carriage
-return and a line feed, as PowerBASIC 3.50 PBC.EXE writes it (#4080), and a trailing `;` or `,` ends none;
-reads take the line ends as the Strings section says. A path's backslashes are the host's slashes.
+bit is the default NaN. The positions follow PowerBASIC 3.50 too: `SEEK` below 0, or below record 1 of a
+RANDOM file, is error 63 and leaves the file where it is (#4102); it moves a file written in sequence too,
+and what is written next goes over what is there, as PB-Compiler's DOS build does it, with zeros up to a
+position past the end. A `FIELD` window past the end of the record is error 50, the windows before it in the
+statement bound (#4103). `EOF` of a file written in sequence (OUTPUT or APPEND) is error 54 and its `LOC` is
+0, while `SEEK` is its length unless a `SEEK #n` moved it; `LOC` of a file read in sequence counts the
+128-byte blocks read (#4104). A RANDOM file counts records: `SEEK #n, r` goes to the start of record r,
+`SEEK(n)` is the next record and `LOC(n)` the last one read or written, and a `GET` or `PUT` leaves the file
+at the start of the record after the one it reached, whatever the size of the value (#4105). `INPUT$(n, #f)`
+reads only a file opened for INPUT and checks before it reads: a BINARY file is error 54, a RANDOM file 62,
+a negative count 5 and a count past the longest string 15, the file staying where it is; a count past the
+end of the file is error 62 with the file at its end (#4106). `GET` and `PUT` of a BINARY file name a byte
+from 0, as `SEEK` does, those of a RANDOM file a record from 1; a position below the first is error 63, and
+`GET$` of a negative count error 15 (#4116). `INPUT` of the keyboard reads one line, as `LINE INPUT` does,
+and takes its variables from it: a field the line lacks is empty and one past the last variable is dropped
+(#4107). The file helpers keep a table of the file numbers 1 to 15 in global arrays. A file read, or opened
+for `RANDOM` or `BINARY`, is read whole when it is opened - one character per byte, through the host's files
+as Latin-1 text with nothing translated - and written back whole when it is closed if the program wrote to
+it; one written in sequence is appended to the host's file in pieces, until a `SEEK` moves it and it is held
+whole too. `END`, the end of the main program and an error close every file. A record is laid out as
+PowerBASIC lays it out in memory: integers little-endian, reals in IEEE 754, `STRING * n` as its characters,
+`ASCIIZ * n` as its characters followed by NULs up to n bytes; read back, it ends at its first NUL, or takes
+all n bytes where they hold none, as PB-Compiler's build reads it. A line `PRINT #` or `WRITE #` writes ends
+with a carriage return and a line feed, as PowerBASIC 3.50 PBC.EXE writes it (#4080), and a trailing `;` or
+`,` ends none; reads take the line ends as the Strings section says. A path's backslashes are the host's
+slashes.
 
 `FIELD #n, width AS name$, ...` makes each variable a blank string of its width and registers its window
 on the file's record, the first window of the statement at the start of the record and each next one
