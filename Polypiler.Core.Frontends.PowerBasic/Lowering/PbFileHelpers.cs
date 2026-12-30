@@ -206,13 +206,17 @@ internal static class PbFileHelpers {
       PlyFOut n, SPACE$(c - 1 - PLYTCOL&(n))
     END SUB
 
-    ' INPUT #'s field, or LINE INPUT #'s line: up to the end of the line - or a comma for a field - with
-    ' carriage returns dropped. A field that opens with a quote runs to the closing one, and what
-    ' follows that up to the separator is dropped; one without quotes is trimmed of blanks and tabs.
-    ' A file at its end is error 62, and one written in sequence is always at its end for reading.
+    ' INPUT #'s field, or LINE INPUT #'s line, as PowerBASIC 3.50 reads them (#3993). A line ends at a
+    ' carriage return, which takes a line feed right after it along; a line feed anywhere else is part of
+    ' the line. The keyboard - standard input, the file 0 - also ends a line at a line feed, and keeps at
+    ' most 252 characters of it, dropping the rest. A field skips the blanks, tabs and line feeds before
+    ' it, of the keyboard no line feed, which ends an empty line there. One that opens with a quote runs to
+    ' the closing quote, across line ends but for the keyboard's, and takes the blanks and then the comma
+    ' or the line end after it along; whatever else follows is the next field. One without
+    ' quotes runs to a comma or the end of its line, drops its tabs and line feeds and keeps its trailing
+    ' blanks. A file at its end is error 62, and one written in sequence is always at its end for reading.
     FUNCTION PlyFField$(BYVAL n AS LONG, BYVAL whole AS LONG)
-      DIM d AS STRING, t AS STRING, p AS LONG, size AS LONG, c AS LONG, a AS LONG, b AS LONG
-      DIM quoted AS LONG, wasQuoted AS LONG, closed AS LONG, started AS LONG
+      DIM d AS STRING, t AS STRING, p AS LONG, size AS LONG, c AS LONG
       IF n = 0 THEN
         ' standard input at its end gives an empty field
         IF PlyStdin& = 0 THEN EXIT FUNCTION
@@ -224,45 +228,53 @@ internal static class PbFileHelpers {
       p = PLYTPOS&(n)
       size = LEN(d)
       IF p >= size THEN PlyError 62
-      DO WHILE p < size
-        c = PLYCODE(d, p)
-        INCR p
-        IF quoted THEN
-          IF c = 10 THEN EXIT DO
-          IF c = 34 THEN
-            quoted = 0
-            closed = -1
-          ELSEIF LEN(t) < 1024 THEN
+      IF whole THEN
+        DO WHILE p < size
+          c = PLYCODE(d, p)
+          INCR p
+          IF c = 13 OR (c = 10 AND n = 0) THEN EXIT DO
+          IF n <> 0 OR LEN(t) < 252 THEN t = t + PLYCHAR$(c)
+        LOOP
+      ELSE
+        DO WHILE p < size
+          c = PLYCODE(d, p)
+          IF c <> 32 AND c <> 9 AND (c <> 10 OR n = 0) THEN EXIT DO
+          INCR p
+        LOOP
+        ' a blank here is the end of the file, so a quote is one still to read
+        IF c = 34 THEN
+          INCR p
+          DO WHILE p < size
+            c = PLYCODE(d, p)
+            INCR p
+            IF c = 34 OR (n = 0 AND (c = 10 OR c = 13)) THEN EXIT DO
             t = t + PLYCHAR$(c)
+          LOOP
+          IF c = 34 THEN
+            DO WHILE p < size
+              c = PLYCODE(d, p)
+              IF c <> 32 AND c <> 9 THEN EXIT DO
+              INCR p
+            LOOP
+            IF p < size THEN
+              c = PLYCODE(d, p)
+              IF c = 44 OR c = 13 OR (c = 10 AND n = 0) THEN INCR p
+            END IF
           END IF
         ELSE
-          IF c = 10 THEN EXIT DO
-          IF whole = 0 AND c = 44 THEN EXIT DO
-          IF whole = 0 AND started = 0 AND c = 34 THEN
-            quoted = -1
-            wasQuoted = -1
-            started = -1
-          ELSEIF closed = 0 AND c <> 13 AND LEN(t) < 1024 THEN
-            t = t + PLYCHAR$(c)
-            IF c <> 32 AND c <> 9 THEN started = -1
-          END IF
+          DO WHILE p < size
+            c = PLYCODE(d, p)
+            INCR p
+            IF c = 44 OR c = 13 OR (c = 10 AND n = 0) THEN EXIT DO
+            IF c <> 9 AND c <> 10 THEN t = t + PLYCHAR$(c)
+          LOOP
         END IF
-      LOOP
-      PLYTPOS&(n) = p
-      IF whole = 0 AND wasQuoted = 0 THEN
-        b = LEN(t)
-        DO WHILE a < b
-          c = PLYCODE(t, a)
-          IF c <> 32 AND c <> 9 THEN EXIT DO
-          INCR a
-        LOOP
-        DO WHILE b > a
-          c = PLYCODE(t, b - 1)
-          IF c <> 32 AND c <> 9 THEN EXIT DO
-          DECR b
-        LOOP
-        t = PLYSUB$(t, a, b - a)
       END IF
+      ' a carriage return takes the line feed after it along
+      IF c = 13 AND p < size THEN
+        IF PLYCODE(d, p) = 10 THEN INCR p
+      END IF
+      PLYTPOS&(n) = p
       PlyFField$ = t
     END FUNCTION
 

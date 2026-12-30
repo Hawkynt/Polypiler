@@ -214,6 +214,26 @@ A `str` is a Go `string` in UTF-8, which has no form for half of a surrogate pai
 result would be one panics with `half of a surrogate pair`. Every operation has a form ([Go backend](../architecture/GO-BACKEND.md)):
 `strings` where it answers the same question, a helper where a position, a width or a trap counts code units.
 
+## C++ backend
+
+The strings of a module are all `std::string`, with a code unit in each byte, or all `std::u16string` (#4078). They
+are `std::string` where every unit that gets into one is proven to be at most U+00FF: the constants are, and so are, by
+the ranges of the integers, the units a string is made of, repeated, searched, replaced or split by. What is read from a
+string or from an array of units counts as a byte as long as nothing wider is put into one. A module without that proof
+has `std::u16string`; no unit is cut. An exported function that takes a `std::string` takes a unit per byte.
+
+A constant with a unit above U+00FF that the module only carries, such as the icon of an algorithm, is UTF-8 in a
+`std::string` and makes no module wide. Carried is a text that is stored, passed on, joined to others, tested for being
+empty, compared with an ASCII constant or written out. A text whose length, units, order or parts are asked for, that is
+a key, that an exported function returns or that holds half of a surrogate pair is not carried.
+
+- Literals of the wide form are `u"…"`: a character above U+00FF as `\uXXXX` or `\UXXXXXXXX`, half of a surrogate pair as
+  its number, `\xD800`.
+- The operations are the same helpers in both forms; trimming is given the units of its white-space set.
+- `what()` of an exception is UTF-8 in the wide form. Half of a surrogate pair keeps three bytes there, so that the
+  message is read back unit by unit; standard output and a text for an ANSI parameter get U+FFFD for it.
+- Text of a module with `std::string` is written as its bytes. `StrCodePointAt` and `StrNextCodePoint` are refused (`PLY1452`).
+
 ## Interpretations
 
 - A trap is the exception each backend already throws (`IndexOutOfRangeException`,
@@ -292,7 +312,8 @@ The C++ backend (#3207) writes a pattern that is a run of one class as a loop ov
 `ply_any_unit(s, ply_unitsN)`, which is `std::any_of`, for `c` and `c+`, with one `constexpr` predicate per class.
 Any other pattern is its program in `constexpr` tables, `ply_regexN` and `ply_regexN_units`, walked by
 `ply_regex_test` without heap and without backtracking. A pattern of more than 4096 instructions is refused
-(`PLY1452`). A `std::string` holds one code unit per byte there, so a class matches its units up to U+00FF.
+(`PLY1452`). A `std::string` holds one code unit per byte there, so a class is a set of 256 bits; for a `std::u16string` it is the
+ranges of its units.
 The VBScript backend (#3379) makes one `RegExp` of the script engine per pattern and flags,
 `Set ply_rx1 = ply_regex("…")`, from .NET's form of the pattern with `$` for `\z`, and tests with `ply_rx1.Test(s)`.
 

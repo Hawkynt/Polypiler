@@ -19,7 +19,7 @@ Feature: C++ computes the 64-bit words of BigInt in std::uint64_t
   Scenario: Words gathered byte by byte fill an array of words
     Given the word module "export function f(n) { const words = new Array(2); for (let t = 0; t < 2; ++t) { let value = 0n; for (let i = 0; i < 8; ++i) { value = (value << 8n) | BigInt((n + t + i) & 255); } words[t] = value; } return Number(((words[0] >> 7n) ^ words[1]) & 0xFFFFFFFFn) | 0; }"
     When the word module is translated to C++ with "--profile cpp/cpp20"
-    Then the word C++ contains "std::vector<std::uint64_t> words"
+    Then the word C++ contains "std::array<std::uint64_t, 2> words"
     And the word C++ does not contain "PlyBigInt"
     And "f" of the word C++ gives 235734023 for 1 and 200205 for -1
 
