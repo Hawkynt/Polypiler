@@ -63,6 +63,14 @@ them.
 
 targets whose concatenation allocates per operation and whose compiler does not join chains: C, Rust, Go, Python, PowerBASIC, and all assembly and machine-code backends (through a runtime helper). C#, Java and JavaScript already compile `a + b + c + d` into one n-ary concatenation or a rope; their profiles price the chain no higher than the flat form, the rule does not fire, and the generated source keeps the plain operator chain.
 
+## Arrays of numbers in C++
+
+Strings are still to come. For arrays of numbers the C++ backend does it at the end of its legalization
+(`CppJoins`, [#4334](https://github.com/Hawkynt/Polypiler/issues/4334)): `[...a, ...b, ...c]` is
+`ply_join<std::uint8_t>(a, b, c)` instead of `concat0(concat0(a, b), c)`. Every part is a view, so none is copied
+before. A part behind the first one that may write anything ends the tree, as the elements in front of it would be
+read too late.
+
 ## Interactions with other passes
 
 runs in phase `optimize` after `OPT-STR-CONCATFOLD` and `OPT-STR-EMPTYOPERAND` and after `OPT-STR-BUILDER` (a loop-carried chain must be seen by the builder rule first — the interaction PB-Compiler found the hard way); the legalizer picks the target form or the `pairwise` alternative.

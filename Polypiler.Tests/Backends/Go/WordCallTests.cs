@@ -103,6 +103,66 @@ public sealed class WordCallTests {
   public void ASignedWord_IsConverted()
     => Assert.That(Of(Big(4, IrType.I32), From(R(_b), R(_i))), Does.EndWith("\treturn int32(binary.BigEndian.Uint32(b[i:]))"));
 
+  /// <summary>Two bytes JavaScript joins give an <c>i32</c>, twice as wide as they are (#4179).</summary>
+  [Test]
+  public void BytesThatFillAPartOfTheResult_AreOneLoadConverted() => Assert.Multiple(() => {
+    Assert.That(Of(Little(2, IrType.I32), From(R(_b), I(2), 2)), Does.EndWith("\treturn int32(binary.LittleEndian.Uint16(b[2:]))"));
+    Assert.That(Of(Big(2, IrType.I32), From(R(_b), R(_i), 2)), Does.EndWith("\treturn int32(binary.BigEndian.Uint16(b[i:]))"));
+    Assert.That(Of(Little(2, IrType.U32), From(R(_l), R(_i), 2)), Does.EndWith("\treturn uint32(binary.LittleEndian.Uint16((*l)[i:]))"));
+    Assert.That(Of(Little(2, IrType.I32), At(R(_b), 1, 0)), Does.EndWith("\treturn int32(binary.BigEndian.Uint16(b))"), "the second byte first");
+    Assert.That(Of(Big(2, IrType.U64), From(R(_b), I(0), 2)), Does.EndWith("\treturn uint64(binary.BigEndian.Uint16(b))"));
+    Assert.That(Of(Little(4, IrType.U64), From(R(_b), I(0))), Does.EndWith("\treturn uint64(binary.LittleEndian.Uint32(b))"));
+    Assert.That(Of(Big(4, IrType.I64), From(R(_b), R(_i))), Does.EndWith("\treturn int64(binary.BigEndian.Uint32(b[i:]))"));
+    Assert.That(Of(Pack(2, index => index, IrType.I32, false), From(R(_b), I(0), 2)), Does.EndWith("\treturn int32(binary.LittleEndian.Uint16(b))"), "without masks");
+  });
+
+  /// <summary>The conversion of the load is left out where the word is converted again and the first changes nothing.</summary>
+  [Test]
+  public void AWordConvertedAgain_IsConvertedOnce() => Assert.Multiple(() => {
+    string Converted(IrFunction pack, IrType type) {
+      var call = new IrCall("pack", pack.ReturnType, [.. From(R(_b), I(0), pack.Parameters.Count).Select(value => As(pack.Parameters[0].Type, value))]);
+      return Emitted(new("M", [Function("f", type, [_b], new IrReturn(As(type, call))), pack]));
+    }
+
+    Assert.That(Converted(Little(2, IrType.I32), IrType.I64), Does.EndWith("\treturn int64(binary.LittleEndian.Uint16(b))"));
+    Assert.That(Converted(Big(2, IrType.I32), IrType.F64), Does.EndWith("\treturn float64(binary.BigEndian.Uint16(b))"));
+    Assert.That(Converted(Little(2, IrType.I32), IrType.U32), Does.EndWith("\treturn uint32(binary.LittleEndian.Uint16(b))"));
+    // The sign of a word of 32 bits is made by the first.
+    Assert.That(Converted(Little(4, IrType.I32), IrType.I64), Does.EndWith("\treturn int64(int32(binary.LittleEndian.Uint32(b)))"));
+    Assert.That(Converted(Little(4, IrType.I64), IrType.F64), Does.EndWith("\treturn float64(binary.LittleEndian.Uint32(b))"));
+  });
+
+  /// <summary>The bytes have to be all of the result: what is above them would be lost with the load.</summary>
+  [Test]
+  public void ABodyThatMayPassItsBytes_IsCalled() => Assert.Multiple(() => {
+    IrLocal low = L("low", IrType.U32), high = L("high", IrType.U32);
+    var amount = I(8);
+    string Joined(IrExpr body) => Of(Made(body.Type, [low, high], new IrReturn(body)), From(R(_b), I(0), 2));
+    IrExpr Shifted(IrExpr value, IrExpr by) => Bin(IrBinaryOp.ShiftLeft, value, by);
+    IrExpr Or(IrExpr left, IrExpr right) => Bin(IrBinaryOp.Or, left, right);
+    IrExpr U(long value) => C(IrType.U32, value);
+
+    // At most 65535, whatever joins the bytes.
+    const string load = "\treturn uint32(binary.LittleEndian.Uint16(b))";
+    Assert.That(Joined(Bin(IrBinaryOp.Add, R(low), Shifted(R(high), amount))), Does.EndWith(load), "a sum");
+    Assert.That(Joined(Bin(IrBinaryOp.Xor, R(low), Shifted(R(high), amount))), Does.EndWith(load), "an exclusive or");
+    Assert.That(Joined(Bin(IrBinaryOp.And, Or(R(low), Shifted(R(high), amount)), U(65535))), Does.EndWith(load), "cut by a mask");
+    Assert.That(Joined(As(IrType.I32, Or(R(low), Shifted(R(high), amount)))), Does.EndWith("\treturn int32(binary.LittleEndian.Uint16(b))"), "a conversion that keeps it");
+
+    // The low 16 bits are the word in all of these.
+    Stays(Joined(Or(Or(R(low), Shifted(R(high), amount)), U(65536))), "65536");
+    Stays(Joined(Bin(IrBinaryOp.Add, Or(R(low), Shifted(R(high), amount)), U(65536))), "a sum that passes it");
+    Stays(Joined(Or(R(low), Or(Shifted(R(high), amount), Shifted(R(high), I(16))))), "a byte above the bytes");
+    Stays(Joined(Or(R(low), Or(Shifted(R(high), amount), Shifted(R(high), I(24))))), "a byte at the end of the result");
+    Stays(Joined(Or(Or(R(low), Shifted(R(high), amount)), Shifted(R(low), I(25)))), "a byte shifted out of the result");
+    Stays(Joined(Bin(IrBinaryOp.Subtract, Or(R(low), Shifted(R(high), amount)), U(65536))), "a difference");
+    Stays(Joined(Or(R(low), Bin(IrBinaryOp.Multiply, R(high), U(65792)))), "a product");
+    Stays(Joined(Or(R(low), Shifted(Bin(IrBinaryOp.Multiply, R(high), U(1)), amount))), "a product that is shifted");
+    Stays(Joined(Or(R(low), Bin(IrBinaryOp.ShiftLeft, R(high), As(IrType.I32, R(high))))), "a shift by a variable");
+    Stays(Joined(As(IrType.I32, As(IrType.I16, Or(R(low), Shifted(R(high), amount))))), "a sign");
+    Stays(Of(Pack(2, index => 2 * index, IrType.I32), From(R(_b), I(0), 2)), "bytes 16 bits apart");
+  });
+
   [Test]
   public void TheOrderOfTheArguments_DecidesWithTheFunction() => Assert.Multiple(() => {
     Assert.That(Of(Little(), At(R(_b), 3, 2, 1, 0)), Does.Contain("binary.BigEndian.Uint32(b)"));
@@ -178,8 +238,6 @@ public sealed class WordCallTests {
 
   [Test]
   public void AFunctionThatIsNoWord_IsCalled() => Assert.Multiple(() => {
-    Stays(Of(Little(4, IrType.U64), From(R(_b), I(0))), "half of 64 bits");
-    Stays(Of(Little(2, IrType.U32), From(R(_b), I(0), 2)), "half of 32 bits");
     var numbers = Enumerable.Range(0, 4).Select(index => L("p" + index, IrType.U32)).ToArray();
     IrLocal[] pair = numbers[..2];
     var two = From(R(_b), I(0), 2);

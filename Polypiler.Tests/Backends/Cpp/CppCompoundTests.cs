@@ -269,6 +269,6 @@ public sealed class CppCompoundTests {
   [Test]
   public void ARoundOfACipherInJavaScript()
     => Assert.That(Emitted(JavaScriptFrontend.Import("m.js", "/** @param {number} k @returns {number} */ export function f(k) { const s = [1, 2, 3]; s[1] = (s[1] + 7) >>> 0; s[2] = (s[2] + (k >>> 0)) >>> 0; return s[1] ^ s[2]; }").Module!),
-      Does.Contain("  ply_at(s, 1) += 7u;\n").And.Contain("  ply_at(s, 2) += static_cast<std::uint32_t>(ply_to_int32(k));\n"));
+      Does.Contain("  s[1] += 7u;\n").And.Contain("  s[2] += static_cast<std::uint32_t>(ply_to_int32(k));\n"));
 
 }

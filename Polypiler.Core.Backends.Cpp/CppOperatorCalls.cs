@@ -69,14 +69,21 @@ internal sealed class CppOperatorCalls {
   }
 
   /// <summary>
-  /// The module without the functions the operators took the last call of: g++ reports one that is left, and O0381 may be off.
-  /// What nothing reached before stays with what it calls, as a test does whose module this is.
+  /// The module without the functions a pass took the last call of and the globals it took the last read of: g++ reports one
+  /// that is left, and O0381 may be off. What nothing reached before stays with what it names, as a test does whose module
+  /// this is, and so does a global whose first value does something.
   /// </summary>
+  /// <param name="before">The module in front of the pass.</param>
+  /// <param name="after">The module behind it.</param>
   public static IrModule WithoutEmptied(IrModule before, IrModule after) {
-    var reached = ModuleReachability.Compute(before).LiveFunctions;
-    var roots = before.Functions.Where(function => !reached.Contains(function)).Select(function => function.Name);
-    var kept = ModuleReachability.Compute(after, roots).LiveFunctions;
-    return kept.Count == after.Functions.Count ? after : after with { Functions = [.. after.Functions.Where(kept.Contains)] };
+    var reached = ModuleReachability.Compute(before, options: new() { AllGlobalsLive = false });
+    var functions = before.Functions.Where(function => !reached.LiveFunctions.Contains(function)).Select(function => function.Name);
+    var read = reached.LiveGlobals.Select(global => global.Name).ToHashSet(StringComparer.Ordinal);
+    var globals = after.Globals.Where(global => !read.Contains(global.Name)).Select(global => global.Name);
+    var kept = ModuleReachability.Compute(after, functions, new() { AllGlobalsLive = false, GlobalRoots = globals.ToHashSet(StringComparer.Ordinal) });
+    return kept.LiveFunctions.Count == after.Functions.Count && kept.LiveGlobals.Count == after.Globals.Count
+      ? after
+      : after with { Functions = [.. after.Functions.Where(kept.LiveFunctions.Contains)], Globals = [.. after.Globals.Where(kept.LiveGlobals.Contains)] };
   }
 
   private static bool IsCandidate(IrFunction function, bool ofAnySize)

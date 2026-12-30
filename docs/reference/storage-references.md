@@ -113,8 +113,9 @@ Both are checked against the interpreter on the same modules, results and traps 
   which every call inside the module calls directly (`ReferenceLegalization.Exported`); one that takes
   a parameter by `ref` or `out` is refused by name, since a caller outside the module has no reference
   to pass.
-- **JVM bytecode** (#3104) writes a reference to a number or truth value as two parameters, an array and
-  an index: `Mix(ref ulong a, ref ulong b)` is `Mix(long[] a, int aAt, long[] b, int bAt)`. An element
+- **JVM bytecode** (#3104) writes a reference to a number, a truth value, an array or an object (#4277) as two parameters, an array and
+  an index: `Mix(ref ulong a, ref ulong b)` is `Mix(long[] a, int aAt, long[] b, int bAt)`,
+  and `Swap(ref uint[] a, ref uint[] b)` is `Swap(int[][] a, int aAt, int[][] b, int bAt)`. An element
   is passed as its array and its index, which is checked at the call; a variable whose reference is
   passed lives in an array of one element from its declaration on, and a value passed `in` goes into one of
   its own. Nothing is boxed, no closure is made, and two references to one place see each other's

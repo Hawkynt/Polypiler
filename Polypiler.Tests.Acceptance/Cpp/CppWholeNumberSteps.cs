@@ -9,10 +9,10 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Cpp;
 
 /// <summary>
-/// The modules of <c>tests/features/lang/cpp/be-cpp-whole-numbers.feature</c> (#3480): <c>polypiler translate</c>
+/// The modules of <c>tests/features/lang/cpp/be-cpp-whole-numbers.feature</c> (#3480) and <c>be-cpp-word-numbers.feature</c> (#4264): <c>polypiler translate</c>
 /// from JavaScript, the text of the C++, the build with every warning an error and the run.
 /// </summary>
-[Binding, Scope(Feature = "C++ computes whole numbers with integers")]
+[Binding, Scope(Feature = "C++ computes whole numbers with integers"), Scope(Feature = "C++ holds numbers only words are read of in words")]
 public sealed class CppWholeNumberSteps : IDisposable {
 
   private readonly string _folder = Directory.CreateTempSubdirectory("polypiler-cpp-whole-").FullName;
