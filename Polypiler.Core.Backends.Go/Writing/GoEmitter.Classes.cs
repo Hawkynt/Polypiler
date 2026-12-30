@@ -61,7 +61,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether Go writes a class: one of the module that derives from nothing but such classes and exceptions of the library.</summary>
     private static bool IsClass(IrTypeDeclaration declaration)
-      => declaration is IrClassType { IsLibrary: false, Builtin: null } type && (type.Base is null || IsLibraryException(type.Base) || IsClass(type.Base));
+      => declaration is IrClassType { IsLibrary: false } type && (type.Base is null || IsLibraryException(type.Base) || IsClass(type.Base));
 
     /// <summary>The topmost class of the module a class derives from, or itself: what an exception of the library is to it, an <c>error</c>, is no struct to embed.</summary>
     private static IrClassType RootOf(IrClassType type) => type.Lineage.Last(ancestor => !IrExceptionClass.IsLibrary(ancestor));

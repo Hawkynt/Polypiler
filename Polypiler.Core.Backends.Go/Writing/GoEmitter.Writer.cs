@@ -352,6 +352,8 @@ public static partial class GoEmitter {
           return this.UnionTypeOf(union);
         case { IsLazySequence: true, Element: { } produced }:
           return this.SequenceTypeOf(produced);
+        case { IsCursor: true, Element: { } stepped }:
+          return new GoStar(new GoInstance(this.Helper(GoHelpers.Cursor), [this.TypeOf(stepped)]));
         default:
           this.Refuse(TypeUnsupportedDescriptor, $"type '{type}' has no Go representation in profile '{profile.Name}'");
           return new GoIdent("any");

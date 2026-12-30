@@ -122,8 +122,8 @@ methods of objects as function values by Go's method values (#3714),
 async functions whose tasks are awaited where they are made as functions that block (#3725),
 [bounded pointers](../reference/pointers.md#go-backend) as slices and positions in them (#3696),
 [iterator methods and generators](../reference/sequences.md#go-backend) as `iter.Seq` and range clauses,
-below Go 1.23 as functions that take the body of the loop (#3686);
+below Go 1.23 as functions that take the body of the loop (#3686),
+[iterators stepped by `next`](../reference/sequences.md#cursors) from Go 1.23 on (#4454);
 what has no form in Go,
-as a cursor,
 is `PLY2150`/`PLY2151`/`PLY2160`/`PLY2170`.
 See [Go backend](../architecture/GO-BACKEND.md) and [Go frontend](../architecture/GO-FRONTEND.md).

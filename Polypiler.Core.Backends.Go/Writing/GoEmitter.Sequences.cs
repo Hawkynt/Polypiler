@@ -26,6 +26,9 @@ public static partial class GoEmitter {
     /// <summary>What code that runs beside a suspended iterator may change, by the list and whether an element counts.</summary>
     private readonly Dictionary<(IrType List, bool Elements), bool> _changedBetween = [];
 
+    /// <summary>Whether a function of the module opens or steps a cursor, once it was asked.</summary>
+    private bool? _stepsCursors;
+
     /// <summary>The type of a sequence: <c>iter.Seq[T]</c>, and below Go 1.23 the function type that is.</summary>
     private GoExpr SequenceTypeOf(IrType element) => this.Has(GoCapabilities.RangeOverFunc)
       ? new GoInstance(Member("iter", "Seq"), [this.TypeOf(element)])
@@ -161,7 +164,8 @@ public static partial class GoEmitter {
 
     /// <summary>
     /// Whether what runs beside a suspended iterator of the module may change a list of a type: the body of any loop over
-    /// a sequence, or of any iterator. An append to a list nothing else can reach yet changes none that is looped over.
+    /// a sequence, or of any iterator, and everything where the module steps cursors, which stay open between two statements
+    /// of any function. An append to a list nothing else can reach yet changes none that is looped over.
     /// </summary>
     private bool MayChangeBetween(IrType list, bool elements) {
       if (this._changedBetween.TryGetValue((list, elements), out var known))
@@ -169,9 +173,10 @@ public static partial class GoEmitter {
 
       // All of it is asked here: a sequence inside it adds nothing.
       this._changedBetween[(list, elements)] = false;
+      this._stepsCursors ??= this._module.Functions.Any(function => IrTree.Nodes(function.Body).Any(node => node is IrCursor));
       return this._changedBetween[(list, elements)] = this._module.Functions.Any(function => {
         var statements = AllStatements(function.Body).ToList();
-        IEnumerable<IrStmt> beside = IrSequences.IsIterator(function) ? statements : statements.OfType<IrForEachSequence>().SelectMany(loop => AllStatements(loop.Body));
+        IEnumerable<IrStmt> beside = this._stepsCursors.Value || IrSequences.IsIterator(function) ? statements : statements.OfType<IrForEachSequence>().SelectMany(loop => AllStatements(loop.Body));
         var appends = GoPrivateLists.Appends(function);
         return this.MayChange(beside.Where(statement => !appends.Contains(statement)).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes), list, elements);
       });

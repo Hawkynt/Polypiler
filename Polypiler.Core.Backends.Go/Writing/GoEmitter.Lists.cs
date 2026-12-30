@@ -312,7 +312,7 @@ public static partial class GoEmitter {
     /// <summary>Whether an expression may change a list of a type without a function of the module, or runs what nothing is known of.</summary>
     private bool ChangesItself(IrExpr node, IrType list, bool elements) => node is IrCollection operation
       ? (elements ? IrCollections.Mutates(operation.Op) : IrCollections.Invalidates(operation.Op) && operation.Op != IrCollectionOp.ListSet) && operation.Arguments[0].Type == list
-      : (node is IrInvoke invoke && this.RunBy(invoke) is null) || (node is IrMethodCall { Kind: IrMethodCallKind.Interface } && !this.Reached(node).Any()) || (node.Type.IsLazySequence && this.MayChangeBetween(list, elements));
+      : (node is IrInvoke invoke && this.RunBy(invoke) is null) || (node is IrMethodCall { Kind: IrMethodCallKind.Interface } && !this.Reached(node).Any()) || ((node.Type.IsLazySequence || node is IrCursor { Op: IrCursorOp.MoveNext }) && this.MayChangeBetween(list, elements));
 
     /// <summary>Whether a call of a function value may change a list of a type.</summary>
     private bool MayChange(IrInvoke invoke, IrType list, bool elements) {

@@ -114,6 +114,7 @@ public static partial class GoEmitter {
         this._exact[conversion] = number;
 
       this.FindIndexes(function.Body);
+      this._stepped.UnionWith(Stepped(function));
 
       foreach (var node in IrTree.Nodes(function.Body))
         if (node is IrLocalRef reference)
@@ -407,7 +408,7 @@ public static partial class GoEmitter {
       if (this._slices.Contains(local))
         return [new GoAssign([Name(name)], ":=", [this.MadeItems((IrCollection)given)])];
 
-      var initializer = this.As(given, this.PlaceType(local));
+      var initializer = this.As(this.Opened(local, given), this.PlaceType(local));
 
       if (initializer is IrConditional choice && !this.IsLookup(choice)) {
         // The variable is zero as it is declared: only the other arm assigns it.
@@ -452,7 +453,7 @@ public static partial class GoEmitter {
       if (!this._read.Contains(local))
         return this.Effect(value);
 
-      value = this.As(value, this.PlaceType(local));
+      value = this.As(this.Opened(local, value), this.PlaceType(local));
       var target = Name(this.LocalName(local));
       if (value is IrConditional choice && !this.IsLookup(choice)) {
         var written = this.AssignChoice(target, choice, this.PlaceType(local)).ToList();
@@ -623,7 +624,7 @@ public static partial class GoEmitter {
         }
         case IrCall { Function: var called } call when !this._functions.ContainsKey(called) && IrExceptionClass.ConstructorOf(called) is { } library:
           return this.Initialized(call, library);
-        case IrCall or IrMethodCall or IrInvoke or IrThrowExpression:
+        case IrCall or IrMethodCall or IrInvoke or IrThrowExpression or IrCursor { Op: IrCursorOp.MoveNext }:
         case IrIntrinsic change when ChangesElements(change):
           return [new GoExprStmt(this.Expression(expression))];
         case IrConst or IrStrConst or IrConstRef or IrLocalRef or IrGlobalRef or IrRefLoad:

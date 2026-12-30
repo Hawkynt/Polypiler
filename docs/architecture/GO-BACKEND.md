@@ -817,6 +817,16 @@ over a sequence, or an iterator, of the module may change a list of the type; an
 count. A generator object kept in a variable is `plySinglePass`: `iter.Pull` holds its place between the loops, and a
 loop that ends stops it, as `for…of` closes a generator. A sequence of strings that may be `null` is `PLY2151`.
 
+A [cursor](../reference/sequences.md#cursors), the iterator Python's `next` steps, is a `*plyCursor[T]` (#4454): the
+method `moveNext`, and the field `current` with the value of the last step. An array is stepped by an index; every
+other sequence by the coroutine `iter.Pull` makes, which is `PLY2151` below `go1.23`. A local with a generator object
+that is stepped as well as looped over holds its cursor, and `plyRemaining` is the loop over it, which closes it.
+While a cursor is open the program goes on in any function, so in a module that steps one every function counts as
+code that runs beside a suspended iterator: a loop that yields the elements of a list reads its length at every pass
+where some function changes such a list. Nothing closes a cursor, so one that is left before its end keeps its
+coroutine until the program ends: ending it from a finalizer would run its `finally` blocks beside the program, and
+close the generator objects it reads from.
+
 ## Views
 
 A [view](../reference/views.md) or memory of an array is a slice `[]T` of the same memory (#2950), a memory
