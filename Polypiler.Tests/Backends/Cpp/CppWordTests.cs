@@ -402,7 +402,7 @@ public sealed class CppWordTests {
     private string Value(int depth, params string[] names) {
       string Any() => names[random.Next(names.Length)];
       string Inner() => this.Value(depth + 1, names);
-      return random.Next(depth > 3 ? 2 : 15) switch {
+      return random.Next(depth > 3 ? 2 : 17) switch {
         0 => Any(),
         1 => this.Constant(),
         2 or 3 or 4 => $"(({Inner()} {"+-*"[random.Next(3)]} {Inner()}) & M)",
@@ -415,6 +415,7 @@ public sealed class CppWordTests {
         11 => $"((~{Inner()}) & 0xFFFFn)",
         12 => $"({Inner()} {(random.Next(2) == 0 ? "/" : "%")} {random.Next(1, 99)}n)",
         13 => $"({Inner()} {(random.Next(2) == 0 ? "<" : "===")} {Inner()} ? {Any()} : {this.Constant()})",
+        14 or 15 => $"(({Inner()} >> {random.Next(70)}n) & {(random.Next(2) == 0 ? "0xFFn" : "0xFFFFFFFFn")})",
         _ => $"(- {Inner()})"
       };
     }

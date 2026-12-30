@@ -21,9 +21,45 @@ internal sealed class CppWordCounters {
 
   private readonly Func<IrCall, bool> _givesBack;
 
+  /// <summary>The values the variables of the function that is looked at are given, for those of which its statements show every write.</summary>
+  private Dictionary<IrLocal, List<IrExpr>> _given = [];
+
+  /// <summary>The numbers the parameters of the function that is looked at can be.</summary>
+  private Dictionary<IrLocal, (long Least, long Most)> _parameters = [];
+
   /// <summary>Knows no counter yet.</summary>
   /// <param name="givesBack">Whether a call gives back its argument, or throws where that has a fraction.</param>
   public CppWordCounters(Func<IrCall, bool> givesBack) => this._givesBack = givesBack;
+
+  /// <summary>Begins with a function.</summary>
+  /// <param name="function">The function.</param>
+  /// <param name="hidden">The variables something else than its statements reads or writes.</param>
+  /// <param name="arguments">The numbers each of its parameters is given, <see langword="null"/> for one that is not known; none where not every call is.</param>
+  public void Begin(IrFunction function, IReadOnlySet<IrLocal> hidden, IReadOnlyList<(long Least, long Most)?> arguments) {
+    var writes = IrBodies.Writes(function.Body);
+    this._parameters = function.Parameters.Zip(arguments).Where(pair => pair.Second is not null && !hidden.Contains(pair.First) && !writes.ContainsKey(pair.First)).ToDictionary(pair => pair.First, pair => pair.Second!.Value);
+    this._given = [];
+    foreach (var writing in IrBodies.Statements(function.Body).Where(statement => statement is IrDeclare or IrAssign).GroupBy(statement => statement is IrDeclare declaration ? declaration.Local : ((IrAssign)statement).Local)) {
+      var values = writing.Select(statement => statement is IrDeclare declaration ? declaration.Initializer : ((IrAssign)statement).Value).ToList();
+      if (!hidden.Contains(writing.Key) && !function.Parameters.Contains(writing.Key) && !values.Contains(null) && writes.GetValueOrDefault(writing.Key) == writing.Count(statement => statement is IrAssign))
+        this._given[writing.Key] = values!;
+    }
+  }
+
+  /// <summary>
+  /// The numbers the parameters of some functions are given, where every call gives a constant, as <c>getByte(x, 3)</c> does.
+  /// </summary>
+  /// <param name="functions">The functions of which every call is known.</param>
+  /// <param name="calls">Every call of the module, with the name of its function.</param>
+  public static Dictionary<string, (long Least, long Most)?[]> Arguments(IReadOnlyDictionary<string, IrFunction> functions, IEnumerable<(string Function, IrExpr Call)> calls) {
+    var given = new Dictionary<string, (long Least, long Most)?[]>(StringComparer.Ordinal);
+    foreach (var (name, call) in calls.Where(call => functions.ContainsKey(call.Function))) {
+      var numbers = IrTree.Operands(call).Select(Number).Select(number => number is { } value ? (value, value) : ((long Least, long Most)?)null).ToArray();
+      given[name] = given.TryGetValue(name, out var before) ? [.. before.Zip(numbers, (one, other) => one is var (a, b) && other is var (c, d) ? (Math.Min(a, c), Math.Max(b, d)) : ((long, long)?)null)] : numbers;
+    }
+
+    return given;
+  }
 
   /// <summary>Notes the counts of the shifts in an expression where it stands.</summary>
   /// <param name="shift">The expression, without what is inside of it.</param>
@@ -80,8 +116,9 @@ internal sealed class CppWordCounters {
     _ => null
   };
 
-  /// <summary>A number the end of a loop is never above: a constant, or the smaller of one and anything.</summary>
+  /// <summary>A number the end of a loop is never above: a constant, the smaller of one and anything, or a variable that is only given such.</summary>
   private long? MostBelow(IrExpr end) => end switch {
+    IrLocalRef { Local: var local } when this._given.Remove(local, out var values) => this.MostGiven(local, values),
     IrIntrinsic { Op: IrIntrinsicOp.Min, Arguments: [var left, var right] } => (this.MostBelow(left), this.MostBelow(right)) switch {
       ( { } a, { } b) => Math.Min(a, b),
       var (a, b) => a ?? b
@@ -92,12 +129,19 @@ internal sealed class CppWordCounters {
     _ => Number(end)
   };
 
+  /// <summary>A number none of the values of a variable is above, which is not looked into again on the way.</summary>
+  private long? MostGiven(IrLocal local, List<IrExpr> values) {
+    var ends = values.Select(this.MostBelow).ToList();
+    this._given[local] = values;
+    return ends.Contains(null) ? null : ends.Max();
+  }
+
   private static bool IsCounter(IrExpr value, IrLocal counter) => value is IrLocalRef { Local: var local } && local == counter
     || value is IrConvert { Operand: { Type: var from } operand, Type: var to } && (to.IsFloat || from.IsInteger && to.IsInteger && to.IsSigned && to.Bits >= from.Bits) && IsCounter(operand, counter);
 
   private (long Least, long Most)? RangeOf(IrExpr value) {
     var range = value switch {
-      IrLocalRef { Local: var local } => this._counters.TryGetValue(local, out var known) ? known : null,
+      IrLocalRef { Local: var local } => this._counters.TryGetValue(local, out var known) || this._parameters.TryGetValue(local, out known) ? known : null,
       IrConvert { Operand: var operand } => this.RangeOf(operand),
       IrCall { Arguments: [var argument] } call when this._givesBack(call) => this.RangeOf(argument),
       IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.AddChecked } sum when this.RangeOf(sum.Left) is var (a, b) && this.RangeOf(sum.Right) is var (c, d) => (a + c, b + d),
