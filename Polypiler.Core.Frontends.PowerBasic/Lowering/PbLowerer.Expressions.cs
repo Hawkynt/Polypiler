@@ -114,6 +114,7 @@ internal sealed partial class PbLowerer {
     PbInteger literal => IntegerLiteral(literal),
     PbFloat literal => FloatLiteral(literal),
     PbString literal => new(new IrStrConst(literal.Value), PbType.String),
+    PbAsmCondition condition => this.AsmCondition(condition),
     PbParenthesized parenthesized => this.Expression(parenthesized.Inner),
     PbName name => this.NameValue(name),
     PbCall { Target: PbMember } call => this.PlaceOf(call) is { Fields: null } element ? this.Read(element) : throw this.Unresolved(call.At, "a record is no value here"),
@@ -343,7 +344,7 @@ internal sealed partial class PbLowerer {
       if (!left.Type.IsString || !right.Type.IsString)
         throw this.Unresolved(binary.At, $"type mismatch: '{binary.Operator}' of a {left.Type} and a {right.Type}");
       if (op == "+")
-        return new(Concat(left.Expr, right.Expr), PbType.String);
+        return this.Limited(Concat(this.Unlimited(left.Expr), this.Unlimited(right.Expr)));
       if (Relation(op) is { } relation)
         return Comparison(new IrBinary(relation, Intrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, left.Expr, right.Expr), Int32(0)));
       throw this.Mismatch(binary.At, binary.Operator, PbType.String);
@@ -781,6 +782,11 @@ internal sealed partial class PbLowerer {
     switch (expression) {
       case PbName { Name: var name } when name.StartsWith('%'):
         return null;
+      case PbResult statement:
+        // PowerBASIC 3.50 takes FUNCTION = only in a FUNCTION; elsewhere, in DEF FN too, it is error 446
+        return this._scope.Signature is { IsFunction: true, IsDefFn: false }
+          ? new PbSlotPlace(this._scope.Result!)
+          : throw this.Unresolved(statement.At, "FUNCTION = stands only in a FUNCTION (PowerBASIC's error 446, FUNCTION expected)");
       case PbName name:
         if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && function.Name.Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
           return new PbSlotPlace(result);
@@ -902,7 +908,8 @@ internal sealed partial class PbLowerer {
 
   /// <summary>A call of one of the frontend's helpers, whose parameters are all passed by value.</summary>
   private PbValue CallHelper(string name, params PbValue[] arguments) {
-    var helper = this.Helper(name);
+    // the memory of a program that calls the string manager holds the characters of its strings too
+    var helper = this.Helper(this._callsStrings && name is "PlyAsmPeek" or "PlyAsmPoke" or "PlyPeek" or "PlyPoke" or "PlyPeekAt" or "PlyPokeAt" ? name + "S" : name);
     this.Request(helper);
     var lowered = arguments.Select((argument, index) => this.Converted(argument, helper.Parameters[index].Type, default)).ToList();
     return new(new IrCall(helper.IrName, helper.Returns?.Ir ?? IrType.Void, lowered), helper.Returns ?? PbType.Integer);

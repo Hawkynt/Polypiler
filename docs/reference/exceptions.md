@@ -284,12 +284,14 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   everywhere, where .NET takes the one of the platform. The parameter name has to be a constant and the
   message must not be nullable; `ParamName` and `ActualValue` cannot be read. The C# backend still writes the
   message of an `ArgumentOutOfRangeException` as its parameter name (#3040).
-  `System.IO.InvalidDataException`, which no operation of the IR throws, is a class the
-  module declares (#2913): sealed, derived from `Exception`, with those of its three constructors the
+  `System.IO.InvalidDataException` and `System.IO.EndOfStreamException`, which no operation of the IR throws,
+  are classes the module declares (#2913, #3934): sealed, derived from `Exception`, with those of their three constructors the
   source calls and .NET's text for one made without a message. The module then carries the caveat
   **`cs-exception-class`**: a caller outside it that catches the class of .NET does not catch the
-  module's, one that catches `System.Exception` does. Any other library exception class - `IOException`
-  and those derived from it among them, since a host operation throws `IoError` -
+  module's, one that catches `System.Exception` does. A module that sorts by a comparison of the source carries
+  **`cs-sort`** (#3937): what the comparison throws leaves the sort as it is, where .NET wraps it in an
+  `InvalidOperationException`. Any other library exception class - `IOException`,
+  the base class of `EndOfStreamException` in .NET, and the others derived from it among them, since a host operation throws `IoError` -
   and any other member of an exception are refused by name (`PLY1002`).
 - **JavaScript:** `try`, `catch (e)`, `catch`, `finally`, `throw`, classes that `extend Error` with
   `super(m)` and `super(m, { cause })`, such a class without a constructor down to `Error`, whose implicit
@@ -398,6 +400,28 @@ follows the scope, otherwise of a function literal ([Go backend](../architecture
 - **JavaScript frontend:** a `try … finally` that disposes is an `IrTry` and stays one, also in C#
   (recovering `using` from it is O0257). A `using` or `await using` declaration is the parser's syntax
   error (`PLY1100`), a `[Symbol.dispose]` or `[Symbol.asyncDispose]` method of a class `PLY1102`.
+
+## C++
+
+C++ throws an exception as a value and a handler names it by a reference (#4095). An exception class of the module is a
+class with its base class, its fields and its constructors: `Above` over `Exception` derives from `std::runtime_error`,
+one over a library class from the class of `std` the backend throws for that one. A class that only hands its message on
+is written in the header alone.
+
+| IR | C++ |
+| --- | --- |
+| `catch Above e` | `catch (const Above& e)`; without `const` where the handler writes a field |
+| a parameter of an exception class | `const Above& e` |
+| `e is Below`, `((Below)e).Extra` | `dynamic_cast<const Below*>(&e) != nullptr`, `dynamic_cast<const Below&>(e).extra` |
+| the throw of what the handler has caught | `throw;` |
+| a variable, a result | a value: `Above e = Above("m", 3);`; another name of an exception that a handler or a parameter names is a reference, `const Above& k = e;` |
+
+An assignment copies an exception, while the IR has two names of one object. The backend therefore refuses with
+`PLY1450`, each by name: an exception kept where its class is not known (a copy of it as its base class would lose the
+rest), a write to one that has two names, `null` for an exception, a container or a field that holds one, a closure over
+the exception of a handler, a method, a static field, an interface or a container among the members of an exception
+class, and a test for a library class `std` has no class of its own for. An inner exception that nobody reads is left out with its parameters; one that is read is refused. An
+optional may be given a new exception and be tested for one; what it holds cannot be worked with.
 
 ## Perl
 

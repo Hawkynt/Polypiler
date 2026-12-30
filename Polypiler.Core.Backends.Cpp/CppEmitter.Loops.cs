@@ -56,7 +56,7 @@ public static partial class CppEmitter {
 
       var pad = Indent(indent);
       var unused = CollectReferencedLocals(each.Rest).Contains(each.Element) ? "" : "[[maybe_unused]] ";
-      text.Append(pad).Append("for (").Append(unused).Append(this.TypeOf(each.Element)).Append(' ').Append(this.LocalName(each.Element))
+      text.Append(pad).Append("for (").Append(unused).Append(this._forms.RowOf(this.FunctionName, each.Element) is null ? this.TypeOf(each.Element) : this.RowReference(each.Element)).Append(' ').Append(this.LocalName(each.Element))
         .Append(" : ").Append(CppText.Alone(this.EmitHeld(each.Sequence))).Append(") {\n");
       this.EmitBlockStatements(each.Rest, text, indent + 1);
       text.Append(pad).Append("}\n");

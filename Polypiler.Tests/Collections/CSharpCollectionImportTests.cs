@@ -64,7 +64,6 @@ public sealed class CSharpCollectionImportTests {
   [TestCase("public static int F() { var q = new System.Collections.Generic.Queue<int>(); return q.Count; }", "Queue<int>")]
   [TestCase("public static int F() { var l = new System.Collections.Generic.HashSet<int>(new System.Collections.Generic.HashSet<int>()); return l.Count; }", "new HashSet<int>(System.Collections.Generic.HashSet<int>)")]
   [TestCase("public static int F() { var d = new " + Dictionary + "<string, int>(System.StringComparer.Ordinal); return d.Count; }", "new Dictionary<string, int>(System.StringComparer)")]
-  [TestCase("public static int F() { var l = new System.Collections.Generic.List<int>(); l.Sort(); return l.Count; }", "List<int>.Sort")]
   [TestCase("public static int F() { var l = new System.Collections.Generic.List<int>(); return l.Capacity; }", "List<int>.Capacity")]
   [TestCase("public static bool F() { var d = new " + Dictionary + "<int, int>(); return d.TryGetValue(1, out var v); }", "Dictionary<int, int>.TryGetValue")]
   [TestCase("public static int F() { var d = new " + Dictionary + "<int, int>(); foreach (var e in d) { var x = e; } return 0; }", "KeyValuePair<int, int>")]
