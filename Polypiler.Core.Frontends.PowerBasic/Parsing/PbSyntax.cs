@@ -37,6 +37,12 @@ internal sealed record PbVariable(string Name, string Suffix, IReadOnlyList<PbBo
   /// </summary>
   public IReadOnlyList<PbExpr>? Elements { get; init; }
 
+  /// <summary>pb36's <c>DIM x [AS type] = value</c>: the value the variable starts with, <see langword="null"/> for none.</summary>
+  public PbExpr? Initializer { get; init; }
+
+  /// <summary>Whether the variable takes its type from its initializer: it has one, and neither a suffix nor an <c>AS</c> type.</summary>
+  public bool Inferred => this.Initializer is not null && this.Type is null && this.Suffix.Length == 0;
+
 }
 
 /// <summary>A parameter of a procedure.</summary>

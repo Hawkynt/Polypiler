@@ -205,6 +205,7 @@ and reads array initializer literals `DIM a%() = {10,
 ..b}`,
 typing an array without suffix or type from its widest element (#4127),
 `FOR EACH v IN` an array (#4134),
+`DIM x [AS type] = value` with the type inferred as PB-Compiler infers it and `FUNCTION f(...) = expression` (#4143),
 and `TYPE` members `SUB` and `FUNCTION` called as `o.M` with the record as `THIS` (#4177).
 Not yet:
 devices,
@@ -370,6 +371,9 @@ a list literal fills a new list,
 the text of an integer is `LTRIM$(STR$(...))` and of a double ECMA-262's shortest digits (`PlyFmtD$`,
 an exact decimal expansion of its rounding interval in limbs of nine digits,
 #2836),
+but a double that is an integer by its form,
+such as an index plus one,
+takes the integer's text (#3623),
 and a string that may be `null` holds `CHR$(0, 110, 117, 108, 108, 0)` in its place,
 which every operation but equality checks for (`PlyNotNull$`,
 error 91).

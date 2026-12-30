@@ -97,7 +97,7 @@ public sealed class CSharpViewCastTests {
   [TestCase("return Wide((ReadOnlySpan<int>)[.. a]) + n;", "a spread of byte[] in ReadOnlySpan<int>")]
   [TestCase("return ((int[])(n > 0 ? [1] : [2])).Length;", "is not supported yet")]
   [TestCase("return ((ReadOnlySpan<char>)\"abc\").Length + n;", "System.ReadOnlySpan<char>")]
-  [TestCase("return ((ReadOnlySpan<bool>)new bool[2]).Length + n;", "System.ReadOnlySpan<bool>")]
+  [TestCase("var held = new bool[2]; return ((ReadOnlySpan<bool>)held).Length + n;", "System.ReadOnlySpan<bool>")]
   public void OtherElements_AreRefused(string body, string named) => IsRefused(Source(body), named);
 
   /// <summary>Test design 5: a class with an operator of its own.</summary>
