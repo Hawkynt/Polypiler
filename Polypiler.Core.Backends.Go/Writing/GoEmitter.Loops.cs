@@ -77,8 +77,8 @@ public static partial class GoEmitter {
     /// Whether a step of a loop may come behind a change of a list or a map of a type in its body. A body that waits
     /// for its consumer is changed beside the loop as well, and no jump of its own leaves then.
     /// </summary>
-    private bool MayChangeBeforeAStep(IrBlock body, IrType type, bool elements)
-      => this.MayChange(body, type, elements, true) && (IrSequences.Suspends(body) || this.StepsBehindAChange(body.Statements, type, elements));
+    private bool MayChangeBeforeAStep(IrForEachCollection loop, bool elements)
+      => this.Beside(loop, () => this.MayChange(loop.Body, loop.Collection.Type, elements, true) && (IrSequences.Suspends(loop.Body) || this.StepsBehindAChange(loop.Body.Statements, loop.Collection.Type, elements)));
 
     private bool StepsBehindAChange(IReadOnlyList<IrStmt> statements, IrType type, bool elements) {
       for (var index = 0; index < statements.Count; ++index) {

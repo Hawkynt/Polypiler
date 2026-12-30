@@ -16,6 +16,15 @@ public static partial class GoEmitter {
     /// <summary>The operations that change a collection nothing but its own variable can reach yet.</summary>
     private readonly HashSet<IrExpr> _ownChanges = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>The changes of collections their own function made (#4465): of one a loop calls, it did so after the loop began.</summary>
+    private readonly HashSet<IrExpr> _madeChanges = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The changes in the body of a loop of collections made beside the one it goes over (#4465), by the loop.</summary>
+    private readonly Dictionary<IrStmt, HashSet<IrExpr>> _changesBeside = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>While a loop is asked about, the changes in its body of collections it does not go over.</summary>
+    private HashSet<IrExpr> _ofOthers = [];
+
     /// <summary>Whether a call of a function value of a number of parameters may change a list of a type.</summary>
     private readonly Dictionary<(int Parameters, IrType List, bool Elements, bool IsWalked), bool> _changingValues = [];
 
@@ -268,7 +277,7 @@ public static partial class GoEmitter {
     private IReadOnlyList<GoStmt> ForEachList(IrForEachCollection loop) {
       var type = loop.Collection.Type;
       var isChecked = loop.Mode == EnumerationMode.Checked;
-      var changes = isChecked ? this.MayChangeBeforeAStep(loop.Body, type, true) : this.MayChange(loop.Body, type, false, true);
+      var changes = isChecked ? this.MayChangeBeforeAStep(loop, true) : this.MayChange(loop, false);
       if (changes && isChecked)
         this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'a checked loop over a {type} whose body may change such a list' cannot be emitted as Go in profile '{profile.Name}'");
 
@@ -311,11 +320,22 @@ public static partial class GoEmitter {
     /// Where <paramref name="isWalked"/> says that a loop goes over the list, which it holds itself, a change of a collection nothing but its own variable can reach yet is none of that list.
     /// </summary>
     private bool MayChange(IEnumerable<IrExpr> nodes, IrType list, bool elements, bool isWalked)
-      => nodes.Any(node => this.ChangesItself(node, list, elements, isWalked) || this.Reached(node).Any(function => this.MayChange(function, list, elements, isWalked)) || (node is IrInvoke invoke && this.MayChange(invoke, list, elements, isWalked)));
+      => nodes.Any(node => this.ChangesItself(node, list, elements, isWalked, this._ofOthers) || this.Reached(node).Any(function => this.MayChange(function, list, elements, isWalked)) || (node is IrInvoke invoke && this.MayChange(invoke, list, elements, isWalked)));
 
-    /// <summary>Whether an expression may change a list of a type without a function of the module, or runs what nothing is known of.</summary>
-    private bool ChangesItself(IrExpr node, IrType list, bool elements, bool isWalked) => node is IrCollection operation
-      ? (elements ? IrCollections.Mutates(operation.Op) : IrCollections.Invalidates(operation.Op) && operation.Op != IrCollectionOp.ListSet) && operation.Arguments[0].Type == list && !(isWalked && this._ownChanges.Contains(operation))
+    /// <summary>Whether the body of a loop may change the collection it goes over.</summary>
+    private bool MayChange(IrForEachCollection loop, bool elements) => this.Beside(loop, () => this.MayChange(loop.Body, loop.Collection.Type, elements, true));
+
+    /// <summary>Asks about a loop, the changes of collections it does not go over left out (#4465).</summary>
+    private bool Beside(IrForEachCollection loop, Func<bool> asks) {
+      this._ofOthers = this._changesBeside.GetValueOrDefault(loop, []);
+      var answer = asks();
+      this._ofOthers = [];
+      return answer;
+    }
+
+    /// <summary>Whether an expression may change a list of a type without a function of the module, or runs what nothing is known of; <paramref name="ofOthers"/> are changes of collections no loop asked about goes over.</summary>
+    private bool ChangesItself(IrExpr node, IrType list, bool elements, bool isWalked, IReadOnlySet<IrExpr> ofOthers) => node is IrCollection operation
+      ? (elements ? IrCollections.Mutates(operation.Op) : IrCollections.Invalidates(operation.Op) && operation.Op != IrCollectionOp.ListSet) && operation.Arguments[0].Type == list && !(isWalked && (this._ownChanges.Contains(operation) || ofOthers.Contains(operation)))
       : (node is IrInvoke invoke && this.RunBy(invoke) is null) || (node is IrMethodCall { Kind: IrMethodCallKind.Interface } && !this.Reached(node).Any()) || ((node.Type.IsLazySequence || node is IrCursor { Op: IrCursorOp.MoveNext }) && this.MayChangeBetween(list, elements));
 
     /// <summary>Whether a call of a function value may change a list of a type.</summary>
@@ -349,7 +369,7 @@ public static partial class GoEmitter {
       var open = new Queue<IEnumerable<IrExpr>>([nodes]);
       while (open.TryDequeue(out var next))
         foreach (var node in next) {
-          if (this.ChangesItself(node, list, elements, isWalked))
+          if (this.ChangesItself(node, list, elements, isWalked, this._madeChanges))
             return true;
 
           foreach (var name in this.Reached(node).Where(functions.Add))

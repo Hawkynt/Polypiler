@@ -622,8 +622,13 @@ a field or a global.
 
 A change of a list, a map or a set is none of the one a loop goes over where nothing but its own variable can reach
 it yet (#4457, `Writing/GoPrivateLists.cs`): the declaration of the variable made it, and up to the change the
-variable stood for nothing but operations on it. So `foreach (var x in l) r.Add(x * k);` is a `range` over `*l`. A loop that counts up to a length, a key that is looked up and an operand that is read
-first may be of that very collection, so for them its changes count.
+variable stood for nothing but operations on it. So `foreach (var x in l) r.Add(x * k);` is a `range` over `*l`.
+Nor is a change through a variable that only ever gets collections made on the spot, stored or not (#4465), unless a
+closure captures the variable or a call gets it by reference: where the loop goes over a parameter nothing writes or over
+another such variable, where the variable is declared in the loop, and in a function the loop calls. So
+`if (part.Count == k) { all.Add(part); part = new List<int>(); } part.Add(x);`, Kotlin's `chunked`, stands in a `range`.
+A loop that counts up to a length, a key that is looked up and an operand that is read first may be of that very
+collection, so for them its changes count.
 
 .NET's checked loop traps at the step behind a change of the list, by a count of the changes a slice does not
 have: a loop that may take one is `PLY2160`. Where the statements from the change to the end of their block end in

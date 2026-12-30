@@ -174,11 +174,16 @@ public static partial class GoEmitter {
       // All of it is asked here: a sequence inside it adds nothing.
       this._changedBetween[(list, elements)] = false;
       this._stepsCursors ??= this._module.Functions.Any(function => IrTree.Nodes(function.Body).Any(node => node is IrCursor));
-      return this._changedBetween[(list, elements)] = this._module.Functions.Any(function => {
+      // Another run of the function the loop is in may hold the very list as its own: nothing is left out for the loop.
+      var ofOthers = this._ofOthers;
+      this._ofOthers = [];
+      var changes = this._module.Functions.Any(function => {
         var statements = AllStatements(function.Body).ToList();
         IEnumerable<IrStmt> beside = this._stepsCursors.Value || IrSequences.IsIterator(function) ? statements : statements.OfType<IrForEachSequence>().SelectMany(loop => AllStatements(loop.Body));
         return this.MayChange(beside.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes), list, elements, true);
       });
+      this._ofOthers = ofOthers;
+      return this._changedBetween[(list, elements)] = changes;
     }
 
     /// <summary>Every statement of a block, those of the closures in it as well.</summary>

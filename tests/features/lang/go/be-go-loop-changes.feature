@@ -17,3 +17,8 @@ Feature: Go backend: loops no step of which sees a change
     Given the C# source "public static class S { public static int F(System.Collections.Generic.List<int> l) { foreach (var x in l) if (x > 3) l.Add(x); return l.Count; } }"
     When their translation to Go for "go1.27" is refused
     Then the refusal contains "PLY2160"
+
+  Scenario: A list a field holds may be the one that is filled
+    Given the C# source "public static class S { static System.Collections.Generic.List<int> _k; public static int F() { var r = new System.Collections.Generic.List<int>(); _k = r; foreach (var x in _k) r.Add(x); return r.Count; } }"
+    When their translation to Go for "go1.27" is refused
+    Then the refusal contains "PLY2160"

@@ -140,7 +140,7 @@ public static partial class GoEmitter {
     private IReadOnlyList<GoStmt> ForEachMap(IrForEachCollection loop) {
       var type = loop.Collection.Type;
       var isChecked = loop.Mode == EnumerationMode.Checked;
-      if (isChecked && this.MayChangeBeforeAStep(loop.Body, type, false))
+      if (isChecked && this.MayChangeBeforeAStep(loop, false))
         this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'a checked loop over a {type} whose body may insert into such a one' cannot be emitted as Go in profile '{profile.Name}'");
 
       var isSlotted = this.IsSlotted(type);

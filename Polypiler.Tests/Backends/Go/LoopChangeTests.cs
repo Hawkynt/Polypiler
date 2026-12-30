@@ -68,6 +68,40 @@ public sealed class LoopChangeTests {
   [TestCase("public static Dictionary<int, int> F() { var r = new Dictionary<int, int>(); r[1] = 1; foreach (var p in r) r[p.Value + 1] = p.Key; return r; }", TestName = "Go own collection: the map looped over")]
   public void AChangeThatMayBeOfTheCollection_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
 
+  // #4465: a variable that only ever gets collections made on the spot holds none a parameter or another such variable does.
+  private const string Cut = "if (part.Count == k) { all.Add(part); part = new List<int>(); } part.Add(x);";
+  private const string All = "var all = new List<List<int>>(); ";
+
+  // Rows 1 and 2.
+  [TestCase("public static List<List<int>> F(List<int> l, int k) { " + All + "var part = new List<int>(); foreach (var x in l) { " + Cut + " } all.Add(part); return all; }", TestName = "Go parts: over a parameter")]
+  [TestCase("public static List<List<int>> F(int k) { " + All + "var l = new List<int>(); l.Add(k); all.Add(l); var part = new List<int>(); foreach (var x in l) { " + Cut + " } return all; }", TestName = "Go parts: over another variable of the kind")]
+  [TestCase("private static readonly List<int> _l = new List<int>(); public static List<List<int>> F(int k) { " + All + "foreach (var x in _l) { var part = new List<int>(); all.Add(part); part.Add(x); } return all; }", TestName = "Go parts: declared in the loop, over anything")]
+  [TestCase("public static List<Dictionary<int, int>> F(Dictionary<int, int> d) { var all = new List<Dictionary<int, int>>(); var part = new Dictionary<int, int>(); foreach (var p in d) { if (part.Count == 2) { all.Add(part); part = new Dictionary<int, int>(); } part[p.Key] = p.Value; } return all; }", TestName = "Go parts: a map")]
+  // Row 3.
+  [TestCase("private static readonly List<int> _l = new List<int>(); private static List<int> _k; private static int G(int x) { var r = new List<int>(); _k = r; r.Add(x); return _k.Count; } public static int F() { var s = 0; foreach (var x in _l) s += G(x); return s; }", TestName = "Go parts: in a function the loop calls")]
+  [TestCase("private static List<int> _k; public static int F(List<int> l) { Func<int, int> g = x => { var r = new List<int>(); _k = r; r.Add(x); return _k.Count; }; " + Loop, TestName = "Go parts: in a function value the loop calls")]
+  [TestCase("public static List<int> F(List<int> l, int n) { var r = new List<int>(); foreach (var x in l) { if (n > 0) r = new List<int>(); r.Add(x); if (n > 1) r.Add(F(r, n - 1).Count); } return r; }", TestName = "Go parts: in a function that calls itself")]
+  public void AChangeOfACollectionMadeHere_IsNoneForTheLoop(string members) => Assert.That(Problems(members), Is.Empty);
+
+  // Row 4.
+  [TestCase("public static List<List<int>> F(List<int> l, int k) { " + All + "var part = l; foreach (var x in l) { " + Cut + " } return all; }", TestName = "Go parts: the variable starts as the parameter")]
+  [TestCase("public static List<List<int>> F(List<int> l, int k) { " + All + "var part = new List<int>(); foreach (var x in l) { " + Cut + " if (k > 3) part = l; } return all; }", TestName = "Go parts: the variable gets the parameter")]
+  [TestCase("public static List<List<int>> F(List<int> l, int k) { " + All + "var part = new List<int>(); all.Add(part); l = part; foreach (var x in l) { " + Cut + " } return all; }", TestName = "Go parts: the parameter gets the variable")]
+  [TestCase("public static List<List<int>> F(List<int> l, int k) { " + All + "var part = new List<int>(); all.Add(part); Action a = () => l = part; a(); foreach (var x in l) { " + Cut + " } return all; }", TestName = "Go parts: a closure gives the parameter the variable")]
+  [TestCase("private static void Set(ref List<int> a, List<int> b) { a = b; } public static List<List<int>> F(List<int> l, int k) { " + All + "var part = new List<int>(); Set(ref part, l); foreach (var x in l) { " + Cut + " } return all; }", TestName = "Go parts: a call gives the variable the parameter")]
+  [TestCase("private static void Set(ref List<int> a, List<int> b) { a = b; } public static List<List<int>> F(List<int> l, int k) { " + All + "var part = new List<int>(); Set(ref l, part); foreach (var x in l) { " + Cut + " } return all; }", TestName = "Go parts: a call gives the parameter the variable")]
+  [TestCase("private static List<int> _k; public static List<List<int>> F(int k) { " + All + "var part = new List<int>(); _k = part; foreach (var x in _k) { " + Cut + " } return all; }", TestName = "Go parts: over a field that holds it")]
+  [TestCase("public static List<List<int>> F(int k) { " + All + "var part = new List<int>(); all.Add(part); foreach (var x in part) { " + Cut + " } return all; }", TestName = "Go parts: over the variable itself")]
+  [TestCase("public static List<List<int>> F(int k) { " + All + "var part = new List<int>(); all.Add(part); foreach (var x in all[0]) { " + Cut + " } return all; }", TestName = "Go parts: over an element that is it")]
+  [TestCase("private static List<int> _k; public static int F(int k) { var r = new List<int>(); _k = r; Action<int> g = x => r.Add(x); foreach (var x in _k) g(x); return r.Count; }", TestName = "Go parts: a closure changes what was made around it")]
+  [TestCase("private static void Go(Action<List<int>> a, List<int> l) => a(l); public static int F(int k) { var r = new List<int>(); r.Add(k); Go(p => { foreach (var x in p) r.Add(x); }, r); return r.Count; }", TestName = "Go parts: the parameter of a closure holds it")]
+  [TestCase("private static IEnumerable<List<int>> G() { yield return new List<int>(); } public static int F(List<int> l) { var s = 0; foreach (var x in l) { foreach (var r in G()) s += r.Count; { var r = new List<int>(); r.Add(x); s += r.Count; } } foreach (var r in G()) foreach (var x in l) r.Add(x); return s; }", TestName = "Go parts: a name that is an element of a sequence in another block")]
+  [TestCase("public static int F(List<int> l, List<List<int>> all) { foreach (var r in all) foreach (var x in l) r.Add(x); { var r = new List<int>(); r.Add(1); return r.Count; } }", TestName = "Go parts: a name that is an element of a list in another block")]
+  [TestCase("public static List<List<int>> F(List<int> l, int k) { " + All + "var part = new List<int>(); if ((part = l).Count > k) all.Add(part); foreach (var x in l) { " + Cut + " } return all; }", TestName = "Go parts: the variable gets the parameter in an expression")]
+  [TestCase("private static void G(ref List<int> l, List<int> o) { l = o; var r = new List<int>(); o.Add(1); foreach (var x in l) o.Add(x); } public static int F(List<int> l) { G(ref l, l); return l.Count; }", TestName = "Go parts: over a parameter by reference")]
+  [TestCase("private static IEnumerable<List<int>> G() { var r = new List<int>(); r.Add(1); yield return r; r.Add(2); yield return r; } public static int F() { var s = 0; foreach (var q in G()) foreach (var x in q) foreach (var z in G()) s += z.Count; return s; }", TestName = "Go parts: an iterator changes the list it gave out")]
+  public void ACollectionTheLoopMayGoOver_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
+
   // A loop that counts asks for the collection itself, not for one it goes over.
   [TestCase("for (var i = 0; i < r.Count; ++i) r[i] = 0;", "[i] = 0", TestName = "Go own collection: a counted loop that stores")]
   [TestCase("for (var i = 0; i < r.Count; ++i) if (i < 9) r.Add(5);", "i < int32(len(r))", TestName = "Go own collection: a counted loop that appends")]
