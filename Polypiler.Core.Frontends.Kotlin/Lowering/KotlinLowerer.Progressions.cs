@@ -92,15 +92,15 @@ internal sealed partial class KotlinLowerer {
       return new IrCall(this.SteppedHelper(binary, stepped), progression.Type, [progression, step]);
     }
 
-    var first = this.Expression(binary.Left, null);
-    var end = this.Expression(binary.Right, first.Type == IrType.I64 ? IrType.I64 : IrType.I32);
+    var first = this.Value(this.Expression(binary.Left, null));
+    var end = this.Value(this.Expression(binary.Right, first.Type == IrType.I64 ? IrType.I64 : IrType.I32));
     var element = first.Type == IrType.I64 || end.Type == IrType.I64 ? IrType.I64 : IrType.I32;
     bool Fits(IrExpr side) => (side.Type == IrType.I32 || side.Type == element) && !this.IsChar(side);
     if (!Fits(first) || !Fits(end))
       throw Refuse(KotlinFrontend.Type, binary, $"a range from a {Spelled(first.Type)} to a {Spelled(end.Type)} as a value is outside the imported subset: an IntRange and a LongRange are in it");
 
-    first = this.Coerce(first, element, binary.Left);
-    end = this.Coerce(end, element, binary.Right);
+    first = Widen(first, element);
+    end = Widen(end, element);
     var type = this.ProgressionType(binary, element);
     return binary.Operator switch {
       ".." => new IrCall(this.ProgressionHelper(binary, element), type, [first, end, Number(element, 1)]),
@@ -184,21 +184,33 @@ internal sealed partial class KotlinLowerer {
   /// steps from <c>first</c>, measured in <c>Long</c> for an <c>IntProgression</c> and in <c>ULong</c> for a
   /// <c>LongProgression</c> (#4328), so that no difference overflows. An empty progression contains nothing.
   /// A <c>Long</c> in an <c>IntRange</c> is the standard library's <c>ClosedRange&lt;Int&gt;.contains(Long)</c>:
-  /// between the ends; an <c>Int</c>, a <c>Short</c> or a <c>Byte</c> in a <c>LongProgression</c> is widened.
+  /// between the ends; an <c>Int</c>, a <c>Short</c> or a <c>Byte</c> in a <c>LongProgression</c> is widened. A nullable
+  /// element that holds <c>null</c> is in no progression, as <c>contains(element: Int?)</c> says.
   /// </summary>
   /// <param name="stepped">Whether the progression is written in place with a step: an <c>IntProgression</c>, no <c>ClosedRange&lt;Int&gt;</c>, so a <c>Long</c> in it is no Kotlin.</param>
   private IrExpr ProgressionContains(IrExpr progression, IrExpr value, KNode at, bool stepped = false) {
-    var element = this.Value(value);
     var of = this.ProgressionElement(progression.Type)!;
     var container = this.ProgressionOf(progression.Type, at);
+    if (value.Type is { IsOptional: true, Underlying: { IsInteger: true } underlying } && !this.IsChar(value)) {
+      var optional = this.Helper(ProgressionKey(of, $"progression contains nullable {underlying}"), IrType.Bool, [new IrLocal("progression", progression.Type), new IrLocal("value", value.Type)], parameters => [
+        new IrIf(new IrIsNone(new IrLocalRef(parameters[1])), new IrBlock([new IrReturn(new IrConst(IrType.Bool, 0))]), null),
+        new IrReturn(this.ProgressionContains(new IrLocalRef(parameters[0]), new IrUnwrap(new IrLocalRef(parameters[1])) { IsTested = true }, at, stepped))
+      ]);
+      return new IrCall(optional, IrType.Bool, [progression, value]);
+    }
+
+    var element = this.Value(value);
     if (of == IrType.I32 && element.Type == IrType.I64 && !stepped) {
-      var held = this.Once(progression, "progression");
-      IrExpr End(int index) => new IrConvert(IrType.I64, new IrFieldLoad(held, container.Fields[index]));
-      return new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.LessOrEqual, End(0), element), new IrBinary(IrBinaryOp.LessOrEqual, element, End(1)));
+      var ends = this.Helper("progression contains long", IrType.Bool, [new IrLocal("progression", progression.Type), new IrLocal("value", IrType.I64)], parameters => {
+        IrExpr End(int index) => new IrConvert(IrType.I64, new IrFieldLoad(new IrLocalRef(parameters[0]), container.Fields[index]));
+        IrExpr x = new IrLocalRef(parameters[1]);
+        return [new IrReturn(new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.LessOrEqual, End(0), x), new IrBinary(IrBinaryOp.LessOrEqual, x, End(1))))];
+      });
+      return new IrCall(ends, IrType.Bool, [progression, element]);
     }
 
     if (of == IrType.I64 && element.Type is { IsInteger: true, IsSigned: true } && !this.IsChar(element))
-      element = this.Coerce(element, IrType.I64, at);
+      element = Widen(element, IrType.I64);
 
     if (element.Type != of || this.IsChar(element))
       throw Refuse(KotlinFrontend.Type, at, $"an in test of a {Spelled(element.Type)} in an {(of == IrType.I64 ? "LongProgression" : "IntProgression")} is outside the imported subset");
@@ -246,7 +258,7 @@ internal sealed partial class KotlinLowerer {
       case ("count", []):
         return new IrCall(this.ProgressionCount(call, element), IrType.I32, [progression]);
       case ("contains", [var argument and not KNamedArgument]):
-        return this.Value(this.Expression(argument, element)) is { Type: var type } held && type.IsInteger && type.IsSigned && !this.IsChar(held)
+        return this.Expression(argument, element) is { Type: var type } held && (type.IsOptional ? type.Underlying! : type) is { IsInteger: true, IsSigned: true } && !this.IsChar(held)
           ? this.ProgressionContains(progression, held, call)
           : null;
       default:

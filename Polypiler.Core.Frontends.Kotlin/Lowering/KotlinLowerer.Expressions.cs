@@ -316,10 +316,11 @@ internal sealed partial class KotlinLowerer {
     if (member.Receiver is KName { Name: var owner } && Scalar(owner) is { } type && this.Scope.Find(owner) is null)
       return this.TypeConstant(type, member);
 
-    // IntRange.EMPTY and LongRange.EMPTY (#4328): the standard library's 1..0.
-    if (member is { Name: "EMPTY", Receiver: KName { Name: "IntRange" or "LongRange" or "kotlin.ranges.IntRange" or "kotlin.ranges.LongRange" } range } && this.Scope.Find(range.Name) is null
-        && ProgressionElementNamed(range.Name) is { } element)
+    // IntRange.EMPTY and LongRange.EMPTY (#4328): the standard library's 1..0, unless the program declares the name.
+    if (member is { Name: "EMPTY", Receiver: KName { Name: "IntRange" or "LongRange" } range } && this.Scope.Find(range.Name) is null && this.NamedContainer(range) is null) {
+      var element = ProgressionElementNamed(range.Name)!;
       return this.NewProgression(member, element, Number(element, 1), Number(element, 0), Number(element, 1));
+    }
 
     if (member.Receiver is KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: var boxed } && this.JavaIsThePackage)
       return this.JavaLangConstant(boxed, member);

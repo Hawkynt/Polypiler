@@ -283,8 +283,8 @@ internal sealed partial class KotlinLowerer {
       (first, end, type) = (new IrConvert(IrType.I32, first), new IrConvert(IrType.I32, end), IrType.I32);
     }
 
-    var start = this.Once(this.Coerce(first, type, range.First), "first");
-    var last = this.Once(this.Coerce(end, type, range.End), range.Inclusive ? "last" : "end");
+    var start = this.Once(Widen(first, type), "first");
+    var last = this.Once(Widen(end, type), range.Inclusive ? "last" : "end");
     IrExpr? step = null;
     if (range.Step is { } stepExpression) {
       var stepType = type.IsSigned ? (type == IrType.I64 ? IrType.I64 : IrType.I32) : type == IrType.U64 ? IrType.I64 : IrType.I32;
