@@ -1199,6 +1199,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       return true;
     }
 
+    if (this.StringRecords())
+      return true;
+
     foreach (var model in models) {
       this.Enter(model);
       foreach (var flow in model.Flows.Where(Reached)) {
