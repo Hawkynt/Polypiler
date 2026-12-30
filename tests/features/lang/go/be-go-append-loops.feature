@@ -1,6 +1,6 @@
 @EndToEnd @Layer.go
 Feature: Go backend: loops that append an array
-  A loop that appends every element of an array or a list is Go's one append of all of them (#3103),
+  A loop that appends every element of an array, a list or a span is Go's one append of all of them (#3103, #4486),
   one over consecutive elements the append of a range, and one that fills a new array with all of them a copy
   (#3378); a loop without passes never touches the list. Any other loop over the indexes of one is a range (#3430).
   The bytes a function makes of a word are appended by encoding/binary (#3453).
@@ -10,6 +10,20 @@ Feature: Go backend: loops that append an array
     When it is translated to Go
     Then the package contains "*c.B = append(*c.B, d...)"
     And "f" of 5 is 405 and of 0 is 400
+
+  Scenario: A span written to a stream is one append
+    Given the C# source "using System; using System.IO; public static class S { static byte[] Written(ReadOnlySpan<byte> h, int n) { using var ms = new MemoryStream(); ms.Write(h); ms.WriteByte((byte)n); ms.Write(h.Slice(1)); return ms.ToArray(); } public static int F(int n) { var b = Written(new byte[] { 1, 2, 3 }, n); return b.Length * 100000 + b[0] * 10000 + b[2] * 1000 + b[3] * 100 + b[4] * 10 + b[5]; } }"
+    When it is translated to Go
+    Then the package contains "ms = append(ms, h...)"
+    And the package does not contain "range"
+    And "F" of 5 is 613523 and of 0 is 613023
+
+  Scenario: An empty span leaves the list alone, and a loop behind its first element stays
+    Given the C# source "using System; using System.Collections.Generic; public static class S { static void All(List<int> l, ReadOnlySpan<int> s) { for (int i = 0; i < s.Length; i++) l.Add(s[i]); } static void Rest(List<int> l, ReadOnlySpan<int> s) { for (int i = 1; i < s.Length; i++) l.Add(s[i]); } public static int F(int n) { var l = new List<int> { 7 }; var a = new int[n]; for (int i = 0; i < n; i++) a[i] = i + 4; All(l, a); Rest(l, a); return l.Count * 10 + l[l.Count - 1]; } }"
+    When it is translated to Go
+    Then the package contains "*l = append(*l, s...)"
+    And the package contains "*l = append(*l, s[i])"
+    And "F" of 3 is 66 and of 0 is 17
 
   Scenario: A loop that starts behind the first element is one append of the rest
     Given the JavaScript source "export function g(n) { const d = [n | 0, 7, 8]; const l = []; for (let i = 1; i < d.length; i++) l.push(d[i]); return l.length * 100 + l[0]; }"

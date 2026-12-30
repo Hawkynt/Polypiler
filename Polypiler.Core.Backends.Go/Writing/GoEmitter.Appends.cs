@@ -7,11 +7,11 @@ namespace Polypiler.Core.Backends.Go;
 
 public static partial class GoEmitter {
 
-  // Loops that append every element of an array or a list, one a pass (#3103).
+  // Loops that append every element of an array, a view or a list, one a pass (#3103, #4486).
   private sealed partial class Writer {
 
     /// <summary>
-    /// A loop from 0 up to the length of an array or a list whose passes append its element and do nothing
+    /// A loop from 0 up to the length of an array, a view or a list whose passes append its element and do nothing
     /// else, as the one append it is: <c>*l = append(*l, a...)</c>. Where the list, or an object it is read
     /// from, may be <c>nil</c>, the append stands behind <c>if len(a) > 0</c>: a loop without passes never
     /// touches it. It has a pass where the statement in front has left without one (#3927). A list appended to itself has no end in the source; here it is doubled.
@@ -26,7 +26,7 @@ public static partial class GoEmitter {
       if (first is not IrConst { Value: 0 } || Limit(counter, condition, step) is not { } limit)
         return null;
 
-      return Measured(limit) is { } source && IsPath(source) && Appended(body) is var (target, value) && Element(value) is var (from, index) && from == source
+      return Counted(limit) is { } source && IsPath(source) && Appended(body) is var (target, value) && Element(value) is var (from, index) && from == source
         && IsCounter(index, counter)
         ? this.AppendAll(target, source)
         : null;
@@ -55,10 +55,10 @@ public static partial class GoEmitter {
       return new GoIf(null, new GoBinary(Call(Name("len"), measured), ">", new GoInt(0)), new GoBlock([Become(list, Append(Items(list), items, true))]), null);
     }
 
-    /// <summary>Whether a condition holds wherever an array or a list has no element.</summary>
+    /// <summary>Whether a condition holds wherever an array, a view or a list has no element.</summary>
     private static bool IsEmpty(IrExpr condition, IrExpr source) => condition switch {
       IrBinary { Op: IrBinaryOp.LogicalOr } either => IsEmpty(either.Left, source) || IsEmpty(either.Right, source),
-      IrBinary { Op: IrBinaryOp.Equal, Left: var length, Right: IrConst { Value: 0 } } => Measured(length) == source,
+      IrBinary { Op: IrBinaryOp.Equal, Left: var length, Right: IrConst { Value: 0 } } => Counted(length) == source,
       _ => false
     };
 
@@ -82,7 +82,7 @@ public static partial class GoEmitter {
       return IsPath(list) ? (list, value) : null;
     }
 
-    /// <summary>The array or list an expression reads an element of, and the index.</summary>
+    /// <summary>The array, view or list an expression reads an element of, and the index.</summary>
     private static (IrExpr From, IrExpr Index)? Element(IrExpr value) => value switch {
       IrArrayLoad load => (load.Array, load.Index),
       IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, var index] } => (list, index),
