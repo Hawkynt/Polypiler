@@ -37,6 +37,11 @@ public sealed class JavaScriptVariantMemberTests {
   [TestCase("v[3]", new[] { "undefined", "undefined", "undefined", "TypeError" })]
   [TestCase("v[-1]", new[] { "undefined", "undefined", "undefined", "TypeError" })]
   [TestCase("v[n]", new[] { "A", "undefined", "undefined", "TypeError" })]
+  [TestCase("v[n + 0.5]", new[] { "undefined", "undefined", "undefined", "TypeError" })]
+  [TestCase("v[NaN]", new[] { "undefined", "undefined", "undefined", "TypeError" })]
+  [TestCase("v[-0]", new[] { "A", "undefined", "undefined", "TypeError" })]
+  [TestCase("v[4294967296]", new[] { "undefined", "undefined", "undefined", "TypeError" })]
+  [TestCase("v[v.length - 1]", new[] { "C", "undefined", "undefined", "TypeError" })]
   [TestCase("v.length", new[] { "3", "undefined", "undefined", "TypeError" })]
   [TestCase("v.length + 1", new[] { "4", "NaN", "NaN", "TypeError" })]
   [TestCase("v.indexOf(\"C\")", new[] { "2", "TypeError", "TypeError", "TypeError" })]
@@ -99,6 +104,56 @@ public sealed class JavaScriptVariantMemberTests {
     var result = JavaScriptFrontend.Import("g.mjs", ListReads);
     Assert.That(result.Diagnostics, Is.Empty, () => string.Join("\n", result.Diagnostics));
     Assert.That(IrInterpreter.Call(result.Module!, function, [5.0]), Is.EqualTo(node));
+  }
+
+  /// <summary>A hole of <c>new Array(n)</c> whose elements are variants reads <c>undefined</c>, as node reads it, until something is stored there (#4185).</summary>
+  [TestCase("const a = new Array(3); a[0] = 'a'; a[1] = n; return String(a[2]) + a[0] + a[1] + typeof a[2] + (a[2] === undefined);", "undefineda5undefinedtrue")]
+  [TestCase("const a = new Array(3); a[0] = 'a'; a[1] = n; let s = ''; for (const x of a) s += x; return s;", "a5undefined")]
+  [TestCase("const a = new Array(1); if (n < 5) { a[0] = 'a'; a[0] = 1; } return String(a[0]) + a.length;", "undefined1")]
+  public void AHoleOfVariants_ReadsUndefined(string body, string node) {
+    var result = JavaScriptFrontend.Import("h.mjs", $"export function f(n) {{ {body} }}");
+    Assert.That(result.Diagnostics, Is.Empty, () => string.Join("\n", result.Diagnostics));
+    Assert.That(IrInterpreter.Call(result.Module!, "f", [5.0]), Is.EqualTo(node));
+  }
+
+  /// <summary>
+  /// Error paths: what compares or steps the elements as they are written - a pair, a boxed value - is refused by name, not answered wrong;
+  /// a step of an element of a list as a statement makes the Number ToNumber gives, but for one that may be a BigInt.
+  /// </summary>
+  [TestCase("const a = ['a', n]; return a.indexOf(1);", "indexOf of a list of variants")]
+  [TestCase("const a = ['a', n]; return a.includes('a');", "includes of a list of variants")]
+  [TestCase("const a = new Array(n - 5); a[n] = 'a'; a[n + 1] = 1; return a.length;", "new Array of a length where a list of any value is expected")]
+  [TestCase("const a = ['a', n]; a[1]++; return a.length;", "a ++ or -- of an element of an Array of variants")]
+  [TestCase("const a = ['a']; a.push(n); const x = a[1]++; return x;", "a ++ or -- of an element of an Array of variants")]
+  [TestCase("const a = ['a', 5n]; a.push(n); a[1]++; return a.length;", "a ++ or -- of a variant that may hold a BigInt")]
+  public void WhatTheElementsCannotDo_IsRefusedByName(string body, string message)
+    => Assert.That(JavaScriptFrontend.Import("r.mjs", $"export function f(n) {{ {body} }}").Diagnostics.Select(diagnostic => diagnostic.Message), Is.EqualTo(new[] { $"'{message}' is not supported yet" }));
+
+  /// <summary>A step of an element of a list of variants as a statement: the Number ToNumber makes of the element, one more (#4185).</summary>
+  [Test]
+  public void AStepOfAnElementOfAList_IsTheNumberNodeGives() {
+    var result = JavaScriptFrontend.Import("s.mjs", "export function f(n) { const a = ['a']; a.push(n); a[1]++; a[0]--; return String(a[1]) + a[0]; }");
+    Assert.That(result.Diagnostics, Is.Empty, () => string.Join("\n", result.Diagnostics));
+    Assert.That(IrInterpreter.Call(result.Module!, "f", [5.0]), Is.EqualTo("6NaN"));
+  }
+
+  /// <summary>The JavaScript written keeps variants in an Array, never in a typed array, which would make each a NaN: slice, concat and a spread copy them.</summary>
+  [TestCase("const a = ['a', n, 'c']; const b = a.slice(1); b[0] = 'z'; return String(b[0]) + b.length + a[1];")]
+  [TestCase("const a = ['a', n]; const b = a.concat(['q']); return String(b[2]) + b.length;")]
+  [TestCase("const a = ['a', n]; const b = [...a, 'k']; return b.length + String(b[1]) + b[2];")]
+  public void ACopyOfVariants_StaysAnArrayInJavaScript(string body) {
+    var folder = Path.Combine(Path.GetTempPath(), "polypiler-jsvariantcopy-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(folder);
+    try {
+      var path = Path.Combine(folder, "c.mjs");
+      File.WriteAllText(path, $"export function f(n) {{ {body} }}");
+      using var printed = new StringWriter();
+      using var error = new StringWriter();
+      Assert.That(TranslateCommand.Run([path, "--from", "javascript", "--to", "javascript", "--output", Path.Combine(folder, "out")], printed, error), Is.Zero, error.ToString());
+      Assert.That(File.ReadAllText(Path.Combine(folder, "out", "c.mjs")), Does.Not.Contain("new Float64Array"));
+    } finally {
+      Directory.Delete(folder, true);
+    }
   }
 
   /// <summary>Error path: an Array a callee stores a Number into, whose caller gave it strings, is its caller's, so it is refused by name as before.</summary>

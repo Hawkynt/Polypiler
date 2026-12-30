@@ -157,6 +157,10 @@ internal sealed partial class Lowering {
         if (element.IsUnion)
           throw this.Unsupported(call, $"{method} of a list of BigInts and Numbers");
 
+        // The targets compare what a variant is written as - a pair, a boxed value -, which is not the === of the values (#4185).
+        if (element == IrType.Variant)
+          throw this.Unsupported(call, $"{method} of a list of variants");
+
         var op = method == "indexOf" ? IrCollectionOp.ListIndexOfStrict : IrCollectionOp.ListIncludesSameValueZero;
         return ListOp(op, list, this.Listed(member.Object, list), this.Value(call.Arguments[0], element));
       case "slice" when call.Arguments.Count <= 2:
@@ -391,6 +395,10 @@ internal sealed partial class Lowering {
         // a[i]++ reads and writes one element, in double arithmetic as every ++ of JavaScript; of a list a typed array may be the step
         // may leave the range of its elements.
         this.Unwrapped(stepped.Object, step, JsType.F64);
+        // A BigInt steps by 1n, which no helper of the table does yet (#4184).
+        if (types.Of(stepped).MayBeBig)
+          throw this.Unsupported(step, "a ++ or -- of a variant that may hold a BigInt");
+
         var target = this.Once(this.Expression(stepped.Object), into);
         var index = this.Once(this.ListIndex(stepped.Property), into);
         var current = this.Float(new Typed(Read(ListOp(IrCollectionOp.ListGet, list, target, index)), types.Of(stepped)), stepped);

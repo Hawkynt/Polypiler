@@ -1206,6 +1206,9 @@ internal sealed partial class Lowering(TypeInference types) {
       throw this.Unsupported(step, types.Text(step));
 
     var array = this.Array(element.Object);
+    if (array.Type.Element == IrType.Variant)
+      throw this.Unsupported(step, "a ++ or -- of an element of an Array of variants");
+
     var index = this.Index(element.Property);
     this.AccessesElements = true;
     return new IrStep(new IrArrayLoad(array, index), step.Operator == Operator.Increment, true, false);

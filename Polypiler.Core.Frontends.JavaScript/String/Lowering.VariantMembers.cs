@@ -44,11 +44,10 @@ internal sealed partial class Lowering {
     IrExpr read;
     if (member.Computed) {
       // The key is evaluated before the read, which throws only then (§13.3.3 EvaluatePropertyAccessWithExpressionKey).
-      var at = this.Once(this.Index(member.Property), steps);
-      var length = Str(IrIntrinsicOp.StrLength, IrType.I32, text);
-      IrExpr inside = at.Type == IrType.U32
-        ? new IrBinary(IrBinaryOp.Less, at, new IrConvert(IrType.U32, length))
-        : new IrBinary(IrBinaryOp.LogicalAnd, new IrBinary(IrBinaryOp.GreaterOrEqual, at, I32(0)), new IrBinary(IrBinaryOp.Less, at, length));
+      // A double that is no integer - a fraction, a NaN, 2^32 - names no code unit, so the test reads it before it is made an int32.
+      var index = this.Index(member.Property);
+      index = index is IrConvert { Contract: IrConversion.Trap, Operand: var number } checking ? checking with { Operand = this.Once(number, steps) } : this.Once(index, steps);
+      var (inside, _, at) = this.Guarded(held, index, _ => Str(IrIntrinsicOp.StrLength, IrType.I32, text));
       read = new IrConditional(inside, new IrVariantOf(IrVariantTag.String, Str(IrIntrinsicOp.StrFromCodeUnit, _str, Str(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, text, Signed(at)))), _undefinedValue);
     } else {
       read = new IrVariantOf(IrVariantTag.F64, new IrConvert(IrType.F64, Str(IrIntrinsicOp.StrLength, IrType.I32, text)));
