@@ -97,7 +97,7 @@ internal sealed partial class Lowering {
     var view = source.Type.IsArray ? ToView(source, IrType.ReadOnlySpan(source.Type.Element!)) : source;
     // The length of the part reads the start again.
     var from = range.LeftOperand is null ? new IrConst(IrType.I32, 0) : this.Bound(range.LeftOperand, view);
-    var (start, again) = range.RightOperand is null ? (from, from) : this.Bound(from);
+    var (start, again) = range.RightOperand is null ? (from, from) : from is IrLocalRef { Local: var variable } && this.EffectsOf(range.RightOperand).Variables.Contains(variable) ? this.Kept(from) : this.Bound(from);
     IrExpr slice = range.RightOperand is null
       ? new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, start])
       : new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, start, new IrBinary(IrBinaryOp.Subtract, this.Bound(range.RightOperand, view), again)]);

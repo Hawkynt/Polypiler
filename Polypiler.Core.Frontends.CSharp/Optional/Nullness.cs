@@ -273,7 +273,7 @@ internal sealed class Nullness {
       return known;
 
     return this._open[place] = place switch {
-      ILocalSymbol local => local.IsRef || local.DeclaringSyntaxReferences is not [var reference] || reference.GetSyntax() is not (VariableDeclaratorSyntax or SingleVariableDesignationSyntax { Parent: PatternSyntax }), // that of a pattern holds what was tested
+      ILocalSymbol local => local.IsRef || local.DeclaringSyntaxReferences is not [var reference] || reference.GetSyntax() is not (VariableDeclaratorSyntax or SingleVariableDesignationSyntax { Parent: DeclarationPatternSyntax or RecursivePatternSyntax }), // that of a pattern holds what was tested
       IParameterSymbol parameter => this.IsOpen((parameter.ContainingSymbol as IMethodSymbol)?.AssociatedSymbol ?? parameter.ContainingSymbol),
       IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.DelegateInvoke } => true,
       IMethodSymbol method => this._handedOn.Contains(method) || IsReplaceable(method),

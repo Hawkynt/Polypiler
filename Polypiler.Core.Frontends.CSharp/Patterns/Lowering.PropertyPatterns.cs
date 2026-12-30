@@ -37,7 +37,7 @@ internal sealed partial class Lowering {
     var test = value.Type.IsOptional ? Not(new IrIsNone(first))
       : value.Type.IsNullable ? Not(new IrIsNull(first))
       : name is null && (value.Type.IsStruct || value.Type.IsView) ? null
-      : throw new UnsupportedException(pattern, $"a property pattern on {value.Type}");
+      : throw new UnsupportedException(pattern, name is null ? $"a property pattern on {value.Type}" : $"a pattern that names a value of the type {value.Type}, which is never missing");
     if (value.Type.IsOptional)
       again = Held(again);
 

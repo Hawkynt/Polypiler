@@ -1,5 +1,5 @@
 @Layer.core
-Feature: Copies of records with other values
+Feature: Copies of records with other values in C# sources
   A with expression makes a new value of a record and leaves the old one as it is (#4525).
 
   @EndToEnd

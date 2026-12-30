@@ -58,7 +58,7 @@ internal sealed partial class Lowering {
 
     // Every turn of the loop has a variable of its own in C#.
     if (name.Ancestors().TakeWhile(node => node != member).Any(node => node is ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax or DoStatementSyntax)
-        && member.DescendantNodes().Where(node => node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax && !node.Contains(name)).SelectMany(node => node.DescendantNodes()).OfType<IdentifierNameSyntax>().Any(use => this.IsPartOf(use, symbol)))
+        && this.IsKeptByFunction(symbol, name))
       throw new UnsupportedException(name, "a pattern variable of a loop that a function in it keeps");
 
     var variable = this.Local(this.OutName(name) is { IsShared: false, Name: var free } ? free : this.NumberedName(name), value.Type);
@@ -69,6 +69,11 @@ internal sealed partial class Lowering {
 
     return (new IrBind(variable, value), new IrLocalRef(variable));
   }
+
+  /// <summary>Whether a function inside the member that declares a variable, and not that around the node, reads or writes the variable.</summary>
+  private bool IsKeptByFunction(ISymbol variable, SyntaxNode node)
+    => node.FirstAncestorOrSelf<MemberDeclarationSyntax>()!.DescendantNodes().Where(inner => inner is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax && !inner.Contains(node))
+      .SelectMany(inner => inner.DescendantNodes()).OfType<IdentifierNameSyntax>().Any(use => this.IsPartOf(use, variable));
 
   /// <summary>Whether a place is a variable, or a field of the struct in it.</summary>
   private bool IsPartOf(ExpressionSyntax place, ISymbol variable) {

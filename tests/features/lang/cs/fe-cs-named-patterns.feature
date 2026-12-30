@@ -1,5 +1,5 @@
 @Layer.core
-Feature: Patterns that name the value they test
+Feature: Patterns that name the value they test in C# sources
   A pattern can give an optional value or a reference a name where it matches (#4524).
 
   @EndToEnd

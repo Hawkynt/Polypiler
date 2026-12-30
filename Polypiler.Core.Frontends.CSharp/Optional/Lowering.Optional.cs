@@ -64,6 +64,11 @@ internal sealed partial class Lowering {
     if (value is IrLocalRef or IrConst or IrNone or IrNull or IrConstRef or IrSome { Value: IrConst or IrLocalRef })
       return (value, value);
 
+    return this.Kept(value);
+  }
+
+  /// <summary>A value assigned to a temporary where it is evaluated first, and what is read from that after it.</summary>
+  private (IrExpr First, IrExpr Again) Kept(IrExpr value) {
     var temporary = this.BoundLocal(value.Type);
     return (new IrBind(temporary, value), new IrLocalRef(temporary));
   }
@@ -123,9 +128,9 @@ internal sealed partial class Lowering {
         return this.ConditionalAccess(access, type);
       case AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceAssignmentExpression } assignment:
         return this.CoalesceAssignmentValue(assignment, type);
-      case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.IsExpression, Right: TypeSyntax tested } test when this.IsOwnType(test.Left, tested):
+      case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.IsExpression, Right: TypeSyntax tested } test when !model.GetConstantValue(tested).HasValue && this.IsOwnType(test.Left, tested):
         return Not(Absent(this.Read(test.Left)));
-      case BinaryExpressionSyntax binary when this.IsLifted(binary.Left, binary.Right):
+      case BinaryExpressionSyntax { RawKind: not (int)SyntaxKind.IsExpression } binary when this.IsLifted(binary.Left, binary.Right):
         return this.LiftedBinary(binary);
       case PrefixUnaryExpressionSyntax unary when IsNullableValue(model.GetTypeInfo(unary.Operand).ConvertedType)
           && unary.Kind() is SyntaxKind.UnaryMinusExpression or SyntaxKind.UnaryPlusExpression or SyntaxKind.BitwiseNotExpression or SyntaxKind.LogicalNotExpression:

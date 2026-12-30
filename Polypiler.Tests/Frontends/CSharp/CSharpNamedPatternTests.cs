@@ -70,6 +70,8 @@ public sealed class CSharpNamedPatternTests {
   [TestCase("return Number(n) is int _ ? 1 : 0;")]
   [TestCase("return Data(n) is byte[] ? 1 : 0;")]
   [TestCase("return Parse(n) is { } _ ? 1 : 0;")]
+  [TestCase("const int K = 2; return Number(n) + 0 is int v ? v == K ? 1 : 2 : 0;")]
+  [TestCase("const string K = \"abc\"; var s = \"abcdefgh\".Substring(0, n & 7); return s is K ? 1 : 0;")]
   public void Value_IsTestedWithoutAName(string body) => CSharpSourceAgreement.Require(Source(body));
 
   /// <summary>Test design 4: members beside the name.</summary>
@@ -92,11 +94,15 @@ public sealed class CSharpNamedPatternTests {
   [TestCase("if (Number(n) is { } v) { v += 1; return v; } return 0;", "a pattern variable that is written")]
   [TestCase("if (Number(n) is { } v) { ++v; return v; } return 0;", "a pattern variable that is written")]
   [TestCase("if (Two(n) is { } p) { p.A = 3; return p.A; } return 0;", "a pattern variable that is written")]
+  [TestCase("if (Two(n) is { } p) { (p).A = 3; return p.A; } return 0;", "a pattern variable that is written")]
+  [TestCase("return Data(n) is object o ? 1 : 0;", "a type pattern such as 'is int i'")]
   [TestCase("if (Number(n) is { } v) { (v, n) = (n, 1); return v; } return 0;", "a pattern variable that is written")]
   [TestCase("var l = new List<Func<int>>(); for (var i = 0; i < n; ++i) if (Number(i) is { } v) l.Add(() => v); return l.Count;", "a pattern variable of a loop that a function in it keeps")]
+  [TestCase("var p = new Pair { A = n }; return p is { A: 3 } q ? q.B : 0;", "a pattern that names a value of the type Pair, which is never missing")]
   [TestCase("object? o = Item(n); return o is int i ? i : 0;", "")]
   [TestCase("return Item(n) is Leaf l && l.Extra > 0 ? 1 : 0;", "a pattern declaration outside the condition of an if")]
-  [TestCase("return n is int v ? v : 0;", "a property pattern on")]
+  [TestCase("return n is int v ? v : 0;", "a pattern that names a value of the type i32, which is never missing")]
+  [TestCase("const int K = 2; return Number(n) is K ? 1 : 0;", "a pattern on")]
   [TestCase("return Number(n) is var v ? 1 : 0;", "VarPattern")]
   public void OtherPattern_IsRefused(string body, string named) => CSharpSourceAgreement.RequireRefusal(Source(body), named);
 

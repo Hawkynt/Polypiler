@@ -62,6 +62,8 @@ public sealed class CSharpWithTests {
   [TestCase("var p = new Point(n, 2); for (var i = 0; i < 3; ++i) p = p with { X = p.X + i, Y = p.X }; return Sum(p);")]
   [TestCase("Func<Point, Point> f = p => p with { X = 5 }; return Sum(f(new Point(n, n)));")]
   [TestCase("return new Turn(n, 3).Turned().Changed().X;")]
+  [TestCase("var p = new Point(n, 2); int Bump() { p = new Point(9, 9, 9); return 1; } var q = p with { X = Bump() }; return Sum(q) + Sum(p);")]
+  [TestCase("var p = new Point(n, 2); Func<int> bump = () => { p = new Point(9, 9, 9); return 1; }; var q = p with { X = bump() }; return Sum(q) + Sum(p);")]
   [TestCase("var p = new Point(n, 2); void Set(ref Point r) => r = r with { X = r.Y }; Set(ref p); return Sum(p);")]
   [TestCase("var e = Find(n)! with { Size = Next() }; return Sum(e) * 10 + _calls;")]
   [TestCase("var e = Find(n)! with { Name = \"ab\", Size = Next(), Packed = false }; return Sum(e) * 10 + _calls;")]

@@ -32,6 +32,8 @@ public sealed class CSharpRangeStartTests {
   /// <summary>Test design 3: the start is evaluated once, before the end.</summary>
   [TestCase("return Sum(s[Next(n)..Next(n)]) * 10 + _calls;")]
   [TestCase("var i = n; return Sum(s[i++..(i + 1)]) * 10 + i;")]
+  [TestCase("var i = n & 3; return Sum(s[i..(i += 2)]) * 10 + i;")]
+  [TestCase("var i = n & 3; int Move() { i += 2; return i; } return Sum(s[i..Move()]) * 10 + i;")]
   [TestCase("return Sum(View(a)[Next(n)..5]) * 10 + _calls;")]
   public void Start_IsEvaluatedOnce(string body) => CSharpSourceAgreement.Require(Source(body));
 
