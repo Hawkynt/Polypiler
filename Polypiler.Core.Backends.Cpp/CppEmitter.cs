@@ -88,9 +88,16 @@ public static partial class CppEmitter {
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
     _ = floatMode;
-    if (Runs(Words, passes ?? TargetPassOptions.Default)) {
-      module = CppWords.Run(Runs(OperatorCalls, passes ?? TargetPassOptions.Default) ? CppOperatorCalls.RunOfAnySize(module) : module);
+    if (Runs(Words, passes ?? TargetPassOptions.Default) && Runs(OperatorCalls, passes ?? TargetPassOptions.Default))
+      module = CppOperatorCalls.RunOfAnySize(module);
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default)) {
+      module = CppMaskedNumbers.Run(module);
+      // Integers of any size made of integers instead of floats: a count then has the bounds the words need.
+      if (module.Functions.Any(function => IrTree.Nodes(function.Body).Any(CppWholeNumbers.IsOfAnySize)))
+        module = CppOperatorCalls.WithoutEmptied(module, CppWholeNumbers.Run(module, ranges: new(module)));
     }
+    if (Runs(Words, passes ?? TargetPassOptions.Default))
+      module = CppOperatorCalls.WithoutEmptied(module, CppWords.Run(module));
     module = CppListStores.Settle(CppReturnedChoices.Split(ReferenceLegalization.PlaceForm(module)));
     var floats = FloatLegalization.Rewrite(WritesFloat);
     LibraryRewrite integers = static (expression, calls) =>
@@ -109,7 +116,7 @@ public static partial class CppEmitter {
     var counts = CppFillCounts.None;
     if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default))
       (module, counts) = CppFillCounts.Run(module);
-    var whole = Runs(IntegralFloats, passes ?? TargetPassOptions.Default) ? CppWholeNumbers.Run(module, counts) : module;
+    var whole = Runs(IntegralFloats, passes ?? TargetPassOptions.Default) ? CppWholeNumbers.Run(module, counts, ranges: new(module)) : module;
     if (IntegralFloatNarrowing.Run(FloatCounters.Run(whole, passes), IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
       module = CppOperatorCalls.WithoutEmptied(module, decides ? CppDecidedConditions.Decide(narrowed) : narrowed);
     // What none of them bounds the time does.
@@ -129,6 +136,7 @@ public static partial class CppEmitter {
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
     // Again over the helpers of the library the legalization adds, so that a second legalization finds nothing to do.
     legalized = IntegralFloatNarrowing.Run(legalized, IrType.I64, passes);
+    legalized = Runs(IntegralFloats, passes ?? TargetPassOptions.Default) ? CppMaskedNumbers.Settle(CppIntegerTests.Run(legalized)) : legalized;
     // Last: O0030 knows the functions of its results by their calls.
     legalized = Runs(OperatorCalls, passes ?? TargetPassOptions.Default) ? CppOperatorCalls.Run(legalized) : legalized;
     legalized = Runs(Fills, passes ?? TargetPassOptions.Default) ? CppFills.Run(legalized) : legalized;

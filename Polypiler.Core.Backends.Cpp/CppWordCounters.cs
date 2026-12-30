@@ -148,6 +148,9 @@ internal sealed class CppWordCounters {
       IrBinary { Op: IrBinaryOp.Subtract or IrBinaryOp.SubtractChecked } difference when this.RangeOf(difference.Left) is var (a, b) && this.RangeOf(difference.Right) is var (c, d) => (a - d, b - c),
       // A product with a constant, or of two counters that are not below zero.
       IrBinary { Op: IrBinaryOp.Multiply or IrBinaryOp.MultiplyChecked } product when this.RangeOf(product.Left) is ( >= 0 and var a, var b) && this.RangeOf(product.Right) is ( >= 0 and var c, var d) => (a * c, b * d),
+      // (i % 8) * 8 and (i & 7) * 8: the sign of a remainder is the dividend's, a mask leaves none.
+      IrBinary { Op: IrBinaryOp.Remainder } remainder when this.RangeOf(remainder.Left) is ( >= 0, var b) && this.RangeOf(remainder.Right) is ( > 0, var d) => (0, Math.Min(b, d - 1)),
+      IrBinary { Op: IrBinaryOp.And } mask when (Number(mask.Right) ?? Number(mask.Left)) is >= 0 and var bits => (0, bits),
       _ => Number(value) is { } number ? (number, number) : ((long, long)?)null
     };
     return range is var (least, most) && Fits(value.Type, least, most) ? range : null;

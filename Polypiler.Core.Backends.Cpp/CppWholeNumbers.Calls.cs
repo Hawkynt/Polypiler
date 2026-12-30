@@ -102,22 +102,23 @@ internal static partial class CppWholeNumbers {
 
     private readonly Dictionary<string, Followed> _followed = new(StringComparer.Ordinal);
 
-    public Calls(IrModule module, CppFillCounts counts, long? most) {
+    public Calls(IrModule module, CppFillCounts counts, long? most, CppWholeTrees? ranges) {
       this._module = module;
       var classes = module.Types.OfType<IrClassType>().ToList();
       var methods = classes.SelectMany(type => type.Methods).GroupBy(method => method.Function, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
       // The code of a library stays what its notices name, and a constructor is called by what makes an object.
       var left = module.Implementations.Select(pair => pair.Function).Concat(classes.SelectMany(type => type.Constructors).Select(constructor => constructor.Function)).ToHashSet(StringComparer.Ordinal);
       var constants = this._constants = Constants(module, classes);
+      var tests = module.Functions.Where(CppWordFacts.IsIntegerTest).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
       foreach (var function in module.Functions) {
         var method = methods.GetValueOrDefault(function.Name);
         IReadOnlyList<IrLocal> own = [.. function.Parameters.Skip(method is { IsStatic: false } ? 1 : 0)];
-        var isFollowed = !left.Contains(function.Name) && (method is null || IsOwn(function, method));
+        var isFollowed = !left.Contains(function.Name) && !tests.Contains(function.Name) && (method is null || IsOwn(function, method));
         IReadOnlyList<IrLocal> floats = !isFollowed ? [] : [.. own.Where(parameter => parameter is { Type.Kind: IrTypeKind.F64, IsReference: false })];
-        var body = new Counters(function, method is null ? [] : floats, method is { IsStatic: false } ? function.Parameters[0] : null, constants, this.Given, counts, most);
+        var body = new Counters(function, method is null ? [] : floats, method is { IsStatic: false } ? function.Parameters[0] : null, constants, this.Given, counts, most, tests, ranges);
         this._originals.Add((function, body));
         if (floats.Count > 0 || (isFollowed && function.ReturnType.Kind == IrTypeKind.F64))
-          this._followed[function.Name] = new(function, own, method is null ? new Counters(function, floats, null, constants, this.Given, counts, most) : body, method is not null);
+          this._followed[function.Name] = new(function, own, method is null ? new Counters(function, floats, null, constants, this.Given, counts, most, tests, ranges) : body, method is not null);
       }
     }
 

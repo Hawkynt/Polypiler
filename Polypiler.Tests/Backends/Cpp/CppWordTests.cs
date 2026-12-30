@@ -272,8 +272,10 @@ public sealed class CppWordTests {
     Assert.That(Text(module, new TargetPassOptions { Level = OptimizationLevel.None }), Does.Contain("std::vector<PlyBigInt> w"));
     Assert.That(Text(module, new TargetPassOptions { Disabled = new HashSet<string> { "O0062" } }), Does.Contain("std::vector<PlyBigInt> w"));
     Assert.That(Text(module, new TargetPassOptions { Disabled = new HashSet<string> { "O0006" } }), Does.Contain("xor_("));
-    var once = CppWords.Run(CppOperatorCalls.RunOfAnySize(module));
+    var calls = CppOperatorCalls.RunOfAnySize(module);
+    var once = CppOperatorCalls.WithoutEmptied(calls, CppWords.Run(calls));
     Assert.That(Text(once), Is.EqualTo(Text(module)));
+    Assert.That(Text(module, new TargetPassOptions { Disabled = new HashSet<string> { "O0030" } }), Does.Not.Contain("ply_js_integer"), "the last call of the test is gone with the integer of any size");
   }
 
   private static readonly IrBigConst _mask = new(ulong.MaxValue);

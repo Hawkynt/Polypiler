@@ -87,7 +87,7 @@ internal sealed class CppOperatorCalls {
   }
 
   private static bool IsCandidate(IrFunction function, bool ofAnySize)
-    => function.Parameters.Count > 0 && (ofAnySize ? function.ReturnType.IsBigInt : function.ReturnType.IsInteger)
+    => function.Parameters.Count > 0 && (ofAnySize ? function.ReturnType.IsBigInt || function.ReturnType.Kind == IrTypeKind.F64 : function.ReturnType.IsInteger)
       && function.Parameters.All(parameter => (parameter.Type.IsInteger || ofAnySize && parameter.Type.IsBigInt) && !parameter.IsReference);
 
   private static bool Same<T>(IReadOnlyList<T?> left, IReadOnlyList<T> right) where T : class
@@ -225,6 +225,8 @@ internal sealed class CppOperatorCalls {
         return expression;
       case IrLocalRef read:
         return held.GetValueOrDefault(read.Local);
+      // Number(x) of a bigint.
+      case IrConvert { Contract: IrConversion.Wrap, Type.Kind: IrTypeKind.F64 } when this._ofAnySize:
       case IrCall:
       case IrConvert { Contract: IrConversion.Wrap, Type: { IsInteger: true } or { IsBigInt: true } }:
       case IrUnary { Op: IrUnaryOp.Negate or IrUnaryOp.BitNot }:

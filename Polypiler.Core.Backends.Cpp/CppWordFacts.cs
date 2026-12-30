@@ -548,7 +548,9 @@ internal sealed class CppWordFacts {
   /// <param name="call">The call.</param>
   public bool GivesBack(IrCall call) => this._functions.GetValueOrDefault(call.Function) is { } function && IsIntegerTest(function);
 
-  private static bool IsIntegerTest(IrFunction function) => function is {
+  /// <summary>Whether a function gives back its argument, or throws where that is a number with a fraction.</summary>
+  /// <param name="function">The function.</param>
+  public static bool IsIntegerTest(IrFunction function) => function is {
     Parameters: [var number],
     Body.Statements: [IrIf { Condition: IrBinary { Op: IrBinaryOp.NotEqual, Left: IrIntrinsic { Op: IrIntrinsicOp.Truncate, Arguments: [IrLocalRef { Local: var cut }] }, Right: IrLocalRef { Local: var whole } }, Then.Statements: [IrThrow], Else: null }, IrReturn { Value: IrLocalRef { Local: var given } }]
   } && cut == number && whole == number && given == number;

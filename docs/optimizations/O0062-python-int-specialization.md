@@ -102,7 +102,7 @@ where either
 A shift to the right by at most `k` needs `k` bits more than its result ([#4477](https://github.com/Hawkynt/Polypiler/issues/4477)): `(x >> 8n) & 0xFFFFFFFFn` reads
 40 bits of `x`, a word is enough; `(x >> 33n) & 0xFFFFFFFFn` reads 65, `x` stays `PlyBigInt`, as it does where the
 count is not bounded. A constant, a mask, the counter of a loop and the constants every call gives a parameter bound
-a count. The round of SHA-512 as Cipher writes it, before and after:
+a count, and so does a remainder by a constant ([#4487](https://github.com/Hawkynt/Polypiler/issues/4487)): `(i % 8) * 8` is at most 56. The round of SHA-512 as Cipher writes it, before and after:
 
 ```cpp
 PlyBigInt s1 = xor_n(xor_n(rot_r64n(e, 14), rot_r64n(e, 18)), rot_r64n(e, 41));
