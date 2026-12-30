@@ -19,13 +19,13 @@ Feature: Go backend: slices made with their capacity
     Then the package contains "<text>"
 
     Examples:
-      | body                                                | text                          |
-      | for (var i = 0; i < a.Length; ++i) l.Add(a[i] + 1); | l := make([]int32, 0, len(a)) |
-      | for (var i = 0; i < 16; ++i) l.Add(a[i] + 1);       | l := make([]int32, 0, 16)     |
-      | for (var i = 0; i < n; ++i) l.Add(i);               | l := []int32{}                |
-      | for (var i = 3; i >= 0; --i) l.Add(a[i]);           | l := make([]int32, 0, 4)      |
+      | body                                                 | text                          |
+      | for (var i = 0; i < a.Length; ++i) l.Add(a[i] + 1);  | l := make([]int32, 0, len(a)) |
+      | for (var i = 0; i < 16; ++i) l.Add(a[i] + 1);        | l := make([]int32, 0, 16)     |
+      | for (var i = 0; i < n; ++i) l.Add(i);                | l := []int32{}                |
+      | for (var i = 3; i >= 0; --i) l.Add(a[i]);            | l := make([]int32, 0, 4)      |
       | for (var i = a.Length - 1; i >= 0; --i) l.Add(a[i]); | l := make([]int32, 0, len(a)) |
-      | for (var i = n; i >= 0; --i) l.Add(i);              | l := []int32{}                |
+      | for (var i = n; i >= 0; --i) l.Add(i);               | l := []int32{}                |
 
   Scenario: Zeros are not stored into a new array
     Given the C# source "public static class S { public static int[] F(int n) { var l = new int[8]; for (var i = 0; i < 8; ++i) l[i] = 0; l[n] = 1; return l; } }"
