@@ -176,7 +176,7 @@ Feature: C++ computes whole numbers with integers
   Scenario Outline: The length of a field is divided by a field with integers
     Given the whole-number module "class Block { constructor(size) { this.size = size | 0; this.data = [1, 2, 3, 4]; } odd() { if (this.data.length === 0) return 2; return this.data.length % this.size !== 0 ? 1 : 0; } } export function f(n) { return new Block(n).odd(); }"
     When the whole-number module is translated to C++ with "--profile <profile>"
-    Then the whole-number C++ contains "(this->size == 0) || ((static_cast<std::int32_t>(this->data->size()) % this->size) != 0)"
+    Then the whole-number C++ contains "(this->size == 0) || ((static_cast<std::int32_t>(this->data.size()) % this->size) != 0)"
     And "f" of the whole-number C++ gives 1 for 0 and 0 for 2
 
     Examples:

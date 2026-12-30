@@ -69,7 +69,7 @@ public sealed partial class CppBigIntSteps : IDisposable {
     IrFunction Shift(string name, IrType type, IrType result, IrExpr count)
       => new(name, true, result, [w, n], [], new([new IrReturn(new IrConvert(result, new IrBinary(IrBinaryOp.ShiftRight, new IrConvert(IrType.BigInt, type == IrType.U64 ? new IrLocalRef(w) : new IrConvert(type, new IrLocalRef(w))), count)))]));
     var masked = new IrBinary(IrBinaryOp.And, new IrLocalRef(n), new IrConst(IrType.I32, 63));
-    this._module = new("Words", [
+    this._module = new("Shifts", [
       .. _words.Select(word => Shift(word.Key, word.Value, IrType.U64, new IrLocalRef(n))),
       .. _words.Select(word => Shift(word.Key + "Masked", word.Value, IrType.I32, masked)),
       // The driver prints with the type, which nothing else of this module needs.
@@ -328,7 +328,7 @@ public sealed partial class CppBigIntSteps : IDisposable {
       #include <type_traits>
       #include <vector>
 
-      static std::string shown(const {{space}}::PlyBigInt& value) {
+      [[maybe_unused]] static std::string shown(const {{space}}::PlyBigInt& value) {
         std::string digits = value.negative ? "-" : value.magnitude.empty() ? "0" : "";
         for (std::size_t i = value.magnitude.size(); i-- > 0;) {
           char part[9];
