@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "fixture": "runner-powerbasic-ext3",
+  "provenance": { "kind": "published", "source": "IEEE 754 double-extended format of the x87", "detail": "1/3 rounded to nearest in 64 significand bits: significand 0xAAAAAAAAAAAAAAAB, biased exponent 0x3FFD", "generatedBy": "hand" },
+  "export": "Ext3",
+  "signature": { "parameters": [{ "name": "a", "type": "i16" }], "result": "record{significand:u64,signexp:u16}" },
+  "vectors": [
+    { "name": "Ext3(1)", "input": { "hex": "0100" }, "expected": { "hex": "abaaaaaaaaaaaaaafd3f" } }
+  ]
+}

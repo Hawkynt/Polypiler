@@ -1,0 +1,11 @@
+fn sum(n: i32) -> i32 {
+entry: jump loop(0, 0)
+loop(i: i32, s: i32):
+  c = lt.i32 i, n
+  branch c, body(), exit(s)
+body():
+  s2 = add.i32 s, i
+  i2 = add.i32 i, 1
+  jump loop(i2, s2)
+exit(r: i32): return r
+}

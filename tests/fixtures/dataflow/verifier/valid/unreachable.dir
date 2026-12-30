@@ -1,0 +1,9 @@
+fn dead() -> i32 {
+entry: return 0
+a():
+  y = add.i32 x, 1
+  jump b()
+b():
+  x = add.i32 1, 2
+  jump a()
+}

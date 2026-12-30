@@ -1,0 +1,13 @@
+SourceFile(Items: [
+  FunctionItem(At: 1:1, Body: Block(At: 1:36, Tail: MethodCallExpr(Arguments: [
+    PathExpr(At: 2:17, Segments: [
+      "n"], Text: "n")], At: 2:5, Name: "rotate_left", Receiver: PathExpr(At: 2:3, Segments: [
+    "x"], Text: "x"))), IsPublic: true, IsVisible: true, Name: "rotl", Parameters: [
+    Parameter(At: 1:13, Name: "x", Pattern: IdentifierPattern(At: 1:13, Name: "x"), Type: TypeRef(At: 1:16, Name: "u32", Text: "u32"))
+    Parameter(At: 1:21, Name: "n", Pattern: IdentifierPattern(At: 1:21, Name: "n"), Type: TypeRef(At: 1:24, Name: "u32", Text: "u32"))], ReceiverAt: 1:13, ReturnType: TypeRef(At: 1:32, Name: "u32", Text: "u32"))
+  FunctionItem(At: 5:1, Body: Block(At: 5:41, Tail: MethodCallExpr(Arguments: [
+    IntegerLiteral(At: 6:31, Value: 16777619)], At: 6:18, Name: "wrapping_mul", Receiver: BinaryExpr(At: 6:6, Left: PathExpr(At: 6:4, Segments: [
+    "h"], Text: "h"), Op: "^", Right: CastExpr(At: 6:10, Operand: PathExpr(At: 6:8, Segments: [
+    "b"], Text: "b"), Type: TypeRef(At: 6:13, Name: "u32", Text: "u32"))))), IsVisible: true, Name: "mix", Parameters: [
+    Parameter(At: 5:19, Name: "h", Pattern: IdentifierPattern(At: 5:19, Name: "h"), Type: TypeRef(At: 5:22, Name: "u32", Text: "u32"))
+    Parameter(At: 5:27, Name: "b", Pattern: IdentifierPattern(At: 5:27, Name: "b"), Type: TypeRef(At: 5:30, Name: "u8", Text: "u8"))], ReceiverAt: 5:19, ReturnType: TypeRef(At: 5:37, Name: "u32", Text: "u32"))])

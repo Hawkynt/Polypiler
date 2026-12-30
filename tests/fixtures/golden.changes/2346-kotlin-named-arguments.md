@@ -1,0 +1,2 @@
+- tests/fixtures/kotlin/golden/probes.golden: the probe of a named argument reads as a call with a KNamedArgument, as named arguments are imported (#2346) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)
+- tests/fixtures/kotlin/golden/trees/kotlin_Calls.kt.tree.golden: the tree of the new fixture Calls.kt (#2346) (source: the generated KotlinParser of kotlin.pgram on this branch, run on the file as it is now)

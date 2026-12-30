@@ -1,0 +1,9 @@
+ON ERROR GOTO H
+ERROR 9
+PRINT "skipped"
+Back:
+PRINT "back"; ERR
+END
+H:
+PRINT "h"; ERR
+RESUME Back

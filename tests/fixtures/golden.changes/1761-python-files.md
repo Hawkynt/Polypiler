@@ -1,0 +1,1 @@
+- tests/fixtures/python/files/golden/files.golden: what CPython does for every function of tests/fixtures/python/files/files.py on every int from -3 to 12, run in a fresh directory, the oracle of open(), the file objects, os.path.exists, os.remove and the OS exceptions (#1761) (source: tests/fixtures/prototype/python/oracle.py run by CPython 3.14.10 with -I -B -X utf8)

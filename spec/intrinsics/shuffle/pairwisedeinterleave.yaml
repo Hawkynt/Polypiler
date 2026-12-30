@@ -1,0 +1,31 @@
+id: INTRINSICS.PairwiseDeinterleave
+title: Deinterleave into the even and the odd pairs of bits
+version: 1
+status: draft
+owner: Hawkynt
+issue: INT-PERMUTE-INTERLEAVE
+tests: []
+introducedIn: P1
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: PairwiseDeinterleave
+  group: Shuffle
+  typeParameters: [{name: T, constraint: unsigned}]
+  parameters: [{name: x, type: T}]
+  returns: [{name: halves, type: T}]
+  legality:
+    - {id: halved, text: "T is TYPES.u16, TYPES.u32 or TYPES.u64: halves of 8, 16 or 32 bits", fact: none}
+  effects: [pure]
+  exactness: {mode: exact}
+  lowersTo: [INTRINSICS.ParallelBitExtract]
+  reference:
+    algorithm: "Deinterleave with g = 2, the halves packed as there: the even pairs of bits of x in the lower half, the odd pairs in the upper half"
+    source: "H. S. Warren, Hacker's Delight, 2nd ed., section 7-2 (shuffling bits); vectors from tooling/golden/interleave-vectors.py, a group-by-group loop on Python integers, the pair packed"
+  mustSurviveUntil: IR.stage.legalized-target
+  vectors:
+    - {types: {T: TYPES.u16}, inputs: ["0x1E4C"], outputs: ["0x3760"]}
+    - {types: {T: TYPES.u16}, inputs: ["0x0D42"], outputs: ["0x3412"]}
+    - {types: {T: TYPES.u32}, inputs: ["0xCCCCCCCC"], outputs: ["0xFFFF0000"]}
+    - {types: {T: TYPES.u64}, inputs: ["0x3333333333333333"], outputs: ["0x00000000FFFFFFFF"]}

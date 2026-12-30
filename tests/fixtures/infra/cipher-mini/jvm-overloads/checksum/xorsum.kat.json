@@ -1,0 +1,360 @@
+{
+ "schema": 1,
+ "file": "algorithms/checksum/xorsum.js",
+ "algorithms": [
+  {
+   "name": "Overloads",
+   "vectors": [
+    {
+     "text": "bytes go to the inherited method that takes them, not to the text",
+     "inverse": false,
+     "steps": [],
+     "input": {
+      "t": "bytes",
+      "v": "ff80"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "ff80"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a text goes to the method that takes one",
+     "inverse": false,
+     "steps": [],
+     "input": {
+      "t": "string",
+      "v": "abc"
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "2003"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a method per kind",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "kind",
+       "args": [
+        {
+         "t": "string",
+         "v": "ab"
+        }
+       ]
+      },
+      {
+       "call": "kind",
+       "args": [
+        {
+         "t": "bool",
+         "v": true
+        }
+       ]
+      },
+      {
+       "call": "kind",
+       "args": [
+        {
+         "t": "number",
+         "v": 7
+        }
+       ]
+      },
+      {
+       "call": "kind",
+       "args": [
+        {
+         "t": "typed",
+         "v": [
+          1,
+          2,
+          3
+         ]
+        }
+       ]
+      },
+      {
+       "call": "kind",
+       "args": [
+        {
+         "t": "instance",
+         "file": "checksum/xorsum.js",
+         "algorithm": "Overloads",
+         "inverse": false,
+         "steps": []
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": ""
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "01020201030704030501"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a bigint and a text",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "big",
+       "args": [
+        {
+         "t": "bigint",
+         "v": "9"
+        }
+       ]
+      },
+      {
+       "call": "big",
+       "args": [
+        {
+         "t": "string",
+         "v": "abcd"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": ""
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "06090704"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a type of its own before Object, Object for the rest",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "any",
+       "args": [
+        {
+         "t": "bytes",
+         "v": "fe"
+        }
+       ]
+      },
+      {
+       "call": "any",
+       "args": [
+        {
+         "t": "string",
+         "v": "a"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": ""
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "09fe08"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a list and a view",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "list",
+       "args": [
+        {
+         "t": "array",
+         "v": [
+          {
+           "t": "number",
+           "v": 5
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "call": "view",
+       "args": [
+        {
+         "t": "bytes",
+         "v": "fd"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": ""
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "0a050cfd"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "the second argument tells",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "second",
+       "args": [
+        {
+         "t": "number",
+         "v": 3
+        },
+        {
+         "t": "bytes",
+         "v": "fc"
+        }
+       ]
+      },
+      {
+       "call": "second",
+       "args": [
+        {
+         "t": "number",
+         "v": 4
+        },
+        {
+         "t": "string",
+         "v": "ab"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": ""
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "0e03fc0f0402"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "null goes to a reference",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "nothing",
+       "args": [
+        {
+         "t": "null"
+        }
+       ]
+      },
+      {
+       "call": "nothing",
+       "args": [
+        {
+         "t": "undefined"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": ""
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "11001100"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "of two that take it the one of the derived class",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "inherited",
+       "args": [
+        {
+         "t": "number",
+         "v": 2
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": ""
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "1102"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "bytes are no text",
+     "inverse": false,
+     "steps": [
+      {
+       "call": "text",
+       "args": [
+        {
+         "t": "bytes",
+         "v": "ff"
+        }
+       ]
+      }
+     ],
+     "input": {
+      "t": "bytes",
+      "v": ""
+     },
+     "expected": {
+      "t": "bytes",
+      "v": "1201"
+     },
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    }
+   ]
+  }
+ ]
+}

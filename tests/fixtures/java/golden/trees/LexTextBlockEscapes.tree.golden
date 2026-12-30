@@ -1,0 +1,28 @@
+(CompilationUnit 1:1
+  (Class 1:1 "LexTextBlockEscapes"
+    (Modifiers 1:1)
+    (Body 1:27
+      (Field 1:29
+        (Modifiers 1:29)
+        (ClassType 1:29 "String")
+        (Variable 1:36 "s"
+          (Literal 1:40 "\"\"\"\n    a\\tb\\n\\s\\\"\\'\\\\\\0\\12\\b\\f\\r \\\n    c\\\r\n    d   \n      \n    \"\"\"")
+        )
+      )
+      (Field 6:10
+        (Modifiers 6:10)
+        (ClassType 6:10 "String")
+        (Variable 6:17 "t"
+          (Literal 6:21 "\"\"\"\n    x\n  \"\"\"")
+        )
+      )
+      (Field 8:8
+        (Modifiers 8:8)
+        (ClassType 8:8 "String")
+        (Variable 8:15 "u"
+          (Literal 8:19 "\"\"\"\n  \t  y\"\"\"")
+        )
+      )
+    )
+  )
+)

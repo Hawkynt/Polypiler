@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hawkynt/Polypiler/spec/types/type.schema.json",
+  "title": "Polypiler built-in type descriptors",
+  "description": "spec/types/builtin.yaml: the descriptors every type registry knows (#133), read by Polypiler.Core.Types.TypeSpec. Rules the schema cannot state are TypeDescriptor.Problem's (PLY0202): the alignment is a power of two, an Integer has the parameter 'signed'.",
+  "type": "object",
+  "required": ["schema", "types"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": 1 },
+    "types": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/descriptor" }
+    }
+  },
+  "$defs": {
+    "descriptor": {
+      "type": "object",
+      "required": ["id", "family", "storageBits", "alignmentBits", "byteOrderSensitive", "compute", "parameters"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "The canonical spelling, compared ordinally.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9._<>,]*$"
+        },
+        "family": {
+          "enum": ["Void", "Boolean", "Integer", "BinaryFloat", "DecimalFloat", "LegacyFloat", "ReducedPrecisionFloat", "FixedPoint", "Posit", "DecimalInteger", "EncodedInteger", "EncodedText", "Timestamp", "Sample", "Pointer", "Aggregate", "Vector", "Tensor", "Opaque"]
+        },
+        "storageBits": {
+          "description": "The bits a value is stored in; 0 for no value and for a width the target decides.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "alignmentBits": {
+          "description": "The alignment of the storage in bits, a power of two.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "byteOrderSensitive": { "type": "boolean" },
+        "compute": { "enum": ["Arithmetic", "StorageOnly", "Opaque"] },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    }
+  }
+}

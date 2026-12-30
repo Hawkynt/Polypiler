@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-label="Polypiler: Write or recover an algorithm in one language. Compile it into another. Preserve its semantics. Optimize for the target. Polypiler is a cross-language optimizing compiler and transpiler that lifts algorithms from source code, bytecode or machine code into one verified intermediate representation and emits readable, tested, target-native implementations — from C#, JavaScript and Rust to PowerBASIC, LLVM IR and MOS 6502.">
+<title>Polypiler</title>
+<style>
+  .bg{fill:#ffffff}.edge{stroke:#d0d7de}.title{fill:#1f2328}.pitch{fill:#59636e}.chip{fill:#f6f8fa;stroke:#d0d7de}.chiptext{fill:#1f2328}.lang{fill:#59636e}
+  @media (prefers-color-scheme: dark){.bg{fill:#0d1117}.edge{stroke:#30363d}.title{fill:#f0f6fc}.pitch{fill:#9198a1}.chip{fill:#151b23;stroke:#3d444d}.chiptext{fill:#f0f6fc}.lang{fill:#9198a1}}
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+</style>
+<clipPath id="card"><rect x="0" y="0" width="1200" height="400" rx="16"/></clipPath>
+<rect class="bg edge" x="0.5" y="0.5" width="1199" height="399" rx="16" stroke-width="1"/>
+<rect x="0" y="0" width="1200" height="8" fill="#178600" clip-path="url(#card)"/>
+<circle cx="1093" cy="78" r="8" fill="#178600"/>
+<text class="lang" x="1111" y="86" font-size="22">C#</text>
+<text class="title" x="64" y="112" font-size="64" font-weight="700">Polypiler</text>
+<text class="pitch" x="64" y="176" font-size="26">Write or recover an algorithm in one language. Compile it into another.</text>
+<text class="pitch" x="64" y="214" font-size="26">Preserve its semantics. Optimize for the target. Polypiler is a</text>
+<text class="pitch" x="64" y="252" font-size="26">cross-language optimizing compiler and transpiler that lifts algorithms…</text>
+<rect class="chip" x="64" y="292" width="195" height="44" rx="22" stroke-width="1"/>
+<text class="chiptext" x="161.5" y="321" font-size="20" text-anchor="middle">Source → source</text>
+<rect class="chip" x="273" y="292" width="236" height="44" rx="22" stroke-width="1"/>
+<text class="chiptext" x="391" y="321" font-size="20" text-anchor="middle">Binary and bytecode</text>
+<rect class="chip" x="523" y="292" width="226" height="44" rx="22" stroke-width="1"/>
+<text class="chiptext" x="636" y="321" font-size="20" text-anchor="middle">Native executables</text>
+<rect class="chip" x="763" y="292" width="216" height="44" rx="22" stroke-width="1"/>
+<text class="chiptext" x="871" y="321" font-size="20" text-anchor="middle">Semantic recovery</text>
+</svg>

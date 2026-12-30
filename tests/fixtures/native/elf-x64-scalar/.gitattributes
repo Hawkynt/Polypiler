@@ -1,0 +1,2 @@
+scalar.s text eol=lf
+scalar.elf -text

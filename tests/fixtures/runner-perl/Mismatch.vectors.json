@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "fixture": "runner-perl-mismatch",
+  "provenance": { "kind": "published", "source": "perlop, Additive Operators", "detail": "add(2, 3) = 6, wrong on purpose: perlop gives 5", "generatedBy": "hand" },
+  "export": "Add::add",
+  "signature": { "parameters": [{ "name": "a", "type": "i64" }, { "name": "b", "type": "i64" }], "result": "i64" },
+  "vectors": [
+    { "name": "add(2, 3)", "input": { "hex": "02000000000000000300000000000000" }, "expected": { "hex": "0600000000000000" } }
+  ]
+}

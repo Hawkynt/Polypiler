@@ -1,0 +1,22 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 5:1, Body: KBlock(At: 5:74, Statements: [
+    KVariable(At: 6:5, Initializer: KCall(Arguments: [
+      KBinary(At: 6:39, Left: KName(At: 6:33, Name: "every"), Operator: "and", Right: KInteger(At: 6:43, Long: true, Value: 65535))], At: 6:32, Callee: KName(At: 6:18, Name: "ReadBackDemand")), Name: "demand")
+    KVariable(At: 7:5, Initializer: KBinary(At: 7:21, Left: KName(At: 7:15, Name: "start"), Operator: "and", Right: KInteger(At: 7:25, Long: true, Value: 16777215)), Mutable: true, Name: "now")
+    KVariable(At: 8:5, Initializer: KInteger(At: 8:18, Value: 0), Mutable: true, Name: "result")
+    KFor(At: 9:5, Body: KBlock(At: 9:27, Statements: [
+      KExpressionStatement(At: 10:9, Expression: KIf(At: 10:9, Condition: KBinary(At: 10:36, Left: KBinary(At: 10:30, Left: KBinary(At: 10:22, Left: KName(At: 10:14, Name: "pattern"), Operator: "ushr", Right: KName(At: 10:27, Name: "i")), Operator: "and", Right: KInteger(At: 10:34, Value: 1)), Operator: "==", Right: KInteger(At: 10:39, Value: 1)), Then: KExpressionStatement(At: 10:42, Expression: KCall(At: 10:60, Callee: KMember(At: 10:48, Name: "askSnapshot", Receiver: KName(At: 10:42, Name: "demand"))))))
+      KVariable(At: 11:9, Initializer: KCall(Arguments: [
+        KName(At: 11:36, Name: "now")
+        KBinary(At: 11:71, Left: KBinary(At: 11:65, Left: KBinary(At: 11:50, Left: KName(At: 11:42, Name: "pattern"), Operator: "ushr", Right: KBinary(At: 11:58, Left: KName(At: 11:56, Name: "i"), Operator: "+", Right: KInteger(At: 11:60, Value: 12))), Operator: "and", Right: KInteger(At: 11:69, Value: 1)), Operator: "==", Right: KInteger(At: 11:74, Value: 0))], At: 11:35, Callee: KMember(At: 11:28, Name: "wanted", Receiver: KName(At: 11:22, Name: "demand"))), Name: "wanted")
+      KAssignment(At: 12:9, Operator: "=", Target: KName(At: 12:9, Name: "result"), Value: KBinary(At: 12:63, Left: KBinary(At: 12:29, Left: KBinary(At: 12:25, Left: KName(At: 12:18, Name: "result"), Operator: "*", Right: KInteger(At: 12:27, Value: 3)), Operator: "+", Right: KIf(At: 12:32, Condition: KMember(At: 12:42, Name: "snapshot", Receiver: KName(At: 12:36, Name: "wanted")), Else: KExpressionStatement(At: 12:60, Expression: KInteger(At: 12:60, Value: 0)), Then: KExpressionStatement(At: 12:53, Expression: KInteger(At: 12:53, Value: 1)))), Operator: "+", Right: KIf(At: 12:66, Condition: KMember(At: 12:76, Name: "histogram", Receiver: KName(At: 12:70, Name: "wanted")), Else: KExpressionStatement(At: 12:95, Expression: KInteger(At: 12:95, Value: 0)), Then: KExpressionStatement(At: 12:88, Expression: KInteger(At: 12:88, Value: 1)))))
+      KExpressionStatement(At: 13:9, Expression: KIf(At: 13:9, Condition: KMember(At: 13:19, Name: "any", Receiver: KName(At: 13:13, Name: "wanted")), Then: KAssignment(At: 13:25, Operator: "+=", Target: KName(At: 13:25, Name: "result"), Value: KInteger(At: 13:35, Value: 1))))
+      KExpressionStatement(At: 14:9, Expression: KIf(At: 14:9, Condition: KBinary(At: 14:20, Left: KName(At: 14:13, Name: "wanted"), Operator: "==", Right: KCall(Arguments: [
+        KMember(At: 14:51, Name: "snapshot", Receiver: KName(At: 14:45, Name: "wanted"))
+        KMember(At: 14:68, Name: "histogram", Receiver: KName(At: 14:62, Name: "wanted"))], At: 14:44, Callee: KMember(At: 14:37, Name: "Wanted", Receiver: KName(At: 14:23, Name: "ReadBackDemand")))), Then: KAssignment(At: 14:81, Operator: "+=", Target: KName(At: 14:81, Name: "result"), Value: KInteger(At: 14:91, Value: 1))))
+      KAssignment(At: 15:9, Operator: "+=", Target: KName(At: 15:9, Name: "now"), Value: KBinary(At: 15:21, Left: KName(At: 15:16, Name: "step"), Operator: "and", Right: KInteger(At: 15:25, Long: true, Value: 4095)))]), Range: KBinary(At: 9:17, Left: KInteger(At: 9:15, Value: 0), Operator: "until", Right: KInteger(At: 9:23, Value: 12)), Variable: "i")
+    KReturn(At: 17:5, Value: KName(At: 17:12, Name: "result"))]), Name: "probeDemand", Parameters: [
+    KParameter(At: 5:17, Name: "every", Type: KTypeRef(At: 5:24, Name: "Long"))
+    KParameter(At: 5:30, Name: "start", Type: KTypeRef(At: 5:37, Name: "Long"))
+    KParameter(At: 5:43, Name: "step", Type: KTypeRef(At: 5:49, Name: "Long"))
+    KParameter(At: 5:55, Name: "pattern", Type: KTypeRef(At: 5:64, Name: "Int"))], Result: KTypeRef(At: 5:70, Name: "Int"))], Package: "com.hawkynt.mediadroyd.player")

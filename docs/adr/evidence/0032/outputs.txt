@@ -1,0 +1,11 @@
+# bash run.sh on the development host (linux x86-64, 16 cores, load average about 50 while it ran), g++ 16.2.1, rustc/cargo 1.100.0, ncnn 20261020 ubuntu-2204 release, Mesa 26.3.1 lavapipe
+option 1: shim built in 54.3 s, 24289024 bytes
+option 2: shim built in 8.2 s, 24204216 bytes
+option 3: crate built in 4.6 s, 24741192 bytes
+8f8dc97bacd12d9824e11835bfc5f9762f566a8c4119e69b1cb2273a8165bc75  option1.ppm
+8f8dc97bacd12d9824e11835bfc5f9762f566a8c4119e69b1cb2273a8165bc75  option2.ppm
+8f8dc97bacd12d9824e11835bfc5f9762f566a8c4119e69b1cb2273a8165bc75  option3.ppm
+[0 llvmpipe (LLVM 23.1.5, 256 bits)]  queueC=0[2]  queueT=0[2]  prefer-slm=0  rebar=1  r-score=14
+[0 llvmpipe (LLVM 23.1.5, 256 bits)]  fp16-p/s/u/a=1/1/1/1  int8-p/s/u/a=1/1/1/1  bf16-p/s=1/0
+30ad2b489d44bbb4fa711304a0d49796de46f73281ff7e4f132d6983a7d9a3b4  option1-lavapipe.ppm
+lavapipe against CPU: largest difference 1 in 1997 of 72000 bytes

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "fixture": "runner-ruby/mismatch",
+  "provenance": {
+    "kind": "published",
+    "source": "Ruby core reference, Integer#+",
+    "detail": "the sum of 2 and 3 expected as 6 on purpose, one more than Integer#+ gives; the expectation a mismatch report names",
+    "generatedBy": "hand"
+  },
+  "export": "T.add",
+  "signature": {
+    "parameters": [
+      {
+        "name": "a",
+        "type": "i32"
+      },
+      {
+        "name": "b",
+        "type": "i32"
+      }
+    ],
+    "result": "i32"
+  },
+  "vectors": [
+    {
+      "name": "add(2, 3)",
+      "input": {
+        "hex": "0200000003000000"
+      },
+      "expected": {
+        "hex": "06000000"
+      }
+    }
+  ]
+}

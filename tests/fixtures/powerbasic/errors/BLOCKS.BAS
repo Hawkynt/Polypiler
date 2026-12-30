@@ -1,0 +1,25 @@
+DIM a%(5)
+ON ERROR GOTO H
+FOR i% = 3 TO 5
+  a%(i%) = i%
+  PRINT i%;
+NEXT
+PRINT
+FOR i% = 1 TO 3
+  IF i% = 2 THEN ERROR 12 ELSE PRINT "i"; i%
+  SELECT CASE i%
+    CASE 3: ERROR 13
+    CASE ELSE: PRINT "s"; i%
+  END SELECT
+NEXT
+GOSUB Sub1
+PRINT "end"; ERR
+END
+Sub1:
+  PRINT "gosub"
+  ERROR 14
+  PRINT "in gosub"
+  RETURN
+H:
+PRINT "h"; ERR
+RESUME NEXT

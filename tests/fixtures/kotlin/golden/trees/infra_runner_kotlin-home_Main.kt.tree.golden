@@ -1,0 +1,23 @@
+KFile(At: 0:0, Declarations: [
+  KFunction(At: 6:1, Body: KBlock(At: 6:31, Statements: [
+    KExpressionStatement(At: 7:3, Expression: KCall(Arguments: [
+      KString(At: 7:11, Value: "hello from kotlin")], At: 7:10, Callee: KName(At: 7:3, Name: "println")))
+    KExpressionStatement(At: 8:3, Expression: KCall(Arguments: [
+      KTry(At: 8:11, Body: KBlock(At: 8:15, Statements: [
+        KExpressionStatement(At: 8:17, Expression: KCall(At: 8:39, Callee: KMember(At: 8:30, Name: "readText", Receiver: KCall(Arguments: [
+          KIndex(At: 8:26, Index: KInteger(At: 8:27, Value: 0), Receiver: KName(At: 8:22, Name: "args"))], At: 8:21, Callee: KName(At: 8:17, Name: "File")))))
+        KExpressionStatement(At: 8:43, Expression: KString(At: 8:43, Value: "read: leaked"))]), Catches: [
+        KCatch(At: 8:60, Body: KBlock(At: 8:83, Statements: [
+          KExpressionStatement(At: 8:85, Expression: KString(At: 8:85, Value: "read: refused"))]), Name: "e", Type: KTypeRef(At: 8:70, Name: "IOException"))])], At: 8:10, Callee: KName(At: 8:3, Name: "println")))
+    KExpressionStatement(At: 9:3, Expression: KCall(Arguments: [
+      KTry(At: 9:11, Body: KBlock(At: 9:15, Statements: [
+        KExpressionStatement(At: 9:17, Expression: KCall(Arguments: [
+          KString(At: 9:41, Value: "x")], At: 9:40, Callee: KMember(At: 9:30, Name: "writeText", Receiver: KCall(Arguments: [
+          KIndex(At: 9:26, Index: KInteger(At: 9:27, Value: 1), Receiver: KName(At: 9:22, Name: "args"))], At: 9:21, Callee: KName(At: 9:17, Name: "File")))))
+        KExpressionStatement(At: 9:47, Expression: KString(At: 9:47, Value: "write: written"))]), Catches: [
+        KCatch(At: 9:66, Body: KBlock(At: 9:89, Statements: [
+          KExpressionStatement(At: 9:91, Expression: KBinary(At: 9:101, Left: KString(At: 9:91, Value: "write: "), Operator: "+", Right: KMember(At: 9:104, Name: "message", Receiver: KName(At: 9:103, Name: "e"))))]), Name: "e", Type: KTypeRef(At: 9:76, Name: "IOException"))])], At: 9:10, Callee: KName(At: 9:3, Name: "println")))]), Name: "main", Parameters: [
+    KParameter(At: 6:10, Name: "args", Type: KTypeRef(Arguments: [
+      KTypeRef(At: 6:22, Name: "String")], At: 6:16, Name: "Array"))])], Imports: [
+  "java.io.File"
+  "java.io.IOException"])

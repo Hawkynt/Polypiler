@@ -1,0 +1,49 @@
+id: MACHINE.arm32
+title: ARM (AArch32) integer register profile
+version: 1
+status: draft
+owner: Hawkynt
+issue: ISA-ARM32-DECODE-A32
+tests: [tests/features/native/isa-arm32-decode-a32.feature]
+introducedIn: P5
+compatibility: none
+reviewedRevision: 0
+normative: "https://developer.arm.com/documentation/ddi0406/latest"
+spec:
+  # Arm ARM (DDI 0406C) A2.3 (core registers: R13 is SP, R14 is LR, R15 is PC) and A2.4 (the APSR, N Z C V in bits
+  # 31 to 28). The profile is shared by the ARM and Thumb decoders. The stack model of the AAPCS (IHI 0042): SP
+  # full-descending, 8-byte aligned at a public interface, the return address in LR. An SVC carries a 24-bit
+  # comment field rather than a vector number, so the machine declares no interrupt vectors.
+  isa: arm32
+  addressBits: 32
+  byteOrder: little
+  registers:
+    - {name: r0, bits: 32}
+    - {name: r1, bits: 32}
+    - {name: r2, bits: 32}
+    - {name: r3, bits: 32}
+    - {name: r4, bits: 32}
+    - {name: r5, bits: 32}
+    - {name: r6, bits: 32}
+    - {name: r7, bits: 32}
+    - {name: r8, bits: 32}
+    - {name: r9, bits: 32}
+    - {name: r10, bits: 32}
+    - {name: r11, bits: 32}
+    - {name: r12, bits: 32}
+    - {name: sp, bits: 32, class: stack-pointer}
+    - {name: lr, bits: 32}
+    - {name: pc, bits: 32, class: program-counter}
+    - {name: apsr, bits: 32, class: status}
+  flags:
+    - {name: n, register: apsr, bit: 31}
+    - {name: z, register: apsr, bit: 30}
+    - {name: c, register: apsr, bit: 29}
+    - {name: v, register: apsr, bit: 28}
+  stack:
+    pointer: sp
+    direction: down
+    slotBytes: 4
+    redZoneBytes: 0
+    alignmentBytes: 8
+    returnAddress: {register: lr}

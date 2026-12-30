@@ -1,0 +1,6 @@
+LIBRARY calls.dll
+EXPORTS
+  start @3
+  helper @7 NONAME
+  Forwarded=KERNEL32.GetTickCount @9
+  helper_pointer @10 DATA

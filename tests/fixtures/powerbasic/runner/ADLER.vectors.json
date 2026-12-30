@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "fixture": "runner-powerbasic-adler",
+  "provenance": { "kind": "published", "source": "RFC 1950, section 8.2; Adler-32 of \"Wikipedia\" as published", "detail": "Adler-32 of \"Wikipedia\" is 0x11E60398 and of the empty string 1", "generatedBy": "hand" },
+  "export": "Adler",
+  "signature": { "parameters": [{ "name": "s", "type": "bytes" }], "result": "i32" },
+  "vectors": [
+    { "name": "Adler(\"Wikipedia\")", "input": { "hex": "0900000057696b697065646961" }, "expected": { "hex": "9803e611" } },
+    { "name": "Adler(\"\")", "input": { "hex": "00000000" }, "expected": { "hex": "01000000" } }
+  ]
+}

@@ -1,0 +1,45 @@
+id: BINARY.aarch64.instructions
+title: A64 instruction groups
+version: 1
+status: draft
+owner: Hawkynt
+issue: ISA-A64-DECODE
+tests: [tests/features/native/isa-a64-decode.feature]
+introducedIn: P3
+compatibility: none
+reviewedRevision: 0
+normative: https://developer.arm.com/documentation/ddi0487/latest
+spec:
+  # Arm ARM (DDI 0487) chapter C4: the encoding classes of the ARMv8.0-A base integer instructions, by the canonical
+  # instruction of each encoding (an alias such as CMP or LSL is the instruction it spells). The decoder of
+  # Polypiler.Core.Frontends.AArch64 reads the group of each mnemonic from here; the opaque groups have no mnemonics
+  # of their own, the decoder places an encoding in them by its encoding class.
+  kind: instructions
+  cpu: {name: aarch64, variant: a64, byteOrder: little}
+  groups:
+    - name: integer
+      policy: semantic
+      mnemonics: [add, adds, sub, subs, and, ands, orr, eor, bic, bics, orn, eon, movz, movn, movk, sbfm, bfm, ubfm, extr, adr, adrp, adc, adcs, sbc, sbcs, csel, csinc, csinv, csneg, ccmp, ccmn, madd, msub, smaddl, smsubl, umaddl, umsubl, smulh, umulh, udiv, sdiv, lslv, lsrv, asrv, rorv, clz, cls, rbit, rev, rev16, rev32]
+    - name: control
+      policy: semantic
+      mnemonics: [b, bl, bcond, cbz, cbnz, tbz, tbnz, br, blr, ret, svc, brk, udf]
+    - name: hint
+      policy: semantic
+      mnemonics: [hint]
+    - name: flags
+      policy: semantic
+      mnemonics: [mrs, msr]
+    - name: memory
+      policy: semantic
+      mnemonics: [ldr, ldrb, ldrh, ldrsb, ldrsh, ldrsw, str, strb, strh, ldur, ldurb, ldurh, ldursb, ldursh, ldursw, stur, sturb, sturh, ldtr, ldtrb, ldtrh, ldtrsb, ldtrsh, ldtrsw, sttr, sttrb, sttrh, prfm, prfum, ldp, ldpsw, stp, ldnp, stnp]
+    - name: crc
+      policy: opaque
+      mnemonics: [crc32b, crc32h, crc32w, crc32x, crc32cb, crc32ch, crc32cw, crc32cx]
+      featurePrefixes: [CRC]
+    # FP/SIMD data processing and loads/stores of FP/SIMD registers, SVE and SME.
+    - {name: float-simd, policy: opaque}
+    # Load/store exclusive, load-acquire/store-release and the LSE atomics.
+    - {name: atomic, policy: opaque}
+    # System registers other than NZCV, SYS, barriers, PSTATE, HVC, SMC, HLT, DCPS, ERET, pointer authentication,
+    # memory tagging and the other extensions of the integer encoding classes.
+    - {name: system, policy: opaque}

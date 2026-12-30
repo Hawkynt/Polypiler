@@ -1,0 +1,1 @@
+class LexTrailingUnderscore { int x = 1_; }

@@ -1,0 +1,30 @@
+id: INTRINSICS.WithLimb
+title: Integer with one narrow limb replaced
+version: 1
+status: draft
+owner: Hawkynt
+issue: "#2233"
+tests: []
+introducedIn: P2
+compatibility: none
+reviewedRevision: 0
+normative: ""
+spec:
+  name: WithLimb
+  group: IntMath
+  typeParameters: [{name: T, constraint: unsigned}]
+  parameters: [{name: value, type: T}, {name: position, type: TYPES.i32}, {name: width, type: TYPES.i32}, {name: limb, type: TYPES.u8}]
+  returns: [{name: result, type: T}]
+  legality: []
+  effects: [pure]
+  exactness: {mode: exact}
+  reference:
+    algorithm: "value with the width bits from bit position on replaced by the lowest bits of limb, bits above the type dropped, for 0 <= position < the width of T and 1 <= width <= 8; value otherwise. T is u32 or u64"
+    source: "docs/adr/0303-batch-runtime-primitives.md"
+  mustSurviveUntil: IR.stage.legalized-target
+  vectors:
+    - {types: {T: TYPES.u32}, inputs: ["0x12345678", 8, 8, "0xAB"], outputs: ["0x1234AB78"]}
+    - {types: {T: TYPES.u32}, inputs: ["0x12345678", 28, 8, "0xFF"], outputs: ["0xF2345678"]}
+    - {types: {T: TYPES.u32}, inputs: ["0x12345678", 32, 8, "0xFF"], outputs: ["0x12345678"]}
+    - {types: {T: TYPES.u64}, inputs: [0, 60, 4, "0xFF"], outputs: ["0xF000000000000000"]}
+    - {types: {T: TYPES.u64}, inputs: [5, 0, 9, "0xFF"], outputs: [5]}

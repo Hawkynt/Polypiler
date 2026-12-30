@@ -1,0 +1,12 @@
+probeState(0) => IDLE0false0
+probeState(1) => BUFFERING1false1
+probeState(-1) => ENDED3true3
+probeState(2) => READY2true2
+probeState(7) => ENDED3true3
+probeState(-7) => BUFFERING1false1
+probeState(31) => ENDED3true3
+probeState(32) => IDLE0false0
+probeState(33) => BUFFERING1false1
+probeState(65521) => BUFFERING1false1
+probeState(2147483647) => ENDED3true3
+probeState(-2147483648) => IDLE0false0

@@ -1,0 +1,15 @@
+[
+  ".org $C000",
+  "start: LDX #$00",
+  "BNE far",
+  "BEQ near",
+  "near: INX",
+  "BCC back",
+  ".res 120",
+  "BMI start",
+  ".res 6",
+  "back: BVS start",
+  ".res 140",
+  "far: BPL start",
+  "RTS"
+]

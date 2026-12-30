@@ -1,0 +1,14 @@
+Origin: https://github.com/Hawkynt/Hawkynt.github.io/blob/b3a8a8e92cbca83475986391c3cac56f0b185d29/BitPerm/index.html
+Licence: LGPL-3.0-or-later
+
+ShiftMaskPrimitive.cs is converted from BitPerm, part of Hawkynt/Hawkynt.github.io
+(https://github.com/Hawkynt/Hawkynt.github.io), commit b3a8a8e92cbca83475986391c3cac56f0b185d29:
+
+  BitPerm/index.html  lines 155-182 (the block shl and its findRoutings)
+                      lines 185-206 (the block shr and its findRoutings)
+                      lines 1755-1805 (generateShiftOperations, whose delta 0 is the in-place mask)
+
+BitPerm finds, for each shift amount, the outputs that read the input bit that far below (shl) or above
+(shr) and routes them with one masked shift; the conversion keeps those candidate sets and their order,
+and adds the masks the term contract needs. BitPerm is licensed under the GNU Lesser General Public
+License, version 3 or later (the LICENSE of the repository root at that commit).
