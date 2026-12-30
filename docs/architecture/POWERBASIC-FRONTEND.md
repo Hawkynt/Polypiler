@@ -148,9 +148,13 @@ A pb36 `TYPE` may declare `SUB` and `FUNCTION` members among its fields (#4177, 
 first parameter `THIS` is the record, always by reference; the body names its result by the member's own
 name. `o.M a`, `o.M(a)` and `o.M` call a member as a statement, the parentheses being the argument list;
 `o.F(a)` and `o.F` call a `FUNCTION` member in an expression where the `TYPE` has no field `F`. A call is
-resolved from the record's static type; a member call on a value that is no record, or of a member the
-`TYPE` lacks, is refused. pbc refuses a member call on an array element, which this frontend makes as on
-any other record. `PROPERTY` members, constructors and `USING` are not read yet.
+resolved from the record's static type, read from the declarations without evaluating what names the
+record, so `a(F()).M` calls `F` once; a member call on a value that is no record, or of a member the
+`TYPE` lacks, is refused. A procedure that calls a member on a parameter, or gives a member one, takes that
+parameter by reference, as the member may write it. pbc refuses a member call on an array element, which
+this frontend makes as on any other record, and its x64 target does not hand a `REDIM` in a member back to
+the caller's array, which this frontend does as for any `SUB`. `PROPERTY` members, constructors and `USING`
+are not read yet.
 
 pb36 also computes integer `+`, `-`, `*` and negation exactly (#4166, `ExactIntegerArithmetic`): over
 operands of at most four bytes the result is the narrowest of `INTEGER`, `LONG` and `QUAD` that holds

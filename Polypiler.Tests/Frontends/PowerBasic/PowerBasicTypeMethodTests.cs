@@ -43,6 +43,64 @@ public sealed class PowerBasicTypeMethodTests {
   public void AMember_RunsOnItsRecord(string program, string expected)
     => Assert.That(Run(program), Is.EqualTo(expected));
 
+  private const string Steps = "TYPE C\n  V AS INTEGER\n  FUNCTION Nxt() AS INTEGER\n    INCR THIS.V\n    Nxt = THIS.V\n  END FUNCTION\n  FUNCTION Out(x AS INTEGER) AS INTEGER\n    x = x + 10\n    Out = x + THIS.V\n  END FUNCTION\n  SUB Bump(BYVAL n AS INTEGER)\n    THIS.V = THIS.V + n\n  END SUB\nEND TYPE\nDIM c AS C, d AS C, a(2) AS C\n";
+  private const string Through = Steps + "DIM n AS INTEGER\nn = 1\nU c, n\nPRINT c.V; n\nSUB U(q AS C, z AS INTEGER)\n";
+  private const string One = "FUNCTION K%()\n  PRINT \"k\"\n  K% = 1\nEND FUNCTION\n";
+  private const string InUnion = "TYPE A\n  N AS INTEGER\n  SUB B()\n    INCR THIS.N\n  END SUB\n  FUNCTION F() AS INTEGER\n    INCR THIS.N\n    F = THIS.N * 2\n  END FUNCTION\nEND TYPE\nUNION U\n  R AS A\n  L AS INTEGER\nEND UNION\nDIM u AS U\nu.L = 4\n";
+
+  /// <summary>A FUNCTION member called in an expression writes its record and its arguments, which a procedure passes on by reference.</summary>
+  [TestCase(Through + "  PRINT q.Nxt\nEND SUB\n", " 1\n 1  1")]
+  [TestCase(Through + "  PRINT q.Nxt()\nEND SUB\n", " 1\n 1  1")]
+  [TestCase(Through + "  PRINT q.Out(z)\nEND SUB\n", " 11\n 0  11")]
+  [TestCase(Through + "  IF q.Nxt = 1 THEN PRINT \"a\"\n  IF q.Out(z) > 1 THEN PRINT \"b\"\nEND SUB\n", "a\nb\n 1  11")]
+  [TestCase(Through + "  FOR i% = q.Nxt TO q.Out(z) - 10\n    PRINT i%\n  NEXT\nEND SUB\n", " 1\n 2\n 1  11")]
+  [TestCase(Through + "  PRINT q.Out(q.V)\nEND SUB\n", " 20\n 10  1")]
+  public void AMemberInAnExpression_WritesThroughTheParametersOfItsCaller(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  /// <summary>What names the record is evaluated once, though its TYPE decides what a name after it is.</summary>
+  [TestCase(One + Steps + "PRINT a(K%()).V\n", "k\n 0")]
+  [TestCase(One + Steps + "PRINT a(K%()).Nxt\nPRINT a(1).V\n", "k\n 1\n 1")]
+  [TestCase(One + Steps + "a(K%()).Bump 2\nPRINT a(1).V\n", "k\n 2")]
+  public void TheRecordOfAMember_IsEvaluatedOnce(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  /// <summary>A member call is a value wherever one stands: at the left of a comparison, in a condition, as an argument.</summary>
+  [TestCase(Steps + "IF c.Nxt = 2 THEN\n  PRINT \"a\"\nELSEIF c.Nxt = 2 THEN\n  PRINT \"b\"\nEND IF\n", "b")]
+  [TestCase(Steps + "DO\n  PRINT \"x\"\nLOOP UNTIL c.Nxt = 3\n", "x\nx\nx")]
+  [TestCase(Steps + "IF c.V = 1 AND c.Nxt = 1 THEN PRINT \"y\"\nPRINT c.V\nIF c.V = 1 OR c.Out(2) = 3 THEN PRINT \"z\"\nIF NOT c.Nxt = 2 THEN PRINT \"n\"\nPRINT c.V\n", " 1\nz\n 2")]
+  [TestCase(Steps + "PRINT c.Out(c.Nxt)\n", " 12")]
+  [TestCase(Steps + "U c.Nxt\nU c.Out(3)\nPRINT c.V\nSUB U(x AS INTEGER)\n  x = x + 1\n  PRINT x\nEND SUB\n", " 2\n 15\n 1")]
+  [TestCase("TYPE A\n  S AS STRING * 5\n  FUNCTION G() AS STRING\n    G = \"[\" + THIS.S + \"]\"\n  END FUNCTION\nEND TYPE\nDIM a AS A\na.S = \"ab\"\nPRINT LEN(a.G); LEN(a.G())\nIF a.G = \"[ab   ]\" THEN PRINT \"eq\"\n", " 7  7\neq")]
+  public void AMemberCall_IsAValue(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  /// <summary>A record that lies in a UNION is changed by its members as any other.</summary>
+  [TestCase(InUnion + "u.R.B\nPRINT u.L\n", " 5")]
+  [TestCase(InUnion + "PRINT u.R.F; u.L\n", " 10  5")]
+  [TestCase(InUnion + "CALL S\nPRINT u.L\nSUB S()\n  SHARED u AS U\n  u.R.B\n  PRINT u.R.F\nEND SUB\n", " 12\n 6")]
+  public void AMemberOfARecordInAUnion_ChangesTheUnion(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  /// <summary>
+  /// A member that resizes the array it is given resizes the caller's, as a SUB does under PowerBASIC 3.5; pbc's
+  /// x64 target resizes it for neither.
+  /// </summary>
+  [TestCase("TYPE A\n  N AS INTEGER\n  SUB G(x%())\n    REDIM x%(9)\n    x%(9) = 7\n  END SUB\n  FUNCTION H(x%()) AS INTEGER\n    REDIM x%(12)\n    x%(12) = 6\n    H = 1\n  END FUNCTION\nEND TYPE\nDIM a AS A\nDIM z%(3)\na.G z%()\nPRINT UBOUND(z%); z%(9)\n", " 9  7")]
+  [TestCase("TYPE A\n  N AS INTEGER\n  SUB G(x%())\n    REDIM x%(9)\n    x%(9) = 7\n  END SUB\n  FUNCTION H(x%()) AS INTEGER\n    REDIM x%(12)\n    x%(12) = 6\n    H = 1\n  END FUNCTION\nEND TYPE\nDIM a AS A\nREDIM z%(3)\nPRINT a.H(z%()); UBOUND(z%); z%(12)\n", " 1  12  6")]
+  [TestCase("TYPE A\n  N AS INTEGER\n  SUB G(x%())\n    REDIM x%(9)\n    x%(9) = 7\n  END SUB\n  FUNCTION H(x%()) AS INTEGER\n    REDIM x%(12)\n    x%(12) = 6\n    H = 1\n  END FUNCTION\nEND TYPE\nDIM a AS A\nREDIM z%(3)\nU z%()\nV z%()\nPRINT UBOUND(z%); z%(12)\nSUB U(y%())\n  DIM a AS A\n  a.G y%()\nEND SUB\nSUB V(y%())\n  DIM a AS A\n  PRINT a.H(y%()); y%(12)\nEND SUB\n", " 1  6\n 12  6")]
+  public void AMember_ResizesTheArrayOfItsCaller(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  [TestCase("c.Bump\n", "'C.Bump' takes 1 argument(s), not 0")]
+  [TestCase("PRINT c.Nxt(1)\n", "'C.Nxt' takes 0 argument(s), not 1")]
+  [TestCase("c.Nxt = 5\n", "the target is no variable")]
+  [TestCase("PRINT c.Bump(3)\n", "Bump")]
+  public void AMemberUsedWrong_IsRefusedByName(string statement, string message) {
+    var result = Import(Steps + statement, "pb36");
+    Assert.That((result.Module, result.Diagnostics.Count > 0 && result.Diagnostics[0].Message.Contains(message)), Is.EqualTo(((IrModule?)null, true)));
+  }
+
   private const string Counter = "TYPE C\n  V AS INTEGER\n  SUB S()\n    PRINT THIS.V\n  END SUB\nEND TYPE\nDIM c AS C\n";
 
   [TestCase(Counter + "c.Nope 3\n", "TYPE C has no method Nope")]

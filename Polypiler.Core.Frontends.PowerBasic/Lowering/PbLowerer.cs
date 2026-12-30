@@ -106,8 +106,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   private readonly Dictionary<string, PbValue> _equates = new(StringComparer.OrdinalIgnoreCase);
   private readonly Dictionary<string, PbSignature> _procedures = new(StringComparer.OrdinalIgnoreCase);
 
-  /// <summary>Whether the program has pb36 <c>TYPE</c> members, which <c>o.F</c> may call.</summary>
-  private bool _methods;
+  /// <summary>The names of the pb36 <c>FUNCTION</c> members of the program, which <c>o.F</c> may call.</summary>
+  private readonly HashSet<string> _memberFunctions = new(StringComparer.OrdinalIgnoreCase);
   private readonly List<IrGlobal> _globals = [];
   private readonly HashSet<string> _moduleNames = new(StringComparer.OrdinalIgnoreCase);
   private readonly PbType[] _defaults = Enumerable.Repeat(PbType.Single, 26).ToArray();
@@ -239,7 +239,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       this.DeclareRecord(type);
 
     var procedures = statements.OfType<PbProcedure>().ToList();
-    this._methods = procedures.Any(procedure => procedure.Member is not null);
+    this._memberFunctions.UnionWith(procedures.Where(procedure => procedure.IsFunction).Select(procedure => procedure.Member).OfType<string>());
     foreach (var procedure in procedures) {
       if (this._procedures.ContainsKey(procedure.Name))
         throw this.Unresolved(procedure.At, $"the procedure '{procedure.Name}' is declared twice");
@@ -405,7 +405,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// </summary>
   private PbSignature Signature(PbProcedure procedure) {
     PbType? returns = procedure.IsFunction ? this.TypeOf(procedure.Name, procedure.Suffix, procedure.Returns, procedure.At).Stored : null;
-    var written = Written(procedure.Body);
+    var written = this.Written(procedure.Body);
     var parameters = new List<(PbParameter, PbType, bool)>();
     foreach (var parameter in procedure.Parameters) {
       var type = this.TypeOf(parameter.Name, parameter.Suffix, parameter.Type, parameter.At);
@@ -419,8 +419,11 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     return new(procedure.Name, this.ModuleName(procedure.Name), procedure.IsFunction, procedure.IsDefFn, returns, parameters, procedure);
   }
 
-  /// <summary>The names a body may write: the variables it assigns, steps or reads into, and every name it passes to a procedure or a function that is no built-in.</summary>
-  private static HashSet<string> Written(IReadOnlyList<PbStatement> body) {
+  /// <summary>
+  /// The names a body may write: the variables it assigns, steps or reads into, and every name it passes to a
+  /// procedure or a function that is no built-in, the record a <c>TYPE</c> member is called on among them.
+  /// </summary>
+  private HashSet<string> Written(IReadOnlyList<PbStatement> body) {
     var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     void Mark(PbExpr target) {
       switch (target) {
@@ -493,8 +496,17 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
       }
 
       foreach (var expression in Expressions(statement).SelectMany(Descendants))
-        if (expression is PbCall { Target: PbName callee } call && !IsBuiltinName(callee.Name + callee.Suffix))
-          call.Arguments.ToList().ForEach(Mark);
+        switch (expression) {
+          case PbCall { Target: PbName callee } call when !IsBuiltinName(callee.Name + callee.Suffix):
+            call.Arguments.ToList().ForEach(Mark);
+            break;
+          case PbCall { Target: PbMember { Name: var member } } call when this._memberFunctions.Contains(member):
+            call.Arguments.ToList().ForEach(Mark);
+            break;
+          case PbMember member when this._memberFunctions.Contains(member.Name):
+            Mark(member.Target);
+            break;
+        }
     }
 
     return written;

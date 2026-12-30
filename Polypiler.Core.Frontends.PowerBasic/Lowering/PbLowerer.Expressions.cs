@@ -455,7 +455,7 @@ internal sealed partial class PbLowerer {
   /// <summary>The truth of a condition: a number that is not zero.</summary>
   private IrExpr Condition(PbExpr expression) {
     // AND and OR of relations whose right side calls nothing are the logical operators: both give the same truth, and short-circuiting skips nothing observable.
-    if (expression is PbBinary { Operator: var op } binary && op.ToUpperInvariant() is "AND" or "OR" && IsRelation(binary.Left) && IsRelation(binary.Right) && !Calls(binary.Right))
+    if (expression is PbBinary { Operator: var op } binary && op.ToUpperInvariant() is "AND" or "OR" && IsRelation(binary.Left) && IsRelation(binary.Right) && !this.Calls(binary.Right))
       return new IrBinary(op.ToUpperInvariant() == "AND" ? IrBinaryOp.LogicalAnd : IrBinaryOp.LogicalOr, this.Condition(binary.Left), this.Condition(binary.Right));
     if (expression is PbParenthesized parenthesized)
       return this.Condition(parenthesized.Inner);
@@ -471,13 +471,13 @@ internal sealed partial class PbLowerer {
     _ => false
   };
 
-  private static bool Calls(PbExpr expression) => expression switch {
+  private bool Calls(PbExpr expression) => expression switch {
     PbCall => true,
     PbName => true,
-    PbParenthesized parenthesized => Calls(parenthesized.Inner),
-    PbUnary unary => Calls(unary.Operand),
-    PbBinary binary => Calls(binary.Left) || Calls(binary.Right),
-    PbMember member => Calls(member.Target),
+    PbParenthesized parenthesized => this.Calls(parenthesized.Inner),
+    PbUnary unary => this.Calls(unary.Operand),
+    PbBinary binary => this.Calls(binary.Left) || this.Calls(binary.Right),
+    PbMember member => this._memberFunctions.Contains(member.Name) || this.Calls(member.Target),
     _ => false
   };
 
@@ -632,10 +632,25 @@ internal sealed partial class PbLowerer {
   /// value.
   /// </summary>
   private string? MethodOf(PbMember member) {
-    if (!this._methods || this.RecordPlace(member.Target)?.Type.Record is not { } record || record.Fields.ContainsKey(member.Name) || record.Arrays.ContainsKey(member.Name))
+    if (!this._memberFunctions.Contains(member.Name) || this.OperandType(member.Target)?.Record is not { } record || record.Fields.ContainsKey(member.Name) || record.Arrays.ContainsKey(member.Name))
       return null;
     var method = record.Name + "." + member.Name;
     return this.ProcedureOf(method) is { IsFunction: true } ? method : null;
+  }
+
+  /// <summary>
+  /// The type of the variable, element or field an operand names, <see langword="null"/> for any other: read from
+  /// the declarations, so that asking for it evaluates none of its subscripts.
+  /// </summary>
+  private PbType? OperandType(PbExpr operand) {
+    PbRecord? Holder(PbExpr target) => this.OperandType(target) is { } type ? type.Record ?? type.Overlaid : null;
+    return operand switch {
+      PbName { Name: var named } name when !named.StartsWith('%') && this.IsDeclared(name) => this.PlaceOf(name)?.Type,
+      PbCall { Target: PbName array } => this.ArrayOf(array.Name, array.Suffix)?.Element,
+      PbCall { Target: PbMember member } => Holder(member.Target)?.Arrays.GetValueOrDefault(member.Name)?.Element,
+      PbMember member => Holder(member.Target)?.Fields.GetValueOrDefault(member.Name),
+      _ => null
+    };
   }
 
   /// <summary>
@@ -643,7 +658,7 @@ internal sealed partial class PbLowerer {
   /// by reference as <c>THIS</c>.
   /// </summary>
   private PbCallStatement MemberStatement(PbMemberCall call) {
-    var record = this.RecordPlace(call.Receiver)?.Type.Record ?? throw this.Unresolved(call.At, "member call on a non-TYPE value");
+    var record = this.OperandType(call.Receiver)?.Record ?? throw this.Unresolved(call.At, "member call on a non-TYPE value");
     var method = record.Name + "." + call.Name;
     return this.ProcedureOf(method) is { Source.Member: not null }
       ? new(method, call.Suffix, [call.Receiver, .. call.Arguments], call.At)
@@ -679,6 +694,9 @@ internal sealed partial class PbLowerer {
 
   /// <summary>Whether a name is a variable the scope already has, which a procedure of the same name does not hide.</summary>
   private bool IsVariable(PbName name) => this._scope.Variables.ContainsKey(this.KeyOf(this._scope, name.Name, name.Suffix));
+
+  /// <summary>Whether a name is a variable of the scope or, in a procedure, one of the main program, so that asking for it makes none.</summary>
+  private bool IsDeclared(PbName name) => this.IsVariable(name) || !this._scope.IsMain && this._main.Variables.ContainsKey(this.KeyOf(this._main, name.Name, name.Suffix));
 
   private PbValue CallValue(PbCall call) {
     if (call.Target is not PbName name)
@@ -829,6 +847,9 @@ internal sealed partial class PbLowerer {
         return this.Element(array, call.Arguments, call.At);
       case PbMember member when this.Dotted(member) is { } dotted:
         return this.PlaceOf(dotted);
+      case PbMember member when this.MethodOf(member) is not null:
+      case PbCall { Target: PbMember called } when this.MethodOf(called) is not null:
+        return null;
       case PbMember member: {
         var parent = this.PlaceOf(member.Target);
         if (parent is { Type.Overlaid: { } union })
@@ -867,8 +888,12 @@ internal sealed partial class PbLowerer {
 
   /// <summary>A call of a procedure: an argument for a parameter it writes is passed by reference, a variable itself or a temporary of the value.</summary>
   private PbValue Call(PbSignature procedure, IReadOnlyList<PbExpr> arguments, PbAt at, List<IrStmt>? after = null) {
-    if (arguments.Count != procedure.Parameters.Count)
-      throw this.Unresolved(at, $"'{procedure.Name}' takes {procedure.Parameters.Count} argument(s), not {arguments.Count}");
+    if (arguments.Count != procedure.Parameters.Count) {
+      // the record a TYPE member is called on is no argument its program wrote
+      var hidden = procedure.Source.Member is null ? 0 : 1;
+      throw this.Unresolved(at, $"'{procedure.Name}' takes {procedure.Parameters.Count - hidden} argument(s), not {arguments.Count - hidden}");
+    }
+
     this.Request(procedure);
 
     var lowered = new List<IrExpr>();
@@ -888,7 +913,7 @@ internal sealed partial class PbLowerer {
           throw this.Unresolved(argument.At, $"'{procedure.Name}' takes a {record.Name} as its argument {index + 1}");
         if (!byVal && Leaves(whole).Any(leaf => leaf is PbSelectPlace))
           throw this.Unsupported(argument.At, "an element of an array field with a subscript that is no constant, passed to a procedure that writes it");
-        lowered.AddRange(Leaves(whole).Select(leaf => byVal ? leaf.Load() : leaf is PbMemoryPlace ? this.Copied(leaf, written) : leaf.Reference()));
+        lowered.AddRange(Leaves(whole).Select(leaf => byVal ? leaf.Load() : leaf is PbMemoryPlace or PbOverlayPlace ? this.Copied(leaf, written) : leaf.Reference()));
         continue;
       }
 
