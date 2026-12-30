@@ -395,7 +395,7 @@ internal sealed partial class KotlinLowerer {
   private string ArrayContentHash(IrType type) => this.Helper($"contentHashCode {type}", IrType.I32, [new IrLocal("array", type)], parameters => {
     var array = Local(parameters[0]);
     var (hash, index) = (new IrLocal("hash", IrType.I32), new IrLocal("index", IrType.I32));
-    var element = this.ElementFloatHash(new IrArrayLoad(array, Local(index)));
+    var element = this.FloatHash(new IrArrayLoad(array, Local(index)));
     return [
       new IrDeclare(hash, Integer(1)),
       new IrDeclare(index, Integer(0)),

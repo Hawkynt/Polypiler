@@ -39,4 +39,38 @@ public sealed class KotlinFloatHashTests {
     var text = LegalizedCSharp.Emit(Import(Hashes), CSharpProfile.Default)[0].Content;
     Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, []), Is.EqualTo(Expected));
   }
+
+  // Any?.hashCode() is 0 for null, of a parameter, a field and a call, which is made once; a smart cast, ?. and !! keep the value's hash.
+  [TestCase("fun h(a: Float?): Int = a.hashCode()\nfun f(): String = \"${h(null)} ${h(1.5f)} ${h(-0.0f)} ${h(Float.NaN)}\"", "0 1069547520 -2147483648 2143289344")]
+  [TestCase("fun h(a: Double?): Int = a.hashCode()\nfun f(): String = \"${h(null)} ${h(1.5)} ${h(-0.0)} ${h(Double.NaN)}\"", "0 1073217536 -2147483648 2146959360")]
+  [TestCase("fun h(a: String?): Int = a.hashCode()\nfun f(): String = \"${h(null)} ${h(\"\")} ${h(\"a\")}\"", "0 0 97")]
+  [TestCase("class N(val a: Float?, val b: Double?) { override fun hashCode(): Int = 31 * a.hashCode() + b.hashCode() }\nfun f(): String = \"${N(null, null).hashCode()} ${N(1f, 2.0).hashCode()}\"", "0 -260046848")]
+  [TestCase("var n = 0\nfun g(): Double? { n++\n  return if (n > 1) 1.5 else null }\nfun f(): String = \"${g().hashCode()} $n ${g().hashCode()} $n\"", "0 1 1073217536 2")]
+  [TestCase("fun h(a: Double?): Int { if (a != null) return a.hashCode()\n  return 9 }\nfun k(a: Float?): Int = a?.hashCode() ?: 7\nfun m(a: Double?): Int = a!!.hashCode()\nfun f(): String = \"${h(null)} ${h(2.5)} ${k(null)} ${k(1.5f)} ${m(2.5)}\"", "9 1074003968 7 1069547520 1074003968")]
+  public void OfANullableValue_TheHashIsZeroForNull(string source, string expected)
+    => AssertOutcome(source, expected);
+
+  // What stands before the call is read before the receiver writes it.
+  [TestCase("var n = 1\nfun g(): Float { n *= 2\n  return n.toFloat() }\nfun f(): String = \"${n + g().hashCode() * 3 + n}\"", "-1073741821")]
+  [TestCase("var n = 4\nfun b(): DoubleArray? { n *= 3\n  return doubleArrayOf(n.toDouble()) }\nfun f(): String = \"${n + b().contentHashCode() + n}\"", "1076363311")]
+  [TestCase("var n = 4\nfun b(): Double? { n *= 3\n  return n.toDouble() }\nfun f(): String = \"${n + b().hashCode() + n}\"", "1076363280")]
+  public void OperandsBeforeTheHash_AreReadFirst(string source, string expected)
+    => AssertOutcome(source, expected);
+
+  // A function the file declares for the arrays is called, not the library's.
+  [TestCase("fun DoubleArray.contentHashCode(): Int = 42\nfun f(): String = \"${doubleArrayOf(1.0).contentHashCode()} ${floatArrayOf(1f).contentHashCode()}\"", "42 1065353247")]
+  [TestCase("fun DoubleArray?.contentHashCode(): Int = 43\nfun f(): String { val d: DoubleArray? = null\n  return \"${d.contentHashCode()} ${doubleArrayOf(1.0).contentHashCode()}\" }", "43 43")]
+  public void AnExtensionOfTheFile_IsCalled(string source, string expected)
+    => AssertOutcome(source, expected);
+
+  [TestCase("fun f(): Int = 1.5.hashCode(1)")]
+  [TestCase("fun f(): Int = doubleArrayOf(1.0).contentHashCode(1)")]
+  public void AHashWithAnArgument_IsRefused(string source)
+    => Assert.That(KotlinFrontend.Import("Snippet.kt", source).Module, Is.Null);
+
+  private static void AssertOutcome(string source, string expected) {
+    var module = Import(source);
+    Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [])), Is.EqualTo(expected));
+    Assert.That(GeneratedCSharp.Compile(LegalizedCSharp.Emit(Import(source), CSharpProfile.Default)[0].Content, false).Method("f").Invoke(null, []), Is.EqualTo(expected));
+  }
 }
