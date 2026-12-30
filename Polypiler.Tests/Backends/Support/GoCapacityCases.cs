@@ -46,7 +46,9 @@ internal static class GoCapacityCases {
   public static IReadOnlyList<PrototypeCall> Calls { get; } = [
     .. new[] { "Mapped", "Header", "Pairs", "Even", "Grown", "Rows", "Reversed", "Last" }.SelectMany(method => _arrays.Select(array => new PrototypeCall(method, [array]))),
     .. new[] { "Least", "Outside" }.SelectMany(method => _arrays.SelectMany(left => _arrays.Select(right => new PrototypeCall(method, [left, right])))),
-    .. new[] { "Table", "Upto", "Handed", "Zeros", "Part", "Beyond", "Added" }.SelectMany(method => new[] { -1, 0, 1, 9 }.Select(number => new PrototypeCall(method, [number]))),
+    .. new[] { "Table", "Upto", "Handed", "Zeros", "Part", "Beyond" }.SelectMany(method => new[] { -1, 0, 1, 9 }.Select(number => new PrototypeCall(method, [number]))),
+    // Inside the list only: outside one the trap has the text of an index of Go.
+    new("Added", [0]), new("Added", [7]),
     new("Bits", [Array.Empty<byte>()]), new("Bits", [new byte[] { 0x81, 0x3C }]), new("Words", [Array.Empty<uint>()]), new("Words", [new[] { 0x12345678u, uint.MaxValue, 1u }])
   ];
 
