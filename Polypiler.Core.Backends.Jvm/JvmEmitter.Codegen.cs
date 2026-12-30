@@ -1779,6 +1779,9 @@ public static partial class JvmEmitter {
       }
 
       private void EmitDivRem(IrBinaryOp op, IrType type, IrExpr left, IrExpr right) {
+        if (!type.IsFloat && !this.NeedsNoDivisionCheck(type, left, right) && this.EmitUnsignedByConstant(op == IrBinaryOp.Divide, type, left, right))
+          return;
+
         this.EmitExpr(left);
         if (type.IsFloat)
           this.EmitExpr(right);
