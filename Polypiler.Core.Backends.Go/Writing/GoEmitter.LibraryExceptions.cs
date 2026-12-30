@@ -30,11 +30,12 @@ public static partial class GoEmitter {
       (IrExceptionClass.ArithmeticException, ["invalid operation"]),
       (IrExceptionClass.NullReferenceException, [NullReference, "invalid memory address or nil pointer dereference", "assignment to entry in nil map"]),
       (IrExceptionClass.InvalidCastException, [InvalidCast, "interface conversion"]),
-      (IrExceptionClass.InvalidOperationException, [MissingValue]),
+      (IrExceptionClass.InvalidOperationException, [MissingValue, GoHelpers.CollectionModified]),
       (IrExceptionClass.KeyNotFoundException, ["key not found"]),
       (IrExceptionClass.ArgumentException, ["duplicate key", GoHelpers.UnknownName]),
       (IrExceptionClass.FormatException, [GoHelpers.InvalidFormat]),
-      (IrExceptionClass.ArgumentOutOfRangeException, [GoHelpers.ArgumentOutOfRange])
+      (IrExceptionClass.ArgumentOutOfRangeException, [GoHelpers.ArgumentOutOfRange]),
+      (IrExceptionClass.NotSupportedException, [GoHelpers.UnsupportedOperation])
     ];
 
     /// <summary>Whether the module asks whether an exception is of a class of the library.</summary>
@@ -46,8 +47,8 @@ public static partial class GoEmitter {
     /// <summary>Whether the module can tell the traps of Go apart: it asks for a class of the library.</summary>
     public bool AsksForClasses => this._asksForClasses;
 
-    /// <summary>The texts of the traps of reading a number and an enum from a text (#3734, #3735), where the module does neither: no panic has them.</summary>
-    private readonly HashSet<string> _unraised = [GoHelpers.InvalidFormat, GoHelpers.UnknownName];
+    /// <summary>The texts of the traps of reading a number and an enum from a text (#3734, #3735) and of a map in the order of the JVM (#4578), where the module has none of them: no panic has them.</summary>
+    private readonly HashSet<string> _unraised = [GoHelpers.InvalidFormat, GoHelpers.UnknownName, GoHelpers.CollectionModified, GoHelpers.UnsupportedOperation];
 
     /// <summary>The classes of the library the module makes objects of.</summary>
     private readonly HashSet<IrClassType> _madeErrors = new(ReferenceEqualityComparer.Instance);

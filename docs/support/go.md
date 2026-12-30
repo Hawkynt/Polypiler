@@ -96,6 +96,7 @@ without a test for an append where the index is known to be inside (#3102) and w
 maps and sets as Go's `map`,
 or as a map of linked entries where a loop walks them or a key may be a NaN (#3088),
 or as a map of slots where a loop walks one in .NET's order that keys are removed from (#4441),
+or as the table of the JVM's `HashMap` where a loop walks one in its order (#4578),
 [classes](../reference/classes.md) as structs that embed their base class,
 with methods,
 constructors as `New…` functions and dispatch through an interface only where a class overrides a method (#2898),

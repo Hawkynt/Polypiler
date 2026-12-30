@@ -217,7 +217,8 @@ behind a change of a list of the type is `PLY2160`; one that is left behind the 
 (#4439). Maps and sets are Go's `map`, or, where a loop of the module walks one of the type or a key may be a
 NaN, a map of entries linked in the order of insertion ([Go backend](../architecture/GO-BACKEND.md#maps-and-sets),
 #3088); where the module removes from a map in .NET's order that it walks, a slice of slots with the freed ones
-taken again (#4441). A checked loop that may take a step behind an insertion is `PLY2160`.
+taken again (#4441). A checked loop that may take a step behind an insertion is `PLY2160`. One in the JVM's order
+that is walked is the table of buckets itself, whose loop counts the changes and traps as the model says (#4578).
 
 ## Visual Basic .NET backend
 

@@ -72,7 +72,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | identity of two arrays (#3001) | `plySameInt32s(a, b)`: the addresses of their first elements, `&a[:1][0] == &b[:1][0]`; [below](#identity-of-two-arrays) |
 | string that may be `null` (#2965) | `*string`, every other one stays `string`; [below](#strings-and-arrays-that-may-be-null) |
 | list (#2890) | `*[]T`, a pointer to a slice, since every holder of a list sees its length change; `nil` the absent list, identity `==`; the operations below |
-| map, set (#3088) | `map[K]V`, `map[K]struct{}`; `*plyOrderedMap[K, V]` or `*plySlotMap[K, V]` where the order can be seen or a key may be a NaN; [below](#maps-and-sets) |
+| map, set (#3088) | `map[K]V`, `map[K]struct{}`; `*plyOrderedMap[K, V]`, `*plySlotMap[K, V]` or `*plyHashMap[K, V]` where the order can be seen or a key may be a NaN; [below](#maps-and-sets) |
 | view, memory ([views](../reference/views.md), #2950) | the slice `[]T` of the same elements; the operations below |
 | integer of any size, `bigint` (#3010) | `*big.Int`, never `nil` and never changed once made; `uint64` where it is a word (#3924); [below](#integers-of-any-size) |
 | struct | struct type with exported fields; `==` where Go compares as the IR does, otherwise a generated `plyEqual<T>`; [below](#equality-by-value) |
@@ -914,7 +914,20 @@ for _, t := range d.slots {
 and a live one goes by index up to the present length. A checked loop that may take a step behind an insertion is
 `PLY2160`, by the rule of the [lists](#lists). Go compares a map with `nil` alone, so a type of
 maps the module compares by identity is held through pointers too, `a == b` of two of them (#4392). O0501 removes
-the methods of both types nothing calls.
+the methods nothing calls.
+
+A map or a set in the order of the JVM's `HashMap` (#2777) that is walked, compared by identity or made with a
+capacity that is no constant of 0 or more is a `*plyHashMap[K, V]` (#4578), any other Go's own `map`. It is the table
+itself, a slice of buckets, with the methods above; a new one is `plyNewHashMap[K, V](16, plyHashInt32)`, the hash that
+of the key type (`plyHashInt8` to `plyHashInt64`, `plyHashBool`, `plyHashString` over UTF-16 code units). Its loop is
+
+```go
+for t := m.first(); t != nil; t = m.after(t) {
+```
+
+and, where a step may come behind an insertion, a removal or a clear, `for t, t2 := m.first(), m.changes; t != nil; t = m.next(t, t2)`,
+which panics with `collection modified` as the IR asks. A ninth key in one bucket of 64 or more, a tree in the JVM,
+panics with `unsupported operation`; Go's `map`, whose order nothing sees, takes it. A live loop over such a map is `PLY2160`.
 
 A test for a key and the reads of its value behind it are one lookup of Go's own `map` (#3854, `Writing/GoEmitter.Lookups.cs`):
 

@@ -9,7 +9,7 @@ public static partial class GoEmitter {
 
   // Maps and sets (#3088). A map no loop of the module walks shows no order and is Go's own; one that is
   // walked, whose keys may be a NaN, or that is compared by identity, which only a pointer has (#4392), is a plyOrderedMap,
-  // or a plySlotMap where .NET's order of slots shows (#4441). The type decides, for every map of it alike.
+  // or a plySlotMap where .NET's order of slots shows (#4441), or a plyHashMap in the order of the JVM (#4578). The type decides, for every map of it alike.
   private sealed partial class Writer {
 
     /// <summary>The types of the maps and sets the module walks, or compares by identity.</summary>
@@ -36,6 +36,9 @@ public static partial class GoEmitter {
     private bool IsSlotted(IrType map) => map.Order == MapOrder.SlotReuse && this._walked.Contains(map)
       && (this._emptied.Contains((map, false)) || (this._walkedLive.Contains(map) && this._emptied.Contains((map, true))));
 
+    /// <summary>Whether a map is written as the table of the JVM's <c>HashMap</c>, whose order is that of its buckets.</summary>
+    private bool IsHashed(IrType map) => map.Order == MapOrder.JavaHash && this._walked.Contains(map);
+
     private static IrType KeyOf(IrType map) => map.Key ?? map.Element!;
 
     /// <summary>Finds the maps the module walks, and those it takes keys from.</summary>
@@ -47,24 +50,34 @@ public static partial class GoEmitter {
         this._walkedLive.UnionWith(loops.Where(loop => loop.Mode == EnumerationMode.Live).Select(loop => loop.Collection.Type));
         this._walked.UnionWith(IrTree.Nodes(function.Body).OfType<IrReferenceEquals>().Select(identity => identity.Left.Type).Where(IsMap));
         foreach (var operation in IrTree.Nodes(function.Body).OfType<IrCollection>())
-          if (operation.Op is IrCollectionOp.MapRemove or IrCollectionOp.SetRemove or IrCollectionOp.MapClear or IrCollectionOp.SetClear)
+          if (operation is { Op: IrCollectionOp.MapNew or IrCollectionOp.SetNew, Type.Order: MapOrder.JavaHash }) {
+            // A capacity that may be negative traps, which Go's map does not ask for.
+            if (operation.Arguments[0] is not IrConst { Value: >= 0 })
+              this._walked.Add(operation.Type);
+          } else if (operation.Op is IrCollectionOp.MapRemove or IrCollectionOp.SetRemove or IrCollectionOp.MapClear or IrCollectionOp.SetClear)
             this._emptied.Add((operation.Arguments[0].Type, operation.Op is IrCollectionOp.MapClear or IrCollectionOp.SetClear));
       }
+
+      if (this._walked.Any(this.IsHashed))
+        this._unraised.ExceptWith([GoHelpers.CollectionModified, GoHelpers.UnsupportedOperation]);
     }
 
-    /// <summary>The Go type of a map or a set: <c>map[K]V</c>, whose values are <c>struct{}</c> for a set, <c>*plyOrderedMap[K, V]</c> or <c>*plySlotMap[K, V]</c>.</summary>
+    /// <summary>The Go type of a map or a set: <c>map[K]V</c>, whose values are <c>struct{}</c> for a set, <c>*plyOrderedMap[K, V]</c>, <c>*plySlotMap[K, V]</c> or <c>*plyHashMap[K, V]</c>.</summary>
     private GoExpr MapTypeOf(IrType map) {
       var (key, value) = (this.TypeOf(KeyOf(map)), map.Key is null ? _nothing : this.TypeOf(map.Element!));
       if (!this.IsOrdered(map))
         return new GoMapType(key, value);
 
-      var isSlotted = this.IsSlotted(map);
-      this.Helper(isSlotted ? GoHelpers.Slot : GoHelpers.OrderedEntry);
-      return new GoStar(new GoInstance(this.Helper(isSlotted ? GoHelpers.SlotMap : GoHelpers.OrderedMap), [key, value]));
+      var (entry, name) = this.IsHashed(map) ? (GoHelpers.HashEntry, GoHelpers.HashMap) : this.IsSlotted(map) ? (GoHelpers.Slot, GoHelpers.SlotMap) : (GoHelpers.OrderedEntry, GoHelpers.OrderedMap);
+      this.Helper(entry);
+      return new GoStar(new GoInstance(this.Helper(name), [key, value]));
     }
 
     /// <summary>The operations of maps and sets that are values.</summary>
     private GoExpr MapValue(IrCollection operation) {
+      if (IrCollections.Constructs(operation.Op) && this.IsHashed(operation.Type) && this.MapTypeOf(operation.Type) is GoStar { Operand: GoInstance { Arguments: var types } })
+        return Call(new GoInstance(this.Helper(GoHelpers.NewHashMap), types), [.. this.Operands(operation.Arguments), this.Helper(GoHelpers.HashOf(KeyOf(operation.Type)))]);
+
       if (IrCollections.Constructs(operation.Op))
         return this.MapTypeOf(operation.Type) is GoStar { Operand: var ordered } ? new GoUnary("&", new GoComposite(ordered, [])) : new GoComposite(this.MapTypeOf(operation.Type), []);
 
@@ -135,12 +148,18 @@ public static partial class GoEmitter {
     /// A loop over a map or a set, from entry to entry in the order of insertion: it visits what its body
     /// adds and passes over what it removes, as JavaScript's iterators do. .NET's slots have that order as
     /// long as nothing is removed, and are gone through one by one otherwise; its checked loop counts the
-    /// insertions, which neither the entries nor the slots do.
+    /// insertions, which neither the entries nor the slots do. The table of the JVM counts every change of its
+    /// keys, so its loop asks for the count where a step may come behind one.
     /// </summary>
     private IReadOnlyList<GoStmt> ForEachMap(IrForEachCollection loop) {
       var type = loop.Collection.Type;
       var isChecked = loop.Mode == EnumerationMode.Checked;
-      if (isChecked && this.MayChangeBeforeAStep(loop, false))
+      var isHashed = this.IsHashed(type);
+      if (isHashed && !isChecked)
+        this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'a live loop over a {type}' cannot be emitted as Go in profile '{profile.Name}'");
+
+      var isCounted = isHashed && this.MayChangeBeforeAStep(loop, true);
+      if (isChecked && !isHashed && this.MayChangeBeforeAStep(loop, false))
         this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'a checked loop over a {type} whose body may insert into such a one' cannot be emitted as Go in profile '{profile.Name}'");
 
       var isSlotted = this.IsSlotted(type);
@@ -166,6 +185,15 @@ public static partial class GoEmitter {
         var index = Name(this.Temporary());
         body.Insert(0, new GoAssign([entry], ":=", [new GoIndex(slots, index)]));
         return [new GoFor(new GoAssign([index], ":=", [new GoInt(0)]), new GoBinary(index, "<", Call(Name("len"), slots)), new GoIncDec(index, true), new GoBlock(body))];
+      }
+
+      if (isHashed) {
+        var first = Call(new GoSelector(map, "first"));
+        if (!isCounted)
+          return [new GoFor(new GoAssign([entry], ":=", [first]), new GoBinary(entry, "!=", Name("nil")), new GoAssign([entry], "=", [Call(new GoSelector(map, "after"), entry)]), new GoBlock(body))];
+
+        var changes = Name(this.Temporary());
+        return [new GoFor(new GoAssign([entry, changes], ":=", [first, new GoSelector(map, "changes")]), new GoBinary(entry, "!=", Name("nil")), new GoAssign([entry], "=", [Call(new GoSelector(map, "next"), entry, changes)]), new GoBlock(body))];
       }
 
       return [new GoFor(new GoAssign([entry], ":=", [new GoSelector(map, "first")]), new GoBinary(entry, "!=", Name("nil")), new GoAssign([entry], "=", [Call(new GoSelector(map, "after"), entry)]), new GoBlock(body))];
