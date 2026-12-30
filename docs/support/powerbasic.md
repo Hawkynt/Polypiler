@@ -72,6 +72,7 @@ and the files (#2352):
 `LOC`,
 `FREEFILE`,
 `MKI$`…`CVD`,
+`MKE$` and `CVE` as the ten bytes of an x87 extended real (#4088),
 with PowerBASIC's error numbers,
 and the errors (#2355):
 `ON ERROR GOTO`,
@@ -204,9 +205,10 @@ and reads array initializer literals `DIM a%() = {10,
 20 TO 25,
 ..b}`,
 typing an array without suffix or type from its widest element (#4127),
-and `FOR EACH v IN` an array (#4134),
+`FOR EACH v IN` an array (#4134),
 `DIM x [AS type] = value` with the type inferred as PB-Compiler infers it and `FUNCTION f(...) = expression` (#4143),
-the sized type names `UINT8` to `INT64` of the classic scalars (#4262).
+the ternary `IF(c, a, b)` and `ANDALSO`/`ORELSE`, which evaluate only what they need (#4198),
+and the sized type names `UINT8` to `INT64` of the classic scalars (#4262).
 Not yet:
 devices,
 `ON KEY`,
