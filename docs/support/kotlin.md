@@ -395,6 +395,7 @@ a `return`,
 `break` or `continue` as a branch of a value (#3567),
 `private set` in an `object` (#3568),
 `m.keys` and `m.values` read by a call as a copy in the map's order (#2797),
+`m.entries` read by a call likewise, each an entry with `key` and `value`, destructured to `(k, v)` (#4243),
 `mapValues` into a new map in the source's order (#2798),
 `map + pair` (#2799);
 keys of data classes,
