@@ -13,6 +13,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The local functions lowered so far, by their declaration: a body lowered twice, in a probe and for real, declares one function.</summary>
   private readonly Dictionary<KFunction, LocalFunction> _localFunctions = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The names of the parameters of a local function of a member of a class, by the local holding it: a call may name its arguments (#4305).</summary>
+  private readonly Dictionary<IrLocal, IReadOnlyList<string>> _parameterNames = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>The parameters a local function takes by reference, by its signature: the names of the values of its function it assigns.</summary>
   private readonly Dictionary<Signature, IReadOnlySet<string>> _referenceParameters = new(ReferenceEqualityComparer.Instance);
 
@@ -126,6 +129,7 @@ internal sealed partial class KotlinLowerer {
     var type = IrType.Function(new IrFunctionType(types, result));
     var value = this.LambdaValue(lambda, type, localFunction: true);
     var local = this.NewLocal(function.Name, type);
+    this._parameterNames[local] = [.. function.Parameters.Select(parameter => parameter.Name)];
     this.Flush(into);
     into.Add(new IrDeclare(local, value));
     this.Scope.Add(function.Name, new Variable(local, false));

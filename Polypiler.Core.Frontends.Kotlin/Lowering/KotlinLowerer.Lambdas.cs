@@ -328,11 +328,58 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, call, "the call of a nullable function value: Kotlin takes f?.invoke(…) there");
 
     var arguments = call.Trailing is { } trailing ? [.. call.Arguments, trailing] : call.Arguments.ToList();
+    if (callee is IrLocalRef { Local: var held } && this._parameterNames.TryGetValue(held, out var names) && arguments.Any(argument => argument is KNamedArgument))
+      return this.InvokeNamed(callee, signature, names, arguments, call);
+
     if (arguments.Count != signature.Parameters.Count || arguments.Any(argument => argument is KNamedArgument))
       throw Refuse(KotlinFrontend.Function, call, $"a function value of {signature.Parameters.Count} parameters takes as many arguments, none of them named");
 
     var function = this.Once(callee, "function");
     var values = arguments.Zip(signature.Parameters).Select(pair => this.Coerce(this.Expression(pair.First, pair.Second), pair.Second, pair.First)).ToList();
+    return new IrInvoke(signature.Result, function, values);
+  }
+
+  /// <summary>
+  /// A call of a local function of a member of a class that names arguments (#4305): each goes to the parameter of
+  /// its name. Where they stand out of the parameters' order, each is evaluated into a temporary first, in the order
+  /// they stand in, as Kotlin evaluates them.
+  /// </summary>
+  private IrExpr InvokeNamed(IrExpr callee, IrFunctionType signature, IReadOnlyList<string> names, List<KExpression> arguments, KCall call) {
+    var given = new KExpression?[names.Count];
+    var order = new List<int>();
+    for (var position = 0; position < arguments.Count; ++position) {
+      var argument = arguments[position];
+      var index = position;
+      if (argument is KNamedArgument named) {
+        index = Enumerable.Range(0, names.Count).FirstOrDefault(candidate => names[candidate] == named.Name, -1);
+        if (index < 0)
+          throw Refuse(KotlinFrontend.Function, named, $"the local function has no parameter '{named.Name}'");
+
+        if (given[index] is not null)
+          throw Refuse(KotlinFrontend.Function, named, $"the argument '{named.Name}' is given twice");
+
+        argument = named.Value;
+      } else if (order.Where((target, at) => target != at).Any()) {
+        throw Refuse(KotlinFrontend.Function, argument, "a positional argument after a named one out of its place");
+      } else if (index >= names.Count) {
+        break;
+      }
+
+      given[index] = argument;
+      order.Add(index);
+    }
+
+    if (order.Count != arguments.Count || given.Any(argument => argument is null))
+      throw Refuse(KotlinFrontend.Function, call, $"a local function of {names.Count} parameters takes an argument for each");
+
+    var function = this.Once(callee, "function");
+    var reordered = order.Where((target, at) => target != at).Any();
+    var values = new IrExpr[names.Count];
+    foreach (var index in order) {
+      var value = this.Coerce(this.Expression(given[index]!, signature.Parameters[index]), signature.Parameters[index], given[index]!);
+      values[index] = reordered ? this.Once(value, names[index]) : value;
+    }
+
     return new IrInvoke(signature.Result, function, values);
   }
 

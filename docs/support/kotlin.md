@@ -252,6 +252,7 @@ trimming and splitting - `lowercase` and `uppercase` by Unicode's full case mapp
 local functions that assign the `var`s of their function,
 which take them by reference (#2695),
 and local functions of members of a class as function values capturing the instance (#2709),
+called with named arguments too (#4305),
 chains from `generateSequence` through `takeWhile`,
 `filter`,
 `filterNot` and `map` to `toList`,
