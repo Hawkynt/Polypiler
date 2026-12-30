@@ -13,7 +13,8 @@ Related: [repository README](../../README.md) · [functions and closures](functi
   `Value` is passed by reference; a local with one is a reference local.
 - **Binding.** `IrRef(place)` turns a place into a reference. It stands only as the argument for a
   parameter passed by reference and as the initializer of a reference local. A place is a variable
-  that is no reference, a global, an element of an array, a field of an object or of a place, an
+  that is no reference, a global, an element of an array or of a `Span`
+  ([#3873](https://github.com/Hawkynt/Polypiler/issues/3873)), a field of an object or of a place, an
   element of a list, or `IrRefLoad` of another reference, which passes that one on. The array, the
   index and the object are evaluated once, when the reference is bound, and checked there: `null`
   traps with `NullReference`, an index outside the array with `IndexOutOfRange`, as `ldelema` and
@@ -55,7 +56,8 @@ reference is bound to (`IrReferences.Bound`). Inlining copies no function that u
 - **The accessor box** (`ReferenceLegalization.Accessors`) turns a `Ref` or `Out` parameter into an
   object of two closures, `get` and `set`, and an `In` parameter into the `get` closure. A call binds
   its argument in a function it calls at once, which evaluates and checks the parts of the place where
-  the argument stands; the caller's variable is captured and so shared.
+  the argument stands; the caller's variable is captured and so shared, and so is a view, which no
+  closure takes as a parameter.
 
 Both are checked against the interpreter on the same modules, results and traps alike.
 
@@ -63,7 +65,7 @@ Both are checked against the interpreter on the same modules, results and traps 
 
 - **C#** (#1997 step 2). A `ref`, `out`, `in` or `ref readonly` parameter of a method of the static class,
   or of a local function that uses nothing of the function around it (#3101), is a parameter of that mode; its argument is the reference to the place the caller names - a
-  variable, an element of an array, a field of an object, a static field, or a parameter passed by
+  variable, an element of an array or of a `Span<T>`, `Mix(ref s[0], ref s[1])`, a field of an object, a static field, or a parameter passed by
   reference, which is passed on as itself. `out var x` and `out T x` declare their variable at the
   start of the function - two of one name and type are one variable, beside another variable of the name or a lambda
   each is one of its own, `c2` (#3708) -, `out _` passes a variable of its own, and a value that is no place may only

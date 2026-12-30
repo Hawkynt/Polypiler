@@ -189,7 +189,7 @@ public static class GoListCapacities {
     };
 
     private bool IsSlice(GoExpr value) => value is GoIdent { Name: var name }
-      && (this._slices.Contains(name) || (this._values.TryGetValue(name, out var made) && made is GoComposite { LiteralType: GoArrayType } or GoCall { Callee: GoIdent { Name: "make" }, Arguments: [GoArrayType, ..] }));
+      && (this._slices.Contains(name) || (this._values.TryGetValue(name, out var made) && made is GoComposite { LiteralType: GoArrayType } or GoCall { Callee: GoIdent { Name: "make" }, Arguments: [GoArrayType, ..] } or GoCall { Callee: GoSelector { Target: GoIdent { Name: "utf16" }, Name: "Encode" } }));
 
     /// <summary>Whether a number is not below zero and no more than a small constant or the length of what exists.</summary>
     private bool IsBounded(GoExpr number) => Unconverted(number) switch {
