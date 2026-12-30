@@ -183,6 +183,39 @@ public sealed class CppFieldTableTests {
     Assert.That(Files(module, CppProfile.Cpp20).Header.Contains("  static constexpr std::array<std::int32_t, 3> ", StringComparison.Ordinal), Is.EqualTo(isConstant));
   }
 
+  /// <summary>Test design 1 and 5: <c>this.key = null</c> in the constructor runs the setter up to its return, which reads no table.</summary>
+  [TestCase("if (!key) { this._key = null; return; } this._key = [key[0] ^ this.SBOX[0]];", true)]
+  [TestCase("if (!key) { this._key = [this.SBOX[0]]; return; } this._key = [key[0]];", false)]
+  public void ASetterGivenNothing_RunsToItsReturn(string setter, bool isConstant) {
+    var imported = JavaScriptFrontend.Import("keyed.js", $$"""
+      class Cipher {
+        constructor() { this._key = null; this.key = null; this.SBOX = [7, 11, 13]; }
+        /** @param {uint8[]} key */
+        set key(key) { {{setter}} }
+        /** @param {int32} i @returns {int32} */
+        at(i) { return this.SBOX[i]; }
+      }
+      /** @param {int32} i @returns {int32} */
+      export function f(i) { const c = new Cipher(); c.key = [1, 2]; return c.at(i); }
+      """);
+    Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics));
+    var module = Legalize(imported.Module!, CppProfile.Cpp20);
+    Assert.That(Files(module, CppProfile.Cpp20).Header.Contains("  static constexpr std::array<", StringComparison.Ordinal), Is.EqualTo(isConstant));
+  }
+
+  /// <summary>Test design 5: the store behind a method that calls itself still comes before every read.</summary>
+  [Test, Category("Slow")]
+  public void AMethodThatCallsItself_IsLookedAtOnce() {
+    var (header, _) = Check("""
+      using System;
+      public static class Turns {
+        private sealed class Box { private uint[] _t; public Box(int k) { this.Turn(k); } private void Turn(int k) { if (k > 3) throw new ArgumentException("k"); this.Turn(k + 1); this._t = new uint[] { 7u, 11u, 13u }; } public uint At(int i) => this._t[i]; }
+        public static uint F(int i) => new Box(i).At(i);
+      }
+      """, CppStandard.Cpp20);
+    Assert.That(header, Does.Contain("  static constexpr std::array<std::uint32_t, 3> t = "));
+  }
+
   /// <summary>A module without such a field is left as it is.</summary>
   [Test]
   public void AModuleWithoutSuchAField_IsTheSame() {
