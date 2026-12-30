@@ -103,11 +103,14 @@ public static partial class CppEmitter {
       module = CppOperatorCalls.WithoutEmptied(module, LibraryLegalization.Lower(module, implementations, (expression, _) => missing.Rewrite(expression) ?? conversions.Rewrite(expression)));
     }
     // Integers have ranges that decide what the floats they were did not.
-    var whole = Runs(IntegralFloats, passes ?? TargetPassOptions.Default) ? CppWholeNumbers.Run(module) : module;
+    var counts = CppFillCounts.None;
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default))
+      (module, counts) = CppFillCounts.Run(module);
+    var whole = Runs(IntegralFloats, passes ?? TargetPassOptions.Default) ? CppWholeNumbers.Run(module, counts) : module;
     if (IntegralFloatNarrowing.Run(FloatCounters.Run(whole, passes), IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
       module = CppOperatorCalls.WithoutEmptied(module, decides ? CppDecidedConditions.Decide(narrowed) : narrowed);
     // What none of them bounds the time does.
-    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && CppWholeNumbers.Run(module, byTime: true) is var timed && !ReferenceEquals(timed, module)) {
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && CppWholeNumbers.Run(module, counts, byTime: true) is var timed && !ReferenceEquals(timed, module)) {
       timed = IntegralFloatNarrowing.Run(FloatCounters.Run(timed, passes), IrType.I64, passes);
       module = decides ? CppOperatorCalls.WithoutEmptied(module, CppDecidedConditions.Decide(timed)) : timed;
     }

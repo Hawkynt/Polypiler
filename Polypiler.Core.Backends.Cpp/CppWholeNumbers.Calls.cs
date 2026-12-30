@@ -81,6 +81,10 @@ internal static partial class CppWholeNumbers {
 
   }
 
+  /// <summary>The numbers of the globals no function writes and no caller of the package can, by name.</summary>
+  /// <param name="module">The module.</param>
+  public static Dictionary<string, double> Constants(IrModule module) => Calls.Constants(module, module.Types.OfType<IrClassType>());
+
   /// <summary>
   /// The calls of a module. The interval of a parameter is the union of those of its arguments, found to a fixed point
   /// over the calls, and that of a result the union of what its function returns; then the parameters and the results
@@ -98,7 +102,7 @@ internal static partial class CppWholeNumbers {
 
     private readonly Dictionary<string, Followed> _followed = new(StringComparer.Ordinal);
 
-    public Calls(IrModule module, long? most) {
+    public Calls(IrModule module, CppFillCounts counts, long? most) {
       this._module = module;
       var classes = module.Types.OfType<IrClassType>().ToList();
       var methods = classes.SelectMany(type => type.Methods).GroupBy(method => method.Function, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
@@ -110,15 +114,15 @@ internal static partial class CppWholeNumbers {
         IReadOnlyList<IrLocal> own = [.. function.Parameters.Skip(method is { IsStatic: false } ? 1 : 0)];
         var isFollowed = !left.Contains(function.Name) && (method is null || IsOwn(function, method));
         IReadOnlyList<IrLocal> floats = !isFollowed ? [] : [.. own.Where(parameter => parameter is { Type.Kind: IrTypeKind.F64, IsReference: false })];
-        var body = new Counters(function, method is null ? [] : floats, constants, this.Given, most);
+        var body = new Counters(function, method is null ? [] : floats, method is { IsStatic: false } ? function.Parameters[0] : null, constants, this.Given, counts, most);
         this._originals.Add((function, body));
         if (floats.Count > 0 || (isFollowed && function.ReturnType.Kind == IrTypeKind.F64))
-          this._followed[function.Name] = new(function, own, method is null ? new Counters(function, floats, constants, this.Given, most) : body, method is not null);
+          this._followed[function.Name] = new(function, own, method is null ? new Counters(function, floats, null, constants, this.Given, counts, most) : body, method is not null);
       }
     }
 
     /// <summary>The numbers of the globals no function writes and no caller of the package can, by name.</summary>
-    private static Dictionary<string, double> Constants(IrModule module, IEnumerable<IrClassType> classes) {
+    public static Dictionary<string, double> Constants(IrModule module, IEnumerable<IrClassType> classes) {
       var constants = new Dictionary<string, double>(StringComparer.Ordinal);
       if (module.Globals.Count == 0)
         return constants;

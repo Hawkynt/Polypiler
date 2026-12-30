@@ -861,6 +861,26 @@ for (std::int64_t col = 0LL; static_cast<double>(col) < this->cols; ply_pre_inc(
   … column[(row_2 + k) % ply_c_rows]
 ```
 
+A field that counts what a block holds is an `i32` as well ([#4468](https://github.com/Hawkynt/Polypiler/issues/4468)):
+`CppFillCounts` proves `0 <= count <= size` for a field of type `f64` nobody but the module names. The size is a constant or an
+`i32` field the constructors alone write, once and behind a test that leaves out negative numbers; the count gets 0, a
+constant within, or `count + take` with `take = min(size - count, rest)` and a rest that is whole and not negative. What
+`CppWholeNumbers` knows beside it: the smaller and the larger of whole numbers are whole, `x - y` is not negative as long as
+`y < x` holds, and `y + t` is at most `x` as long as `t <= x - y` does. A write of either side ends that.
+
+```cpp
+// BlockAbsorber of 58 hashes, before
+double take = ply_fmin(static_cast<double>(block_size) - this->pending, static_cast<double>(total) - offset);
+for (double i = 0.0; i < take; ++i) {
+  … ply_at(*data, ply_float_to_int<std::int32_t, true>(offset + i))
+// after, the sums wrapped by casts to std::uint32_t left out here
+std::int32_t take = std::min<std::int32_t>(block_size - this->pending, total - offset);
+for (std::int32_t i = 0; i < take; ++i) {
+  … ply_at(*data, offset + i)
+```
+
+A size that may be negative, a count that is stepped, and one a closure writes stay a `double`.
+
 What the emitter knows of the variables goes further ([#3612](https://github.com/Hawkynt/Polypiler/issues/3612)):
 `CppProvenRanges` asks `RangeAnalysis` for the state at every statement, and where the exact result is an `i32`, a sum,
 a difference or a product of 32 bits has the operator of `std::int32_t`, a conversion from 64 bits loses its test and is
