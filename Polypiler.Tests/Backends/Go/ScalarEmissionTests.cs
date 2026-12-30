@@ -275,11 +275,10 @@ public sealed class ScalarEmissionTests {
   }
 
   [Test]
-  public void TypesAndOperationsWithoutAGoForm_AreRefused() {
-    var variant = L("a", IrType.Variant);
-    Assert.That(Problems(Returning(IrType.Variant, [variant], R(variant))), Has.Some.Contains("PLY2150"));
-    Assert.That(Problems(Returning(IrType.String, [_a], new IrIntrinsic(IrIntrinsicOp.FormatVisualBasic, IrType.String, [F64(1.5), I(46)]))), Has.Some.Contains("PLY2151"));
-    Assert.That(() => GoEmitter.Emit(Returning(IrType.Variant, [variant], R(variant))), Throws.ArgumentException.With.Message.Contains("PLY2150").Or.Message.Contains("no Go representation"));
+  public void OperationsWithoutAGoForm_AreRefused() {
+    var module = Returning(IrType.String, [_a], new IrIntrinsic(IrIntrinsicOp.FormatVisualBasic, IrType.String, [F64(1.5), I(46)]));
+    Assert.That(Problems(module), Has.Some.Contains("PLY2151"));
+    Assert.That(() => GoEmitter.Emit(module), Throws.ArgumentException.With.Message.Contains("cannot be emitted as Go"));
   }
 
   [Test]

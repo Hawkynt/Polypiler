@@ -86,6 +86,7 @@ Related: [repository README](../../README.md) · [ADR 0300, static types first](
 | Python | a tuple `(tag, payload)` (`(0,)`, `(1,)`); lists of tuples | `v[0]` | `_ply_variant(v, tag)`, which raises the `InvalidCastError` |
 | Perl | an array reference `[tag, payload]` (`[0]`, `[1]` without one) | `$v->[0]` | a test of the tag that dies as an `InvalidCast`, then `$v->[1]` |
 | VBScript | its own `Variant`: `Empty`, `Null`, the payload through the conversion function of the tag (`CInt`, `CLng`, `CSng`, `CDbl`, `CBool`, `CByte`, `CStr`, `CDate`, `CCur` of the ten thousandths / 10000); untyped `Dim`s, arrays of them `Empty` when made | `VarType(v)` | a test that raises the `InvalidCastException`, then the conversion function (`Round(CDbl(v) * 10000)` of a currency, `CDbl` of a date) |
+| Go | `any`: `nil` for `Empty`, the payload as Go writes its type, exported types of the package for the kinds Go has none for (`Null`, `Undefined`, `Currency`, `Date`, `Decimal`), the pointer to its own class for an object (#4392) | `plyVariantTag(v)`, a type switch | a type assertion, `v.(float64)`, which panics |
 
 JavaScript and Python keep the tag because their own values cannot tell an `i16` from an `i32` or an
 `f64`, which the source language can. C# boxes a date in a class of its own rather than as a `DateTime`,
@@ -98,7 +99,8 @@ ES2020; C# boxes a `U64` as a `ulong`, Python as its `int`. Visual Basic writes 
 where the profile has `LongLong` (vba7-64), and refuses a `U64`, which it has no type of, naming the
 tag. VBScript, whose every value is a `Variant`, writes the subtypes it has and refuses with `PLY2650`
 the tags it has none of: `I64` (no `LongLong`), `U64`, `Decimal`, an object and every tag of #1583. Perl writes every tag in the pair as it writes the payload's
-type. Rust, Go, C++, the JVM, MSIL and Batch have no form of the type yet and refuse it with their
+type. Go refuses the identity of two functions where the module makes one a value, and an exception of
+the library as an object. Rust, C++, the JVM, MSIL and Batch have no form of the type yet and refuse it with their
 type diagnostic.
 
 ## Semantics tables
