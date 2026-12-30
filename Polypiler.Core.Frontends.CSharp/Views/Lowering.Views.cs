@@ -155,6 +155,9 @@ internal sealed partial class Lowering {
     if (method.ReducedFrom is not null || (!method.IsStatic && receiver is not null))
       arguments.Insert(0, receiver!);
 
+    if (arguments.Select(argument => model.GetTypeInfo(argument)).Any(info => IsTruthSpan(info.Type) || IsTruthSpan(info.ConvertedType)) || IsTruthSpan(method.ReturnType))
+      throw new UnsupportedException(invocation, $"{name} of a span of bool");
+
     if (CSharpViewApi.Find(declaring, method.Name, arguments.Count) is null)
       throw new UnsupportedException(invocation, name);
 

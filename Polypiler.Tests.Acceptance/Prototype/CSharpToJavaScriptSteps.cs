@@ -32,6 +32,11 @@ namespace Polypiler.Tests.Acceptance.Prototype;
 [Scope(Feature = "Constructors of structs that compute in C# sources")]
 [Scope(Feature = "Operators of structs in C# sources")]
 [Scope(Feature = "Indexers in C# sources")]
+[Scope(Feature = "List interfaces in C# sources")]
+[Scope(Feature = "Choices between objects of several classes in C# sources")]
+[Scope(Feature = "Dictionaries of references in C# sources")]
+[Scope(Feature = "Spans of truth values in C# sources")]
+[Scope(Feature = "Fields that hold collections in C# sources")]
 public sealed class CSharpToJavaScriptSteps(PrototypeScenario scenario) {
 
   private PrototypeCall? _call;

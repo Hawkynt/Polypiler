@@ -136,38 +136,63 @@ internal sealed partial class PbLowerer {
     public void Declare(IReadOnlyList<PbStatement> body) {
       if (this.Signature is { IsFunction: true } function)
         this.SetResult(function);
-      foreach (var statement in Walk(body)) {
-        if (statement is not PbDim dim)
-          continue;
-        foreach (var written in dim.Variables) {
-          // DIM a() = { ... } without a type takes the widest type of its values (#4127)
-          var source = written.Elements is { } values ? written with { Type = owner.InferredElement(written, values) } : written;
-          if (!this.IsMain && dim.Kind == PbDeclareKind.Shared) {
-            this.LinkShared(source);
-            continue;
-          }
-
-          if (dim.Kind == PbDeclareKind.ReDim && this.SharedFromMain(source, body) is { } shared) {
-            this.Arrays.TryAdd(shared, owner._main.Arrays[shared]);
-            this.DeclaredArrays.TryAdd(source.Name, shared);
-            continue;
-          }
-
-          var isArray = source.IsArray || dim.Kind == PbDeclareKind.ReDim;
-          // REDIM name(...) without a type is the array another DIM or REDIM gave a type.
-          var typed = isArray && source.Type is null && source.Suffix.Length == 0
-            ? Walk(body).OfType<PbDim>().SelectMany(other => other.Variables).FirstOrDefault(other => other.Type is not null && string.Equals(other.Name, source.Name, StringComparison.OrdinalIgnoreCase)) ?? source
-            : source;
-          var type = owner.TypeOf(typed.Name, typed.Suffix, typed.Type, typed.At);
-          var variable = new PbDeclared(source, type);
-          if (isArray)
-            this.DeclareArray(variable, dim, body);
+      owner.RefuseInitializedTwice(body, this.Signature);
+      // a value that gives a variable its type (#4143) or an array the type of its elements (#4127) may name any
+      // variable the body declares: those come first, then these in the order of the source
+      var untyped = new List<(PbDim Dim, Parsing.PbVariable Variable)>();
+      foreach (var dim in Walk(body).OfType<PbDim>())
+        foreach (var source in dim.Variables)
+          if (source.Inferred || source.Elements is not null)
+            untyped.Add((dim, source));
           else
-            this.DeclareVariable(variable, dim.Kind == PbDeclareKind.Static && !this.IsMain);
-          if (this.IsMain && (dim.Shared || source.Shared))
-            this.Shared.Add((isArray ? "()" : "") + Key(source.Name, type));
-        }
+            this.Declare(source, dim, body);
+
+      foreach (var (dim, source) in untyped) {
+        var typed = source with { Type = source.Elements is { } values ? owner.InferredElement(source, values) : owner.InferredType(source) };
+        if (source.Inferred)
+          this.RefuseNameInUse(typed, body);
+        if (this.IsMain)
+          owner.NoteInferred(typed);
+        this.Declare(typed, dim, body);
       }
+    }
+
+    /// <summary>One variable or array of a <c>DIM</c>, <c>STATIC</c>, <c>LOCAL</c>, <c>SHARED</c> or <c>REDIM</c> of a body.</summary>
+    private void Declare(Parsing.PbVariable source, PbDim dim, IReadOnlyList<PbStatement> body) {
+      if (!this.IsMain && dim.Kind == PbDeclareKind.Shared) {
+        this.LinkShared(source);
+        return;
+      }
+
+      if (dim.Kind == PbDeclareKind.ReDim && this.SharedFromMain(source, body) is { } shared) {
+        this.Arrays.TryAdd(shared, owner._main.Arrays[shared]);
+        this.DeclaredArrays.TryAdd(source.Name, shared);
+        return;
+      }
+
+      var isArray = source.IsArray || dim.Kind == PbDeclareKind.ReDim;
+      // REDIM name(...) without a type is the array another DIM or REDIM gave a type.
+      var typed = isArray && source.Type is null && source.Suffix.Length == 0
+        ? Walk(body).OfType<PbDim>().SelectMany(other => other.Variables).FirstOrDefault(other => other.Type is not null && string.Equals(other.Name, source.Name, StringComparison.OrdinalIgnoreCase)) ?? source
+        : source;
+      var type = owner.TypeOf(typed.Name, typed.Suffix, typed.Type, typed.At);
+      var variable = new PbDeclared(source, type);
+      if (isArray)
+        this.DeclareArray(variable, dim, body);
+      else
+        this.DeclareVariable(variable, dim.Kind == PbDeclareKind.Static && !this.IsMain);
+      if (this.IsMain && (dim.Shared || source.Shared))
+        this.Shared.Add((isArray ? "()" : "") + Key(source.Name, type));
+    }
+
+    /// <summary>
+    /// Refuses <c>DIM x = value</c> where <c>x</c> with the suffix of the type the value gives is in use as well:
+    /// pbc keeps two variables, <c>x</c> and <c>x%</c>, where both are one here.
+    /// </summary>
+    private void RefuseNameInUse(Parsing.PbVariable typed, IReadOnlyList<PbStatement> body) {
+      var key = Key(typed.Name, owner.TypeOf(typed.Name, "", typed.Type, typed.At));
+      if (this.Variables.ContainsKey(key) || NamesBefore(body, typed).Any(name => Key(name.Name, PbType.OfSuffix(name.Suffix) ?? owner.Default(name.Name)) == key))
+        throw owner.Unsupported(typed.At, $"DIM {typed.Name} = value beside a variable {typed.Name} with the suffix of the value's type");
     }
 
     /// <summary>
