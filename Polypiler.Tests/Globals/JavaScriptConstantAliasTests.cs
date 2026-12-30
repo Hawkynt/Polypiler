@@ -60,9 +60,19 @@ public sealed class JavaScriptConstantAliasTests {
     Assert.That(module.Globals, Is.Empty);
   }
 
-  /// <summary>Error paths: a name of a table, whose elements two names share, and a name of a let are no constants, and stay refused.</summary>
-  [TestCase("const A = [1, 2, 3];\nconst M = A;\n/** @returns {number} */\nexport function k() { M[0] = 9; return A[0]; }\n")]
+  /// <summary>Error path: a name of a let is no constant, and stays refused.</summary>
   [TestCase("let L = 3;\nconst M = L;\n/** @returns {number} */\nexport function k() { L = 5; return M; }\n")]
-  public void AnAliasOfATableOrALet_IsNoConstant(string source)
+  public void AnAliasOfALet_IsNoConstant(string source)
     => Assert.That(JavaScriptFrontend.Import("aliases.mjs", source, null).Diagnostics.Select(diagnostic => diagnostic.Message), Has.Some.Contains("'M' is not supported yet"));
+
+  /// <summary>
+  /// A name of a table the module writes is no constant either: it is the array, whose elements the two names share (#3810), so a
+  /// write through one is read through the other (node gives 9).
+  /// </summary>
+  [Test]
+  public void AnAliasOfATable_IsTheArray() {
+    var result = JavaScriptFrontend.Import("aliases.mjs", "const A = [1, 2, 3];\nconst M = A;\n/** @returns {number} */\nexport function k() { M[0] = 9; return A[0]; }\n", null);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(result.Module!, "k", [])), Is.EqualTo(9));
+  }
 }

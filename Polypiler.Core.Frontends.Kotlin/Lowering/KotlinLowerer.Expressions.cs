@@ -22,7 +22,8 @@ internal sealed partial class KotlinLowerer {
   private bool IsChar(IrExpr expression) => this._chars.Contains(expression) || expression is IrLocalRef reference && this._charLocals.Contains(reference.Local)
     || expression is IrFieldLoad load && this._charFields.Contains(load.Field)
     || expression is IrGlobalRef global && this._charStatics.Contains(global.Global)
-    || expression is IrConstRef constant && this._charStatics.Contains(constant.Constant);
+    || expression is IrConstRef constant && this._charStatics.Contains(constant.Constant)
+    || expression is IrBlockValue block && this.IsChar(block.Value);
 
   /// <summary>The fields of properties declared <c>Char</c> or <c>Char?</c>, whose values are characters, not numbers.</summary>
   private readonly HashSet<IrField> _charFields = new(ReferenceEqualityComparer.Instance);
@@ -161,7 +162,13 @@ internal sealed partial class KotlinLowerer {
 
   private static bool Fits(Int128 value, IrType type) => value >= IrOperators.Minimum(type) && value <= IrOperators.Maximum(type);
 
-  private IrExpr Expression(KExpression expression, IrType? expected) {
+  private IrExpr Expression(KExpression expression, IrType? expected)
+    => this._ahead.TryGetValue(expression, out var held) ? new IrLocalRef(held)
+      : this.JumpsInside(expression) ? this.InOrder(expression, expected)
+      : this.Ordered(Operands(expression), () => this.InOrder(expression, expected));
+
+  /// <summary>An expression whose operands are lowered where they stand.</summary>
+  private IrExpr InOrder(KExpression expression, IrType? expected) {
     switch (expression) {
       case KInteger integer:
         return Integer(integer, expected);
@@ -253,16 +260,19 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A variable, a parameter or a property of the file.</summary>
   private IrExpr Name(KName name) {
     if (this.Scope.Find(name.Name) is { } variable)
-      return new IrLocalRef(variable.Local);
+      return this._operatingSystemNames.Contains(variable.Local) ? throw Refuse(KotlinFrontend.Function, name, PropertyRefused) : new IrLocalRef(variable.Local);
 
     if (this.BuilderName(name) is { } builder)
       return builder;
 
-    if (name.Name == "this" && this._this is { } self)
+    if (name.Name is "this" or ExtensionReceiver && this._this is { } self)
       return new IrLocalRef(self);
 
     if (name.Name.StartsWith("this@", StringComparison.Ordinal))
       return this.LabeledThis(name);
+
+    if (this.ReceiverHas(name) is { } own)
+      return this.Member(own);
 
     if (this.PropertyName(name) is { } property)
       return property;
@@ -292,6 +302,9 @@ internal sealed partial class KotlinLowerer {
     if (member.Safe)
       return this.Safe(member.Receiver, receiver => member with { Receiver = receiver, Safe = false }, null);
 
+    if (this.GroupCount(member) is { } count)
+      return count;
+
     this.NoteReadView(member);
 
     if (member.Receiver is KReference { Name: "class" } literal)
@@ -302,6 +315,9 @@ internal sealed partial class KotlinLowerer {
 
     if (member.Receiver is KName { Name: var owner } && Scalar(owner) is { } type && this.Scope.Find(owner) is null)
       return this.TypeConstant(type, member);
+
+    if (member.Receiver is KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: var boxed } && this.JavaIsThePackage)
+      return this.JavaLangConstant(boxed, member);
 
     if (this.SingletonValue(member) is { } instance)
       return instance;
@@ -394,6 +410,31 @@ internal sealed partial class KotlinLowerer {
     throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of {type} is outside the imported subset");
   }
 
+  /// <summary>
+  /// A constant of <c>java.lang.Double</c>, <c>Float</c>, <c>Integer</c> or <c>Long</c> by its full name (#3829):
+  /// <c>MIN_NORMAL</c>, the smallest normal value, and <c>SIZE</c> and <c>BYTES</c>, beside those Kotlin's
+  /// own types have, as the Java SE API defines them.
+  /// </summary>
+  private IrExpr JavaLangConstant(string boxed, KMember member) {
+    static int Width(IrType type) => type == IrType.F64 ? 64 : type == IrType.F32 ? 32 : type.Bits;
+
+    var type = boxed switch {
+      "Double" => IrType.F64,
+      "Float" => IrType.F32,
+      "Integer" => IrType.I32,
+      "Long" => IrType.I64,
+      _ => throw Refuse(KotlinFrontend.Function, member, $"the constants of java.lang.{boxed} are outside the imported subset: those of Double, Float, Integer and Long are in it")
+    };
+    return member.Name switch {
+      "MIN_NORMAL" when type == IrType.F64 => new IrConst(type, 0x0010_0000_0000_0000L),
+      "MIN_NORMAL" when type == IrType.F32 => new IrConst(type, 0x0080_0000L),
+      "SIZE" => new IrConst(IrType.I32, Width(type)),
+      "BYTES" => new IrConst(IrType.I32, Width(type) / 8),
+      "MAX_VALUE" or "MIN_VALUE" or "POSITIVE_INFINITY" or "NEGATIVE_INFINITY" or "NaN" => this.TypeConstant(type, member),
+      _ => throw Refuse(KotlinFrontend.Function, member, $"the constant '{member.Name}' of java.lang.{boxed} is outside the imported subset")
+    };
+  }
+
   /// <summary>The absolute value as Kotlin's <c>abs</c> gives it: of the smallest signed value the value itself, which the IR's checked <c>Abs</c> would trap on.</summary>
   private static IrExpr Absolute(IrExpr value, KNode at) => value.Type.IsFloat
     ? new IrIntrinsic(IrIntrinsicOp.Abs, value.Type, [value])
@@ -476,10 +517,12 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Scalar, target, $"the step of a {place.Type}");
 
     // A Char of the file is a u16 the global does not mark as a character, so u16 globals keep their refusal.
-    if (place is IrGlobalRef && place.Type != IrType.U16)
+    // The read of an object's property comes after the object's initializer (#3879).
+    var stored = place is IrBlockValue { Value: IrGlobalRef global } ? global : place;
+    if (stored is IrGlobalRef && place.Type != IrType.U16)
       return this.PropertyStep(target, increment, postfix);
 
-    if (place is IrConstRef or IrGlobalRef)
+    if (stored is IrConstRef or IrGlobalRef)
       throw Refuse(KotlinFrontend.Scalar, target, "the step of a constant, or of a Char or UShort property of the file, is outside the imported subset");
 
     var step = new IrStep(place, increment, postfix, false);
@@ -529,15 +572,21 @@ internal sealed partial class KotlinLowerer {
     return this.Name(name);
   }
 
+  /// <summary><c>value in container</c> and <c>value !in container</c>.</summary>
+  private IrExpr Membership(KBinary binary) {
+    var value = this.Once(this.Expression(binary.Left, null), "value");
+    var inside = this.OperatorContains(binary.Right, value, binary) ?? this.Contains(binary.Right, value, binary);
+    return binary.Operator == "in" ? inside : new IrUnary(IrUnaryOp.LogicalNot, inside);
+  }
+
   private IrExpr Binary(KBinary binary, IrType? expected) {
     switch (binary.Operator) {
       case "&&" or "||":
         return this.ShortCircuit(binary);
-      case "in" or "!in": {
-        var value = this.Once(this.Expression(binary.Left, null), "value");
-        var inside = this.OperatorContains(binary.Right, value, binary) ?? this.Contains(binary.Right, value, binary);
-        return binary.Operator == "in" ? inside : new IrUnary(IrUnaryOp.LogicalNot, inside);
-      }
+      case "in" or "!in" when this.HoldsJump(binary.Right):
+        return this.After(RangeOperands(binary.Right), () => this.Membership(binary));
+      case "in" or "!in":
+        return this.Membership(binary);
       case ".." or "..<" or "until" or "downTo" or "step":
         return this.ProgressionValue(binary);
       case "?:":
@@ -634,11 +683,16 @@ internal sealed partial class KotlinLowerer {
       if (left.Type != right.Type)
         throw Refuse(KotlinFrontend.Type, at, $"the comparison of a {left.Type} and a {right.Type}, which are never equal");
 
+      // The JVM makes a group anew at each read of a match's groups, which the translation does not (#3865).
+      if (op is "===" or "!==" && this.IsGroup(left.Type))
+        throw Refuse(KotlinFrontend.Function, at, "the identity of a MatchGroup is outside the imported subset: == compares its value and range");
+
       IrExpr same = op is "==" or "!=" && this.IsProgression(left.Type) ? new IrCall(this.ProgressionEquals(at), IrType.Bool, [left, right])
         : op is "==" or "!=" && this.IsJavaFile(left.Type) ? new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [this.PathOf(left), this.PathOf(right)])
         : op is "==" or "!=" && this.IsByteOrder(left.Type) ? Binary(IrBinaryOp.Equal, this.OrderLittle(left), this.OrderLittle(right))
         : op is "==" or "!=" && this.ResultValue(left.Type) is not null ? throw Refuse(KotlinFrontend.Function, at, "== of two Results is outside the imported subset")
         : op is "==" or "!=" && this.IsCharset(left.Type) ? Binary(IrBinaryOp.Equal, this.CharsetCode(left), this.CharsetCode(right))
+        : op is "==" or "!=" && this.IsJavaProperties(left.Type) ? this.SameProperties(left, right)
         : op is "==" or "!=" && this.IsByteBuffer(left.Type) ? throw Refuse(KotlinFrontend.Function, at, "== of two ByteBuffers compares what remains of them, which the imported subset does not")
         : op is "==" or "!=" && this.DataClassOf(left.Type) is { } container ? new IrCall(this.DataEquals(container), IrType.Bool, [left, right])
         : new IrReferenceEquals(left, right);
@@ -820,7 +874,7 @@ internal sealed partial class KotlinLowerer {
     if (value.Type.IsObject && this.OwnText(value, at) is { } own)
       return own;
 
-    if (this.DataClassOf(value.Type) is { } data)
+    if (this.DataClassOf(value.Type) is { } data && !this.IsGroup(value.Type))
       return this.DataText(data, value, at);
 
     if (this.IsJavaFile(value.Type))
@@ -853,6 +907,9 @@ internal sealed partial class KotlinLowerer {
   private IrExpr Conditional(KIf conditional, IrType? expected) {
     if (conditional.Else is null)
       throw Refuse(KotlinFrontend.Control, conditional, "an if without an else has no value");
+
+    if (this.JumpingValue(conditional, [conditional.Then, conditional.Else], expected) is { } jumping)
+      return jumping;
 
     if (Last(conditional.Then) is not { } then || Last(conditional.Else) is not { } otherwise || IsStatements(conditional.Then) || IsStatements(conditional.Else))
       throw Refuse(KotlinFrontend.Control, conditional, "an if whose branches hold statements has a value only as an initializer, an assignment or a return");
@@ -956,6 +1013,9 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>when</c> as a value of one expression per branch: a chain of conditional values.</summary>
   private IrExpr WhenValue(KWhen choice, IrType? expected) {
+    if (this.JumpingValue(choice, [.. choice.Entries.Select(entry => entry.Body)], expected) is { } jumping)
+      return jumping;
+
     if (choice.Entries.Any(entry => IsStatements(entry.Body)))
       throw Refuse(KotlinFrontend.Control, choice, "a when whose branches hold statements has a value only as an initializer, an assignment or a return");
 

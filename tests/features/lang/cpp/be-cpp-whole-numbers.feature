@@ -71,3 +71,41 @@ Feature: C++ computes whole numbers with integers
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
     Then the whole-number C++ contains "quiet_NaN"
     And "f" of the whole-number C++ gives 1 for 1 and 2 for 2
+
+  Scenario Outline: A parameter every caller gives whole numbers is an integer
+    Given the whole-number module "function word(b, off) { return ((b[off] << 24) | (b[off + 1] << 16) | (b[off + 2] << 8) | b[off + 3]) >>> 0; } /** @param {uint8[]} b @param {int32} n */ function g(b, n) { let t = 0; for (let i = 0; i < n; i++) { t = (t ^ word(b, i * 4)) >>> 0; t = (t + word(b, 4 + i)) >>> 0; } return t; } export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50, 60, 70, 80, 9]), n | 0) % 65537; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "std::int64_t off"
+    And the whole-number C++ does not contain "ply_float_to_int"
+    And "f" of the whole-number C++ gives 5654 for 1 and 60790 for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A parameter one caller gives a fraction stays a double for that caller
+    Given the whole-number module "function at(b, off) { return b[off] | 0; } /** @param {int32} n */ export function f(n) { const b = new Uint8Array([10, 20, 30, 40, 50, 60]); let t = at(b, n / 2) * 100; for (let i = 0; i < 3; i++) t += at(b, i * 2); return t; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "double off"
+    And the whole-number C++ contains "std::int64_t off"
+    And "f" of the whole-number C++ gives 1090 for 0 and 90 for 1
+
+  Scenario: A function that only returns whole numbers returns an integer
+    Given the whole-number module "const S = [7, 1, 250, 3]; function sbox(i) { return S[i & 3]; } /** @param {int32} n */ export function f(n) { let a = n >>> 0, b = 0; for (let r = 0; r < 3; r++) { b = sbox((a + r) >>> 0); b = (b << 8) >>> 0; a = (a ^ b) >>> 0; b = sbox((b >>> 8) >>> 0); a = (a + b) >>> 0; } return a % 65537; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ does not contain "double sbox"
+    And "f" of the whole-number C++ gives 1801 for 0 and 268 for 5
+
+  Scenario: A function that may return a fraction returns a double
+    Given the whole-number module "function half(i) { return i / 2; } /** @param {int32} n */ export function f(n) { let t = 0; for (let i = 0; i < 4; i++) t = (t * 3 + (half(i + n) >>> 0)) >>> 0; return t; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "double half"
+    And "f" of the whole-number C++ gives 4 for 0 and 84 for 4
+
+  Scenario: A position stepped in every read, from a constant of the module on, is an integer
+    Given the whole-number module "const HALF = 9; const START = Math.floor(HALF / 4); /** @param {uint8[]} ek */ function g(ek) { let t = 0; let k = START; for (let r = 0; r < HALF / 3; r++) { t = (t * 3 + ek[k++]) | 0; t = (t * 5 + ek[k++]) | 0; } return t; } /** @param {int32} n */ export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50, 60, 70, n])); }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ does not contain "double k"
+    And "f" of the whole-number C++ gives 9276 for 1 and 9284 for 9

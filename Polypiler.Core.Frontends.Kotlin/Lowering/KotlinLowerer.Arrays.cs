@@ -42,10 +42,21 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>The type of the value an array's initializer ends with, found by lowering it for nothing else.</summary>
+  /// <remarks>
+  /// The statements of the initializer go to a list of their own with what they leave pending, never with what the
+  /// expression around left pending: flushed there, it would be lost to the expression and to the probe's count.
+  /// </remarks>
   private IrType InitializedType(KLambda initializer)
     => this.Probe(() => this.Scoped(() => {
-      var index = this.NewLocal("index", IrType.I32);
-      return this.Initialized(initializer, index, null, []).Type;
+      var saved = this._pending.ToList();
+      this._pending.Clear();
+      try {
+        var index = this.NewLocal("index", IrType.I32);
+        return this.Initialized(initializer, index, null, []).Type;
+      } finally {
+        this._pending.Clear();
+        this._pending.AddRange(saved);
+      }
     }));
 
   /// <summary>
@@ -108,6 +119,42 @@ internal sealed partial class KotlinLowerer {
     this._pending.Add(new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), count), new IrBlock(statements),
       new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))])));
     return referenced ? this.Copy(new IrCollection(IrCollectionOp.ListCopyToArray, arrayType, [new IrLocalRef(store)]), "array") : new IrLocalRef(store);
+  }
+
+  /// <summary>
+  /// <c>List(n) { i -&gt; value }</c> and <c>MutableList(n) { … }</c> (#4291): a new list of the initializer's value
+  /// for each index in order, before the statement the list is used in; a negative size throws
+  /// <c>IllegalArgumentException</c> as the JDK's <c>ArrayList(n)</c> does, <c>Illegal Capacity: -1</c>.
+  /// </summary>
+  private IrExpr FilledList(IrType element, IrExpr length, KLambda initializer, KNode at) {
+    var type = this.Checked(IrType.List(element), at);
+    // The size through a function of the module that checks it, so that a constant one leaves no unreachable code.
+    var capacity = this.Helper("list capacity", IrType.I32, [new IrLocal("size", IrType.I32)], parameters => [
+      new IrIf(new IrBinary(IrBinaryOp.Less, Local(parameters[0]), Integer(0)), new IrBlock([new IrThrow(this.NewException(IrExceptionClass.ArgumentException,
+        Concat(new IrStrConst("Illegal Capacity: "), Decimal(Local(parameters[0])))))]), null),
+      new IrReturn(Local(parameters[0]))
+    ]);
+    var count = this.Once(new IrCall(capacity, IrType.I32, [length]), "count");
+    var list = this.NewLocal("list", type);
+    this._pending.Add(new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, type, [])));
+    var index = this.NewLocal("index", IrType.I32);
+    this._pending.Add(new IrDeclare(index, Integer(0)));
+    var statements = this.Scoped(() => {
+      var body = new List<IrStmt>();
+      var saved = this._pending.ToList();
+      this._pending.Clear();
+      var value = this.Initialized(initializer, index, element, body);
+      if (this.IsChar(value))
+        throw Refuse(KotlinFrontend.Type, initializer, "a list of Char elements is outside the imported subset: the IR's list holds their codes");
+
+      this.Flush(body);
+      body.Add(new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), value])));
+      this._pending.AddRange(saved);
+      return body;
+    });
+    this._pending.Add(new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), count), new IrBlock(statements),
+      new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), Integer(1)))])));
+    return new IrLocalRef(list);
   }
 
   /// <summary>

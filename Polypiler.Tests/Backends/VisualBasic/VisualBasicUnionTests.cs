@@ -32,6 +32,11 @@ public sealed class VisualBasicUnionTests {
     return new IrModule("M", [new IrFunction("F", true, IrType.I32, [u], [], new IrBlock([new IrReturn(new IrUnionTagOf(new IrLocalRef(u)))]))]);
   }
 
+  /// <summary>A new Variant array starts Empty, no member of a union (#3015): classic Visual Basic refuses a new array of a union by name.</summary>
+  [Test]
+  public void ANewArrayOfAUnion_IsRefusedByName()
+    => Assert.That(Problems(FreshUnionCases.Module()), Has.Some.Contains("a new array of the union"));
+
   [Test]
   public void AUnion_IsAVariantReadByVarType() {
     var text = Emitted(Module());

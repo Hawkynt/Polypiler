@@ -128,6 +128,7 @@ public sealed class IrPrinterTests {
       (typeof(IrRethrow), new IrRethrow()),
       (typeof(IrTry), new IrTry(body, [new IrCatch(IrExceptionClass.Exception, new IrLocal("e", IrExceptionClass.Reference), new IrConst(IrType.Bool, 1), new IrBlock([new IrRethrow()]))], new IrBlock([]))),
       (typeof(IrUsing), new IrUsing(new IrLocal("q", boxType), new IrNull(boxType), dispose, body) { IsDeclaration = true }),
+      (typeof(IrMonitor), new IrMonitor(new IrNull(boxType), body)),
       (typeof(IrForEachCollection), new IrForEachCollection(new IrCollection(IrCollectionOp.ListNew, list, []), EnumerationMode.Checked, x, null, body)),
       (typeof(IrYield), new IrYield(I(1))),
       (typeof(IrYieldBreak), new IrYieldBreak()),
@@ -175,6 +176,21 @@ public sealed class IrPrinterTests {
   public void AModuleReadBack_PrintsAlike() {
     foreach (var module in new[] { UnionCases.Module(), ShapeCases.Module() })
       Assert.That(IrPrinter.Print(IrModuleFormat.Read(IrModuleFormat.Write(module))), Is.EqualTo(IrPrinter.Print(module)), module.Name);
+  }
+
+  /// <summary>A volatile field and a volatile global print the mark (#2362); plain ones print as before.</summary>
+  [Test]
+  public void VolatileMarks_Print() {
+    var box = new IrClassType("Box");
+    box.Define([new IrField("flag", IrType.Bool, false) { IsVolatile = true }, new IrField("n", _i32, false)]);
+    var text = IrPrinter.Print(new IrModule("M", []) {
+      Types = [box],
+      Globals = [new IrGlobal("count", _i32, I(0)) { IsVolatile = true }, new IrGlobal("plain", _i32, I(0))]
+    });
+    Assert.That(text, Does.Contain("field flag: bool Public volatile\n"));
+    Assert.That(text, Does.Contain("field n: i32 Public\n"));
+    Assert.That(text, Does.Contain("global @count: i32 Mutable Public volatile = Const[i32 0]\n"));
+    Assert.That(text, Does.Contain("global @plain: i32 Mutable Public = Const[i32 0]\n"));
   }
 
   /// <summary>Exception (test design 3): a node of a kind the printer has no form for names its kind.</summary>

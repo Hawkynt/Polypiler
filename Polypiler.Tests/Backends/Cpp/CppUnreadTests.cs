@@ -37,13 +37,13 @@ public sealed class CppUnreadTests {
   public void AVariableInTheBlockOfAValue_IsFound() {
     var (inner, step) = (L("x", IrType.I32), L("k", IrType.I32));
     var block = new IrBlockValue(Block(new IrDeclare(inner, I(2)), new IrDeclare(step, I(0)), new IrExprStmt(new IrStep(R(step), true, false, false))), I(3));
-    Assert.That(CppUnread.Of(Block(new IrReturn(block))), Is.EquivalentTo(new[] { inner, step }));
+    Assert.That(CppUnread.Of(Block(new IrReturn(block)), _ => false), Is.EquivalentTo(new[] { inner, step }));
   }
 
   [Test]
   public void EveryNumberWithoutADestructor_IsFound() {
-    var locals = new[] { L("a", IrType.U8), L("b", IrType.F64), L("c", IrType.Bool), L("d", IrType.Pointer(IrType.U8)), L("e", IrType.ReadOnlySpan(IrType.U8)), L("f", IrType.Memory(IrType.U8)) };
-    Assert.That(CppUnread.Of(Block([.. locals.Select(local => new IrDeclare(local, null)), new IrDeclare(L("g", _bytes), null), new IrDeclare(L("h", IrType.String), null)])), Is.EquivalentTo(locals));
+    var locals = new[] { L("a", IrType.U8), L("b", IrType.F64), L("c", IrType.Bool), L("d", IrType.Pointer(IrType.U8)), L("e", IrType.ReadOnlySpan(IrType.U8)) };
+    Assert.That(CppUnread.Of(Block([.. locals.Select(local => new IrDeclare(local, null)), new IrDeclare(L("f", IrType.Memory(IrType.U8)), null), new IrDeclare(L("g", _bytes), null), new IrDeclare(L("h", IrType.String), null)]), _ => false), Is.EquivalentTo(locals));
   }
 
 }
