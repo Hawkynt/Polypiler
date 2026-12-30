@@ -40,6 +40,7 @@ flowchart LR
 | [Lowering.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.cs) | The module, declarations, method bodies, expressions and type mapping |
 | [Lowering.StaticClasses.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.StaticClasses.cs) | The static classes of the files, the host among them and the names of the others' members |
 | [Lowering.NestedTypes.cs](../../Polypiler.Core.Frontends.CSharp/Objects/Lowering.NestedTypes.cs) | Types nested in a class: their names, where they stand and what they use of the classes around them |
+| [Lowering.ObjectArrays.cs](../../Polypiler.Core.Frontends.CSharp/Collections/Lowering.ObjectArrays.cs) | Arrays of objects of the source, and the arrays of a derived class that are refused as one |
 | [Lowering.LooseMethods.cs](../../Polypiler.Core.Frontends.CSharp/References/Lowering.LooseMethods.cs) | Methods of a class with parameters by reference that the source calls, as functions of the module |
 | [Lowering.NullReceivers.cs](../../Polypiler.Core.Frontends.CSharp/References/Lowering.NullReceivers.cs) | Where such a function, called on an object that may be `null`, tests for it |
 | [Lowering.ClassParts.cs](../../Polypiler.Core.Frontends.CSharp/Objects/Lowering.ClassParts.cs) | Classes declared in several `partial` parts: their members, bases and modifiers together |

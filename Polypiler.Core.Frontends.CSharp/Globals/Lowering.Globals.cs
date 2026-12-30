@@ -125,7 +125,8 @@ internal sealed partial class Lowering {
       return;
     }
 
-    if ((type.Element ?? type).IsStruct)
+    // A global of the IR holds one object or a collection of them, no array of them.
+    if ((type.Element ?? type).IsStruct || type.IsArray && IsObjectOfSource(type.Element!))
       throw new UnsupportedException(node, $"a static field of the type {type}");
 
     var isGiven = value is not null || this._firstValues.ContainsKey(symbol);
