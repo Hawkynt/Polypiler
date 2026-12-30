@@ -204,3 +204,22 @@ Feature: C++ computes whole numbers with integers
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
     Then the whole-number C++ contains "double offset"
     And "f" of the whole-number C++ gives 5 for 5 and 3 for 19
+
+  Scenario Outline: The start and the length of a slice have no clamp that does nothing
+    Given the whole-number module "/** @param {uint8[]} a */ function head(a) { return a.slice(0, 4); } /** @param {int32} n */ export function f(n) { return head(new Uint8Array(n)).length; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ does not contain "std::min<std::int32_t>(0,"
+    And the whole-number C++ does not contain "std::max<std::int32_t>("
+    And "f" of the whole-number C++ gives 3 for 3 and 4 for 9
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A slice that ends before it starts keeps its clamp
+    Given the whole-number module "/** @param {uint8[]} a */ function none(a) { return a.slice(4, 2); } /** @param {int32} n */ export function f(n) { return none(new Uint8Array(n)).length; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::max<std::int32_t>("
+    And "f" of the whole-number C++ gives 0 for 3 and 0 for 9

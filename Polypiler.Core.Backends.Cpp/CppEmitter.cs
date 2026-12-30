@@ -66,6 +66,9 @@ public static partial class CppEmitter {
   /// <summary>The part of O0011 the legalization runs over a whole module (#4443): new arrays made with the value they are filled with (<see cref="CppFills"/>).</summary>
   public static PassEntry Fills { get; } = new("O0011", "dead-store elimination", PassStage.Target, PassKind.Optional);
 
+  /// <summary>The part of O0001 the legalization runs last (#4469): the clamps of a slice that do nothing (<see cref="CppClamps"/>).</summary>
+  public static PassEntry Clamps { get; } = new("O0001", "constant folding", PassStage.Target, PassKind.Optional);
+
   private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
 
   /// <summary>
@@ -76,7 +79,7 @@ public static partial class CppEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <param name="profile">The target C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
-  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/>, <see cref="ElementCopies"/> and <see cref="Fills"/> run; they do by default.</param>
+  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/>, <see cref="ElementCopies"/>, <see cref="Fills"/> and <see cref="Clamps"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
@@ -131,7 +134,9 @@ public static partial class CppEmitter {
     legalized = Runs(Fills, passes ?? TargetPassOptions.Default) ? CppFills.Run(legalized) : legalized;
     // Nothing behind them has to know what a copy or a join reads: the types of the elements are settled.
     legalized = Runs(ElementCopies, passes ?? TargetPassOptions.Default) ? CppElementCopies.Run(CppListCopies.Run(legalized)) : legalized;
-    return Runs(Joins, passes ?? TargetPassOptions.Default) ? CppJoins.Run(legalized) : legalized;
+    legalized = Runs(Joins, passes ?? TargetPassOptions.Default) ? CppJoins.Run(legalized) : legalized;
+    // Behind all that knows a slice by its clamps.
+    return Runs(Clamps, passes ?? TargetPassOptions.Default) ? CppClamps.Run(legalized, counts) : legalized;
   }
 
   private static bool WritesFloat(IrIntrinsic intrinsic) => intrinsic.Op switch {
