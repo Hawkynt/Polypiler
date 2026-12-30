@@ -62,7 +62,7 @@ type by the declaration it names.
 | default values and named arguments of a constructor; a constructor that only calls another, `: this(r, g, b, 255)` | `IrStructNew` with every field given | supported |
 | methods, `ToString()` among them, and computed properties that do not write the struct | a function of the module that takes the struct first, `Rect_Right` | supported |
 | constants, static fields, static methods and static properties of a struct | members of the module named after the struct, `Rect_Size`; a static property that computes is a function | supported |
-| object initializer `new T { F = v }` | in a declaration, an assignment to a variable or a `return`: `IrStructDefault` then `IrFieldStore`s on the variable or a temporary; inside an expression, or where it gives a read-only field its value: one `IrStructNew` | supported |
+| object initializer `new T { F = v }` | in a declaration, an assignment to a variable or a `return`: `IrStructDefault` then `IrFieldStore`s on the variable or a temporary; inside an expression, or where it gives a read-only field its value: one `IrStructNew`; so too where the struct is converted, `T? x = new T { F = v }` (#4231), but for entries in another order than the fields have, which go through a temporary | supported |
 | field read / write on a local, a parameter, an array element, a nested field; compound assignment and `++` as a statement | `IrFieldLoad`, `IrFieldStore` | supported |
 | `==`, `!=`, `Equals(T)` of a record struct | `IrStructEquals` | supported |
 | User-defined static binary `+` on a struct or record struct | Private `IrFunction` and `IrCall`, with operands evaluated once in source order | supported |

@@ -46,11 +46,10 @@ public sealed class KotlinMapViewsTests {
   public void APartReadByACall_IsCopiedInTheOrderOfTheMap(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
-  // A view held, one written through, one whose iterator is taken, the entries.
+  // A view held, one written through, one whose iterator is taken; the entries read by a call are KotlinMapEntriesTests' (#4243).
   [TestCase("fun f(a: Int): Int { val m = mutableMapOf(1 to 2); val ks = m.keys; return ks.size }")]
   [TestCase("fun f(a: Int): Int { val m = mutableMapOf(1 to 2); m.keys.remove(a); return m.size }")]
   [TestCase("fun f(a: Int): Int { val m = mutableMapOf(1 to 2); return if (m.values.iterator().hasNext()) 1 else 0 }")]
-  [TestCase("fun f(a: Int): Int { val m = mutableMapOf(1 to 2); return m.entries.size }")]
   public void AViewTheCopyWouldNotFollow_IsRefused(string source) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
     Assert.Multiple(() => {

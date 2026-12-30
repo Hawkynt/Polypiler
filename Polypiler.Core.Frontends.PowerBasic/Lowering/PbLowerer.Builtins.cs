@@ -70,7 +70,7 @@ internal sealed partial class PbLowerer {
       case "LEN":
         Arity(1);
         if (this.PlaceOf(arguments[0]) is { Fields: not null } record)
-          return new(Int32(Leaves(record).Sum(leaf => SizeOfStored(leaf.Type))), PbType.Long);
+          return new(Int32(Leaves(record).Sum(leaf => SizeOfField(leaf.Type))), PbType.Long);
         if (this.IsFix(arguments[0]))
           return new(Int32(SizeOf(PbType.Fix)), PbType.Long);
         var measured = Argument(0);

@@ -176,14 +176,29 @@ temporaries, so everything runs in the order of the source. The condition of a l
 tested inside the loop; one tested after its body that an `ITERATE` reaches is tested at the start of each pass
 but the first, statements included.
 
+A pb36 nullable `AS T?` or `AS T ?` (#4208, "Nullable types") is a record of its own per type, `$NUL@T`, of an
+`INTEGER` `HasValue` and a `Value` of `T` - a number, a string or a `TYPE`, no pointer and no string of a
+given length. `x = NOTHING` clears `HasValue`, `x = value` sets both fields, `x = y` of a nullable of the same
+type copies the record; one of another type is refused, as pbc refuses it. Read as a value it is its `Value`
+after a test that raises error 5 when it is empty. The test is an `IrBlockValue` where the value is read, so it
+runs after what stands before it in the statement and not at all in an arm that is not taken; a comparison or
+a copy of a whole `TYPE` raises it too, where pbc's x64 target reads the empty one. `LEN` and `SIZEOF` take the
+record, `x.Value` and `x.HasValue` written out are plain fields. `x ?? d` is `IF(x.HasValue, x.Value, d)` at the
+loosest precedence, `x?.m` is `IF(x.HasValue, x.Value.m, d)` with the default of a `??` after it, else 0 or
+`""`; a subscript of `x` is evaluated once. `NOTHING` is reserved and stands nowhere else. As in pbc's lexer a
+`??` with a blank before it coalesces and one glued to a name is the `WORD` suffix, refused where a digit, a
+string or a `$` follows it (`a??15`) or a bracket or a string precedes it (`f(x)??5`).
+
 ## Output
 
-`PRINT` writes a number as `STR$` does, with a space after it; `;` and `,` separators, `TAB` and `SPC`
-are honoured, and a program that uses zones, `TAB` or `SPC` tracks its output column. The text of a
-real follows PB-Compiler's runtime: a sign slot, no leading zero, the exponent form below 1E-7 and
-from 1E7 (`SINGLE`) or 1E15 (`DOUBLE`) on. The helpers that do this - `LEFT$`, `MID$`, `INSTR`, `VAL`,
-the number layout, the zones - are written in PowerBASIC in `Lowering/PbHelpers.cs`, after
-PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program where it calls them.
+`PRINT` writes a number as `STR$` does, with a space after it, and the items before one that may raise
+an error or change a variable before that one is evaluated, as PowerBASIC 3.50 prints them (#4104); `;`
+and `,` separators, `TAB` and `SPC` are honoured, and a program that uses zones, `TAB` or `SPC` tracks
+its output column. The text of a real follows PB-Compiler's runtime: a sign slot, no leading zero, the
+exponent form below 1E-7 and from 1E7 (`SINGLE`) or 1E15 (`DOUBLE`) on. The helpers that do this -
+`LEFT$`, `MID$`, `INSTR`, `VAL`, the number layout, the zones - are written in PowerBASIC in
+`Lowering/PbHelpers.cs`, after PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program
+where it calls them.
 
 ## Files
 
@@ -197,21 +212,36 @@ are the ten bytes of an x87 extended real, as PowerBASIC 3.50 PBC.EXE writes and
 exponent 32767 - and `CVE` rounds the 64-bit significand once to the nearest double, ties to even,
 subnormals too, and is error 5 on fewer than ten bytes. What PBC.EXE was not asked follows the x87 unit
 itself: a NaN is made quiet and keeps the upper bits of its payload, and a significand without its integer
-bit is the default NaN. The file helpers keep a
-table of the file numbers 1 to 15 in global arrays. A file read, or opened for `RANDOM` or `BINARY`,
-is read whole when it is opened - one character per byte, through the host's files as Latin-1 text
-with nothing translated - and written back whole when it is closed if the program wrote to it; one
-written in sequence is appended to the host's file in pieces. `END`, the end of the main program and
-an error close every file. A record is laid out as PowerBASIC lays it out in memory: integers
-little-endian, reals in IEEE 754, `STRING * n` as its characters, `ASCIIZ * n` as its characters
-followed by NULs up to n bytes; read back, it ends at its first NUL, or takes all n bytes where they
-hold none, as PB-Compiler's build reads it. A line `PRINT #` or `WRITE #` writes ends with a carriage
-return and a line feed, as PowerBASIC 3.50 PBC.EXE writes it (#4080), and a trailing `;` or `,` ends none;
-reads take the line ends as the Strings section says. A path's backslashes are the host's slashes.
+bit is the default NaN. The positions follow PowerBASIC 3.50 too: `SEEK` below 0, or below record 1 of a
+RANDOM file, is error 63 and leaves the file where it is (#4102); it moves a file written in sequence too,
+and what is written next goes over what is there, as PB-Compiler's DOS build does it, with zeros up to a
+position past the end. A `FIELD` window past the end of the record is error 50, the windows before it in the
+statement bound (#4103). `EOF` of a file written in sequence (OUTPUT or APPEND) is error 54 and its `LOC` is
+0, while `SEEK` is its length unless a `SEEK #n` moved it; `LOC` of a file read in sequence counts the
+128-byte blocks read (#4104). A RANDOM file counts records: `SEEK #n, r` goes to the start of record r,
+`SEEK(n)` is the next record and `LOC(n)` the last one read or written, and a `GET` or `PUT` leaves the file
+at the start of the record after the one it reached, whatever the size of the value (#4105). `INPUT$(n, #f)`
+reads only a file opened for INPUT and checks before it reads: a BINARY file is error 54, a RANDOM file 62,
+a negative count 5 and a count past the longest string 15, the file staying where it is; a count past the
+end of the file is error 62 with the file at its end (#4106). `GET` and `PUT` of a BINARY file name a byte
+from 0, as `SEEK` does, those of a RANDOM file a record from 1; a position below the first is error 63, and
+`GET$` of a negative count error 15 (#4116). `INPUT` of the keyboard reads one line, as `LINE INPUT` does,
+and takes its variables from it: a field the line lacks is empty and one past the last variable is dropped
+(#4107). The file helpers keep a table of the file numbers 1 to 15 in global arrays. A file read, or opened
+for `RANDOM` or `BINARY`, is read whole when it is opened - one character per byte, through the host's files
+as Latin-1 text with nothing translated - and written back whole when it is closed if the program wrote to
+it; one written in sequence is appended to the host's file in pieces, until a `SEEK` moves it and it is held
+whole too. `END`, the end of the main program and an error close every file. A record is laid out as
+PowerBASIC lays it out in memory: integers little-endian, reals in IEEE 754, `STRING * n` as its characters,
+`ASCIIZ * n` as its characters followed by NULs up to n bytes; read back, it ends at its first NUL, or takes
+all n bytes where they hold none, as PB-Compiler's build reads it. A line `PRINT #` or `WRITE #` writes ends
+with a carriage return and a line feed, as PowerBASIC 3.50 PBC.EXE writes it (#4080), and a trailing `;` or
+`,` ends none; reads take the line ends as the Strings section says. A path's backslashes are the host's
+slashes.
 
 `FIELD #n, width AS name$, ...` makes each variable a blank string of its width and registers its window
 on the file's record, the first window of the statement at the start of the record and each next one
-after it; a window reaching past the record's length is cut there. A bare `GET #n, r` reads one record of
+after it; a window reaching past the record's length is error 50 (#4103). A bare `GET #n, r` reads one record of
 the file's length, zeros past the end of the file, and puts each window into its variable; a bare `PUT`
 gathers the variables, each cut at its window, into a blank record and writes it. Every window of the
 program has a number the frontend gives it, and a bare `GET` or `PUT` reaches the windows of its own
@@ -453,7 +483,7 @@ there, so `PEEK` with `DEF SEG = VARSEG(x)`, a pointer and the name all see the 
 the offset as a `WORD`, `VARSEG` the segment as an `INTEGER`, `VARPTR32` both as a `DWORD`, segment in the
 high word. A variable declared `AS type PTR` holds such a `DWORD`; `@p` is the value of the type at it,
 `@p[i]` the element `i` values of the type after it, `@p.field` a field of a record it points at, and
-`p + n` moves its offset by `n` bytes. A pointer passed `BYVAL` for a parameter passed by reference passes
+`p + n` moves its offset by `n` bytes. A `TYPE`'s field may point at the `TYPE` it is declared in (#4252), the node of a list or a tree; a pointer to a `TYPE` declared later is refused, as PBC.EXE 3.50 refuses it (Error 524). A pointer passed `BYVAL` for a parameter passed by reference passes
 what it points at, as PowerBASIC passes its address; a number passed `BYVAL` stays a copy. A place in
 memory passed by reference is copied into a temporary that is written back after the call: a function's
 value is taken first, so an item of the same statement before the call that reads the place already sees

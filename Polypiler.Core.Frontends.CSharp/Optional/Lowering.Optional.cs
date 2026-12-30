@@ -133,7 +133,7 @@ internal sealed partial class Lowering {
       case IsPatternExpressionSyntax { Pattern: UnaryPatternSyntax { Pattern: ConstantPatternSyntax constant } } pattern when IsNull(constant.Expression) && this.IsNullTested(pattern.Expression):
         return Not(Absent(this.Value(pattern.Expression)));
       case IsPatternExpressionSyntax { Pattern: DeclarationPatternSyntax or RecursivePatternSyntax or TypePatternSyntax } pattern
-          when Bare(pattern.Expression) is not TupleExpressionSyntax && model.GetTypeInfo(pattern.Expression).Type is not { TypeKind: TypeKind.Class or TypeKind.Interface }:
+          when !IsPropertyPattern(pattern.Pattern) && Bare(pattern.Expression) is not TupleExpressionSyntax && model.GetTypeInfo(pattern.Expression).Type is not { TypeKind: TypeKind.Class or TypeKind.Interface }:
         throw new UnsupportedException(pattern, "a type pattern such as 'is int i'");
       default:
         return null;

@@ -205,6 +205,8 @@ internal sealed partial class PbLowerer {
         break;
       case PbIncrement increment: {
         var place = this.Target(increment.Target);
+        if (place.Fields is not null)
+          throw this.Unresolved(at, $"type mismatch: {(increment.Decrement ? "DECR" : "INCR")} of a {place.Type}");
         var amount = increment.Amount is { } written ? this.Expression(written) : new PbValue(new IrConst(IrType.I16, 1), PbType.Integer);
         var value = this.Operate(increment.Decrement ? "-" : "+", this.Read(place), amount, at);
         this.Store(place, value, at, into);
@@ -305,13 +307,19 @@ internal sealed partial class PbLowerer {
 
   private void Assign(PbAssign assign, List<IrStmt> into) {
     var place = this.Target(assign.Target);
+    if (IsNullable(place)) {
+      this.AssignNullable(place, assign, into);
+      return;
+    }
+
     if (place.Fields is not null) {
-      // A record is assigned field by field.
-      var source = this.PlaceOf(assign.Value);
-      if (source?.Type.Record != place.Type.Record)
+      // A record is assigned field by field, a pb36 nullable's value once it is known to hold one.
+      var source = this.WholeRecord(assign.Value);
+      if (source?.Place.Type.Record != place.Type.Record)
         throw this.Unresolved(assign.At, $"type mismatch: a {place.Type} is assigned something else");
       into.AddRange(this.TakePending());
-      into.AddRange(Leaves(place).Zip(Leaves(source!), (target, value) => target.Store(value.Load())));
+      into.AddRange(source!.Value.Check);
+      CopyRecord(source.Value.Place, place, into);
       return;
     }
 
