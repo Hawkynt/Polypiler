@@ -453,14 +453,13 @@ internal sealed partial class PbLowerer {
 
   /// <summary>
   /// pb36's <c>IF(c, a, b)</c> (#4198): the common type of the arms - the wider of two numbers, a string of two
-  /// strings - evaluated only on the side the condition takes. An arm that needs statements first (the
-  /// temporary of an argument passed by reference) makes the whole a branch into a temporary, so those run only
-  /// on their side too.
+  /// strings - evaluated only on the side the condition takes. The statements an arm needs first (the temporary
+  /// of an argument passed by reference) stay with the arm. A constant condition is its arm.
   /// </summary>
   private PbValue Ternary(PbTernary ternary) {
     var before = this.TakePending();
     var condition = this.Condition(ternary.Condition);
-    before.AddRange(this.TakePending());
+    condition = After(this.TakePending(), condition);
     var (whenTrue, truePending) = (this.Expression(ternary.WhenTrue), this.TakePending());
     var (whenFalse, falsePending) = (this.Expression(ternary.WhenFalse), this.TakePending());
     if (whenTrue.Type.IsString != whenFalse.Type.IsString)
@@ -472,11 +471,8 @@ internal sealed partial class PbLowerer {
     var b = this.Converted(whenFalse, type, ternary.At);
     falsePending.AddRange(this.TakePending());
     this._pending = before;
-    if (truePending.Count == 0 && falsePending.Count == 0)
-      return new(new IrConditional(condition, a, b), type);
-    var result = this._scope.NewLocal("PlyIf", type.Ir, Zero(type.Ir));
-    this._pending.Add(new IrIf(condition, new IrBlock([.. truePending, new IrAssign(result, a)]), new IrBlock([.. falsePending, new IrAssign(result, b)])));
-    return new(new IrLocalRef(result), type);
+    (a, b) = (After(truePending, a), After(falsePending, b));
+    return new(condition is IrBinary { Op: IrBinaryOp.NotEqual, Left: IrConst value, Right: IrConst zero } ? value.Value != zero.Value ? a : b : new IrConditional(condition, a, b), type);
   }
 
   /// <summary>The truth of a condition: a number that is not zero.</summary>

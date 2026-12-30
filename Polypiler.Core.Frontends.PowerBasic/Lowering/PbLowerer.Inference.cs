@@ -123,6 +123,9 @@ internal sealed partial class PbLowerer {
         return IntegralOf(this.Typed(inversion.Operand));
       case PbBinary binary:
         return this.TypedBinary(binary);
+      case PbTernary ternary:
+        var (whenTrue, whenFalse) = (this.Typed(ternary.WhenTrue), this.Typed(ternary.WhenFalse));
+        return this.Lowered(value) == PbKind.String ? PbKind.String : Widest(whenTrue, whenFalse);
       default:
         return this.Lowered(value);
     }

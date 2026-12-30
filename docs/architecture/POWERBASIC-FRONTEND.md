@@ -165,10 +165,16 @@ result ("Expression-bodied FUNCTION"). Under pb35 both are syntax errors that na
 
 The pb36 ternary `IF(c, a, b)` (#4198, "Ternary IF()") is an expression of the arms' common type - the
 binder's widest of two numbers, `STRING` of two strings, an error when they are mixed - that evaluates
-only the arm the condition selects: an `IrConditional`, or, where an arm needs statements first (the
-temporary of an argument passed by reference), an `IF` into a temporary, so those run only on their side.
-The parser lowers `a ANDALSO b` to `IF(a, b <> 0, 0)` and `a ORELSE b` to `IF(a, -1, b <> 0)` as pbc does,
-at the precedence of `AND` and `OR`. pb35 refuses all three.
+only the arm the condition selects, an `IrConditional`; a constant condition is its arm, so `%N = IF(1, 3, 4)`
+is an equate. The parser lowers `a ANDALSO b` to `IF(a, b <> 0, 0)` and `a ORELSE b` to `IF(a, -1, b <> 0)` as
+pbc does, at the precedence of `AND` and `OR`. pb35 refuses all three.
+
+An arm that needs statements first (the temporary of an argument passed by reference) holds them as an
+`IrBlockValue`. `Lowering/PbLowerer.StatementsInValues.cs` takes these out when the function is complete: the
+choice becomes an `IF` in front of the statement, and what the statement evaluates before it goes into
+temporaries, so everything runs in the order of the source. The condition of a loop with such statements is
+tested inside the loop; one tested after its body that an `ITERATE` reaches is tested at the start of each pass
+but the first, statements included.
 
 ## Output
 

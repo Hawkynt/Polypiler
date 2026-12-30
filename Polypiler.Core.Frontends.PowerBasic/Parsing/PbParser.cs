@@ -105,16 +105,6 @@ internal sealed partial class PbParser {
   /// numbers of a range <c>lo TO hi</c> up or down, and the elements of a spread <c>..arr</c>; what lies past the
   /// array's upper bound is dropped, and the elements it does not reach keep their zero.
   /// </summary>
-  /// <summary>pb36's ternary <c>IF(c, a, b)</c> (#4198).</summary>
-  private PbTernary Ternary(PbToken keyword, PbExpr condition, PbExpr whenTrue, PbExpr whenFalse)
-    => this._pb36 ? new(condition, whenTrue, whenFalse, At(keyword)) : throw new PbSyntaxException(keyword.File, keyword.Line, "the ternary IF() needs the pb36 dialect");
-
-  /// <summary><c>AND</c> or <c>OR</c>, or pb36's short-circuit <c>ANDALSO</c> or <c>ORELSE</c> (#4198).</summary>
-  private string Logical(PbToken keyword) {
-    var operation = keyword.Text.ToUpperInvariant();
-    return this._pb36 || operation is "AND" or "OR" ? operation : throw new PbSyntaxException(keyword.File, keyword.Line, $"{operation} needs the pb36 dialect");
-  }
-
   private List<PbStatement> Initialized(PbToken keyword, PbVariable variable, List<PbInitElement> elements) {
     if (!this._pb36)
       throw new PbSyntaxException(keyword.File, keyword.Line, "an array initializer literal ('= { ... }') needs the pb36 dialect");
@@ -440,6 +430,16 @@ internal sealed partial class PbParser {
 
   private PbTypeDeclaration UnionDeclaration(PbToken start, PbToken name, List<PbVariable> fields, PbToken end)
     => end.Kind == PbTokenKind.Eof ? throw new PbSyntaxException(start.File, start.Line, "UNION has no END UNION") : new(name.Text, fields, At(start)) { IsUnion = true };
+
+  /// <summary>pb36's ternary <c>IF(c, a, b)</c> (#4198).</summary>
+  private PbTernary Ternary(PbToken keyword, PbExpr condition, PbExpr whenTrue, PbExpr whenFalse)
+    => this._pb36 ? new(condition, whenTrue, whenFalse, At(keyword)) : throw new PbSyntaxException(keyword.File, keyword.Line, "the ternary IF() needs the pb36 dialect");
+
+  /// <summary><c>AND</c> or <c>OR</c>, or pb36's short-circuit <c>ANDALSO</c> or <c>ORELSE</c> (#4198).</summary>
+  private string Logical(PbToken keyword) {
+    var operation = keyword.Text.ToUpperInvariant();
+    return this._pb36 || operation is "AND" or "OR" ? operation : throw new PbSyntaxException(keyword.File, keyword.Line, $"{operation} needs the pb36 dialect");
+  }
 
   /// <summary>The statements of a block, which ends at its closing words or, where they are missing, at the end of the source with an error at the line it starts on.</summary>
   private static List<PbStatement> Block(PbToken start, List<List<PbStatement>> lines, PbToken end, string closer)
