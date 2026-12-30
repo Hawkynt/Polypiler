@@ -26,7 +26,7 @@ Feature: C++ computes whole numbers with integers
     Given the whole-number module "const B = [3, 1, 4]; export function f(n) { return B[(n | 0) + 1]; }"
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
     Then "f" of the whole-number C++ gives 1 for 0 and 4 for 1
-    And "f" of the whole-number C++ throws "integer overflow" for 2147483647
+    And "f" of the whole-number C++ throws "index out of range" for 2147483647
 
   Scenario: The pass is switched off
     Given the whole-number module "const B = [3, 1, 4, 1]; export function f(n) { return B[(n & 1) * 2 + 1]; }"
