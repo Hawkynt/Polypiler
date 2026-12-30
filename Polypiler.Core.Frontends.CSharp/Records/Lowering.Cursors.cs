@@ -478,11 +478,13 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>What a field nothing gives a value holds: zero, an empty view or no object.</summary>
-  private IrExpr Nothing(IrType type, SyntaxNode node)
-    => type.IsView || type.IsMemory ? EmptyView(type)
+  private IrExpr Nothing(IrType type, SyntaxNode node) {
+    this.RefuseDefault(type, node);
+    return type.IsView || type.IsMemory ? EmptyView(type)
       : type.IsArray || type.IsObject || type.IsFunction ? new IrNull(type)
       : type.IsOptional ? new IrNone(type)
       : type.IsNumeric || type.IsEnum || type == IrType.Bool || type.IsStruct ? this.Zero(type, node)
       : throw new UnsupportedException(node, $"a field of the type {type} of a ref struct without a value");
+  }
 
 }

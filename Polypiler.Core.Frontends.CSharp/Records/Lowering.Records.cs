@@ -376,6 +376,7 @@ internal sealed partial class Lowering {
     if (op is not (IrBinaryOp.Equal or IrBinaryOp.NotEqual) || left.Type != right.Type || left.Type.StructType is not { IsEquatable: true })
       throw new UnsupportedException(node, $"{node.Kind()} on {left.Type} and {right.Type}");
 
+    this.RefuseComparison(left.Type, node, "the equality of");
     var equal = new IrStructEquals(left, right);
     return op == IrBinaryOp.Equal ? equal : new IrUnary(IrUnaryOp.LogicalNot, equal);
   }

@@ -48,7 +48,10 @@ of classes that hold objects too,
 `ReadOnlySpan<T>` tables among them,
 UTF-8 literals,
 `"…"u8`,
-and the texts of `Convert.FromHexString` and `Convert.FromBase64String` as constant tables,
+the texts of `Convert.FromHexString` and `Convert.FromBase64String` and those `Encoding.….GetBytes` is given as constant tables,
+`Encoding.….GetString` and `GetBytes` of ASCII,
+Latin-1,
+UTF-8 and UTF-16,
 `Convert.ToInt32(s, 2 | 8 | 16)` and its like,
 `default` as an empty span,
 also of an optional parameter,
@@ -76,9 +79,18 @@ the `==`/`!=`/`Equals(T)` of a record struct and the interfaces of the file a st
 whose members are called directly -,
 a [`ref struct`](../reference/records.md#cursors-on-the-stack) that stays in the variable it is made in or is handed to functions by reference,
 a `struct` that writes itself and is used the same way,
-[value tuples](../reference/records.md#value-tuples-of-c) with their deconstruction,
+`ref` variables of the elements of arrays and spans of numbers,
+truth values and enums (#4222),
+[value tuples](../reference/records.md#value-tuples-of-c),
+also of texts,
+objects and collections (#4108),
+with their deconstruction,
+`params` arrays (#4113),
+ranges of a string and `string.IsNullOrEmpty` (#4112,
+caveat `cs-null-text`),
 swaps,
-`==` and constant tables - with the promotions and conversions of C# and `checked`/`unchecked`;
+`==` and constant tables,
+`DateTime` and `TimeSpan` as [structs of the module](../reference/records.md#times-and-durations-of-c) (caveat `cs-date-time`) - with the promotions and conversions of C# and `checked`/`unchecked`;
 `if`,
 `while`,
 `do`,
@@ -312,7 +324,8 @@ default values of positional parameters and copy constructors,
 `null`,
 `==`/`!=`/`is null`/`ReferenceEquals` as identity and a record's `==`/`Equals(T)` as field-wise equality,
 object initializers in a declaration,
-an assignment or a `return`;
+an assignment or a `return`,
+and inside any expression that always makes the object first;
 `?:` and `switch` expressions that choose between objects of several classes;
 a member reached through `null` traps.
 [Hierarchies](../reference/classes.md#inheritance-interfaces-and-dispatch):

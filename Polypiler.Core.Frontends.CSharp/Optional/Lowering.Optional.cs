@@ -27,7 +27,8 @@ internal sealed partial class Lowering {
       return null;
 
     // A nullable value type holds a number, a truth value or a struct, which is what the IR's optional type holds.
-    return IrType.Optional(this.Map(nullable.TypeArguments[0], node));
+    var held = this.Map(nullable.TypeArguments[0], node);
+    return this.IsHeldTuple(held) ? throw new UnsupportedException(node, $"{type.ToDisplayString()}, a tuple with a text or a collection that may be absent") : IrType.Optional(held);
   }
 
   /// <summary>Whether a type is <c>Nullable&lt;T&gt;</c>.</summary>
@@ -84,7 +85,7 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrExpr Converted(IrExpr value, IrType type, bool trap = false) {
     var from = value.Type;
-    if (from.IsStruct && type.IsStruct && from != type)
+    if (from != type && (from.IsStruct && type.IsStruct || this.IsTuple(from) && this.IsTuple(type)))
       return this.ConvertedTuple(value, type, trap);
 
     if (from == type || !(from.IsOptional || type.IsOptional))

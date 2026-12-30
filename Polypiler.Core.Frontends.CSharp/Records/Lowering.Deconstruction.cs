@@ -11,7 +11,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// <summary>
 /// Deconstruction of tuples (#3105): <c>var (a, b) = F()</c>, <c>(a, b) = (b, a)</c>, <c>foreach (var (a, b) in …)</c>.
 /// C# evaluates what the targets are made of from the left, then the right side, then stores from the left. A
-/// literal on the right side is never made a struct.
+/// literal on the right side is never made a struct or an object.
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -139,7 +139,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Stores the fields of a tuple that is a variable, from the left.</summary>
   private void StoreFields(IrExpr tuple, IEnumerable<ElementTarget?> targets, List<IrStmt> into) {
-    foreach (var (target, field) in targets.Zip(tuple.Type.StructType!.Fields))
+    foreach (var (target, field) in targets.Zip(TupleFields(tuple.Type)))
       if (target is not null)
         into.Add(target.Write(this.Converted(new IrFieldLoad(tuple, field), target.Type)));
   }
