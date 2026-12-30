@@ -100,6 +100,65 @@ public sealed class CppIntegerRemainderTests {
     });
   }
 
+  /// <summary>A remainder from 0 to 6.</summary>
+  private static IrBinary Small => Mod(Float(And(R(_a), 63)), F64(7));
+
+  /// <summary>A number from 1 to 8.</summary>
+  private static IrConvert From1 => Float(Add(And(R(_b), 7), I(1)));
+
+  private static IrIntrinsic Cut(IrIntrinsicOp op, IrExpr left, IrExpr right) => new(op, IrType.F64, [Bin(IrBinaryOp.Divide, left, right)]);
+
+  [Test]
+  public void ADouble_IsMadeOfARemainderOfIntegers() => Assert.Multiple(() => {
+    Assert.That(After(Module(Small)), Is.EqualTo(Float(Mod(And(R(_a), 63), I(7)))));
+    Assert.That(After(Module(Bin(IrBinaryOp.Less, Small, F64(1.5)))), Is.EqualTo(Bin(IrBinaryOp.Less, Float(Mod(And(R(_a), 63), I(7))), F64(1.5))), "compared with a fraction");
+    Assert.That(After(Module(Bin(IrBinaryOp.Less, R(_x), Small))), Is.EqualTo(Bin(IrBinaryOp.Less, R(_x), Float(Mod(And(R(_a), 63), I(7))))), "compared with a variable");
+    Assert.That(After(Module(Bin(IrBinaryOp.Divide, Small, F64(4)))), Is.EqualTo(Bin(IrBinaryOp.Divide, Float(Mod(And(R(_a), 63), I(7))), F64(4))), "in a quotient");
+    Assert.That(Types(Mod(Float(And(R(_a), 63)), From1)), Is.EqualTo("i32"), "by a number from 1 on");
+    Assert.That(Types(Times(Small, F64(3))), Is.EqualTo("i32"), "in a product");
+    Assert.That(Types(Bin(IrBinaryOp.Subtract, F64(0), Mod(Float(R(_a)), F64(7)))), Is.EqualTo("i32"), "0 - -0 is 0");
+    Assert.That(Types(Add(Mod(Float(R(_a)), F64(7)), F64(1))), Is.EqualTo("i32"), "-0 + 1 is 1");
+  });
+
+  [Test]
+  public void AProductThatMayBeLessZero_StaysADouble() => Assert.Multiple(() => {
+    var small = Float(Mod(And(R(_a), 63), I(7)));
+    Assert.That(After(Module(Times(Small, F64(-3)))), Is.EqualTo(Times(small, F64(-3))));
+    Assert.That(After(Module(Times(F64(-3), Small))), Is.EqualTo(Times(F64(-3), small)));
+    Assert.That(After(Module(Times(F64(-0.0), Small))), Is.EqualTo(Times(F64(-0.0), small)));
+  });
+
+  [Test]
+  public void AQuotientCutToAWholeNumber_IsOneOfIntegers() => Assert.Multiple(() => {
+    IrExpr Of(IrExpr value) => After(Module(value));
+    var quotient = Bin(IrBinaryOp.Divide, And(R(_a), 1023), I(8));
+    Assert.That(Of(Cut(IrIntrinsicOp.Floor, Float(And(R(_a), 1023)), F64(8))), Is.EqualTo(Float(quotient)));
+    Assert.That(Of(Cut(IrIntrinsicOp.Truncate, Float(And(R(_a), 1023)), F64(8))), Is.EqualTo(Float(quotient)));
+    Assert.That(Of(Index(Cut(IrIntrinsicOp.Floor, Float(And(R(_a), 1023)), F64(8)))), Is.EqualTo(quotient), "an index");
+    Assert.That(Of(Cut(IrIntrinsicOp.Floor, Float(And(R(_a), 1023)), From1)), Is.EqualTo(Float(Bin(IrBinaryOp.Divide, And(R(_a), 1023), Add(And(R(_b), 7), I(1))))), "by a number from 1 on");
+    Assert.That(Of(Mod(Cut(IrIntrinsicOp.Floor, Float(And(R(_a), 1023)), F64(8)), F64(3))), Is.EqualTo(Float(Mod(quotient, I(3)))), "in a remainder");
+    Assert.That(Of(new IrIntrinsic(IrIntrinsicOp.Floor, IrType.F64, [Small])), Is.EqualTo(Float(Mod(And(R(_a), 63), I(7)))), "a whole number cut");
+  });
+
+  /// <summary>The quotient closest below a whole number a double below 2^53 can have: it is not rounded up to it.</summary>
+  [TestCase(9007199254740991.0, 3.0, "i64")]
+  [TestCase(9007199254740991.0, 4503599627370496.0, "i64")]
+  [TestCase(9007199254740992.0, 3.0, "f64")]
+  public void ALargeQuotient_IsNotRoundedUp(double factor, double by, string type) {
+    var value = After(Module(Cut(IrIntrinsicOp.Floor, Times(Float(And(R(_a), 1)), F64(factor)), F64(by))));
+    Assert.That(IrTree.Nodes(value).OfType<IrBinary>().Single(node => node.Op == IrBinaryOp.Divide).Type.ToString(), Is.EqualTo(type));
+  }
+
+  [Test]
+  public void TheTruthOfARemainder_IsATestOfAnInteger() {
+    IrExpr Truth(IrExpr value) => Bin(IrBinaryOp.Greater, new IrIntrinsic(IrIntrinsicOp.Abs, IrType.F64, [value]), F64(0));
+    Assert.Multiple(() => {
+      Assert.That(After(Module(Truth(Mod(Float(And(R(_a), 63)), F64(2))))), Is.EqualTo(Bin(IrBinaryOp.Greater, Mod(And(R(_a), 63), I(2)), I(0))));
+      Assert.That(Types(Truth(Mod(Float(R(_a)), F64(2)))), Is.EqualTo("f64"), "of a number that may be below 0");
+      Assert.That(Types(new IrIntrinsic(IrIntrinsicOp.Abs, IrType.F64, [Mod(F64(-0.0), From1)])), Is.EqualTo("i32"), "the magnitude of -0 is 0");
+    });
+  }
+
   [Test]
   public void AWord_NeedsADivisorThatIsNot0() => Assert.Multiple(() => {
     Assert.That(Types(Word(Both)), Is.EqualTo("f64"));
@@ -223,8 +282,21 @@ public sealed class CppIntegerRemainderTests {
     yield return Case("by 0", Index(Mod(Float(And(R(_a), 63)), F64(0))));
     yield return Case("of a quotient", Index(Mod(Bin(IrBinaryOp.Divide, Float(And(R(_a), 63)), F64(4)), F64(7))));
     yield return Case("a double afterwards", Mod(Float(R(_a)), F64(7)));
-    yield return Case("compared with a fraction", Bin(IrBinaryOp.Less, Mod(Float(And(R(_a), 63)), F64(7)), F64(1.5)));
-    yield return Case("compared with a variable", Bin(IrBinaryOp.Less, R(_x), Mod(Float(And(R(_a), 63)), F64(7))));
+    yield return Case("a double that may be -0 compared with a fraction", Bin(IrBinaryOp.Less, Mod(Float(R(_a)), F64(7)), F64(1.5)));
+    yield return Case("a double by a number that may be 0", Both);
+    yield return Case("less zero", Bin(IrBinaryOp.Subtract, Mod(Float(R(_a)), F64(7)), F64(0)));
+    yield return Case("two that may be -0", Add(Mod(Float(R(_a)), F64(7)), F64(-0.0)));
+    yield return Case("one that may be -0 times a number", Times(Mod(Float(R(_a)), F64(7)), F64(3)));
+    yield return Case("of -0", Mod(F64(-0.0), From1));
+    yield return Case("a quotient of a number below 0", Cut(IrIntrinsicOp.Floor, Float(R(_a)), F64(8)));
+    yield return Case("a quotient cut of a number below 0", Cut(IrIntrinsicOp.Truncate, Float(R(_a)), F64(8)));
+    yield return Case("a quotient by a number that may be 0", Cut(IrIntrinsicOp.Floor, Float(And(R(_a), 63)), Float(And(R(_b), 7))));
+    yield return Case("a quotient of a variable", Cut(IrIntrinsicOp.Floor, R(_x), F64(8)));
+    yield return Case("a quotient by a variable", Cut(IrIntrinsicOp.Floor, Float(And(R(_a), 63)), R(_x)));
+    yield return Case("a quotient of -0", Cut(IrIntrinsicOp.Floor, F64(-0.0), From1));
+    yield return Case("a quotient with its fraction", Bin(IrBinaryOp.Divide, Float(And(R(_a), 63)), F64(8)));
+    yield return Case("the magnitude of a number below 0", new IrIntrinsic(IrIntrinsicOp.Abs, IrType.F64, [Mod(Float(R(_a)), F64(7))]));
+    yield return Case("the magnitude of a quotient", new IrIntrinsic(IrIntrinsicOp.Abs, IrType.F64, [Bin(IrBinaryOp.Divide, Float(And(R(_a), 63)), F64(8))]));
   }
 
   [TestCaseSource(nameof(Others))]

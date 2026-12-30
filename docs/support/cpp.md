@@ -80,6 +80,8 @@ a parameter or a result that only ever holds whole numbers as `std::int32_t` or 
 a counter or a position that indexes and nothing but the time bounds as `std::int64_t` (#4315),
 a remainder of whole numbers that is an index or compared as one of integers,
 `column[(row + k) % rows]` (#4316),
+one read as a double and a quotient rounded down as well where they cannot be NaN or `-0`,
+`static_cast<double>(i % 251)`, `std::int32_t y = i / 5` (#4506),
 a whole number made a `bigint` as the integer, `BigInt((i % 8) * 8)` as `(i % 8) * 8` (#4487),
 a number made of at most 32 bits of a wide integer as a `std::int32_t` or a `std::uint32_t`, `T[Number(x & 7n)]` (#4488),
 an offset as `std::int32_t` where the range of its loop fits, `at = i * 8` (#4489),

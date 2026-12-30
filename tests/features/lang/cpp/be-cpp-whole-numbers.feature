@@ -243,3 +243,44 @@ Feature: C++ computes whole numbers with integers
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
     Then the whole-number C++ contains "std::max<std::int32_t>("
     And "f" of the whole-number C++ gives 0 for 3 and 0 for 9
+
+  Scenario Outline: A remainder and a quotient read as doubles are ones of integers
+    Given the whole-number module "/** @param {int32} n */ export function f(n) { let s = 0; for (let i = 0; i < 300; i++) s += (i % 251) / 4 + Math.floor(i / 7); return Math.floor(s * n) | 0; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "static_cast<double>(i % 251)"
+    And the whole-number C++ contains "static_cast<double>(i / 7)"
+    And the whole-number C++ does not contain "std::fmod(static_cast<double>"
+    And "f" of the whole-number C++ gives 14416 for 1 and 43250 for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A quotient in a variable is an integer
+    Given the whole-number module "const T = [3, 1, 4, 1, 5, 9, 2, 6]; /** @param {int32} n */ export function f(n) { let s = 0; for (let i = 0; i < 25; i++) { const y = Math.floor(i / 5); s = (s * 3 + T[(y + 5 * ((2 * i + 3 * y) % 5)) % 8] + n) | 0; } return s; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::int32_t y = i / 5"
+    And the whole-number C++ does not contain "std::floor"
+    And the whole-number C++ does not contain "std::fmod(static_cast<double>"
+    And "f" of the whole-number C++ gives -217501063 for 1 and 159904390 for -2
+
+  Scenario: A quotient of a number that may be below zero is rounded down
+    Given the whole-number module "/** @param {int32} n */ export function f(n) { return Math.floor((Math.floor(n / 7) / 4) * 100) | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::floor(static_cast<double>(n) / 7.0)"
+    And "f" of the whole-number C++ gives -25 for -1 and 100 for 30
+
+  Scenario: A remainder read as a double by a number that may be 0 stays one
+    Given the whole-number module "/** @param {int32} n */ export function f(n) { const r = (9 % n) / 2; return r !== r ? -1 : Math.floor(r * 10) | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::fmod(9.0, "
+    And "f" of the whole-number C++ gives -1 for 0 and 20 for 5
+
+  Scenario: The truth of a remainder is a test of an integer
+    Given the whole-number module "function g(t) { return (t.length % 2 ? '0' + t : t).length; } /** @param {int32} n */ export function f(n) { return g('abcdef'.slice(n)); }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ does not contain "std::fabs"
+    And the whole-number C++ does not contain "std::fmod"
+    And "f" of the whole-number C++ gives 6 for 0 and 6 for 1
