@@ -39,6 +39,16 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// </summary>
   private readonly HashSet<Variable> _defaultedLongs = [];
 
+  /// <summary>
+  /// The steps of loop counters whose bound had no type yet when they were met (#3844): a counter up to the length of an array of the
+  /// module, which a function may meet before the module's initializer gives the array its type. Each waits until the bound has one,
+  /// or until nothing else changes, then steps as any counter does.
+  /// </summary>
+  private readonly HashSet<UpdateExpression> _waitingSteps = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The steps that waited and no longer wait, because nothing else gave their bound a type (#3844).</summary>
+  private readonly HashSet<UpdateExpression> _releasedSteps = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>Whether a stated type is a 64-bit integer, which the values decide to be a Number or a <c>BigInt</c> (#1401).</summary>
   private static bool IsStatedLong(JsType stated) => stated is { Kind: JsKind.BigInt, IsStated: true };
 
@@ -538,6 +548,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       case FlowKind.Step when flow.Target!.Stated is { IsInteger: true, Ir: { } statedType } && flow.Target.Type is { IsExactInteger: true, Low: var low, High: var high }:
         return this.Reach(flow.Target, JsType.Whole(low - 1 < IrOperators.Minimum(statedType) ? -Safe : low - 1, high + 1 > IrOperators.Maximum(statedType) ? Safe : high + 1, false), flow.Node);
       // The counter of a for loop whose start and bound are 32-bit integers is one: the test holds before every step (#2398).
+      // A counter whose bound has no type yet waits for it rather than become a double for good: types only widen (#3844).
+      case FlowKind.Step when this.Waits(model, (UpdateExpression)flow.Node):
+        return false;
       case FlowKind.Step when this.Counts(model, (UpdateExpression)flow.Node):
         return this.Reach(flow.Target!, JsType.I32, flow.Node);
       case FlowKind.Step:
@@ -1115,6 +1128,15 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     return !counter.Inclusive || (counter.Up ? bound.High < int.MaxValue : bound.Low > int.MinValue);
   }
 
+  /// <summary>Whether the step of a loop counter waits for its bound to have a type (#3844); a step that waits is kept for <see cref="Promote"/>.</summary>
+  private bool Waits(FunctionModel model, UpdateExpression step) {
+    if (this._releasedSteps.Contains(step) || !model.Counters.TryGetValue(step, out var counter) || this.Of(counter.Bound).Kind != JsKind.Unknown)
+      return false;
+
+    this._waitingSteps.Add(step);
+    return true;
+  }
+
   /// <summary>
   /// The least value of the counter of a loop up that stays a 32-bit integer from a start proven non-negative (#2850), wherever it
   /// is read: nothing but the update writes it, and the update only adds; <see langword="null"/> for any other value.
@@ -1174,6 +1196,13 @@ internal sealed partial class TypeInference(string path, string source, List<Can
   /// itself, as the result of a recursion without an end is. Says whether there was such a place.
   /// </summary>
   private bool Promote(List<FunctionModel> models) {
+    // A counter whose bound nothing gave a type steps as any counter does (#3844).
+    if (this._waitingSteps.Except(this._releasedSteps).Any()) {
+      this._releasedSteps.UnionWith(this._waitingSteps);
+      this._known.Clear();
+      return true;
+    }
+
     // A stated 64-bit integer no Number and no BigInt reached is the BigInt it states, before anything it feeds is promoted.
     var promoted = false;
     // What enters a parameter decides it, what a field holds decides the field.
