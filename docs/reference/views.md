@@ -119,7 +119,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | `"RIFF"u8`, also joined with `+`, as a value (#3128) | `ViewOf` of a constant table, one per text: `Utf8_RIFF`, or `Utf8_2`, the number of the table, for more than 16 bytes, for other characters than ASCII letters and digits and for a text that differs from another in case alone |
 | `"RIFF"u8.ToArray()` | `ArrayOf` of the bytes; the value of a `static readonly byte[]` is a constant table |
 | `array.AsSpan()`, `AsSpan(start)`, `AsSpan(start, length)`, `new Span<T>(array[, start, length])` | `ViewOf` |
-| `.Slice(a)`, `.Slice(a, n)`, `v[a..b]`, `v[..b]`, `v[a..]`, `v[^n..]`, `v[a..^n]` | `Slice` (an end from the end needs a view in a variable) |
+| `.Slice(a)`, `.Slice(a, n)`, `v[a..b]`, `v[..b]`, `v[a..]`, `v[^n..]`, `v[a..^n]` | `Slice` (an end from the end needs a view in a variable; a start that is more than a variable is evaluated once into a temporary, #4526) |
 | `array[a..b]` | `ViewToArray` of the slice: C# copies |
 | `v[i]`, `v[^n]`, `.Length`, `.IsEmpty`, `foreach` | element load and store, `ViewLength` |
 | `stackalloc T[n]` into a span | `StackAlloc` |

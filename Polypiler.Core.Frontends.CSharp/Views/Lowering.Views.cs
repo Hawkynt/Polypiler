@@ -95,12 +95,12 @@ internal sealed partial class Lowering {
   private IrExpr Range(ElementAccessExpressionSyntax access, RangeExpressionSyntax range, IrType type) {
     var source = this.Read(access.Expression);
     var view = source.Type.IsArray ? ToView(source, IrType.ReadOnlySpan(source.Type.Element!)) : source;
-    var start = range.LeftOperand is null ? new IrConst(IrType.I32, 0) : this.Bound(range.LeftOperand, view);
+    // The length of the part reads the start again.
+    var from = range.LeftOperand is null ? new IrConst(IrType.I32, 0) : this.Bound(range.LeftOperand, view);
+    var (start, again) = range.RightOperand is null ? (from, from) : this.Bound(from);
     IrExpr slice = range.RightOperand is null
       ? new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, start])
-      : new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, start, new IrBinary(IrBinaryOp.Subtract, this.Bound(range.RightOperand, view), start)]);
-    if (range.LeftOperand is not null && range.RightOperand is not null && !IsSimple(start))
-      throw new UnsupportedException(range, "a range whose start is more than a variable or a constant");
+      : new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [view, start, new IrBinary(IrBinaryOp.Subtract, this.Bound(range.RightOperand, view), again)]);
 
     return type.IsArray ? new IrIntrinsic(IrIntrinsicOp.ViewToArray, type, [slice]) : slice;
   }
