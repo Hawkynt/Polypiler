@@ -206,7 +206,7 @@ and reads array initializer literals `DIM a%() = {10,
 typing an array without suffix or type from its widest element (#4127),
 and `FOR EACH v IN` an array (#4134),
 `DIM x [AS type] = value` with the type inferred as PB-Compiler infers it and `FUNCTION f(...) = expression` (#4143),
-`ENUM` blocks and type aliases `TYPE Handle AS DWORD` (#4242).
+`ENUM` blocks of integer constants and type aliases `TYPE Handle AS DWORD`, of pointers too (#4242).
 Not yet:
 devices,
 `ON KEY`,

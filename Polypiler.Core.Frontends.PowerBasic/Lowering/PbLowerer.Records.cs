@@ -54,6 +54,8 @@ internal sealed partial class PbLowerer {
   private PbValue SizeOfValue(PbExpr argument) {
     if (argument is PbName { Suffix: "" } type && this._records.TryGetValue(type.Name, out var record) && this.RecordPlace(argument) is null)
       return new(Int32(SizeOfRecord(record)), PbType.Long);
+    if (argument is PbName { Suffix: "" } alias && this._aliases.TryGetValue(alias.Name, out var aliased) && !this.IsVariable(alias))
+      return new(Int32(SizeOfNamed(this.TypeOf(alias.Name, "", aliased, alias.At))), PbType.Long);
     if (this.RecordPlace(argument) is { } place)
       return new(Int32(Leaves(place).Sum(leaf => SizeOfStored(leaf.Type))), PbType.Long);
     if (this.IsFix(argument))
@@ -64,6 +66,9 @@ internal sealed partial class PbLowerer {
 
   private static int SizeOfRecord(PbRecord record)
     => record.Union?.Length ?? record.Ordered.Sum(field => SizeOfField(field.Type));
+
+  /// <summary>The bytes of a type an alias names, a dynamic string's handle being two.</summary>
+  private static int SizeOfNamed(PbType type) => type.Kind == PbKind.String ? 2 : SizeOfField(type);
 
   private static int SizeOfField(PbType type) => type.Record is { } inner ? SizeOfRecord(inner) : SizeOfStored(type);
 

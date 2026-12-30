@@ -95,13 +95,13 @@ internal sealed partial class PbLowerer {
 
   private static IrIntrinsic Intrinsic(IrIntrinsicOp op, IrType type, params IrExpr[] arguments) => new(op, type, arguments);
 
-  /// <summary>Whether an expression is a constant the lowering folds: literals, equates and operators on them.</summary>
-  private static bool IsConstant(PbExpr expression) => expression switch {
+  /// <summary>Whether an expression is a constant the lowering folds: literals, equates, members of an <c>ENUM</c> and operators on them.</summary>
+  private bool IsConstant(PbExpr expression) => expression switch {
     PbInteger or PbFloat or PbString => true,
-    PbName name => name.Name.StartsWith('%'),
-    PbParenthesized parenthesized => IsConstant(parenthesized.Inner),
-    PbUnary unary => IsConstant(unary.Operand),
-    PbBinary binary => IsConstant(binary.Left) && IsConstant(binary.Right),
+    PbName name => name.Name.StartsWith('%') || name.Suffix.Length == 0 && this._members.ContainsKey(name.Name),
+    PbParenthesized parenthesized => this.IsConstant(parenthesized.Inner),
+    PbUnary unary => this.IsConstant(unary.Operand),
+    PbBinary binary => this.IsConstant(binary.Left) && this.IsConstant(binary.Right),
     _ => false
   };
 
@@ -633,9 +633,8 @@ internal sealed partial class PbLowerer {
     if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && function.Name.Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
       return new(result.Load(), result.Type);
 
-    // a member of a pb36 ENUM (#4242) unless a variable of its name is in scope
-    if (name.Suffix.Length == 0 && this._members.TryGetValue(name.Name, out var member) && !this.IsVariable(name))
-      return member;
+    if (this.IsMember(name))
+      return this._members[name.Name];
 
     if (this.ProcedureOf(name.Name) is { IsFunction: true } called && !this.IsVariable(name))
       return this.Call(called, [], name.At);
@@ -781,8 +780,11 @@ internal sealed partial class PbLowerer {
     _ => new IrBinary(IrBinaryOp.Multiply, left, right)
   };
 
-  /// <summary>The place an expression names, or <see langword="null"/> for one that is no variable, element or field.</summary>
-  private PbPlace? PlaceOf(PbExpr expression) {
+  /// <summary>
+  /// The place an expression names, or <see langword="null"/> for one that is no variable, element or field: a
+  /// member of an <c>ENUM</c> among them, unless the place is <paramref name="written"/>, which makes a variable of its name.
+  /// </summary>
+  private PbPlace? PlaceOf(PbExpr expression, bool written = false) {
     switch (expression) {
       case PbName { Name: var name } when name.StartsWith('%'):
         return null;
@@ -798,6 +800,8 @@ internal sealed partial class PbLowerer {
           return null;
         // RND, TIMER and the other functions of the run-time library are no variables PowerBASIC can assign.
         if (!this.IsVariable(name) && _runtimeFunctions.Contains(name.Name.ToUpperInvariant() + name.Suffix))
+          return null;
+        if (!written && this.IsMember(name))
           return null;
         return SlotPlace(this.Variable(name.Name, name.Suffix, name.At));
       case PbCall { Target: PbName name } call when this.ArrayOf(name.Name, name.Suffix) is { } array:
@@ -834,7 +838,7 @@ internal sealed partial class PbLowerer {
   }
 
   /// <summary>The place a statement writes, which must be one.</summary>
-  private PbPlace Target(PbExpr expression) => this.PlaceOf(expression) ?? throw this.Unresolved(expression.At, "the target is no variable, array element or field");
+  private PbPlace Target(PbExpr expression) => this.PlaceOf(expression, written: true) ?? throw this.Unresolved(expression.At, "the target is no variable, array element or field");
 
   #endregion
 

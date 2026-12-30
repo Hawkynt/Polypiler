@@ -304,6 +304,13 @@ internal sealed partial class PbLowerer {
   }
 
   private void Assign(PbAssign assign, List<IrStmt> into) {
+    // the first assignment to the name of an ENUM's member makes the variable: its value still reads the member
+    if (assign.Target is PbName name && this.IsMember(name)) {
+      var first = this.Expression(assign.Value);
+      this.Store(this.Target(assign.Target), first, assign.At, into);
+      return;
+    }
+
     var place = this.Target(assign.Target);
     if (place.Fields is not null) {
       // A record is assigned field by field.

@@ -135,7 +135,8 @@ Statement[PbStatement]:
     # pb36's type alias (#4242): TYPE Name AS type on one line
     | k='TYPE' n=&&(IDENT) 'AS' t=&&(TypeRef) { this.TypeAlias(k, n, t) }
     | k='TYPE' n=&&(IDENT) &&(EndStatement) f=TypeField* e=&&(TypeEnd) { this.TypeDeclaration(k, n, f, e) }
-    | k='ENUM' n=&&(IDENT) t=('AS' r=&&(TypeRef) { r })? &&(EndStatement) m=EnumMember* e=&&(EnumEnd) { this.Enumeration(k, n, t, m, e) }
+    # pb36's ENUM (#4242); a name must follow, so a variable or an array named ENUM stays one
+    | k='ENUM' n=IDENT t=('AS' r=&&(TypeRef) { r })? &&(EndStatement) m=EnumMember* e=&&(EnumEnd) { this.Enumeration(k, n, t, m, e) }
     | k='UNION' n=&&(IDENT) &&(EndStatement) f=TypeField* e=&&(UnionEnd) { this.UnionDeclaration(k, n, f, e) }
     | k='DECLARE' (?more ANY)* { new PbDeclare(k.Text, At(k)) }
     | k=DEFTYPE f=&&(LetterRange) r=(',' x=&&(LetterRange) { x })* { DefType(k, Gathered(f, r)) }
@@ -269,7 +270,8 @@ TypeField[PbVariable]: Blanks? !'END' !EOF v=&&(Variable) &&(EndStatement) { v }
 TypeEnd[PbToken]:
     | Blanks? k='END' &&'TYPE' { k }
     | Blanks? t=&&(HERE) { t }
-EnumMember[PbEnumMember]: Blanks? !'END' !EOF n=&&(IDENT) v=('=' e=&&(Expression) { e })? &&(EndStatement) { new PbEnumMember(n.Text, v, At(n)) }
+# the members stand on lines of their own or after commas
+EnumMember[PbEnumMember]: Blanks? !'END' !EOF n=&&(IDENT) v=('=' e=&&(Expression) { e })? (',' | &&(EndStatement)) { new PbEnumMember(n.Text, v, At(n)) }
 EnumEnd[PbToken]:
     | Blanks? k='END' &&'ENUM' { k }
     | Blanks? t=&&(HERE) { t }
