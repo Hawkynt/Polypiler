@@ -98,7 +98,7 @@ public static partial class GoEmitter {
         this._byName[function.Name] = function;
 
       foreach (var function in module.Functions) {
-        GoPrivateLists.Changes(function.Body, this._ownChanges);
+        GoPrivateLists.Changes(function, this._ownChanges);
         GoPrivateLists.Made(function, this._madeChanges, this._changesBeside);
       }
 

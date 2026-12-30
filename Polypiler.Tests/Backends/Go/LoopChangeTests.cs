@@ -102,6 +102,34 @@ public sealed class LoopChangeTests {
   [TestCase("private static IEnumerable<List<int>> G() { var r = new List<int>(); r.Add(1); yield return r; r.Add(2); yield return r; } public static int F() { var s = 0; foreach (var q in G()) foreach (var x in q) foreach (var z in G()) s += z.Count; return s; }", TestName = "Go parts: an iterator changes the list it gave out")]
   public void ACollectionTheLoopMayGoOver_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
 
+  // #4479: an assignment makes a collection as a declaration does.
+  // Rows 1 to 3.
+  [TestCase("public static int F(List<int> l) { var s = 0; foreach (var x in l) { s += x; if (x == 2) { l = new List<int>(); l.Add(x); } } return s + l.Count; }", TestName = "Go new collection: the variable gets a new list")]
+  [TestCase("public static int F(List<int> l) { var s = 0; foreach (var x in l) { l = new List<int>(l); if (x > 1) l.Add(x); else l[0] = x; s += l.Count; } return s; }", TestName = "Go new collection: a copy of the one looped over")]
+  [TestCase("public static int F(Dictionary<int, int> d) { var s = 0; foreach (var p in d) { s += p.Value; d = new Dictionary<int, int>(); d[p.Key] = s; } return s + d.Count; }", TestName = "Go new collection: a map")]
+  [TestCase("public static int F(HashSet<int> d) { var s = 0; foreach (var p in d) { s += p; d = new HashSet<int>(); d.Add(s); } return s + d.Count; }", TestName = "Go new collection: a set")]
+  [TestCase("public static int F(List<int> l) { Func<List<int>, int> g = q => { q = new List<int>(); q.Add(1); return q.Count; }; var s = 0; foreach (var x in l) s += g(l); return s; }", TestName = "Go new collection: in a function value the loop calls")]
+  [TestCase("public static int F(List<int> l) { var s = 0; foreach (var x in l) { s += x; if (x == 2) { l = new List<int> { 9, x }; l.Add(x); } } return s + l.Count; }", TestName = "Go new collection: made of its elements")]
+  [TestCase("public static int F(Dictionary<int, int> d) { var s = 0; foreach (var p in d) { s += p.Value; d = new Dictionary<int, int> { { 1, s } }; d[p.Key] = s; } return s + d.Count; }", TestName = "Go new collection: a map made of its entries")]
+  [TestCase("public static int F(List<int> l) { var s = 0; foreach (var x in l) { var t = new List<int>(); t.Add(x); var u = t; u.Add(s); t.Add(1); s += u.Count; } return s; }", TestName = "Go new collection: two variables for it")]
+  [TestCase("public static List<List<int>> F(List<int> l, int k) { " + All + "var part = new List<int> { 0 }; foreach (var x in l) { if (part.Count == k) { all.Add(part); part = new List<int> { 0 }; } part.Add(x); } return all; }", TestName = "Go new collection: parts made of their first element")]
+  [TestCase("private static int G(List<int> q) { q = new List<int>(); q.Add(1); return q.Count; } public static int F(List<int> l) { var s = 0; foreach (var x in l) s += G(l); return s; }", TestName = "Go new collection: in a function the loop calls")]
+  public void AChangeOfACollectionAnAssignmentMade_IsNoneForTheLoop(string members) => Assert.That(Problems(members), Is.Empty);
+
+  // Row 4.
+  [TestCase("public static int F(List<int> l) { var s = 0; foreach (var x in l) { s += x; l.Add(x); l = new List<int>(); } return s; }", TestName = "Go new collection: changed in front of the assignment")]
+  [TestCase("public static int F(List<int> l) { var s = 0; foreach (var x in l) { s += x; if (x > 2) l = new List<int>(); l.Add(x); } return s; }", TestName = "Go new collection: assigned on one path")]
+  [TestCase("public static int F(List<int> l) { var s = 0; var k = l; foreach (var x in l) { s += x; l = new List<int>(); l = k; l.Add(x); } return s; }", TestName = "Go new collection: the old list again")]
+  [TestCase("public static int F(List<int> l) { var s = 0; l = new List<int>(); l.Add(1); foreach (var x in l) { s += x; l.Add(x); } return s; }", TestName = "Go new collection: the one looped over")]
+  [TestCase("public static int F(List<int> l) { var s = 0; var k = l; Action a = () => l = k; foreach (var x in k) { s += x; l = new List<int>(); a(); l.Add(x); } return s; }", TestName = "Go new collection: a closure gives the old list back")]
+  [TestCase("private static List<int> _k = new List<int>(); private static void Back(List<int> o) { _k = o; } private static int G(ref List<int> l, List<int> o) { var s = 0; foreach (var x in o) { s += x; l = new List<int>(); Back(o); l.Add(x); } return s; } public static int F(List<int> l) => G(ref _k, l);", TestName = "Go new collection: a place a function called writes")]
+  [TestCase("public static int F(List<int> l) { var s = 0; var k = l; foreach (var x in l) { s += x; var t = new List<int>(); l = t; t = k; t.Add(x); } return s; }", TestName = "Go new collection: the temporary gets the old list")]
+  [TestCase("public static int F(int n) { var s = 0; var t = new List<int>(); t.Add(n); var u = t; foreach (var x in t) { s += x; u.Add(x); } return s; }", TestName = "Go new collection: moved, and the first variable looped over")]
+  [TestCase("public static int F(int n) { var s = 0; var t = new List<int>(); t.Add(n); var u = t; foreach (var x in u) { s += x; t.Add(x); } return s; }", TestName = "Go new collection: moved, and the second variable looped over")]
+  [TestCase("public static int F(int n) { var s = 0; " + All + "var t = new List<int>(); for (var i = 0; i < n; ++i) { var u = t; all.Add(u); foreach (var x in all[0]) { s += x; u = t; u.Add(x); } } return s; }", TestName = "Go new collection: moved in a loop behind the one that made it")]
+  [TestCase("public static List<List<int>> F(List<int> l, int k) { " + All + "var t = new List<int> { 1 }; var part = t; foreach (var x in part) { all.Add(part); t.Add(x); } return all; }", TestName = "Go new collection: moved and changed by its first name")]
+  public void ACollectionTheAssignmentDoesNotReach_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
+
   // A loop that counts asks for the collection itself, not for one it goes over.
   [TestCase("for (var i = 0; i < r.Count; ++i) r[i] = 0;", "[i] = 0", TestName = "Go own collection: a counted loop that stores")]
   [TestCase("for (var i = 0; i < r.Count; ++i) if (i < 9) r.Add(5);", "i < int32(len(r))", TestName = "Go own collection: a counted loop that appends")]

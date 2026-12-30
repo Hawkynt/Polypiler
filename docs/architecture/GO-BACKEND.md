@@ -623,6 +623,9 @@ a field or a global.
 A change of a list, a map or a set is none of the one a loop goes over where nothing but its own variable can reach
 it yet (#4457, `Writing/GoPrivateLists.cs`): the declaration of the variable made it, and up to the change the
 variable stood for nothing but operations on it. So `foreach (var x in l) r.Add(x * k);` is a `range` over `*l`.
+An assignment makes one as a declaration does, `l = new List<int>(); l.Add(x);` in a loop over the list `l` had
+(#4479), unless a closure captures the variable or it is a parameter by reference.
+A collection handed on to another variable, as the temporary `new List<int> { 1, 2 }` fills first, is followed through both.
 Nor is a change through a variable that only ever gets collections made on the spot, stored or not (#4465), unless a
 closure captures the variable or a call gets it by reference: where the loop goes over a parameter nothing writes or over
 another such variable, where the variable is declared in the loop, and in a function the loop calls. So

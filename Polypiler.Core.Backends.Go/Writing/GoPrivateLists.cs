@@ -20,20 +20,77 @@ internal static class GoPrivateLists {
     return found;
   }
 
-  /// <summary>The operations of a block, and of the closures in it, that change a list, a map or a set nothing but its variable can reach yet, by reference.</summary>
-  /// <param name="block">The body of a function.</param>
+  /// <summary>
+  /// The operations of a function, and of the closures in it, that change a list, a map or a set nothing but its variable
+  /// can reach yet, by reference. The declaration of the variable made it, or an assignment (#4479) to one no closure
+  /// captures and that is no parameter by reference: a call might give such a variable another collection in between.
+  /// </summary>
+  /// <param name="function">The function.</param>
   /// <param name="found">Receives them.</param>
-  public static void Changes(IrBlock block, HashSet<IrExpr> found) {
+  public static void Changes(IrFunction function, HashSet<IrExpr> found) {
+    var closures = IrTree.Nodes(function.Body).OfType<IrLambda>().ToList();
+    HashSet<IrLocal> shared = [
+      .. function.Parameters.Concat(closures.SelectMany(closure => closure.Parameters)).Where(parameter => parameter.IsReference),
+      .. closures.SelectMany(closure => closure.Captures)
+    ];
+    Changes(function.Body, shared, found);
+  }
+
+  private static void Changes(IrBlock block, HashSet<IrLocal> shared, HashSet<IrExpr> found) {
     for (var index = 0; index < block.Statements.Count; ++index) {
       var statement = block.Statements[index];
-      if (statement is IrDeclare { Local: var own, Initializer: IrCollection { Op: var made } } && IrCollections.Constructs(made))
-        found.UnionWith(block.Statements.Skip(index + 1).TakeWhile(next => !Exposes(next, own)).SelectMany(IrTree.Nodes)
-          .Where(node => node is IrCollection { Op: not IrCollectionOp.ListOf, Arguments: [IrLocalRef { Local: var changed }, ..] } && changed == own));
+      if (Makes(statement, shared) is { } own)
+        Follow(block.Statements.Skip(index + 1), own, shared, found);
 
       foreach (var inner in Blocks(statement).Concat(IrTree.Expressions(statement).SelectMany(IrTree.Nodes).OfType<IrLambda>().Select(lambda => lambda.Body)))
-        Changes(inner, found);
+        Changes(inner, shared, found);
     }
   }
+
+  /// <summary>Adds the operations on a collection a variable got, and on the variables it is handed on to, up to the first statement that uses one of them for anything else.</summary>
+  private static void Follow(IEnumerable<IrStmt> statements, IrLocal own, HashSet<IrLocal> shared, HashSet<IrExpr> found) {
+    HashSet<IrLocal> holders = [own];
+    foreach (var next in statements)
+      if (Handed(next) is var (from, to) && holders.Contains(from) && (next is IrDeclare || !shared.Contains(to))) {
+        holders.Add(to);
+      } else {
+        if (holders.Any(holder => Exposes(next, holder)))
+          return;
+
+        found.UnionWith(Operations(new([next]), holders));
+      }
+  }
+
+  /// <summary>The variable a statement reads and the one it gives the value to, where it does nothing else.</summary>
+  private static (IrLocal From, IrLocal To)? Handed(IrStmt statement) => statement switch {
+    IrDeclare { Local: var declared, Initializer: IrLocalRef { Local: var from } } => (from, declared),
+    IrAssign { Local: var assigned, Value: IrLocalRef { Local: var from } } => (from, assigned),
+    _ => null
+  };
+
+  /// <summary>
+  /// Adds the statements of a block that hand a collection on the block made, and whose first variable nothing uses
+  /// behind them: <c>l = new List&lt;int&gt; { 1, 2 }</c> fills a temporary first.
+  /// </summary>
+  private static void Moves(IrBlock block, HashSet<IrStmt> found) {
+    for (var index = 0; index < block.Statements.Count; ++index) {
+      if (block.Statements[index] is IrDeclare { Local: var own, Initializer: var value } && IsMade(value)) {
+        var rest = block.Statements.Skip(index + 1).SkipWhile(next => !Exposes(next, own)).ToList();
+        if (rest.Count > 0 && Handed(rest[0]) is var (from, _) && from == own && !rest.Skip(1).SelectMany(IrTree.Nodes).Any(node => node is IrLocalRef { Local: var used } && used == own))
+          found.Add(rest[0]);
+      }
+
+      foreach (var inner in Blocks(block.Statements[index]))
+        Moves(inner, found);
+    }
+  }
+
+  /// <summary>The variable a statement gives a collection made on the spot; <see langword="null"/> where it gives none.</summary>
+  private static IrLocal? Makes(IrStmt statement, HashSet<IrLocal> shared) => statement switch {
+    IrDeclare { Local: var declared, Initializer: var value } when IsMade(value) => declared,
+    IrAssign { Local: var assigned, Value: var value } when IsMade(value) && !shared.Contains(assigned) => assigned,
+    _ => null
+  };
 
   /// <summary>
   /// The changes of collections made in the run of a body that a loop does not go over (#4465). A variable that only
@@ -67,13 +124,15 @@ internal static class GoPrivateLists {
 
   /// <summary>Adds the variables a body makes a collection for, and to <paramref name="others"/> those that get or may get anything else.</summary>
   private static void Values(IrBlock body, HashSet<IrLocal> made, HashSet<IrLocal> others) {
+    var moves = new HashSet<IrStmt>(ReferenceEqualityComparer.Instance);
+    Moves(body, moves);
     foreach (var statement in GoProvenNull.Statements(body))
       switch (statement) {
         case IrDeclare { Local: var declared, Initializer: var initializer }:
-          (IsMade(initializer) ? made : others).Add(declared);
+          (IsMade(initializer) || moves.Contains(statement) ? made : others).Add(declared);
           break;
         case IrAssign { Local: var assigned, Value: var value }:
-          (IsMade(value) ? made : others).Add(assigned);
+          (IsMade(value) || moves.Contains(statement) ? made : others).Add(assigned);
           break;
         case IrForEachCollection loop:
           others.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
