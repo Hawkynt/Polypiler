@@ -68,7 +68,7 @@ internal static class VbNetFixtures {
 
   private static VisualBasicCompilation Compilation(string source, VisualBasicProfile profile, IEnumerable<MetadataReference>? references, bool removeIntegerChecks) {
     var tree = VisualBasicSyntaxTree.ParseText(source, new VisualBasicParseOptions(LanguageOf(profile)), "Generated.vb");
-    var options = new VisualBasicCompilationOptions(OutputKind.DynamicallyLinkedLibrary, globalImports: GlobalImport.Parse(["Microsoft.VisualBasic", "System", "System.Collections.Generic"]),
+    var options = new VisualBasicCompilationOptions(OutputKind.DynamicallyLinkedLibrary, concurrentBuild: false, globalImports: GlobalImport.Parse(["Microsoft.VisualBasic", "System", "System.Collections.Generic"]),
       optionStrict: OptionStrict.On, optionExplicit: true, optionInfer: true,
       checkOverflow: !removeIntegerChecks, generalDiagnosticOption: ReportDiagnostic.Error, deterministic: true,
       embedVbCoreRuntime: profile.Framework!.Name.StartsWith("netstandard", StringComparison.Ordinal));

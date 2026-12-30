@@ -163,8 +163,8 @@ public sealed class RustFamilyDifferentialTests {
 
   /// <summary>
   /// The functions of sequences/Pipelines the backend writes, the LINQ chains legalization makes
-  /// iterator functions of among them; the others capture a list in a closure, catch a trap or take a
-  /// function value of a sequence.
+  /// iterator functions of among them, and the orderings whose key closure captures the keys (#4135); the
+  /// others capture a list written while the closure lives, catch a trap or take a function value of a sequence.
   /// </summary>
   private static readonly string[] WrittenPipelines = ["Deferred", "Recount", "Late", "SumOfSingles", "SumOfDoubles", "Stable", "SortedDoubles", "Descending", "Extremes", "Window", "Infinite", "TakeCalls",
     "LazyTrap", "Zipped", "Indexed", "Query", "Escaped", "IndexOfNaN", "Searches", "ContainsNaN", "FromList"];

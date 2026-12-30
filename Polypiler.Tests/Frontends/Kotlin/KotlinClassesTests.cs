@@ -122,7 +122,7 @@ public sealed class KotlinClassesTests {
   [TestCase("class C { val x: Int\n get }", "PLY1640")]
   [TestCase("class C { val x = 1\n get() = 2 }", "PLY1640")]
   [TestCase("class C { var x: Int\n get() = 2 }", "PLY1640")]
-  [TestCase("class C { val x get() = 2 }", "PLY1630")]
+  [TestCase("class C(val n: Int) { val x get() { return n } }", "PLY1630")]
   [TestCase("class C { val x: Int }", "PLY1630")]
   [TestCase("class C { const val x = 1 }", "PLY1640")]
   [TestCase("class C(val x: Int) { val x = 2 }", "PLY1630")]
