@@ -7,14 +7,15 @@ namespace Polypiler.Core.Backends.Go;
 
 public static partial class GoEmitter {
 
-  // Loops over consecutive elements that append them to a list or put them into a new array (#3378).
+  // Loops over consecutive elements that append them to a list or put them into a new array (#3378, #4492).
   private sealed partial class Writer {
 
     /// <summary>
     /// A loop from one index up to another whose passes append the element and do nothing else, as the append of
     /// the range: <c>*l = append(*l, a[i:j:len(a)]...)</c>. The third index holds the range inside the length, since
     /// Go slices up to the capacity. The range panics where the loop did, but before its first append, so the list
-    /// is one nobody else can reach yet, or the range ends with the array and starts at a constant.
+    /// is one nobody else can reach yet, or the range ends with the array and starts at a constant. Elements behind a
+    /// place, <c>a[p+i]</c>, are the range moved by it: <c>a[p:p+n:len(a)]</c>; where a sum leaves the <c>int32</c>, it is negative, which panics as well.
     /// </summary>
     /// <param name="counter">The counter, which nothing reads after the loop.</param>
     /// <param name="first">The value the counter starts with.</param>
@@ -24,28 +25,32 @@ public static partial class GoEmitter {
     /// <returns>The statement, or <see langword="null"/> for any other loop.</returns>
     private GoStmt? AppendRange(IrLocal counter, IrExpr first, IrExpr condition, IReadOnlyList<IrStmt> body, IrStmt step) {
       if (counter.Type != IrType.I32 || first is not (IrConst { Value: >= 0 } or IrLocalRef) || Limit(counter, condition, step) is not { } limit
-        || Appended(body) is not var (target, value) || Element(value) is not var (source, index) || !IsCounter(index, counter)
+        || Appended(body) is not var (target, value) || Element(value) is not var (source, index) || Place(index, counter) is not { } place
         || !IsPath(source) || source == target || this.ElementOf(source) != target.Type.Element || this.MayBeNull(source))
         return null;
 
-      var toTheEnd = Measured(limit) == source;
+      var isMoved = place is not IrConst { Value: 0 };
+      var toTheEnd = !isMoved && Measured(limit) == source;
       if (!(limit is IrConst || IsPath(limit) || Measured(limit) is { } other && IsPath(other)) || !(this._private.Contains(body[^1]) || (toTheEnd && first is IrConst)))
         return null;
 
       if (first is IrConst from && limit is IrConst to && from.Value >= to.Value)
         return null;
 
+      if (Moved(first, place) is not { } start || Moved(limit, place) is not { } end)
+        return null;
+
       var items = this.ItemsOf(source);
       var room = Call(Name("len"), items);
-      var low = first is IrConst { Value: 0 } ? null : this.Bound(first);
-      var range = toTheEnd ? new GoSliceExpr(items, low, null) : new GoSliceExpr(items, low, this.Bound(limit), room);
+      var low = start is IrConst { Value: 0 } ? null : this.Bound(start);
+      var range = toTheEnd ? new GoSliceExpr(items, low, null) : new GoSliceExpr(items, low, this.Bound(end), room);
       var list = this.Expression(target);
       var append = Become(list, Append(Items(list), range, true));
       if (first is IrConst && limit is IrConst)
         return append;
 
       var test = (first, toTheEnd) switch {
-        (IrConst start, true) => new GoBinary(room, ">", new GoInt(start.Value)),
+        (IrConst behind, true) => new GoBinary(room, ">", new GoInt(behind.Value)),
         (IrConst, _) => this.Expression(new IrBinary(IrBinaryOp.Greater, limit, first)),
         _ => this.Expression(new IrBinary(IrBinaryOp.Less, first, limit))
       };
@@ -103,6 +108,31 @@ public static partial class GoEmitter {
     };
 
     private static bool IsCounter(IrExpr index, IrLocal counter) => Whole(index) is IrLocalRef { Local: var read } && read == counter;
+
+    /// <summary>
+    /// What an index adds to a counter: 0 for the counter itself, or a number a pass neither changes nor panics at;
+    /// <see langword="null"/> for any other index.
+    /// </summary>
+    private static IrExpr? Place(IrExpr index, IrLocal counter) {
+      if (IsCounter(index, counter))
+        return new IrConst(IrType.I32, 0);
+
+      if (index is not IrBinary { Op: IrBinaryOp.Add, Left: var left, Right: var right } || index.Type != IrType.I32)
+        return null;
+
+      var place = IsCounter(left, counter) ? right : IsCounter(right, counter) ? left : null;
+      return place is not null && IsPlain(place) && !IrTree.Nodes(place).Any(node => node is IrLocalRef { Local: var read } && read == counter) ? place : null;
+    }
+
+    /// <summary>A bound of a range moved by a place; <see langword="null"/> for a literal Go takes for no index.</summary>
+    private static IrExpr? Moved(IrExpr bound, IrExpr place) => (bound, place) switch {
+      (_, IrConst { Value: 0 }) => bound,
+      (_, IrConst { Value: < 0 }) => null,
+      (IrConst { Value: 0 }, _) => place,
+      (IrConst from, IrConst by) => from.Value + by.Value <= int.MaxValue ? new IrConst(IrType.I32, from.Value + by.Value) : null,
+      (_, IrConst) => new IrBinary(IrBinaryOp.Add, bound, place),
+      _ => new IrBinary(IrBinaryOp.Add, place, bound)
+    };
 
     /// <summary>The type of the elements of an array or a list as Go holds them.</summary>
     private IrType? ElementOf(IrExpr source) => source.Type.IsList ? source.Type.Element : this.ArrayType(source).Element;

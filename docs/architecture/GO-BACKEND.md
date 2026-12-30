@@ -591,7 +591,9 @@ A loop that appends the elements from `i` up to `j` is one append of the range (
 `if i < j { *l = append(*l, a[i:j:len(a)]...) }`, of a list `(*a)[i:j:len(*a)]`, up to the end `a[i:]`. The
 third index holds the range inside the length, since Go slices up to the capacity. The range panics where
 the loop did, but in front of the first append, so the list is private (`GoPrivateLists`), or the range runs
-from a constant to the end, which cannot panic. The counter is declared by the loop, or nothing reads it
+from a constant to the end, which cannot panic. Elements behind a place, `a[p+i]`, are the range moved by it
+(#4492): `l = append(l, a[p:p+n:len(a)]...)`, of literals `state[16:24:len(state)]`; `p` is a sum of variables and
+literals, and a list never takes a range of itself, which grows while the loop reads it. The counter is declared by the loop, or nothing reads it
 after it. A loop that stores every element of an array or a list into the array made for them directly in
 front of it is Go's copy: `t := make([]T, len(a))` and `copy(t, a)`. Neither touches an array that may be
 `null` before its length was asked.

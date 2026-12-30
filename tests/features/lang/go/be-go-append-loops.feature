@@ -1,7 +1,7 @@
 @EndToEnd @Layer.go
 Feature: Go backend: loops that append an array
   A loop that appends every element of an array, a list or a span is Go's one append of all of them (#3103, #4486),
-  one over consecutive elements the append of a range, and one that fills a new array with all of them a copy
+  one over consecutive elements, also behind a place (#4492), the append of a range, and one that fills a new array with all of them a copy
   (#3378); a loop without passes never touches the list. Any other loop over the indexes of one is a range (#3430).
   The bytes a function makes of a word are appended by encoding/binary (#3453).
 
@@ -36,6 +36,19 @@ Feature: Go backend: loops that append an array
     When it is translated to Go
     Then the package contains "d[:n:len(d)]...)"
     And "p" of 3 is 306 and of 0 is 0
+
+  Scenario: The literals behind a place are one append of a range
+    Given the C# source "using System; using System.Collections.Generic; public static class S { static int Take(byte[] d, int start, int n) { var o = new List<byte>(); for (int i = 0; i < n; i++) o.Add(d[start + i]); return o.Count * 100 + (n > 0 ? o[o.Count - 1] : 0); } public static int F(int n) { try { return Take(new byte[] { 1, 2, 3, 4, 5 }, 2, n); } catch (IndexOutOfRangeException) { return -1; } } }"
+    When it is translated to Go
+    Then the package contains "o = append(o, d[start:start+n:len(d)]...)"
+    And "F" of 2 is 204 and of 0 is 0
+    And "F" of 3 is 305 and of 4 is -1
+
+  Scenario: A copy out of the list itself stays a loop
+    Given the C# source "using System.Collections.Generic; public static class S { public static int F(int n) { var o = new List<int> { 1, 2 }; int start = 1; for (int i = 0; i < n; i++) o.Add(o[start + i]); int s = 0; foreach (var x in o) s = s * 3 + x; return s; } }"
+    When it is translated to Go
+    Then the package does not contain "...)"
+    And "F" of 2 is 53 and of 0 is 5
 
   Scenario: A copy of an array of bytes is Go's copy
     Given the JavaScript source "export function c(n) { const d = new Uint8Array([n | 0, 5, 6]); const k = new Uint8Array(d); d[0] = 9; return k.length * 100 + k[0]; }"

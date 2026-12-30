@@ -8,7 +8,7 @@ using static Polypiler.Tests.Backends.Go.GoIr;
 namespace Polypiler.Tests.Backends.Go;
 
 /// <summary>
-/// A loop that appends consecutive elements of an array or a list is one append of the range, and a loop that
+/// A loop that appends consecutive elements of an array or a list, also behind a place (#4492), is one append of the range, and a loop that
 /// fills a new array with the elements of the source it has the length of is one <c>copy</c> (#3378); any other loop stays.
 /// </summary>
 [TestFixture]
@@ -101,6 +101,53 @@ public sealed class CopyLoopTests {
     Stays(After(Loop(GoIr.I(-1), Length(D), Part)));
   });
 
+  /// <summary>The element of <c>d</c> behind a place.</summary>
+  private static IrStmt Behind(IrExpr place) => Add(List, new IrArrayLoad(R(D), place));
+
+  private static IrExpr Sum(IrExpr left, IrExpr right) => Bin(IrBinaryOp.Add, left, right);
+
+  [Test]
+  public void ElementsBehindAPlace_AreOneAppend() {
+    var view = L("d", IrType.ReadOnlySpan(IrType.U8));
+    var viewed = Emit(new("M", [Function("f", IrType.I32, [view, A, B], [Made, .. Loop(GoIr.I(0), R(B), Add(List, new IrArrayLoad(R(view), Sum(R(A), R(I))))), new IrReturn(Count(List))])]));
+    Assert.Multiple(() => {
+      Assert.That(After(Loop(GoIr.I(0), R(B), Behind(Sum(R(A), R(I))))), Is.EqualTo("if b > 0 {\n\tl = append(l, d[a:a+b:len(d)]...)\n}"));
+      Assert.That(After(Loop(GoIr.I(0), R(B), Behind(Sum(R(I), R(A))))), Is.EqualTo("if b > 0 {\n\tl = append(l, d[a:a+b:len(d)]...)\n}"));
+      Assert.That(After(Loop(GoIr.I(0), R(B), Behind(Sum(Sum(R(A), GoIr.I(2)), R(I))))), Does.Contain("d[a+2:a+2+b:len(d)]..."));
+      Assert.That(After(Loop(GoIr.I(0), GoIr.I(8), Behind(Sum(R(A), R(I))))), Is.EqualTo("l = append(l, d[a:a+8:len(d)]...)"));
+      Assert.That(After(Loop(GoIr.I(0), Length(E), Behind(Sum(R(A), R(I))))), Does.Contain("d[a:a+int32(len(e)):len(d)]..."));
+      Assert.That(After(Loop(GoIr.I(0), Length(D), Behind(Sum(R(A), R(I))))), Does.Contain("d[a:a+int32(len(d)):len(d)]..."), "it panics unless a is 0");
+      Assert.That(After(Loop(R(A), R(B), Behind(Sum(R(I), R(A))))), Is.EqualTo("if a < b {\n\tl = append(l, d[a+a:a+b:len(d)]...)\n}"));
+      Assert.That(After(Loop(R(A), R(B), Behind(Sum(R(I), GoIr.I(1))))), Is.EqualTo("if a < b {\n\tl = append(l, d[a+1:b+1:len(d)]...)\n}"));
+      Assert.That(viewed, Does.Contain("l = append(l, d[a:a+b:len(d)]...)"));
+    });
+  }
+
+  [Test]
+  public void ElementsBehindALiteral_HaveLiteralBounds() => Assert.Multiple(() => {
+    Assert.That(After(Loop(GoIr.I(0), GoIr.I(8), Behind(Sum(R(I), GoIr.I(16))))), Is.EqualTo("l = append(l, d[16:24:len(d)]...)"));
+    Assert.That(After(Loop(GoIr.I(0), GoIr.I(8), Behind(Sum(R(I), GoIr.I(0))))), Is.EqualTo("l = append(l, d[:8:len(d)]...)"));
+    Assert.That(After(Loop(GoIr.I(0), GoIr.I(1), Behind(Sum(R(I), GoIr.I(int.MaxValue - 1))))), Does.Contain("d[2147483646:2147483647:len(d)]..."));
+    Stays(After(Loop(GoIr.I(0), GoIr.I(2), Behind(Sum(R(I), GoIr.I(int.MaxValue - 1))))), "the end leaves the int32");
+    Stays(After(Loop(GoIr.I(0), GoIr.I(8), Behind(Sum(R(I), GoIr.I(-1))))), "Go refuses a negative literal as an index");
+  });
+
+  [Test]
+  public void ElementsAtAnyOtherPlace_KeepTheLoop() {
+    var single = L("y", IrType.F64);
+    Assert.Multiple(() => {
+      Stays(After(Loop(GoIr.I(0), R(B), Behind(Sum(R(I), R(I))))), "every second element");
+      Stays(After(Loop(GoIr.I(0), R(B), Behind(Bin(IrBinaryOp.Multiply, R(A), R(I))))));
+      Stays(After(Loop(GoIr.I(0), R(B), Behind(Bin(IrBinaryOp.Subtract, R(A), R(I))))), "backwards");
+      Stays(After(Loop(GoIr.I(0), R(B), Behind(Sum(R(A), GoIr.I(1))))), "the same element");
+      Stays(After(Loop(GoIr.I(0), R(B), Behind(Sum(Bin(IrBinaryOp.Divide, R(A), R(B)), R(I))))), "a division by zero panics with a pass alone");
+      Stays(After(new IrDeclare(single, new IrConvert(IrType.F64, R(A))), new IrDeclare(I, GoIr.I(0)), Passes(R(B), IrBinaryOp.Less, Next(),
+        Behind(new IrConvert(IrType.I32, Sum(R(single), new IrConvert(IrType.F64, R(I))), IrConversion.Trap)))), "a sum of floats need not be whole");
+      Stays(After(Loop(GoIr.I(0), R(B), Add(List, Get(List, Sum(R(A), R(I)))))), "it reads what it appends");
+      Stays(Text(Loop(GoIr.I(0), R(B), Add(Shared, new IrArrayLoad(R(D), Sum(R(A), R(I)))))), "others hold the list");
+    });
+  }
+
   [Test]
   public void ACounterFromBefore_IsOneAppendWhereNothingReadsItAgain() {
     IrStmt[] start = [Made, new IrDeclare(I, GoIr.I(0)), new IrIf(Bin(IrBinaryOp.Greater, R(A), GoIr.I(0)), Block(new IrAssign(I, R(A))), null)];
@@ -140,7 +187,6 @@ public sealed class CopyLoopTests {
       Stays(After(new IrDeclare(I, R(A)), Passes(R(B), IrBinaryOp.LessOrEqual, Next(), Part)));
       Stays(After(new IrDeclare(I, R(A)), Passes(R(B), IrBinaryOp.Less, Next(2), Part)));
       Stays(After(Loop(R(A), R(B), Add(List, new IrArrayLoad(R(D), R(A))))));
-      Stays(After(Loop(R(A), R(B), Add(List, new IrArrayLoad(R(D), Bin(IrBinaryOp.Add, R(I), GoIr.I(1)))))));
       Stays(After(Loop(R(A), R(B), Add(List, C(IrType.U8, 1)))));
       Stays(After(Loop(R(A), R(B), Part, new IrStore(R(E), R(I), C(IrType.U8, 1)))));
       Stays(After(Loop(R(A), R(B), Add(List, Get(List, R(I))))), "the list itself");
