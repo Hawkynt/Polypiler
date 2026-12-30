@@ -175,6 +175,11 @@ internal sealed partial class KotlinLowerer {
     if (!mathOnly && name == "Random")
       this.CheckRandomOfTheFile(call);
 
+    if (!mathOnly && this.ReceiverTakes(name, call, expected)) {
+      var own = this.Implicit(name, call)!;
+      return this.Method(own, call with { Callee = own }, expected);
+    }
+
     if (!mathOnly && this.ContainerCall(name, folded) is { } called)
       return called;
 
@@ -457,12 +462,22 @@ internal sealed partial class KotlinLowerer {
     return new IrLocalRef(result);
   }
 
-  /// <summary>A default of a parameter, lowered in the scope of its function: the parameters before it are the call's values, <c>this</c> its receiver.</summary>
-  private IrExpr Default(Signature signature, int index, IrExpr?[] values, IrExpr? receiver) {
-    var (container, self, scope) = (this._container, this._this, this._scope);
+  /// <summary>
+  /// A default of a parameter, lowered in the scope of its function: the parameters before it are the call's values,
+  /// <c>this</c> its receiver, whose members an extension's sees without it; <paramref name="dispatch"/> is the instance
+  /// of the class an extension of a class is called on, by default the one the call's body has (#4301).
+  /// </summary>
+  private IrExpr Default(Signature signature, int index, IrExpr?[] values, IrExpr? receiver, IrLocal? dispatch = null) {
+    var (container, self, scope, extending, extended, around) = (this._container, this._this, this._scope, this._extending, this._extended, this._dispatch);
+    var before = this._pending.Count;
+    this._dispatch = signature.Dispatch is null ? null : dispatch ?? this.Bound(this.ThisOf(signature.Dispatch)!, "dispatch");
     this._container = signature.Owner;
-    this._this = receiver is IrLocalRef { Local: var local } ? local : null;
+    // A constant is the receiver as it is: 5.f(), whose default reads it (#4301).
+    this._this = receiver is IrLocalRef or IrConst or IrConstRef or IrStrConst ? this.Bound(receiver, "receiver") : null;
+    this._extending = signature.Kind == Callable.Extension;
+    this._extended = this._extending ? this.ContainerOf(signature.Receiver!) : null;
     this._scope = new Names(null);
+    var bound = this._pending.Skip(before).OfType<IrDeclare>().ToList();
     try {
       var initial = signature.Defaults[index]!;
       var read = KotlinAstWalker.Descendants(initial).Select(pair => pair.Node).Prepend(initial).OfType<KName>().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
@@ -470,9 +485,16 @@ internal sealed partial class KotlinLowerer {
         if (read.Contains(signature.Declaration.Parameters[earlier].Name))
           this.Scope.Add(signature.Declaration.Parameters[earlier].Name, new Variable(this.Bound(values[earlier]!, signature.Declaration.Parameters[earlier].Name), false));
 
-      return this.Coerce(this.Expression(initial, signature.Parameters[index]), signature.Parameters[index], initial);
+      var value = this.Coerce(this.Expression(initial, signature.Parameters[index]), signature.Parameters[index], initial);
+      // A receiver bound for a default that does not read it is no variable of the caller.
+      foreach (var declare in bound.Where(declare => !this._pending.Skip(before).SelectMany(IrTree.Nodes).Concat(IrTree.Nodes(value)).OfType<IrLocalRef>().Any(reference => ReferenceEquals(reference.Local, declare.Local)))) {
+        this._pending.Remove(declare);
+        this._locals.Remove(declare.Local);
+      }
+
+      return value;
     } finally {
-      (this._container, this._this, this._scope) = (container, self, scope);
+      (this._container, this._this, this._scope, this._extending, this._extended, this._dispatch) = (container, self, scope, extending, extended, around);
     }
   }
 

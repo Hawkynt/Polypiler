@@ -196,6 +196,8 @@ evaluated as Kotlin's argument, #3393),
 `isSuccess` (#3513),
 `e.message`,
 extension functions and properties of the module's and the library's types,
+extension functions declared in a class or an object, with the instance and the receiver both in reach, the receiver first
+(#4301; none that overrides another),
 and `object` expressions with the values they capture (#2368),
 operator functions of the module's classes (`a[i, j]` and `a[i, j] = v` through `get`/`set`,
 `+ - * / %`,
