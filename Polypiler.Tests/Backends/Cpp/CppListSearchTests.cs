@@ -28,6 +28,7 @@ public sealed class CppListSearchTests {
       "int" => (IrType.I32, [I(3), I(-5), I(3)], []),
       "bool" => (IrType.Bool, [B(false), B(true), B(true)], []),
       "text" => (IrType.String, [new IrStrConst("a"), new IrStrConst("bc"), new IrStrConst("bc")], []),
+      "textNull" => (IrType.String, [new IrStrConst("a"), new IrNull(IrType.String), new IrNull(IrType.String)], []),
       "double" => (IrType.F64, [F64(1.5), F64(-0.0), F64(0.0)], []),
       "doubleNaN" => (IrType.F64, [F64(1.5), F64(double.NaN), F64(double.NaN)], []),
       "floatNaN" => (IrType.F32, [F32(1.5f), F32(float.NaN), F32(float.NaN)], []),
@@ -40,7 +41,7 @@ public sealed class CppListSearchTests {
   }
 
   /// <summary>Every search finds what the interpreter finds, and what is not there is not found.</summary>
-  [TestCase("int"), TestCase("bool"), TestCase("text"), TestCase("double"), TestCase("doubleNaN"), TestCase("floatNaN")]
+  [TestCase("int"), TestCase("bool"), TestCase("text"), TestCase("textNull"), TestCase("double"), TestCase("doubleNaN"), TestCase("floatNaN")]
   [TestCase("optionalInt"), TestCase("optionalNone"), TestCase("optionalNaN"), TestCase("struct")]
   [Category("Slow")]
   public void ASearch_ComparesAsTheIrSays(string elements) {
@@ -63,6 +64,7 @@ public sealed class CppListSearchTests {
     public sealed record Outer(Point P, double? D);
     public sealed record Deep(Outer O, List<int> L);
     public readonly record struct Maybe(double? D, int X);
+    public sealed record Linked(int X, Linked Next);
     public sealed class Mark { public int X; public Mark(int x) => X = x; }
     public static class Found {
       private static bool Same<T>(T a, T b) => EqualityComparer<T>.Default.Equals(a, b);
@@ -79,6 +81,7 @@ public sealed class CppListSearchTests {
       public static int NoValue(int n) => new Maybe(null, 1) == new Maybe(Real(n), 1) ? 1 : 0;
       public static int Generic(int n) => Same(new Point(3, 1.0), new Point(n, 1.0)) ? 1 : 0;
       public static int OfList(int n) { var a = new List<int> { n }; var b = new List<int> { n }; return new Deep(null, a) == new Deep(null, n > 1 ? a : b) ? 1 : 0; }
+      public static int Chain(int n) => new Linked(1, new Linked(3, null)) == new Linked(1, new Linked(n, null)) ? 1 : 0;
       public static int WithList(int n) { var a = new List<int> { n }; var b = new List<int> { n }; var l = new List<Deep> { new Deep(new Outer(null, null), a) }; return l.IndexOf(new Deep(new Outer(null, null), n > 1 ? a : b)); }
     }
     """, "found", """
@@ -93,6 +96,7 @@ public sealed class CppListSearchTests {
     NoValue: 0 0
     Generic: 0 1
     OfList: 0 1
+    Chain: 0 1
     WithList: -1 0
     """, [1, 3], standard);
 
