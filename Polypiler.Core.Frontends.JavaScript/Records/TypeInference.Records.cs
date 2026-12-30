@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Acornima;
@@ -79,7 +80,58 @@ internal sealed partial class TypeInference {
     if (!this._literals.Exists(seen => seen.Literal == literal))
       this._literals.Add((this._scope, literal));
 
-    return this.Shapes.Classes.RecordOf(keys) is { } made ? JsType.Object(made) : JsType.Record(new RecordShape(this.Shapes, keys, types) { Origin = literal });
+    if (this.Shapes.Classes.RecordOf(keys) is { } made)
+      return JsType.Object(made);
+
+    var shape = new RecordShape(this.Shapes, keys, types) { Origin = literal };
+    if (types.Exists(type => type.Kind == JsKind.String) && !this.ReadByKey(literal))
+      this._stringRecords[literal] = shape;
+
+    return JsType.Record(shape);
+  }
+
+  /// <summary>
+  /// Whether a literal is the value of a variable some member expression reads or writes at a computed key, by name in the
+  /// function: such an object is a table (#2825) or none the subset takes, never a record of its keys (#4162).
+  /// </summary>
+  private bool ReadByKey(ObjectExpression literal) {
+    if (this._scope?.Candidate.Function is not { Body: { } body })
+      return false;
+
+    string? name = null;
+    var computed = new HashSet<string>(StringComparer.Ordinal);
+    void Walk(Node node) {
+      if (node is VariableDeclarator { Id: Identifier id } declarator && declarator.Init == literal)
+        name = id.Name;
+      else if (node is MemberExpression { Computed: true, Object: Identifier target })
+        computed.Add(target.Name);
+
+      foreach (var child in node.ChildNodes)
+        Walk(child);
+    }
+
+    Walk(body);
+    return name is not null && computed.Contains(name);
+  }
+
+  /// <summary>The shape of each object literal with a string value, which a struct cannot hold (#4162).</summary>
+  private readonly Dictionary<ObjectExpression, RecordShape> _stringRecords = [];
+
+  /// <summary>
+  /// Makes the literals with a string value that met no class objects of the class made for their keys once nothing else changes
+  /// (#4162, block/ff.js's vectors <c>{ n: 'Sample #1', r: 10, p: '0123456789' }</c>): a struct holds no string, and a literal that meets
+  /// objects of a class is one of the class made for it (#1388) before. Says whether one was made.
+  /// </summary>
+  private bool StringRecords() {
+    var made = false;
+    foreach (var shape in this._stringRecords.Values.Where(shape => this.Shapes.Classes.RecordOf(shape.Keys) is null).ToList())
+      made |= this.Shapes.Classes.Alone(shape) is not null;
+
+    this._stringRecords.Clear();
+    if (made)
+      this._known.Clear();
+
+    return made;
   }
 
   /// <summary>Every object literal of the file the subset takes, with the function it stands in.</summary>
@@ -130,17 +182,20 @@ internal sealed partial class TypeInference {
   /// <c>v</c> is. Says whether a type changed.
   /// </summary>
   private bool KeyedStore(Flow flow) {
+    var kept = this.KeepsItsOwn(flow);
     if (flow.Target!.Creation is not { } creation || this.Names.ClassNamed(creation.Callee) is not { IsValue: false, IsLibrary: false } created
         || this.Of(flow.Source!) is not { Kind: JsKind.Object, IsAbsent: false, Class: { } source })
-      return false;
+      return kept;
 
     var store = (AssignmentExpression)flow.Node;
     var copied = store.Right is MemberExpression { Computed: true, Object: Identifier read, Property: Identifier } && flow.Source is Identifier origin && read.Name == origin.Name;
-    var changed = false;
+    var changed = kept;
     foreach (var type in this.Shapes.Classes.Below(source)) {
       var lacking = type.Keys.Where(key => created.Field(key) is null && !created.HasInstanceMember(key)).ToList();
-      if (lacking.Count == 0)
+      if (lacking.Count == 0) {
+        this.Shapes.Classes.Unextend(creation, type);
         continue;
+      }
 
       var extension = this.Shapes.Classes.Extend(creation, created, flow.Source!, type, lacking);
       foreach (var key in lacking) {
@@ -150,12 +205,44 @@ internal sealed partial class TypeInference {
           extension.Fields.Add(field);
         }
 
+        // The copy lacks the key where the object it is taken from does (#3832).
+        field.IsLate |= type.Field(key) is { IsLate: true };
+
+        // A key a delete may remove from the object it comes from may be missing from the copy as well (#3834).
+        if (copied && type.Field(key) is { Deletable: true } && !field.Deletable) {
+          field.Deletable = true;
+          changed = true;
+        }
+
+        // Where a copy of the copy asks whether it has the key, the object it comes from has to say so first (#3834).
+        if (copied && field.Deletable && type.Field(key) is { IsLate: true, Deletable: false } late) {
+          late.Deletable = true;
+          changed = true;
+        }
+
         var value = copied ? type.Field(key)?.Variable.Type ?? JsType.Unknown : this.Of(store.Right);
         changed |= this.Reach(field.Variable, value.Stored(), store.Right);
       }
     }
 
     return changed;
+  }
+
+  /// <summary>
+  /// A copy of the keys into an object whose class has one a store adds to some of the objects it comes from (#3834): the object
+  /// keeps its own value where the source lacks the key, so the source says whether it has it. A class without the key reads the
+  /// undefined the copy takes as the key it lacks, and needs no such field. Says whether a field changed.
+  /// </summary>
+  private bool KeepsItsOwn(Flow flow) {
+    if (flow.Target!.Type.Class is not { } target || this.Of(flow.Source!).Class is not { } source)
+      return false;
+
+    var asked = this.Shapes.Classes.Below(source).SelectMany(type => type.Keys.Select(type.Field)).OfType<ClassField>()
+      .Where(field => field is { IsLate: true, Deletable: false } && target.Field(field.Key) is not null).ToList();
+    foreach (var field in asked)
+      field.Deletable = true;
+
+    return asked.Count > 0;
   }
 
   /// <summary>A property of an object literal or a pattern that is a name and a value, or <see langword="null"/>.</summary>

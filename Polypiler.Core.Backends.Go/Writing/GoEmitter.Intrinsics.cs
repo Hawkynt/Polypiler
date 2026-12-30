@@ -160,7 +160,7 @@ public static partial class GoEmitter {
           var value = this.Expression(intrinsic.Arguments[0]);
           return Length(value) is var length && length != value ? Call(Member("strconv", "Itoa"), length) with { Type = IrType.String }
             : type.IsSigned
-            ? Call(Member("strconv", "FormatInt"), this.Conversion(IrType.I64, value), new GoInt(10)) with { Type = IrType.String }
+            ? Call(Member("strconv", "FormatInt"), type.Kind == IrTypeKind.I64 ? value : this.Conversion(IrType.I64, value), new GoInt(10)) with { Type = IrType.String }
             : Call(Member("strconv", "FormatUint"), this.Conversion(IrType.U64, value), new GoInt(10)) with { Type = IrType.String };
         }
         case IrIntrinsicOp.FormatBoolDotNet or IrIntrinsicOp.FormatBoolEcma when intrinsic.Arguments.Count == 1: {

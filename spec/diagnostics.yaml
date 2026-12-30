@@ -1616,6 +1616,15 @@ codes:
     area: javascript
     owner: "#1323"
     surfaces: standard error of polypiler translate --from javascript
+  - code: PLY1109
+    severity: warning
+    title: frozen case of a write not enforced on the target
+    message: "<write> of '<array>', into which outside code may pass a frozen Array: the frozen case is not enforced on this target"
+    strict: true
+    rule: javascript.frozen-boundary
+    area: javascript
+    owner: "#3753"
+    surfaces: "standard error of polypiler translate --from javascript, for a target that does not type the frozen boundary read-only; the translation goes on"
   - code: PLY1152
     severity: error
     exit: UnsupportedConstruct
@@ -1779,6 +1788,24 @@ codes:
     area: powerbasic
     owner: "#248"
     surfaces: "the diagnostics of PowerBasicRunner: driver output that is no image or trap line or has the wrong line count, an export without a DECLARE line, a DECLARE line that is not canonical, a signature that does not agree with it or uses opt or out, a profile that is not powerbasic/pb35 or powerbasic/pb36"
+  - code: PLY1300
+    severity: error
+    exit: InvalidSource
+    title: C syntax error
+    message: "C syntax error: <clang's reason>, at clang's line and column"
+    rule: c.syntax
+    area: c
+    owner: "#1681"
+    surfaces: "CFrontend.Parse and Import, and translate --from c, where clang -std=c17 -fsyntax-only refuses the source"
+  - code: PLY1301
+    severity: error
+    exit: UnsupportedConstruct
+    title: C construct not supported
+    message: "C construct not supported: <the construct named>"
+    rule: c.subset
+    area: c
+    owner: "#1681"
+    surfaces: "CFrontend.Parse for C the grammar does not read (a C23 spelling, a GNU extension, a preprocessor directive other than #include, #pragma and #line, a header the standard does not name, K&R, _Complex, nesting deeper than the parser's limit), and CFrontend.Import and translate --from c for every source that parses, naming the lowering that comes with the FE-C issues"
   - code: PLY1400
     severity: error
     exit: InvalidSource
@@ -2344,6 +2371,14 @@ codes:
     rule: kotlin.frontend.dropped
     area: kotlin
     owner: "#2361"
+    surfaces: "standard error of polypiler translate --from kotlin; the import goes on"
+  - code: PLY1642
+    severity: info
+    title: Kotlin resource read beside the program
+    message: "the resource 'top/a.txt' is read from the program's directory: ship it beside the program"
+    rule: kotlin.frontend.resource
+    area: kotlin
+    owner: "#4285"
     surfaces: "standard error of polypiler translate --from kotlin; the import goes on"
   - code: PLY1650
     severity: error
@@ -3748,7 +3783,7 @@ codes:
     rule: mos6502.profile
     area: mos65xx
     owner: ISA-6502-PROFILE
-    surfaces: "MachineProfiles.Load for a document that is not JSON, lacks id, cpu, entryPoints or regions, has an unknown property, an address that is no address, an unknown region kind, regions that overlap or end before they start; and the 6502 image loaders for a profile of another cpu, without entry points, or without loadAddress for a raw image"
+    surfaces: "MachineProfiles.Load for a document that is not JSON, lacks id, cpu, entryPoints or regions, has an unknown property, an address that is no address, an unknown region kind, regions that overlap or end before they start; the 6502 image loaders for a profile of another cpu (a 65C02 variant included), without entry points, or without loadAddress for a raw image; and Mos6502Decoder or Cmos65C02Decoder.Disassemble in a decoding mode other than its own"
   - code: PLY3401
     severity: error
     exit: InvalidSource
@@ -3802,7 +3837,7 @@ codes:
     rule: mos6502.decode.truncated
     area: mos65xx
     owner: ISA-6502-DECODE
-    surfaces: "Mos6502Decoder.Decode, Disassemble and Sweep at an instruction whose operand bytes run past the end of the image's bytes"
+    surfaces: "Mos6502Decoder and Cmos65C02Decoder Decode, Disassemble and Sweep at an instruction whose operand bytes run past the end of the image's bytes"
   - code: PLY3412
     severity: error
     exit: InvalidSource
@@ -3811,7 +3846,7 @@ codes:
     rule: mos6502.decode.no-byte
     area: mos65xx
     owner: ISA-6502-DECODE
-    surfaces: "Mos6502Decoder.Decode and Disassemble at an address without a byte, or Disassemble at an address beyond $FFFF"
+    surfaces: "Mos6502Decoder and Cmos65C02Decoder Decode and Disassemble at an address without a byte, or Disassemble at an address beyond $FFFF"
   - code: PLY3415
     severity: error
     exit: UnsupportedConstruct
@@ -3866,6 +3901,14 @@ codes:
     area: mos65xx
     owner: ISA-6502-ORACLE
     surfaces: "Py65Oracle.Run for a machine vector file whose isa is not mos6502, a program whose mode is not nmos, or a vector whose initial SP leaves no room for the return address the driver pushes"
+  - code: PLY3460
+    severity: warning
+    title: reserved 65C02 opcode decoded as NOP
+    message: "$<address>: opcode $<opcode> is a reserved <length>-byte NOP on <cpu>"
+    rule: wdc65c02.decode.reserved
+    area: mos65xx
+    owner: ISA-65C02-DECODE
+    surfaces: "Cmos65C02Decoder.Decode, Disassemble and Sweep at a byte value spec/binary/<cpu>/instructions.yaml marks reserved: the instruction is returned as a NOP of that length, marked Reserved"
   - code: PLY3501
     severity: error
     exit: UnsupportedConstruct
@@ -4053,6 +4096,51 @@ codes:
     area: x86
     owner: "#941"
     surfaces: "X86EmulatorOracle.RunAsync with POLYPILER_NATIVE_ORACLE=1 on an x86 Linux host, when the harness program run directly ends another way or prints another capture than under qemu-i386"
+  - code: PLY3780
+    severity: error
+    exit: InvalidSource
+    title: invalid x86 assembler syntax
+    message: "assembler syntax: <reason>"
+    rule: asm.x86.syntax
+    area: x86
+    owner: "#1684"
+    surfaces: X86AsmGrammarParser.ReadSource and ReadListing for a malformed line, number, string, listing column or effective address, a register the mode lacks; the first error at its line and column, the line NASM reports it at kept beside it
+  - code: PLY3781
+    severity: error
+    exit: UnsupportedConstruct
+    title: x86 assembler construct outside the accepted subset
+    message: "assembler construct '<name>' is outside the accepted subset"
+    rule: asm.x86.subset
+    area: x86
+    owner: "#1684"
+    surfaces: X86AsmGrammarParser for a preprocessor directive (%define, %macro, %rep, ...), incbin, struc and the other refused directives, a register of the FPU, vector, control or debug files, section attributes, a backquoted string, a macro expansion line of a listing
+  - code: PLY3782
+    severity: error
+    exit: InvalidSource
+    title: unknown x86 mnemonic
+    message: "'<mnemonic>' is not a known x86 mnemonic"
+    rule: asm.x86.mnemonic
+    area: x86
+    owner: "#1684"
+    surfaces: X86AsmGrammarParser for a word where a mnemonic stands that the mnemonic table (the decoder's group table and the SDM's alternate condition mnemonics) does not list
+  - code: PLY3783
+    severity: error
+    exit: InvalidSource
+    title: x86 assembler symbol undefined or defined twice
+    message: "symbol '<name>' is not defined | symbol '<name>' is defined twice (first at line <line>)"
+    rule: asm.x86.symbol
+    area: x86
+    owner: "#1684"
+    surfaces: AsmChecks.Check after the parse of a file
+  - code: PLY3784
+    severity: error
+    exit: UnsupportedConstruct
+    title: x86 assembler text parsed but not assembled
+    message: "'<file>' parsed as x86 assembler text (<n> line(s)); assembling it to machine code is not supported yet (#912)"
+    rule: asm.x86.parse-only
+    area: x86
+    owner: "#1684"
+    surfaces: polypiler translate --from x86-asm for a file that parses, until the assembler of #912 hands it to the binary pipeline
   - code: PLY3800
     severity: error
     exit: UnsupportedConstruct
