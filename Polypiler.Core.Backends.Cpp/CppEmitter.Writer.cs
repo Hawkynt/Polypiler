@@ -425,7 +425,7 @@ public static partial class CppEmitter {
       foreach (var constant in module.Constants.Where(this._namedConstants.Contains)) {
         var name = this._constNames[constant];
         if (this._tables.Holds(constant)) {
-          text.Append(this.EmitTable(name, constant.Type.Element!, constant.Values));
+          text.Append(this.EmitTable(name, constant.Type, this.TableElements(constant.Type, constant.Values), [constant.Values.Count]));
           continue;
         }
 
@@ -453,7 +453,7 @@ public static partial class CppEmitter {
           continue;
         var name = this._globalNames[global];
         if (this._tables.Holds(global)) {
-          text.Append(this.EmitTable(name, global.Type.Element!, CppTables.Elements(global.Initializer)!));
+          text.Append(this.EmitTable(name, global.Initializer!));
           continue;
         }
 
@@ -464,12 +464,31 @@ public static partial class CppEmitter {
       }
     }
 
-    /// <summary>The declaration of a table that is only read (#3351).</summary>
-    private string EmitTable(string name, IrType element, IReadOnlyList<long> values) {
-      this._sourceIncludes.Add("<array>");
-      var elements = string.Join(", ", values.Select(value => this.FormatGiven(element, value)));
-      return $"constexpr std::array<{this.CppType(element, inHeader: false)}, {values.Count}> {name} = {{{elements}}};\n";
+    /// <summary>The declaration of a table that is only read (#3351), of rows too (#4532).</summary>
+    /// <param name="name">Its name.</param>
+    /// <param name="written">The list of its elements or rows.</param>
+    private string EmitTable(string name, IrExpr written) {
+      var lengths = new List<int>();
+      for (var rows = CppTables.Listed(written); rows is not null; rows = CppTables.Listed(rows.FirstOrDefault()))
+        lengths.Add(rows.Count);
+      return this.EmitTable(name, written.Type, this.TableRows(written), lengths);
     }
+
+    private string EmitTable(string name, IrType type, string elements, IReadOnlyList<int> lengths) {
+      this._sourceIncludes.Add("<array>");
+      var element = type;
+      foreach (var _ in lengths)
+        element = element.Element!;
+      var held = lengths.Reverse().Aggregate(this.CppType(element, inHeader: false), (inner, length) => $"std::array<{inner}, {length}>");
+      return $"constexpr {held} {name} = {elements};\n";
+    }
+
+    /// <summary>The initializer of a table. A <c>std::array</c> holds an array, whose braces may only be left out around numbers.</summary>
+    private string TableRows(IrExpr written) => CppTables.Elements(written) is { } values
+      ? this.TableElements(written.Type, values)
+      : $"{{{{{string.Join(", ", CppTables.Listed(written)!.Select(this.TableRows))}}}}}";
+
+    private string TableElements(IrType type, IEnumerable<long> values) => $"{{{string.Join(", ", values.Select(value => this.FormatGiven(type.Element!, value)))}}}";
 
     private string FormatFunctionSignature(IrFunction fn, string cppName, bool inHeader, bool withParamNames, int skipParams = 0) {
       var ret = this.CppType(fn.ReturnType, inHeader, this._forms.ResultOf(fn));

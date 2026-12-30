@@ -21,3 +21,22 @@ Feature: C++ keeps a table that is only read as a constant
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "constexpr std::array"
     And the program prints "5" for 2
+
+  Scenario Outline: A table of rows is one constexpr array
+    Given the C# class body "static readonly uint[][] M = { new uint[] { 7u, 11u, 13u }, new uint[] { 17u, 19u, 23u } }; public static uint F(int i) => M[1][i] + M[0][2];"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::array<std::uint32_t, 3>, 2>"
+    And the program prints "36" for 2
+    And the program prints "out of range" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A table whose row is written stays an array of arrays
+    Given the C# class body "public static uint F(int i) { uint[][] m = { new uint[] { 7u, 11u }, new uint[] { 13u, 17u } }; var r = m[1]; r[0] = 5u; return m[1][i]; }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "constexpr std::array"
+    And the program prints "5" for 0

@@ -978,7 +978,7 @@ public static partial class CppEmitter {
       this._sourceIncludes.Add("<vector>");
       if (IsNamed(range))
         return $"std::vector<{element}>({CppText.Member(code, "begin()")}, {CppText.Member(code, "end()")})";
-      if (CppForm.IsContainer(range.Type) && range.Type.Element == copy.Type.Element && this.FormOf(range) is not { Length: not null })
+      if (CppForm.IsContainer(range.Type) && range.Type.Element == copy.Type.Element && this.FormOf(range) is not { Length: not null } && !this._tables.Holds(this.FunctionName, range))
         return Made($"std::vector<{element}>", code);
 
       this.UseHelper(CppHelpers.ToVector);

@@ -76,7 +76,6 @@ internal sealed partial class CppForms {
   private readonly Dictionary<(string Function, object Load), CppForm> _taken = new(ByFunctionAndNode.Instance);
 
   /// <summary>The variables that are references to rows (#4075), and the rows that are taken out.</summary>
-  private CppRowReferences _rows = null!;
 
   /// <summary>The functions that join views (<see cref="CppJoins"/>) or copy one (<see cref="CppElementCopies"/>).</summary>
   private HashSet<string> _joins = [];
@@ -168,7 +167,7 @@ internal sealed partial class CppForms {
   /// <summary>The row a variable is a reference to; <see langword="null"/> for a variable that holds a value of its own.</summary>
   /// <param name="function">The function.</param>
   /// <param name="local">The variable.</param>
-  public IrExpr? RowOf(string function, IrLocal local) => this._rows.Of(function, local);
+  public IrExpr? RowOf(string function, IrLocal local) => this._tables.Rows.Of(function, local);
 
   /// <summary>How C++ passes the parameters of a function.</summary>
   public ParamMode[] Modes(IrFunction function) => this._modes[function.Name];
@@ -186,7 +185,6 @@ internal sealed partial class CppForms {
       this._foreign[function.Name] = function;
 
     this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module), .. CppFills.Written(module)];
-    this._rows = new(module);
     this.FindSlots(module);
     this._places = new(module, this._functions, this._slots);
     foreach (var global in module.Globals)
@@ -278,7 +276,7 @@ internal sealed partial class CppForms {
     this._function = function.Name;
     this._captured = CppInPlace.Captured(function.Body);
     this._parameters = [.. function.Parameters];
-    foreach (var (load, container) in this._rows.Taken(function.Name))
+    foreach (var (load, container) in this._tables.Rows.Taken(function.Name))
       this._taken[(function.Name, load)] = this.Local(container)!;
     var result = this.ResultOf(function);
     this._result = function.IsAsync || IrSequences.IsIterator(function) ? result?.Element : result;
