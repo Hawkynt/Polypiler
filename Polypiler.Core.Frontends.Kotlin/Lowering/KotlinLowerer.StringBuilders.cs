@@ -342,7 +342,8 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// A call whose lowering needs statements, with them kept where it stands as a block value (#4303) wherever Kotlin
   /// evaluates something earlier in the statement that they could change or that has an effect; a body that leaves by
-  /// a jump goes in front of the statement still, as a block value may not hold one.
+  /// a jump goes in front of the statement, as a block value may not hold one, after what is evaluated before it
+  /// (<see cref="Ordered{T}"/>).
   /// </summary>
   private IrExpr InPlace(KCall call, Func<IrExpr> lower) {
     if (!this._earlierOperands.TryGetValue(call, out var earlier) || earlier.All(this.IsSettled))
@@ -409,13 +410,22 @@ internal sealed partial class KotlinLowerer {
           this.FindEarlierOperands(child, earlier);
 
         break;
-      // The walker does not enter a class or an object: their members are walked here, one by one (#4303).
+      // The walker does not enter a class or an object: their parts are walked here, one by one (#4303).
       case KClass type:
+        foreach (var value in (type.Constructor ?? []).Select(parameter => parameter.Default).OfType<KExpression>())
+          this.FindEarlierOperands(value, []);
+
+        foreach (var arguments in type.Supertypes.Select(super => super.Arguments ?? []).Concat(type.Entries.Select(entry => entry.Arguments)))
+          this.FindInOrder(arguments, []);
+
         foreach (var member in type.Members)
           this.FindEarlierOperands(member, []);
 
         break;
       case KObject single:
+        foreach (var super in single.Supertypes)
+          this.FindInOrder(super.Arguments ?? [], []);
+
         foreach (var member in single.Members)
           this.FindEarlierOperands(member, []);
 
