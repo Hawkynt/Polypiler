@@ -338,6 +338,19 @@ virtual and interface calls go through a dispatcher (`PlyV<Method>`) that runs a
 tags are numbered so that a class and its descendants are one range,
 which `is`,
 `as` and casts test (a failed cast is error 13).
+Function values (#3744),
+which PowerBASIC has none of:
+each place that makes one - a lambda,
+a function of the module,
+a method bound to its object - has a tag,
+a lambda is a procedure that takes what it captures in front of its parameters,
+a closure is a record of a pool that holds the tag and the captures,
+a `LONG` handle (0 for `null`),
+and a call goes through one `PlyCall<n>` per shape of signature,
+a `SELECT CASE` on the tag that raises error 91 for `null`.
+A closure copies what it captures,
+so a lambda that captures a variable something assigns (#3774) or an array is refused by name,
+and so is a function value in the signature of a public function or one that takes or returns an array.
 Lists (#2546) are handles too:
 a table of sequences holds each list's start,
 count,

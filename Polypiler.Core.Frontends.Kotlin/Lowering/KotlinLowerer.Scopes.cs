@@ -76,6 +76,8 @@ internal sealed partial class KotlinLowerer {
   private void BeginFunction(Signature? function) {
     this._function = function;
     this._this = null;
+    this._dispatch = null;
+    this._receiverTakes.Clear();
     this._extending = false;
     this._extended = null;
     this._scope = new Names(null);

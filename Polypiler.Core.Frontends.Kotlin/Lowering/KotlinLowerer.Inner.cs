@@ -165,7 +165,8 @@ internal sealed partial class KotlinLowerer {
   private IrExpr LabeledThis(KName name) {
     var label = name.Name["this@".Length..];
     foreach (var container in this.Containers)
-      if (container.SimpleName == label && this.ThisOf(container) is { } self)
+      // In an extension of a class the label of the class is the instance, also where the receiver is of the class too (#4301).
+      if (container.SimpleName == label && (this.DispatchOf(container) ?? this.ThisOf(container)) is { } self)
         return self;
 
     throw Refuse(KotlinFrontend.Function, name, $"'{name.Name}' names no class whose instance the body has");

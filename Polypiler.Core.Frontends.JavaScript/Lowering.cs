@@ -1165,6 +1165,10 @@ internal sealed partial class Lowering(TypeInference types) {
       return;
     }
 
+    // A variant that may hold a BigInt steps by 1n where it holds one, which no helper of the table does yet (#4184).
+    if (types.Of(target).MayBeBig)
+      throw this.Unsupported(step, "a ++ or -- of a variant that may hold a BigInt");
+
     var op = step.Operator == Operator.Increment ? IrBinaryOp.Add : IrBinaryOp.Subtract;
     IrExpr one = read.Type.IsBigInt ? new IrBigConst(1) : new IrConst(IrType.F64, IrOperators.Bits(IrType.F64, 1));
     // A variant is stepped as the number ToNumber makes of it, which it then holds (#1593).

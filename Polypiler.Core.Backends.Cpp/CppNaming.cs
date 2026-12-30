@@ -102,6 +102,15 @@ internal static class CppNaming {
     return segments.Length > 0 ? string.Join("::", segments) : "module_";
   }
 
+  /// <summary>The names of the parameters of a list, each one its own: <c>f</c> and <c>F</c> are <c>f</c> and <c>f_2</c>.</summary>
+  /// <param name="parameters">The parameters in their order.</param>
+  public static IReadOnlyList<string> Parameters(IEnumerable<string> parameters) {
+    var names = new List<string>();
+    foreach (var parameter in parameters)
+      names.Add(Free(Identifier(parameter, "p"), names.Contains));
+    return names;
+  }
+
   /// <summary>Returns <paramref name="name"/> or <c>name_2</c>, <c>name_3</c>, … until <paramref name="taken"/> is false.</summary>
   public static string Free(string name, Func<string, bool> taken) {
     if (!taken(name))

@@ -12,14 +12,14 @@ public static partial class CppEmitter {
 
     /// <summary>The value of an expression in the form of its place (<see cref="CppForm"/>).</summary>
     private string EmitExpr(IrExpr expression) => this.EmitTake(expression) is { } block ? this.Shared(expression, block)
-      : IsNew(expression) ? this.Shared(expression, this.EmitValue(expression)) : this.EmitValue(expression);
+      : IsNew(expression) || this.IsJoin(expression) ? this.Shared(expression, this.EmitValue(expression)) : this.EmitValue(expression);
 
     /// <summary>An expression as C++ gives it: a new container by value.</summary>
     private string EmitValue(IrExpr expression) {
       if (expression.Type.IsBigInt && FoldedBig(expression) is { } folded)
         return this.BigConstant(folded);
       if (CppFrameArrays.IsMade(expression) && this.FormOf(expression) is { Length: not null })
-        return $"{this.HeldTypeOf(expression)}{{{this.EmitElements(CppFrameArrays.Elements(expression), expression)}}}";
+        return $"{this.FrameTypeOf(expression)}{{{this.EmitElements(CppFrameArrays.Elements(expression), expression)}}}";
 
       if (this._forms.IsTaken(this.FunctionName, expression) && this.FormOf(expression) is { IsShared: false, Length: null }) {
         this._sourceIncludes.Add("<utility>");
@@ -42,6 +42,7 @@ public static partial class CppEmitter {
         IrBinary binary => this.EmitBinary(binary),
         IrConvert convert => this.EmitConvert(convert),
         IrConditional cond => this.EmitConditional(cond),
+        IrCall call when this.IsJoin(call) => this.EmitJoin(call),
         IrCall call => this.EmitCall(call),
         IrStep step => this.EmitStep(step),
         IrBlockValue { Body: var held } block when held.Statements.All(statement => statement is IrDeclare) => this.EmitHeld(block, held),
@@ -321,6 +322,19 @@ public static partial class CppEmitter {
 
       var variable = this.Temp("ply_held");
       return ($"auto {variable} = {this.EmitAlone(container)}; ", this.FormOf(container) is { IsShared: true } ? $"(*{variable})" : variable);
+    }
+
+    /// <summary>The type of a new array in the frame, with the length as the source names it: <c>std::array&lt;std::uint8_t, ply_c_size&gt;</c>.</summary>
+    private string FrameTypeOf(IrExpr made) {
+      if (CppFrameArrays.Zeros(made) is not { Length: not IrConst and var length })
+        return this.HeldTypeOf(made);
+      // Before C++20 a shift to the right is a helper that runs, which no type can call.
+      if (this._profile.Standard < CppStandard.Cpp20 && IrTree.Nodes(length).Any(node => node is IrBinary { Op: IrBinaryOp.ShiftRight }))
+        return this.HeldTypeOf(made);
+
+      this._sourceIncludes.Add("<array>");
+      var text = this.EmitAlone(length);
+      return $"std::array<{this.ElementTypeOf(made)}, {(text.Contains(">>", StringComparison.Ordinal) ? $"({text})" : text)}>";
     }
 
     private string EmitNewArray(IrNewArray array) {
@@ -764,7 +778,7 @@ public static partial class CppEmitter {
           this._sourceIncludes.Add("<stdexcept>");
           this._sourceIncludes.Add("<string>");
           var checks = string.Join(" ", enumType.Members.Select(m => $"if (ply_s == {this.EmitStringLiteral(m.Name)}) return {enumName}::{memberNames[m]};"));
-          return $"[&]() -> {enumName} {{ const auto& ply_s = {args[0]}; {checks} throw std::invalid_argument(\"unknown enum member\"); }}()";
+          return $"[&]() -> {enumName} {{ const auto& ply_s = {args[0]}; {checks} {this.LibraryThrown(IrExceptionClass.ArgumentException, "unknown enum member")}; }}()";
         }
       }
     }
@@ -809,8 +823,7 @@ public static partial class CppEmitter {
         case IrCollectionOp.ListGet when this.KnownElement(collection.Arguments[0], collection.Arguments[1]) is { } known:
           return known;
         case IrCollectionOp.ListGet:
-          this.UseHelper(CppHelpers.ArrayAt);
-          return $"{CppHelpers.ArrayAt}({held}, {args[1]})";
+          return $"{this.Helper(this.ListElement)}({held}, {args[1]})";
         case IrCollectionOp.ListAdd:
           return CppText.Member(args[0], $"push_back({(collection.Arguments[1] is IrConst number ? this.EmitGiven(number) : args[1])})");
         case IrCollectionOp.ListInsert:
@@ -1261,7 +1274,7 @@ public static partial class CppEmitter {
         var enumName = this._typeNames[enumType];
         if (enumType.MemberOf(value) is { } member && this._enumMembers.TryGetValue(enumType, out var map) && map.TryGetValue(member, out var mname))
           return $"{enumName}::{mname}";
-        return $"static_cast<{enumName}>({FormatIntLiteral(enumType.Underlying, value)})";
+        return $"static_cast<{enumName}>({FormatNumber(enumType.Underlying, value)})";
       }
 
       if (type.Representation == IrType.Bool)
@@ -1317,8 +1330,8 @@ public static partial class CppEmitter {
       return FormatIntLiteral(type, value);
     }
 
-    /// <summary>A constant in a place that names its type, where C++ converts the number itself (#3595).</summary>
-    private string FormatGiven(IrType type, long value) => IsNarrow(type) ? FormatNumber(type, value) : this.FormatScalarConstant(type, value);
+    /// <summary>A constant in a place that names its type, where C++ converts the number itself (#3595); an <c>enum class</c> takes none (#4223).</summary>
+    private string FormatGiven(IrType type, long value) => !type.IsEnum && IsNarrow(type) ? FormatNumber(type, value) : this.FormatScalarConstant(type, value);
 
     private static bool IsNarrow(IrType type) => type.Kind is IrTypeKind.I8 or IrTypeKind.U8 or IrTypeKind.I16 or IrTypeKind.U16;
 
