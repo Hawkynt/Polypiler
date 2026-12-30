@@ -40,3 +40,23 @@ Feature: C++ keeps a table that is only read as a constant
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "constexpr std::array"
     And the program prints "5" for 0
+
+  Scenario Outline: A table that is passed to a function stays a constant
+    Given the C# class body "static readonly uint[] A = { 7u, 11u, 13u }; static readonly uint[] B = { 17u, 19u, 23u }; static uint At(uint[] t, int i) => t[i] + (uint)t.Length; public static uint F(int i) => At(A, i) * 100u + At(B, i);"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::uint32_t, 3>"
+    And the C++ does not contain "std::vector<std::uint32_t>"
+    And the program prints "1626" for 2
+    And the program prints "out of range" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A table a function writes stays an array of its own
+    Given the C# class body "static void Set(uint[] t) { t[0] = 5u; } public static uint F(int i) { uint[] t = { 7u, 11u }; Set(t); return t[i]; }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "constexpr std::array"
+    And the program prints "5" for 0

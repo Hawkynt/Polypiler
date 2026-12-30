@@ -217,8 +217,13 @@ public static partial class CppEmitter {
       return text.Append("return ").Append(this.EmitAlone(block.Value)).Append("; }()").ToString();
     }
 
+    /// <summary>The table a value is a view of the whole of (#4536), which a <c>std::span&lt;const T&gt;</c> is made of by itself; <see langword="null"/> for any other value.</summary>
+    private IrExpr? TableOf(IrExpr value) => this._profile.HasSpanHeader && value is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type: { Kind: IrTypeKind.ReadOnlySpan, IsVolatile: false }, Arguments: [var table] } && this._tables.Holds(this.FunctionName, table) ? table : null;
+
     /// <summary>The first value of a variable; that of the receiver of a call is tested for <c>null</c>.</summary>
     private string HeldValue(IrLocal local, IrExpr value) {
+      if (this.TableOf(value) is { } table)
+        return this.EmitExpr(table);
       if (!this._order.Receivers.Contains(local) || this.IsPresent(value))
         return this.EmitExpr(value);
 
@@ -988,8 +993,11 @@ public static partial class CppEmitter {
     private string EmitViewIntrinsic(IrIntrinsic intrinsic, string[] args) {
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ViewOf: {
-          this.UseHelper(CppHelpers.ViewOf);
           var dstSpan = this.CppType(intrinsic.Type, inHeader: false);
+          if (this.TableOf(intrinsic) is not null)
+            return $"{dstSpan}({args[0]})";
+
+          this.UseHelper(CppHelpers.ViewOf);
           return $"{CppHelpers.ViewOf}<{dstSpan}>({string.Join(", ", args)})";
         }
         case IrIntrinsicOp.Slice:

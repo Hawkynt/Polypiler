@@ -63,7 +63,7 @@ public sealed class CppTableTests {
     public static class Changed {
       private static uint[] _global = { 1u, 2u, 3u };
       private static readonly string[] Names = { "a", "bc", "def" };
-      private static int Take(int[] a, int i) => a[i];
+      private static int Take(int[] a, int i) => ++a[i];
       private static int[] Give() { int[] t = { 1, 2, 3 }; return t; }
       private static Func<int, int> Make(int more) { int[] t = { 1, 2, 3 }; return x => t[x] + more; }
       public static uint Global(int i) { _global[i] += 5u; return _global[i]; }
@@ -116,7 +116,7 @@ public sealed class CppTableTests {
       private static int[][] _global = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } };
       private static readonly int[][] Uneven = { new[] { 1, 2 }, new[] { 3 } };
       private static readonly string[][] Names = { new[] { "a", "bc" }, new[] { "def", "" } };
-      private static int Take(int[] a, int i) => a[i];
+      private static int Take(int[] a, int i) => ++a[i];
       private static void Turn(ref int x) => x = -x;
       private static int[] Give() { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; return t[1]; }
       private static Func<int, int> Make(int more) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; return x => t[1][x] + more; }
@@ -128,7 +128,7 @@ public sealed class CppTableTests {
       public static int ByReference(int i) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; Turn(ref t[1][0]); return t[1][i]; }
       public static int Replaced(int i) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; t[0] = new[] { 7, 8, 9 }; return t[0][i]; }
       public static int Through(int i) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; var r = t[1]; r[0] = 9; return t[1][i]; }
-      public static int Another(int i) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; var r = t[1]; if (i > 0) r = t[0]; return r[i]; }
+      public static int Another(int i) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; var r = t[1]; if (i > 0) r = t[0]; r[2] = 9; return r[i]; }
       public static int Passed(int i) { int[][] t = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } }; return Take(t[1], i); }
       public static int Returned(int i) => Give()[i];
       public static int Captured(int i) => Make(i)(i);
@@ -233,7 +233,7 @@ public sealed class CppTableTests {
   [TestCase("copied", true)]
   [TestCase("stored", false)]
   [TestCase("stepped", false)]
-  [TestCase("given", false)]
+  [TestCase("given", true)]
   [TestCase("unused", false)]
   [TestCase("initializer", false)]
   [TestCase("computed", false)]

@@ -9,7 +9,7 @@ namespace Polypiler.Core.Backends.Cpp;
 /// <summary>
 /// The tables of a module (#3351): the constants, the globals and the variables of a function that hold an
 /// array or a list of numbers, truth values or members of an enum written down in the source, and that are only read -
-/// an element, the length, a copy from them, a view nobody writes through. C++ keeps such a table as a
+/// an element, the length, a copy from them, a view nobody writes through, which a parameter or a variable may be (<see cref="CppTableViews"/>). C++ keeps such a table as a
 /// <c>constexpr std::array</c>, which needs no storage of its own when the program runs and whose length the
 /// compiler knows. So does it an array of rows of one length (#4532), whose rows are read the same way, also by
 /// a variable that is a reference to one (<see cref="CppRowReferences"/>). A table with any other use is an array
@@ -93,7 +93,7 @@ internal sealed class CppTables {
   };
 
   /// <summary>What a row is read from; <see langword="null"/> for what is no row.</summary>
-  private static IrExpr? HolderOf(IrExpr? expression) => expression is { Type: { IsArray: true } or { IsList: true } } ? LoadedFrom(expression) : null;
+  internal static IrExpr? HolderOf(IrExpr? expression) => expression is { Type: { IsArray: true } or { IsList: true } } ? LoadedFrom(expression) : null;
 
   /// <summary>The array or the list an element is read from; <see langword="null"/> for what is no element of one.</summary>
   private static IrExpr? LoadedFrom(IrExpr? expression) => expression switch {
@@ -106,7 +106,7 @@ internal sealed class CppTables {
   /// The number of elements of an array or a list the source writes down, and of the rows in it, which are all of one length;
   /// <see langword="null"/> for any other value.
   /// </summary>
-  private static IReadOnlyList<int>? Lengths(IrExpr? value) {
+  internal static IReadOnlyList<int>? Lengths(IrExpr? value) {
     if (Elements(value) is { } elements)
       return [elements.Count];
     if (Listed(value) is not [var first, ..] rows || Lengths(first) is not { } inner)
@@ -158,7 +158,7 @@ internal sealed class CppTables {
     => block.Statements.SelectMany(statement => statement is IrBlock inner ? Statements(inner) : IrTree.Blocks(statement).SelectMany(Statements).Prepend(statement));
 
   /// <summary>How often each place, or a row in it, is named, and how often only to read what is in it.</summary>
-  private sealed class Uses {
+  internal sealed class Uses {
 
     /// <summary>A variable is the one of its name and type, a constant and a global are themselves.</summary>
     private sealed class ByPlace : IEqualityComparer<object> {
@@ -171,7 +171,18 @@ internal sealed class CppTables {
 
     }
 
-    private readonly Dictionary<object, (int Named, int Read)> _counts = new(ByPlace.Instance);
+    private readonly Dictionary<object, (int Named, int Read)> _counts;
+
+    public Uses() => this._counts = new(ByPlace.Instance);
+
+    /// <summary>The same counts, to go on with.</summary>
+    public Uses(Uses other) => this._counts = new(other._counts, ByPlace.Instance);
+
+    /// <summary>Adds the counts of a part of the module.</summary>
+    public void Add(Uses other) {
+      foreach (var (place, (named, read)) in other._counts)
+        this.Add(place, named, read);
+    }
 
     public void Add(IEnumerable<IrExpr> nodes) {
       foreach (var node in nodes) {
@@ -201,9 +212,11 @@ internal sealed class CppTables {
         IrLocalRef reference => reference.Local,
         _ => null
       };
-      if (place is null)
-        return;
+      if (place is not null)
+        this.Add(place, named, read);
+    }
 
+    private void Add(object place, int named, int read) {
       var count = this._counts.GetValueOrDefault(place);
       this._counts[place] = (count.Named + named, count.Read + read);
     }

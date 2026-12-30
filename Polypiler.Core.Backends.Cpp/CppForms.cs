@@ -835,7 +835,8 @@ internal sealed partial class CppForms {
         form.Element?.MarkContainers(CppUse.Copied);
         return form;
       case IrCollectionOp.ListGet:
-        return collection!.Element;
+        // A view of a table (#4536) has no form, nor have the numbers in it.
+        return collection?.Element;
       case IrCollectionOp.MapGet:
         this.Give(arguments[1], collection!.Key);
         return collection.Element;
