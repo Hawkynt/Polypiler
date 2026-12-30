@@ -917,11 +917,12 @@ public static partial class JavaScriptEmitter {
 
     /// <summary>
     /// An identifier JavaScript reserves, or one the emitted code relies on itself, gets a <c>$</c>
-    /// appended, which no C# identifier can contain.
+    /// appended, which no C# identifier can contain; one that starts with a digit, the hidden parameter of
+    /// a destructured Kotlin lambda (#4136), gets it in front.
     /// </summary>
     private string Name(string identifier) {
       var aliased = this.Naming.References.GetValueOrDefault(identifier, identifier);
-      return this._reserved.Contains(aliased) ? aliased + "$" : aliased;
+      return this._reserved.Contains(aliased) ? aliased + "$" : aliased.Length > 0 && char.IsAsciiDigit(aliased[0]) ? "$" + aliased : aliased;
     }
 
     /// <summary>The module being written, whose functions the comment of a merged set reads.</summary>

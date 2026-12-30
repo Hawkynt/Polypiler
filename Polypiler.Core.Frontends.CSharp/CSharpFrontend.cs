@@ -90,6 +90,12 @@ public static class CSharpFrontend {
   /// </summary>
   public const string Sort = "cs-sort";
 
+  /// <summary>
+  /// The caveat of a module whose source has <c>IReadOnlyList&lt;T&gt;</c>, <c>IReadOnlyCollection&lt;T&gt;</c> or
+  /// <c>IList&lt;T&gt;</c>: each is a list there, so a caller passes a list and no array, and can change one it is given.
+  /// </summary>
+  public const string ListInterface = "cs-list-interface";
+
   private static readonly Lazy<MetadataReference> _coreLibrary = new(() => Loaded(typeof(object).Assembly));
   private static readonly Lazy<MetadataReference> _runtime = new(() => Loaded(System.Reflection.Assembly.Load("System.Runtime")));
   private static readonly Lazy<MetadataReference> _console = new(() => Loaded(typeof(Console).Assembly));

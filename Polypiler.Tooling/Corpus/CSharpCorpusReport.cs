@@ -28,7 +28,7 @@ public static class CSharpCorpusReport {
     foreach (var row in rows) {
       var methods = string.Join(", ", row.Entry.Methods.Select(method => $"`{method.Name}`"));
       var uses = row.Entry.Uses is { Count: > 0 } used ? $" with {string.Join(", ", used.Select(type => $"`{type}`"))}" : "";
-      text.Append($"| `{row.Entry.Id}` | `{row.Entry.Type}`{uses} | {methods} | {row.Vectors} / {row.Cases} |{string.Concat(row.Targets.Select(result => $" {Cell(KatReport.Status(result))} |"))}\n");
+      text.Append($"| `{row.Entry.Id}` | {(row.Entry.Adapter is null ? "" : "adapter ")}`{row.Entry.Type}`{uses} | {methods} | {row.Vectors} / {row.Cases} |{string.Concat(row.Targets.Select(result => $" {Cell(KatReport.Status(result))} |"))}\n");
     }
 
     return text.ToString();

@@ -393,6 +393,30 @@ internal sealed partial class PbParser {
   private PbProcedure Procedure(PbToken keyword, bool isFunction, bool isDefFn, PbToken name, List<PbParameter>? parameters, PbTypeRef? returns, List<PbStatement> body)
     => new(isFunction, isDefFn, name.Text, name.Suffix, parameters ?? [], returns, false, body, At(keyword));
 
+  /// <summary>
+  /// pb36's <c>FUNCTION F(...) [AS type] = expression</c> (#4143): a function whose body is the one assignment of
+  /// its result, as PB-Compiler desugars it; there is no <c>END FUNCTION</c>.
+  /// </summary>
+  private PbProcedure ExpressionBodied(PbToken keyword, PbToken name, List<PbParameter>? parameters, PbTypeRef? returns, PbExpr value) {
+    if (!this._pb36)
+      throw new PbSyntaxException(keyword.File, keyword.Line, "a FUNCTION of one expression ('FUNCTION f(...) = expression') needs the pb36 dialect");
+    return this.Procedure(keyword, true, false, name, parameters, returns, [new PbAssign(new PbName(name.Text, name.Suffix, At(name)), value, At(keyword))]);
+  }
+
+  /// <summary>
+  /// A variable of <c>DIM</c> with pb36's initializer <c>= value</c> (#4143), which the lowering stores after the
+  /// declaration; a scalar's only, an array takes a literal <c>{ ... }</c>.
+  /// </summary>
+  private PbVariable WithInitializer(PbVariable variable, PbExpr? value) {
+    if (value is null)
+      return variable;
+    if (!this._pb36)
+      throw new PbSyntaxException(variable.At.File, variable.At.Line, "an initializer of DIM ('DIM x = value') needs the pb36 dialect");
+    if (variable.IsArray)
+      throw new PbSyntaxException(variable.At.File, variable.At.Line, $"the array '{variable.Name}' takes its initializer as a literal '{{ ... }}'");
+    return variable with { Initializer = value };
+  }
+
   private PbProcedure DefFn(PbToken keyword, PbToken name, List<PbParameter>? parameters, PbDefBody body) {
     if (!name.Text.StartsWith("FN", StringComparison.OrdinalIgnoreCase))
       throw new PbSyntaxException(name.File, name.Line, $"the name of DEF FN starts with FN: '{name.Text}'");

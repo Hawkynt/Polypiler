@@ -379,6 +379,11 @@ internal sealed partial class Lowering {
     // A setter lowered after the function that calls it has no parameter in the IR yet: its type is the one it will have (#1377).
     var type = field?.Ir!.Type ?? (types.ModelOf(setter!).Parameters[0] is var parameter && parameter.Parameter is { } lowered ? lowered.Type : this.Storable(parameter.Entry, assignment));
     IrExpr value;
+    // The kind of a choice tests again what the value tests, before the value and the store may change that (#2850).
+    var tag = kinded ? this.Kind(assignment.Right, field!) : null;
+    if (tag is not (null or IrConst or IrFieldLoad))
+      tag = this.Kept(tag, into);
+
     if (compound is { } combining) {
       target = this.Once(target, into);
       this._substitutes[member] = field is not null && property is null ? Read(new IrFieldLoad(target, field.Ir!)) : this.Property(member, owner);
@@ -391,8 +396,8 @@ internal sealed partial class Lowering {
     into.Add(property is not null ? new IrExprStmt(this.Site(new IrMethodCall(IrType.Void, property, target, [value]) { Kind = IrMethodCallKind.Virtual }, assignment))
       : field is not null ? new IrFieldStore(target, field.Ir!, value)
       : new IrExprStmt(this.Site(new IrMethodCall(IrType.Void, ClassModel.MethodOf(setter!), target, [value]) { Kind = Dispatch(ClassModel.MethodOf(setter!)) }, assignment)));
-    if (kinded)
-      into.Add(new IrFieldStore(target, field!.Kind!, this.Kind(assignment.Right, field)));
+    if (tag is not null)
+      into.Add(new IrFieldStore(target, field!.Kind!, tag));
 
     if (property is null)
       Restored(target, field, into);

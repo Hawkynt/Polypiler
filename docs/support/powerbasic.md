@@ -130,7 +130,10 @@ where `CLS` and `LOCATE` move the cursor `POS` and `CSRLIN` read and `COLOR`,
 `PALETTE`,
 `BEEP` and `SOUND` do nothing;
 `$STRING` and the longest string,
-error 15 past it (#3985);
+error 15 past it for what the program builds,
+for `GET$` and for the lines and fields it reads,
+which end at a carriage return as in PowerBASIC 3.50 (#3985,
+#3993);
 `PRINT #` and `WRITE #` end a line with CR LF as PowerBASIC 3.50 does (#4080);
 the string,
 environment and directory functions (#2405):
@@ -201,7 +204,8 @@ and reads array initializer literals `DIM a%() = {10,
 20 TO 25,
 ..b}`,
 typing an array without suffix or type from its widest element (#4127),
-and `FOR EACH v IN` an array (#4134).
+and `FOR EACH v IN` an array (#4134),
+`DIM x [AS type] = value` with the type inferred as PB-Compiler infers it and `FUNCTION f(...) = expression` (#4143).
 Not yet:
 devices,
 `ON KEY`,
@@ -366,6 +370,9 @@ a list literal fills a new list,
 the text of an integer is `LTRIM$(STR$(...))` and of a double ECMA-262's shortest digits (`PlyFmtD$`,
 an exact decimal expansion of its rounding interval in limbs of nine digits,
 #2836),
+but a double that is an integer by its form,
+such as an index plus one,
+takes the integer's text (#3623),
 and a string that may be `null` holds `CHR$(0, 110, 117, 108, 108, 0)` in its place,
 which every operation but equality checks for (`PlyNotNull$`,
 error 91).

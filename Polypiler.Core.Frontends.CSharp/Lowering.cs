@@ -167,6 +167,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       Caveats = [.. this._cultureImplied ? [CSharpFrontend.InvariantCulture] : (string[])[], .. this._declaresException ? [CSharpFrontend.ExceptionClass] : (string[])[], .. this._rents ? [CSharpFrontend.RentedArray] : (string[])[], .. this._disposesBuffers ? [CSharpFrontend.DisposedStream] : (string[])[], .. parts.Any(part => StreamClasses.Declares(part.Root)) ? [CSharpFrontend.MemoryStream] : (string[])[]],
       ForeignFunctions = this.ForeignFunctions, ScopeFunctions = this.ScopeFunctions(functions)
     };
+    if (this._namesListInterface)
+      module = module with { Caveats = [.. module.Caveats, CSharpFrontend.ListInterface] };
     if (this._sortsByComparison)
       module = module with { Caveats = [.. module.Caveats, CSharpFrontend.Sort] };
     if (this._diagnostics.Count == 0)
@@ -306,6 +308,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     this.Begin(name, receiver);
     RefuseSkipLocalsInit(node);
     this.RefuseUnordered(node, symbol);
+    RefuseTruthSpans(symbol, node);
     var returnType = symbol.MethodKind is MethodKind.Constructor or MethodKind.StaticConstructor ? this._making?.Type ?? IrType.Void : this.Map(symbol.ReturnType, node is MethodDeclarationSyntax method ? method.ReturnType : node);
     var parameters = receiver is null ? new List<IrLocal>() : [receiver];
     var syntax = declared.ToList();
@@ -399,6 +402,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.PointerType(type, node) is { } pointer)
       return pointer;
+
+    if (IsTruthSpan(type))
+      return IrType.Array(IrType.Bool);
 
     if (this.ViewType(type, node) is { } view)
       return view;
@@ -771,7 +777,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         break;
       case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into):
         break;
-      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.ArrayResize(invocation, into) || this.Reversal(invocation, into) || this.Returned(invocation) || this.TruthFill(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
+      case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.ArrayResize(invocation, into) || this.Reversal(invocation, into) || this.Returned(invocation) || this.TruthFill(invocation, into) || this.TruthCopy(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into):
         break;
       // The body of what returns nothing, "=> throw e".
       case ThrowExpressionSyntax thrown:
@@ -1013,6 +1019,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return absent.IsOptional ? new IrNone(absent) : new IrNull(absent);
     }
 
+    if (IsTruthSpan(info.ConvertedType) && this.TruthSpan(expression, info) is { } marks)
+      return marks;
+
     if (expression is StackAllocArrayCreationExpressionSyntax or ImplicitStackAllocArrayCreationExpressionSyntax)
       return this.StackAlloc(expression, info.ConvertedType);
     if (info.ConvertedType?.SpecialType == SpecialType.System_String && model.GetConstantValue(expression) is { HasValue: true, Value: null })
@@ -1026,6 +1035,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.InsertedConversion(expression, info) is { } inserted)
       return inserted;
 
+    if (this.ReadOnlyWrapped(expression, info) is { } wrapped)
+      return wrapped;
+
     // A target-typed expression, such as c ? 4 : null for an int?, has no type of its own: it has the one it is converted to.
     var natural = this.Natural(expression, this.Map(info.Type ?? info.ConvertedType, expression));
     var converted = this.Map(info.ConvertedType, expression);
@@ -1034,6 +1046,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (this.ToSequence(natural, converted, expression) is { } sequence)
       return sequence;
+
+    if (converted.IsCollection && natural.Type != converted)
+      return this.ToList(natural, converted, expression);
 
     return converted.IsView || converted.IsMemory ? ToView(natural, converted)
       : converted.IsPointer ? ToPointer(natural, converted)
@@ -1105,6 +1120,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     if (this.BufferNatural(expression) is { } buffered)
       return buffered;
 
+    if (this.TruthSpanMember(expression) is { } marks)
+      return marks;
+
     if (this.CollectionNatural(expression, type) is { } collectionNode)
       return collectionNode;
 
@@ -1133,18 +1151,20 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return this.Binary(binary);
       case ConditionalExpressionSyntax choice:
         var (condition, whenTrue, whenFalse) = (this.Value(choice.Condition), this.Value(choice.WhenTrue), this.Value(choice.WhenFalse));
-        return whenTrue.Type == whenFalse.Type ? new IrConditional(condition, whenTrue, whenFalse)
-          : throw new UnsupportedException(choice, "a conditional expression whose branches are objects of two classes");
+        return this.Chosen(condition, whenTrue, whenFalse, type, choice);
       case IsPatternExpressionSyntax test:
         return this.IsPattern(test);
       case SwitchExpressionSyntax choice:
-        return this.SwitchExpression(choice);
+        return this.SwitchExpression(choice, type);
       case CastExpressionSyntax cast when this.EnumCast(cast, type) is { } listed:
         return listed;
       case CastExpressionSyntax cast when type.IsStruct && Bare(cast.Expression) is TupleExpressionSyntax literal:
         return this.TupleCast(literal, type, this.IsChecked(cast));
       case CastExpressionSyntax cast when type.IsView || type.IsMemory:
         return this.ViewCast(Bare(cast.Expression), type);
+      case CastExpressionSyntax cast when type.IsCollection:
+        var held = this.Value(cast.Expression);
+        return held.Type == type ? held : throw new UnsupportedException(cast, $"a cast of {held.Type} to {model.GetTypeInfo(cast).Type!.ToDisplayString()}");
       case CastExpressionSyntax cast:
         return this.Converted(this.Value(cast.Expression), type, this.IsChecked(cast));
       case ElementAccessExpressionSyntax { ArgumentList.Arguments: [{ Expression: RangeExpressionSyntax }] } element when model.GetTypeInfo(element.Expression).Type?.SpecialType == SpecialType.System_String:

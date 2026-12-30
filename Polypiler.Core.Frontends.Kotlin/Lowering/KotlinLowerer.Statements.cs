@@ -86,6 +86,11 @@ internal sealed partial class KotlinLowerer {
       return;
 
     var value = this.Expression(destructuring.Initializer, null);
+    if (value.Type.IsList) {
+      this.DestructureList(destructuring, this.Value(value), into);
+      return;
+    }
+
     if (this.ContainerOf(value.Type) is not { } container)
       throw Refuse(KotlinFrontend.Type, destructuring, $"the destructuring of a {value.Type} is outside the imported subset");
 
@@ -117,6 +122,31 @@ internal sealed partial class KotlinLowerer {
       this.Scope.Add(destructuring.Names[index], new Variable(local, destructuring.Mutable));
     }
   }
+
+  /// <summary>
+  /// <c>val (a, b) = list</c> (#4136): the list once, then each name <c>componentN()</c>, which is <c>get(N - 1)</c> and
+  /// throws <c>IndexOutOfBoundsException</c> past the end. The library declares <c>component1()</c> to
+  /// <c>component5()</c> of a <c>List</c>, so six names or more are refused, as kotlinc refuses them.
+  /// </summary>
+  private void DestructureList(KDestructuring destructuring, IrExpr value, List<IrStmt> into) {
+    if (destructuring.Names.Count > ListComponents)
+      throw Refuse(KotlinFrontend.Function, destructuring, $"a List has no component{ListComponents + 1}()");
+
+    var list = this.Once(value, "destructured");
+    for (var index = 0; index < destructuring.Names.Count; ++index) {
+      if (destructuring.Names[index] == "_")
+        continue;
+
+      var local = this.NewLocal(destructuring.Names[index], value.Type.Element!);
+      var element = this.ListElement(list, Integer(index));
+      this.Flush(into);
+      into.Add(new IrDeclare(local, element));
+      this.Scope.Add(destructuring.Names[index], new Variable(local, destructuring.Mutable));
+    }
+  }
+
+  /// <summary>How many <c>componentN()</c> functions the library declares for a <c>List</c>.</summary>
+  private const int ListComponents = 5;
 
   private void Declare(KVariable variable, List<IrStmt> into) {
     var declared = variable.Type is { } type ? this.TypeOf(type) : null;
