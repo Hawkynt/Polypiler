@@ -398,10 +398,10 @@ internal sealed partial class KotlinLowerer {
     return call with { Arguments = [.. positional.Take(at), gathered, .. call.Arguments.Skip(positional.Count)] };
   }
 
-  /// <summary>The type of a parameter of a function: a <c>vararg</c> one the array of its elements, which the IR has of scalars and strings.</summary>
+  /// <summary>The type of a parameter of a function: a <c>vararg</c> one the array of its elements, which the IR has of scalars, strings and arrays of scalars (#4322).</summary>
   private IrType ParameterType(KParameter parameter) {
     var type = this.TypeOf(parameter.Type!);
-    return parameter.Vararg && type.Element is not ({ IsNumeric: true } or { Kind: IrTypeKind.Bool } or { IsString: true })
+    return parameter.Vararg && type.Element is not ({ IsNumeric: true } or { Kind: IrTypeKind.Bool } or { IsString: true } or { IsArray: true, Element: { IsNumeric: true } or { Kind: IrTypeKind.Bool } })
       ? throw Refuse(KotlinFrontend.Type, parameter, $"a vararg parameter of {type.Element} elements is outside the imported subset")
       : type;
   }
@@ -419,9 +419,15 @@ internal sealed partial class KotlinLowerer {
     if (varargs.Parts.All(part => part is not KSpread))
       return new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, [.. varargs.Parts.Select(part => this.Coerce(this.Expression(part, element), element, part))]);
 
+    // A spread of arrayOf(…) alone is that new array, which nothing else holds: the copy Kotlin passes is the same (#4322).
+    if (varargs.Parts is [KSpread { Value: KCall { Callee: KName { Name: "arrayOf" }, Trailing: null } made }] && element.IsArray && this.Scope.FindFunction("arrayOf") is null && !this._functions.ContainsKey("arrayOf")) {
+      var array = this.Value(this.Expression(made, type));
+      return array.Type == type ? array : throw Refuse(KotlinFrontend.Function, varargs.Parts[0], $"a spread of a {array.Type} into a vararg of {type}");
+    }
+
     // The array is made at its length and filled, which the IR has of elements with a zero only.
-    if (element.IsString)
-      throw Refuse(KotlinFrontend.Type, varargs.Parts.First(part => part is KSpread), "a spread into a vararg of strings is outside the imported subset");
+    if (element.IsString || element.IsArray)
+      throw Refuse(KotlinFrontend.Type, varargs.Parts.First(part => part is KSpread), $"a spread into a vararg of {(element.IsString ? "strings" : "arrays")} is outside the imported subset");
 
     var parts = new List<(IrExpr Value, bool Spread)>();
     foreach (var part in varargs.Parts) {
