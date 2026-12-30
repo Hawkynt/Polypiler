@@ -57,12 +57,16 @@ internal sealed partial class KotlinLowerer {
     return type;
   }
 
+  /// <summary>Whether a container is an object with supertypes that could be declared, whether its global exists yet or not.</summary>
+  private bool IsSingleton(Container container)
+    => container is { Class: { } type, Type: not null, Failed: false } && this._singletonClasses.Contains(type);
+
   /// <summary>The global of the instance of every object with supertypes, declared before any body is lowered.</summary>
   private void DeclareSingletons(Container container) {
     foreach (var nested in container.Nested.Values)
       this.DeclareSingletons(nested);
 
-    if (container.Class is { } type && this._singletonClasses.Contains(type) && container.Type is not null && !container.Failed)
+    if (this.IsSingleton(container))
       this._singletons[container] = new IrGlobal(this.TakeName(container.Name.Replace('.', '_') + "_INSTANCE"), ReferenceOf(container), null);
   }
 
@@ -76,7 +80,8 @@ internal sealed partial class KotlinLowerer {
 
     var statements = new List<IrStmt>();
     this.BeginFunction(null);
-    foreach (var (container, global) in this._singletons) {
+    foreach (var container in this.SingletonsInOrder()) {
+      var global = this._singletons[container];
       this.Guard(container.Class!, () => {
         var made = this.Invoke(container.Constructor ?? throw Refuse(KotlinFrontend.Type, container.Class!, $"the object '{container.Name}' has no constructor"), null, [], container.Class!);
         this.Flush(statements);
@@ -89,6 +94,54 @@ internal sealed partial class KotlinLowerer {
     this._initialization.InsertRange(0, statements);
     this._initializationLocals.AddRange(this._locals);
     this._globals.InsertRange(0, this._singletons.Values);
+  }
+
+  /// <summary>
+  /// The objects with supertypes in the order their instances are made (#4337): each after those its
+  /// initializers name, in the classes they construct and derive from too, else as declared. Objects
+  /// that need each other keep the order the first of them is reached in, as Kotlin's first use has it;
+  /// what the functions they call read is not followed, nor what a function or a lambda they only keep
+  /// reads, which runs later.
+  /// </summary>
+  private List<Container> SingletonsInOrder() {
+    var (ordered, seen, outer) = (new List<Container>(), new HashSet<Container>(ReferenceEqualityComparer.Instance), this._container);
+    foreach (var singleton in this._singletons.Keys)
+      Visit(singleton);
+
+    this._container = outer;
+    return ordered;
+
+    void Visit(Container container) {
+      if (container.Class is not { } type || !seen.Add(container))
+        return;
+
+      if (container.Base is { } super)
+        Visit(super);
+
+      foreach (var initializer in Initializers(type))
+        Read(initializer, called: false, container);
+
+      if (this._singletons.ContainsKey(container))
+        ordered.Add(container);
+    }
+
+    void Read(KNode node, bool called, Container container) {
+      if (node is KFunction || node is KLambda && !called)
+        return;
+
+      this._container = container;
+      if (node is KExpression expression && this.NamedContainer(expression) is { } named)
+        Visit(named);
+
+      foreach (var child in KotlinAstWalker.Children(node))
+        Read(child, node is KCall || called && node is KNamedArgument, container);
+    }
+
+    static IEnumerable<KNode> Initializers(KClass type) => [
+      .. type.Supertypes.SelectMany(super => super.Arguments ?? []),
+      .. (type.Constructor ?? []).Select(parameter => parameter.Default).OfType<KNode>(),
+      .. type.Members.Select(member => member switch { KProperty { Initializer: { } value } => value, KInit init => init.Body, _ => (KNode?)null }).OfType<KNode>()
+    ];
   }
 
   /// <summary>The data object a type names, or <see langword="null"/>.</summary>
@@ -110,10 +163,14 @@ internal sealed partial class KotlinLowerer {
     if (this.NamedContainer(expression) is not { } container)
       return null;
 
+    // Inside the object its name is the instance itself, whose global the initializer stores once it is made (#4337).
+    if (this.IsSingleton(container) && this.ThisOf(container) is { } self)
+      return self;
+
     if (this._singletons.TryGetValue(container, out var global))
       return this.Initialized(container, new IrGlobalRef(global));
 
-    return this._typingFields && container is { Class: { } type, Type: not null, Failed: false } && this._singletonClasses.Contains(type)
+    return this._typingFields && this.IsSingleton(container)
       ? new IrThrowExpression(ReferenceOf(container), new IrConst(IrType.I32, 0))
       : null;
   }
