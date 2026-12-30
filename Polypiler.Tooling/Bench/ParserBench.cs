@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using Polypiler.Core;
 using Polypiler.Core.Frontends.Batch;
+using Polypiler.Core.Frontends.C;
 using Polypiler.Core.Frontends.Cpp;
 using Polypiler.Core.Frontends.Cpp.Syntax;
 using Polypiler.Core.Frontends.Go.Syntax;
@@ -19,6 +20,8 @@ using Polypiler.Core.Frontends.Perl.Syntax;
 using Polypiler.Core.Frontends.Python.Syntax;
 using Polypiler.Core.Frontends.Rust.Syntax;
 using Polypiler.Core.Frontends.VBScript.Parsing;
+using Polypiler.Core.Frontends.X86.Asm;
+using Polypiler.Core.Frontends.X86.Asm.Syntax;
 using Polypiler.Core.Syntax;
 using Polypiler.Core.Frontends.VisualBasic.Parsing;
 
@@ -44,6 +47,7 @@ public static class ParserBenchLanguages {
   /// <summary>Every language with at least one parser, by name.</summary>
   public static IReadOnlyDictionary<string, ParserBenchLanguage> All { get; } = new Dictionary<string, ParserBenchLanguage>(StringComparer.Ordinal) {
     ["batch"] = new("batch", ".bat", [new("generated", Batch)]),
+    ["c"] = new("c", ".c", [new("generated", C)]),
     ["cpp"] = new("cpp", ".cpp", [new("generated", CppGenerated)]),
     ["go"] = new("go", ".go", [new("generated", Go)]),
     ["java"] = new("java", ".java", [new("generated", Java)]),
@@ -52,8 +56,19 @@ public static class ParserBenchLanguages {
     ["python"] = new("python", ".py", [new("generated", Python)]),
     ["rust"] = new("rust", ".rs", [new("generated", Rust)]),
     ["vbscript"] = new("vbscript", ".vbs", [new("generated", VBScript)]),
-    ["visualbasic"] = new("visualbasic", ".bas", [new("generated", VisualBasic)])
+    ["visualbasic"] = new("visualbasic", ".bas", [new("generated", VisualBasic)]),
+    ["x86-asm"] = new("x86-asm", ".asm", [new("generated", X86Asm)])
   };
+
+  // The x86 assembler text of #1684: the parse and the checks of a whole file, which nasm -Werror decides alike.
+  private static bool X86Asm(byte[] source) {
+    try {
+      X86AsmGrammarParser.ReadSource(System.Text.Encoding.UTF8.GetString(source));
+      return true;
+    } catch (X86AsmException) {
+      return false;
+    }
+  }
 
   /// <summary>Whether a script lexes and parses without a diagnostic: VBScript's parser reports every error and goes on.</summary>
   private static bool VBScript(byte[] source) {
@@ -128,6 +143,9 @@ public static class ParserBenchLanguages {
       return false;
     }
   }
+
+  private static bool C(byte[] source)
+    => CFrontend.Parse("bench.c", System.Text.Encoding.UTF8.GetString(source)).Tree is not null;
 
   private static bool Go(byte[] source) {
     try {

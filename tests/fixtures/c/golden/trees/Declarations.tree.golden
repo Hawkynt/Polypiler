@@ -1,0 +1,705 @@
+(TranslationUnit 2:1
+  (Declaration 2:1
+    (Specifiers 2:1
+      (TypeSpecifier 2:1 "int")
+    )
+    (InitDeclarator 2:5
+      (Declarator 2:5
+        (Name 2:5 "plain")
+      )
+    )
+  )
+  (Declaration 3:1
+    (Specifiers 3:1
+      (TypeSpecifier 3:1 "int")
+    )
+    (InitDeclarator 3:5
+      (Declarator 3:5
+        (Pointer 3:5)
+        (Name 3:6 "pointer")
+      )
+    )
+  )
+  (Declaration 4:1
+    (Specifiers 4:1
+      (TypeSpecifier 4:1 "int")
+    )
+    (InitDeclarator 4:5
+      (Declarator 4:5
+        (Pointer 4:5)
+        (Name 4:6 "array_of_pointers")
+        (Array 4:23
+          (Integer 4:24 "3")
+        )
+      )
+    )
+  )
+  (Declaration 5:1
+    (Specifiers 5:1
+      (TypeSpecifier 5:1 "int")
+    )
+    (InitDeclarator 5:5
+      (Declarator 5:5
+        (Nested 5:5
+          (Declarator 5:6
+            (Pointer 5:6)
+            (Name 5:7 "pointer_to_array")
+          )
+        )
+        (Array 5:24
+          (Integer 5:25 "3")
+        )
+      )
+    )
+  )
+  (Declaration 6:1
+    (Specifiers 6:1
+      (TypeSpecifier 6:1 "int")
+    )
+    (InitDeclarator 6:5
+      (Declarator 6:5
+        (Pointer 6:5)
+        (Name 6:6 "function_returning_pointer")
+        (Function 6:32
+          (Parameter 6:33
+            (Specifiers 6:33
+              (TypeSpecifier 6:33 "void")
+            )
+          )
+        )
+      )
+    )
+  )
+  (Declaration 7:1
+    (Specifiers 7:1
+      (TypeSpecifier 7:1 "int")
+    )
+    (InitDeclarator 7:5
+      (Declarator 7:5
+        (Nested 7:5
+          (Declarator 7:6
+            (Pointer 7:6)
+            (Name 7:7 "function_pointer")
+          )
+        )
+        (Function 7:24
+          (Parameter 7:25
+            (Specifiers 7:25
+              (TypeSpecifier 7:25 "int")
+            )
+          )
+          (Parameter 7:30
+            (Specifiers 7:30
+              (TypeSpecifier 7:30 "char")
+            )
+            (Declarator 7:35
+              (Pointer 7:35)
+            )
+          )
+        )
+      )
+    )
+  )
+  (Declaration 8:1
+    (Specifiers 8:1
+      (TypeSpecifier 8:1 "char")
+    )
+    (InitDeclarator 8:6
+      (Declarator 8:6
+        (Pointer 8:6)
+        (Pointer 8:7)
+        (Name 8:8 "argv_like")
+      )
+    )
+  )
+  (Declaration 9:1
+    (Specifiers 9:1
+      (Qualifier 9:1 "const")
+      (Qualifier 9:7 "volatile")
+      (TypeSpecifier 9:16 "int")
+    )
+    (InitDeclarator 9:20
+      (Declarator 9:20
+        (Name 9:20 "qualified")
+      )
+      (Integer 9:32 "1")
+    )
+  )
+  (Declaration 10:1
+    (Specifiers 10:1
+      (StorageClass 10:1 "static")
+      (TypeSpecifier 10:8 "int")
+    )
+    (InitDeclarator 10:12
+      (Declarator 10:12
+        (Name 10:12 "file_static")
+      )
+    )
+  )
+  (Declaration 11:1
+    (Specifiers 11:1
+      (StorageClass 11:1 "extern")
+      (TypeSpecifier 11:8 "int")
+    )
+    (InitDeclarator 11:12
+      (Declarator 11:12
+        (Name 11:12 "declared_elsewhere")
+      )
+    )
+  )
+  (Declaration 12:1
+    (Specifiers 12:1
+      (TypeSpecifier 12:1 "int")
+    )
+    (InitDeclarator 12:5
+      (Declarator 12:5
+        (Name 12:5 "sized")
+        (Array 12:10)
+      )
+      (InitializerList 12:15
+        (Integer 12:17 "1")
+        (Integer 12:20 "2")
+        (Integer 12:23 "3")
+      )
+    )
+  )
+  (Declaration 13:1
+    (Specifiers 13:1
+      (TypeSpecifier 13:1 "unsigned")
+      (TypeSpecifier 13:10 "long")
+      (TypeSpecifier 13:15 "long")
+    )
+    (InitDeclarator 13:20
+      (Declarator 13:20
+        (Name 13:20 "wide")
+      )
+    )
+  )
+  (Declaration 14:1
+    (Specifiers 14:1
+      (TypeSpecifier 14:1 "long")
+      (TypeSpecifier 14:6 "double")
+    )
+    (InitDeclarator 14:13
+      (Declarator 14:13
+        (Name 14:13 "extended")
+      )
+    )
+  )
+  (Declaration 15:1
+    (Specifiers 15:1
+      (TypeSpecifier 15:1 "short")
+      (TypeSpecifier 15:7 "int")
+    )
+    (InitDeclarator 15:11
+      (Declarator 15:11
+        (Name 15:11 "small")
+      )
+    )
+  )
+  (Declaration 16:1
+    (Specifiers 16:1
+      (TypeSpecifier 16:1 "signed")
+      (TypeSpecifier 16:8 "char")
+    )
+    (InitDeclarator 16:13
+      (Declarator 16:13
+        (Name 16:13 "tiny")
+      )
+    )
+  )
+  (Declaration 17:1
+    (Specifiers 17:1
+      (TypeSpecifier 17:1 "unsigned")
+    )
+    (InitDeclarator 17:10
+      (Declarator 17:10
+        (Name 17:10 "u")
+      )
+    )
+  )
+  (Declaration 18:1
+    (Specifiers 18:1
+      (TypeSpecifier 18:1 "long")
+      (TypeSpecifier 18:6 "long")
+      (TypeSpecifier 18:11 "int")
+    )
+    (InitDeclarator 18:15
+      (Declarator 18:15
+        (Name 18:15 "ll")
+      )
+    )
+  )
+  (Declaration 19:1
+    (Specifiers 19:1
+      (TypeSpecifier 19:1 "_Bool")
+    )
+    (InitDeclarator 19:7
+      (Declarator 19:7
+        (Name 19:7 "flag")
+      )
+    )
+  )
+  (Declaration 20:1
+    (Specifiers 20:1
+      (TypeSpecifier 20:1 "void")
+    )
+    (InitDeclarator 20:6
+      (Declarator 20:6
+        (Nested 20:6
+          (Declarator 20:7
+            (Pointer 20:7)
+            (Name 20:8 "handlers")
+            (Array 20:16
+              (Integer 20:17 "4")
+            )
+          )
+        )
+        (Function 20:20
+          (Parameter 20:21
+            (Specifiers 20:21
+              (TypeSpecifier 20:21 "int")
+            )
+          )
+        )
+      )
+    )
+  )
+  (Declaration 21:1
+    (Specifiers 21:1
+      (TypeSpecifier 21:1 "int")
+    )
+    (InitDeclarator 21:5
+      (Declarator 21:5
+        (Nested 21:5
+          (Declarator 21:6
+            (Pointer 21:6)
+            (Nested 21:7
+              (Declarator 21:8
+                (Pointer 21:8)
+                (Name 21:9 "nested")
+              )
+            )
+            (Function 21:16
+              (Parameter 21:17
+                (Specifiers 21:17
+                  (TypeSpecifier 21:17 "void")
+                )
+              )
+            )
+          )
+        )
+        (Array 21:23
+          (Integer 21:24 "2")
+        )
+      )
+    )
+  )
+  (Declaration 22:1
+    (Specifiers 22:1
+      (TypeSpecifier 22:1 "int")
+    )
+    (InitDeclarator 22:5
+      (Declarator 22:5
+        (Pointer 22:5
+          (Qualifier 22:6 "restrict")
+        )
+        (Name 22:15 "restricted")
+      )
+    )
+  )
+  (Declaration 23:1
+    (Specifiers 23:1
+      (Qualifier 23:1 "_Atomic")
+      (TypeSpecifier 23:9 "int")
+    )
+    (InitDeclarator 23:13
+      (Declarator 23:13
+        (Name 23:13 "atomic_int")
+      )
+    )
+  )
+  (Declaration 24:1
+    (Specifiers 24:1
+      (Atomic 24:1
+        (TypeName 24:9
+          (Specifiers 24:9
+            (TypeSpecifier 24:9 "long")
+          )
+        )
+      )
+    )
+    (InitDeclarator 24:15
+      (Declarator 24:15
+        (Name 24:15 "atomic_long")
+      )
+    )
+  )
+  (Declaration 25:1
+    (Specifiers 25:1
+      (Alignas 25:1
+        (Integer 25:10 "16")
+      )
+      (TypeSpecifier 25:14 "char")
+    )
+    (InitDeclarator 25:19
+      (Declarator 25:19
+        (Name 25:19 "aligned")
+        (Array 25:26
+          (Integer 25:27 "16")
+        )
+      )
+    )
+  )
+  (Declaration 26:1
+    (Specifiers 26:1
+      (Alignas 26:1
+        (TypeName 26:10
+          (Specifiers 26:10
+            (TypeSpecifier 26:10 "double")
+          )
+        )
+      )
+      (TypeSpecifier 26:18 "char")
+    )
+    (InitDeclarator 26:23
+      (Declarator 26:23
+        (Name 26:23 "aligned_as_type")
+        (Array 26:38
+          (Integer 26:39 "8")
+        )
+      )
+    )
+  )
+  (Declaration 27:1
+    (Specifiers 27:1
+      (StorageClass 27:1 "_Thread_local")
+      (StorageClass 27:15 "static")
+      (TypeSpecifier 27:22 "int")
+    )
+    (InitDeclarator 27:26
+      (Declarator 27:26
+        (Name 27:26 "per_thread")
+      )
+    )
+  )
+  (Declaration 28:1
+    (Specifiers 28:1
+      (FunctionSpecifier 28:1 "_Noreturn")
+      (TypeSpecifier 28:11 "void")
+    )
+    (InitDeclarator 28:16
+      (Declarator 28:16
+        (Name 28:16 "stop")
+        (Function 28:20
+          (Parameter 28:21
+            (Specifiers 28:21
+              (TypeSpecifier 28:21 "void")
+            )
+          )
+        )
+      )
+    )
+  )
+  (FunctionDefinition 29:1
+    (Specifiers 29:1
+      (FunctionSpecifier 29:1 "inline")
+      (StorageClass 29:8 "static")
+      (TypeSpecifier 29:15 "int")
+    )
+    (Declarator 29:19
+      (Name 29:19 "square")
+      (Function 29:25
+        (Parameter 29:26
+          (Specifiers 29:26
+            (TypeSpecifier 29:26 "int")
+          )
+          (Declarator 29:30
+            (Name 29:30 "x")
+          )
+        )
+      )
+    )
+    (Compound 29:33
+      (Return 29:35
+        (Binary 29:44 "*"
+          (Identifier 29:42 "x")
+          (Identifier 29:46 "x")
+        )
+      )
+    )
+  )
+  (StaticAssert 30:1
+    (Binary 30:28 ">="
+      (SizeofType 30:16
+        (TypeName 30:23
+          (Specifiers 30:23
+            (TypeSpecifier 30:23 "int")
+          )
+        )
+      )
+      (Integer 30:31 "2")
+    )
+    (String 30:34 "\"int has at least 16 bits\"")
+  )
+  (Declaration 31:1
+    (Specifiers 31:1
+      (TypeSpecifier 31:1 "int")
+    )
+    (InitDeclarator 31:5
+      (Declarator 31:5
+        (Name 31:5 "a")
+      )
+    )
+    (InitDeclarator 31:8
+      (Declarator 31:8
+        (Pointer 31:8)
+        (Name 31:9 "b")
+      )
+    )
+    (InitDeclarator 31:12
+      (Declarator 31:12
+        (Name 31:12 "c")
+        (Array 31:13
+          (Integer 31:14 "2")
+        )
+      )
+    )
+    (InitDeclarator 31:18
+      (Declarator 31:18
+        (Nested 31:18
+          (Declarator 31:19
+            (Pointer 31:19)
+            (Name 31:20 "d")
+          )
+        )
+        (Function 31:22
+          (Parameter 31:23
+            (Specifiers 31:23
+              (TypeSpecifier 31:23 "void")
+            )
+          )
+        )
+      )
+    )
+  )
+  (Declaration 32:1
+    (Specifiers 32:1
+      (Qualifier 32:1 "const")
+      (TypeSpecifier 32:7 "char")
+    )
+    (InitDeclarator 32:12
+      (Declarator 32:12
+        (Pointer 32:12
+          (Qualifier 32:13 "const")
+        )
+        (Name 32:19 "names")
+        (Array 32:24)
+      )
+      (InitializerList 32:29
+        (String 32:31 "\"a\"")
+        (String 32:36 "\"b\"")
+      )
+    )
+  )
+  (Declaration 33:1
+    (Specifiers 33:1
+      (TypeSpecifier 33:1 "void")
+    )
+    (InitDeclarator 33:6
+      (Declarator 33:6
+        (Name 33:6 "takes")
+        (Function 33:11
+          (Parameter 33:12
+            (Specifiers 33:12
+              (TypeSpecifier 33:12 "int")
+            )
+            (Declarator 33:16
+              (Name 33:16 "n")
+            )
+          )
+          (Parameter 33:19
+            (Specifiers 33:19
+              (TypeSpecifier 33:19 "int")
+            )
+            (Declarator 33:23
+              (Name 33:23 "a")
+              (Array 33:24
+                (StorageClass 33:25 "static")
+                (Integer 33:32 "10")
+              )
+            )
+          )
+          (Parameter 33:37
+            (Specifiers 33:37
+              (TypeSpecifier 33:37 "int")
+            )
+            (Declarator 33:41
+              (Name 33:41 "m")
+              (Array 33:42
+                (Qualifier 33:43 "const")
+              )
+            )
+          )
+          (Parameter 33:51
+            (Specifiers 33:51
+              (TypeSpecifier 33:51 "int")
+            )
+            (Declarator 33:55
+              (Name 33:55 "q")
+              (Array 33:56 "*")
+            )
+          )
+        )
+      )
+    )
+  )
+  (Declaration 34:1
+    (Specifiers 34:1
+      (TypeSpecifier 34:1 "void")
+    )
+    (InitDeclarator 34:6
+      (Declarator 34:6
+        (Name 34:6 "vla_parameter")
+        (Function 34:19
+          (Parameter 34:20
+            (Specifiers 34:20
+              (TypeSpecifier 34:20 "int")
+            )
+            (Declarator 34:24
+              (Name 34:24 "n")
+            )
+          )
+          (Parameter 34:27
+            (Specifiers 34:27
+              (TypeSpecifier 34:27 "int")
+            )
+            (Declarator 34:31
+              (Name 34:31 "grid")
+              (Array 34:35
+                (Identifier 34:36 "n")
+              )
+              (Array 34:38
+                (Identifier 34:39 "n")
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+  (Declaration 35:1
+    (Specifiers 35:1
+      (TypeSpecifier 35:1 "int")
+    )
+    (InitDeclarator 35:5
+      (Declarator 35:5
+        (Name 35:5 "one_more")
+        (Function 35:13
+          (Parameter 35:14
+            (Specifiers 35:14
+              (TypeSpecifier 35:14 "int")
+            )
+            (Declarator 35:18
+              (Nested 35:18
+                (Declarator 35:19
+                  (Pointer 35:19)
+                )
+              )
+              (Function 35:21
+                (Parameter 35:22
+                  (Specifiers 35:22
+                    (TypeSpecifier 35:22 "int")
+                  )
+                )
+              )
+            )
+          )
+          (Parameter 35:28
+            (Specifiers 35:28
+              (TypeSpecifier 35:28 "int")
+            )
+            (Declarator 35:32
+              (Nested 35:32
+                (Declarator 35:33
+                  (Pointer 35:33)
+                  (Array 35:34
+                    (Integer 35:35 "2")
+                  )
+                )
+              )
+              (Function 35:38
+                (Parameter 35:39
+                  (Specifiers 35:39
+                    (TypeSpecifier 35:39 "void")
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+  (Declaration 36:1
+    (Specifiers 36:1
+      (TypeSpecifier 36:1 "float")
+    )
+    (InitDeclarator 36:7
+      (Declarator 36:7
+        (Name 36:7 "f1")
+      )
+    )
+  )
+  (Declaration 36:11
+    (Specifiers 36:11
+      (TypeSpecifier 36:11 "double")
+    )
+    (InitDeclarator 36:18
+      (Declarator 36:18
+        (Name 36:18 "d1")
+      )
+    )
+  )
+  (Declaration 36:22
+    (Specifiers 36:22
+      (TypeSpecifier 36:22 "char")
+    )
+    (InitDeclarator 36:27
+      (Declarator 36:27
+        (Name 36:27 "c1")
+      )
+    )
+  )
+  (Declaration 37:1
+    (Specifiers 37:1
+      (TypeSpecifier 37:1 "signed")
+    )
+    (InitDeclarator 37:8
+      (Declarator 37:8
+        (Name 37:8 "s1")
+      )
+    )
+  )
+  (Declaration 37:12
+    (Specifiers 37:12
+      (TypeSpecifier 37:12 "long")
+    )
+    (InitDeclarator 37:17
+      (Declarator 37:17
+        (Name 37:17 "l1")
+      )
+    )
+  )
+  (Declaration 37:21
+    (Specifiers 37:21
+      (TypeSpecifier 37:21 "unsigned")
+      (TypeSpecifier 37:30 "short")
+    )
+    (InitDeclarator 37:36
+      (Declarator 37:36
+        (Name 37:36 "us1")
+      )
+    )
+  )
+)

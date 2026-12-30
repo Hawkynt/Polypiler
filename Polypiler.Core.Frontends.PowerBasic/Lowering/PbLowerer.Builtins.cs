@@ -89,7 +89,7 @@ internal sealed partial class PbLowerer {
         return new(arguments.Select(code => (IrExpr)Intrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, new IrConvert(IrType.U16, this.Index(code)))).Aggregate(Concat), PbType.String);
       case "SPACE$":
         Arity(1);
-        return new(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, new IrStrConst(" "), Clamped(Count(0).Expr)), PbType.String);
+        return this.Limited(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, new IrStrConst(" "), Clamped(Count(0).Expr)));
       case "STRING$": {
         Arity(2);
         var count = Clamped(Count(0).Expr);
@@ -97,12 +97,12 @@ internal sealed partial class PbLowerer {
         IrExpr unit = filler.Type.IsString
           ? filler.Expr is IrStrConst { Value.Length: 1 } single ? single : Intrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, Intrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, filler.Expr, Int32(0)))
           : Intrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, new IrConvert(IrType.U16, this.Converted(filler, PbType.Long, at)));
-        return new(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, unit, count), PbType.String);
+        return this.Limited(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, unit, count));
       }
 
       case "REPEAT$":
         Arity(2);
-        return new(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, Text(1).Expr, Clamped(Count(0).Expr)), PbType.String);
+        return this.Limited(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, Text(1).Expr, Clamped(Count(0).Expr)));
       case "LEFT$":
         Arity(2);
         return this.CallHelper("PlyLeft", Text(0), Count(1));
@@ -299,10 +299,12 @@ internal sealed partial class PbLowerer {
   /// <summary><c>STR$</c>: the sign slot and the digits of an integer, the significant digits of a real.</summary>
   private PbValue NumberText(PbValue value) {
     // A QUAD and the full value of an integer sum print through the formatter of the reals, as the x87
-    // holds them (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, docs/QUIRKS.md).
+    // holds them (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, docs/QUIRKS.md); pb36 writes
+    // every digit of a QUAD (Hawkynt/PB-Compiler@5db87d643d1250588ca1315018218ce1c33f038e, docs/PB36-LANGUAGE.md,
+    // ExactIntegerText).
     if (value.Type.Shown == PbKind.Single || value.Type.Kind == PbKind.Single && value.Expr.Type == IrType.F64)
       return this.CallHelper("PlyStrWide", value);
-    if (value.Type.IsInteger && (value.Type.Kind == PbKind.Quad || value.Type.Shown is not null))
+    if (value.Type.IsInteger && (value.Type.Kind == PbKind.Quad && !this.ExactText || value.Type.Shown is not null))
       return this.CallHelper("PlyStrDouble", value);
     if (value.Type.IsInteger) {
       if (value.Expr is IrConst constant && value.Type.Kind != PbKind.Dword)
@@ -343,7 +345,7 @@ internal sealed partial class PbLowerer {
   /// <summary>The helpers' procedures by name, parsed once.</summary>
   private static Dictionary<string, PbProcedure> HelperProcedures {
     get {
-      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbMemoryHelpers.Source + PbFileHelpers.Source + PbUsingHelpers.Source + PbRuntimeHelpers.Source + PbStringHelpers.Source, _ => null));
+      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbMemoryHelpers.Source + PbFileHelpers.Source + PbUsingHelpers.Source + PbRuntimeHelpers.Source + PbStringHelpers.Source + PbAsmHelpers.Source, _ => null));
       return _helperProgram.Statements.OfType<PbProcedure>().ToDictionary(procedure => procedure.Name, StringComparer.OrdinalIgnoreCase);
     }
   }

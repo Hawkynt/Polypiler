@@ -20,5 +20,5 @@ Feature: Go backend: copies nobody needs
 
     Examples:
       | kept      | text                        |
-      |           | a := *made(n)               |
+      |           | a := made(n)                |
       | held = l; | a := slices.Clone(*made(n)) |
