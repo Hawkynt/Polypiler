@@ -42,11 +42,11 @@ internal sealed partial class Lowering {
 
     var start = range.LeftOperand is null ? Zero(IrType.I32) : this.TextEnd(range.LeftOperand, again);
     if (range.RightOperand is null)
-      return Str(IrIntrinsicOp.StrSubstring, IrType.String, first, start);
+      return this.TextPart(first, start);
 
     var (begin, from) = this.Bound(start);
     var end = this.TextEnd(range.RightOperand, again);
-    return Str(IrIntrinsicOp.StrSubstring, IrType.String, first, begin, from is IrConst { Value: 0 } ? end : new IrBinary(IrBinaryOp.Subtract, end, from));
+    return this.TextPart(first, begin, from is IrConst { Value: 0 } ? end : new IrBinary(IrBinaryOp.Subtract, end, from));
 
     static bool IsFromEnd(ExpressionSyntax? end) => end is not null && Bare(end).IsKind(SyntaxKind.IndexExpression);
   }
