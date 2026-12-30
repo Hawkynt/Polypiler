@@ -5,7 +5,7 @@ Feature: Go backend: sources of the tests of the frontends
   (#4514), the operands of a copied range run from the left (#4515), undefined is told from null (#4516), and two tests of
   one value around a flag are written so that the compiler does not join them wrongly (#4517). A list a function makes at
   every call is none a loop beside it goes over (#4521). A row of an array of arrays that may be missing is asked for null
-  (#4523), and so is every array where a module tells a null reference from an index outside an array (#4527).
+  (#4523), one a list or a map holds as well (#4528), and so is every array where a module tells a null reference from an index outside an array (#4527).
 
   Scenario: The highest bit of a negative number
     Given the Kotlin source "fun f(a: Int): Int = Integer.highestOneBit(a)"
@@ -154,3 +154,25 @@ Feature: Go backend: sources of the tests of the frontends
   Scenario: A list beside an array is still refused
     Given the C# source "using System; using System.Collections.Generic; public static class S { public static int F(List<int> a, int[] b, int k) { try { return a[k] + b[k]; } catch (IndexOutOfRangeException) { return 1; } } }"
     Then Go refuses it with "PLY2160"
+
+  Scenario: The length of a missing array of a list
+    Given the C# source "using System; using System.Collections.Generic; public static class S { public static int F(int i) { var l = new List<int[]> { new[] { 2 }, null }; return l[i].Length; } }"
+    When it is translated to Go
+    Then "F" of 0 is "1" and of 1 is "trap: null reference"
+
+  Scenario: The value of a map that is no array
+    Given the C# source "using System; using System.Collections.Generic; public static class S { public static int F(int i) { var d = new Dictionary<int, int[]>(); d[0] = new[] { 2, 3 }; d[1] = null; return d[i].Length * 2; } }"
+    When it is translated to Go
+    Then "F" of 0 is "4" and of 1 is "trap: null reference"
+
+  Scenario: Arrays of a list that are never missing
+    Given the C# source "using System; using System.Collections.Generic; public static class S { public static int F(int i) { var l = new List<int[]> { new[] { 2 }, new[] { 3, 4 } }; return l[i].Length; } }"
+    When it is translated to Go
+    Then the package does not contain "plyNotNil"
+    And "F" of 0 is "1" and of 1 is "2"
+
+  Scenario: A missing array of one list says nothing of another
+    Given the C# source "using System; using System.Collections.Generic; public static class S { static void P(List<int[]> a) => a.Add(null); public static int F(int i) { var l = new List<int[]> { new[] { 2 }, new[] { 3, 4 } }; var m = new List<int[]> { new[] { 5 } }; P(m); return l[i].Length * 10 + m[i].Length; } }"
+    When it is translated to Go
+    Then the package contains "len(l[i])"
+    And "F" of 0 is "11" and of 1 is "trap: null reference"

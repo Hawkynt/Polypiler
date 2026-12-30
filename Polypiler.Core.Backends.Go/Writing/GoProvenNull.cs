@@ -86,6 +86,8 @@ internal sealed class GoProvenNull {
     IrBlockValue block => this.PlacesOf(block.Value),
     IrArrayLoad { Type: { IsString: true } or { IsArray: true }, Index: var index } load when IrTree.Nodes(index).All(node => node is IrLocalRef or IrConst or IrConvert or IrUnary or IrBinary)
       => this.PlacesOf(load.Array).Where(place => place.Index is null).Select(place => place with { Index = index }),
+    IrCollection { Type.IsArray: true, Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet, Arguments: [var held, var key] } when IrTree.Nodes(key).All(node => node is IrLocalRef or IrConst or IrStrConst or IrConvert or IrUnary or IrBinary)
+      => this.PlacesOf(held).Where(place => place.Index is null).Select(place => place with { Index = key }),
     _ => []
   };
 
@@ -122,6 +124,13 @@ internal sealed class GoProvenNull {
   /// <summary>Forgets every element: the array of a store may be the one of any place. No operation of the library writes a string or a row.</summary>
   private static void ForgetElements(IrStore store, State state) {
     if (store.Value.Type is { IsString: true } or { IsArray: true })
+      state.Places.RemoveWhere(place => place.Index is not null);
+  }
+
+  /// <summary>Forgets every element where an operation gives a list or a map other arrays at a place it has (#4528); one added at its end moves none.</summary>
+  private static void ForgetHeld(IrExpr node, State state) {
+    if (node is IrCollection { Op: IrCollectionOp.ListSet or IrCollectionOp.ListInsert or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear
+      or IrCollectionOp.MapPut or IrCollectionOp.MapRemove or IrCollectionOp.MapClear } operation && operation.Arguments[0].Type.Element is { IsArray: true })
       state.Places.RemoveWhere(place => place.Index is not null);
   }
 
@@ -234,11 +243,13 @@ internal sealed class GoProvenNull {
     foreach (var operand in IrTree.Operands(expression))
       this.Expression(operand, state);
 
-    if (expression is IrLocalRef or IrFieldLoad or IrGlobalRef or IrArrayLoad && IsTracked(expression.Type))
+    if (expression is IrLocalRef or IrFieldLoad or IrGlobalRef or IrArrayLoad or IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } && IsTracked(expression.Type))
       (this.PlacesOf(expression).Any(state.Places.Contains) ? this._proven : this._open).Add(expression);
 
     if (Calls(expression))
       ForgetShared(state);
+
+    ForgetHeld(expression, state);
 
     if (expression is IrStep { Target: IrLocalRef stepped })
       ForgetLocal(stepped.Local, state);
@@ -419,6 +430,8 @@ internal sealed class GoProvenNull {
 
         if (Calls(node))
           ForgetShared(state);
+
+        ForgetHeld(node, state);
       }
     }
   }

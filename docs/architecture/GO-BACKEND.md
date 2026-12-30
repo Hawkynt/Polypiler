@@ -429,7 +429,13 @@ The rows of an array of arrays need no other type to be missing, so all rows of 
 literal, a store or a test in the module says that a row of `[][]int32` may be `null`, every such row is asked for it where
 it is measured or indexed and nothing has shown it before. A module that has none is written without a check. The check stands behind what
 the index and the stored value call, as the trap does: `t := h(1)`, `plyNotNilInt32s(a[n])[t] = x`. The rows of a new array
-that no store fills are not found; the C# frontend refuses `new int[n][]`. Nor is a missing array that a list or a map holds (#4528).
+that no store fills are not found; the C# frontend refuses `new int[n][]`.
+Lists and maps of arrays share what is known of their arrays only where they may be one (#4528), like arrays of strings: one
+the module gives a `null` is asked for it at a length, `len(plyNotNilInt32s(l[i]))`, and any other list of the type stays `len(l[i])`.
+One that goes where this is not followed, such as another collection or a function value, is one with all such of its type.
+The places JavaScript's `new Array(n)` and a store behind the end of a list leave until something is stored there are not asked, like
+the rows of a new array: 34 packages of Cipher make such lists and fill them. An element is read and stored without the check, `l[i][j]`: Go panics for it with a text of its own. The value
+`TryGetValue` leaves for a missing key is not asked.
 What is proven of `a[i]` holds until a variable in it is written, an element of any array of strings is
 stored, or a function is called.
 

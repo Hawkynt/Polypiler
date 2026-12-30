@@ -152,6 +152,7 @@ internal sealed partial class GoNullness {
     IrMethodCall call => this.ResultOf(call.Method.Function),
     IrInvoke { Type.IsArray: true } invoke => Of(invoke.Callee.Type, Result),
     IrArrayLoad load => this.StoredIn(function, load.Array),
+    IrCollection { Type.IsArray: true, Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } read => this.HeldIn(function, read.Arguments[0]),
     IrRefLoad load => this.Of(function, load.Reference),
     IrVariantValue { Tag: IrVariantTag.String } => _texts,
     _ => null
@@ -195,6 +196,9 @@ internal sealed partial class GoNullness {
 
         foreach (var made in IrTree.Nodes(initializer).OfType<IrIntrinsic>())
           this.GiveElements(Package, made, given);
+
+        foreach (var made in IrTree.Nodes(initializer).OfType<IrCollection>())
+          this.GiveHeld(Package, made, given, values);
 
         given.AddRange(IrTree.Nodes(initializer).OfType<IrVariantOf>().Where(made => made.Tag == IrVariantTag.String).Select(made => (Package, made.Value!, _texts)));
       }
@@ -278,6 +282,7 @@ internal sealed partial class GoNullness {
     var statements = GoProvenNull.Statements(body).ToList();
     // The element of a list or a sequence of strings, a key and a value of a map is never null, so a test of it says nothing about the variable.
     var elements = statements.OfType<IrForEachCollection>().SelectMany(loop => new[] { loop.Element, loop.Value }).Concat(statements.OfType<IrForEachSequence>().Select(loop => loop.Element)).OfType<IrLocal>().Where(element => element.Type.IsString).ToHashSet();
+    var holes = Holes(function.Name, statements);
     foreach (var statement in statements) {
       switch (statement) {
         case IrDeclare declaration:
@@ -298,9 +303,18 @@ internal sealed partial class GoNullness {
         case IrStore store when this.StoredIn(function.Name, store.Array) is { } stored:
           Give(store.Value, stored);
           break;
-        // The sequence may go through the rows of an array.
+        // The sequence may go through the rows of an array, or through what a generator gives.
         case IrForEachSequence { Element: { Type.IsArray: true } element }:
           values.Add((RowsOf(element.Type), this.Of(function.Name, element)));
+          values.Add((YieldedOf(element.Type), this.Of(function.Name, element)));
+          break;
+        case IrYield { Value: { Type.IsArray: true } yielded }:
+          Give(yielded, YieldedOf(yielded.Type));
+          break;
+        case IrForEachCollection { Collection: var held } loop when this.HeldIn(function.Name, held) is { } arrays:
+          if ((held.Type.IsList ? loop.Element : loop.Value) is { } holds)
+            values.Add((arrays, this.Of(function.Name, holds)));
+
           break;
         case IrReturn result when closure is null:
           Give(result.Value, this.ResultOf(function.Name));
@@ -333,6 +347,9 @@ internal sealed partial class GoNullness {
           case IrIntrinsic made:
             this.GiveElements(function.Name, made, given);
             break;
+          case IrCollection operation when !holes.Contains(operation):
+            this.GiveHeld(function.Name, operation, given, values);
+            break;
           case IrVariantOf { Tag: IrVariantTag.String, Value: var text }:
             Give(text, _texts);
             break;
@@ -360,6 +377,39 @@ internal sealed partial class GoNullness {
   private void GiveElements(string function, IrIntrinsic made, List<(string, IrExpr, Fact)> given) {
     if (made.Op == IrIntrinsicOp.ArrayOf && this.StoredIn(function, made) is { } elements)
       given.AddRange(made.Arguments.Select(argument => (function, argument, elements)));
+  }
+
+  /// <summary>
+  /// The additions of <c>null</c> that only make a list longer by places the module has yet to store into (#4528), as a new
+  /// array has them: those of the function the JavaScript frontend writes for <c>new Array(n)</c>, whose loop may be
+  /// unrolled, and that of the loop in front of a store behind the end of a list.
+  /// </summary>
+  private static HashSet<IrExpr> Holes(string function, IEnumerable<IrStmt> statements) {
+    var added = function.StartsWith("$nulls", StringComparison.Ordinal) ? statements : statements.OfType<IrWhile>().Where(IsPadding).Select(loop => loop.Body.Statements[0]);
+    return new(added.OfType<IrExprStmt>().Select(statement => statement.Expression).Where(IsNullAdded), ReferenceEqualityComparer.Instance);
+  }
+
+  private static bool IsNullAdded(IrExpr expression) => expression is IrCollection { Op: IrCollectionOp.ListAdd, Arguments: [_, IrNull] };
+
+  /// <summary>Whether a loop does nothing but add to the list whose length it asks for.</summary>
+  private static bool IsPadding(IrWhile loop) => loop is {
+    Condition: IrBinary { Op: IrBinaryOp.Less, Left: IrCollection { Op: IrCollectionOp.ListCount, Arguments: [var counted] } },
+    Body.Statements: [IrExprStmt { Expression: IrCollection { Op: IrCollectionOp.ListAdd, Arguments: [var list, _] } }]
+  } && counted == list;
+
+  /// <summary>Gives what an operation puts into a list or a map of arrays to the arrays it holds, and what a copy takes out of it to the rows of the copy (#4528).</summary>
+  private void GiveHeld(string function, IrCollection operation, List<(string, IrExpr, Fact)> given, HashSet<(Fact, Fact)> values) {
+    var makes = IrCollections.Constructs(operation.Op);
+    if ((makes ? operation : operation.Arguments[0]) is var collection && this.HeldIn(function, collection) is not { } held)
+      return;
+
+    var arrays = collection.Type.Element!;
+    if (operation.Op == IrCollectionOp.ListFromArray)
+      values.Add((RowsOf(arrays), held));
+    else if (operation.Op == IrCollectionOp.ListCopyToArray)
+      values.Add((held, RowsOf(arrays)));
+    else if (operation.Op is IrCollectionOp.ListOf or IrCollectionOp.ListSet or IrCollectionOp.ListAdd or IrCollectionOp.ListInsert or IrCollectionOp.MapPut or IrCollectionOp.MapAdd or IrCollectionOp.MapTryAdd)
+      given.AddRange(operation.Arguments.Skip(makes ? 0 : 1).Where(argument => argument.Type.IsArray).Select(argument => (function, argument, held)));
   }
 
   private void Test(string function, IrExpr tested, HashSet<IrLocal> elements) {
