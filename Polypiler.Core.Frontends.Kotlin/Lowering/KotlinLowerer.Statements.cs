@@ -82,6 +82,9 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   /// <summary><c>val (a, b) = value</c>: the value once, then each name its <c>componentN()</c>, in order.</summary>
   private void Destructure(KDestructuring destructuring, List<IrStmt> into) {
+    if (this.DestructureMatch(destructuring, into))
+      return;
+
     var value = this.Expression(destructuring.Initializer, null);
     if (this.ContainerOf(value.Type) is not { } container)
       throw Refuse(KotlinFrontend.Type, destructuring, $"the destructuring of a {value.Type} is outside the imported subset");
@@ -460,7 +463,12 @@ internal sealed partial class KotlinLowerer {
 
   #region Assignments
 
-  private void Assignment(KAssignment assignment, List<IrStmt> into) {
+  private void Assignment(KAssignment assignment, List<IrStmt> into) => this.Ordered([.. PlaceOperands(assignment.Target), assignment.Value], () => {
+    this.AssignmentInOrder(assignment, into);
+    return 0;
+  });
+
+  private void AssignmentInOrder(KAssignment assignment, List<IrStmt> into) {
     var op = assignment.Operator == "=" ? null : assignment.Operator[..^1];
     if (op is not null && (this.CollectionAdd(assignment, into) || this.OperatorAssign(assignment, op, into)))
       return;
@@ -546,6 +554,10 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>x op= value</c>: <c>x = x op value</c>, whose type must be the variable's - Kotlin has no narrowing compound assignment.</summary>
   private IrExpr Compound(string op, IrExpr current, KExpression value, IrType type, KNode at) {
+    // The value read before a jump of the operand's is the one Kotlin combines, whatever runs up to there (#3567).
+    if (this.HoldsJump(value))
+      current = new IrLocalRef(this.Frozen(current, "current"));
+
     var combined = (current.Type.IsObject ? this.OperatorBinary(current, op, value, at) : null) ?? this.Operator(current, op, this.Expression(value, type), at);
     if (combined.Type != type)
       throw Refuse(KotlinFrontend.Scalar, at, $"'{op}=' gives a {combined.Type}, which the {type} it assigns cannot hold without a conversion");
