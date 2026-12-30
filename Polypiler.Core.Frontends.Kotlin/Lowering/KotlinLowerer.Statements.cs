@@ -82,7 +82,15 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   /// <summary><c>val (a, b) = value</c>: the value once, then each name its <c>componentN()</c>, in order.</summary>
   private void Destructure(KDestructuring destructuring, List<IrStmt> into) {
+    if (this.DestructureMatch(destructuring, into))
+      return;
+
     var value = this.Expression(destructuring.Initializer, null);
+    if (value.Type.IsList) {
+      this.DestructureList(destructuring, this.Value(value), into);
+      return;
+    }
+
     if (this.ContainerOf(value.Type) is not { } container)
       throw Refuse(KotlinFrontend.Type, destructuring, $"the destructuring of a {value.Type} is outside the imported subset");
 
@@ -115,6 +123,31 @@ internal sealed partial class KotlinLowerer {
     }
   }
 
+  /// <summary>
+  /// <c>val (a, b) = list</c> (#4136): the list once, then each name <c>componentN()</c>, which is <c>get(N - 1)</c> and
+  /// throws <c>IndexOutOfBoundsException</c> past the end. The library declares <c>component1()</c> to
+  /// <c>component5()</c> of a <c>List</c>, so six names or more are refused, as kotlinc refuses them.
+  /// </summary>
+  private void DestructureList(KDestructuring destructuring, IrExpr value, List<IrStmt> into) {
+    if (destructuring.Names.Count > ListComponents)
+      throw Refuse(KotlinFrontend.Function, destructuring, $"a List has no component{ListComponents + 1}()");
+
+    var list = this.Once(value, "destructured");
+    for (var index = 0; index < destructuring.Names.Count; ++index) {
+      if (destructuring.Names[index] == "_")
+        continue;
+
+      var local = this.NewLocal(destructuring.Names[index], value.Type.Element!);
+      var element = this.ListElement(list, Integer(index));
+      this.Flush(into);
+      into.Add(new IrDeclare(local, element));
+      this.Scope.Add(destructuring.Names[index], new Variable(local, destructuring.Mutable));
+    }
+  }
+
+  /// <summary>How many <c>componentN()</c> functions the library declares for a <c>List</c>.</summary>
+  private const int ListComponents = 5;
+
   private void Declare(KVariable variable, List<IrStmt> into) {
     var declared = variable.Type is { } type ? this.TypeOf(type) : null;
     if (variable.Initializer is null) {
@@ -128,6 +161,9 @@ internal sealed partial class KotlinLowerer {
       this.MarkChar(uninitialised, variable.Type);
       return;
     }
+
+    if (this.DeclareOperatingSystemName(variable, variable.Initializer, into))
+      return;
 
     if (this.Branching(variable.Initializer) && (declared ?? this.BranchType(variable.Initializer)) is { } branchType) {
       var target = this.NewLocal(variable.Name, branchType);
@@ -352,6 +388,10 @@ internal sealed partial class KotlinLowerer {
       case KCall { Callee: KName { Name: ("require" or "check") and var named } } call when call.Arguments.Count == 1 && !this.DeclaresFunction(named):
         this.Requirement(call, into);
         return;
+      case KCall { Callee: KName { Name: ("requireNotNull" or "checkNotNull") and var named } } call
+        when call.Arguments.Count == 1 && call.Arguments[0] is not (KNamedArgument or KSpread) && !this.DeclaresFunction(named):
+        this.RequiredStatement(call, into);
+        return;
       case KCall { Callee: KName { Name: "repeat" }, Trailing: { } body } call when call.Arguments.Count == 1:
         this.Repeat(call, body, into);
         return;
@@ -460,7 +500,12 @@ internal sealed partial class KotlinLowerer {
 
   #region Assignments
 
-  private void Assignment(KAssignment assignment, List<IrStmt> into) {
+  private void Assignment(KAssignment assignment, List<IrStmt> into) => this.Ordered([.. PlaceOperands(assignment.Target), assignment.Value], () => {
+    this.AssignmentInOrder(assignment, into);
+    return 0;
+  });
+
+  private void AssignmentInOrder(KAssignment assignment, List<IrStmt> into) {
     var op = assignment.Operator == "=" ? null : assignment.Operator[..^1];
     if (op is not null && (this.CollectionAdd(assignment, into) || this.OperatorAssign(assignment, op, into)))
       return;
@@ -546,6 +591,10 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary><c>x op= value</c>: <c>x = x op value</c>, whose type must be the variable's - Kotlin has no narrowing compound assignment.</summary>
   private IrExpr Compound(string op, IrExpr current, KExpression value, IrType type, KNode at) {
+    // The value read before a jump of the operand's is the one Kotlin combines, whatever runs up to there (#3567).
+    if (this.HoldsJump(value))
+      current = new IrLocalRef(this.Frozen(current, "current"));
+
     var combined = (current.Type.IsObject ? this.OperatorBinary(current, op, value, at) : null) ?? this.Operator(current, op, this.Expression(value, type), at);
     if (combined.Type != type)
       throw Refuse(KotlinFrontend.Scalar, at, $"'{op}=' gives a {combined.Type}, which the {type} it assigns cannot hold without a conversion");

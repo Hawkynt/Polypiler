@@ -46,10 +46,11 @@ public static partial class JavaScriptEmitter {
   /// </summary>
   private static Naming Named(IrModule module, JavaScriptProfile profile, JavaScriptCapabilities capabilities, FloatMode mode) {
     var sets = GenericSets(module);
+    var spelled = Spelled(module);
     var merged = sets.Select(set => set.Source).ToHashSet();
     for (var changed = sets.Count > 0; changed;) {
       changed = false;
-      var naming = new Naming(sets, merged, false);
+      var naming = new Naming(sets, merged, false, spelled);
       var writer = new Writer(profile, capabilities, mode) { Naming = naming };
       writer.Module(module);
       foreach (var (source, members) in sets.Where(set => merged.Contains(set.Source))) {
@@ -61,7 +62,27 @@ public static partial class JavaScriptEmitter {
       }
     }
 
-    return new Naming(sets, merged, true);
+    return new Naming(sets, merged, true, spelled);
+  }
+
+  /// <summary>
+  /// The names of the functions whose name in the IR is no identifier of JavaScript - an extension function of a
+  /// class, <c>P.twice</c>, the <c>equals</c> of a data class, <c>D.equals</c> - spelled with <c>$</c> for each dot,
+  /// <c>P$twice</c>, and a further <c>$</c> where the module already has that name (#4024).
+  /// </summary>
+  private static Dictionary<string, string> Spelled(IrModule module) {
+    var taken = module.Functions.Select(function => function.Name).Concat(module.ForeignFunctions.Select(function => function.Name))
+      .Concat(module.Types.Select(type => type.Name)).Concat(module.Globals.Select(global => global.Name)).Concat(module.Constants.Select(constant => constant.Name)).ToHashSet(StringComparer.Ordinal);
+    var spelled = new Dictionary<string, string>(StringComparer.Ordinal);
+    foreach (var function in module.Functions.Where(function => function.Name.Contains('.', StringComparison.Ordinal))) {
+      var name = function.Name.Replace('.', '$');
+      while (!taken.Add(name))
+        name += "$";
+
+      spelled[function.Name] = name;
+    }
+
+    return spelled;
   }
 
   /// <summary>How the members of the sets of a module are named, by their names in the IR.</summary>
@@ -70,7 +91,13 @@ public static partial class JavaScriptEmitter {
     /// <param name="sets">The sets.</param>
     /// <param name="merged">The source names of the sets whose members are one declaration.</param>
     /// <param name="final">Whether the declarations of a merged set are written once; while the sets are decided each member is written under a name of its own.</param>
-    public Naming(IReadOnlyList<(string Source, List<string> Members)> sets, IReadOnlySet<string> merged, bool final) {
+    /// <param name="spelled">The identifiers of the functions whose names are none, by their names in the IR.</param>
+    public Naming(IReadOnlyList<(string Source, List<string> Members)> sets, IReadOnlySet<string> merged, bool final, IReadOnlyDictionary<string, string>? spelled = null) {
+      foreach (var (name, identifier) in spelled ?? new Dictionary<string, string>()) {
+        this.References[name] = identifier;
+        this.Declared[name] = identifier;
+      }
+
       foreach (var (source, members) in sets) {
         var together = merged.Contains(source);
         foreach (var member in members) {

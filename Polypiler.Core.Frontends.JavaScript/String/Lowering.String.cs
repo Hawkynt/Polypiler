@@ -145,6 +145,10 @@ internal sealed partial class Lowering {
     if (type.IsDynamic)
       return this.Helper(JsHelpers.TypeOf, _str, this.Boxed(this.Evaluate(unary.Argument), unary.Argument));
 
+    // Of a BigInt or a Number the tag of the union tells (#3015).
+    if (type.IsBigOrNumber)
+      return this.Split(this.Evaluate(unary.Argument), member => new IrStrConst(member.Type.Kind == JsKind.BigInt ? "bigint" : "number"));
+
     var kind = type.Kind switch {
       JsKind.Boolean => "boolean",
       JsKind.Number => "number",
@@ -165,6 +169,9 @@ internal sealed partial class Lowering {
     // An operand with an effect is evaluated once, for the effect, and typeof tells the kind of what it gives (ECMA-262 §13.5.3); so
     // is one that may throw, a read of a property of what may be null or undefined, whose TypeError is the typeof's (#4205).
     var value = this.Expression(unary.Argument);
+    if (TestsClass(value) || ReadsThroughClassTest(value))
+      throw this.Unsupported(unary, $"typeof of {types.Text(unary.Argument)}, which only some of the classes below declare");
+
     var effect = IrTree.Nodes(value).Any(HasEffect);
     var throws = !effect && this.MayThrow(unary.Argument);
     IrExpr Constant() => effect || throws ? new IrBlockValue(new IrBlock([.. effect ? this.Discarded(value) : this.Kept(value)]), new IrStrConst(kind)) : new IrStrConst(kind);

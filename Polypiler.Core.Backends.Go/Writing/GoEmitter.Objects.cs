@@ -6,15 +6,18 @@ namespace Polypiler.Core.Backends.Go;
 
 public static partial class GoEmitter {
 
-  private sealed partial class Writer {
+  /// <summary>
+  /// Whether a class is one Go writes: a class of fields alone - the record of a shape (#1588) or a
+  /// class like it - with no base class, interface, method, property or static field, which is a
+  /// struct held through a pointer, so that two variables share one object as they do in the IR.
+  /// </summary>
+  internal static bool IsPlainClass(IrTypeDeclaration declaration)
+    => declaration is IrClassType { Base: null, Interfaces.Count: 0, Methods.Count: 0, Properties.Count: 0, StaticFields.Count: 0, IsAbstract: false, IsLibrary: false, Builtin: null };
 
-    /// <summary>
-    /// Whether a class is one Go writes: a class of fields alone - the record of a shape (#1588) or a
-    /// class like it - with no base class, interface, method, property or static field, which is a
-    /// struct held through a pointer, so that two variables share one object as they do in the IR.
-    /// </summary>
-    private static bool IsPlainClass(IrTypeDeclaration declaration)
-      => declaration is IrClassType { Base: null, Interfaces.Count: 0, Methods.Count: 0, Properties.Count: 0, StaticFields.Count: 0, IsAbstract: false, IsLibrary: false, Builtin: null };
+  /// <summary>Whether a caller of the package can name a member of a class that is more than its fields.</summary>
+  internal static bool IsExported(string name, IrVisibility visibility) => visibility == IrVisibility.Public && !name.StartsWith('_');
+
+  private sealed partial class Writer {
 
     /// <summary>The operations of objects of a plain class; <see langword="null"/> for any other expression.</summary>
     private GoExpr? Objects(IrExpr expression) => expression switch {

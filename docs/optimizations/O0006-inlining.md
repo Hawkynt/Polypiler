@@ -125,7 +125,10 @@ ch := e&f ^ ^e&g
   rotations, all of which wrap. Conversions that wrap are not counted, nor are the mask, the sign and
   the conversion of a count: `RotR32` reduces its count by `& 31` first. Such functions may call each other.
   Functions of `bigint` count as well, before [O0062](O0062-python-int-specialization.md#words-across-functions-in-c-and-go)
-  looks for the words: `AndN(a, b)` is `a & b`.
+  looks for the words: `AndN(a, b)` is `a & b`. In Go so do the exported methods of `bigint` and the copies O0062 makes
+  of them, where they are called on the receiver of the method around the call or are static
+  ([#3982](https://github.com/Hawkynt/Polypiler/issues/3982)): `this.mask(a + b)` is `a + b` on words. On another
+  object, which may be `nil`, the call stays, as does one of a method that reads its object.
 - The arguments stand where the value reads the parameters. One that may trap or has an effect has to
   be read once and in its order, else the call stays; one read twice has to be a variable or a constant.
 - What stores a place into itself then, `x = ToUint32(x)` of a number of 32 bits, is not written; where
