@@ -98,7 +98,7 @@ internal static partial class CppWholeNumbers {
 
     private readonly Dictionary<string, Followed> _followed = new(StringComparer.Ordinal);
 
-    public Calls(IrModule module) {
+    public Calls(IrModule module, long? most) {
       this._module = module;
       var classes = module.Types.OfType<IrClassType>().ToList();
       var methods = classes.SelectMany(type => type.Methods).GroupBy(method => method.Function, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
@@ -110,10 +110,10 @@ internal static partial class CppWholeNumbers {
         IReadOnlyList<IrLocal> own = [.. function.Parameters.Skip(method is { IsStatic: false } ? 1 : 0)];
         var isFollowed = !left.Contains(function.Name) && (method is null || IsOwn(function, method));
         IReadOnlyList<IrLocal> floats = !isFollowed ? [] : [.. own.Where(parameter => parameter is { Type.Kind: IrTypeKind.F64, IsReference: false })];
-        var body = new Counters(function, method is null ? [] : floats, constants, this.Given);
+        var body = new Counters(function, method is null ? [] : floats, constants, this.Given, most);
         this._originals.Add((function, body));
         if (floats.Count > 0 || (isFollowed && function.ReturnType.Kind == IrTypeKind.F64))
-          this._followed[function.Name] = new(function, own, method is null ? new Counters(function, floats, constants, this.Given) : body, method is not null);
+          this._followed[function.Name] = new(function, own, method is null ? new Counters(function, floats, constants, this.Given, most) : body, method is not null);
       }
     }
 

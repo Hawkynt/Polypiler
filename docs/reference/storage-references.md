@@ -13,7 +13,8 @@ Related: [repository README](../../README.md) · [functions and closures](functi
   `Value` is passed by reference; a local with one is a reference local.
 - **Binding.** `IrRef(place)` turns a place into a reference. It stands only as the argument for a
   parameter passed by reference and as the initializer of a reference local. A place is a variable
-  that is no reference, a global, an element of an array, a field of an object or of a place, an
+  that is no reference, a global, an element of an array or of a `Span`
+  ([#3873](https://github.com/Hawkynt/Polypiler/issues/3873)), a field of an object or of a place, an
   element of a list, or `IrRefLoad` of another reference, which passes that one on. The array, the
   index and the object are evaluated once, when the reference is bound, and checked there: `null`
   traps with `NullReference`, an index outside the array with `IndexOutOfRange`, as `ldelema` and
@@ -55,7 +56,8 @@ reference is bound to (`IrReferences.Bound`). Inlining copies no function that u
 - **The accessor box** (`ReferenceLegalization.Accessors`) turns a `Ref` or `Out` parameter into an
   object of two closures, `get` and `set`, and an `In` parameter into the `get` closure. A call binds
   its argument in a function it calls at once, which evaluates and checks the parts of the place where
-  the argument stands; the caller's variable is captured and so shared.
+  the argument stands; the caller's variable is captured and so shared, and so is a view, which no
+  closure takes as a parameter.
 
 Both are checked against the interpreter on the same modules, results and traps alike.
 
@@ -63,7 +65,7 @@ Both are checked against the interpreter on the same modules, results and traps 
 
 - **C#** (#1997 step 2). A `ref`, `out`, `in` or `ref readonly` parameter of a method of the static class,
   or of a local function that uses nothing of the function around it (#3101), is a parameter of that mode; its argument is the reference to the place the caller names - a
-  variable, an element of an array, a field of an object, a static field, or a parameter passed by
+  variable, an element of an array or of a `Span<T>`, `Mix(ref s[0], ref s[1])`, a field of an object, a static field, or a parameter passed by
   reference, which is passed on as itself. `out var x` and `out T x` declare their variable at the
   start of the function - two of one name and type are one variable, beside another variable of the name or a lambda
   each is one of its own, `c2` (#3708) -, `out _` passes a variable of its own, and a value that is no place may only
@@ -113,8 +115,9 @@ Both are checked against the interpreter on the same modules, results and traps 
   which every call inside the module calls directly (`ReferenceLegalization.Exported`); one that takes
   a parameter by `ref` or `out` is refused by name, since a caller outside the module has no reference
   to pass.
-- **JVM bytecode** (#3104) writes a reference to a number or truth value as two parameters, an array and
-  an index: `Mix(ref ulong a, ref ulong b)` is `Mix(long[] a, int aAt, long[] b, int bAt)`. An element
+- **JVM bytecode** (#3104) writes a reference to a number, a truth value, an array or an object (#4277) as two parameters, an array and
+  an index: `Mix(ref ulong a, ref ulong b)` is `Mix(long[] a, int aAt, long[] b, int bAt)`,
+  and `Swap(ref uint[] a, ref uint[] b)` is `Swap(int[][] a, int aAt, int[][] b, int bAt)`. An element
   is passed as its array and its index, which is checked at the call; a variable whose reference is
   passed lives in an array of one element from its declaration on, and a value passed `in` goes into one of
   its own. Nothing is boxed, no closure is made, and two references to one place see each other's

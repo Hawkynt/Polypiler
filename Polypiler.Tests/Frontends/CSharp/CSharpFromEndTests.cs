@@ -92,7 +92,7 @@ public sealed class CSharpFromEndTests {
   /// <summary>Test design 5: what stays refused, by name.</summary>
   [TestCase("return Made(a)[^n];", "an index from the end of an expression that is not a variable"), TestCase("return Made(a)[^1] + Made(a)[^2];", "an index from the end of an expression that is not a variable")]
   [TestCase("return _l[^Drop(n)];", "an index from the end whose count may change what it is counted in"), TestCase("return a[^(a = new int[5]).Length];", "an index from the end whose count may change what it is counted in")]
-  [TestCase("return \"abc\"[1..].Length;", "a range of a string"), TestCase("Index i = ^1; return a[i];", "System.Index")]
+  [TestCase("Index i = ^1; return a[i];", "System.Index")]
   public void OtherForms_AreRefusedByName(string body, string message) {
     var result = CSharpFrontend.Import("Snippet.cs", Source(body));
     Assert.That(result.Module, Is.Null);

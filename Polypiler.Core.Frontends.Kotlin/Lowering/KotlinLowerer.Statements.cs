@@ -86,6 +86,11 @@ internal sealed partial class KotlinLowerer {
       return;
 
     var value = this.Expression(destructuring.Initializer, null);
+    if (value.Type.IsList) {
+      this.DestructureList(destructuring, this.Value(value), into);
+      return;
+    }
+
     if (this.ContainerOf(value.Type) is not { } container)
       throw Refuse(KotlinFrontend.Type, destructuring, $"the destructuring of a {value.Type} is outside the imported subset");
 
@@ -117,6 +122,31 @@ internal sealed partial class KotlinLowerer {
       this.Scope.Add(destructuring.Names[index], new Variable(local, destructuring.Mutable));
     }
   }
+
+  /// <summary>
+  /// <c>val (a, b) = list</c> (#4136): the list once, then each name <c>componentN()</c>, which is <c>get(N - 1)</c> and
+  /// throws <c>IndexOutOfBoundsException</c> past the end. The library declares <c>component1()</c> to
+  /// <c>component5()</c> of a <c>List</c>, so six names or more are refused, as kotlinc refuses them.
+  /// </summary>
+  private void DestructureList(KDestructuring destructuring, IrExpr value, List<IrStmt> into) {
+    if (destructuring.Names.Count > ListComponents)
+      throw Refuse(KotlinFrontend.Function, destructuring, $"a List has no component{ListComponents + 1}()");
+
+    var list = this.Once(value, "destructured");
+    for (var index = 0; index < destructuring.Names.Count; ++index) {
+      if (destructuring.Names[index] == "_")
+        continue;
+
+      var local = this.NewLocal(destructuring.Names[index], value.Type.Element!);
+      var element = this.ListElement(list, Integer(index));
+      this.Flush(into);
+      into.Add(new IrDeclare(local, element));
+      this.Scope.Add(destructuring.Names[index], new Variable(local, destructuring.Mutable));
+    }
+  }
+
+  /// <summary>How many <c>componentN()</c> functions the library declares for a <c>List</c>.</summary>
+  private const int ListComponents = 5;
 
   private void Declare(KVariable variable, List<IrStmt> into) {
     var declared = variable.Type is { } type ? this.TypeOf(type) : null;
@@ -358,6 +388,10 @@ internal sealed partial class KotlinLowerer {
       case KCall { Callee: KName { Name: ("require" or "check") and var named } } call when call.Arguments.Count == 1 && !this.DeclaresFunction(named):
         this.Requirement(call, into);
         return;
+      case KCall { Callee: KName { Name: ("requireNotNull" or "checkNotNull") and var named } } call
+        when call.Arguments.Count == 1 && call.Arguments[0] is not (KNamedArgument or KSpread) && !this.DeclaresFunction(named):
+        this.RequiredStatement(call, into);
+        return;
       case KCall { Callee: KName { Name: "repeat" }, Trailing: { } body } call when call.Arguments.Count == 1:
         this.Repeat(call, body, into);
         return;
@@ -548,6 +582,9 @@ internal sealed partial class KotlinLowerer {
 
       return (variable.Local.Type, value => new IrAssign(variable.Local, value));
     }
+
+    if (this.ReceiverHas(name) is not null)
+      throw Refuse(KotlinFrontend.Function, name, $"the assignment to '{name.Name}' of the receiver of an extension is outside the imported subset");
 
     if (this.PropertyPlace(name) is { } place)
       return place;
