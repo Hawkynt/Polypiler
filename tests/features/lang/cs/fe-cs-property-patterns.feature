@@ -8,9 +8,9 @@ Feature: Property patterns in C# sources
     When it is translated and node calls F(3)
     Then the result is 132
 
-  Scenario: A variable in the pattern is refused
-    Given the file "Other.cs" with content "public static class Other { public static int F(int n) { var d = new byte[n]; return d is { Length: 3 } e ? e.Length : 0; } }"
+  Scenario: A member of a member in the pattern is refused
+    Given the file "Other.cs" with content "public class Item { public byte[] Data; } public static class Other { public static int F(int n) { var d = new Item(); d.Data = new byte[n]; return d is { Data.Length: 3 } ? 1 : 0; } }"
     When I run "polypiler translate Other.cs --from csharp --to python --output out"
     Then the exit code is 3
     And stderr contains "PLY1002"
-    And stderr contains "a type pattern"
+    And stderr contains "a property pattern that names a member of a member"

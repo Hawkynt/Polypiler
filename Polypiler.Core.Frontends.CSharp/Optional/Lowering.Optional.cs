@@ -123,6 +123,8 @@ internal sealed partial class Lowering {
         return this.ConditionalAccess(access, type);
       case AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceAssignmentExpression } assignment:
         return this.CoalesceAssignmentValue(assignment, type);
+      case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.IsExpression, Right: TypeSyntax tested } test when this.IsOwnType(test.Left, tested):
+        return Not(Absent(this.Read(test.Left)));
       case BinaryExpressionSyntax binary when this.IsLifted(binary.Left, binary.Right):
         return this.LiftedBinary(binary);
       case PrefixUnaryExpressionSyntax unary when IsNullableValue(model.GetTypeInfo(unary.Operand).ConvertedType)
@@ -132,8 +134,10 @@ internal sealed partial class Lowering {
         return Absent(this.Value(pattern.Expression));
       case IsPatternExpressionSyntax { Pattern: UnaryPatternSyntax { Pattern: ConstantPatternSyntax constant } } pattern when IsNull(constant.Expression) && this.IsNullTested(pattern.Expression):
         return Not(Absent(this.Value(pattern.Expression)));
+      case IsPatternExpressionSyntax pattern when Bare(pattern.Expression) is not TupleExpressionSyntax && this.IsPropertyPattern(pattern.Pattern):
+        return this.PropertyTest(pattern.Pattern, this.Read(pattern.Expression));
       case IsPatternExpressionSyntax { Pattern: DeclarationPatternSyntax or RecursivePatternSyntax or TypePatternSyntax } pattern
-          when !IsPropertyPattern(pattern.Pattern) && Bare(pattern.Expression) is not TupleExpressionSyntax && model.GetTypeInfo(pattern.Expression).Type is not { TypeKind: TypeKind.Class or TypeKind.Interface }:
+          when Bare(pattern.Expression) is not TupleExpressionSyntax && model.GetTypeInfo(pattern.Expression).Type is not { TypeKind: TypeKind.Class or TypeKind.Interface }:
         throw new UnsupportedException(pattern, "a type pattern such as 'is int i'");
       default:
         return null;

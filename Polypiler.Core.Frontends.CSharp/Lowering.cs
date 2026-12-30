@@ -317,6 +317,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     this._function = name;
     this._receiver = receiver;
     this._bound.Clear();
+    this._heldNames.Clear();
   }
 
   /// <summary>
@@ -1220,7 +1221,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return this.Value(context.Expression);
       case IdentifierNameSyntax identifier when model.GetSymbolInfo(identifier).Symbol is { } symbol && this._variables.TryGetValue(symbol, out var variable):
         // A parameter passed by reference is read through the reference (ADR 0013).
-        return variable.IsReference ? new IrRefLoad(variable) : new IrLocalRef(variable);
+        return variable.IsReference ? new IrRefLoad(variable) : this._heldNames.Contains(variable) ? Held(new IrLocalRef(variable)) : new IrLocalRef(variable);
       case IdentifierNameSyntax when this.ElementNamed(expression) is { } named:
         return named;
       case InvocationExpressionSyntax when this.ElementBehind(expression) is { } behind:
