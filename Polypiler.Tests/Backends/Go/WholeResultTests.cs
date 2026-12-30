@@ -123,6 +123,27 @@ public sealed class WholeResultTests {
     Assert.That(Calls(Lowered(module)), Is.EqualTo("g$whole"));
   });
 
+  /// <summary>
+  /// A sum is <c>-0</c> where both operands are, a difference where <c>-0</c> loses <c>+0</c> (#4169): <c>x % 8 + 8</c>, which brings
+  /// a negative number into a range, never is.
+  /// </summary>
+  [Test]
+  public void ASumWithARemainder_IsNegativeZeroOnlyForTwo() => Assert.Multiple(() => {
+    var remainder = Bin(IrBinaryOp.Remainder, Float(R(_n)), F64(8));
+    string Of(IrBinaryOp op, IrExpr left, IrExpr right) => Shapes(Module(Index(Call("g", R(_n))), Own("g", new IrReturn(Bin(op, left, right)))));
+    Assert.That(Of(IrBinaryOp.Remainder, Add(remainder, F64(8)), F64(8)), Is.EqualTo("g(i32) i32"));
+    foreach (var number in new[] { -1, 0, 1 })
+      Assert.That(Of(IrBinaryOp.Add, remainder, F64(number)), Is.EqualTo("g(i32) i32"), $"plus {number}");
+    Assert.That(Of(IrBinaryOp.Add, F64(0), remainder), Is.EqualTo("g(i32) i32"));
+    Assert.That(Of(IrBinaryOp.Add, remainder, F64(-0.0)), Is.EqualTo("g(i32) f64"), "-0 + -0");
+    Assert.That(Of(IrBinaryOp.Add, remainder, remainder), Is.EqualTo("g(i32) f64"));
+    foreach (var (number, type) in new[] { (-1, "i32"), (0, "f64"), (1, "i32") })
+      Assert.That(Of(IrBinaryOp.Subtract, remainder, F64(number)), Is.EqualTo($"g(i32) {type}"), $"minus {number}");
+    Assert.That(Of(IrBinaryOp.Subtract, remainder, Float(Few(R(_n)))), Is.EqualTo("g(i32) f64"), "it may be 0");
+    Assert.That(Of(IrBinaryOp.Subtract, F64(0), remainder), Is.EqualTo("g(i32) i32"), "0 - -0 is 0");
+    Assert.That(Of(IrBinaryOp.Multiply, remainder, F64(2)), Is.EqualTo("g(i32) f64"));
+  });
+
   /// <summary>A result computed from a parameter holds for the calls that pass whole numbers.</summary>
   [Test]
   public void AResultOfAParameter_StandsOnTheArguments() => Assert.Multiple(() => {

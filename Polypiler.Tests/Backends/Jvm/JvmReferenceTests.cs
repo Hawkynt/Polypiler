@@ -127,27 +127,68 @@ public sealed class JvmReferenceTests {
     Assert.That(Closes(legal), Is.False);
   }
 
-  /// <summary>Test design 3, 4: what is no element and no number is a box, and so is every reference such a parameter is passed on to.</summary>
+  /// <summary>#4277, test design 1, 3: an array and an object, as a variable, an element, a parameter, passed on, by <c>out</c> and <c>in</c>, one place twice.</summary>
+  [Test]
+  public void AnArrayAndAnObject_AreAnArrayAndAnIndex() {
+    var legal = Runs("""
+      public sealed class Node { public int Value; }
+      static void Swap(ref int[] a, ref int[] b) { (a, b) = (b, a); }
+      static void Pass(ref int[] a, ref int[] b) { a[0]++; Swap(ref a, ref b); b[0] += 5; }
+      static void Rows(ref int[][] a) { a = new[] { a[1], a[0], new[] { 9 } }; }
+      static bool Make(int n, out Node made, out int[] data) { made = new Node { Value = n }; data = new[] { n, n + 1 }; return n > 0; }
+      public readonly struct Point { public readonly int X; public Point(int x) { X = x; } }
+      static void Names(ref string[] a) { a = new[] { a[0] + "b", "cd" }; a[1] += "e"; }
+      static void Points(ref Point[] a) { a = new[] { a[0], new Point(a[0].X + 5) }; }
+      static void Next(ref Node node) => node = new Node { Value = node.Value * 2 + 1 };
+      static int Look(in int[] x, ref int[] y) { y = new[] { 40 }; return x[0]; }
+      static void Skip(ref int[] a) { }
+      public static int fVariables(int n) { var a = new[] { n, 2 }; var b = new[] { 3 }; Swap(ref a, ref b); Pass(ref a, ref b); return a.Length * 1000 + a[0] * 100 + b[0]; }
+      public static int fSame(int n) { var a = new[] { n, 2 }; Pass(ref a, ref a); return a[0]; }
+      public static int fElements(int n) { var w = new[] { new[] { n }, new[] { 1, 2 }, new[] { 4, 5, 6 } }; for (var i = 0; i < 2; ++i) Swap(ref w[i], ref w[i + 1]); return w[0].Length * 100 + w[1].Length * 10 + w[2][0]; }
+      public static int fRows(int n) { var w = new[] { new[] { n }, new[] { 1, 2 } }; Rows(ref w); return w.Length * 100 + w[0][1] * 10 + w[1][0]; }
+      public static int fOut(int n) { var made = Make(n, out var node, out var data); Next(ref node); return (made ? 1000 : 0) + node.Value * 10 + data[1]; }
+      public static int fIn(int n) { var a = new[] { n }; return Look(in a, ref a) * 100 + Look(new[] { 7 }, ref a) + a[0]; }
+      public static int fNames(int n) { var s = new[] { "a" }; Names(ref s); return s.Length * 100 + s[0].Length * 10 + s[1].Length + n; }
+      public static int fPoints(int n) { var p = new[] { new Point(n) }; Points(ref p); return p.Length * 100 + p[1].X; }
+      public static int fClosure(int n) { var a = new[] { n }; Func<int> read = () => a.Length; Rename(ref a); return read() * 10 + a.Length; }
+      static void Rename(ref int[] a) => a = new int[a.Length + 1];
+      public static int fIndex(int n) { var w = new[] { new[] { 1 }, new[] { 2 }, new[] { 3 } }; Skip(ref w[n]); return 7; }
+      """, 0, 2, 3, -1);
+    Assert.That(legal.Types.Any(type => type.Name == Boxed), Is.False);
+    Assert.That(Signature(legal, "Swap"), Is.EqualTo("i32[][] a, i32 aAt, i32[][] b, i32 bAt"));
+    Assert.That(Signature(legal, "Pass"), Is.EqualTo("i32[][] a, i32 aAt, i32[][] b, i32 bAt"));
+    Assert.That(Signature(legal, "Rows"), Is.EqualTo("i32[][][] a, i32 aAt"));
+    Assert.That(Signature(legal, "Next"), Is.EqualTo("Node[] node, i32 nodeAt"));
+  }
+
+  /// <summary>Test design 3, 4: a field and a static field are a box, and so is every reference such a parameter is passed on to; so are a text, a list and a function by reference (#4277).</summary>
   [Test]
   public void EveryOtherPlace_IsTheAccessorBox() {
     var legal = Runs("""
-      public sealed class Cell { public int Value; }
+      public sealed class Cell { public int Value; public int[] Data = new int[1]; }
       static int _total;
+      static string _name = "";
       static void Inc(ref int x) => x++;
       static void Pass(ref int x) => Inc(ref x);
       static void Only(ref int x) { x += 2; Inc(ref x); }
       static void Text(ref string s) => s += "b";
       static void Grow(ref int[] a) { a = new int[a.Length + 1]; a[0] = 4; }
+      static void Listed(ref List<int> a) { a = new List<int> { a.Count, 8 }; }
+      static void Twice(ref Func<int, int> f) { f = x => x * 2; }
       public static int fField(int n) { var c = new Cell { Value = n }; Pass(ref c.Value); return c.Value; }
       public static int fStatic(int n) { _total = n; Inc(ref _total); return _total; }
       public static int fBoth(int n) { var a = n; Inc(ref a); Only(ref a); return a; }
-      public static int fText(int n) { var s = "a"; Text(ref s); return s.Length + n; }
-      public static int fArray(int n) { var a = new int[3]; Grow(ref a); return a.Length * 10 + a[0] + n; }
+      public static int fText(int n) { _name = "a"; Text(ref _name); var s = _name; Text(ref s); return s.Length * 10 + _name.Length + n; }
+      public static int fArray(int n) { var c = new Cell(); Grow(ref c.Data); return c.Data.Length * 10 + c.Data[0] + n; }
+      public static int fList(int n) { var a = new List<int> { n }; Listed(ref a); return a.Count * 10 + a[0]; }
+      public static int fFunction(int n) { Func<int, int> f = x => x; Twice(ref f); return f(n); }
       """, 0, 5);
     Assert.That(Signature(legal, "Inc"), Does.Contain(Boxed));
     Assert.That(Signature(legal, "Pass"), Does.Contain(Boxed));
     Assert.That(Signature(legal, "Text"), Does.Contain(Boxed));
     Assert.That(Signature(legal, "Grow"), Does.Contain(Boxed));
+    Assert.That(Signature(legal, "Listed"), Does.Contain(Boxed));
+    Assert.That(Signature(legal, "Twice"), Does.Contain(Boxed));
     Assert.That(Signature(legal, "Only"), Is.EqualTo("i32[] x, i32 xAt"));
   }
 

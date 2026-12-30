@@ -25,9 +25,9 @@ public enum IrLocalMode {
 /// initializer of the declaration of a reference local. It is no value and stands nowhere else.
 /// </summary>
 /// <param name="Place">
-/// The place: a variable that is no reference, a global, an element of an array, a field, an element of a
-/// list, or <see cref="IrRefLoad"/> of another reference, which passes that one on. Its operands - the
-/// array and the index, the object - are evaluated once, when the reference is bound.
+/// The place: a variable that is no reference, a global, an element of an array or of a view that writes, a
+/// field, an element of a list, or <see cref="IrRefLoad"/> of another reference, which passes that one on. Its
+/// operands - the array and the index, the object - are evaluated once, when the reference is bound.
 /// </param>
 public sealed record IrRef(IrExpr Place) : IrExpr(Place.Type);
 
@@ -46,13 +46,13 @@ public static class IrReferences {
   /// <summary>Whether an expression names a place a reference can be bound to.</summary>
   /// <param name="expression">The expression.</param>
   /// <returns>
-  /// <see langword="true"/> for a variable that is no reference, a global, an element of an array, a field of
-  /// an object or of a place, an element of a list and a read through a reference.
+  /// <see langword="true"/> for a variable that is no reference, a global, an element of an array or of a view
+  /// that writes (#3873), a field of an object or of a place, an element of a list and a read through a reference.
   /// </returns>
   public static bool IsPlace(IrExpr expression) => expression switch {
     IrLocalRef reference => !reference.Local.IsReference,
     IrGlobalRef => true,
-    IrArrayLoad load => load.Array is not IrConstRef && load.Array.Type.IsArray,
+    IrArrayLoad load => load.Array is not IrConstRef && (load.Array.Type.IsArray || load.Array.Type.Kind == IrTypeKind.Span),
     IrFieldLoad load => load.Target.Type.IsObject || IsPlace(load.Target),
     IrCollection { Op: IrCollectionOp.ListGet } => true,
     IrRefLoad => true,
@@ -61,7 +61,7 @@ public static class IrReferences {
 
   /// <summary>The variable a place is part of: the variable itself, the struct variable a field of it is in, or the reference a place passes on.</summary>
   /// <param name="place">A place, <see cref="IsPlace"/>.</param>
-  /// <returns>The variable, or <see langword="null"/> for a place in a global, an array, an object or a list.</returns>
+  /// <returns>The variable, or <see langword="null"/> for a place in a global, an array, a view, an object or a list.</returns>
   public static IrLocal? Root(IrExpr place) => place switch {
     IrLocalRef reference => reference.Local,
     IrRefLoad reference => reference.Reference,

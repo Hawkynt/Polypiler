@@ -42,6 +42,7 @@ public sealed class EvaluationOrderTests {
     Own("write", [P], new IrGlobalAssign(H, R(P)), new IrReturn(R(P))),
     Own("fill", [P], new IrStore(new IrGlobalRef(B), I(0), R(P)), new IrReturn(R(P))),
     Own("spin", [P], new IrWhile(Bin(IrBinaryOp.NotEqual, R(P), I(0)), Block()), new IrReturn(R(P))),
+    Own("three", [P, X, K], new IrReturn(Bin(IrBinaryOp.Xor, R(P), Bin(IrBinaryOp.Multiply, R(X), R(K))))),
     Own("first", [A], new IrReturn(new IrArrayLoad(R(A), I(0))))
   ];
 
@@ -115,6 +116,16 @@ public sealed class EvaluationOrderTests {
     Waits(Add(Add(Call("same", At(I(1))), Held), Call("next", R(X))), "same(a[1]) + held");
   });
 
+  /// <summary>What waits for the last call in a temporary is computed behind the first one all the same.</summary>
+  [Test]
+  public void ACallInFrontOfAReadThatWaits_WaitsToo() => Assert.Multiple(() => {
+    Assert.That(Value(new IrCall("three", IrType.I32, [Call("next", R(X)), Held, Call("next", R(K))])), Is.EqualTo("t2 := next(x)\nt := held\nreturn three(t2, t, next(k))").Or.EqualTo("t := next(x)\nt2 := held\nreturn three(t, t2, next(k))"));
+    Assert.That(Value(new IrCall("three", IrType.I32, [Call("next", R(X)), At(R(K)), Call("next", R(K))])), Does.StartWith("t := next(x)\n"));
+    Assert.That(Value(new IrCall("three", IrType.I32, [Call("same", R(X)), Held, Call("next", R(K))])), Is.EqualTo("t := held\nreturn three(same(x), t, next(k))"));
+    Assert.That(Value(new IrCall("three", IrType.I32, [R(X), Held, Call("next", R(K))])), Is.EqualTo("t := held\nreturn three(x, t, next(k))"));
+    Assert.That(Value(new IrCall("three", IrType.I32, [Call("next", R(X)), Call("next", R(K)), Held])), Is.EqualTo("return three(next(x), next(k), held)"));
+  });
+
   [Test]
   public void AStringACallGives_IsReadBehindIt() {
     // Only a call that gives no text ends with the call itself.
@@ -146,7 +157,7 @@ public sealed class EvaluationOrderTests {
     var made = new IrCollection(IrCollectionOp.ListOf, Lists, [R(X)]);
     var take = Function("take", IrType.I32, [S, P], new IrGlobalAssign(G, R(P)), new IrReturn(R(P))) with { IsPublic = false };
     Assert.That(BodyOf(new IrModule("M", [Function("f", IrType.I32, [X], new IrReturn(new IrCall("take", IrType.I32, [made, Call("next", R(X))]))), take, .. Callees]) { Globals = [G, H, B] }),
-      Is.EqualTo("return take(&[]int32{x}, next(x))"));
+      Is.EqualTo("return take([]int32{x}, next(x))"));
   }
 
   private const string Class = """

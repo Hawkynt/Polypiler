@@ -345,8 +345,8 @@ public static partial class JavaScriptFrontend {
     if (Parse(source, comments, out var failure) is not { } parsed)
       return Refused([SyntaxErrorDescriptor.At(failure!.Description, path, failure.LineNumber, failure.Column + 1)]);
 
-    // The probes of the host are decided as node decides them (#2687).
-    var program = Tuples.Rewrite(HostProbes.Rewrite(ArrayCalls.Rewrite(parsed)));
+    // The probes of the host are decided as node decides them (#2687), the calls of a global nothing defines throw as node's (#4161).
+    var program = Tuples.Rewrite(UndefinedGlobals.Rewrite(HostProbes.Rewrite(ArrayCalls.Rewrite(parsed))));
 
     if (exports is { Count: 0 })
       exports = null;
@@ -405,7 +405,8 @@ public static partial class JavaScriptFrontend {
       Exported = exported
     };
     var globals = collector.Globals;
-    inference.DeclareGlobals(globals, program);
+    var aliases = collector.Aliases;
+    inference.DeclareGlobals(globals, program, aliases.ToDictionary(alias => alias.Name, alias => alias.Variable));
     var diagnostics = new List<Diagnostic>();
     List<Candidate> chosen;
     if (exports is null) {
@@ -461,9 +462,12 @@ public static partial class JavaScriptFrontend {
     Classes.Declare(classes, inference, diagnostics);
     // A class that hides a method of its base matters where the module may hold its objects: it, or a class below it, is made or exported (#2371).
     var made = Made(program);
-    bool Held(ClassModel type) => classes.Any(other => other.Lineage.Contains(type) && (other.IsPublic || made is null || made.Contains(other.Name)));
+    bool Makes(ClassModel type) => made is null || made.Contains(type.Name);
+    bool Holds(ClassModel type) => type.IsPublic || Makes(type);
+    bool Held(ClassModel type) => classes.Any(other => other.Lineage.Contains(type) && Holds(other));
     var lowering = new Lowering(inference) {
-      ModuleInitializer = collector.Initializer, Folded = folded, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))]
+      ModuleInitializer = collector.Initializer, Folded = folded, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))],
+      MayHold = Holds, Makes = Makes, Program = program
     };
     // What the module does when it is loaded runs only where its functions have state it could change; otherwise it is not looked at.
     var initializer = collector.Initializer;
@@ -492,6 +496,13 @@ public static partial class JavaScriptFrontend {
 
     if (diagnostics.Count > 0)
       return Refused(diagnostics.OrderBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column).ToList());
+
+    // Before a fold, which leaves no call of what reads an alias too early.
+    ModuleState.CheckAliases(state, models, inference.Initializers, aliases,
+      candidate => functions.TryGetValue(candidate, out var function) ? shapes.GetValueOrDefault(candidate, []).Prepend(function) : [], [.. functions.Values, .. shapes.Values.SelectMany(copy => copy), .. lowering.Callbacks],
+      classes.Select(owner => owner.Ir), lowering, diagnostics);
+    if (diagnostics.Count > 0)
+      return Refused(diagnostics);
 
     // A variable of the module a call of the file computes when it loads is the constant it computes, where it folds: the file is then
     // imported again with those constants (#2754). An array no fold sizes is refused.
@@ -543,6 +554,11 @@ public static partial class JavaScriptFrontend {
       Initializer = assigning?.Name ?? initializer?.Name,
       DynamicSemantics = lowering.Helpers.Count > 0 ? Semantics.Language : null
     };
+
+    // A module of no function, no type and no constant it hands out would be written as an empty one, which the importer would find without
+    // the values the file hands out: refused by name instead (#4146).
+    if (module is { Functions.Count: 0, Types.Count: 0 } && !module.Constants.Any(constant => constant.IsPublic))
+      diagnostics.Add(UnsupportedDescriptor.At("'a file without a function' is not supported yet", path, 1, 1));
 
     // An overridden method called on the object a constructor is making would run before the fields of the derived class have their values in C#'s order and after it in JavaScript's.
     foreach (var (_, call) in IrConstruction.VirtualCalls(module))

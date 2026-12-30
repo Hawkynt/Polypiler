@@ -73,6 +73,9 @@ internal sealed class ModuleGraph {
   /// <summary>The names the link has renamed declarations to, which no later renaming may take again.</summary>
   private readonly HashSet<string> _renamed = new(StringComparer.Ordinal);
 
+  /// <summary>The exports another module of the graph refers to, by the module and the name it exports them as (#3794).</summary>
+  private readonly HashSet<(Module Module, string Name)> _reached = [];
+
   private ModuleGraph(Func<string, string?> read) => this._read = read;
 
   /// <summary>Whether a node calls <c>Object.freeze</c> anywhere in it on what may be an Array - anything but an object literal.</summary>
@@ -106,7 +109,7 @@ internal sealed class ModuleGraph {
 
     foreach (var module in graph._order)
       graph.Rewrite(module);
-    graph.Collisions();
+    graph.Collisions(entry);
     // An export the entry computes in place is blanked with the rest: one that may freeze an Array would leave no trace of it (#3477).
     if (entry.Computed.FirstOrDefault(Freezes) is { } frozen)
       graph._diagnostics.Add(entry.Refuse(frozen, "an export computed with Object.freeze"));
@@ -188,6 +191,7 @@ internal sealed class ModuleGraph {
     foreach (var (name, binding, at) in module.Taken) {
       var required = module.Imports[binding];
       if (required.Exports.TryGetValue(name, out var local)) {
+        this._reached.Add((required, name));
         if (local != name)
           this._diagnostics.Add(module.Refuse(at, $"'{name}', which the module '{binding}' exports under another name"));
       } else {
@@ -206,6 +210,7 @@ internal sealed class ModuleGraph {
         if (whole != name)
           this._diagnostics.Add(module.Refuse(access, $"a module bound to '{name}' whose export is the object '{whole}'"));
       } else if (required.Exports.TryGetValue(member, out var local)) {
+        this._reached.Add((required, member));
         module.Replace(access.Start, access.End, local);
       } else if (required.Opaque is { } opaque) {
         this._diagnostics.Add(required.Refuse(opaque, "an export that is no name of the module"));
@@ -213,6 +218,14 @@ internal sealed class ModuleGraph {
         this._diagnostics.Add(module.Refuse(access, $"'{member}', which the module '{name}' does not export"));
       }
 
+      return;
+    }
+
+    // const { x } = B inside a function is the declaration of x in B, as at the top level (#3773).
+    if (node is VariableDeclaration { Kind: VariableDeclarationKind.Const, Declarations: [_, ..] } declaration && declaration.Declarations.All(declarator => Taking(module, declarator))) {
+      // Its semicolon stays: without it a line before that has none would go on in the line after.
+      if (this.Destructured(module, declaration))
+        module.Blank(declaration.Start, module.Source[declaration.End - 1] == ';' ? declaration.End - 1 : declaration.End);
       return;
     }
 
@@ -232,11 +245,96 @@ internal sealed class ModuleGraph {
   }
 
   /// <summary>
+  /// Whether every name a declaration inside a function destructures of required modules is an export
+  /// under its own name that the file binds nowhere else but in such a declaration and that nothing
+  /// writes once its module is loaded, so that the name is the export's declaration; each that is not is
+  /// refused.
+  /// </summary>
+  private bool Destructured(Module module, VariableDeclaration declaration) {
+    var bindings = Bindings(module.Kept, declarator => Taking(module, declarator)).ToHashSet(StringComparer.Ordinal);
+    var written = Written(module.Kept, true).ToHashSet(StringComparer.Ordinal);
+    var taken = true;
+    foreach (var declarator in declaration.Declarations) {
+      var owner = ((Identifier)declarator.Init!).Name;
+      var required = module.Imports[owner];
+      var changed = Written(required.Kept, false).ToHashSet(StringComparer.Ordinal);
+      foreach (var property in ((ObjectPattern)declarator.Id).Properties) {
+        string? problem;
+        if (property is not Property { Computed: false, Shorthand: true, Key: Identifier { Name: var name }, Value: Identifier })
+          problem = "a destructured export under another name";
+        else if (!required.Exports.TryGetValue(name, out var local))
+          problem = $"'{name}', which the module '{owner}' does not export by name";
+        else if (local != name)
+          problem = $"'{name}', which the module '{owner}' exports under another name";
+        else if (bindings.Contains(name))
+          problem = $"'{name}' destructured of the module '{owner}' in a file that binds it elsewhere as well";
+        else if (written.Contains(name))
+          problem = $"'{name}' destructured of the module '{owner}' in a file that writes it";
+        else if (changed.Contains(name))
+          problem = $"'{name}' destructured of the module '{owner}', which a function of that module writes";
+        else
+          continue;
+
+        this._diagnostics.Add(module.Refuse(property, problem));
+        taken = false;
+      }
+    }
+
+    return taken;
+  }
+
+  /// <summary>Whether a declarator destructures a required module that exports names, <c>{ x } = B</c>.</summary>
+  private static bool Taking(Module module, VariableDeclarator declarator)
+    => declarator is { Id: ObjectPattern, Init: Identifier { Name: var owner } } && module.Imports.TryGetValue(owner, out var required) && required.Object is null;
+
+  /// <summary>The names a pattern binds or writes, in each part of it.</summary>
+  private static IEnumerable<string> Names(Node? pattern) => pattern switch {
+    Identifier { Name: var name } => [name],
+    ObjectPattern objectPattern => objectPattern.Properties.SelectMany(property => Names(property is Property { Value: var value } ? value : ((RestElement)property).Argument)),
+    ArrayPattern array => array.Elements.SelectMany(Names),
+    AssignmentPattern assignment => Names(assignment.Left),
+    RestElement rest => Names(rest.Argument),
+    _ => []
+  };
+
+  /// <summary>Every name the nodes bind - declared, a function, a class, a parameter or a caught exception - but those of the declarators left out.</summary>
+  private static IEnumerable<string> Bindings(IEnumerable<Node> nodes, Func<VariableDeclarator, bool> leftOut) {
+    foreach (var node in nodes) {
+      IEnumerable<string> names = node switch {
+        VariableDeclarator declarator => leftOut(declarator) ? [] : Names(declarator.Id),
+        IFunction function => Names(function.Id).Concat(function.Params.SelectMany(Names)),
+        ClassDeclaration { Id: var id } => Names(id),
+        ClassExpression { Id: var id } => Names(id),
+        CatchClause { Param: var parameter } => Names(parameter),
+        _ => []
+      };
+      foreach (var name in names.Concat(Bindings(node.ChildNodes, leftOut)))
+        yield return name;
+    }
+  }
+
+  /// <summary>Every name the nodes write after its declaration - assigned, counted or stepped by a loop: everywhere, or only inside a function, which runs once the file is loaded.</summary>
+  private static IEnumerable<string> Written(IEnumerable<Node> nodes, bool everywhere) {
+    foreach (var node in nodes) {
+      IEnumerable<string> names = !everywhere ? [] : node switch {
+        AssignmentExpression assignment => Names(assignment.Left),
+        UpdateExpression update => Names(update.Argument),
+        ForInStatement loop => Names(loop.Left),
+        ForOfStatement loop => Names(loop.Left),
+        _ => []
+      };
+      foreach (var name in names.Concat(Written(node.ChildNodes, everywhere || node is IFunction)))
+        yield return name;
+    }
+  }
+
+  /// <summary>
   /// A name that two modules declare at their top level, which in the one script would be one: renamed
   /// apart in a module that does not export it (#1376) - every reference to it there, a shorthand
-  /// property keeping its key - and refused where both export it.
+  /// property keeping its key. Where both export it, it is renamed apart in the one that is no entry and whose export no module
+  /// refers to, its export keeping the name (#3794); where there is none, it is refused.
   /// </summary>
-  private void Collisions() {
+  private void Collisions(Module entry) {
     var owners = new Dictionary<string, Module>(StringComparer.Ordinal);
     foreach (var module in this._order) {
       foreach (var (name, node) in module.Declarations.ToList()) {
@@ -250,6 +348,11 @@ internal sealed class ModuleGraph {
           owners[name] = module;
         } else if (!module.Exposes(name)) {
           this.Rename(module, name);
+        } else if (first != entry && !this.Reached(first, name)) {
+          this.Rename(first, name);
+          owners[name] = module;
+        } else if (module != entry && !this.Reached(module, name)) {
+          this.Rename(module, name);
         } else {
           this._diagnostics.Add(module.Refuse(node, $"the name '{name}', which '{Path.GetFileName(first.Path)}' declares as well"));
         }
@@ -257,13 +360,21 @@ internal sealed class ModuleGraph {
     }
   }
 
-  /// <summary>Renames every reference to a name in a module - no member name, no key of a property, a shorthand property keeping its key - to a name no file of the graph uses.</summary>
+  /// <summary>Whether another module refers to an export of a module that names a declaration; the one object a module exports is what its importers refer to.</summary>
+  private bool Reached(Module module, string name) => module.Object == name || module.Exports.Any(export => export.Value == name && this._reached.Contains((module, export.Key)));
+
+  /// <summary>
+  /// Renames every reference to a name in a module - no member name, no key of a property, a shorthand property keeping its key - to a
+  /// name no file of the graph uses; an export of it keeps its name and names the renamed declaration (#3794).
+  /// </summary>
   private void Rename(Module module, string name) {
     var fresh = name;
     for (var suffix = 2; this._renamed.Contains(fresh) || this._order.Any(other => System.Text.RegularExpressions.Regex.IsMatch(other.Source, $@"(?<![\w$]){System.Text.RegularExpressions.Regex.Escape(fresh)}(?![\w$])")); ++suffix)
       fresh = $"{name}_{suffix}";
 
     this._renamed.Add(fresh);
+    foreach (var export in module.Exports.Where(export => export.Value == name).ToList())
+      module.Exports[export.Key] = fresh;
 
     void Visit(Node node, Node? parent) {
       if (node is Identifier { Name: var used } identifier && used == name && !module.Covers(identifier.Start, identifier.End)) {

@@ -213,192 +213,6 @@ public static partial class JvmEmitter {
       return className;
     }
 
-    // --------------------------------------------------------- Sequences & iterators
-
-    private string EnsureSequenceInterface() {
-      var internalName = this._names.SequenceInterfaceName;
-      if (this._extraClasses.ContainsKey(internalName + ".class"))
-        return internalName;
-
-      var pool = this.NewPool();
-      var writer = new ClassFileWriter(pool, this._profile.MajorVersion, internalName,
-        ClassFileWriter.AccPublic | ClassFileWriter.AccInterface | ClassFileWriter.AccAbstract);
-      writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic | ClassFileWriter.AccAbstract, "enumerate", "()Ljava/util/ArrayList;", null));
-      this.RegisterExtraClass(internalName, writer.ToBytes());
-      return internalName;
-    }
-
-    private string EmitIteratorClass(IrFunction function) {
-      var seqIface = this.EnsureSequenceInterface();
-      var className = this.NextSyntheticName("Iter_" + JvmTypeMapper.SanitizeIdentifier(function.Name) + "_");
-      var pool = this.NewPool();
-      var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
-        ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper,
-        "java/lang/Object", [seqIface]);
-
-      var thisType = VType.Object(pool.AddClass(className));
-      var ctorParams = new List<VType>(1 + function.Parameters.Count) { thisType };
-      for (var i = 0; i < function.Parameters.Count; ++i) {
-        var p = function.Parameters[i];
-        var fdesc = this._names.Descriptor(p.Type);
-        writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic | ClassFileWriter.AccFinal, "p" + i, fdesc));
-        ctorParams.Add(this._names.VerificationType(p.Type, pool));
-      }
-
-      if (!function.ReturnType.Restartable)
-        writer.AddField(new JvmFieldDef(ClassFileWriter.AccPrivate, "consumed", "Z"));
-
-      var ctor = new JvmCodeBuilder(pool, ctorParams, isConstructor: true);
-      ctor.EmitLoad(0, thisType);
-      ctor.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/Object", "<init>", "()V", 0);
-      ushort slot = 1;
-      for (var i = 0; i < function.Parameters.Count; ++i) {
-        var p = function.Parameters[i];
-        var fv = this._names.VerificationType(p.Type, pool);
-        ctor.EmitLoad(0, thisType);
-        ctor.EmitLoad(slot, fv);
-        ctor.EmitField(JvmOpcode.Putfield, className, "p" + i, this._names.Descriptor(p.Type), fv);
-        slot = (ushort)(slot + fv.Slots);
-      }
-
-      ctor.EmitReturn(JvmOpcode.Return);
-      var ctorDesc = this._names.MethodDescriptor([.. function.Parameters.Select(p => p.Type)], IrType.Void);
-      writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic, "<init>", ctorDesc, ctor.Build()));
-
-      // enumerate() method: builds an ArrayList by running the iterator body.
-      var listType = VType.Object(pool.AddClass("java/util/ArrayList"));
-      var ctx = new MethodContext(this, pool, [], function.ReturnType, receiver: (className, null), isConstructor: false);
-      var yieldListSlot = ctx.Code.AllocateLocal(listType);
-      ctx.Code.EmitNew("java/util/ArrayList");
-      ctx.Code.EmitDup();
-      ctx.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/util/ArrayList", "<init>", "()V", 0);
-      ctx.Code.EmitStore(yieldListSlot, listType);
-
-      if (!function.ReturnType.Restartable) {
-        var runLabel = ctx.Code.DefineLabel();
-        ctx.Code.EmitLoad(0, thisType);
-        ctx.Code.EmitField(JvmOpcode.Getfield, className, "consumed", "Z", VType.Int);
-        ctx.Code.EmitBranch(JvmOpcode.Ifeq, runLabel);
-        ctx.Code.EmitLoad(yieldListSlot, listType);
-        ctx.Code.EmitReturn(JvmOpcode.Areturn);
-        ctx.Code.MarkLabel(runLabel);
-        ctx.Code.EmitLoad(0, thisType);
-        ctx.Code.EmitConstInt(1);
-        ctx.Code.EmitField(JvmOpcode.Putfield, className, "consumed", "Z", VType.Int);
-      }
-
-      // Bind parameters as locals loaded from this.p0, this.p1, ...
-      var allLocals = new List<IrLocal>(function.Parameters.Count + function.Locals.Count);
-      allLocals.AddRange(function.Parameters);
-      allLocals.AddRange(function.Locals);
-      ctx.SetYieldListSlot(yieldListSlot);
-      ctx.PrepareBodyStorage([], allLocals, function.Body);
-      for (var i = 0; i < function.Parameters.Count; ++i) {
-        var p = function.Parameters[i];
-        var pIndex = i;
-        ctx.EmitStoreLocalValue(p, () => {
-          var fv = ctx.VTypeOf(p.Type);
-          ctx.Code.EmitLoad(0, thisType);
-          ctx.Code.EmitField(JvmOpcode.Getfield, className, "p" + pIndex, this._names.Descriptor(p.Type), fv);
-          if (p.Type.Integral.Representation == IrType.U8) {
-            ctx.Code.EmitConstInt(0xFF);
-            ctx.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
-          } else if (p.Type.IsStruct) {
-            this.EmitStructCopyCall(ctx.Code, p.Type.StructType!);
-          }
-        });
-      }
-
-      ctx.EmitStmt(function.Body);
-      if (ctx.Code.IsReachable) {
-        ctx.Code.EmitLoad(yieldListSlot, listType);
-        ctx.Code.EmitReturn(JvmOpcode.Areturn);
-      }
-
-      writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic, "enumerate", "()Ljava/util/ArrayList;", ctx.Code.Build()));
-      this.RegisterExtraClass(className, writer.ToBytes());
-      return className;
-    }
-
-    private string EnsureArraySequenceClass(IrType elemType) {
-      var seqIface = this.EnsureSequenceInterface();
-      var className = this._names.ArraySequenceClassName(elemType);
-      if (this._extraClasses.ContainsKey(className + ".class"))
-        return className;
-
-      var pool = this.NewPool();
-      var writer = new ClassFileWriter(pool, this._profile.MajorVersion, className,
-        ClassFileWriter.AccPublic | ClassFileWriter.AccFinal | ClassFileWriter.AccSuper,
-        "java/lang/Object", [seqIface]);
-
-      var arrType = IrType.Array(elemType);
-      var arrDesc = this._names.Descriptor(arrType);
-      var arrVType = this._names.VerificationType(arrType, pool);
-      var thisType = VType.Object(pool.AddClass(className));
-      writer.AddField(new JvmFieldDef(ClassFileWriter.AccPublic | ClassFileWriter.AccFinal, "array", arrDesc));
-
-      var ctor = new JvmCodeBuilder(pool, [thisType, arrVType], isConstructor: true);
-      ctor.EmitLoad(0, thisType);
-      ctor.EmitInvoke(JvmOpcode.Invokespecial, "java/lang/Object", "<init>", "()V", 0);
-      ctor.EmitLoad(0, thisType);
-      ctor.EmitLoad(1, arrVType);
-      ctor.EmitField(JvmOpcode.Putfield, className, "array", arrDesc, arrVType);
-      ctor.EmitReturn(JvmOpcode.Return);
-      writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic, "<init>", $"({arrDesc})V", ctor.Build()));
-
-      // enumerate()
-      var ctx = new MethodContext(this, pool, [], IrType.Void, receiver: (className, null));
-      var listType = VType.Object(pool.AddClass("java/util/ArrayList"));
-      var listSlot = ctx.Code.AllocateLocal(listType);
-      var iSlot = ctx.Code.AllocateLocal(VType.Int);
-      var lenSlot = ctx.Code.AllocateLocal(VType.Int);
-      ctx.Code.EmitNew("java/util/ArrayList");
-      ctx.Code.EmitDup();
-      ctx.Code.EmitInvoke(JvmOpcode.Invokespecial, "java/util/ArrayList", "<init>", "()V", 0);
-      ctx.Code.EmitStore(listSlot, listType);
-
-      ctx.Code.EmitLoad(0, thisType);
-      ctx.Code.EmitField(JvmOpcode.Getfield, className, "array", arrDesc, arrVType);
-      ctx.Code.EmitOp(JvmOpcode.Arraylength, 1, VType.Int);
-      ctx.Code.EmitStore(lenSlot, VType.Int);
-      ctx.Code.EmitConstInt(0);
-      ctx.Code.EmitStore(iSlot, VType.Int);
-
-      var loopStart = ctx.Code.DefineLabel();
-      var loopEnd = ctx.Code.DefineLabel();
-      ctx.Code.MarkLabel(loopStart);
-      ctx.Code.EmitLoad(iSlot, VType.Int);
-      ctx.Code.EmitLoad(lenSlot, VType.Int);
-      ctx.Code.EmitBranch(JvmOpcode.IfIcmpge, loopEnd);
-      ctx.Code.EmitLoad(listSlot, listType);
-      ctx.Code.EmitLoad(0, thisType);
-      ctx.Code.EmitField(JvmOpcode.Getfield, className, "array", arrDesc, arrVType);
-      ctx.Code.EmitLoad(iSlot, VType.Int);
-      ctx.Code.EmitOp(JvmTypeMapper.ArrayLoadOpcode(elemType), 2, ctx.VTypeOf(elemType));
-      if (elemType.Integral.Representation == IrType.U8) {
-        ctx.Code.EmitConstInt(0xFF);
-        ctx.Code.EmitOp(JvmOpcode.Iand, 2, VType.Int);
-      } else if (elemType.IsStruct) {
-        this.EmitStructCopyCall(ctx.Code, elemType.StructType!);
-      }
-
-      ctx.EmitBoxPublic(elemType);
-      ctx.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/ArrayList", "add", "(Ljava/lang/Object;)Z", 1, VType.Int);
-      ctx.Code.EmitPop();
-      ctx.Code.EmitLoad(iSlot, VType.Int);
-      ctx.Code.EmitConstInt(1);
-      ctx.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-      ctx.Code.EmitStore(iSlot, VType.Int);
-      ctx.Code.EmitGoto(loopStart);
-      ctx.Code.MarkLabel(loopEnd);
-      ctx.Code.EmitLoad(listSlot, listType);
-      ctx.Code.EmitReturn(JvmOpcode.Areturn);
-
-      writer.AddMethod(new JvmMethodDef(ClassFileWriter.AccPublic, "enumerate", "()Ljava/util/ArrayList;", ctx.Code.Build()));
-      this.RegisterExtraClass(className, writer.ToBytes());
-      return className;
-    }
-
     // --------------------------------------------------------- Pointers
 
     private string EnsurePointerClass(IrType elemType) {
@@ -442,7 +256,6 @@ public static partial class JvmEmitter {
 
     private sealed partial class MethodContext {
 
-      public void SetYieldListSlot(ushort slot) => this._yieldListSlot = slot;
 
       public void EmitBoxPublic(IrType type) => this.EmitBox(type);
 
@@ -958,7 +771,7 @@ public static partial class JvmEmitter {
           this.Code.EmitCheckCast("java/util/Map$Entry");
           this.Code.EmitStore(entrySlot, entryType);
           if (loop.Element is { } keyLocal) {
-            this.EmitStoreLocalValue(keyLocal, () => {
+            this.EmitBegin(keyLocal, () => {
               this.Code.EmitLoad(entrySlot, entryType);
               this.Code.EmitInvokeInterface("java/util/Map$Entry", "getKey", "()Ljava/lang/Object;", 0, 0, objType);
               this.EmitUnboxFromObject(keyLocal.Type);
@@ -966,7 +779,7 @@ public static partial class JvmEmitter {
           }
 
           if (loop.Value is { } valLocal) {
-            this.EmitStoreLocalValue(valLocal, () => {
+            this.EmitBegin(valLocal, () => {
               this.Code.EmitLoad(entrySlot, entryType);
               this.Code.EmitInvokeInterface("java/util/Map$Entry", "getValue", "()Ljava/lang/Object;", 0, 0, objType);
               this.EmitUnboxFromObject(valLocal.Type);
@@ -976,7 +789,7 @@ public static partial class JvmEmitter {
           }
         } else {
           var elemLocal = loop.Element!;
-          this.EmitStoreLocalValue(elemLocal, () => {
+          this.EmitBegin(elemLocal, () => {
             this.Code.EmitLoad(iterSlot, iterType);
             this.Code.EmitInvokeInterface("java/util/Iterator", "next", "()Ljava/lang/Object;", 0, 0, objType);
             this.EmitUnboxFromObject(elemLocal.Type);
@@ -985,97 +798,9 @@ public static partial class JvmEmitter {
           });
         }
 
-        this._controls.Push((breakLabel, condLabel, this._finallyBlocks.Count));
+        this._controls.Push((breakLabel, condLabel, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
-        this.Code.EmitGoto(condLabel);
-        this.Code.MarkLabel(breakLabel);
-      }
-
-      // --------------------------------------------------------- Iterators & sequences
-
-      private ushort ActiveYieldListSlot => this._yieldListSlot!.Value;
-
-      private void EmitYield(IrYield produced) {
-        var listType = VType.Object(this.Pool.AddClass("java/util/ArrayList"));
-        this.Code.EmitLoad(this.ActiveYieldListSlot, listType);
-        this.EmitExpr(produced.Value);
-        this.EmitBox(produced.Value.Type);
-        this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/ArrayList", "add", "(Ljava/lang/Object;)Z", 1, VType.Int);
-        this.Code.EmitPop();
-      }
-
-      private void EmitYieldBreak() {
-        this.EmitEnclosingFinallies(0);
-        this.Code.EmitLoad(this.ActiveYieldListSlot, VType.Object(this.Pool.AddClass("java/util/ArrayList")));
-        this.Code.EmitReturn(JvmOpcode.Areturn);
-      }
-
-      private void EmitYieldFrom(IrYieldFrom delegated) {
-        var seqIface = this._owner.EnsureSequenceInterface();
-        var listType = VType.Object(this.Pool.AddClass("java/util/ArrayList"));
-        this.Code.EmitLoad(this.ActiveYieldListSlot, listType);
-        this.EmitExpr(delegated.Sequence);
-        this.Code.EmitInvokeInterface(seqIface, "enumerate", "()Ljava/util/ArrayList;", 0, 0, listType);
-        this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/ArrayList", "addAll", "(Ljava/util/Collection;)Z", 1, VType.Int);
-        this.Code.EmitPop();
-      }
-
-      private void EmitArraySequence(IrArraySequence seq) {
-        var elem = seq.Type.Element!;
-        var arrSeqClass = this._owner.EnsureArraySequenceClass(elem);
-        var arrVType = this.VTypeOf(seq.Array.Type);
-        var arrSlot = this.Code.AllocateLocal(arrVType);
-        this.EmitExpr(seq.Array);
-        this.Code.EmitStore(arrSlot, arrVType);
-        this.Code.EmitNew(arrSeqClass);
-        this.Code.EmitDup();
-        this.Code.EmitLoad(arrSlot, arrVType);
-        this.Code.EmitInvoke(JvmOpcode.Invokespecial, arrSeqClass, "<init>", $"({this.Names.Descriptor(seq.Array.Type)})V", 1);
-      }
-
-      private void EmitForEachSequence(IrForEachSequence loop) {
-        var seqIface = this._owner.EnsureSequenceInterface();
-        var listType = VType.Object(this.Pool.AddClass("java/util/ArrayList"));
-        var objType = VType.Object(this.Pool.AddClass("java/lang/Object"));
-        var listSlot = this.Code.AllocateLocal(listType);
-        var iSlot = this.Code.AllocateLocal(VType.Int);
-        var lenSlot = this.Code.AllocateLocal(VType.Int);
-
-        this.EmitExpr(loop.Sequence);
-        this.Code.EmitInvokeInterface(seqIface, "enumerate", "()Ljava/util/ArrayList;", 0, 0, listType);
-        this.Code.EmitStore(listSlot, listType);
-        this.Code.EmitLoad(listSlot, listType);
-        this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/ArrayList", "size", "()I", 0, VType.Int);
-        this.Code.EmitStore(lenSlot, VType.Int);
-        this.Code.EmitConstInt(0);
-        this.Code.EmitStore(iSlot, VType.Int);
-
-        var condLabel = this.Code.DefineLabel();
-        var stepLabel = this.Code.DefineLabel();
-        var breakLabel = this.Code.DefineLabel();
-        this.Code.MarkLabel(condLabel);
-        this.Code.EmitLoad(iSlot, VType.Int);
-        this.Code.EmitLoad(lenSlot, VType.Int);
-        this.Code.EmitBranch(JvmOpcode.IfIcmpge, breakLabel);
-
-        this.EmitStoreLocalValue(loop.Element, () => {
-          this.Code.EmitLoad(listSlot, listType);
-          this.Code.EmitLoad(iSlot, VType.Int);
-          this.Code.EmitInvoke(JvmOpcode.Invokevirtual, "java/util/ArrayList", "get", "(I)Ljava/lang/Object;", 1, objType);
-          this.EmitUnboxFromObject(loop.Element.Type);
-          if (loop.Element.Type.IsStruct)
-            this._owner.EmitStructCopyCall(this.Code, loop.Element.Type.StructType!);
-        });
-
-        this._controls.Push((breakLabel, stepLabel, this._finallyBlocks.Count));
-        this.EmitStmt(loop.Body);
-        this._controls.Pop();
-        this.Code.MarkLabel(stepLabel);
-        this.Code.EmitLoad(iSlot, VType.Int);
-        this.Code.EmitConstInt(1);
-        this.Code.EmitOp(JvmOpcode.Iadd, 2, VType.Int);
-        this.Code.EmitStore(iSlot, VType.Int);
         this.Code.EmitGoto(condLabel);
         this.Code.MarkLabel(breakLabel);
       }

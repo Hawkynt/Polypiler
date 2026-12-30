@@ -437,4 +437,68 @@ public sealed class PowerBasicIrTests {
     Assert.That(text, Does.Contain("tmp = a\n  IF p THEN").And.Contain("G&(arr(), tmp, choice)"));
   }
 
+  [Test]
+  public void StandardOutput_PrintsWithoutALineEnd() {
+    var text = Emitted(Module(Function(IrType.Void, [], new IrExprStmt(new IrHost(IrHostOp.WriteOutput, IrType.Void, [new IrStrConst("KAT\n")])))));
+    Assert.That(text, Does.Contain("PRINT \"KAT\" + CHR$(10);"));
+  }
+
+  [Test]
+  public void NullString_IsItsOwnText_ThatOnlyItselfEquals() {
+    var a = new IrLocal("a", IrType.String);
+    var tested = Emitted(Module(new IrFunction("F", true, IrType.Bool, [a], [], new IrBlock([new IrReturn(new IrIsNull(new IrLocalRef(a)))]))));
+    Assert.That(tested, Does.Contain("F% = a = CHR$(0, 110, 117, 108, 108, 0)"));
+    var made = Emitted(Module(Function(IrType.String, [], new IrReturn(new IrNull(IrType.String)))));
+    Assert.That(made, Does.Contain("= CHR$(0, 110, 117, 108, 108, 0)"));
+  }
+
+  /// <summary>
+  /// #2832: an operation on a string that is <c>null</c> traps as the interpreter's does, where the text that stands
+  /// for <c>null</c> would be measured, cut or joined without a word; equality takes <c>null</c>, and a literal and
+  /// the result of an operation are never <c>null</c>.
+  /// </summary>
+  [Test]
+  public void OperationOnAStringThatMayBeNull_ChecksIt() {
+    var a = new IrLocal("a", IrType.String);
+    IrIntrinsic Of(IrIntrinsicOp op, IrType type, params IrExpr[] arguments) => new(op, type, arguments);
+    IrModule Both(IrType type, IrExpr value) => Module(
+      Function(type, [a], new IrReturn(value)),
+      new IrFunction("Missing", true, IrType.String, [], [], new IrBlock([new IrReturn(new IrNull(IrType.String))])));
+    Assert.That(Emitted(Both(IrType.I32, Of(IrIntrinsicOp.StrLength, IrType.I32, Ref(a)))), Does.Contain("F& = LEN(PlyNotNull$(a))").And.Contain("FUNCTION PlyNotNull$(BYVAL s AS STRING)"));
+    Assert.That(Emitted(Both(IrType.String, Of(IrIntrinsicOp.StrConcat, IrType.String, Ref(a), new IrStrConst("x")))), Does.Contain("F$ = PlyNotNull$(a) + \"x\""));
+    Assert.That(Emitted(Both(IrType.U16, Of(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, Ref(a), I32(0)))), Does.Contain("(PlyNotNull$(a), 0)"));
+    Assert.That(Emitted(Both(IrType.Bool, Of(IrIntrinsicOp.StrEquals, IrType.Bool, Ref(a), new IrStrConst("x")))), Does.Contain("F% = a = \"x\"").And.Not.Contain("PlyNotNull$"));
+    Assert.That(Emitted(Both(IrType.I32, Of(IrIntrinsicOp.StrLength, IrType.I32, Of(IrIntrinsicOp.StrFromCodeUnit, IrType.String, Const(IrType.U16, 65))))), Does.Contain("LEN(CHR$(65))"));
+    Assert.That(Emitted(Returning(IrType.I32, [a], Of(IrIntrinsicOp.StrLength, IrType.I32, Ref(a)))), Does.Contain("F& = LEN(a)").And.Not.Contain("PlyNotNull$"), "no string of the module is null");
+  }
+
+  /// <summary>#2832: a line of a string that is <c>null</c> is empty, as the interpreter's; standard output takes nothing of it.</summary>
+  [TestCase(true, "PRINT ")]
+  [TestCase(false, ";")]
+  public void OutputOfAStringThatMayBeNull_IsEmpty(bool line, string expected) {
+    var a = new IrLocal("a", IrType.String);
+    IrStmt write = line ? new IrWriteLine(Ref(a)) : new IrExprStmt(new IrHost(IrHostOp.WriteOutput, IrType.Void, [Ref(a)]));
+    var text = Emitted(Module(Function(IrType.Void, [a], new IrIf(new IrIsNull(Ref(a)), new IrBlock([write]), null))));
+    Assert.That(text, Does.Match(@"tmp = a\n\s*IF tmp = CHR\$\(0, 110, 117, 108, 108, 0\) THEN\n\s*tmp = """"\n\s*END IF\n\s*PRINT tmp").And.Contain(expected));
+  }
+
+  /// <summary>#2832: a variable of the module that starts as <c>null</c> makes its strings ones that may be.</summary>
+  [Test]
+  public void GlobalThatStartsAsNull_IsCheckedWhereItIsUsed() {
+    var global = new IrGlobal("text", IrType.String, new IrNull(IrType.String));
+    var length = new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [new IrGlobalRef(global)]);
+    Assert.That(Emitted(Returning(IrType.I32, [], length) with { Globals = [global] }), Does.Contain("LEN(PlyNotNull$("));
+  }
+
+  [Test]
+  public void StandardError_IsRefusedByName()
+    => Assert.That(Problems(Module(Function(IrType.Void, [], new IrExprStmt(new IrHost(IrHostOp.WriteError, IrType.Void, [new IrStrConst("e")]))))), Does.Contain("Host"));
+
+  [Test]
+  public void ModuleInitializer_RunsOnceBeforeThePublicFunctions() {
+    var setup = new IrFunction("setup", false, IrType.Void, [], [], new IrBlock([new IrWriteLine(new IrStrConst("ready"))]));
+    var module = new IrModule("M", [setup, Function(IrType.I32, [], new IrReturn(I32(1)))]) { Initializer = "setup" };
+    var text = Emitted(module);
+    Assert.That(text, Does.Contain("IF NOT PlyReady THEN\n    CALL PlyInit").And.Contain("SUB PlyInit()\n  PlyReady = -1\n  CALL setup\nEND SUB"));
+  }
 }
