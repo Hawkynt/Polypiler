@@ -196,6 +196,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       module = module with { Caveats = [.. module.Caveats, CSharpFrontend.NullText] };
     if (this._sortsByComparison)
       module = module with { Caveats = [.. module.Caveats, CSharpFrontend.Sort] };
+    if (this._hidesMethod)
+      module = module with { Caveats = [.. module.Caveats, CSharpFrontend.MethodByReference] };
     if (this._diagnostics.Count == 0)
       this.Constructed(module);
 

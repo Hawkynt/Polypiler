@@ -237,10 +237,13 @@ internal sealed partial class Lowering {
         throw new UnsupportedException(member.TypeParameterList, "a generic method");
 
       var methodSymbol = model.GetDeclaredSymbol(member)!;
-      if (IsLoose(methodSymbol)) {
+      if (this.IsLoose(methodSymbol)) {
         this.Loose(member, methodSymbol, declared);
         continue;
       }
+
+      if (MayBeLoose(methodSymbol) && !IsOfInterface(methodSymbol))
+        throw new UnsupportedException(member, $"the {(methodSymbol.DeclaredAccessibility == Accessibility.Public ? "public" : "protected")} method {methodSymbol.Name}, which takes a parameter by reference and which nothing in the source calls");
 
       var method = this.Dispatched(methodSymbol, member, new IrMethod(MemberNames.Of(methodSymbol), names.Next(MemberNames.Of(methodSymbol)), methodSymbol.IsStatic) {
         Visibility = methodSymbol.ExplicitInterfaceImplementations.Length > 0 ? IrVisibility.Public : this.VisibilityOf(methodSymbol)
