@@ -27,6 +27,8 @@ internal sealed class CppFillCounts {
   private sealed record Order(IrExpr Less, IrExpr More);
 
   private readonly Dictionary<IrField, Size> _sizes;
+
+  /// <summary>What the functions write; there is none where there are no counts, of which alone it is asked.</summary>
   private readonly IrEffectTable? _effects;
 
   /// <summary>The constructors, in which a size may still change.</summary>
@@ -61,12 +63,12 @@ internal sealed class CppFillCounts {
   /// <summary>Whether a statement may write a field, itself, in its blocks or in what it calls.</summary>
   /// <param name="statement">The statement.</param>
   /// <param name="field">The field.</param>
-  public bool MayWrite(IrStmt statement, IrField field) => this._effects is null || Writes(this._effects.Statements([statement]), field);
+  public bool MayWrite(IrStmt statement, IrField field) => Writes(this._effects!.Statements([statement]), field);
 
   /// <summary>Whether an expression may write a field in what it calls.</summary>
   /// <param name="expression">The expression.</param>
   /// <param name="field">The field.</param>
-  public bool MayWrite(IrExpr expression, IrField field) => this._effects is null || Writes(this._effects.Expression(expression), field);
+  public bool MayWrite(IrExpr expression, IrField field) => Writes(this._effects!.Expression(expression), field);
 
   private static bool Writes(IrEffects effects, IrField field) => effects.WritesEverything || effects.Writes.Any(place => place.Kind == IrPlaceKind.Field && place.Name == field.Name);
 
@@ -150,18 +152,8 @@ internal sealed class CppFillCounts {
         case IrAssign assignment:
           Add(assignment.Local, assignment.Value);
           break;
-        case IrForEachCollection loop:
-          foreach (var local in new[] { loop.Element, loop.Value }.OfType<IrLocal>())
-            Add(local, null);
-          break;
-        case IrForEachSequence loop:
-          Add(loop.Element, null);
-          break;
-        case IrUsing scope:
-          Add(scope.Resource, null);
-          break;
-        case IrTry attempt:
-          foreach (var local in attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>())
+        default:
+          foreach (var local in CppDecidedConditions.Declared(statement))
             Add(local, null);
           break;
       }
@@ -220,7 +212,8 @@ internal sealed class CppFillCounts {
       var written = 0;
       foreach (var name in own) {
         // One that begins with another writes what that has written.
-        if (!this._functions.TryGetValue(name, out var constructor) || IrTree.Nodes(constructor.Body).OfType<IrCall>().Any(call => own.Contains(call.Function)))
+        var constructor = this._functions[name];
+        if (IrTree.Nodes(constructor.Body).OfType<IrCall>().Any(call => own.Contains(call.Function)))
           return false;
 
         var once = constructor.Body.Statements.OfType<IrFieldStore>().Where(store => ReferenceEquals(store.Field, field)).ToList();
@@ -278,9 +271,7 @@ internal sealed class CppFillCounts {
     };
 
     /// <summary>Whether an integer is never negative by its form.</summary>
-    private static bool IsNatural(IrExpr expression) => expression is IrConst { Type.IsInteger: true, Value: >= 0 } or IrArrayLength or IrIntrinsic { Op: IrIntrinsicOp.StrLength or IrIntrinsicOp.ViewLength } or IrCollection { Op: IrCollectionOp.ListCount }
-      || expression.Type is { IsInteger: true, IsSigned: false, Bits: <= 32 }
-      || expression is IrConvert { Type: { IsInteger: true, Bits: >= 32 }, Operand: { Type: { IsInteger: true, IsSigned: false, Bits: < 32 } } };
+    private static bool IsNatural(IrExpr expression) => expression is IrConst { Type.IsInteger: true, Value: >= 0 } || CppClamps.IsLength(expression) || expression.Type is { IsInteger: true, IsSigned: false };
 
     /// <summary>Whether every write of a field leaves it between 0 and a size.</summary>
     private bool Holds(IrField count, Size size) {
@@ -329,13 +320,10 @@ internal sealed class CppFillCounts {
                 this.Block(other, left, before);
               break;
             case IrWhile loop:
-              var bodyless = WrittenIn(new IrExprStmt(loop.Condition));
-              this.Block(loop.Body, [.. left, .. Orders(loop.Condition, true).Where(order => !IsTouched(order, bodyless))], kept);
+              this.Loop(loop.Condition, loop.Body, null, left, kept);
               break;
             case IrFor loop:
-              var first = WrittenIn(new IrExprStmt(loop.Condition));
-              this.Block(loop.Body, [.. left, .. Orders(loop.Condition, true).Where(order => !IsTouched(order, first))], kept);
-              this.Block(loop.Step, left, kept);
+              this.Loop(loop.Condition, loop.Body, loop.Step, left, kept);
               break;
             case IrBlock inner:
               this.Block(inner, orders, takes);
@@ -349,6 +337,13 @@ internal sealed class CppFillCounts {
           takes = this.TakeOf(statement, orders) is { } take ? [.. kept, take] : kept;
           orders = left;
         }
+      }
+
+      private void Loop(IrExpr condition, IrBlock body, IrBlock? step, IReadOnlyList<Order> orders, IReadOnlyList<Take> takes) {
+        var written = this.WrittenIn(new IrExprStmt(condition));
+        this.Block(body, [.. orders, .. Orders(condition, true).Where(order => !IsTouched(order, written))], takes);
+        if (step is not null)
+          this.Block(step, orders, takes);
       }
 
       /// <summary>What still fits the block behind a statement: nothing is known where it may write the count.</summary>
@@ -411,7 +406,7 @@ internal sealed class CppFillCounts {
         _ => []
       };
 
-      private HashSet<IrLocal> WrittenIn(IrStmt statement) => CppWholeNumbers.Written(IrBodies.Statements(new IrBlock([statement]))).Concat(this._shared).ToHashSet();
+      private HashSet<IrLocal> WrittenIn(IrStmt statement) => CppWholeNumbers.WrittenOrDeclared([statement]).Concat(this._shared).ToHashSet();
 
       /// <summary>Whether a comparison need not hold any longer: one of its sides reads what was written, or something that is no variable.</summary>
       private static bool IsTouched(Order order, HashSet<IrLocal> written) => new[] { order.Less, order.More }.SelectMany(IrTree.Nodes).Any(node => node switch {

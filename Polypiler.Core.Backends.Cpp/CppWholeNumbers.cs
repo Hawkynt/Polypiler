@@ -125,6 +125,12 @@ internal static partial class CppWholeNumbers {
     _ => Enumerable.Empty<IrLocal>()
   }).Concat(statements.SelectMany(IrTree.Expressions).SelectMany(Written));
 
+  /// <summary>The same with the elements of loops and what a catch or a scope holds, each of which may have the name of a variable outside.</summary>
+  public static IEnumerable<IrLocal> WrittenOrDeclared(IReadOnlyList<IrStmt> statements) {
+    var all = IrBodies.Statements(new IrBlock(statements)).ToList();
+    return Written(all).Concat(all.SelectMany(CppDecidedConditions.Declared));
+  }
+
   private static IEnumerable<IrLocal> Written(IrExpr expression) => IrTree.Nodes(expression).SelectMany(node => node switch {
     IrBlockValue value => Written(IrBodies.Statements(value.Body)),
     IrStep { Target: IrLocalRef stepped } => [stepped.Local],
@@ -748,7 +754,7 @@ internal static partial class CppWholeNumbers {
 
       var isStraight = inside && statement is IrIf or IrBlock or IrDeclare or IrAssign or IrFieldStore or IrStore;
       IReadOnlyList<IrStmt> all = isStraight ? [.. IrTree.Expressions(statement).Select(expression => new IrExprStmt(expression))] : [statement];
-      var written = Written(all.SelectMany(part => IrBodies.Statements(new IrBlock([part])))).ToHashSet();
+      var written = WrittenOrDeclared(all).ToHashSet();
       return [.. guards.Select(guard => guard.IsNow && !this.IsKept(guard.Bound, written, field => all.Any(part => counts.MayWrite(part, field))) ? guard with { IsNow = false } : guard)];
     }
 
