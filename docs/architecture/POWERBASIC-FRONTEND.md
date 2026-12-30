@@ -181,8 +181,10 @@ functions `EOF`, `LOF`, `LOC`, `SEEK`, `FREEFILE`, `INPUT$(n, #f)` and `MKI$` to
 the helpers in `Lowering/PbFileHelpers.cs`, which follow PB-Compiler's portable runtime. `MKE$` and `CVE`
 are the ten bytes of an x87 extended real, as PowerBASIC 3.50 PBC.EXE writes and reads them (#4088): an
 `EXT` is a double here, so `MKE$` widens it exactly - a subnormal normalised, an infinity or a NaN with
-exponent 32767 - and `CVE` rounds the 64-bit significand to the nearest double, ties to even, and is
-error 5 on fewer than ten bytes. They keep a
+exponent 32767 - and `CVE` rounds the 64-bit significand once to the nearest double, ties to even,
+subnormals too, and is error 5 on fewer than ten bytes. What PBC.EXE was not asked follows the x87 unit
+itself: a NaN is made quiet and keeps the upper bits of its payload, and a significand without its integer
+bit is the default NaN. The file helpers keep a
 table of the file numbers 1 to 15 in global arrays. A file read, or opened for `RANDOM` or `BINARY`,
 is read whole when it is opened - one character per byte, through the host's files as Latin-1 text
 with nothing translated - and written back whole when it is closed if the program wrote to it; one

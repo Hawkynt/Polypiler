@@ -331,7 +331,7 @@ internal sealed partial class PbLowerer {
       case "CVD":
         return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F64, this.CallHelper("PlyCvq", Bytes(), Zero()).Expr), PbType.Double);
       case "CVE":
-        return this.CallHelper("PlyCvE", Bytes(), Zero());
+        return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F64, this.CallHelper("PlyCvE", Bytes(), Zero()).Expr), PbType.Double);
       default:
         return null;
     }
