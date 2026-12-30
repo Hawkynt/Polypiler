@@ -431,6 +431,16 @@ internal sealed partial class PbParser {
   private PbTypeDeclaration UnionDeclaration(PbToken start, PbToken name, List<PbVariable> fields, PbToken end)
     => end.Kind == PbTokenKind.Eof ? throw new PbSyntaxException(start.File, start.Line, "UNION has no END UNION") : new(name.Text, fields, At(start)) { IsUnion = true };
 
+  /// <summary>pb36's ternary <c>IF(c, a, b)</c> (#4198).</summary>
+  private PbTernary Ternary(PbToken keyword, PbExpr condition, PbExpr whenTrue, PbExpr whenFalse)
+    => this._pb36 ? new(condition, whenTrue, whenFalse, At(keyword)) : throw new PbSyntaxException(keyword.File, keyword.Line, "the ternary IF() needs the pb36 dialect");
+
+  /// <summary><c>AND</c> or <c>OR</c>, or pb36's short-circuit <c>ANDALSO</c> or <c>ORELSE</c> (#4198).</summary>
+  private string Logical(PbToken keyword) {
+    var operation = keyword.Text.ToUpperInvariant();
+    return this._pb36 || operation is "AND" or "OR" ? operation : throw new PbSyntaxException(keyword.File, keyword.Line, $"{operation} needs the pb36 dialect");
+  }
+
   /// <summary>The statements of a block, which ends at its closing words or, where they are missing, at the end of the source with an error at the line it starts on.</summary>
   private static List<PbStatement> Block(PbToken start, List<List<PbStatement>> lines, PbToken end, string closer)
     => end.Kind == PbTokenKind.Eof ? throw new PbSyntaxException(start.File, start.Line, $"the block has no closing {closer}") : Flatten(lines);
@@ -524,8 +534,17 @@ internal sealed partial class PbParser {
     if (operations is null)
       return left;
 
-    foreach (var operation in operations)
-      left = new PbBinary(left, operation.Operator, operation.Right, left.At);
+    // ANDALSO and ORELSE are the ternary IF(a, b <> 0, 0) and IF(a, -1, b <> 0), as pb36 lowers them
+    foreach (var operation in operations) {
+      var at = left.At;
+      PbExpr True() => new PbUnary("-", new PbInteger(1, "", false, 1, at), at);
+      PbExpr Truth(PbExpr value) => new PbBinary(value, "<>", new PbInteger(0, "", false, 1, at), at);
+      left = operation.Operator switch {
+        "ANDALSO" => new PbTernary(left, Truth(operation.Right), new PbInteger(0, "", false, 1, at), at),
+        "ORELSE" => new PbTernary(left, True(), Truth(operation.Right), at),
+        _ => new PbBinary(left, operation.Operator, operation.Right, at)
+      };
+    }
 
     return left;
   }

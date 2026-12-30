@@ -364,8 +364,9 @@ B14[PbExpr]: l=&&(Postfix) r=[PowOps] { Fold(l, r) }
 ImpOps[List<PbOperation>]: ('IMP' x=&&(B2) { new PbOperation("IMP", x) })+
 EqvOps[List<PbOperation>]: ('EQV' x=&&(B3) { new PbOperation("EQV", x) })+
 XorOps[List<PbOperation>]: ('XOR' x=&&(B4) { new PbOperation("XOR", x) })+
-OrOps[List<PbOperation>]: ('OR' x=&&(B5) { new PbOperation("OR", x) })+
-AndOps[List<PbOperation>]: ('AND' x=&&(B6) { new PbOperation("AND", x) })+
+# pb36's ANDALSO and ORELSE (#4198) have the precedence of AND and OR
+OrOps[List<PbOperation>]: (k=('OR' | 'ORELSE') x=&&(B5) { new PbOperation(this.Logical(k), x) })+
+AndOps[List<PbOperation>]: (k=('AND' | 'ANDALSO') x=&&(B6) { new PbOperation(this.Logical(k), x) })+
 CompareOps[List<PbOperation>]: (o=COMPARISON x=&&(B8) { new PbOperation(o.Text, x) })+
 ConcatOps[List<PbOperation>]: ('&' x=&&(B9) { new PbOperation("+", x) })+
 AddOps[List<PbOperation>]: (o=('+' | '-') x=&&(B10) { new PbOperation(o.Text, x) })+
@@ -388,4 +389,5 @@ Primary[PbExpr]:
     | t=STRING { new PbString(t.Text, At(t)) }
     | t=FLOAT { new PbFloat(t.Float, t.Suffix, t.Digits, At(t)) }
     | t='(' e=&&(Expression) &&')' { new PbParenthesized(e, At(t)) }
+    | k='IF' '(' c=&&(Expression) &&',' a=&&(Expression) &&',' b=&&(Expression) &&')' { this.Ternary(k, c, a, b) }
     | k='@' n=&&(IDENT) i=('[' e=&&(Expression) &&']' { e })? { new PbDeref(new PbName(n.Text, n.Suffix, At(n)), i, At(k)) }
