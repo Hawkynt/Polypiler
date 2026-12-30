@@ -39,7 +39,7 @@ public static partial class GoEmitter {
         : null;
 
     private GoStmt? AppendAll(IrExpr target, IrExpr source) {
-      if (target.Type.Element != source.Type.Element || target == source)
+      if (target.Type.Element != this.ElementOf(source) || target == source)
         return null;
 
       var (list, array) = (this.Expression(target), this.Expression(source));

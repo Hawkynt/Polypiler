@@ -150,6 +150,16 @@ public sealed class AppendLoopTests {
   }
 
   [Test]
+  public void AnArrayOfStringsThatHoldsNulls_IsNoAppendToAListOfStrings() {
+    var (texts, names) = (L("a", IrType.Array(IrType.String)), L("k", IrType.List(IrType.String)));
+    IrModule Storing(IrExpr stored) => new("M", [Function("f", IrType.Void, [names, texts], [new IrStore(R(texts), Num(0), stored), Loop(new IrArrayLength(R(texts)), [Add(R(names), At(texts))])])]);
+    Assert.Multiple(() => {
+      Assert.That(BodyOf(Storing(new IrStrConst("x"))), Does.Contain("*k = append(*k, a...)"));
+      Assert.That(Problems(Storing(new IrNull(IrType.String))), Has.Some.Contains("a string that may be null where Go holds a string"), "a []*string is no []string");
+    });
+  }
+
+  [Test]
   public void AnyOtherLoopOverAView_Stays() {
     var wide = L("v", IrType.ReadOnlySpan(IrType.I32));
     var other = L("w", View.Type);
