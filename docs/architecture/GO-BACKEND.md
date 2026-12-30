@@ -690,6 +690,9 @@ Nor is a change through a variable that only ever gets collections made on the s
 closure captures the variable or a call gets it by reference: where the loop goes over a parameter nothing writes or over
 another such variable, where the variable is declared in the loop, and in a function the loop calls. So
 `if (part.Count == k) { all.Add(part); part = new List<int>(); } part.Add(x);`, Kotlin's `chunked`, stands in a `range`.
+What a function returns that makes a collection at every call counts as made on the spot (#4521): each of its returns
+makes one, calls another such function, or names a variable that only ever gets such ones and is used for nothing else
+but operations on it. So Kotlin's `listOf(a) + listOf(2, 3)`, a copy by one helper that a loop extends, is a `range`.
 The same holds for two such variables closures share, whoever runs the change (#4482, `Writing/GoApartLists.cs`), and for
 two parameters nothing writes of a function only the module calls, where every call gives two collections that are never
 one. A function called in the loop may change a list through a parameter that no call the loop reaches gives the

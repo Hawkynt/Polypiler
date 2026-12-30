@@ -32,24 +32,25 @@ internal static class GoPrivateLists {
   /// captures and that is no parameter by reference: a call might give such a variable another collection in between.
   /// </summary>
   /// <param name="function">The function.</param>
+  /// <param name="makers">The functions every call of which returns a collection of its own.</param>
   /// <param name="found">Receives them.</param>
-  public static void Changes(IrFunction function, HashSet<IrExpr> found) {
+  public static void Changes(IrFunction function, IReadOnlySet<string> makers, HashSet<IrExpr> found) {
     var closures = IrTree.Nodes(function.Body).OfType<IrLambda>().ToList();
     HashSet<IrLocal> shared = [
       .. function.Parameters.Concat(closures.SelectMany(closure => closure.Parameters)).Where(parameter => parameter.IsReference),
       .. closures.SelectMany(closure => closure.Captures)
     ];
-    Changes(function.Body, shared, found);
+    Changes(function.Body, shared, makers, found);
   }
 
-  private static void Changes(IrBlock block, HashSet<IrLocal> shared, HashSet<IrExpr> found) {
+  private static void Changes(IrBlock block, HashSet<IrLocal> shared, IReadOnlySet<string> makers, HashSet<IrExpr> found) {
     for (var index = 0; index < block.Statements.Count; ++index) {
       var statement = block.Statements[index];
-      if (Makes(statement, shared) is { } own)
+      if (Makes(statement, shared, makers) is { } own)
         Follow(block.Statements.Skip(index + 1), own, shared, found);
 
       foreach (var inner in Blocks(statement).Concat(IrTree.Expressions(statement).SelectMany(IrTree.Nodes).OfType<IrLambda>().Select(lambda => lambda.Body)))
-        Changes(inner, shared, found);
+        Changes(inner, shared, makers, found);
     }
   }
 
@@ -78,23 +79,23 @@ internal static class GoPrivateLists {
   /// Adds the statements of a block that hand a collection on the block made, and whose first variable nothing uses
   /// behind them: <c>l = new List&lt;int&gt; { 1, 2 }</c> fills a temporary first.
   /// </summary>
-  private static void Moves(IrBlock block, HashSet<IrStmt> found) {
+  private static void Moves(IrBlock block, IReadOnlySet<string> makers, HashSet<IrStmt> found) {
     for (var index = 0; index < block.Statements.Count; ++index) {
-      if (block.Statements[index] is IrDeclare { Local: var own, Initializer: var value } && IsMade(value)) {
+      if (block.Statements[index] is IrDeclare { Local: var own, Initializer: var value } && IsMade(value, makers)) {
         var rest = block.Statements.Skip(index + 1).SkipWhile(next => !Exposes(next, own)).ToList();
         if (rest.Count > 0 && Handed(rest[0]) is var (from, _) && from == own && !rest.Skip(1).SelectMany(IrTree.Nodes).Any(node => node is IrLocalRef { Local: var used } && used == own))
           found.Add(rest[0]);
       }
 
       foreach (var inner in Blocks(block.Statements[index]))
-        Moves(inner, found);
+        Moves(inner, makers, found);
     }
   }
 
   /// <summary>The variable a statement gives a collection made on the spot; <see langword="null"/> where it gives none.</summary>
-  private static IrLocal? Makes(IrStmt statement, HashSet<IrLocal> shared) => statement switch {
-    IrDeclare { Local: var declared, Initializer: var value } when IsMade(value) => declared,
-    IrAssign { Local: var assigned, Value: var value } when IsMade(value) && !shared.Contains(assigned) => assigned,
+  private static IrLocal? Makes(IrStmt statement, HashSet<IrLocal> shared, IReadOnlySet<string> makers) => statement switch {
+    IrDeclare { Local: var declared, Initializer: var value } when IsMade(value, makers) => declared,
+    IrAssign { Local: var assigned, Value: var value } when IsMade(value, makers) && !shared.Contains(assigned) => assigned,
     _ => null
   };
 
@@ -109,30 +110,31 @@ internal static class GoPrivateLists {
 
   /// <summary>What the variables of a function hold.</summary>
   /// <param name="function">The function.</param>
-  public static Variables Of(IrFunction function) {
+  /// <param name="makers">The functions every call of which returns a collection of its own.</param>
+  public static Variables Of(IrFunction function, IReadOnlySet<string> makers) {
     // A variable is its name and its type: one that is something else in another block is none of them there either.
     var closures = IrTree.Nodes(function.Body).OfType<IrLambda>().ToList();
     List<IrLocal> parameters = [.. function.Parameters, .. closures.SelectMany(closure => closure.Parameters)];
     var captured = closures.SelectMany(closure => closure.Captures).ToHashSet();
     var (made, others) = (new HashSet<IrLocal>(), parameters.Where(parameter => parameter.IsReference).ToHashSet());
     foreach (var body in closures.Select(closure => closure.Body).Prepend(function.Body))
-      Values(body, made, others);
+      Values(body, makers, made, others);
 
     var all = made.Except(others.Concat(parameters)).ToHashSet();
     return new(parameters.Except(others.Concat(made).Concat(captured)).ToHashSet(), all.Except(captured).ToHashSet(), all);
   }
 
   /// <summary>Adds the variables a body makes a collection for, and to <paramref name="others"/> those that get or may get anything else.</summary>
-  private static void Values(IrBlock body, HashSet<IrLocal> made, HashSet<IrLocal> others) {
+  private static void Values(IrBlock body, IReadOnlySet<string> makers, HashSet<IrLocal> made, HashSet<IrLocal> others) {
     var moves = new HashSet<IrStmt>(ReferenceEqualityComparer.Instance);
-    Moves(body, moves);
+    Moves(body, makers, moves);
     foreach (var statement in GoProvenNull.Statements(body))
       switch (statement) {
         case IrDeclare { Local: var declared, Initializer: var initializer }:
-          (IsMade(initializer) || moves.Contains(statement) ? made : others).Add(declared);
+          (IsMade(initializer, makers) || moves.Contains(statement) ? made : others).Add(declared);
           break;
         case IrAssign { Local: var assigned, Value: var value }:
-          (IsMade(value) || moves.Contains(statement) ? made : others).Add(assigned);
+          (IsMade(value, makers) || moves.Contains(statement) ? made : others).Add(assigned);
           break;
         case IrForEachCollection loop:
           others.UnionWith(new[] { loop.Element, loop.Value }.OfType<IrLocal>());
@@ -149,9 +151,37 @@ internal static class GoPrivateLists {
         others.Add(passed);
   }
 
-  /// <summary>Whether a value is a collection made on the spot.</summary>
-  /// <param name="value">The value, if there is one.</param>
-  public static bool IsMade(IrExpr? value) => value is IrCollection { Op: var made } && IrCollections.Constructs(made);
+  /// <summary>Whether a value is a collection made on the spot, nothing else can reach.</summary>
+  /// <param name="value">The value.</param>
+  /// <param name="makers">The functions every call of which returns a collection of its own.</param>
+  public static bool IsMade(IrExpr? value, IReadOnlySet<string> makers)
+    => (value is IrCollection { Op: var made } && IrCollections.Constructs(made)) || (value is not null && GoApartLists.Direct(value) is var (function, _) && makers.Contains(function));
+
+  /// <summary>
+  /// The functions every call of which returns a collection of its own (#4521): each value they return is made on the
+  /// spot, or held by a variable that only ever gets such ones and is used for nothing else but operations on it.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  public static IReadOnlySet<string> Makers(IrModule module) {
+    var open = module.Functions.Where(function => function.ReturnType.IsCollection && !IrSequences.Suspends(function.Body)).ToList();
+    var found = new HashSet<string>(StringComparer.Ordinal);
+    while (open.RemoveAll(function => ReturnsOwn(function, found) && found.Add(function.Name)) > 0) {
+    }
+
+    return found;
+  }
+
+  private static bool ReturnsOwn(IrFunction function, HashSet<string> makers) {
+    var returned = GoProvenNull.Statements(function.Body).OfType<IrReturn>().Select(statement => statement.Value).Where(value => !IsMade(value, makers)).ToList();
+    var held = returned.OfType<IrLocalRef>().Select(value => value.Local).ToHashSet();
+    // Every use but an operation on the collection is one of the returns.
+    return returned.All(value => value is IrLocalRef) && (held.Count == 0 || held.IsSubsetOf(Of(function, makers).Made))
+      && held.All(local => Uses(function.Body, local) == returned.Count(value => ((IrLocalRef)value!).Local == local));
+  }
+
+  /// <summary>How often a body uses a variable for anything but an operation on the collection it holds.</summary>
+  private static int Uses(IrBlock body, IrLocal local)
+    => IrTree.Nodes(body).Count(node => node is IrLocalRef { Local: var used } && used == local) - Operations(body, held => held == local).Count();
 
   /// <summary>The operations of a block on the collections of variables.</summary>
   /// <param name="block">The block.</param>

@@ -2,6 +2,9 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.Go;
+using Polypiler.Core.Backends.Go.Passes;
+using Polypiler.Core.Backends.Go.Printing;
+using Polypiler.Core.Backends.Go.Syntax;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -123,5 +126,47 @@ public sealed class FrontendSourceTests {
   [TestCase("public static int F(int n) { bool t = n > 5; if (t) { t = n > 7; } if (t) return 1; return n; }", TestName = "Go joined tests: no other variable")]
   [TestCase("public static int F(int n) { bool t = n > 5; if (t) { t = n > 7; n++; } n *= 3; if (t) return 1; return n; }", TestName = "Go joined tests: a statement between")]
   public void OtherTests_StayAsTheyAre(string members) => Assert.That(OfCSharp(members), Does.Not.Contain("golang"));
+
+  /// <summary>The text of a function <c>f</c> behind a pass; the body stands on lines of its own.</summary>
+  private static string Behind(System.Func<GoFile, GoFile> pass, string signature, string body) {
+    var text = GoPrinter.Print(pass(GoSyntaxReader.ReadFile($"package p\n\nfunc f{signature} {{\n{body}\n}}\n")));
+    return text[(text.IndexOf("{\n", System.StringComparison.Ordinal) + 2)..text.LastIndexOf("\n}", System.StringComparison.Ordinal)].Replace("\t", "", System.StringComparison.Ordinal);
+  }
+
+  // #4513, rows 1 to 3, statement by statement.
+  [TestCase("var x int = 1\ng()", "g()", TestName = "Go unread variables: a value nobody misses")]
+  [TestCase("var x int\ng()", "g()", TestName = "Go unread variables: no value")]
+  [TestCase("var x int = g()", "_ = g()", TestName = "Go unread variables: the value of a call")]
+  [TestCase("var x int\nx = g()", "_ = g()", TestName = "Go unread variables: assigned by a call")]
+  [TestCase("x := 1\nx = 2\ng()", "g()", TestName = "Go unread variables: assigned constants")]
+  [TestCase("x, y := h()\ng(y)", "_, y := h()\ng(y)", TestName = "Go unread variables: one of two results")]
+  [TestCase("x, y := h()", "_, _ = h()", TestName = "Go unread variables: neither of two results")]
+  [TestCase("x := 1\ny := x\ng()", "g()", TestName = "Go unread variables: read by an unread one only")]
+  [TestCase("switch n {\ncase 1:\nx := 1\ng()\n}", "switch n {\ncase 1:\ng()\n}", TestName = "Go unread variables: in a clause")]
+  [TestCase("x := 1\ng(x)", "x := 1\ng(x)", TestName = "Go unread variables: a read one")]
+  [TestCase("a[0] = 1\ny := 2\na[1] = y", "a[0] = 1\ny := 2\na[1] = y", TestName = "Go unread variables: elements")]
+  [TestCase("x := 1\n{\nx := 2\ng(x)\n}", "x := 1\n{\nx := 2\ng(x)\n}", TestName = "Go unread variables: a name of two variables")]
+  [TestCase("x := 1\nx += 2\ng()", "x := 1\nx += 2\ng()", TestName = "Go unread variables: an operator assignment")]
+  public void AVariableNothingReads_IsNotWritten(string body, string expected) => Assert.That(Behind(GoUnreadVariables.Run, "(n int, a []int)", body), Is.EqualTo(expected));
+
+  private const string Both = "t := n > 5\nif t {\nt = n > 7\nd--\n}\n";
+
+  // #4517, statement by statement.
+  [TestCase(Both + "if t {\ng()\n}", true, TestName = "Go joined tests: two comparisons")]
+  [TestCase(Both + "for t {\ng()\n}", true, TestName = "Go joined tests: a loop behind")]
+  [TestCase(Both + "for {\ng()\n}", false, TestName = "Go joined tests: an endless loop behind")]
+  [TestCase(Both + "for i := 0; t; i++ {\ng()\n}", false, TestName = "Go joined tests: a loop that starts with something")]
+  [TestCase(Both + "if i := g(); t {\ng(i)\n}", false, TestName = "Go joined tests: a test that starts with something")]
+  [TestCase(Both + "if d > 0 {\ng()\n}", false, TestName = "Go joined tests: a test of something else")]
+  [TestCase("var t bool = x != x\nif t {\nt = x > 7.5\nd = 1\n}\nif t {\ng()\n}", true, TestName = "Go joined tests: declared with a type")]
+  [TestCase("t := math.IsNaN(x)\nif t {\nt = x > -7.5\nd = 1\n}\nif t {\ng()\n}", true, TestName = "Go joined tests: not a number")]
+  [TestCase("m := n\nt := m > 5\nif t {\nt = n > 7\nd = 1\n}\nif t {\ng()\n}", true, TestName = "Go joined tests: a copy")]
+  [TestCase("t := n > 5\nif t {\nd--\n}\nif t {\ng()\n}", false, TestName = "Go joined tests: the flag stays")]
+  [TestCase("t := n > 5\nif t {\nt = g()\nd--\n}\nif t {\ng()\n}", false, TestName = "Go joined tests: no comparison")]
+  [TestCase("t := 5 < d\nif t {\nt = 5 < n\nd--\n}\nif t {\ng()\n}", false, TestName = "Go joined tests: one constant, two values")]
+  [TestCase("t := n > 5\nif t {\nt = n > 7\ne := 1\ne = 2\ng(e)\n}\nif t {\ng()\n}", false, TestName = "Go joined tests: a variable of the branch")]
+  [TestCase("t := n > 5\nif t {\nt = n > 7\nd--\n} else {\nd++\n}\nif t {\ng()\n}", false, TestName = "Go joined tests: an else")]
+  public void TwoTestsAroundAFlag_GetAnElseWhereTheyAreJoined(string body, bool isJoined)
+    => Assert.That(Behind(GoJoinedTests.Run, "(n, d int, x float64)", body), isJoined ? Does.Contain("golang").And.Contain("t = false") : Is.EqualTo(body));
 
 }

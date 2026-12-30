@@ -3,7 +3,8 @@ Feature: Go backend: sources of the tests of the frontends
   What the sources of the frontend tests showed when each was built as Go. A constant is converted to a type that does
   not hold it as the IR wraps it (#4512), nothing is declared that nothing reads (#4513), a package is never a program
   (#4514), the operands of a copied range run from the left (#4515), undefined is told from null (#4516), and two tests of
-  one value around a flag are written so that the compiler does not join them wrongly (#4517).
+  one value around a flag are written so that the compiler does not join them wrongly (#4517). A list a function makes at
+  every call is none a loop beside it goes over (#4521).
 
   Scenario: The highest bit of a negative number
     Given the Kotlin source "fun f(a: Int): Int = Integer.highestOneBit(a)"
@@ -28,7 +29,7 @@ Feature: Go backend: sources of the tests of the frontends
     Given the Kotlin source "fun f(a: Int): Int { var n = 0; runCatching { n += 10 / a; n }.getOrDefault(++n); return n }"
     When it is translated to Go
     Then the package does not contain "runCatchingResult"
-    And "f" of 1 is "11" and of 0 is "2"
+    And "f" of 1 is "11" and of 0 is "1"
 
   Scenario: A module called main is a package others import
     Given the JavaScript source "export function f(x) { return (x | 0) + 1; }" of "main.js"
@@ -82,3 +83,23 @@ Feature: Go backend: sources of the tests of the frontends
     When it is translated to Go
     Then the package does not contain "golang"
     And "F" of 3 is "903" and of 6 is "102"
+
+  Scenario: A list plus a list
+    Given the Kotlin source "fun f(a: Int): String = (listOf(a) + listOf(2, 3)).joinToString()"
+    When it is translated to Go
+    Then "f" of 3 is "3, 2, 3" and of -1 is "-1, 2, 3"
+
+  Scenario: A list plus itself
+    Given the Kotlin source "fun f(a: Int): String { val l = mutableListOf(a, 5); val r = l + l; l.add(7); return r.joinToString() + l.size }"
+    When it is translated to Go
+    Then "f" of 1 is "1, 5, 1, 53" and of 2 is "2, 5, 2, 53"
+
+  Scenario: A set plus a set
+    Given the Kotlin source "fun f(a: Int): String = (setOf(4, 1) + setOf(a, 9)).joinToString()"
+    When it is translated to Go
+    Then "f" of 1 is "4, 1, 9" and of 2 is "4, 1, 2, 9"
+
+  Scenario: Builders filled from other collections
+    Given the Kotlin source "fun f(a: Int): String = buildSet { addAll(setOf(3, a)); addAll(listOf(1, 2)) }.toString() + buildMap<Int, Int> { putAll(mapOf(a to 1, 8 to 2)); put(8, a) }"
+    When it is translated to Go
+    Then "f" of 1 is "[3, 1, 2]{1=1, 8=1}" and of 5 is "[3, 5, 1, 2]{5=1, 8=5}"

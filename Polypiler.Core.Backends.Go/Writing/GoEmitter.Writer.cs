@@ -97,10 +97,11 @@ public static partial class GoEmitter {
       foreach (var function in module.Functions)
         this._byName[function.Name] = function;
 
+      var makers = GoPrivateLists.Makers(module);
       foreach (var function in module.Functions)
-        GoPrivateLists.Changes(function, this._ownChanges);
+        GoPrivateLists.Changes(function, makers, this._ownChanges);
 
-      this._apart = new(module);
+      this._apart = new(module, makers);
       this._handed = new(module, this._apart.Calls);
 
       this._module = module;

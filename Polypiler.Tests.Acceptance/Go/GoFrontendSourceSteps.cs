@@ -14,7 +14,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-frontend-sources.feature</c> (#4512 to #4517): sources of the tests of the
+/// The steps of <c>tests/features/lang/go/be-go-frontend-sources.feature</c> (#4512 to #4517, #4521): sources of the tests of the
 /// frontends, vetted, built and run by the pinned go, their values the written-out ones and the interpreter's.
 /// </summary>
 [Binding, Scope(Feature = "Go backend: sources of the tests of the frontends")]
@@ -24,7 +24,7 @@ public sealed class GoFrontendSourceSteps {
   private GoTranslation? _translation;
 
   [Given("^the C# source \"(.*)\"$")]
-  public void TheCSharpSource(string source) => this._module = PrototypeFixture.Import("S.cs", source);
+  public void TheCSharpSource(string source) => this._module = PrototypeFixture.Import("S.cs", source.Replace("\\\"", "\"", StringComparison.Ordinal));
 
   [Given("^the Kotlin source \"(.*)\"$")]
   public void TheKotlinSource(string source) {
@@ -61,7 +61,10 @@ public sealed class GoFrontendSourceSteps {
 
   [Then("^\"(.*)\" of (-?\\d+) is \"(.*)\" and of (-?\\d+) is \"(.*)\"$")]
   public void Gives(string function, int first, string firstValue, int second, string secondValue) {
-    PrototypeCall[] calls = [new(function, [first]), new(function, [second])];
+    // A number of JavaScript is an f64.
+    var isDouble = this._module!.Functions.Single(candidate => candidate.Name == function).Parameters[0].Type == IrType.F64;
+    PrototypeCall Call(int argument) => new(function, [isDouble ? (object)(double)argument : argument]);
+    PrototypeCall[] calls = [Call(first), Call(second)];
     string[] values = [firstValue, secondValue];
     Assert.That(calls.Select(call => PrototypeFixture.InterpretedOutcome(this._module!, call)), Is.EqualTo(values), "the interpreter");
     new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
