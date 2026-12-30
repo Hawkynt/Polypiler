@@ -23,10 +23,13 @@ internal static class CppReadViews {
 
   /// <summary>The views an operation reads and does not keep, each with the views it is made of.</summary>
   /// <param name="operation">The operation.</param>
-  public static IEnumerable<IrIntrinsic> Read(IrIntrinsic operation) {
-    foreach (var operand in operation.Arguments.Take(ReadBy(operation.Op)))
-      for (var view = operand as IrIntrinsic; view is { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.Reinterpret }; view = view.Arguments[0] as IrIntrinsic)
-        yield return view;
+  public static IEnumerable<IrIntrinsic> Read(IrIntrinsic operation) => operation.Arguments.Take(ReadBy(operation.Op)).SelectMany(Views);
+
+  /// <summary>A view with the views it is made of.</summary>
+  /// <param name="operand">The view, or any other value.</param>
+  public static IEnumerable<IrIntrinsic> Views(IrExpr operand) {
+    for (var view = operand as IrIntrinsic; view is { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.Reinterpret }; view = view.Arguments[0] as IrIntrinsic)
+      yield return view;
   }
 
   /// <summary>Whether elements cannot be written through a value of a type.</summary>

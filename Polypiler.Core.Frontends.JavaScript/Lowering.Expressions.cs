@@ -288,6 +288,11 @@ internal sealed partial class Lowering {
         return AbsentValue;
       case Operator.TypeOf:
         return this.TypeOf(unary);
+      // ~ and - of a variant that may hold a BigInt: a BigInt of one, a Number of anything else (#4184).
+      case Operator.BitwiseNot when type.MayBeBig:
+        return this.Helper(JsHelpers.BigBitNot, IrType.Variant, this.Boxed(this.Evaluate(unary.Argument), unary.Argument));
+      case Operator.UnaryNegation when type.MayBeBig:
+        return this.Helper(JsHelpers.BigNegate, IrType.Variant, this.Boxed(this.Evaluate(unary.Argument), unary.Argument));
       case Operator.BitwiseNot when type.Kind == JsKind.BigInt:
         return new IrUnary(IrUnaryOp.BitNot, this.Big(unary.Argument, coercion, type.Ir!));
       case Operator.BitwiseNot:
@@ -1115,7 +1120,7 @@ internal sealed partial class Lowering {
       return new IrBinary(or ? IrBinaryOp.LogicalOr : IrBinaryOp.LogicalAnd, first, this.Within(or ? whenFalse : whenTrue, logical.Right, () => this.Condition(logical.Right)));
     }
 
-    return this.ElementTruth(node) ?? this.MethodTruth(node) ?? this.Truth(this.Evaluate(node), node);
+    return this.BelowTruth(node) ?? this.ElementTruth(node) ?? this.MethodTruth(node) ?? this.Truth(this.Evaluate(node), node);
   }
 
   /// <summary>

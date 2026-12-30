@@ -155,6 +155,8 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | function of the program that is one operator, `Add32(a, b)` (#3282) | the operator where it is called: `bits.RotateLeft32(e, -6) ^ bits.RotateLeft32(e, -11)` for `Xor32(RotR32(e, 6), RotR32(e, 11))`. `GoOperatorCalls` runs last in the legalization, over functions of integers whose body comes to one operator; conversions and what reduces the count of a shift are not counted. A call stays where its arguments would run in another order or another number of times. Part of [O0006](../optimizations/O0006-inlining.md): off by `--opt none` and `--disable-opt O0006` |
 | the initializer of the module (#2888) | `func init()`, which Go runs once when the package is loaded, after the variables have their values; a trap in it is a panic while loading. Nothing else of the package is named `init`: a function, a global or a constant of that name takes the next free one, `init2` |
 | optional of a slice, a map, a function value or an exception (#1756) | the type itself; none `nil`, some the value, `x == nil`; an untested unwrap panics with `missing value` for `nil` |
+| optional of an integer of any size (#4228) | the `*big.Int` it is; none `nil`, `x == nil`: nothing changes one once it is a value, so there is no `**big.Int` |
+| optional of a struct (#4209) | `*P`; some `&P{X: 1}` of a struct made there, `new(p)` of any other, up to go1.25 `&[]P{p}[0]`; unwrap `*p`, a field of it `p.X`. Nothing writes through the pointer, so copies of the optional share it |
 | optional of a string, a number or a truth value | `*string`, `*int32`, …; some `new(x)`, of a constant of another type than its default `new(int32(8))`, up to go1.25 `&[]string{x}[0]` (#3942); unwrap `*x` |
 | class with methods or a base class ([classes](../reference/classes.md), #2898) | a struct held through a pointer, the struct of the base class embedded first; methods with a receiver, `func (c *Counter) Next() int32`, the getter of `p` `P()` and its setter `SetP(v)`; a static method and a static field a function and a variable of the package; `NewCounter(start)` makes the object and holds the body of the constructor, which has a function of its own, `counterCtor(c, start)`, where another constructor calls it or it returns early |
 | a new object in `New…` (#3590) | the stores the body begins with are in the literal, those into fields of a base class in the literal of its struct: `&TestCase{LinkItem: LinkItem{Text: text}, Input: input}`; `return &T{F: x}` where nothing else is left. A field whose value is the zero of its Go type is left out, also where `counterCtor(c, start)` begins with it. The first store whose value reads the object, or whose order a program could tell, stays a statement with everything behind it: Go leaves open whether a variable is read before or after a call beside it |
@@ -179,7 +181,9 @@ that could see a later one's effect is taken into a temporary first; a variable 
 writes, itself or through a closure, stands where it is read: `t := x + 1` in front of `pair(t, next())` where the
 closure `next` writes `x` (#3718). What a later operand may do comes from the
 effect summaries of the module (#3414): `(*s.h)[4] = add32((*s.h)[4], e)` needs no temporary, as `add32`
-writes nothing, `t + next()` does where `next` writes what `t` was read from. So does an operand that may
+writes nothing, `t + next()` does where `next` writes what `t` was read from. What stands
+in front of an operand that waits so waits too, unless the two may swap: `t := h.Step(n)`, `t2 := h.N`,
+`mixed(t, t2, h.Step(2))` (#4420). So does an operand that may
 panic in front of one that writes, panics or may never end, except where both can only panic for an index
 outside an array, which is one trap: `t[2] = xor32(t[2], add32(t[1], t[0]))`. `x op= y` is written where `y` does not
 write `x`, `a[i] op= y` where `y` writes nothing (#3044); what is narrowed or joined on the way, `state[0] ^= 80` and
@@ -377,7 +381,9 @@ gives, every such call may give (#3717). An exported parameter
 the module does not test is taken to be given a value; a caller passes an empty array as an empty slice,
 since `nil` is `null`. `GoProvenNull` walks each function once for what a test or an earlier read has
 shown: behind `x != nil &&`, in the arm of an `if`, after an `if x == nil` that leaves; until the variable, or
-the field of any object, may be written, which for fields and globals is every call. What is shown holds
+the field of any object, may be written, which for fields and globals is every call. An optional value of any kind
+is known the same way (#4229): `if p != nil { return *p }` reads without a second test that would panic with
+`missing value`, and a test for `undefined` alone shows nothing where the value may be `null`. What is shown holds
 for one place of the module, so `GoSingleNodes` first copies every node of the IR that stands in two: a pass
 that uses a tree twice does not leave the check of its first read on the second.
 
@@ -389,6 +395,8 @@ that uses a tree twice does not leave the check of its first read on the second.
 | equality of strings | `==`; `x != nil && *x == s` where one may be `null`; `plyEqualText(a, b)` where both may |
 | length or view of an array | `len(a)` where it is proven, otherwise `len(plyNotNilUint8s(a))`, which panics with `null reference`: Go's `len(nil)` is 0 |
 | element of a `null` array | `a[i]`, which panics with Go's own `index out of range` |
+| a test of `null` for `null`, which a parameter that is always `null` leaves (#4124) | its answer, a condition that is a constant |
+| a constant `null` that is read through (#4124) | the conversion of `nil` to its type, `[]uint8(nil)[i]`, `(*(*[]int32)(nil))[i]`, `(*K)(nil).A`, `*(*string)(nil)`; `nil` where Go knows the type |
 
 Arrays of strings that may be one array share the type of their elements (#3123): a variable, parameter, result,
 field or global is in one class with everything it is given. Where the module stores `null` in an array of the
@@ -691,6 +699,9 @@ Go indexes with an integer of any type and panics on every value outside the sli
 `plyConvInt64ToInt32`: `x[int64(i)*4+1]`, also of a list, a view, a step, a write and the word at `b[int64(i)*4:]`.
 Where the ranges show the index to be an `i32` it is computed on 32 bits if that takes no conversion (#3920):
 `x[i*4+1]` in a loop over `i`.
+A remainder of whole numbers is an index as well (#4168): `key[i%int32(len(key))]`, `w[(int64(p)+1)%int64(n)]`. By 0 it is
+NaN, whose conversion panicked; now Go's division does, with `integer divide by zero`. Outside of an index it is Go's `%`
+only where the divisor is shown to be above 0.
 Go's panic is then `index out of range` for `integer overflow`. The conversion stays
 
 - in a module that asks for a class of the library ([exceptions](#exceptions)), which can tell the two;
@@ -736,7 +747,8 @@ a NaN again. The type decides, for every map of it alike:
 A loop visits the entries its body adds and passes over those it removes, as ECMA-262 asks (§24.1.5): a
 removed entry keeps the way back to the one in front of it. The slots of .NET have the order of insertion as
 long as nothing is removed; a loop over such a map in a module that removes from one of the type is
-`PLY2160`, and so is a checked loop whose body may insert. The identity of two maps is `PLY2151`.
+`PLY2160`, and so is a checked loop whose body may insert. Go compares a map with `nil` alone, so a type of
+maps the module compares by identity is ordered too, `a == b` of two pointers (#4392).
 O0501 removes the methods of `plyOrderedMap` nothing calls.
 
 A test for a key and the reads of its value behind it are one lookup of Go's own `map` (#3854, `Writing/GoEmitter.Lookups.cs`):
@@ -757,6 +769,27 @@ the first statement of the branch that may change a map of the type, in itself o
 variable, the field or the key another value; the operands of that statement still are. Behind it, in a loop that
 changes the map and in a closure the read is `plyMapGet`. A `BigInteger` has a zero of its own, so its two branches stay.
 Tests inside `&&` and `||` and maps that keep their order have the forms of the table above.
+
+## Values whose kind is known when the program runs
+
+The dynamic type of the IR ([variants](../reference/variants.md)) is `any` (#4392, `Writing/GoEmitter.Variants.cs`): a value
+holds what Go has for its kind, so a caller passes `"aes"` or `2.5` and reads a result with a type switch of its own.
+
+| IR | Go |
+| --- | --- |
+| a value of a kind Go has a type for | the payload: `int16(5)`, `2.5`, `"a"`, `[]any{…}`, `map[string]any{}`, `func([]any) any`, `*big.Int` |
+| `Empty`, a new variable or element | `nil` |
+| `Null`, `Undefined`, `Currency`, `Date`, `Decimal` | types the package declares where the module uses the kind: `type Null struct{}`, `type Undefined struct{}`, `type Currency int64`, `type Date float64`, `type Decimal []uint32` |
+| `Object` | the pointer to the object's own class, never to a struct embedded in it; `(*struct{})(nil)` for a reference that names none |
+| `String` whose text may be `null` | `(*string)(nil)` for `null`, else the `string`; only in a module that makes such a value is the text read through `plyText(v)`, a `*string` |
+| the tag | `plyVariantTag(v)`, a type switch over the kinds; `invalid cast` for a value of any other type, which only a caller can pass |
+| the payload | a type assertion, `v.(float64)`, `int64(v.(Currency))`, which panics for another kind; `plyObject(v)` for an object |
+| a reference of the root object type | `any`; a cast or a type test to a class is a type switch, as for an interface |
+
+A variable is declared `var v any = …` where its value would give `:=` the type of the payload. Refused (`PLY2151`): the
+identity of two functions in a module that makes one a value, since Go compares a function with `nil` alone, and an
+exception of the library as an object. Where only a caller can pass functions, comparing two of them panics with
+`identity of two functions`.
 
 ## Lazy sequences
 

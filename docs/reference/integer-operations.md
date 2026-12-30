@@ -343,7 +343,8 @@ parameter or a result of a function that only the module calls are `std::uint64_
 `[0, 2^64)`, or when every read needs the low 64 bits alone. What is computed of them uses the operators of C++,
 and `x >> n | x << 64 - n` is `std::rotr`. A private or internal field, one named with an underscore, a global and
 such a method are held the same way, and the module calls a private copy `<name>Words` of an exported function
-([#3748](https://github.com/Hawkynt/Polypiler/issues/3748)). [O0062](../optimizations/O0062-python-int-specialization.md) has the
+([#3748](https://github.com/Hawkynt/Polypiler/issues/3748)). An array or a list of words that goes through these
+places is a `std::vector<std::uint64_t>` ([#4006](https://github.com/Hawkynt/Polypiler/issues/4006)). [O0062](../optimizations/O0062-python-int-specialization.md) has the
 rules and the cases that stay `PlyBigInt`.
 
 ### Words of 64 bits on the JVM
@@ -367,7 +368,8 @@ it makes fewer of them than the function.
 A method has such a copy too ([#3558](https://github.com/Hawkynt/Polypiler/issues/3558)): `_sipRound(BigInteger[])` of
 `hash/siphash` stays, and the class itself calls `_sipRound$word(SipHashInstance, long[])`, a function of the module that
 takes the object first. The calls that go there are those of a static method, and those on the object the caller itself
-was called on, which is never `null`, of a method no class of the module overrides. A Java class that extends the
+was called on, or on one it made (a `new`, or a variable that never holds anything else,
+[#4225](https://github.com/Hawkynt/Polypiler/issues/4225)), neither of which is ever `null`, of a method no class of the module overrides. A Java class that extends the
 translated one and overrides such a method is therefore not asked by the calls inside of it. A method that calls the one
 it overrides has no copy, and neither has a constructor.
 

@@ -11,19 +11,20 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// <summary>
 /// The static properties of the static classes, and of the classes that hold objects (#3896), that are constants (#3034): one whose getter gives a
 /// constant, and a <c>ReadOnlySpan&lt;T&gt;</c> over a list of constants or a UTF-8 literal, which the C#
-/// compiler keeps as data. Each is a constant of the module; a table whose value is used as a whole is an
-/// array of the module instead, made once and never written, since a constant table has no value.
+/// compiler keeps as data. Each is a constant of the module, and a table of numbers used as a whole a read-only
+/// view of one (#4321). One of other elements, of which there is no view, is an array of the module then, made
+/// once and never written.
 /// </summary>
 internal sealed partial class Lowering {
 
-  /// <summary>The span properties that are used other than by an element, the length or a <c>foreach</c>.</summary>
+  /// <summary>The span properties of elements that have no view that are used other than by an element, the length or a <c>foreach</c>.</summary>
   private readonly HashSet<ISymbol> _wholeTables = new(SymbolEqualityComparer.Default);
 
-  /// <summary>Finds the static span properties whose value is used as a whole: sliced, copied, compared, passed or kept.</summary>
+  /// <summary>Finds the static span properties without views whose value is used as a whole: sliced, copied, compared, passed or kept.</summary>
   private void FindWholeTables(IEnumerable<(string Path, BoundModel Model, CompilationUnitSyntax Root)> parts) {
     foreach (var (_, semantics, root) in parts)
       foreach (var name in root.DescendantNodes().OfType<IdentifierNameSyntax>())
-        if (semantics.GetSymbolInfo(name).Symbol is IPropertySymbol { IsStatic: true } property && !IsPartRead(name))
+        if (semantics.GetSymbolInfo(name).Symbol is IPropertySymbol { IsStatic: true, Type: INamedTypeSymbol { TypeArguments: [var element] } } property && !HasViews(element) && !IsPartRead(name))
           this._wholeTables.Add(property);
   }
 

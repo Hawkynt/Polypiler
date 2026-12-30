@@ -295,6 +295,21 @@ internal sealed record JsType {
   /// <summary>Whether a variant holds every value of the type: a number, a truth value, a string, an absent value or a variant.</summary>
   public bool IsVariantable => this.Kind is JsKind.Number or JsKind.Boolean or JsKind.String or JsKind.Undefined or JsKind.Null || this.IsDynamic;
 
+  /// <summary>
+  /// Whether a variant may hold a BigInt (#4184): a place a BigInt and a value of another kind reach. Its arithmetic and bitwise
+  /// operators give a variant, a BigInt where both operands are one; a variant that never holds one keeps the Number they give.
+  /// </summary>
+  public bool MayBeBig { get; private init; }
+
+  /// <summary>Whether a value of the type may be a BigInt: a BigInt, or a variant that may hold one.</summary>
+  public bool MayHoldBig => this.Kind == JsKind.BigInt || this.IsBigOrNumber || this.MayBeBig;
+
+  /// <summary>Whether a variant holds the values of the type: those <see cref="IsVariantable"/> says, and a BigInt (#4184), which no typed operator mixes with them.</summary>
+  public bool IsHeld => this.IsVariantable || this.Kind == JsKind.BigInt || this.IsBigOrNumber;
+
+  /// <summary>A value of any kind a variant holds, a BigInt included: what an operator on a variant that may hold one gives.</summary>
+  public static JsType DynamicBig { get; } = new(JsKind.Conflict) { Kinds = ("number", "bigint"), IsDynamic = true, MayBeBig = true };
+
   /// <summary>Nothing known yet.</summary>
   public static JsType Unknown { get; } = new(JsKind.Unknown);
 
@@ -575,10 +590,10 @@ internal sealed record JsType {
 
     // A variant joined to a value it does not hold is a conflict no variant holds either.
     if (first.Kind == JsKind.Conflict || second.Kind == JsKind.Unknown)
-      return first.IsDynamic && second.Kind != JsKind.Unknown && !second.IsVariantable ? Conflict(first, second) : first;
+      return first.IsDynamic && second.Kind != JsKind.Unknown && !second.IsHeld ? Conflict(first, second) : Holding(first, second);
 
     if (second.Kind == JsKind.Conflict || first.Kind == JsKind.Unknown)
-      return second.IsDynamic && first.Kind != JsKind.Unknown && !first.IsVariantable ? Conflict(first, second) : second;
+      return second.IsDynamic && first.Kind != JsKind.Unknown && !first.IsHeld ? Conflict(first, second) : Holding(second, first);
 
     // An absent value joins any value to that value, which may then be absent as well (#1322).
     if (first.IsAbsent || second.IsAbsent) {
@@ -790,8 +805,14 @@ internal sealed record JsType {
     return BigOrNumber(Joined(JsKind.BigInt), Joined(JsKind.Number));
   }
 
-  private static JsType Conflict(JsType first, JsType second)
-    => new(JsKind.Conflict) { Kinds = (first.Describe(), second.Describe()), IsDynamic = first.IsVariantable && second.IsVariantable };
+  private static JsType Conflict(JsType first, JsType second) {
+    var dynamic = first.IsHeld && second.IsHeld;
+    return new(JsKind.Conflict) { Kinds = (first.Describe(), second.Describe()), IsDynamic = dynamic, MayBeBig = dynamic && (first.MayHoldBig || second.MayHoldBig) };
+  }
+
+  /// <summary>A variant that a value of another type joins: one that may hold a BigInt where the value may be one (#4184).</summary>
+  private static JsType Holding(JsType variant, JsType joined)
+    => variant.IsDynamic && !variant.MayBeBig && joined.MayHoldBig ? variant with { MayBeBig = true } : variant;
 
   /// <summary>The range that holds both ranges: of literals as it is, otherwise widened to the smallest type that holds it; nothing when no type does.</summary>
   private static JsType? Hull(JsType first, JsType second, IrType[] types) {
