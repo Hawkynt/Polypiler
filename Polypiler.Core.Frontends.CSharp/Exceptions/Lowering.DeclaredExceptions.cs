@@ -8,14 +8,15 @@ namespace Polypiler.Core.Frontends.CSharp;
 
 /// <summary>
 /// The exception classes of .NET that are none of the IR's library and that no operation of the IR
-/// throws (#2913): only the source throws one, so the module declares it as a class of its own,
+/// throws (#2913, #3934): only the source throws one, so the module declares it as a class of its own,
 /// derived from the nearest library class, the first time the source names it.
 /// </summary>
 internal sealed partial class Lowering {
 
   /// <summary>The classes, by namespace and name, with the message .NET 10 gives one made without a message.</summary>
   private static readonly Dictionary<string, string> _declaredExceptions = new() {
-    ["System.IO.InvalidDataException"] = "Found invalid data while decoding."
+    ["System.IO.InvalidDataException"] = "Found invalid data while decoding.",
+    ["System.IO.EndOfStreamException"] = "Attempted to read past the end of the stream."
   };
 
   /// <summary>Whether the module declares an exception class of .NET, which is then not the class a caller of the translated code knows.</summary>

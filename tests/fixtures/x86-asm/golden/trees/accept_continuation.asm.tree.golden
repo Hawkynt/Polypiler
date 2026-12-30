@@ -1,0 +1,6 @@
+AsmListing
+  AsmLine(At: 1:1, Statement: AsmBits(At: 1:1, Bits: 32))
+  AsmLine(At: 2:1, Label: "value", Statement: AsmEqu(At: 2:9, Value: AsmBinary(At: 2:13, Left: AsmNumber(At: 2:13, Value: 5), Operator: "+", Right: AsmNumber(At: 3:13, Value: 3))))
+  AsmLine(At: 4:9, Statement: AsmInstruction(At: 4:9, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 4:13, Name: "eax", Width: 32), AsmImmediate(At: 4:18, Value: AsmBinary(At: 4:18, Left: AsmSymbolReference(At: 4:18, Name: "value"), Operator: "*", Right: AsmNumber(At: 5:15, Value: 2)))]))
+  AsmLine(At: 6:9, Statement: AsmInstruction(At: 6:9, Mnemonic: "mov", Operands: [AsmRegisterOperand(At: 6:13, Name: "ebx", Width: 32), AsmImmediate(At: 6:18, Value: AsmNumber(At: 6:18, Value: 1))]))
+  AsmLine(At: 8:9, Statement: AsmInstruction(At: 8:9, Mnemonic: "ret"))

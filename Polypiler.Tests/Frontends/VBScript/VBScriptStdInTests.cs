@@ -15,6 +15,7 @@ using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Frontends.VBScript;
 using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Frontends.VBScript;
 
@@ -149,7 +150,7 @@ public sealed class VBScriptStdInTests {
       var program = Path.Combine(build, "stdin.dll");
       var assemblies = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
         .Where(file => Path.GetFileName(file).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(file) is "netstandard.dll" or "mscorlib.dll")
-        .Select(file => MetadataReference.CreateFromFile(file));
+        .Select(RuntimeReferences.Of);
       var compilation = CSharpCompilation.Create("stdin", [CSharpSyntaxTree.ParseText(source)], assemblies,
         new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "PolypilerEntry", optimizationLevel: OptimizationLevel.Release));
       var emitted = compilation.Emit(program);
