@@ -511,6 +511,78 @@ internal static class PbFileHelpers {
     FUNCTION PlyCvq&&(BYVAL s AS STRING, BYVAL at AS LONG)
       PlyCvq&& = PlyCv&&(s, at + 4, 4, -1) * 4294967296 + PlyCv&&(s, at, 4, 0)
     END FUNCTION
+
+    ' MKE$ (#4088): the ten bytes of the x87 extended real a double's bits widen to exactly - the 64-bit
+    ' significand with its integer bit, the lowest byte first, then the sign and the 15-bit exponent, biased
+    ' by 16383; a subnormal double is normalised, an infinity or a NaN has exponent 32767, and a NaN is quiet
+    FUNCTION PlyMkE$(BYVAL b AS QUAD)
+      DIM sign AS QUAD, e AS QUAD, m AS QUAD, t AS QUAD, hi AS QUAD
+      IF b < 0 THEN
+        sign = 32768
+        b = b + 9223372036854775807 + 1
+      END IF
+      e = b \ 4503599627370496
+      m = b - e * 4503599627370496
+      IF e = 0 AND m = 0 THEN
+        PlyMkE$ = STRING$(8, 0) + PlyMk$(sign, 2)
+        EXIT FUNCTION
+      END IF
+      IF e = 0 THEN
+        e = 1
+        DO WHILE m < 4503599627370496
+          m = m * 2
+          DECR e
+        LOOP
+        m = m - 4503599627370496
+      END IF
+      IF e = 2047 THEN
+        e = 32767
+        IF m <> 0 THEN m = m OR 2251799813685248
+      ELSE
+        e = e + 15360
+      END IF
+      t = m * 2048
+      hi = t \ 4294967296
+      PlyMkE$ = PlyMk$(t - hi * 4294967296, 4) + PlyMk$(hi + 2147483648, 4) + PlyMk$(sign + e, 2)
+    END FUNCTION
+
+    ' CVE (#4088): the bits of the double nearest the x87 extended real of ten bytes from a position, rounded
+    ' once, ties to even, subnormals too; fewer than ten bytes are error 5. A NaN keeps its sign and the upper
+    ' bits of its payload and is quiet; a significand without its integer bit under an exponent above zero is no
+    ' number to the x87, which gives its default NaN.
+    FUNCTION PlyCvE&&(BYVAL s AS STRING, BYVAL at AS LONG)
+      DIM lo AS QUAD, hi AS QUAD, e AS QUAD, m AS QUAD, r AS QUAD, odd AS QUAD, n AS LONG
+      IF LEN(s) - at < 10 THEN PlyError 5
+      lo = PlyCv&&(s, at, 4, 0)
+      hi = PlyCv&&(s, at + 4, 4, 0)
+      e = PlyCv&&(s, at + 8, 2, 0)
+      n = e >= 32768
+      IF n THEN e = e - 32768
+      ' the upper 53 bits of the significand, and the 11 below them
+      r = lo AND 2047
+      m = hi * 2097152 + (lo - r) \ 2048
+      IF e > 0 AND hi < 2147483648 THEN
+        m = 9221120237041090560
+        n = -1
+      ELSEIF e = 32767 THEN
+        IF m <> 4503599627370496 OR r <> 0 THEN m = m OR 2251799813685248
+        m = m + 9214364837600034816
+      ELSE
+        e = e - 15361
+        IF e < -64 THEN e = -64
+        ' a subnormal has fewer bits: the lowest of r stands for every bit shifted out below it
+        DO WHILE e < 0
+          odd = m AND 1
+          r = ((r - (r AND 1)) \ 2 OR (r AND 1)) + odd * 1024
+          m = (m - odd) \ 2
+          INCR e
+        LOOP
+        IF r > 1024 OR (r = 1024 AND (m AND 1) = 1) THEN INCR m
+        IF e >= 2046 THEN m = 9218868437227405312 ELSE m = m + e * 4503599627370496
+      END IF
+      IF n THEN m = m - 9223372036854775807 - 1
+      PlyCvE&& = m
+    END FUNCTION
     """;
 
 }
