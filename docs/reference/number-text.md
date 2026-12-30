@@ -169,8 +169,9 @@ Refused (`PLY3152`): `FixedDotNet`, `ParseNumberEcma`, `ParseFloatEcma`, `ParseD
 | `ParseDotNet` of `f64`, `f32` | helper `ply_parse_real_net<T>(s)` (#3423): the grammar of .NET with its group separators and names, the value from `std::strtod` or `std::strtof` |
 
 `std::strtod` gets the digits and one exponent, never a point, so that no locale changes what it reads;
-`std::from_chars` of a floating-point type is missing in libc++ before LLVM 20. A text holds a code unit
-up to U+00FF in a byte; white space beyond it is not seen as such.
+`std::from_chars` of a floating-point type is missing in libc++ before LLVM 20. The parsers
+read a code unit per byte; `ply_number_text` gives them a `std::u16string` (#4078), its white space above U+00FF as U+00A0
+and any other unit there as a character of no number.
 
 Refused (`PLY1452`): `FormatVisualBasic`.
 
