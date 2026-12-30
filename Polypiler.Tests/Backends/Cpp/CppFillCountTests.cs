@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Backends.Cpp;
@@ -138,6 +139,7 @@ public sealed class CppFillCountTests {
   [TestCase("!(size >= 0 && size < 99)", "i32")]
   [TestCase("!(size < 99 && size >= 0)", "i32")]
   [TestCase("!(size >= 0 || size < 99)", "f64")]
+  [TestCase("-1 === size", "f64")]
   [TestCase("size === -1", "f64")]
   public void TheSize_IsTestedForNegativeNumbers(string test, string type)
     => Assert.That(Field(Lowered(Module("!(size > 0)", test), _pieces)), Is.EqualTo(type));
@@ -150,6 +152,11 @@ public sealed class CppFillCountTests {
   [TestCase("this._size = size;", "this._size = 0; if (size > 8) this._size = size;")]
   [TestCase("this._size = size;", "this._size = -size;")]
   [TestCase("reset() { ", "reset() { this._size = 5; ")]
+  [TestCase("this._size = size;", "const s = size; this._size = s;")]
+  [TestCase("const size = this._size;", "const size = 7.5;")]
+  [TestCase("const size = this._size;", "const size = -8;")]
+  [TestCase("const size = this._size;", "const size = 1e12;")]
+  [TestCase("const size = this._size;", "const size = this._length;")]
   public void ASizeThatMayBeNegativeOrChange_IsNone(string part, string other)
     => Assert.That(Field(Lowered(Module(part, other), _pieces)), Is.EqualTo("f64"));
 
@@ -159,6 +166,64 @@ public sealed class CppFillCountTests {
   public void ASizeByItsForm_NeedsNoTest(string part, string other)
     => Assert.That(Field(Lowered(Imported(Source.Replace(part, other, StringComparison.Ordinal).Replace("if (!(size > 0)) throw new Error('size');", "/** @type {uint8[]} */ this._held0 = [1, 2, 3];", StringComparison.Ordinal)), _pieces)), Is.EqualTo("i32"));
 
+  /// <summary>An absorber in C#, whose classes and constructors have forms JavaScript has not.</summary>
+  private const string Sharp = """
+    public static class P {
+      private sealed class Absorber {
+        private readonly int _size;
+        private double _pending;
+        public Absorber(int size) { if (size <= 0) throw new System.ArgumentException("size"); this._size = size; }
+        public void Absorb(int total) {
+          double offset = 0;
+          byte[] some = { 3 };
+          int rounds = 0;
+          while (offset < total) {
+            if (rounds++ > 9) return;
+            if (this._pending == this._size) this._pending = 0;
+            double take = System.Math.Min(this._size - this._pending, total - offset);
+            this._pending += take;
+            offset += take;
+          }
+        }
+        public int State() => (int)this._pending;
+      }
+      public static int F(int n, int size) { var a = new Absorber(size); a.Absorb(n); a.Absorb(n); return a.State(); }
+    }
+    """;
+
+  /// <summary>What a class and its constructors are, and what else writes the fields.</summary>
+  [TestCase("", "", "i32")]
+  [TestCase("private sealed class Absorber", "private sealed record Absorber", "f64")]
+  [TestCase("private double _pending;", "public double _pending;", "i32")]
+  [TestCase("public Absorber(int size) {", "public Absorber() : this(8) { } public Absorber(int size) {", "f64")]
+  [TestCase("public Absorber(int size) {", "public Absorber(Absorber other) { this._size = 3; } public Absorber(int size) {", "i32")]
+  [TestCase("throw new System.ArgumentException(\"size\"); this._size = size;", "throw new System.ArgumentException(\"size\"); size -= 1; this._size = size;", "f64")]
+  [TestCase("public int State() =>", "private static void Zero(ref double value) { value = 0.5; } public void Half() { Zero(ref this._pending); } public int State() =>", "f64")]
+  [TestCase("total - offset);", "some[0]);", "i32")]
+  [TestCase("while (offset < total) {", "for (; offset < total; ++rounds) {", "i32")]
+  [TestCase("while (offset < total) {", "for (; offset < total; offset += 0.5) {", "f64")]
+  [TestCase("this._pending += take;", "try { this._pending += take; } catch (System.Exception) { this._pending = 0; }", "f64")]
+  [TestCase("this._pending += take;", "int unset; unset = 1; this._pending += take; rounds += unset - 1;", "i32")]
+  [TestCase("int rounds = 0;", "int rounds = 0; double[] more = { 1, 2 }; foreach (double one in more) rounds -= (int)one / 2;", "i32")]
+  [TestCase("double take = System.Math.Min(this._size - this._pending, total - offset);", "double take = System.Math.Min(this._size - this._pending, total - offset); double other = 0; double both = other = take; offset += both - other;", "i32")]
+  public void AClassOfCSharp_HasTheSameCounts(string part, string other, string type) {
+    Assert.That(Sharp, Does.Contain(part));
+    var module = ImportCSharp(part.Length == 0 ? Sharp : Sharp.Replace(part, other, StringComparison.Ordinal));
+    var (counted, counts) = CppFillCounts.Run(module);
+    Assert.That(IrVerifier.Verify(counted), Is.Empty);
+    var name = module.Functions.Single(function => function.Name.EndsWith("F", StringComparison.Ordinal)).Name;
+    var lowered = CppWholeNumbers.Run(counted, counts);
+    Assert.That(IrVerifier.Verify(lowered), Is.Empty);
+    foreach (var pair in _pieces)
+      Assert.That(Gives(lowered, pair), Is.EqualTo(Gives(module, pair)), $"F({string.Join(", ", pair)})");
+    Assert.That(Field(counted), Is.EqualTo(type));
+
+    string Gives(IrModule which, int[] given) {
+      var ran = IrInterpreter.Run(which, name, [.. given.Select(value => IrValue.Of(IrType.I32, value))]);
+      return $"{ran.Outcome} {ran.Value} {ran.Trap}";
+    }
+  }
+
   // ---- What is written --------------------------------------------------------------------------
 
   /// <summary>Other writes of the count beside those that fill the block, whose size is a field.</summary>
@@ -167,6 +232,11 @@ public sealed class CppFillCountTests {
   [TestCase("this._pending = -1;", "f64")]
   [TestCase("this._pending = 0.5;", "f64")]
   [TestCase("this._pending = this._length;", "f64")]
+  [TestCase("try { this._pending = 0; } catch (e) { this._pending = 0; }", "i32")]
+  [TestCase("for (const x of this._held) this._pending = 0;", "i32")]
+  [TestCase("{ this._pending = 0; }", "i32")]
+  [TestCase("this._pending = this._length + this._length;", "f64")]
+  [TestCase("this._pending = this._pending + this._length;", "f64")]
   [TestCase("this._pending++;", "f64")]
   [TestCase("const g = () => { this._pending = 0; }; g();", "f64")]
   public void EveryOtherWrite_HasToStayInside(string write, string type)
@@ -183,6 +253,8 @@ public sealed class CppFillCountTests {
   /// <summary>What stands in place of the statement that fills the block, or in front of it.</summary>
   [TestCase("this._pending += take;", "this._pending = take + this._pending;", "i32")]
   [TestCase("this._pending += take;", "if (take > 0) this._pending += take;", "i32")]
+  [TestCase("this._pending += take;", "if (take > 0) this._pending += take; else this._pending = 0;", "i32")]
+  [TestCase("this._pending += take;", "this._pending += rounds;", "f64")]
   [TestCase("this._pending += take;", "this._pending += take + 0.5;", "f64")]
   [TestCase("this._pending += take;", "this._pending += 1; this._pending += take - 1;", "f64")]
   [TestCase("this._pending += take;", "this._pending += take; if (take > 60) this._pending += take;", "f64")]
@@ -191,6 +263,9 @@ public sealed class CppFillCountTests {
   [TestCase("Math.min(size - this._pending, total - offset)", "Math.min(total - offset, size - this._pending)", "i32")]
   [TestCase("Math.min(size - this._pending, total - offset)", "Math.min(this._size - this._pending, total - offset)", "i32")]
   [TestCase("Math.min(size - this._pending, total - offset)", "Math.min(size - this._pending, 3)", "i32")]
+  [TestCase("Math.min(size - this._pending, total - offset)", "Math.min(8 - this._pending, total - offset)", "i32")]
+  [TestCase("Math.min(size - this._pending, total - offset)", "Math.min(size - this._pending, -3)", "f64")]
+  [TestCase("Math.min(size - this._pending, total - offset)", "Math.min(size - this._pending, data[offset])", "f64")]
   [TestCase("Math.min(size - this._pending, total - offset)", "Math.min(size - this._pending, 0.5)", "f64")]
   [TestCase("Math.min(size - this._pending, total - offset)", "Math.min(size - this._pending, total)", "i32")]
   [TestCase("Math.min(size - this._pending, total - offset)", "Math.min(size - this._pending, total + 1 - offset)", "f64")]
@@ -203,6 +278,13 @@ public sealed class CppFillCountTests {
   [TestCase("while (offset < total) {", "while (total > offset) {", "i32")]
   [TestCase("while (offset < total) {", "while (offset < total && offset < 1000) {", "i32")]
   [TestCase("while (offset < total) {", "for (; offset < total;) {", "i32")]
+  [TestCase("while (offset < total) {", "while (offset <= total - 1) {", "f64")]
+  [TestCase("while (offset < total) {", "while (total >= offset && rounds < 5) {", "i32")]
+  [TestCase("while (offset < total) {", "for (; offset < total; rounds++) {", "i32")]
+  [TestCase("const total = data.length;", "const total = Math.min(data.length, 5);", "i32")]
+  [TestCase("const total = data.length;", "const total = Math.max(data.length, 0.5);", "f64")]
+  [TestCase("const total = data.length;", "const total = data.length - 0.5;", "f64")]
+  [TestCase("let offset = 0;", "let offset = this._pending - this._pending;", "i32")]
   [TestCase("while (offset < total) {", "while (offset !== total) {", "f64")]
   [TestCase("while (offset < total) {", "while (offset < total || offset < 0) {", "f64")]
   [TestCase("while (offset < total) {", "while (true) { if (!(offset < total)) break;", "f64")]
@@ -211,6 +293,35 @@ public sealed class CppFillCountTests {
   [TestCase("let offset = 0;", "let offset = 0.5 - 0.5 * size / size;", "f64")]
   public void TheRest_IsWholeAndNotNegative(string part, string other, string type)
     => Assert.That(Field(Lowered(Module(part, other), _pieces)), Is.EqualTo(type));
+
+  /// <summary>Writes inside of an expression, of the count and of the variable that is what fits.</summary>
+  [Test]
+  public void AWriteInAnExpression_IsNoneThatIsProven() {
+    var module = Module();
+    var absorb = module.Functions.Single(function => function.Name == "Absorber.absorb");
+    var self = absorb.Parameters[0];
+    var field = module.Types.OfType<IrClassType>().Single().Fields.Single(candidate => candidate.Name == "_pending");
+    var take = absorb.Locals.Single(local => local.Name == "take");
+    var rounds = absorb.Locals.Single(local => local.Name == "rounds");
+    var other = L("other", IrType.F64);
+    Assert.Multiple(() => {
+      Assert.That(Behind(new IrExprStmt(new IrBlockValue(Block(new IrFieldStore(R(self), field, F64(0))), I(1)))), Is.EqualTo("f64"), "the count, wherever it stands");
+      Assert.That(Behind(new IrExprStmt(new IrBind(take, F64(5)))), Is.EqualTo("f64"), "what fits");
+      Assert.That(Behind(new IrExprStmt(new IrBind(other, F64(5)))), Is.EqualTo("i32"), "another variable");
+      Assert.That(With(loop => new IrFor(loop.Condition, loop.Body, Block(new IrAssign(rounds, R(rounds))))), Is.EqualTo("i32"), "the step of a loop");
+      Assert.That(With(loop => new IrFor(loop.Condition, loop.Body, Block(new IrFieldStore(R(self), field, F64(0))))), Is.EqualTo("i32"), "an empty block in the step of a loop");
+      Assert.That(With(loop => new IrFor(loop.Condition, loop.Body, Block(new IrFieldStore(R(self), field, F64(0.5))))), Is.EqualTo("f64"), "a fraction in the step of a loop");
+    });
+
+    // The type of the count with a statement more behind the variable that is what fits.
+    string Behind(IrStmt statement) => With(loop => loop with { Body = Block([.. loop.Body.Statements.SelectMany(each => each is IrDeclare declaration && declaration.Local == take ? new[] { each, statement } : [each])]) });
+
+    // And with the loop written otherwise.
+    string With(Func<IrWhile, IrStmt> change) {
+      var changed = absorb with { Locals = [.. absorb.Locals, other], Body = Block([new IrDeclare(other, F64(0)), .. absorb.Body.Statements.Select(statement => statement is IrWhile loop ? change(loop) : statement)]) };
+      return Field(Lowered(module with { Functions = [.. module.Functions.Select(function => ReferenceEquals(function, absorb) ? changed : function)] }, _pieces));
+    }
+  }
 
   [Test]
   public void AModuleWithoutACount_StaysAsItIs() => Assert.Multiple(() => {
@@ -250,6 +361,53 @@ public sealed class CppFillCountTests {
     var module = Imported($"/** @param {{number}} v */ function a(v) {{ let s = 0; for (let i = 0; i < v; i++) {{ s = (s + i) | 0; if (i > 9) break; }} return s; }} /** @param {{int32}} n */ export function f(n) {{ {body} }}");
     var lowered = Lowered(module, [-4], [0], [3], [9]);
     Assert.That(Local(lowered, "f", "t"), Is.EqualTo(type));
+  }
+
+  /// <summary>What is computed with a count: the side a choice never takes is not written, where nothing is lost with its test.</summary>
+  [TestCase("return this._pending < 0 ? 1 : this._pending;")]
+  [TestCase("return this._pending >= 0 ? this._pending : 1;")]
+  [TestCase("return this._pending > 3 ? this._pending : 3;")]
+  [TestCase("return this._pending - 1 < -1 ? 0.5 : this._pending * 2;")]
+  [TestCase("return this._pending < 0.5 ? 1 : this._pending;")]
+  [TestCase("return this._pending === 3 ? 1 : this._pending;")]
+  [TestCase("return this._pending < 3 && this._length > 2 ? 1 : this._pending;")]
+  [TestCase("return this._length < 0 ? 1 : this._length;")]
+  [TestCase("return Math.min(this._pending, 3) + Math.max(this._pending, 2);")]
+  [TestCase("return Math.floor(this._pending) + 1;")]
+  [TestCase("return -this._pending;")]
+  [TestCase("const p = this._pending; return p < 0 ? 1 : p + 1;")]
+  [TestCase("return (this._pending < 0 ? 1 : this._pending) + 1;")]
+  [TestCase("return (this._pending < 0 ? 1 : this._pending) | 0;")]
+  [TestCase("return ((this._pending >= 0 ? this._pending - 4 : 0.5) + this._pending) | 0;")]
+  [TestCase("return Math.min(this._pending < 0 ? 2 : this._pending, 5) | 0;")]
+  public void WhatIsComputedWithACount_GivesWhatItGave(string body)
+    => Assert.That(Field(Lowered(Module("return this._pending * 1000 + this._length;", body), _pieces)), Is.EqualTo("i32"));
+
+  /// <summary>The numbers a tree of constants is, and the trees that are none.</summary>
+  [Test]
+  public void ATreeOfConstants_IsANumber() {
+    var global = new IrGlobal("G", IrType.F64, null);
+    var constants = new Dictionary<string, double> { ["G"] = 6 };
+    double? Of(IrExpr expression) => CppWholeNumbers.Number(expression, constants);
+    IrIntrinsic Cut(IrIntrinsicOp op, IrExpr value) => new(op, IrType.F64, [value]);
+    Assert.Multiple(() => {
+      Assert.That(Of(F64(2.5)), Is.EqualTo(2.5));
+      Assert.That(Of(I(-3)), Is.EqualTo(-3));
+      Assert.That(Of(I64(3)), Is.Null);
+      Assert.That(Of(new IrConvert(IrType.F64, I(4))), Is.EqualTo(4));
+      Assert.That(Of(new IrConvert(IrType.F64, I64(4))), Is.Null);
+      Assert.That(Of(R(_a)), Is.Null);
+      Assert.That(Of(new IrGlobalRef(global)), Is.EqualTo(6));
+      Assert.That(CppWholeNumbers.Number(new IrGlobalRef(global), CppWholeNumbers.NoConstants), Is.Null);
+      Assert.That(Of(Cut(IrIntrinsicOp.Floor, F64(-2.5))), Is.EqualTo(-3));
+      Assert.That(Of(Cut(IrIntrinsicOp.Truncate, F64(-2.5))), Is.EqualTo(-2));
+      Assert.That(Of(Cut(IrIntrinsicOp.Floor, R(_a))), Is.Null);
+      Assert.That(Of(Cut(IrIntrinsicOp.Truncate, R(_a))), Is.Null);
+      foreach (var (op, value) in new[] { (IrBinaryOp.Add, 8.5), (IrBinaryOp.Subtract, 3.5), (IrBinaryOp.Multiply, 15), (IrBinaryOp.Divide, 2.4), (IrBinaryOp.Remainder, 1) })
+        Assert.That(Of(Bin(op, F64(6), F64(2.5))), Is.EqualTo(value), op.ToString());
+      Assert.That(Of(Minus(R(_a), F64(1))), Is.Null);
+      Assert.That(Of(Minus(F64(1), R(_a))), Is.Null);
+    });
   }
 
   // ---- What a comparison says, and how long -------------------------------------------------------
@@ -298,8 +456,20 @@ public sealed class CppFillCountTests {
     Assert.That(DecidesIn(new IrIf(Bin(IrBinaryOp.LessOrEqual, R(_a), R(_b)), Block(Tells(Less(Minus(R(_b), R(_a)), F64(1)))), null)), Is.False, "they may be equal");
   });
 
+  /// <summary>The element of a loop and what a catch holds are other variables, even where they have the name of one compared.</summary>
+  [Test]
+  public void AVariableOfTheSameName_EndsAComparison() {
+    var error = L("b", IrType.F64);
+    Assert.That(error, Is.EqualTo(_b));
+    var list = IrType.List(IrType.F64);
+    var loop = new IrForEachCollection(new IrCollection(IrCollectionOp.ListNew, list, []), default, _b, null, Block());
+    Assert.That(CppWholeNumbers.WrittenOrDeclared([new IrIf(Less(R(_a), R(_b)), Block(loop), null)]), Does.Contain(_b));
+    Assert.That(CppWholeNumbers.WrittenOrDeclared([new IrIf(Less(R(_a), R(_b)), Block(), null)]), Is.Empty);
+  }
+
   /// <summary>Random statements over three variables that hold small whole numbers, whose differences and sums are compared.</summary>
   [Test]
+  [Category("Slow")]
   public void RandomModules_GiveWhatTheyGave([Range(0, 5)] int part) {
     var random = new Random(4468 + part);
     IrLocal[] all = [_a, _b, _t];

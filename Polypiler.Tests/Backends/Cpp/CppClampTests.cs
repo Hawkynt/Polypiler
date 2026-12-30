@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Core.Backends.Cpp;
+using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
 using Polypiler.Core.IR.Interpreter;
 using Polypiler.Core.Optimize;
@@ -146,6 +147,52 @@ public sealed class CppClampTests {
     var changed = CppClamps.Run(Of(Max(Minus(Count(), Min(I(4), Count())), I(0))), CppFillCounts.None);
     Assert.That(IrPrinter.Print(changed), Is.EqualTo(IrPrinter.Print(Of(Minus(Count(), Min(I(4), Count()))))));
     Assert.That(Ran(changed, 1), Is.EqualTo("Returned 0 "));
+  }
+
+  /// <summary>A length that is another operation, of another list, or of the same one.</summary>
+  [Test]
+  public void TwoLengths_AreTheSameOfTheSameList() {
+    var (first, second) = (L("l", IrType.List(IrType.U8)), L("m", IrType.List(IrType.U8)));
+    IrExpr Count(IrLocal list) => new IrCollection(IrCollectionOp.ListCount, IrType.I32, [R(list)]);
+    IrExpr Text(string text) => new IrIntrinsic(IrIntrinsicOp.StrLength, IrType.I32, [new IrStrConst(text)]);
+    Assert.Multiple(() => {
+      Assert.That(IsClamped(Count(first), Count(first)), Is.False);
+      Assert.That(IsClamped(Count(first), Count(second)), Is.True);
+      Assert.That(IsClamped(Text("ab"), Text("ab")), Is.False);
+      Assert.That(IsClamped(Text("ab"), Text("abc")), Is.True);
+      Assert.That(IsClamped(Text("ab"), Count(first)), Is.True);
+      Assert.That(IsClamped(Count(first), Text("ab")), Is.True);
+      Assert.That(IsClamped(Min(I(4), Length(_a)), Max(I(4), Length(_a))), Is.True);
+    });
+
+    // Whether what is left of one behind a position clamped to the other keeps its clamp.
+    bool IsClamped(IrExpr whole, IrExpr bound) {
+      var value = Max(Minus(whole, Min(bound, I(2))), I(0));
+      return IrTree.Nodes(CppClamps.Run(Module(value), CppFillCounts.None).Functions[0].Body).Any(node => node is IrIntrinsic { Op: IrIntrinsicOp.Max, Arguments: [_, IrConst { Value: 0 }] });
+    }
+  }
+
+  /// <summary>A field that counts what a block holds is never negative; any other may be.</summary>
+  [TestCase("this._n = 0;", false)]
+  [TestCase("this._n = -1;", true)]
+  public void ACount_NeedsNoClamp(string write, bool isClamped) {
+    var imported = JavaScriptFrontend.Import("m.js", $$"""
+      class A {
+        constructor() { this._n = 0; }
+        /** @param {uint8[]} data */ add(data) { const take = Math.min(8 - this._n, data.length); this._n += take; }
+        reset() { {{write}} }
+      }
+      /** @param {int32} n */ export function f(n) { const a = new A(); a.add(new Uint8Array(n)); return n; }
+      """).Module!;
+    var (counted, counts) = CppFillCounts.Run(imported);
+    Assert.That(counts.IsEmpty, Is.EqualTo(isClamped));
+    var type = counted.Types.OfType<IrClassType>().Single();
+    var field = type.Fields.Single(candidate => candidate.Name == "_n");
+    var self = L("self", counted.Functions.First(function => function.Name == "A.add").Parameters[0].Type);
+    IrExpr load = isClamped ? new IrConvert(IrType.I32, new IrFieldLoad(R(self), field), IrConversion.Trap) : new IrFieldLoad(R(self), field);
+    var module = counted with { Functions = [.. counted.Functions, Function("held", IrType.I32, [self], new IrReturn(Max(load, I(0))))] };
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    Assert.That(IrTree.Nodes(CppClamps.Run(module, counts).Functions[^1].Body).Any(node => node is IrIntrinsic { Op: IrIntrinsicOp.Max }), Is.EqualTo(isClamped));
   }
 
 }
