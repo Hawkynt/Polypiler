@@ -139473,7 +139473,7 @@ std::int32_t evaluate(std::int32_t value) {
         result = static_cast<std::int32_t>(static_cast<std::uint32_t>(value) * 2u);
       }
     } catch (const DomainException& e) {
-      if (!(static_cast<std::int32_t>(std::string(e.what()).size()) > 0)) throw;
+      if (std::string(e.what()).empty()) throw;
       result = -1;
     }
   }
