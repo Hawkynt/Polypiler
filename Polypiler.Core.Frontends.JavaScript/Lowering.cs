@@ -114,7 +114,7 @@ internal sealed partial class Lowering(TypeInference types) {
         throw new Refusal(problem);
 
       foreach (var variable in model.Parameters.Concat(model.Locals))
-        this.CheckType(variable.Type, variable.Name, variable.Evidence ?? variable.Declaration, true);
+        this.CheckType(variable.Type, variable.Name, variable.Evidence ?? variable.Declaration, true, model.Parameters.Contains(variable));
 
       this.CheckType(model.Result, model.Candidate.Name, model.ResultEvidence ?? model.Candidate.Anchor);
       // A parameter has the type it is called with. Where the body assigns it something else, the body
@@ -197,15 +197,17 @@ internal sealed partial class Lowering(TypeInference types) {
 
   /// <summary>
   /// Refuses a place that values of two kinds reach; for a
-  /// variable also an Array the program stores values of two kinds into.
+  /// variable also an Array the program stores values of two kinds no variant holds, and for a parameter any such Array.
   /// </summary>
-  private void CheckType(JsType type, string name, Node evidence, bool variable = false) {
+  private void CheckType(JsType type, string name, Node evidence, bool variable = false, bool parameter = false) {
 
     if (type is { Kind: JsKind.Conflict, IsDynamic: false, IsBigOrNumber: false })
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"'{name}' holds both {type.Kinds.First} and {type.Kinds.Second}");
 
-    // An Array the program stores values of two kinds into - new Array(n), then a string and a number (#1406).
-    if (variable && type is { Kind: JsKind.Array, Element: { Kind: JsKind.Conflict, IsBigOrNumber: false } })
+    // An Array the program stores values of two kinds into - new Array(n), then a string and a number (#1406) - unless a
+    // variant holds both, whose members and methods the elements then have (#4185). A parameter's Array is its caller's,
+    // whose elements the stores of the callee do not reach, so it stays refused.
+    if (variable && type is { Kind: JsKind.Array, Element: { Kind: JsKind.Conflict, IsBigOrNumber: false } } && (!type.Element.IsDynamic || parameter))
       throw this.Refuse(evidence, JavaScriptFrontend.MixedKindsDescriptor, $"the elements of '{name}' hold both {type.Element.Kinds.First} and {type.Element.Kinds.Second}");
 
     // An object literal that may be absent has no type of the IR: a struct is never null. A string only undefined reaches is a
@@ -1204,6 +1206,9 @@ internal sealed partial class Lowering(TypeInference types) {
       throw this.Unsupported(step, types.Text(step));
 
     var array = this.Array(element.Object);
+    if (array.Type.Element == IrType.Variant)
+      throw this.Unsupported(step, "a ++ or -- of an element of an Array of variants");
+
     var index = this.Index(element.Property);
     this.AccessesElements = true;
     return new IrStep(new IrArrayLoad(array, index), step.Operator == Operator.Increment, true, false);
