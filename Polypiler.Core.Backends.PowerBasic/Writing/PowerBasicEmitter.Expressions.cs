@@ -139,6 +139,8 @@ public static partial class PowerBasicEmitter {
         return objectValue;
       if (this.ListExpression(expression) is { } listValue)
         return listValue;
+      if (this.FunctionExpression(expression) is { } functionValue)
+        return functionValue;
 
       switch (expression) {
         case IrConst constant:

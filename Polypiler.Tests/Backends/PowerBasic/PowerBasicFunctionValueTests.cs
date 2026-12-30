@@ -1,0 +1,179 @@
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Core.Backends.PowerBasic;
+using Polypiler.Core.Backends.PowerBasic.Printing;
+using Polypiler.Core.Backends.PowerBasic.Syntax;
+using Polypiler.Core.Frontends.CSharp;
+using Polypiler.Core.IR;
+
+namespace Polypiler.Tests.Backends.PowerBasic;
+
+/// <summary>
+/// Function values without closures (#3744): every place that makes one has a tag, a lambda becomes a
+/// procedure that takes its captures in front of its parameters, a closure is a record of a pool that
+/// holds the tag and the captures, and a call goes through one procedure per shape of signature, a
+/// <c>SELECT CASE</c> on the tag.
+/// </summary>
+[TestFixture]
+public sealed class PowerBasicFunctionValueTests {
+
+  private static IrModule Imported(string source) {
+    var result = CSharpFrontend.Import("Functions.cs", "using System;\nnamespace Functions;\n" + source);
+    Assert.That(result.Module, Is.Not.Null, string.Join("\n", result.Diagnostics));
+    return result.Module!;
+  }
+
+  private static string Emitted(string source) {
+    var module = Imported(source);
+    var problems = PowerBasicEmitter.Check(module, PowerBasicProfile.Default);
+    Assert.That(problems, Is.Empty, string.Join("\n", problems));
+    var text = PowerBasicEmitter.Emit(module, PowerBasicProfile.Default, Core.Optimize.Target.TargetPassOptions.Default).Files.Single().Content.Replace("\r\n", "\n");
+    Assert.That(PbPrinter.Print(PbSyntaxReader.Module("Functions", text)).Replace("\r\n", "\n"), Is.EqualTo(text));
+    return text;
+  }
+
+  private static string Problems(string source) => string.Join("\n", PowerBasicEmitter.Check(Imported(source), PowerBasicProfile.Default).Select(problem => problem.ToString()));
+
+  private const string Absorber = """
+    public sealed class Absorber {
+      private readonly Action<int> _block;
+      public Absorber(Action<int> block) { this._block = block; }
+      public void Feed(int value) { this._block(value); }
+    }
+    public sealed class Summer {
+      private int _sum;
+      private readonly Absorber _absorber;
+      public Summer() { this._absorber = new Absorber(value => this.Add(value)); }
+      private void Add(int value) { this._sum += value; }
+      public void Feed(int value) { this._absorber.Feed(value); }
+      public int Sum() => this._sum;
+    }
+    public static class Demo {
+      public static int Run(int a, int b) {
+        var summer = new Summer();
+        summer.Feed(a);
+        summer.Feed(b);
+        return summer.Sum();
+      }
+    }
+    """;
+
+  [Test]
+  public void ALambdaOfAField_IsLiftedWithItsCapture_AndCalledThroughTheTag() {
+    var text = Emitted(Absorber);
+    Assert.That(text, Does.Contain("TYPE PlyRecClosure\n  PlyTag AS INTEGER\n  captured1 AS LONG\nEND TYPE"));
+    Assert.That(text, Does.Contain("SUB SummerCtorFn1(BYVAL this_ AS LONG, BYVAL value AS LONG)\n  CALL SummerAdd(this_, value)"));
+    Assert.That(text, Does.Contain("SUB PlyCall1(BYVAL fn AS LONG, BYVAL a1 AS LONG)\n  SELECT CASE PlyTagClosure%(fn)\n    CASE 1\n"));
+    Assert.That(text, Does.Contain("CASE ELSE\n      ERROR 91"));
+    Assert.That(text, Does.Contain("= PlyNewClosure&(1)"));
+    Assert.That(text, Does.Contain("CALL PlyCall1("));
+  }
+
+  private const string Values = """
+    public static class Demo {
+      private static int Twice(int x) => 2 * x;
+      private static int Apply(Func<int, int> f, int x) => f(x);
+      public static int Run(int a, int b) {
+        Func<int, int> add = x => x + a;
+        Func<int, int> twice = Twice;
+        Func<int, int>? none = null;
+        return Apply(add, b) + Apply(twice, b) + (none == null ? 100 : 0);
+      }
+    }
+    """;
+
+  [Test]
+  public void ALambda_AFunctionAndNull_AreValuesOfOneShape() {
+    var text = Emitted(Values);
+    Assert.That(text, Does.Contain("FUNCTION PlyCall1&(BYVAL fn AS LONG, BYVAL a1 AS LONG)"));
+    Assert.That(text, Does.Contain("CASE 1\n      PlyCall1& = "));
+    Assert.That(text, Does.Contain("CASE 2\n      PlyCall1& = Twice&(a1)"));
+    Assert.That(text, Does.Not.Contain("captured2"));
+  }
+
+  [Test]
+  public void ABoundMethod_AStringCapture_AndALambdaThatMakesOne_Translate() {
+    var text = Emitted("""
+      public abstract class Shape { public abstract int Area(int k); }
+      public sealed class Square : Shape {
+        private readonly int _side;
+        public Square(int side) { this._side = side; }
+        public override int Area(int k) => k * this._side;
+      }
+      public static class Demo {
+        public static int Bound(int side, int k) { Shape shape = new Square(side); Func<int, int> area = shape.Area; return area(k); }
+        public static string Text(string prefix, string name) { Func<string, string> label = text => prefix + text; return label(name); }
+        public static int Nested(int a, int b) { Func<int, Func<int, int>> adder = x => y => x + y + a; return adder(b)(1); }
+      }
+      """);
+    Assert.That(text, Does.Contain("PlyVArea&(PlyObjClosure(fn)."));
+    Assert.That(text, Does.Match(@"PlyStrClosure\w*\(fn\)"));
+    Assert.That(text, Does.Contain("FUNCTION PlyCall2$(BYVAL fn AS LONG, BYVAL a1 AS STRING)"));
+  }
+
+  [Test]
+  public void ACaptureThatIsAssigned_IsRefused_ByName() {
+    var problems = Problems("""
+      public static class Demo {
+        public static int Run(int a) {
+          var n = a;
+          Func<int> read = () => n;
+          n = n + 1;
+          return read();
+        }
+      }
+      """);
+    Assert.That(problems, Does.Contain("captures the variable 'n', which is assigned"));
+  }
+
+  [Test]
+  public void ACaptureThatIsAnArray_IsRefused_ByName() {
+    var problems = Problems("""
+      public static class Demo {
+        public static int Run(int[] a) {
+          Func<int> first = () => a[0];
+          return first();
+        }
+      }
+      """);
+    Assert.That(problems, Does.Contain("captures the variable 'a', which is an array"));
+  }
+
+  [Test]
+  public void AFunctionValueTakingAnArray_IsRefused() {
+    var problems = Problems("""
+      public static class Demo {
+        public static int Run(int[] a) {
+          Func<int[], int> first = x => x[0];
+          return first(a);
+        }
+      }
+      """);
+    Assert.That(problems, Does.Contain("PLY1251"));
+  }
+
+  /// <summary>An interface that classes of two hierarchies implement has no pool: a method bound through it is refused by name, whichever call comes first.</summary>
+  [Test]
+  public void AMethodBoundThroughAnInterfaceOfTwoHierarchies_IsRefused_ByName() {
+    var problems = Problems("""
+      public interface IArea { int Area(int k); }
+      public sealed class Square : IArea { public int Area(int k) => k * k; }
+      public sealed class Line : IArea { public int Area(int k) => 0; }
+      public static class Demo {
+        private static int Use(IArea shape) { Func<int, int> area = shape.Area; return area(2); }
+        public static int Run() => Use(new Square()) + Use(new Line());
+      }
+      """);
+    Assert.That(problems, Does.Contain("the interface 'IArea' is implemented by classes of 2 hierarchies"));
+    Assert.That(problems, Does.Contain("the method 'Area' of a"));
+  }
+
+  /// <summary>A PowerBASIC caller can neither make a function value nor call one: a public signature that holds one is refused, a private one is not.</summary>
+  [TestCase("public static int Apply(Func<int, int> f, int x) => f(x);", "Apply")]
+  [TestCase("public static Func<int, int> Give() => x => x + 1;", "Give")]
+  public void AFunctionValueInAPublicSignature_IsRefused_ByName(string member, string name) {
+    Assert.That(Problems("public static class Demo { " + member + " }"), Does.Contain($"PLY1250: the public function '{name}' takes or returns a function value"));
+    Assert.That(Problems("public static class Demo { " + member.Replace("public static", "private static") + " public static int Run() => 1; }"), Does.Not.Contain("takes or returns"));
+  }
+
+}
