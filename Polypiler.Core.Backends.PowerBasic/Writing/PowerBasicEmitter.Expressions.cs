@@ -796,7 +796,9 @@ public static partial class PowerBasicEmitter {
           return new PbBinary(arguments[0], "=", arguments[1]);
         case IrIntrinsicOp.StrCompareOrdinal:
           // PowerBASIC orders strings by their bytes, a proper prefix first: -1 below, 1 above (#3743).
-          var (low, high) = (this.Once(arguments[0]), this.Once(arguments[1]));
+          // Where the second is held, its store would run before a variable that is the first is read.
+          var low = arguments[1] is PbName or PbString || this.IsHeld(arguments[0]) ? this.Once(arguments[0]) : this.Kept(IrType.String, arguments[0]);
+          var high = this.Once(arguments[1]);
           return new PbBinary(new PbBinary(low, "<", high), "-", new PbBinary(low, ">", high));
         case IrIntrinsicOp.StrCodeUnitAt:
           return this.CallHelper(PowerBasicHelpers.CodeUnitAt, arguments[0], arguments[1]);

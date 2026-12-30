@@ -100,6 +100,13 @@ public sealed class PowerBasicEmitterTests {
   public void Strings_AreWrittenAsPowerBasicStrings(string methods, string expected)
     => Assert.That(Emitted(methods), Does.Contain(expected));
 
+  /// <summary>#3743: a string variable that the call on the right writes is read before that call.</summary>
+  [Test]
+  public void StringOrder_OfAVariableTheRightSideWrites_ReadsItFirst() {
+    var text = Emitted("static string g = \"b\"; static string Set(string to, string give) { g = to; return give; } public static bool F() => string.CompareOrdinal(g, Set(\"z\", \"c\")) < 0;");
+    Assert.That(text, Does.Match(@"(tmp\d*) = g\r?\n +(tmp\d*) = Set\$\(""z"", ""c""\)\r?\n +F% = \(\1 < \2\) - \(\1 > \2\) < 0"), text);
+  }
+
   [Test]
   public void Loops_AreDoLoops_WithContinueAsAGoToBeforeTheStep() {
     var text = Emitted("public static int F(int n) { var s = 0; for (var i = 0; i < n; i++) { if (i == 3) continue; if (i == 7) break; s += i; } return s; }");
