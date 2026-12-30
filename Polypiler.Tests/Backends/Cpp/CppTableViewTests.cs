@@ -27,7 +27,9 @@ public sealed class CppTableViewTests {
       private static readonly double[] Reals = { 0.5, -0.0, 1e300 };
       private static readonly int[] None = { };
       private static readonly int[][] Rows = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } };
+      private static readonly int[][][] Deep = { new[] { new[] { 1, 2 }, new[] { 3, 4 } }, new[] { new[] { 5, 6 }, new[] { 7, 8 } } };
       private static uint At(uint[] t, int i) => t[i];
+      private static int Four() => 4;
       private static uint Through(uint[] t, int i) => At(t, i) + (uint)t.Length;
       private static int Sum(int[] t) { var s = 0; foreach (var x in t) s = s * 7 + x; return s; }
       private static int Byte(byte[] t, int i) => t[i];
@@ -48,6 +50,7 @@ public sealed class CppTableViewTests {
       public static int NoElements(int i) => Sum(None) + i;
       public static int Row(int i) => Sum(Rows[i]);
       public static int RowOfVariable(int i) { var r = Rows[i]; return Sum(r) + r[i]; }
+      public static int RowOfRow(int i) { var plane = Deep[i]; return Sum(plane[1]) + plane[0][1] + Four(); }
       public static uint Second(int i) { var p = A; return p[i] ^ p[0] ^ (uint)p.Length; }
       public static uint SecondOfSecond(int i) { var p = A; var q = p; return q[i] ^ p[0]; }
       public static uint Choice(int i) { var t = i > 1 ? A : B; return t[i] + (uint)t.Length; }
@@ -70,6 +73,7 @@ public sealed class CppTableViewTests {
       private static readonly uint[] E = { 14u, 16u, 18u };
       private static readonly uint[] H = { 34u, 36u, 38u };
       private static readonly uint[] K = { 44u, 46u, 48u };
+      private static uint Look(uint[] t, int i) => t[i];
       private static uint[] Same(uint[] t) => t;
       private static uint Set(uint[] t, int i) { t[0] = 5u; return t[i]; }
       private static uint SetThrough(uint[] t, int i) => Set(t, i);
@@ -85,6 +89,8 @@ public sealed class CppTableViewTests {
       public static uint OfCopy(int i) => Copied(E, i);
       public static uint OfMemory(int i) => Memory(K).Span[i];
       public static uint Captured(int i) => Make(H)(i);
+      public static uint GivenAnother(int i) { uint[] t = { 1u, 2u, 3u }; if (i > 0) t = new uint[] { (uint)i, 5u, 6u }; return Look(t, i); }
+      public static uint CapturedVariable(int i) { uint[] t = { 1u, 2u, 3u }; Func<uint> f = () => t[1]; return Look(t, i) + f(); }
       public static uint WrittenVariable(int i) { uint[] t = { 1u, 2u, 3u }; var u = t; u[0] = 9u; return t[i]; }
     }
     """;
@@ -99,7 +105,7 @@ public sealed class CppTableViewTests {
       Assert.That(source, Does.Contain($"static std::int32_t sum({view}<const std::int32_t> t)"));
       Assert.That(source, Does.Contain($"  {view}<const std::uint32_t> t = "));
       Assert.That(source, Does.Not.Match(@"\n(const )?std::vector<.*> ply_"));
-      Assert.That(Regex.Count(source, "\nconstexpr std::array<"), Is.EqualTo(6));
+      Assert.That(Regex.Count(source, "\nconstexpr std::array<"), Is.EqualTo(7));
       Assert.That(source, Does.Not.Match(@" p = |& p = "), "a second name of a table is the table");
       if (standard != CppStandard.Cpp17)
         Assert.That(source, Does.Match(@"\bat\(ply_\w_a, i\)").And.Not.Contain("ply_view_of<std::span<const std::uint32_t>>(ply_"));
@@ -191,6 +197,7 @@ public sealed class CppTableViewTests {
 
   /// <summary>Test design 4: what runs after the call, or is called through a value, keeps the array.</summary>
   [TestCase("private static System.Collections.Generic.IEnumerable<int> Each(int[] t) { foreach (var x in t) yield return x; } public static int F(int i) { foreach (var x in Each(A)) i = i * 3 + x; return i; }")]
+  [TestCase("private static async System.Threading.Tasks.Task<int> One() => 1; private static async System.Threading.Tasks.Task<int> Late(int[] t) { var x = await One(); return t[x]; } public static async System.Threading.Tasks.Task<int> F(int i) => await Late(A) + i;")]
   [TestCase("private static int First(int[] t) => t[0]; public static int F(int i) { System.Func<int[], int> f = First; return f(A) + First(A) + i; }")]
   public void AFunctionThatRunsLaterOrIsAValue_KeepsTheArray(string members)
     => Assert.That(Source(ImportCSharp($"public static class Later {{ private static readonly int[] A = {{ 7, 11, 13 }}; {members} }}"), CppProfile.Cpp20), Does.Not.Contain("constexpr std::array"));
@@ -218,7 +225,7 @@ public sealed class CppTableViewTests {
       "changing" => [new IrDeclare(list, given), new IrAssign(list, new IrGlobalRef(table)), new IrReturn(Get(1))],
       "added" => [new IrDeclare(list, given), new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [R(list), I(9)])), new IrReturn(Get(1))],
       "null" => [new IrDeclare(list, new IrNull(type)), new IrAssign(list, given), new IrReturn(Get(1))],
-      "unset" => [new IrDeclare(list, null), new IrAssign(list, given), new IrReturn(Get(1))],
+      "unset" => [new IrDeclare(L("other", type), given), new IrDeclare(list, null), new IrAssign(list, given), new IrReturn(Get(1))],
       "walked" => [new IrDeclare(list, given), new IrForEachCollection(R(list), EnumerationMode.Checked, element, null, new IrBlock([new IrReturn(R(element))])), new IrReturn(I(0))],
       _ => [new IrDeclare(list, given), new IrReturn(Get(1))]
     };
@@ -239,6 +246,35 @@ public sealed class CppTableViewTests {
     if (use != "unset")
       Assert.That(CompileAndRun(module, CppProfile.Cpp20, "#include \"named.hpp\"\n#include <iostream>\nint main() { std::cout << named::f(); }\n"),
         Is.EqualTo(Convert.ToString(Eval(module, "f"), CultureInfo.InvariantCulture)));
+  }
+
+  /// <summary>Test design 1, 3 and 4: a global and a static field, whose type the header declares, given to a function, a static method and a variable.</summary>
+  [TestCase("global", "function", true)]
+  [TestCase("global", "method", true)]
+  [TestCase("global", "variable", true)]
+  [TestCase("field", "function", false)]
+  [TestCase("field", "variable", false)]
+  [Category("Slow")]
+  public void ATableOfTheModule_IsGivenToAPlace(string given, string place, bool isTable) {
+    var array = IrType.Array(IrType.I32);
+    var table = new IrGlobal("Numbers", array, new IrIntrinsic(IrIntrinsicOp.ArrayOf, array, [I(4), I(5), I(6)]));
+    var (t, i, u, v) = (L("t", array), L("i", IrType.I32), L("u", array), L("v", array));
+    var at = Function("at", IrType.I32, [t, i], new IrReturn(new IrArrayLoad(R(t), R(i)))) with { IsPublic = false };
+    var box = new IrClassType("Box");
+    box.Define([]);
+    var method = new IrMethod("at", "at", true) { Visibility = IrVisibility.Private };
+    box.DefineMembers([], place == "method" ? [method] : [], [], given == "field" ? [table] : []);
+    IrExpr[] arguments = [new IrGlobalRef(table), I(2)];
+    var f = Function("f", IrType.I32, [], place == "variable"
+      ? [new IrDeclare(u, arguments[0]), new IrDeclare(v, R(u)), new IrReturn(Bin(IrBinaryOp.Add, new IrArrayLoad(R(u), I(0)), new IrArrayLoad(R(v), I(1))))]
+      : [new IrReturn(place == "method" ? new IrMethodCall(IrType.I32, method, null, arguments) : new IrCall("at", IrType.I32, arguments))]);
+    var module = new IrModule("Given", place == "variable" ? [f] : [at, f]) { Globals = [table], Types = [box] };
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+
+    var source = Source(module, CppProfile.Cpp20);
+    Assert.That(source.Contains("constexpr std::array<std::int32_t, 3> ", StringComparison.Ordinal), Is.EqualTo(isTable), source);
+    if (place != "method")
+      Assert.That(CompileAndRun(module, CppProfile.Cpp20, "#include \"given.hpp\"\n#include <iostream>\nint main() { std::cout << given::f(); }\n"), Is.EqualTo(place == "variable" ? "9" : "6"));
   }
 
   /// <summary>A module without a table is left as it is.</summary>

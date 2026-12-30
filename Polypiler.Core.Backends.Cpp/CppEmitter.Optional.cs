@@ -202,7 +202,7 @@ public static partial class CppEmitter {
       for (var index = 0; index < passed.Length; ++index) {
         var isReference = index + first < modes.Length && target!.Parameters[index + first].IsReference;
         var isKept = index + first < modes.Length && modes[index + first] == ParamMode.MutRef && (isReference ? arguments[index] is not IrRef : !this.IsPlace(arguments[index]));
-        passed[index] = isReference && !isKept ? this.EmitReference(arguments[index], function) : !isMade && this.TableOf(arguments[index]) is { } table ? this.EmitAlone(table) : isMade || isKept ? this.EmitAlone(arguments[index]) : this.EmitGiven(arguments[index]);
+        passed[index] = isReference && !isKept ? this.EmitReference(arguments[index], function) : this.TableOf(arguments[index]) is { } table ? this.EmitAlone(table) : isMade || isKept ? this.EmitAlone(arguments[index]) : this.EmitGiven(arguments[index]);
         if (!isKept)
           continue;
 

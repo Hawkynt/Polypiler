@@ -60,7 +60,7 @@ internal sealed class CppTableViews {
     this.LeaveRows();
     foreach (var place in this._places)
       if (this._bodies[place.Function] is var body && !body.Function.Parameters.Contains(place.Local) && !body.Assigned.Contains(place.Local)
-        && body.Declared[place.Local].ToList() is [{ Initializer: IrConstRef or IrGlobalRef } declare])
+        && body.Declared[place.Local].ToList() is [{ Initializer: IrGlobalRef } declare])
         this._names[place] = declare.Initializer!;
   }
 
@@ -148,7 +148,6 @@ internal sealed class CppTableViews {
 
   /// <summary>Whether a value is a table, a row of one or a place that is a view of one.</summary>
   private bool IsTable(string function, IrExpr value) => value switch {
-    IrConstRef { Constant: var constant } => constant.Type.IsArray && this._ofModule.OnlyRead(constant),
     IrGlobalRef { Global: var global } => !this._fields.Contains(global) && CppTables.Lengths(global.Initializer) is not null && this._ofModule.OnlyRead(global),
     IrLocalRef { Local: var local } => this._places.Contains(new(function, local)) || this.IsTable(this._bodies[function], local),
     _ => CppTables.HolderOf(value) is { } holder && this.IsTable(function, holder)
@@ -162,11 +161,10 @@ internal sealed class CppTableViews {
 
   /// <summary>A variable that is a reference to a row stays one where no other place is given it: a reference knows the length of the row.</summary>
   private void LeaveRows() {
-    while (true) {
-      var passed = this._places.SelectMany(place => this._given[place]).SelectMany(given => Choices(given.Value).OfType<IrLocalRef>().Select(value => new Place(given.Function, value.Local))).ToHashSet();
-      if (this._places.RemoveWhere(place => !passed.Contains(place) && this._rows.Of(place.Function, place.Local) is not null) == 0)
-        return;
-    }
+    HashSet<Place> passed;
+    do
+      passed = [.. this._places.SelectMany(place => this._given[place]).SelectMany(given => Choices(given.Value).OfType<IrLocalRef>().Select(value => new Place(given.Function, value.Local)))];
+    while (this._places.RemoveWhere(place => !passed.Contains(place) && this._rows.Of(place.Function, place.Local) is not null) > 0);
   }
 
   /// <summary>Writes a function with its views.</summary>

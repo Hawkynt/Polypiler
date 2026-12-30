@@ -76,11 +76,7 @@ internal sealed class CppTableCopies : CppCopies {
   private static bool HasVariable(IrFunction function) => CppTables.Statements(function.Body).Any(statement => statement is IrDeclare { Local: var local, Initializer: { } first } && CppTableViews.IsLookedInto(local) && CppTableViews.Choices(first).Any(IsWritten));
 
   /// <summary>Whether a value is an array or a list the module writes down, or a row of one.</summary>
-  private static bool IsWritten(IrExpr value) => value switch {
-    IrConstRef { Type.IsArray: true } => true,
-    IrGlobalRef { Global: var global } => CppTables.Listed(global.Initializer) is not null,
-    _ => CppTables.HolderOf(value) is { } holder && IsWritten(holder)
-  };
+  private static bool IsWritten(IrExpr value) => (value is IrGlobalRef { Global: var global } && CppTables.Listed(global.Initializer) is not null) || (CppTables.HolderOf(value) is { } holder && IsWritten(holder));
 
   /// <summary>The functions a call may give a table: one the module or the caller writes down, or one the caller itself is given.</summary>
   private static HashSet<string> Given(Dictionary<string, IrFunction> functions) {
