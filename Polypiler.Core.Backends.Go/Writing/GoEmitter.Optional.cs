@@ -13,15 +13,16 @@ public static partial class GoEmitter {
     /// <summary>
     /// Whether a type is an optional Go writes as a value that may be <c>nil</c>: an optional reference
     /// (#1756) - a slice, a function value and an object are <c>nil</c> for none and themselves for
-    /// some - or an optional string, number or truth value, which have no <c>nil</c>, so that their
-    /// optional is a pointer, <c>*string</c> or <c>*int32</c>.
+    /// some, and so is a number of any size (#4228), a <c>*big.Int</c> as it is - or an optional string, number,
+    /// truth value or struct (#4209), which have no <c>nil</c>, so that their optional is a pointer,
+    /// <c>*string</c>, <c>*int32</c> or <c>*P</c>.
     /// </summary>
-    private static bool IsOptionalReference(IrType type) => type.Underlying is { IsOptionalReference: true } || (type.IsOptional && type.Underlying is { } held && IsScalar(held));
+    private static bool IsOptionalReference(IrType type) => type.Underlying is { } held && (held.IsOptionalReference || held.IsBigInt || IsHeldByPointer(held));
 
-    /// <summary>Whether an optional of a type holds it through a pointer: a string, a number or a truth value.</summary>
-    private static bool IsHeldByPointer(IrType held) => held.IsString || IsScalar(held);
+    /// <summary>Whether an optional of a type holds it through a pointer: a string, a number, a truth value or a struct. Nothing writes through it, so copies of the optional share it.</summary>
+    private static bool IsHeldByPointer(IrType held) => held.IsString || held.IsStruct || IsScalar(held);
 
-    /// <summary>The Go type of an optional: a pointer to a string, number or truth value, or the type of the reference it holds.</summary>
+    /// <summary>The Go type of an optional: a pointer to a string, number, truth value or struct, or the type of the reference it holds.</summary>
     private GoExpr OptionalTypeOf(IrType held) => IsHeldByPointer(held) ? new GoStar(this.TypeOf(held)) : this.TypeOf(held);
 
     /// <summary>The operations of optional references; <see langword="null"/> for any other expression.</summary>
@@ -34,19 +35,22 @@ public static partial class GoEmitter {
       _ => null
     };
 
-    /// <summary>Some of a reference is the reference; of a string, number or truth value a pointer to a copy of it, <c>&amp;[]string{x}[0]</c>, which cannot be told apart (<see cref="Passes.GoNewValues"/> makes it <c>new(x)</c>).</summary>
+    /// <summary>Some of a reference is the reference; of a string, number, truth value or struct a pointer to a copy of it, <c>&amp;[]string{x}[0]</c>, which cannot be told apart (<see cref="Passes.GoNewValues"/> makes it <c>new(x)</c>), or <c>&amp;P{X: 1}</c> of a struct made there.</summary>
     private GoExpr Some(IrSome some) {
       var value = this.Expression(this.As(some.Value, some.Type.Underlying!));
       if (!IsHeldByPointer(some.Value.Type))
         return value with { Type = some.Type };
 
+      if (value is GoComposite)
+        return new GoUnary("&", value) { Type = some.Type };
+
       var array = new GoComposite(new GoArrayType(null, this.TypeOf(some.Value.Type)), [value]);
       return new GoUnary("&", new GoIndex(array, new GoInt(0))) { Type = some.Type };
     }
 
-    /// <summary>The reference an optional holds; an unwrap the frontend has not tested panics with "missing value" for none.</summary>
+    /// <summary>The reference an optional holds; an unwrap neither the frontend nor what runs before it (<see cref="GoProvenNull"/>) has tested panics with "missing value" for none.</summary>
     private GoExpr Unwrap(IrUnwrap unwrap) {
-      if (unwrap.IsTested)
+      if (unwrap.IsTested || this._nulls.IsProven(unwrap.Value))
         return Held(this.Expression(unwrap.Value), unwrap.Value.Type, unwrap.Type);
 
       var value = this.Once(unwrap.Value);
@@ -66,7 +70,7 @@ public static partial class GoEmitter {
       return Name(name);
     }
 
-    /// <summary>The value of an optional known to hold one: <c>*x</c> of a string, number or truth value, the reference itself otherwise.</summary>
+    /// <summary>The value of an optional known to hold one: <c>*x</c> of a string, number, truth value or struct, the reference itself otherwise.</summary>
     private static GoExpr Held(GoExpr value, IrType optional, IrType type)
       => IsHeldByPointer(optional.Underlying!) ? new GoStar(value) { Type = type } : value with { Type = type };
 

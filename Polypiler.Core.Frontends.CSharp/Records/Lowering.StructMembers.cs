@@ -28,9 +28,12 @@ internal sealed partial class Lowering {
       case MethodDeclarationSyntax { ExplicitInterfaceSpecifier: not null } or PropertyDeclarationSyntax { ExplicitInterfaceSpecifier: not null }:
         throw new UnsupportedException(member, "an explicit implementation by a struct");
       // C# calls these without naming them: ==, a hash table and foreach.
-      case MethodDeclarationSyntax { Identifier.Text: "Equals" or "GetHashCode" or "GetEnumerator" }:
-      case not (MethodDeclarationSyntax or PropertyDeclarationSyntax):
+      case MethodDeclarationSyntax { Identifier.Text: "Equals" or "GetHashCode" or "GetEnumerator" } when !TimeSource.Declares(member):
+      case not (MethodDeclarationSyntax or PropertyDeclarationSyntax or IndexerDeclarationSyntax):
         throw new UnsupportedException(member, Describe(member));
+      case IndexerDeclarationSyntax indexer:
+        RefuseIndexer(indexer);
+        break;
       case MethodDeclarationSyntax { TypeParameterList: not null } method when !method.Modifiers.Any(SyntaxKind.StaticKeyword):
         throw new UnsupportedException(member, "a generic method of a struct");
       case MethodDeclarationSyntax method when method.Modifiers.Any(SyntaxKind.AsyncKeyword) && !method.Modifiers.Any(SyntaxKind.StaticKeyword):
@@ -57,6 +60,7 @@ internal sealed partial class Lowering {
           this._qualified[member] = name;
       }
 
+      this.NameStructIndexers(type, symbol);
       foreach (var property in type.Members.OfType<PropertyDeclarationSyntax>())
         if (semantics.GetDeclaredSymbol(property) is { } computed && this._qualified.ContainsKey(computed) && (!computed.IsStatic || IsComputedStatic(semantics, property)))
           this._getters.Add(computed);
@@ -70,7 +74,7 @@ internal sealed partial class Lowering {
       && !(GetterValue(property) is { } value && semantics.GetConstantValue(value).HasValue)
       && !(semantics.GetDeclaredSymbol(property)!.Type is INamedTypeSymbol type && ViewKind(type) == IrTypeKind.ReadOnlySpan);
 
-  /// <summary>The functions of the module the methods and the computed properties of the structs are.</summary>
+  /// <summary>The functions of the module the methods, the computed properties and the indexers of the structs are.</summary>
   private IEnumerable<IrFunction> StructFunctions() {
     foreach (var (file, semantics, type) in this._structParts)
       foreach (var member in type.Members.Where(member => member is MethodDeclarationSyntax or PropertyDeclarationSyntax)) {
@@ -89,6 +93,25 @@ internal sealed partial class Lowering {
         foreach (var lifted in this.LiftedFunctions())
           yield return lifted;
       }
+
+    foreach (var (file, semantics, type) in this._structParts)
+      foreach (var member in type.Members.OfType<IndexerDeclarationSyntax>())
+        foreach (var (accessor, body, expression) in AccessorsOf(member, semantics.GetDeclaredSymbol(member)!)) {
+          (path, model) = (file, semantics);
+          IrFunction? function = null;
+          try {
+            function = this.StructFunction(accessor, accessor, member, member.ParameterList.Parameters, body, expression);
+          } catch (UnsupportedException unsupported) {
+            this.Report(unsupported);
+            this._receiver = null;
+          }
+
+          if (function is not null)
+            yield return function;
+
+          foreach (var lifted in this.LiftedFunctions())
+            yield return lifted;
+        }
   }
 
   private IrFunction? StructMethod(MethodDeclarationSyntax method) {
@@ -150,7 +173,7 @@ internal sealed partial class Lowering {
     ThisExpressionSyntax => true,
     TupleExpressionSyntax targets => targets.Arguments.Any(target => this.IsInReceiver(target.Expression)),
     MemberAccessExpressionSyntax member => model.GetSymbolInfo(member.Expression).Symbol is not INamespaceOrTypeSymbol && this.IsStructValue(member.Expression) && this.IsInReceiver(member.Expression),
-    IdentifierNameSyntax name => model.GetSymbolInfo(name).Symbol is IFieldSymbol { IsStatic: false } or IPropertySymbol { IsStatic: false },
+    IdentifierNameSyntax name => model.GetSymbolInfo(name).Symbol is IFieldSymbol { IsStatic: false } or IPropertySymbol { IsStatic: false } or IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor } },
     _ => false
   };
 
@@ -166,8 +189,8 @@ internal sealed partial class Lowering {
     _ => null
   };
 
-  /// <summary>The name of the parameter that takes the struct: <c>value</c>, or with the first number from 2 on that the member does not use.</summary>
-  private static string ReceiverName(MemberDeclarationSyntax member) => FreeName(member, "value");
+  /// <summary>The name of the parameter that takes the struct: <c>value</c>, or <c>owner</c> beside the value an indexer sets, or with the first number from 2 on that the member does not use.</summary>
+  private static string ReceiverName(MemberDeclarationSyntax member) => FreeName(member, member is IndexerDeclarationSyntax ? "owner" : "value");
 
   /// <summary>A name, or that name with the first number from 2 on, that a member does not use.</summary>
   private static string FreeName(MemberDeclarationSyntax member, string name) {
@@ -192,13 +215,13 @@ internal sealed partial class Lowering {
       return null;
 
     switch (member) {
-      case IFieldSymbol or IPropertySymbol when expression is IdentifierNameSyntax && this._fields.TryGetValue(member, out var field) && this._receiver is { } receiver:
+      case IFieldSymbol or IPropertySymbol or IParameterSymbol when expression is IdentifierNameSyntax && this._fields.TryGetValue(member, out var field) && this._receiver is { } receiver:
         return new IrFieldLoad(new IrLocalRef(receiver), field);
       case IPropertySymbol property when this.IsGetter(property):
-        return new IrCall(this.BaseName(property), type, property.IsStatic ? [] : [this.StructReceiver(expression, property.GetMethod!, [])]);
+        return new IrCall(this.BaseName(property), type, property.IsStatic ? [] : [this.StructReceiver(PlaceOf(expression), expression, property.GetMethod!, [])]);
       case IMethodSymbol { IsStatic: false } method when this._qualified.ContainsKey(method):
         var arguments = ((InvocationExpressionSyntax)expression).ArgumentList.Arguments;
-        return new IrCall(this.NameOf(method), type, [this.StructReceiver(((InvocationExpressionSyntax)expression).Expression, method, arguments), .. this.Arguments(method, arguments, expression)]);
+        return new IrCall(this.NameOf(method), type, [this.StructReceiver(PlaceOf(((InvocationExpressionSyntax)expression).Expression), expression, method, arguments), .. this.Arguments(method, arguments, expression)]);
       default:
         return null;
     }
@@ -208,9 +231,13 @@ internal sealed partial class Lowering {
   /// The struct a member is reached through, as a value. C# hands over the place it is in, so neither the
   /// arguments nor the method may change that place.
   /// </summary>
-  private IrExpr StructReceiver(ExpressionSyntax access, IMethodSymbol method, IReadOnlyList<ArgumentSyntax> arguments) {
-    if (access is not MemberAccessExpressionSyntax { Expression: var place } || Bare(place) is ThisExpressionSyntax)
-      return new IrLocalRef(this._receiver!);
+  /// <param name="place">The place, or <see langword="null"/> where the member is reached by its name alone.</param>
+  /// <param name="access">The use of the member.</param>
+  /// <param name="method">The method, or an accessor of the property.</param>
+  /// <param name="arguments">What is evaluated between the struct and the call.</param>
+  private IrExpr StructReceiver(ExpressionSyntax? place, ExpressionSyntax access, IMethodSymbol method, IReadOnlyList<SyntaxNode> arguments) {
+    if (place is null || Bare(place) is ThisExpressionSyntax)
+      return this.OwnStruct(access, arguments);
 
     var value = this.Value(place);
     if (this.RootOf(place) is not { } root)
@@ -219,18 +246,23 @@ internal sealed partial class Lowering {
     var name = method.AssociatedSymbol?.Name ?? method.Name;
     var isOwn = root is { IsReference: false } && Bare(place) is IdentifierNameSyntax or MemberAccessExpressionSyntax && IsVariable(value);
     var isCaptured = isOwn && this.IsCaptured(access, root.Name);
-    if (arguments.Any(argument => isOwn ? WritesRoot(argument) || (isCaptured && this.EffectsOf(argument.Expression).AnyField) : !this.LeavesPlaces(model, argument, [])))
+    if (arguments.Any(argument => isOwn ? WritesRoot(argument) || (isCaptured && RunsCode(argument)) : !this.LeavesPlaces(model, argument, [])))
       throw new UnsupportedException(access, $"a call of {method.ContainingType.Name}.{name} whose arguments may change the struct");
 
     return isOwn && !isCaptured || this.LeavesPlaces(method, [])
       ? value
       : throw new UnsupportedException(access, $"a call of {method.ContainingType.Name}.{name}, which may change the place the struct is in");
 
-    bool WritesRoot(ArgumentSyntax argument) => argument.DescendantNodes().OfType<ExpressionSyntax>().Select(WrittenBy).OfType<ExpressionSyntax>()
+    bool RunsCode(SyntaxNode argument) => this.EffectsOf(argument as ExpressionSyntax ?? ((ArgumentSyntax)argument).Expression).AnyField;
+
+    bool WritesRoot(SyntaxNode argument) => argument.DescendantNodes().OfType<ExpressionSyntax>().Select(WrittenBy).OfType<ExpressionSyntax>()
       .Any(target => target.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(name => this.VariableOf(name) == root));
 
     static bool IsVariable(IrExpr value) => value is IrLocalRef || value is IrFieldLoad { Target: var target } && target.Type.IsStruct && IsVariable(target);
   }
+
+  /// <summary>What a member is reached through, or <see langword="null"/> for a name alone.</summary>
+  private static ExpressionSyntax? PlaceOf(ExpressionSyntax access) => (access as MemberAccessExpressionSyntax)?.Expression;
 
   private static readonly IrLocal _elsewhere = new("$elsewhere", IrType.I32);
 
@@ -273,8 +305,8 @@ internal sealed partial class Lowering {
         return false;
 
       var leaves = semantics.GetSymbolInfo(node).Symbol switch {
-        // The constructor of a class of the source may do anything; that of a struct of the subset gives fields values.
-        IMethodSymbol { MethodKind: MethodKind.Constructor, ContainingType: var made } => made.IsValueType || made.DeclaringSyntaxReferences.IsEmpty,
+        // The constructor of a class of the source may do anything; that of a struct gives fields values, or is a function.
+        IMethodSymbol { MethodKind: MethodKind.Constructor, ContainingType: var made } constructor => made.IsValueType ? this.LeavesPlacesMaking(constructor, seen) : made.DeclaringSyntaxReferences.IsEmpty,
         ISymbol member and (IPropertySymbol or IMethodSymbol) => this.LeavesPlaces(member, seen),
         _ => true
       };
@@ -285,8 +317,18 @@ internal sealed partial class Lowering {
     return true;
   }
 
+  /// <summary>Whether making a struct cannot change one that is in a field or an array.</summary>
+  private bool LeavesPlacesMaking(IMethodSymbol constructor, HashSet<ISymbol> seen)
+    => !this._makers.TryGetValue(constructor, out var maker) || this.LeavesPlaces(constructor, seen)
+      && ((maker.Declaration as ConstructorDeclarationSyntax)?.Initializer is not { } chained || maker.Model.GetSymbolInfo(chained).Symbol is IMethodSymbol target && this.LeavesPlacesMaking(target, seen));
+
   /// <summary>Whether writing a target leaves every struct in a field or an array as it is.</summary>
   private static bool IsHarmless(BoundModel semantics, ExpressionSyntax target) {
+    // A constructor of a struct writes the fields of the one it makes.
+    if (Bare(target) is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } && semantics.GetSymbolInfo(target).Symbol is { IsStatic: false, ContainingType.IsValueType: true } and (IFieldSymbol or IPropertySymbol)
+        && target.Ancestors().OfType<MemberDeclarationSyntax>().First() is ConstructorDeclarationSyntax)
+      return true;
+
     switch (Bare(target)) {
       case DeclarationExpressionSyntax:
         return true;

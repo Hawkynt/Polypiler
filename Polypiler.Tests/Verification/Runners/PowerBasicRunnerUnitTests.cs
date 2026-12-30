@@ -140,6 +140,17 @@ public sealed class PowerBasicRunnerUnitTests {
     Assert.That(() => PowerBasicRunner.Aliases(null!), Throws.ArgumentNullException);
   }
 
+  /// <summary>#2821: the optimizer on, in every build of the runner, the one of a test program included.</summary>
+  [Test]
+  public void Optimize_TurnsPbcsOptimizerOn_InEveryBuild() {
+    var scripted = new Scripted(Result(RunOutcome.Completed, 0, "", new Dictionary<string, string> { ["ADD16.EXE"] = "MZ" }), Emulated("", "0\r\n", (PowerBasicRunner.TestLog, "[SUITE] A\r\n[RESULT] A assertions=0 failed=0\r\n")));
+    var runner = new PowerBasicRunner(scripted, this._workspace) { Optimize = true };
+    Assert.That(runner.Optimize, Is.True);
+    _ = runner.Compile(Input());
+    _ = runner.RunTests(this.Directory_("powerbasic/pb35", ("TESTS.BAS", "PRINT 1\n")));
+    Assert.That(scripted.Plans.Select(plan => plan.Steps.First().ToString()), Is.EqualTo(new[] { "pb-compiler --dialect pb35 --optimize ADD16.BAS -O ADD16.EXE", "pb-compiler --dialect pb35 --optimize TESTS.BAS -O TESTS.EXE" }));
+  }
+
   [Test]
   public void Compile_BuildsEveryBasFileUnderItsDosName_AndKeepsTheExecutablesUnderTheirOwnNames() {
     var scripted = new Scripted(Result(RunOutcome.Completed, 0, "", new Dictionary<string, string> { ["ADD16.EXE"] = "MZ1", ["LONGNA~1.EXE"] = "MZ2" }));

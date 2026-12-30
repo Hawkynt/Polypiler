@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -256,37 +257,101 @@ public static class IrTree {
   /// <summary>Every node of an expression, the expression first; the nodes of the body of a lambda are among them.</summary>
   /// <param name="expression">The expression.</param>
   /// <returns>The nodes in pre-order.</returns>
-  public static IEnumerable<IrExpr> Nodes(IrExpr expression) {
-    // A stack rather than nested enumerators, which would pass every node up through each level above it.
-    var pending = new Stack<IrExpr>();
-    pending.Push(expression);
-    while (pending.Count > 0) {
-      var node = pending.Pop();
-      yield return node;
-      if (node is IrLambda lambda) {
-        foreach (var inner in Nodes(lambda.Body))
-          yield return inner;
-
-        continue;
-      }
-
-      if (node is IrBlockValue block) {
-        foreach (var inner in Nodes(block.Body))
-          yield return inner;
-      }
-
-      var operands = Operands(node);
-      for (var index = operands.Count - 1; index >= 0; --index)
-        pending.Push(operands[index]);
-    }
-  }
+  public static IEnumerable<IrExpr> Nodes(IrExpr expression) => Walk(expression);
 
   /// <summary>Every expression node within a statement, those of its blocks included.</summary>
   /// <param name="statement">The statement.</param>
   /// <returns>The nodes, statement by statement in pre-order.</returns>
-  public static IEnumerable<IrExpr> Nodes(IrStmt statement) {
-    var inner = statement is IrBlock block ? block.Statements : Blocks(statement).SelectMany(nested => nested.Statements);
-    return Expressions(statement).SelectMany(Nodes).Concat(inner.SelectMany(Nodes));
+  public static IEnumerable<IrExpr> Nodes(IrStmt statement) => Walk(statement);
+
+  /// <summary>The nodes within an expression or a statement, in pre-order.</summary>
+  /// <remarks>
+  /// One stack for the statements and the expressions of the whole tree: nested enumerators would pass every
+  /// node up through each level above it. The stack is one an earlier walk is done with, because the passes
+  /// and the verifier start walks by the million, most of them over a handful of nodes (#4121).
+  /// </remarks>
+  private static IEnumerable<IrExpr> Walk(object root) {
+    var pending = WalkStacks.Rent();
+    try {
+      pending.Push(root);
+      while (pending.TryPop(out var next)) {
+        if (next is IrStmt statement) {
+          Expand(statement, pending);
+          continue;
+        }
+
+        var node = (IrExpr)next;
+        yield return node;
+        switch (node) {
+          case IrLocalRef or IrConst:
+            break;
+          case IrBinary binary:
+            pending.Push(binary.Right);
+            pending.Push(binary.Left);
+            break;
+          case IrLambda lambda:
+            pending.Push(lambda.Body);
+            break;
+          case IrBlockValue block:
+            pending.Push(block.Value);
+            pending.Push(block.Body);
+            break;
+          default:
+            PushReversed(pending, Operands(node));
+            break;
+        }
+      }
+    } finally {
+      WalkStacks.Return(pending);
+    }
+  }
+
+  /// <summary>Puts what a statement evaluates and holds on the stack: its expressions on top, the statements of its blocks below.</summary>
+  private static void Expand(IrStmt statement, Stack<object> pending) {
+    if (statement is IrBlock block) {
+      PushReversed(pending, block.Statements);
+      return;
+    }
+
+    var blocks = Blocks(statement);
+    for (var index = blocks.Count - 1; index >= 0; --index)
+      PushReversed(pending, blocks[index].Statements);
+
+    PushReversed(pending, Expressions(statement));
+  }
+
+  /// <summary>Puts nodes on the stack so that the first is popped first.</summary>
+  private static void PushReversed<T>(Stack<object> pending, IReadOnlyList<T> nodes) where T : class {
+    for (var index = nodes.Count - 1; index >= 0; --index)
+      pending.Push(nodes[index]);
+  }
+
+  /// <summary>
+  /// The stacks of the walks that are over, per thread. A walk inside the loop over another one takes a
+  /// second stack; one that is never disposed keeps its own, which the garbage collector takes.
+  /// </summary>
+  private static class WalkStacks {
+
+    /// <summary>How many stacks a thread keeps: walks nest a few levels deep.</summary>
+    private const int Kept = 8;
+
+    /// <summary>The largest stack kept, so that one enormous tree does not hold its memory for good.</summary>
+    private const int LargestKept = 1024;
+
+    [ThreadStatic]
+    private static Stack<Stack<object>>? _free;
+
+    internal static Stack<object> Rent() => (_free ??= new(Kept)).TryPop(out var stack) ? stack : new(16);
+
+    internal static void Return(Stack<object> stack) {
+      var free = _free ??= new(Kept);
+      if (free.Count >= Kept || stack.Capacity > LargestKept)
+        return;
+
+      stack.Clear();
+      free.Push(stack);
+    }
+
   }
 
 }

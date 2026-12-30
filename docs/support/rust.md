@@ -155,6 +155,7 @@ Backend:
 a Cargo package - `Cargo.toml` without dependencies,
 `src/lib.rs` with `#![forbid(unsafe_code)]` (`#![deny(unsafe_code)]` where `--allow-unsafe` let in the one unsafe spelling function) and the lints the code needs allowed,
 a parameter or a local the finished code never reads named with `_` or left out,
+no statement for an empty `if` on a condition that neither acts nor traps, type tests included (#4265),
 `src/<module>.rs` - every integer type,
 `src/lib.rs` with `#![forbid(unsafe_code)]` and the lints the code needs allowed,
 `src/<module>.rs`,
@@ -207,6 +208,8 @@ a packing or a size refused with `PLY1584`),
 structs holding arrays with `Vec` fields,
 moved at their last read;
 a second variable of an array or a list borrowing it (`let r = &mut v;`) where the source is read again only after;
+a second variable given an array that neither writes while both hold it a shared borrow (`let b: &[u8] = &a;`) where it is declared with it and kept by nothing,
+else a copy of its own (`vpacked = vbar.clone();`);
 strings as UTF-16 code units (`Vec<u16>`/`&[u16]`) with their searches,
 splits,
 trims and joins;
@@ -219,6 +222,7 @@ other classes as `Rc` of a struct with a `Cell`/`RefCell` per field (array field
 `Option<Rc<T>>` where a nullness analysis finds null possible;
 interfaces and class hierarchies as traits with `Rc<dyn Trait>` values,
 virtual calls,
+a method that hands its object on called directly with the caller's own (Simpira's test vectors, #3167),
 `is`/`as`/casts,
 a constructor's argument that may be null elsewhere given as `Some` by a maker whose callers never pass null;
 generic methods as Rust generics with the bounds their bodies need (`fn max<T: Ord + Copy>`,
@@ -318,7 +322,8 @@ the hash `haval` and the codes `cortex` and `kerdock` among others pass every kn
 an array a constructor keeps in a field,
 used by its caller after the construction,
 is used through the field (`o.field[i] = v`),
-and one whose caller writes it after in any other way is refused rather than copied,
+and a slice of the caller's array is a new one,
+one whose caller writes it after in any other way is refused rather than copied,
 unless no object the module makes runs the keeping setter where the caller calls it or nothing that runs reads the field (`chc`);
 a catch of every exception around code that may trap as `std::panic::catch_unwind`,
 one that reads the exception with the panic made the exception thrown, or that of its trap's class and message;

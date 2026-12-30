@@ -142,9 +142,18 @@ public sealed class PowerBasicPointerTests {
   [TestCase("DIM p AS STRING PTR\nPRINT @p\n", "PLY1201", "a pointer to a STRING")]
   [TestCase(Point + "DIM q AS Pt PTR\nPRINT @q\n", "PLY1202", "a record is no value here")]
   [TestCase("DIM p AS Nope PTR\n", "PLY1202", "the type 'NOPE' is not declared")]
+  [TestCase("TYPE A\n  pb AS B PTR\nEND TYPE\nTYPE B\n  v AS LONG\nEND TYPE\n", "PLY1202", "the type 'B' is not declared")]
   [TestCase("REDIM a%(2)\nq& = VARPTR(a%(0))\nREDIM PRESERVE a%(3)\n", "PLY1201", "REDIM PRESERVE of an array an element of which the program takes the address of")]
   public void Wrong_IsRefused(string program, string code, string message)
     => Refused(program, code, message);
+
+  /// <summary>
+  /// A TYPE may point at itself (#4252), a linked list's or a tree's node; PowerBASIC 3.50 PBC.EXE prints this
+  /// under DOSBox-X, and refuses a pointer to a TYPE declared later (Error 524, Undefined TYPE), as above.
+  /// </summary>
+  [Test]
+  public void ATypeThatPointsAtItself_WalksAList()
+    => Assert.That(Run("TYPE Node\n  v AS INTEGER\n  nx AS Node PTR\nEND TYPE\nDIM a AS Node, b AS Node, p AS Node PTR\na.v = 1 : b.v = 2\na.nx = VARPTR32(b) : b.nx = 0\nPRINT LEN(a); a.v; b.v; (a.nx <> 0); b.nx\np = VARPTR32(a)\nWHILE p <> 0\n  PRINT @p.v;\n  p = @p.nx\nWEND\nPRINT\n"), Is.EqualTo(" 6  1  2 -1  0\n 1  2"));
 
   [Test]
   public void VariablesInMemory_PastTheirShare_AreRefused() {
