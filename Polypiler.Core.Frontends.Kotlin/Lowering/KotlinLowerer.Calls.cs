@@ -106,7 +106,8 @@ internal sealed partial class KotlinLowerer {
         return this.LocalCall(local, call);
       case KName name:
         return this.Function(name.Name, call, expected);
-      case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:
+      case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }
+      or KMember { Receiver: KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: "Math" } }:
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
       case KMember { Name: "startsWith", Safe: false, Receiver: var receiver } when call.Arguments.Count == 1 && call.Trailing is null && this.HoldsOperatingSystemName(receiver):
         return this.OperatingSystemStarts(call.Arguments[0]);
@@ -209,6 +210,9 @@ internal sealed partial class KotlinLowerer {
 
     if (mathOnly && name is "floorDiv" or "floorMod" && arguments.Count == 2)
       return this.Floored(name == "floorDiv", this.Value(this.Expression(arguments[0], null)), this.Value(this.Expression(arguments[1], null)), call);
+
+    if (mathOnly && name is "toRadians" or "toDegrees" && arguments.Count == 1)
+      return this.Angle(name == "toRadians", arguments[0]);
 
     if (mathOnly)
       throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' of kotlin.math or java.lang.Math is outside the imported subset");
@@ -686,6 +690,16 @@ internal sealed partial class KotlinLowerer {
       return this.CollectionMethod(member.Name, receiver, arguments, call);
 
     throw Refuse(KotlinFrontend.Function, call, $"the member '{member.Name}' of a {type} is outside the imported subset");
+  }
+
+  // java.lang.Math multiplies by DEGREES_TO_RADIANS or RADIANS_TO_DEGREES (#4366), which rounds unlike
+  // a division by 180 followed by a product with PI; both constants are copied from the JDK.
+  private IrExpr Angle(bool radians, KExpression argument) {
+    var value = this.Value(this.Expression(argument, null));
+    if (value.Type != IrType.F64)
+      throw Refuse(KotlinFrontend.Scalar, argument, $"{(radians ? "toRadians" : "toDegrees")} of a {value.Type}: java.lang.Math takes a Double");
+
+    return new IrBinary(IrBinaryOp.Multiply, value, Real(radians ? 0.017453292519943295 : 57.29577951308232));
   }
 
   /// <summary>
