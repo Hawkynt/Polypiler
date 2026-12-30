@@ -13,3 +13,15 @@ Feature: Optional span parameters of C# sources
     When I run "polypiler translate Snippet.cs --from csharp --to csharp --output out"
     Then the exit code is 3
     And stderr contains "System.ReadOnlySpan<char>"
+
+  Scenario: A span of an array that may be null is empty
+    Given the file "Snippet.cs" with content "using System; public static class Snippet { static byte[] Pick(int n) => n > 0 ? new byte[n] : null; public static int F(int n) => Pick(n).AsSpan().Length; }"
+    When I run "polypiler translate Snippet.cs --from csharp --to csharp --output out"
+    Then the exit code is 0
+    And the file "out/Snippet.cs" contains "Pick(n) ?? "
+
+  Scenario: A span of an array that is there is made without a test
+    Given the file "Snippet.cs" with content "using System; public static class Snippet { static byte[] Pick(int n) => new byte[n]; public static int F(int n) => Pick(n).AsSpan().Length; }"
+    When I run "polypiler translate Snippet.cs --from csharp --to csharp --output out"
+    Then the exit code is 0
+    And the file "out/Snippet.cs" contains "return Pick(n).AsSpan().Length;"

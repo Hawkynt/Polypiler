@@ -131,6 +131,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | `MemoryMarshal.Cast<TFrom, TTo>`, `AsBytes` into a read-only span | `Reinterpret` |
 | `MemoryMarshal.Read<T>`, `Write<T>` of a number of more than one byte; `BinaryPrimitives.Read…`/`Write…` on any span of bytes | `LoadLittle`, `StoreLittle`, … |
 | `Memory<T>`, `ReadOnlyMemory<T>` of the same number types as locals, parameters, results and fields of a class or a record class | the memory types |
+| an array that may be `null`, made a span or a memory in one of these ways (#4427) | `ViewOf` of `a ?? []`, the empty view of .NET; `a.AsSpan(1)` of it lies outside. Where no `null` can arrive nothing is added |
 | `array.AsMemory()`, `AsMemory(start)`, `AsMemory(start, length)`, `new Memory<T>(array[, start, length])`, an array converted to a memory, a memory to a read-only one | `ViewOf` |
 | `m.Span`, `m.Slice(a)`, `m.Slice(a, n)`, `m.Length`, `m.IsEmpty`, `m.ToArray()` | `ViewOf` as a span, `Slice`, `ViewLength`, `ViewToArray` |
 

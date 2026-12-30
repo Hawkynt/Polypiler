@@ -107,6 +107,7 @@ internal sealed partial class Lowering {
               throw new UnsupportedException(field, "a ref field");
 
             fields.Add(new(declared, this.Map(declared.Type, field.Declaration.Type), variable.Initializer?.Value));
+            this.StartsAbsent(declared, fields[^1].Type, variable.Initializer);
           }
 
           break;
@@ -114,6 +115,7 @@ internal sealed partial class Lowering {
           RefuseExtras(property);
           var automatic = model.GetDeclaredSymbol(property)!;
           fields.Add(new(automatic, this.Map(automatic.Type, property.Type), property.Initializer?.Value));
+          this.StartsAbsent(automatic, fields[^1].Type, property.Initializer);
           break;
         case ConstructorDeclarationSyntax constructor:
           if (constructor.Modifiers.Any(SyntaxKind.StaticKeyword))
