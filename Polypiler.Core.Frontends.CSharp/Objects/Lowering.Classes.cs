@@ -350,12 +350,12 @@ internal sealed partial class Lowering {
       throw new UnsupportedException(node, $"a field of the type {type.ToDisplayString()} in a record, which compares it");
 
     RefuseCompared(mapped, node);
-    return mapped.IsString && IsCompared(node) || mapped.Element is { IsNumeric: false } element && !(mapped.IsArray && element == IrType.Bool) && !(mapped.IsCollection && !IsCompared(node)) && !this.IsStandIn(element) && !IsRow(element) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
+    return mapped.IsString && IsCompared(node) || mapped.Element is { IsNumeric: false } element && !(mapped.IsArray && element == IrType.Bool) && !(mapped.IsCollection && !IsCompared(node)) && !this.IsStandIn(element) && !IsRow(element) && !(this.IsHeldTuple(element) && !IsCompared(node)) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
   }
 
   /// <summary>Refuses a field of a record of a type whose values not every target compares as .NET does (#3898): rows, truth values, functions.</summary>
-  private static void RefuseCompared(IrType type, SyntaxNode node) {
-    if ((type.IsFunction || type.IsArray && (type.Element == IrType.Bool || IsRow(type.Element!))) && IsCompared(node))
+  private void RefuseCompared(IrType type, SyntaxNode node) {
+    if ((type.IsFunction || this.IsHeldTuple(type) || type.IsArray && (type.Element == IrType.Bool || IsRow(type.Element!) || this.IsHeldTuple(type.Element!))) && IsCompared(node))
       throw new UnsupportedException(node, $"a field of the type {type} in a record, which compares it");
   }
 
@@ -551,7 +551,7 @@ internal sealed partial class Lowering {
 
         if (method is { Name: "Equals", Parameters: [{ Type: var other }] } && this.ClassOf(method.ContainingType) is { IsRecord: true }
             && SymbolEqualityComparer.Default.Equals(other, method.ContainingType) && invocation.Expression is MemberAccessExpressionSyntax receiver2)
-          return new IrStructEquals(this.Value(receiver2.Expression), this.Value(invocation.ArgumentList.Arguments[0].Expression));
+          return this.RecordEquality(this.Value(receiver2.Expression), this.Value(invocation.ArgumentList.Arguments[0].Expression), invocation);
 
         if (this.LooseCall(invocation, method, type) is { } loose)
           return loose;
@@ -563,7 +563,12 @@ internal sealed partial class Lowering {
         return this.Site(new IrMethodCall(type, called, target, this.ByValue(method, invocation.ArgumentList.Arguments, invocation)) {
           Kind = this.CallKind(invocation.Expression, called)
         }, invocation);
+      case BaseObjectCreationExpressionSyntax creation when this.IsHeldTuple(type):
+        throw NoDefault(type, creation);
       case BaseObjectCreationExpressionSyntax creation when type.IsObject:
+        if (this._stepped.TryGetValue(creation, out var made))
+          return made;
+
         if (creation.Initializer is not null)
           throw new UnsupportedException(creation, "an object initializer inside an expression");
 
@@ -616,6 +621,12 @@ internal sealed partial class Lowering {
       : throw new UnsupportedException(node, $"a comparison of {first.Type} with {second.Type}");
   }
 
+  /// <summary>Two records compared field by field.</summary>
+  private IrStructEquals RecordEquality(IrExpr left, IrExpr right, SyntaxNode node) {
+    this.RefuseComparison(left.Type, node, "the equality of");
+    return new(left, right);
+  }
+
   /// <summary>
   /// <c>==</c> and <c>!=</c> where an operand is an object or <c>null</c>: identity, and for a record
   /// the field-wise equality its operators define; <see langword="null"/> for a comparison of anything else.
@@ -629,7 +640,7 @@ internal sealed partial class Lowering {
       return null;
 
     IrExpr equal = owner.ClassType is { IsRecord: true }
-      ? new IrStructEquals(this.Reference(binary.Left, binary.Right, binary), this.Reference(binary.Right, binary.Left, binary))
+      ? this.RecordEquality(this.Reference(binary.Left, binary.Right, binary), this.Reference(binary.Right, binary.Left, binary), binary)
       : this.Identity(binary.Left, binary.Right, binary);
     return binary.IsKind(SyntaxKind.EqualsExpression) ? equal : new IrUnary(IrUnaryOp.LogicalNot, equal);
   }
@@ -679,7 +690,9 @@ internal sealed partial class Lowering {
           || model.GetSymbolInfo(name).Symbol is not { } member)
         throw new UnsupportedException(expression, "an object initializer entry other than a member and its value");
 
-      var value = this.Value(entry.Right);
+      // What an entry needs in front of it stands behind the entries before it, as C# evaluates them.
+      this.StepsInFront(entry.Right, stores);
+      var value = this.Initialized(entry.Right, stores).Value;
       if (this.AccessedProperty(member, name) is { } computed)
         stores.Add(computed.Setter is { } setter
           ? new IrExprStmt(new IrMethodCall(IrType.Void, setter, new IrLocalRef(target), [value]) { Kind = setter.IsVirtual ? IrMethodCallKind.Virtual : IrMethodCallKind.Direct })

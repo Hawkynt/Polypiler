@@ -92,7 +92,7 @@ public static class CSharpViewApi {
     ("MemoryMarshal.CreateReadOnlySpan", "MemoryMarshal.CreateReadOnlySpan"),
     ("Span<T> of a type that is not a number", "System.Span<"),
     ("Span<char>", "System.Span<char>"),
-    ("a ref local", "MemoryMarshal.GetReference"),
+    ("a ref local of anything but an element", "MemoryMarshal.GetReference"),
     ("== and != of two spans", "a comparison of two spans"),
     ("stackalloc with an initializer into a pointer", "stackalloc with an initializer"),
     ("a member of the span types the table does not list, such as MemoryExtensions.Sort", "MemoryExtensions.Sort"),
