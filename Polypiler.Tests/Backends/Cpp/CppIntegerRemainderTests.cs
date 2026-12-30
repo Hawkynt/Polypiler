@@ -173,6 +173,19 @@ public sealed class CppIntegerRemainderTests {
     Assert.That(IrTree.Nodes(tested.Functions[0].Body).Any(node => node.Type == IrType.F64), Is.False, "read before, it is there");
   }
 
+  /// <summary>The length of an array is a divisor like a field: read first only where the array is known to be there.</summary>
+  [Test]
+  public void TheLengthOfAnArray_IsADivisorWhereTheArrayIsThere() {
+    var array = L("array", IrType.Array(IrType.I32));
+    IrExpr value = Bin(IrBinaryOp.NotEqual, Mod(Float(And(R(_a), 63)), Float(new IrArrayLength(R(array)))), F64(0));
+    IrModule Of(params IrStmt[] first) => new("M", [Function("f", IrType.Bool, [_a, array], [.. first, new IrReturn(value)])]);
+    var open = Of();
+    Assert.That(CppIntegerRemainders.Run(open), Is.SameAs(open));
+    var tested = CppIntegerRemainders.Run(Of(new IrExprStmt(new IrArrayLength(R(array)))));
+    Assert.That(IrVerifier.Verify(tested), Is.Empty);
+    Assert.That(IrTree.Nodes(tested.Functions[0].Body).Any(node => node.Type == IrType.F64), Is.False, "read before, it is there");
+  }
+
   /// <summary>Behind its test a division is the operator of C++, where the dividend is not the least integer; that one by -1 has no quotient, and a call between the two may give the divisor another value.</summary>
   [Test]
   public void ADivisionBehindATestOfItsDivisor_IsTheOperator() => Assert.Multiple(() => {
