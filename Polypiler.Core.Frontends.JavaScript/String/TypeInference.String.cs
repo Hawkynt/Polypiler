@@ -75,10 +75,10 @@ internal sealed partial class TypeInference {
 
     var both = first.Kind == JsKind.String && second.Kind == JsKind.String;
     // A number, a BigInt or a truth value joined to text is written as JavaScript writes it (#1315).
-    // A variant too, as ToString writes the value it holds (#1593).
+    // A variant too, as ToString writes the value it holds (#1593), and a BigInt or a Number as the member it holds (#3015).
     // An error too, as name: message (#3703).
-    var written = (first.Kind is JsKind.String or JsKind.Number or JsKind.BigInt or JsKind.Boolean || first.IsDynamic || IsError(first))
-      && (second.Kind is JsKind.String or JsKind.Number or JsKind.BigInt or JsKind.Boolean || second.IsDynamic || IsError(second));
+    var written = (first.Kind is JsKind.String or JsKind.Number or JsKind.BigInt or JsKind.Boolean || first.IsDynamic || first.IsBigOrNumber || IsError(first))
+      && (second.Kind is JsKind.String or JsKind.Number or JsKind.BigInt or JsKind.Boolean || second.IsDynamic || second.IsBigOrNumber || IsError(second));
     return op switch {
       Operator.Addition => written ? new(Plan.Concat, JsType.String, Polypiler.Core.IR.IrType.String) : new(Plan.Invalid, JsType.Unknown),
       Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality

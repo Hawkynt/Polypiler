@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Cli;
+using Polypiler.Core;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.Frontends.JavaScript;
 using Polypiler.Core.IR;
@@ -25,8 +26,11 @@ public sealed class JavaScriptBigIntVariantTests {
   private static string Source(string big, string expression)
     => $"export function f(n) {{ const v = n === 0 ? {big} : 'x'; try {{ return String({expression}); }} catch (e) {{ return e instanceof TypeError ? 'TypeError' : e instanceof RangeError ? 'RangeError' : 'other'; }} }}";
 
-  /// <summary>The fixture of the issue: a BigInt or a Number in one place, its text, its kind, its equalities and a bitwise operator that mixes.</summary>
-  private const string Mix = "/** @param {int32} n @returns {string} */\nexport function mix(n) {\n  const v = n === 0 ? 5n : 5;\n"
+  /// <summary>
+  /// The fixture of the issue: a BigInt, a Number or a string in one place, its text, its kind, its equalities and a bitwise operator
+  /// that mixes. A place only BigInts and Numbers reach is their union (#3015), so the string makes it a variant.
+  /// </summary>
+  private const string Mix = "/** @param {int32} n @returns {string} */\nexport function mix(n) {\n  const v = n === 0 ? 5n : n === 1 ? 5 : 'x';\n"
     + "  const s = String(v) + ',' + typeof v + ',' + (v === 5) + ',' + (v == 5);\n"
     + "  try { return s + ',' + String(v ^ 3n); } catch (e) { return s + ',' + (e instanceof TypeError ? 'TypeError' : 'other'); }\n}";
 
@@ -63,6 +67,11 @@ public sealed class JavaScriptBigIntVariantTests {
   [TestCase("5n", "v << (2n ** 40n)", "RangeError", "TypeError")]
   [TestCase("0n", "v << (2n ** 40n)", "0", "TypeError")]
   [TestCase("5n", "v << -(2n ** 40n)", "0", "TypeError")]
+  // On the boundary: 2^30 to the left is a BigInt of more bits than JavaScript has, to the right it leaves the sign.
+  [TestCase("1n", "typeof (v << (2n ** 30n))", "RangeError", "TypeError")]
+  [TestCase("-1n", "typeof (v >> -(2n ** 30n))", "RangeError", "TypeError")]
+  [TestCase("-5n", "v >> (2n ** 30n)", "-1", "TypeError")]
+  [TestCase("0n", "v << (2n ** 30n)", "0", "TypeError")]
   // The unary operators: - and ~ of a BigInt are BigInts, + of one the TypeError of ToNumber.
   [TestCase("2n ** 70n", "-v", "-1180591620717411303424", "NaN")]
   [TestCase("-5n", "~v", "4", "-1")]
@@ -137,12 +146,12 @@ public sealed class JavaScriptBigIntVariantTests {
     Assert.That((Run(0), Run(1)), Is.EqualTo((ofBig, ofText)));
   }
 
-  /// <summary>Scenarios of the issue: a BigInt in the variant, and a Number in the place mixed with a BigInt, as node gives them.</summary>
+  /// <summary>Scenarios of the issue: a BigInt in the variant, a Number in the place mixed with a BigInt, and the string, as node gives them.</summary>
   [Test]
   public void TheFixture_GivesNodesValue() {
     var result = JavaScriptFrontend.Import("v1.mjs", Mix);
     Assert.That(result.Diagnostics, Is.Empty, () => string.Join("\n", result.Diagnostics));
-    Assert.That(new[] { 0, 1 }.Select(n => IrInterpreter.Call(result.Module!, "mix", [n])), Is.EqualTo(new[] { "5,bigint,false,true,6", "5,number,true,true,TypeError" }));
+    Assert.That(new[] { 0, 1, 2 }.Select(n => IrInterpreter.Call(result.Module!, "mix", [n])), Is.EqualTo(new[] { "5,bigint,false,true,6", "5,number,true,true,TypeError", "x,string,false,false,TypeError" }));
   }
 
   /// <summary>The fixture and rows of each class of operator, translated by the command to C#, compiled and called, give what node gives; and to JavaScript, a script the profile takes.</summary>
@@ -159,9 +168,17 @@ public sealed class JavaScriptBigIntVariantTests {
   [TestCase("5n|v < \"0x10\"", "f", new[] { "true", "false" })]
   [TestCase("16n|v == \" 0x10 \"", "f", new[] { "true", "false" })]
   [TestCase("0n|!v", "f", new[] { "true", "false" })]
+  // The operators of 32 bits, of a BigInt the TypeError and of a Number in a variant that holds none its integer.
+  [TestCase("-5n|v >>> 1n", "f", new[] { "TypeError", "TypeError" })]
+  [TestCase("-5|v >>> 1", "f", new[] { "2147483645", "0" })]
+  [TestCase("-5|v >> 1", "f", new[] { "-3", "0" })]
+  [TestCase("2147483647|v << 1", "f", new[] { "-2", "0" })]
+  [TestCase("-5|v & 6", "f", new[] { "2", "0" })]
+  [TestCase("-5|v | 2", "f", new[] { "-5", "2" })]
+  [TestCase("4294967295|v ^ 3", "f", new[] { "-4", "3" })]
   [Category("Slow")]
   public void TheTranslation_GivesWhatNodeGives(string row, string function, string[] node) {
-    var source = row == "v1.mjs" ? Mix : Source(row.Split('|')[0], row.Split('|')[1]);
+    var source = row == "v1.mjs" ? Mix : Source(row.Split('|', 2)[0], row.Split('|', 2)[1]);
     var folder = Path.Combine(Path.GetTempPath(), "polypiler-jsbigvariant-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(folder);
     try {
@@ -191,6 +208,41 @@ public sealed class JavaScriptBigIntVariantTests {
     var result = JavaScriptFrontend.Import("snippet.mjs", "export function f(n) { let x = 1; if (n > 0) x = 'a'; if (n > 1) x = 2n; return String(x * x); }");
     Assert.That(result.Diagnostics, Is.Empty, () => string.Join("\n", result.Diagnostics));
     Assert.That(new[] { 0.0, 1.0, 2.0 }.Select(n => IrInterpreter.Call(result.Module!, "f", [n])), Is.EqualTo(new[] { "1", "NaN", "4" }));
+  }
+
+  /// <summary>A BigInt or a Number that a string joins is a variant that holds the member each gives, as node gives "1number", "2bigint" and "astring".</summary>
+  [Test]
+  public void AUnionAnotherKindJoins_IsAVariant() {
+    var result = JavaScriptFrontend.Import("snippet.mjs", "export function f(n) { let x = 1; if (n > 0) x = 2n; if (n > 1) x = 'a'; return String(x) + typeof x; }");
+    Assert.That(result.Diagnostics, Is.Empty, () => string.Join("\n", result.Diagnostics));
+    Assert.That(new[] { 0.0, 1.0, 2.0 }.Select(n => IrInterpreter.Call(result.Module!, "f", [n])), Is.EqualTo(new[] { "1number", "2bigint", "astring" }));
+  }
+
+  /// <summary>An element of a list of BigInts a helper clears with 0, a union, that a string joins in a variable makes the variable a variant, as node gives "1bigint,0number,sstring".</summary>
+  [Test]
+  public void AUnionElementAStringJoins_IsAVariant() {
+    var result = JavaScriptFrontend.Import("either.mjs", """
+      const Ops = {
+        /** @template T @param {T[]} arr @param {int32} n */
+        ClearSome: function(arr, n) { for (let i = 0; i < n && i < arr.length; ++i) arr[i] = 0; }
+      };
+      /** @param {int32} k @returns {string} */
+      export function f(k) { const a = [1n, 2n]; Ops.ClearSome(a, k); let x = a[0]; if (k > 1) x = "s"; return String(x) + typeof x; }
+      """);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, () => string.Join("\n", result.Diagnostics));
+    Assert.That(new[] { 0, 1, 2 }.Select(k => IrInterpreter.Call(result.Module!, "f", [k])), Is.EqualTo(new[] { "1bigint", "0number", "sstring" }));
+  }
+
+  /// <summary>A stated BigInt that is not the first parameter: a call of the helper inside another is of the kind of its own argument there, as node gives "20,14,28".</summary>
+  [Test]
+  public void AHelperWhoseSecondParameterIsAStatedBigInt_IsCopiedByTheKindOfThatArgument() {
+    var result = JavaScriptFrontend.Import("snippet.mjs", """
+      /** @param {number} k @param {bigint} b */
+      function twice(k, b) { return b + b; }
+      export function f(n) { return String(twice(2, twice(1, 5n))) + "," + String(twice(3, 7)) + "," + String(twice(3, twice(1, 7))); }
+      """);
+    Assert.That(result.Diagnostics, Is.Empty, () => string.Join("\n", result.Diagnostics));
+    Assert.That(IrInterpreter.Call(result.Module!, "f", [0.0]), Is.EqualTo("20,14,28"));
   }
 
   /// <summary>++ of a variant that may hold a BigInt steps by 1n where it holds one, which no helper does yet: refused by name.</summary>

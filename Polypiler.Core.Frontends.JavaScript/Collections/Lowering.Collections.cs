@@ -154,6 +154,9 @@ internal sealed partial class Lowering {
         if (element.IsStruct)
           throw this.Unsupported(call, $"{method} of a list of records, which compares them by identity");
 
+        if (element.IsUnion)
+          throw this.Unsupported(call, $"{method} of a list of BigInts and Numbers");
+
         var op = method == "indexOf" ? IrCollectionOp.ListIndexOfStrict : IrCollectionOp.ListIncludesSameValueZero;
         return ListOp(op, list, this.Listed(member.Object, list), this.Value(call.Arguments[0], element));
       case "slice" when call.Arguments.Count <= 2:
@@ -530,9 +533,11 @@ internal sealed partial class Lowering {
       into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, ListOp(IrCollectionOp.ListCount, list, target), index),
         new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, None(type, true)))])));
 
-    // A store past the length of a list of objects grows it, and its holes read as the null reference (#3372); where the module
-    // tells undefined from null at an element of the list, the store keeps the trap past the end (caveat js-oob-read).
-    if (type.IsObject && !types.ToldHolder(element.Object)) {
+    // A store past the length of a list of objects grows it, and its holes read as the null reference (#3372); so does one of a list of
+    // arrays the inference finds may leave holes (#3952), a list filled in order keeps its arrays. An element read of a hole traps, as
+    // JavaScript throws reading an element of undefined. Where the module tells undefined from null at an element of the list, the
+    // store keeps the trap past the end (caveat js-oob-read).
+    if ((type.IsObject || (type.IsArray && types.Holes(assignment))) && !types.ToldHolder(element.Object)) {
       into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, ListOp(IrCollectionOp.ListCount, list, target), index),
         new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, new IrNull(type)))])));
     }

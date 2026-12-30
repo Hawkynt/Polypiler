@@ -113,4 +113,158 @@ public sealed class ArraySlotsEmitTests {
     Assert.That(text, Does.Not.Contain("_slots"), text);
   }
 
+  /// <summary>
+  /// The ping-pong between two parameters, <c>stableSortByRankPairs(sa, scratch, ...)</c> of compression/bzip2.js (#3163): the other
+  /// parameter's position is -1, and with no new array no list holds any. <c>DST</c> is what <c>dst</c> starts as.
+  /// </summary>
+  private const string TwoParameters = """
+    /** @param {int32[]} p @param {int32[]} q @param {int32} n */
+    function sort(p, q, n) {
+      /** @type {int32[]} */
+      let src = p;
+      /** @type {int32[]} */
+      let dst = DST;
+      for (let width = 1; width < n; width *= 2) {
+        for (let k = 0; k < n; ++k) dst[k] = src[n - 1 - k] + src.length;
+        /** @type {int32[]} */
+        const swap = src;
+        src = dst;
+        dst = swap;
+      }
+      if (src !== p) {
+        for (let k = 0; k < n; ++k) p[k] = src[k];
+      }
+      CHANGE
+    }
+    /** @param {int32} k @returns {int32} */
+    export function run(k) {
+      const a = new Int32Array(4);
+      a[1] = k;
+      sort(a, new Int32Array(4), k > 9 ? 4 : 3);
+      return a[0] + a[1];
+    }
+    """;
+
+  [Test]
+  public void ThePingPongOfTwoParameters_IsTheirPositions() {
+    var text = Emitted(TwoParameters.Replace("DST", "q", System.StringComparison.Ordinal).Replace("CHANGE", "", System.StringComparison.Ordinal));
+    Assert.That(text, Does.Contain("fn sort(p: &mut [i32], q: &mut [i32], n: i32)"), text);
+    Assert.That(text, Does.Contain("let mut src_at: i32 = 0;").And.Contain("let mut dst_at: i32 = -1;"), text);
+    Assert.That(text, Does.Not.Contain("p_slots"), text);
+  }
+
+  /// <summary>Two parameters and a new array: the positions -1 of the other parameter and 1 of the new one.</summary>
+  [Test]
+  public void ThePingPongOfTwoParametersAndANewArray_IsPositionsInAList() {
+    var text = Emitted(TwoParameters.Replace("DST", "n > 2 ? q : new Int32Array(n)", System.StringComparison.Ordinal).Replace("CHANGE", "", System.StringComparison.Ordinal)
+      .Replace("let dst = n > 2 ? q : new Int32Array(n);", "let dst = q;\n  if (n <= 2) dst = new Int32Array(n);", System.StringComparison.Ordinal));
+    Assert.That(text, Does.Contain("let mut dst_at: i32 = -1;").And.Contain("p_slots.push("), text);
+    Assert.That(Problems(TwoParameters.Replace("DST", "q", System.StringComparison.Ordinal).Replace("CHANGE", "", System.StringComparison.Ordinal)), Is.Empty);
+  }
+
+  /// <summary>The other parameter given another array: its variable is no place of its own, and the function stays as it was.</summary>
+  [Test]
+  public void ThePingPongOfTwoParameters_TheOtherAssigned_LeavesTheFunction()
+    => Assert.That(Problems(TwoParameters.Replace("DST", "q", System.StringComparison.Ordinal).Replace("CHANGE", "q = new Int32Array(1); q[0] = 1;", System.StringComparison.Ordinal)),
+      Has.Some.Contain("cannot be expressed in Rust"));
+
+  /// <summary>
+  /// The ping-pong of two parameters without a copy back: TAIL is what stands after the passes, CALLER what calls it, and
+  /// <c>src !== p</c> asks whether the two parameters are one array.
+  /// </summary>
+  private const string Compared = """
+    /** @param {int32[]} p @param {int32[]} q @param {int32} n @returns {int32} */
+    function sort(p, q, n) {
+      /** @type {int32[]} */
+      let src = p;
+      /** @type {int32[]} */
+      let dst = q;
+      for (let k = 0; k < n; ++k) {
+        STORE
+        /** @type {int32[]} */
+        const swap = src;
+        src = dst;
+        dst = swap;
+      }
+      return TAIL;
+    }
+    CALLER
+    """;
+
+  private static string ComparedBy(string caller, string tail = "src !== p ? 1 : 0", string store = "dst[k] = src[k] + 1;")
+    => Compared.Replace("CALLER", caller, System.StringComparison.Ordinal).Replace("TAIL", tail, System.StringComparison.Ordinal).Replace("STORE", store, System.StringComparison.Ordinal);
+
+  private const string Run = "/** @param {int32} k @returns {int32} */ export function run(k) { const a = new Int32Array(4), b = new Int32Array(4); a[1] = k; ";
+
+  /// <summary>Arrays that are two whatever happens: the identity of the variables is the equality of their positions.</summary>
+  [TestCase(Run + "return sort(a, b, 3); }", TestName = "TwoVariablesOfNewArrays_AreCompared")]
+  [TestCase(Run + "return sort(a, new Int32Array(4), 3) + b[0]; }", TestName = "AVariableAndANewArray_AreCompared")]
+  [TestCase("/** @param {int32[]} a @returns {int32} */ export function run(a) { const b = new Int32Array(4); return sort(a, b, 3); }", TestName = "AParameterAndANewArray_AreCompared")]
+  [TestCase("/** @param {int32[]} c @param {int32[]} d @returns {int32} */ function mid(c, d) { return sort(c, d, 3); } " + Run + "return mid(a, b); }", TestName = "ParametersOfTheCallerGivenTwoArrays_AreCompared")]
+  [TestCase("/** @param {int32[]} c @param {int32[]} d @param {int32} n @returns {int32} */ function mid(c, d, n) { return n > 0 ? mid(c, d, n - 1) : sort(c, d, 3); } " + Run + "return mid(a, b, 2); }", TestName = "ParametersOfACallerThatCallsItself_AreCompared")]
+  public void TwoParametersNoCallGivesOneArray_AreComparedByPosition(string caller) {
+    var text = Emitted(ComparedBy(caller));
+    Assert.That(text, Does.Contain("let mut dst_at: i32 = -1;"), text);
+  }
+
+  /// <summary>
+  /// One array as both parameters is one array under two positions: their comparison would give the wrong answer without a word,
+  /// so the function is left as it was and the identity refused by name.
+  /// </summary>
+  [TestCase(Run + "return sort(a, a, 3) + b[0]; }", TestName = "OneArrayTwice_IsRefused")]
+  [TestCase(Run + "return sort(a, b, 3) + sort(a, a, 3); }", TestName = "OneArrayTwiceInOneOfTwoCalls_IsRefused")]
+  [TestCase("/** @param {int32[]} c @param {int32[]} d @returns {int32} */ function mid(c, d) { return sort(c, d, 3); } " + Run + "return mid(a, a) + b[0]; }", TestName = "OneArrayTwiceThroughTheCaller_IsRefused")]
+  [TestCase("class K { constructor() { /** @type {int32[]} */ this.a = new Int32Array(4); } go() { return sort(this.a, this.a, 3); } } /** @returns {int32} */ export function run() { return new K().go(); }", TestName = "OneFieldTwice_IsRefused")]
+  [TestCase("/** @param {int32} k @returns {int32} */ export function run(k) { let a = new Int32Array(4), b = new Int32Array(4); a[1] = k; if (k > 1) b = a; return sort(a, b, 3); }", TestName = "AVariableGivenTheOthersArray_IsRefused")]
+  [TestCase("/** @param {int32[]} c @param {int32[]} d @param {int32} k @returns {int32} */ function mid(c, d, k) { if (k > 1) d = c; return sort(c, d, 3); } " + Run + "return mid(a, b, k); }", TestName = "AParameterGivenTheOthersArray_IsRefused")]
+  [TestCase("/** @param {int32} k @returns {int32} */ export function run(k) { let a = new Int32Array(4), b = new Int32Array(4); const g = () => { b = a; }; if (k > 1) g(); return sort(a, b, 3); }", TestName = "AVariableAClosureAssigns_IsRefused")]
+  [TestCase(Run + "return sort(a, k > 1 ? a : b, 3); }", TestName = "AChoiceOfTheArrays_IsRefused")]
+  [TestCase(Run + "const g = k > 1 ? sort : sort; return g(a, b, 3) + g(a, a, 3); }", TestName = "AFunctionUsedAsAValue_IsRefused")]
+  public void OneArrayAsBothParameters_IsNotComparedByPosition(string caller)
+    => Assert.That(Problems(ComparedBy(caller)), Has.Some.Contains("the identity of an array"));
+
+  /// <summary>The parameters themselves compared, beside variables that may hold either.</summary>
+  [Test]
+  public void TheParametersCompared_OneArrayTwice_IsRefused()
+    => Assert.That(Problems(ComparedBy(Run + "return sort(a, a, 3) + b[0]; }", "p === q ? 1 : 0")), Has.Some.Contains("the identity of an array"));
+
+  /// <summary>Nothing written through the variables: a caller outside may pass one slice twice, so nothing is said of their identity.</summary>
+  [Test]
+  public void ParametersOnlyRead_AreNotComparedByPosition()
+    => Assert.That(Problems(ComparedBy(Run + "return sort(a, b, 3); }", "src !== p ? 1 : 0", "n -= src[k];")), Has.Some.Contains("the identity of an array"));
+
+  /// <summary>A method is reached by calls that name no function, an override's among them: its arguments are not known.</summary>
+  [Test]
+  public void AMethod_IsNotComparedByPosition()
+    => Assert.That(Problems("""
+      class K {
+        constructor() { this.n = 3; }
+        /** @param {int32[]} p @param {int32[]} q @returns {int32} */
+        sort(p, q) {
+          /** @type {int32[]} */
+          let src = p;
+          /** @type {int32[]} */
+          let dst = q;
+          for (let k = 0; k < this.n; ++k) { dst[k] = src[k] + 1; /** @type {int32[]} */ const swap = src; src = dst; dst = swap; }
+          return src !== p ? 1 : 0;
+        }
+      }
+      /** @returns {int32} */
+      export function run() { const a = new Int32Array(4), b = new Int32Array(4); const o = new K(); return o.sort(a, b) + o.sort(a, a); }
+      """), Has.Some.Contains("the identity of an array"));
+
+  /// <summary>Without a comparison one array under two positions is read and written as one: the function is rewritten.</summary>
+  [Test]
+  public void OneArrayAsBothParameters_NothingCompared_IsPositions()
+    => Assert.That(Problems(ComparedBy(Run + "return sort(a, a, 3) + b[0]; }", "src[0] + dst[1]")), Is.Empty);
+
+  /// <summary>A variable of the source with the name a position would take keeps its value: the positions take other names.</summary>
+  [Test]
+  public void AVariableNamedAsAPosition_IsNotThePosition() {
+    var text = Emitted(TwoParameters.Replace("let dst = DST;", "let dst = q; let srcAt = 5; let dstAt = 9;", System.StringComparison.Ordinal)
+      .Replace("+ src.length;", "+ srcAt; srcAt += dstAt;", System.StringComparison.Ordinal).Replace("CHANGE", "", System.StringComparison.Ordinal));
+    Assert.That(text, Does.Contain("let mut src_at2: i32 = 0;").And.Contain("let mut dst_at2: i32 = -1;"), text);
+    Assert.That(text, Does.Contain("let mut src_at: "), text);
+  }
+
 }

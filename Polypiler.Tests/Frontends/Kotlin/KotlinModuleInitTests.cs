@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
@@ -36,15 +37,19 @@ public sealed class KotlinModuleInitTests {
   public void Properties_AreInitializedInSourceOrder(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
-  // The module names its initializer; a class whose static field it assigns runs it first in C#.
+  // The module names its initializer for the properties of the file; a companion's are its class's own
+  // initializer, run on the class's first use (#3879). A class whose static field the module's assigns runs it first in C#.
   [Test]
-  public void TheInitializer_IsTheModulesAndRunsBeforeAClassIsUsed() {
-    var module = Import("data class L(val a: Long) {\n  companion object {\n    val OFF = L(-1)\n  }\n}\nval K = 3\nfun f(a: Int): Long = L.OFF.a + K");
-    var csharp = CSharpEmitter.Emit(module, CSharpProfile.Default).Single().Content;
+  public void TheInitializer_IsTheModulesAndACompanionsIsItsClasss() {
+    const string Source = "data class L(val a: Long) {\n  companion object {\n    val OFF = L(-1)\n  }\n}\nval K = L(3)\nfun f(a: Int): Long = L.OFF.a + K.a + a";
+    var module = Import(Source);
+    var csharp = LegalizedCSharp.Emit(module, CSharpProfile.Default).Single().Content;
     Assert.Multiple(() => {
       Assert.That(module.Initializer, Is.EqualTo("kotlin_initialize"));
       Assert.That(module.Functions.Single(function => function.Name == module.Initializer).IsPublic, Is.False);
-      Assert.That(csharp, Does.Contain("static L() {").And.Contain("RunClassConstructor(typeof(Snippet).TypeHandle)"));
+      Assert.That(module.Functions.Select(function => function.Name), Has.Member("L.kotlin_initialize"));
+      Assert.That(csharp, Does.Contain("static Snippet() {"));
+      Assert.That(Run(Source, 1), Is.EqualTo("3"));
     });
   }
 

@@ -61,9 +61,8 @@ public sealed class KotlinMemberLocalFunctionsTests {
   public void ADoWhileCondition_SeesTheBody(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
-  // A recursive local function, a default, a vararg, a type parameter and an extension in a member.
+  // A recursive local function, a vararg, a type parameter and an extension in a member.
   [TestCase("class S {\n  fun g(a: Int): Int {\n    fun fact(n: Int): Int = if (n <= 1) 1 else n * fact(n - 1)\n    return fact(a)\n  }\n}", "PLY1630")]
-  [TestCase("class S {\n  fun g(a: Int): Int {\n    fun h(n: Int = 2): Int = n\n    return h()\n  }\n}", "PLY1630")]
   [TestCase("class S {\n  fun g(a: Int): Int {\n    fun h(vararg n: Int): Int = n.size\n    return h(a, a)\n  }\n}", "PLY1630")]
   [TestCase("class S {\n  fun g(a: Int): Int {\n    fun <T> h(n: T): Int = 1\n    return h(a)\n  }\n}", "PLY1640")]
   [TestCase("class S {\n  fun g(a: Int): Int {\n    fun Int.h(): Int = this + 1\n    return a.h()\n  }\n}", "PLY1630")]

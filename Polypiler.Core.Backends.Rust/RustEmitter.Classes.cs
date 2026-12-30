@@ -444,6 +444,8 @@ public static partial class RustEmitter {
         _ when this.IsSharedCollection(field.Type) => $"RefCell<{this.SharedCollectionType(field.Type)}>",
         { IsFunction: true } => $"RefCell<{this.FunctionType(field.Type)}>",
         { IsBigInt: true } => $"RefCell<{this.BigType()}>",
+        // A BigInt that may be absent is an Option of the crate's BigInt, cloned where it is read (#2996).
+        { IsOptional: true, Underlying.IsBigInt: true } => $"RefCell<Option<{this.BigType()}>>",
         _ => $"RefCell<{((RsPath)this.Refuse($"a field of the type {field.Type}")).Name}>"
       };
     }
@@ -481,7 +483,7 @@ public static partial class RustEmitter {
         : store.Field.Type.IsArray ? this.Vector(store.Value, false)
         : store.Field.Type.IsCollection ? this.CollectionValue(store.Value)
         : store.Field.Type.IsFunction ? this.FunctionValue(store.Value)
-        : store.Field.Type.IsBigInt ? this.Expression(store.Value)
+        : store.Field.Type.IsBigInt || store.Field.Type is { IsOptional: true, Underlying.IsBigInt: true } ? this.Expression(store.Value)
         : this._stringNulls.MayBeNull(store.Field) ? this.NullableStringValue(store.Value)
         : this.StringValue(store.Value);
       if (IrTree.Nodes(store.Value).Any(node => node is IrFieldLoad or IrCall)) {
@@ -610,7 +612,8 @@ public static partial class RustEmitter {
       RsStatement run;
       if (this._free.TryGetValue(member.Constructor!.Function, out var owner)) {
         // The constructor of a hierarchy is a function of the module, generic over the class's trait where it has one.
-        var target = this._traits.Contains(owner) ? new RsReference(false, new RsUnary("*", self)) : new RsReference(false, self);
+        // One that takes the Rc of a type of its own is given the maker's (#3167).
+        var target = this._traits.Contains(owner) && !this._rcFree.Contains(member.Constructor.Function) ? new RsReference(false, new RsUnary("*", self)) : new RsReference(false, self);
         run = new RsExpressionStatement(new RsCall(new RsPath(this._functions[member.Constructor.Function]), [target, .. arguments]));
       } else {
         var init = this._members.First(pair => pair.Value.Kind == MemberKind.Instance && pair.Value.Constructor == member.Constructor).Value;

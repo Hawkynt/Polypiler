@@ -24,9 +24,9 @@ internal static class CppAppends {
   public static CppAppend? Of(IrLocal counter, IrExpr first, IrFor loop) {
     if (CppCounters.StepOf(loop.Step.Statements[0]) is not { IsByOne: true, IsUp: true }
       || loop.Condition is not IrBinary { Op: IrBinaryOp.Less, Left: IrLocalRef { Local: var compared }, Right: var bound } || compared != counter
-      || Appended(loop.Body.Statements) is not var (list, value) || ElementOf(value) is not var (source, index)
+      || Appended(loop.Body.Statements) is not var (list, value) || ElementOf(Unwidened(value)) is not var (source, index)
       || Whole(index) is not IrLocalRef { Local: var at } || at != counter
-      || !IsPath(list) || !IsPath(source) || source.Type.IsView || list == source || list.Type.Element != source.Type.Element || !IsValue(source.Type.Element!))
+      || !IsPath(list) || !IsPath(source) || source.Type.IsView || list == source || value.Type != list.Type.Element || !IsValue(source.Type.Element!))
       return null;
 
     var end = Whole(bound);
@@ -60,6 +60,14 @@ internal static class CppAppends {
     IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, var index] } => (list, index),
     _ => null
   };
+
+  /// <summary>
+  /// An element without the conversion to the type of the list, where that type has every number of its own (#4351), so that
+  /// <c>insert</c> converts it to the same.
+  /// </summary>
+  private static IrExpr Unwidened(IrExpr value)
+    => value is IrConvert { Operand: { Type: { IsInteger: true, IsEnum: false } narrow } operand, Type: { IsEnum: false } wide }
+      && (wide == IrType.F64 ? narrow.Bits <= 32 : wide.IsInteger && narrow.Bits < wide.Bits && (wide.IsSigned || !narrow.IsSigned)) ? operand : value;
 
   /// <summary>The array or the list a length is taken of, or <see langword="null"/>.</summary>
   private static IrExpr? Measured(IrExpr end) => end switch {

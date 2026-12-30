@@ -8,7 +8,8 @@ namespace Polypiler.Core.Backends.Cpp;
 /// <summary>
 /// The views that are only read where they are made (#3563): the source of a copy, a side of a comparison, what an
 /// array is made of. Frontends write <c>a.AsSpan().CopyTo(r)</c> and <c>r.set(a)</c> as a writable view of <c>a</c>;
-/// here it is a read-only one, a <c>std::span&lt;const T&gt;</c>, so that what it is made of counts as read.
+/// here it is a read-only one, a <c>std::span&lt;const T&gt;</c>, so that what it is made of counts as read. A memory that
+/// ends where it is made (#3894) is a view as well, which shares no array.
 /// </summary>
 internal static class CppReadViews {
 
@@ -22,10 +23,13 @@ internal static class CppReadViews {
 
   /// <summary>The views an operation reads and does not keep, each with the views it is made of.</summary>
   /// <param name="operation">The operation.</param>
-  public static IEnumerable<IrIntrinsic> Read(IrIntrinsic operation) {
-    foreach (var operand in operation.Arguments.Take(ReadBy(operation.Op)))
-      for (var view = operand as IrIntrinsic; view is { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.Reinterpret }; view = view.Arguments[0] as IrIntrinsic)
-        yield return view;
+  public static IEnumerable<IrIntrinsic> Read(IrIntrinsic operation) => operation.Arguments.Take(ReadBy(operation.Op)).SelectMany(Views);
+
+  /// <summary>A view with the views it is made of.</summary>
+  /// <param name="operand">The view, or any other value.</param>
+  public static IEnumerable<IrIntrinsic> Views(IrExpr operand) {
+    for (var view = operand as IrIntrinsic; view is { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.Reinterpret }; view = view.Arguments[0] as IrIntrinsic)
+      yield return view;
   }
 
   /// <summary>Whether elements cannot be written through a value of a type.</summary>
@@ -59,20 +63,37 @@ internal static class CppReadViews {
       expression = IrTree.With(expression, operands);
     if (expression is not IrIntrinsic operation)
       return expression;
+    if (operation is { Op: IrIntrinsicOp.ViewOf, Type.IsView: true, Arguments: [IrIntrinsic { Type.IsMemory: true } memory, ..] })
+      operation = Part(Spanned(memory, operation.Type), operation);
     // A read-only view reads what it is made of, wherever it goes itself.
     if (IsReadOnly(operation.Type))
-      return ReadOnly(operation);
+      return ReadOnly(operation, false);
 
     var count = ReadBy(operation.Op);
-    return Changed([.. operation.Arguments.Take(count)], ReadOnly) is { } read ? operation with { Arguments = [.. read, .. operation.Arguments.Skip(count)] } : operation;
+    return Changed([.. operation.Arguments.Take(count)], operand => ReadOnly(operand, true)) is { } read ? operation with { Arguments = [.. read, .. operation.Arguments.Skip(count)] } : operation;
   }
 
+  /// <summary>The part of a view an operation takes behind its first operand: all of it, or a slice.</summary>
+  private static IrIntrinsic Part(IrIntrinsic view, IrIntrinsic taken) => taken.Arguments.Count == 1 ? view : new(IrIntrinsicOp.Slice, view.Type, [view, .. taken.Arguments.Skip(1)]);
+
+  /// <summary>A memory made where it stands as the view of its elements; the view of any other one is made of it.</summary>
+  private static IrIntrinsic Spanned(IrExpr memory, IrType view) => memory switch {
+    IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [{ Type.IsMemory: false }, ..] } made => made with { Type = view },
+    IrIntrinsic part => Part(Spanned(part.Arguments[0], view), part),
+    _ => new(IrIntrinsicOp.ViewOf, view, [memory])
+  };
+
   /// <summary>A view as a read-only one, down to the container it is made of; any other value, a volatile view too, as it is.</summary>
-  private static IrExpr ReadOnly(IrExpr value) {
+  /// <param name="value">The value.</param>
+  /// <param name="isRead">Whether an operation reads it and keeps nothing of it, so that a memory may be a view.</param>
+  private static IrExpr ReadOnly(IrExpr value, bool isRead) {
     if (value is not IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.Reinterpret } view || view.Type.IsVolatile)
       return value;
 
-    var source = ReadOnly(view.Arguments[0]);
+    if (view.Type.IsMemory && isRead)
+      return ReadOnly(Spanned(view, IrType.ReadOnlySpan(view.Type.Element!)), true);
+
+    var source = ReadOnly(view.Arguments[0], isRead);
     // A slice and a reinterpretation write where the view they are made of does: a variable keeps its type.
     if (view.Op != IrIntrinsicOp.ViewOf && !IsReadOnly(source.Type))
       return value;

@@ -21,3 +21,36 @@ Feature: Go backend: indexes a test proves whole
     When it is translated to Go
     Then the package contains "plyFloatToInt32Sat("
     And "k" of 3 is 3 and of -9 is 4
+
+  Scenario: A key repeated by its length is indexed by integers
+    Given the JavaScript source "function mix(key, n) { let t = 0; for (let i = 0; i < 7; i++) { const k = key[(i + n) % key.length]; t = (t * 3 + k) | 0; } return t; } export function f(n) { const key = new Uint8Array(n & 3); for (let i = 0; i < key.length; i++) key[i] = i * 5 + 1; return mix(key, n & 7); }"
+    When it is translated to Go
+    Then the package contains "%int64(len(key))]"
+    And the package does not contain "math.Mod"
+    And "f" of 1 is 1093 and of 6 is 2458
+    And "f" of 4 panics with "divide by zero"
+
+  Scenario: A remainder by a length that may be 0 stays a double in a variable
+    Given the JavaScript source "export function f(n) { const key = [3, 1, 4]; key.length = n & 3; let t = 0; for (let i = 0; i < 7; i++) { const j = (i + (n & 7)) % key.length; t += key[j]; } return t | 0; }"
+    When it is translated to Go
+    Then the package contains "math.Mod("
+    And "f" of 1 is 21 and of 7 is 17
+
+  Scenario: A divisor a test lets through is one of integers
+    Given the JavaScript source "export function f(n) { const d = n & 3; if (d === 0) return -1; return ((n | 0) % d) | 0; }"
+    When it is translated to Go
+    Then the package does not contain "math.Mod"
+    And "f" of 7 is 1 and of 8 is -1
+    And "f" of -5 is -2 and of -2147483647 is 0
+
+  Scenario: A number brought into a range is an integer
+    Given the JavaScript source "function mod8(x) { return ((x % 8) + 8) % 8; } export function f(n) { const T = [7, 1, 4, 2, 9, 3, 8, 5]; return T[mod8((n | 0) + 5)]; }"
+    When it is translated to Go
+    Then the package contains "(x%8 + 8) % 8"
+    And the package does not contain "plyFloatToInt32Checked"
+    And "f" of -14 is 5 and of 3 is 7
+
+  Scenario: The sum of two negative zeros keeps its sign
+    Given the JavaScript source "export function f(n) { const z = (n | 0) % 5 + (n | 0) % 5; return 1 / z < 0 ? 1 : 0; }"
+    When it is translated to Go
+    Then "f" of -5 is 1 and of 5 is 0
