@@ -49,6 +49,11 @@ public sealed class ReferenceEffectTests {
     Assert.That(element.Writes, Is.EquivalentTo(new[] { Elements }));
     Assert.That(element.MayTrap, Is.True);
 
+    var view = new IrLocal("view", IrType.Span(IrType.I32));
+    var bySpan = Module(Entry("F", [view], new IrDeclare(view, new IrIntrinsic(IrIntrinsicOp.ViewOf, view.Type, [new IrNewArray(IrType.Array(IrType.I32), I32(2))])),
+      Call("Inc", Ref(new IrArrayLoad(new IrLocalRef(view), I32(1)))), new IrReturn(I32(0))));
+    Assert.That(IrEffectQuery.Of(bySpan, "F").Writes, Is.EquivalentTo(new[] { Elements }));
+
     var (holder, made, constructor) = ReferenceSemanticsTests.Holder();
     var o = new IrLocal("o", IrType.Object(holder));
     var byField = Module(constructor, Entry("F", [o], new IrDeclare(o, made), Call("Inc", Ref(new IrFieldLoad(new IrLocalRef(o), holder.Fields[0]))), new IrReturn(I32(0)))) with { Types = [holder] };
