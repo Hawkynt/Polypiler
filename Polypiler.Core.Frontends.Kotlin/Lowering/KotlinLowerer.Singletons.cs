@@ -80,7 +80,8 @@ internal sealed partial class KotlinLowerer {
       this.Guard(container.Class!, () => {
         var made = this.Invoke(container.Constructor ?? throw Refuse(KotlinFrontend.Type, container.Class!, $"the object '{container.Name}' has no constructor"), null, [], container.Class!);
         this.Flush(statements);
-        statements.Add(new IrGlobalAssign(global, made));
+        // The superclasses are initialized where the instance is used (#3879), as only making it stands here.
+        statements.Add(new IrGlobalAssign(global, made is IrBlockValue { Value: var instance } ? instance : made));
       });
       this._initialized.Add(global);
     }
@@ -97,9 +98,22 @@ internal sealed partial class KotlinLowerer {
   private string DataObjectText(Container data)
     => this.Helper($"text {data.Type!.Name}", IrType.String, [new IrLocal("value", IrType.Object(data.Type))], _ => [new IrReturn(new IrStrConst(data.SimpleName))]);
 
-  /// <summary>The instance of the object with supertypes an expression names, or <see langword="null"/>.</summary>
+  /// <summary>
+  /// The instance of the object with supertypes an expression names, or <see langword="null"/>; its use
+  /// initializes the companions of the superclasses first (#3879).
+  /// </summary>
   private IrExpr? SingletonValue(KExpression expression)
-    => this.NamedContainer(expression) is { } container && this._singletons.TryGetValue(container, out var global) ? new IrGlobalRef(global) : null;
+    => this.NamedContainer(expression) is { } container && this._singletons.TryGetValue(container, out var global) ? this.Initialized(container, new IrGlobalRef(global)) : null;
+
+  /// <summary>Whether a class is a superclass of an object with supertypes, whose instance a target may make before the class is initialized.</summary>
+  private bool IsSingletonBase(Container container) {
+    foreach (var singleton in this._singletons.Keys)
+      for (var type = singleton.Base; type is not null; type = type.Base)
+        if (ReferenceEquals(type, container))
+          return true;
+
+    return false;
+  }
 
   #endregion
 }

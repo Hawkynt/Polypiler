@@ -113,7 +113,7 @@ public sealed class CppTableTests {
       }
       """), CppProfile.Cpp20);
     Assert.That(Regex.Count(source, "constexpr std::array<std::int32_t, 3> t = "), Is.EqualTo(1));
-    Assert.That(Lists(source), Has.Count.EqualTo(1));
+    Assert.That(Regex.Count(source, "^  std::array<std::int32_t, 3> t = ", RegexOptions.Multiline), Is.EqualTo(1));
   }
 
   /// <summary>Test design 1 and 3: a global of the module, which no source above makes, by its uses.</summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using Polypiler.Core.Analysis.Range;
 using Polypiler.Core.IR;
 
@@ -167,7 +168,9 @@ public static partial class PerlEmitter {
       }
 
       if (type.IsBigInt)
-        return this.EmitBigBinary(binary.Op, left, right);
+        return binary is { Op: IrBinaryOp.Subtract, Right: IrBigConst { Value: var subtrahend } } && subtrahend == TwoTo64
+          ? $"{this.HelperCall(PerlHelpers.BigSubtractTwoTo64)}({left}, {right})"
+          : this.EmitBigBinary(binary.Op, left, right);
 
       // An operand whose own operators read their values as unsigned or as floats is computed before the
       // use integer of this operation, which would make them signed and integral.
@@ -243,6 +246,9 @@ public static partial class PerlEmitter {
 
     /// <summary>2^53: up to it every integer is a double, and perl's exact integer arithmetic agrees with IEEE 754's.</summary>
     private const double ExactIntegers = 9007199254740992;
+
+    /// <summary>2^64, which <c>BigInt.asIntN(64, x)</c> subtracts from an <c>x</c> at or above 2^63 (#4027).</summary>
+    private static readonly BigInteger TwoTo64 = BigInteger.One << 64;
 
     /// <summary>
     /// A number as a double: perl computes with integers wherever both operands are integers - an

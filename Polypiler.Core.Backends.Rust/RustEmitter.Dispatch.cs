@@ -41,18 +41,15 @@ public static partial class RustEmitter {
     /// Finds the functions of a hierarchy that pass their object on and the slots they make take an
     /// <c>Rc</c>, a fixed point: a call of a method through such a slot passes the object on too. A
     /// function of a class something derives from that passes its object on and that a function calls directly is
-    /// refused where it is written.
+    /// refused where it is written, unless every such call gives it the Rc of a type of its own (<see cref="SizedSelves"/>).
     /// </summary>
     private void SharedObjects(IrModule module) {
       var functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
-      // A function of a class something derives from takes the Rc of a type of its own, which only the methods of the
-      // types call, each with its own Rc: one called directly may be given any object of the trait, which is no Rc of a type.
-      var called = module.Functions.SelectMany(function => IrClosures.Within(function.Body)).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes)
-        .OfType<IrCall>().Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
+      var sized = this.SizedSelves(module);
       for (var changed = true; changed;) {
         changed = false;
         foreach (var (name, owner) in this._free) {
-          if (this._rcFree.Contains(name) || this._traits.Contains(owner) && called.Contains(name) || !functions.TryGetValue(name, out var function) || function.Parameters.Count == 0 || !this.PassesOnFree(function))
+          if (this._rcFree.Contains(name) || !sized.Contains(name) || !functions.TryGetValue(name, out var function) || function.Parameters.Count == 0 || !this.PassesOnFree(function))
             continue;
 
           changed |= this._rcFree.Add(name);
@@ -60,6 +57,30 @@ public static partial class RustEmitter {
             this._rcSlots.Add(method.Root);
         }
       }
+    }
+
+    /// <summary>
+    /// The functions of the hierarchies that may take the Rc of a type of their own, a fixed point. A function of a class
+    /// something derives from is called by the methods of the types, each with its own Rc; one a function calls directly may be
+    /// given any object of the trait, which is no Rc of a type - unless every such call is a maker's, which gives the object it
+    /// makes, or gives the caller's own object where the caller may take such an Rc itself: a method of an algorithm its
+    /// constructor calls, which makes an instance of it, <c>_computeTestVector</c> of <c>permutation/simpira-v2.js</c> (#3167).
+    /// The functions of a class nothing derives from take their struct's Rc wherever they are called from.
+    /// </summary>
+    private HashSet<string> SizedSelves(IrModule module) {
+      var calls = module.Functions.SelectMany(function => IrClosures.Within(function.Body).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes)
+        .OfType<IrCall>().Select(call => (Caller: function, Call: call))).ToLookup(pair => pair.Call.Function, StringComparer.Ordinal);
+      var sized = this._free.Where(pair => !this._traits.Contains(pair.Value) || !calls.Contains(pair.Key)).Select(pair => pair.Key).ToHashSet(StringComparer.Ordinal);
+      bool Gives((IrFunction Caller, IrCall Call) pair)
+        => pair.Caller.Name.StartsWith(ObjectLowering.NewPrefix, StringComparison.Ordinal)
+          || pair.Call.Arguments is [IrLocalRef { Local: var given }, ..] && pair.Caller.Parameters is [var own, ..] && ReferenceEquals(given, own) && sized.Contains(pair.Caller.Name);
+      for (var changed = true; changed;) {
+        changed = false;
+        foreach (var name in this._free.Keys.Where(name => !sized.Contains(name) && calls[name].All(Gives)).ToList())
+          changed |= sized.Add(name);
+      }
+
+      return sized;
     }
 
     /// <summary>Whether a function of a hierarchy uses its object otherwise than through a field, or as the object of a call that needs no <c>Rc</c>.</summary>
@@ -171,7 +192,9 @@ public static partial class RustEmitter {
         Held.Value or Held.Place => Deref(this.Operand(expression, 13)),
         Held.Reference => generic ? new RsReference(false, new RsUnary("*", new RsUnary("*", expression))) { Type = value.Type } : expression,
         Held.OptionalValue => Deref(this.NullReference(expression)),
-        Held.OptionalPlace => generic ? new RsReference(false, new RsUnary("*", new RsUnary("*", this.NonNull(expression)))) { Type = value.Type } : this.NonNull(expression),
+        Held.OptionalPlace => generic ? new RsReference(false, new RsUnary("*", new RsUnary("*", this.NonNull(expression)))) { Type = value.Type }
+          // ply_non_null(&o) would take its type from the parameter, Option<D> for &D, and never look through the Rc (#4165).
+          : this.Results ? this.NonNull(expression) : new RsCall(new RsPath("Rc::as_ref"), [this.NonNull(expression)]) { Type = value.Type },
         _ => this.Trap(IrTrap.NullReference)
       };
     }
@@ -183,21 +206,21 @@ public static partial class RustEmitter {
       var callee = this._module.Functions.FirstOrDefault(function => function.Name == call.Method.Function);
       arguments.AddRange(call.Arguments.Select((argument, index) => argument.Type.IsObject ? this.ObjectArgument(call.Method.Function, index + 1, argument)
         : argument.Type.IsString ? (this.TakesNullString(call.Method.Function, index + 1) ? this.NullableStringValue(argument) : this.StringArgument(argument))
-        : argument.Type.IsArray ? this.VirtualArrayArgument(callee, index + 1, argument)
+        : argument.Type.IsArray ? this.VirtualArrayArgument(call, callee, index + 1, argument)
         // A shared collection is the Rc of it, handed on as a clone (#2551).
         : argument.Type.IsCollection && this.IsSharedCollection(argument.Type) ? this.SharedCollectionValue(argument)
         : this.Expression(argument)));
       return new RsCall(new RsPath($"{trait}::{name}"), arguments) { Type = call.Type };
     }
 
-    /// <summary>An array a method of a slot takes: a borrow, or the <c>Option</c> of one where the parameter may be null.</summary>
-    private RsExpression VirtualArrayArgument(IrFunction? callee, int index, IrExpr argument) {
+    /// <summary>An array a method of a slot takes: a borrow, or the <c>Option</c> of one where the parameter may be null; a whole copy only read is the array itself.</summary>
+    private RsExpression VirtualArrayArgument(IrMethodCall call, IrFunction? callee, int index, IrExpr argument) {
       var mutable = callee is not null && this._arrays.TryGetValue(callee.Name, out var facts) && facts.MutableParameters.Contains(index);
       if (callee is null || index >= callee.Parameters.Count || !this._arrayNulls.MayBeNull(callee.Name, callee.Parameters[index]))
-        return this.Borrow(argument, mutable);
+        return this.Borrow(mutable ? argument : this.Uncopied(argument, [call.Target!, .. call.Arguments]), mutable);
 
       // A method that gives no array back keeps no borrow of the argument past the call (#2563).
-      return mutable ? this.WrittenNullableArgument(argument) : callee.ReturnType.IsArray ? this.NullableArray(argument, true) : this.LentNullableArray(argument);
+      return mutable ? this.WrittenNullableArgument(argument) : callee.ReturnType.IsArray ? this.NullableArray(argument, true) : this.LentNullableArray(this.Uncopied(argument, [call.Target!, .. call.Arguments]));
     }
 
     /// <summary>A field of an object of a trait: through the accessor the trait of the field's class has, <c>Trait::field_f(o)</c>.</summary>

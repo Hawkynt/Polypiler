@@ -98,6 +98,9 @@ public static partial class JavaScriptEmitter {
           // An element of the dynamic type is a pair, which no typed array holds; a new one is Empty.
           if (element.IsVariant)
             return (this.Helper("$new", [count, new JsArray([Number("0")])]), true);
+          // A new element of a union is its first member's zero (#3015); a value is never changed in place, so the elements may share it.
+          if (IrUnions.Fresh(element) is { } fresh)
+            return (this.Helper("$new", [count, this.Value(fresh)]), true);
 
           return (this.TypedStorage(element) ? new JsNew(Id(Storage(element)), [count]) : this.Helper("$new", [count, this.Zero(element)]), true);
         case IrStep step:
@@ -186,9 +189,12 @@ public static partial class JavaScriptEmitter {
         return (this.Helper("$regexExec", [.. arguments.Select(this.Text)]), true);
       }
       if (RegexOperations.IsRegex(intrinsic.Op)) {
-        // The literal as the source wrote it, which every level of ECMAScript reads alike (#1399).
+        // The literal as the source wrote it, which every level of ECMAScript reads alike (#1399); one of
+        // the flag u below the level of its property escapes as the pattern of code units it matches (#3768).
         var (pattern, flags) = RegexOperations.Of(intrinsic);
         this.Native(".test");
+        if (flags.Contains('u') && !this.Native("RegExp flag u"))
+          (pattern, flags) = (RegexOperations.ToEcmaScript(pattern, flags), flags.Replace("u", "", StringComparison.Ordinal));
         return (new JsCall(new JsMember(new JsRegExp(pattern, flags), "test"), [this.Text(arguments[0])]), true);
       }
 

@@ -19,6 +19,16 @@ public sealed class PowerBasicInputTests {
     ["INPUT \"N\", a%\nLINE INPUT \"L\"; b$\nPRINT a%; \"[\"; b$; \"]\"\n", "3\n  x  \n", "NL?  3 [  x  ]"],
     // A line with too few fields: the variables left are empty, and the next line is the next INPUT's.
     ["INPUT a, b, c$\nPRINT a; b; \"[\"; c$; \"]\"\nINPUT d$\nPRINT d$\n", "1, 2\n\"q, r\"\n", "?  1  2 []\n? q, r"],
+    // An empty line is an empty field, whether it ends with a line feed or a carriage return and one.
+    ["INPUT \"\", a$\nINPUT \"\", b$\nINPUT \"\", c$\nPRINT \"[\"; a$; \"][\"; b$; \"][\"; c$; \"]\"\n", "x\n\nfoo\n", "[x][][foo]"],
+    ["INPUT \"\", a$\nINPUT \"\", b$\nINPUT \"\", c$\nPRINT \"[\"; a$; \"][\"; b$; \"][\"; c$; \"]\"\n", "x\r\n\r\nfoo\r\n", "[x][][foo]"],
+    ["INPUT \"\", a$\nINPUT \"\", n%\nINPUT \"\", c$\nPRINT \"[\"; a$; \"]\"; n%; \"[\"; c$; \"]\"\n", "x\n  \n7\n", "[x] 0 [7]"],
+    // The input may end inside a field, in its blanks or without its closing quote.
+    ["INPUT \"\", a$\nINPUT \"\", b$\nPRINT \"[\"; a$; \"][\"; b$; \"]\"\n", "x\n  ", "[x][]"],
+    ["INPUT \"\", a$\nINPUT \"\", b$\nPRINT \"[\"; a$; \"][\"; b$; \"]\"\n", "\"x\"\n\"y", "[x][y]"],
+    // A line ends a quoted field that is not closed on it.
+    ["INPUT \"\", a$\nINPUT \"\", b$\nPRINT \"[\"; a$; \"][\"; b$; \"]\"\n", "\"x, y\nz\n", "[x, y][z]"],
+    ["INPUT \"\", a$\nINPUT \"\", b$\nPRINT \"[\"; a$; \"][\"; b$; \"]\"\n", "\"x, y\r\nz\r\n", "[x, y][z]"],
     // A number is truncated as a C cast truncates it, a fixed-length string padded.
     ["DIM f AS STRING * 3\nINPUT n%, f\nPRINT n%; \"[\"; f; \"]\"\n", "-2.75, z\n", "? -2 [z  ]"],
     // At the end of the input every field is empty, INKEY$ too, and INPUT$ gives what is left.

@@ -27,7 +27,7 @@ internal sealed partial class Lowering {
       FieldDeclarationSyntax field => field.Declaration.Variables.Where(variable => variable.Initializer is null).Select(variable => (Node: (SyntaxNode)variable, Symbol: model.GetDeclaredSymbol(variable)!)),
       PropertyDeclarationSyntax { Initializer: null } property => [(property, model.GetDeclaredSymbol(property)!)],
       _ => []
-    }).Where(member => this._fields.TryGetValue(member.Symbol, out var field) && field.Type.IsString).ToList();
+    }).Where(member => this._fields.TryGetValue(member.Symbol, out var field) && (field.Type.IsString || this.IsHeldTuple(field.Type))).ToList();
     if (unset.Count == 0)
       return;
 
@@ -36,7 +36,7 @@ internal sealed partial class Lowering {
     var left = constructors.Select(constructor => this.LeftNull(constructor, unset.Select(member => member.Symbol))).ToList();
     foreach (var (node, symbol) in unset)
       if (hasPrimaryConstructor || left.Count == 0 || left.Any(fields => fields.Contains(symbol)))
-        throw new UnsupportedException(node, $"a string field that may be null, {symbol.Name}");
+        throw new UnsupportedException(node, $"{(this._fields[symbol].Type.IsString ? "a string field that may be null" : "a field of a tuple with a text or a collection that may have no value")}, {symbol.Name}");
   }
 
   /// <summary>The fields among some that a constructor has not assigned when something could read them, or at its end.</summary>

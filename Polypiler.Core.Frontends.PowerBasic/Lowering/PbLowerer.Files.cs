@@ -28,19 +28,21 @@ internal sealed partial class PbLowerer {
 
   private PbSlot? _ioStatus;
 
-  /// <summary>An array of the file table: its sixteen slots, the file numbers 1 to 15 and 0, which no file has.</summary>
   /// <summary>The position of a <c>GET</c> or <c>PUT</c> that names none: the file stays where it is (PlyRecord).</summary>
   private static PbValue NoPosition() => new(Int32(int.MinValue), PbType.Long);
 
+  /// <summary>An array of the file table: a slot for each file number and for the two of the keyboard.</summary>
   private PbArray FileTable(string name, string suffix) {
     var key = name + suffix;
     if (this._fileTable.TryGetValue(key, out var array))
       return array;
     var element = PbType.OfSuffix(suffix)!;
-    // 0 is standard input, 1 to 15 the program's files, 16 the line a keyboard INPUT reads (PlyKeyLine)
-    var global = new IrGlobal(this.ModuleName(name), IrType.Array(element.Ir), this.NewStorage(element, Int32(17)));
+    // the string manager's 256 handles (PLYTH...), or the files: 0 is standard input, 1 to 15 the program's
+    // files, 16 the line a keyboard INPUT reads (PlyKeyLine)
+    var size = name.StartsWith("PLYTH", StringComparison.Ordinal) ? 256 : 17;
+    var global = new IrGlobal(this.ModuleName(name), IrType.Array(element.Ir), this.NewStorage(element, Int32(size)));
     this._globals.Add(global);
-    array = new PbArray(new PbSlot(element, null, global), element, 1, [(Int32(0), Int32(16))], null);
+    array = new PbArray(new PbSlot(element, null, global), element, 1, [(Int32(0), Int32(size - 1))], null);
     this._fileTable[key] = array;
     return array;
   }
@@ -156,7 +158,7 @@ internal sealed partial class PbLowerer {
         continue;
       }
 
-      var text = value.Type.IsInteger && value.Type.Kind != PbKind.Quad ? this.NumberText(value) : this.CallHelper("PlyStrDouble", value);
+      var text = value.Type.IsInteger && (value.Type.Kind != PbKind.Quad || this.ExactText) ? this.NumberText(value) : this.CallHelper("PlyStrDouble", value);
       pieces.Add(this.CallHelper("PlyLtrim", text).Expr);
     }
 
@@ -340,7 +342,7 @@ internal sealed partial class PbLowerer {
       case "CVD":
         return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F64, this.CallHelper("PlyCvq", Bytes(), Zero()).Expr), PbType.Double);
       case "CVE":
-        return this.CallHelper("PlyCvE", Bytes(), Zero());
+        return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F64, this.CallHelper("PlyCvE", Bytes(), Zero()).Expr), PbType.Double);
       default:
         return null;
     }
