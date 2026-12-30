@@ -304,7 +304,8 @@ internal sealed partial class KotlinLowerer {
       this._charLocals.Add(target);
 
     this.Flush(into);
-    into.Add(new IrAssign(target, lowered));
+    // A value that throws, error("…"), is the exception thrown: an assignment has no place for it in C#.
+    into.Add(lowered is IrThrowExpression thrown ? new IrThrow(thrown.Exception) : new IrAssign(target, lowered));
   }
 
   private void PlainReturn(KReturn result, List<IrStmt> into) {
@@ -386,7 +387,10 @@ internal sealed partial class KotlinLowerer {
           frame.Exit.Hidden = true;
           var body = new List<IrStmt>();
           Body(body);
-          body.Add(new IrBreak());
+          // A body that ends in a throw or a jump has left already.
+          if (!Terminates(body))
+            body.Add(new IrBreak());
+
           return new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock(body));
         });
         return 0;
