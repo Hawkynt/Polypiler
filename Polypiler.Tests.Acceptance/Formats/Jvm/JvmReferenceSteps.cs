@@ -42,7 +42,7 @@ public sealed class JvmReferenceSteps {
   }
 
   /// <summary><c>static int f(int n) { ReadOnlySpan&lt;int&gt; a = …; return Next(ref a) * 10 + a[n]; }</c>, where <c>Next</c> gives the first element and moves the span on by one.</summary>
-  [Given("^a function that reads the first of 3, 5 and 8 through a span passed by reference( whose elements are reinterpreted)?$")]
+  [Given("^a function that reads the first of 3, 5 and 8 through a span passed by reference((?: whose elements are reinterpreted)?)$")]
   public void Span(string reinterpreted) {
     var span = IrType.ReadOnlySpan(IrType.I32);
     var (n, first, a) = (new IrLocal("n", IrType.I32), new IrLocal("first", IrType.I32), new IrLocal("a", span));
