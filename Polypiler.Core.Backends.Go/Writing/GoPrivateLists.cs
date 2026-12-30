@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
@@ -57,7 +58,7 @@ internal static class GoPrivateLists {
         if (holders.Any(holder => Exposes(next, holder)))
           return;
 
-        found.UnionWith(Operations(new([next]), holders));
+        found.UnionWith(Operations(new([next]), holders.Contains));
       }
   }
 
@@ -93,33 +94,27 @@ internal static class GoPrivateLists {
   };
 
   /// <summary>
-  /// The changes of collections made in the run of a body that a loop does not go over (#4465). A variable that only
-  /// ever gets collections made on the spot, and that no closure captures and no call gets by reference, holds
-  /// none a parameter came with and none another such variable holds.
+  /// What the variables of a function, and of the closures in it, hold (#4465). One that only ever gets collections made
+  /// on the spot, and that no call gets by reference, holds none a parameter came with and none another such variable holds.
   /// </summary>
+  /// <param name="Given">The parameters nothing writes and no closure captures: they hold what the caller gave.</param>
+  /// <param name="Made">Those that only ever get collections made on the spot, and that no closure captures.</param>
+  /// <param name="AllMade">These, and those closures share.</param>
+  internal readonly record struct Variables(HashSet<IrLocal> Given, HashSet<IrLocal> Made, HashSet<IrLocal> AllMade);
+
+  /// <summary>What the variables of a function hold.</summary>
   /// <param name="function">The function.</param>
-  /// <param name="called">Receives those of every such variable: behind a call from a loop, the collection was made after the loop began.</param>
-  /// <param name="beside">Receives those in the body of a loop over a parameter nothing writes or over another such variable, and those of a variable the body declares, by the loop.</param>
-  public static void Made(IrFunction function, HashSet<IrExpr> called, Dictionary<IrStmt, HashSet<IrExpr>> beside) {
+  public static Variables Of(IrFunction function) {
     // A variable is its name and its type: one that is something else in another block is none of them there either.
     var closures = IrTree.Nodes(function.Body).OfType<IrLambda>().ToList();
     List<IrLocal> parameters = [.. function.Parameters, .. closures.SelectMany(closure => closure.Parameters)];
-    List<IrBlock> bodies = [function.Body, .. closures.Select(closure => closure.Body)];
-    var (made, others) = (new HashSet<IrLocal>(), new HashSet<IrLocal>(parameters.Where(parameter => parameter.IsReference).Concat(closures.SelectMany(closure => closure.Captures))));
-    foreach (var body in bodies)
+    var captured = closures.SelectMany(closure => closure.Captures).ToHashSet();
+    var (made, others) = (new HashSet<IrLocal>(), parameters.Where(parameter => parameter.IsReference).ToHashSet());
+    foreach (var body in closures.Select(closure => closure.Body).Prepend(function.Body))
       Values(body, made, others);
 
-    var given = parameters.Except(others.Concat(made)).ToHashSet();
-    made.ExceptWith(others.Concat(parameters));
-    foreach (var body in bodies) {
-      called.UnionWith(Operations(body, made));
-      foreach (var loop in GoProvenNull.Statements(body).OfType<IrForEachCollection>()) {
-        var walked = (loop.Collection as IrLocalRef)?.Local;
-        var isApart = walked is not null && (given.Contains(walked) || made.Contains(walked));
-        var changed = isApart ? made.Where(local => local != walked) : GoProvenNull.Statements(loop.Body).OfType<IrDeclare>().Select(declaration => declaration.Local).Where(made.Contains);
-        beside[loop] = new(Operations(loop.Body, changed.ToHashSet()), ReferenceEqualityComparer.Instance);
-      }
-    }
+    var all = made.Except(others.Concat(parameters)).ToHashSet();
+    return new(parameters.Except(others.Concat(made).Concat(captured)).ToHashSet(), all.Except(captured).ToHashSet(), all);
   }
 
   /// <summary>Adds the variables a body makes a collection for, and to <paramref name="others"/> those that get or may get anything else.</summary>
@@ -149,11 +144,15 @@ internal static class GoPrivateLists {
         others.Add(passed);
   }
 
-  private static bool IsMade(IrExpr? value) => value is IrCollection { Op: var made } && IrCollections.Constructs(made);
+  /// <summary>Whether a value is a collection made on the spot.</summary>
+  /// <param name="value">The value, if there is one.</param>
+  public static bool IsMade(IrExpr? value) => value is IrCollection { Op: var made } && IrCollections.Constructs(made);
 
   /// <summary>The operations of a block on the collections of variables.</summary>
-  private static IEnumerable<IrExpr> Operations(IrBlock block, HashSet<IrLocal> locals)
-    => IrTree.Nodes(block).Where(node => node is IrCollection { Op: not IrCollectionOp.ListOf, Arguments: [IrLocalRef { Local: var held }, ..] } && locals.Contains(held));
+  /// <param name="block">The block.</param>
+  /// <param name="isOne">Whether a variable is one of them.</param>
+  public static IEnumerable<IrExpr> Operations(IrBlock block, Func<IrLocal, bool> isOne)
+    => IrTree.Nodes(block).Where(node => node is IrCollection { Op: not IrCollectionOp.ListOf, Arguments: [IrLocalRef { Local: var held }, ..] } && isOne(held));
 
   private static void Visit(IrBlock block, HashSet<IrStmt> found) {
     for (var index = 0; index < block.Statements.Count; ++index) {

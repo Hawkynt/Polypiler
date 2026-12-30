@@ -130,6 +130,54 @@ public sealed class LoopChangeTests {
   [TestCase("public static List<List<int>> F(List<int> l, int k) { " + All + "var t = new List<int> { 1 }; var part = t; foreach (var x in part) { all.Add(part); t.Add(x); } return all; }", TestName = "Go new collection: moved and changed by its first name")]
   public void ACollectionTheAssignmentDoesNotReach_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
 
+  // #4482: parameters every call gives two collections for, and changes a called function makes through a parameter.
+  private const string Put = "private static void Put(List<int> o, int x) { o.Add(x); if (x > 9) o.Add(0); } ";
+  private const string Flush = "private static void Flush(List<int> run, List<int> o) { foreach (var x in run) o.Add(x); run.Clear(); } ";
+  private const string Two = "var run = new List<int>(); var o = new List<int>(); run.Add(n); ";
+
+  // Rows 1 to 3.
+  [TestCase(Put + "public static int F(List<int> l) { var o = new List<int>(); foreach (var x in l) Put(o, x * 2); return o.Count; }", TestName = "Go apart: a helper appends")]
+  [TestCase(Put + "private static void Pair(List<int> o, int x) { Put(o, x); Put(o, -x); } public static int F(int n) { " + Two + "foreach (var x in run) Pair(o, x); return o.Count; }", TestName = "Go apart: through two helpers")]
+  [TestCase(Put + "public static int F(List<int> l) { foreach (var x in l) Put(new List<int>(), x); return l.Count; }", TestName = "Go apart: a list made in the call")]
+  [TestCase("private static void Down(List<int> o, int x) { o.Add(x); if (x > 0) Down(o, x - 1); } public static int F(int n) { " + Two + "foreach (var x in run) Down(o, x); return o.Count; }", TestName = "Go apart: a helper that calls itself")]
+  [TestCase(Flush + "public static int F(int n) { " + Two + "Flush(run, o); run.Add(3); Flush(run, o); return o.Count; }", TestName = "Go apart: two parameters")]
+  [TestCase(Flush + "public static int F(List<int> l, int n) { " + Two + "Flush(l, o); Flush(o, run); Flush(run, l); Flush(new List<int>(), l); return o.Count; }", TestName = "Go apart: every kind of call")]
+  [TestCase(Flush + "private static void Outer(int n, List<int> b, List<int> a) { if (n > 0) { Outer(n - 1, b, a); Outer(n - 1, a, b); } Flush(a, b); } public static int F(int n) { " + Two + "Outer(2, o, run); return o.Count; }", TestName = "Go apart: a chain that exchanges them")]
+  [TestCase("private static void Copy(List<int> a, List<int> b, int k) { foreach (var x in a) b.Add(x * k); if (k > 1) Copy(b, new List<int>(), k - 1); } public static int F(int n) { " + Two + "Copy(run, o, n); return o.Count; }", TestName = "Go apart: a function that calls itself with a new one")]
+  [TestCase("public static int F(int n) { " + Two + "void Flush() { foreach (var x in run) o.Add(x); run = new List<int>(); } Flush(); run.Add(4); Flush(); return o.Count; }", TestName = "Go apart: two variables closures share")]
+  [TestCase("public static int F(int n) { " + Two + "void Emit(int x) { o.Add(x); } void Flush() { foreach (var x in run) Emit(x); run = new List<int>(); } Flush(); run.Add(4); Flush(); return o.Count; }", TestName = "Go apart: a closure fills the other one")]
+  [TestCase("private static IEnumerable<int> G(int n) { yield return n; } public static int F(int n) { " + Two + "void Emit(int x) { o.Add(x); } void Flush() { foreach (var x in run) { Emit(x); foreach (var y in G(x)) n += y; } } Flush(); return o.Count; }", TestName = "Go apart: a closure, and an iterator that changes nothing")]
+  [TestCase("private static void Merge(Dictionary<int, int> a, Dictionary<int, int> b) { foreach (var p in a) b[p.Key] = p.Value; } public static int F(int n) { var a = new Dictionary<int, int>(); var b = new Dictionary<int, int>(); a[n] = 1; Merge(a, b); return b.Count; }", TestName = "Go apart: two maps")]
+  [TestCase("private static void Note(HashSet<int> h, int x) { h.Add(x); } public static int F(HashSet<int> l) { var h = new HashSet<int>(); foreach (var x in l) Note(h, x / 2); return h.Count; }", TestName = "Go apart: a set a helper fills")]
+  [TestCase("private sealed class W { private int _n; public int Run(List<int> l) { var o = new List<int>(); foreach (var x in l) this.Put(o, x); return o.Count + this._n; } private void Put(List<int> o, int x) { o.Add(x); this._n++; } } public static int F(List<int> l) => new W().Run(l);", TestName = "Go apart: a private method of a class")]
+  [TestCase("private sealed class W { public int N; public W(int n) { this.N = n; } } " + Put + "public static int F(List<int> l) { var o = new List<int>(); var s = 0; foreach (var x in l) { s += new W(x).N; Put(o, x); } return s; }", TestName = "Go apart: a constructor beside the helper")]
+  public void AChangeOfAListThatIsApart_IsNoneForTheLoop(string members) => Assert.That(Problems(members), Is.Empty);
+
+  // Row 4.
+  [TestCase(Put + "public static int F(List<int> l) { foreach (var x in l) Put(l, x); return l.Count; }", TestName = "Go apart: the list looped over handed to the helper")]
+  [TestCase(Put + "public static int F(List<int> l) { var o = new List<int>(); foreach (var x in l) { Put(o, x); if (x > 5) Put(l, x); } return o.Count; }", TestName = "Go apart: handed to the helper at the second call")]
+  [TestCase(Put + "private static void Pair(List<int> a, List<int> b, int x) { Put(a, x); if (x > 0) Pair(b, a, x - 1); } public static int F(int n) { " + Two + "foreach (var x in run) Pair(o, run, x); return o.Count; }", TestName = "Go apart: exchanged in a helper that calls itself")]
+  [TestCase(Put + "public static int F(List<int> l, List<int> o) { foreach (var x in l) Put(o, x); return o.Count; }", TestName = "Go apart: two parameters of a public function")]
+  [TestCase("private static List<int> _k; private static void Keep(int x) { _k.Add(x); } public static int F(List<int> l) { _k = l; foreach (var x in l) Keep(x); return l.Count; }", TestName = "Go apart: a helper that changes a field")]
+  [TestCase("private static void Set(List<int> o, List<int> p, int x) { o = p; o.Add(x); } public static int F(List<int> l) { var o = new List<int>(); foreach (var x in l) Set(o, l, x); return l.Count; }", TestName = "Go apart: a helper whose parameter gets another list")]
+  [TestCase(Put + "public static int F(List<int> l, int n) { Action<List<int>, int> g = Put; var o = new List<int>(); foreach (var x in l) { Put(o, x); g(l, x); } return o.Count; }", TestName = "Go apart: the helper called through a value as well")]
+  [TestCase("private class W { public virtual void Put(List<int> o, int x) { o.Add(x); } } public static int F(List<int> l) { var o = new List<int>(); var w = new W(); foreach (var x in l) w.Put(o, x); return o.Count; }", TestName = "Go apart: a virtual method")]
+  [TestCase("private class W { public W(List<int> o, int x) { o.Add(x); } } public static int F(List<int> l) { var o = new List<int>(); foreach (var x in l) new W(o, x); return o.Count; }", TestName = "Go apart: a constructor that changes it")]
+  [TestCase(Flush + "public static int F(int n) { " + Two + "Flush(run, o); Flush(run, run); return o.Count; }", TestName = "Go apart: one list twice")]
+  [TestCase(Flush + "private static void Outer(List<int> a, List<int> b) => Flush(a, b); public static int F(int n) { " + Two + "Outer(run, o); Outer(o, o); return o.Count; }", TestName = "Go apart: one list twice, through a chain")]
+  [TestCase(Flush + "private static void Outer(int n, List<int> a, List<int> b, List<int> c) { if (n > 0) Outer(n - 1, b, c, c); Flush(a, b); } public static int F(int n) { " + Two + "Outer(3, run, o, new List<int>()); return o.Count; }", TestName = "Go apart: one list twice, deep in a recursion")]
+  [TestCase(Flush + "public static int F(List<int> a, List<int> b) { Flush(a, b); return b.Count; }", TestName = "Go apart: what a public function is given")]
+  [TestCase(Flush + "private static List<int> _k = new List<int>(); public static int F(int n) { var o = new List<int>(); Flush(_k, o); _k = o; return o.Count; }", TestName = "Go apart: a field at the call")]
+  [TestCase(Flush + "public static int F(int n) { " + Two + "Action<List<int>, List<int>> g = Flush; g(run, run); Flush(run, o); return o.Count; }", TestName = "Go apart: a function that is made a value")]
+  [TestCase("public static void Flush(List<int> run, List<int> o) { foreach (var x in run) o.Add(x); }", TestName = "Go apart: a public function")]
+  [TestCase("public class W { public void Flush(List<int> run, List<int> o) { foreach (var x in run) o.Add(x); } } public static int F(int n) { " + Two + "new W().Flush(run, o); return o.Count; }", TestName = "Go apart: a public method")]
+  [TestCase("public static int F(int n) { " + Two + "void Flush() { foreach (var x in run) o.Add(x); run = o; } Flush(); Flush(); return o.Count; }", TestName = "Go apart: two shared variables, one gets the other")]
+  [TestCase("private static IEnumerable<int> G(List<int> o) { yield return 1; o.Add(2); yield return 3; } public static int F(List<int> l) { var s = 0; foreach (var x in l) foreach (var y in G(l)) s += y; return s; }", TestName = "Go apart: an iterator in the loop")]
+  [TestCase("public static int F(int n) { " + Two + "void Emit(int x) { run.Add(x); } void Flush() { foreach (var x in run) Emit(x); } Flush(); return o.Count; }", TestName = "Go apart: a closure fills the one looped over")]
+  [TestCase("public static int F(int n) { " + Two + "List<int> Both() => n > 3 ? run : o; void Emit(int x) { Both().Add(x); } void Flush() { foreach (var x in run) Emit(x); } Flush(); return o.Count; }", TestName = "Go apart: a closure fills one of both")]
+  [TestCase("private static IEnumerable<int> G(List<int> o) { yield return 1; o.Add(2); yield return 3; } public static int F(int n) { " + Two + "void Emit(int x) { o.Add(x); } void Flush() { foreach (var x in run) { Emit(x); foreach (var y in G(run)) n += y; } } Flush(); return o.Count; }", TestName = "Go apart: a closure, and an iterator that changes the one looped over")]
+  public void AListTheLoopMayGoOverInAHelper_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
+
   // A loop that counts asks for the collection itself, not for one it goes over.
   [TestCase("for (var i = 0; i < r.Count; ++i) r[i] = 0;", "[i] = 0", TestName = "Go own collection: a counted loop that stores")]
   [TestCase("for (var i = 0; i < r.Count; ++i) if (i < 9) r.Add(5);", "i < int32(len(r))", TestName = "Go own collection: a counted loop that appends")]

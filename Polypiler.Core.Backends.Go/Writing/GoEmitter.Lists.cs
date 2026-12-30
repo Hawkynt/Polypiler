@@ -11,22 +11,22 @@ public static partial class GoEmitter {
   private sealed partial class Writer {
 
     /// <summary>Whether a function may change a list of a type, once it was asked: by the name, the type and whether a written element counts.</summary>
-    private readonly Dictionary<(string Function, IrType List, bool Elements, bool IsWalked), bool> _changing = [];
+    private Dictionary<(string Function, IrType List, bool Elements, bool IsWalked), bool> _changing = [];
 
     /// <summary>The operations that change a collection nothing but its own variable can reach yet.</summary>
     private readonly HashSet<IrExpr> _ownChanges = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>The changes of collections their own function made (#4465): of one a loop calls, it did so after the loop began.</summary>
-    private readonly HashSet<IrExpr> _madeChanges = new(ReferenceEqualityComparer.Instance);
-
-    /// <summary>The changes in the body of a loop of collections made beside the one it goes over (#4465), by the loop.</summary>
-    private readonly Dictionary<IrStmt, HashSet<IrExpr>> _changesBeside = new(ReferenceEqualityComparer.Instance);
+    /// <summary>Which collections are none a loop goes over.</summary>
+    private GoApartLists _apart = null!;
 
     /// <summary>While a loop is asked about, the changes in its body of collections it does not go over.</summary>
     private HashSet<IrExpr> _ofOthers = [];
 
+    /// <summary>While a loop is asked about, the changes functions it calls make of collections it does not go over (#4482).</summary>
+    private HashSet<IrExpr> _ofCalled = [];
+
     /// <summary>Whether a call of a function value of a number of parameters may change a list of a type.</summary>
-    private readonly Dictionary<(int Parameters, IrType List, bool Elements, bool IsWalked), bool> _changingValues = [];
+    private Dictionary<(int Parameters, IrType List, bool Elements, bool IsWalked), bool> _changingValues = [];
 
     /// <summary>
     /// The type of a list, <c>*[]T</c>: a list is a reference whose length changes for every holder, and
@@ -325,11 +325,21 @@ public static partial class GoEmitter {
     /// <summary>Whether the body of a loop may change the collection it goes over.</summary>
     private bool MayChange(IrForEachCollection loop, bool elements) => this.Beside(loop, () => this.MayChange(loop.Body, loop.Collection.Type, elements, true));
 
-    /// <summary>Asks about a loop, the changes of collections it does not go over left out (#4465).</summary>
+    /// <summary>Asks whether a loop is in the way of a change, those of collections it does not go over left out (#4465): of its own body, and only then of what this calls (#4482).</summary>
     private bool Beside(IrForEachCollection loop, Func<bool> asks) {
-      this._ofOthers = this._changesBeside.GetValueOrDefault(loop, []);
+      var others = this._apart.Beside(loop);
+      return this.Without(others, [], asks) && !(this._apart.Called(loop, this.Reached) is { Count: > 0 } called && !this.Without(others, called, asks));
+    }
+
+    /// <summary>Asks with changes left out: those of the expressions asked about, and those of the functions they run. What is known of a function then is known for this question alone.</summary>
+    private bool Without(HashSet<IrExpr> ofOthers, HashSet<IrExpr> ofCalled, Func<bool> asks) {
+      var before = (this._ofOthers, this._ofCalled, this._changing, this._changingValues);
+      (this._ofOthers, this._ofCalled) = (ofOthers, ofCalled);
+      if (ofCalled.Count + before._ofCalled.Count > 0)
+        (this._changing, this._changingValues) = ([], []);
+
       var answer = asks();
-      this._ofOthers = [];
+      (this._ofOthers, this._ofCalled, this._changing, this._changingValues) = before;
       return answer;
     }
 
@@ -369,7 +379,7 @@ public static partial class GoEmitter {
       var open = new Queue<IEnumerable<IrExpr>>([nodes]);
       while (open.TryDequeue(out var next))
         foreach (var node in next) {
-          if (this.ChangesItself(node, list, elements, isWalked, this._madeChanges))
+          if (!this._ofCalled.Contains(node) && this.ChangesItself(node, list, elements, isWalked, this._apart.Made))
             return true;
 
           foreach (var name in this.Reached(node).Where(functions.Add))

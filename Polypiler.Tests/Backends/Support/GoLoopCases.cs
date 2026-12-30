@@ -7,7 +7,8 @@ namespace Polypiler.Backends.Testing;
 
 /// <summary>
 /// Loops over collections for the Go backend, in C# the C# compiler builds as well, whose results are the expected ones:
-/// lists and maps changed behind the last step of a checked loop, and functions of the module called in one (#4439), lists cut into parts (#4465), variables that get a new collection (#4479);
+/// lists and maps changed behind the last step of a checked loop, and functions of the module called in one (#4439), lists cut into parts (#4465), variables that get a new collection (#4479),
+/// lists a function called in the loop fills (#4482);
 /// dictionaries and sets that lose keys, in the order of .NET's slots (#4441); tuples compared with literals (#4440).
 /// </summary>
 internal static class GoLoopCases {
@@ -41,6 +42,12 @@ internal static class GoLoopCases {
       public static int[] Parts(int[] a, int n) { var l = new List<int>(a); var r = new List<int>(); foreach (var part in Cut(l, n)) { r.Add(-part.Count); foreach (var x in part) r.Add(x); } foreach (var x in l) { var o = new List<int>(); _held = o; o.Add(x + n); r.Add(_held[0]); r.Add(Kept(x)); } return r.ToArray(); }
       private static List<int> _held;
       private static int Kept(int x) { var r = new List<int>(); _held = r; r.Add(x); r.Add(x); return _held.Count * 10 + _held[0]; }
+      private static void Put(List<int> o, int x) { o.Add(x); if (x % 3 == 0) Put(o, x + 1); }
+      private static void Flush(List<int> run, List<int> o) { if (run.Count == 0) return; o.Add(-run.Count); foreach (var x in run) o.Add(x); run.Clear(); }
+      private static void Copy(List<int> a, List<int> b, int k) { foreach (var x in a) b.Add(x * k); if (k > 1) Copy(b, new List<int>(), k - 1); b.Add(k); }
+      public static int[] Helped(int[] a, int n) { var l = new List<int>(a); var o = new List<int>(); foreach (var x in l) { Put(o, x + n); o.Add(l.Count); } return o.ToArray(); }
+      public static int[] Runs(int[] a, int n) { var run = new List<int>(); var o = new List<int>(); foreach (var x in a) { run.Add(x); if (run.Count > n || x == 9) Flush(run, o); } Flush(run, o); Copy(o, run, n); Flush(run, o); return o.ToArray(); }
+      public static int[] Shared(int[] a, int n) { var run = new List<int>(); var o = new List<int>(); void Write() { foreach (var x in run) Put(o, x); run = new List<int> { n }; } foreach (var x in a) { run.Add(x); if (x > n) Write(); } Write(); Write(); return o.ToArray(); }
       public static int[] Renewed(int[] a, int n) { var l = new List<int>(a); var r = new List<int>(); foreach (var x in l) { r.Add(x); if (x >= n) { l = new List<int>(l); l.Add(x); if (l.Count > 6) l.RemoveAt(0); r.Add(l.Count); } else if (x > 1) { l = new List<int> { x, n }; l.Add(r.Count); } } foreach (var x in l) r.Add(-x); return r.ToArray(); }
       public static int RenewedMap(int n) { var d = new Dictionary<int, int>(); d[1] = n; d[2] = 6; d[n] = 4; var s = 0; foreach (var p in d) { s = s * 10 + p.Value; d = new Dictionary<int, int>(); d[p.Key] = s; d[9] = 1; } foreach (var p in d) s = s * 3 + p.Key + p.Value; return s; }
       public static int MapParts(int n) { var d = new Dictionary<int, int>(); d[1] = n; d[2] = 6; d[n] = 4; d[8] = 3; var all = new List<Dictionary<int, int>>(); var part = new Dictionary<int, int>(); foreach (var p in d) { if (part.Count == 2) { all.Add(part); part = new Dictionary<int, int>(); } part[p.Key] = p.Value; } all.Add(part); var s = 0; foreach (var q in all) { s = s * 10 + q.Count; foreach (var p in q) s = s * 7 + p.Key + p.Value; } return s; }
@@ -83,7 +90,7 @@ internal static class GoLoopCases {
   /// <summary>The calls of <see cref="Changes"/>: the change at the first step, at the last, at one between and at none.</summary>
   public static IReadOnlyList<PrototypeCall> ChangeCalls { get; } = [
     .. new[] { "Steps", "Named", "Counted", "Map", "Set", "Inverse", "Counter", "Looked", "Operands", "MapParts", "RenewedMap" }.SelectMany(method => new[] { -2, 0, 4, 5, 6, 9 }.Select(number => new PrototypeCall(method, [number]))),
-    .. new[] { "Break", "At", "Return", "Throw", "Deep", "Own", "Called", "Parts", "Renewed" }.SelectMany(method => _arrays.SelectMany(array => new[] { 0, 1, 4, 5, 6, 8 }.Select(number => new PrototypeCall(method, [array, number]))))
+    .. new[] { "Break", "At", "Return", "Throw", "Deep", "Own", "Called", "Parts", "Renewed", "Helped", "Runs", "Shared" }.SelectMany(method => _arrays.SelectMany(array => new[] { 0, 1, 4, 5, 6, 8 }.Select(number => new PrototypeCall(method, [array, number]))))
   ];
 
   /// <summary>The calls of <see cref="Slots"/>: no key taken, one and all of them; keys that are absent; one added twice.</summary>

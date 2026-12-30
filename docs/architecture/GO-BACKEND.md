@@ -192,7 +192,8 @@ is the first statement to name it and stands among the same ones
 `var t *string` stands right in front of it (#3960). It stays outside a loop whose pass may read what one before wrote,
 or that keeps its address or a closure of it. A choice inside a value sets the variable itself: where nothing but
 `r = t` reads the temporary of an `if`, its arms set `r`, and an `else` that holds one `if` alone is `else if`
-(#3959, `Passes/GoHandedValues.cs`). An `else` behind an arm that returns, panics or jumps is left out and its
+(#3959, `Passes/GoHandedValues.cs`). An arm that keeps the
+variable, `_ => r`, is none: `go vet` reports `r = r` (#4483, `Passes/GoIdleAssignments.cs`). An `else` behind an arm that returns, panics or jumps is left out and its
 statements follow outdented, unless they declare a name of the block around (#3961, `Passes/GoOutdentedElse.cs`). A choice
 between a variable or a field and the constant it equals, `if u != "" { r = u } else { r = "" }`, is `r = u`, and
 `return u` for `if u != nil { return u }` in front of `return nil` (#3972, `Passes/GoOwnValues.cs`); not of floats, where
@@ -630,6 +631,22 @@ Nor is a change through a variable that only ever gets collections made on the s
 closure captures the variable or a call gets it by reference: where the loop goes over a parameter nothing writes or over
 another such variable, where the variable is declared in the loop, and in a function the loop calls. So
 `if (part.Count == k) { all.Add(part); part = new List<int>(); } part.Add(x);`, Kotlin's `chunked`, stands in a `range`.
+The same holds for two such variables closures share, whoever runs the change (#4482, `Writing/GoApartLists.cs`), and for
+two parameters nothing writes of a function only the module calls, where every call gives two collections that are never
+one. A function called in the loop may change a list through a parameter that no call the loop reaches gives the
+collection looped over, as long as the loop reaches no function value, cursor or lazy sequence:
+
+```go
+func flush(run, o *[]uint8) {
+	*o = append(*o, uint8(len(*run)))
+	for _, b := range *run {
+		*o = append(*o, b)
+	}
+	*run = (*run)[:0]
+}
+```
+
+One call `flush(&l, &l)` anywhere in the module, or a public `Flush`, and the loop is `PLY2160`.
 A loop that counts up to a length, a key that is looked up and an operand that is read first may be of that very
 collection, so for them its changes count.
 
