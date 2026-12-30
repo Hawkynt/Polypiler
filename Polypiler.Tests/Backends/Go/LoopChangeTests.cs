@@ -1,0 +1,84 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core.Backends.Go;
+using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
+
+namespace Polypiler.Tests.Backends.Go;
+
+/// <summary>
+/// Checked loops in Go (#4439): refused where a step may come behind a change of the collection, a plain loop where
+/// none does. <c>GoLookupSteps</c> runs <see cref="GoLoopCases"/> against .NET.
+/// </summary>
+[TestFixture]
+public sealed class LoopChangeTests {
+
+  private static string[] Problems(string members)
+    => [.. GoEmitter.Check(PrototypeFixture.Import("S.cs", $"using System; using System.Collections.Generic; public class N {{ public int V; }} public static class S {{ {members} }}"), GoProfile.Default).Select(problem => problem.ToString())];
+
+  private static string[] InLoop(string body) => Problems($"private static void Grow(List<int> l) {{ l.Add(1); }} private static bool More(List<int> l) {{ l.Add(1); return true; }} public static int F(List<int> l, int n) {{ var s = 0; foreach (var x in l) {{ {body} }} return s + l.Count; }}");
+
+  // Rows 1, 2 and 6.
+  [TestCase("if (x > n) { l.Add(x); break; }", TestName = "Go checked loop: a change, then break")]
+  [TestCase("if (x > n) { l.Add(x); return 5; }", TestName = "Go checked loop: a change, then return")]
+  [TestCase("if (x > n) { l.Add(x); throw new InvalidOperationException(\"x\"); }", TestName = "Go checked loop: a change, then throw")]
+  [TestCase("if (x > n) return l.Remove0();", TestName = "Go checked loop: a change in what is returned")]
+  [TestCase("if (x > n) { Grow(l); s += x; if (s > 9) s--; l[0] = s; break; }", TestName = "Go checked loop: statements between the change and the jump")]
+  [TestCase("if (x > n) { s++; if (x > 9) { l.Clear(); break; } s += 2; }", TestName = "Go checked loop: two conditions deep")]
+  [TestCase("if (x > n) s++; else { l.Clear(); break; }", TestName = "Go checked loop: in the other arm")]
+  [TestCase("if (x > n) { l.Add(1); break; } if (x < 0) { l.Add(2); return 1; } s += x;", TestName = "Go checked loop: two changes that leave")]
+  [TestCase("l.Add(x); break;", TestName = "Go checked loop: one step only")]
+  [TestCase("if (x > n) { l.Add(1); while (s < 5) { s++; if (s == 3) break; } break; }", TestName = "Go checked loop: a loop of its own before the jump")]
+  public void AChangeThatLeaves_IsNoneForTheLoop(string body)
+    => Assert.That(InLoop(body.Replace("l.Remove0()", "(More(l) ? 1 : 0)", StringComparison.Ordinal)), Is.Empty);
+
+  // Row 5 and the last of row 6.
+  [TestCase("if (x > n) l.Add(x);", TestName = "Go checked loop: a change and a step")]
+  [TestCase("l.Add(x); if (x > n) break;", TestName = "Go checked loop: a change in front of a condition")]
+  [TestCase("if (x > n) { l.Add(x); if (s > 3) continue; break; }", TestName = "Go checked loop: continue between the change and the jump")]
+  [TestCase("if (x > n) { try { l.Add(x); s /= n; } catch (DivideByZeroException) { s = 1; } }", TestName = "Go checked loop: a change in a try")]
+  [TestCase("if (x > n) { l.Add(x); try { s /= n; } catch (DivideByZeroException) { s = 1; } break; }", TestName = "Go checked loop: a try between the change and the jump")]
+  [TestCase("while (s < 5) { s++; l.Add(x); break; }", TestName = "Go checked loop: the break of an inner loop")]
+  [TestCase("if (More(l)) s++;", TestName = "Go checked loop: a change in a condition")]
+  [TestCase("if (x > n) { s++; if (x > 9) l.Clear(); s += 2; }", TestName = "Go checked loop: two conditions deep and a step")]
+  [TestCase("if (x > n) s++; else l.Clear();", TestName = "Go checked loop: in the other arm and a step")]
+  public void AStepBehindAChange_IsRefused(string body) => Assert.That(InLoop(body), Has.One.Items.And.All.Contain("PLY2160").And.All.Contain("a checked loop over a list<i32>"));
+
+  private const string Loop = "var s = 0; foreach (var x in l) s += g(x); return s; }";
+
+  // Row 1 and the first of row 3: what the functions of the module do is known.
+  [TestCase("private static int T(int x) => x + 1; public static int F(List<int> l) { Func<int, int> g = T; " + Loop, TestName = "Go function value: a method")]
+  [TestCase("public static int F(List<int> l) { var c = 0; Func<int, int> g = x => c += x; " + Loop, TestName = "Go function value: a lambda with a variable")]
+  [TestCase("public static int F(List<int> l) { var o = new List<string>(); Func<int, int> g = x => { o.Add(\"a\"); return x; }; " + Loop, TestName = "Go function value: a change of another list")]
+  [TestCase("public static int F(List<int> l) { Func<int, int> g = x => x; Action a = () => l.Add(1); a(); " + Loop, TestName = "Go function value: another number of parameters")]
+  public void AFunctionOfTheModule_ChangesWhatItsBodyDoes(string members) => Assert.That(Problems(members), Is.Empty);
+
+  // Rows 3 and 4.
+  [TestCase("private static void Grow(List<int> l) { l.Add(1); } public static int F(List<int> l) { Func<int, int> g = x => { Grow(l); return x; }; " + Loop, TestName = "Go function value: a lambda that changes the list by a call")]
+  [TestCase("public static int F(List<int> l, bool b) { Func<int, int> g = x => x; if (b) g = x => { l.Add(x); return x; }; " + Loop, TestName = "Go function value: one of two changes the list")]
+  [TestCase("public static int F(List<int> l) { Func<int, int, int> h = (a, b) => { l.Add(a); return b; }; Func<int, int> g = x => h(x, x); " + Loop, TestName = "Go function value: one that calls another")]
+  [TestCase("public static int F(List<int> l, Func<int, int> g) { " + Loop, TestName = "Go function value: from the caller")]
+  [TestCase("public static int F(List<int> l, List<Func<int, int>> gs) { var g = gs[0]; " + Loop, TestName = "Go function value: in a list from the caller")]
+  [TestCase("public static Func<int, int> Give() => x => x; public static int F(List<int> l) { var g = Give(); " + Loop, TestName = "Go function value: of a type a public function gives")]
+  [TestCase("private sealed class H { public Func<int, int> G = x => x; } public static int F(List<int> l) { var g = new H().G; " + Loop, TestName = "Go function value: in a field")]
+  [TestCase("public sealed class K { public int S; public K(List<int> l, Func<int, int> g) { foreach (var x in l) this.S += g(x); } } public static int F(List<int> l) => new K(l, x => x).S;", TestName = "Go function value: from the caller of a constructor")]
+  [TestCase("public sealed class K { public int Sum(List<int> l, Func<int, int> g) { " + Loop + " } public static int F(List<int> l) => new K().Sum(l, x => x);", TestName = "Go function value: from the caller of a method")]
+  [TestCase("public interface I { Func<int, int> Give(); } public static int F(List<int> l, I i) { var g = i.Give(); " + Loop, TestName = "Go function value: from an interface nothing implements")]
+  public void AFunctionThatMayChangeTheList_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
+
+  [TestCase("Dictionary<int, int>", "d[p.Key + 1] = 2;", "foreach (var p in d)", TestName = "Go checked loop: a map")]
+  [TestCase("HashSet<int>", "d.Add(p + 1);", "foreach (var p in d)", TestName = "Go checked loop: a set")]
+  public void AMapThatGrows_IsTheSame(string type, string change, string loop) {
+    var head = $"public static int F({type} d, int n) {{ {loop} if (n > 3) {{ {change} ";
+    Assert.That(Problems(head + "break; } return d.Count; }"), Is.Empty);
+    Assert.That(Problems(head + "} return d.Count; }"), Has.One.Items.And.All.Contain("PLY2160").And.All.Contain("may insert"));
+  }
+
+  /// <summary>A function value whose body is not in the module, or which a virtual call selects, may do anything.</summary>
+  [Test]
+  public void ABoundVirtualMethod_IsNotKnown()
+    => Assert.That(Problems("private class B { public virtual int G(int x) => x; } public static int F(List<int> l) { Func<int, int> g = new B().G; " + Loop), Has.Some.Contains("PLY2160"));
+
+}
