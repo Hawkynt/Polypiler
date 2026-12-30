@@ -79,6 +79,39 @@ public sealed class PowerBasicFilePositionTests {
     Assert.That(Run(program), Is.EqualTo(" 2  5\n 10  10\nYXcend\nXc"));
   }
 
+  private const string Items = "DIM v AS SHARED INTEGER\nv = 1\n";
+
+  private const string Functions = "END\nFUNCTION T%(n%)\nn% = n% + 2\nT% = n%\nEND FUNCTION\nFUNCTION Bump%\nv = v + 1\nBump% = v\nEND FUNCTION\n";
+
+  // The value an item passes by reference is made after the items before it are written, and before its own.
+  [TestCase("PRINT TAB(T%(v + 1)); \"x\"", "   x")]
+  [TestCase("PRINT \"a\"; TAB(T%(v + 1)); \"x\"", "a  x")]
+  [TestCase("PRINT \"a\"; SPC(T%(v + 1)); \"x\"", "a    x")]
+  [TestCase("PRINT v; TAB(Bump% + 6); v", " 1      2")]
+  [TestCase("PRINT v; SPC(Bump%); v", " 1    2")]
+  [TestCase("PRINT v; SPC(T%(Bump% + 0)); v", " 1      2")]
+  [TestCase("PRINT T%(v + 1); T%(v + 2), v", " 4  5          1")]
+  [TestCase("PRINT v; T%(Bump% + 0); v", " 1  4  2")]
+  public void Print_EvaluatesItsItemsInTheirOrder(string print, string expected)
+    => Assert.That(Run(Items + print + "\n" + Functions), Is.EqualTo(expected));
+
+  [TestCase("PRINT \"a\"; SPC(LOF(9)); \"b\"", "aError 52")]
+  [TestCase("PRINT \"a\"; TAB(LOF(9)); \"b\"", "aError 52")]
+  [TestCase("PRINT \"a\"; LOF(9)", "aError 52")]
+  public void Print_WritesTheItemsBeforeAnErrorOfAnyItem(string print, string expected)
+    => Assert.That(Run(Items + print + "\n" + Functions), Is.EqualTo(expected));
+
+  // The number of the file is evaluated once, before the items.
+  [TestCase("PRINT #Bump% - 1, \"a\"; T%(1); T%(v + 1)", "[a 3  5 ][] 2")]
+  [TestCase("PRINT #v, \"a\"; Bump%; \"b\"", "[a 2 b][] 2")]
+  [TestCase("PRINT #v, \"a\"; TAB(Bump% + 2); \"b\"", "[a  b][] 2")]
+  [TestCase("PRINT #T%(v - 2), \"a\"; T%(1); \"b\"", "[a 3 b][] 1")]
+  public void PrintToAFile_EvaluatesItsNumberOnce(string print, string expected) {
+    var program = Items + "OPEN \"1.TXT\" FOR OUTPUT AS #1\nOPEN \"2.TXT\" FOR OUTPUT AS #2\n" + print + "\nCLOSE\n"
+      + "FOR i% = 1 TO 2\nOPEN \"\" + CHR$(48 + i%) + \".TXT\" FOR INPUT AS #1\na$ = \"\"\nIF LOF(1) THEN LINE INPUT #1, a$\nCLOSE #1\nPRINT \"[\"; a$; \"]\";\nNEXT\nPRINT v\n" + Functions;
+    Assert.That(Run(program), Is.EqualTo(expected));
+  }
+
   [TestCase("", " 0  5  5")]
   [TestCase("CLOSE #1\nOPEN \"A.TXT\" FOR APPEND AS #1\n", " 0  5  5")]
   [TestCase("CLOSE #1\nOPEN \"A.TXT\" FOR APPEND AS #1\nPRINT #1, \"de\"\n", " 0  9  9")]

@@ -178,12 +178,14 @@ but the first, statements included.
 
 ## Output
 
-`PRINT` writes a number as `STR$` does, with a space after it; `;` and `,` separators, `TAB` and `SPC`
-are honoured, and a program that uses zones, `TAB` or `SPC` tracks its output column. The text of a
-real follows PB-Compiler's runtime: a sign slot, no leading zero, the exponent form below 1E-7 and
-from 1E7 (`SINGLE`) or 1E15 (`DOUBLE`) on. The helpers that do this - `LEFT$`, `MID$`, `INSTR`, `VAL`,
-the number layout, the zones - are written in PowerBASIC in `Lowering/PbHelpers.cs`, after
-PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program where it calls them.
+`PRINT` writes a number as `STR$` does, with a space after it, and the items before one that may raise
+an error or change a variable before that one is evaluated, as PowerBASIC 3.50 prints them (#4104); `;`
+and `,` separators, `TAB` and `SPC` are honoured, and a program that uses zones, `TAB` or `SPC` tracks
+its output column. The text of a real follows PB-Compiler's runtime: a sign slot, no leading zero, the
+exponent form below 1E-7 and from 1E7 (`SINGLE`) or 1E15 (`DOUBLE`) on. The helpers that do this -
+`LEFT$`, `MID$`, `INSTR`, `VAL`, the number layout, the zones - are written in PowerBASIC in
+`Lowering/PbHelpers.cs`, after PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program
+where it calls them.
 
 ## Files
 
