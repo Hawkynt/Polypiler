@@ -186,12 +186,6 @@ public sealed class PowerBasicDifferentialTests {
   private static readonly string[] ListMethods = ["ListOps", "Grow", "Element", "Write", "InsertAt", "RemoveLastOfEmpty", "Copies", "Words", "Boxes", "ModifyWhileEnumerating", "Passes", "Widened"];
 
   /// <summary>
-  /// The lists of the collections fixture (#2546): handles into a store per element type - growth,
-  /// insertion, removal, search, copies to and from arrays, lists of strings and of objects, and loops
-  /// that see a change of the list - each call with the outcome the C# compiler's build and the
-  /// interpreter give it.
-  /// </summary>
-  /// <summary>
   /// #2832: ECMA-262's ToInt32 and ToUint32 of numbers on each side of every boundary - the fraction, 2^31,
   /// 2^32, 2^53, 2^84 and beyond, the subnormals, the zeros, the infinities and NaN - agree with the interpreter
   /// whose ToWord the vectors of <c>spec/intrinsics/floatmath/toint32.yaml</c> check.
@@ -296,8 +290,9 @@ public sealed class PowerBasicDifferentialTests {
   }
 
   /// <summary>
-  /// #3587: a copy between views, a fill of a part and an array of a part, in range, at the ends and outside
-  /// them, which throws an argument out of range before anything is written, agree with the interpreter's.
+  /// #3587: a copy between views, one into a slice of a view, a fill of a part and an array of a part, in range,
+  /// at the ends and outside them, which throws an argument out of range before anything is written, agree with
+  /// the interpreter's.
   /// </summary>
   [TestCase("pb35")]
   [TestCase("pb36")]
@@ -308,6 +303,8 @@ public sealed class PowerBasicDifferentialTests {
     var module = new IrModule("Views", [
       new IrFunction("CopyInto", true, IrType.Void, [a, b, s], [], new IrBlock([
         new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [View(a), View(b, new IrLocalRef(s))]))])),
+      new IrFunction("CopyIntoSlice", true, IrType.Void, [a, b, s, l], [], new IrBlock([
+        new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [View(a), new IrIntrinsic(IrIntrinsicOp.Slice, IrType.Span(IrType.U8), [View(b, new IrLocalRef(s)), new IrLocalRef(l)])]))])),
       new IrFunction("FillPart", true, IrType.Void, [a, s, l], [], new IrBlock([
         new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewFill, IrType.Void, [View(a, new IrLocalRef(s), new IrLocalRef(l)), new IrConst(IrType.U8, 9)]))])),
       new IrFunction("PartOf", true, bytes, [a, s], [], new IrBlock([
@@ -319,6 +316,8 @@ public sealed class PowerBasicDifferentialTests {
     List<PrototypeCall> calls = [
       new("CopyInto", [new byte[] { 7, 8 }, Four(), 0]), new("CopyInto", [new byte[] { 7, 8 }, Four(), 2]), new("CopyInto", [new byte[] { 7, 8 }, Four(), 3]),
       new("CopyInto", [new byte[] { 7, 8 }, Four(), 5]), new("CopyInto", [new byte[] { 7, 8 }, Four(), -1]), new("CopyInto", [Array.Empty<byte>(), Four(), 4]),
+      new("CopyIntoSlice", [new byte[] { 7, 8 }, Four(), 1, 1]), new("CopyIntoSlice", [new byte[] { 7, 8 }, Four(), 1, 2]), new("CopyIntoSlice", [new byte[] { 7, 8 }, Four(), 1, 4]),
+      new("CopyIntoSlice", [new byte[] { 7, 8 }, Four(), 1, -1]), new("CopyIntoSlice", [Array.Empty<byte>(), Four(), 1, 3]),
       new("FillPart", [Four(), 1, 2]), new("FillPart", [Four(), 0, 4]), new("FillPart", [Four(), 4, 0]), new("FillPart", [Four(), 3, 2]), new("FillPart", [Four(), -1, 1]), new("FillPart", [Four(), 1, -1]),
       new("PartOf", [Four(), 0]), new("PartOf", [Four(), 3]), new("PartOf", [Four(), 4]), new("PartOf", [Four(), 5])
     ];
@@ -376,7 +375,7 @@ public sealed class PowerBasicDifferentialTests {
 
   /// <summary>
   /// #3742: the test of a regular expression over one class and ECMA-262 <c>parseInt</c> - white space, signs,
-  /// the <c>0x</c> prefix, every radix's ends, no digits and a radix outside 2 to 36 - agree with the interpreter.
+  /// the <c>0x</c> prefix, every radix's ends, no digits, a radix outside 2 to 36 and numbers past 64 bits - agree with the interpreter.
   /// </summary>
   [TestCase("pb35")]
   [TestCase("pb36")]
@@ -387,13 +386,17 @@ public sealed class PowerBasicDifferentialTests {
     IrFunction Parse(string name, int? radix) => Of(name, IrType.F64,
       new IrIntrinsic(IrIntrinsicOp.ParseIntEcma, IrType.F64, radix is { } r ? [new IrLocalRef(s), new IrConst(IrType.I32, r)] : [new IrLocalRef(s)]));
     var module = new IrModule("Texts", [
-      Test("Hex", "^[0-9A-Fa-f]*$"), Test("Two", "^[a-c]{2,}$"), Test("Quote", "[x\"]"),
+      Test("Hex", "^[0-9A-Fa-f]*$"), Test("Two", "^[a-c]{2,}$"), Test("Quote", "[x\"]"), Test("Low", "^[\\x00-\\xa0]*$"),
       Parse("P", null), Parse("P2", 2), Parse("P10", 10), Parse("P16", 16), Parse("P36", 36), Parse("P1", 1), Parse("P37", 37)
     ]);
     var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
     var translated = PowerBasicFixtures.Translate(module, profile);
     Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
-    string[] texts = ["", "00ff", "0g", "ABCdef09", "a", "ab", "abd", "x", "say \"", "none", "42", "  -17", "+8", "\t\n 12z", "0x1F", "0X1f", "-0x10", "ff", "zz", "101", "102", "Zz", "-0", "-", "9007199254740993", "0x"];
+    string[] texts = ["", "00ff", "0g", "ABCdef09", "a", "ab", "abd", "x", "say \"", "none", "42", "  -17", "+8", "\t\n 12z", "0x1F", "0X1f", "-0x10", "ff", "zz", "101", "102", "Zz", "-0", "-", "9007199254740993", "0x",
+      // Past 64 bits: half a unit of the last place with and without a digit behind it, rounded once in every exact radix.
+      "10000000000000800000000000", "10000000000000800000000001", "10000000000001800000000000", "90071992547409930000000000000000000", "90071992547409930000000000000000001",
+      "1" + new string('0', 52) + "1" + new string('0', 20), "1" + new string('0', 52) + "1" + new string('0', 20) + "1",
+      new string('z', 40), "1" + new string('0', 200)];
     var calls = texts.SelectMany(text => module.Functions.Select(function => new PrototypeCall(function.Name, [text]))).ToList();
     var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
     var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
@@ -432,6 +435,12 @@ public sealed class PowerBasicDifferentialTests {
     Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
   }
 
+  /// <summary>
+  /// The lists of the collections fixture (#2546): handles into a store per element type - growth,
+  /// insertion, removal, search, copies to and from arrays, lists of strings and of objects, and loops
+  /// that see a change of the list - each call with the outcome the C# compiler's build and the
+  /// interpreter give it.
+  /// </summary>
   [TestCase("pb35")]
   [TestCase("pb36")]
   public void ListFixture_Interpreter_AndCompiledFixture_Agree(string dialect) {

@@ -52,7 +52,8 @@ public sealed class JvmConversionCallTests {
 
   private static IEnumerable<IrExpr> Nodes(IrModule module) => module.Functions.Where(function => function.Name == "f").SelectMany(function => IrTree.Nodes(function.Body));
 
-  private static bool Calls(IrModule module) => Nodes(module).OfType<IrCall>().Any(call => call.Function == "conv");
+  /// <summary>Whether <c>f</c> calls the conversion, or its copy for whole numbers (#3957).</summary>
+  private static bool Calls(IrModule module) => Nodes(module).OfType<IrCall>().Any(call => call.Function is "conv" or "conv$whole");
 
   private static bool HasFloats(IrModule module) => Nodes(module).Any(node => node.Type == IrType.F64);
 
@@ -79,10 +80,16 @@ public sealed class JvmConversionCallTests {
     Assert.That(HasFloats(legal), Is.False, what);
   }
 
-  private static void Stays(IrModule module, string what) => Assert.That(Calls(Checked(module)), Is.True, what);
+  /// <summary>Holds a module whose call is no conversion: O0006 may write it in place, once the function takes an integer (#3957).</summary>
+  private static void Stays(IrModule module, string what) {
+    Checked(module);
+    Assert.That(Calls(Legal(module, _uncalled)), Is.True, what);
+  }
+
+  private static readonly TargetPassOptions _uncalled = new() { Disabled = new HashSet<string> { "O0006" } };
 
   /// <summary>Test design 1 and 2.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void ATreeOfWholeNumbers_IsComputedWithIntegers() => Assert.Multiple(() => {
     var less = Bin(IrBinaryOp.Less, R(_a), R(_b));
     IsOnIntegers(Module(_toUint32, Bin(IrBinaryOp.Add, Float(R(_a)), Float(R(_b)))), "a sum");
@@ -121,7 +128,7 @@ public sealed class JvmConversionCallTests {
   });
 
   /// <summary>Test design 4.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void AnArgumentOfOtherNumbers_StaysACall() => Assert.Multiple(() => {
     var less = Bin(IrBinaryOp.Less, R(_a), R(_b));
     Stays(Module(_toUint32, Bin(IrBinaryOp.Add, Float(R(_a)), F64(0.5))), "a fraction");
@@ -137,7 +144,7 @@ public sealed class JvmConversionCallTests {
   });
 
   /// <summary>Test design 5.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void AFunctionThatDoesMore_IsCalled() => Assert.Multiple(() => {
     Stays(Module(Converting(IrType.I32, Bin(IrBinaryOp.Xor, ToInt32(R(_v)), ToInt32(R(_v)))), _sum), "reads it twice");
     Stays(Module(Converting(IrType.I32, I(3)), _sum), "never reads it");
@@ -146,7 +153,8 @@ public sealed class JvmConversionCallTests {
     Stays(Module(Converting(IrType.I32, Bin(IrBinaryOp.Add, ToInt32(R(_v)), I(1))), _sum), "adds");
     Stays(Module(Function("conv", IrType.U32, [_v], new IrAssign(_v, F64(1)), new IrReturn(Unsigned(ToInt32(R(_v))))), _sum), "writes it");
     Stays(Module(Function("conv", IrType.I32, [_v, _w], new IrReturn(ToInt32(R(_v)))), _sum, _sum), "takes two");
-    Stays(Module(Function("conv", IrType.I32, [_i], new IrReturn(R(_i))), R(_i)), "takes an integer");
+    // O0006 writes a function of integers that is no more than one operator (#3652); O0030 leaves it.
+    Assert.That(Calls(Legal(Module(Function("conv", IrType.I32, [_i], new IrReturn(R(_i))), R(_i)), _uncalled)), Is.True, "takes an integer");
   });
 
   /// <summary>Test design 6: the number that does not fit traps where the call did.</summary>
@@ -158,7 +166,7 @@ public sealed class JvmConversionCallTests {
   }
 
   /// <summary>Test design 7.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void EveryFormOfAConversion_IsSeenThrough() => Assert.Multiple(() => {
     IsOnIntegers(Module(Converting(IrType.I32, ToInt32(R(_v))), _sum), "ToInt32");
     IsOnIntegers(Module(Converting(IrType.U32, new IrIntrinsic(IrIntrinsicOp.ToUint32, IrType.U32, [R(_v)])), _sum), "ToUint32");

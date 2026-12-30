@@ -190,13 +190,7 @@ internal sealed class JvmModuleNames {
       this._declNames[decl] = candidate;
     }
 
-    IEnumerable<IrType> Types(IrFunction function) => function.Parameters.Concat(function.Locals).Select(local => local.Type).Append(function.ReturnType)
-      .Concat(IrTree.Nodes(function.Body).OfType<IrExpr>().Select(expression => expression.Type));
-
-    foreach (var union in module.Globals.Select(global => global.Type).Concat(module.Functions.SelectMany(Types)).Select(type => type.UnionType).OfType<IrUnionType>()) {
-      if (this._unions.ContainsKey(union))
-        continue;
-
+    foreach (var union in IrUnions.Named(module)) {
       var simple = string.Join("Or", union.Members.Select(ReadableName));
       var candidate = this.ModuleInternalName + "$" + simple;
       for (var number = 2; !used.Add(candidate); ++number)
@@ -412,6 +406,9 @@ internal sealed class JvmModuleNames {
     // An optional reference is the reference itself, null for none (#1756).
     if (type.IsOptional && type.Underlying!.IsOptionalReference)
       return this.ReferenceInternalName(type.Underlying);
+    // So is an optional arbitrary-precision integer, which is no primitive a box holds (#2850).
+    if (type is { IsOptional: true, Underlying.IsBigInt: true })
+      return JvmTypeMapper.BigIntegerClass;
     if (type.IsOptional)
       return type.Underlying!.IsStruct ? this.DeclarationInternalName(type.Underlying.Declaration!) : JvmTypeMapper.BoxInfo(type.Underlying).BoxInternalName;
     if (type.IsArray)

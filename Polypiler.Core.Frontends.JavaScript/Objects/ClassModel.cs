@@ -35,13 +35,19 @@ internal sealed record ClassField(string Key, Variable Variable, Node? Initializ
   public string? Stated { get; init; }
 
   /// <summary>
-  /// <c>undefined</c>, which a field declaration without a value gives the field when the constructor starts (#2375),
-  /// or <see langword="null"/> for a field with a value or none declared.
+  /// <c>undefined</c>, which a field declaration without a value gives the field when the constructor starts (#2375), as does a
+  /// field that code the constructor runs may read before the constructor assigns it (#3432); <see langword="null"/> for any other field.
   /// </summary>
   public Node? Undefined { get; set; }
 
   /// <summary>What the constructor stores into the field first: its value, <c>undefined</c> where it has none, or <see langword="null"/>.</summary>
   public Node? Start => this.Initializer ?? this.Undefined;
+
+  /// <summary>
+  /// Whether a store outside the constructor adds the field, <c>tests[i].key = k</c> (#2378), or a copy of the keys of an object
+  /// takes it from such a field: an object the store never reached has the field, which holds undefined, and lacks the key.
+  /// </summary>
+  public bool IsLate { get; set; }
 
   /// <summary>Whether the field is private, <c>#name</c>.</summary>
   public bool IsPrivate => this.Key.StartsWith('#');
@@ -73,6 +79,16 @@ internal sealed record ClassField(string Key, Variable Variable, Node? Initializ
   /// tells the two apart (#2792); <see langword="null"/> for any other field.
   /// </summary>
   public IrField? Kind { get; set; }
+
+  /// <summary>Whether an object of the class says that it lacks the key: a <c>delete</c> of the file may remove it, or a copy asks for one a store adds later (#3834).</summary>
+  public bool Deletable { get; set; }
+
+  /// <summary>
+  /// The field beside it in the IR that says whether a <c>delete</c> removed the key, which a store gives back (#3834): false
+  /// as the object is made, true for a key a store adds later, a literal lacks or a copy has yet to take. Only a class a
+  /// <c>delete</c> or such a copy reaches pays for it; <see langword="null"/> for any other field.
+  /// </summary>
+  public IrField? Deleted { get; set; }
 
 }
 
@@ -146,6 +162,33 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   public IrConstructor? Creator { get; set; }
 
   /// <summary>
+  /// Whether the class has no constructor down to a native error it derives from (#3677): JavaScript's implicit
+  /// <c>constructor(...args) { super(...args); }</c> hands the error its message, or its message and <c>{ cause }</c>,
+  /// so the class has a constructor of each of those arities a <c>new</c> or a <c>super(…)</c> of the file uses.
+  /// </summary>
+  public bool Forwards => !this.IsLibrary && this.Initial is null && this.RecordKeys is null && !this.IsValue && this.Lineage.Any(type => type.IsLibrary);
+
+  /// <summary>
+  /// The constructors of a class that <see cref="Forwards"/> beyond <see cref="Creator"/>, which takes the message, by how many
+  /// arguments they pass on: 2, the message and the cause. No argument is the message "", as of <c>new Error()</c>.
+  /// </summary>
+  public SortedDictionary<int, IrConstructor> Forwarding { get; } = [];
+
+  /// <summary>The constructor of a class that <see cref="Forwards"/> taking a number of arguments, made where first used, with the one of its base it calls.</summary>
+  public IrConstructor CreatorOf(int arity) {
+    if (arity == 1)
+      return this.Creator!;
+
+    if (!this.Forwarding.TryGetValue(arity, out var made))
+      this.Forwarding[arity] = made = new IrConstructor($"{this.Creator!.Function}{arity}");
+
+    if (this.Base is { Forwards: true } @base)
+      @base.CreatorOf(arity);
+
+    return made;
+  }
+
+  /// <summary>
   /// For the class of the members of a frozen object of records (#1371), the values of each member, in
   /// the order of the fields; <see langword="null"/> for a class of the file. Its fields are read-only,
   /// and its constructor takes one parameter per field.
@@ -169,8 +212,14 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
   /// <summary>Whether the file declares no such class: it is synthesized for a record or an extension.</summary>
   public bool IsSynthesized => this.RecordKeys is not null || this.IsExtension;
 
-  /// <summary>The keys of an object of the class in the order <c>Object.keys</c> gives them: a record's in its order, otherwise the fields that are no private ones, the base class first.</summary>
-  public IReadOnlyList<string> Keys => this.RecordKeys ?? [.. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => !item.IsPrivate).Select(item => item.Key)];
+  /// <summary>
+  /// The keys of an object of the class in the order <c>Object.keys</c> gives them: a record's in its order, and after them a
+  /// field a store adds to the objects of a class it derives from (#2378), <c>tests[i].key = k</c>, which every object of the
+  /// class holds as the objects of that class do; otherwise the fields that are no private ones, the base class first.
+  /// </summary>
+  public IReadOnlyList<string> Keys => this.RecordKeys is { } record
+    ? [.. record, .. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => item.IsLate && !record.Contains(item.Key)).Select(item => item.Key)]
+    : [.. this.Lineage.Reverse().SelectMany(ancestor => ancestor.Fields).Where(item => !item.IsPrivate).Select(item => item.Key)];
 
   /// <summary>
   /// Whether the class is that of a <c>@typedef {Object}</c> (#1409): its fields are read-only, its
@@ -180,6 +229,12 @@ internal sealed class ClassModel(string name, Node declaration, IrClassType? lib
 
   /// <summary>Whether the fields are read-only and the constructor takes one value per field: the class of a frozen object's members or of a typedef.</summary>
   public bool IsValue => this.Frozen is not null || this.IsTypedef;
+
+  /// <summary>
+  /// Whether the top level hands the class or its prototype to other code - <c>Object.assign(C.prototype, …)</c>,
+  /// <c>const p = C.prototype</c>, <c>mix(C)</c> - which may give it members that <see cref="Members"/> does not list (#3691).
+  /// </summary>
+  public bool IsHandedOn { get; set; }
 
   /// <summary>Why the class cannot be imported whatever its members are, or <see langword="null"/>.</summary>
   public string? Problem { get; set; }

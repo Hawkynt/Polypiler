@@ -473,7 +473,7 @@ public sealed class JavaRunnerUnitTests {
 
   [Test]
   public void ExecuteFunction_ReportsWhatIsNotTheProtocol() {
-    var runner = new Scripted(Built(), Result(RunOutcome.Completed, 0, "hello\n05000000\n"), Result(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 5000L)));
+    var runner = new Scripted(Built(), Result(RunOutcome.Completed, 0, "hello\n05000000\n"), Result(RunOutcome.TimedOut, -1, "", "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 5000L)));
     var java = new JavaRunner(runner, this._workspace);
     var built = java.Compile(Input(Add));
     var stray = Assert.Throws<LanguageRunnerException>(() => java.ExecuteFunction(built.Directory, "M.add", _ints, [new byte[8]]))!;
@@ -485,6 +485,18 @@ public sealed class JavaRunnerUnitTests {
       Assert.That(other.Diagnostics.Single().Message, Is.EqualTo("the build drives 'M.add', not 'M.sub'"));
       Assert.That(timedOut.Diagnostics.Single().Code, Is.EqualTo("PLY0031"));
     });
+  }
+
+  /// <summary>A run ended at its time limit is that, whatever part of an answer it had written (#2878).</summary>
+  [TestCase("")]
+  [TestCase("0500")]
+  [TestCase("05000000\n")]
+  public void ARunThatTimesOut_IsNoProtocolError(string output) {
+    var runner = new Scripted(Built(), Result(RunOutcome.TimedOut, -1, output, "", Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 5000L)));
+    var java = new JavaRunner(runner, this._workspace);
+    var built = java.Compile(Input(Add));
+    var error = Assert.Throws<LanguageRunnerException>(() => java.ExecuteFunction(built.Directory, "M.add", _ints, [new byte[8]]))!;
+    Assert.That(error.Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY0031" }));
   }
 
   [Test]

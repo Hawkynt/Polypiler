@@ -408,6 +408,8 @@ public static partial class PowerBasicEmitter {
             ])
           ])], null),
           new PbAssign(new PbMember(new PbCall(new PbName(pool.Store), [top]), TagMember), new PbName("tag")),
+          // A string field nothing has set yet is null, not empty.
+          .. pool.Fields.Values.Where(field => field.IsString && this._nullStrings).Select(field => new PbAssign(new PbCall(new PbName(field.Name), [top]), NullText)),
           new PbAssign(new PbName(pool.Allocator), top)
         ]) { IsHelper = true };
         yield return new PbProcedure(pool.TagOf, [new(true, "h", new("LONG"))], new("INTEGER"), [

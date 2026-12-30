@@ -55,6 +55,6 @@ public sealed class JavaScriptNumberTestedLongTests {
   [Test]
   public void ALongTestedOtherwise_StaysABigInt() {
     var imported = JavaScriptFrontend.Import("hotp.mjs", Source("uint64", "(value >= 0)"));
-    Assert.That(imported.Diagnostics.Any(diagnostic => diagnostic.Message.Contains("holds both number and bigint", StringComparison.Ordinal)), Is.True, string.Join("; ", imported.Diagnostics));
+    Assert.That(imported.Diagnostics.Any(diagnostic => diagnostic.Message.Contains("holds both bigint and number", StringComparison.Ordinal)), Is.True, string.Join("; ", imported.Diagnostics));
   }
 }

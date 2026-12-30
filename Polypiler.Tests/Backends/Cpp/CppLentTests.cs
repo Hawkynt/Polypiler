@@ -192,7 +192,9 @@ public sealed class CppLentTests {
     /** @returns {bigint} */
     export function global() { return advance(state); }
     /** @returns {bigint} */
-    export function element() { const words = [7n, 8n]; return clear(words, words[0]) + words[0]; }
+    export function element() { const words = [-7n, 8n]; return clear(words, words[0]) + words[0]; }
+    /** @returns {bigint} */
+    export function unsigned64() { const words = [7n, 8n]; return clear(words, words[0]) + words[0]; }
     /** @returns {bigint} */
     export function captured() { let word = 6n; const seen = during(word, () => { word = 1n; }); return seen * 10n + word; }
     /** @returns {bigint} */
@@ -205,7 +207,7 @@ public sealed class CppLentTests {
 
   /// <summary>What node v22 gives for each of <see cref="BigInts"/>.</summary>
   private static readonly (string Name, string Value)[] _bigInts = [("own", "6"), ("handed", "11"), ("kept", "10"), ("slot", "14"), ("object", "1024"), ("global", "5"),
-    ("element", "7"), ("captured", "61"), ("assigned", "60"), ("twice", "34"), ("closure", "4")];
+    ("element", "-7"), ("unsigned64", "7"), ("captured", "61"), ("assigned", "60"), ("twice", "34"), ("closure", "4")];
 
   private static readonly string[] _script = ["own", "handed", "either", "name", "data", "global", "element", "grown", "captured"];
   private static readonly int[] _expected = [3, 6, 3, 41, 52, 6, 4, 45, 51];
@@ -227,13 +229,13 @@ public sealed class CppLentTests {
       """, output => Assert.That(output, Is.EqualTo(string.Join(' ', expected))));
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void AParameter_KeepsWhatItWasPassed() => Runs(Import(Script), _script, _expected);
 
-  [Test]
+  [Test, Category("Slow")]
   public void AParameter_KeepsWhatItWasPassed_AcrossSlotsAndClosures() => Runs(Import(Indirect), ["slots", "closures"], [33, 31]);
 
-  [Test]
+  [Test, Category("Slow")]
   public void AParameter_KeepsTheValueOfAMap() => Runs(ImportCSharp(Maps), ["Maps"], [41]);
 
   /// <summary>Test design 8 and 9: no copy is made that nobody could see.</summary>
@@ -244,7 +246,7 @@ public sealed class CppLentTests {
   }
 
   /// <summary>#3350: a parameter of an integer of any size keeps its value whatever the call replaces.</summary>
-  [Test]
+  [Test, Category("Slow")]
   public void ABigIntParameter_KeepsWhatItWasPassed() {
     var module = Import(BigInts);
     Assert.Multiple(() => {
@@ -291,7 +293,7 @@ public sealed class CppLentTests {
     IrExpr argument = way switch {
       "global" => new IrGlobalRef(title),
       "other" => new IrGlobalRef(other),
-      "choice" => new IrConditional(B(true), new IrGlobalRef(other), new IrGlobalRef(title)),
+      "choice" => new IrConditional(new IrIsNone(new IrGlobalRef(maybe)), new IrGlobalRef(other), new IrGlobalRef(title)),
       "coalesce" => new IrCoalesce(new IrGlobalRef(maybe), new IrStrConst("d")),
       "unwrap" => new IrUnwrap(new IrGlobalRef(maybe)),
       "union" => new IrUnionValue(new IrGlobalRef(either), 1),

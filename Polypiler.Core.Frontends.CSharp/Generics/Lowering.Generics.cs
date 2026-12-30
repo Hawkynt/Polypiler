@@ -102,10 +102,11 @@ internal sealed partial class Lowering {
       path = file;
       model = semantics;
       try {
-        if (type.BaseList is not null || type.Modifiers.Any(SyntaxKind.AbstractKeyword))
+        var symbol = semantics.GetDeclaredSymbol(type)!;
+        if (symbol.IsAbstract || BasesOf(symbol).Any())
           throw new UnsupportedException(type, "a generic class in a hierarchy");
 
-        this._genericClasses[semantics.GetDeclaredSymbol(type)!.OriginalDefinition] = (file, semantics, type);
+        this._genericClasses[symbol.OriginalDefinition] = (file, semantics, type);
       } catch (UnsupportedException unsupported) {
         this.Report(unsupported);
       }
@@ -319,8 +320,8 @@ internal sealed partial class Lowering {
     }
 
     var parameters = definition.TypeParameters.Select(parameter => this._standIns[parameter]).ToList();
-    var declared = new IrClassType(IrGenerics.Mangle(definition.Name, parameters)) {
-      Visibility = this.VisibilityOf(definition), IsSealed = true, Origin = this.Origin(definition.Name, definition.TypeParameters, definition.TypeParameters, syntax)
+    var declared = new IrClassType(IrGenerics.Mangle(this.TypeName(definition), parameters)) {
+      Visibility = this.VisibilityOf(definition), IsSealed = true, Origin = this.Origin(this.TypeName(definition), definition.TypeParameters, definition.TypeParameters, syntax)
     };
     declared.Inherit(null, []);
     var first = this._bodies.Count;
@@ -424,8 +425,8 @@ internal sealed partial class Lowering {
     if (!this._classTemplates.TryGetValue(definition, out var template))
       this._classTemplates[definition] = template = new IrGenericClassTemplate();
 
-    var origin = this.Origin(definition.Name, definition.TypeParameters, type.TypeArguments, syntax) with { ClassTemplate = template };
-    var declared = new IrClassType(IrGenerics.Mangle(definition.Name, origin.TypeArguments)) {
+    var origin = this.Origin(this.TypeName(definition), definition.TypeParameters, type.TypeArguments, syntax) with { ClassTemplate = template };
+    var declared = new IrClassType(IrGenerics.Mangle(this.TypeName(definition), origin.TypeArguments)) {
       Visibility = this.VisibilityOf(definition), IsSealed = true, Origin = origin
     };
     this._classes[type] = declared;
@@ -460,6 +461,7 @@ internal sealed partial class Lowering {
       return null;
 
     var type = this.Map(info.Type, expression);
+    this.RefuseDefault(type, expression);
     if (type.IsString || type.IsArray || type.IsView)
       throw new UnsupportedException(expression, $"default of the type {type}, which is null");
 
@@ -535,6 +537,7 @@ internal sealed partial class Lowering {
 
     var first = this.Value(left);
     var second = this.Value(right!);
+    this.RefuseComparison(first.Type, invocation, $"{method.ContainingType.Name}.{method.Name} on");
     if (second.Type != first.Type || !(this.IsStandIn(first.Type) || (equality ? IrGenerics.Equates(first.Type) : IrGenerics.Orders(first.Type))))
       throw new UnsupportedException(invocation, $"{method.ContainingType.Name}.{method.Name} on {first.Type}");
 

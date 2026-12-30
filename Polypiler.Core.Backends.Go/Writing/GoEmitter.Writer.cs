@@ -36,6 +36,18 @@ public static partial class GoEmitter {
     /// <summary>Whether a call that makes a word of consecutive bytes is written as the load of the word (<see cref="GoWordCalls"/>).</summary>
     public bool ReadsWords { get; init; }
 
+    /// <summary>Whether a division (#3856) or a checked operation (#3920) the ranges show not to overflow is Go's own.</summary>
+    public bool KnowsRanges { get; init; }
+
+    /// <summary>Whether an index that is a remainder of whole numbers is one of integers (#4168).</summary>
+    public bool NarrowsRemainders { get; init; }
+
+    /// <summary>The divisions and checked operations that never overflow, with whether they never trap: a divisor may be 0.</summary>
+    private Dictionary<IrExpr, bool> _fitting = [];
+
+    /// <summary>The parts of arrays and views that lie in them, each with its positions (#4066).</summary>
+    private readonly Dictionary<IrExpr, GoPart> _parts = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The helpers and library functions the package carries, their texts still empty; none before <see cref="Module"/> ran.</summary>
     public IReadOnlyList<HelperText> HelperTexts { get; private set; } = [];
 
@@ -88,6 +100,9 @@ public static partial class GoEmitter {
       this._module = module;
       this.Reserve();
       this._nulls = GoNullness.Of(module);
+      if (this.KnowsRanges)
+        this._fitting = GoKnownBounds.Fitting(module, this._nulls, this._parts);
+
       this.FindComparedArrays(module);
       this.FindMaps(module);
       this.FindLibraryClasses(module);
@@ -148,7 +163,7 @@ public static partial class GoEmitter {
 
       header.AddRange(FloatManifest.Lines(module, mode, Runtime));
       header.AddRange(ImplementationSources.Notices(module.Implementations.Select(pair => pair.Implementation).Concat(module.Inlined)));
-      return new GoFile(header, package, [], [.. declarations, .. helpers]);
+      return new GoFile(header, package, [], this.TypedNulls([.. declarations, .. helpers]));
     }
 
     /// <summary>
@@ -162,7 +177,7 @@ public static partial class GoEmitter {
         .Concat(names.Contains("rand") ? [used.Contains(("rand", "Read")) ? "crypto/rand" : "math/rand/v2"] : []).Order(StringComparer.Ordinal)];
     }
 
-    private static readonly (string Name, string Path)[] _packages = [("big", "math/big"), ("binary", "encoding/binary"), ("bits", "math/bits"), ("cmp", "cmp"), ("errors", "errors"), ("fmt", "fmt"), ("math", "math"), ("os", "os"), ("regexp", "regexp"), ("runtime", "runtime"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings"), ("time", "time"), ("unicode", "unicode"), ("utf16", "unicode/utf16"), ("utf8", "unicode/utf8")];
+    private static readonly (string Name, string Path)[] _packages = [("big", "math/big"), ("binary", "encoding/binary"), ("bits", "math/bits"), ("cmp", "cmp"), ("errors", "errors"), ("fmt", "fmt"), ("iter", "iter"), ("math", "math"), ("os", "os"), ("regexp", "regexp"), ("runtime", "runtime"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings"), ("time", "time"), ("unicode", "unicode"), ("utf16", "unicode/utf16"), ("utf8", "unicode/utf8")];
 
     /// <summary>The Go name of every function, by its name in the IR.</summary>
     public IReadOnlyDictionary<string, string> Names(IrModule module) {
@@ -197,7 +212,7 @@ public static partial class GoEmitter {
 
     /// <summary>A name of the package's own for a helper the writer generates, which starts with <c>ply</c>.</summary>
     private string TakeHelper(string wanted) {
-      var name = GoNaming.Free(wanted, this._packageNames.Contains);
+      var name = GoNaming.Free(wanted, taken => this._packageNames.Contains(taken) || GoHelpers.Has(taken));
       this._packageNames.Add(name);
       return name;
     }
@@ -329,6 +344,8 @@ public static partial class GoEmitter {
           return new GoIdent(this._types[contract]);
         case { UnionType: { } union }:
           return this.UnionTypeOf(union);
+        case { IsLazySequence: true, Element: { } produced }:
+          return this.SequenceTypeOf(produced);
         default:
           this.Refuse(TypeUnsupportedDescriptor, $"type '{type}' has no Go representation in profile '{profile.Name}'");
           return new GoIdent("any");

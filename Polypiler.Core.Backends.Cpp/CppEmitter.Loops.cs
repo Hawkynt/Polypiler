@@ -28,13 +28,16 @@ public static partial class CppEmitter {
       if (loop is null || statements.Skip(index + 2).SelectMany(IrClosures.Named).Contains(counter))
         return false;
       var first = declare.Initializer ?? new IrConst(counter.Type, 0);
-      if (IrPurity.IsPure(first) && this.TryEmitAppend(statements, index + 1, counter, first, loop, text, indent))
-        return true;
-      if (CppElementLoops.Of(declare, loop) is { } each && this.TryEmitElements(each, text, indent))
+      if (IrPurity.IsPure(first) && (this.TryEmitAppend(statements, index + 1, counter, first, loop, text, indent) || this.TryEmitRemoval(statements[index + 1], counter, first, loop, text, indent)))
         return true;
 
-      var value = this.HeldValue(counter, first);
-      return this.TryEmitStepped(loop, $"{this.TypeOf(counter)} {this.LocalName(counter)} = {CppText.Alone(value)}", text, indent);
+      var (start, reserves) = (text.Length, this.Reserves(counter, first, loop, indent));
+      if (!(CppElementLoops.Of(declare, loop) is { } each && this.TryEmitElements(each, text, indent))
+        && !this.TryEmitStepped(loop, $"{this.TypeOf(counter)} {this.LocalName(counter)} = {CppText.Alone(this.HeldValue(counter, first))}", text, indent))
+        return false;
+
+      text.Insert(start, reserves);
+      return true;
     }
 
     /// <summary>
@@ -53,7 +56,7 @@ public static partial class CppEmitter {
 
       var pad = Indent(indent);
       var unused = CollectReferencedLocals(each.Rest).Contains(each.Element) ? "" : "[[maybe_unused]] ";
-      text.Append(pad).Append("for (").Append(unused).Append(this.TypeOf(each.Element)).Append(' ').Append(this.LocalName(each.Element))
+      text.Append(pad).Append("for (").Append(unused).Append(this._forms.RowOf(this.FunctionName, each.Element) is null ? this.TypeOf(each.Element) : this.RowReference(each.Element)).Append(' ').Append(this.LocalName(each.Element))
         .Append(" : ").Append(CppText.Alone(this.EmitHeld(each.Sequence))).Append(") {\n");
       this.EmitBlockStatements(each.Rest, text, indent + 1);
       text.Append(pad).Append("}\n");
@@ -86,7 +89,7 @@ public static partial class CppEmitter {
         var type = step.Counter.Type;
         // Overflow is undefined for a signed type as wide as an int, and what is narrower is computed in one.
         var wraps = !step.Traps && !(type.IsInteger && type.IsSigned && type.Bits >= 32);
-        if (wraps || (type.IsWideInteger && CppCounters.Fits(step, loop.Condition, loop.Body.Statements)))
+        if (wraps || (statement is IrAssign { Value: var next } && this._proven.Fits(next)) || (type.IsWideInteger && CppCounters.Fits(step, loop.Condition, loop.Body.Statements)))
           return step.IsByOne ? $"{(step.IsUp ? "++" : "--")}{name}" : $"{name} {(step.IsUp ? "+=" : "-=")} {this.FormatScalarConstant(amount.Type, amount.Value)}";
 
         if (step is { IsByOne: true, Traps: false }) {
@@ -96,7 +99,7 @@ public static partial class CppEmitter {
         }
       }
 
-      return statement is IrAssign assign ? $"{this.LocalAccess(assign.Local)} = {this.EmitAlone(assign.Value)}" : this.EmitAlone(((IrExprStmt)statement).Expression);
+      return statement is IrAssign assign ? this.EmitAssignment(this.LocalAccess(assign.Local), new IrLocalRef(assign.Local), assign.Value) : this.EmitAlone(((IrExprStmt)statement).Expression);
     }
 
   }

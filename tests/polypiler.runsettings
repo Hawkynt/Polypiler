@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The run settings of every test project (Directory.Build.props, RunSettingsFilePath).
+     NUnit3TestAdapter runs a filter of FullyQualifiedName or Name clauses alone as a list of test ids,
+     and above AssemblySelectLimit (2000 by default) it empties that filter: the whole assembly runs and
+     only the selected results are reported (#3811). The limit is raised past any count this repository
+     reaches, so such a filter runs what it names. -->
+<RunSettings>
+  <NUnit>
+    <AssemblySelectLimit>1000000</AssemblySelectLimit>
+  </NUnit>
+</RunSettings>

@@ -148,17 +148,17 @@ public sealed class AppendLoopTests {
     var each = L("m", IrType.List(Buffer));
     var positive = Bin(IrBinaryOp.Greater, new IrArrayLength(R(E)), Num(0));
     var lambda = new IrLambda(closure.Type, [own], [], [], Block(new IrReturn(Count(R(own)))));
-    void Bare(string text) => Assert.That(text, Does.Contain("*l2 = append(*l2, d...)").And.Not.Contain("if len(d) > 0"));
-    void Checked(string text) => Assert.That(text, Does.Contain("if len(d) > 0 {\n\t*l2 = append(*l2, d...)\n}"));
+    void Bare(string text) => Assert.That(text, Does.Contain("\nl2 = append(l2, d...)").And.Not.Contain("if len(d) > 0"));
+    void Checked(string text, string declared = "") => Assert.That(text, Does.Contain($"if len(d) > 0 {{\n{declared}\t*l2 = append(*l2, d...)\n}}"));
     Assert.Multiple(() => {
       Bare(Text(new IrDeclare(own, Made()), loop));
       Bare(Text(new IrDeclare(own, Made(C(IrType.U8, 1))), new IrIf(positive, Block(new IrAssign(own, Made())), null), loop));
       Bare(Text(new IrDeclare(own, new IrCollection(IrCollectionOp.ListFromArray, Buffer, [R(E)])), loop));
       Checked(Text(new IrDeclare(own, R(S)), loop));
-      Checked(Text(new IrDeclare(own, null), loop));
+      Checked(Text(new IrDeclare(own, null), loop), "\tvar l2 *[]uint8\n");
       Checked(Text(new IrDeclare(own, Made()), new IrAssign(own, R(S)), loop));
       Checked(Text(new IrDeclare(own, Made()), new IrExprStmt(new IrBind(own, R(S))), loop));
-      Checked(Text(new IrDeclare(own, Made()), new IrDeclare(closure, lambda), loop, new IrExprStmt(new IrInvoke(IrType.I32, R(closure), []))));
+      Bare(Text(new IrDeclare(own, Made()), new IrDeclare(closure, lambda), loop, new IrExprStmt(new IrInvoke(IrType.I32, R(closure), []))));
       Checked(Text(new IrDeclare(each, new IrCollection(IrCollectionOp.ListNew, each.Type, [])), new IrForEachCollection(R(each), EnumerationMode.Live, own, null, Block(new IrAssign(own, Made()), loop))
         ).Replace("\n\t", "\n", StringComparison.Ordinal));
     });
@@ -187,7 +187,7 @@ public sealed class AppendLoopTests {
     const string Made = "public static class S { static byte[] Make(int n) { if (n == 0) return null; return new byte[n]; } public static int F(int n) { var d = Make(n); var l = new System.Collections.Generic.List<byte>(); for (var i = 0; i < d.Length; i++) l.Add(d[i]); return l.Count; } }";
     const string Given = "public static class S { static byte[] Make(int n) { if (n == 0) return null; return new byte[n]; } public static void F(int n, System.Collections.Generic.List<byte> l) { var d = Make(n); for (var i = 0; i < d.Length; i++) l.Add(d[i]); } }";
     Assert.Multiple(() => {
-      Assert.That(CSharp(Made), Does.Contain("*l = append(*l, plyNotNilUint8s(d)...)"));
+      Assert.That(CSharp(Made), Does.Contain("l = append(l, plyNotNilUint8s(d)...)"));
       Assert.That(CSharp(Given), Does.Contain("if len(plyNotNilUint8s(d)) > 0 {\n\t\t" + One));
     });
   }

@@ -75,7 +75,10 @@ public static partial class GoEmitter {
         case IrConditional { Type.IsString: true } choice when this.MayBeNull(choice):
           return new GoStar(this.Expression(this.Nullable(choice))) { Type = IrType.String };
         case IrNull { Type.IsArray: true }:
-          return Name("nil") with { Type = expression.Type };
+          return Name("nil") with { Type = this.ArrayType(expression) };
+        // Read as a string, which panics; a place that takes null gets the pointer (Nullable).
+        case IrNull { Type.IsString: true }:
+          return new GoStar(Name("nil") with { Type = _nullableString }) { Type = IrType.String };
         case not IrNull and not IrConditional when this.IsPointer(expression):
           return new GoStar(this.Read(expression)) { Type = IrType.String };
         case IrIsNull { Value: { Type: { IsString: true } or { IsArray: true } } tested }:
@@ -170,11 +173,14 @@ public static partial class GoEmitter {
     private const string NullReference = "null reference";
 
     /// <summary>Refuses a function as a value whose type would say <c>*string</c> where the type of the function value says <c>string</c>.</summary>
-    private GoExpr FunctionValue(string function) {
+    private GoExpr FunctionValue(string function) => this.AsFunctionValue(function, Name(this._functions[function]));
+
+    /// <summary>What names a function or a method of an object as a value; refused like <see cref="FunctionValue"/>.</summary>
+    private GoExpr AsFunctionValue(string function, GoExpr value) {
       if (this._byName.TryGetValue(function, out var named) && (this.ResultType(named) != named.ReturnType || named.Parameters.Any(parameter => this.PlaceType(function, parameter) != parameter.Type)))
         return this.Inexpressible($"the function value '{function}' of a string that may be null");
 
-      return Name(this._functions[function]);
+      return value;
     }
 
   }

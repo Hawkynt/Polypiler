@@ -41,6 +41,8 @@ internal sealed partial class TypeInference {
       for (var index = 0; index < call.Arguments.Count && index < parameters.Count; ++index)
         if (parameters[index] is { Declared: null } parameter)
           changed |= this.Pass(parameter, this.Of(call.Arguments[index]), call.Arguments[index]) | this.Alias(model, call.Arguments[index], parameter.Type);
+        else
+          changed |= this.Nulled(parameters[index], this.Of(call.Arguments[index]));
     }
 
     return changed;
@@ -57,8 +59,13 @@ internal sealed partial class TypeInference {
       if (models.Count < 2)
         continue;
 
-      var result = models.Select(model => model.Result).Aggregate(JsType.Join);
-      foreach (var model in models.Where(model => model.Result != result)) {
+      // A member that returns nothing, where another returns a value, returns undefined: the place a call through the shape
+      // reaches holds that value or undefined, as a function that can end without its value does (#2999).
+      var results = models.Select(model => model.Result).ToList();
+      var valued = results.Exists(result => result.Kind is not (JsKind.Undefined or JsKind.Unknown));
+      var result = results.Select(result => valued && result.Kind == JsKind.Undefined ? JsType.UndefinedValue : result).Aggregate(JsType.Join);
+      // A member whose own result nothing has decided yet takes no undefined from the others: the type it gets later would conflict with it.
+      foreach (var model in models.Where(model => model.Result != result && (result.Kind != JsKind.Undefined || model.Result.Kind != JsKind.Unknown))) {
         model.ResultEvidence ??= models.Select(other => other.ResultEvidence).FirstOrDefault(evidence => evidence is not null);
         model.Result = result;
         this._known.Clear();
@@ -74,6 +81,21 @@ internal sealed partial class TypeInference {
     }
 
     return changed;
+  }
+
+  /// <summary>
+  /// Once every type is decided, a function whose result nothing decided - it never ends but by throwing - returns nothing where another
+  /// of its shape returns nothing (#2999).
+  /// </summary>
+  private void SettleShapes() {
+    foreach (var shape in this.Valued().Select(candidate => candidate.Shape.Root).Distinct().ToList()) {
+      var models = shape.Members.Select(this.ModelOf).ToList();
+      if (models.Exists(model => model.Result.Kind == JsKind.Undefined))
+        foreach (var model in models.Where(model => model.Result.Kind == JsKind.Unknown))
+          model.Result = JsType.Undefined;
+    }
+
+    this._known.Clear();
   }
 
   /// <summary>

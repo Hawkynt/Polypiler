@@ -17,15 +17,16 @@ public static partial class VBScriptEmitter {
         if (own.Contains(captured))
           this._boxedLocals.Add(captured);
 
-      var filled = DirectExpressions(body).Select(FilledOnTheSpot).OfType<IrExpr>().ToHashSet(ReferenceEqualityComparer.Instance);
-      foreach (var expr in DirectExpressions(body).Where(expr => !filled.Contains(expr))) {
+      var dropped = DirectExpressions(body).Select(ViewedOnTheSpot).OfType<IrExpr>().ToHashSet(ReferenceEqualityComparer.Instance);
+      foreach (var expr in DirectExpressions(body).Where(expr => !dropped.Contains(expr))) {
         if (expr is IrIntrinsic { Op: IrIntrinsicOp.AddressOf, Arguments: [IrLocalRef target] } && own.Contains(target.Local))
           this._addrBoxedLocals.Add(target.Local);
         else if (expr is IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Pin, Arguments: [IrLocalRef arrTarget, ..] }
             && own.Contains(arrTarget.Local)
             && arrTarget.Local.Type.IsArray
             && arrTarget.Local.Type.Element!.IsNumeric
-            && !this._boxedLocals.Contains(arrTarget.Local))
+            && !this._boxedLocals.Contains(arrTarget.Local)
+            && !this.IsShared(arrTarget.Local))
           this._arrayBoxedLocals.Add(arrTarget.Local);
       }
     }
@@ -35,7 +36,7 @@ public static partial class VBScriptEmitter {
         foreach (var expr in IrTree.Expressions(stmt))
           foreach (var node in DirectExprNodes(expr))
             yield return node;
-        foreach (var child in IrTree.Blocks(stmt))
+        foreach (var child in InPlaceBodies(stmt).Concat(IrTree.Blocks(stmt)))
           foreach (var node in DirectExpressions(child))
             yield return node;
       }
@@ -65,7 +66,9 @@ public static partial class VBScriptEmitter {
       var pad = Indent(indent);
       var name = this.LocalName(local);
       if (this.IsShared(local)) {
-        text.Append(SetHolder(name, value, pad));
+        if (this._boxedLocals.Contains(local))
+          text.Append(pad).Append("Set ").Append(name).Append(" = New ").Append(this.Use(VBScriptHelpers.Cell)).Append('\n');
+        text.Append(SetHolder(this.EmitLocalRead(local), value, pad));
       } else if (this._boxedLocals.Contains(local)) {
         this.Use(VBScriptHelpers.Cell);
         text.Append(pad).Append("Set ").Append(name).Append(" = New ply_Cell\n");
@@ -88,7 +91,7 @@ public static partial class VBScriptEmitter {
       var pad = Indent(indent);
       var name = this.LocalName(local);
       if (this.IsShared(local)) {
-        text.Append(SetHolder(name, value, pad));
+        text.Append(SetHolder(this.EmitLocalRead(local), value, pad));
       } else if (this._boxedLocals.Contains(local)) {
         text.Append(this.Store(local.Type, name + ".Val", value, pad, true));
       } else if (this._addrBoxedLocals.Contains(local)) {
@@ -137,7 +140,7 @@ public static partial class VBScriptEmitter {
       this._arrayParamSyncs = [];
       this._currentFunctionVbsName = "Invoke";
       this._currentReturnType = lambda.ReturnType;
-      this._resultSlot = null;
+      this._resultSlot = this.ResultSlot(lambda);
       this._inAsyncFunction = false;
       this._iteratorResultListVar = null;
       this._tempCounter = 0;
@@ -159,21 +162,8 @@ public static partial class VBScriptEmitter {
 
       this.AnalyzeBodyStorage(lambda.Parameters, lambda.Locals, lambda.Body);
 
-      var paramDecls = new List<string>(lambda.Parameters.Count);
       var prologue = new StringBuilder();
-      foreach (var p in lambda.Parameters) {
-        var pname = VBScriptNaming.Free(VBScriptNaming.Identifier(p.Name), this._localTaken);
-        this._locals[p] = pname;
-        if (this._boxedLocals.Contains(p)) {
-          var rawName = VBScriptNaming.Free("ply_p_" + pname, this._localTaken);
-          paramDecls.Add($"{(p.Type.IsArray ? "ByRef" : "ByVal")} {rawName}");
-          this._declaredDims.Add(pname);
-          prologue.Append("    Set ").Append(pname).Append(" = New ply_Cell\n");
-          prologue.Append(this.Store(p.Type, pname + ".Val", rawName, "    ", true));
-        } else {
-          paramDecls.Add($"{(p.Type.IsArray ? "ByRef" : "ByVal")} {pname}");
-        }
-      }
+      var paramDecls = this.EmitParameters(lambda.Parameters, lambda.Body, p => p.Type.IsArray && !this.IsShared(p) ? ArrayPassing(lambda.Body, p) : "ByVal", prologue, "    ");
       foreach (var l in lambda.Locals) {
         var lname = VBScriptNaming.Free(VBScriptNaming.Identifier(l.Name), this._localTaken);
         this._locals[l] = lname;
@@ -183,6 +173,7 @@ public static partial class VBScriptEmitter {
       var bodyText = new StringBuilder();
       bodyText.Append(prologue);
       this.EmitBlock(lambda.Body, bodyText, 2);
+      this.EmitArrayParamSyncs(bodyText, 2);
 
       var isSub = lambda.ReturnType.Representation == IrType.Void;
       cls.Append(isSub ? "  Public Sub Invoke(" : "  Public Function Invoke(");
@@ -248,7 +239,7 @@ public static partial class VBScriptEmitter {
           cls.Append("  End Sub\n");
         } else {
           cls.Append("  Public Function Invoke(").AppendJoin(", ", pDecls).Append(")\n");
-          cls.Append("    ").Append(AssignPrefix(sig.Result)).Append("Invoke = ").Append(targetFn).Append('(').AppendJoin(", ", pArgs).Append(")\n");
+          cls.Append("    ").Append(this.ResultPrefix(sig.Result, this.SignatureSlot(sig, -1))).Append("Invoke = ").Append(targetFn).Append('(').AppendJoin(", ", pArgs).Append(")\n");
           cls.Append("  End Function\n");
         }
         cls.Append("End Class\n");
@@ -281,7 +272,7 @@ public static partial class VBScriptEmitter {
           cls.Append("  End Sub\n");
         } else {
           cls.Append("  Public Function Invoke(").AppendJoin(", ", pDecls).Append(")\n");
-          cls.Append("    ").Append(AssignPrefix(sig.Result)).Append("Invoke = ").Append(callTarget).Append('\n');
+          cls.Append("    ").Append(this.ResultPrefix(sig.Result, this.SignatureSlot(sig, -1))).Append("Invoke = ").Append(callTarget).Append('\n');
           cls.Append("  End Function\n");
         }
         cls.Append("End Class\n");
@@ -302,7 +293,32 @@ public static partial class VBScriptEmitter {
       var fnTmp = this.NewTemp("ply_cfn");
       pre.Append(pad).Append("Set ").Append(fnTmp).Append(" = ").Append(callee).Append('\n');
       var args = new List<string>(invoke.Arguments.Count);
-      foreach (var arg in invoke.Arguments) {
+      var back = new List<string>();
+      this.RefuseReplaced(invoke.Arguments);
+      var type = invoke.Callee.Type.Signature!;
+      var copies = new Dictionary<IrLocal, string>(ReferenceEqualityComparer.Instance);
+      for (var index = 0; index < invoke.Arguments.Count; ++index) {
+        var arg = invoke.Arguments[index];
+        var place = this.SignatureSlot(type, index);
+        if (this.HeldInProperty(arg) is { } copied) {
+          // One variable for an array passed twice, which is one array to the function.
+          if (!copies.TryGetValue(copied, out var copy))
+            copies[copied] = copy = this.EmitCopyToWriteBack(copied, back, pre, indent);
+          args.Add(copy);
+          continue;
+        }
+
+        if (this.IsShared(place)) {
+          args.Add(this.EmitInvokedHolder(arg, pre, indent));
+          continue;
+        }
+
+        if (arg is IrLocalRef or IrGlobalRef && arg.Type.IsArray) {
+          // The variable itself: the function may change its array.
+          args.Add(this.EmitExpr(arg, pre, indent));
+          continue;
+        }
+
         var val = this.CopyIfStruct(arg.Type, this.EmitExpr(arg, pre, indent), pre, indent);
         var aTmp = this.NewTemp("ply_ca");
         pre.Append(this.Store(arg.Type, aTmp, val, pad));
@@ -311,11 +327,12 @@ public static partial class VBScriptEmitter {
       pre.Append(pad).Append("Set ").Append(fnTmp).Append(" = ").Append(this.Use(VBScriptHelpers.CheckNull)).Append('(').Append(fnTmp).Append(")\n");
       var callText = $"{fnTmp}.Invoke({string.Join(", ", args)})";
       if (isStatement) {
-        pre.Append(pad).Append("If Not (").Append(fnTmp).Append(" Is Nothing) Then Call ").Append(callText).Append('\n');
+        pre.Append(pad).Append("If Not (").Append(fnTmp).Append(" Is Nothing) Then Call ").Append(callText).Append('\n').AppendJoin("", back);
         return "";
       }
       var resTmp = this.NewTemp("ply_ir");
-      pre.Append(this.Store(invoke.Type, resTmp, callText, pad + "If Not (" + fnTmp + " Is Nothing) Then "));
+      var guard = pad + "If Not (" + fnTmp + " Is Nothing) Then ";
+      pre.Append(this.IsSharedArray(invoke) ? SetHolder(resTmp, callText, guard) : this.Store(invoke.Type, resTmp, callText, guard)).AppendJoin("", back);
       return resTmp;
     }
 
@@ -346,13 +363,6 @@ public static partial class VBScriptEmitter {
       this._localTaken.Add("ply_yields");
       this._localTaken.Add("m_done");
       this.ReserveUsedNames(function.Body);
-
-      if (!this.CheckType(function.ReturnType, function.Name))
-        return "";
-      foreach (var p in function.Parameters)
-        this.CheckType(p.Type, function.Name);
-      foreach (var l in function.Locals)
-        this.CheckType(l.Type, function.Name);
 
       this.AnalyzeBodyStorage(function.Parameters, function.Locals, function.Body);
 
@@ -408,7 +418,7 @@ public static partial class VBScriptEmitter {
 
       var fnName = this._functionNames[function.Name];
       var fnHeader = new StringBuilder();
-      var fnParams = function.Parameters.Select((p, i) => $"{(p.Type.IsArray ? "ByRef" : "ByVal")} a_{i.ToString(CultureInfo.InvariantCulture)}").ToList();
+      var fnParams = function.Parameters.Select((p, i) => $"{(p.Type.IsArray && !this.IsShared(p) ? "ByRef" : "ByVal")} a_{i.ToString(CultureInfo.InvariantCulture)}").ToList();
       fnHeader.Append("Function ").Append(fnName).Append('(').AppendJoin(", ", fnParams).Append(")\n");
       fnHeader.Append("  Dim ply_seq\n");
       fnHeader.Append("  Set ply_seq = New ").Append(seqClassName).Append('\n');
@@ -416,7 +426,7 @@ public static partial class VBScriptEmitter {
         var p = function.Parameters[i];
         var aRef = "a_" + i.ToString(CultureInfo.InvariantCulture);
         var copied = p.Type.IsStruct ? $"{aRef}.ply_clone()" : aRef;
-        fnHeader.Append("  ").Append(AssignPrefix(p.Type)).Append("ply_seq.p_").Append(i.ToString(CultureInfo.InvariantCulture))
+        fnHeader.Append("  ").Append(this.IsShared(p) ? "Set " : AssignPrefix(p.Type)).Append("ply_seq.p_").Append(i.ToString(CultureInfo.InvariantCulture))
           .Append(" = ").Append(copied).Append('\n');
       }
       fnHeader.Append("  Set ").Append(fnName).Append(" = ply_seq\n");
@@ -429,6 +439,9 @@ public static partial class VBScriptEmitter {
 
     private void EmitYield(IrYield yieldStmt, StringBuilder text, int indent) {
       this.RefuseSharedCopy(yieldStmt.Value, "the sequence", null);
+      // An array that never changes is the same to every run, however often it is copied.
+      if (this._sequenceArraysChange || Sources(yieldStmt.Value).Select(this.Slot).OfType<object>().Any(this.IsChanged))
+        this.RefuseArrayCopy(yieldStmt, yieldStmt.Value, "the sequence", null);
       var pad = Indent(indent);
       var val = this.CopyIfStruct(yieldStmt.Value.Type, this.EmitExpr(yieldStmt.Value, text, indent), text, indent);
       text.Append(pad).Append("Call ").Append(this._iteratorResultListVar).Append(".AddItem(").Append(val).Append(")\n");
@@ -454,8 +467,8 @@ public static partial class VBScriptEmitter {
       text.Append(pad).Append("Set ").Append(seqTmp).Append(" = ").Append(seq).Append('\n');
       text.Append(pad).Append("Set ").Append(listTmp).Append(" = ").Append(seqTmp).Append(".Enumerate()\n");
       text.Append(pad).Append("For ").Append(idxTmp).Append(" = 0 To ").Append(listTmp).Append(".Count - 1\n");
-      text.Append(Indent(indent + 1)).Append("Call ").Append(this._iteratorResultListVar).Append(".AddItem(")
-        .Append(listTmp).Append(".GetAt(").Append(idxTmp).Append("))\n");
+      var element = this.CopyIfStruct(yieldFrom.Sequence.Type.Element!, $"{listTmp}.GetAt({idxTmp})", text, indent + 1);
+      text.Append(Indent(indent + 1)).Append("Call ").Append(this._iteratorResultListVar).Append(".AddItem(").Append(element).Append(")\n");
       text.Append(pad).Append("Next\n");
     }
 
@@ -476,19 +489,17 @@ public static partial class VBScriptEmitter {
 
       var innerPad = Indent(indent + 1);
       var elemVal = this.CopyIfStruct(loop.Element.Type, $"{listTmp}.GetAt({idxTmp})", text, indent + 1);
-      this.EmitLocalInit(loop.Element, elemVal, text, indent + 1);
+      // A sequence hands out arrays nothing else holds, or none that changes: each pass wraps its own.
+      this.EmitLocalInit(loop.Element, this.IsShared(loop.Element) ? $"{this.Use(VBScriptHelpers.SharedArray)}({elemVal})" : elemVal, text, indent + 1);
 
       this.EmitLoopBody(loop.Body, null, hasBreak, hasContinue, text, indent + 1);
       text.Append(innerPad).Append(idxTmp).Append(" = ").Append(idxTmp).Append(" + 1\n");
       text.Append(pad).Append("Loop\n");
     }
 
-    private string EmitArraySequence(IrArraySequence arrSeq, StringBuilder pre, int indent) {
-      this.Use(VBScriptHelpers.ArrSeq);
-      var arr = this.EmitExpr(arrSeq.Array, pre, indent);
-      var isStruct = arrSeq.Type.Element!.IsStruct ? "True" : "False";
-      return $"ply_arr_seq({arr}, {isStruct})";
-    }
+    /// <summary>The sequence of an array: its holder, so that a loop reads the elements as they are then (#3490).</summary>
+    private string EmitArraySequence(IrArraySequence sequence, StringBuilder pre, int indent)
+      => $"{this.Use(VBScriptHelpers.ArrSeq)}({this.EmitHolder(sequence.Array, pre, indent)})";
 
     private string EmitAsyncExpr(IrAsync asyncExpr, StringBuilder pre, int indent) {
       this.Use(VBScriptHelpers.TaskSupport);
@@ -496,6 +507,7 @@ public static partial class VBScriptEmitter {
         case IrAsyncOp.Completed:
           return "ply_task_completed()";
         case IrAsyncOp.FromResult: {
+          this.RefuseSharedCopy(asyncExpr.Arguments[0], "the result of a task", null);
           var val = this.CopyIfStruct(asyncExpr.Arguments[0].Type, this.EmitExpr(asyncExpr.Arguments[0], pre, indent), pre, indent);
           return $"ply_task_from_result({val})";
         }

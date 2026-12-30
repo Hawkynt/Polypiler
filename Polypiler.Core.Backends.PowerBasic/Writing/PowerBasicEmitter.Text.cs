@@ -13,6 +13,9 @@ public static partial class PowerBasicEmitter {
   /// <summary>The most units of a class a test writes out as its set.</summary>
   public const int LargestUnitSet = 200;
 
+  /// <summary>The most arguments PB-Compiler takes in one <c>CHR$</c>.</summary>
+  private const int LargestChrList = 64;
+
   private sealed partial class Writer {
 
     private const byte StartOp = 1;
@@ -87,8 +90,8 @@ public static partial class PowerBasicEmitter {
         .SelectMany(range => Enumerable.Range(range.Low, Math.Min((int)range.High, 0xFF) - range.Low + 1))];
 
     /// <summary>
-    /// A set of units as a string: the printable ones but the quote in a literal, the others in one
-    /// <c>CHR$</c>; <see langword="null"/> for more than <see cref="LargestUnitSet"/> units. An empty set
+    /// A set of units as a string: the printable ones but the quote in a literal, the others in
+    /// <c>CHR$</c>, <see cref="LargestChrList"/> to a call; <see langword="null"/> for more than <see cref="LargestUnitSet"/> units. An empty set
     /// is the empty string, in which no unit is.
     /// </summary>
     internal static PbExpression? UnitSet(IReadOnlyList<int> units) {
@@ -103,12 +106,10 @@ public static partial class PowerBasicEmitter {
         else
           others.Add(new PbInteger(unit));
 
-      PbExpression text = new PbString(printable.ToString());
-      if (others.Count == 0)
-        return text;
-
-      PbExpression chars = new PbCall(new PbName("CHR$"), others);
-      return printable.Length == 0 ? chars : new PbBinary(text, "+", chars);
+      var parts = others.Chunk(LargestChrList).Select(PbExpression (chunk) => new PbCall(new PbName("CHR$"), chunk));
+      if (printable.Length > 0 || others.Count == 0)
+        parts = parts.Prepend(new PbString(printable.ToString()));
+      return parts.Aggregate((left, right) => new PbBinary(left, "+", right));
     }
 
   }

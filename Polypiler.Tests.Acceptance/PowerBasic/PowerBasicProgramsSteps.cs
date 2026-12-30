@@ -21,7 +21,7 @@ namespace Polypiler.Tests.Acceptance.PowerBasic;
 /// executable, its C# compiled and started - with a file as its standard input - and a line of
 /// PowerBASIC imported and run on the IR interpreter or refused.
 /// </summary>
-[Binding, Scope(Feature = "PowerBASIC 3.5 programs translate to C#"), Scope(Feature = "PowerBASIC keyboard input"), Scope(Feature = "PowerBASIC run-time functions"), Scope(Feature = "PowerBASIC string and environment functions"), Scope(Feature = "PowerBASIC statements and operators of the differential battery"), Scope(Feature = "PowerBASIC low-level constructs"), Scope(Feature = "PowerBASIC numerics as the x87 computes them"), Scope(Feature = "PowerBASIC $ERROR checks")]
+[Binding, Scope(Feature = "PowerBASIC 3.5 programs translate to C#"), Scope(Feature = "PowerBASIC keyboard input"), Scope(Feature = "PowerBASIC run-time functions"), Scope(Feature = "PowerBASIC string and environment functions"), Scope(Feature = "PowerBASIC statements and operators of the differential battery"), Scope(Feature = "PowerBASIC low-level constructs"), Scope(Feature = "PowerBASIC numerics as the x87 computes them"), Scope(Feature = "PowerBASIC $ERROR checks"), Scope(Feature = "PowerBASIC inline assembler lifted to the IR")]
 public sealed class PowerBasicProgramsSteps(ScenarioWorkspace workspace) {
 
   private string _program = "";
@@ -87,21 +87,16 @@ public sealed class PowerBasicProgramsSteps(ScenarioWorkspace workspace) {
     var program = Path.Combine(directory, "program.dll");
     var assemblies = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
       .Where(file => Path.GetFileName(file).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(file) is "netstandard.dll" or "mscorlib.dll")
-      .Select(file => MetadataReference.CreateFromFile(file));
+      .Select(RuntimeReferences.Of);
     var compilation = CSharpCompilation.Create("program", [CSharpSyntaxTree.ParseText(source)], assemblies,
       new CSharpCompilationOptions(OutputKind.ConsoleApplication, optimizationLevel: OptimizationLevel.Release));
     var result = compilation.Emit(program);
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()), Is.Empty);
     File.WriteAllText(Path.Combine(directory, "program.runtimeconfig.json"),
       $$"""{ "runtimeOptions": { "tfm": "net10.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{Environment.Version}}" } } }""");
-    using var process = Process.Start(new ProcessStartInfo("dotnet", [program]) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
-    process.StandardInput.Write(input);
-    process.StandardInput.Close();
-    var error = process.StandardError.ReadToEndAsync();
-    var output = process.StandardOutput.ReadToEnd();
-    process.WaitForExit();
-    Assert.That((process.ExitCode, error.Result), Is.EqualTo((0, "")));
-    return output;
+    var run = ChildProcess.Run(new ProcessStartInfo("dotnet", [program]), input: input);
+    Assert.That((run.ExitCode, run.Stderr), Is.EqualTo((0, "")));
+    return run.Stdout;
   }
 
 }

@@ -25,7 +25,7 @@ namespace Polypiler.Tests.Objects;
 public sealed class JavaScriptRecordAndClassTests {
 
   /// <summary>The classes and the registration of the framework, as <c>AlgorithmFramework.js</c> writes them.</summary>
-  private const string Framework = """
+  internal const string Framework = """
     class LinkItem {
       /** @param {string} text @param {string} uri */
       constructor(text, uri) { /** @type {string} */ this.text = text; /** @type {string} */ this.uri = uri; }
@@ -170,6 +170,73 @@ public sealed class JavaScriptRecordAndClassTests {
   [TestCase("class C { constructor() { this.a = 1; } }\nclass CLiteral { }\n"
     + "export function f() { const list = [new C(), { a: 2, b: 3 }]; const o = list[1]; const t = new C(); Object.keys(o).forEach(key => { t[key] = 7; }); return Object.keys(t).join(',') + t.a; }", "a,b7")]
   public void LiteralsMeetingClasses_ComputeWhatNodeComputes(string source, string expected) => Agrees(source, expected);
+
+  /// <summary>
+  /// A key a store adds to one vector after the literals, as faest's <c>vectors[vectors.length - 1].key = Hex(first.sk)</c>
+  /// (#3832): TestCase takes the field (#2378), the classes made below it keep none of their own, and the copy takes it from
+  /// the vector that got it. On the faest shape main refused it; on the others it lost the key. The expected values are node's.
+  /// </summary>
+  [TestCase("const v = []; for (let i = 0; i < 2; i++) v.push({ text: 's' + i, input: [1], expected: [2], key: [5 + i] });\n"
+    + "const verdict = function (text, x) { return { text: text, input: [1], expected: [x], inverse: true }; };\n"
+    + "v.push(verdict('v', 1)); v.push(verdict('w', 0)); v[v.length - 2].key = [7];", "5,6,7,-", TestName = "LateKey_OnOneVerdict")]
+  [TestCase("const v = []; v.push({ text: 'v', input: [1], expected: [1], inverse: true }); v.push({ text: 's', input: [1], expected: [2], key: [5] }); v[0].key = [7];",
+    "7,5", TestName = "LateKey_OnTheFirstVector")]
+  [TestCase("const v = []; v.push({ text: 'v', input: [1], expected: [1], inverse: true }); v[0].key = [7];", "7", TestName = "LateKey_OnTheOnlyVector")]
+  public void AKeyAStoreAddsAfterTheLiteral_IsCopied(string vectors, string expected)
+    => Agrees(Framework + "class A extends Algorithm { constructor() { super(); " + vectors + " this.tests = v; } }\n" + "export function f() { const a = new A(); register(a); return a.tests.map(t => t.key === undefined ? \"-\" : `${t.key[0]}`).join(\",\"); }", expected);
+
+  /// <summary>A store of a key on a literal that has it adds no field (#3832): TestCase stays without it.</summary>
+  [Test]
+  public void AKeyAStoreSetsOnALiteralThatHasIt_AddsNoField() {
+    const string source = Framework + "class A extends Algorithm { constructor() { super(); const v = []; v.push({ text: 's', input: [1], expected: [2], key: [5] });"
+      + " v.push({ text: 't', input: [1], expected: [2], key: [6] }); v[1].key = [7]; this.tests = v; } }\n"
+      + "export function f() { const a = new A(); register(a); return `${a.tests.length}`; }";
+    Agrees(source, "2");
+    Assert.That(Import(source).Types.OfType<IrClassType>().Single(type => type.Name == "TestCase").Fields.Select(field => field.Name), Does.Not.Contain("key"));
+  }
+
+  /// <summary>A key a store adds with another type than the literals give it is refused by name (#3832).</summary>
+  [Test]
+  public void AKeyAStoreAddsOfAnotherType_IsRefused() {
+    var refusal = Refusal(Framework + "class A extends Algorithm { constructor() { super(); const v = []; v.push({ text: 's', input: [1], expected: [2], key: [5] });"
+      + " v.push({ text: 'v', input: [1], expected: [1], inverse: true }); v[1].key = 'k'; this.tests = v; } }\n"
+      + "export function f() { const a = new A(); register(a); return `${a.tests.length}`; }");
+    Assert.That((refusal.Code, refusal.Message), Is.EqualTo(("PLY1105", "'key' holds both int32[] and string")));
+  }
+
+  /// <summary>
+  /// A field the constructor starts as undefined because a method it runs reads it first (#3432) is no key of a literal that
+  /// meets objects of the class (#3832): node lists the literal's own.
+  /// </summary>
+  [Test]
+  public void AFieldTheConstructorStartsAsUndefined_IsNoKeyOfALiteral()
+    => Agrees("class C { constructor() { this.a = 1; this.show(); this.z = 3; } show() { return this.z === undefined ? 0 : 1; } }\n"
+      + "export function f() { const list = [new C(), { a: 2 }]; const o = list[1]; return Object.keys(o).join(','); }", "a");
+
+  /// <summary>
+  /// Which of the objects have a key a store adds after the literals is known when the program runs, and the class of a literal
+  /// says it no more (#3832): a loop that does anything but copy the keys, and the keys as a value, are refused by name. node
+  /// gives 3 and 2 keys for the two literals here.
+  /// </summary>
+  [TestCase("let c = 0; Object.keys(o).forEach(key => { c++; }); return c;", "a loop over the keys of o that does more than copy them, one of which, b, a store adds to some of the objects")]
+  [TestCase("let c = 0; for (const key of Object.keys(o)) c += o[key]; return c;", "a loop over the keys of o that does more than copy them, one of which, b, a store adds to some of the objects")]
+  [TestCase("const t = new C(); Object.keys(o).forEach(key => { t[key] = 7; }); return t.a;", "a loop over the keys of o that does more than copy them, one of which, b, a store adds to some of the objects")]
+  [TestCase("const t = new C(); const u = list[1]; Object.keys(o).forEach(key => { t[key] = u[key]; }); return t.a;", "a loop over the keys of o that does more than copy them, one of which, b, a store adds to some of the objects")]
+  [TestCase("let c = 0; const t = new C(); Object.keys(o).forEach(key => { if (note(key)) t[key] = o[key]; }); return t.a;", "a loop over the keys of o that does more than copy them, one of which, b, a store adds to some of the objects")]
+  [TestCase("return Object.keys(o).length;", "Object.keys of o, one key of which, b, a store adds to some of the objects")]
+  [TestCase("const t = new D(); Object.keys(o).forEach(key => { t[key] = o[key]; }); return Object.keys(t).length;", "Object.keys of t, one key of which, b, a store adds to some of the objects")]
+  public void TheKeysOfObjectsSomeOfWhichGotALateKey_AreRefused(string use, string message) {
+    var refusal = Refusal("class C { constructor() { this.a = 1; } }\nclass D { constructor() { this.a = 0; } }\nlet notes = 0;\nfunction note(key) { notes++; return key !== ''; }\n"
+      + "/** @param {int32} n */\nexport function f(n) { const list = [new C(), { a: 4, c: 1 }, { a: 5, c: 2 }]; list[1].b = n; const o = list[1 + n % 2]; " + use + " }");
+    Assert.That((refusal.Code, refusal.Message), Is.EqualTo(("PLY1102", $"'{message}' is not supported yet")));
+  }
+
+  /// <summary>A copy of the keys of an object that never got the late key leaves undefined, as node's does (#3832), under a condition on the key too.</summary>
+  [TestCase("t[key] = o[key];", TestName = "LateKey_CopiedFromAnObjectWithoutIt")]
+  [TestCase("if (!['z'].includes(key)) t[key] = o[key];", TestName = "LateKey_CopiedUnderAConditionOnTheKey")]
+  public void ALateKeyOfAnotherObject_IsCopiedAsUndefined(string body)
+    => Agrees("class C { constructor() { this.a = 1; } }\nexport function f() { const list = [new C(), { a: 2, b: 3 }, { a: 4 }, { a: 5 }]; list[2].b = 6; let s = '';\n"
+      + "for (let i = 0; i < 4; i++) { const o = list[i]; const t = new C(); Object.keys(o).forEach(key => { " + body + " }); s += `${t.a}${t.b === undefined ? '-' : `${t.b}`},`; } return s; }", "1-,23,46,5-,");
 
   /// <summary>Scenario and test design 4: a key of two kinds is refused, in one array and in two; what stays out is refused by name.</summary>
   [TestCase("class A extends Algorithm { constructor() { super(); this.tests = [{ text: 'a', input: [1], expected: [2], key: 'k' }, { text: 'b', input: [1], expected: [2], key: [3] }]; } }\n"

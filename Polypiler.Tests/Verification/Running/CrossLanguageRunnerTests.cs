@@ -137,6 +137,23 @@ public sealed class CrossLanguageRunnerTests {
     Assert.That(beyond.Diagnostics[0].ExitCode, Is.EqualTo(ExitCode.BudgetExceeded));
   }
 
+  /// <summary>
+  /// #3836: the processor-time budget ends a step whose tree computes past it, as PLY0031 naming processor time; a step that sleeps
+  /// past the budget's length uses none of it and completes; the wall-clock ceiling still ends one that sleeps past it.
+  /// </summary>
+  [TestCaseSource(nameof(Sandboxes))]
+  public async Task TheProcessorTimeBudget_KillsAStepThatComputesTooLong(string name) {
+    var sandbox = Sandbox(name);
+    var sleeping = await Run(sandbox, ProbePlan(Probe("sleep", "3000"), Limits(wallTime: TimeSpan.FromSeconds(30), cpuTime: TimeSpan.FromSeconds(2))));
+    Assert.That(sleeping.Outcome, Is.EqualTo(RunOutcome.Completed));
+    var computing = await Run(sandbox, ProbePlan(Probe("spin", "60000"), Limits(wallTime: TimeSpan.FromSeconds(60), cpuTime: TimeSpan.FromMilliseconds(1500))));
+    AssertViolation(computing, RunOutcome.TimedOut, "PLY0031", "processor time limit of 1500 ms exceeded");
+    Assert.That(computing.CpuTime, Is.GreaterThan(TimeSpan.FromMilliseconds(1500)));
+    Assert.That(computing.WallTime, Is.LessThan(TimeSpan.FromSeconds(30)));
+    var hanging = await Run(sandbox, ProbePlan(Probe("sleep", "5000"), Limits(wallTime: TimeSpan.FromMilliseconds(500), cpuTime: TimeSpan.FromSeconds(30))));
+    AssertViolation(hanging, RunOutcome.TimedOut, "PLY0031", "time limit of 500 ms exceeded");
+  }
+
   /// <summary>Test design 16.</summary>
   [TestCaseSource(nameof(Sandboxes))]
   public async Task TheMemoryLimit_KillsATreeThatHoldsTooMuch(string name) {

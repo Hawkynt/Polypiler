@@ -21,6 +21,9 @@ internal sealed partial class KotlinLowerer {
     if (!value.Type.IsOptional)
       return value;
 
+    if (this._unprovenValues.Contains(value))
+      return this.Tested(value);
+
     var unwrapped = new IrUnwrap(value);
     return this.IsChar(value) ? this.Char(unwrapped) : unwrapped;
   }
@@ -125,9 +128,10 @@ internal sealed partial class KotlinLowerer {
       return this.IsChar(left) ? this.Char(held) : held;
     }
 
-    var fallback = binary.Right is KThrowExpression raise
+    // The statements b needs - the body of an inlined also or let - run only where a holds none (#3991).
+    var fallback = this.Branch(() => binary.Right is KThrowExpression raise
       ? new IrThrowExpression(underlying, this.Expression(raise.Value, null))
-      : this.Expression(binary.Right, expected is { IsOptional: true } ? expected : underlying);
+      : this.Expression(binary.Right, expected is { IsOptional: true } ? expected : underlying));
     // Objects of two classes: the nearest supertype both have (#2921), Movie? ?: Show? an Item?.
     if (fallback is not IrThrowExpression && this.SharedSupertype(left.Type, fallback.Type) is { Underlying: { } common } shared && common != underlying) {
       left = this.Coerce(left, shared, binary.Left);
@@ -151,9 +155,13 @@ internal sealed partial class KotlinLowerer {
     if (!value.Type.IsOptional)
       return value;
 
-    var result = new IrCoalesce(value, new IrThrowExpression(value.Type.Underlying!, this.NewException(IrExceptionClass.NullReferenceException, new IrStrConst("null"))));
+    var result = this.Tested(value);
     return this.IsChar(value) ? this.Char(result) : result;
   }
+
+  /// <summary>The value a nullable value holds, or the throw of a <c>NullPointerException</c>.</summary>
+  private IrCoalesce Tested(IrExpr value)
+    => new(value, new IrThrowExpression(value.Type.Underlying!, this.NewException(IrExceptionClass.NullReferenceException, new IrStrConst("null"))));
 
   /// <summary>
   /// <c>==</c>, <c>!=</c>, <c>===</c> and <c>!==</c> where an operand is nullable: two that hold none

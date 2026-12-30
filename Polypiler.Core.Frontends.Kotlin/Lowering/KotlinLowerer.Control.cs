@@ -121,7 +121,12 @@ internal sealed partial class KotlinLowerer {
   /// bounds and the step are evaluated once, before the loop, the loop variable is a <c>val</c> of
   /// every pass.
   /// </summary>
-  private void For(KFor loop, List<IrStmt> into) {
+  private void For(KFor loop, List<IrStmt> into) => this.Ordered(Operands(loop.Range), () => {
+    this.ForInOrder(loop, into);
+    return 0;
+  });
+
+  private void ForInOrder(KFor loop, List<IrStmt> into) {
     if (loop.Names.Count > 0) {
       this.DestructuringFor(loop, into);
       return;
@@ -138,7 +143,7 @@ internal sealed partial class KotlinLowerer {
     if (this.ForEach(loop, into))
       return;
 
-    var sequence = this.Expression(loop.Range, null);
+    var sequence = this.Value(this.Expression(loop.Range, null));
     if (this.IsProgression(sequence.Type)) {
       this.ProgressionFor(loop, sequence, into);
       return;
@@ -239,6 +244,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A range of a <c>for</c> loop: its first and last element or end, its step and direction, the end inclusive or not.</summary>
   private sealed record CountedRange(KExpression First, KExpression End, bool Inclusive, bool Down, KExpression? Step, KNode At);
 
+  /// <summary>The <c>size</c> <see cref="RangeOf"/> ends <c>indices</c> with, which of a string is its <c>length</c>.</summary>
+  private readonly HashSet<KNode> _indexEnds = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>The range a <c>for</c> loop runs over, where it is one: <c>a..b</c>, <c>a..&lt;b</c>, <c>a until b</c>, <c>a downTo b</c>, each with a <c>step</c>, and <c>array.indices</c>.</summary>
   private CountedRange? RangeOf(KExpression range) {
     switch (range) {
@@ -250,8 +258,11 @@ internal sealed partial class KotlinLowerer {
         return new(binary.Left, binary.Right, false, false, null, binary);
       case KBinary { Operator: "downTo" } binary:
         return new(binary.Left, binary.Right, true, true, null, binary);
-      case KMember { Name: "indices", Receiver: var receiver } member:
-        return new(new KInteger(0, false, false) { At = member.At }, new KMember(receiver, "size", false) { At = member.At }, false, false, null, member);
+      case KMember { Name: "indices", Receiver: var receiver } member: {
+        var size = new KMember(receiver, "size", false) { At = member.At };
+        this._indexEnds.Add(size);
+        return new(new KInteger(0, false, false) { At = member.At }, size, false, false, null, member);
+      }
       default:
         return null;
     }

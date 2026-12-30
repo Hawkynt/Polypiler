@@ -122,7 +122,7 @@ public sealed class TypeScriptRunnerUnitTests {
 
   [Test]
   public void ABuildThatEndsOtherwise_KeepsItsOwnDiagnostics() {
-    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var built = this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: timeout))).Compile(Input(("unit.ts", "")));
 
     Assert.That((built.Outcome, built.Diagnostics.Single().Code), Is.EqualTo((RunOutcome.TimedOut, "PLY0031")));
@@ -297,11 +297,22 @@ public sealed class TypeScriptRunnerUnitTests {
   [Test]
   public void ADriverBuildThatFails_OrARunThatTimesOut_KeepsItsDiagnostics() {
     var rejected = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Rejected("driver.ts(1,1): error TS1005: ';' expected."))).ExecuteFunction(this.Compiled(), "add", _add, [new byte[16]]))!;
-    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var timedOut = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, diagnostics: timeout))).ExecuteFunction(this.Compiled(), "add", _add, [new byte[16]]))!;
 
     Assert.That(rejected.Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY0030", "PLY1991" }));
     Assert.That(timedOut.Diagnostics.Single().Code, Is.EqualTo("PLY0031"));
+  }
+
+  /// <summary>A run ended at its time limit is that, whatever part of an answer it had written (#2878).</summary>
+  [TestCase("")]
+  [TestCase("0000")]
+  [TestCase("0000000000000040\n")]
+  public void ARunThatTimesOut_IsNoProtocolError(string output) {
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
+    var error = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, output, diagnostics: timeout))).ExecuteFunction(this.Compiled(), "add", _add, [new byte[16]]))!;
+
+    Assert.That(error.Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY0031" }));
   }
 
   [Test]

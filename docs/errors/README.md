@@ -37,7 +37,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0028](PLY0028.md) | error | 1 (EnvironmentError) | `vectors '<path>' lack independent provenance: <reason>` | INFRA-INTEGRITY |
 | [PLY0029](PLY0029.md) | error | 8 (LicenseBlocker) | `'<path>': no licence could be determined[: <reason>]` | INFRA-LICENSES |
 | [PLY0030](PLY0030.md) | error | 6 (TargetBuildFailure) | `target build failed: '<toolchain> <arguments>' exited with <code>` | INFRA-RUNNER |
-| [PLY0031](PLY0031.md) | error | 10 (BudgetExceeded) | `time limit of <milliseconds> ms exceeded` | INFRA-RUNNER |
+| [PLY0031](PLY0031.md) | error | 10 (BudgetExceeded) | `<limit> limit of <milliseconds> ms exceeded` | INFRA-RUNNER |
 | [PLY0032](PLY0032.md) | error | 10 (BudgetExceeded) | `memory limit of <bytes> bytes exceeded` | INFRA-RUNNER |
 | [PLY0033](PLY0033.md) | error | 10 (BudgetExceeded) | `output limit of <bytes> bytes exceeded` | INFRA-RUNNER |
 | [PLY0034](PLY0034.md) | error | 1 (EnvironmentError) | `isolation is unavailable on this host; untrusted input was not executed` | INFRA-RUNNER |
@@ -193,7 +193,11 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY0900](PLY0900.md) | error | 1 (EnvironmentError) | `<subject> violates rule '<rule>': <detail>` | CAT-MODEL |
 | [PLY0901](PLY0901.md) | error | 1 (EnvironmentError) | `selector '<selector>' <is not valid: <reason>\|matches no catalogue entry>` | CAT-NAMING |
 | [PLY0902](PLY0902.md) | error | 1 (EnvironmentError) | `catalogue index '<path>' is stale or inconsistent: <reason>` | CAT-STORE |
+| [PLY0903](PLY0903.md) | error | 1 (EnvironmentError) | `import of '<id>' failed: <reason>` | CAT-IMPORT-TOOL |
+| [PLY0904](PLY0904.md) | error | 8 (LicenseBlocker) | `'<id>': '<path>' is <reference-only\|denied\|undetermined> under licence '<licence>'; taking '<identity\|source\|merge: source>' is not permitted` | CAT-IMPORT-TOOL |
+| [PLY0905](PLY0905.md) | error | 1 (EnvironmentError) | `'<id>' is already defined by family '<family>' (<descriptor>) \| '<id>': vector for input <hex> is <hex> here and <hex> in family '<family>'` | CAT-IMPORT-TOOL |
 | [PLY0908](PLY0908.md) | error | 1 (EnvironmentError) | `'<id>' and '<id>' both map to '<name>' for <language>` | CAT-NAMING |
+| [PLY0909](PLY0909.md) | error | 1 (EnvironmentError) | `'<id>' is normative but has no vector of origin 'published' or 'independent'` | CAT-IMPORT-TOOL |
 | [PLY0950](PLY0950.md) | error | 8 (LicenseBlocker) | `'<path>' has no licence audit record` | ADP-NCNN-LICENCE |
 
 ## PLY1000–PLY1099 · csharp
@@ -222,6 +226,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1105](PLY1105.md) | error | 3 (UnsupportedConstruct) | `<reason>` | PROTOTYPE |
 | [PLY1106](PLY1106.md) | error | 3 (UnsupportedConstruct) | `<reason>` | PROTOTYPE |
 | [PLY1107](PLY1107.md) | error | 3 (UnsupportedConstruct) | `a thrown value that is not an Error reaches <place>, which observes it` | #1323 |
+| [PLY1109](PLY1109.md) | warning | — (3 with --strict) | `<write> of '<array>', into which outside code may pass a frozen Array: the frozen case is not enforced on this target` | #3753 |
 | [PLY1152](PLY1152.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in JavaScript profile '<profile>'` | PROTOTYPE |
 | [PLY1191](PLY1191.md) | error | 6 (TargetBuildFailure) | `node rejected the input: <file>:<line>: SyntaxError: <text>` | #234 |
 | [PLY1192](PLY1192.md) | error | 7 (OracleFailure) | `the JavaScript driver exited with code <code>: <standard error>` | #234 |
@@ -245,6 +250,13 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1292](PLY1292.md) | error | 7 (OracleFailure) | `the PowerBASIC program ended outside its error handler: <how>` | #248 |
 | [PLY1294](PLY1294.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #248 |
 | [PLY1295](PLY1295.md) | error | 7 (OracleFailure) | `<reason>` | #248 |
+
+## PLY1300–PLY1399 · c
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY1300](PLY1300.md) | error | 4 (InvalidSource) | `C syntax error: <clang's reason>, at clang's line and column` | #1681 |
+| [PLY1301](PLY1301.md) | error | 3 (UnsupportedConstruct) | `C construct not supported: <the construct named>` | #1681 |
 
 ## PLY1400–PLY1499 · cpp
 
@@ -436,6 +448,18 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY2172](PLY2172.md) | error | 3 (UnsupportedConstruct) | `functions '<first>' and '<second>' collide as '<name>'` | #690 |
 | [PLY2173](PLY2173.md) | error | 3 (UnsupportedConstruct) | `profile setting '<setting>' is missing or invalid: <reason>` | #690 |
 
+## PLY2400–PLY2499 · php
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY2491](PLY2491.md) | error | 6 (TargetBuildFailure) | `PHP syntax check failed: <message> in <file>:<line>` | #727 |
+| [PLY2492](PLY2492.md) | error | 7 (OracleFailure) | `php exited with <code>: <stderr>` | #727 |
+| [PLY2494](PLY2494.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #727 |
+| [PLY2495](PLY2495.md) | error | 7 (OracleFailure) | `'<export>': <reason>` | #727 |
+| [PLY2496](PLY2496.md) | error | 1 (EnvironmentError) | `the php build has <n>-byte integers; 8 are required` | #727 |
+| [PLY2497](PLY2497.md) | error | 6 (TargetBuildFailure) | `composer: <message>` | #727 |
+| [PLY2498](PLY2498.md) | error | 5 (SemanticMismatch) | `phpunit: <failed> of <total> tests failed` | #727 |
+
 ## PLY2500–PLY2599 · ruby
 
 | Code | Severity | Exit code | Message | Owner |
@@ -540,6 +564,15 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3432](PLY3432.md) | error | 70 (InternalError) | `label '<label>' is not defined` | ISA-6502-ENCODE |
 | [PLY3433](PLY3433.md) | error | 70 (InternalError) | `label '<label>' is defined twice` | ISA-6502-ENCODE |
 | [PLY3450](PLY3450.md) | error | 7 (OracleFailure) | `fixture '<fixture>' cannot be run by the <oracle> oracle: <reason>` | ISA-6502-ORACLE |
+| [PLY3460](PLY3460.md) | warning | — | `$<address>: opcode $<opcode> is a reserved <length>-byte NOP on <cpu>` | ISA-65C02-DECODE |
+
+## PLY3500–PLY3599 · z80-8080-68000
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY3501](PLY3501.md) | error | 3 (UnsupportedConstruct) | `$<address>: <bytes> is an undocumented Z80 encoding` | #1052 |
+| [PLY3502](PLY3502.md) | error | 4 (InvalidSource) | `$<address>: instruction is truncated after <count> byte(s)` | #1052 |
+| [PLY3503](PLY3503.md) | error | 3 (UnsupportedConstruct) | `$<address>: prefix $<prefix> has no documented effect on $<byte>` | #1052 |
 
 ## PLY3600–PLY3699 · x86-16
 
@@ -565,6 +598,14 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY3703](PLY3703.md) | warning | — | `'<mnemonic>' at <address> belongs to group '<group>', which is decoded but not lifted; it is kept as an opaque instruction` | ISA-X86-DECODE-CORE |
 | [PLY3704](PLY3704.md) | error | 3 (UnsupportedConstruct) | `mode '<mode>' is not a mode of ISA 'x86'` | ISA-X86-DECODE-CORE |
 | [PLY3705](PLY3705.md) | error | 3 (UnsupportedConstruct) | `'<mnemonic>' at <address> requires CPU feature '<feature>', which the profile does not enable` | ISA-X86-DECODE-EXT |
+| [PLY3730](PLY3730.md) | error | 7 (OracleFailure) | `fixture '<fixture>' observes <what>, which the x86 user-mode oracle cannot report` | #941 |
+| [PLY3731](PLY3731.md) | error | 7 (OracleFailure) | `fixture '<fixture>' places memory at <first>..<last>, which is not available to the harness (<reason>)` | #941 |
+| [PLY3732](PLY3732.md) | error | 7 (OracleFailure) | `native and emulated runs of '<fixture>' vector '<vector>' differ: <difference>` | #941 |
+| [PLY3780](PLY3780.md) | error | 4 (InvalidSource) | `assembler syntax: <reason>` | #1684 |
+| [PLY3781](PLY3781.md) | error | 3 (UnsupportedConstruct) | `assembler construct '<name>' is outside the accepted subset` | #1684 |
+| [PLY3782](PLY3782.md) | error | 4 (InvalidSource) | `'<mnemonic>' is not a known x86 mnemonic` | #1684 |
+| [PLY3783](PLY3783.md) | error | 4 (InvalidSource) | `symbol '<name>' is not defined \| symbol '<name>' is defined twice (first at line <line>)` | #1684 |
+| [PLY3784](PLY3784.md) | error | 3 (UnsupportedConstruct) | `'<file>' parsed as x86 assembler text (<n> line(s)); assembling it to machine code is not supported yet (#912)` | #1684 |
 
 ## PLY3800–PLY3899 · arm
 

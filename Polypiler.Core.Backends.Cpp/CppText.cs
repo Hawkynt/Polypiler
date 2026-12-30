@@ -58,15 +58,25 @@ internal static class CppText {
       ? $"({value}{other})"
       : null;
 
+  /// <summary>What a value of a type is made of, where a text is that and nothing else: <c>x</c> of <c>T(x)</c> and of <c>T{x}</c> (#3595).</summary>
+  /// <param name="text">The text.</param>
+  /// <param name="type">The type.</param>
+  /// <param name="open">The bracket behind the type, <c>(</c> or <c>{</c>.</param>
+  /// <returns>What stands in the brackets, or <see langword="null"/> for any other text.</returns>
+  public static string? Within(string text, string type, char open)
+    => text.StartsWith(type, StringComparison.Ordinal) && IsWrapped(text[type.Length..], open) ? text[(type.Length + 1)..^1] : null;
+
   /// <summary>Whether one pair of parentheses stands around all of a text.</summary>
   /// <param name="text">The text.</param>
-  public static bool IsWrapped(string text) {
-    if (text[0] != '(')
+  /// <param name="open">The bracket the pair begins with.</param>
+  public static bool IsWrapped(string text, char open = '(') {
+    if (text.Length == 0 || text[0] != open)
       return false;
 
+    var close = open == '(' ? ')' : '}';
     var depth = 0;
     for (var at = 0; at < text.Length; at = Next(text, at)) {
-      depth += text[at] switch { '(' => 1, ')' => -1, _ => 0 };
+      depth += text[at] == open ? 1 : text[at] == close ? -1 : 0;
       if (depth == 0)
         return at == text.Length - 1;
     }

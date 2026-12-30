@@ -160,7 +160,7 @@ public static partial class GoEmitter {
           var value = this.Expression(intrinsic.Arguments[0]);
           return Length(value) is var length && length != value ? Call(Member("strconv", "Itoa"), length) with { Type = IrType.String }
             : type.IsSigned
-            ? Call(Member("strconv", "FormatInt"), this.Conversion(IrType.I64, value), new GoInt(10)) with { Type = IrType.String }
+            ? Call(Member("strconv", "FormatInt"), type.Kind == IrTypeKind.I64 ? value : this.Conversion(IrType.I64, value), new GoInt(10)) with { Type = IrType.String }
             : Call(Member("strconv", "FormatUint"), this.Conversion(IrType.U64, value), new GoInt(10)) with { Type = IrType.String };
         }
         case IrIntrinsicOp.FormatBoolDotNet or IrIntrinsicOp.FormatBoolEcma when intrinsic.Arguments.Count == 1: {
@@ -172,7 +172,7 @@ public static partial class GoEmitter {
           return name with { Type = IrType.String };
         }
         default:
-          return this.TextOperation(intrinsic) ?? this.SearchOperation(intrinsic) ?? this.ViewOperation(intrinsic) ?? this.ArrayOperation(intrinsic) ?? this.Inexpressible(intrinsic.Op.ToString() + (intrinsic.Arguments.Count > 0 ? " of " + type : ""));
+          return this.EnumOperation(intrinsic) ?? this.TextOperation(intrinsic) ?? this.SearchOperation(intrinsic) ?? this.ViewOperation(intrinsic) ?? this.ArrayOperation(intrinsic) ?? this.Inexpressible(intrinsic.Op.ToString() + (intrinsic.Arguments.Count > 0 ? " of " + type : ""));
       }
     }
 
