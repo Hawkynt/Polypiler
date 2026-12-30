@@ -12,8 +12,8 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// </summary>
 internal sealed partial class Lowering {
 
-  /// <summary>Whether a type is a class or an interface the module declares for one of the source.</summary>
-  private static bool IsObjectOfSource(IrType type) => type.IsObject && type.ClassType is not { IsLibrary: true };
+  /// <summary>Whether a type is a class or an interface the module declares for one of the source, not the type parameter of a template.</summary>
+  private bool IsObjectOfSource(IrType type) => type.IsObject && type.ClassType is not { IsLibrary: true } && !this.IsStandIn(type);
 
   /// <summary>An element of an array literal: an object of a derived class is one of the class of the elements.</summary>
   private static IrExpr InArray(IrExpr element, IrType type) => type.IsObject && element.Type != type ? new IrCast(type, element) : element;

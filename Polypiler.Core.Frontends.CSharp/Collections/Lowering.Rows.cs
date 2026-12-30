@@ -19,7 +19,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Refuses <c>new T[n][]</c>, one of whose rows may be read before it is given, and <c>new C[n]</c> with such an object (#4474).</summary>
   private void RequireRows(ArrayCreationExpressionSyntax creation, IrType type) {
-    var isObjects = IsObjectOfSource(type.Element!) && !this.IsHeldValue(type.Element!);
+    var isObjects = this.IsObjectOfSource(type.Element!) && !this.IsHeldValue(type.Element!);
     if ((type.Element!.IsArray || isObjects) && !RowFill.IsComplete(model.Inner, creation))
       throw new UnsupportedException(creation, $"{creation.WithoutTrivia()}, an array of {(isObjects ? "objects without its elements" : "arrays without its rows")}, which .NET fills with null");
   }

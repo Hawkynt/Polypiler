@@ -44,6 +44,8 @@ public sealed class CSharpObjectArrayTests {
   [TestCase("public class T { internal static int Sum(int k, params M[] a) { var s = k; foreach (var m in a) s = s * 3 + m.V; return s; } }", "return T.Sum(n) + T.Sum(n, new M(2)) * 5 + T.Sum(n, new M(2), new D(3)) * 7;", TestName = "objects: params")]
   [TestCase("public class A { M[] _m = [new M(1)]; public int G(int n) { var old = _m; _m = [new M(n), old[0], .. old]; return _m.Length * 100 + _m[0].V + _m[2].V; } }", "return new A().G(n);", TestName = "objects: a spread")]
   [TestCase("", "var a = new M[] { new(1), new(2) }; var b = (M[])a.Clone(); b[0] = new M(7); b[1].V = n; return a[0].V * 100 + a[1].V;", TestName = "objects: a clone")]
+  [TestCase("", "var l = new System.Collections.Generic.List<M> { new M(n), new M(4) }; var a = l.ToArray(); l[0] = new M(9); a[1].V += n; return a[0].V * 100 + l[1].V * 10 + a.Length;", TestName = "objects: the elements of a list")]
+  [TestCase("public sealed class Ring<T> { readonly T[] _a; int _n; public Ring(T[] a) { _a = a; } public T Next() => _a[_n++ % _a.Length]; }", "var r = new Ring<M>([new M(n), new M(5)]); var s = new Ring<long>([7, n]); r.Next(); return r.Next().V * 10 + r.Next().V + (int)s.Next();", TestName = "objects: an array of a type parameter")]
   public void Array_HoldsObjects(string types, string body) => AgreesWithDotNet(types, body);
 
   /// <summary>Test design 2: the kind of the elements.</summary>
@@ -69,9 +71,10 @@ public sealed class CSharpObjectArrayTests {
   /// <summary>Test design 4: elements that may be read while there are none.</summary>
   [TestCase("var a = new M[3]; a[n] = new M(1); var r = 0; foreach (var m in a) if (m == null) ++r; return r;", "new M[3]", TestName = "refused: one element given")]
   [TestCase("var a = new M[n]; if (n > 2) for (var i = 0; i < n; ++i) a[i] = new M(i); return a[0].V;", "new M[n]", TestName = "refused: given in one branch")]
+  [TestCase("var r = new Ring<M>(2); return r.Length + n;", "new T[k]", TestName = "refused: a generic class over objects")]
   [TestCase("var a = new M[2]; var r = a[0] == null ? 1 : 0; a[0] = a[1] = new M(1); return r;", "new M[2]", TestName = "refused: read before it is given")]
   public void MissingElements_AreRefused(string body, string creation)
-    => Assert.That(Refusal("", body), Does.Contain($"{creation}, an array of objects without its elements, which .NET fills with null"));
+    => Assert.That(Refusal("public sealed class Ring<T> { readonly T[] _a; public Ring(int k) { _a = new T[k]; } public int Length => _a.Length; }", body), Does.Contain($"{creation}, an array of objects without its elements, which .NET fills with null"));
 
   /// <summary>Test design 4: what stays outside, by name.</summary>
   [TestCase("", "M[] a = new D[] { new D(1) }; return a[0].V;", "an array of D as an array of M, whose stores .NET checks", TestName = "refused: a derived array in a variable")]

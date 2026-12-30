@@ -479,7 +479,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (type is IArrayTypeSymbol { Rank: 1 } array) {
       var element = this.Map(array.ElementType, node);
-      if (element.IsNumeric || element == IrType.Bool || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element) || IsRow(element) || IsObjectOfSource(element))
+      if (element.IsNumeric || element == IrType.Bool || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element) || IsRow(element) || this.IsObjectOfSource(element))
         return IrType.Array(element);
     }
 
