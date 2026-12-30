@@ -147,6 +147,9 @@ internal sealed partial class Lowering {
   /// <param name="into">The statements the return is added to.</param>
   /// <param name="convert">What the conditional expressions around it are converted to as a whole, one after the other, or <see langword="null"/>.</param>
   private void Return(ExpressionSyntax returned, List<IrStmt> into, Func<IrExpr, IrExpr>? convert = null) {
+    if (this.ReturnObjectChoice(returned, into, convert))
+      return;
+
     if (Bare(returned) is ConditionalExpressionSyntax choice && Arms(choice).Any(arm => IsJoined(arm) || this.TakesStep(arm))) {
       var converted = this.Map(model.GetTypeInfo(returned).ConvertedType, returned);
       this.StepsInFront(choice.Condition, into);

@@ -129,7 +129,7 @@ public static class PowerBasicFrontend {
     var diagnostics = new List<Diagnostic>();
     PbProgram program;
     try {
-      program = PbParser.Parse(PbLexer.Tokenize(fileName, source, options.Include ?? (_ => null)));
+      program = PbParser.Parse(PbLexer.Tokenize(fileName, source, options.Include ?? (_ => null)), options.Dialect == "pb36");
     } catch (PbIncludeException missing) {
       diagnostics.Add(Diagnostic.Create(IncludeNotFound, At(missing.File, missing.Line), missing.Message));
       return new(null, diagnostics);
@@ -138,7 +138,7 @@ public static class PowerBasicFrontend {
       return new(null, diagnostics);
     }
 
-    var module = new PbLowerer(fileName, diagnostics, new PbReporting(UnsupportedConstruct, UnresolvedSymbol)).Lower(program, ModuleName(fileName));
+    var module = new PbLowerer(fileName, diagnostics, new PbReporting(UnsupportedConstruct, UnresolvedSymbol)) { Pb36 = options.Dialect == "pb36" }.Lower(program, ModuleName(fileName));
     if (diagnostics.Count > 0 || module is null)
       return new(null, diagnostics);
 

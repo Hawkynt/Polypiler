@@ -114,6 +114,7 @@ internal sealed partial class PbLowerer {
     PbInteger literal => IntegerLiteral(literal),
     PbFloat literal => FloatLiteral(literal),
     PbString literal => new(new IrStrConst(literal.Value), PbType.String),
+    PbAsmCondition condition => this.AsmCondition(condition),
     PbParenthesized parenthesized => this.Expression(parenthesized.Inner),
     PbName name => this.NameValue(name),
     PbCall { Target: PbMember } call => this.PlaceOf(call) is { Fields: null } element ? this.Read(element) : throw this.Unresolved(call.At, "a record is no value here"),
@@ -121,6 +122,7 @@ internal sealed partial class PbLowerer {
     PbMember member => this.PlaceOf(member) is { Fields: null } place ? this.Read(place) : throw this.Unresolved(member.At, "a record is no value here"),
     PbUnary unary => this.Unary(unary),
     PbBinary binary => this.Binary(binary),
+    PbTernary ternary => this.Ternary(ternary),
     PbAny => throw this.Unresolved(expression.At, "ANY stands only in INSTR, TALLY, EXTRACT$ and REMOVE$"),
     PbDeref deref => this.Deref(deref) is { Fields: null } target ? this.Read(target) : throw this.Unresolved(deref.At, "a record is no value here"),
     _ => throw this.Unsupported(expression.At, expression.GetType().Name)
@@ -237,8 +239,17 @@ internal sealed partial class PbLowerer {
       return new(new IrUnary(IrUnaryOp.Negate, real.Expr), real.Type);
     }
 
+    if (this.Exact && IsExactValue(operand)) {
+      // A suffixed literal keeps its suffix's type while the negated value fits it: -1& is a LONG, -1 an INTEGER.
+      var (low, high) = RangeOf(operand);
+      if (unary.Operand is PbInteger { Suffix: not "" } && FullRange(operand.Type.Kind) is var full && -high >= full.Low && -high <= full.High)
+        return new(new IrConst(operand.Type.Ir, (long)-high), operand.Type);
+      return Exactly((-high, -low), wide => new IrUnary(IrUnaryOp.Negate, Widen(operand, wide)));
+    }
+
     if (operand.Expr is IrConst constant)
       return Folded(-constant.Value, operand.Type);
+
     var type = operand.Type.Kind is PbKind.Integer or PbKind.Byte or PbKind.Word or PbKind.Long ? PbType.Long : PbType.Quad;
     return new(new IrUnary(IrUnaryOp.Negate, Widen(operand, type.Ir)), type);
   }
@@ -252,6 +263,40 @@ internal sealed partial class PbLowerer {
       : least.Kind is PbKind.Integer or PbKind.Long && value is >= int.MinValue and <= int.MaxValue ? PbType.Long
       : PbType.Quad;
     return new(new IrConst(type.Ir, value), type);
+  }
+
+  /// <summary>Whether pb36 computes with a value exactly: an integer of at most four bytes, not a sum PowerBASIC 3.5 keeps as a real.</summary>
+  private static bool IsExactValue(PbValue value) => IsExact(value.Type.Kind) && value.Type.Shown is null;
+
+  /// <summary>The values a value can take: a constant's own, an exact operation's, else those of its type.</summary>
+  private static (Int128 Low, Int128 High) RangeOf(PbValue value)
+    => value.Expr is IrConst constant ? (constant.Value, constant.Value) : value.Range ?? FullRange(value.Type.Kind);
+
+  /// <summary>
+  /// pb36's integer <c>+ - *</c> (#4166): computed exactly, of the narrowest of <c>INTEGER</c>, <c>LONG</c> and
+  /// <c>QUAD</c> that holds every result its operands allow, as PB-Compiler's binder types it (ExactIntegerType).
+  /// </summary>
+  private static PbValue ExactArithmetic(string op, IrBinaryOp arithmetic, PbValue left, PbValue right) {
+    var (a, b) = (RangeOf(left), RangeOf(right));
+    Int128[] corners = [a.Low * b.Low, a.Low * b.High, a.High * b.Low, a.High * b.High];
+    (Int128 Low, Int128 High) range = op switch {
+      "+" => (a.Low + b.Low, a.High + b.High),
+      "-" => (a.Low - b.High, a.High - b.Low),
+      _ => (corners.Min(), corners.Max())
+    };
+    return Exactly(range, wide => new IrBinary(arithmetic, Widen(left, wide), Widen(right, wide)));
+  }
+
+  /// <summary>
+  /// An exact result in the integer type that holds its range: a constant folded, else the operation computed at
+  /// 32 bits or, for a <c>QUAD</c>, 64, so that no operand wraps on the way, and narrowed to that type.
+  /// </summary>
+  private static PbValue Exactly((Int128 Low, Int128 High) range, Func<IrType, IrExpr> computed) {
+    var type = Holding(range.Low, range.High) switch { PbKind.Integer => PbType.Integer, PbKind.Long => PbType.Long, _ => PbType.Quad };
+    if (range.Low == range.High)
+      return new(new IrConst(type.Ir, (long)range.Low), type);
+    var result = computed(type.Ir == IrType.I64 ? IrType.I64 : IrType.I32);
+    return new(result.Type == type.Ir ? result : new IrConvert(type.Ir, result), type) { Range = range };
   }
 
   /// <summary>The type two folded integers are folded into at least: <c>INTEGER</c> of two narrow ones, <c>LONG</c> of two that a <c>LONG</c> holds.</summary>
@@ -300,7 +345,7 @@ internal sealed partial class PbLowerer {
       if (!left.Type.IsString || !right.Type.IsString)
         throw this.Unresolved(binary.At, $"type mismatch: '{binary.Operator}' of a {left.Type} and a {right.Type}");
       if (op == "+")
-        return new(Concat(left.Expr, right.Expr), PbType.String);
+        return this.Limited(Concat(this.Unlimited(left.Expr), this.Unlimited(right.Expr)));
       if (Relation(op) is { } relation)
         return Comparison(new IrBinary(relation, Intrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, left.Expr, right.Expr), Int32(0)));
       throw this.Mismatch(binary.At, binary.Operator, PbType.String);
@@ -313,6 +358,8 @@ internal sealed partial class PbLowerer {
           return new(new IrBinary(arithmetic, AsFloat(left).Expr, AsFloat(right).Expr), SumOf(left.Type, right.Type));
         if (this.Checked(op, left, right) is { } checkedValue)
           return checkedValue;
+        if (this.Exact && IsExactValue(left) && IsExactValue(right))
+          return ExactArithmetic(op, arithmetic, left, right);
         var wide = WideOf(left, right);
         var (a, b) = (Widen(left, wide.Ir), Widen(right, wide.Ir));
         if (a is IrConst x && b is IrConst y) {
@@ -404,6 +451,30 @@ internal sealed partial class PbLowerer {
     };
   }
 
+  /// <summary>
+  /// pb36's <c>IF(c, a, b)</c> (#4198): the common type of the arms - the wider of two numbers, a string of two
+  /// strings - evaluated only on the side the condition takes. The statements an arm needs first (the temporary
+  /// of an argument passed by reference) stay with the arm. A constant condition is its arm.
+  /// </summary>
+  private PbValue Ternary(PbTernary ternary) {
+    var before = this.TakePending();
+    var condition = this.Condition(ternary.Condition);
+    condition = After(this.TakePending(), condition);
+    var (whenTrue, truePending) = (this.Expression(ternary.WhenTrue), this.TakePending());
+    var (whenFalse, falsePending) = (this.Expression(ternary.WhenFalse), this.TakePending());
+    if (whenTrue.Type.IsString != whenFalse.Type.IsString)
+      throw this.Unresolved(ternary.At, "ternary IF() branches must be both numeric or both string");
+    var type = whenTrue.Type.IsString ? PbType.String
+      : this.TypeOf("", "", new PbTypeRef(Widest(whenTrue.Type.Kind, whenFalse.Type.Kind).ToString().ToUpperInvariant(), null, ternary.At), ternary.At);
+    var a = this.Converted(whenTrue, type, ternary.At);
+    truePending.AddRange(this.TakePending());
+    var b = this.Converted(whenFalse, type, ternary.At);
+    falsePending.AddRange(this.TakePending());
+    this._pending = before;
+    (a, b) = (After(truePending, a), After(falsePending, b));
+    return new(condition is IrBinary { Op: IrBinaryOp.NotEqual, Left: IrConst value, Right: IrConst zero } ? value.Value != zero.Value ? a : b : new IrConditional(condition, a, b), type);
+  }
+
   /// <summary>The truth of a condition: a number that is not zero.</summary>
   private IrExpr Condition(PbExpr expression) {
     // AND and OR of relations whose right side calls nothing are the logical operators: both give the same truth, and short-circuiting skips nothing observable.
@@ -429,6 +500,7 @@ internal sealed partial class PbLowerer {
     PbParenthesized parenthesized => Calls(parenthesized.Inner),
     PbUnary unary => Calls(unary.Operand),
     PbBinary binary => Calls(binary.Left) || Calls(binary.Right),
+    PbTernary ternary => Calls(ternary.Condition) || Calls(ternary.WhenTrue) || Calls(ternary.WhenFalse),
     PbMember member => Calls(member.Target),
     _ => false
   };
@@ -736,6 +808,11 @@ internal sealed partial class PbLowerer {
     switch (expression) {
       case PbName { Name: var name } when name.StartsWith('%'):
         return null;
+      case PbResult statement:
+        // PowerBASIC 3.50 takes FUNCTION = only in a FUNCTION; elsewhere, in DEF FN too, it is error 446
+        return this._scope.Signature is { IsFunction: true, IsDefFn: false }
+          ? new PbSlotPlace(this._scope.Result!)
+          : throw this.Unresolved(statement.At, "FUNCTION = stands only in a FUNCTION (PowerBASIC's error 446, FUNCTION expected)");
       case PbName name:
         if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && function.Name.Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
           return new PbSlotPlace(result);
@@ -857,7 +934,8 @@ internal sealed partial class PbLowerer {
 
   /// <summary>A call of one of the frontend's helpers, whose parameters are all passed by value.</summary>
   private PbValue CallHelper(string name, params PbValue[] arguments) {
-    var helper = this.Helper(name);
+    // the memory of a program that calls the string manager holds the characters of its strings too
+    var helper = this.Helper(this._callsStrings && name is "PlyAsmPeek" or "PlyAsmPoke" or "PlyPeek" or "PlyPoke" or "PlyPeekAt" or "PlyPokeAt" ? name + "S" : name);
     this.Request(helper);
     var lowered = arguments.Select((argument, index) => this.Converted(argument, helper.Parameters[index].Type, default)).ToList();
     return new(new IrCall(helper.IrName, helper.Returns?.Ir ?? IrType.Void, lowered), helper.Returns ?? PbType.Integer);

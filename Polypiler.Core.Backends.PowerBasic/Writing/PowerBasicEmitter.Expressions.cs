@@ -105,6 +105,33 @@ public static partial class PowerBasicEmitter {
       return this.CallHelper(to.IsSigned ? PowerBasicHelpers.AsQuad : PowerBasicHelpers.AsQword, value);
     }
 
+    /// <summary>
+    /// The string <c>null</c> is: a NUL, "null" and a NUL. A PowerBASIC string is a value that cannot be missing,
+    /// so a string that may be <c>null</c> holds this one in its place. A text equals it only when it spells the same six
+    /// bytes, which no text of the Cipher corpus does.
+    /// </summary>
+    private static PbCall NullText { get; } = Call("CHR$", new PbInteger(0), new PbInteger(110), new PbInteger(117), new PbInteger(108), new PbInteger(108), new PbInteger(0));
+
+    /// <summary>
+    /// Whether a string of the module may be <c>null</c>: some function makes one or tests for one. Only then
+    /// do its strings start as <see cref="NullText"/> and do the operations check what they take.
+    /// </summary>
+    private bool _nullStrings;
+
+    /// <summary>Whether a string may be <c>null</c>: any but a literal and the result of an operation, in a module that knows such strings.</summary>
+    private bool MayBeNullText(IrExpr value) => this._nullStrings && value.Type.IsString && value is not (IrStrConst or IrIntrinsic);
+
+    /// <summary>The text output writes of a string: nothing of <c>null</c>.</summary>
+    private PbExpression Printed(IrExpr value) {
+      var written = this.Expression(value);
+      if (!this.MayBeNullText(value))
+        return written;
+
+      var held = this.Kept(IrType.String, written);
+      this._out.Add(new PbIf([new(new PbBinary(held, "=", NullText), [new PbAssign(held, new PbString(""))])], null));
+      return held;
+    }
+
     private PbExpression Expression(IrExpr expression) {
       if (this.ArrayExpression(expression) is { } arrayValue)
         return arrayValue;
@@ -118,6 +145,10 @@ public static partial class PowerBasicEmitter {
           return this.Literal(constant.Type, constant.Value);
         case IrStrConst text:
           return this.Text(text.Value);
+        case IrNull { Type.IsString: true }:
+          return NullText;
+        case IrIsNull { Value.Type.IsString: true } test:
+          return new PbBinary(this.Expression(test.Value), "=", NullText);
         case IrLocalRef reference when this.IsExceptionType(reference.Type):
           // The variable of a caught exception holds its message, which is all of it a reader may take.
           return this.Inexpressible("an exception as a value");
@@ -171,9 +202,17 @@ public static partial class PowerBasicEmitter {
           return new PbName(this.LocalName(bind.Local));
         case IrInvoke { Callee: IrLambda { Parameters.Count: 0 } lambda, Arguments.Count: 0 } when IsInPlace(lambda):
           return this.InPlace(lambda);
+        case IrHost { Op: IrHostOp.Random }:
+          return new PbName(this.Helper(PowerBasicHelpers.Random));
+        case IrHost { Op: IrHostOp.MonotonicClock }:
+          return new PbName(this.Helper(PowerBasicHelpers.MonotonicClock));
+        case IrHost { Op: IrHostOp.WallClock }:
+          return new PbName(this.Helper(PowerBasicHelpers.WallClock));
         case IrThrowExpression thrown when this.StorageOf(thrown.Type) is not null:
           this.Throw(thrown.Exception);
           return thrown.Type.IsString ? new PbString("") : this.Literal(thrown.Type, 0);
+        case IrCollection collection:
+          return this.Inexpressible("the list operation " + collection.Op + " on " + collection.Type);
         default:
           return this.Inexpressible(expression.GetType().Name[2..]);
       }
@@ -684,6 +723,10 @@ public static partial class PowerBasicEmitter {
       }
 
       var arguments = this.Sequence(intrinsic.Arguments);
+      // Equality takes null; any other operation on a string that is null traps.
+      if (op != IrIntrinsicOp.StrEquals)
+        arguments = [.. arguments.Select((argument, index) => this.MayBeNullText(intrinsic.Arguments[index]) ? this.CallHelper(PowerBasicHelpers.NotNullText, argument) : argument)];
+
       var first = intrinsic.Arguments.Count > 0 ? intrinsic.Arguments[0].Type : IrType.Void;
       if (first.IsFloat) {
         PbExpression Rounded(PbExpression result) => this.Kept(first, result);
@@ -712,6 +755,12 @@ public static partial class PowerBasicEmitter {
             return Call("CVL", Call("MKS$", arguments[0]));
           case IrIntrinsicOp.FloatBits:
             return this.CallHelper(PowerBasicHelpers.DoubleBits, arguments[0]);
+          case IrIntrinsicOp.ToInt32:
+            return this.CallHelper(PowerBasicHelpers.ToInt32, arguments[0]);
+          case IrIntrinsicOp.FormatEcma when first.Kind == IrTypeKind.F64:
+            return this.CallHelper(PowerBasicHelpers.FormatDouble, arguments[0]);
+          case IrIntrinsicOp.ToUint32:
+            return this.CallHelper(PowerBasicHelpers.ToUint32, arguments[0]);
         }
       }
 
@@ -750,9 +799,18 @@ public static partial class PowerBasicEmitter {
           return this.CallHelper(PowerBasicHelpers.Substring, arguments[0], arguments[1], arguments[2]);
         case IrIntrinsicOp.StrSubstring:
           return this.CallHelper(PowerBasicHelpers.Substring, arguments[0], arguments[1], new PbBinary(Call("LEN", arguments[0]), "-", arguments[1]));
+        case IrIntrinsicOp.FormatEcma when first.IsInteger && first.Kind != IrTypeKind.U64:
+          // STR$ writes every digit of an integer and a space where the sign of one at or above zero would be.
+          return Call("LTRIM$", Call("STR$", arguments[0]));
         case IrIntrinsicOp.StrIndexOf:
           var needle = intrinsic.Arguments[1].Type.IsString ? arguments[1] : Call("CHR$", arguments[1]);
           return this.CallHelper(PowerBasicHelpers.IndexOf, arguments[0], needle, arguments.Count == 3 ? arguments[2] : new PbInteger(0));
+        case IrIntrinsicOp.RegexTest:
+          return this.RegexTest(intrinsic, arguments[0]);
+        case IrIntrinsicOp.ParseIntEcma:
+          // Only a radix that ParseInt does not read needs the double arithmetic of ParseRadix.
+          return intrinsic.Arguments.Count == 1 ? this.CallHelper(PowerBasicHelpers.ParseInt, arguments[0], new PbInteger(0))
+            : this.CallHelper(intrinsic.Arguments[1] is IrConst { Value: 2L or 4L or 8L or 10L or 16L or 32L } ? PowerBasicHelpers.ParseInt : PowerBasicHelpers.ParseRadix, arguments[0], arguments[1]);
         default:
           return this.Inexpressible(op.ToString());
       }

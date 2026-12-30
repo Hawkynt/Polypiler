@@ -20,7 +20,7 @@ internal sealed partial class Lowering {
 
   /// <summary>The capacity a creation gives a <c>List</c>, <c>Dictionary</c> or <c>HashSet</c>, or a <c>MemoryStream</c>, as its only argument, or <see langword="null"/>.</summary>
   private ExpressionSyntax? CapacityOf(BaseObjectCreationExpressionSyntax creation)
-    => (CollectionName(model.GetTypeInfo(creation).Type) is "List`1" or "Dictionary`2" or "HashSet`1" || IsMemoryStream(model.GetTypeInfo(creation).Type))
+    => (CollectionName(model.GetTypeInfo(creation).Type) is "List`1" or "Dictionary`2" or "HashSet`1" || StreamClasses.IsStream(model.GetTypeInfo(creation).Type))
       && model.GetSymbolInfo(creation).Symbol is IMethodSymbol { Parameters: [{ Type.SpecialType: SpecialType.System_Int32 }] }
       ? creation.ArgumentList!.Arguments[0].Expression
       : null;
@@ -41,6 +41,8 @@ internal sealed partial class Lowering {
   /// <summary>Whether a creation needs nothing for its capacity where it stands: it was checked in front, or cannot be negative and does nothing.</summary>
   private bool IsSized(BaseObjectCreationExpressionSyntax creation, ExpressionSyntax capacity)
     => this._sized.Contains(creation) || (this.IsNeverNegative(capacity) && DoesNothing(this.Value(capacity)));
+
+  private static string UncheckedCapacity(string creation) => $"{creation} with a capacity that may be negative or has an effect, where it cannot be checked in front of the statement";
 
   /// <summary>Whether evaluating a capacity neither does anything nor traps; the length of an array that is <c>null</c> does.</summary>
   private static bool DoesNothing(IrExpr value) => value switch {
@@ -72,9 +74,10 @@ internal sealed partial class Lowering {
     => type is IArrayTypeSymbol or { SpecialType: SpecialType.System_String } || CollectionName(type) is not null || (type is INamedTypeSymbol named && ViewKind(named) is not null);
 
   /// <summary>The check that throws <c>ArgumentOutOfRangeException</c>.</summary>
-  private static IrIf OutOfRangeWhere(IrExpr condition) {
-    var type = IrExceptionClass.ArgumentOutOfRangeException;
-    return new(condition, new IrBlock([new IrThrow(new IrNew(IrType.Object(type), IrExceptionClass.Constructor(type, 0), []))]), null);
-  }
+  private static IrIf OutOfRangeWhere(IrExpr condition) => ThrownWhere(condition, IrExceptionClass.ArgumentOutOfRangeException);
+
+  /// <summary>A check that throws an exception of a class of the base library without a message.</summary>
+  private static IrIf ThrownWhere(IrExpr condition, IrClassType type)
+    => new(condition, new IrBlock([new IrThrow(new IrNew(IrType.Object(type), IrExceptionClass.Constructor(type, 0), []))]), null);
 
 }
