@@ -65,7 +65,7 @@ internal sealed partial class Lowering {
         when semantics.GetSymbolInfo(call).Symbol is IMethodSymbol { ContainingType: { Name: "Array" or "Buffer", ContainingNamespace.Name: "System" } } method:
         var position = list.Arguments.IndexOf(argument);
         return method.Name switch {
-          "Fill" or "Clear" or "CopyTo" => position == 0,
+          "Fill" or "Clear" or "CopyTo" or "Reverse" => position == 0,
           "Copy" or "BlockCopy" => position == (method.Parameters.Length == 3 ? 1 : 2),
           _ => false
         };
@@ -129,6 +129,9 @@ internal sealed partial class Lowering {
     // A string field without an initializer holds null, which no string of the IR is.
     if (type.IsString && !isGiven)
       throw new UnsupportedException(variable, $"a string field without an initializer, {symbol.Name}");
+
+    if (!isGiven)
+      this.RefuseDefault(type, variable);
 
     this._stateFields.Add(symbol);
     this._state.Add((path, model, variable, symbol, type));

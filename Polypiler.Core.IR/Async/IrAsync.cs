@@ -163,7 +163,7 @@ public static class IrAsyncFunctions {
 
   /// <summary>Whether a part of a function may throw or trap: everything but the plain arithmetic, reads of locals, globals and constants, and calls.</summary>
   private static bool MayFault(object part) => part switch {
-    IrStmt statement => statement is IrThrow or IrRethrow or IrStore or IrFieldStore or IrForEachCollection or IrForEachSequence or IrUsing or IrYieldFrom,
+    IrStmt statement => statement is IrThrow or IrRethrow or IrStore or IrFieldStore or IrForEachCollection or IrForEachSequence or IrUsing or IrMonitor or IrYieldFrom,
     IrConst or IrLocalRef or IrGlobalRef or IrStrConst or IrConstRef or IrConditional or IrCall or IrAwait or IrAsync or IrStructNew or IrStructDefault or IrStructEquals => false,
     IrUnary unary => unary.Op == IrUnaryOp.NegateChecked,
     IrBinary binary => IrOperators.Traps(binary.Op) || (binary.Op is IrBinaryOp.Divide or IrBinaryOp.Remainder && binary.Type.IsInteger),

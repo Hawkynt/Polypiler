@@ -29,7 +29,21 @@ internal sealed record PbBound(PbExpr? Lower, PbExpr Upper);
 /// <param name="IsArray">Whether the name is followed by parentheses.</param>
 /// <param name="Type">The <c>AS</c> type, or <see langword="null"/>.</param>
 /// <param name="Shared">Whether the <c>AS</c> clause says <c>SHARED</c> (<c>DIM x AS SHARED INTEGER</c>).</param>
-internal sealed record PbVariable(string Name, string Suffix, IReadOnlyList<PbBound> Bounds, bool IsArray, PbTypeRef? Type, bool Shared, PbAt At) : PbNode(At);
+internal sealed record PbVariable(string Name, string Suffix, IReadOnlyList<PbBound> Bounds, bool IsArray, PbTypeRef? Type, bool Shared, PbAt At) : PbNode(At) {
+
+  /// <summary>
+  /// The values of pb36's <c>DIM a() = { ... }</c> without a suffix or an <c>AS</c> type, which the array takes
+  /// its element type from; <see langword="null"/> for any other variable.
+  /// </summary>
+  public IReadOnlyList<PbExpr>? Elements { get; init; }
+
+  /// <summary>pb36's <c>DIM x [AS type] = value</c>: the value the variable starts with, <see langword="null"/> for none.</summary>
+  public PbExpr? Initializer { get; init; }
+
+  /// <summary>Whether the variable takes its type from its initializer: it has one, and neither a suffix nor an <c>AS</c> type.</summary>
+  public bool Inferred => this.Initializer is not null && this.Type is null && this.Suffix.Length == 0;
+
+}
 
 /// <summary>A parameter of a procedure.</summary>
 internal sealed record PbParameter(string Name, string Suffix, bool ByVal, bool IsArray, PbTypeRef? Type, PbAt At) : PbNode(At);
@@ -54,6 +68,12 @@ internal sealed record PbDim(PbDeclareKind Kind, bool Shared, bool Preserve, IRe
   public bool Virtual { get; init; }
 
 }
+
+/// <summary>
+/// An element of a pb36 array initializer literal: a value (<see cref="Value"/>), a range <c>lo TO hi</c>
+/// (<see cref="Value"/> and <see cref="To"/>) or the spread <c>..arr</c> of an array (<see cref="Spread"/>).
+/// </summary>
+internal sealed record PbInitElement(PbExpr? Value, PbExpr? To, PbName? Spread);
 
 /// <summary><c>DEF SEG [= segment]</c>: the segment <c>PEEK</c> and <c>POKE</c> reach, 0 without one.</summary>
 internal sealed record PbDefSeg(PbExpr? Segment, PbAt At) : PbStatement(At);
@@ -179,6 +199,9 @@ internal sealed record PbRuntimeStatement(string Keyword, IReadOnlyList<PbExpr?>
 
 /// <summary><c>ANY set</c>: the characters of a set, as an argument of <c>INSTR</c>, <c>TALLY</c>, <c>EXTRACT$</c> and <c>REMOVE$</c>.</summary>
 internal sealed record PbAny(PbExpr Value, PbAt At) : PbExpr(At);
+
+/// <summary>The <c>FUNCTION</c> of <c>FUNCTION = value</c>: the result of the function the statement stands in.</summary>
+internal sealed record PbResult(PbAt At) : PbExpr(At);
 
 /// <summary><c>REPLACE [ANY] find WITH replacement IN target</c>.</summary>
 internal sealed record PbReplace(bool Any, PbExpr Find, PbExpr With, PbExpr Target, PbAt At) : PbStatement(At);
@@ -316,6 +339,9 @@ internal sealed record PbMember(PbExpr Target, string Name, PbAt At, string Suff
 internal sealed record PbUnary(string Operator, PbExpr Operand, PbAt At) : PbExpr(At);
 
 internal sealed record PbBinary(PbExpr Left, string Operator, PbExpr Right, PbAt At) : PbExpr(At);
+
+/// <summary>pb36's ternary <c>IF(condition, whenTrue, whenFalse)</c> (#4198), which evaluates only the arm it selects.</summary>
+internal sealed record PbTernary(PbExpr Condition, PbExpr WhenTrue, PbExpr WhenFalse, PbAt At) : PbExpr(At);
 
 /// <summary>An expression in parentheses, or an argument written <c>BYVAL</c>, which is passed as a value however the parameter is declared.</summary>
 internal sealed record PbParenthesized(PbExpr Inner, PbAt At, bool ByVal = false) : PbExpr(At);

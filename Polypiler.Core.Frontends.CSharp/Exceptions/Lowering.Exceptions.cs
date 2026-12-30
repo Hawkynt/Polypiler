@@ -49,7 +49,7 @@ internal sealed partial class Lowering {
         into.Add(new IrThrow(this.Thrown(thrown.Expression)));
         return true;
       case TryStatementSyntax attempt:
-        into.Add(this.Try(attempt));
+        AddTry(attempt, this.Try(attempt), into);
         return true;
       default:
         return false;
