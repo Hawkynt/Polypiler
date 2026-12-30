@@ -111,18 +111,31 @@ public static partial class GoEmitter {
 
     /// <summary>
     /// What an index adds to a counter: 0 for the counter itself, or a number a pass neither changes nor panics at;
-    /// <see langword="null"/> for any other index.
+    /// <see langword="null"/> for any other index. A sum of two <c>int32</c> in an <c>int64</c> is that of an <c>int32</c>:
+    /// where they differ it is negative, and outside the array as well.
     /// </summary>
     private static IrExpr? Place(IrExpr index, IrLocal counter) {
       if (IsCounter(index, counter))
         return new IrConst(IrType.I32, 0);
 
-      if (index is not IrBinary { Op: IrBinaryOp.Add, Left: var left, Right: var right } || index.Type != IrType.I32)
+      var (left, right) = index switch {
+        IrBinary { Op: IrBinaryOp.Add } sum when sum.Type == IrType.I32 => (sum.Left, sum.Right),
+        IrConvert { Operand: IrBinary { Op: IrBinaryOp.Add } sum } when index.Type == IrType.I32 && sum.Type == IrType.I64 => (Narrow(sum.Left), Narrow(sum.Right)),
+        _ => default((IrExpr?, IrExpr?))
+      };
+      if (left is null || right is null)
         return null;
 
       var place = IsCounter(left, counter) ? right : IsCounter(right, counter) ? left : null;
       return place is not null && IsPlain(place) && !IrTree.Nodes(place).Any(node => node is IrLocalRef { Local: var read } && read == counter) ? place : null;
     }
+
+    /// <summary>The <c>int32</c> an <c>int64</c> holds; <see langword="null"/> where it may hold another number.</summary>
+    private static IrExpr? Narrow(IrExpr value) => value switch {
+      IrConst { Value: >= int.MinValue and <= int.MaxValue and var literal } => new IrConst(IrType.I32, literal),
+      IrConvert { Operand: var operand } when operand.Type == IrType.I32 => operand,
+      _ => null
+    };
 
     /// <summary>A bound of a range moved by a place; <see langword="null"/> for a literal Go takes for no index.</summary>
     private static IrExpr? Moved(IrExpr bound, IrExpr place) => (bound, place) switch {

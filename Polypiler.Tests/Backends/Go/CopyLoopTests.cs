@@ -124,6 +124,24 @@ public sealed class CopyLoopTests {
   }
 
   [Test]
+  public void ASumOfTwoInt32InAnInt64_IsAPlaceAsWell() {
+    IrExpr Wide(IrExpr value) => new IrConvert(IrType.I64, value);
+    IrExpr Index(IrExpr left, IrExpr right) => new IrConvert(IrType.I32, Sum(left, right));
+    IrExpr Long(long value) => new IrConst(IrType.I64, value);
+    string At8(IrExpr index) => After(Loop(GoIr.I(0), GoIr.I(8), Behind(index)));
+    Assert.Multiple(() => {
+      Assert.That(At8(Index(Long(16), Wide(R(I)))), Is.EqualTo("l = append(l, d[16:24:len(d)]...)"));
+      Assert.That(At8(Index(Wide(R(I)), Long(16))), Is.EqualTo("l = append(l, d[16:24:len(d)]...)"));
+      Assert.That(At8(Index(Wide(R(A)), Wide(R(I)))), Is.EqualTo("l = append(l, d[a:a+8:len(d)]...)"));
+      Stays(At8(Index(Long(1L << 31), Wide(R(I)))), "no int32");
+      Stays(At8(Index(Long(-1), Wide(R(I)))), "a negative literal");
+      Stays(At8(Index(Wide(R(I)), Wide(R(I)))), "every second element");
+      Stays(At8(Index(Bin(IrBinaryOp.Multiply, Wide(R(A)), Long(2)), Wide(R(I)))), "it may leave the int32 by more than one turn");
+      Stays(At8(new IrConvert(IrType.I32, Bin(IrBinaryOp.Subtract, Wide(R(A)), Wide(R(I))))));
+    });
+  }
+
+  [Test]
   public void ElementsBehindALiteral_HaveLiteralBounds() => Assert.Multiple(() => {
     Assert.That(After(Loop(GoIr.I(0), GoIr.I(8), Behind(Sum(R(I), GoIr.I(16))))), Is.EqualTo("l = append(l, d[16:24:len(d)]...)"));
     Assert.That(After(Loop(GoIr.I(0), GoIr.I(8), Behind(Sum(R(I), GoIr.I(0))))), Is.EqualTo("l = append(l, d[:8:len(d)]...)"));

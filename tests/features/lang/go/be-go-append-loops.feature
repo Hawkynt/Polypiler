@@ -44,6 +44,12 @@ Feature: Go backend: loops that append an array
     And "F" of 2 is 204 and of 0 is 0
     And "F" of 3 is 305 and of 4 is -1
 
+  Scenario: The second half of a state of JavaScript is one append of a range
+    Given the JavaScript source "/** @param {uint8[]} s @returns {uint8[]} */ function half(s) { const t = []; for (let i = 0; i < 4; i++) t.push(s[4 + i]); return t; } export function h(n) { const s = new Uint8Array(8); for (let i = 0; i < 8; i++) s[i] = i + (n | 0); const t = half(s); return t.length * 100 + t[0] * 10 + t[3]; }"
+    When it is translated to Go
+    Then the package contains "t = append(t, s[4:8:len(s)]...)"
+    And "h" of 0 is 447 and of 1 is 458
+
   Scenario: A copy out of the list itself stays a loop
     Given the C# source "using System.Collections.Generic; public static class S { public static int F(int n) { var o = new List<int> { 1, 2 }; int start = 1; for (int i = 0; i < n; i++) o.Add(o[start + i]); int s = 0; foreach (var x in o) s = s * 3 + x; return s; } }"
     When it is translated to Go
