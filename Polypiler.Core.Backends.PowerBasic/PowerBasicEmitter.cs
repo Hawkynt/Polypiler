@@ -198,6 +198,8 @@ public static partial class PowerBasicEmitter {
     module = PowerBasicUnreadFields.Run(module);
     // A view an operation takes as it is made is a copy or a loop over the array (#3587).
     module = PowerBasicViews.Run(module);
+    // The text of a double that is an integer by its form is the integer's, without the helpers of any double (#3623).
+    module = PowerBasicIntegerTexts.Run(module);
     var floats = FloatLegalization.Rewrite(intrinsic => !FloatLegalization.IsReplaceable(intrinsic) || Writes(intrinsic));
     LibraryRewrite integers = (expression, calls) => expression is IrIntrinsic intrinsic && intrinsic.Arguments.Count > 0 && IntegerLibrary.Operand(intrinsic).IsInteger
       ? IntegerLibrary.Call(intrinsic, calls) : null;
