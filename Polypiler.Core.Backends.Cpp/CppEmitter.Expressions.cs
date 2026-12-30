@@ -353,11 +353,22 @@ public static partial class CppEmitter {
       return $"std::array<{this.ElementTypeOf(made)}, {(text.Contains(">>", StringComparison.Ordinal) ? $"({text})" : text)}>";
     }
 
-    private string EmitNewArray(IrNewArray array) {
-      this.UseHelper(CppHelpers.NewArray);
-      var elemCpp = this.ElementTypeOf(array);
-      return $"{CppHelpers.NewArray}<{elemCpp}>({this.EmitAlone(array.Length)})";
+    private string EmitNewArray(IrNewArray array) => this.EmitNewArray(this.ElementTypeOf(array), array.Length);
+
+    /// <summary>A new array: the constructor of its vector where the length is never negative (#4444), which a helper tests elsewhere.</summary>
+    private string EmitNewArray(string element, IrExpr length, IrExpr? value = null) {
+      var filled = value is null ? "" : $", {this.EmitGiven(value)}";
+      this._sourceIncludes.Add("<vector>");
+      if (this.EmitMeasured(Unsigned(length) ?? length) is { } container)
+        return $"std::vector<{element}>({CppText.Member(container, "size()")}{filled})";
+      if (this._proven.IsLength(length))
+        return $"std::vector<{element}>({this.EmitAlone(length)}{filled})";
+
+      return $"{this.Helper(value is null ? CppHelpers.NewArray : CppHelpers.FilledArray)}<{element}>({this.EmitAlone(length)}{filled})";
     }
+
+    /// <summary>Whether an expression makes an array of a length, of zeros or of another value.</summary>
+    private bool IsSized(IrExpr made) => CppFrameArrays.Zeros(made) is not null || (this.IsJoin(made) && IsFilled((IrCall)made));
 
     /// <summary>The name of a constant of the module, which declares it.</summary>
     private string NameOf(IrModuleConst constant) {

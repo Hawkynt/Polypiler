@@ -78,7 +78,7 @@ internal sealed class CppPresence {
     this._tested = tested;
     this._instances = [.. module.Types.OfType<IrClassType>().SelectMany(type => type.Constructors.Select(constructor => constructor.Function)
       .Concat(type.Methods.Where(method => !method.IsStatic).Select(method => method.Function)))];
-    this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module)];
+    this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module), .. CppFills.Written(module)];
     foreach (var function in module.Functions)
       this.Walk(function);
   }

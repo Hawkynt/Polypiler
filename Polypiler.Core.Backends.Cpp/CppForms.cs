@@ -185,7 +185,7 @@ internal sealed partial class CppForms {
     foreach (var function in module.ForeignFunctions)
       this._foreign[function.Name] = function;
 
-    this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module)];
+    this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module), .. CppFills.Written(module)];
     this._rows = new(module);
     this.FindSlots(module);
     this._places = new(module, this._functions, this._slots);
