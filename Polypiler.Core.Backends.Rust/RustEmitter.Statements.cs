@@ -226,6 +226,9 @@ public static partial class RustEmitter {
         case IrWriteLine write:
           this.WriteLine(write, into);
           return false;
+        case IrIf choice when IsEmpty(choice.Then) && (choice.Else is null || IsEmpty(choice.Else)) && IrPurity.IsPure(choice.Condition):
+          // An empty choice on a condition that neither acts nor traps, type tests included, is no statement (#4265, clippy's needless_ifs).
+          return false;
         case IrIf { Else: null, Condition: IrUnary { Op: IrUnaryOp.LogicalNot, Operand: IrReferenceEquals { Left: IrLocalRef { Local: var heldLocal }, Right: IrNull } } } choice
           when heldLocal.Type.IsObject && !this.MayBeNull(heldLocal): {
           var before = into.Count;
@@ -314,6 +317,9 @@ public static partial class RustEmitter {
           return false;
       }
     }
+
+    /// <summary>Whether a block does nothing: it holds no statement but blocks that do nothing.</summary>
+    private static bool IsEmpty(IrBlock block) => block.Statements.All(statement => statement is IrBlock inner && IsEmpty(inner));
 
     /// <summary>Whether a statement ends the path it is on: a <c>return</c>, <c>break</c>, <c>continue</c> or a panic.</summary>
     internal static bool Diverges(RsStatement statement)

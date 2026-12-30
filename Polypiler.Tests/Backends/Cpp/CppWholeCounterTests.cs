@@ -165,11 +165,13 @@ public sealed class CppWholeCounterTests {
   private static IEnumerable<TestCaseData> Floats() {
     var bound = Less(R(_i), F64(4));
     TestCaseData Case(string name, IrExpr first, IrExpr condition, IrStmt step, params IrStmt[] body) => new TestCaseData(Module(new IrDeclare(_i, first), For(condition, step, body))).SetName($"AFloatStaysOne({name})");
+    // Nothing else tells -0 from 0 (#4331).
+    var sign = new IrIf(Less(Bin(IrBinaryOp.Divide, F64(1), R(_i)), F64(0)), Block(new IrAssign(_s, I(7))), null);
     yield return Case("a step of a half", F64(0), bound, Step(_i, 0.5), Sum(R(_i)));
     yield return Case("from a half", F64(0.5), bound, Step(_i, 1));
     yield return Case("from NaN", F64(double.NaN), bound, Step(_i, 1));
     yield return Case("from 2^53", F64(9007199254740992.0), bound, Step(_i, 1));
-    yield return Case("from -0", F64(-0.0), bound, Step(_i, 1));
+    yield return Case("from -0", F64(-0.0), bound, Step(_i, 1), sign);
     yield return Case("a parameter as the bound", F64(0), Less(R(_i), R(_x)), Step(_i, 1), Sum(R(_i)));
     yield return Case("from a parameter", R(_x), bound, Step(_i, 1));
     yield return Case("halved", F64(3), Bin(IrBinaryOp.Greater, R(_i), F64(1)), new IrAssign(_i, Bin(IrBinaryOp.Divide, R(_i), F64(2))));
@@ -177,7 +179,7 @@ public sealed class CppWholeCounterTests {
     yield return Case("a second write", F64(0), bound, Step(_i, 1), Step(_i, 1));
     yield return Case("the other bound", F64(3), Bin(IrBinaryOp.LogicalAnd, bound, Bin(IrBinaryOp.Greater, Add(R(_i), F64(0)), F64(0))), Step(_i, -1));
     yield return Case("a write in a value", F64(0), bound, new IrAssign(_s, new IrBlockValue(Block(Step(_i, 1)), I(1))));
-    yield return Case("-0 of a product", F64(1), bound, new IrAssign(_i, Bin(IrBinaryOp.Multiply, Add(R(_i), F64(3)), Bin(IrBinaryOp.Multiply, F64(0), Add(Float(new IrBinary(IrBinaryOp.And, R(_n), I(0))), F64(-1))))), new IrIf(Bin(IrBinaryOp.Equal, R(_i), F64(0)), Block(new IrBreak()), null));
+    yield return Case("-0 of a product", F64(1), bound, new IrAssign(_i, Bin(IrBinaryOp.Multiply, Add(R(_i), F64(3)), Bin(IrBinaryOp.Multiply, F64(0), Add(Float(new IrBinary(IrBinaryOp.And, R(_n), I(0))), F64(-1))))), sign, new IrIf(Bin(IrBinaryOp.Equal, R(_i), F64(0)), Block(new IrBreak()), null));
     yield return Case("bound in an expression", F64(0), Less(new IrBind(_i, Add(R(_i), F64(1))), F64(4)), new IrAssign(_s, Add(R(_s), I(1))));
     yield return Case("stepped in an expression", F64(0), Less(new IrStep(R(_i), true, true, false), F64(4)), new IrAssign(_s, Add(R(_s), I(1))));
   }

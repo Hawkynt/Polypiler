@@ -41,6 +41,19 @@ public sealed class ReferenceSemanticsTests {
     Assert.That(Run(module), Is.EqualTo(20));
   }
 
+  /// <summary>Test design: happy path, a reference to an element of a view writes the memory behind it (#3873); an index at its end traps where it is bound.</summary>
+  [Test]
+  public void ARefOfAnElementOfAView_WritesTheMemoryBehindIt() {
+    var view = new IrLocal("view", IrType.Span(IrType.I32));
+    IrStmt[] Made() => [NewArray(4), new IrDeclare(view, new IrIntrinsic(IrIntrinsicOp.ViewOf, view.Type, [new IrLocalRef(_array), I32(1), I32(2)]))];
+    IrRef Of(int index) => Ref(new IrArrayLoad(new IrLocalRef(view), I32(index)));
+    var module = Module(Entry("F", [_array, view], [.. Made(), Call("Both", Of(1), Ref(Element(2))), Call("Inc", Of(0)), new IrReturn(Add(new IrBinary(IrBinaryOp.Multiply, Element(2), I32(10)), Element(1)))]));
+    Assert.That(Run(module), Is.EqualTo(111));
+
+    var outside = Module(Entry("F", [_array, view], [.. Made(), Call("Ignore", Of(2)), new IrReturn(I32(0))]));
+    Assert.That(() => Run(outside), Throws.TypeOf<IrTrapException>().With.Property(nameof(IrTrapException.Trap)).EqualTo(IrTrap.IndexOutOfRange));
+  }
+
   /// <summary>Test design: happy path, a reference to a global.</summary>
   [Test]
   public void ARefOfAGlobal_WritesTheGlobal() {

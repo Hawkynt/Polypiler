@@ -203,6 +203,7 @@ internal sealed partial class Lowering {
     MemberAccessExpressionSyntax member => [member.Expression],
     ElementAccessExpressionSyntax element => [element.Expression, .. element.ArgumentList.Arguments.Select(argument => argument.Expression)],
     PrefixUnaryExpressionSyntax indirection => [indirection.Operand],
+    InvocationExpressionSyntax place => place.ArgumentList.Arguments.Select(argument => argument.Expression), // Unsafe.Add(ref r, i)
     _ => []
   };
 

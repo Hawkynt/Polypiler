@@ -50,20 +50,24 @@ internal abstract class CppCopies : CppMapper {
 
   private int _size;
 
+  /// <summary>The functions only the module calls that have a copy, each gone once nothing calls it.</summary>
+  private readonly IReadOnlySet<string> _inner;
+
   /// <summary>Chooses the functions.</summary>
   /// <param name="module">The module.</param>
   /// <param name="suffix">What the name of a copy ends in.</param>
   /// <param name="limit">The most nodes of a function that gets a copy.</param>
   /// <param name="mayGain">Whether a copy of a function may be worth it, by its signature.</param>
-  protected CppCopies(IrModule module, string suffix, int limit, Func<IrFunction, bool> mayGain) {
-    (this._module, this._suffix) = (module, suffix);
+  /// <param name="inner">The functions only the module calls that may have a copy as well: their types are settled for all calls together.</param>
+  protected CppCopies(IrModule module, string suffix, int limit, Func<IrFunction, bool> mayGain, IReadOnlySet<string>? inner = null) {
+    (this._module, this._suffix, this._inner) = (module, suffix, inner ?? new HashSet<string>());
     var types = module.Types.OfType<IrClassType>().ToList();
     var members = types.SelectMany(type => type.Functions).ToHashSet(StringComparer.Ordinal);
     this._methods = types.SelectMany(type => type.Methods).Where(method => !method.IsVirtual).ToDictionary(method => method.Function, StringComparer.Ordinal);
     var known = CppWordFacts.Internal(module);
     var library = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
     this.Name([.. module.Functions.Where(function => mayGain(function)
-      && !known.ContainsKey(function.Name) && !library.Contains(function.Name) && (this._methods.ContainsKey(function.Name) || !members.Contains(function.Name))
+      && (!known.ContainsKey(function.Name) || this._inner.Contains(function.Name)) && !library.Contains(function.Name) && (this._methods.ContainsKey(function.Name) || !members.Contains(function.Name))
       && !IrTree.Nodes(function.Body).Skip(limit).Any()).Select(function => function.Name)]);
   }
 
@@ -105,7 +109,7 @@ internal abstract class CppCopies : CppMapper {
       var called = module.Functions.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrCall>().Where(call => call.Function != function.Name)).Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
       var useless = this._names.Where(pair => !called.Contains(pair.Value) || !this.IsUseful(module.Functions.Single(function => function.Name == pair.Value))).Select(pair => pair.Key).ToList();
       if (useless.Count == 0)
-        return module;
+        return this._inner.Count == 0 ? module : module with { Functions = [.. module.Functions.Where(function => !this._inner.Contains(function.Name) || called.Contains(function.Name))] };
 
       if (this.TellsCallsApart && this.TellApart(useless))
         continue;
