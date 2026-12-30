@@ -612,14 +612,15 @@ internal sealed partial class Lowering(string path, BoundModel model) {
   /// <summary>
   /// A <c>foreach</c> over an array becomes a counted loop: the array is evaluated once, every pass
   /// reads one element into the iteration variable, converted as the source says, and the counter
-  /// advances after the pass.
+  /// advances after the pass. By reference, the iteration variable is the element itself.
   /// </summary>
   private IrBlock ForEach(CommonForEachStatementSyntax loop) {
     var outer = new List<IrStmt>();
     // The compiler converts the collection to IEnumerable; the loop is over the array itself, which a
     // variable of its own holds where the body gives the one it is read from another value (#4051).
     var moving = this._moving;
-    this._moving = [.. moving, .. this.MovedBy(loop.Statement)];
+    // So may a field of a cursor, which is a variable, too (#4446).
+    this._moving = [.. moving, .. this.MovedBy(loop.Statement), .. this.CursorFieldsIn(loop.Expression)];
     var array = this.Once(this.Read(loop.Expression), outer);
     this._moving = moving;
     var index = this.Local($"$t{this._localBase + this._locals.Count}", IrType.I32);
@@ -630,9 +631,15 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     var pass = new List<IrStmt>();
     if (loop is ForEachStatementSyntax single) {
       var symbol = model.GetDeclaredSymbol(single)!;
-      var item = this.Local(symbol.Name, this.Map(symbol.Type, single.Type));
-      this._variables[symbol] = item;
-      pass.Add(new IrDeclare(item, this.Converted(read, item.Type, this.IsChecked(loop))));
+      if (symbol.RefKind != RefKind.None)
+        // A loop by reference has no variable: its name is the element, which a copy would leave as it was (#4442).
+        // Only a span has one, so what is read is never a code unit of a string.
+        this._elements[symbol] = (IrArrayLoad)read;
+      else {
+        var item = this.Local(symbol.Name, this.Map(symbol.Type, single.Type));
+        this._variables[symbol] = item;
+        pass.Add(new IrDeclare(item, this.Converted(read, item.Type, this.IsChecked(loop))));
+      }
     } else {
       var element = this.Local($"$t{this._localBase + this._locals.Count}", read.Type);
       pass.Add(new IrDeclare(element, read));

@@ -87,7 +87,7 @@ the `==`/`!=`/`Equals(T)` of a record struct and the interfaces of the file a st
 whose members are called directly -,
 a [`ref struct`](../reference/records.md#cursors-on-the-stack) that stays in the variable it is made in or is handed to functions by reference,
 a `struct` that writes itself and is used the same way,
-`ref` variables of the elements of arrays and spans of numbers,
+`ref` variables of the elements of arrays and spans of numbers, `foreach (ref var x in span)` among them,
 truth values and enums (#4222),
 arrays walked by `MemoryMarshal.GetArrayDataReference`,
 `Unsafe.Add` and unaligned reads and writes of their bytes (#4281),
