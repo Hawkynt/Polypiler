@@ -276,7 +276,7 @@ public sealed class ScalarEmissionTests {
 
   [Test]
   public void OperationsWithoutAGoForm_AreRefused() {
-    var module = Returning(IrType.String, [_a], new IrIntrinsic(IrIntrinsicOp.FormatVisualBasic, IrType.String, [F64(1.5), I(46)]));
+    var module = Returning(IrType.F64, [_a], new IrIntrinsic(IrIntrinsicOp.Sin, IrType.F64, [F64(1.5)]));
     Assert.That(Problems(module), Has.Some.Contains("PLY2151"));
     Assert.That(() => GoEmitter.Emit(module), Throws.ArgumentException.With.Message.Contains("cannot be emitted as Go"));
   }

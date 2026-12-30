@@ -6,6 +6,7 @@ using NUnit.Framework;
 using Polypiler.Backends.Testing;
 using Polypiler.Core.Backends.Go;
 using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.Frontends.VBScript;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
@@ -16,16 +17,15 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-numbers.feature</c> (#3734): numbers read from text and written
+/// The steps of <c>tests/features/lang/go/be-go-numbers.feature</c> (#3734, #4560): numbers read from text and written
 /// to it, vetted, built and run by the pinned go, and compared with the C# compiler's build of the same source,
-/// with what node gives and with the recorded numbers of .NET.
+/// with what node gives, with the recorded numbers of .NET and, for the texts of Visual Basic, with the interpreter.
 /// </summary>
 [Binding, Scope(Feature = "Go backend: numbers of text")]
 public sealed class GoNumberTextSteps {
 
   private IrModule? _module;
   private GoTranslation? _translation;
-  private IReadOnlyList<string> _problems = [];
   private List<(PrototypeCall Call, string Value)> _cases = [];
 
   private string Text => string.Join("\n", this._translation!.Files!.Select(file => file.Content));
@@ -53,10 +53,17 @@ public sealed class GoNumberTextSteps {
   [Given("^the C# source \"(.*)\"$")]
   public void TheSource(string source) => this._module = PrototypeFixture.Import("S.cs", source);
 
-  [Given("^a function that writes a double as Visual Basic does$")]
-  public void TheVisualBasicText() {
-    var number = new IrLocal("x", IrType.F64);
-    this._module = new("M", [new("F", true, IrType.String, [number], [], new([new IrReturn(NumberTextOperations.VisualBasic(new IrLocalRef(number), '.'))]))]);
+  [Given("^the functions that write numbers as Visual Basic does$")]
+  public void TheVisualBasicTexts() {
+    this._module = GoVisualBasicTextCases.Module;
+    this._cases = [.. GoVisualBasicTextCases.Calls.Select(call => (call, PrototypeFixture.InterpretedOutcome(this._module, call)))];
+  }
+
+  [Given("^the VBScript source of \"(.*)\"$")]
+  public void TheScript(string expression) {
+    var imported = VBScriptFrontend.Import("numbers.vbs", $"Function Text()\n  Text = CStr({expression})\nEnd Function\n");
+    Assert.That(imported.Module, Is.Not.Null, string.Join("; ", imported.Diagnostics));
+    this._module = imported.Module;
   }
 
   [When("^(?:they are|it is) translated to Go for \"(.*)\"$")]
@@ -65,10 +72,7 @@ public sealed class GoNumberTextSteps {
     Assert.That(this._translation.Problems, Is.Empty);
   }
 
-  [When("^it is checked for Go$")]
-  public void Check() => this._problems = GoFixtures.Translate(this._module!).Problems;
-
-  [Then("^every call gives what (?:.NET|node) gives$")]
+  [Then("^every call gives what (?:.NET|node|the interpreter) gives$")]
   public void GivesAll() {
     var calls = this._cases.Select(entry => entry.Call).ToList();
     Assert.That(this.Outcomes(calls).Zip(calls, (outcome, call) => $"{call}: {outcome}"), Is.EqualTo(this._cases.Select(entry => $"{entry.Call}: {entry.Value}")), this.Text);
@@ -88,7 +92,14 @@ public sealed class GoNumberTextSteps {
   [Then("^the package contains \"(.*)\"$")]
   public void Contains(string text) => Assert.That(this.Text, Does.Contain(text));
 
-  [Then("^it is refused with \"(.*)\"$")]
-  public void Refused(string code) => Assert.That(this._problems, Has.Some.Contains(code));
+  [Then("^the package does not contain \"(.*)\"$")]
+  public void Lacks(string text) => Assert.That(this.Text, Does.Not.Contain(text));
+
+  [Then("^the script gives \"(.*)\"$")]
+  public void Gives(string text) {
+    PrototypeCall[] calls = [new("Text", [])];
+    Assert.That(PrototypeFixture.InterpretedOutcome(this._module!, calls[0]), Is.EqualTo($"String {text}"), "the interpreter");
+    Assert.That(this.Outcomes(calls), Is.EqualTo(new[] { text }), this.Text);
+  }
 
 }

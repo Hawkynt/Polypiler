@@ -41,6 +41,11 @@ public static partial class GoEmitter {
           return this.CallHelper(GoHelpers.FormatDotNet, IrType.String, this.Conversion(IrType.F64, this.Expression(arguments[0])), new GoInt(32));
         case IrIntrinsicOp.FormatDotNet when arguments[0].Type.IsFloat:
           return this.CallHelper(GoHelpers.FormatDotNet, IrType.String, this.Expression(arguments[0]), new GoInt(64));
+        case IrIntrinsicOp.FormatVisualBasic: {
+          var isSingle = arguments[0].Type.Representation == IrType.F32;
+          var number = this.Expression(arguments[0]);
+          return this.CallHelper(GoHelpers.FormatVisualBasic, IrType.String, isSingle ? this.Conversion(IrType.F64, number) : number, new GoInt(isSingle ? 7 : 15), new GoString(NumberTextOperations.SeparatorOf(intrinsic)!.Value.ToString()));
+        }
         case IrIntrinsicOp.ParseDotNet:
           return this.Parsed(intrinsic.Type, this.Expression(arguments[0]));
         case IrIntrinsicOp.ParseNumberEcma:
