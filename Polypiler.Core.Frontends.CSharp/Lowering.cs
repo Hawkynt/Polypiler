@@ -318,6 +318,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     this._receiver = receiver;
     this._bound.Clear();
     this._heldNames.Clear();
+    this._lookups.Clear();
   }
 
   /// <summary>
@@ -848,7 +849,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       case InvocationExpressionSyntax sort when this.Sort(sort, into):
       case InvocationExpressionSyntax when this.Paired(expression, into):
         break;
-      case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into):
+      case InvocationExpressionSyntax invocation when this.ConsoleWriteLine(invocation, into) || this.LookupStatement(invocation, into):
         break;
       case InvocationExpressionSyntax invocation when this.ArgumentGuard(invocation, into) || this.NullGuard(invocation, into) || this.WholeArrayCopy(invocation, into) || this.ArrayResize(invocation, into) || this.Reversal(invocation, into) || this.Returned(invocation) || this.TruthFill(invocation, into) || this.TruthCopy(invocation, into) || this.PartFill(invocation, into) || this.Appending(invocation, into) || this.BufferWrite(invocation, into) || this.EndianStore(invocation, into) || this.UnsafeBlock(invocation, into) || this.UnalignedStore(invocation, into):
         break;
@@ -1221,6 +1222,9 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return this.Value(context.Expression);
       case IdentifierNameSyntax identifier when model.GetSymbolInfo(identifier).Symbol is { } symbol && this._variables.TryGetValue(symbol, out var variable):
         // A parameter passed by reference is read through the reference (ADR 0013).
+        if (this._lookups.TryGetValue(variable, out var lookup) && !this.IsFoundAt(lookup, identifier))
+          return new IrCoalesce(new IrLocalRef(variable), this.Defaulted(variable.Type.Underlying!, identifier));
+
         return variable.IsReference ? new IrRefLoad(variable) : this._heldNames.Contains(variable) ? Held(new IrLocalRef(variable)) : new IrLocalRef(variable);
       case IdentifierNameSyntax when this.ElementNamed(expression) is { } named:
         return named;

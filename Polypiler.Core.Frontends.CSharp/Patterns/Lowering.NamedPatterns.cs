@@ -56,18 +56,27 @@ internal sealed partial class Lowering {
     if (value.Type.IsOptional && member.DescendantNodes().OfType<ExpressionSyntax>().Select(WrittenBy).OfType<ExpressionSyntax>().Any(place => this.IsPartOf(place, symbol)))
       throw new UnsupportedException(name, "a pattern variable that is written");
 
-    // Every turn of the loop has a variable of its own in C#.
-    if (name.Ancestors().TakeWhile(node => node != member).Any(node => node is ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax or DoStatementSyntax)
-        && this.IsKeptByFunction(symbol, name))
-      throw new UnsupportedException(name, "a pattern variable of a loop that a function in it keeps");
+    this.RefuseKeptInLoop(name, "a pattern variable of a loop");
+    var variable = this.NamedLocal(name, value.Type);
+    return (new IrBind(variable, value), new IrLocalRef(variable));
+  }
 
-    var variable = this.Local(this.OutName(name) is { IsShared: false, Name: var free } ? free : this.NumberedName(name), value.Type);
+  /// <summary>Refuses a variable a function in a loop keeps: every turn of the loop has one of its own in C#.</summary>
+  private void RefuseKeptInLoop(SingleVariableDesignationSyntax name, string what) {
+    var member = name.FirstAncestorOrSelf<MemberDeclarationSyntax>()!;
+    if (name.Ancestors().TakeWhile(node => node != member).Any(IsLoop) && this.IsKeptByFunction(model.GetDeclaredSymbol(name)!, name))
+      throw new UnsupportedException(name, $"{what} that a function in it keeps");
+  }
+
+  /// <summary>The variable a designation inside an expression declares, declared at the start of the function; one that is optional is read as the value it holds.</summary>
+  private IrLocal NamedLocal(SingleVariableDesignationSyntax name, IrType type) {
+    var variable = this.Local(this.OutName(name) is { IsShared: false, Name: var free } ? free : this.NumberedName(name), type);
     this._bound.Add(variable);
-    this._variables[symbol] = variable;
-    if (value.Type.IsOptional)
+    this._variables[model.GetDeclaredSymbol(name)!] = variable;
+    if (type.IsOptional)
       this._heldNames.Add(variable);
 
-    return (new IrBind(variable, value), new IrLocalRef(variable));
+    return variable;
   }
 
   /// <summary>Whether a function inside the member that declares a variable, and not that around the node, reads or writes the variable.</summary>

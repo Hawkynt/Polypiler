@@ -164,6 +164,9 @@ internal sealed partial class Lowering {
   /// only then. Of a reference: the reference unless it is <c>null</c>.
   /// </summary>
   private IrExpr Coalesce(BinaryExpressionSyntax coalesce, IrType type) {
+    if (this.LookupOr(coalesce) is { } looked)
+      return looked;
+
     var value = this.Read(coalesce.Left);
     if (value.Type.IsOptional) {
       var fallback = this.Value(coalesce.Right);

@@ -35,6 +35,7 @@ namespace Polypiler.Tests.Acceptance.Prototype;
 [Scope(Feature = "List interfaces in C# sources")]
 [Scope(Feature = "Choices between objects of several classes in C# sources")]
 [Scope(Feature = "Dictionaries of references in C# sources")]
+[Scope(Feature = "Lookups in dictionaries in C# sources")]
 [Scope(Feature = "Spans of truth values in C# sources")]
 [Scope(Feature = "Fields that hold collections in C# sources")]
 [Scope(Feature = "Encodings in C# sources")]
