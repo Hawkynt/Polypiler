@@ -121,7 +121,12 @@ internal sealed partial class KotlinLowerer {
   /// bounds and the step are evaluated once, before the loop, the loop variable is a <c>val</c> of
   /// every pass.
   /// </summary>
-  private void For(KFor loop, List<IrStmt> into) {
+  private void For(KFor loop, List<IrStmt> into) => this.Ordered(Operands(loop.Range), () => {
+    this.ForInOrder(loop, into);
+    return 0;
+  });
+
+  private void ForInOrder(KFor loop, List<IrStmt> into) {
     if (loop.Names.Count > 0) {
       this.DestructuringFor(loop, into);
       return;

@@ -28,6 +28,7 @@ using Polypiler.Core.Frontends.Jvm;
 using Polypiler.Core.Frontends.Msil;
 using Polypiler.Core.Frontends.Perl;
 using Polypiler.Core.Frontends.Go;
+using Polypiler.Core.Frontends.C;
 using Polypiler.Core.Frontends.Java;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.Frontends.PowerBasic;
@@ -239,10 +240,11 @@ public sealed partial class TranslateCommand : ICliCommand {
     new("vbscript", [new(VBScriptContractOption, "<file-or-line>")], _ => null, ImportVBScript),
     new("visualbasic", [new(VbLocaleOption, "<" + string.Join('|', VisualBasicLocale.All.Select(locale => locale.Name)) + ">"), new(VbDialectOption, "<" + string.Join('|', VisualBasicFrontend.Dialects) + ">"), new(VbLanguageVersionOption, "<9..16.9>"), new(VbRemoveIntegerChecksOption, null)], VbLocaleMisuse, ImportVisualBasic),
     new("go", [], _ => null, ImportGo),
-    new("powerbasic", [new(PbDialectOption, "<" + string.Join('|', PowerBasicFrontend.Dialects) + ">")], PbDialectMisuse, ImportPowerBasic),
+    new("powerbasic", [new(PbDialectOption, "<" + string.Join('|', PowerBasicFrontend.Dialects) + ">")], PbDialectMisuse, ImportPowerBasic) { Decode = PowerBasicText },
     new("kotlin", [new(KotlinWithOption, "<file>")], _ => null, ImportKotlin),
     new("java", [new(JavaReleaseOption, "<" + string.Join('|', JavaFrontend.Releases) + ">")], JavaReleaseMisuse, ImportJava),
-    new("x86-asm", [], _ => null, ImportX86Asm)
+    new("x86-asm", [], _ => null, ImportX86Asm),
+    new("c", [], _ => null, ImportC)
   ];
 
   /// <summary>The target languages; another one is another entry.</summary>
@@ -376,7 +378,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     var bytes = File.ReadAllBytes(context.Resolve(file));
     var (module, exitCode, caveats) = frontend.ImportBytes is not null
       ? frontend.ImportBytes(file, bytes, options, context)
-      : frontend.Import!(file, ReadText(bytes), options, context);
+      : frontend.Import!(file, (frontend.Decode ?? ReadText)(bytes), options, context);
     if (module is null)
       return exitCode;
 
@@ -863,6 +865,19 @@ public sealed partial class TranslateCommand : ICliCommand {
       ? minor
       : null;
 
+  /// <summary>
+  /// Imports C, parsed as C17 by the frontend's own grammar without clang installed: a syntax error is an
+  /// invalid source, and what parses is refused naming the lowering, which comes with the FE-C issues.
+  /// </summary>
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportC(string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var imported = CFrontend.Import(file, source);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.Code == CFrontend.SyntaxError) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
+
   /// <summary>The release <c>--java-release</c> names, the newest without it; <see langword="null"/> for one the grammar does not read.</summary>
   private static int? JavaReleaseOf(IReadOnlyDictionary<string, string> options)
     => !options.TryGetValue(JavaReleaseOption, out var text) ? JavaFrontend.DefaultRelease
@@ -1001,14 +1016,21 @@ public sealed partial class TranslateCommand : ICliCommand {
     => options.TryGetValue(PbDialectOption, out var dialect) && !PowerBasicFrontend.Dialects.Contains(dialect)
       ? $"unknown PowerBASIC dialect '{dialect}'; expected {string.Join(", ", PowerBasicFrontend.Dialects)}" : null;
 
+  /// <summary>
+  /// The text of a PowerBASIC file (#3976): a byte per character, as PowerBASIC's strings are bytes and DOS
+  /// sources hold CP437 above 127; a file that starts with UTF-8's byte order mark is UTF-8.
+  /// </summary>
+  internal static string PowerBasicText(byte[] bytes)
+    => bytes is [0xEF, 0xBB, 0xBF, ..] ? Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3) : Encoding.Latin1.GetString(bytes);
+
   /// <summary>The text of a file a <c>$INCLUDE</c> names, beside the program, in any letter case as DOS finds it; <see langword="null"/> when there is none.</summary>
   private static string? IncludeOf(string directory, string name) {
     var path = Path.Combine(directory, name.Replace('\\', Path.DirectorySeparatorChar));
     if (File.Exists(path))
-      return File.ReadAllText(path);
+      return PowerBasicText(File.ReadAllBytes(path));
     var folder = Path.GetDirectoryName(path)!;
     var match = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).FirstOrDefault(candidate => string.Equals(Path.GetFileName(candidate), Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)) : null;
-    return match is null ? null : File.ReadAllText(match);
+    return match is null ? null : PowerBasicText(File.ReadAllBytes(match));
   }
 
   /// <summary>Imports a classic Visual Basic (VB6 / VBA) standard module, or a Visual Basic .NET source file, which a <c>.vb</c> file is.</summary>
@@ -1616,6 +1638,9 @@ public sealed partial class TranslateCommand : ICliCommand {
     Func<IReadOnlyDictionary<string, string>, string?> Misuse,
     Func<string, string, IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? Import,
     Func<string, byte[], IReadOnlyDictionary<string, string>, CliContext, (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats)>? ImportBytes = null) {
+
+    /// <summary>How the frontend reads the bytes of its source as text; UTF-8 when it names nothing (#3976).</summary>
+    public Func<byte[], string>? Decode { get; init; }
 
     /// <summary>Whether the frontend lifts machine code, whose structure it recovers: its functions stand on the rung <c>recovered</c> (#2241).</summary>
     public bool Recovers { get; init; }

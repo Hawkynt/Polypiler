@@ -114,7 +114,7 @@ public sealed class CSharpRowsTests {
   public void MissingRows_AreWhatDotNetHas(string members) => AgreesWithDotNet(members, "", [0], [1]);
 
   /// <summary>Test design 7: what is refused, by name.</summary>
-  [TestCase("public static int F(int n) { var a = new int[n][]; return a.Length; }", "new int[n][], an array of arrays without its rows, which .NET fills with null")]
+  [TestCase("public static int F(int n) { var a = new int[n][]; return a[0].Length; }", "new int[n][], an array of arrays without its rows, which .NET fills with null")]
   [TestCase("public static int F() { int[][] a = [[1]]; Array.Fill(a, a[0]); return 1; }", "Array.Fill on an array of arrays")]
   [TestCase("public static int F() { int[][] a = [[1]]; Array.Clear(a); return 1; }", "Array.Clear on an array of arrays")]
   [TestCase("public static int F() { int[][] a = [[1]]; Array.Copy(a, 0, a, 0, 1); return 1; }", "Array.Copy on an array of arrays")]

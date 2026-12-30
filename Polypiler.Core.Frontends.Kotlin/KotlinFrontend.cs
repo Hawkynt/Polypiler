@@ -64,6 +64,9 @@ public static class KotlinFrontend {
   /// <summary>The code of the warning that a guarantee of the source is dropped: the lock of <c>@Synchronized</c>.</summary>
   public const string DroppedGuaranteeCode = "PLY1641";
 
+  /// <summary>The code of a note: the translated program reads resources from its directory, which must ship there (#4285).</summary>
+  public const string ShippedResourceCode = "PLY1642";
+
   /// <summary>
   /// The caveat of a module that reads the order of a <c>HashMap</c> or a <c>HashSet</c> whose keys the
   /// JVM hashes by their identity (#2777): an enum entry, an instance of a class that does not override
@@ -105,6 +108,10 @@ public static class KotlinFrontend {
   /// <summary>The registered diagnostic of <see cref="DroppedGuaranteeCode"/>: a warning, the import goes on.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor DroppedGuarantee = new(DroppedGuaranteeCode, DiagnosticSeverity.Warning, null, "{0}", "kotlin.frontend.dropped");
+
+  /// <summary>The registered diagnostic of <see cref="ShippedResourceCode"/>: information, the import goes on.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor ShippedResource = new(ShippedResourceCode, DiagnosticSeverity.Info, null, "{0}", "kotlin.frontend.resource");
 
   /// <summary>Imports a Kotlin file.</summary>
   /// <param name="fileName">The file's name, which names the module.</param>

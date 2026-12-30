@@ -177,7 +177,7 @@ public static partial class GoEmitter {
       var result = Name(this.Temporary());
       var count = Name(this.Fresh("n"));
       GoExpr last = this.Item(list, new GoBinary(count, "-", new GoInt(1)));
-      if (operation.Type.IsOptional)
+      if (operation.Type.Underlying is { } held && IsHeldByPointer(held))
         last = new GoUnary("&", new GoIndex(new GoComposite(new GoArrayType(null, this.TypeOf(type.Element!)), [last]), new GoInt(0)));
 
       this._prelude.Add(new GoVarStmt(new GoValueSpec([result.Name], this.TypeOf(operation.Type), [])));

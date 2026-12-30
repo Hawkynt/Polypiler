@@ -37,6 +37,12 @@ internal sealed class CppConfinedWrites {
     _ => CppInPlace.Of(node) is { } lambda && this.OnlyWritesItsOwn(lambda.Locals, lambda.Body, null)
   };
 
+  /// <summary>Whether a node only reads a container or makes a view, which the effect summaries take for the worst.</summary>
+  /// <param name="node">The node, its operands aside.</param>
+  public static bool IsRead(IrExpr node)
+    => node is IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.ViewLength or IrIntrinsicOp.ViewEqual or IrIntrinsicOp.ViewToArray or IrIntrinsicOp.Reinterpret }
+      || (node is IrCollection collection && !IrCollections.Mutates(collection.Op));
+
   private bool IsConfined(string name) {
     if (this._known.TryGetValue(name, out var known))
       return known;
@@ -62,6 +68,8 @@ internal sealed class CppConfinedWrites {
       made.Add(self);
 
     bool IsMade(IrExpr place) => place is IrLocalRef { Local: var local } && made.Contains(local);
+    // What a writable view is made of, down to the array.
+    IrExpr Viewed(IrExpr view) => view is IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice, Arguments: [var part, ..] } ? Viewed(part) : view;
     bool Writes(IrExpr node) => node switch {
       IrBind or IrLambda => false,
       IrInvoke when CppInPlace.Of(node) is not null => false,
@@ -69,7 +77,9 @@ internal sealed class CppConfinedWrites {
       IrStep { Target: IrArrayLoad load } => !IsMade(load.Array),
       IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => !IsMade(copy.Arguments[2]),
       IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } store => !IsMade(store.Arguments[0]),
-      IrCollection operation => IrCollections.Mutates(operation.Op) && !IsMade(operation.Arguments[0]),
+      IrIntrinsic { Op: IrIntrinsicOp.ViewCopy } copy => !IsMade(Viewed(copy.Arguments[1])),
+      _ when IsRead(node) => false,
+      IrCollection operation => !IsMade(operation.Arguments[0]),
       // The first statement of a constructor makes the part of the object its base class has.
       IrCall { Arguments: [var first, ..] } call when self is not null && this._constructors.Contains(call.Function) => !IsMade(first) || !this.IsConfined(call.Function),
       _ => this._effects.Node(node).WritesAnything && !this.Holds(node)

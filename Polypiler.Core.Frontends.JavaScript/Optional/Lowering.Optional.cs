@@ -228,6 +228,9 @@ internal sealed partial class Lowering {
       throw this.Refuse(other, JavaScriptFrontend.MixedKindsDescriptor, $"'{types.Text(other)}' may be null or undefined, and the program tells them apart");
 
     var value = this.Expression(other);
+    if (TestsClass(value))
+      throw this.Unsupported(other, $"a test for null or undefined of {types.Text(other)}, which only some of the classes below declare");
+
     IrExpr test;
     if (this.TakenAsNull(other) && value.Type.IsNullable) {
       // A stated reference its function tests for null or undefined takes either from a caller, and holds both as its null (#2818),
@@ -289,6 +292,30 @@ internal sealed partial class Lowering {
   /// <summary>The test of a value the absent value it is compared with never reaches: false, where nothing else happens in it.</summary>
   private IrConst Never(IrExpr value, Node node)
     => IrShapeFree(value) ? new IrConst(IrType.Bool, 0) : throw this.Unsupported(node, $"a test for null or undefined of {types.Text(node)}, which is never either");
+
+  /// <summary>
+  /// Whether a value is read as the class its object is, chosen by a test, and casts to the last class rather than read undefined
+  /// (#3556): an object of none of the classes reads undefined in JavaScript, so what the kind of the value alone would decide - a
+  /// test for undefined, typeof, Array.isArray - is not decided. A read that gives undefined after the tests, where the file makes
+  /// such an object (#2931), decides it.
+  /// </summary>
+  private static bool TestsClass(IrExpr value) => IrTree.Nodes(value).Any(node => node is IrConditional chosen && Casts(chosen));
+
+  /// <summary>
+  /// Whether a value reads further through a read chosen by a class test (#2931, #3556): <c>b.k.length</c>, which throws where the
+  /// object reads <c>b.k</c> as undefined, so that typeof cannot tell its kind without the read.
+  /// </summary>
+  private static bool ReadsThroughClassTest(IrExpr value) {
+    var chain = new HashSet<IrExpr>(ReferenceEqualityComparer.Instance);
+    for (var link = value is IrBlockValue { Value: { } given } ? given : value; link is IrConditional step; link = step.WhenFalse)
+      chain.Add(step);
+    return IrTree.Nodes(value).Any(node => node is IrConditional chosen && !chain.Contains(chosen) && IrTree.Nodes(chosen.Condition).Any(test => test is IrTypeTest));
+  }
+
+  /// <summary>Whether a chain of class tests ends in a read of the last class rather than in an absent value.</summary>
+  private static bool Casts(IrConditional chosen)
+    => IrTree.Nodes(chosen.Condition).Any(node => node is IrTypeTest)
+      && (chosen.WhenFalse is IrConditional next ? Casts(next) : chosen.WhenFalse is not (IrNone or IrNull));
 
   private static bool IrShapeFree(IrExpr value) => IrTree.Nodes(value).All(node => node is not (IrCall or IrStep or IrBind or IrNew or IrMethodCall));
 

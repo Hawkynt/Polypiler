@@ -194,6 +194,7 @@ internal sealed partial class KotlinLowerer {
       container.IrMethods.Add(getter);
       container.IrProperties.Add(new IrProperty(property.Name, valueType) { Getter = getter });
       container.Members[property.Name] = new InstanceProperty(property.Name, valueType, null, getter, false, false, false, container);
+      this.MarkCharGetter(getter, property.Type);
       var declaration = new KFunction(property.Name, [], property.Type, property.Getter?.Body, property.Getter?.Expression) { At = property.At };
       this._bodies.Add(new Signature(property.Name, irName, [], [], valueType, true, declaration with { Body = null, Expression = null }) {
         Owner = container, Kind = Callable.Getter, Method = getter
