@@ -8,11 +8,11 @@ namespace Polypiler.Core.Backends.Go;
 public static partial class GoEmitter {
 
   // Maps and sets (#3088). A map no loop of the module walks shows no order and is Go's own; one that is
-  // walked, or whose keys may be a NaN, is a plyOrderedMap, or a plySlotMap where .NET's order of slots
-  // shows (#4441). The type decides, for every map of it alike.
+  // walked, whose keys may be a NaN, or that is compared by identity, which only a pointer has (#4392), is a plyOrderedMap,
+  // or a plySlotMap where .NET's order of slots shows (#4441). The type decides, for every map of it alike.
   private sealed partial class Writer {
 
-    /// <summary>The types of the maps and sets the module walks.</summary>
+    /// <summary>The types of the maps and sets the module walks, or compares by identity.</summary>
     private readonly HashSet<IrType> _walked = [];
 
     /// <summary>The types of the maps and sets a live loop of the module walks.</summary>
@@ -45,6 +45,7 @@ public static partial class GoEmitter {
         var loops = bodies.SelectMany(IrTreeStatements).OfType<IrForEachCollection>().Where(loop => IsMap(loop.Collection.Type)).ToList();
         this._walked.UnionWith(loops.Select(loop => loop.Collection.Type));
         this._walkedLive.UnionWith(loops.Where(loop => loop.Mode == EnumerationMode.Live).Select(loop => loop.Collection.Type));
+        this._walked.UnionWith(IrTree.Nodes(function.Body).OfType<IrReferenceEquals>().Select(identity => identity.Left.Type).Where(IsMap));
         foreach (var operation in IrTree.Nodes(function.Body).OfType<IrCollection>())
           if (operation.Op is IrCollectionOp.MapRemove or IrCollectionOp.SetRemove or IrCollectionOp.MapClear or IrCollectionOp.SetClear)
             this._emptied.Add((operation.Arguments[0].Type, operation.Op is IrCollectionOp.MapClear or IrCollectionOp.SetClear));
@@ -72,12 +73,14 @@ public static partial class GoEmitter {
       var operands = this.MapOperands(operation);
       GoExpr Of(string method, string helper) => isOrdered
         ? Call(new GoSelector(operands[0], method), operands[1..])
-        : Call(this.Helper(helper), operands);
+        : Call(this.Helper(helper), Inferring());
+      // Go infers the type of the values from every operand: one made in place has that of its payload.
+      GoExpr[] Inferring() => operation is { Op: IrCollectionOp.MapTryAdd, Arguments: [_, _, var value] } ? [operands[0], operands[1], this.AsValue(operands[2], value, type.Element!)] : operands;
       return operation.Op switch {
         IrCollectionOp.MapCount or IrCollectionOp.SetCount => this.Conversion(IrType.I32, isOrdered ? new GoSelector(operands[0], "count") : Call(Name("len"), operands[0])),
         IrCollectionOp.MapGet => Of("get", GoHelpers.MapGet),
-        IrCollectionOp.MapTryGet when operation.Type.IsOptional => Of("lookup", GoHelpers.MapFind),
-        // A missing object is the zero value of its type, nil.
+        IrCollectionOp.MapTryGet when operation.Type.Underlying is { } held && IsHeldByPointer(held) => Of("lookup", GoHelpers.MapFind),
+        // A missing object or number of any size is the zero value of its type, nil.
         IrCollectionOp.MapTryGet => isOrdered ? Call(new GoSelector(operands[0], "value"), operands[1]) : new GoIndex(operands[0], operands[1]),
         IrCollectionOp.MapContainsKey or IrCollectionOp.SetContains => Of("has", GoHelpers.MapHas),
         IrCollectionOp.MapTryAdd or IrCollectionOp.SetAdd => Of("tryAdd", GoHelpers.MapTryAdd),
@@ -91,6 +94,9 @@ public static partial class GoEmitter {
       var operands = this.Operands([operation.Arguments[0], .. operation.Arguments.Skip(1).Select((operand, index) => this.As(operand, index == 0 ? KeyOf(type) : type.Element!))]);
       return operation.Op == IrCollectionOp.SetAdd ? [.. operands, new GoComposite(_nothing, [])] : operands;
     }
+
+    /// <summary>A value of the dynamic type for a generic function, which would take the type of its payload for that of the values of the map.</summary>
+    private GoExpr AsValue(GoExpr written, IrExpr value, IrType element) => element.IsVariant ? this.AsElement(written, value, element) : written;
 
     /// <summary>The statements of an operation that changes a map or a set and whose value nothing reads; <see langword="null"/> for any other.</summary>
     private IReadOnlyList<GoStmt>? MapChange(IrCollection operation) {
@@ -106,9 +112,9 @@ public static partial class GoEmitter {
         case IrCollectionOp.MapPut:
           return [isOrdered ? Of("put") : new GoAssign([new GoIndex(operands[0], operands[1])], "=", [operands[2]])];
         case IrCollectionOp.MapAdd:
-          return [isOrdered ? Of("add") : new GoExprStmt(Call(this.Helper(GoHelpers.MapAdd), operands))];
+          return [isOrdered ? Of("add") : new GoExprStmt(Call(this.Helper(GoHelpers.MapAdd), operands[0], operands[1], this.AsValue(operands[2], operation.Arguments[2], type.Element!)))];
         case IrCollectionOp.MapTryAdd:
-          return [isOrdered ? Of("tryAdd") : new GoExprStmt(Call(this.Helper(GoHelpers.MapTryAdd), operands))];
+          return [isOrdered ? Of("tryAdd") : new GoExprStmt(Call(this.Helper(GoHelpers.MapTryAdd), operands[0], operands[1], this.AsValue(operands[2], operation.Arguments[2], type.Element!)))];
         case IrCollectionOp.SetAdd:
           return [isOrdered ? Of("tryAdd") : new GoAssign([new GoIndex(operands[0], operands[1])], "=", [operands[2]])];
         case IrCollectionOp.MapRemove or IrCollectionOp.SetRemove:

@@ -105,11 +105,13 @@ public static partial class GoEmitter {
 
       this.FindComparedArrays(module);
       this.FindMaps(module);
+      this.FindKinds(module);
       this.FindLibraryClasses(module);
       this.NameTypes(module);
       this.NameFunctions(module);
       this.NameMakers(module);
       this.NameUnions(module);
+      this.NameKinds();
       foreach (var constant in module.Constants)
         this._constants[constant.Name] = this.Take(GoNaming.Mixed(constant.Name, false));
 
@@ -120,6 +122,7 @@ public static partial class GoEmitter {
       var declarations = new List<GoDecl>();
       declarations.AddRange(this.TypeDeclarations(module));
       declarations.AddRange(this.UnionDeclarations());
+      declarations.AddRange(this.KindDeclarations());
       declarations.AddRange(module.Constants.Select(this.Constant));
       this._function = GoNullness.Package;
       declarations.AddRange(module.Globals.Select(this.Global));
@@ -336,6 +339,9 @@ public static partial class GoEmitter {
           return this.OptionalTypeOf(held);
         case { IsStruct: true, Declaration: { } declaration } when this._types.TryGetValue(declaration, out var name):
           return new GoIdent(name);
+        case { IsVariant: true }:
+        case { IsObject: true } when IsRoot(type):
+          return new GoIdent("any");
         case { IsObject: true } when IsError(type):
           return new GoIdent("error");
         case { IsObject: true, Declaration: { } declaration } when IsClass(declaration) && this._types.TryGetValue(declaration, out var name):

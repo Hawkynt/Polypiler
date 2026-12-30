@@ -188,10 +188,11 @@ public sealed class MapTests {
     });
   }
 
+  /// <summary>Go compares a map with <c>nil</c> alone, so two maps the module compares are held through pointers (#4392).</summary>
   [Test]
-  public void TheIdentityOfTwoMaps_IsRefused() {
+  public void TheIdentityOfTwoMaps_IsThatOfTheirPointers() {
     var (a, b) = (L("a", Table), L("b", Table));
-    Assert.That(Problems(new IrModule("M", [Function("f", IrType.Bool, [a, b], new IrReturn(new IrReferenceEquals(R(a), R(b))))])), Has.Some.Contains("PLY2151"));
+    Assert.That(Emit(new IrModule("M", [Function("f", IrType.Bool, [a, b], new IrReturn(new IrReferenceEquals(R(a), R(b))))])), Does.Contain("func F(a, b *plyOrderedMap[").And.Contain("return a == b"));
   }
 
   /// <summary>O0501 removes the methods nothing calls, and measures the type with those that are left as one helper.</summary>
