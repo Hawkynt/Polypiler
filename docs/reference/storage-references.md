@@ -84,8 +84,11 @@ Both are checked against the interpreter on the same modules, results and traps 
   arguments of such a call and then finds that the object is `null`: a function whose body reads the object before it
   does anything else traps there by itself, any other that is called on another object than `this` tests it first.
   A `public` or `protected` method that nothing in the source calls is refused, as code outside of the module could
-  not reach the function. A parameter of a struct type passed
-  by reference, `ref` locals, `ref` returns and the
+  not reach the function. A struct, a tuple, a date or a span is passed by reference as a number is (#4475). C# lets
+  a function give an `out` struct field by field, `h.Size = n; h.Kind = 3;`, and asks for no value of one without
+  fields; the verifier knows a parameter as written once the whole of it is, so an `out` struct needs a value as a
+  whole, `h = default;`, in front of the first write of a field, else it is refused by name. `ref` locals of other places
+  than elements, `ref` returns and the
   parameters of the other methods of an object, of those of a generic class and of constructors ([#2150](https://github.com/Hawkynt/Polypiler/issues/2150))
   and of native calls ([#2151](https://github.com/Hawkynt/Polypiler/issues/2151)) are still refused by name.
 - **Perl** (#1997 step 3). `foreach` aliases its variable to each element: the loop variable is a

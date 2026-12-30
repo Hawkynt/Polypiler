@@ -349,8 +349,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       var parameterSymbol = symbol.Parameters[index];
       if (index < syntax.Count) {
         var parameter = syntax[index];
-        if (PassingOf(parameter) is [var passing, ..] && !IsListed(parameterSymbol) && !this.TakesByReference(symbol, receiver, parameter, parameterSymbol))
+        if (PassingOf(parameter) is [var passing, ..] && !IsListed(parameterSymbol) && !this.TakesByReference(symbol, receiver, parameter))
           throw new UnsupportedException(parameter, passing.Text);
+
+        this.RefuseGivenByField(parameterSymbol, parameter, (SyntaxNode?)block ?? expressionBody);
 
         if (parameterSymbol.IsOptional)
           Declare(defaults, this.DefaultOf(parameterSymbol, (SyntaxNode?)parameter.Default ?? parameter));

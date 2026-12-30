@@ -134,7 +134,6 @@ public sealed class CSharpLooseMethodTests {
   [TestCase("public abstract class A { internal abstract void M(ref int r); }", "ref", TestName = "abstract")]
   [TestCase("public interface I { void M(ref int r); } public class A : I { void I.M(ref int r) { ++r; } }", "ref", TestName = "a member of an interface")]
   [TestCase("public class A { public A(ref int r) { ++r; } }", "ref", TestName = "a constructor")]
-  [TestCase("public struct P { public int X; } public class A { void M(ref P p) { p.X = 1; } }", "ref", TestName = "a struct by reference")]
   public void Refused_AtTheParameter(string types, string word) => Assert.That(Refusal(types), Does.Contain(word));
 
   /// <summary>Test design 6: a generic class is lowered for an instantiation, where its methods stay as they are.</summary>
