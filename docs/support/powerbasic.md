@@ -72,7 +72,17 @@ and the files (#2352):
 `LOC`,
 `FREEFILE`,
 `MKI$`…`CVD`,
-`MKE$` and `CVE` as the ten bytes of an x87 extended real (#4088),
+`MKE$` and `CVE` as the ten bytes of an x87 extended real (#4088);
+`SEEK` below the first position is error 63, and it moves a file written in sequence too (#4102),
+a `FIELD` past the end of the record error 50 (#4103),
+`EOF` of a file written in sequence error 54 and its `LOC` 0,
+`LOC` of a file read in sequence its 128-byte blocks (#4104),
+`LOC` and `SEEK` of a RANDOM file the last and the next record (#4105),
+`INPUT$` of a file checked before it reads - error 54 of a BINARY file,
+62 of a RANDOM one or past the end,
+5 for a negative count,
+15 past the longest string (#4106),
+`GET` and `PUT` of a BINARY file at a byte from 0 (#4116),
 with PowerBASIC's error numbers,
 and the errors (#2355):
 `ON ERROR GOTO`,
@@ -113,6 +123,7 @@ array fields of a `TYPE`,
 `STATIC` dynamic arrays of a procedure and shared dynamic arrays of the main program (#2356);
 the keyboard read from standard input (#2353):
 `INPUT` with its prompts,
+one line for all its variables as in PowerBASIC 3.50 (#4107),
 `LINE INPUT`,
 `INPUT$`,
 `INKEY$` and `INSTAT`;
