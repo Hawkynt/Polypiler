@@ -829,6 +829,27 @@ if (positions_0 < 32) {
 
 It stays a `double` where the sign is asked for, `1 / r < 0` behind `r = n % 8`, and where the divisor may be 0.
 
+In C++ the result of a function is followed the same way ([#4458](https://github.com/Hawkynt/Polypiler/issues/4458)): it may be
+`-0` and an integer where every call of it ends in a conversion to an integer, a comparison or a value nobody reads, itself
+or through the results of other functions. What a caller of the package, a function value or a closure gets is seen, and
+the copy the calls of the module take is looked at by itself. `trunc` and `floor` of a whole number are that number, and a
+choice between two is one of both; what its condition says of a variable holds in the one, the opposite in the other.
+
+```cpp
+// sm3.js and 57 more hashes, before
+static double byte(std::int32_t value) {
+  double reduced = std::fmod(std::trunc(static_cast<double>(value)), 256.0);
+  return (reduced < 0.0) ? (reduced + 256.0) : reduced;
+}
+// after
+static std::int32_t byte(std::int32_t value) {
+  std::int32_t reduced = value % 256;
+  return (reduced < 0) ? static_cast<std::int32_t>(static_cast<std::uint32_t>(reduced) + 256u) : reduced;
+}
+```
+
+`1 / byte(n) < 0` keeps the `double`, and so does `trunc` of a number that need not be whole.
+
 ```cpp
 // groestl.js, the mixing of a column, before
 for (double col = 0.0; col < this->cols; ++col) {
