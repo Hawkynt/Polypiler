@@ -146,8 +146,36 @@ internal sealed class RecordClasses {
       this._changed = true;
     }
 
+    this.Forget(extension, from, made);
     extension.Made[from] = made;
     return made;
+  }
+
+  /// <summary>
+  /// Forgets the class made for the object a <c>new</c> makes from an object of a class whose keys the created class all has
+  /// by now: a store such as <c>tests[i].key = k</c> gave it the key (#2378) after the copy had made a class for it.
+  /// </summary>
+  /// <param name="creation">The <c>new</c>.</param>
+  /// <param name="from">The class of the object whose keys are copied.</param>
+  public void Unextend(NewExpression creation, ClassModel from) {
+    if (this._extensions.TryGetValue(creation, out var extension) && extension.Made.ContainsKey(from)) {
+      this.Forget(extension, from, null);
+      extension.Made.Remove(from);
+    }
+  }
+
+  /// <summary>
+  /// Drops the class an extension made for an object of a class when it makes another for it, or none, and no other class maps
+  /// to it: a class with a field of a key the created class has since gained would stay below that class, and a loop over the
+  /// keys of an object of it would take the field twice.
+  /// </summary>
+  private void Forget(Extension extension, ClassModel from, ClassModel? made) {
+    if (extension.Made.GetValueOrDefault(from) is not { } stale || stale == made || extension.Made.Any(pair => pair.Key != from && pair.Value == stale))
+      return;
+
+    extension.Classes.Remove(extension.Classes.First(pair => pair.Value == stale).Key);
+    this._made.Remove(stale);
+    this._changed = true;
   }
 
   /// <summary>
