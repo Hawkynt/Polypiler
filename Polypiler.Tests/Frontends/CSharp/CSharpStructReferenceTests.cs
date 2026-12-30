@@ -76,6 +76,7 @@ public sealed class CSharpStructReferenceTests {
   [TestCase("Try(n, out p); for (var i = 0; i < 3; ++i) { p.X += i; p.Y = p.X; }", TestName = "given: in front of a loop")]
   [TestCase("switch (n) { case 1: p = default; p.X = 5; break; default: p = new P { X = 2 }; --p.X; break; }", TestName = "given: in a section")]
   [TestCase("p = new P { X = n, Y = 2 }; Up(ref p.X); (p.X, p.Y) = (p.Y, p.X);", TestName = "given: a field passed on")]
+  [TestCase("p = new P { X = n }; ++p.X; p.Y++; p.Y--; p.Y += -p.X; if (!(p.X > 3)) p.Y = ~p.Y;", TestName = "given: steps of the fields")]
   [TestCase("if (!Try(n, out p) && p.X > 2) return; p.Y = -p.X;", TestName = "given: read in the condition")]
   public void OutStruct_IsGivenAsAWhole(string body)
     => AgreesWithDotNet($"private static void Up(ref int x) => x += 2; private static bool Try(int n, out P p) {{ p = new P {{ X = n, Y = 1 }}; return n > 1; }} private static void M(int n, out P p) {{ {body} }}", "M(n, out var p); return p.X * 10 + p.Y;");
@@ -87,6 +88,7 @@ public sealed class CSharpStructReferenceTests {
   [TestCase("(p.X, p.Y) = (n, 3);", TestName = "refused: the fields of a tuple")]
   [TestCase("Set(n, out p.X); p.Y = 1;", TestName = "refused: a field as an out argument")]
   [TestCase("p.X = n; p.Y = 3; p = new P { X = p.X };", TestName = "refused: the whole behind the fields")]
+  [TestCase("p.X = n; p.X++; p.Y = p.X;", TestName = "refused: a field stepped")]
   [TestCase("while (true) { p.X = n; p.Y = 3; break; }", TestName = "refused: in a loop")]
   public void OutStruct_GivenByField_IsRefused(string body)
     => Assert.That(Refusal($"private static void Set(int n, out int x) => x = n; private static void M(int n, out P p) {{ {body} }}", "M(n, out var p); return p.X * 10 + p.Y;"), Does.Contain("the out parameter p of a struct, which is given field by field"));
