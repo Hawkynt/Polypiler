@@ -91,6 +91,11 @@ otherwise; an argument in parentheses, or one that is no variable, element or fi
 copy. `SUB S (x)` without `CALL` passes `x` by value, as PowerBASIC does. `COMMON [SHARED]` declares
 its variables as `DIM [SHARED]` does, in globals.
 
+A `FUNCTION` sets its result by its name (`F% = value`) or by `FUNCTION = value` (#4151). Both forms store
+into the same result, converted to the function's type, and the last store wins. `EXIT FUNCTION` returns
+what is stored so far, and a function that stores nothing returns 0 or `""`. `FUNCTION =` in a `SUB`, in
+a `DEF FN` or in the main program is refused; PBC.EXE 3.50 stops there with error 446, "FUNCTION expected".
+
 `CHAIN target$` ends the program and runs the one the target names. A translated program can run itself:
 the target names it when the two names agree without their directories and extensions, so `CHAIN "T.EXE"`
 of a program that runs as `T.dll` or `T.EXE` is a `CHAIN` to itself. The files are closed, and `Main`
@@ -109,6 +114,15 @@ more than the innermost loop becomes a state machine: a loop over a `switch` on 
 per section between labels, with a stack of return states for `GOSUB`. Only the statements that hold
 a jump are taken apart; the others stay structured inside their section.
 
+Under `--dialect pb36` the parser reads `FOR EACH v IN array ... NEXT` (#4134, docs/PB36-LANGUAGE.md
+"`FOR EACH v IN source … NEXT`"). It lowers the loop as PB-Compiler does, to a counted `FOR`: for a
+one-dimensional array `a` or `a()`, a hidden counter `PLYEACHn&` runs from `LBOUND(a)` to `UBOUND(a)` and
+copies the element it reaches into `v` before the body. pb36 no longer counts over a range, so
+`lo TO hi [STEP s]` and `{lo TO hi}` are refused with PB-Compiler's message to write `FOR v = lo TO hi`;
+a list of values, the removed `[ ... ]`, an array of more than one dimension (slices and generators are
+not read yet) and any `FOR EACH ... IN` under pb35 are refused too. `FOR EACH = ...` is a loop over a
+variable named `EACH` in both dialects.
+
 ## Arrays
 
 Arrays are one flat IR array of any rank, the first subscript fastest as PowerBASIC lays them out. Arrays of constant bounds are allocated
@@ -117,6 +131,25 @@ bounds in variables, allocated by `DIM`/`REDIM`, copied by `REDIM PRESERVE`. `ER
 array and gives a static one its first values. `OPTION BASE` sets the lower bound a dimension does
 not give in the `DIM`, `REDIM` and `TYPE` statements after it in the source, up to the next one. `DATA` of the whole program, procedures included, is one table of strings with a read
 position; `READ` converts as `VAL` does, `RESTORE label` moves to the first item after the label.
+
+Under `--dialect pb36` the parser reads PB-Compiler's array initializer literals (#4127, docs/PB36-LANGUAGE.md
+"Array initializer literals"): `DIM a%() = { ... }` of values, ranges `lo TO hi` (counting down where `hi`
+is below `lo`) and spreads `..arr`. It lowers them as PB-Compiler does, to the `DIM` - from 0 to the count
+of the elements less one where the statement gives no bounds - and one store per element through the
+counters `PLYINITK&` and `PLYINITT&`; elements past the upper bound are dropped. An array with neither a
+suffix nor a type takes the widest type of its elements, by PB-Compiler's rules (`Binder.cs`, `Widest`):
+a real with an integer of more than four bytes is `EXT`, `/` types as `SINGLE` or `DOUBLE`, `^` as `EXT`,
+`\`, `MOD` and the bitwise operators as an integer. An empty `{}` or one that mixes strings and numbers
+gives such an array no type and is refused, and so is the bracketed `[ ... ]` that pb36 removed. Under
+pb35 the literal is a syntax error that names pb36.
+
+pb36 also computes integer `+`, `-`, `*` and negation exactly (#4166, `ExactIntegerArithmetic`): over
+operands of at most four bytes the result is the narrowest of `INTEGER`, `LONG` and `QUAD` that holds
+every value the operands allow, a literal counting as its value and a nested exact operation as the range
+it works out, so `A% * B%` is a `LONG`. A `QUAD` operand stays `QUAD` and wraps at 64 bits, and a store
+into a narrower variable wraps there. `PRINT`, `STR$` and `WRITE` write every digit of a `QUAD`
+(`ExactIntegerText`), where pb35 prints it as a real. Under `$ERROR OVERFLOW ON` the typing stays
+PowerBASIC 3.5's in both dialects.
 
 ## Output
 
@@ -141,7 +174,8 @@ written in sequence is appended to the host's file in pieces. `END`, the end of 
 an error close every file. A record is laid out as PowerBASIC lays it out in memory: integers
 little-endian, reals in IEEE 754, `STRING * n` as its characters, `ASCIIZ * n` as its characters
 followed by NULs up to n bytes; read back, it ends at its first NUL, or takes all n bytes where they
-hold none, as PB-Compiler's build reads it. A line ends with a line feed;
+hold none, as PB-Compiler's build reads it. A line `PRINT #` or `WRITE #` writes ends with a carriage
+return and a line feed, as PowerBASIC 3.50 PBC.EXE writes it (#4080), and a trailing `;` or `,` ends none;
 `LINE INPUT #` drops carriage returns. A path's backslashes are the host's slashes.
 
 `FIELD #n, width AS name$, ...` makes each variable a blank string of its width and registers its window
@@ -415,6 +449,19 @@ PowerBASIC 3.5's run time does with it, error 11 or DOS's "Divide overflow" abor
 `CLI`, `STI`, `HLT`, `PUSHF` and `POPF`, the coprocessor, the vector units, far jumps, `INT` of another
 vector and any other instruction are refused with PLY1201 naming the instruction. A malformed line, or
 one whose width is unknown or whose operands are of two widths, is PLY1202.
+
+A `STRING` variable read as a word is its handle in the string manager (#3878), as PB-Compiler's portable
+run time models the DOS one (docs/BACKENDS.md, Runtime/Portable/PortableRuntime.AsmHandles.cs): a number 1
+to 255 for each string variable the inline assembler names, 0 while it is empty; a program that names more
+is refused with PLY1201. `CALL GetStrLoc` (or `GET$LOC`) pops a handle and answers CX = its length and
+DX:AX = F000h plus the handle : 0, a place whose offsets index the string's characters; `CALL GetStrLen`
+(or `GET$LEN`) answers the length in AX and CX. A string of the main program that the inline assembler
+names is held in the table of the handles, so an instruction anywhere, `PEEK`, `POKE`, `PEEK$`, `POKE$` and
+a pointer reach its characters, and what they write is the BASIC string. A string of a procedure is a
+variable of one call: it is in the table only while an instruction of that procedure reaches memory or the
+string manager. A handle of no string, one of a procedure used outside its instructions, and a place past
+the end are error 5. `GetStrAlloc`, `RlsStrAlloc`, a handle written to a `STRING` variable, a `CALL` of
+anything else and a string parameter passed by reference are refused with PLY1201.
 
 ## Not imported yet
 

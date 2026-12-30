@@ -201,12 +201,12 @@ public static partial class GoEmitter {
     if (Runs(LoopLengths, passes))
       module = GoLoopLengths.Run(module);
     if (Runs(KnownBounds, passes))
-      module = GoKnownBounds.Run(GoSaturatedClamps.Run(module));
+      module = GoKnownBounds.Run(GoSaturatedClamps.Run(module), Runs(IntegralFloats, passes));
 
     // Behind the last pass over the module: what the writer proves holds for a node in one place.
     module = GoSingleNodes.Run(module);
     var problems = IrVerifier.Verify(module).Concat(Settings(module, options)).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
-    var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options)) { ReadsWords = Runs(WordCalls, passes), KnowsRanges = Runs(KnownBounds, passes) };
+    var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options)) { ReadsWords = Runs(WordCalls, passes), KnowsRanges = Runs(KnownBounds, passes), NarrowsRemainders = Runs(IntegralFloats, passes) };
     var tree = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
@@ -216,11 +216,15 @@ public static partial class GoEmitter {
     if (Runs(WordAppends, passes))
       tree = GoWordAppends.Run(tree!, profile, detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
 
-    tree = GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(tree!), writer.AsksForClasses));
+    tree = GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(GoStoredValues.Run(tree!, writer.AsksForClasses)), writer.AsksForClasses));
     tree = GoLateDeclarations.Run(GoOwnValues.Run(GoJoinedArms.Run(GoHandedValues.Run(tree))));
     tree = GoPlainDeclarations.Run(GoCopiedNames.Run(GoNamedCasts.Run(GoPlainConditions.Run(GoCopiedNames.Run(GoHeldPlaces.Run(GoOutdentedElse.Run(tree)))))));
-    if ((capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile))
+    var hasNew = (capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile);
+    if (hasNew)
       tree = GoNewValues.Run(tree);
+
+    // First the lists: a slice may be the array of the next pass.
+    tree = GoArrayValues.Run(GoCopiedNames.Run(GoListValues.Run(tree, writer.AsksForClasses, hasNew)));
 
     // Behind every pass that reads the type of a literal.
     tree = GoPlainElements.Run(tree);

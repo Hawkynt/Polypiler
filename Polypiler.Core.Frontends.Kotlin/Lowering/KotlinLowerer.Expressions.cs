@@ -22,7 +22,8 @@ internal sealed partial class KotlinLowerer {
   private bool IsChar(IrExpr expression) => this._chars.Contains(expression) || expression is IrLocalRef reference && this._charLocals.Contains(reference.Local)
     || expression is IrFieldLoad load && this._charFields.Contains(load.Field)
     || expression is IrGlobalRef global && this._charStatics.Contains(global.Global)
-    || expression is IrConstRef constant && this._charStatics.Contains(constant.Constant);
+    || expression is IrConstRef constant && this._charStatics.Contains(constant.Constant)
+    || expression is IrBlockValue block && this.IsChar(block.Value);
 
   /// <summary>The fields of properties declared <c>Char</c> or <c>Char?</c>, whose values are characters, not numbers.</summary>
   private readonly HashSet<IrField> _charFields = new(ReferenceEqualityComparer.Instance);
@@ -259,7 +260,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A variable, a parameter or a property of the file.</summary>
   private IrExpr Name(KName name) {
     if (this.Scope.Find(name.Name) is { } variable)
-      return new IrLocalRef(variable.Local);
+      return this._operatingSystemNames.Contains(variable.Local) ? throw Refuse(KotlinFrontend.Function, name, PropertyRefused) : new IrLocalRef(variable.Local);
 
     if (this.BuilderName(name) is { } builder)
       return builder;
@@ -513,10 +514,12 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Scalar, target, $"the step of a {place.Type}");
 
     // A Char of the file is a u16 the global does not mark as a character, so u16 globals keep their refusal.
-    if (place is IrGlobalRef && place.Type != IrType.U16)
+    // The read of an object's property comes after the object's initializer (#3879).
+    var stored = place is IrBlockValue { Value: IrGlobalRef global } ? global : place;
+    if (stored is IrGlobalRef && place.Type != IrType.U16)
       return this.PropertyStep(target, increment, postfix);
 
-    if (place is IrConstRef or IrGlobalRef)
+    if (stored is IrConstRef or IrGlobalRef)
       throw Refuse(KotlinFrontend.Scalar, target, "the step of a constant, or of a Char or UShort property of the file, is outside the imported subset");
 
     var step = new IrStep(place, increment, postfix, false);

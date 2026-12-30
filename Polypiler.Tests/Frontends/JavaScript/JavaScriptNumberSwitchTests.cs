@@ -78,10 +78,13 @@ public sealed class JavaScriptNumberSwitchTests {
   public void FallingThroughAndEqualLabels_AsInJavaScript(double value, double expected)
     => Assert.That(Run("g", value), Is.EqualTo(expected));
 
-  /// <summary>Error path: a label that is no integer literal is refused by name.</summary>
-  [Test]
-  public void LabelOfNoInteger_IsRefused()
-    => Assert.That(JavaScriptFrontend.Import("m.mjs", "export function f(v) { switch (v / 2) { case 0.5: return 1; default: return 2; } }").Diagnostics.Select(diagnostic => diagnostic.Message),
-      Is.EqualTo(new[] { "'the case label 0.5' is not supported yet" }));
+  /// <summary>Boundary: a label that is no integer is compared as a double (#4129), so only the value 0.5 chooses it.</summary>
+  [TestCase(1.0, 1.0)]
+  [TestCase(2.0, 2.0)]
+  [TestCase(0.0, 2.0)]
+  public void LabelOfNoInteger_IsComparedAsADouble(double value, double expected) {
+    var module = JavaScriptFrontend.Import("m.mjs", "export function f(v) { switch (v / 2) { case 0.5: return 1; default: return 2; } }").Module!;
+    Assert.That(Convert.ToDouble(IrInterpreter.Call(module, "f", [value])), Is.EqualTo(expected));
+  }
 
 }
