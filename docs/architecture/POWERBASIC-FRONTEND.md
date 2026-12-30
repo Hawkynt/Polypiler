@@ -163,6 +163,19 @@ value of `x` is an `INTEGER`; here they are one variable, so an `x%` declared, o
 refused too. A record or an `ASCIIZ` value, which pbc accepts, is still refused here. `FUNCTION f(...) [AS type] = expression` is a function whose body is the one assignment of its
 result ("Expression-bodied FUNCTION"). Under pb35 both are syntax errors that name pb36.
 
+The pb36 ternary `IF(c, a, b)` (#4198, "Ternary IF()") is an expression of the arms' common type - the
+binder's widest of two numbers, `STRING` of two strings, an error when they are mixed - that evaluates
+only the arm the condition selects, an `IrConditional`; a constant condition is its arm, so `%N = IF(1, 3, 4)`
+is an equate. The parser lowers `a ANDALSO b` to `IF(a, b <> 0, 0)` and `a ORELSE b` to `IF(a, -1, b <> 0)` as
+pbc does, at the precedence of `AND` and `OR`. pb35 refuses all three.
+
+An arm that needs statements first (the temporary of an argument passed by reference) holds them as an
+`IrBlockValue`. `Lowering/PbLowerer.StatementsInValues.cs` takes these out when the function is complete: the
+choice becomes an `IF` in front of the statement, and what the statement evaluates before it goes into
+temporaries, so everything runs in the order of the source. The condition of a loop with such statements is
+tested inside the loop; one tested after its body that an `ITERATE` reaches is tested at the start of each pass
+but the first, statements included.
+
 ## Output
 
 `PRINT` writes a number as `STR$` does, with a space after it; `;` and `,` separators, `TAB` and `SPC`
@@ -178,7 +191,13 @@ PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program where it
 `OPEN "O", #1, path`), `CLOSE`, `RESET`, `PRINT #`, `WRITE [#]`, `INPUT #`, `LINE INPUT #`, `GET` and
 `PUT` of a variable, an element or a whole record, `GET$`, `PUT$`, `SEEK`, `KILL` and `NAME`, and the
 functions `EOF`, `LOF`, `LOC`, `SEEK`, `FREEFILE`, `INPUT$(n, #f)` and `MKI$` to `CVD`, are calls of
-the helpers in `Lowering/PbFileHelpers.cs`, which follow PB-Compiler's portable runtime. They keep a
+the helpers in `Lowering/PbFileHelpers.cs`, which follow PB-Compiler's portable runtime. `MKE$` and `CVE`
+are the ten bytes of an x87 extended real, as PowerBASIC 3.50 PBC.EXE writes and reads them (#4088): an
+`EXT` is a double here, so `MKE$` widens it exactly - a subnormal normalised, an infinity or a NaN with
+exponent 32767 - and `CVE` rounds the 64-bit significand once to the nearest double, ties to even,
+subnormals too, and is error 5 on fewer than ten bytes. What PBC.EXE was not asked follows the x87 unit
+itself: a NaN is made quiet and keeps the upper bits of its payload, and a significand without its integer
+bit is the default NaN. The file helpers keep a
 table of the file numbers 1 to 15 in global arrays. A file read, or opened for `RANDOM` or `BINARY`,
 is read whole when it is opened - one character per byte, through the host's files as Latin-1 text
 with nothing translated - and written back whole when it is closed if the program wrote to it; one
