@@ -34,6 +34,10 @@ public static partial class PowerBasicEmitter {
     /// captures, so a lambda may capture only a variable nothing assigns once it is declared.
     /// </summary>
     private IrModule FunctionValues(IrModule module) {
+      foreach (var function in module.Functions.Where(function => function.IsPublic))
+        if (function.Parameters.Select(parameter => parameter.Type).Append(function.ReturnType).Any(type => type.IsFunction))
+          this.Refuse(TypeUnsupportedDescriptor, $"the public function '{function.Name}' takes or returns a function value, which a caller in PowerBASIC profile '{profile.Name}' could neither make nor call");
+
       var found = new List<(IrExpr Value, string Enclosing, IrBlock Body)>();
       var inPlace = new HashSet<IrLambda>(ReferenceEqualityComparer.Instance);
       void Collect(IEnumerable<IrExpr> nodes, string enclosing, IrBlock body) {
@@ -196,6 +200,9 @@ public static partial class PowerBasicEmitter {
       return handle;
     }
 
+    /// <summary>Whether a place makes a closure: every one but a method bound to an object of no pool, which <see cref="Closure"/> refuses.</summary>
+    private bool IsMade(FunctionSite site) => site.Value is not IrBoundMethod { Receiver: { } receiver } || this.IsObjectType(receiver.Type);
+
     /// <summary>A call of a function value: the value, then the arguments, then the procedure that calls what the closure's tag names, which raises error 91 for <c>null</c>.</summary>
     private (string Caller, List<PbExpression> Operands)? Invoke(IrInvoke invoke) {
       var signature = invoke.Callee.Type.Signature!;
@@ -236,7 +243,7 @@ public static partial class PowerBasicEmitter {
         : new PbCallStatement(target, arguments);
 
       var cases = new List<PbCase>();
-      foreach (var site in this._sites.Values.Where(site => this.Shape(site.Value.Type.Signature!) == shape)) {
+      foreach (var site in this._sites.Values.Where(site => this.Shape(site.Value.Type.Signature!) == shape && this.IsMade(site))) {
         var captured = site.Slots.Select(slot => this.FieldPlace(pool, slot, closure)).ToList();
         var call = site.Value switch {
           IrLambda => Call(this._functions[site.Lifted!], [.. captured, .. passed]),

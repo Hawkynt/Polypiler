@@ -445,7 +445,8 @@ public sealed class PowerBasicDifferentialTests {
   /// <summary>
   /// #3744: function values without closures - a lambda in a field that captures its object, a lambda that
   /// captures a parameter, a function of the module, a virtual method bound to its object, a lambda over a
-  /// string, a lambda that makes a lambda and the call of <c>null</c> - agree with the interpreter.
+  /// string, a lambda that makes a lambda, the call of <c>null</c>, a lambda that writes what the operand left of
+  /// its call reads and one that catches in a finally block - agree with the interpreter.
   /// </summary>
   [TestCase("pb35")]
   [TestCase("pb36")]
@@ -458,7 +459,8 @@ public sealed class PowerBasicDifferentialTests {
     Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
     List<PrototypeCall> calls = [
       new("Sum", [3, 4]), new("Sum", [-1, 0]), new("Values", [5, 6]), new("Values", [-2, 0]), new("Bound", [3, 2]), new("Bound", [0, 9]),
-      new("Text", ["n=", "7"]), new("Text", ["", ""]), new("Nested", [1, 2]), new("Nested", [10, -3]), new("Missing", [1]), new("Missing", [0])
+      new("Text", ["n=", "7"]), new("Text", ["", ""]), new("Nested", [1, 2]), new("Nested", [10, -3]), new("Missing", [1]), new("Missing", [0]),
+      new("Order", [4]), new("Order", [-1]), new("Finally", [2]), new("Finally", [0])
     ];
     var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
     var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
@@ -521,6 +523,10 @@ public sealed class PowerBasicDifferentialTests {
       public static int Bound(int side, int k) { Shape shape = new Square(side); Func<int, int> area = shape.Area; return area(k); }
       public static string Text(string prefix, string name) { Func<string, string> label = text => prefix + text; return label(name); }
       public static int Nested(int a, int b) { Func<int, Func<int, int>> adder = x => y => x + y + a; return adder(b)(1); }
+      private static int _count = 1;
+      public static int Order(int a) { _count = 1; Func<int, int> add = x => { _count += x; return x; }; var first = _count + add(a); return first * 100 + _count; }
+      private static int Low(int x) { if (x > 1) throw new ArgumentException("high"); if (x < 0) throw new InvalidOperationException("low"); return x; }
+      public static int Finally(int a) { Func<int, int> quiet = x => { try { return Low(x); } catch (InvalidOperationException) { return -1; } }; try { return Low(a); } finally { quiet(-5); } }
       public static int Missing(int a) { Func<int, int>? none = a > 0 ? null : Twice; return none!(a); }
     }
     """;

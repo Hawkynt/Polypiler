@@ -152,4 +152,28 @@ public sealed class PowerBasicFunctionValueTests {
     Assert.That(problems, Does.Contain("PLY1251"));
   }
 
+  /// <summary>An interface that classes of two hierarchies implement has no pool: a method bound through it is refused by name, whichever call comes first.</summary>
+  [Test]
+  public void AMethodBoundThroughAnInterfaceOfTwoHierarchies_IsRefused_ByName() {
+    var problems = Problems("""
+      public interface IArea { int Area(int k); }
+      public sealed class Square : IArea { public int Area(int k) => k * k; }
+      public sealed class Line : IArea { public int Area(int k) => 0; }
+      public static class Demo {
+        private static int Use(IArea shape) { Func<int, int> area = shape.Area; return area(2); }
+        public static int Run() => Use(new Square()) + Use(new Line());
+      }
+      """);
+    Assert.That(problems, Does.Contain("the interface 'IArea' is implemented by classes of 2 hierarchies"));
+    Assert.That(problems, Does.Contain("the method 'Area' of a"));
+  }
+
+  /// <summary>A PowerBASIC caller can neither make a function value nor call one: a public signature that holds one is refused, a private one is not.</summary>
+  [TestCase("public static int Apply(Func<int, int> f, int x) => f(x);", "Apply")]
+  [TestCase("public static Func<int, int> Give() => x => x + 1;", "Give")]
+  public void AFunctionValueInAPublicSignature_IsRefused_ByName(string member, string name) {
+    Assert.That(Problems("public static class Demo { " + member + " }"), Does.Contain($"PLY1250: the public function '{name}' takes or returns a function value"));
+    Assert.That(Problems("public static class Demo { " + member.Replace("public static", "private static") + " public static int Run() => 1; }"), Does.Not.Contain("takes or returns"));
+  }
+
 }
