@@ -34,7 +34,38 @@ public static partial class GoEmitter {
     private static GoCall Call(GoExpr callee, params GoExpr[] arguments) => new(callee, arguments);
 
     /// <summary>A conversion to a Go type.</summary>
-    private GoCall Conversion(IrType type, GoExpr value) => new(this.TypeOf(type), [Length(value)]) { Type = type };
+    private GoCall Conversion(IrType type, GoExpr value) => new(this.TypeOf(type), [Wrapped(type, value) ?? Length(value)]) { Type = type };
+
+    /// <summary>
+    /// An integer constant as an integer type that does not hold it holds it (#4512): Go converts a constant exactly and
+    /// refuses <c>uint32(-1)</c> and <c>uint32(int32(-1))</c>. <see langword="null"/> for one that fits and for anything else.
+    /// </summary>
+    private static GoExpr? Wrapped(IrType type, GoExpr value) {
+      if (!type.IsInteger)
+        return null;
+
+      var constant = value is GoCall { Type: { IsInteger: true }, Callee: GoIdent, Arguments: [GoInt or GoUnary { Op: "-", Operand: GoInt }] } converted ? converted.Arguments[0] : value;
+      BigInteger number;
+      switch (constant) {
+        case GoInt { Value: var positive }:
+          number = positive;
+          break;
+        case GoUnary { Op: "-", Operand: GoInt { Value: var negated } }:
+          number = -negated;
+          break;
+        default:
+          return null;
+      }
+
+      var size = BigInteger.One << type.Bits;
+      var least = type.IsSigned ? -(size >> 1) : BigInteger.Zero;
+      if (number >= least && number < least + size)
+        return null;
+
+      var wrapped = BigInteger.Remainder(number - least, size);
+      wrapped += (wrapped.Sign < 0 ? size : BigInteger.Zero) + least;
+      return wrapped.Sign < 0 ? new GoUnary("-", new GoInt(-wrapped)) : new GoInt(wrapped);
+    }
 
     /// <summary>Whether an expression of the tree is an untyped constant of Go: a literal, or a unary minus in front of one.</summary>
     private static bool IsUntyped(GoExpr expression) => expression is GoInt or GoFloat or GoUnary { Operand: GoInt or GoFloat };

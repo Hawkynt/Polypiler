@@ -240,6 +240,9 @@ public static partial class GoEmitter {
     if (Runs(TextBuilders, passes))
       tree = GoTextBuilders.Run(tree);
 
+    // Last: what the passes left without a read, and what the compiler makes of two tests.
+    tree = GoJoinedTests.Run(GoUnreadVariables.Run(tree));
+
     var result = GoTargetPasses.Pipeline.Run(tree!, profile, passes);
     return (result with { Applications = [.. appended, .. result.Applications] }, writer.HelperTexts);
   }
@@ -282,6 +285,11 @@ public static partial class GoEmitter {
     var references = ReferenceRefusals(module, profile);
     if (references.Count > 0)
       return references;
+
+    // The optionals of several missing values the legalization leaves: those of a bigint (#2850) and those in a field (#2029).
+    var sets = IrMissingSets.Refusals(module, "go");
+    if (sets.Count > 0)
+      return sets;
 
     // The bit casts, checked reinterpretations and overlay unions of #375 have no target form yet (docs/reference/overlays.md).
     var overlays = IrOverlays.Of(module);
@@ -389,6 +397,10 @@ public static partial class GoEmitter {
     ArgumentNullException.ThrowIfNull(profile);
     // In front of all else, which then sees arrays and integers only.
     module = GoPointers.Run(module);
+    // A pointer has one nil: null beside undefined is a struct that says which (#4516).
+    if (IrMissingSets.FieldRefusals(module, "go").Count == 0 && IrMissingSets.StructRefusals(module, "go").Count == 0)
+      module = IrMissingSets.ToStructs(module);
+
     // O0030 before the floats are legalized, and again over the helpers of the library the legalization
     // adds, so that a second legalization finds nothing to do.
     passes ??= TargetPassOptions.Default;
