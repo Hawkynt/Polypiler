@@ -276,6 +276,9 @@ internal sealed partial class PbLowerer {
         break;
       case PbUnsupported unsupported:
         throw this.Unsupported(at, unsupported.Construct);
+      case PbAsm asm:
+        this.Asm(asm, into);
+        break;
       case PbRaise or PbErrClear or PbExitFar:
         this.ErrorStatement(statement, into);
         break;

@@ -27,6 +27,11 @@ beside it, is refused with PLY1201.
 
 ## Parsing
 
+`polypiler translate` reads a program and the files it includes a byte per character (#3976): PowerBASIC's
+strings are bytes and DOS sources hold CP437 above 127, so the bytes 0 to 255 are the characters 0 to 255.
+A file that starts with UTF-8's byte order mark is read as UTF-8. Standard output is still written as UTF-8
+(#3977); files keep a byte per character.
+
 `Parsing/PbLexer.cs` reads the source line by line: it joins the lines a ` _` continues, drops a
 Ctrl+Z at the end, evaluates `$IF`/`$ELSEIF`/`$ELSE`/`$ENDIF` over the equates defined so far (`%NAME =
 constant`), reads `$INCLUDE` files and the sources of `$LINK` units up to 16 deep, splits `NEXT i, j` into two `NEXT`s and keeps the
@@ -86,6 +91,11 @@ otherwise; an argument in parentheses, or one that is no variable, element or fi
 copy. `SUB S (x)` without `CALL` passes `x` by value, as PowerBASIC does. `COMMON [SHARED]` declares
 its variables as `DIM [SHARED]` does, in globals.
 
+A `FUNCTION` sets its result by its name (`F% = value`) or by `FUNCTION = value` (#4151). Both forms store
+into the same result, converted to the function's type, and the last store wins. `EXIT FUNCTION` returns
+what is stored so far, and a function that stores nothing returns 0 or `""`. `FUNCTION =` in a `SUB`, in
+a `DEF FN` or in the main program is refused; PBC.EXE 3.50 stops there with error 446, "FUNCTION expected".
+
 `CHAIN target$` ends the program and runs the one the target names. A translated program can run itself:
 the target names it when the two names agree without their directories and extensions, so `CHAIN "T.EXE"`
 of a program that runs as `T.dll` or `T.EXE` is a `CHAIN` to itself. The files are closed, and `Main`
@@ -103,6 +113,15 @@ A body without jumps lowers to the structured statements of the IR. A body with 
 more than the innermost loop becomes a state machine: a loop over a `switch` on the state, one case
 per section between labels, with a stack of return states for `GOSUB`. Only the statements that hold
 a jump are taken apart; the others stay structured inside their section.
+
+Under `--dialect pb36` the parser reads `FOR EACH v IN array ... NEXT` (#4134, docs/PB36-LANGUAGE.md
+"`FOR EACH v IN source … NEXT`"). It lowers the loop as PB-Compiler does, to a counted `FOR`: for a
+one-dimensional array `a` or `a()`, a hidden counter `PLYEACHn&` runs from `LBOUND(a)` to `UBOUND(a)` and
+copies the element it reaches into `v` before the body. pb36 no longer counts over a range, so
+`lo TO hi [STEP s]` and `{lo TO hi}` are refused with PB-Compiler's message to write `FOR v = lo TO hi`;
+a list of values, the removed `[ ... ]`, an array of more than one dimension (slices and generators are
+not read yet) and any `FOR EACH ... IN` under pb35 are refused too. `FOR EACH = ...` is a loop over a
+variable named `EACH` in both dialects.
 
 ## Arrays
 
@@ -164,8 +183,9 @@ written in sequence is appended to the host's file in pieces. `END`, the end of 
 an error close every file. A record is laid out as PowerBASIC lays it out in memory: integers
 little-endian, reals in IEEE 754, `STRING * n` as its characters, `ASCIIZ * n` as its characters
 followed by NULs up to n bytes; read back, it ends at its first NUL, or takes all n bytes where they
-hold none, as PB-Compiler's build reads it. A line ends with a line feed;
-`LINE INPUT #` drops carriage returns. A path's backslashes are the host's slashes.
+hold none, as PB-Compiler's build reads it. A line `PRINT #` or `WRITE #` writes ends with a carriage
+return and a line feed, as PowerBASIC 3.50 PBC.EXE writes it (#4080), and a trailing `;` or `,` ends none;
+reads take the line ends as the Strings section says. A path's backslashes are the host's slashes.
 
 `FIELD #n, width AS name$, ...` makes each variable a blank string of its width and registers its window
 on the file's record, the first window of the statement at the start of the record and each next one
@@ -315,6 +335,22 @@ mask names and `DIR$` goes on with it, matching names without regard to case, `*
 and `?` any one; a directory counts as an entry like a file. `MKDIR` and `RMDIR` are the host's, failing
 with errors 75 and 76; `CHDIR` to a directory that is there makes it the one relative paths are in.
 
+A string the program builds is at most 32750 bytes, or what `$STRING n` gives, as PB-Compiler's
+Ir/IrModule.cs `StringLengthLimitFor` holds it (#3985): 1006, 2030, 4078, 8174, 16366 and 32750 bytes for 1,
+2, 4, 8, 16 and 32 KB, 32750 for any other value. A concatenation, `STRING$`, `SPACE$`, `REPEAT$` or `INPUT$`
+of a file past it is error 15, "String too long", before the string is stored; a constant within it is not
+checked. So are `GET$` and a line or a field `LINE INPUT #` or `INPUT #` reads (#3993): the variable keeps
+its value and the next read takes what follows. Lines and fields are read as PowerBASIC 3.50 PBC.EXE reads
+them under DOSBox-X, whole however long: a line ends at a carriage return, which takes the line feed after
+it along, and a line feed anywhere else is part of the line; the keyboard, standard input here, also ends a
+line at a line feed, so an empty line is an empty field there and a quote not closed on its line ends with
+it, and `LINE INPUT` keeps at most 252 characters of it. A field skips the blanks, tabs and line feeds
+before it; one that opens with a quote runs to the closing quote, across line ends, and takes the blanks and
+then the comma or line end after it along, anything else being the next field; one without quotes runs to a
+comma or a carriage return, drops its tabs and line feeds and keeps its trailing blanks. An empty or blank
+line is an empty field. PB-Compiler's portable run time ends a line at a line feed and reads 1024 bytes of
+it, and its DOS target 255 (Hawkynt/PB-Compiler#996).
+
 ## ARRAY SORT and ARRAY SCAN
 
 `ARRAY SORT a(start) FOR n` sorts the `n` elements from `start` on, by default the array's lower bound
@@ -411,9 +447,44 @@ section in the state machine of its body, and `GOTO DWORD` and `GOSUB DWORD` go 
 whose number they are given, a `GOSUB` returning after it; any other number is error 5. `CODEPTR` of a
 procedure, or of a label of another procedure, is refused with PLY1201.
 
+## Inline assembler
+
+A line `! instruction`, or a statement `ASM instruction`, is read as PB-Compiler's text assembler reads it
+(Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e, Asm/TextAssembler.cs): a mnemonic, operands
+split by commas, registers by name, `BYTE PTR` and `WORD PTR`, `ES:` or `DS:` before a place, a place in
+brackets of `BX`, `BP`, `SI`, `DI` and a displacement, numbers in PowerBASIC's radixes or with an `h`, a `;`
+comment, and every other name a variable or a label of the program. The registers are the ones of `REG`:
+the flags, AX to DI, BP, DS, ES, and SP. The helpers compute every instruction as the Intel 64 and IA-32
+Architectures Software Developer's Manual, vol. 2, gives it: `MOV`, `XCHG`, `ADD`, `ADC`, `SUB`, `SBB`, `CMP`,
+`AND`, `OR`, `XOR`, `TEST`, `INC`, `DEC`, `NEG`, `NOT`, the shifts and rotations, `MUL`, `IMUL`, `DIV`, `IDIV`,
+`CBW`, `CWD`, `PUSH`, `POP`, `CLC`, `STC`, `CMC` and `NOP`. They set CF, PF, ZF, SF and OF. A variable may be
+a `BYTE`, an `INTEGER` or a `WORD`; a byte written to a word leaves its high byte as it is. A parameter
+passed by reference is refused with PLY1201: its name is the slot of a far pointer there. A place in memory is the memory `PEEK` and `POKE` see, and a place
+through `BP`, like the stack of `PUSH` and `POP`, lies in segment &H9000. A jump, `LOOP` and `JCXZ`
+become an `IF` with a `GOTO`, so their targets are the labels of the program. `INT` asks the services
+`CALL INTERRUPT` answers. A division by zero, or one whose quotient does not fit, is error 11, as
+PB-Compiler's lifted targets give it; that is a hypothesis, since the processor raises INT 0 and what
+PowerBASIC 3.5's run time does with it, error 11 or DOS's "Divide overflow" abort, is not established. Ports,
+`CLI`, `STI`, `HLT`, `PUSHF` and `POPF`, the coprocessor, the vector units, far jumps, `INT` of another
+vector and any other instruction are refused with PLY1201 naming the instruction. A malformed line, or
+one whose width is unknown or whose operands are of two widths, is PLY1202.
+
+A `STRING` variable read as a word is its handle in the string manager (#3878), as PB-Compiler's portable
+run time models the DOS one (docs/BACKENDS.md, Runtime/Portable/PortableRuntime.AsmHandles.cs): a number 1
+to 255 for each string variable the inline assembler names, 0 while it is empty; a program that names more
+is refused with PLY1201. `CALL GetStrLoc` (or `GET$LOC`) pops a handle and answers CX = its length and
+DX:AX = F000h plus the handle : 0, a place whose offsets index the string's characters; `CALL GetStrLen`
+(or `GET$LEN`) answers the length in AX and CX. A string of the main program that the inline assembler
+names is held in the table of the handles, so an instruction anywhere, `PEEK`, `POKE`, `PEEK$`, `POKE$` and
+a pointer reach its characters, and what they write is the BASIC string. A string of a procedure is a
+variable of one call: it is in the table only while an instruction of that procedure reaches memory or the
+string manager. A handle of no string, one of a procedure used outside its instructions, and a place past
+the end are error 5. `GetStrAlloc`, `RlsStrAlloc`, a handle written to a `STRING` variable, a `CALL` of
+anything else and a string parameter passed by reference are refused with PLY1201.
+
 ## Not imported yet
 
-Devices, event traps, the graphics screen (`SCREEN`), `CHAIN` to another program or in a procedure, inline assembler, `CALL ABSOLUTE`, a
+Devices, event traps, the graphics screen (`SCREEN`), `CHAIN` to another program or in a procedure, the instructions of the machine in inline assembler, `CALL ABSOLUTE`, a
 `CALL INTERRUPT` of the machine, `$LINK` of object files, and an element of an array field with a subscript that is no constant passed to a
 procedure that writes it. Each is refused with PLY1201 naming the construct.
 

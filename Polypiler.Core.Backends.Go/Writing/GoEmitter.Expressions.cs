@@ -272,7 +272,7 @@ public static partial class GoEmitter {
       IrBinary { Op: IrBinaryOp.AddChecked or IrBinaryOp.SubtractChecked or IrBinaryOp.MultiplyChecked or IrBinaryOp.Divide or IrBinaryOp.Remainder } binary => (binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt) && !this._fitting.ContainsKey(binary),
       IrUnary { Op: IrUnaryOp.NegateChecked } => !this._fitting.ContainsKey(node),
       IrConvert { Contract: not IrConversion.Wrap } => !this._exact.ContainsKey(node) && !this._indexes.Contains(node) && !this._fitting.ContainsKey(node),
-      IrIntrinsic operation => ChangesElements(operation) || MayLeaveView(operation) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
+      IrIntrinsic operation => ChangesElements(operation) || (MayLeaveView(operation) && !this._parts.ContainsKey(operation)) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
       IrArrayLength length => this.MayBeNull(length.Array),
       IrBoundMethod { Receiver: { } receiver } => !this.IsObject(receiver),
       IrCast { Type.IsObject: true } cast => !cast.Value.Type.IsAssignableTo(cast.Type),
@@ -282,7 +282,7 @@ public static partial class GoEmitter {
     /// <summary>Whether an expression reads something a call could change, or traps where it reads: an element, a field, a global, a list, a view, what a reference names, a byte of a string, the method of an interface.</summary>
     private bool ReadsState(IrExpr expression) => IrTree.Nodes(expression).Any(node => this.IsOfBytes(node) || node is IrBoundMethod { Receiver.Type.ClassType: null } or IrArrayLoad or IrFieldLoad or IrGlobalRef or IrArrayLength or IrRefLoad || (node is IrCollection && !this._found.ContainsKey(node)) || (node is IrIntrinsic operation && ReadsElements(operation))
         // The order of a panic of an operator and a call is open in Go (#3856).
-        || (node is IrBinary division && this._fitting.TryGetValue(division, out var isNeverZero) && !isNeverZero && this.NeverOverflows(division)));
+        || (node is IrBinary division && (this._remainders.ContainsKey(division) || (this._fitting.TryGetValue(division, out var isNeverZero) && !isNeverZero && this.NeverOverflows(division)))));
 
     private GoExpr Unary(IrUnary unary) {
       if (unary.Type.IsBigInt)
@@ -434,7 +434,7 @@ public static partial class GoEmitter {
     private GoExpr Division(IrBinary binary) {
       var type = binary.Left.Type;
       var operands = this.Operands(binary.Left, binary.Right);
-      var native = Constant(binary.Right) is { } divisor ? divisor != 0 && (!type.IsSigned || divisor != -1) : !type.IsSigned || this.NeverOverflows(binary);
+      var native = Constant(binary.Right) is { } divisor ? divisor != 0 && (!type.IsSigned || divisor != -1) : !type.IsSigned || this.NeverOverflows(binary) || this._remainders.ContainsKey(binary);
       if (native)
         return new GoBinary(operands[0], binary.Op == IrBinaryOp.Divide ? "/" : "%", operands[1]) { Type = type };
 

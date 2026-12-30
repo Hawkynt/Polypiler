@@ -88,6 +88,7 @@ internal sealed partial class Lowering {
   /// key or the value of an entry - or <see langword="null"/> where the expression is about no collection.
   /// </summary>
   private IrExpr? CollectionNatural(ExpressionSyntax expression, IrType type) {
+    this.RefuseFilledBuffer(expression);
     switch (expression) {
       case BaseObjectCreationExpressionSyntax { Initializer: { } initializer } when type.IsCollection:
         throw new UnsupportedException(initializer, "a collection initializer other than the value of a variable or a return");
@@ -153,7 +154,7 @@ internal sealed partial class Lowering {
     var created = model.GetTypeInfo(creation).Type!;
     var refused = $"new {created.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}({string.Join(", ", arguments.Select(argument => model.GetTypeInfo(argument.Expression).Type?.ToDisplayString()))})";
     if (this.CapacityOf(creation) is not null)
-      throw new UnsupportedException(creation, $"{refused} with a capacity that may be negative or has an effect, where it cannot be checked in front of the statement");
+      throw new UnsupportedException(creation, UncheckedCapacity(refused));
     if (!type.IsList || arguments.Count != 1)
       throw new UnsupportedException(creation, refused);
 
@@ -197,6 +198,7 @@ internal sealed partial class Lowering {
   /// <c>[k] = v</c>; <see langword="null"/> for any other value.
   /// </summary>
   private (IrExpr Value, List<IrStmt> After)? CollectionInitialized(ExpressionSyntax value, List<IrStmt> into, IrLocal? declared) {
+    this.RefuseFilledBuffer(value);
     IrType type;
     IEnumerable<ExpressionSyntax> elements;
     IrExpr start;

@@ -72,8 +72,6 @@ public static partial class GoEmitter {
     /// <summary>Whether a class is one of fields alone that nothing derives from, whose fields are all exported.</summary>
     private bool IsBare(IrTypeDeclaration declaration) => IsPlainClass(declaration) && !this._bases.Contains(declaration);
 
-    private static bool IsExported(string name, IrVisibility visibility) => visibility == IrVisibility.Public && !name.StartsWith('_');
-
     /// <summary>Finds the classes to write and their members.</summary>
     private void FindClasses(IrModule module) {
       var classes = module.Types.OfType<IrClassType>().Where(IsClass).ToList();

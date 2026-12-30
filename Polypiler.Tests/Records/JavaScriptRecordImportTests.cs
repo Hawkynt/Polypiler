@@ -68,7 +68,7 @@ public sealed class JavaScriptRecordImportTests {
   [TestCase("export function f() { const p = { x: 1, y: 2 }; const q = p; q.x = 5; return p.x; }", "an object literal written after it is built (q.x)")]
   [TestCase("export function f() { const p = { x: 1 }; p.z = 5; return p.x; }", "a new property of an object literal (p.z)")]
   [TestCase("export function f() { const p = { x: 1 }; p.x++; return p.x; }", "an object literal written after it is built (p.x)")]
-  [TestCase("export function f() { const p = { x: 1 }; delete p.x; return 1; }", "delete p.x as a statement")]
+  [TestCase("export function f() { const p = { x: 1 }; delete p.x; return 1; }", "delete of the key x of { x }")]
   [TestCase("export function f(a) { const p = { x: a }; const q = { x: a }; return p === q; }", "an object literal compared by identity (===)")]
   [TestCase("export function f(a) { const p = { x: a }; return p != p; }", "an object literal compared by identity (!=)")]
   [TestCase("export function f(k) { const p = { [k]: 1 }; return 1; }", "a computed key in an object literal")]

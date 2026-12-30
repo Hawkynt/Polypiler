@@ -194,6 +194,10 @@ public static partial class PowerBasicEmitter {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
     module = AlternativeSelection.Select(module);
     ArgumentNullException.ThrowIfNull(profile);
+    // No object is seen outside a PowerBASIC program, so a field nothing reads goes (O0334, #2821).
+    module = PowerBasicUnreadFields.Run(module);
+    // A view an operation takes as it is made is a copy or a loop over the array (#3587).
+    module = PowerBasicViews.Run(module);
     var floats = FloatLegalization.Rewrite(intrinsic => !FloatLegalization.IsReplaceable(intrinsic) || Writes(intrinsic));
     LibraryRewrite integers = (expression, calls) => expression is IrIntrinsic intrinsic && intrinsic.Arguments.Count > 0 && IntegerLibrary.Operand(intrinsic).IsInteger
       ? IntegerLibrary.Call(intrinsic, calls) : null;
