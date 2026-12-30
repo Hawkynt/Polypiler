@@ -78,6 +78,8 @@ and a change of its length,
 are refused (#2688);
 a field of Arrays and typed arrays that `Array.isArray` asks of carries the kind of its value beside it,
 so the test gives node's answer (#2792);
+a choice of the two, and a constant of one, store the kind of the side taken
+where nothing before the store can change what the choice tests (#2850);
 the Array a field holds is proven against every value the file stores into the field (#2482).
 An Array of booleans is an array or a list of booleans (#2483);
 fill of a whole Array of BigInts stores element by element as a statement as well (#2485);
