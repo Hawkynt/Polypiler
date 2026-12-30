@@ -128,7 +128,7 @@ public sealed class CppReplacedOperandTests {
   [TestCase("var s = new Swap(); return Arr(s.List[0], SetFirst(s.List, n));", "held_1 = ply_at(s->list, 0);", TestName = "an element of a list")]
   [TestCase("var s = new Swap(); return Arr(s.List[0], Grow(s.List, n));", "held_1 = ply_at(s->list, 0);", TestName = "an element of a list that grows")]
   [TestCase("var s = new Swap(); return Arr(s.P.Cells, s.Repack(n));", "held_1 = s->p.cells;", TestName = "a field of a struct that is replaced")]
-  [TestCase("var list = new List<Pack>(); list.Add(new Pack(new byte[2])); return Arr(list[0].Cells, SetPack(list, n));", "held_1 = ply_at(list, 0).cells;", TestName = "a field of a struct in a list")]
+  [TestCase("var list = new List<Pack>(); list.Add(new Pack(new byte[2])); return Arr(list[0].Cells, SetPack(list, n));", "held_1 = list[0].cells;", TestName = "a field of a struct in a list")]
   [TestCase("var s = new Swap(); return Arr(s.M!, s.Renew(n));", "held_1 = s->m;", TestName = "a field that may be null")]
   public void AContainerThatMayBeReplaced_IsHeld(string body, string held) => Assert.That(Written(body), Does.Contain(held));
 

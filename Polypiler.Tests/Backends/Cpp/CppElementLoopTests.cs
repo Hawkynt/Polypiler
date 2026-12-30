@@ -111,7 +111,7 @@ public sealed class CppElementLoopTests {
     var get = L("get", IrType.Function(IrType.I32));
     IrDeclare Holding(IrLocal local, IrExpr value) => new(get, new IrLambda(get.Type, [local], [], [], Block(new IrReturn(value))));
     var called = Add(new IrInvoke(IrType.I32, R(get), []));
-    Assert.That(Emitted(new IrDeclare(_i, I(0)), Over(R(_data), Holding(_x, R(_x)), called)), Does.Contain("for (std::int32_t i = 0; ").And.Contain("std::make_shared<std::int32_t>(ply_at("));
+    Assert.That(Emitted(new IrDeclare(_i, I(0)), Over(R(_data), Holding(_x, R(_x)), called)), Does.Contain("for (std::int32_t i = 0; ").And.Contain("std::make_shared<std::int32_t>(data[i])"));
 
     var held = new IrDeclare(_other, new IrNewArray(_numbers, I(2)));
     Assert.That(Emitted(held, Holding(_other, new IrArrayLength(R(_other))), new IrDeclare(_i, I(0)), Over(R(_other), Add(R(_x)), called)), Does.Contain("for (std::int32_t i = 0; "));

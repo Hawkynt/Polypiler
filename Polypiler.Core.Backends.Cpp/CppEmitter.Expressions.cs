@@ -386,21 +386,29 @@ public static partial class CppEmitter {
     }
 
     /// <summary>
-    /// An element of a table or of an array in the frame at an index inside of it, which needs no test (#4128);
-    /// <see langword="null"/> for any other one.
+    /// An element of a table or of an array in the frame at an index inside of it, which needs no test (#4128), or of any other
+    /// array or list where something ahead tested the index (#4522); <see langword="null"/> for any other one.
     /// </summary>
     private string? KnownElement(IrExpr array, IrExpr index) {
-      if ((this._tables.LengthOf(this.FunctionName, array) ?? this.FormOf(array)?.Length) is not { } length)
-        return null;
-      if (index is IrConst { Value: >= 0 and var at } && at < length)
-        return string.Create(CultureInfo.InvariantCulture, $"{this.EmitExpr(array)}[{at}]");
+      if ((this._tables.LengthOf(this.FunctionName, array) ?? this.FormOf(array)?.Length) is { } length
+        && (index is IrConst { Value: var at } ? at >= 0 && at < length : this._proven.IsInside(index, length)))
+        return $"{this.EmitExpr(array)}[{this.EmitInside(index)}]";
 
-      return this._proven.IsInside(index, length) ? $"{this.EmitExpr(array)}[{CppText.Alone(this.EmitSubscript(index))}]" : null;
+      return this._known.IsInside(array, index, this._proven) ? $"{CppText.Operand(this.EmitHeld(array))}[{this.EmitInside(index)}]" : null;
     }
 
-    /// <summary>An index that is known to be inside: a subscript takes a number of any type, so the last conversion is left out.</summary>
+    private string EmitInside(IrExpr index) => index is IrConst { Value: var number } ? number.ToString(CultureInfo.InvariantCulture) : CppText.Alone(this.EmitSubscript(index));
+
+    /// <summary>An index that is known to be inside: a subscript takes a number of any type, so a last conversion that keeps the number is left out.</summary>
     private string EmitSubscript(IrExpr index)
-      => index is IrConvert { Operand: { Type: { IsInteger: true, IsEnum: false } } operand } && !this._proven.IsNarrow(index) ? this.EmitExpr(operand) : this.EmitInt(index);
+      => index is IrConvert { Operand: { Type: { IsInteger: true, IsEnum: false } } operand } convert && this.KeepsIndex(convert, operand.Type) && !this._proven.IsNarrow(index) ? this.EmitExpr(operand) : this.EmitInt(index);
+
+    /// <summary>
+    /// Whether the number converted to an index that is inside is that index (#4522). One of 64 bits cut to 32 is another one where
+    /// only the index was tested; where its range is known, it was not cut.
+    /// </summary>
+    private bool KeepsIndex(IrConvert index, IrType from)
+      => index.Contract == IrConversion.Trap || from.Bits <= index.Type.Bits || this._proven.Fits(index) || this._proven.IsInside(index, 1L << 31);
 
     private string EmitArrayLoad(IrArrayLoad load) {
       if (this.KnownElement(load.Array, load.Index) is { } element)

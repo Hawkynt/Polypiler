@@ -82,7 +82,7 @@ public static partial class CppEmitter {
 
       var text = this.EmitAlone(value);
       var measured = value.Type.IsInteger ? CppText.Within(text, $"static_cast<{this.CppType(value.Type, inHeader: false)}>", '(') : null;
-      return measured is not null || value is IrBinary or IrUnary || value is IrArrayLoad && text.EndsWith(']') ? $"static_cast<void>({measured ?? text})" : text;
+      return measured is not null || value is IrBinary or IrUnary || (value is IrArrayLoad or IrCollection { Op: IrCollectionOp.ListGet } && text.EndsWith(']')) ? $"static_cast<void>({measured ?? text})" : text;
     }
 
     /// <summary>A new vector of what makes one, which is one already where it is written as the vector or as a new array (#3595).</summary>

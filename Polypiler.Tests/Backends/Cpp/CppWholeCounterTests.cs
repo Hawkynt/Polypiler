@@ -623,7 +623,7 @@ public sealed class CppWholeCounterTests {
   public void AnOperatorOnAnElement_IsWrittenOnce() {
     IrStmt Set(IrBinaryOp op, IrExpr value) => new IrStore(R(_a), Index(R(_i)), Bin(op, new IrArrayLoad(R(_a), Index(R(_i))), value));
     var text = CppEmitter.Emit(CppWholeNumbers.Run(Module([.. Array, new IrDeclare(_i, F64(0)), For(Less(R(_i), Float(new IrArrayLength(R(_a)))), Step(_i, 2), Set(IrBinaryOp.Xor, R(_n)), Set(IrBinaryOp.Add, I(1)))]))).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
-    Assert.That(text, Does.Contain("ply_at(a, static_cast<std::int32_t>(i)) ^= n;").And.Contain("ply_at(a, static_cast<std::int32_t>(i)) += 1u;"));
+    Assert.That(text, Does.Contain("ply_at(a, static_cast<std::int32_t>(i)) ^= n;").And.Contain("a[i] += 1u;"));
   }
 
   private static IEnumerable<TestCaseData> OtherTests() {

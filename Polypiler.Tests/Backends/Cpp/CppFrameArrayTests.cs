@@ -295,9 +295,9 @@ public sealed class CppFrameArrayTests {
   public void ACallThatKeepsTheArray_LeavesTheOthersTheirCopy([Values] CppStandard standard) {
     var source = Check(Apart, standard);
     Assert.Multiple(() => {
-      Assert.That(source, Does.Contain("ply_at(rows, 0) = kept(i);").And.Contain("std::array<double, 2> b = kept_frames("));
+      Assert.That(source, Does.Contain("rows[0] = kept(i);").And.Contain("std::array<double, 2> b = kept_frames("));
       Assert.That(source, Does.Contain("static std::int32_t first_frames(const std::array<std::int32_t, 2>& a)").And.Match(@"[^_]first\(ply_new_array"));
-      Assert.That(source, Does.Contain("ply_at(rows, 0) = around(").And.Contain("around_frames(7u)[0]").And.Contain("a = pair_frames(i);"));
+      Assert.That(source, Does.Contain("rows[0] = around(").And.Contain("around_frames(7u)[0]").And.Contain("a = pair_frames(i);"));
       Assert.That(source, Does.Not.Contain("sum_frames").And.Contain("this->raw(3)"), "a copy has no object to call a method on that has no copy");
     });
   }
