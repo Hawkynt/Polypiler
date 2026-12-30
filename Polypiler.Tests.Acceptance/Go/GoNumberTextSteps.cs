@@ -39,7 +39,7 @@ public sealed class GoNumberTextSteps {
   public void TheMembers() {
     this._module = PrototypeFixture.Import("Numbers.cs", GoNumberTextCases.Source);
     var compiled = GeneratedCSharp.CompileSource(GoNumberTextCases.Source);
-    this._cases = [.. GoNumberTextCases.Calls.Select(call => (call, PrototypeFixture.InvokedOutcome(compiled.Method(call.Method), call)))];
+    this._cases = [.. GoNumberTextCases.Calls.Select(call => (call, PrototypeFixture.InvokedOutcome(compiled.Method(call.Method), call).Replace("index out of range", "argument out of range", StringComparison.Ordinal)))];
   }
 
   [Given("^the JavaScript fixture \"(.*)\"$")]

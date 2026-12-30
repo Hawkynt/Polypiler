@@ -7,7 +7,7 @@ using Polypiler.Tests.String;
 namespace Polypiler.Backends.Testing;
 
 /// <summary>
-/// Numbers read from text and written to it for the Go backend (#3734): every numeric type of .NET with the texts
+/// Numbers read from text and written to it for the Go backend (#3734), or rounded to digits (#4561): every numeric type of .NET with the texts
 /// of the shared test design and what the grammar has of its own, and ECMA-262's grammars with what node gives.
 /// </summary>
 internal static class GoNumberTextCases {
@@ -51,6 +51,15 @@ internal static class GoNumberTextCases {
         catch (ArithmeticException) { return "arithmetic"; }
         catch (Exception) { return "any"; }
       }
+
+      public static double Rounded(double x, int digits) => Math.Round(x, digits);
+      public static double RoundedAway(double x, int digits) => Math.Round(x, digits, MidpointRounding.AwayFromZero);
+      public static double RoundedToZero(double x, int digits) => Math.Round(x, digits, MidpointRounding.ToZero);
+      public static double RoundedDown(double x, int digits) => Math.Round(x, digits, MidpointRounding.ToNegativeInfinity);
+      public static double RoundedUp(double x, int digits) => Math.Round(x, digits, MidpointRounding.ToPositiveInfinity);
+      public static float RoundedSingle(float x, int digits) => MathF.Round(x, digits);
+      public static float RoundedSingleAway(float x, int digits) => MathF.Round(x, digits, MidpointRounding.AwayFromZero);
+      public static string RoundedCaught(double x, int digits) { try { return "rounded " + Math.Round(x, digits); } catch (ArgumentOutOfRangeException) { return "outside"; } }
     }
     """;
 
@@ -70,8 +79,13 @@ internal static class GoNumberTextCases {
     .. NumberTextModules.Doubles.Select(number => new PrototypeCall("OfDouble", [number])),
     .. NumberTextModules.Singles.Select(number => new PrototypeCall("OfSingle", [number])),
     .. new[] { MathF.BitDecrement(1e-4f), MathF.BitIncrement(1e-4f), MathF.BitDecrement(1e9f), MathF.BitIncrement(1e9f) }.Select(number => new PrototypeCall("OfSingle", [number])),
-    .. new[] { Math.BitDecrement(1e-4), Math.BitIncrement(1e-4), Math.BitDecrement(1e17), Math.BitIncrement(1e17) }.Select(number => new PrototypeCall("OfDouble", [number]))
+    .. new[] { Math.BitDecrement(1e-4), Math.BitIncrement(1e-4), Math.BitDecrement(1e17), Math.BitIncrement(1e17) }.Select(number => new PrototypeCall("OfDouble", [number])),
+    .. new[] { "Rounded", "RoundedAway", "RoundedToZero", "RoundedDown", "RoundedUp", "RoundedCaught" }.SelectMany(method => Numbers.SelectMany(number => new[] { -1, 0, 1, 2, 7, 15, 16 }.Select(digits => new PrototypeCall(method, [number, digits])))),
+    .. new[] { "RoundedSingle", "RoundedSingleAway" }.SelectMany(method => Numbers.SelectMany(number => new[] { -1, 0, 2, 6, 7 }.Select(digits => new PrototypeCall(method, [(float)number, digits]))))
   ];
+
+  /// <summary>Numbers to round to digits (#4561): ties, those next to the limits from which .NET leaves a number alone, and what is no number.</summary>
+  private static double[] Numbers => [2.345, -2.345, 2.5, -0.5, 0.125, 1.005, 123456.789, -0.0, 1e-9, 1e16, Math.BitDecrement(1e16), 1e8, MathF.BitDecrement(1e8f), 1e300, double.NaN, double.PositiveInfinity, double.NegativeInfinity];
 
   /// <summary>Texts with what <c>Number</c> and <c>parseFloat</c> of node v22.24.0 give, a number that is not whole by its bits.</summary>
   private static readonly (string Text, string Number, string ParseFloat)[] _ecma = [

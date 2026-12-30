@@ -274,6 +274,18 @@ public sealed class ScalarEmissionTests {
     Assert.That(Body(IrType.String, [], new IrStrConst("😀")), Does.Contain("😀"));
   }
 
+  // #4561: the mode is the function of Go that rounds to an integer.
+  [TestCase(FloatOperations.RoundToEven, "RoundToEven")]
+  [TestCase(FloatOperations.RoundAwayFromZero, "Round")]
+  [TestCase(FloatOperations.RoundToZero, "Trunc")]
+  [TestCase(FloatOperations.RoundToNegativeInfinity, "Floor")]
+  [TestCase(FloatOperations.RoundToPositiveInfinity, "Ceil")]
+  public void RoundingToDigits_TakesTheFunctionOfTheMode(int mode, string function) {
+    IrLocal x = L("x", IrType.F64), y = L("y", IrType.F32);
+    Assert.That(Emit(Returning(IrType.F64, [x, _a], new IrIntrinsic(IrIntrinsicOp.RoundDigits, IrType.F64, [R(x), R(_a), I(mode)]))), Does.Contain($"return plyRoundDigits(x, a, math.{function})").And.Contain("digits > 15"));
+    Assert.That(Emit(Returning(IrType.F32, [y], new IrIntrinsic(IrIntrinsicOp.RoundDigits, IrType.F32, [R(y), I(2), I(mode)]))), Does.Contain($"return plyRoundDigits32(y, 2, math.{function})").And.Contain("digits > 6"));
+  }
+
   [Test]
   public void OperationsWithoutAGoForm_AreRefused() {
     var module = Returning(IrType.F64, [_a], new IrIntrinsic(IrIntrinsicOp.Sin, IrType.F64, [F64(1.5)]));

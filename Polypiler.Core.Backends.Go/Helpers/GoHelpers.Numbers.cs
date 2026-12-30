@@ -23,6 +23,12 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper of Visual Basic's text of a number (#4560): 15 significant digits of a <c>Double</c>, 7 of a <c>Single</c>, and the decimal separator.</summary>
   public const string FormatVisualBasic = "plyFormatVisualBasic";
 
+  /// <summary>The name of the helper of .NET's <c>Math.Round</c> of a <c>double</c> to a number of digits, by the function that rounds to an integer (#4561).</summary>
+  public const string RoundDigits = "plyRoundDigits";
+
+  /// <summary>The name of the helper of <see cref="RoundDigits"/> for a <c>float</c>.</summary>
+  public const string RoundSingleDigits = "plyRoundDigits32";
+
   /// <summary>The name of the helper that takes the blanks around a number away that .NET allows.</summary>
   public const string NumberTrimmed = "plyTrimNumber";
 
@@ -103,6 +109,30 @@ internal static partial class GoHelpers {
       		return sign + digits + strings.Repeat("0", -behind)
       	}
       	return sign + digits[:first+1] + point + digits[first+1:]
+      }
+      """,
+    [RoundDigits] = """
+      func plyRoundDigits(x float64, digits int32, round func(float64) float64) float64 {
+      	if digits < 0 || digits > 15 {
+      		panic("argument out of range")
+      	}
+      	if math.Abs(x) < 1e16 {
+      		power := math.Pow10(int(digits))
+      		x = round(x*power) / power
+      	}
+      	return x
+      }
+      """,
+    [RoundSingleDigits] = """
+      func plyRoundDigits32(x float32, digits int32, round func(float64) float64) float32 {
+      	if digits < 0 || digits > 6 {
+      		panic("argument out of range")
+      	}
+      	if math.Abs(float64(x)) < 1e8 {
+      		power := float32(math.Pow10(int(digits)))
+      		x = float32(round(float64(x*power))) / power
+      	}
+      	return x
       }
       """,
     [NumberTrimmed] = """
