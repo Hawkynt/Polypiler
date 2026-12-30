@@ -101,7 +101,7 @@ public sealed class CppFloatCastTests {
 
   [TestCaseSource(typeof(CppTestHarness), nameof(AllProfiles))]
   public void ANumberThatFitsIsCastBehindTwoComparisons(CppProfile profile) {
-    var text = CppEmitter.Emit(Legalize(Casts(), profile), profile).Single(file => file.Path == "casts.cpp").Content;
+    var text = CppEmitter.Emit(Legalize(Casts(), profile), profile).Single(file => file.Path == "casts.cpp").Content.ReplaceLineEndings("\n");
     Assert.Multiple(() => {
       Assert.That(text, Does.Contain("  if (number >= lo && number < hi_excl)\n    return static_cast<Dst>(number);"));
       Assert.That(text, Does.Not.Contain("std::trunc"), "the cast cuts the fraction off");
