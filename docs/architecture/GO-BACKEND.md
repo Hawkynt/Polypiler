@@ -416,13 +416,20 @@ that uses a tree twice does not leave the check of its first read on the second.
 | `null`, the test for it | `nil`, `x == nil`; `false` of a string that is never `null` |
 | equality of strings | `==`; `x != nil && *x == s` where one may be `null`; `plyEqualText(a, b)` where both may |
 | length or view of an array | `len(a)` where it is proven, otherwise `len(plyNotNilUint8s(a))`, which panics with `null reference`: Go's `len(nil)` is 0 |
-| element of a `null` array | `a[i]`, which panics with Go's own `index out of range` |
+| length, element or store of a row that may be missing (#4523) | `len(plyNotNilInt32s(a[i]))`, `plyNotNilInt32s(a[i])[j] = x`; behind it `a[i]` as it is, until an array of such rows is stored into, a call runs or `i` changes |
+| element of any other `null` array | `a[i]`, which panics with Go's own `index out of range`; `plyNotNilInt32s(a)[i]` in a module that tells the two apart (#4527) |
 | a test of `null` for `null`, which a parameter that is always `null` leaves (#4124) | its answer, a condition that is a constant |
 | a constant `null` that is read through (#4124) | the conversion of `nil` to its type, `[]uint8(nil)[i]`, `(*(*[]int32)(nil))[i]`, `(*K)(nil).A`, `*(*string)(nil)`; `nil` where Go knows the type |
 
 Arrays of strings that may be one array share the type of their elements (#3123): a variable, parameter, result,
 field or global is in one class with everything it is given. Where the module stores `null` in an array of the
 class or tests an element for it, all of them are `[]*string`; every other array of strings stays `[]string`.
+
+The rows of an array of arrays need no other type to be missing, so all rows of one type are one place (#4523): where a
+literal, a store or a test in the module says that a row of `[][]int32` may be `null`, every such row is asked for it where
+it is measured or indexed and nothing has shown it before. A module that has none is written without a check. The check stands behind what
+the index and the stored value call, as the trap does: `t := h(1)`, `plyNotNilInt32s(a[n])[t] = x`. The rows of a new array
+that no store fills are not found; the C# frontend refuses `new int[n][]`. Nor is a missing array that a list or a map holds (#4528).
 What is proven of `a[i]` holds until a variable in it is written, an element of any array of strings is
 stored, or a function is called.
 
@@ -576,7 +583,9 @@ func plyIsArgumentException(err error) bool {
 | type test, `as`, cast | `plyIsFormatException(e)`, `plyAsFormatException(e)`, `plyToFormatException(e)`, which panics with `invalid cast` |
 
 `index out of range` and `slice bounds out of range` are Go's texts for an index outside an array or a string
-(`IndexOutOfRangeException`), outside a list (`ArgumentOutOfRangeException`) and of a `null` array (`NullReferenceException`).
+(`IndexOutOfRangeException`) and outside a list (`ArgumentOutOfRangeException`). A `null` array that is indexed panics with the first as well. Where the module
+asks for a class that only one of `NullReferenceException` and `IndexOutOfRangeException` is of, an array that may be `null`
+is asked for it before it is indexed, `plyNotNilInt32s(a)[i]` (#4527), and the clause has a text of its own.
 Which of them it can be follows from what the body of the `try` and the functions it runs index, for a clause and for a type
 test of the variable of a clause that does not assign it (#3231); of the whole module where a function value is called, an exception
 held in a variable is thrown, the body throws again what a clause around the `try` caught, or for a type test of any other value.

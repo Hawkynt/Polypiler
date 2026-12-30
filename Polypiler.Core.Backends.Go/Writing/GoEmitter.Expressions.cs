@@ -313,6 +313,7 @@ public static partial class GoEmitter {
       IrConvert { Contract: not IrConversion.Wrap } => !this._exact.ContainsKey(node) && !this._indexes.Contains(node) && !this._fitting.ContainsKey(node),
       IrIntrinsic operation => ChangesElements(operation) || (MayLeaveView(operation) && !this._parts.ContainsKey(operation)) || (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0])),
       IrArrayLength length => this.MayBeNull(length.Array),
+      IrArrayLoad load => this.IsMissing(load.Array),
       IrBoundMethod { Receiver: { } receiver } => !this.IsObject(receiver),
       IrCast { Type.IsObject: true } cast => !cast.Value.Type.IsAssignableTo(cast.Type),
       _ => false
@@ -562,7 +563,7 @@ public static partial class GoEmitter {
       if (!IsSlice(load.Array.Type))
         return this.Inexpressible($"ArrayLoad of {load.Array.Type}");
 
-      var operands = this.Operands(load.Array, this.Unclamped(load.Index));
+      var operands = this.Indexed(load.Array, this.Unclamped(load.Index));
       return this.ElementAt(operands[0], operands[1]) with { Type = load.Type };
     }
 
@@ -586,7 +587,7 @@ public static partial class GoEmitter {
           break;
         case IrArrayLoad element when IsSlice(element.Array.Type): {
           var position = this.Unclamped(element.Index);
-          var operands = this.Operands(element.Array, position);
+          var operands = this.Indexed(element.Array, position);
           var array = operands[0] is GoIdent ? operands[0] : this.Hoist(operands[0], element.Array.Type);
           var index = operands[1] is GoIdent || IsUntyped(operands[1]) ? operands[1] : this.Hoist(operands[1], position.Type);
           target = this.ElementAt(array, index) with { Type = step.Type };

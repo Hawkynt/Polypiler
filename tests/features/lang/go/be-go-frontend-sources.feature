@@ -4,7 +4,8 @@ Feature: Go backend: sources of the tests of the frontends
   not hold it as the IR wraps it (#4512), nothing is declared that nothing reads (#4513), a package is never a program
   (#4514), the operands of a copied range run from the left (#4515), undefined is told from null (#4516), and two tests of
   one value around a flag are written so that the compiler does not join them wrongly (#4517). A list a function makes at
-  every call is none a loop beside it goes over (#4521).
+  every call is none a loop beside it goes over (#4521). A row of an array of arrays that may be missing is asked for null
+  (#4523), and so is every array where a module tells a null reference from an index outside an array (#4527).
 
   Scenario: The highest bit of a negative number
     Given the Kotlin source "fun f(a: Int): Int = Integer.highestOneBit(a)"
@@ -103,3 +104,53 @@ Feature: Go backend: sources of the tests of the frontends
     Given the Kotlin source "fun f(a: Int): String = buildSet { addAll(setOf(3, a)); addAll(listOf(1, 2)) }.toString() + buildMap<Int, Int> { putAll(mapOf(a to 1, 8 to 2)); put(8, a) }"
     When it is translated to Go
     Then "f" of 1 is "[3, 1, 2]{1=1, 8=1}" and of 5 is "[3, 5, 1, 2]{5=1, 8=5}"
+
+  Scenario: The length of a missing row
+    Given the C# source "using System; using System.Collections.Generic; public static class S { public static int F(int i) { int[][] a = [[2], [1]]; a[1] = null; return a[i].Length; } }"
+    When it is translated to Go
+    Then the package contains "len(plyNotNilInt32s(a[i]))"
+    And "F" of 0 is "1" and of 1 is "trap: null reference"
+
+  Scenario: Rows that are never missing
+    Given the C# source "using System; using System.Collections.Generic; public static class S { public static int F(int i) { int[][] a = [[2], [1, 3]]; return a[i].Length * 10 + a[i][0]; } }"
+    When it is translated to Go
+    Then the package does not contain "plyNotNil"
+    And "F" of 0 is "12" and of 1 is "21"
+
+  Scenario: An element of a missing row
+    Given the C# source "using System; using System.Collections.Generic; public static class S { public static int F(int i) { int[][] a = [[2], null]; return a[i][0]; } }"
+    When it is translated to Go
+    Then "F" of 0 is "2" and of 1 is "trap: null reference"
+
+  Scenario: An empty row is not a missing one
+    Given the C# source "using System; using System.Collections.Generic; public static class S { public static int F(int i) { int[][] a = [[], null]; return a[i].Length; } }"
+    When it is translated to Go
+    Then "F" of 0 is "0" and of 1 is "trap: null reference"
+
+  Scenario: A store into a missing row comes behind what it calls
+    Given the C# source "using System; using System.Collections.Generic; public static class S { static int _s; static int H(int x) { _s = _s * 10 + x; return 0; } public static int F(int n) { _s = 0; int[][] a = [[1, 2], null]; try { a[n][H(1)] = H(2); } catch (Exception) { return _s; } return _s + 1000; } }"
+    When it is translated to Go
+    Then "F" of 0 is "1012" and of 1 is "12"
+
+  Scenario: A null array and an index outside it have clauses of their own
+    Given the C# source "using System; using System.Collections.Generic; public static class S { static int[] M(int n) => n % 3 == 1 ? null : new int[] { 4, 5 }; public static int F(int n) { var a = M(n); try { return a[n]; } catch (NullReferenceException) { return -1; } catch (IndexOutOfRangeException) { return -2; } } }"
+    When it is translated to Go
+    Then the package contains "plyNotNilInt32s(a)[n]"
+    And "F" of 0 is "4" and of 1 is "-1"
+    And "F" of 2 is "-2" and of 4 is "-1"
+
+  Scenario: A store into a null array has the clause of the null reference
+    Given the C# source "using System; using System.Collections.Generic; public static class S { static int[] M(int n) => n % 3 == 1 ? null : new int[] { 4, 5 }; public static int F(int n) { var a = M(n); try { a[n] = 7; a[0]++; return a[0]; } catch (NullReferenceException) { return -1; } catch (IndexOutOfRangeException) { return -2; } } }"
+    When it is translated to Go
+    Then "F" of 0 is "8" and of 1 is "-1"
+    And "F" of 2 is "-2" and of 3 is "-2"
+
+  Scenario: An array tested for null is not asked again
+    Given the C# source "using System; using System.Collections.Generic; public static class S { static int[] M(int n) => n % 3 == 1 ? null : new int[] { 4, 5 }; public static int F(int n) { var a = M(n); if (a == null) return -9; try { return a[n]; } catch (NullReferenceException) { return -1; } catch (IndexOutOfRangeException) { return -2; } } }"
+    When it is translated to Go
+    Then the package does not contain "plyNotNil"
+    And "F" of 0 is "4" and of 1 is "-9"
+
+  Scenario: A list beside an array is still refused
+    Given the C# source "using System; using System.Collections.Generic; public static class S { public static int F(List<int> a, int[] b, int k) { try { return a[k] + b[k]; } catch (IndexOutOfRangeException) { return 1; } } }"
+    Then Go refuses it with "PLY2160"

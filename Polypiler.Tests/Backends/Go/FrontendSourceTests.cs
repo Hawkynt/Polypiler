@@ -14,7 +14,7 @@ namespace Polypiler.Tests.Backends.Go;
 
 /// <summary>
 /// What the sources of the frontend tests showed when each was built as Go: packages the compiler refused (#4512,
-/// #4513, #4514) and answers other than those of the original (#4515, #4516, #4517).
+/// #4513, #4514) and answers other than those of the original (#4515, #4516, #4517, #4523).
 /// </summary>
 [TestFixture]
 public sealed class FrontendSourceTests {
@@ -24,7 +24,7 @@ public sealed class FrontendSourceTests {
     return string.Join("\n", translation.Files!.Where(file => file.Path.EndsWith(".go", System.StringComparison.Ordinal)).Select(file => file.Content)).ReplaceLineEndings("\n");
   }
 
-  private static string OfCSharp(string members) => Text(GoFixtures.Translate(PrototypeFixture.Import("S.cs", $"using System; public static class S {{ {members} }}")));
+  private static string OfCSharp(string members) => Text(GoFixtures.Translate(PrototypeFixture.Import("S.cs", $"using System; using System.Collections.Generic; public static class S {{ {members} }}")));
 
   private static GoTranslation OfJavaScript(string source, string file = "snippet.js") {
     var result = JavaScriptFrontend.Import(file, source);
@@ -110,6 +110,59 @@ public sealed class FrontendSourceTests {
     var x = L("x", set);
     var module = Returning(IrType.Bool, [x], new IrIsNone(R(x)));
     Assert.That(GoFixtures.Translate(module).Problems, Has.Some.Contains("PLY0103"));
+  }
+
+  // #4523, rows 1 to 3: where a row may be missing.
+  [TestCase("public static int F(int i) { int[][] a = [[2], [1]]; a[1] = null; return a[i].Length; }", "len(plyNotNilInt32s(a[i]))", TestName = "Go missing rows: a store")]
+  [TestCase("public static int F(int i) { int[][] a = [[2], null]; return a[i].Length; }", "len(plyNotNilInt32s(a[i]))", TestName = "Go missing rows: a literal")]
+  [TestCase("static readonly int[][] T = [[2], null]; public static int F(int i) => T[i].Length;", "len(plyNotNilInt32s(t[i]))", TestName = "Go missing rows: a table")]
+  [TestCase("static int[] M(int n) => n > 1 ? null : [n]; public static int F(int i) { int[][] a = [M(i)]; return a[0].Length; }", "len(plyNotNilInt32s(a[0]))", TestName = "Go missing rows: the result of a call")]
+  [TestCase("static void D(int[][] a) { a[0] = null; } static int G(int[][] a, int i) => a[i].Length; public static int F(int i) { int[][] a = [[1]]; D(a); return G(a, i); }", "len(plyNotNilInt32s(a[i]))", TestName = "Go missing rows: another function")]
+  [TestCase("public static int F(int i) { int[][] a = [[2], null]; return a[i][0]; }", "plyNotNilInt32s(a[i])[0]", TestName = "Go missing rows: a read")]
+  [TestCase("public static void F(int i) { int[][] a = [[2], null]; a[i][0] = 3; }", "plyNotNilInt32s(a[i])[0] = 3", TestName = "Go missing rows: a write")]
+  [TestCase("public static int F(int i) { int[][] a = [[2], null]; return a[i][0]++; }", ":= plyNotNilInt32s(a[i])", TestName = "Go missing rows: a step")]
+  [TestCase("public static int F(int i) { int[][] a = [[2], null]; var r = a[i]; return r.Length; }", "len(plyNotNilInt32s(", TestName = "Go missing rows: a row in a variable")]
+  [TestCase("public static int F(int i) { int[][][] a = [[[2], null], null]; return a[i][i].Length; }", "len(plyNotNilInt32s(plyNotNilArrayOfInt32s(a[i])[i]))", TestName = "Go missing rows: rows of rows")]
+  [TestCase("public static int F(int i) { string[][] a = [[\"x\"], null]; return a[i].Length; }", "len(plyNotNilStrings(a[i]))", TestName = "Go missing rows: rows of strings")]
+  [TestCase("public static int F(int i) { int[][] a = [[2], null]; return System.Linq.Enumerable.Sum(a, r => r.Length); }", "len(plyNotNilInt32s(", TestName = "Go missing rows: a sequence")]
+  [TestCase("public static int F(int i) { int[][] a = [[2, 3], [4]]; int l = a[i].Length; a[0] = null; return l + a[i].Length; }", "+ int32(len(plyNotNilInt32s(a[i])))", TestName = "Go missing rows: a store behind the first length")]
+  [TestCase("public static int F(int n) { int[][] a = [[2], null]; System.Collections.Generic.IEnumerable<int[]> e = a; int s = 0; foreach (var r in e) s += r.Length; return s; }", "len(plyNotNilInt32s(r))", TestName = "Go missing rows: a loop over a sequence")]
+  [TestCase("public static int F(int n) { int[][] a = [[2], null]; System.Collections.Generic.IEnumerable<int[]> e = System.Linq.Enumerable.Where(a, r => r.Length > n); int s = 0; foreach (var r in e) s++; foreach (var r in e) s += 2; return s; }", "len(plyNotNilInt32s(r))", TestName = "Go missing rows: a closure of a sequence")]
+  public void ARowThatMayBeMissing_IsAskedForIt(string members, string expected)
+    => Assert.That(OfCSharp(members), Does.Contain(expected).And.Contain("panic(\"null reference\")"));
+
+  // #4523, row 4, and what a test or a read has shown.
+  [TestCase("public static int F(int i) { int[][] a = [[2], [1]]; a[1] = a[0]; return a[i].Length + a[i][0]; }", TestName = "Go missing rows: none")]
+  [TestCase("public static int F(int i) { int[][] a = [[2], null]; return a[i] != null ? a[i].Length + a[i][0] : -1; }", TestName = "Go missing rows: a tested one")]
+  [TestCase("public static int F(int i) { byte[][] b = [[1], null]; int[][] a = [[2], [1]]; return b[i] == null ? 0 : a[i].Length; }", TestName = "Go missing rows: rows of another type")]
+  public void ARowThatIsThere_IsReadAsItIs(string members) => Assert.That(OfCSharp(members), Does.Not.Contain("plyNotNil"));
+
+  // #4523: one check shows the row until something may write it.
+  [TestCase("public static int F(int i) { int[][] a = [[2], null]; return a[i].Length * 10 + a[i][0]; }", 1, TestName = "Go missing rows: a length, then a read")]
+  [TestCase("public static int F(int i) { int[][] a = [[2], null, [3]]; int l = a[i].Length; i++; return l + a[i].Length; }", 2, TestName = "Go missing rows: the index changes")]
+  [TestCase("static void D(int[][] a) { a[0] = null; } public static int F(int i) { int[][] a = [[2], [3]]; int l = a[i].Length; D(a); return l + a[i].Length; }", 2, TestName = "Go missing rows: a call between")]
+  [TestCase("public static int F(int i) { int[][] a = [[2], [3]]; int l = a[i].Length; for (int k = 0; k < i; k++) { l += a[i].Length; a[k] = null; } return l; }", 2, TestName = "Go missing rows: a store in a loop")]
+  public void ACheck_HoldsUntilARowMayBeWritten(string members, int checks) => Assert.That(OfCSharp(members).Split("plyNotNilInt32s(a[").Length - 1, Is.EqualTo(checks));
+
+  // #4523: a field of a struct in a row, whose value is computed behind the check only where it calls nothing.
+  [Test]
+  public void AFieldOfAStructInARow_IsWrittenThroughTheCheck() {
+    var field = new IrField("X", IrType.I32, false);
+    var type = new IrStructType("P", [field]);
+    var (rows, i) = (L("a", IrType.Array(IrType.Array(IrType.Struct(type)))), L("i", IrType.I32));
+    var f = Function("f", IrType.Void, [rows, i], new IrStore(R(rows), I(0), new IrNull(rows.Type.Element!)), new IrFieldStore(new IrArrayLoad(new IrArrayLoad(R(rows), R(i)), I(1)), field, I(3)));
+    Assert.That(Emit(new IrModule("M", [f]) { Types = [type] }), Does.Contain("\tplyNotNilPs(a[i])[1].X = 3\n"));
+  }
+
+  // #4523: the view of an array that may be null.
+  [Test]
+  public void AViewOfANullArray_IsMadeBehindTheCalls() {
+    var (b, k) = (L("b", IrType.Array(IrType.U8)), L("k", IrType.I32));
+    var h = Function("h", IrType.I32, [k], new IrReturn(R(k)));
+    var view = new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.ReadOnlySpan(IrType.U8), [R(b), new IrCall("h", IrType.I32, [R(k)])]);
+    var f = Function("f", IrType.I32, [k], new IrDeclare(b, new IrConditional(new IrBinary(IrBinaryOp.Less, R(k), I(2)), new IrNull(b.Type), new IrNewArray(b.Type, I(8)))),
+      new IrReturn(new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [view])));
+    Assert.That(Emit(new IrModule("M", [h, f])), Does.Match(@"(t\d*) := H\(k\)\n[^\n]*plyNotNilUint8s\(b\), int\(\1\)"));
   }
 
   private const string When = "public static int F(int n) => n switch { > 5 when n++ > 7 => 1, 6 => 2, 7 => 3, _ => n };";

@@ -151,7 +151,7 @@ internal sealed partial class GoNullness {
     IrCall call => this.ResultOf(call.Function),
     IrMethodCall call => this.ResultOf(call.Method.Function),
     IrInvoke { Type.IsArray: true } invoke => Of(invoke.Callee.Type, Result),
-    IrArrayLoad load => this.ElementsOf(function, load.Array),
+    IrArrayLoad load => this.StoredIn(function, load.Array),
     IrRefLoad load => this.Of(function, load.Reference),
     IrVariantValue { Tag: IrVariantTag.String } => _texts,
     _ => null
@@ -295,8 +295,12 @@ internal sealed partial class GoNullness {
         case IrFieldStore store when IsPlace(store.Field, store.Target.Type):
           Give(store.Value, Of(store.Field));
           break;
-        case IrStore store when this.ElementsOf(function.Name, store.Array) is { } stored:
+        case IrStore store when this.StoredIn(function.Name, store.Array) is { } stored:
           Give(store.Value, stored);
+          break;
+        // The sequence may go through the rows of an array.
+        case IrForEachSequence { Element: { Type.IsArray: true } element }:
+          values.Add((RowsOf(element.Type), this.Of(function.Name, element)));
           break;
         case IrReturn result when closure is null:
           Give(result.Value, this.ResultOf(function.Name));
@@ -352,9 +356,9 @@ internal sealed partial class GoNullness {
     }
   }
 
-  /// <summary>Gives the elements of an array of strings written out to the elements of its class.</summary>
+  /// <summary>Gives the elements of an array of strings or of arrays written out to the elements of its class.</summary>
   private void GiveElements(string function, IrIntrinsic made, List<(string, IrExpr, Fact)> given) {
-    if (made.Op == IrIntrinsicOp.ArrayOf && this.ElementsOf(function, made) is { } elements)
+    if (made.Op == IrIntrinsicOp.ArrayOf && this.StoredIn(function, made) is { } elements)
       given.AddRange(made.Arguments.Select(argument => (function, argument, elements)));
   }
 

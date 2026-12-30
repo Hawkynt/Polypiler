@@ -9,6 +9,8 @@ namespace Polypiler.Core.Backends.Go;
 /// every place an array is given to is in one class with the place it comes from, or with the expression that
 /// makes it. What an array does that this does not follow - an operation of the library, a closure, another
 /// collection - puts its class into that of <see cref="_elsewhere"/>, whose elements are Go's <c>string</c>.
+/// A row of an array of arrays (#4523) needs no other type to be missing, only a check where it is measured or
+/// indexed, so all rows of one type are one place.
 /// </content>
 internal sealed partial class GoNullness {
 
@@ -47,12 +49,19 @@ internal sealed partial class GoNullness {
     IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } => new(null, null, -1, new Reference(array)),
     IrBlockValue block => this.OriginOf(function, block.Value),
     IrRef reference => this.OriginOf(function, reference.Place),
+    IrArrayLoad => _elsewhere,
     _ => this.PlaceOf(function, array) ?? _elsewhere
   };
 
   /// <summary>The elements of the class of an array as a place; <see langword="null"/> where they are <c>string</c> whatever is stored.</summary>
   private Fact? ElementsOf(string function, IrExpr array)
     => IsStrings(array.Type) && this.OriginOf(function, array) is { } origin ? this.ElementsOf(origin) : null;
+
+  /// <summary>The rows of a type, of whichever array of arrays.</summary>
+  private static Fact RowsOf(IrType row) => new(null, null, -4, new Signature(row.ToString()));
+
+  /// <summary>The elements of an array as a place that may hold <c>null</c>: the rows of an array of arrays, those of <see cref="ElementsOf(string, IrExpr)"/> of any other.</summary>
+  private Fact? StoredIn(string function, IrExpr array) => array.Type.Element is { IsArray: true } row ? RowsOf(row) : this.ElementsOf(function, array);
 
   private Fact? ElementsOf(Fact array) => this.ClassOf(array) is var root && root != _elsewhere ? new(null, null, -3, root) : null;
 

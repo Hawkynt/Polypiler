@@ -14,7 +14,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-frontend-sources.feature</c> (#4512 to #4517, #4521): sources of the tests of the
+/// The steps of <c>tests/features/lang/go/be-go-frontend-sources.feature</c> (#4512 to #4517, #4521, #4523, #4527): sources of the tests of the
 /// frontends, vetted, built and run by the pinned go, their values the written-out ones and the interpreter's.
 /// </summary>
 [Binding, Scope(Feature = "Go backend: sources of the tests of the frontends")]
@@ -50,6 +50,9 @@ public sealed class GoFrontendSourceSteps {
     this._translation = GoFixtures.Translate(this._module!, profile);
     Assert.That(this._translation.Problems, Is.Empty);
   }
+
+  [Then("^Go refuses it with \"(.*)\"$")]
+  public void Refuses(string code) => Assert.That(GoFixtures.Translate(this._module!).Problems, Has.Some.Contains(code));
 
   private string Text => string.Join("\n", this._translation!.Files!.Where(file => file.Path.EndsWith(".go", StringComparison.Ordinal)).Select(file => file.Content));
 

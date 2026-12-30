@@ -9,9 +9,9 @@ namespace Polypiler.Core.Backends.Go;
 /// <summary>
 /// Which reads of a string, an array, an object (#3855) or an optional value (#4229) of a function are known not to give <c>null</c> (#2965): behind a
 /// test for <c>null</c>, or behind a read that would have trapped on it. A place is a variable, a field of a
-/// variable, a global, or the element of an array of strings in one of these at an index of variables and
+/// variable, a global, or the element of an array of strings or of arrays (#4523) in one of these at an index of variables and
 /// constants (#3123); what may write it takes the knowledge away again: an assignment, a store to the field
-/// of any object, to an element of any array of strings, and for all but variables every call. A loop starts without what it writes itself, so one
+/// of any object, to an element of any such array, and for all but variables every call. A loop starts without what it writes itself, so one
 /// walk is enough. A variable a lambda reads or a reference is bound to is never known.
 /// </summary>
 internal sealed class GoProvenNull {
@@ -84,7 +84,7 @@ internal sealed class GoProvenNull {
     IrGlobalRef { Global: var global } => [new Place(null, default, global.Name)],
     IrBind { Local: var bound } bind when !this._captured.Contains(bound) => [new Place(bound, default, null), .. this.PlacesOf(bind.Value)],
     IrBlockValue block => this.PlacesOf(block.Value),
-    IrArrayLoad { Type.IsString: true, Index: var index } load when IrTree.Nodes(index).All(node => node is IrLocalRef or IrConst or IrConvert or IrUnary or IrBinary)
+    IrArrayLoad { Type: { IsString: true } or { IsArray: true }, Index: var index } load when IrTree.Nodes(index).All(node => node is IrLocalRef or IrConst or IrConvert or IrUnary or IrBinary)
       => this.PlacesOf(load.Array).Where(place => place.Index is null).Select(place => place with { Index = index }),
     _ => []
   };
@@ -119,9 +119,9 @@ internal sealed class GoProvenNull {
 
   private static void ForgetGlobal(IrGlobal global, State state) => state.Places.RemoveWhere(place => place.Global == global.Name);
 
-  /// <summary>Forgets every element: the array of a store may be the one of any place.</summary>
+  /// <summary>Forgets every element: the array of a store may be the one of any place. No operation of the library writes a string or a row.</summary>
   private static void ForgetElements(IrStore store, State state) {
-    if (store.Value.Type.IsString)
+    if (store.Value.Type is { IsString: true } or { IsArray: true })
       state.Places.RemoveWhere(place => place.Index is not null);
   }
 
