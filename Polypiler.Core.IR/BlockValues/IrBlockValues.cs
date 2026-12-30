@@ -246,7 +246,8 @@ public static class IrBlockValues {
 
     /// <summary>
     /// Whether a node evaluates all its operands, left to right, before it does anything else: a call, a construction, an
-    /// operator other than <c>&amp;&amp;</c> and <c>||</c>, a concatenation (#4303). A method of a struct is not, as a
+    /// operator other than <c>&amp;&amp;</c> and <c>||</c>, a concatenation (#4303), and a call of a function value, which
+    /// checks its callee only after its arguments (#3744). A method of a struct is not, as a
     /// temporary of its receiver would be a copy the method changes.
     /// </summary>
     private static bool Ordered(IrExpr expression) => expression switch {

@@ -215,8 +215,8 @@ public static partial class KatCpp {
         Line(text, "bytes", "x" + Held().GetString());
         break;
       case "string":
-        // A std::string holds a byte per code unit; a text with a wider one has no such form.
-        Line(text, Held().GetString()!.All(unit => unit <= 0xFF) ? ["string", Hex(Held().GetString()!)] : ["wide-string"]);
+        var units = Held().GetString()!;
+        Line(text, units.All(unit => unit <= 0xFF) ? ["string", Hex(units)] : ["wide-string", "x" + string.Concat(units.Select(unit => ((int)unit).ToString("x4", CultureInfo.InvariantCulture)))]);
         break;
       case "number" or "bigint":
         Line(text, value.Kind, Number(Held()));

@@ -134,6 +134,27 @@ is `PLY2160` where a consumer or another iterator of the module may change a lis
 package that changes the list while it ranges is not noticed, where .NET throws
 ([the Go backend](../architecture/GO-BACKEND.md#lazy-sequences)).
 
+## JVM backend
+
+A sequence is an `Iterable` with a method `cursor()`, so Java can write `for` over what an exported function returns. A
+cursor is an `Iterator` with `advance()`, which gives whether there is a further value, the value in the field `current`,
+and `close()`. Loops of the module use these three and box nothing.
+
+| IR | every profile |
+| --- | --- |
+| iterator function | a class that is the sequence and its own cursor; a call makes an object from the arguments |
+| restartable, single-pass | `cursor()` gives a new object from the arguments of the call; `cursor()` gives the object itself |
+| `IrYield(v)` | stores `v` and the number of the yield and returns; the next `advance()` jumps behind the yield |
+| `IrYieldFrom(s)` | a loop that yields every value |
+| `IrForEachSequence` | `while (cursor.advance())`, with `close()` where the loop is left by a `break`, a `return` or an exception of its body |
+| `IrArraySequence(a)` | a loop over the array by index; as a value a class that reads an element when it is reached |
+
+A local becomes a field at a yield only where the code behind the yield reads it; everywhere else it stays a local of the
+JVM. `close()` at a yield inside a `try` with a `finally` lets `advance()` run once more, which leaves through the pending
+finally blocks; at any other yield it only marks the end. A base call in an iterator or a lambda goes through a static
+method of the class, since the JVM lets nobody else name the method of its base. Java closes nothing: a `for` of Java that
+breaks leaves the finally blocks unrun. A step or an open of a cursor (`IrCursor`) is refused.
+
 ## Cursors
 
 A cursor (#1870), `cursor<T>` (`IrTypeKind.Cursor`), is a reference to one position in a sequence

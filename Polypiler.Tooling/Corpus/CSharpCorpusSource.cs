@@ -26,7 +26,8 @@ public sealed record CSharpCorpusSignature(string Name, IReadOnlyList<string> Pa
 /// <summary>
 /// One class cut out of an upstream file (#2886), as the C# frontend takes it: a file of its own with the
 /// usings of the original, those <c>ImplicitUsings</c> adds to every file of the upstream projects, its
-/// namespace and the class, with the types it uses behind it (#3858). The text of every type is that of the original.
+/// namespace and the class, with the types it uses behind it (#3858). The text of every type is that of the
+/// original, but for names that go through a namespace of the fixture, which the cut file does not have (#4221).
 /// </summary>
 /// <param name="Namespace">The namespace of the class, empty for none.</param>
 /// <param name="Type">The class.</param>
@@ -73,9 +74,42 @@ public sealed record CSharpCorpusSource(string Namespace, string Type, IReadOnly
     var usings = _implicit.Select(space => $"using {space};")
       .Concat(used.Select(part => part.Root).Prepend(root).Distinct().SelectMany(file => file.Usings.Concat(Scope(file)?.Usings ?? [])).Where(declared => declared.Name is not { } space || !spaces.Contains(space.ToString())).Select(declared => declared.ToString()))
       .Distinct(StringComparer.Ordinal);
-    var types = used.Select(part => part.Type).Prepend(type).Select(part => part.ToFullString().TrimStart('\r', '\n').TrimEnd());
+    // What only the original runs, the encoder of a decoder for one, needs no translation.
+    var kept = entry.Adapter is null ? type : type.RemoveNodes(type.Members.OfType<MethodDeclarationSyntax>().Where(method => method.Modifiers.Any(SyntaxKind.PublicKeyword) && methods.TrueForAll(listed => listed.Name != method.Identifier.Text)), SyntaxRemoveOptions.KeepNoTrivia)!;
+    var names = new Unqualified(used.Select(part => (Scope(part.Root)?.Name.ToString() ?? "", Name(part.Type)!)).ToHashSet());
+    var types = used.Select(part => part.Type).Prepend(kept).Select(part => names.Visit(part)!.ToFullString().TrimStart('\r', '\n').TrimEnd());
     var cut = $"// SPDX-License-Identifier: {licence}\n{string.Join('\n', usings)}\n\n{(name.Length == 0 ? "" : $"namespace {name};\n\n")}{string.Join("\n\n", types)}\n";
     return new(name, entry.Type, methods, cut);
+  }
+
+  /// <summary>
+  /// The file of an entry's adapter (#4042): a public static class with the members the entry writes, in the
+  /// namespace of the first file of the fixture, which sees the namespaces of the others. It is compiled with
+  /// the original and translated in front of the types it uses, so both programs run the same calls.
+  /// </summary>
+  /// <param name="entry">The entry.</param>
+  /// <param name="members">The members of the class.</param>
+  /// <param name="files">The texts of the fixture's files.</param>
+  /// <exception cref="CorpusException">The members are no C# or leave their class, or a file declares its name (<c>PLY0026</c>).</exception>
+  public static string Adapter(CSharpCorpusEntry entry, string members, IReadOnlyList<string> files) {
+    ArgumentNullException.ThrowIfNull(entry);
+    ArgumentNullException.ThrowIfNull(members);
+    ArgumentNullException.ThrowIfNull(files);
+    CorpusException Problem(string reason) => CSharpCorpusList.Problem($"entry '{entry.Id}': the adapter '{entry.Type}' {reason}");
+
+    var roots = files.Select(file => CSharpSyntaxTree.ParseText(file).GetCompilationUnitRoot()).ToList();
+    if (roots.SelectMany(Members).Any(member => Name(member) == entry.Type))
+      throw Problem("has the name of a type of the fixture");
+
+    var spaces = roots.Select(root => Scope(root)?.Name.ToString() ?? "").ToList();
+    var usings = spaces.Skip(1).Where(space => space.Length > 0 && space != spaces[0]).Distinct(StringComparer.Ordinal).Select(space => $"using {space};\n");
+    var text = $"{string.Concat(usings)}{(spaces[0].Length == 0 ? "" : $"namespace {spaces[0]};\n")}public static class {entry.Type} {{\n{members.TrimEnd()}\n}}\n";
+    var tree = CSharpSyntaxTree.ParseText(text);
+    if (tree.GetDiagnostics().FirstOrDefault(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error) is { } error)
+      throw Problem($"is no C#: {error.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}");
+    if (Members(tree.GetCompilationUnitRoot()).Count(member => member is not BaseNamespaceDeclarationSyntax) != 1)
+      throw Problem("declares something outside its class");
+    return text;
   }
 
   /// <summary>Whether a file declares a class at its top level or in its namespace.</summary>
@@ -105,6 +139,22 @@ public sealed record CSharpCorpusSource(string Namespace, string Type, IReadOnly
     }
 
     return used;
+  }
+
+  /// <summary>Takes the namespace out of the name of a used type, written whole or from any part of it on.</summary>
+  private sealed class Unqualified(IReadOnlySet<(string Space, string Type)> used) : CSharpSyntaxRewriter {
+
+    public override SyntaxNode? VisitQualifiedName(QualifiedNameSyntax node)
+      => this.Names(node.Left, node.Right) ? node.Right.WithTriviaFrom(node) : base.VisitQualifiedName(node);
+
+    public override SyntaxNode? VisitMemberAccessExpression(MemberAccessExpressionSyntax node)
+      => this.Names(node.Expression, node.Name) ? node.Name.WithTriviaFrom(node) : base.VisitMemberAccessExpression(node);
+
+    private bool Names(SyntaxNode left, SimpleNameSyntax right) {
+      var space = left.ToString();
+      return used.Any(type => type.Type == right.Identifier.Text && (type.Space == space || type.Space.EndsWith("." + space, StringComparison.Ordinal)));
+    }
+
   }
 
   private static string? Name(MemberDeclarationSyntax member) => member switch {

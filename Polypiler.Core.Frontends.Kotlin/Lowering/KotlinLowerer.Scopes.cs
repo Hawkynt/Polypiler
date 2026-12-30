@@ -76,6 +76,8 @@ internal sealed partial class KotlinLowerer {
   private void BeginFunction(Signature? function) {
     this._function = function;
     this._this = null;
+    this._dispatch = null;
+    this._receiverTakes.Clear();
     this._extending = false;
     this._extended = null;
     this._scope = new Names(null);
@@ -169,6 +171,15 @@ internal sealed partial class KotlinLowerer {
     if (type is { Arguments.Count: 0, IsFunction: false } && this._typeArguments.TryGetValue(type.Name, out var standing))
       return standing;
 
+    if (type is { Arguments.Count: 0, IsFunction: false } && this.TypeArgumentOf(type.Name) is { } stated)
+      return this.TypeOf(stated);
+
+    if (this._classTemplates.TryGetValue(type.Name, out var template))
+      return type.Arguments.Count > 0 ? ReferenceOf(this.Instance(template, type))
+        // The members a data class is given name it bare: inside an instantiation that is the instantiation.
+        : this.OwnInstance(template) is { } own ? ReferenceOf(own)
+        : throw Refuse(KotlinFrontend.Type, type, $"the generic class '{type.Name}' is named without its type arguments");
+
     if (type.IsFunction)
       return this.FunctionType(type);
 
@@ -191,6 +202,9 @@ internal sealed partial class KotlinLowerer {
       return this.Arrayed(this.TypeOf(argument), type);
 
     if (this.TypeNamed(type.Name) is { } container) {
+      if (type.Name == "Random" && ReferenceEquals(container.Outer, this._file))
+        this.CheckRandomOfTheFile(type);
+
       if (container.Class is null)
         throw Refuse(KotlinFrontend.Type, type, $"the object '{type.Name}' is no type");
 
@@ -211,6 +225,12 @@ internal sealed partial class KotlinLowerer {
 
     if (this.JavaNioTypeNamed(type) is { } nio)
       return nio;
+
+    if (this.JavaPropertiesTypeNamed(type) is { } properties)
+      return properties;
+
+    if (this.JavaRandomTypeNamed(type) is { } random)
+      return random;
 
     if (this.CharsetTypeNamed(type) is { } charset)
       return charset;
