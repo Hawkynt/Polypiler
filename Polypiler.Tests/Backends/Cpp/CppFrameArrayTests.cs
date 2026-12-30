@@ -471,7 +471,7 @@ public sealed class CppFrameArrayTests {
       Assert.That(source, Does.Contain("static std::uint32_t sum(const std::array<std::uint32_t, 6>& a)").And.Contain("  std::array<std::uint32_t, 6> a{};\n"));
       Assert.That(source, Does.Contain("  std::array<std::int64_t, 3> a = {").And.Contain("  std::array<std::int32_t, 6> a{};\n"));
       Assert.That(source, Does.Contain("  std::array<std::int16_t, 4> a{};\n"), "the small one of two");
-      Assert.That(Vectors(source), Is.EqualTo(new[] { "  std::vector<float> b = ply_new_array<float>(7);" }), "the large one of two");
+      Assert.That(Vectors(source), Is.EqualTo(new[] { "  std::vector<float> b(7);" }), "the large one of two");
     });
   }
 

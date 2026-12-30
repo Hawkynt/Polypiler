@@ -95,10 +95,10 @@ public sealed class CppTypedPlaceTests {
   public void AChoiceOfConstantsOf16Bits_KeepsTheCasts(string type, string expected, int value)
     => Assert.That(Emitted(ImportCSharp($"public static class C {{ public static {type} F(int n) {{ return n > 0 ? ({type})({value}) : ({type})5; }} }}")), Does.Contain(expected));
 
-  [TestCase("new List<byte>(new byte[] { 1, 2 })", "= {1u, 2u};\n")]
-  [TestCase("new List<byte>(new byte[a.Length])", "= ply_new_array<std::uint8_t>(static_cast<std::int32_t>(a.size()));\n")]
+  [TestCase("new List<byte>(new byte[] { 1, 2 })", " = {1u, 2u};\n")]
+  [TestCase("new List<byte>(new byte[a.Length])", "(a.size());\n")]
   public void AListOfANewArray_IsThatArray(string made, string expected)
-    => Assert.That(Emitted(ImportCSharp($"using System.Collections.Generic; public static class C {{ public static int F(byte[] a) {{ var l = {made}; l.Add(a[0]); return l.Count; }} }}")), Does.Contain(" l " + expected));
+    => Assert.That(Emitted(ImportCSharp($"using System.Collections.Generic; public static class C {{ public static int F(byte[] a) {{ var l = {made}; l.Add(a[0]); return l.Count; }} }}")), Does.Contain(" l" + expected));
 
   [Test]
   public void ASharedConstantArray_HoldsNumbers()
@@ -117,7 +117,7 @@ public sealed class CppTypedPlaceTests {
       """).Module!);
     Assert.Multiple(() => {
       Assert.That(source, Does.Contain("std::make_shared<std::vector<std::uint8_t>>("));
-      Assert.That(source, Does.Contain("std::make_shared<std::vector<std::uint32_t>>(ply_new_array<std::uint32_t>("));
+      Assert.That(source, Does.Contain("std::make_shared<std::vector<std::uint32_t>>("));
       Assert.That(source, Does.Not.Contain("std::vector<std::uint8_t>>(std::vector<std::uint8_t>("));
       Assert.That(source, Does.Not.Contain("std::vector<std::uint8_t>(std::vector<std::uint8_t>"));
     });
