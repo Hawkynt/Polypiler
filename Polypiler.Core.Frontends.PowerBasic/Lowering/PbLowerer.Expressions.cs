@@ -651,6 +651,14 @@ internal sealed partial class PbLowerer {
   /// <summary>Whether a name is a variable the scope already has, which a procedure of the same name does not hide.</summary>
   private bool IsVariable(PbName name) => this._scope.Variables.ContainsKey(this.KeyOf(this._scope, name.Name, name.Suffix));
 
+  /// <summary>Whether a name is a variable the scope already has or one of the main program it sees: a <c>SHARED</c> one, or any in a <c>DEF FN</c>.</summary>
+  private bool SeesVariable(PbName name) {
+    if (this.IsVariable(name))
+      return true;
+    var key = this.KeyOf(this._main, name.Name, name.Suffix);
+    return this._main.Variables.ContainsKey(key) && (this._main.Shared.Contains(key) || this._scope.Signature is { IsDefFn: true });
+  }
+
   private PbValue CallValue(PbCall call) {
     if (call.Target is not PbName name)
       throw this.Unsupported(call.At, "a call of something that is no name");

@@ -44,6 +44,51 @@ public sealed class PowerBasicSizedTypeTests {
     Assert.That((result.Module, result.Diagnostics.Count > 0 && result.Diagnostics[0].Message.Contains($"{name} was removed in pb36: write {replacement}")), Is.EqualTo(((IrModule?)null, true)), () => string.Join("\n", result.Diagnostics));
   }
 
+  [TestCase("DIM x AS UINT8, p AS UINT8 PTR\nx = 200\np = VARPTR32(x)\nPRINT @p\n@p = 7\nPRINT x\n", " 200\n 7")]
+  [TestCase("DIM x AS UINT32, p AS UINT32 PTR\nx = 4000000000\np = VARPTR32(x)\nPRINT @p\n@p = 7\nPRINT x\n", " 4000000000\n 7")]
+  [TestCase("DIM x AS INT64, p AS INT64 PTR\nx = -5000000000\np = VARPTR32(x)\nPRINT @p\n@p = 7\nPRINT x\n", "-5000000000\n 7")]
+  [TestCase("DIM x AS INT16\nx = 3\nP x\nPRINT x\nSUB P(y AS INT16)\n y = -1000\nEND SUB\n", "-1000")]
+  [TestCase("DIM a(3) AS INT16\na(2) = -1000\nP a()\nPRINT a(1); a(2)\nSUB P(b() AS INT16)\n b(1) = b(2)\nEND SUB\n", "-1000 -1000")]
+  [TestCase("TYPE R\n a AS UINT8\n b(2) AS UINT8\n p AS UINT8 PTR\nEND TYPE\nDIM r AS R, q(1) AS R\nr.a = 200\nr.b(1) = 200\nq(1).a = r.b(1)\nPRINT r.a; r.b(1); q(1).a; LEN(r)\n", " 200  200  200  8")]
+  [TestCase("TYPE R\n a AS UINT32\n b(2) AS UINT32\n p AS UINT32 PTR\nEND TYPE\nDIM r AS R, q(1) AS R\nr.a = 4000000000\nr.b(1) = 4000000000\nq(1).a = r.b(1)\nPRINT r.a; r.b(1); q(1).a; LEN(r)\n", " 4000000000  4000000000  4000000000  20")]
+  [TestCase("TYPE R\n a AS INT64\n b(2) AS INT64\n p AS INT64 PTR\nEND TYPE\nDIM r AS R, q(1) AS R\nr.a = -5000000000\nr.b(1) = -5000000000\nq(1).a = r.b(1)\nPRINT r.a; r.b(1); q(1).a; LEN(r)\n", "-5000000000 -5000000000 -5000000000  36")]
+  [TestCase("UNION U\n a AS INT16\n s AS STRING * 8\nEND UNION\nDIM u AS U\nu.s = \"ABCDEFGH\"\nPRINT u.a\n", " 16961")]
+  [TestCase("REDIM a(2) AS INT16\na(1) = -1000\nREDIM PRESERVE a(4) AS INT16\nPRINT a(1); a(4)\n", "-1000  0")]
+  [TestCase("P\nP\nSUB P\n STATIC x AS INT16\n LOCAL y AS INT16\n x = x + 1\n y = -1000\n PRINT x; y\nEND SUB\n", " 1 -1000\n 2 -1000")]
+  [TestCase("DIM x AS INT16\nx = -1000\nP\nSUB P\n SHARED x AS INT16\n PRINT x\nEND SUB\n", "-1000")]
+  [TestCase("DIM a(2) AS INT16\na(1) = -1000\nFOR EACH v IN a()\n PRINT v;\nNEXT\nPRINT\n", " 0 -1000  0")]
+  [TestCase("DIM a() AS INT16 = {1, 2, -1000}\nPRINT a(2); UBOUND(a)\n", "-1000  2")]
+  [TestCase("TYPE UINT16\n v AS SINGLE\nEND TYPE\nDIM s AS UINT16\ns.v = 1.5\nPRINT s.v\n", " 1.5")]
+  public void ASizedName_StandsWhereverATypeDoes(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  [TestCase("PRINT SIZEOF(UINT8)\n", " 4")]
+  [TestCase("SHORT = 5\nPRINT SIZEOF(SHORT)\n", " 4")]
+  [TestCase("DIM SHORT AS QUAD\nPRINT SIZEOF(SHORT)\n", " 8")]
+  [TestCase("PRINT SIZEOF(SHORT%)\n", " 2")]
+  [TestCase("TYPE SHORT\n  v AS QUAD\nEND TYPE\nPRINT SIZEOF(SHORT)\n", " 8")]
+  [TestCase("P 3\nSUB P(SHORT AS QUAD)\n  PRINT SIZEOF(SHORT)\nEND SUB\n", " 8")]
+  [TestCase("DIM SHORT AS SHARED QUAD\nP\nSUB P\n  PRINT SIZEOF(SHORT)\nEND SUB\n", " 8")]
+  public void SizeOf_AVariableOrATypeOfTheName_IsItsSize(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  [TestCase("PRINT SIZEOF(SHORT)\n")]
+  [TestCase("PRINT SIZEOF(SHORT)\nSHORT = 5\n")]
+  [TestCase("SHORT% = 1\nPRINT SIZEOF(SHORT)\n")]
+  [TestCase("DIM SHORT(3) AS QUAD\nPRINT SIZEOF(SHORT)\n")]
+  [TestCase("SHORT = 1\nP\nSUB P\n  PRINT SIZEOF(SHORT)\nEND SUB\n")]
+  [TestCase("DIM p AS SHORT PTR\n")]
+  [TestCase("TYPE R\n  a AS SHORT\nEND TYPE\n")]
+  [TestCase("SUB P(x AS SHORT)\nEND SUB\n")]
+  public void ARemovedName_IsRefusedInEveryTypePosition(string program) {
+    var result = Import(program, "pb36");
+    Assert.That((result.Module, result.Diagnostics.Count > 0 && result.Diagnostics[0].Message.Contains("SHORT was removed in pb36: write INT16 (or INTEGER)")), Is.EqualTo(((IrModule?)null, true)), () => string.Join("\n", result.Diagnostics));
+  }
+
+  [Test]
+  public void UnderPb35_SizeOfARemovedName_IsThatOfAVariable()
+    => Assert.That(Import("PRINT SIZEOF(SHORT)\n", "pb35").Diagnostics, Is.Empty);
+
   [TestCase("DIM b AS UINT8\n", "pb36")]
   [TestCase("DIM s AS SHORT\n", "the type 'SHORT' is not declared")]
   public void UnderPb35_ASizedOrRemovedName_IsRefused(string program, string message) {

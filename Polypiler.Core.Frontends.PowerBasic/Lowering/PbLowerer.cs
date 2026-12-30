@@ -417,9 +417,14 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   private PbType SizedType(PbTypeRef declared) {
     if (_sized.TryGetValue(declared.Name, out var sized))
       return this.Pb36 ? sized : throw this.Unresolved(declared.At, $"the sized type name '{declared.Name}' needs the pb36 dialect");
-    if (this.Pb36 && _removed.TryGetValue(declared.Name, out var replacement))
-      throw this.Unresolved(declared.At, $"{declared.Name} was removed in pb36: write {replacement}");
+    this.RefuseRemoved(declared.Name, declared.At);
     throw this.Unresolved(declared.At, $"the type '{declared.Name}' is not declared");
+  }
+
+  /// <summary>Refuses, under pb36, a type name it removed, with the name to write instead.</summary>
+  private void RefuseRemoved(string name, PbAt at) {
+    if (this.Pb36 && _removed.TryGetValue(name, out var replacement))
+      throw this.Unresolved(at, $"{name.ToUpperInvariant()} was removed in pb36: write {replacement}");
   }
 
   private PbType Default(string name) => char.IsAsciiLetter(name[0]) ? this._defaults[char.ToUpperInvariant(name[0]) - 'A'] : PbType.Single;
