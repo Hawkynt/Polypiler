@@ -68,6 +68,14 @@ public sealed class LoopChangeTests {
   [TestCase("public static Dictionary<int, int> F() { var r = new Dictionary<int, int>(); r[1] = 1; foreach (var p in r) r[p.Value + 1] = p.Key; return r; }", TestName = "Go own collection: the map looped over")]
   public void AChangeThatMayBeOfTheCollection_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
 
+  // A loop that counts asks for the collection itself, not for one it goes over.
+  [TestCase("for (var i = 0; i < r.Count; ++i) r[i] = 0;", "[i] = 0", TestName = "Go own collection: a counted loop that stores")]
+  [TestCase("for (var i = 0; i < r.Count; ++i) if (i < 9) r.Add(5);", "i < int32(len(r))", TestName = "Go own collection: a counted loop that appends")]
+  public void AChangeInACountedLoop_IsOneOfItsList(string loop, string expected) {
+    var module = PrototypeFixture.Import("S.cs", $"using System.Collections.Generic; public static class S {{ public static List<int> F(int n) {{ var r = new List<int>(); r.Add(n); r.Add(n); {loop} return r; }} }}");
+    Assert.That(string.Concat(GoEmitter.Emit(module, GoProfile.Default).Select(file => file.Content)), Does.Contain(expected));
+  }
+
   private const string Loop = "var s = 0; foreach (var x in l) s += g(x); return s; }";
 
   // Row 1 and the first of row 3: what the functions of the module do is known.

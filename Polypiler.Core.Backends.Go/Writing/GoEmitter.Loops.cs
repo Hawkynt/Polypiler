@@ -78,18 +78,18 @@ public static partial class GoEmitter {
     /// for its consumer is changed beside the loop as well, and no jump of its own leaves then.
     /// </summary>
     private bool MayChangeBeforeAStep(IrBlock body, IrType type, bool elements)
-      => this.MayChange(body, type, elements) && (IrSequences.Suspends(body) || this.StepsBehindAChange(body.Statements, type, elements));
+      => this.MayChange(body, type, elements, true) && (IrSequences.Suspends(body) || this.StepsBehindAChange(body.Statements, type, elements));
 
     private bool StepsBehindAChange(IReadOnlyList<IrStmt> statements, IrType type, bool elements) {
       for (var index = 0; index < statements.Count; ++index) {
         var statement = statements[index];
-        if (!this.MayChange(IrTree.Nodes(statement), type, elements))
+        if (!this.MayChange(IrTree.Nodes(statement), type, elements, true))
           continue;
 
         if (Leaves([.. statements.Skip(index)]))
           return false;
 
-        if (statement is not IrIf choice || this.MayChange(IrTree.Nodes(choice.Condition), type, elements)
+        if (statement is not IrIf choice || this.MayChange(IrTree.Nodes(choice.Condition), type, elements, true)
           || this.StepsBehindAChange(choice.Then.Statements, type, elements) || (choice.Else is { } other && this.StepsBehindAChange(other.Statements, type, elements)))
           return true;
       }

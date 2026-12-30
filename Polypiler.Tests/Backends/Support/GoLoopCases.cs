@@ -33,6 +33,10 @@ internal static class GoLoopCases {
       private static List<int> Doubled(List<int> l) { var r = new List<int>(); foreach (var x in l) r.Add(x * 2); return r; }
       public static int[] Called(int[] a, int n) { var l = new List<int>(a); var r = new List<int>(); foreach (var x in l) foreach (var y in Doubled(l)) if (y > x + n) r.Add(y - x); return r.ToArray(); }
       public static int Inverse(int n) { var d = new Dictionary<int, int>(); d[1] = n; d[2] = 6; d[n] = 4; var r = new Dictionary<int, int>(); var h = new HashSet<int>(); foreach (var p in d) { r[p.Value] = p.Key; h.Add(p.Key % 3); } var s = h.Count; foreach (var p in r) s = s * 10 + p.Key - p.Value; return s; }
+      public static int Counter(int n) { var r = new List<int>(); r.Add(n); r.Add(7); r.Add(n + 2); for (var i = 0; i < r.Count; ++i) r[i] = 1; var s = 0; for (var i = 0; i < r.Count; ++i) { s = s * 10 + r[i]; if (r.Count < 6) r.Add(i); r[i] = i + 2; s += r[i]; } return s; }
+      public static int Looked(int n) { var d = new Dictionary<int, int>(); d[4] = 3; d[n] = 8; var s = 0; if (d.ContainsKey(4)) { s += d[4]; d[4] = s + n; s = s * 10 + d[4]; } if (d.TryGetValue(n, out var v)) { d[n] = v + 1; s = s * 10 + d[n]; } return s; }
+      private static int Grown(List<int> l) { l.Add(l.Count); return l.Count; }
+      public static int Operands(int n) { var r = new List<int>(); r.Add(n); var s = 0; for (var i = 0; i < r.Count && i < 5; ++i) s = s * 10 + r[i] + r.Count; r.Add(3); r.Add(r[0] + r.Count); return s * 100 + r[2] + r.Count * Grown(r); }
       public static int Set(int n) { var h = new HashSet<int>(); h.Add(4); h.Add(n); foreach (var x in h) if (x == n) { h.Add(77); break; } return h.Count; }
     }
     """;
@@ -71,7 +75,7 @@ internal static class GoLoopCases {
 
   /// <summary>The calls of <see cref="Changes"/>: the change at the first step, at the last, at one between and at none.</summary>
   public static IReadOnlyList<PrototypeCall> ChangeCalls { get; } = [
-    .. new[] { "Steps", "Named", "Counted", "Map", "Set", "Inverse" }.SelectMany(method => new[] { -2, 0, 4, 5, 6, 9 }.Select(number => new PrototypeCall(method, [number]))),
+    .. new[] { "Steps", "Named", "Counted", "Map", "Set", "Inverse", "Counter", "Looked", "Operands" }.SelectMany(method => new[] { -2, 0, 4, 5, 6, 9 }.Select(number => new PrototypeCall(method, [number]))),
     .. new[] { "Break", "At", "Return", "Throw", "Deep", "Own", "Called" }.SelectMany(method => _arrays.SelectMany(array => new[] { 0, 1, 4, 5, 6, 8 }.Select(number => new PrototypeCall(method, [array, number]))))
   ];
 

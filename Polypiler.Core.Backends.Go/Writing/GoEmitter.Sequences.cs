@@ -160,12 +160,12 @@ public static partial class GoEmitter {
     private GoExpr SliceOf(IrExpr array) => this.Measured(array, this.Expression(array));
 
     /// <summary>Whether a block may change a list of a type: itself, in what it calls, or in what runs while it waits for the next value or for its consumer.</summary>
-    private bool MayChange(IrBlock block, IrType list, bool elements) => (IrSequences.Suspends(block) && this.MayChangeBetween(list, elements)) || this.MayChange(IrTree.Nodes(block), list, elements);
+    private bool MayChange(IrBlock block, IrType list, bool elements, bool isWalked) => (IrSequences.Suspends(block) && this.MayChangeBetween(list, elements)) || this.MayChange(IrTree.Nodes(block), list, elements, isWalked);
 
     /// <summary>
     /// Whether what runs beside a suspended iterator of the module may change a list of a type: the body of any loop over
     /// a sequence, or of any iterator, and everything where the module steps cursors, which stay open between two statements
-    /// of any function.
+    /// of any function. A list no other variable can reach yet is changed by its own function alone, which waits.
     /// </summary>
     private bool MayChangeBetween(IrType list, bool elements) {
       if (this._changedBetween.TryGetValue((list, elements), out var known))
@@ -177,7 +177,7 @@ public static partial class GoEmitter {
       return this._changedBetween[(list, elements)] = this._module.Functions.Any(function => {
         var statements = AllStatements(function.Body).ToList();
         IEnumerable<IrStmt> beside = this._stepsCursors.Value || IrSequences.IsIterator(function) ? statements : statements.OfType<IrForEachSequence>().SelectMany(loop => AllStatements(loop.Body));
-        return this.MayChange(beside.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes), list, elements);
+        return this.MayChange(beside.SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes), list, elements, true);
       });
     }
 

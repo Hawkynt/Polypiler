@@ -11,13 +11,13 @@ public static partial class GoEmitter {
   private sealed partial class Writer {
 
     /// <summary>Whether a function may change a list of a type, once it was asked: by the name, the type and whether a written element counts.</summary>
-    private readonly Dictionary<(string Function, IrType List, bool Elements), bool> _changing = [];
+    private readonly Dictionary<(string Function, IrType List, bool Elements, bool IsWalked), bool> _changing = [];
 
     /// <summary>The operations that change a collection nothing but its own variable can reach yet.</summary>
     private readonly HashSet<IrExpr> _ownChanges = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Whether a call of a function value of a number of parameters may change a list of a type.</summary>
-    private readonly Dictionary<(int Parameters, IrType List, bool Elements), bool> _changingValues = [];
+    private readonly Dictionary<(int Parameters, IrType List, bool Elements, bool IsWalked), bool> _changingValues = [];
 
     /// <summary>
     /// The type of a list, <c>*[]T</c>: a list is a reference whose length changes for every holder, and
@@ -112,7 +112,7 @@ public static partial class GoEmitter {
       operands = [operands[0], .. operands.Skip(1).Select(operand => this.As(operand, operands[0].Type.Element!))];
       var written = this.Operands(operands);
       var last = operands.Count - 1;
-      while (last > 0 && !this.MayChange(IrTree.Nodes(operands[last]), operands[0].Type, false))
+      while (last > 0 && !this.MayChange(IrTree.Nodes(operands[last]), operands[0].Type, false, false))
         --last;
 
       for (var index = 0; last > 0 && index <= last; ++index)
@@ -268,7 +268,7 @@ public static partial class GoEmitter {
     private IReadOnlyList<GoStmt> ForEachList(IrForEachCollection loop) {
       var type = loop.Collection.Type;
       var isChecked = loop.Mode == EnumerationMode.Checked;
-      var changes = isChecked ? this.MayChangeBeforeAStep(loop.Body, type, true) : this.MayChange(loop.Body, type, false);
+      var changes = isChecked ? this.MayChangeBeforeAStep(loop.Body, type, true) : this.MayChange(loop.Body, type, false, true);
       if (changes && isChecked)
         this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'a checked loop over a {type} whose body may change such a list' cannot be emitted as Go in profile '{profile.Name}'");
 
@@ -308,20 +308,20 @@ public static partial class GoEmitter {
     /// Whether expressions may change a list of a type, themselves or through a function they call: its
     /// length, or an element as well where <paramref name="elements"/> counts one; of a map with it what it holds, without it the keys it gets. A list of another
     /// type is another list; of a function value from outside or a method of an interface no class implements nothing is known.
-    /// A change of a collection nothing but its own variable can reach yet is none of the one that is asked for.
+    /// Where <paramref name="isWalked"/> says that a loop goes over the list, which it holds itself, a change of a collection nothing but its own variable can reach yet is none of that list.
     /// </summary>
-    private bool MayChange(IEnumerable<IrExpr> nodes, IrType list, bool elements)
-      => nodes.Any(node => this.ChangesItself(node, list, elements) || this.Reached(node).Any(function => this.MayChange(function, list, elements)) || (node is IrInvoke invoke && this.MayChange(invoke, list, elements)));
+    private bool MayChange(IEnumerable<IrExpr> nodes, IrType list, bool elements, bool isWalked)
+      => nodes.Any(node => this.ChangesItself(node, list, elements, isWalked) || this.Reached(node).Any(function => this.MayChange(function, list, elements, isWalked)) || (node is IrInvoke invoke && this.MayChange(invoke, list, elements, isWalked)));
 
     /// <summary>Whether an expression may change a list of a type without a function of the module, or runs what nothing is known of.</summary>
-    private bool ChangesItself(IrExpr node, IrType list, bool elements) => node is IrCollection operation
-      ? (elements ? IrCollections.Mutates(operation.Op) : IrCollections.Invalidates(operation.Op) && operation.Op != IrCollectionOp.ListSet) && operation.Arguments[0].Type == list && !this._ownChanges.Contains(operation)
+    private bool ChangesItself(IrExpr node, IrType list, bool elements, bool isWalked) => node is IrCollection operation
+      ? (elements ? IrCollections.Mutates(operation.Op) : IrCollections.Invalidates(operation.Op) && operation.Op != IrCollectionOp.ListSet) && operation.Arguments[0].Type == list && !(isWalked && this._ownChanges.Contains(operation))
       : (node is IrInvoke invoke && this.RunBy(invoke) is null) || (node is IrMethodCall { Kind: IrMethodCallKind.Interface } && !this.Reached(node).Any()) || ((node.Type.IsLazySequence || node is IrCursor { Op: IrCursorOp.MoveNext }) && this.MayChangeBetween(list, elements));
 
     /// <summary>Whether a call of a function value may change a list of a type.</summary>
-    private bool MayChange(IrInvoke invoke, IrType list, bool elements) {
-      var key = (invoke.Arguments.Count, list, elements);
-      return this._changingValues.TryGetValue(key, out var known) ? known : this._changingValues[key] = this.Follow([invoke], list, elements);
+    private bool MayChange(IrInvoke invoke, IrType list, bool elements, bool isWalked) {
+      var key = (invoke.Arguments.Count, list, elements, isWalked);
+      return this._changingValues.TryGetValue(key, out var known) ? known : this._changingValues[key] = this.Follow([invoke], list, elements, isWalked);
     }
 
     /// <summary>The functions of the module an expression itself may run: the one it calls, the constructor, or every body a virtual call or one through an interface may select. The constructor of a library class is none of them.</summary>
@@ -335,21 +335,21 @@ public static partial class GoEmitter {
     };
 
     /// <summary>Whether a function may change a list of a type; one that calls itself changes what the rest of it changes.</summary>
-    private bool MayChange(string function, IrType list, bool elements) {
-      var key = (function, list, elements);
+    private bool MayChange(string function, IrType list, bool elements, bool isWalked) {
+      var key = (function, list, elements, isWalked);
       if (this._changing.TryGetValue(key, out var known))
         return known;
 
-      return this._changing[key] = this.Follow(IrTree.Nodes(this._byName[function].Body), list, elements);
+      return this._changing[key] = this.Follow(IrTree.Nodes(this._byName[function].Body), list, elements, isWalked);
     }
 
     /// <summary>Whether expressions, or anything they run, may change a list of a type: every function and every function value is looked at once.</summary>
-    private bool Follow(IEnumerable<IrExpr> nodes, IrType list, bool elements) {
+    private bool Follow(IEnumerable<IrExpr> nodes, IrType list, bool elements, bool isWalked) {
       var (functions, values) = (new HashSet<string>(StringComparer.Ordinal), new HashSet<int>());
       var open = new Queue<IEnumerable<IrExpr>>([nodes]);
       while (open.TryDequeue(out var next))
         foreach (var node in next) {
-          if (this.ChangesItself(node, list, elements))
+          if (this.ChangesItself(node, list, elements, isWalked))
             return true;
 
           foreach (var name in this.Reached(node).Where(functions.Add))
