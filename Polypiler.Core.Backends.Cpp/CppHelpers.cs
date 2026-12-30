@@ -2028,6 +2028,10 @@ internal static partial class CppHelpers {
       """, ["<chrono>", "<cstdint>"])
   };
 
+  /// <summary>The code of <see cref="ArrayAt"/> for a module with an index of 64 bits: as a number without a sign one below 0 is past every length.</summary>
+  public static string WideArrayAt { get; } = _specs[ArrayAt].Code.Replace("std::int32_t index", "std::int64_t index", StringComparison.Ordinal)
+    .Replace("index < 0 || static_cast<std::size_t>(index) >=", "static_cast<std::uint64_t>(index) >=", StringComparison.Ordinal);
+
   /// <summary>Returns the helper specification for a helper name.</summary>
   /// <summary>The definition of a helper.</summary>
   /// <param name="name">Its name.</param>

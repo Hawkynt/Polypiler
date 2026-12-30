@@ -407,8 +407,33 @@ public static partial class CppEmitter {
         return element;
 
       this.UseHelper(CppHelpers.ArrayAt);
-      return $"{CppHelpers.ArrayAt}({CppText.Alone(this.EmitHeld(load.Array))}, {this.EmitAlone(load.Index)})";
+      return $"{CppHelpers.ArrayAt}({CppText.Alone(this.EmitHeld(load.Array))}, {this.EmitIndex(load.Index)})";
     }
+
+    /// <summary>Whether an index of the module has 64 bits, which its <c>ply_at</c> then takes.</summary>
+    private bool _hasWideIndex;
+
+    /// <summary>
+    /// An index <c>ply_at</c> tests. One of 64 bits is not brought to 32 before (#4510): a number they do not hold is outside of every array.
+    /// </summary>
+    private string EmitIndex(IrExpr index) {
+      if (this.WideIndex(index) is not { } wide)
+        return this.EmitAlone(index);
+
+      this._hasWideIndex = true;
+      // The parameter is a std::int64_t, whichever type of 64 bits a literal gives the sum.
+      return CppText.Alone(this.EmitCompared(wide));
+    }
+
+    /// <summary>
+    /// The number of 64 bits an index is made of: by <c>(int)min((ulong)i, int.MaxValue)</c>, as C# throws for an element that is not there, or by a
+    /// conversion that throws an exception of its own, which only a module that asks for no library class may lose; <see langword="null"/> for any other index.
+    /// </summary>
+    private IrExpr? WideIndex(IrExpr index) => index switch {
+      IrConvert { Operand: IrIntrinsic { Op: IrIntrinsicOp.Min, Arguments: [IrConvert { Type.Kind: IrTypeKind.U64, Operand: { Type.Kind: IrTypeKind.I64 or IrTypeKind.U64 } wide }, IrConst { Value: int.MaxValue }] } } => wide,
+      IrConvert { Contract: IrConversion.Trap, Operand: { Type: { IsInteger: true, IsEnum: false } } wide } when !this._exceptions.AsksForLibraryClass => wide,
+      _ => null
+    };
 
     private string EmitStructNew(IrStructNew structNew) {
       var st = structNew.Type.StructType!;
@@ -847,6 +872,9 @@ public static partial class CppEmitter {
         return $"({this.EmitCompound(place, element, given) ?? $"{place} = {(given is IrConst ? this.EmitGiven(given) : CppText.Alone(this.EmitTyped(given, given.Type, this.FormOf(list)?.Element)))}"})";
       }
 
+      if (collection is { Op: IrCollectionOp.ListGet, Arguments: [var holder, var at] })
+        return this.KnownElement(holder, at) ?? $"{this.Helper(this.ListElement)}({CppText.Alone(this.EmitHeld(holder))}, {this.EmitIndex(at)})";
+
       var args = this.EmitCollectionArguments(collection);
       // The collection as an argument; a member is taken from args[0].
       var held = args.Length == 0 ? "" : CppText.Alone(args[0]);
@@ -858,10 +886,6 @@ public static partial class CppEmitter {
         case IrCollectionOp.ListCount:
           this._sourceIncludes.Add("<cstdint>");
           return $"static_cast<std::int32_t>({CppText.Member(args[0], "size()")})";
-        case IrCollectionOp.ListGet when this.KnownElement(collection.Arguments[0], collection.Arguments[1]) is { } known:
-          return known;
-        case IrCollectionOp.ListGet:
-          return $"{this.Helper(this.ListElement)}({held}, {args[1]})";
         case IrCollectionOp.ListAdd:
           return CppText.Member(args[0], $"push_back({(collection.Arguments[1] is IrConst number ? this.EmitGiven(number) : args[1])})");
         case IrCollectionOp.ListInsert:

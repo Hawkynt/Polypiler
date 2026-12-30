@@ -38,7 +38,7 @@ public static partial class CppEmitter {
       // The element of an array nothing else holds is stepped before the array ends with the expression.
       this.UseHelper(CppHelpers.ArrayAt);
       var (keep, array) = this.Kept(load.Array);
-      var element = $"{keep}auto& ply_el = {CppHelpers.ArrayAt}({array}, {this.EmitAlone(load.Index)}); ";
+      var element = $"{keep}auto& ply_el = {CppHelpers.ArrayAt}({array}, {this.EmitIndex(load.Index)}); ";
       return step.Postfix
         ? $"[&]() {{ {element}auto ply_old = ply_el; ply_el = {this.NextOf(step, "ply_old")}; return ply_old; }}()"
         : $"[&]() {{ {element}ply_el = {this.NextOf(step, "ply_el")}; return ply_el; }}()";
