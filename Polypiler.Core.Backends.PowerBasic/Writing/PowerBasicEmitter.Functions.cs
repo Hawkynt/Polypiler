@@ -137,12 +137,15 @@ public static partial class PowerBasicEmitter {
       return written;
     }
 
+    /// <summary>Whether a call goes through a closure: every one but that of a lambda written where it is called.</summary>
+    private bool IsClosureCall(IrInvoke invoke) => invoke.Callee is not IrLambda lambda || this._sites.ContainsKey(lambda);
+
     /// <summary>The expressions of function values: a closure made, a call of one, <c>null</c>, a test for it and identity; <see langword="null"/> for any other.</summary>
     private PbExpression? FunctionExpression(IrExpr expression) {
       switch (expression) {
         case IrLambda or IrFunctionRef or IrBoundMethod when this._sites.TryGetValue(expression, out var site):
           return this.Closure(site);
-        case IrInvoke invoke when invoke.Callee is not IrLambda lambda || this._sites.ContainsKey(lambda):
+        case IrInvoke invoke when this.IsClosureCall(invoke):
           if (this.Invoke(invoke) is not var (caller, operands))
             return new PbInteger(0);
           return new PbCall(new PbName(caller), operands);
@@ -160,7 +163,7 @@ public static partial class PowerBasicEmitter {
 
     /// <summary>The call of a function value whose result is dropped; <see langword="false"/> for any other statement.</summary>
     private bool FunctionStatement(IrStmt statement) {
-      if (statement is not IrExprStmt { Expression: IrInvoke invoke } || invoke.Callee is IrLambda lambda && !this._sites.ContainsKey(lambda))
+      if (statement is not IrExprStmt { Expression: IrInvoke invoke } || !this.IsClosureCall(invoke))
         return false;
 
       if (this.Invoke(invoke) is not var (caller, operands))
@@ -214,7 +217,7 @@ public static partial class PowerBasicEmitter {
       var operands = this.Sequence([invoke.Callee, .. invoke.Arguments]);
       for (var index = 0; index < invoke.Arguments.Count; ++index)
         if (invoke.Arguments[index].Type.IsArray)
-          operands[index + 1] = this.Pooled(invoke.Arguments[index], operands[index + 1]);
+          operands[index + 1] = this.Shared(invoke.Arguments[index], operands[index + 1], this.CrossedPlace(invoke.Arguments[index].Type));
       return (this.Caller(shape, signature).Name, operands);
     }
 
