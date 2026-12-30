@@ -10,13 +10,13 @@ the original has to reproduce first, and generated ones. Written by
 
 | Target | Entries | Translated | Built and run | Every case passes |
 | --- | ---: | ---: | ---: | ---: |
-| csharp | 23 | 23 | 23 | 23 |
-| rust | 23 | 17 | 17 | 17 |
-| python | 23 | 22 | 22 | 22 |
-| perl | 23 | 20 | 20 | 18 |
-| go | 23 | 23 | 23 | 23 |
-| cpp | 23 | 23 | 23 | 23 |
-| jvm | 23 | 23 | 23 | 23 |
+| csharp | 25 | 25 | 25 | 25 |
+| rust | 25 | 18 | 18 | 18 |
+| python | 25 | 24 | 24 | 24 |
+| perl | 25 | 22 | 22 | 20 |
+| go | 25 | 25 | 25 | 25 |
+| cpp | 25 | 25 | 25 | 25 |
+| jvm | 25 | 25 | 25 | 25 |
 
 ## Entries
 
@@ -45,3 +45,5 @@ the original has to reproduce first, and generated ones. Written by
 | `image.fun-painter-rle` | `FunPainterRle` | `ChooseEscape`, `Pack`, `Unpack` | 3 / 442 | 442 / 442 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'ChooseEscape') | 442 / 442 pass | 442 / 442 pass | 442 / 442 pass | 442 / 442 pass | 442 / 442 pass |
 | `image.public-painter-rle` | `PublicPainterCompressor` | `ChooseEscape`, `Compress`, `Decompress` | 2 / 441 | 441 / 441 pass | refused: PLY1550: 'a view of Intrinsic' cannot be expressed in Rust profile 'rust2024' (in the function 'ChooseEscape') | 441 / 441 pass | 441 / 441 pass | 441 / 441 pass | 441 / 441 pass | 441 / 441 pass |
 | `image.tga-rle` | `TgaRleCompressor` | `Compress`, `Decompress` | 2 / 570 | 570 / 570 pass | 570 / 570 pass | 570 / 570 pass | 570 / 570 pass | 570 / 570 pass | 570 / 570 pass | 570 / 570 pass |
+| `image.icns-rle` | adapter `IcnsPlanes` with `IcnsRleCompressor` | `Compress`, `Decompress` | 2 / 218 | 218 / 218 pass | refused: PLY1550: 'an array of u8[]' cannot be expressed in Rust profile 'rust2024' (in the function 'IcnsRleCompressor_Decompress') | 218 / 218 pass | 218 / 218 pass | 218 / 218 pass | 218 / 218 pass | 218 / 218 pass |
+| `image.jxl-bits` | adapter `JxlBits` with `JxlBitWriter` | `Fields`, `Numbers` | 1 / 209 | 209 / 209 pass | 209 / 209 pass | 209 / 209 pass | 209 / 209 pass | 209 / 209 pass | 209 / 209 pass | 209 / 209 pass |

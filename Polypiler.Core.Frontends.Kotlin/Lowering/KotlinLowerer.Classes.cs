@@ -1474,6 +1474,9 @@ internal sealed partial class KotlinLowerer {
     if (this.IsJavaFile(receiver.Type))
       return this.JavaFileProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw JavaFileMemberRefused(member, member.Name);
 
+    if (this.IsJavaProperties(receiver.Type))
+      return this.JavaPropertiesProperty(receiver, member) ?? this.ExtensionRead(receiver, member) ?? throw JavaPropertiesMemberRefused(member, member.Name);
+
     if (this.IsJavaRandom(receiver.Type))
       return this.ExtensionRead(receiver, member) ?? throw JavaRandomMemberRefused(member, member.Name);
 
@@ -1641,6 +1644,9 @@ internal sealed partial class KotlinLowerer {
 
     if (this.IsJavaFile(receiver.Type))
       return this.JavaFileCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaFileMemberRefused(call, member.Name);
+
+    if (this.IsJavaProperties(receiver.Type))
+      return this.JavaPropertiesCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaPropertiesMemberRefused(call, member.Name);
 
     if (this.IsJavaRandom(receiver.Type))
       return this.JavaRandomCall(receiver, member, call) ?? this.ExtensionCall(receiver, member, call) ?? throw JavaRandomMemberRefused(call, member.Name);

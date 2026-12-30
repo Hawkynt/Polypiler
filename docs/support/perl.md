@@ -173,7 +173,7 @@ arbitrary-precision integers as `Math::BigInt` under `perl/5` (#2449) - plain in
 and a sum,
 difference or product masked to 64 bits or fewer computed natively (#2460, #2476),
 `x - 2^64` of a plain integer at or above 2^63 too, as `BigInt.asIntN(64, x)` writes it (#4027),
-a shift (#4028, #4046, #4056) or a product (#4057) beyond 64 bits through the library of `Math::BigInt` rather than its methods,
+a shift (#4028, #4046, #4056), a product (#4057), a sum or a difference (#4063) beyond 64 bits through the library of `Math::BigInt` rather than its methods,
 and the remainder of two finite doubles straight to `fmod` (#4058) - statements inside expressions as closures that share the sub's variables (#2449),
 `die`/`eval` exception handling with `when` filters and safe completion recording across `finally`,
 and full classes,

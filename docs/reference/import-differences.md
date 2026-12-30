@@ -183,6 +183,12 @@ differs:
   an empty list, where Kotlin does it before the loop.
 - An exception in an initializer is thrown as it is, not as an `ExceptionInInitializerError` (#3968).
 
+## Kotlin: the names of a Properties
+
+`Properties.stringPropertyNames()` gives an unmodifiable set in the JDK, and removing from it throws an
+`UnsupportedOperationException`. The imported set is a copy the program may change, which changes nothing
+of the `Properties` (#4007).
+
 ## Oracle differences
 
 These calls differ because the original runtime does something its own specification does not say,
