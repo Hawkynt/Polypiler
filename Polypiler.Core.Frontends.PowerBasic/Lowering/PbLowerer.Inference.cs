@@ -126,6 +126,9 @@ internal sealed partial class PbLowerer {
       case PbTernary ternary:
         var (whenTrue, whenFalse) = (this.Typed(ternary.WhenTrue), this.Typed(ternary.WhenFalse));
         return this.Lowered(value) == PbKind.String ? PbKind.String : Widest(whenTrue, whenFalse);
+      case PbCoalesce coalesce:
+        var (held, otherwise) = (this.HeldKind(coalesce.Nullable), this.Typed(coalesce.Default));
+        return held == PbKind.String ? held : Widest(held, otherwise);
       default:
         return this.Lowered(value);
     }

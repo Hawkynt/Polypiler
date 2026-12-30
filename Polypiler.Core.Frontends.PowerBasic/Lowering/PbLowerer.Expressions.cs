@@ -116,16 +116,16 @@ internal sealed partial class PbLowerer {
     PbString literal => new(new IrStrConst(literal.Value), PbType.String),
     PbAsmCondition condition => this.AsmCondition(condition),
     PbParenthesized parenthesized => this.Expression(parenthesized.Inner),
-    PbName name when this.NullablePlace(name) is not null => this.NullableValue(name),
+    PbName name when this.IsNothing(name) => throw this.Unresolved(name.At, NothingIsNoValue),
     PbName name => this.NameValue(name),
-    PbCall { Target: PbMember } call => this.PlaceOf(call) is { Fields: null } element ? this.Read(element) : throw this.Unresolved(call.At, "a record is no value here"),
+    PbCall { Target: PbMember } call => this.ValueAt(this.PlaceOf(call), call.At),
     PbCall call => this.CallValue(call),
-    PbMember member => this.PlaceOf(member) is { Fields: null } place ? this.Read(place) : throw this.Unresolved(member.At, "a record is no value here"),
+    PbMember member => this.ValueAt(this.PlaceOf(member), member.At),
     PbUnary unary => this.Unary(unary),
     PbBinary binary => this.Binary(binary),
     PbTernary ternary => this.Ternary(ternary),
     PbCoalesce coalesce => this.Coalesce(coalesce),
-    PbNullMember member => this.Ternary(new PbTernary(Has(member.Nullable), ValueOf(member), this.ZeroOf(ValueOf(member)), member.At)),
+    PbNullMember member => this.NullMember(member),
     PbAny => throw this.Unresolved(expression.At, "ANY stands only in INSTR, TALLY, EXTRACT$ and REMOVE$"),
     PbDeref deref => this.Deref(deref) is { Fields: null } target ? this.Read(target) : throw this.Unresolved(deref.At, "a record is no value here"),
     _ => throw this.Unsupported(expression.At, expression.GetType().Name)
@@ -309,7 +309,7 @@ internal sealed partial class PbLowerer {
   private PbRefusal Mismatch(PbAt at, string operation, PbType type) => this.Unresolved(at, $"type mismatch: '{operation}' does not take a {type}");
 
   private PbValue Binary(PbBinary binary) {
-    if (binary.Operator is "=" or "<>" && this.RecordPlace(binary.Left) is { } left && !IsNullable(left.Type.Record))
+    if (binary.Operator is "=" or "<>" && this.WholeRecord(binary.Left) is { } left)
       return this.RecordComparison(binary, left);
     var (a, b) = (this.Expression(binary.Left), this.Expression(binary.Right));
     // An integer literal that an INTEGER holds counts as one of two bytes in arithmetic, whatever its suffix,
@@ -463,58 +463,26 @@ internal sealed partial class PbLowerer {
     var before = this.TakePending();
     var condition = this.Condition(ternary.Condition);
     condition = After(this.TakePending(), condition);
-    var (whenTrue, truePending) = (this.Expression(ternary.WhenTrue), this.TakePending());
-    var (whenFalse, falsePending) = (this.Expression(ternary.WhenFalse), this.TakePending());
+    this._pending = before;
+    return this.Choice(condition, () => this.Expression(ternary.WhenTrue), _ => this.Expression(ternary.WhenFalse), ternary.At);
+  }
+
+  /// <summary>A choice between two values, each with the statements it needs; the second may depend on the type of the first.</summary>
+  private PbValue Choice(IrExpr condition, Func<PbValue> first, Func<PbType, PbValue> second, PbAt at) {
+    var before = this.TakePending();
+    var (whenTrue, truePending) = (first(), this.TakePending());
+    var (whenFalse, falsePending) = (second(whenTrue.Type), this.TakePending());
     if (whenTrue.Type.IsString != whenFalse.Type.IsString)
-      throw this.Unresolved(ternary.At, "ternary IF() branches must be both numeric or both string");
+      throw this.Unresolved(at, "ternary IF() branches must be both numeric or both string");
     var type = whenTrue.Type.IsString ? PbType.String
-      : this.TypeOf("", "", new PbTypeRef(Widest(whenTrue.Type.Kind, whenFalse.Type.Kind).ToString().ToUpperInvariant(), null, ternary.At), ternary.At);
-    var a = this.Converted(whenTrue, type, ternary.At);
+      : this.TypeOf("", "", new PbTypeRef(Widest(whenTrue.Type.Kind, whenFalse.Type.Kind).ToString().ToUpperInvariant(), null, at), at);
+    var a = this.Converted(whenTrue, type, at);
     truePending.AddRange(this.TakePending());
-    var b = this.Converted(whenFalse, type, ternary.At);
+    var b = this.Converted(whenFalse, type, at);
     falsePending.AddRange(this.TakePending());
     this._pending = before;
     (a, b) = (After(truePending, a), After(falsePending, b));
     return new(condition is IrBinary { Op: IrBinaryOp.NotEqual, Left: IrConst value, Right: IrConst zero } ? value.Value != zero.Value ? a : b : new IrConditional(condition, a, b), type);
-  }
-
-  /// <summary>The place of a pb36 nullable (#4208) an expression names, or <see langword="null"/>.</summary>
-  private PbPlace? NullablePlace(PbExpr expression)
-    => expression is PbName or PbMember or PbCall && this.RecordPlace(expression) is { } place && IsNullable(place.Type.Record) ? place : null;
-
-  private static PbMember Has(PbExpr nullable) => new(nullable, "HasValue", nullable.At);
-
-  private static PbMember ValueOf(PbExpr nullable) => new(nullable, "Value", nullable.At);
-
-  private static PbMember ValueOf(PbNullMember member) => new(ValueOf(member.Nullable), member.Name, member.At, member.Suffix);
-
-  /// <summary>The zero of the type an expression has, or <c>""</c> of a string: the default of <c>x?.m</c> without <c>??</c>.</summary>
-  private PbExpr ZeroOf(PbExpr expression) {
-    var saved = this.TakePending();
-    var type = this.Expression(expression).Type;
-    this._pending = saved;
-    return type.IsString ? new PbString("", expression.At) : new PbInteger(0, "", false, 1, expression.At);
-  }
-
-  /// <summary>
-  /// pb36's <c>x ?? d</c> (#4208): <c>IF(x.HasValue, x.Value, d)</c>, or for <c>x?.m ?? d</c>
-  /// <c>IF(x.HasValue, x.Value.m, d)</c>, so <c>d</c> is evaluated only when <c>x</c> is empty.
-  /// </summary>
-  private PbValue Coalesce(PbCoalesce coalesce) => coalesce.Nullable switch {
-    PbNullMember member => this.Ternary(new PbTernary(Has(member.Nullable), ValueOf(member), coalesce.Default, coalesce.At)),
-    var nullable when this.NullablePlace(nullable) is not null => this.Ternary(new PbTernary(Has(nullable), ValueOf(nullable), coalesce.Default, coalesce.At)),
-    _ => throw this.Unresolved(coalesce.At, "'??' needs a nullable on its left (a variable declared AS T?)")
-  };
-
-  /// <summary>A pb36 nullable read as a value (#4208): its <c>Value</c>, after an empty one raised error 5.</summary>
-  private PbValue NullableValue(PbExpr nullable) {
-    var outer = this.TakePending();
-    var raise = new List<IrStmt>();
-    this.ErrorStatement(new PbRaise(new PbInteger(5, "", false, 1, nullable.At), nullable.At), raise);
-    outer.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, this.Condition(Has(nullable))), new IrBlock(raise), null));
-    outer.AddRange(this.TakePending());
-    this._pending = outer;
-    return this.Expression(ValueOf(nullable));
   }
 
   /// <summary>The truth of a condition: a number that is not zero.</summary>
@@ -713,7 +681,7 @@ internal sealed partial class PbLowerer {
       return this.Builtin(name.Name, name.Suffix, [], name.At)!.Value;
 
     var variable = this.Variable(name.Name, name.Suffix, name.At);
-    return variable.Fields is null ? this.Read(variable) : throw this.Unresolved(name.At, $"the record '{name.Name}' is no value here");
+    return variable.Fields is null ? this.Read(variable) : this.ValueAt(SlotPlace(variable), name.At, $"the record '{name.Name}'");
   }
 
   private bool SuffixMatches(PbSignature function, string suffix) => suffix.Length == 0 || PbType.OfSuffix(suffix) is { } type && type.Stored == function.Returns;
@@ -727,7 +695,7 @@ internal sealed partial class PbLowerer {
 
     if (this.ArrayOf(name.Name, name.Suffix) is { } array) {
       var place = this.Element(array, call.Arguments, call.At);
-      return place.Fields is null ? this.Read(place) : throw this.Unresolved(call.At, $"the record '{name.Name}(…)' is no value here");
+      return this.ValueAt(place, call.At, $"the record '{name.Name}(…)'");
     }
 
     if (this.ProcedureOf(name.Name) is { } procedure) {
@@ -852,6 +820,8 @@ internal sealed partial class PbLowerer {
     switch (expression) {
       case PbName { Name: var name } when name.StartsWith('%'):
         return null;
+      case PbName name when this.IsNothing(name):
+        throw this.Unresolved(name.At, NothingIsNoValue);
       case PbResult statement:
         // PowerBASIC 3.50 takes FUNCTION = only in a FUNCTION; elsewhere, in DEF FN too, it is error 446
         return this._scope.Signature is { IsFunction: true, IsDefFn: false }
@@ -870,16 +840,8 @@ internal sealed partial class PbLowerer {
         return this.Element(array, call.Arguments, call.At);
       case PbMember member when this.Dotted(member) is { } dotted:
         return this.PlaceOf(dotted);
-      case PbMember member: {
-        var parent = this.PlaceOf(member.Target);
-        if (parent is { Type.Overlaid: { } union })
-          return this.UnionField(parent, union, member);
-        if (parent?.Fields is not { } fields)
-          return null;
-        if (parent.Type.Record!.Arrays.ContainsKey(member.Name))
-          throw this.Unresolved(member.At, $"the array field '{member.Name}' takes subscripts");
-        return fields.TryGetValue(member.Name, out var field) ? field : throw this.Unresolved(member.At, $"the TYPE {parent.Type.Record!.Name} has no field '{member.Name}'");
-      }
+      case PbMember member:
+        return this.FieldOf(this.PlaceOf(member.Target), member);
 
       case PbCall { Target: PbMember member } call: {
         var parent = this.PlaceOf(member.Target);
@@ -897,6 +859,17 @@ internal sealed partial class PbLowerer {
       default:
         return null;
     }
+  }
+
+  /// <summary>A field of a record or a union, <see langword="null"/> where the place is neither.</summary>
+  private PbPlace? FieldOf(PbPlace? parent, PbMember member) {
+    if (parent is { Type.Overlaid: { } union })
+      return this.UnionField(parent, union, member);
+    if (parent?.Fields is not { } fields)
+      return null;
+    if (parent.Type.Record!.Arrays.ContainsKey(member.Name))
+      throw this.Unresolved(member.At, $"the array field '{member.Name}' takes subscripts");
+    return fields.TryGetValue(member.Name, out var field) ? field : throw this.Unresolved(member.At, $"the TYPE {parent.Type.Record!.Name} has no field '{member.Name}'");
   }
 
   /// <summary>The place a statement writes, which must be one.</summary>

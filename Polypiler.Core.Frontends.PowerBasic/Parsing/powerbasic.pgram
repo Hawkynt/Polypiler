@@ -254,7 +254,7 @@ Dimensions[PbDimensions]:
 
 Bound[PbBound]: a=&&(Expression) b=(('TO' | ':') e=&&(Expression) { e })? { b is null ? new PbBound(null, a) : new PbBound(a, b) }
 
-TypeRef[PbTypeRef]: t=NAME s=('*' e=&&(Expression) { e })? p='PTR'? { this.TypeReference(t, s, p) }
+TypeRef[PbTypeRef]: t=NAME s=('*' e=&&(Expression) { e })? p='PTR'? q='?'? { this.TypeReference(t, s, p, q) }
 
 Parameters[List<PbParameter>]:
     | '(' ')' { [] }
@@ -381,6 +381,7 @@ PowOperand[PbExpr]: k='-' o=&&(PowOperand) { new PbUnary("-", o, At(k)) } | '+' 
 Postfix[PbExpr]: p=&&(Primary) s=[Suffix+] { this.Suffixes(p, s) }
 Suffix[PbSuffix]:
     | '.' n=&&(NAME) { new PbSuffix(n.Text, null, n.Suffix) }
+    | q='?' '.' n=&&(NAME) { this.Conditional(q, n) }
     | '(' ')' { new PbSuffix(null, []) }
     | '(' f=&&(Argument) r=(',' e=&&(Argument) { e })* &&')' { new PbSuffix(null, Gathered(f, r)) }
 

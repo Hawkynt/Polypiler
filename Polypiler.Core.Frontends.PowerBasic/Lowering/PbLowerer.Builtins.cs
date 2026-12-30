@@ -69,9 +69,8 @@ internal sealed partial class PbLowerer {
         return this.SizeOfValue(arguments[0]);
       case "LEN":
         Arity(1);
-        // a pb36 nullable (#4208) measures its value
-        if (this.PlaceOf(arguments[0]) is { Fields: not null } record && !IsNullable(record.Type.Record))
-          return new(Int32(Leaves(record).Sum(leaf => SizeOfStored(leaf.Type))), PbType.Long);
+        if (this.PlaceOf(arguments[0]) is { Fields: not null } record)
+          return new(Int32(Leaves(record).Sum(leaf => SizeOfField(leaf.Type))), PbType.Long);
         if (this.IsFix(arguments[0]))
           return new(Int32(SizeOf(PbType.Fix)), PbType.Long);
         var measured = Argument(0);

@@ -372,14 +372,14 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
   /// <summary>The type of a name: its <c>AS</c> clause, else its suffix, else the default of its first letter.</summary>
   private PbType TypeOf(string name, string suffix, PbTypeRef? declared, PbAt at) {
+    if (declared is { IsNullable: true })
+      return PbType.Of(this.NullableRecord(declared with { IsNullable = false }, at));
+
     // a pointer is the DWORD of a segment and an offset; what it points at must be a type
     if (declared is { IsPointer: true }) {
       _ = this.TypeOf(name, "", declared with { IsPointer = false }, at);
       return PbType.Dword;
     }
-
-    if (declared is { IsNullable: true })
-      return PbType.Of(this.NullableRecord(declared with { IsNullable = false }, at));
 
     if (declared is not null) {
       if (declared.Length is { } length) {
@@ -404,30 +404,6 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
     return this.Default(name);
   }
 
-  /// <summary>The stem of the records pb36's nullables are, as PB-Compiler names them (<c>$nul@Integer</c>).</summary>
-  internal const string NullableStem = "$NUL@";
-
-  /// <summary>
-  /// The record of pb36's nullable of a type (#4208): an <c>INTEGER</c> <c>HasValue</c> and a <c>Value</c> of the
-  /// type, one record per type, made when a declaration first names it.
-  /// </summary>
-  private PbRecord NullableRecord(PbTypeRef inner, PbAt at) {
-    var value = this.TypeOf("", "", inner, at);
-    var name = NullableStem + inner.Name;
-    if (this._records.TryGetValue(name, out var known))
-      return known;
-    var record = new PbRecord(name);
-    foreach (var (field, type) in new[] { ("HasValue", PbType.Integer), ("Value", value.Stored) }) {
-      record.Fields[field] = type;
-      record.Ordered.Add((field, type));
-    }
-
-    this._records[name] = record;
-    return record;
-  }
-
-  private static bool IsNullable(PbRecord? record) => record?.Name.StartsWith(NullableStem, StringComparison.Ordinal) == true;
-
   private PbType Default(string name) => char.IsAsciiLetter(name[0]) ? this._defaults[char.ToUpperInvariant(name[0]) - 'A'] : PbType.Single;
 
   private long ConstantInteger(PbExpr expression, PbAt at) {
@@ -448,6 +424,8 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
   /// </summary>
   private PbSignature Signature(PbProcedure procedure) {
     PbType? returns = procedure.IsFunction ? this.TypeOf(procedure.Name, procedure.Suffix, procedure.Returns, procedure.At).Stored : null;
+    if (returns?.Record is not null)
+      throw this.Unsupported(procedure.At, $"the FUNCTION '{procedure.Name}' that returns a {returns}");
     var written = Written(procedure.Body);
     var parameters = new List<(PbParameter, PbType, bool)>();
     foreach (var parameter in procedure.Parameters) {

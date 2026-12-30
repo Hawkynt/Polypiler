@@ -317,10 +317,17 @@ internal sealed class PbLexer {
         }
       }
 
-      // pb36's ?? (#4208) where it is no suffix
+      // pb36's ?? (#4208) where it is no suffix; after a bracket or a string it needs a blank, as pbc's lexer has it
       if (two == "??") {
-        tokens.Add(Make(PbTokenKind.Symbol, "??", at));
+        tokens.Add(Make(PbTokenKind.Symbol, "??", at) with { GluedCoalesce = at > 0 && line[at - 1] is ')' or ']' or '}' or '"' });
         at += 2;
+        continue;
+      }
+
+      // pb36's nullable mark apart from its type, LONG ?, and x?.m of an element or parentheses
+      if (c == '?' && line[..at].TrimEnd() is [.., var before] && (IsPart(before) || before == ')')) {
+        tokens.Add(Make(PbTokenKind.Symbol, "?", at));
+        ++at;
         continue;
       }
 
