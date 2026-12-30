@@ -134,7 +134,7 @@ public sealed class JsSemanticsTests {
       new IrFunction("Sample", false, IrType.Variant, [which], [], new IrBlock([.. made])),
       .. JsHelpers.All.Values.OrderBy(function => function.Name, StringComparer.Ordinal),
       .. drivers
-    ]) { Types = [UnionCases.Box] };
+    ], JsHelpers.Constants(JsHelpers.All.Keys)) { Types = [UnionCases.Box] };
   });
 
   /// <summary>Node's recording: the outcome by operator and the labels of the operands.</summary>

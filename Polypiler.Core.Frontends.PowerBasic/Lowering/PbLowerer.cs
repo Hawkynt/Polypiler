@@ -19,7 +19,12 @@ internal sealed class PbRefusal(DiagnosticDescriptor descriptor, PbAt at, string
 internal sealed record PbReporting(DiagnosticDescriptor Unsupported, DiagnosticDescriptor Unresolved);
 
 /// <summary>A value of an expression: the IR that computes it and its PowerBASIC type.</summary>
-internal readonly record struct PbValue(IrExpr Expr, PbType Type);
+internal readonly record struct PbValue(IrExpr Expr, PbType Type) {
+
+  /// <summary>The values an exact integer operation of pb36 can give, which a parent operation widens from (#4166); <see langword="null"/> where they are those of the type.</summary>
+  public (Int128 Low, Int128 High)? Range { get; init; }
+
+}
 
 /// <summary>A variable: a local, a parameter (passed by reference or not) or a global, and its type; of a record, one such variable per field.</summary>
 internal sealed class PbSlot(PbType type, IrLocal? local, IrGlobal? global) {
@@ -112,6 +117,15 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
 
   /// <summary>Whether the procedures lowered are the frontend's own helpers, which may name the IR's operations (<c>PLY_…</c>).</summary>
   private bool _helper;
+
+  /// <summary>Whether the program is pb36, which computes integer <c>+ - *</c> and negation exactly (#4166).</summary>
+  public bool Pb36 { get; init; }
+
+  /// <summary>Whether integer <c>+ - *</c> and negation are exact here: in a pb36 program, not in a helper, not under <c>$ERROR OVERFLOW ON</c>.</summary>
+  private bool Exact => this.Pb36 && !this._helper && !this.Checks(PbChecks.Overflow);
+
+  /// <summary>Whether a <c>QUAD</c> prints every digit, as pb36 writes it, where PowerBASIC 3.5 prints it as a real.</summary>
+  private bool ExactText => this.Pb36 && !this._helper;
 
   /// <summary>Where the statement being lowered starts, which a refusal without a place of its own is reported at.</summary>
   private PbAt _current = new(file, 1);
@@ -234,6 +248,7 @@ internal sealed partial class PbLowerer(string file, List<Diagnostic> diagnostic
         this._mainDeclared.TryAdd(variable.Name, PbScope.Key(variable.Name, this.TypeOf(variable.Name, variable.Suffix, variable.Type, variable.At)));
     this.FindGlobals(main, procedures);
     this.FindAddressed(statements);
+    this.FindAsmNames(statements);
     this._usesFiles = OpensFiles(statements);
     this.ReadChecks(statements);
     this._traps = HandlesErrors(statements) || this._checks != PbChecks.None || statements.SelectMany(statement => statement is PbProcedure procedure ? Walk(procedure.Body) : Walk([statement])).Any(statement => statement is PbExitFar);

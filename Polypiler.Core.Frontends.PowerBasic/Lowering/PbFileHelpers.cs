@@ -191,7 +191,7 @@ internal static class PbFileHelpers {
     END SUB
 
     SUB PlyFLine(BYVAL n AS LONG)
-      PlyFOut n, PLYCHAR$(10)
+      PlyFOut n, PLYCHAR$(13) + PLYCHAR$(10)
     END SUB
 
     SUB PlyFZone(BYVAL n AS LONG)

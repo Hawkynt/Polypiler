@@ -1,0 +1,2 @@
+- tests/fixtures/backend/golden/spans/SpanSearches.cs.csharp.golden: added for #3933, the C# output of the new fixture SpanSearches.cs in every variant (source: GoldenOutputRecorder.Record on branch 3930-csharp-library-calls, this source alone)
+- tests/fixtures/backend/golden/spans/SpanSearches.cs.javascript.golden: added for #3933, the JavaScript output of the new fixture SpanSearches.cs in every variant (source: GoldenOutputRecorder.Record on branch 3930-csharp-library-calls, this source alone)

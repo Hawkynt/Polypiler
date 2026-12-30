@@ -151,12 +151,22 @@ public static partial class RustEmitter {
       return this.ElementArray(collection.Type, this.ListSlot(element, mutable), mutable);
     }
 
-    /// <summary>The element of a list at an index as it is held, <c>list[ply_list_index(i, len)]</c>.</summary>
-    private RsIndex ListSlot(IrCollection element, bool mutable) {
+    /// <summary>
+    /// The element of a list at an index as it is held, <c>list[ply_list_index(i, len)]</c>; of a shared list a call or an
+    /// operation gives, <c>*ply_list_row(&amp;d.r().borrow(), i)</c>, which evaluates the list once and keeps its temporaries for
+    /// the statement, so the row may still be lent (#4120).
+    /// </summary>
+    private RsExpression ListSlot(IrCollection element, bool mutable) {
       var collection = element.Arguments[0];
+      // Only read: a row of a shared list is never written in place (ListElement refuses it).
+      if (this.IsSharedCollection(collection.Type) && !IsFieldPath(collection) && !this.IsSharedRowPath(collection))
+        return new RsUnary("*", this.HelperCall("ply_list_row", element.Type, [new RsReference(false, this.CollectionPlace(collection)), this.Expression(element.Arguments[1])])) { Type = element.Type };
       var at = this.Helper("ply_list_index", IrType.U64, this.Expression(element.Arguments[1]), new RsMethodCall(this.CollectionPlace(collection), "len", []));
       return new RsIndex(this.CollectionPlace(collection, mutable), at) { Type = element.Type };
     }
+
+    /// <summary>A slot as a method's receiver: the row <c>ply_list_row</c> lends, without the deref the call makes itself (#4120).</summary>
+    private static RsExpression SlotReceiver(RsExpression slot) => slot is RsUnary { Operator: "*", Operand: RsCall row } ? row : slot;
 
     /// <summary>The array of an element of a list: the element itself, or of a list that may hold null the array in its <c>Option</c>, which traps with <c>NullReference</c> on <c>None</c>.</summary>
     private RsExpression ElementArray(IrType list, RsExpression element, bool mutable)
@@ -168,7 +178,7 @@ public static partial class RustEmitter {
     /// </summary>
     private bool IsSharedRowPath(IrExpr collection)
       => collection is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var outer, IrConst or IrLocalRef or IrConstRef] }
-        && IsFieldPath(outer) && this.IsSharedCollection(collection.Type) && !this.IsNullableCollection(collection.Type);
+        && IsFieldPath(outer) && this.IsSharedCollection(collection.Type);
 
     /// <summary>Whether a value is a variable or a field reached from one through fields, <c>this.perm.S</c>: read twice, it is the same.</summary>
     private static bool IsFieldPath(IrExpr value) => value is IrLocalRef or IrGlobalRef || value is IrFieldLoad { Target: var target } && IsFieldPath(target);
@@ -183,6 +193,10 @@ public static partial class RustEmitter {
     private RsExpression? SharedListTarget(IrExpr array, List<RsStatement> into) {
       if (array is not IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var collection, var position] } || !IsFieldPath(collection) && !this.IsSharedRowPath(collection))
         return null;
+
+      // Each other place that holds a row holds a copy of it, which the write would miss.
+      if (!IsFieldPath(collection) && !this.RowsHeldOnce(collection.Type))
+        return this.Refuse("a row of a list in a list, written while another place may hold it");
 
       var name = this.Temporary("at");
       into.Add(new RsLet(name, false, null, this.Helper("ply_list_index", IrType.U64, this.Expression(position), new RsMethodCall(this.CollectionPlace(collection), "len", []))));

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -479,23 +480,20 @@ internal sealed class EffectPassTests {
       yield return new TestCaseData("collections", file, call).SetName($"Fixture_collections_{file}.{call}");
   }
 
-  private static readonly Dictionary<(string, string), (IrModule Before, IrModule After)> _fixtures = [];
+  /// <summary>Every fixture before and after the passes, made once; tests of different fixtures do not wait for each other.</summary>
+  private static readonly ConcurrentDictionary<(string Kind, string File), Lazy<(IrModule Before, IrModule After)>> _fixtures = new();
 
-  private static (IrModule Before, IrModule After) Fixture(string kind, string file) {
-    lock (_fixtures) {
-      if (_fixtures.TryGetValue((kind, file), out var known))
-        return known;
-
-      var imported = kind switch {
-        "functions" => FunctionsFixtures.Imported(file),
-        "exceptions" => ExceptionFixtures.Imported(file),
-        "dispatch" => DispatchFixtures.Imported(file),
-        _ => CollectionFixtures.Imported(file)
+  private static (IrModule Before, IrModule After) Fixture(string kind, string file)
+    => _fixtures.GetOrAdd((kind, file), key => new(() => {
+      var imported = key.Kind switch {
+        "functions" => FunctionsFixtures.Imported(key.File),
+        "exceptions" => ExceptionFixtures.Imported(key.File),
+        "dispatch" => DispatchFixtures.Imported(key.File),
+        _ => CollectionFixtures.Imported(key.File)
       };
       var legalized = CSharpEmitter.Legalize(imported, () => PrecomputedImplementations.Module, CSharpProfile.Default, FloatMode.Accurate);
-      return _fixtures[(kind, file)] = (legalized, Optimized(legalized).Module);
-    }
-  }
+      return (legalized, Optimized(legalized).Module);
+    })).Value;
 
   /// <summary>Test design 7: the optimised module of every fixture computes what the unoptimised one computes, traps included.</summary>
   [TestCaseSource(nameof(FixtureCalls))]
