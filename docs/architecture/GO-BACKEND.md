@@ -549,6 +549,8 @@ func plyIsArgumentException(err error) bool {
 Which of them it can be follows from what the body of the `try` and the functions it runs index, for a clause and for a type
 test of the variable of a clause that does not assign it (#3231); of the whole module where a function value is called, an exception
 held in a variable is thrown, the body throws again what a clause around the `try` caught, or for a type test of any other value.
+An index that a test in front keeps inside, `if (i < 0 || i >= l.Count) throw …;` as one condition or as two, is none of them
+(#4456), so an `except IndexError` of Python is translated: the frontend's functions test the index and throw themselves.
 Where that leaves classes the clause takes and classes it does not, the clause is `PLY2160` and the type test `PLY2151`. So is one for an `IoError`, whose panic is an error of package `os`.
 
 A stack that overflows ends

@@ -5,8 +5,8 @@ using Polypiler.Prototype.Testing;
 namespace Polypiler.Backends.Testing;
 
 /// <summary>
-/// Python functions that step iterators (#4454) or raise exceptions the library has no class for (#4455), and what
-/// CPython 3.14.10 gives for each call.
+/// Python functions that step iterators (#4454), raise exceptions the library has no class for (#4455) or catch an
+/// index out of range (#4456), and what CPython 3.14.10 gives for each call.
 /// </summary>
 internal static class GoCursorCases {
 
@@ -100,6 +100,34 @@ internal static class GoCursorCases {
             return str(struct.unpack("<I", bytes([1, 2, 3, 4])[n:])[0])
         except struct.error:
             return "short"
+    def index(n: int) -> int:
+        a = [1, 2]
+        try:
+            return a[n]
+        except IndexError:
+            return -1
+    def popped(n: int) -> str:
+        a = list(range(3))
+        r = ""
+        for i in range(n):
+            try:
+                a[i - 2] += 5
+                r += str(a.pop(i - 1))
+            except IndexError as e:
+                r += str(e)
+        return r
+    def keyed(n: int) -> str:
+        a = [1, 2, 3]
+        d = {1: 5, 2: 1}
+        r = ""
+        for k in range(n):
+            try:
+                r += str(a[d[k]])
+            except KeyError:
+                r += "K"
+            except IndexError:
+                r += "I"
+        return r
 
     """;
 
@@ -156,7 +184,20 @@ internal static class GoCursorCases {
     Case("short", 0, "67305985"),
     Case("short", 1, "short"),
     Case("short", 3, "short"),
-    Case("short", 4, "short")
+    Case("short", 4, "short"),
+    Case("index", 0, "1"),
+    Case("index", 1, "2"),
+    Case("index", 2, "-1"),
+    Case("index", 3, "-1"),
+    Case("index", -2, "1"),
+    Case("index", -3, "-1"),
+    Case("popped", 1, "2"),
+    Case("popped", 3, "20pop index out of range"),
+    Case("popped", 5, "20pop index out of rangelist index out of rangelist index out of range"),
+    Case("keyed", 0, ""),
+    Case("keyed", 1, "K"),
+    Case("keyed", 2, "KI"),
+    Case("keyed", 4, "KI2K")
   ];
 
   private static (PrototypeCall Call, string Value) Case(string method, int argument, string value) => (new PrototypeCall(method, [new BigInteger(argument)]), value);
