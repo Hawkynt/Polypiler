@@ -49,7 +49,11 @@ that an index that large has already failed as out of range.
 
 The Go backend also asks the rule about functions that pack the bytes they are given (`GoWordCalls`, #3360):
 `pack32BE(b[i], b[i + 1], b[i + 2], b[i + 3])` is `binary.BigEndian.Uint32(b[i:])` where the rule finds one load
-in the body with the loads in the place of the parameters. The bytes may be those of a list. An index may be
+in the body with the loads in the place of the parameters. Bytes that fill only a part of the result are
+asked about as the word they are, and the load is converted (#4179): `pack16LE(b[2], b[3])` of an `i32` is
+`int32(binary.LittleEndian.Uint16(b[2:]))`. That holds only where the body is at most the largest such word,
+as constants, bytes, `&`, `|`, `^`, `+` and shifts to the left by a constant show; a function that puts two
+bytes 16 bits apart stays called. The bytes may be those of a list. An index may be
 an `i64` cut to 32 bits, or one that has to fit them; the lowest byte is then loaded first, so that the
 kind of trap stays. The backend does this after `--explain-opt` has reported and does not know the contract
 of `--compat hardware` ([#3361](https://github.com/Hawkynt/Polypiler/issues/3361)): with it, `--disable-opt O0140` keeps the byte loads in Go.

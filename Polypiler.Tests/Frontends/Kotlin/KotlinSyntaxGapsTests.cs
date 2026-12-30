@@ -108,7 +108,7 @@ public sealed class KotlinSyntaxGapsTests {
     });
   }
 
-  /// <summary>A where clause of a class and the annotations of a setter's parameter are read and dropped.</summary>
+  /// <summary>A where clause and the annotations of a setter's parameter are read.</summary>
   [TestCase("class Box<T>(val v: T) : Any() where T : Comparable<T>, T : Any {\n}")]
   [TestCase("interface I<T> where T : Any")]
   [TestCase("var x: Int = 0\n  set(@Suppress(\"A\") @B value) { field = value }")]
@@ -116,6 +116,28 @@ public sealed class KotlinSyntaxGapsTests {
   [TestCase("fun <T> f(x: T): Int where T : Any")]
   public void Declarations_Parse(string source)
     => Assert.That(() => KotlinParser.Parse(source), Throws.Nothing);
+
+  /// <summary>
+  /// A class's where clause bounds its type parameters as a bound written in them does (#2728): the
+  /// first bound of each parameter, none for a parameter it does not name, and a bound written in the
+  /// parameter itself kept.
+  /// </summary>
+  [TestCase("class Box<T>(val v: T) where T : Any", "T:Any")]
+  [TestCase("class Box<T, U>(val v: T, val u: U) where U : Number", "T:-,U:Number")]
+  [TestCase("class Box<T : Comparable<T>>(val v: T) where T : Any", "T:Comparable")]
+  [TestCase("class Box<T>(val v: T) where T : Number, T : Any", "T:Number")]
+  [TestCase("interface I<T> where T : Any", "T:Any")]
+  [TestCase("class Box<T>(val v: T)", "T:-")]
+  public void AWhereClause_BoundsTheClassesTypeParameters(string source, string expected) {
+    var type = (KClass)KotlinParser.Parse(source).Declarations[0];
+    Assert.That(string.Join(",", type.TypeParameterDeclarations.Select(parameter => parameter.Name + ":" + (parameter.Bound?.Name ?? "-"))), Is.EqualTo(expected));
+  }
+
+  /// <summary>A bound in a where clause is refused where a bound is (#2728), also of the second parameter.</summary>
+  [TestCase("class Box<T, U>(val v: T, val u: U) where U : Number")]
+  [TestCase("class Box<T>(val v: T) where T : Comparable<T>, T : Any")]
+  public void AWhereClausesBound_IsRefused(string source)
+    => Assert.That(KotlinFrontend.Import("Snippet.kt", source + "\nfun f() = 1").Diagnostics.Select(diagnostic => diagnostic.Code), Does.Contain("PLY1640"));
 
   /// <summary>Where a word where names a variable it is no clause: nothing follows it as a constraint does.</summary>
   [Test]

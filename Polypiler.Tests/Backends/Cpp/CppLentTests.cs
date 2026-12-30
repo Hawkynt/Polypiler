@@ -192,7 +192,9 @@ public sealed class CppLentTests {
     /** @returns {bigint} */
     export function global() { return advance(state); }
     /** @returns {bigint} */
-    export function element() { const words = [7n, 8n]; return clear(words, words[0]) + words[0]; }
+    export function element() { const words = [-7n, 8n]; return clear(words, words[0]) + words[0]; }
+    /** @returns {bigint} */
+    export function unsigned64() { const words = [7n, 8n]; return clear(words, words[0]) + words[0]; }
     /** @returns {bigint} */
     export function captured() { let word = 6n; const seen = during(word, () => { word = 1n; }); return seen * 10n + word; }
     /** @returns {bigint} */
@@ -205,7 +207,7 @@ public sealed class CppLentTests {
 
   /// <summary>What node v22 gives for each of <see cref="BigInts"/>.</summary>
   private static readonly (string Name, string Value)[] _bigInts = [("own", "6"), ("handed", "11"), ("kept", "10"), ("slot", "14"), ("object", "1024"), ("global", "5"),
-    ("element", "7"), ("captured", "61"), ("assigned", "60"), ("twice", "34"), ("closure", "4")];
+    ("element", "-7"), ("unsigned64", "7"), ("captured", "61"), ("assigned", "60"), ("twice", "34"), ("closure", "4")];
 
   private static readonly string[] _script = ["own", "handed", "either", "name", "data", "global", "element", "grown", "captured"];
   private static readonly int[] _expected = [3, 6, 3, 41, 52, 6, 4, 45, 51];

@@ -114,6 +114,7 @@ internal sealed partial class PbLowerer {
     PbInteger literal => IntegerLiteral(literal),
     PbFloat literal => FloatLiteral(literal),
     PbString literal => new(new IrStrConst(literal.Value), PbType.String),
+    PbAsmCondition condition => this.AsmCondition(condition),
     PbParenthesized parenthesized => this.Expression(parenthesized.Inner),
     PbName name when this.NullablePlace(name) is not null => this.NullableValue(name),
     PbName name => this.NameValue(name),
@@ -347,7 +348,7 @@ internal sealed partial class PbLowerer {
       if (!left.Type.IsString || !right.Type.IsString)
         throw this.Unresolved(binary.At, $"type mismatch: '{binary.Operator}' of a {left.Type} and a {right.Type}");
       if (op == "+")
-        return new(Concat(left.Expr, right.Expr), PbType.String);
+        return this.Limited(Concat(this.Unlimited(left.Expr), this.Unlimited(right.Expr)));
       if (Relation(op) is { } relation)
         return Comparison(new IrBinary(relation, Intrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, left.Expr, right.Expr), Int32(0)));
       throw this.Mismatch(binary.At, binary.Operator, PbType.String);
@@ -455,14 +456,13 @@ internal sealed partial class PbLowerer {
 
   /// <summary>
   /// pb36's <c>IF(c, a, b)</c> (#4198): the common type of the arms - the wider of two numbers, a string of two
-  /// strings - evaluated only on the side the condition takes. An arm that needs statements first (the
-  /// temporary of an argument passed by reference) makes the whole a branch into a temporary, so those run only
-  /// on their side too.
+  /// strings - evaluated only on the side the condition takes. The statements an arm needs first (the temporary
+  /// of an argument passed by reference) stay with the arm. A constant condition is its arm.
   /// </summary>
   private PbValue Ternary(PbTernary ternary) {
     var before = this.TakePending();
     var condition = this.Condition(ternary.Condition);
-    before.AddRange(this.TakePending());
+    condition = After(this.TakePending(), condition);
     var (whenTrue, truePending) = (this.Expression(ternary.WhenTrue), this.TakePending());
     var (whenFalse, falsePending) = (this.Expression(ternary.WhenFalse), this.TakePending());
     if (whenTrue.Type.IsString != whenFalse.Type.IsString)
@@ -474,11 +474,8 @@ internal sealed partial class PbLowerer {
     var b = this.Converted(whenFalse, type, ternary.At);
     falsePending.AddRange(this.TakePending());
     this._pending = before;
-    if (truePending.Count == 0 && falsePending.Count == 0)
-      return new(new IrConditional(condition, a, b), type);
-    var result = this._scope.NewLocal("PlyIf", type.Ir, Zero(type.Ir));
-    this._pending.Add(new IrIf(condition, new IrBlock([.. truePending, new IrAssign(result, a)]), new IrBlock([.. falsePending, new IrAssign(result, b)])));
-    return new(new IrLocalRef(result), type);
+    (a, b) = (After(truePending, a), After(falsePending, b));
+    return new(condition is IrBinary { Op: IrBinaryOp.NotEqual, Left: IrConst value, Right: IrConst zero } ? value.Value != zero.Value ? a : b : new IrConditional(condition, a, b), type);
   }
 
   /// <summary>The place of a pb36 nullable (#4208) an expression names, or <see langword="null"/>.</summary>
@@ -855,6 +852,11 @@ internal sealed partial class PbLowerer {
     switch (expression) {
       case PbName { Name: var name } when name.StartsWith('%'):
         return null;
+      case PbResult statement:
+        // PowerBASIC 3.50 takes FUNCTION = only in a FUNCTION; elsewhere, in DEF FN too, it is error 446
+        return this._scope.Signature is { IsFunction: true, IsDefFn: false }
+          ? new PbSlotPlace(this._scope.Result!)
+          : throw this.Unresolved(statement.At, "FUNCTION = stands only in a FUNCTION (PowerBASIC's error 446, FUNCTION expected)");
       case PbName name:
         if (this._scope.Signature is { IsFunction: true } function && this._scope.Result is { } result && function.Name.Equals(name.Name, StringComparison.OrdinalIgnoreCase) && this.SuffixMatches(function, name.Suffix))
           return new PbSlotPlace(result);
@@ -976,7 +978,8 @@ internal sealed partial class PbLowerer {
 
   /// <summary>A call of one of the frontend's helpers, whose parameters are all passed by value.</summary>
   private PbValue CallHelper(string name, params PbValue[] arguments) {
-    var helper = this.Helper(name);
+    // the memory of a program that calls the string manager holds the characters of its strings too
+    var helper = this.Helper(this._callsStrings && name is "PlyAsmPeek" or "PlyAsmPoke" or "PlyPeek" or "PlyPoke" or "PlyPeekAt" or "PlyPokeAt" ? name + "S" : name);
     this.Request(helper);
     var lowered = arguments.Select((argument, index) => this.Converted(argument, helper.Parameters[index].Type, default)).ToList();
     return new(new IrCall(helper.IrName, helper.Returns?.Ir ?? IrType.Void, lowered), helper.Returns ?? PbType.Integer);
