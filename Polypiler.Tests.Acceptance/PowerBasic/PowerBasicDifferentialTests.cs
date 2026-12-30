@@ -334,6 +334,204 @@ public sealed class PowerBasicDifferentialTests {
   }
 
   /// <summary>
+  /// #3623: the texts of doubles that are integers by their form - an index plus one up to and past a
+  /// <c>LONG</c>, a negated product that is a <c>QUAD</c> and a negative zero, and 2^53, the largest double
+  /// whose neighbours are integers too - agree with the interpreter's, and the program has no double formatter.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void EcmaTextOfIntegralDoubles_Interpreter_AndCompiledProgram_Agree(string dialect) {
+    IrConst Double(double value) => new(IrType.F64, IrOperators.Bits(IrType.F64, value));
+    IrExpr Text(IrExpr value) => new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [value]);
+    IrExpr Made(IrLocal local) => new IrConvert(IrType.F64, new IrLocalRef(local));
+    var (index, wide, small) = (new IrLocal("index", IrType.I32), new IrLocal("wide", IrType.U32), new IrLocal("small", IrType.U8));
+    var module = new IrModule("Texts", [
+      new IrFunction("Next", true, IrType.String, [index], [], new IrBlock([new IrReturn(Text(new IrBinary(IrBinaryOp.Add, Made(index), Double(1))))])),
+      new IrFunction("Scaled", true, IrType.String, [wide], [], new IrBlock([
+        new IrReturn(Text(new IrUnary(IrUnaryOp.Negate, new IrBinary(IrBinaryOp.Multiply, Made(wide), Double(2097152)))))])),
+      new IrFunction("Edge", true, IrType.String, [small], [], new IrBlock([new IrReturn(Text(new IrBinary(IrBinaryOp.Subtract, Double(9007199254740992), Made(small))))]))]);
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    Assert.That(translated.Files!.Single().Content, Does.Not.Contain("PlyFmtD$"));
+    List<PrototypeCall> calls = [
+      new("Next", [0]), new("Next", [-1]), new("Next", [-2]), new("Next", [int.MaxValue]), new("Next", [int.MinValue]),
+      new("Scaled", [0u]), new("Scaled", [1u]), new("Scaled", [uint.MaxValue]),
+      new("Edge", [(byte)0]), new("Edge", [(byte)1]), new("Edge", [(byte)255])
+    ];
+    // What node's String(x) prints for each of them.
+    string[] node = ["1", "0", "-1", "2147483648", "-2147483647", "0", "-2097152", "-9007199252643840", "9007199254740992", "9007199254740991", "9007199254740737"];
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var position = 0; position < calls.Count; ++position) {
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[position]);
+      if (outcomes[position] != reference || reference != PrototypeFixture.Outcome(node[position], []))
+        mismatches.Add($"{calls[position]}: node {node[position]}, interpreter {reference}, powerbasic {outcomes[position]}");
+    }
+
+    Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
+  }
+
+  /// <summary>
+  /// #3742: the test of a regular expression over one class and ECMA-262 <c>parseInt</c> - white space, signs,
+  /// the <c>0x</c> prefix, every radix's ends, no digits, a radix outside 2 to 36 and numbers past 64 bits - agree with the interpreter.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void RegexClassAndParseInt_Interpreter_AndCompiledProgram_Agree(string dialect) {
+    var s = new IrLocal("s", IrType.String);
+    IrFunction Of(string name, IrType type, IrExpr body) => new(name, true, type, [s], [], new IrBlock([new IrReturn(body)]));
+    IrFunction Test(string name, string pattern) => Of(name, IrType.Bool, RegexOperations.Test(new IrLocalRef(s), pattern, ""));
+    IrFunction Parse(string name, int? radix) => Of(name, IrType.F64,
+      new IrIntrinsic(IrIntrinsicOp.ParseIntEcma, IrType.F64, radix is { } r ? [new IrLocalRef(s), new IrConst(IrType.I32, r)] : [new IrLocalRef(s)]));
+    var module = new IrModule("Texts", [
+      Test("Hex", "^[0-9A-Fa-f]*$"), Test("Two", "^[a-c]{2,}$"), Test("Quote", "[x\"]"), Test("Low", "^[\\x00-\\xa0]*$"),
+      Parse("P", null), Parse("P2", 2), Parse("P10", 10), Parse("P16", 16), Parse("P36", 36), Parse("P1", 1), Parse("P37", 37)
+    ]);
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    string[] texts = ["", "00ff", "0g", "ABCdef09", "a", "ab", "abd", "x", "say \"", "none", "42", "  -17", "+8", "\t\n 12z", "0x1F", "0X1f", "-0x10", "ff", "zz", "101", "102", "Zz", "-0", "-", "9007199254740993", "0x",
+      // Past 64 bits: half a unit of the last place with and without a digit behind it, rounded once in every exact radix.
+      "10000000000000800000000000", "10000000000000800000000001", "10000000000001800000000000", "90071992547409930000000000000000000", "90071992547409930000000000000000001",
+      "1" + new string('0', 52) + "1" + new string('0', 20), "1" + new string('0', 52) + "1" + new string('0', 20) + "1",
+      new string('z', 40), "1" + new string('0', 200)];
+    var calls = texts.SelectMany(text => module.Functions.Select(function => new PrototypeCall(function.Name, [text]))).ToList();
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != reference)
+        mismatches.Add($"{calls[index]}: interpreter {reference}, powerbasic {outcomes[index]}");
+    }
+
+    Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
+  }
+
+  /// <summary>#3743: strings compared by their code units - equal, a proper prefix, the empty string and units above 127, also a variable the other side writes - agree with the interpreter.</summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void StringOrder_Interpreter_AndCompiledProgram_Agree(string dialect) {
+    var a = new IrLocal("a", IrType.String);
+    var b = new IrLocal("b", IrType.String);
+    var held = new IrGlobal("held", IrType.String, new IrStrConst(""));
+    IrIntrinsic Order(IrExpr left, IrExpr right) => new(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [left, right]);
+    var write = new IrCall("Write", IrType.String, [new IrLocalRef(b)]);
+    var module = new IrModule("Order", [
+      new IrFunction("Cmp", true, IrType.I32, [a, b], [], new IrBlock([new IrReturn(Order(new IrLocalRef(a), new IrLocalRef(b)))])),
+      new IrFunction("Write", true, IrType.String, [b], [], new IrBlock([new IrGlobalAssign(held, new IrLocalRef(b)), new IrReturn(new IrLocalRef(b))])),
+      new IrFunction("WrittenRight", true, IrType.I32, [a, b], [], new IrBlock([new IrGlobalAssign(held, new IrLocalRef(a)), new IrReturn(Order(new IrGlobalRef(held), write))])),
+      new IrFunction("WrittenLeft", true, IrType.I32, [a, b], [], new IrBlock([new IrGlobalAssign(held, new IrLocalRef(a)), new IrReturn(Order(write, new IrGlobalRef(held)))]))
+    ]) { Globals = [held] };
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    (string, string)[] pairs = [("a", "b"), ("b", "a"), ("a", "a"), ("", ""), ("", "a"), ("a", ""), ("ab", "abc"), ("abc", "ab"), ("\u00C8", "z"), ("z", "\u00C8"), ("9", "A"), ("\u00FF", "\u0080")];
+    var calls = pairs.SelectMany(pair => new[] { "Cmp", "WrittenRight", "WrittenLeft" }.Select(name => new PrototypeCall(name, [pair.Item1, pair.Item2]))).ToList();
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != reference)
+        mismatches.Add($"{calls[index]}: interpreter {reference}, powerbasic {outcomes[index]}");
+    }
+
+    Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
+  }
+
+  /// <summary>
+  /// #3744: function values without closures - a lambda in a field that captures its object, a lambda that
+  /// captures a parameter, a function of the module, a virtual method bound to its object, a lambda over a
+  /// string, a lambda that makes a lambda, the call of <c>null</c>, a lambda that writes what the operand left of
+  /// its call reads and one that catches in a finally block - agree with the interpreter.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void FunctionValues_Interpreter_AndCompiledProgram_Agree(string dialect) {
+    var imported = Core.Frontends.CSharp.CSharpFrontend.Import("Functions.cs", FunctionValueSource);
+    Assert.That(imported.Module, Is.Not.Null, string.Join("\n", imported.Diagnostics));
+    var module = imported.Module!;
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(module, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    List<PrototypeCall> calls = [
+      new("Sum", [3, 4]), new("Sum", [-1, 0]), new("Values", [5, 6]), new("Values", [-2, 0]), new("Bound", [3, 2]), new("Bound", [0, 9]),
+      new("Text", ["n=", "7"]), new("Text", ["", ""]), new("Nested", [1, 2]), new("Nested", [10, -3]), new("Missing", [1]), new("Missing", [0]),
+      new("Order", [4]), new("Order", [-1]), new("Finally", [2]), new("Finally", [0])
+    ];
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    var mismatches = new List<string>();
+    for (var index = 0; index < calls.Count; ++index) {
+      var reference = PrototypeFixture.InterpretedOutcome(module, calls[index]);
+      if (outcomes[index] != reference)
+        mismatches.Add($"{calls[index]}: interpreter {reference}, powerbasic {outcomes[index]}");
+    }
+
+    Assert.That(mismatches, Is.Empty, translated.Files!.Single().Content);
+  }
+
+  /// <summary>
+  /// #3744: the call of a function value whose middle argument assigns a variable keeps JavaScript's order
+  /// in the compiled program - the callee, the argument left of the assignment, the assignment, then the
+  /// argument right of it - with the values node 22 gives.
+  /// </summary>
+  [TestCase("pb35")]
+  [TestCase("pb36")]
+  public void AnInvokeWithABlockValueArgument_KeepsNodesOrder(string dialect) {
+    var imported = Core.Frontends.JavaScript.JavaScriptFrontend.Import("order.js", InvokeOrderCases.Script);
+    Assert.That(imported.Module, Is.Not.Null, string.Join("\n", imported.Diagnostics));
+    var profile = PowerBasicProfile.Parse("powerbasic/" + dialect);
+    var translated = PowerBasicFixtures.Translate(imported.Module!, profile);
+    Assert.That(translated.Problems, Is.Empty, string.Join("\n", translated.Problems));
+    var calls = InvokeOrderCases.Node.Select(row => new PrototypeCall("ordered", [row.Argument])).ToList();
+    var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
+    var outcomes = PowerBasicDriver.Outcomes(runner, translated.Files!, translated.Module!, translated.Names!, calls, profile.Name);
+    Assert.That(outcomes, Is.EqualTo(InvokeOrderCases.Node.Select(row => row.Value)), translated.Files!.Single().Content);
+  }
+
+  private const string FunctionValueSource = """
+    using System;
+    namespace Functions;
+    public abstract class Shape { public abstract int Area(int k); }
+    public sealed class Square : Shape {
+      private readonly int _side;
+      public Square(int side) { this._side = side; }
+      public override int Area(int k) => k * this._side * this._side;
+    }
+    public sealed class Absorber {
+      private readonly Action<int> _block;
+      public Absorber(Action<int> block) { this._block = block; }
+      public void Feed(int value) { this._block(value); }
+    }
+    public sealed class Summer {
+      private int _sum;
+      private readonly Absorber _absorber;
+      public Summer() { this._absorber = new Absorber(value => this.Add(value)); }
+      private void Add(int value) { this._sum += value; }
+      public void Feed(int value) { this._absorber.Feed(value); }
+      public int Total() => this._sum;
+    }
+    public static class Demo {
+      private static int Twice(int x) => 2 * x;
+      private static int Apply(Func<int, int> f, int x) => f(x);
+      public static int Sum(int a, int b) { var summer = new Summer(); summer.Feed(a); summer.Feed(b); return summer.Total(); }
+      public static int Values(int a, int b) { Func<int, int> add = x => x + a; Func<int, int> twice = Twice; return Apply(add, b) * 1000 + Apply(twice, b); }
+      public static int Bound(int side, int k) { Shape shape = new Square(side); Func<int, int> area = shape.Area; return area(k); }
+      public static string Text(string prefix, string name) { Func<string, string> label = text => prefix + text; return label(name); }
+      public static int Nested(int a, int b) { Func<int, Func<int, int>> adder = x => y => x + y + a; return adder(b)(1); }
+      private static int _count = 1;
+      public static int Order(int a) { _count = 1; Func<int, int> add = x => { _count += x; return x; }; var first = _count + add(a); return first * 100 + _count; }
+      private static int Low(int x) { if (x > 1) throw new ArgumentException("high"); if (x < 0) throw new InvalidOperationException("low"); return x; }
+      public static int Finally(int a) { Func<int, int> quiet = x => { try { return Low(x); } catch (InvalidOperationException) { return -1; } }; try { return Low(a); } finally { quiet(-5); } }
+      public static int Missing(int a) { Func<int, int>? none = a > 0 ? null : Twice; return none!(a); }
+    }
+    """;
+
+  /// <summary>
   /// The lists of the collections fixture (#2546): handles into a store per element type - growth,
   /// insertion, removal, search, copies to and from arrays, lists of strings and of objects, and loops
   /// that see a change of the list - each call with the outcome the C# compiler's build and the

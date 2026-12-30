@@ -85,6 +85,9 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     /// <summary>The type of the receiver of an extension.</summary>
     public IrType? Receiver { get; init; }
 
+    /// <summary>The class an extension is declared in, whose instance is its second receiver, the dispatch receiver (#4301); <see langword="null"/> for one of the file or an object.</summary>
+    public Container? Dispatch { get; init; }
+
   }
 
   /// <summary>A static property: of the file and the module object a constant of the module or a global, of another object or a companion a static field.</summary>
@@ -115,6 +118,10 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   public IrModule Lower(IReadOnlyList<KFile> parsed) {
     parsed = this.Innered(Closeables([.. parsed.Select(Undelegated).Select(this.Singled)]));
     this.FindUnorderedHashes(parsed);
+    foreach (var file in parsed)
+      foreach (var declaration in file.Declarations)
+        if (declaration switch { KClass type => type.Name, KObject single => single.Name, _ => null } is { } name)
+          this._packages.TryAdd(name, file.Package);
     var kotlin = parsed.Count == 1 ? parsed[0]
       : new KFile(parsed[0].Package, [.. parsed.SelectMany(file => file.Imports).Distinct(StringComparer.Ordinal)], [.. parsed.SelectMany(file => file.Declarations)]);
     this._container = this._file;
@@ -457,7 +464,13 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this._this = this.NewLocal("this", IrType.Enum(signature.Owner.Enum!), declare: false);
       parameters.Add(this._this);
     } else if (signature.Kind == Callable.Extension) {
+      if (signature.Dispatch is { } dispatch) {
+        this._dispatch = this.NewLocal("dispatch", dispatch.Enum is { } enumeration ? IrType.Enum(enumeration) : ReferenceOf(dispatch), declare: false);
+        parameters.Add(this._dispatch);
+      }
+
       this._this = this.NewLocal("this", signature.Receiver!, declare: false);
+      this.MarkChar(this._this, function.Receiver);
       parameters.Add(this._this);
       this._extending = true;
       this._extended = this.ContainerOf(signature.Receiver!);

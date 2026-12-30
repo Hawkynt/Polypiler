@@ -131,20 +131,22 @@ internal sealed partial class KotlinLowerer {
   /// which win over them as kotlinc lets them. Nothing changes where there is no receiver.
   /// </summary>
   private Receiver Receiving(IrLocal? self) {
-    var saved = new Receiver(this, this._this, this._extending, this._extended);
+    var saved = new Receiver(this, this._this, this._extending, this._extended, this._dispatch);
     if (self is not null) {
       this._this = self;
       this._extending = true;
       this._extended = this.ContainerOf(self.Type);
+      // The receiver of the extension around the lambda is out of its reach, so the class's members, which come after it, are too.
+      this._dispatch = null;
     }
 
     return saved;
   }
 
   /// <summary>The receiver of the body around a lambda with one, restored when it ends.</summary>
-  private readonly struct Receiver(KotlinLowerer lowerer, IrLocal? self, bool extending, Container? extended) : IDisposable {
+  private readonly struct Receiver(KotlinLowerer lowerer, IrLocal? self, bool extending, Container? extended, IrLocal? dispatch) : IDisposable {
 
-    public void Dispose() => (lowerer._this, lowerer._extending, lowerer._extended) = (self, extending, extended);
+    public void Dispose() => (lowerer._this, lowerer._extending, lowerer._extended, lowerer._dispatch) = (self, extending, extended, dispatch);
 
   }
 
@@ -304,7 +306,8 @@ internal sealed partial class KotlinLowerer {
       this._charLocals.Add(target);
 
     this.Flush(into);
-    into.Add(new IrAssign(target, lowered));
+    // A value that throws, error("…"), is the exception thrown: an assignment has no place for it in C#.
+    into.Add(lowered is IrThrowExpression thrown ? new IrThrow(thrown.Exception) : new IrAssign(target, lowered));
   }
 
   private void PlainReturn(KReturn result, List<IrStmt> into) {
@@ -325,11 +328,58 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, call, "the call of a nullable function value: Kotlin takes f?.invoke(…) there");
 
     var arguments = call.Trailing is { } trailing ? [.. call.Arguments, trailing] : call.Arguments.ToList();
+    if (callee is IrLocalRef { Local: var held } && this._parameterNames.TryGetValue(held, out var names) && arguments.Any(argument => argument is KNamedArgument))
+      return this.InvokeNamed(callee, signature, names, arguments, call);
+
     if (arguments.Count != signature.Parameters.Count || arguments.Any(argument => argument is KNamedArgument))
       throw Refuse(KotlinFrontend.Function, call, $"a function value of {signature.Parameters.Count} parameters takes as many arguments, none of them named");
 
     var function = this.Once(callee, "function");
     var values = arguments.Zip(signature.Parameters).Select(pair => this.Coerce(this.Expression(pair.First, pair.Second), pair.Second, pair.First)).ToList();
+    return new IrInvoke(signature.Result, function, values);
+  }
+
+  /// <summary>
+  /// A call of a local function of a member of a class that names arguments (#4305): each goes to the parameter of
+  /// its name. Where they stand out of the parameters' order, each is evaluated into a temporary first, in the order
+  /// they stand in, as Kotlin evaluates them.
+  /// </summary>
+  private IrExpr InvokeNamed(IrExpr callee, IrFunctionType signature, IReadOnlyList<string> names, List<KExpression> arguments, KCall call) {
+    var given = new KExpression?[names.Count];
+    var order = new List<int>();
+    for (var position = 0; position < arguments.Count; ++position) {
+      var argument = arguments[position];
+      var index = position;
+      if (argument is KNamedArgument named) {
+        index = Enumerable.Range(0, names.Count).FirstOrDefault(candidate => names[candidate] == named.Name, -1);
+        if (index < 0)
+          throw Refuse(KotlinFrontend.Function, named, $"the local function has no parameter '{named.Name}'");
+
+        if (given[index] is not null)
+          throw Refuse(KotlinFrontend.Function, named, $"the argument '{named.Name}' is given twice");
+
+        argument = named.Value;
+      } else if (order.Where((target, at) => target != at).Any()) {
+        throw Refuse(KotlinFrontend.Function, argument, "a positional argument after a named one out of its place");
+      } else if (index >= names.Count) {
+        break;
+      }
+
+      given[index] = argument;
+      order.Add(index);
+    }
+
+    if (order.Count != arguments.Count || given.Any(argument => argument is null))
+      throw Refuse(KotlinFrontend.Function, call, $"a local function of {names.Count} parameters takes an argument for each");
+
+    var function = this.Once(callee, "function");
+    var reordered = order.Where((target, at) => target != at).Any();
+    var values = new IrExpr[names.Count];
+    foreach (var index in order) {
+      var value = this.Coerce(this.Expression(given[index]!, signature.Parameters[index]), signature.Parameters[index], given[index]!);
+      values[index] = reordered ? this.Once(value, names[index]) : value;
+    }
+
     return new IrInvoke(signature.Result, function, values);
   }
 
@@ -386,7 +436,10 @@ internal sealed partial class KotlinLowerer {
           frame.Exit.Hidden = true;
           var body = new List<IrStmt>();
           Body(body);
-          body.Add(new IrBreak());
+          // A body that ends in a throw or a jump has left already.
+          if (!Terminates(body))
+            body.Add(new IrBreak());
+
           return new IrWhile(new IrConst(IrType.Bool, 1), new IrBlock(body));
         });
         return 0;
@@ -442,7 +495,7 @@ internal sealed partial class KotlinLowerer {
         return this.MapNotNull(member, call, lambda);
       case "forEach" or "forEachIndexed" or "map" or "mapIndexed" or "filter" or "filterNot" or "any" or "all" or "none" or "count"
         or "sumOf" or "firstOrNull" or "lastOrNull" or "first" or "last" or "indexOfFirst" or "indexOfLast" or "maxOf" or "minOf"
-        or "maxByOrNull" or "minByOrNull" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending"
+        or "maxByOrNull" or "minByOrNull" or "maxBy" or "minBy" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending"
         or "flatMap":
         return this.Looping(member, call, lambda, others, expected);
       default:
@@ -453,7 +506,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The functions of the library <see cref="HigherOrder"/> inlines.</summary>
   private static readonly HashSet<string> _higherOrder = new(StringComparer.Ordinal) {
     "let", "also", "run", "apply", "takeIf", "takeUnless", "forEach", "forEachIndexed", "map", "mapIndexed", "filter", "filterNot", "any", "all", "none", "count",
-    "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "fold", "joinToString",
+    "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "maxBy", "minBy", "fold", "joinToString",
     "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues", "flatMap"
   };
 
@@ -708,8 +761,10 @@ internal sealed partial class KotlinLowerer {
         result = new IrLocalRef(at);
         break;
       }
-      case "maxOf" or "minOf" or "maxByOrNull" or "minByOrNull": {
+      case "maxOf" or "minOf" or "maxByOrNull" or "minByOrNull" or "maxBy" or "minBy": {
+        // maxBy and minBy give the element itself and throw on an empty receiver, as maxOf does (#4196).
         var by = name.EndsWith("OrNull", StringComparison.Ordinal);
+        var itself = name is "maxBy" or "minBy";
         var type = Result([element]);
         if (!type.IsInteger && !type.IsFloat)
           throw Refuse(KotlinFrontend.Function, lambda, $"{name} of {type} values is outside the imported subset");
@@ -724,8 +779,9 @@ internal sealed partial class KotlinLowerer {
         statements.Add(new IrDeclare(best, new IrConst(type, 0)));
         var any = this.NewLocal("seen", IrType.Bool);
         statements.Add(new IrDeclare(any, new IrConst(IrType.Bool, 0)));
+        // The element chosen so far, none before the first: minBy and maxBy unwrap it once the receiver had one.
         IrLocal? chosen = null;
-        if (by) {
+        if (by || itself) {
           chosen = this.NewLocal("chosen", IrType.Optional(element));
           statements.Add(new IrDeclare(chosen, new IrNone(IrType.Optional(element))));
           Mark(chosen);
@@ -749,7 +805,7 @@ internal sealed partial class KotlinLowerer {
 
         statements.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(any)),
           new IrBlock([new IrThrow(this.NewException(IrExceptionClass.KeyNotFoundException, "Collection is empty."))]), null));
-        result = new IrLocalRef(best);
+        result = chosen is null ? new IrLocalRef(best) : new IrUnwrap(new IrLocalRef(chosen)) { IsTested = true };
         break;
       }
       case "sortedBy" or "sortedByDescending": {
