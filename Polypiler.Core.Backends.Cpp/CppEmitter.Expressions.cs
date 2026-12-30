@@ -917,11 +917,9 @@ public static partial class CppEmitter {
         case IrCollectionOp.ListClear:
           return CppText.Member(args[0], "clear()");
         case IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero:
-          this.UseHelper(CppHelpers.ListIndexOf);
-          return $"({CppHelpers.ListIndexOf}({held}, {args[1]}) >= 0)";
+          return $"({this.SearchOf(collection)}({held}, {args[1]}) >= 0)";
         case IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict:
-          this.UseHelper(CppHelpers.ListIndexOf);
-          return $"{CppHelpers.ListIndexOf}({held}, {args[1]})";
+          return $"{this.SearchOf(collection)}({held}, {args[1]})";
         case IrCollectionOp.MapNew or IrCollectionOp.SetNew:
           return $"{this.HeldTypeOf(collection)}{{}}";
         case IrCollectionOp.MapCount or IrCollectionOp.SetCount:
@@ -951,6 +949,19 @@ public static partial class CppEmitter {
           return CppText.Member(args[0], $"contains({args[1]})");
       }
     }
+
+    /// <summary>The helper that finds an element as a search compares it (#4540): <c>==</c> does where it says the same.</summary>
+    private string SearchOf(IrCollection search) {
+      var element = search.Arguments[0].Type.Element!;
+      var isPlain = search.Op == IrCollectionOp.ListIndexOfStrict || search.Arguments[1] is IrNull or IrNone
+        || !(element.IsFloat || ComparesInside(element)) || (element.IsObject && search.Op == IrCollectionOp.ListIncludesSameValueZero);
+      return isPlain ? this.Helper(CppHelpers.ListIndexOf) : this.Helper(CppHelpers.ValueEquals, CppHelpers.ListIndexOfEquals);
+    }
+
+    /// <summary>Whether two values may be equal though <c>==</c> says no (#4540): a record compares its fields, an optional number what it holds.</summary>
+    private static bool ComparesInside(IrType type) => type.ClassType is { IsRecord: true } || IsOptionalFloat(type);
+
+    private static bool IsOptionalFloat(IrType type) => type is { IsOptional: true, Underlying.IsFloat: true };
 
     /// <summary>
     /// Whether an expression may be written twice (#3382): it names a value that is there already, so that it has no
@@ -1248,6 +1259,8 @@ public static partial class CppEmitter {
         var rv = this.Temp("ply_er");
         return $"[&]() {{ const auto {lv} = {l}; const auto {rv} = {r}; return ({lv} == {rv}) || (std::isnan({lv}) && std::isnan({rv})); }}()";
       }
+      if (eq.Left.Type.IsObject && eq is { Left: not IrNull, Right: not IrNull })
+        return $"{this.Helper(CppHelpers.ValueEquals)}({CppText.Alone(l)}, {CppText.Alone(r)})";
       return $"({CppText.Compared(l)} == {CppText.Compared(r)})";
     }
 

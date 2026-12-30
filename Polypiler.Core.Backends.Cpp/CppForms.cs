@@ -500,7 +500,11 @@ internal sealed partial class CppForms {
         return null;
       case IrStructEquals equality:
         this.VisitAll(equality);
-        this.CompareFields(equality.Left.Type);
+        this.CompareFields(equality.Left.Type, []);
+        return null;
+      case IrGenericEquals equality:
+        this.VisitAll(equality);
+        this.CompareFields(equality.Left.Type, []);
         return null;
       case IrConditional choice:
         return this.Choose(choice);
@@ -568,11 +572,14 @@ internal sealed partial class CppForms {
     }
   }
 
-  /// <summary>Two records are equal where their containers are the same ones.</summary>
-  private void CompareFields(IrType type) {
+  /// <summary>Two records are equal where their containers are the same ones, those of the records in them too (#4540).</summary>
+  private void CompareFields(IrType type, HashSet<IrClassType> seen) {
+    if (type.ClassType is { } record && !(record.IsRecord && seen.Add(record)))
+      return;
+
     foreach (var field in type.StructType?.Fields ?? type.ClassType?.AllFields ?? [])
-      if (field.Type.IsStruct)
-        this.CompareFields(field.Type);
+      if (field.Type.IsStruct || field.Type.IsObject)
+        this.CompareFields(field.Type, seen);
       else
         this.Of(field)?.MarkContainers(CppUse.Identity);
   }
@@ -841,8 +848,10 @@ internal sealed partial class CppForms {
         this.Give(arguments[1], collection!.Key);
         return collection.Element;
       case IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero or IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict:
-        this.Give(arguments[1], collection!.Element);
-        collection.Element?.MarkContainers(CppUse.Identity);
+        // A table that is a view (#4536) has no form.
+        this.Give(arguments[1], collection?.Element);
+        collection?.Element?.MarkContainers(CppUse.Identity);
+        this.CompareFields(arguments[0].Type.Element!, []);
         return form;
       case IrCollectionOp.ListSet or IrCollectionOp.ListInsert:
         this.Give(arguments[2], collection!.Element);

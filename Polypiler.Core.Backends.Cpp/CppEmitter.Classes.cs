@@ -391,6 +391,8 @@ public static partial class CppEmitter {
             this._sourceIncludes.Add("<cmath>");
             text.Append("((this->").Append(fname).Append(" == other.").Append(fname)
               .Append(") || (std::isnan(this->").Append(fname).Append(") && std::isnan(other.").Append(fname).Append(")))");
+          } else if (ComparesInside(field.Type)) {
+            text.Append(this.Helper(CppHelpers.ValueEquals)).Append("(this->").Append(fname).Append(", other.").Append(fname).Append(')');
           } else {
             text.Append("(this->").Append(fname).Append(" == other.").Append(fname).Append(')');
           }

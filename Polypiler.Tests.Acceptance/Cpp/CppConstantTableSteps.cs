@@ -20,7 +20,7 @@ namespace Polypiler.Tests.Acceptance.Cpp;
  Scope(Feature = "C++ names a constant of an enumeration by its member"),
  Scope(Feature = "C++ keeps an array whose length is a named constant in its frame"), Scope(Feature = "C++ proves ranges with the constants of the module"),
  Scope(Feature = "C++ compares an unsigned length as it is"), Scope(Feature = "C++ constructs an array whose length is never negative"),
- Scope(Feature = "C++ casts a number that fits its integer behind two comparisons")]
+ Scope(Feature = "C++ casts a number that fits its integer behind two comparisons"), Scope(Feature = "C++ compares records and numbers as .NET does")]
 public sealed class CppConstantTableSteps : IDisposable {
 
   private readonly string _folder = Directory.CreateTempSubdirectory("polypiler-cpp-tables-").FullName;
