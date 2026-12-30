@@ -203,9 +203,11 @@ public sealed class TypeScriptRunnerCaseTests {
     Assert.That(Codes(Assert.Throws<LanguageRunnerException>(() => runner.RunTests(directory))!.Diagnostics), Is.EqualTo(new[] { "PLY1996" }));
   }
 
-  [Test]
-  public void AFunctionThatNeverReturns_EndsAtTheTimeLimit() {
-    var error = this.Failure(FixtureInput("spin.ts", "spin", "() -> void"), RunnerTesting.Limits(wallTime: TimeSpan.FromSeconds(5)), "");
+  /// <summary>The time limit is reported wherever it falls: before the driver starts, and while the function runs (#2878).</summary>
+  [TestCase(1)]
+  [TestCase(5000)]
+  public void AFunctionThatNeverReturns_EndsAtTheTimeLimit(int milliseconds) {
+    var error = this.Failure(FixtureInput("spin.ts", "spin", "() -> void"), RunnerTesting.Limits(wallTime: TimeSpan.FromMilliseconds(milliseconds)), "");
 
     Assert.That(Codes(error.Diagnostics), Does.Contain("PLY0031"));
   }

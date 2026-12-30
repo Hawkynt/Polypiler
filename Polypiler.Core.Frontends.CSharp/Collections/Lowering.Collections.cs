@@ -35,7 +35,8 @@ internal sealed partial class Lowering {
     var arguments = type is INamedTypeSymbol named ? named.TypeArguments : [];
     IrType collection;
     switch (CollectionName(type)) {
-      case "List`1":
+      case "List`1" or "IReadOnlyList`1" or "IReadOnlyCollection`1" or "IList`1":
+        this._namesListInterface |= IsListInterface(type);
         collection = IrType.List(this.Map(arguments[0], node));
         break;
       case "Dictionary`2":
@@ -88,6 +89,7 @@ internal sealed partial class Lowering {
   /// key or the value of an entry - or <see langword="null"/> where the expression is about no collection.
   /// </summary>
   private IrExpr? CollectionNatural(ExpressionSyntax expression, IrType type) {
+    this.RefuseFilledBuffer(expression);
     switch (expression) {
       case BaseObjectCreationExpressionSyntax { Initializer: { } initializer } when type.IsCollection:
         throw new UnsupportedException(initializer, "a collection initializer other than the value of a variable or a return");
@@ -120,7 +122,7 @@ internal sealed partial class Lowering {
 
   /// <summary>The collection type of an expression, or <see langword="null"/> when it is no collection.</summary>
   private IrType? CollectionOf(ExpressionSyntax expression)
-    => CollectionName(model.GetTypeInfo(expression).Type) is "List`1" or "Dictionary`2" or "HashSet`1"
+    => CollectionName(model.GetTypeInfo(expression).Type) is "List`1" or "IReadOnlyList`1" or "IReadOnlyCollection`1" or "IList`1" or "Dictionary`2" or "HashSet`1"
       && this.Map(model.GetTypeInfo(expression).Type, expression) is { IsCollection: true } type ? type : null;
 
   /// <summary>A member of a collection type as a diagnostic names it: <c>List&lt;int&gt;.Sort</c>.</summary>
@@ -153,7 +155,7 @@ internal sealed partial class Lowering {
     var created = model.GetTypeInfo(creation).Type!;
     var refused = $"new {created.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}({string.Join(", ", arguments.Select(argument => model.GetTypeInfo(argument.Expression).Type?.ToDisplayString()))})";
     if (this.CapacityOf(creation) is not null)
-      throw new UnsupportedException(creation, $"{refused} with a capacity that may be negative or has an effect, where it cannot be checked in front of the statement");
+      throw new UnsupportedException(creation, UncheckedCapacity(refused));
     if (!type.IsList || arguments.Count != 1)
       throw new UnsupportedException(creation, refused);
 
@@ -197,6 +199,7 @@ internal sealed partial class Lowering {
   /// <c>[k] = v</c>; <see langword="null"/> for any other value.
   /// </summary>
   private (IrExpr Value, List<IrStmt> After)? CollectionInitialized(ExpressionSyntax value, List<IrStmt> into, IrLocal? declared) {
+    this.RefuseFilledBuffer(value);
     IrType type;
     IEnumerable<ExpressionSyntax> elements;
     IrExpr start;
@@ -231,6 +234,9 @@ internal sealed partial class Lowering {
       default:
         return null;
     }
+
+    if (this.Map(model.GetTypeInfo(value).ConvertedType, value) is { IsCollection: true } converted && converted != type)
+      throw this.OtherCollection(type, value);
 
     var target = declared ?? (start as IrLocalRef)?.Local ?? this.Local($"$t{this._locals.Count}", type);
     var reference = new IrLocalRef(target);
@@ -302,28 +308,31 @@ internal sealed partial class Lowering {
     var lookup = this.Once(this.Value(key.Expression), into);
     var value = map.Element!;
     IrLocal variable;
+    ISymbol symbol;
     switch (output) {
       case DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax designation }:
-        var symbol = model.GetDeclaredSymbol(designation)!;
+        symbol = model.GetDeclaredSymbol(designation)!;
         variable = this.Local(symbol.Name, value);
         this._variables[symbol] = variable;
         into.Add(new IrDeclare(variable, null));
         break;
       case IdentifierNameSyntax when this.Value(output) is IrLocalRef { Local: var assigned } && assigned.Type == value:
         variable = assigned;
+        symbol = model.GetSymbolInfo(output).Symbol!;
         break;
       default:
         throw new UnsupportedException(output, "an out argument of TryGetValue other than a variable of the value type");
     }
 
     IrStmt[] found = [new IrAssign(variable, CollectionOp(IrCollectionOp.MapGet, map, collection, lookup))];
-    IrStmt[] missing = value.IsString ? [] : [new IrAssign(variable, this.Defaulted(value, output))];
+    var isNulled = value.IsString || value.IsArray || value.IsCollection;
+    if (isNulled && this.IsReadWhereMissing(symbol, conditional, negated ? conditional.Statement : conditional.Else?.Statement))
+      throw new UnsupportedException(output, $"TryGetValue of {(value.IsString ? "a string" : value.IsArray ? "an array" : "a collection")} that is read where the key is missing, which .NET sets to null");
+
+    IrStmt[] missing = isNulled ? [] : [new IrAssign(variable, this.Defaulted(value, output))];
     var then = this.Body(conditional.Statement).Statements;
     IReadOnlyList<IrStmt> otherwise = conditional.Else is null ? [] : this.Body(conditional.Else.Statement).Statements;
     var (whenFound, whenMissing) = negated ? (otherwise, then) : (then, otherwise);
-    if (value.IsString && whenMissing.Count > 0)
-      throw new UnsupportedException(output, "TryGetValue of a string that is read where the key is missing, which .NET sets to null");
-
     var test = CollectionOp(IrCollectionOp.MapContainsKey, map, collection, lookup);
     var present = new IrBlock([.. found, .. whenFound]);
     var absent = new IrBlock([.. missing, .. whenMissing]);
@@ -333,11 +342,45 @@ internal sealed partial class Lowering {
     return true;
   }
 
+  /// <summary>
+  /// Whether the out variable of a <c>TryGetValue</c> may be read, before it is written, with the null .NET gives it
+  /// where the key is missing (#3745), as the data flow of the compiler tells.
+  /// </summary>
+  /// <param name="variable">The variable.</param>
+  /// <param name="conditional">The <c>if</c> the call is the condition of.</param>
+  /// <param name="missing">What runs where the key is missing, or <see langword="null"/>.</param>
+  /// <returns><see langword="false"/> only where no such read is.</returns>
+  private bool IsReadWhereMissing(ISymbol variable, IfStatementSyntax conditional, StatementSyntax? missing) {
+    var whole = model.Inner.AnalyzeDataFlow(conditional)!;
+    // A closure may read it at any time.
+    if (whole.Captured.Contains(variable, SymbolEqualityComparer.Default))
+      return true;
+
+    var isReadBehind = whole.DataFlowsOut.Contains(variable, SymbolEqualityComparer.Default);
+    if (missing is null)
+      return isReadBehind;
+
+    var flow = model.Inner.AnalyzeDataFlow(missing)!;
+    if (flow.DataFlowsIn.Contains(variable, SymbolEqualityComparer.Default))
+      return true;
+
+    // A throw or a return reaches the catch and finally blocks of a try the variable outlives.
+    if (isReadBehind && conditional.Ancestors().OfType<TryStatementSyntax>().Any(attempt => variable.DeclaringSyntaxReferences.Any(reference => !attempt.Span.Contains(reference.Span))))
+      return true;
+
+    if (!isReadBehind || flow.AlwaysAssigned.Contains(variable, SymbolEqualityComparer.Default))
+      return false;
+
+    var leaving = model.Inner.AnalyzeControlFlow(missing)!;
+    // A break or a continue leaves the scope of a variable the call declares, not that of any other.
+    var isDeclared = variable.DeclaringSyntaxReferences.Any(reference => conditional.Condition.Span.Contains(reference.Span));
+    return leaving.EndPointIsReachable || leaving.ExitPoints.Any(exit => exit is not ReturnStatementSyntax && !(isDeclared && exit is BreakStatementSyntax or ContinueStatementSyntax));
+  }
+
   /// <summary>The default value of a type, as .NET gives it to an out variable: zero, false, the default struct, null.</summary>
   private IrExpr Defaulted(IrType type, SyntaxNode node)
     => type.IsStruct ? this.Default(type, node)
       : type.IsObject ? new IrNull(type)
-      : type.IsCollection ? throw new UnsupportedException(node, $"the default value of {type}, which is null")
       : new IrConst(type, type.IsFloat ? IrOperators.Bits(type, 0.0) : 0);
 
   /// <summary>

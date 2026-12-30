@@ -524,6 +524,346 @@ public sealed class PerlEcmaOperationsTests {
   }
 
   /// <summary>
+  /// <c>x - 2^64</c>, the second half of <c>BigInt.asIntN(64, x)</c> as <c>OpCodes.ToLong</c> writes it (#4027): of a
+  /// plain integer at or above 2^63 the difference fits 64 bits, so no <c>Math::BigInt</c> is made; of anything else
+  /// it is the exact difference as before. A constant that fits 64 bits is plain and subtracts natively anyway.
+  /// </summary>
+  [Test]
+  public void MinusTwoToTheSixtyFour_OfAPlainIntegerAtOrAboveTwoToTheSixtyThree_MakesNoMathBigInt() {
+    var a = L("a", IrType.BigInt);
+    var module = new IrModule("Longs", [
+      Function("long", IrType.BigInt, [a], new IrReturn(Bin(IrBinaryOp.Subtract, R(a), new IrBigConst(BigInteger.Pow(2, 64))))),
+      Function("half", IrType.BigInt, [a], new IrReturn(Bin(IrBinaryOp.Subtract, R(a), new IrBigConst(BigInteger.Pow(2, 63))))),
+      Function("beyond", IrType.BigInt, [a], new IrReturn(Bin(IrBinaryOp.Subtract, R(a), new IrBigConst(BigInteger.Pow(2, 64) + 1))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    var source = Emit(module);
+    Assert.That(source, Does.Contain("return _ply_bi_sub_2_64($a_, $_ply_big_0);"), "x - 2^64");
+    Assert.That(source, Does.Contain("return _ply_bi_sub($a_, 9223372036854775808);"), "a constant that fits is plain");
+    Assert.That(source, Does.Contain("return _ply_bi_sub($a_, $_ply_big_1);"), "any other constant beyond 64 bits");
+    RunPerl(source, "Longs", """
+      my $made = 0;
+      { no warnings 'redefine'; my $new = \&Math::BigInt::new; *Math::BigInt::new = sub { $made++; goto &$new }; }
+      sub B { my $value = Math::BigInt->new($_[0]); $made = 0; $value }
+      sub check { my ($got, $want, $what, $big, $makes) = @_;
+        die "$what: got $got, want $want\n" unless "$got" eq "$want";
+        die "$what: " . (ref $got ? 'a' : 'no') . " Math::BigInt\n" if !!ref($got) != !!$big;
+        die "$what: $made Math::BigInt made\n" if $made && !$makes;
+        $made = 0; }
+      check(Longs::long(18446744073709551615), '-1', '2^64 - 1', 0, 0);
+      check(Longs::long(9223372036854775808), '-9223372036854775808', '2^63', 0, 0);
+      check(Longs::long(9223372036854775809), '-9223372036854775807', 'just above 2^63', 0, 0);
+      check(Longs::long(9223372036854775807), '-9223372036854775809', 'just below 2^63', 1, 1);
+      check(Longs::long(0), '-18446744073709551616', 'zero', 1, 1);
+      check(Longs::long(-5), '-18446744073709551621', 'a negative integer', 1, 1);
+      check(Longs::long(B('36893488147419103232')), '18446744073709551616', 'a Math::BigInt beyond', 1, 1);
+      check(Longs::long(B('18446744073709551617')), '1', 'a Math::BigInt that fits after', 0, 1);
+      check(Longs::half(18446744073709551615), '9223372036854775807', '2^63 subtracted', 0, 0);
+      check(Longs::half(0), '-9223372036854775808', '2^63 from zero: -2^63 stays a Math::BigInt, as the native bounds and _ply_bi_norm keep it out', 1, 1);
+      check(Longs::beyond(18446744073709551615), '-2', '2^64 + 1 subtracted', 0, 1);
+      """);
+  }
+
+  /// <summary>
+  /// A shift to the right of a negative <c>Math::BigInt</c> floors (#4028) as <c>-((-x - 1) &gt;&gt; n) - 1</c>, a shift of
+  /// a value that is not negative: <c>brsft</c> of a negative value goes through <c>to_bin</c>, a binary string of the
+  /// whole number, which is quadratic in its length.
+  /// </summary>
+  [Test]
+  public void ShiftRightOfANegativeMathBigInt_Floors_WithoutItsBinaryString() {
+    var a = L("a", IrType.BigInt);
+    var n = L("n", IrType.I32);
+    var module = new IrModule("Shifts", [
+      Function("shr", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftRight, R(a), R(n))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    RunPerl(Emit(module), "Shifts", """
+      my $strings = 0;
+      { no warnings 'redefine'; my $to_bin = \&Math::BigInt::to_bin; *Math::BigInt::to_bin = sub { $strings++; goto &$to_bin }; }
+      sub B { Math::BigInt->new($_[0]) }
+      sub check { my ($got, $want, $what, $big) = @_;
+        die "$what: got $got, want $want\n" unless "$got" eq "$want";
+        die "$what: " . (ref $got ? 'a' : 'no') . " Math::BigInt\n" if !!ref($got) != !!$big;
+        die "$what: $strings binary strings\n" if $strings; }
+      check(Shifts::shr(B('-1180591620717411303429'), 3), '-147573952589676412929', '-(2^70 + 5) >> 3 floors', 1);
+      check(Shifts::shr(B('-1'), 5), '-1', '-1 >> 5', 0);
+      check(Shifts::shr(B('-18446744073709551616'), 64), '-1', '-2^64 >> 64', 0);
+      check(Shifts::shr(B('-18446744073709551617'), 64), '-2', '-(2^64 + 1) >> 64', 0);
+      check(Shifts::shr(B('-1180591620717411303424'), 200), '-1', 'more bits than the value has', 0);
+      check(Shifts::shr(B('-1180591620717411303424'), 0), '-1180591620717411303424', 'by nothing', 1);
+      check(Shifts::shr(B('-1180591620717411303424'), -2), '-4722366482869645213696', 'a negative count shifts left', 1);
+      check(Shifts::shr(B('1180591620717411303429'), 3), '147573952589676412928', 'a value that is not negative', 1);
+      check(Shifts::shr(-5, 1), '-3', 'a plain negative integer', 0);
+      """);
+  }
+
+  /// <summary>
+  /// A shift of a <c>Math::BigInt</c> shifts its magnitude with the library behind it, <c>_lsft</c> or <c>_rsft</c>, and
+  /// makes the result once (#4046): through the methods each step pays <c>objectify</c>, the NaN and infinity tests and
+  /// <c>round</c>, many times the cost of the shift itself.
+  /// </summary>
+  [Test]
+  public void ShiftOfAMathBigInt_ShiftsItsMagnitude_WithoutTheMethods() {
+    var a = L("a", IrType.BigInt);
+    var n = L("n", IrType.I32);
+    var module = new IrModule("Shifts", [
+      Function("shr", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftRight, R(a), R(n)))),
+      Function("shl", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftLeft, R(a), R(n))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    RunPerl(Emit(module), "Shifts", """
+      my $methods = 0;
+      { no warnings 'redefine';
+        for my $name (qw(brsft blsft bneg bdec binc)) {
+          my $method = \&{"Math::BigInt::$name"};
+          no strict 'refs';
+          *{"Math::BigInt::$name"} = sub { $methods++; goto &$method };
+        } }
+      sub B { Math::BigInt->new($_[0]) }
+      sub check { my ($got, $want, $what, $big) = @_;
+        die "$what: got $got, want $want\n" unless "$got" eq "$want";
+        die "$what: " . (ref $got ? 'a' : 'no') . " Math::BigInt\n" if !!ref($got) != !!$big;
+        die "$what: $methods method calls\n" if $methods; }
+      check(Shifts::shr(B('1329227995784915872903807060280356921'), 32), '309485009821345068724781056', '2^120 + 12345 >> 32', 1);
+      check(Shifts::shl(B('1329227995784915872903807060280356921'), 32), '5708990770823839524233143877798033566902255616', '2^120 + 12345 << 32', 1);
+      check(Shifts::shr(B('-1329227995784915872903807060280356921'), 32), '-309485009821345068724781057', '-(2^120 + 12345) >> 32 floors', 1);
+      check(Shifts::shl(B('-1329227995784915872903807060280356921'), 32), '-5708990770823839524233143877798033566902255616', '-(2^120 + 12345) << 32', 1);
+      check(Shifts::shr(B('-1'), 5), '-1', '-1 >> 5', 0);
+      check(Shifts::shr(B('-18446744073709551616'), 64), '-1', '-2^64 >> 64', 0);
+      check(Shifts::shr(B('-18446744073709551617'), 64), '-2', '-(2^64 + 1) >> 64', 0);
+      check(Shifts::shr(B('1180591620717411303424'), 200), '0', 'more bits than the value has', 0);
+      check(Shifts::shr(B('-1180591620717411303424'), 200), '-1', 'more bits than a negative value has', 0);
+      check(Shifts::shr(B('1180591620717411303424'), 0), '1180591620717411303424', 'by nothing', 1);
+      check(Shifts::shl(1, 64), '18446744073709551616', '1 << 64', 1);
+      check(Shifts::shl(-1, 70), '-1180591620717411303424', '-1 << 70', 1);
+      check(Shifts::shr(-5, 1), '-3', 'a plain negative integer', 0);
+      """);
+  }
+
+  /// <summary>
+  /// Math::BigInt::Calc keeps decimal limbs: its binary shifts work out <c>2 ** n</c> on every call
+  /// (#4056). A shift divides or multiplies by a power worked out once per count.
+  /// </summary>
+  [Test]
+  public void ShiftOfAMathBigInt_WorksOutEachPowerOfTwoOnce() {
+    var a = L("a", IrType.BigInt);
+    var n = L("n", IrType.I32);
+    var module = new IrModule("Powers", [
+      Function("shr", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftRight, R(a), R(n)))),
+      Function("shl", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftLeft, R(a), R(n))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    RunPerl(Emit(module), "Powers", """
+      my $powers = 0;
+      { no warnings 'redefine'; no strict 'refs';
+        Math::BigInt->bzero();
+        my $lib = Math::BigInt->config('lib');
+        my $pow = \&{"${lib}::_pow"};
+        *{"${lib}::_pow"} = sub { $powers++; goto &$pow }; }
+      sub B { Math::BigInt->new($_[0]) }
+      sub check { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      for (1 .. 2) {
+        check(Powers::shr(B('1329227995784915872903807060280356921'), 32), '309485009821345068724781056', '2^120 + 12345 >> 32');
+        check(Powers::shl(B('1329227995784915872903807060280356921'), 32), '5708990770823839524233143877798033566902255616', '2^120 + 12345 << 32');
+        check(Powers::shr(B('-1329227995784915872903807060280356921'), 32), '-309485009821345068724781057', '-(2^120 + 12345) >> 32 floors');
+        check(Powers::shl(B('-1329227995784915872903807060280356921'), 32), '-5708990770823839524233143877798033566902255616', '-(2^120 + 12345) << 32');
+      }
+      check(Powers::shr(B('-18446744073709551617'), 64), '-2', '-(2^64 + 1) >> 64');
+      check(Powers::shr(B('18446744073709551617'), 1), '9223372036854775808', '2^64 + 1 >> 1');
+      check(Powers::shl(B('-18446744073709551617'), 1), '-36893488147419103234', '-(2^64 + 1) << 1');
+      check(Powers::shr(B('1180591620717411303424'), 200), '0', 'more bits than the value has');
+      check(Powers::shr(B('-1180591620717411303424'), 200), '-1', 'more bits than a negative value has');
+      die "$powers powers of two for 4 counts\n" if $powers > 4;
+      """);
+  }
+
+  /// <summary>
+  /// A shift whose result the size of the value decides works out no power of two (#4056): zero stays zero, and a shift
+  /// to the right by more bits than the value has gives 0 or -1, as node does, whatever the count.
+  /// </summary>
+  [TestCase("shl(0, 1000000000)", "0")]
+  [TestCase("shr(B('1180591620717411303424'), 2147483647)", "0")]
+  [TestCase("shr(B('-1180591620717411303424'), 2147483647)", "-1")]
+  [TestCase("shr(B('1180591620717411303424'), 70)", "1")]
+  [TestCase("shr(B('1180591620717411303424'), 71)", "0")]
+  [TestCase("shr(B('-1180591620717411303424'), 70)", "-1")]
+  [TestCase("shr(B('-1180591620717411303425'), 70)", "-2")]
+  [TestCase("shr(B('9999999999999999999999'), 73)", "1")]
+  [TestCase("shr(B('9999999999999999999999'), 87)", "0")]
+  [TestCase("shr(B('9999999999999999999999'), 88)", "0")]
+  [TestCase("shr(B('-9999999999999999999999'), 88)", "-1")]
+  public void ShiftOfAMathBigInt_ByAnyCount_IsDecidedByTheSizeOfTheValue(string call, string expected)
+    => RunPerl(Emit(ShiftModule()), "Shifts", $$"""
+      alarm 20;
+      sub B { Math::BigInt->new($_[0]) }
+      my $got = Shifts::{{call}};
+      die "got $got\n" unless "$got" eq '{{expected}}';
+      """);
+
+  /// <summary>
+  /// The powers of two are kept for counts up to 4096 (#4056): a loop over ever larger counts would hold every power it
+  /// ever made.
+  /// </summary>
+  [Test]
+  public void ShiftOfAMathBigInt_KeepsThePowersOfSmallCountsAlone()
+    => RunPerl(Emit(ShiftModule()), "Shifts", """
+      my $value = Math::BigInt->new('1180591620717411303424');
+      for my $count (4095, 4096, 4097, 5000) {
+        my $there = Shifts::shl($value, $count);
+        die "$count: not a round trip\n" unless Shifts::shr($there, $count) == $value;
+      }
+      my $kept = join ',', sort { $a <=> $b } keys %Shifts::_ply_bi_pow2;
+      die "kept $kept\n" unless $kept eq '4095,4096';
+      """);
+
+  private static IrModule ShiftModule() {
+    var a = L("a", IrType.BigInt);
+    var n = L("n", IrType.I32);
+    return new IrModule("Shifts", [
+      Function("shr", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftRight, R(a), R(n)))),
+      Function("shl", IrType.BigInt, [a, n], new IrReturn(Bin(IrBinaryOp.ShiftLeft, R(a), R(n))))
+    ]);
+  }
+
+  /// <summary>
+  /// A product beyond 64 bits multiplies the magnitudes in the library of Math::BigInt, without
+  /// <c>new</c>, <c>bmul</c> and <c>round</c> (#4057); a result inside the plain bounds stays plain.
+  /// </summary>
+  [Test]
+  public void ProductBeyondSixtyFourBits_MultipliesTheMagnitudes_WithoutTheMethods() {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var module = new IrModule("Products", [
+      Function("mul", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Multiply, R(a), R(b))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    RunPerl(Emit(module), "Products", """
+      my $methods = 0;
+      { no warnings 'redefine'; no strict 'refs';
+        for my $name (qw(bmul new copy)) {
+          my $method = \&{"Math::BigInt::$name"};
+          *{"Math::BigInt::$name"} = sub { $methods++; goto &$method };
+        } }
+      sub check { my ($got, $want, $what, $big) = @_;
+        die "$what: got $got, want $want\n" unless "$got" eq "$want";
+        die "$what: " . (ref $got ? 'a' : 'no') . " Math::BigInt\n" if !!ref($got) != !!$big;
+        die "$what: $methods method calls\n" if $methods; }
+      # The first product of the run, before Math::BigInt has made a value and loaded its library.
+      my $first = Products::mul(4611686018427387904, -5764607523034234880);
+      $methods = 0;
+      check($first, '-26584559915698317458076141205606891520', '2^62 * -(5 * 2^60) first', 1);
+      check(Products::mul(4611686018427387904, -5764607523034234880), '-26584559915698317458076141205606891520', '2^62 * -(5 * 2^60)', 1);
+      my %big = map { $_ => Math::BigInt->new($_) } ('-1180591620717411303424', '1329227995784915872903807060280356921');
+      $methods = 0;
+      check(Products::mul(3, $big{'1329227995784915872903807060280356921'}), '3987683987354747618711421180841070763', 'plain times a Math::BigInt', 1);
+      check(Products::mul(4294967296, 4294967296), '18446744073709551616', '2^32 * 2^32', 1);
+      check(Products::mul(-4294967296, 2147483648), '-9223372036854775808', '-2^63 stays a Math::BigInt', 1);
+      check(Products::mul(4294967296, 4294967295), '18446744069414584320', 'below 2^64 stays plain', 0);
+      check(Products::mul($big{'-1180591620717411303424'}, $big{'-1180591620717411303424'}), '1393796574908163946345982392040522594123776', 'Math::BigInt times Math::BigInt', 1);
+      check(Products::mul(0, $big{'-1180591620717411303424'}), '0', 'zero times a negative Math::BigInt', 0);
+      check(Products::mul($big{'1329227995784915872903807060280356921'}, -1), '-1329227995784915872903807060280356921', 'Math::BigInt times -1', 1);
+      check(Products::mul(6, 7), '42', 'plain', 0);
+      """);
+  }
+
+  /// <summary>
+  /// A sum or difference beyond 64 bits adds or subtracts the magnitudes in the library of
+  /// Math::BigInt, without <c>new</c>, <c>badd</c>, <c>bsub</c> and <c>round</c> (#4063); a result inside
+  /// the plain bounds stays plain.
+  /// </summary>
+  [Test]
+  public void SumAndDifferenceBeyondSixtyFourBits_UseTheMagnitudes_WithoutTheMethods() {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var module = new IrModule("Sums", [
+      Function("plus", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Add, R(a), R(b)))),
+      Function("minus", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Subtract, R(a), R(b))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    RunPerl(Emit(module), "Sums", """
+      my $methods = 0;
+      { no warnings 'redefine'; no strict 'refs';
+        for my $name (qw(badd bsub new copy)) {
+          my $method = \&{"Math::BigInt::$name"};
+          *{"Math::BigInt::$name"} = sub { $methods++; goto &$method };
+        } }
+      sub check { my ($got, $want, $what, $big) = @_;
+        die "$what: got $got, want $want\n" unless "$got" eq "$want";
+        die "$what: " . (ref $got ? 'a' : 'no') . " Math::BigInt\n" if !!ref($got) != !!$big;
+        die "$what: $methods method calls\n" if $methods; }
+      # The first sum of the run, before Math::BigInt has made a value and loaded its library.
+      my $first = Sums::plus(18446744073709551615, 1);
+      $methods = 0;
+      check($first, '18446744073709551616', '2^64 - 1 + 1 first', 1);
+      my %big = map { $_ => Math::BigInt->new($_) }
+        ('-26584559915698317458076141205606891520', '3987683987354747618711421180841070763', '18446744073709551616');
+      $methods = 0;
+      my ($x, $y) = ($big{'-26584559915698317458076141205606891520'}, $big{'3987683987354747618711421180841070763'});
+      check(Sums::plus($x, $y), '-22596875928343569839364720024765820757', 'opposite signs, the first larger', 1);
+      check(Sums::plus($y, $x), '-22596875928343569839364720024765820757', 'opposite signs, the second larger', 1);
+      check(Sums::minus($x, $y), '-30572243903053065076787562386447962283', 'a difference of opposite signs', 1);
+      check(Sums::minus($y, $x), '30572243903053065076787562386447962283', 'the other way', 1);
+      check(Sums::plus($x, $x), '-53169119831396634916152282411213783040', 'equal signs', 1);
+      check(Sums::plus($x, 12345), '-26584559915698317458076141205606879175', 'a Math::BigInt and a plain integer', 1);
+      check(Sums::minus(-12345, $y), '-3987683987354747618711421180841083108', 'a plain integer and a Math::BigInt', 1);
+      check(Sums::minus($big{'18446744073709551616'}, 1), '18446744073709551615', 'back to plain', 0);
+      check(Sums::minus(-9223372036854775807, 1), '-9223372036854775808', '-2^63 stays a Math::BigInt', 1);
+      check(Sums::minus($x, $x), '0', 'x - x', 0);
+      check(Sums::plus($y, Sums::minus(0, $y)), '0', 'x + -x', 0);
+      check(Sums::plus(6, 7), '13', 'plain', 0);
+      """);
+  }
+
+  /// <summary>A sum or a difference brings only the helpers it calls: <c>_ply_bi_norm</c> is not among them any more (#4063).</summary>
+  [TestCase(IrBinaryOp.Add, "_ply_bi_add")]
+  [TestCase(IrBinaryOp.Subtract, "_ply_bi_sub")]
+  public void SumAndDifference_BringOnlyTheHelpersTheyCall(IrBinaryOp op, string helper) {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var text = Emit(new IrModule("Sums", [Function("f", IrType.BigInt, [a, b], new IrReturn(Bin(op, R(a), R(b))))]));
+    Assert.Multiple(() => {
+      foreach (var name in new[] { helper, "_ply_bi_sum", "_ply_bi_parts", "_ply_bi_of_mag" })
+        Assert.That(text, Does.Contain($"sub {name} {{"));
+      Assert.That(text, Does.Not.Contain("sub _ply_bi_norm {"));
+    });
+  }
+
+  /// <summary>
+  /// The remainder of two finite doubles with a divisor other than zero goes to fmod after one test in
+  /// plain arithmetic, without the four POSIX tests (#4058); the other operands give what node gives.
+  /// </summary>
+  [Test]
+  public void RemainderOfFiniteDoubles_GoesToFmod_WithoutThePosixTests() {
+    var a = L("a", IrType.F64);
+    var b = L("b", IrType.F64);
+    var module = new IrModule("Rems", [
+      Function("modBy", IrType.F64, [a, b], new IrReturn(Bin(IrBinaryOp.Remainder, R(a), R(b))))
+    ]);
+    RunPerl(Emit(module), "Rems", """
+      my $tests = 0;
+      { no warnings 'redefine'; no strict 'refs';
+        for my $name (qw(isnan isinf)) {
+          my $test = \&{"POSIX::$name"};
+          *{"POSIX::$name"} = sub { $tests++; goto &$test };
+        } }
+      sub is { my ($got, $want, $what) = @_; die "$what: got $got, want $want\n" unless "$got" eq "$want"; }
+      sub bits { unpack('H*', pack('d>', $_[0])) }
+      is(Rems::mod_by(7, 3), 1, '7 % 3');
+      is(Rems::mod_by(-7, 3), -1, '-7 % 3');
+      is(Rems::mod_by(5.5, 2), 1.5, '5.5 % 2');
+      die "-0 % 1\n" unless bits(Rems::mod_by(-1e-300 * 1e-300, 1)) eq '8000000000000000';
+      die "$tests POSIX tests for finite operands\n" if $tests;
+      my $inf = 9**9**9;
+      for ([5, 0, 'x % 0'], [$inf, 2, 'Infinity % 2'], [-$inf, 2, '-Infinity % 2'], [$inf - $inf, 1, 'NaN % 1'], [1, $inf - $inf, '1 % NaN']) {
+        my $r = Rems::mod_by($_->[0], $_->[1]);
+        die "$_->[2]: got $r, want NaN\n" unless $r != $r;
+      }
+      is(Rems::mod_by(2, $inf), 2, '2 % Infinity');
+      is(Rems::mod_by(-2, -$inf), -2, '-2 % -Infinity');
+      """);
+  }
+
+  /// <summary>
   /// The remainder of doubles by a finite constant other than zero is C's fmod, written directly; by
   /// zero or by a variable the helper decides. The results are node's of the same operations.
   /// </summary>

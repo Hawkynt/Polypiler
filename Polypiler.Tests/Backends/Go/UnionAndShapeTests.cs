@@ -185,6 +185,26 @@ public sealed class UnionAndShapeTests {
       Assert.That(Run(module, profile, calls.Select(call => (call.Function, call.Arguments.Select(argument => argument.ToString(System.Globalization.CultureInfo.InvariantCulture))))), Is.EqualTo(expected), profile);
   }
 
+  /// <summary>The union of a BigInt and a Number (#3015), and a list of them of which one element is the Number 0, on every profile.</summary>
+  [Test, Category("Slow")]
+  public void TheBigNumberCases_ComputeWhatTheInterpreterComputes_OnEveryProfile() {
+    var module = BigNumberUnionCases.Module();
+    var calls = BigNumberUnionCases.Calls();
+    var expected = calls.Select(call => UnionCases.Expected(module, call.Function, call.Arguments));
+    foreach (var profile in InstalledProfiles())
+      Assert.That(Run(module, profile, calls.Select(call => (call.Function, call.Arguments.Select(argument => argument.ToString(System.Globalization.CultureInfo.InvariantCulture))))), Is.EqualTo(expected), profile);
+  }
+
+  /// <summary>A new array of a union of an integer, a double or a truth value first holds that member's zero in every element (#3015).</summary>
+  [Test, Category("Slow")]
+  public void TheFreshUnionArrays_ComputeWhatTheInterpreterComputes_OnEveryProfile() {
+    var module = FreshUnionCases.Module();
+    var calls = FreshUnionCases.Calls();
+    var expected = calls.Select(call => UnionCases.Expected(module, call.Function, call.Arguments));
+    foreach (var profile in InstalledProfiles())
+      Assert.That(Run(module, profile, calls.Select(call => (call.Function, call.Arguments.Select(argument => argument.ToString(System.Globalization.CultureInfo.InvariantCulture))))), Is.EqualTo(expected), profile);
+  }
+
   /// <summary>Test design 5: a record written through an alias is read through the original, as the IR shares it.</summary>
   [Test, Category("Slow")]
   public void TheShapes_ComputeWhatTheInterpreterComputes_OnEveryProfile() {

@@ -210,8 +210,9 @@ internal static class PbFileHelpers {
     ' carriage return, which takes a line feed right after it along; a line feed anywhere else is part of
     ' the line. The keyboard - standard input, the file 0 - also ends a line at a line feed, and keeps at
     ' most 252 characters of it, dropping the rest. A field skips the blanks, tabs and line feeds before
-    ' it. One that opens with a quote runs to the closing quote, across line ends, and takes the blanks and
-    ' then the comma or the line end after it along; whatever else follows is the next field. One without
+    ' it, of the keyboard no line feed, which ends an empty line there. One that opens with a quote runs to
+    ' the closing quote, across line ends but for the keyboard's, and takes the blanks and then the comma
+    ' or the line end after it along; whatever else follows is the next field. One without
     ' quotes runs to a comma or the end of its line, drops its tabs and line feeds and keeps its trailing
     ' blanks. A file at its end is error 62, and one written in sequence is always at its end for reading.
     FUNCTION PlyFField$(BYVAL n AS LONG, BYVAL whole AS LONG)
@@ -237,25 +238,28 @@ internal static class PbFileHelpers {
       ELSE
         DO WHILE p < size
           c = PLYCODE(d, p)
-          IF c <> 32 AND c <> 9 AND c <> 10 THEN EXIT DO
+          IF c <> 32 AND c <> 9 AND (c <> 10 OR n = 0) THEN EXIT DO
           INCR p
         LOOP
-        IF p < size AND PLYCODE(d, p) = 34 THEN
+        ' a blank here is the end of the file, so a quote is one still to read
+        IF c = 34 THEN
           INCR p
           DO WHILE p < size
             c = PLYCODE(d, p)
             INCR p
-            IF c = 34 THEN EXIT DO
+            IF c = 34 OR (n = 0 AND (c = 10 OR c = 13)) THEN EXIT DO
             t = t + PLYCHAR$(c)
           LOOP
-          DO WHILE p < size
-            c = PLYCODE(d, p)
-            IF c <> 32 AND c <> 9 THEN EXIT DO
-            INCR p
-          LOOP
-          IF p < size THEN
-            c = PLYCODE(d, p)
-            IF c = 44 OR c = 13 OR (c = 10 AND n = 0) THEN INCR p
+          IF c = 34 THEN
+            DO WHILE p < size
+              c = PLYCODE(d, p)
+              IF c <> 32 AND c <> 9 THEN EXIT DO
+              INCR p
+            LOOP
+            IF p < size THEN
+              c = PLYCODE(d, p)
+              IF c = 44 OR c = 13 OR (c = 10 AND n = 0) THEN INCR p
+            END IF
           END IF
         ELSE
           DO WHILE p < size
