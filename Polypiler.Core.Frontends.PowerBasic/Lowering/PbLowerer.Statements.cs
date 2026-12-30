@@ -835,33 +835,12 @@ internal sealed partial class PbLowerer {
     ];
   }
 
-  /// <summary>
-  /// pb36's <c>DIM x [AS type] = value</c> (#4143): the variable, of the type of the value where it names none, as
-  /// PB-Compiler's binder declares it (<c>42</c> an <c>INTEGER</c>, <c>100000</c> a <c>LONG</c>, <c>K% + 1</c> a
-  /// <c>LONG</c>, <c>1 / 3</c> a <c>SINGLE</c>; see <see cref="InferredKind"/>), then the value stored into it.
-  /// </summary>
-  private void Initialize(PbVariable variable, PbExpr initializer, List<IrStmt> into) {
-    if (variable.Inferred) {
-      var kind = this.InferredKind(initializer);
-      if (kind is PbKind.Record or PbKind.Asciiz)
-        throw this.Unsupported(variable.At, "DIM x = value of a record or an ASCIIZ string");
-      // a fixed-length string makes one of its length
-      var type = kind == PbKind.Fixed
-        ? new PbTypeRef("STRING", new PbInteger(this.Expression(initializer).Type.Length, "", false, 1, variable.At), variable.At)
-        : new PbTypeRef(kind.ToString().ToUpperInvariant(), null, variable.At);
-      this.TakePending();
-      variable = variable with { Type = type };
-      this._scope.DeclareVariable(new PbDeclared(variable, this.TypeOf(variable.Name, "", type, variable.At)), false);
-    }
-
-    this.Lower(new PbAssign(new PbName(variable.Name, variable.Suffix, variable.At), initializer, variable.At), into);
-  }
-
   /// <summary><c>DIM</c> of a dynamic array allocates it; <c>REDIM</c> allocates it anew, <c>PRESERVE</c> keeping the elements that fit.</summary>
   private void Dim(PbDim dim, List<IrStmt> into) {
     foreach (var variable in dim.Variables) {
       if (variable.Initializer is { } initializer) {
-        this.Initialize(variable, initializer, into);
+        // pb36's DIM x [AS type] = value (#4143): the scope has declared the variable, here it takes its value
+        this.Lower(new PbAssign(new PbName(variable.Name, variable.Suffix, variable.At), initializer, variable.At), into);
         continue;
       }
 

@@ -63,6 +63,71 @@ public sealed class PowerBasicInitializedDeclarationTests {
   public void AnInitializer_SetsTheDeclaration(string program, string expected)
     => Assert.That(Run(program), Is.EqualTo(expected));
 
+  // the variables of the main program that a procedure shares, whose type is their value's
+  [TestCase("DECLARE SUB S\nDIM G = 5\nCALL S\nPRINT G\nSUB S\n SHARED G\n G = G + 2.6\nEND SUB\n", " 8", TestName = "Shared_AnInteger")]
+  [TestCase("DIM G = 100000\nCALL S\nPRINT G\nSUB S\n SHARED G\n G = G / 3\nEND SUB\n", " 33333", TestName = "Shared_ALong")]
+  [TestCase("DIM G = \"ab\"\nCALL S\nPRINT G\nSUB S\n SHARED G\n G = G + \"c\"\nEND SUB\n", "abc", TestName = "Shared_AString")]
+  [TestCase("DIM F AS STRING * 3\nF = \"abc\"\nDIM G = F\nT\nPRINT G\nSUB T\n SHARED G\n G = \"xyzzy\"\nEND SUB\n", "xyz", TestName = "Shared_AFixedString")]
+  [TestCase("DIM G = H%(2)\nCALL S\nPRINT G\nSUB S\n SHARED G\n G = G + 2.6\nEND SUB\nFUNCTION H%(BYVAL N%) = N% * 2\n", " 7", TestName = "Shared_TheResultOfAFunction")]
+  [TestCase("DIM A = 5\nDIM G = A * 2\nT\nPRINT G\nSUB T\n SHARED G\n G = G / 3\nEND SUB\n", " 3", TestName = "Shared_AValueOfAnother")]
+  [TestCase("SUB T\n SHARED G\n G = G / 3\nEND SUB\nDIM K% = 7\nDIM G = K% + 1\nT\nPRINT G\n", " 3", TestName = "Shared_AfterTheProcedure")]
+  [TestCase("DIM G = 5\nCALL S\nCALL T\nPRINT G\nSUB S\n SHARED G\n G = G + 2.6\nEND SUB\nSUB T\n SHARED G\n G = G * 2\nEND SUB\n", " 16", TestName = "Shared_ByTwoProcedures")]
+  [TestCase("DIM A = 1, B = 100000\nT\nPRINT A; B\nSUB T\n SHARED A, B\n A = 2.6 : B = B / 7\nEND SUB\n", " 3  14286", TestName = "Shared_TwoOfOneSharedStatement")]
+  [TestCase("DIM G = 5\nPRINT F%(2)\nFUNCTION F%(BYVAL N%)\n SHARED G\n F% = G * N%\nEND FUNCTION\n", " 10", TestName = "Shared_ReadByAFunction")]
+  [TestCase("T\nPRINT 1\nSUB T\n SHARED G\n PRINT G\n DIM L = G\n L = 2.6\n PRINT L\nEND SUB\nDIM G = 5\nT\n", " 0\n 3\n 1\n 5\n 3", TestName = "Shared_TypesAnotherInitializer")]
+  [TestCase("DIM A() = {1, 100000}\nT\nPRINT A(0); A(1)\nSUB T\n SHARED A()\n A(0) = 70000\nEND SUB\n", " 70000  100000", TestName = "Shared_AnArrayOfNumbers")]
+  [TestCase("DIM A() = {\"x\", \"y\"}\nT\nPRINT A(0); A(1)\nSUB T\n SHARED A()\n A(0) = \"zz\"\nEND SUB\n", "zzy", TestName = "Shared_AnArrayOfStrings")]
+  [TestCase("DIM X = 5\nCALL T\nCALL U\nPRINT X\nSUB T\n DIM X = 100000\n PRINT X\nEND SUB\nSUB U\n DIM X = \"s\"\n PRINT X\nEND SUB\n", " 100000\ns\n 5", TestName = "ANameOfTwoProcedures_IsTheirOwn")]
+  public void AnInferredVariable_IsTheOneAProcedureShares(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  [TestCase("DIM K = 100000\nDIM A() = {K, 1}\nA(1) = 2.6\nPRINT A(0); A(1)\n", " 100000  3", TestName = "AnArray_OfAnInferredVariable")]
+  [TestCase("DIM A() = {1, 2}\nDIM X = A(1)\nX = 2.6\nPRINT X\n", " 3", TestName = "AVariable_OfAnInferredArray")]
+  [TestCase("DIM X = Y\nDIM Y AS LONG\nY = 70000\nX = 2.6\nPRINT X; Y\n", " 3  70000", TestName = "AVariable_DeclaredBelow")]
+  [TestCase("DIM X = Y\nDIM Y AS STRING\nY = \"q\"\nPRINT \"[\"; X; \"]\"; Y\n", "[]q", TestName = "AString_DeclaredBelow")]
+  [TestCase("DIM A = 1\nDIM B = A + 1\nDIM C = B * 1.5#\nC = 1/3\nPRINT A; B; C\n", " 1  2  .333333333333333", TestName = "AChainOfThree")]
+  public void AValue_TakesTheTypesOfTheVariablesItNames(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  /// <summary>
+  /// PowerBASIC's own meaning where pbc 5db87d64 differs: it refuses a <c>LOOP</c> condition that names a variable of
+  /// the body, keeps the variables of the main program from a <c>DEF FN</c>, and drops <c>AS SHARED</c> before a value.
+  /// </summary>
+  [TestCase("DIM N% = 0\nDO\n N% = N% + 1\n DIM X = N%\nLOOP WHILE X < 3\nPRINT X; N%\n", " 3  3", TestName = "ALoopCondition_ReadsTheVariableOfItsBody")]
+  [TestCase("DO\n DIM X = 5\nLOOP UNTIL X > 3\nPRINT X\n", " 5", TestName = "ALoopCondition_EndsTheLoop")]
+  [TestCase("DIM K = 100000\nDEF FNA(X) = X + K\nK = 2.6\nPRINT FNA(1)\n", " 4", TestName = "ADefFn_ReadsTheVariable")]
+  [TestCase("DIM G AS SHARED INTEGER = 5\nCALL S\nPRINT G\nSUB S\n PRINT G\n G = 2.6\nEND SUB\n", " 5\n 3", TestName = "AsShared_IsSeenByAProcedure")]
+  public void AnInferredVariable_IsOneInItsScope(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
+  [TestCase("DIM X = 5\nDIM X = 6\nPRINT X\n", "already declared", TestName = "Refused_TwoInitializers")]
+  [TestCase("DIM X AS LONG\nDIM X = 5\nPRINT X\n", "already declared", TestName = "Refused_ADimWithATypeBefore")]
+  [TestCase("DIM X = 4\nDIM X AS INTEGER\nPRINT X\n", "already declared", TestName = "Refused_ADimWithATypeAfter")]
+  [TestCase("DIM X = 5, X = 6\nPRINT X\n", "already declared", TestName = "Refused_TwoInOneDim")]
+  [TestCase("IF 1 THEN\n DIM X = 5\nELSE\n DIM X = 7\nEND IF\nPRINT X\n", "already declared", TestName = "Refused_OneInEachBranch")]
+  [TestCase("X = 1.5\nPRINT X\nDIM X = 5\nX = 2.6\nPRINT X\n", "already declared", TestName = "Refused_AnAssignmentBefore")]
+  [TestCase("DIM X = X + 1\nPRINT X\n", "already declared", TestName = "Refused_ItsOwnValue")]
+  [TestCase("DIM X% = X% + 1\nPRINT X%\n", "already declared", TestName = "Refused_ItsOwnValueWithASuffix")]
+  [TestCase("DIM A = B, B = 2\nPRINT A; B\n", "already declared", TestName = "Refused_AValueBeforeIt")]
+  [TestCase("X = 2\nDIM X AS LONG = 5\nPRINT X\n", "already declared", TestName = "Refused_AnAssignmentBeforeATypedOne")]
+  [TestCase("INPUT X\nDIM X = 5\nPRINT X\n", "already declared", TestName = "Refused_AnInputBefore")]
+  [TestCase("OPEN \"Z.TXT\" FOR OUTPUT AS #1\nPRINT #1, \"4\"\nCLOSE #1\nOPEN \"Z.TXT\" FOR INPUT AS #1\nINPUT #1, X\nDIM X = 5\nPRINT X\n", "already declared", TestName = "Refused_AnInputOfAFileBefore")]
+  [TestCase("WRITE X\nDIM X = 5\nPRINT X\n", "already declared", TestName = "Refused_AWriteBefore")]
+  [TestCase("PRINT USING \"##\"; X\nDIM X = 5\nPRINT X\n", "already declared", TestName = "Refused_APrintUsingBefore")]
+  [TestCase("FOR X = 1 TO 2\nNEXT\nDIM X = 5\nPRINT X\n", "already declared", TestName = "Refused_ALoopCounterBefore")]
+  [TestCase("FOR I% = 1 TO 2\n IF I% = 2 THEN PRINT X\n DIM X = 5\nNEXT\n", "already declared", TestName = "Refused_AReadAboveInTheLoop")]
+  [TestCase("CALL S(3)\nSUB S(N AS INTEGER)\n DIM N = 5\n PRINT N\nEND SUB\n", "already declared", TestName = "Refused_AParameter")]
+  [TestCase("FUNCTION F(BYVAL N%)\n DIM F = 5\nEND FUNCTION\nPRINT F(1)\n", "already declared", TestName = "Refused_TheFunctionItself")]
+  [TestCase("SUB T\n STATIC X\n DIM X = 5\n PRINT X\nEND SUB\nT\n", "already declared", TestName = "Refused_AStatic")]
+  [TestCase("DIM G = 5\nT\nPRINT G\nSUB T\n SHARED G\n DIM G = 7\n PRINT G\nEND SUB\n", "already declared", TestName = "Refused_AShared")]
+  [TestCase("X% = 4\nDIM X = 5\nPRINT X; X%\n", "with the suffix of the value's type", TestName = "Refused_TheSuffixBefore")]
+  [TestCase("DIM X = 5\nDIM X% = 6\nPRINT X; X%\n", "with the suffix of the value's type", TestName = "Refused_TheSuffixDeclared")]
+  [TestCase("X! = 2\nDIM X = 1.5\nPRINT X; X!\n", "with the suffix of the value's type", TestName = "Refused_TheSuffixOfASingle")]
+  public void AnInitializerOfANameInUse_IsRefused(string program, string message) {
+    var result = Import(program, "pb36");
+    Assert.That((result.Module, result.Diagnostics.Count > 0 && result.Diagnostics[0].Message.Contains(message)), Is.EqualTo(((IrModule?)null, true)));
+  }
+
   [Test]
   public void ADimWithoutInitializer_IsPb35Too()
     => Assert.That(Run("DIM X\nX = 4\nPRINT X\n", "pb35"), Is.EqualTo(" 4"));
