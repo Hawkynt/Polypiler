@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Polypiler.Core.IR;
@@ -165,6 +166,22 @@ public static partial class CppEmitter {
     /// <summary>Whether an integer is divided by a constant that never traps (#4130): neither zero nor, where the smallest number has no opposite, minus one.</summary>
     private static bool IsDividedByConstant(IrBinary binary) => binary is { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder, Type: { IsInteger: true, IsEnum: false } }
       && CppNamedNumbers.Of(binary.Right) is { } by && by != 0 && by != -1;
+
+    /// <summary>The divisions that stand behind a test of their divisor for zero.</summary>
+    private readonly HashSet<IrExpr> _tested = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// The division in <c>b == 0 || a % b != c</c> or <c>b != 0 &amp;&amp; a % b == c</c> that never traps (#4460): nothing writes
+    /// between the test and the division, and the dividend is not the smallest number, which has no quotient by minus one.
+    /// </summary>
+    private static IrBinary? TestedDivision(IrBinary condition)
+      => condition is { Op: IrBinaryOp.LogicalOr or IrBinaryOp.LogicalAnd, Left: IrBinary { Right: IrConst { Value: 0, Type.IsInteger: true } } test, Right: IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual, Left: IrBinary { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder, Type: { IsInteger: true, IsEnum: false } } division } }
+        && test.Op == (condition.Op == IrBinaryOp.LogicalOr ? IrBinaryOp.Equal : IrBinaryOp.NotEqual) && test.Left.Equals(division.Right)
+        && IrTree.Nodes(division).All(node => node is IrFieldLoad || IrPurity.IsSideEffectFreeNode(node)) && IsAboveTheLeast(division.Left) ? division : null;
+
+    /// <summary>Whether an integer is never the smallest one of its type, by what it is: unsigned, a length, or a narrower one.</summary>
+    private static bool IsAboveTheLeast(IrExpr value) => !value.Type.IsSigned || value is IrArrayLength or IrCollection { Op: IrCollectionOp.ListCount } or IrIntrinsic { Op: IrIntrinsicOp.StrLength }
+      or IrBinary { Op: IrBinaryOp.And, Right: IrConst { Value: >= 0 } } || (value is IrConvert { Operand.Type: { IsInteger: true } narrower } && narrower.Bits < value.Type.Bits);
 
     /// <summary>A quotient or a remainder by a constant, which C++ truncates as the IR does.</summary>
     private string EmitDivision(IrBinary binary) {

@@ -804,7 +804,9 @@ A remainder of whole numbers is one of integers where it is converted to an inte
 ([#4316](https://github.com/Hawkynt/Polypiler/issues/4316), by the rules of `GoIntegerRemainders`), as neither sees the
 sign of a `-0`. A divisor that may be 0 makes a NaN: as an index that throws, and `ply_rem` throws as well, though
 `std::domain_error` for `std::overflow_error`, so that a module that asks for a library class of exceptions keeps the
-conversion. `a % b !== 0` is `(b == 0) || ((a % b) != 0)`. Read by `ToInt32` the NaN is 0, for which `IrIntegralFloats` has a
+conversion. `a % b !== 0` is `(b == 0) || ((a % b) != 0)`. In C++ `a` and `b` may read fields and lengths of objects known not
+to be `null` there ([#4460](https://github.com/Hawkynt/Polypiler/issues/4460)), `this.data.length % this.size !== 0` behind a line
+that has read the length; of any other object the read may throw, ahead of the test. Read by `ToInt32` the NaN is 0, for which `IrIntegralFloats` has a
 choice already.
 
 A remainder kept in a variable is an integer where nothing tells its `-0` from 0
