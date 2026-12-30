@@ -114,7 +114,7 @@ public static partial class JvmEmitter {
         this.Code.EmitLoad(slot, listType);
         this.Code.EmitInvoke(JvmOpcode.Invokevirtual, ArrayListClass, "size", "()I", 0, VType.Int);
         this.Code.EmitBranch(JvmOpcode.IfIcmpge, end);
-        this.EmitStoreLocalValue(loop.Element!, () => {
+        this.EmitBegin(loop.Element!, () => {
           this.Code.EmitLoad(slot, listType);
           this.Code.EmitLoad(index, VType.Int);
           this.Code.EmitInvoke(JvmOpcode.Invokevirtual, ArrayListClass, "get", "(I)Ljava/lang/Object;", 1, VType.Object(this.Pool.AddClass("java/lang/Object")));
@@ -122,7 +122,7 @@ public static partial class JvmEmitter {
           if (loop.Element.Type.IsStruct)
             this._owner.EmitStructCopyCall(this.Code, loop.Element.Type.StructType!);
         });
-        this._controls.Push((end, next, this._finallyBlocks.Count));
+        this._controls.Push((end, next, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.MarkLabel(next);

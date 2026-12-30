@@ -163,17 +163,25 @@ public static partial class CppEmitter {
     };
 
     /// <summary>Whether an integer is divided by a constant that never traps (#4130): neither zero nor, where the smallest number has no opposite, minus one.</summary>
-    private static bool IsDividedByConstant(IrBinary binary) => binary is { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder, Type: { IsInteger: true, IsEnum: false }, Right: IrConst { Value: not 0 and var by } }
-      && !(by == -1 && binary.Type.IsSigned);
+    private static bool IsDividedByConstant(IrBinary binary) => binary is { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder, Type: { IsInteger: true, IsEnum: false } }
+      && CppNamedNumbers.Of(binary.Right) is { } by && by != 0 && by != -1;
 
     /// <summary>A quotient or a remainder by a constant, which C++ truncates as the IR does.</summary>
     private string EmitDivision(IrBinary binary) {
-      var (type, by) = (binary.Type, ((IrConst)binary.Right).Value);
+      var type = binary.Type;
+      if (binary.Right is not IrConst { Value: var by })
+        return this.InTypeOfDividend(binary, this.EmitExpr(binary.Right));
+
       // A short literal leaves the result in the type of the dividend.
       var isShort = type.Bits == 32 || (type.IsSigned ? by is > int.MinValue and <= int.MaxValue : by is > 0 and <= uint.MaxValue);
       var divisor = this.EmitExpr(isShort ? new IrConst(type.IsSigned ? IrType.I32 : IrType.U32, by) : binary.Right);
+      return this.InTypeOfDividend(binary, divisor, isShort);
+    }
+
+    /// <summary>A division by what C++ takes no other type from, in the type of the IR.</summary>
+    private string InTypeOfDividend(IrBinary binary, string divisor, bool isShort = true) {
       var text = $"({this.EmitExpr(Promoted(binary.Left) ?? binary.Left)} {IntegerOperator(binary.Op)} {divisor})";
-      return isShort && IsExact(binary.Left) ? text : this.Cast(type, text);
+      return isShort && IsExact(binary.Left) ? text : this.Cast(binary.Type, text);
     }
 
     /// <summary>A shift count modulo the width: C++ leaves any other undefined.</summary>

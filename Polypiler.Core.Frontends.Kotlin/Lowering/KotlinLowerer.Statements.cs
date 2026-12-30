@@ -583,6 +583,9 @@ internal sealed partial class KotlinLowerer {
       return (variable.Local.Type, value => new IrAssign(variable.Local, value));
     }
 
+    if (this.ReceiverHas(name) is not null)
+      throw Refuse(KotlinFrontend.Function, name, $"the assignment to '{name.Name}' of the receiver of an extension is outside the imported subset");
+
     if (this.PropertyPlace(name) is { } place)
       return place;
 

@@ -791,6 +791,94 @@ std::int32_t b0 = sbox_whole(r0, (w >> 24) & 255u);
 return (((static_cast<std::uint32_t>(b0) << 24) | …
 ```
 
+What is left is asked from the other side as in Go ([#4264](https://github.com/Hawkynt/Polypiler/issues/4264)): `CppWordNumbers`
+holds a number in 32 bits where every read of it is a word, or every value written to it is an integer of one type. Three
+things differ from Go. A sum, a difference or a product of integers is a whole number by the ranges of its variables
+(`CppWholeTrees`): `j * 8` below `j < 8` is one, a product with a factor below zero is not, since it may be `-0`. A parameter
+whose function keeps its signature is converted once where the function begins, if that saves conversions; a constructor and
+the code of a library begin as they did. And a number is weighed with those it is written to and from, so that one conversion
+more at the end of a chain does not keep the chain. `CppFrameCopies` makes another copy, `compress_words_frames`, for the
+calls that give such a copy an array of the frame while another call gives it one of the heap.
+A field is followed too where nobody but the module names it ([#4292](https://github.com/Hawkynt/Polypiler/issues/4292)): it
+is private or internal, or its name begins with an underscore, it is behind no property, and no closure reads or writes it.
+`this._state = (this._state ^ (this._state << 13)) >>> 0` is `this->state ^= this->state << 13;`; `this.length` stays a `double`.
+
+```cpp
+// blake3.js, the mixing function, before
+static void g_frames(std::array<double, 16>& state, …) {
+  ply_at(state, a) = static_cast<double>(static_cast<std::uint32_t>(ply_to_int32(ply_at(state, a))) + (static_cast<std::uint32_t>(ply_to_int32(ply_at(state, b))) + mx));
+  ply_at(state, d) = static_cast<double>(std::rotr(static_cast<std::uint32_t>(ply_to_int32(ply_at(state, d))) ^ static_cast<std::uint32_t>(ply_to_int32(ply_at(state, a))), 16));
+// after
+static void g_words(std::array<std::uint32_t, 16>& state, …) {
+  ply_at(state, a) += ply_at(state, b) + mx;
+  ply_at(state, d) = std::rotr(ply_at(state, d) ^ ply_at(state, a), 16);
+```
+
+The elements of a copy are numbers of their own ([#4351](https://github.com/Hawkynt/Polypiler/issues/4351)): `[...s]`, a list made of
+an array and an array made of a list write each element of the one to the other, so that `s` may hold words where the copy is
+kept as numbers, and a copy may hold words of an array a caller gives. Where the two types differ a private function
+`converted0` copies and converts, which counts as a conversion in a loop; a copy that only words are read of takes `ToInt32` or
+`ToUint32` of any number. The function a frontend writes for `[...bytes]` gives each call the type it asks for. A slice and a
+copy of a new array have the type of their source. Views that are made where they are used are followed: `s.fill(0)`, a slice,
+the parts of `[...a, ...b]`. A loop that appends all of the words to a list of doubles is one `insert`.
+
+```cpp
+// gost.js, a step of Kuznyechik, before
+void l_transformation(const std::shared_ptr<std::vector<double>>& state) { …
+  x = static_cast<double>(static_cast<std::uint32_t>(ply_to_int32(x)) ^ this->gf_multiply(static_cast<std::uint32_t>(ply_to_int32(ply_at(*state, i))), …));
+… round_keys->push_back(std::make_shared<std::vector<double>>(left->begin(), left->end()));
+// after
+void l_transformation(const std::shared_ptr<std::vector<std::uint32_t>>& state) { …
+  x ^= this->gf_multiply(ply_at(*state, i), …);
+… round_keys->push_back(converted1(left));
+```
+
+A copy that is read as a fraction keeps its doubles, and so does an array that is kept itself, `kept.push(s)`.
+
+A counter below a bound of type `double` is bounded by the time as in Go ([#4315](https://github.com/Hawkynt/Polypiler/issues/4315)):
+`CppWholeNumbers` runs once more behind the conditions, the passes and the checks, and takes one call to run a statement at
+most 2^48 times, three days at one a nanosecond. Go takes twice as many; with 2^48 a step of 16, the block of most
+ciphers, stays below 2^53, one of 32 does not. All loops around a statement share that time. The variable has 64 bits, and
+is an integer only where something reads it as one.
+
+A remainder of whole numbers is one of integers where it is converted to an integer or compared
+([#4316](https://github.com/Hawkynt/Polypiler/issues/4316), by the rules of `GoIntegerRemainders`), as neither sees the
+sign of a `-0`. A divisor that may be 0 makes a NaN: as an index that throws, and `ply_rem` throws as well, though
+`std::domain_error` for `std::overflow_error`, so that a module that asks for a library class of exceptions keeps the
+conversion. `a % b !== 0` is `(b == 0) || ((a % b) != 0)`. Read by `ToInt32` the NaN is 0, for which `IrIntegralFloats` has a
+choice already.
+
+A remainder kept in a variable is an integer where nothing tells its `-0` from 0
+([#4331](https://github.com/Hawkynt/Polypiler/issues/4331)). `CppZeroSigns` follows every read: a comparison and a conversion
+to an integer do not, `+`, `-`, `*`, `%`, a negation, `floor`, `trunc` and a choice hand it on to what reads them, and so does a
+write to another `f64` variable; a division, a call, a field, an element, a `return` and a closure see it. Behind
+`p = p % 64` it is known that `-64 < p < 64`, so that `p -= 32` stays in 32 bits. A copy that returns an array it also returns
+to others has another one for the frames, `rotl64_whole_frames`.
+
+```cpp
+// keyak.js, the rotation of a 64-bit word in two halves, before
+double positions_0 = static_cast<double>(positions);
+positions_0 = std::fmod(positions_0, 64.0);
+if (positions_0 < 32.0) {
+  lane = {((low << (ply_to_int32(positions_0) & 31)) | (high >> (ply_to_int32(32.0 - positions_0) & 31))), …};
+// after
+std::int32_t positions_0 = positions;
+positions_0 = positions_0 % 64;
+if (positions_0 < 32) {
+  lane = {((low << (positions_0 & 31)) | (high >> (static_cast<std::int32_t>(32u - static_cast<std::uint32_t>(positions_0)) & 31))), …};
+```
+
+It stays a `double` where the sign is asked for, `1 / r < 0` behind `r = n % 8`, and where the divisor may be 0.
+
+```cpp
+// groestl.js, the mixing of a column, before
+for (double col = 0.0; col < this->cols; ++col) {
+  … ply_at(column, ply_float_to_int<std::int32_t, true>(std::fmod(static_cast<double>(row_2) + static_cast<double>(k), static_cast<double>(ply_c_rows))))
+// after
+for (std::int64_t col = 0LL; static_cast<double>(col) < this->cols; ply_pre_inc(col)) {
+  … column[(row_2 + k) % ply_c_rows]
+```
+
 What the emitter knows of the variables goes further ([#3612](https://github.com/Hawkynt/Polypiler/issues/3612)):
 `CppProvenRanges` asks `RangeAnalysis` for the state at every statement, and where the exact result is an `i32`, a sum,
 a difference or a product of 32 bits has the operator of `std::int32_t`, a conversion from 64 bits loses its test and is

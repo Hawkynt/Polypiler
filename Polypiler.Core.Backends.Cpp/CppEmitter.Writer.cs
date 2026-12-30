@@ -46,6 +46,7 @@ public static partial class CppEmitter {
 
     /// <summary>What is known not to be <c>null</c> where it is read.</summary>
     private CppPresence _presence = null!;
+    private CppThrows _throws = null!;
 
     /// <summary>The loop being written as one call, in front of which its containers are read.</summary>
     private IrStmt? _appending;
@@ -76,6 +77,7 @@ public static partial class CppEmitter {
         this.ReportUnsupportedConstruct(construct);
       });
       this._module = module;
+      this._joins = CppJoins.Written(module);
       this._exceptions = new(module);
       foreach (var (function, construct) in this._exceptions.Refusals) {
         this._currentFunction = function;
@@ -102,6 +104,7 @@ public static partial class CppEmitter {
       this._isWide = CppTextUnits.IsWide(module, this._carried);
       this._frames = new(module, this._tables, this._forms);
       this._presence = new(module, this._order.Receivers);
+      this._throws = new(module, this._presence.Holds);
       this._fronts = new(module);
       this._proven = new(module);
       this.AssignTypesAndMembers(module);
@@ -109,7 +112,7 @@ public static partial class CppEmitter {
       this.AssignConstantsAndGlobals(module);
 
       var freeFunctions = module.Functions
-        .Where(f => !this._classFunctionOwners.ContainsKey(f.Name) && !this._interfaceFunctionNames.Contains(f.Name) && !this._fronts.IsEmptied(f))
+        .Where(f => !this._classFunctionOwners.ContainsKey(f.Name) && !this._interfaceFunctionNames.Contains(f.Name) && !this._fronts.IsEmptied(f) && !this._joins.Contains(f.Name))
         .ToList();
 
       // Emit header declarations
@@ -156,14 +159,16 @@ public static partial class CppEmitter {
 
     private string BuildHeader(string ns, SortedSet<string> includes, StringBuilder body) {
       var text = new StringBuilder();
+      var library = this.LibraryExceptions();
       text.Append("#pragma once\n\n");
       foreach (var inc in includes)
         text.Append("#include ").Append(inc).Append('\n');
       if (includes.Count > 0)
         text.Append('\n');
       text.Append("namespace ").Append(ns).Append(" {\n\n");
+      text.Append(library);
       foreach (var helperName in CppHelpers.Order.Where(this._headerHelpers.Contains))
-        text.Append(CppHelpers.Get(helperName, this._isWide).Code).Append("\n\n");
+        text.Append(this.HelperCode(helperName)).Append("\n\n");
       text.Append(body);
       text.Append("} // namespace ").Append(ns).Append('\n');
       return text.ToString();
@@ -190,7 +195,7 @@ public static partial class CppEmitter {
       if (usedHelpers.Count > 0) {
         text.Append("namespace {\n\n");
         foreach (var helperName in usedHelpers)
-          text.Append(CppHelpers.Get(helperName, this._isWide).Code).Append("\n\n");
+          text.Append(this.HelperCode(helperName)).Append("\n\n");
         text.Append("} // namespace\n\n");
       }
 
@@ -241,6 +246,7 @@ public static partial class CppEmitter {
         }
       }
 
+      this.AssignLibraryExceptions(takenTypes);
       this.PrepareClassesAndInterfaces(module);
     }
 
@@ -339,8 +345,8 @@ public static partial class CppEmitter {
       text.Append("extern \"C\" {\n");
       foreach (var fn in unique) {
         var ret = fn.ReturnType.Representation == IrType.Void ? "void" : this.ForeignCppType(fn.ReturnType, fn.Result, inHeader);
-        var parms = string.Join(", ", fn.Parameters.Select(p =>
-          $"{this.ForeignCppType(p.Type, p.Marshal, inHeader)} {CppNaming.Identifier(p.Name, "p")}"));
+        var parms = string.Join(", ", fn.Parameters.Zip(CppNaming.Parameters(fn.Parameters.Select(parameter => parameter.Name)), (p, name) =>
+          $"{this.ForeignCppType(p.Type, p.Marshal, inHeader)} {name}"));
         text.Append("  ").Append(ret).Append(' ').Append(fn.Symbol).Append('(').Append(parms).Append(");\n");
       }
       text.Append("}\n\n");
@@ -455,6 +461,7 @@ public static partial class CppEmitter {
     private string FormatFunctionSignature(IrFunction fn, string cppName, bool inHeader, bool withParamNames, int skipParams = 0) {
       var ret = this.CppType(fn.ReturnType, inHeader, this._forms.ResultOf(fn));
       var modes = this._forms.Modes(fn);
+      var names = CppNaming.Parameters(fn.Parameters.Skip(skipParams).Select(parameter => parameter.Name));
       var sb = new StringBuilder();
       sb.Append(ret).Append(' ').Append(cppName).Append('(');
       var first = true;
@@ -465,7 +472,7 @@ public static partial class CppEmitter {
         var p = fn.Parameters[i];
         sb.Append(this.FormatParamType(fn, p, modes[i], inHeader));
         if (withParamNames)
-          sb.Append(' ').Append(CppNaming.Identifier(p.Name, "p"));
+          sb.Append(' ').Append(names[i - skipParams]);
       }
       sb.Append(')');
       return sb.ToString();
@@ -597,7 +604,7 @@ public static partial class CppEmitter {
     private string FormatParamType(IrFunction fn, IrLocal parameter, ParamMode mode, bool inHeader) {
       // The parameter names the exception of the caller, whatever its class is.
       if (CppExceptions.IsException(parameter.Type))
-        return $"const {this.ExceptionCppType(parameter.Type.ClassType!, inHeader)}&";
+        return $"const {this.ReferredException(parameter.Type.ClassType!, inHeader)}&";
 
       var baseType = this.CppType(parameter.Type, inHeader, this._forms.Of(fn.Name, parameter));
       return mode switch {

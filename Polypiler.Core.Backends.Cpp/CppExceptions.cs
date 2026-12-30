@@ -22,6 +22,7 @@ internal sealed class CppExceptions {
   private readonly HashSet<IrClassType> _bases = new(ReferenceEqualityComparer.Instance);
 
   private readonly HashSet<IrClassType> _plain = new(ReferenceEqualityComparer.Instance);
+  private readonly HashSet<IrClassType> _asked = new(ReferenceEqualityComparer.Instance);
   private readonly HashSet<object> _rethrown = new(ReferenceEqualityComparer.Instance);
   private readonly HashSet<IrDeclare> _named = new(ReferenceEqualityComparer.Instance);
   private readonly HashSet<(string Function, IrLocal Caught)> _changed = [];
@@ -96,6 +97,12 @@ internal sealed class CppExceptions {
   /// <summary>The exception classes of the module, each behind its base class.</summary>
   public IReadOnlyList<IrClassType> Classes { get; }
 
+  /// <summary>
+  /// The library classes a clause, a test or a cast asks for and <c>std</c> has no class of its own for, in the order of the
+  /// library (#4139): several of them are thrown as one class of <c>std</c>, or as one that is above another one's.
+  /// </summary>
+  public IEnumerable<IrClassType> Asked => IrExceptionClass.All.Where(this._asked.Contains);
+
   /// <summary>What C++ cannot say, each with the function it stands in.</summary>
   public IEnumerable<(IrFunction? Function, string Construct)> Refusals => this._refusals.Distinct();
 
@@ -129,9 +136,20 @@ internal sealed class CppExceptions {
     return IrExceptionClass.DefaultMessage(above == IrExceptionClass.Exception ? type : above);
   }
 
+  /// <summary>Whether library classes below a class derive from other classes of <c>std</c> than it does.</summary>
+  public static bool IsSplit(IrClassType type) => type == IrExceptionClass.ArithmeticException || type == IrExceptionClass.ArgumentException;
+
+  /// <summary>The classes one of which every exception of a class has in C++.</summary>
+  public static IReadOnlyList<IrClassType> Parts(IrClassType type) => type == IrExceptionClass.ArithmeticException
+    ? [type, IrExceptionClass.DivideByZeroException, IrExceptionClass.OverflowException]
+    : type == IrExceptionClass.ArgumentException ? [type, IrExceptionClass.ArgumentOutOfRangeException] : [type];
+
   /// <summary>Whether <c>std</c> has a class that holds the objects of a library class and no others.</summary>
   private static bool HasOwnClass(IrClassType type) => !type.IsLibrary || type == IrExceptionClass.Exception || type == IrExceptionClass.OverflowException
     || type == IrExceptionClass.DivideByZeroException || type == IrExceptionClass.InvalidCastException;
+
+  /// <summary>The module asks whether an exception is of a class.</summary>
+  private void Ask(IrClassType type) => this._asked.UnionWith(Parts(type).Where(part => !HasOwnClass(part)));
 
   private static bool IsOwn(IrClassType type) => !type.IsLibrary && IrExceptionClass.IsException(type);
 
@@ -238,6 +256,7 @@ internal sealed class CppExceptions {
         this.Walk(attempt.Body, caught);
         this._isTried = isTried || attempt.Finally is not null;
         foreach (var clause in attempt.Catches) {
+          this.Ask(clause.Class);
           if (clause.Local is { } local)
             this._views.Add(local);
           if (clause.Filter is { } filter)
@@ -377,8 +396,8 @@ internal sealed class CppExceptions {
         this._read[read.Local] = this._at;
         break;
       case IrCast cast when IsException(cast.Value.Type) && Root(cast) is not null:
-        if (!IsBelow(cast.Value.Type, cast.Type.ClassType!) && !HasOwnClass(cast.Type.ClassType!))
-          this.Refuse($"a cast to {cast.Type.ClassType!.Name}, which C++ has no class for");
+        if (!IsBelow(cast.Value.Type, cast.Type.ClassType!))
+          this.Ask(cast.Type.ClassType!);
         this.Look(cast.Value, caught);
         break;
       case IrNew or IrCall or IrMethodCall or IrInvoke:
@@ -432,10 +451,12 @@ internal sealed class CppExceptions {
           this.Refuse("a test of the class of an exception that is no variable");
         else if (test.Target.ClassType is not { } target || !IrExceptionClass.IsException(target))
           this.Refuse("a test of an exception for an interface");
-        else if (!IsBelow(test.Value.Type, target) && !HasOwnClass(target))
-          this.Refuse($"a test for {target.Name}, which C++ has no class for");
-        else
+        else {
+          if (!IsBelow(test.Value.Type, target))
+            this.Ask(target);
           this.Look(test.Value, caught);
+        }
+
         break;
       case IrRef { Place: IrFieldLoad place } when IsException(place.Target.Type):
         this.Refuse("a reference to a field of an exception");

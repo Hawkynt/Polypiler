@@ -43,6 +43,25 @@ Feature: C++ keeps a small array of a function in its frame
       | cpp/cpp20 |
       | cpp/cpp23 |
 
+  Scenario Outline: A function that calls a function value keeps its small arrays in the frame
+    Given the C# class body "static uint[] Split(uint x) { var r = new uint[2]; r[0] = x >> 4; r[1] = x & 15u; return r; } static System.Func<uint, uint> Hash() => x => x * 3u + 40u; public static uint F(int i) { var h = Hash(); var s = Split(h((uint)i)); return h(s[0]) * 100u + s[1]; }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "static std::array<std::uint32_t, 2> split(std::uint32_t x)"
+    And the C++ does not contain "std::vector"
+    And the program prints "4614" for 2
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A function a function value leads back to keeps its arrays on the heap
+    Given the C# class body "static System.Func<int, uint> Back() => x => x > 0 ? F(x - 1) : 1u; public static uint F(int i) { var a = new uint[2]; a[1] = (uint)i + 40u; return Back()(i) + a[1]; }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "std::array"
+    And the program prints "124" for 2
+
   Scenario: A function whose array the module keeps has no copy
     Given the C# class body "public static uint[] Make(int i) { var w = new uint[4]; w[1] = (uint)i + 40u; return w; } public static uint F(int i) { var rows = new uint[1][]; rows[0] = Make(i); return rows[0][1]; }"
     When it is translated to C++ for "cpp/cpp20" and compiled with g++

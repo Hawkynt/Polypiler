@@ -196,7 +196,8 @@ a frozen object of object literals of one shape (`Object.freeze({ HASH: { name: 
 and of an operand with an effect - a call,
 `new`,
 an assignment,
-a step - the operand is evaluated once (#3033);
+a step - the operand is evaluated once (#3033),
+as is one that may throw, a property of what may be null or undefined, alone or behind an effect, whose TypeError is the typeof's (#4205);
 `Object.keys(o)` of an object of a known shape,
 and a loop over it,
 are its keys,
@@ -928,6 +929,16 @@ so a helper of `a ^ b` called with Numbers computes on Numbers,
 and one called with Numbers and BigInts gets a copy per kind (#2677);
 an operator between a `BigInt` and a Number literal throws the `TypeError` node throws,
 never converting either (#2755);
+a place a `BigInt`,
+or a `BigInt` or a Number,
+and a value of another kind reach is a variant that holds the `BigInt` beside the other kinds,
+whose arithmetic and bitwise operators compute two BigInts exactly and throw the `TypeError` beside any other kind,
+and whose comparisons,
+equalities,
+truth,
+text and `typeof` take either by the mathematical values,
+a string as StringToBigInt reads it,
+while a place only BigInts and Numbers reach stays their union (#4184);
 a typed array made of a literal with spread elements joins the parts and converts each element,
 one made of an array that is `null` or `undefined` is empty,
 and a parameter handed only to a function that reads it is one its function only reads (#2756);

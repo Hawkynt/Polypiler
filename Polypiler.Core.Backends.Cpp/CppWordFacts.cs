@@ -206,7 +206,7 @@ internal sealed class CppWordFacts {
 
   private static IEnumerable<IrExpr> First(IrModule module) => module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes);
 
-  private static bool IsInternal(IrVisibility visibility, string name) => visibility is IrVisibility.Private or IrVisibility.Internal || name.StartsWith('_');
+  internal static bool IsInternal(IrVisibility visibility, string name) => visibility is IrVisibility.Private or IrVisibility.Internal || name.StartsWith('_');
 
   /// <summary>
   /// The functions only calls of the module reach, whose parameters and result may change their types: none that is
