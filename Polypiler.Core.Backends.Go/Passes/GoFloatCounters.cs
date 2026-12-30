@@ -628,13 +628,18 @@ public static partial class GoFloatCounters {
         return this.NegativeZero(dividend, guards);
       if (expression is not IrBinary binary)
         return this.Parts(expression, guards).Any(part => this.NegativeZero(part.Tree, part.Guards));
+      // A sum is -0 where both operands are, a difference where -0 loses +0: (x % n + n) % n never is (#4169).
+      if (binary.Op == IrBinaryOp.Add)
+        return this.NegativeZero(binary.Left, guards) && this.NegativeZero(binary.Right, guards);
+      if (binary.Op == IrBinaryOp.Subtract)
+        return this.NegativeZero(binary.Left, guards) && !(this.Of(binary.Right, guards) is { } taken && (taken.Low > 0 || taken.High < 0));
       if (this.NegativeZero(binary.Left, guards) || this.NegativeZero(binary.Right, guards))
         return true;
 
       if (binary.Op == IrBinaryOp.Remainder)
         return this.Of(binary.Left, guards) is { } divided && divided.Low < 0;
 
-      // Only a product of zero and a negative number is left: 0 + 0 and 0 - 0 are +0.
+      // Only a product of zero and a negative number is left.
       return binary.Op == IrBinaryOp.Multiply && this.Of(binary.Left, guards) is { } left && this.Of(binary.Right, guards) is { } right
         && ((left.Low < 0 && right.Low <= 0 && right.High >= 0) || (right.Low < 0 && left.Low <= 0 && left.High >= 0));
     }

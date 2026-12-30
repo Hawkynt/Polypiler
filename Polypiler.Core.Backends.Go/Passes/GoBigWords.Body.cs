@@ -279,6 +279,10 @@ public static partial class GoBigWords {
           foreach (var stored in operands.Skip(1).Where(operand => IsFollowed(operand.Type)))
             this.Flow(this.PlaceOf(operands[0]), stored);
           return;
+        // The element that may be missing, a bigint?, is read by nothing the pass follows.
+        case IrCollection { Op: IrCollectionOp.ListRemoveLast, Type.IsOptional: true } when this.PlaceOf(operands[0]) is { } popped:
+          popped.IsPinned = true;
+          return;
         case IrArrayLoad or IrArrayLength or IrIsNull:
         case IrCollection { Op: IrCollectionOp.ListCount or IrCollectionOp.ListGet or IrCollectionOp.ListRemoveAt or IrCollectionOp.ListRemoveLast or IrCollectionOp.ListClear }:
         case IrBlockValue:

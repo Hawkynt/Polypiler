@@ -15,7 +15,7 @@ namespace Polypiler.Core.Backends.Cpp;
 internal sealed class CppTables {
 
   private readonly HashSet<object> _ofModule = new(ReferenceEqualityComparer.Instance);
-  private readonly HashSet<(string Function, IrLocal Local)> _ofFunctions = [];
+  private readonly Dictionary<(string Function, IrLocal Local), int> _ofFunctions = [];
 
   /// <summary>Finds the tables of a module.</summary>
   /// <param name="module">The module as it is written, its operands in order.</param>
@@ -44,7 +44,7 @@ internal sealed class CppTables {
   public bool Holds(IrGlobal global) => this._ofModule.Contains(global);
 
   /// <summary>Whether a variable of a function is a table.</summary>
-  public bool Holds(string function, IrLocal local) => this._ofFunctions.Contains((function, local));
+  public bool Holds(string function, IrLocal local) => this._ofFunctions.ContainsKey((function, local));
 
   /// <summary>Whether an expression names a table.</summary>
   /// <param name="function">The function the expression stands in; empty for the initializer of a global.</param>
@@ -54,6 +54,16 @@ internal sealed class CppTables {
     IrGlobalRef reference => this.Holds(reference.Global),
     IrLocalRef reference => this.Holds(function, reference.Local),
     _ => false
+  };
+
+  /// <summary>The number of elements of the table an expression names; <see langword="null"/> where it names none.</summary>
+  /// <param name="function">The function the expression stands in.</param>
+  /// <param name="expression">The expression.</param>
+  public int? LengthOf(string function, IrExpr expression) => expression switch {
+    IrConstRef { Constant: var constant } when this.Holds(constant) => constant.Values.Count,
+    IrGlobalRef { Global: var global } when this.Holds(global) => Elements(global.Initializer)!.Count,
+    IrLocalRef { Local: var local } when this._ofFunctions.TryGetValue((function, local), out var length) => length,
+    _ => null
   };
 
   /// <summary>The elements of an array the source writes down with a constant for each; <see langword="null"/> for any other value.</summary>
@@ -78,11 +88,12 @@ internal sealed class CppTables {
     uses.Add(nodes);
     foreach (var local in candidates)
       if (uses.OnlyRead(local))
-        this._ofFunctions.Add((function.Name, local));
+        // Tables of one name in blocks beside each other are told apart by nothing here: the shortest counts.
+        this._ofFunctions[(function.Name, local)] = statements.OfType<IrDeclare>().Where(declare => declare.Local.Equals(local)).Min(declare => Elements(declare.Initializer)?.Count ?? 0);
   }
 
   /// <summary>The statements of a block and of the blocks in it, those of a lambda aside.</summary>
-  private static IEnumerable<IrStmt> Statements(IrBlock block)
+  internal static IEnumerable<IrStmt> Statements(IrBlock block)
     => block.Statements.SelectMany(statement => statement is IrBlock inner ? Statements(inner) : IrTree.Blocks(statement).SelectMany(Statements).Prepend(statement));
 
   /// <summary>How often each place is named, and how often only to read what is in it.</summary>

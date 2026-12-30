@@ -26,3 +26,21 @@ Feature: Cursors on the stack in C# sources
     When I run "polypiler translate Handed.cs --from csharp --to python --output out"
     Then the exit code is 3
     And stderr contains "PLY1002"
+
+  Scenario: A plain struct that moves its position is a variable per field
+    Given the file "Plain.cs" with content "public static class Plain { public static int First(byte[] data) { var bits = new Reader(data); return Code(ref bits) * 256 + Code(ref bits); } private static int Code(ref Reader bits) => bits.Next() ^ 1; private struct Reader { private readonly byte[] _data; private int _pos; public Reader(byte[] data) { _data = data; _pos = 0; } public int Next() => this._data[this._pos++]; } }"
+    When I run "polypiler translate Plain.cs --from csharp --to csharp --opt none --output out"
+    Then the exit code is 0
+    And the file "out/Plain.cs" contains "Code(bits_data, ref bits_pos)"
+
+  @EndToEnd
+  Scenario: What a plain struct writes in itself is seen by its caller
+    Given the C# method "private struct At { public int Value; public int Next(int by) { Value += by; return Value; } } private static int Two(ref At at) => at.Next(1) * 10; public static int F(int n) { var at = new At(); return at.Next(n) * 100 + Two(ref at) + at.Value; }"
+    When it is translated and node calls F(3)
+    Then the result is 344
+
+  Scenario: A plain struct that writes itself and is copied is refused
+    Given the file "Copied.cs" with content "public static class Copied { public static int First(int start) { var at = new At(); var copy = at; return copy.Next() + start; } private struct At { private int _value; public int Next() => ++_value; } }"
+    When I run "polypiler translate Copied.cs --from csharp --to python --output out"
+    Then the exit code is 3
+    And stderr contains "PLY1002"

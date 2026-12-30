@@ -14,6 +14,9 @@
   <ItemGroup>
     <!-- Imported beside a source that sorts, and compiled so that the tests can hold it against .NET itself. -->
     <EmbeddedResource Include="Library\Sorting.cs" LogicalName="Polypiler.Library.Sorting.cs" />
+    <!-- Imported beside a source that names DateTime or TimeSpan, whose names it declares: not compiled here. -->
+    <Compile Remove="Library\Time.cs" />
+    <EmbeddedResource Include="Library\Time.cs" LogicalName="Polypiler.Library.Time.cs" />
   </ItemGroup>
 
   <ItemGroup>

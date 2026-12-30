@@ -36,7 +36,12 @@ internal sealed record PbSelectShape(List<PbArm> Arms, PbToken? Close);
 internal sealed record PbCallTail(bool Assign, List<PbExpr> Values);
 
 /// <summary>What follows an expression: <c>.member</c> or an argument list.</summary>
-internal sealed record PbSuffix(string? Member, List<PbExpr>? Arguments, string Suffix = "");
+internal sealed record PbSuffix(string? Member, List<PbExpr>? Arguments, string Suffix = "") {
+
+  /// <summary>Whether the member is pb36's null-conditional one, <c>?.member</c> (#4208).</summary>
+  public bool IsConditional { get; init; }
+
+}
 
 /// <summary>A binary operator and its right operand.</summary>
 internal sealed record PbOperation(string Operator, PbExpr Right);
@@ -160,8 +165,42 @@ internal sealed partial class PbParser {
   }
 
   /// <summary>pb36's removed <c>[ ... ]</c> literal, which PB-Compiler refuses and asks braces for.</summary>
-  private static List<PbInitElement> Bracketed(PbToken bracket)
-    => throw new PbSyntaxException(bracket.File, bracket.Line, "'[ ]' collection literals were removed in pb36: write { ... }");
+  private static List<PbInitElement> Bracketed(PbToken bracket) => throw BracketsRemoved(bracket);
+
+  /// <summary>PB-Compiler's refusal of the removed <c>[ ... ]</c> literal.</summary>
+  private static PbSyntaxException BracketsRemoved(PbToken bracket)
+    => new(bracket.File, bracket.Line, "'[ ]' collection literals were removed in pb36: write { ... }");
+
+  /// <summary>The loops of <see cref="ForEach"/> so far, which number their hidden counters.</summary>
+  private int _eaches;
+
+  /// <summary>
+  /// pb36's <c>FOR EACH v IN array ... NEXT</c> (#4134) as the counted loop PB-Compiler lowers it to: a hidden
+  /// counter from the array's <c>LBOUND</c> to its <c>UBOUND</c> that copies the element it reaches into <c>v</c>
+  /// before the body.
+  /// </summary>
+  private PbFor ForEach(PbToken keyword, PbExpr variable, PbName array, List<PbStatement> body) {
+    if (!this._pb36)
+      throw new PbSyntaxException(keyword.File, keyword.Line, "FOR EACH ... IN needs the pb36 dialect");
+    var at = At(keyword);
+    var index = new PbName(EachIndex + ++this._eaches, "&", at);
+    PbExpr Bound(string name) => new PbCall(new PbName(name, "", at), [array], at);
+    return new PbFor(index, Bound("LBOUND"), Bound("UBOUND"), null, [new PbAssign(variable, new PbCall(array, [index], at), at), .. body], at);
+  }
+
+  /// <summary>A <c>FOR EACH</c> over a range, which pb36 no longer counts over (PB-Compiler's message).</summary>
+  private PbName EachRange(PbToken at)
+    => throw new PbSyntaxException(at.File, at.Line, this._pb36 ? "FOR EACH no longer counts over a range in pb36: write FOR v = lo TO hi [STEP s]" : "FOR EACH ... IN needs the pb36 dialect");
+
+  /// <summary>A <c>FOR EACH</c> over a list of values, which is no source in pb36 (PB-Compiler's message).</summary>
+  private PbName EachList(PbToken at)
+    => throw new PbSyntaxException(at.File, at.Line, this._pb36 ? "FOR EACH expects an array, a slice or a generator" : "FOR EACH ... IN needs the pb36 dialect");
+
+  /// <summary>A <c>FOR EACH</c> over the removed <c>[ ... ]</c> literal.</summary>
+  private static PbName EachBracketed(PbToken bracket) => throw BracketsRemoved(bracket);
+
+  /// <summary>The stem of the hidden counters of <see cref="ForEach"/>.</summary>
+  private const string EachIndex = "PLYEACH";
 
   private static PbAt At(PbToken token) => new(token.File, token.Line);
 
@@ -359,6 +398,30 @@ internal sealed partial class PbParser {
   private PbProcedure Procedure(PbToken keyword, bool isFunction, bool isDefFn, PbToken name, List<PbParameter>? parameters, PbTypeRef? returns, List<PbStatement> body)
     => new(isFunction, isDefFn, name.Text, name.Suffix, parameters ?? [], returns, false, body, At(keyword));
 
+  /// <summary>
+  /// pb36's <c>FUNCTION F(...) [AS type] = expression</c> (#4143): a function whose body is the one assignment of
+  /// its result, as PB-Compiler desugars it; there is no <c>END FUNCTION</c>.
+  /// </summary>
+  private PbProcedure ExpressionBodied(PbToken keyword, PbToken name, List<PbParameter>? parameters, PbTypeRef? returns, PbExpr value) {
+    if (!this._pb36)
+      throw new PbSyntaxException(keyword.File, keyword.Line, "a FUNCTION of one expression ('FUNCTION f(...) = expression') needs the pb36 dialect");
+    return this.Procedure(keyword, true, false, name, parameters, returns, [new PbAssign(new PbName(name.Text, name.Suffix, At(name)), value, At(keyword))]);
+  }
+
+  /// <summary>
+  /// A variable of <c>DIM</c> with pb36's initializer <c>= value</c> (#4143), which the lowering stores after the
+  /// declaration; a scalar's only, an array takes a literal <c>{ ... }</c>.
+  /// </summary>
+  private PbVariable WithInitializer(PbVariable variable, PbExpr? value) {
+    if (value is null)
+      return variable;
+    if (!this._pb36)
+      throw new PbSyntaxException(variable.At.File, variable.At.Line, "an initializer of DIM ('DIM x = value') needs the pb36 dialect");
+    if (variable.IsArray)
+      throw new PbSyntaxException(variable.At.File, variable.At.Line, $"the array '{variable.Name}' takes its initializer as a literal '{{ ... }}'");
+    return variable with { Initializer = value };
+  }
+
   private PbProcedure DefFn(PbToken keyword, PbToken name, List<PbParameter>? parameters, PbDefBody body) {
     if (!name.Text.StartsWith("FN", StringComparison.OrdinalIgnoreCase))
       throw new PbSyntaxException(name.File, name.Line, $"the name of DEF FN starts with FN: '{name.Text}'");
@@ -372,6 +435,44 @@ internal sealed partial class PbParser {
 
   private PbTypeDeclaration UnionDeclaration(PbToken start, PbToken name, List<PbVariable> fields, PbToken end)
     => end.Kind == PbTokenKind.Eof ? throw new PbSyntaxException(start.File, start.Line, "UNION has no END UNION") : new(name.Text, fields, At(start)) { IsUnion = true };
+
+  private const string NullableDialect = "nullable types ('AS T?', NOTHING, '??' and '?.') need the pb36 dialect";
+
+  /// <summary>pb36's <c>??</c> (#4208).</summary>
+  private string Coalescing(PbToken keyword)
+    => !this._pb36 ? throw new PbSyntaxException(keyword.File, keyword.Line, NullableDialect)
+      : keyword.GluedCoalesce ? throw new PbSyntaxException(keyword.File, keyword.Line, GluedCoalesce)
+      : "??";
+
+  private const string GluedCoalesce = "a '??' glued to a value is the WORD suffix in pb36: put a space before '??' to coalesce, e.g. a ?? 15";
+
+  /// <summary>pb36's <c>?.m</c> after an element or parentheses (#4208).</summary>
+  private PbSuffix Conditional(PbToken mark, PbToken member)
+    => this._pb36 ? new(member.Text, null, member.Suffix) { IsConditional = true } : throw new PbSyntaxException(mark.File, mark.Line, NullableDialect);
+
+  /// <summary>A name in an expression; under pb36 a <c>??</c> suffix glued to a value after it is refused, as PB-Compiler refuses it.</summary>
+  private PbName Named(PbToken name)
+    => this._pb36 && name.GluedCoalesce
+      ? throw new PbSyntaxException(name.File, name.Line, GluedCoalesce)
+      : new(name.Text, name.Suffix, At(name));
+
+  /// <summary>A type after <c>AS</c>: under pb36 a type keyword or <c>TYPE</c> with one <c>?</c>, glued or after a blank, is its nullable (#4208).</summary>
+  private PbTypeRef TypeReference(PbToken name, PbExpr? length, PbToken? pointer, PbToken? mark) {
+    var nullable = name.Suffix == "?" || mark is not null;
+    if (nullable && !this._pb36)
+      throw new PbSyntaxException(name.File, name.Line, NullableDialect);
+    return new(name.Text.ToUpperInvariant(), length, At(name)) { IsPointer = pointer is not null, IsNullable = nullable };
+  }
+
+  /// <summary>pb36's ternary <c>IF(c, a, b)</c> (#4198).</summary>
+  private PbTernary Ternary(PbToken keyword, PbExpr condition, PbExpr whenTrue, PbExpr whenFalse)
+    => this._pb36 ? new(condition, whenTrue, whenFalse, At(keyword)) : throw new PbSyntaxException(keyword.File, keyword.Line, "the ternary IF() needs the pb36 dialect");
+
+  /// <summary><c>AND</c> or <c>OR</c>, or pb36's short-circuit <c>ANDALSO</c> or <c>ORELSE</c> (#4198).</summary>
+  private string Logical(PbToken keyword) {
+    var operation = keyword.Text.ToUpperInvariant();
+    return this._pb36 || operation is "AND" or "OR" ? operation : throw new PbSyntaxException(keyword.File, keyword.Line, $"{operation} needs the pb36 dialect");
+  }
 
   /// <summary>The statements of a block, which ends at its closing words or, where they are missing, at the end of the source with an error at the line it starts on.</summary>
   private static List<PbStatement> Block(PbToken start, List<List<PbStatement>> lines, PbToken end, string closer)
@@ -466,18 +567,37 @@ internal sealed partial class PbParser {
     if (operations is null)
       return left;
 
-    foreach (var operation in operations)
-      left = new PbBinary(left, operation.Operator, operation.Right, left.At);
+    // ANDALSO and ORELSE are the ternary IF(a, b <> 0, 0) and IF(a, -1, b <> 0), as pb36 lowers them
+    foreach (var operation in operations) {
+      var at = left.At;
+      PbExpr True() => new PbUnary("-", new PbInteger(1, "", false, 1, at), at);
+      PbExpr Truth(PbExpr value) => new PbBinary(value, "<>", new PbInteger(0, "", false, 1, at), at);
+      left = operation.Operator switch {
+        "ANDALSO" => new PbTernary(left, Truth(operation.Right), new PbInteger(0, "", false, 1, at), at),
+        "ORELSE" => new PbTernary(left, True(), Truth(operation.Right), at),
+        "??" => new PbCoalesce(left, operation.Right, at),
+        _ => new PbBinary(left, operation.Operator, operation.Right, at)
+      };
+    }
 
     return left;
   }
 
-  private static PbExpr Suffixes(PbExpr primary, List<PbSuffix>? suffixes) {
+  private PbExpr Suffixes(PbExpr primary, List<PbSuffix>? suffixes) {
     if (suffixes is null)
       return primary;
 
-    foreach (var suffix in suffixes)
-      primary = suffix.Member is { } member ? new PbMember(primary, member, primary.At, suffix.Suffix) : new PbCall(primary, suffix.Arguments!, primary.At);
+    var first = true;
+    foreach (var suffix in suffixes) {
+      // pb36's x?.m (#4208): a single '?' before a member is the null-conditional access, not a BYTE suffix
+      if (first && this._pb36 && primary is PbName { Suffix: "?" } nullable && suffix.Member is { } conditional)
+        primary = new PbNullMember(nullable with { Suffix = "" }, conditional, suffix.Suffix, primary.At);
+      else if (suffix.IsConditional)
+        primary = new PbNullMember(primary, suffix.Member!, suffix.Suffix, primary.At);
+      else
+        primary = suffix.Member is { } member ? new PbMember(primary, member, primary.At, suffix.Suffix) : new PbCall(primary, suffix.Arguments!, primary.At);
+      first = false;
+    }
 
     return primary;
   }
