@@ -155,10 +155,26 @@ public static partial class CppEmitter {
       IrBinaryOp.Add => "+",
       IrBinaryOp.Subtract => "-",
       IrBinaryOp.Multiply => "*",
+      IrBinaryOp.Divide => "/",
+      IrBinaryOp.Remainder => "%",
       IrBinaryOp.And => "&",
       IrBinaryOp.Or => "|",
       _ => "^"
     };
+
+    /// <summary>Whether an integer is divided by a constant that never traps (#4130): neither zero nor, where the smallest number has no opposite, minus one.</summary>
+    private static bool IsDividedByConstant(IrBinary binary) => binary is { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder, Type: { IsInteger: true, IsEnum: false }, Right: IrConst { Value: not 0 and var by } }
+      && !(by == -1 && binary.Type.IsSigned);
+
+    /// <summary>A quotient or a remainder by a constant, which C++ truncates as the IR does.</summary>
+    private string EmitDivision(IrBinary binary) {
+      var (type, by) = (binary.Type, ((IrConst)binary.Right).Value);
+      // A short literal leaves the result in the type of the dividend.
+      var isShort = type.Bits == 32 || (type.IsSigned ? by is > int.MinValue and <= int.MaxValue : by is > 0 and <= uint.MaxValue);
+      var divisor = this.EmitExpr(isShort ? new IrConst(type.IsSigned ? IrType.I32 : IrType.U32, by) : binary.Right);
+      var text = $"({this.EmitExpr(Promoted(binary.Left) ?? binary.Left)} {IntegerOperator(binary.Op)} {divisor})";
+      return isShort && IsExact(binary.Left) ? text : this.Cast(type, text);
+    }
 
     /// <summary>A shift count modulo the width: C++ leaves any other undefined.</summary>
     private string EmitShiftCount(IrExpr count, int bits) => count switch {

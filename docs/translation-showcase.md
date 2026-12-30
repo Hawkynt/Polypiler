@@ -62008,30 +62008,8 @@ public class StaticsShowcase {
 ```cpp
 #include "statics_showcase.hpp"
 #include <array>
-#include <cstddef>
-#include <stdexcept>
 
 namespace statics_showcase {
-
-namespace {
-
-[[noreturn]] void ply_throw_index() {
-  throw std::out_of_range("index out of range");
-}
-template <typename C>
-inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    ply_throw_index();
-  return arr[static_cast<std::size_t>(index)];
-}
-template <typename C>
-inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    ply_throw_index();
-  return arr[static_cast<std::size_t>(index)];
-}
-
-} // namespace
 
 namespace {
 
@@ -62043,7 +62021,7 @@ std::int32_t ply_g_counter = 1;
 
 std::int32_t next_weighted(std::int32_t index) {
   std::int32_t slot = index & 3;
-  std::int32_t value = static_cast<std::int32_t>((static_cast<std::uint32_t>(ply_g_counter) * static_cast<std::uint32_t>(ply_at(ply_c_weights, slot))) + 7u);
+  std::int32_t value = static_cast<std::int32_t>((static_cast<std::uint32_t>(ply_g_counter) * static_cast<std::uint32_t>(ply_c_weights[slot])) + 7u);
   ply_g_counter += 1u;
   return value;
 }
@@ -113570,7 +113548,7 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var t8 string = "pos"
+	t8 := "pos"
 	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
@@ -113623,7 +113601,7 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var t8 string = "pos"
+	t8 := "pos"
 	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
@@ -113676,7 +113654,7 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var t8 string = "pos"
+	t8 := "pos"
 	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
@@ -113729,7 +113707,7 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var t8 string = "pos"
+	t8 := "pos"
 	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
@@ -113782,7 +113760,7 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var t8 string = "pos"
+	t8 := "pos"
 	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
@@ -113835,7 +113813,7 @@ func Run(values []int32) int32 {
 			counts[bucket] = 1
 		}
 	}
-	var t8 string = "pos"
+	t8 := "pos"
 	var pos int32
 	if p, ok := counts[t8]; ok {
 		pos = p
@@ -113856,7 +113834,7 @@ go 1.27
 
 </details>
 
-> **Refused by:** `kotlin` (`kotlin2.0`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'Collection' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'Collection' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
+> **Refused by:** `kotlin` (`kotlin2.0`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0' (function 'Run'); `kotlin2.0-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm11' (function 'Run'); `kotlin2.0-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm17' (function 'Run'); `kotlin2.0-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.0-jvm21' (function 'Run'); `kotlin2.1`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1' (function 'Run'); `kotlin2.1-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm11' (function 'Run'); `kotlin2.1-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm17' (function 'Run'); `kotlin2.1-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.1-jvm21' (function 'Run'); `kotlin2.2`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2' (function 'Run'); `kotlin2.2-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm11' (function 'Run'); `kotlin2.2-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm17' (function 'Run'); `kotlin2.2-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.2-jvm21' (function 'Run'); `kotlin2.3`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3' (function 'Run'); `kotlin2.3-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm11' (function 'Run'); `kotlin2.3-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm17' (function 'Run'); `kotlin2.3-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.3-jvm21' (function 'Run'); `kotlin2.4`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4' (function 'Run'); `kotlin2.4-jvm11`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm11' (function 'Run'); `kotlin2.4-jvm17`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm17' (function 'Run'); `kotlin2.4-jvm21`: `PLY1651`: 'Collection' cannot be expressed in Kotlin profile 'kotlin2.4-jvm21' (function 'Run')); `powerbasic` (`powerbasic/pb35`: `PLY1251`: 'the list operation SetNew on set<i32, slotreuse>' cannot be expressed in PowerBASIC profile 'powerbasic/pb35' (function 'Run'); `powerbasic/pb36`: `PLY1251`: 'the list operation SetNew on set<i32, slotreuse>' cannot be expressed in PowerBASIC profile 'powerbasic/pb36' (function 'Run'))
 
 ## Iterators & Lazy Sequences
 

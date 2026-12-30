@@ -538,7 +538,8 @@ and the nested class `KeyedSlots` with the slots of either language's order wher
 JavaScript's order with removals,
 a loop that changes what it walks on .NET Framework - with `FloatKeys` as the comparer of floating-point keys below netstandard2.1 ([collections](../reference/collections.md#c-backend)).
 The backend writes a [closed union](../reference/unions.md) as a generated struct of a `byte` tag and one field per member,
-with checked accessors,
+with checked accessors (a BigInt member a `BigInteger` field,
+from .NET Framework 4.6, #3015),
 and the [record of a shape](../reference/records.md#records-of-structural-shapes-1588) as a sealed class,
 on every profile.
 The backend writes exceptions natively,

@@ -48,11 +48,31 @@ public sealed class UnionAndShapeTests {
   }
 
   [Test, Category("EndToEnd")]
-  public void TheCases_ComputeWhatTheInterpreterComputes() {
-    var module = UnionCases.Module();
+  public void TheCases_ComputeWhatTheInterpreterComputes()
+    => Run(UnionCases.Module(), UnionCases.Calls());
+
+  [Test]
+  public void ABigIntAndANumber_AreTheirOwnValues_AnIntAndAFloat() {
+    var text = Emit(BigNumberUnionCases.Module());
+
+    Assert.That(text, Does.Contain("_ply_union_tag(_make(which), (int, float))").And.Contain("_ply_union(_make(which), (int, float), 0)"));
+    Assert.That(text, Does.Contain("-> int | float:"));
+    Assert.That(PythonEmitter.Check(BigNumberUnionCases.Module(), PythonProfile.Default), Is.Empty);
+  }
+
+  [Test, Category("EndToEnd")]
+  public void TheBigNumberCases_ComputeWhatTheInterpreterComputes()
+    => Run(BigNumberUnionCases.Module(), BigNumberUnionCases.Calls());
+
+  /// <summary>A new array of a union of an integer, a double or a truth value first holds that member's zero in every element (#3015).</summary>
+  [Test, Category("EndToEnd")]
+  public void TheFreshUnionArrays_ComputeWhatTheInterpreterComputes()
+    => Run(FreshUnionCases.Module(), FreshUnionCases.Calls());
+
+  /// <summary>Runs every call of a module's cases on CPython and compares what it prints with the interpreter's answers.</summary>
+  private static void Run(IrModule module, System.Collections.Generic.IReadOnlyList<(string Function, int[] Arguments)> calls) {
     var text = Emit(module);
     var names = PythonEmitter.FunctionNames(module);
-    var calls = UnionCases.Calls();
     var list = string.Join(", ", calls.Select(call => $"({names[call.Function]}, ({string.Join(", ", call.Arguments)},))"));
     var script = text + $$"""
 

@@ -1,0 +1,42 @@
+(TranslationUnit 1:1
+  (Declaration 1:1
+    (Specifiers 1:1
+      (TypeSpecifier 1:1 "int")
+    )
+    (InitDeclarator 1:5
+      (Declarator 1:5
+        (Name 1:5 "bool")
+      )
+      (Integer 1:12 "1")
+    )
+    (InitDeclarator 1:15
+      (Declarator 1:15
+        (Name 1:15 "true")
+      )
+      (Integer 1:22 "2")
+    )
+  )
+  (FunctionDefinition 2:1
+    (Specifiers 2:1
+      (TypeSpecifier 2:1 "int")
+    )
+    (Declarator 2:5
+      (Name 2:5 "g")
+      (Function 2:6
+        (Parameter 2:7
+          (Specifiers 2:7
+            (TypeSpecifier 2:7 "void")
+          )
+        )
+      )
+    )
+    (Compound 2:13
+      (Return 2:15
+        (Binary 2:27 "+"
+          (Identifier 2:22 "bool")
+          (Identifier 2:29 "true")
+        )
+      )
+    )
+  )
+)
