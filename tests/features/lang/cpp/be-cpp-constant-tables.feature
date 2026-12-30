@@ -60,3 +60,22 @@ Feature: C++ keeps a table that is only read as a constant
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "constexpr std::array"
     And the program prints "5" for 0
+
+  Scenario Outline: A table that is searched stays a constant
+    Given the JavaScript module of tables "const T = [16, 24, 32]; /** @param {uint32} i */ export function f(i) { return T.includes(i) ? T.indexOf(i) : -5; }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::int32_t, 3>"
+    And the program prints "1" for 24
+    And the program prints "-5" for 25
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A list that is searched and added to stays a list
+    Given the JavaScript module of tables "/** @param {uint32} i */ export function f(i) { const t = [16, 24]; t.push(i); return t.indexOf(32); }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "constexpr std::array"
+    And the program prints "2" for 32

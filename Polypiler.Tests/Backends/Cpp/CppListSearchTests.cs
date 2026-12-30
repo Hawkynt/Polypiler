@@ -10,7 +10,8 @@ using static Polypiler.Tests.Backends.Cpp.CppTestHarness;
 namespace Polypiler.Tests.Backends.Cpp;
 
 /// <summary>
-/// The searches of a list in C++: each finds an element by the equality it has in the IR.
+/// The searches of a list in C++: each finds an element by the equality it has in the IR, and a table that is searched
+/// stays a constant.
 /// </summary>
 [TestFixture]
 public sealed class CppListSearchTests {
@@ -106,6 +107,57 @@ public sealed class CppListSearchTests {
     var functions = new[] { new IrGenericEquals(R(a), new IrNull(type)), new IrGenericEquals(new IrNull(type), R(a)), new IrGenericEquals(R(a), R(a)) }
       .Select((equality, index) => Function($"f{index}", IrType.I32, [], new IrDeclare(a, new IrNull(type)), new IrReturn(new IrConditional(equality, I(1), I(0))))).ToList();
     Run(new IrModule("Search", functions) { Types = [point] }, functions, "1 1 1 ");
+  }
+
+  /// <summary>#4541: a table that is searched, a row of one and a view of one are constants.</summary>
+  [Test, Category("Slow")]
+  public void ATableThatIsSearched_StaysAConstant([Values] CppStandard standard, [Values("global", "variable", "script", "row", "view", "empty", "double", "bool")] string place) {
+    var profile = AllProfiles.Single(candidate => candidate.Standard == standard);
+    IrExpr[] elements = place switch {
+      "empty" => [],
+      "double" => [F64(0.5), F64(double.NaN), F64(-0.0)],
+      "bool" => [B(true), B(true)],
+      _ => [I(16), I(24), I(32)]
+    };
+    var element = place switch { "double" => IrType.F64, "bool" => IrType.Bool, _ => IrType.I32 };
+    var type = IrType.List(element);
+    // JavaScript makes a list of an array written down.
+    IrExpr Table() => place == "script"
+      ? new IrCollection(IrCollectionOp.ListFromArray, type, [new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(element), elements)])
+      : new IrCollection(IrCollectionOp.ListOf, type, elements);
+    var rows = IrType.List(type);
+    var isRows = place == "row";
+    var table = new IrGlobal("table", isRows ? rows : type, isRows ? new IrCollection(IrCollectionOp.ListOf, rows, [Table(), Table()]) : Table());
+    var other = new IrGlobal("other", type, Table());
+    var (local, value) = (L("local", type), L("value", element));
+    IrExpr looked = place switch {
+      "global" or "empty" or "double" or "bool" => new IrGlobalRef(table),
+      "row" => new IrCollection(IrCollectionOp.ListGet, type, [new IrGlobalRef(table), I(1)]),
+      _ => R(local)
+    };
+    IrStmt[] first = place switch {
+      "variable" or "script" => [new IrDeclare(local, Table())],
+      "view" => [new IrDeclare(local, new IrGlobalRef(table)), new IrIf(new IrCollection(IrCollectionOp.ListContains, IrType.Bool, [R(local), I(5)]), new IrBlock([new IrAssign(local, new IrGlobalRef(other))]), null)],
+      _ => []
+    };
+    IrExpr[] sought = place switch { "double" => [F64(0.5), F64(double.NaN), F64(0), F64(7)], "bool" => [B(true), B(false)], _ => [I(16), I(32), I(17)] };
+    var functions = (from op in _searches from searched in sought select (op, searched)).Select((search, index) => Function($"f{index}", IrType.I32, [], [
+      .. first, new IrDeclare(value, search.searched), new IrReturn(Number(search.op, looked, R(value)))])).ToList();
+    var module = new IrModule("Search", functions) { Globals = place switch { "variable" or "script" => [], "view" => [table, other], _ => [table] } };
+    Run(module, functions, null, profile);
+    var source = CppEmitter.Emit(Legalize(module, profile), profile).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
+    Assert.That(source, Does.Contain("constexpr std::array<").And.Not.Match(@"std::vector<(std::int32_t|double|bool)>"));
+  }
+
+  /// <summary>#4541: a list that is searched and changed is no table.</summary>
+  [TestCase(IrCollectionOp.ListAdd), TestCase(IrCollectionOp.ListSet)]
+  public void AListThatIsChanged_IsNoTable(IrCollectionOp change) {
+    var type = IrType.List(IrType.I32);
+    var list = L("list", type);
+    var function = Function("f0", IrType.I32, [], new IrDeclare(list, new IrCollection(IrCollectionOp.ListOf, type, [I(16), I(24)])),
+      new IrExprStmt(new IrCollection(change, IrType.Void, change == IrCollectionOp.ListAdd ? [R(list), I(32)] : [R(list), I(1), I(32)])),
+      new IrReturn(Number(IrCollectionOp.ListIndexOfStrict, R(list), I(32))));
+    Assert.That(CppEmitter.Emit(new IrModule("Search", [function]), CppProfile.Cpp20).Select(file => file.Content), Has.None.Contains("constexpr std::array"));
   }
 
   /// <summary>A search as a number.</summary>

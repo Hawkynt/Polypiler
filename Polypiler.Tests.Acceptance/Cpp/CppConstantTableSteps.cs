@@ -25,6 +25,7 @@ public sealed class CppConstantTableSteps : IDisposable {
 
   private readonly string _folder = Directory.CreateTempSubdirectory("polypiler-cpp-tables-").FullName;
   private string _standard = "";
+  private (string File, string Language) _translated = ("Tables.cs", "csharp");
 
   private string Source => Path.Combine(this._folder, "out", "tables.cpp");
 
@@ -33,10 +34,16 @@ public sealed class CppConstantTableSteps : IDisposable {
   [Given("^the C# class body \"(.*)\"$")]
   public void TheClass(string body) => File.WriteAllText(Path.Combine(this._folder, "Tables.cs"), $"public static class Tables {{\n  {body}\n}}\n");
 
+  [Given("^the JavaScript module of tables \"(.*)\"$")]
+  public void TheModule(string text) {
+    this._translated = ("Tables.js", "javascript");
+    File.WriteAllText(Path.Combine(this._folder, "Tables.js"), text + "\n");
+  }
+
   [When(@"^it is translated to C\+\+ for ""(.*)"" and compiled with g\+\+$")]
   public void Translate(string profile) {
     this._standard = profile.Replace("cpp/cpp", "-std=c++", StringComparison.Ordinal);
-    var (exitCode, output) = Toolchain.RunPolypiler(this._folder, "translate", "Tables.cs", "--from", "csharp", "--to", "cpp", "--profile", profile, "--output", "out");
+    var (exitCode, output) = Toolchain.RunPolypiler(this._folder, "translate", this._translated.File, "--from", this._translated.Language, "--to", "cpp", "--profile", profile, "--output", "out");
     Assert.That(exitCode, Is.Zero, output);
   }
 

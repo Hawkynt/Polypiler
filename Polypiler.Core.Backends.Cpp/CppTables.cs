@@ -9,7 +9,7 @@ namespace Polypiler.Core.Backends.Cpp;
 /// <summary>
 /// The tables of a module (#3351): the constants, the globals and the variables of a function that hold an
 /// array or a list of numbers, truth values or members of an enum written down in the source, and that are only read -
-/// an element, the length, a copy from them, a view nobody writes through, which a parameter or a variable may be (<see cref="CppTableViews"/>). C++ keeps such a table as a
+/// an element, the length, a search (#4541), a copy from them, a view nobody writes through, which a parameter or a variable may be (<see cref="CppTableViews"/>). C++ keeps such a table as a
 /// <c>constexpr std::array</c>, which needs no storage of its own when the program runs and whose length the
 /// compiler knows. So does it an array of rows of one length (#4532), whose rows are read the same way, also by
 /// a variable that is a reference to one (<see cref="CppRowReferences"/>). A table with any other use is an array
@@ -89,6 +89,7 @@ internal sealed class CppTables {
   public static IReadOnlyList<IrExpr>? Listed(IrExpr? value) => value switch {
     IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } array => array.Arguments,
     IrCollection { Op: IrCollectionOp.ListOf } list => list.Arguments,
+    IrCollection { Op: IrCollectionOp.ListFromArray, Arguments: [IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } elements] } => elements.Arguments,
     _ => null
   };
 
@@ -223,7 +224,9 @@ internal sealed class CppTables {
 
     private static IrExpr? ReadBy(IrExpr node) => node switch {
       IrArrayLength length => length.Array,
-      IrCollection { Op: IrCollectionOp.ListCount } count => count.Arguments[0],
+      IrCollection {
+        Op: IrCollectionOp.ListCount or IrCollectionOp.ListContains or IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict or IrCollectionOp.ListIncludesSameValueZero
+      } looking => looking.Arguments[0],
       IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => copy.Arguments[0],
       IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.Kind: IrTypeKind.ReadOnlySpan or IrTypeKind.ReadOnlyMemory } view => view.Arguments[0],
       _ => LoadedFrom(node)
