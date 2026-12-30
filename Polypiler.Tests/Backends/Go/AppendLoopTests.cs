@@ -148,14 +148,14 @@ public sealed class AppendLoopTests {
     var each = L("m", IrType.List(Buffer));
     var positive = Bin(IrBinaryOp.Greater, new IrArrayLength(R(E)), Num(0));
     var lambda = new IrLambda(closure.Type, [own], [], [], Block(new IrReturn(Count(R(own)))));
-    void Bare(string text, string list = "l2") => Assert.That(text, Does.Contain($"\n{list} = append({list}, d...)").And.Not.Contain("if len(d) > 0"));
-    void Checked(string text) => Assert.That(text, Does.Contain("if len(d) > 0 {\n\t*l2 = append(*l2, d...)\n}"));
+    void Bare(string text) => Assert.That(text, Does.Contain("\nl2 = append(l2, d...)").And.Not.Contain("if len(d) > 0"));
+    void Checked(string text, string declared = "") => Assert.That(text, Does.Contain($"if len(d) > 0 {{\n{declared}\t*l2 = append(*l2, d...)\n}}"));
     Assert.Multiple(() => {
       Bare(Text(new IrDeclare(own, Made()), loop));
-      Bare(Text(new IrDeclare(own, Made(C(IrType.U8, 1))), new IrIf(positive, Block(new IrAssign(own, Made())), null), loop), "*l2");
+      Bare(Text(new IrDeclare(own, Made(C(IrType.U8, 1))), new IrIf(positive, Block(new IrAssign(own, Made())), null), loop));
       Bare(Text(new IrDeclare(own, new IrCollection(IrCollectionOp.ListFromArray, Buffer, [R(E)])), loop));
       Checked(Text(new IrDeclare(own, R(S)), loop));
-      Checked(Text(new IrDeclare(own, null), loop));
+      Checked(Text(new IrDeclare(own, null), loop), "\tvar l2 *[]uint8\n");
       Checked(Text(new IrDeclare(own, Made()), new IrAssign(own, R(S)), loop));
       Checked(Text(new IrDeclare(own, Made()), new IrExprStmt(new IrBind(own, R(S))), loop));
       Bare(Text(new IrDeclare(own, Made()), new IrDeclare(closure, lambda), loop, new IrExprStmt(new IrInvoke(IrType.I32, R(closure), []))));

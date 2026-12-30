@@ -10,7 +10,9 @@ namespace Polypiler.Tests.Backends.PowerBasic;
 /// <summary>
 /// #3587: a view of an array that one operation takes as it is made is a copy or a loop. Test design
 /// 1: a copy, a fill and an array of a part are rewritten with the bounds tests of <c>AsSpan</c>;
-/// 2: a view of a value that is not a name, a view inside a lambda and a module without views stay.
+/// 2: a view of a value that is not a name, a view inside a lambda and a module without views stay;
+/// 3: a part of a part is one part, tested against the part it is cut from;
+/// 4: a bound, a second view or a value that may give the array's name another array leaves the view the array it had.
 /// </summary>
 [TestFixture]
 public sealed class PowerBasicViewsTests {
@@ -52,32 +54,9 @@ public sealed class PowerBasicViewsTests {
     var run = PowerBasicViews.Run(module);
     var nodes = Nodes(run);
     Assert.That(nodes.OfType<IrIntrinsic>().Select(intrinsic => intrinsic.Op), Has.Member(IrIntrinsicOp.ArrayCopy).And.No.Member(IrIntrinsicOp.ViewOf));
-    Assert.That(nodes.OfType<IrThrow>().Count(), Is.EqualTo(3));
+    // The part of the target and the target too short: a whole array is no part to test.
+    Assert.That(nodes.OfType<IrThrow>().Count(), Is.EqualTo(2));
     Assert.That(PowerBasicEmitter.Check(PowerBasicViews.Run(module), PowerBasicProfile.Default), Is.Empty);
-  }
-
-  private static IrExpr Slice(IrExpr view, params IrExpr[] bounds) => new IrIntrinsic(IrIntrinsicOp.Slice, IrType.Span(IrType.U8), [view, .. bounds]);
-
-  [TestCase(1)]
-  [TestCase(2)]
-  public void CopyIntoASliceOfAWholeArray_IsAnArrayCopyIntoItsPart(int bounds) {
-    // $concat of the JavaScript frontend copies the second array into joined.AsSpan().Slice(a.Length) (#3742).
-    var (a, b) = (new IrLocal("a", _bytes), new IrLocal("b", _bytes));
-    IrExpr[] part = bounds == 1 ? [new IrArrayLength(new IrLocalRef(a))] : [I32(1), I32(2)];
-    var module = Module(IrType.Void, [a, b], new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [View(new IrLocalRef(a)), Slice(View(new IrLocalRef(b)), part)])));
-    var nodes = Nodes(PowerBasicViews.Run(module));
-    Assert.That(nodes.OfType<IrIntrinsic>().Select(intrinsic => intrinsic.Op), Has.Member(IrIntrinsicOp.ArrayCopy).And.No.Member(IrIntrinsicOp.Slice).And.No.Member(IrIntrinsicOp.ViewOf));
-    Assert.That(PowerBasicEmitter.Check(PowerBasicViews.Run(module), PowerBasicProfile.Default), Is.Empty);
-  }
-
-  [Test]
-  public void SliceOfAPart_OrWithAWideBound_Stays() {
-    var (a, b) = (new IrLocal("a", _bytes), new IrLocal("b", _bytes));
-    IrModule Copy(IrExpr target) => Module(IrType.Void, [a, b], new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [View(new IrLocalRef(a)), target])));
-    var ofPart = Copy(Slice(View(new IrLocalRef(b), I32(1)), I32(1)));
-    Assert.That(PowerBasicViews.Run(ofPart), Is.SameAs(ofPart));
-    var wide = Copy(Slice(View(new IrLocalRef(b)), new IrConst(IrType.I64, 1)));
-    Assert.That(PowerBasicViews.Run(wide), Is.SameAs(wide));
   }
 
   [Test]
@@ -161,6 +140,92 @@ public sealed class PowerBasicViewsTests {
     var inLambda = Module(IrType.Void, [a], new IrExprStmt(new IrInvoke(IrType.Void, lambda, [])));
     Assert.That(PowerBasicViews.Run(inLambda), Is.SameAs(inLambda));
     Assert.That(() => PowerBasicViews.Run(null!), Throws.ArgumentNullException);
+  }
+
+  private static IrExpr Slice(IrExpr view, params IrExpr[] bounds) => new IrIntrinsic(IrIntrinsicOp.Slice, IrType.Span(IrType.U8), [view, .. bounds]);
+
+  /// <summary>The place <c>set(source, offset)</c> of JavaScript and a joined array of a spread write to: a slice of a view of the whole array.</summary>
+  [Test]
+  public void CopyIntoASliceOfAView_IsAnArrayCopyTestedAgainstThePart() {
+    var (a, b) = (new IrLocal("a", _bytes), new IrLocal("b", _bytes));
+    var module = Module(IrType.Void, [a, b], new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [View(new IrLocalRef(a)), Slice(View(new IrLocalRef(b), I32(1)), I32(2), I32(1))])));
+    var run = PowerBasicViews.Run(module);
+    var nodes = Nodes(run);
+    Assert.That(nodes.OfType<IrIntrinsic>().Select(intrinsic => intrinsic.Op), Is.EqualTo(new[] { IrIntrinsicOp.ArrayCopy }));
+    // The part, the part of it and the target too short: a view of a whole array needs no test of its own.
+    Assert.That(nodes.OfType<IrThrow>().Count(), Is.EqualTo(3));
+    Assert.That(PowerBasicEmitter.Check(run, PowerBasicProfile.Default), Is.Empty);
+  }
+
+  [Test]
+  public void SliceOfAViewOfNoName_OrByLongBounds_Stays() {
+    var a = new IrLocal("a", _bytes);
+    var unnamed = Module(_bytes, [a], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ViewToArray, _bytes, [Slice(View(new IrNewArray(_bytes, I32(3))), I32(1))])));
+    Assert.That(PowerBasicViews.Run(unnamed), Is.SameAs(unnamed));
+    var wide = Module(_bytes, [a], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ViewToArray, _bytes, [Slice(View(new IrLocalRef(a)), new IrConst(IrType.I64, 1))])));
+    Assert.That(PowerBasicViews.Run(wide), Is.SameAs(wide));
+  }
+
+  /// <summary>
+  /// A call in a bound, in the second view or in the value may give a field another array, and a statement
+  /// inside an expression a variable: the view keeps the array it was made of. A call changes no variable
+  /// and no global the module never assigns.
+  /// </summary>
+  [TestCase("bound", 1)]
+  [TestCase("value", 1)]
+  [TestCase("source", 1)]
+  [TestCase("target", 2)]
+  [TestCase("array", 1)]
+  [TestCase("quiet", 0)]
+  [TestCase("global and call", 0)]
+  [TestCase("variable and call", 0)]
+  [TestCase("variable and statement", 1)]
+  public void ArrayTheRestOfTheOperationMayReplace_IsHeldFirst(string where, int held) {
+    var rec = new IrClassType("Rec");
+    var (first, second) = (new IrField("First", _bytes, false), new IrField("Second", _bytes, false));
+    rec.Define([first, second]);
+    rec.Inherit(null, []);
+    var (a, r) = (new IrLocal("a", _bytes), new IrLocalRef(new IrLocal("r", IrType.Object(rec))));
+    var (g, h) = (new IrFieldLoad(r, first), new IrFieldLoad(r, second));
+    var call = new IrCall("Next", IrType.I32, []);
+    var assigning = new IrBlockValue(new IrBlock([new IrAssign(a, new IrNewArray(_bytes, I32(9)))]), I32(1));
+    IrStmt Copy(IrExpr from, IrExpr to) => new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewCopy, IrType.Void, [from, to]));
+    IrStmt Fill(IrExpr view, IrExpr value) => new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewFill, IrType.Void, [view, value]));
+    var statement = where switch {
+      "bound" => Fill(View(g, call), new IrConst(IrType.U8, 7)),
+      "value" => Fill(View(g), new IrConvert(IrType.U8, call)),
+      "source" => Copy(View(g, call), View(h, new IrArrayLength(g))),
+      "target" => Copy(View(g), Slice(View(h), call)),
+      "array" => new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewToArray, _bytes, [View(g, call)])),
+      "quiet" => Copy(View(g, new IrArrayLength(h)), View(h, I32(1))),
+      "global and call" => Fill(View(new IrGlobalRef(new IrGlobal("G", _bytes, null)), call), new IrConst(IrType.U8, 7)),
+      "variable and call" => Fill(View(new IrLocalRef(a), call), new IrConst(IrType.U8, 7)),
+      _ => Fill(View(new IrLocalRef(a), assigning), new IrConst(IrType.U8, 7))
+    };
+    var run = PowerBasicViews.Run(Module(IrType.Void, [a, r.Local], statement));
+    Assert.That(Nodes(run).OfType<IrDeclare>().Count(declare => declare is { Local.Type.IsArray: true, Initializer: IrLocalRef or IrFieldLoad or IrGlobalRef }), Is.EqualTo(held));
+  }
+
+  /// <summary>A global that a function of the module assigns is held as a field is.</summary>
+  [Test]
+  public void GlobalTheModuleAssigns_IsHeldBeforeACall() {
+    var global = new IrGlobal("G", _bytes, null);
+    var module = Module(IrType.Void, [], new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewFill, IrType.Void, [View(new IrGlobalRef(global), new IrCall("Next", IrType.I32, [])), new IrConst(IrType.U8, 7)])));
+    var next = new IrFunction("Next", false, IrType.I32, [], [], new IrBlock([new IrGlobalAssign(global, new IrNewArray(_bytes, I32(1))), new IrReturn(I32(0))]));
+    var run = PowerBasicViews.Run(module with { Functions = [.. module.Functions, next] });
+    Assert.That(Nodes(run).OfType<IrDeclare>().Count(declare => declare is { Local.Type.IsArray: true, Initializer: IrGlobalRef }), Is.EqualTo(1));
+  }
+
+  /// <summary>PowerBASIC's names have no case, so a temporary keeps off a name of the function in any.</summary>
+  [Test]
+  public void TemporaryNames_KeepOffTheFunctionsOwn() {
+    var (a, own, other) = (new IrLocal("a", _bytes), new IrLocal("pvstart0", IrType.I32), new IrLocal("PVLENGTH1", IrType.I32));
+    var module = new IrModule("M", [new IrFunction("F", true, IrType.Void, [a, own], [other], new IrBlock([
+      new IrDeclare(other, I32(1)),
+      new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewFill, IrType.Void, [View(new IrLocalRef(a), new IrLocalRef(own), new IrLocalRef(other)), new IrConst(IrType.U8, 7)]))]))]);
+    var run = PowerBasicViews.Run(module).Functions[0];
+    Assert.That(run.Parameters.Concat(run.Locals).Select(local => local.Name.ToUpperInvariant()), Is.Unique);
+    Assert.That(IrVerifier.Verify(new IrModule("M", [run])), Is.Empty);
   }
 
 }

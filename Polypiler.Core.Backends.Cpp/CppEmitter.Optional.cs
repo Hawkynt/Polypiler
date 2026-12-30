@@ -97,7 +97,7 @@ public static partial class CppEmitter {
     /// <summary>A constant text beside a <c>std::string</c>, or in a place for one.</summary>
     private string EmitLiteral(IrStrConst text) {
       this._sourceIncludes.Add("<string>");
-      return CppNaming.Literal(text.Value);
+      return this.ConstantText(text, text.Value);
     }
 
     /// <summary>
@@ -111,7 +111,7 @@ public static partial class CppEmitter {
 
     /// <summary>A string where the IR reads <c>null</c> as the empty one: written, or joined to others. Any other expression is written as it is.</summary>
     private string EmitText(IrExpr value) => this.FormOf(value) is { IsOptionalText: true } form
-      ? CppText.Member(this.EmitTyped(value, value.Type, form), "value_or(\"\")")
+      ? CppText.Member(this.EmitTyped(value, value.Type, form), $"value_or({this.TextLiteral("")})")
       : this.EmitExpr(value);
 
     /// <summary>A value with exactly the C++ type of the place it goes to, where a template takes both.</summary>

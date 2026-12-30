@@ -199,6 +199,15 @@ internal static class PowerBasicHelpers {
   /// <summary>A string that is not the text <c>null</c> is: the string, or error 91.</summary>
   public const string NotNullText = "PlyNotNull$";
 
+  /// <summary>The host's random number in [0, 1), <c>RND</c> after one <c>RANDOMIZE TIMER</c> (#2587).</summary>
+  public const string Random = "PlyRandom#";
+
+  /// <summary>The host's monotonic clock in nanoseconds: <c>TIMER</c>, a day further at each midnight it passed (#2587).</summary>
+  public const string MonotonicClock = "PlyMonotonic&&";
+
+  /// <summary>The host's wall clock in nanoseconds since 1970: the days of <c>DATE$</c> and the seconds of <c>TIMER</c> (#2587).</summary>
+  public const string WallClock = "PlyWallClock&&";
+
   /// <summary>
   /// ECMA-262's <c>Number::toString</c> of a <c>DOUBLE</c> (#2836): the shortest digits that read back as the
   /// number, the closest of them to it, in JavaScript's layout.
@@ -584,6 +593,54 @@ internal static class PowerBasicHelpers {
         r = q
       END IF
       PlyAsQword = r
+    END FUNCTION
+    """;
+
+  // The host operations of Math.random, performance.now and Date.now (#2587), with what DOS has: RND,
+  // seeded once from TIMER; TIMER, the seconds since midnight in steps of the timer tick (about 55 ms);
+  // DATE$, mm-dd-yyyy. DOS keeps local time and knows no zone, so the wall clock is the local time
+  // read as UTC. The monotonic clock adds a day each time TIMER went back past midnight between two
+  // readings, which a program that reads it at least once a day never misses. The days since 1970 are
+  // the proleptic Gregorian count of Howard Hinnant's days_from_civil, for a year from 1980 on.
+  private const string HostSource = """
+    FUNCTION PlyRandom#()
+      STATIC seeded AS INTEGER
+      IF seeded = 0 THEN
+        RANDOMIZE TIMER
+        seeded = -1
+      END IF
+      PlyRandom# = RND
+    END FUNCTION
+
+    FUNCTION PlyMonotonic&&()
+      STATIC last AS EXT, days AS EXT
+      LOCAL t AS EXT
+      t = TIMER
+      IF t < last THEN
+        days = days + 1
+      END IF
+      last = t
+      PlyMonotonic&& = (days * 86400 + t) * 1000000000
+    END FUNCTION
+
+    FUNCTION PlyWallClock&&()
+      LOCAL d AS STRING, t AS EXT, y AS EXT, m AS EXT, days AS EXT
+      d = DATE$
+      t = TIMER
+      IF DATE$ <> d THEN
+        d = DATE$
+        t = TIMER
+      END IF
+      y = VAL(MID$(d, 7, 4))
+      m = VAL(MID$(d, 1, 2))
+      IF m <= 2 THEN
+        y = y - 1
+        m = m + 9
+      ELSE
+        m = m - 3
+      END IF
+      days = y * 365 + FIX(y / 4) - FIX(y / 100) + FIX(y / 400) + FIX((153 * m + 2) / 5) + VAL(MID$(d, 4, 2)) - 719469
+      PlyWallClock&& = (days * 86400 + t) * 1000000000
     END FUNCTION
     """;
 
@@ -1200,7 +1257,7 @@ internal static class PowerBasicHelpers {
     """;
 
   private static readonly Lazy<IReadOnlyDictionary<string, PbProcedure>> _declarations = new(() =>
-    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource + "\n\n" + WordSource + "\n\n" + TextSource + "\n\n" + ObjectSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
+    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource + "\n\n" + WordSource + "\n\n" + TextSource + "\n\n" + ObjectSource + "\n\n" + HostSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
 
   /// <summary>Every helper, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
@@ -1210,7 +1267,7 @@ internal static class PowerBasicHelpers {
     IsNaN, IsInfinity, IsNegative, LessFloat, LessOrEqualFloat, EqualFloat, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat,
     HalfwayDouble, ResidualSign, SideDouble, AddDouble, SubtractDouble, MultiplyDouble, DivideDouble, DoubleBits, BitsDouble,
     ToUint32, ToInt32, DecimalMultiply, DecimalAdd, DecimalPower, DecimalText, FormatDouble,
-    Reference, NotNullText
+    Reference, NotNullText, Random, MonotonicClock, WallClock
   ];
 
   /// <summary>The names of every helper without their suffixes, which no name of a module may take.</summary>

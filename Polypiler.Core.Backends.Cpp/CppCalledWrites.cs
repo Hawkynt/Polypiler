@@ -18,6 +18,9 @@ internal sealed class CppWritten {
   /// <summary>The types of the lists and maps an element is taken from or replaced in.</summary>
   public HashSet<IrType> Containers { get; } = [];
 
+  /// <summary>The types of the lists an element is added to, which moves the others and replaces none.</summary>
+  public HashSet<IrType> Grown { get; } = [];
+
   /// <summary>Adds what other code writes, its variables aside, which are its own.</summary>
   /// <param name="other">What the other code writes.</param>
   public void Add(CppWritten other) {
@@ -25,6 +28,7 @@ internal sealed class CppWritten {
     this.Fields.UnionWith(other.Fields);
     this.Elements.UnionWith(other.Elements);
     this.Containers.UnionWith(other.Containers);
+    this.Grown.UnionWith(other.Grown);
   }
 
   /// <summary>Whether something other than a variable is in both.</summary>
@@ -68,6 +72,22 @@ internal sealed class CppCalledWrites {
     foreach (var call in calls)
       written.Add(this.All(call));
     return written;
+  }
+
+  /// <summary>The functions statements may run, or <see langword="null"/> where a function value or a sequence may run any.</summary>
+  /// <param name="statements">The statements.</param>
+  public IReadOnlySet<string>? Reached(IReadOnlyList<IrStmt> statements) {
+    var open = new Queue<Run>(this.Direct(statements, null).Calls);
+    var seen = new HashSet<Run>(open);
+    while (open.TryDequeue(out var next)) {
+      if (string.IsNullOrEmpty(next.Function))
+        return null;
+
+      foreach (var call in this.Direct(next).Calls.Where(seen.Add))
+        open.Enqueue(call);
+    }
+
+    return seen.Select(run => run.Function!).ToHashSet(StringComparer.Ordinal);
   }
 
   /// <summary>The functions a call of a method may run.</summary>
@@ -163,6 +183,10 @@ internal sealed class CppCalledWrites {
         case IrRef { Place: IrArrayLoad { Type: var type } }:
           written.Elements.Add(type);
           break;
+        case IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy or IrIntrinsicOp.ViewCopy or IrIntrinsicOp.ViewTryCopy or IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.ViewFill } fill
+          when CppForm.IsContainer(fill.Arguments[0].Type.Element!):
+          written.Elements.Add(fill.Arguments[0].Type.Element!);
+          break;
         case IrNew created:
           calls.Add(new(created.Constructor.Function, true));
           break;
@@ -178,8 +202,11 @@ internal sealed class CppCalledWrites {
         case IrInvoke when CppInPlace.Of(node) is null:
           calls.Add(_value);
           break;
+        case IrCollection { Op: IrCollectionOp.ListAdd, Arguments: [var list, ..] }:
+          written.Grown.Add(list.Type);
+          break;
         case IrCollection { Op: var op, Arguments: [var container, ..] }
-          when op is not (IrCollectionOp.ListGet or IrCollectionOp.ListCount or IrCollectionOp.ListAdd or IrCollectionOp.MapGet or IrCollectionOp.MapCount or IrCollectionOp.MapContainsKey):
+          when op is not (IrCollectionOp.ListGet or IrCollectionOp.ListCount or IrCollectionOp.MapGet or IrCollectionOp.MapCount or IrCollectionOp.MapContainsKey):
           written.Containers.Add(container.Type);
           break;
       }

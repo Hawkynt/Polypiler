@@ -41,7 +41,7 @@ public sealed class FeatureBindingTests {
     const string quoted = "\"((?:[^\"\\\\]|\\\\.)*)\"";
     Assert.That(bindings, Does.Contain(new StepBinding(StepKind.Given, "^the file " + quoted + " with content " + quoted + "$", "FileSteps.FileWithContent")));
     Assert.That(bindings.Where(binding => binding.Method == "CSharpToJavaScriptSteps.Translated").Select(binding => binding.Feature),
-      Is.EquivalentTo(new[] { "Translate a small C# algorithm to JavaScript", "Translate wider C# to JavaScript", "Unsafe members of classes in C# sources", "Steps of pointers as values in C# sources", "Assignments whose value is used in C# sources", "Buffers and tables written with their values in C# sources" }));
+      Is.EquivalentTo(new[] { "Translate a small C# algorithm to JavaScript", "Translate wider C# to JavaScript", "Unsafe members of classes in C# sources", "Steps of pointers as values in C# sources", "Assignments whose value is used in C# sources", "Buffers and tables written with their values in C# sources", "Cloned arrays and scoped parameters in C# sources", "Cursors on the stack in C# sources", "Patterns on scalar values in C# sources", "Sorts in C# sources", "Constructors of structs that compute in C# sources", "Operators of structs in C# sources", "Indexers in C# sources", "Memory streams that collect output in C# sources", "Streams in C# sources", "List interfaces in C# sources", "Choices between objects of several classes in C# sources", "Dictionaries of references in C# sources", "Spans of truth values in C# sources", "Fields that hold collections in C# sources" }));
     Assert.That(bindings.Select(binding => binding.Method), Has.None.StartWith("ScenarioHooks."));
   }
 

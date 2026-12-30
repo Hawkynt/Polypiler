@@ -65,6 +65,37 @@ public static class CSharpFrontend {
   /// </summary>
   public const string ExceptionClass = "cs-exception-class";
 
+  /// <summary>
+  /// The caveat of a module that makes a new array where the source rents one from <c>ArrayPool&lt;T&gt;.Shared</c>:
+  /// it has the length asked for and holds zeros, where the array of .NET may be longer and hold what was left in it.
+  /// </summary>
+  public const string RentedArray = "cs-rented-array";
+
+  /// <summary>
+  /// The caveat of a module that disposes a <c>MemoryStream</c> something may still hold: a write to it, or its
+  /// length, throws <c>ObjectDisposedException</c> in .NET, and goes on as if nothing had happened here.
+  /// </summary>
+  public const string DisposedStream = "cs-disposed-stream";
+
+  /// <summary>
+  /// The caveat of a module that declares <c>System.IO.Stream</c> and <c>MemoryStream</c> as classes of its own:
+  /// every stream is one in memory, closing one is nothing, and where .NET throws <c>IOException</c> -
+  /// a seek in front of the beginning, a stream too long - it throws <c>NotSupportedException</c>.
+  /// </summary>
+  public const string MemoryStream = "cs-memory-stream";
+
+  /// <summary>
+  /// The caveat of a module that sorts by a comparison of the source: what the comparison throws, such as an
+  /// index out of range, leaves the sort as it is, where .NET wraps it in an <c>InvalidOperationException</c>.
+  /// </summary>
+  public const string Sort = "cs-sort";
+
+  /// <summary>
+  /// The caveat of a module whose source has <c>IReadOnlyList&lt;T&gt;</c>, <c>IReadOnlyCollection&lt;T&gt;</c> or
+  /// <c>IList&lt;T&gt;</c>: each is a list there, so a caller passes a list and no array, and can change one it is given.
+  /// </summary>
+  public const string ListInterface = "cs-list-interface";
+
   private static readonly Lazy<MetadataReference> _coreLibrary = new(() => Loaded(typeof(object).Assembly));
   private static readonly Lazy<MetadataReference> _runtime = new(() => Loaded(System.Reflection.Assembly.Load("System.Runtime")));
   private static readonly Lazy<MetadataReference> _console = new(() => Loaded(typeof(Console).Assembly));
@@ -141,7 +172,7 @@ public static class CSharpFrontend {
 
   private static ImportResult Import(IReadOnlyList<CSharpSource> files, bool checkedByDefault, IReadOnlyList<CSharpInstantiation> instantiations, IReadOnlyDictionary<string, IrIntrinsicOp> intrinsics) {
     ArgumentNullException.ThrowIfNull(instantiations);
-    var trees = files
+    var trees = SortingSource.Beside(files)
       .Select(file => CSharpSyntaxTree.ParseText(file.Text, new CSharpParseOptions(LanguageVersion.Latest), file.Path))
       .ToList();
     var needsLinq = files.Any(file => file.Text.Contains("Linq", StringComparison.Ordinal));
@@ -173,7 +204,7 @@ public static class CSharpFrontend {
     if (errors.Count > 0)
       return new(null, errors);
 
-    compilation = ScalarPaths.Of(compilation);
+    compilation = ScalarPaths.Of(StreamClasses.Of(compilation));
     var model = new BoundModel(compilation.GetSemanticModel(compilation.SyntaxTrees[0]));
     var parts = compilation.SyntaxTrees.Select(tree => (tree.FilePath, model.Of(tree), tree.GetCompilationUnitRoot())).ToList();
     return new Lowering(parts[0].FilePath, model) { Requested = instantiations, Intrinsics = intrinsics }.Run(parts);
