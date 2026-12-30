@@ -78,6 +78,8 @@ and a change of its length,
 are refused (#2688);
 a field of Arrays and typed arrays that `Array.isArray` asks of carries the kind of its value beside it,
 so the test gives node's answer (#2792);
+a choice of the two, and a constant of one, store the kind of the side taken
+where nothing before the store can change what the choice tests (#2850);
 the Array a field holds is proven against every value the file stores into the field (#2482).
 An Array of booleans is an array or a list of booleans (#2483);
 fill of a whole Array of BigInts stores element by element as a statement as well (#2485);
@@ -145,7 +147,12 @@ and `toString(radix)` of one writes the digits V8 writes;
 A property a subclass declares is read through its base class (#2437),
 as undefined of an object of a class above it where the file makes one (#2931),
 one that unrelated subclasses declare alike as the class the object is, tested in turn (#3556),
-as undefined of an object of none of them where the file makes one,
+as undefined of an object of none of them where the file makes one;
+where only outside code can make such an object, of a class the file exports,
+and the stores of the field read do not rule it out,
+the read throws the TypeError where node goes on to fail on `undefined` at once,
+a test of its truth counts the object as false,
+and any other is refused by name (#4165),
 an element stored into an Array a field holds widens the field (#2438),
 and `**` of two `BigInt`s is exact,
 a negative exponent the `RangeError` (#2443).
@@ -254,7 +261,9 @@ array literals,
 `while`,
 `do`,
 `for`,
-`switch` with fall-through between sections,
+`switch` with fall-through between sections and labels that are literals,
+members of a frozen object of a class, folded to their integers, or any other number,
+compared by `===` in source order and evaluated only until one matches (#4129),
 `break` and `continue` with and without labels,
 `break` out of a labelled block;
 exact `Math` functions,
@@ -379,8 +388,11 @@ its overrides share one inferred signature,
 and a variable reached by several classes has their nearest common base.
 A function the file does not export that its calls pass arrays or values of two kinds is copied per kind ([generics](../reference/generics.md#javascript-frontend));
 an exported one keeps one type per parameter (`PLY1105`).
+`delete o.k` as a statement leaves `undefined` and a mark that the key is gone,
+which a copy of the keys honours,
+and refuses the reads that would see it otherwise (#3834).
 A property added outside the constructor,
-`delete`,
+`delete` as a value,
 a computed member name,
 prototype mutation,
 `Object.setPrototypeOf`,
@@ -822,8 +834,10 @@ so does one a method only stores into fields or passes on,
 `super(algorithm)`,
 unless the calls pass a number or nothing,
 which leaves the double;
-a method a class below the object's class declares is called through a cast to that class,
-which traps where JavaScript throws its TypeError (#2619),
+a method a class below the object's class declares is called of the object as one of that class (#2619),
+and of one of it or none where the file may hold another,
+whose call throws the TypeError JavaScript throws,
+after its arguments (#4165),
 and `super.m(…)` of a method no class above has throws that TypeError after its arguments (#3691);
 an object of a class above the one JSDoc states for a parameter of a function or a method is passed as it is,
 and the parameter,
@@ -929,7 +943,8 @@ and a parameter JSDoc states as `uint8[]` is a view where a view reaches it,
 while a parameter of an override JSDoc states nothing for takes what it states on the method it overrides (#2757);
 a branch that a `typeof` test of a value of known type never takes says nothing of the types (#2875);
 so does one the truth of an array and `typeof` of its `length` rule out,
-by the types the callers pass (#2912);
+by the types the callers pass (#2912),
+a `null` passed for a parameter JSDoc states as a typed array among them (#4004);
 behind `for (;;)` and `while (true)` what every `break` assigned is assigned (#2915);
 `x === null || x === undefined` is the loose test of both absent values (#2876);
 `Object.freeze` of an object of a class that nothing writes afterwards is the object,

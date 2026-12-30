@@ -34,9 +34,11 @@ internal sealed partial class PbLowerer {
     if (this._fileTable.TryGetValue(key, out var array))
       return array;
     var element = PbType.OfSuffix(suffix)!;
-    var global = new IrGlobal(this.ModuleName(name), IrType.Array(element.Ir), this.NewStorage(element, Int32(16)));
+    // PLYTH...: the 256 handles of the string manager; the others, the 16 files
+    var size = name.StartsWith("PLYTH", StringComparison.Ordinal) ? 256 : 16;
+    var global = new IrGlobal(this.ModuleName(name), IrType.Array(element.Ir), this.NewStorage(element, Int32(size)));
     this._globals.Add(global);
-    array = new PbArray(new PbSlot(element, null, global), element, 1, [(Int32(0), Int32(15))], null);
+    array = new PbArray(new PbSlot(element, null, global), element, 1, [(Int32(0), Int32(size - 1))], null);
     this._fileTable[key] = array;
     return array;
   }
@@ -80,7 +82,8 @@ internal sealed partial class PbLowerer {
           var file = input.File is null ? new PbValue(Int32(0), PbType.Long) : this.FileNumber(input.File);
           PbValue value;
           if (place.Type.IsString) {
-            value = this.CallHelper("PlyFField", file, new(Int32(input.Line ? 1 : 0), PbType.Long));
+            // A line or a field past the longest string is error 15, read but not stored (#3993).
+            value = this.Limited(this.CallHelper("PlyFField", file, new(Int32(input.Line ? 1 : 0), PbType.Long)).Expr);
           } else if (input.Line) {
             throw this.Unresolved(target.At, $"type mismatch: {named} reads a string");
           } else {
@@ -100,7 +103,8 @@ internal sealed partial class PbLowerer {
         var place = this.Target(get.Target);
         if (!place.Type.IsString || place.Fields is not null)
           throw this.Unresolved(get.Target.At, "type mismatch: GET$ reads into a string");
-        this.Store(place, this.CallHelper("PlyBytes", this.FileNumber(get.File), new(this.Index(get.Count), PbType.Long)), get.At, into);
+        // GET$ past the longest string is error 15 before the variable is stored (#3993).
+        this.Store(place, this.Limited(this.CallHelper("PlyBytes", this.FileNumber(get.File), new(this.Index(get.Count), PbType.Long)).Expr), get.At, into);
         return;
       }
 
@@ -146,11 +150,12 @@ internal sealed partial class PbLowerer {
         continue;
       }
 
-      var text = value.Type.IsInteger && value.Type.Kind != PbKind.Quad ? this.NumberText(value) : this.CallHelper("PlyStrDouble", value);
+      var text = value.Type.IsInteger && (value.Type.Kind != PbKind.Quad || this.ExactText) ? this.NumberText(value) : this.CallHelper("PlyStrDouble", value);
       pieces.Add(this.CallHelper("PlyLtrim", text).Expr);
     }
 
-    pieces.Add(new IrStrConst("\n"));
+    // a file's line ends in a carriage return and a line feed, as PowerBASIC 3.50 writes it (#4080)
+    pieces.Add(new IrStrConst(write.File is null ? "\n" : FileLineEnd));
     var line = new PbValue(pieces.Aggregate(Concat), PbType.String);
     if (write.File is { } file) {
       this.Helper(into, "PlyFOut", this.FileNumber(file), line);
@@ -304,8 +309,11 @@ internal sealed partial class PbLowerer {
         return Mk(PbType.Dword);
       case "MKS$":
         return this.CallHelper("PlyMk", new(new IrConvert(IrType.I64, Intrinsic(IrIntrinsicOp.FloatBits, IrType.I32, Number(PbType.Single).Expr)), PbType.Quad), new(Int32(4), PbType.Long));
-      case "MKD$" or "MKE$":
+      case "MKD$":
         return this.CallHelper("PlyMk", new(Intrinsic(IrIntrinsicOp.FloatBits, IrType.I64, Number(PbType.Double).Expr), PbType.Quad), new(Int32(8), PbType.Long));
+      case "MKE$":
+        // the ten bytes of the x87 extended real the double widens to exactly (#4088)
+        return this.CallHelper("PlyMkE", new PbValue(Intrinsic(IrIntrinsicOp.FloatBits, IrType.I64, Number(PbType.Double).Expr), PbType.Quad));
       case "CVI":
         return Cv(PbType.Integer, true);
       case "CVL":
@@ -320,8 +328,10 @@ internal sealed partial class PbLowerer {
         return this.CallHelper("PlyCvq", Bytes(), Zero());
       case "CVS":
         return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F32, new IrConvert(IrType.I32, this.CallHelper("PlyCv", Bytes(), Zero(), new(Int32(4), PbType.Long), new(Int32(-1), PbType.Long)).Expr)), PbType.Single);
-      case "CVD" or "CVE":
+      case "CVD":
         return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F64, this.CallHelper("PlyCvq", Bytes(), Zero()).Expr), PbType.Double);
+      case "CVE":
+        return new(Intrinsic(IrIntrinsicOp.BitsFloat, IrType.F64, this.CallHelper("PlyCvE", Bytes(), Zero()).Expr), PbType.Double);
       default:
         return null;
     }

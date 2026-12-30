@@ -50,7 +50,7 @@ public static partial class JavaScriptFrontend {
           // A value and the same value or null are one kind: the copy for both takes the null, as two copies of one signature cannot (#2344).
           // A stated BigInt the calls pass Numbers and BigInts gets a copy per kind, a Number of any range being one (#2677).
           return (entry.Caller, entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select((argument, index) => model.Parameters.ElementAtOrDefault(index) is { } parameter && IsStatedBigInt(parameter)
-            ? StatedKind(argument) : Kind(inference.Of(argument), fine))), Views: Views(inference, model, entry.Call));
+            ? StatedKind(argument) : Kind(Passed(inference.Of(argument), model.Parameters.ElementAtOrDefault(index)), fine))), Views: Views(inference, model, entry.Call));
         })
         .ToList();
       if (model.IsPublic) {
@@ -167,7 +167,7 @@ public static partial class JavaScriptFrontend {
         .DistinctBy(entry => entry.Call)
         .Select(entry => {
           inference.Enter(entry.Caller);
-          return (entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select(argument => Kind(inference.Of(argument), true))));
+          return (entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select((argument, index) => Kind(Passed(inference.Of(argument), copied[0].Parameters.ElementAtOrDefault(index)), true))));
         })
         .ToList();
       if (calls.GroupBy(call => copies[new(call.Call.Callee)].Copy).All(copy => copy.Select(call => call.Kinds).Distinct().Count() == 1)
@@ -214,6 +214,13 @@ public static partial class JavaScriptFrontend {
 
     return cascaded.Count == copies.Count && cascaded.All(entry => copies.TryGetValue(entry.Key, out var copy) && copy == entry.Value) ? [] : cascaded;
   }
+
+  /// <summary>
+  /// What a call passes for a parameter as the copies group it: a null passed where JSDoc states an array is that array, absent, as a
+  /// copy of its own would have the signature of the array's (#4004).
+  /// </summary>
+  private static JsType Passed(JsType argument, Variable? parameter)
+    => argument.Kind == JsKind.Null && parameter is not null && StatedArray(parameter) ? parameter.Declared!.Decided : argument;
 
   /// <summary>
   /// The kind of a value a call passes, as the copies tell them apart: what it is when it is present; with <paramref name="fine"/>,

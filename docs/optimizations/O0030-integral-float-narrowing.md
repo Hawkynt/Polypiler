@@ -412,6 +412,35 @@ A remainder of whole numbers whose divisor lies above zero is a whole number as 
 is `[0, divisor - 1]`, or less where the dividend is, so that an index that goes round, `p = (p + 1) % 72`, settles. The
 remainder of a dividend that may be negative may be `-0`: a variable written with it stays a float.
 
+A sum is `-0` only where both operands may be, a difference only where the left one may be and the right one may be `+0`
+([#4169](https://github.com/Hawkynt/Polypiler/issues/4169)). So what brings a number into a range is an integer:
+
+```go
+// misty1.js, before
+r1 := fIWhole(int32(a1), eK[plyFloatToInt32Checked(8.0+Mod8(float64(k)+5.0))])
+// after, with return int32((x%8 + 8) % 8) in the copy
+r1 := fIWhole(int32(a1), eK[8+mod8Whole(k+5)])
+```
+
+A key repeated by its length, `key[i % key.length]`, has a divisor that may be 0
+([#4168](https://github.com/Hawkynt/Polypiler/issues/4168)). In an index Go tests itself
+([#3461](https://github.com/Hawkynt/Polypiler/issues/3461)) that does no harm: the conversion of the NaN panicked, now
+the division does.
+
+```go
+// enrupt.js, before
+mx := e.calculateEnRUPTMX(z, y, sum, (*k)[plyFloatToInt32Checked(math.Mod(float64(p), float64(keyLen)))], p, uint32(e2))
+// after
+mx := e.calculateEnRUPTMX(z, y, sum, (*k)[p%keyLen], p, uint32(e2))
+```
+
+Anywhere else the divisor must be shown to be above 0, by its interval or by a test in front of the statement
+(`GoKnownBounds`, so O0008 has to run too), and nothing may see the sign of a zero: the remainder is converted to an
+integer, compared with a whole number, or its dividend is never negative. The operands are integers of at most 32 bits
+and their sums, differences and products below 2^53, computed with 64 bits where 32 need not hold a part. It does not
+fire on a divisor that may be 0 or negative, on an operand that is an `f64` variable, in a module that asks for a class
+of the library, which tells the panics apart, nor on the index of an element whose value has an effect.
+
 So is a minimum, a maximum or a choice of whole numbers ([#3910](https://github.com/Hawkynt/Polypiler/issues/3910)), and the floor, ceiling or
 truncation of one. A quotient by a positive whole constant is one when it is rounded: `x / 4` for the floor and the
 truncation, `(x + 3) / 4` for the ceiling, as long as `x` is not negative and below 2^52. Integers cut towards zero, so

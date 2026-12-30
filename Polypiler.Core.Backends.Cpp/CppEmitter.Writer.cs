@@ -56,6 +56,9 @@ public static partial class CppEmitter {
     /// <summary>The arrays that are constants of the C++ program.</summary>
     private CppTables _tables = null!;
 
+    /// <summary>The arrays in the frames of their functions.</summary>
+    private CppFrameArrays _frames = null!;
+
     /// <summary>The loops that take blocks from the front of a list (#3749).</summary>
     private CppFronts _fronts = null!;
 
@@ -66,12 +69,23 @@ public static partial class CppEmitter {
 
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
+      module = CppFrameCopies.Run(CppCauses.Drop(module), this._steps);
       module = CppOperandOrder.Keep(CppReadViews.Narrow(module), this._steps, out this._order);
       module = CppViewOwners.Hold(module, (function, construct) => {
         this._currentFunction = function;
         this.ReportUnsupportedConstruct(construct);
       });
       this._module = module;
+      this._exceptions = new(module);
+      foreach (var (function, construct) in this._exceptions.Refusals) {
+        this._currentFunction = function;
+        this.ReportUnsupportedConstruct(construct);
+      }
+
+      this._currentFunction = null;
+      if (this._exceptions.Refusals.Any())
+        return [];
+
       this._functionMap.Clear();
       foreach (var fn in module.Functions)
         this._functionMap[fn.Name] = fn;
@@ -84,6 +98,9 @@ public static partial class CppEmitter {
 
       this._tables = new(module);
       this._forms = CppForms.Of(module, this._tables);
+      this._carried = new(module, this._forms, this._exceptions);
+      this._isWide = CppTextUnits.IsWide(module, this._carried);
+      this._frames = new(module, this._tables, this._forms);
       this._presence = new(module, this._order.Receivers);
       this._fronts = new(module);
       this._proven = new(module);
@@ -146,7 +163,7 @@ public static partial class CppEmitter {
         text.Append('\n');
       text.Append("namespace ").Append(ns).Append(" {\n\n");
       foreach (var helperName in CppHelpers.Order.Where(this._headerHelpers.Contains))
-        text.Append(CppHelpers.Get(helperName).Code).Append("\n\n");
+        text.Append(CppHelpers.Get(helperName, this._isWide).Code).Append("\n\n");
       text.Append(body);
       text.Append("} // namespace ").Append(ns).Append('\n');
       return text.ToString();
@@ -173,7 +190,7 @@ public static partial class CppEmitter {
       if (usedHelpers.Count > 0) {
         text.Append("namespace {\n\n");
         foreach (var helperName in usedHelpers)
-          text.Append(CppHelpers.Get(helperName).Code).Append("\n\n");
+          text.Append(CppHelpers.Get(helperName, this._isWide).Code).Append("\n\n");
         text.Append("} // namespace\n\n");
       }
 
@@ -397,13 +414,13 @@ public static partial class CppEmitter {
         var type = this.CppType(constant.Type, inHeader: false, form);
         if (constant.Type.IsArray) {
           var elem = constant.Type.Element!;
-          var values = "{" + string.Join(", ", CppForm.IsText(elem) ? constant.Strings.Select(CppNaming.Literal) : constant.Values.Select(v => this.FormatGiven(elem, v))) + "}";
+          var values = "{" + string.Join(", ", CppForm.IsText(elem) ? constant.Strings.Select(text => this.ConstantText(constant, text)) : constant.Values.Select(v => this.FormatGiven(elem, v))) + "}";
           var held = this.HeldType(constant.Type, inHeader: false, form);
           text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
             .Append(form is { IsShared: true } ? $"std::make_shared<{held}>({held}{values})" : values).Append(";\n");
         } else if (constant.Type.Representation == IrType.String) {
           text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
-            .Append(CppNaming.Literal(constant.Strings[0])).Append(";\n");
+            .Append(this.ConstantText(constant, constant.Strings[0])).Append(";\n");
         } else {
           text.Append("const ").Append(type).Append(' ').Append(name).Append(" = ")
             .Append(this.FormatGiven(constant.Type, constant.Values[0])).Append(";\n");
@@ -458,7 +475,7 @@ public static partial class CppEmitter {
       this._currentFunction = fn;
       this._locals.Clear();
       this._capturedLocals = [.. CppInPlace.Captured(fn.Body)];
-      this._unread = CppUnread.Of(fn.Body);
+      this._unread = CppUnread.Of(fn.Body, local => this._forms.Of(fn.Name, local) is { Length: not null });
       this._asyncElementType = null;
       this._seqVecName = null;
       this._tempCounter = 0;
@@ -578,6 +595,10 @@ public static partial class CppEmitter {
     }
 
     private string FormatParamType(IrFunction fn, IrLocal parameter, ParamMode mode, bool inHeader) {
+      // The parameter names the exception of the caller, whatever its class is.
+      if (CppExceptions.IsException(parameter.Type))
+        return $"const {this.ExceptionCppType(parameter.Type.ClassType!, inHeader)}&";
+
       var baseType = this.CppType(parameter.Type, inHeader, this._forms.Of(fn.Name, parameter));
       return mode switch {
         ParamMode.ConstRef => $"const {baseType}&",
@@ -600,8 +621,8 @@ public static partial class CppEmitter {
           this.UseTypeHelper(CppHelpers.PlySet, inHeader);
           return $"PlySet<{elem}, {(type.Order == MapOrder.SlotReuse ? "true" : "false")}>";
         default:
-          (inHeader ? this._headerIncludes : this._sourceIncludes).Add("<vector>");
-          return $"std::vector<{elem}>";
+          (inHeader ? this._headerIncludes : this._sourceIncludes).Add(form?.Length is null ? "<vector>" : "<array>");
+          return form?.Length is { } length ? string.Create(CultureInfo.InvariantCulture, $"std::array<{elem}, {length}>") : $"std::vector<{elem}>";
       }
     }
 
@@ -631,9 +652,9 @@ public static partial class CppEmitter {
         case IrTypeKind.String:
           includes.Add("<string>");
           if (form is not { IsOptionalText: true })
-            return "std::string";
+            return this.TextType;
           includes.Add("<optional>");
-          return "std::optional<std::string>";
+          return $"std::optional<{this.TextType}>";
         case IrTypeKind.Array or IrTypeKind.List or IrTypeKind.Map or IrTypeKind.Set: {
           var held = this.HeldType(type, inHeader, form);
           if (form is not { IsShared: true })
@@ -650,7 +671,7 @@ public static partial class CppEmitter {
           return this._typeNames[type.StructType!];
         case IrTypeKind.Object:
           if (type.ClassType is { } cls && IrExceptionClass.IsException(cls))
-            return this.ExceptionCppType(cls, inHeader);
+            return this.HeldException(cls, inHeader);
           // A class the module does not declare - the root object of the dynamic type's references (#1901) - has no C++ class.
           if (!this._typeNames.TryGetValue(type.Declaration!, out var declared)) {
             this.ReportUnsupportedType(type);
@@ -744,7 +765,7 @@ public static partial class CppEmitter {
     private void UseTypeHelper(string name, bool inHeader) {
       if (inHeader || this._headerHelpers.Contains(name)) {
         if (this._headerHelpers.Add(name))
-          foreach (var header in CppHelpers.Get(name).Headers)
+          foreach (var header in CppHelpers.Get(name, this._isWide).Headers)
             this._headerIncludes.Add(header);
       } else {
         this.UseHelper(name);
@@ -756,7 +777,7 @@ public static partial class CppEmitter {
         this.UseHelper(CppHelpers.PlyTask);
       if (!this._usedHelpers.Add(name))
         return;
-      foreach (var header in CppHelpers.Get(name).Headers)
+      foreach (var header in CppHelpers.Get(name, this._isWide).Headers)
         this._sourceIncludes.Add(header);
     }
 

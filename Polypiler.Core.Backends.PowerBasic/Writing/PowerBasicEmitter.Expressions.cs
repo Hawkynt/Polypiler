@@ -805,6 +805,12 @@ public static partial class PowerBasicEmitter {
         case IrIntrinsicOp.StrIndexOf:
           var needle = intrinsic.Arguments[1].Type.IsString ? arguments[1] : Call("CHR$", arguments[1]);
           return this.CallHelper(PowerBasicHelpers.IndexOf, arguments[0], needle, arguments.Count == 3 ? arguments[2] : new PbInteger(0));
+        case IrIntrinsicOp.RegexTest:
+          return this.RegexTest(intrinsic, arguments[0]);
+        case IrIntrinsicOp.ParseIntEcma:
+          // Only a radix that ParseInt does not read needs the double arithmetic of ParseRadix.
+          return intrinsic.Arguments.Count == 1 ? this.CallHelper(PowerBasicHelpers.ParseInt, arguments[0], new PbInteger(0))
+            : this.CallHelper(intrinsic.Arguments[1] is IrConst { Value: 2L or 4L or 8L or 10L or 16L or 32L } ? PowerBasicHelpers.ParseInt : PowerBasicHelpers.ParseRadix, arguments[0], arguments[1]);
         default:
           return this.Inexpressible(op.ToString());
       }

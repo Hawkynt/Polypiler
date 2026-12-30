@@ -14,7 +14,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-known-lengths.feature</c> (#3923, #3927): tests of the length of an array or a list,
+/// The steps of <c>tests/features/lang/go/be-go-known-lengths.feature</c> (#3923, #3927, #4154): tests of the length of an array or a list,
 /// vetted, built and run by the pinned go, and compared with the C# compiler's build of the same source.
 /// </summary>
 [Binding, Scope(Feature = "Go backend: lengths of arrays that are known")]
@@ -56,6 +56,15 @@ public sealed class GoKnownLengthSteps {
 
   [Then("^the package does not contain \"(.*)\"$")]
   public void Lacks(string text) => Assert.That(this.Text, Does.Not.Contain(text));
+
+  [Then("^\"(.*)\" of (-?\\d+) is (-?\\d+) and of (-?\\d+) is (-?\\d+)$")]
+  public void Gives(string function, int first, string firstValue, int second, string secondValue) {
+    PrototypeCall[] calls = [new(function, [first]), new(function, [second])];
+    string[] values = [firstValue, secondValue];
+    Assert.That(calls.Select(call => PrototypeFixture.InterpretedOutcome(this._module!, call)), Is.EqualTo(values), "the interpreter");
+    new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
+    Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, calls), Is.EqualTo(values), "go");
+  }
 
   [Then("^every call gives what .NET gives$")]
   public void GivesDotNets() {

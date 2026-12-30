@@ -29,6 +29,22 @@ namespace Polypiler.Tests.Acceptance.Prototype;
 [Scope(Feature = "Cursors on the stack in C# sources")]
 [Scope(Feature = "Patterns on scalar values in C# sources")]
 [Scope(Feature = "Sorts in C# sources")]
+[Scope(Feature = "Constructors of structs that compute in C# sources")]
+[Scope(Feature = "Operators of structs in C# sources")]
+[Scope(Feature = "Indexers in C# sources")]
+[Scope(Feature = "List interfaces in C# sources")]
+[Scope(Feature = "Choices between objects of several classes in C# sources")]
+[Scope(Feature = "Dictionaries of references in C# sources")]
+[Scope(Feature = "Spans of truth values in C# sources")]
+[Scope(Feature = "Fields that hold collections in C# sources")]
+[Scope(Feature = "Encodings in C# sources")]
+[Scope(Feature = "DateTime and TimeSpan in C# sources")]
+[Scope(Feature = "Object initializers inside expressions in C# sources")]
+[Scope(Feature = "Tuples with a text in C# sources")]
+[Scope(Feature = "Parts of a text in C# sources")]
+[Scope(Feature = "params arrays in C# sources")]
+[Scope(Feature = "ref variables of elements in C# sources")]
+[Scope(Feature = "Loops over a variable the body replaces in C# sources")]
 public sealed class CSharpToJavaScriptSteps(PrototypeScenario scenario) {
 
   private PrototypeCall? _call;

@@ -84,7 +84,7 @@ public sealed class CSharpDiscardTests {
   }
 
   /// <summary>Test design 7: a value outside the subset, and an assignment whose own value is used.</summary>
-  [TestCase("_ = (k, \"x\");", "a tuple with an element of the type str")]
+  [TestCase("_ = (k, (int?)k);", "a tuple with an element of the type i32?")]
   [TestCase("k = _ = Next();", "SimpleAssignmentExpression")]
   public void OtherForms_AreRefusedByName(string body, string named) {
     var result = CSharpFrontend.Import("Snippet.cs", Snippet($"public static void F(int k) {{ {body} }}"));

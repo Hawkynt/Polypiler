@@ -191,7 +191,7 @@ internal static class PbFileHelpers {
     END SUB
 
     SUB PlyFLine(BYVAL n AS LONG)
-      PlyFOut n, PLYCHAR$(10)
+      PlyFOut n, PLYCHAR$(13) + PLYCHAR$(10)
     END SUB
 
     SUB PlyFZone(BYVAL n AS LONG)
@@ -206,13 +206,17 @@ internal static class PbFileHelpers {
       PlyFOut n, SPACE$(c - 1 - PLYTCOL&(n))
     END SUB
 
-    ' INPUT #'s field, or LINE INPUT #'s line: up to the end of the line - or a comma for a field - with
-    ' carriage returns dropped. A field that opens with a quote runs to the closing one, and what
-    ' follows that up to the separator is dropped; one without quotes is trimmed of blanks and tabs.
-    ' A file at its end is error 62, and one written in sequence is always at its end for reading.
+    ' INPUT #'s field, or LINE INPUT #'s line, as PowerBASIC 3.50 reads them (#3993). A line ends at a
+    ' carriage return, which takes a line feed right after it along; a line feed anywhere else is part of
+    ' the line. The keyboard - standard input, the file 0 - also ends a line at a line feed, and keeps at
+    ' most 252 characters of it, dropping the rest. A field skips the blanks, tabs and line feeds before
+    ' it, of the keyboard no line feed, which ends an empty line there. One that opens with a quote runs to
+    ' the closing quote, across line ends but for the keyboard's, and takes the blanks and then the comma
+    ' or the line end after it along; whatever else follows is the next field. One without
+    ' quotes runs to a comma or the end of its line, drops its tabs and line feeds and keeps its trailing
+    ' blanks. A file at its end is error 62, and one written in sequence is always at its end for reading.
     FUNCTION PlyFField$(BYVAL n AS LONG, BYVAL whole AS LONG)
-      DIM d AS STRING, t AS STRING, p AS LONG, size AS LONG, c AS LONG, a AS LONG, b AS LONG
-      DIM quoted AS LONG, wasQuoted AS LONG, closed AS LONG, started AS LONG
+      DIM d AS STRING, t AS STRING, p AS LONG, size AS LONG, c AS LONG
       IF n = 0 THEN
         ' standard input at its end gives an empty field
         IF PlyStdin& = 0 THEN EXIT FUNCTION
@@ -224,45 +228,53 @@ internal static class PbFileHelpers {
       p = PLYTPOS&(n)
       size = LEN(d)
       IF p >= size THEN PlyError 62
-      DO WHILE p < size
-        c = PLYCODE(d, p)
-        INCR p
-        IF quoted THEN
-          IF c = 10 THEN EXIT DO
-          IF c = 34 THEN
-            quoted = 0
-            closed = -1
-          ELSEIF LEN(t) < 1024 THEN
+      IF whole THEN
+        DO WHILE p < size
+          c = PLYCODE(d, p)
+          INCR p
+          IF c = 13 OR (c = 10 AND n = 0) THEN EXIT DO
+          IF n <> 0 OR LEN(t) < 252 THEN t = t + PLYCHAR$(c)
+        LOOP
+      ELSE
+        DO WHILE p < size
+          c = PLYCODE(d, p)
+          IF c <> 32 AND c <> 9 AND (c <> 10 OR n = 0) THEN EXIT DO
+          INCR p
+        LOOP
+        ' a blank here is the end of the file, so a quote is one still to read
+        IF c = 34 THEN
+          INCR p
+          DO WHILE p < size
+            c = PLYCODE(d, p)
+            INCR p
+            IF c = 34 OR (n = 0 AND (c = 10 OR c = 13)) THEN EXIT DO
             t = t + PLYCHAR$(c)
+          LOOP
+          IF c = 34 THEN
+            DO WHILE p < size
+              c = PLYCODE(d, p)
+              IF c <> 32 AND c <> 9 THEN EXIT DO
+              INCR p
+            LOOP
+            IF p < size THEN
+              c = PLYCODE(d, p)
+              IF c = 44 OR c = 13 OR (c = 10 AND n = 0) THEN INCR p
+            END IF
           END IF
         ELSE
-          IF c = 10 THEN EXIT DO
-          IF whole = 0 AND c = 44 THEN EXIT DO
-          IF whole = 0 AND started = 0 AND c = 34 THEN
-            quoted = -1
-            wasQuoted = -1
-            started = -1
-          ELSEIF closed = 0 AND c <> 13 AND LEN(t) < 1024 THEN
-            t = t + PLYCHAR$(c)
-            IF c <> 32 AND c <> 9 THEN started = -1
-          END IF
+          DO WHILE p < size
+            c = PLYCODE(d, p)
+            INCR p
+            IF c = 44 OR c = 13 OR (c = 10 AND n = 0) THEN EXIT DO
+            IF c <> 9 AND c <> 10 THEN t = t + PLYCHAR$(c)
+          LOOP
         END IF
-      LOOP
-      PLYTPOS&(n) = p
-      IF whole = 0 AND wasQuoted = 0 THEN
-        b = LEN(t)
-        DO WHILE a < b
-          c = PLYCODE(t, a)
-          IF c <> 32 AND c <> 9 THEN EXIT DO
-          INCR a
-        LOOP
-        DO WHILE b > a
-          c = PLYCODE(t, b - 1)
-          IF c <> 32 AND c <> 9 THEN EXIT DO
-          DECR b
-        LOOP
-        t = PLYSUB$(t, a, b - a)
       END IF
+      ' a carriage return takes the line feed after it along
+      IF c = 13 AND p < size THEN
+        IF PLYCODE(d, p) = 10 THEN INCR p
+      END IF
+      PLYTPOS&(n) = p
       PlyFField$ = t
     END FUNCTION
 
@@ -498,6 +510,78 @@ internal static class PbFileHelpers {
 
     FUNCTION PlyCvq&&(BYVAL s AS STRING, BYVAL at AS LONG)
       PlyCvq&& = PlyCv&&(s, at + 4, 4, -1) * 4294967296 + PlyCv&&(s, at, 4, 0)
+    END FUNCTION
+
+    ' MKE$ (#4088): the ten bytes of the x87 extended real a double's bits widen to exactly - the 64-bit
+    ' significand with its integer bit, the lowest byte first, then the sign and the 15-bit exponent, biased
+    ' by 16383; a subnormal double is normalised, an infinity or a NaN has exponent 32767, and a NaN is quiet
+    FUNCTION PlyMkE$(BYVAL b AS QUAD)
+      DIM sign AS QUAD, e AS QUAD, m AS QUAD, t AS QUAD, hi AS QUAD
+      IF b < 0 THEN
+        sign = 32768
+        b = b + 9223372036854775807 + 1
+      END IF
+      e = b \ 4503599627370496
+      m = b - e * 4503599627370496
+      IF e = 0 AND m = 0 THEN
+        PlyMkE$ = STRING$(8, 0) + PlyMk$(sign, 2)
+        EXIT FUNCTION
+      END IF
+      IF e = 0 THEN
+        e = 1
+        DO WHILE m < 4503599627370496
+          m = m * 2
+          DECR e
+        LOOP
+        m = m - 4503599627370496
+      END IF
+      IF e = 2047 THEN
+        e = 32767
+        IF m <> 0 THEN m = m OR 2251799813685248
+      ELSE
+        e = e + 15360
+      END IF
+      t = m * 2048
+      hi = t \ 4294967296
+      PlyMkE$ = PlyMk$(t - hi * 4294967296, 4) + PlyMk$(hi + 2147483648, 4) + PlyMk$(sign + e, 2)
+    END FUNCTION
+
+    ' CVE (#4088): the bits of the double nearest the x87 extended real of ten bytes from a position, rounded
+    ' once, ties to even, subnormals too; fewer than ten bytes are error 5. A NaN keeps its sign and the upper
+    ' bits of its payload and is quiet; a significand without its integer bit under an exponent above zero is no
+    ' number to the x87, which gives its default NaN.
+    FUNCTION PlyCvE&&(BYVAL s AS STRING, BYVAL at AS LONG)
+      DIM lo AS QUAD, hi AS QUAD, e AS QUAD, m AS QUAD, r AS QUAD, odd AS QUAD, n AS LONG
+      IF LEN(s) - at < 10 THEN PlyError 5
+      lo = PlyCv&&(s, at, 4, 0)
+      hi = PlyCv&&(s, at + 4, 4, 0)
+      e = PlyCv&&(s, at + 8, 2, 0)
+      n = e >= 32768
+      IF n THEN e = e - 32768
+      ' the upper 53 bits of the significand, and the 11 below them
+      r = lo AND 2047
+      m = hi * 2097152 + (lo - r) \ 2048
+      IF e > 0 AND hi < 2147483648 THEN
+        m = 9221120237041090560
+        n = -1
+      ELSEIF e = 32767 THEN
+        IF m <> 4503599627370496 OR r <> 0 THEN m = m OR 2251799813685248
+        m = m + 9214364837600034816
+      ELSE
+        e = e - 15361
+        IF e < -64 THEN e = -64
+        ' a subnormal has fewer bits: the lowest of r stands for every bit shifted out below it
+        DO WHILE e < 0
+          odd = m AND 1
+          r = ((r - (r AND 1)) \ 2 OR (r AND 1)) + odd * 1024
+          m = (m - odd) \ 2
+          INCR e
+        LOOP
+        IF r > 1024 OR (r = 1024 AND (m AND 1) = 1) THEN INCR m
+        IF e >= 2046 THEN m = 9218868437227405312 ELSE m = m + e * 4503599627370496
+      END IF
+      IF n THEN m = m - 9223372036854775807 - 1
+      PlyCvE&& = m
     END FUNCTION
     """;
 
