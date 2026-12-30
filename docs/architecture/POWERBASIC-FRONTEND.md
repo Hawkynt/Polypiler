@@ -470,7 +470,7 @@ there, so `PEEK` with `DEF SEG = VARSEG(x)`, a pointer and the name all see the 
 the offset as a `WORD`, `VARSEG` the segment as an `INTEGER`, `VARPTR32` both as a `DWORD`, segment in the
 high word. A variable declared `AS type PTR` holds such a `DWORD`; `@p` is the value of the type at it,
 `@p[i]` the element `i` values of the type after it, `@p.field` a field of a record it points at, and
-`p + n` moves its offset by `n` bytes. A pointer passed `BYVAL` for a parameter passed by reference passes
+`p + n` moves its offset by `n` bytes. A `TYPE`'s field may point at the `TYPE` it is declared in (#4252), the node of a list or a tree; a pointer to a `TYPE` declared later is refused, as PBC.EXE 3.50 refuses it (Error 524). A pointer passed `BYVAL` for a parameter passed by reference passes
 what it points at, as PowerBASIC passes its address; a number passed `BYVAL` stays a copy. A place in
 memory passed by reference is copied into a temporary that is written back after the call: a function's
 value is taken first, so an item of the same statement before the call that reads the place already sees
