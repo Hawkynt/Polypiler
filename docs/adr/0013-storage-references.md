@@ -57,7 +57,7 @@ reference that escapes, as an ordinary object of the IR.
 - A **place** is one of:
   - `IrLocalRef` of a local or parameter that is not a reference;
   - `IrGlobalRef`;
-  - `IrArrayLoad`, an element of an array;
+  - `IrArrayLoad`, an element of an array or of a `Span` (#3873); one of a `ReadOnlySpan` is only read, so it is a value;
   - `IrFieldLoad`, a field of an object;
   - a `ListGet` of a list;
   - `IrRefLoad` of another reference, which forwards it.
