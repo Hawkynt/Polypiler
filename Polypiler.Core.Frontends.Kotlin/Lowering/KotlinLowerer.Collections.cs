@@ -953,6 +953,54 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(helper, result, [receiver]);
   }
 
+  /// <summary>
+  /// <c>getOrElse(i) { j -> d }</c> of a list (#4298): the element inside the list, else the lambda's value
+  /// for the index, run only then.
+  /// </summary>
+  private IrExpr ListElementOrElse(IrExpr receiver, Func<int, IrType, IrExpr> argument, KLambda fallback, KCall call) {
+    var list = this.Once(receiver, "list");
+    var index = this.Once(argument(0, IrType.I32), "index");
+    var saved = this._pending.ToList();
+    this._pending.Clear();
+    var type = this.WithDefault(receiver.Type.Element!, fallback, call);
+    var otherwise = new List<IrStmt>();
+    // A default that reads no index binds none, so that no variable stands unread.
+    var reads = fallback.Parameters.Count > 0 || KotlinAstWalker.Descendants(fallback).Any(pair => pair.Node is KName { Name: "it" });
+    var produced = this.Inline(fallback, "getOrElse", reads ? [index] : [], type, otherwise)!;
+    var result = this.NewLocal("element", type);
+    // A default that throws or leaves gives no value to assign.
+    if (Terminates(otherwise) || otherwise[^1] is IrBreak or IrContinue)
+      otherwise.RemoveAll(statement => statement is IrDeclare declared && declared.Local == produced);
+    else
+      otherwise.Add(new IrAssign(result, Local(produced)));
+
+    List<IrStmt> statements = [
+      new IrDeclare(result, null),
+      new IrIf(Outside(list, index), new IrBlock(otherwise), new IrBlock([new IrAssign(result, this.Coerce(Get(list, index), type, call))]))
+    ];
+    this.Restore(saved, statements);
+    return Local(result);
+  }
+
+  /// <summary>
+  /// The type of an element or the default a lambda gives for it: the element's, as the supertype the default is
+  /// of where it is of one, and nullable where the default is, as Kotlin infers the type argument of the call.
+  /// </summary>
+  private IrType WithDefault(IrType element, KLambda fallback, KNode at) {
+    IrType given;
+    try {
+      given = this.InferResult(fallback, [IrType.I32], "getOrElse", nullable: true);
+    } catch (KotlinRefusal) {
+      // A default that needs its expected type, emptyList(), is of the element's; any other refusal the lowering for the value reports.
+      return element;
+    }
+
+    static IrType Plain(IrType type) => type.IsOptional ? type.Underlying! : type;
+    var (own, other) = (Plain(element), Plain(given));
+    var common = own.IsObject && other.IsObject && own.IsAssignableTo(other) ? other : own;
+    return element.IsOptional || given.IsOptional ? Nullable(common, at) : common;
+  }
+
   /// <summary>A function of a list, a set or a map the subset has.</summary>
   private IrExpr CollectionMethod(string name, IrExpr receiver, IReadOnlyList<KExpression> arguments, KCall call) {
     var type = receiver.Type;
@@ -1017,24 +1065,8 @@ internal sealed partial class KotlinLowerer {
           var index = this.Once(Argument(0, IrType.I32), "index");
           return new IrConditional(Outside(list, index), new IrNone(result), AsNullable(Get(list, index), result));
         }
-        // getOrElse(i) { j -> d } (#4298): the element inside the list, else the lambda's value for the index, run only then.
-        case ("getOrElse", 1) when call.Trailing is not null && LambdaOf(call) is { } fallbackLambda: {
-          var list = this.Once(receiver, "list");
-          var index = this.Once(Argument(0, IrType.I32), "index");
-          var saved = this._pending.ToList();
-          this._pending.Clear();
-          var fallback = new List<IrStmt>();
-          // A default that reads no index binds none, so that no variable stands unread.
-          var reads = fallbackLambda.Parameters.Count > 0 || KotlinAstWalker.Descendants(fallbackLambda).Any(pair => pair.Node is KName { Name: "it" });
-          var produced = this.Inline(fallbackLambda, "getOrElse", reads ? [index] : [], element, fallback)!;
-          var result = this.NewLocal("element", element);
-          List<IrStmt> statements = [
-            new IrDeclare(result, null),
-            new IrIf(Outside(list, index), new IrBlock([.. fallback, new IrAssign(result, Local(produced))]), new IrBlock([new IrAssign(result, Get(list, index))]))
-          ];
-          this.Restore(saved, statements);
-          return Local(result);
-        }
+        case ("getOrElse", 1) when call.Trailing is { } fallback:
+          return this.ListElementOrElse(receiver, Argument, fallback, call);
         case ("addLast", 1):
           return Op(IrCollectionOp.ListAdd, IrType.Void, Argument(0, element));
         case ("addFirst", 1):
