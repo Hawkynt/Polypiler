@@ -160,12 +160,11 @@ public sealed class CSharpSortTests {
     });
   }
 
-  /// <summary>Test design 5: a list whose elements no array of a module holds is refused where the source sorts it, not inside the library.</summary>
-  [Test]
-  public void Sort_OfAListOfObjects_IsRefusedWhereItStands() {
-    var import = CSharpFrontend.Import("Snippet.cs", $"{Usings}public static class Snippet {{ private sealed class N(int w) {{ public int W {{ get; }} = w; }} public static int F(int n) {{ var a = new List<N>(); a.Add(new N(n)); a.Sort((x, y) => x.W.CompareTo(y.W)); return a[0].W; }} }}");
-    Assert.That(import.Diagnostics.Select(diagnostic => diagnostic.ToString()), Has.Some.Matches(@"^Snippet\.cs\(.*PLY1002.*'Snippet\.N\[\]' is not supported yet"));
-  }
+  /// <summary>Test design 2: objects are held by an array of the module (#4474), those that compare alike in the order .NET leaves them in.</summary>
+  [TestCase("a.Sort((x, y) => x.W.CompareTo(y.W));", TestName = "Sort_OfAListOfObjects")]
+  [TestCase("var b = a.ToArray(); Array.Sort(b, (x, y) => x.W.CompareTo(y.W)); a = new List<N>(b);", TestName = "Sort_OfAnArrayOfObjects")]
+  public void Sort_OfObjects_IsTheSortOfDotNet(string sort)
+    => AgreesWithDotNet($"private sealed class N(int w, int id) {{ public int W {{ get; }} = w; public int Id {{ get; }} = id; }} public static long F(int n) {{ var a = new List<N>(); for (var i = 0; i < n; ++i) a.Add(new N(i * 7919 % 13, i)); {sort} var h = 17L; foreach (var e in a) h = h * 31 + e.Id; return h; }}");
 
   /// <summary>Test design 2 and 3: the library itself against .NET, with ties, parts and lengths on both sides of every limit.</summary>
   [Test]
