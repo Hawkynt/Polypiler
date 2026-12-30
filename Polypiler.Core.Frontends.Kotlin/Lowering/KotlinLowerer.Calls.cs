@@ -108,12 +108,14 @@ internal sealed partial class KotlinLowerer {
         return this.Function(name.Name, call, expected);
       case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
-      case KMember { Name: "startsWith", Receiver: KCall { Callee: KMember { Receiver: KName { Name: "System" }, Name: "getProperty" }, Arguments: [KString { Value: "os.name" }] } }
-        when call.Arguments.Count == 1 && call.Trailing is null && this.Scope.Find("System") is null && this.TypeNamed("System") is null:
+      case KMember { Name: "startsWith", Safe: false, Receiver: var receiver } when call.Arguments.Count == 1 && call.Trailing is null && this.HoldsOperatingSystemName(receiver):
         return this.OperatingSystemStarts(call.Arguments[0]);
       case KMember { Name: "toFloat" or "toDouble" } member when member.Receiver is KCall { Callee: KMember { Name: "setScale", Receiver: KCall { Callee: KName { Name: "BigDecimal" } } constructor } } scaled
         && call.Arguments.Count == 0 && call.Trailing is null && this.Scope.Find("BigDecimal") is null && this.TypeNamed("BigDecimal") is null:
         return this.ScaledDecimal(constructor, scaled, member.Name == "toFloat" ? IrType.F32 : IrType.F64);
+      case KMember { Name: "getResourceAsStream" } member when call.Arguments is [var resource] && resource is not (KNamedArgument or KSpread) && call.Trailing is null
+        && this.ResourceOwner(member.Receiver) is { } owner:
+        return this.ClassResource(owner, resource, call);
       case KMember member when this.DiscoveredThrough(member, call) is { } discovered:
         return discovered;
       case KMember member when this.ResultStatic(member, call, expected) is { } made:
@@ -124,6 +126,10 @@ internal sealed partial class KotlinLowerer {
         return java;
       case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "io" } } member when this.QualifiedJavaIo(member, call) is { } io:
         return io;
+      case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "util" }, Name: "Properties" } when this.JavaIsThePackage:
+        return this.NewJavaProperties(call);
+      case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "util" }, Name: "Random" } when this.JavaIsThePackage:
+        return this.NewJavaRandom(call);
       case KMember member when this.ReceiverInvoke(member, call) is { } invoked:
         return invoked;
       case KMember member:
@@ -166,6 +172,9 @@ internal sealed partial class KotlinLowerer {
     if (!mathOnly && this.Scope.Find(name) is null && this.BuiltString(name, call) is { } text)
       return text;
 
+    if (!mathOnly && name == "Random")
+      this.CheckRandomOfTheFile(call);
+
     if (!mathOnly && this.ContainerCall(name, folded) is { } called)
       return called;
 
@@ -202,6 +211,10 @@ internal sealed partial class KotlinLowerer {
     switch (name) {
       case "String" when arguments.Count is >= 1 and <= 4 && call.Trailing is null && arguments.All(argument => argument is not (KNamedArgument or KSpread)) && this.TypeNamed(name) is null:
         return this.StringOfCodeUnits(arguments, call);
+      case "Properties" when this.IsJavaPropertiesConstructor(name):
+        return this.NewJavaProperties(call);
+      case "Random" when this.IsJavaRandomConstructor(name):
+        return this.NewJavaRandom(call);
       case "StringBuilder" when this.IsStringBuilderConstructor(name):
         return this.NewStringBuilder(call);
       case "File" when this.IsJavaFileConstructor(name):
@@ -230,6 +243,8 @@ internal sealed partial class KotlinLowerer {
         return this.Char(new IrConvert(IrType.U16, this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0])));
       case "require" or "check" when arguments.Count == 1:
         throw Refuse(KotlinFrontend.Function, call, $"{name} is a statement, not a value");
+      case "requireNotNull" or "checkNotNull" when arguments.Count == 1 && arguments[0] is not (KNamedArgument or KSpread) && !this.DeclaresFunction(name):
+        return this.RequiredValue(call, expected);
       case "ProcessBuilder" when this.TypeNamed(name) is null:
         throw Refuse(KotlinFrontend.Function, call, "java.lang.ProcessBuilder and Process are outside the imported subset: the host of the IR starts no processes");
       case "BigDecimal" when this.TypeNamed(name) is null:
@@ -253,6 +268,11 @@ internal sealed partial class KotlinLowerer {
     if (this.ArrayCall(name, call, expected) is { } array)
       return array;
 
+    if (name is "List" or "MutableList" && arguments.Count == 1 && arguments[0] is not (KNamedArgument or KSpread) && call.Trailing is { } listInitializer && this.TypeNamed(name) is null) {
+      var size = this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0]);
+      return this.FilledList(this.ElementWanted(call, expected, IrTypeKind.List) ?? this.InitializedType(listInitializer), size, listInitializer, call);
+    }
+
     if (_arrayFactories.TryGetValue(name, out var element)) {
       var values = arguments.Select(argument => this.Coerce(this.Expression(argument, element), element, argument)).ToList();
       return new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(element), values);
@@ -275,6 +295,10 @@ internal sealed partial class KotlinLowerer {
   /// trailing ones filled with their defaults; the arguments are evaluated in order.
   /// </summary>
   private IrExpr UserCall(string name, List<Signature> overloads, KCall call, IrExpr? receiver) {
+    // A trailing lambda is the last argument of any function of the program (#4297).
+    if (call.Trailing is { } trailing)
+      call = call with { Arguments = [.. call.Arguments, trailing], Trailing = null };
+
     var candidates = overloads.Where(candidate => candidate.Parameters.Count >= Packed(candidate.Declaration.Parameters, call).Arguments.Count).ToList();
     // One candidate is the call: what does not fit it is refused for what it is.
     if (candidates is [var only] && this.Arguments(only, call, receiver, strict: true) is { } fitting)
@@ -549,6 +573,9 @@ internal sealed partial class KotlinLowerer {
 
     if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name == "orEmpty" && arguments.Count == 0)
       return this.OrEmpty(raw);
+
+    if (raw.Type is { IsOptional: true, Underlying: { IsArray: true } or { IsCollection: true } } && member.Name == "orEmpty" && arguments.Count == 0)
+      return this.OrEmptyOf(raw);
 
     if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name is "isNullOrEmpty" or "isNullOrBlank" && arguments.Count == 0) {
       var text = this.Once(raw, "text");
@@ -829,7 +856,7 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary><c>array[index]</c>, or the <c>Char</c> of a string at an index.</summary>
-  private IrExpr Index(KIndex index) => this.Index(index, this.Value(this.Expression(index.Receiver, null)));
+  private IrExpr Index(KIndex index) => this.GroupOfMatch(index) ?? this.Index(index, this.Value(this.Expression(index.Receiver, null)));
 
   /// <summary>An index of a receiver already lowered: an <c>operator fun get</c> of its class, an element of an array, a list, a map or a string.</summary>
   private IrExpr Index(KIndex index, IrExpr receiver) {

@@ -57,12 +57,15 @@ internal static partial class ModuleState {
       return;
 
     var reached = IrVerifier.GlobalsReached(new IrModule("", functions));
+    // A folded case label reads its variable without a trace in the function: only one declared after the initializer is not there yet (#4129).
+    var read = GlobalsRead(functions, lowering);
     var declared = state.ToDictionary(global => global.Name, global => global.Declaration.Start);
     var deferred = lowering.Deferred.ToDictionary(each => each.Variable, each => each.Value);
     foreach (var global in state) {
       bool Early(string name) => deferred.ContainsKey(global) && declared.GetValueOrDefault(name, int.MaxValue) < global.Declaration.Start;
       if ((deferred.GetValueOrDefault(global) ?? global.Global!.Initializer) is { } value
-          && IrTree.Nodes(value).OfType<IrCall>().FirstOrDefault(call => !reached.GetValueOrDefault(call.Function, []).All(Early)) is { } call)
+          && IrTree.Nodes(value).OfType<IrCall>().FirstOrDefault(call => !reached.GetValueOrDefault(call.Function, []).All(Early)
+            || read.GetValueOrDefault(call.Function, []).Any(name => declared.GetValueOrDefault(name) > global.Declaration.Start)) is { } call)
         diagnostics.Add(lowering.Impure(global.Initializer!, call.Function));
     }
   }
@@ -133,7 +136,7 @@ internal static partial class ModuleState {
       _ => System.Array.Empty<string>()
     });
 
-    var bodies = functions.ToDictionary(function => function.Name, function => IrTree.Nodes(function.Body).ToList());
+    var bodies = functions.ToDictionary(function => function.Name, function => IrTree.Nodes(function.Body).Concat(LabelReads(function.Name, lowering)).ToList());
     foreach (var global in state.Where(global => global.Global is not null)) {
       var declared = global.Declaration.Start;
       var early = sites.Where(site => site.Value.Start < declared).ToList();
@@ -150,7 +153,7 @@ internal static partial class ModuleState {
       }
 
       foreach (var (statement, node) in early) {
-        var nodes = IrTree.Nodes(statement).ToList();
+        var nodes = IrTree.Nodes(statement).Concat(LabelReads(node, lowering)).ToList();
         if (nodes.Any(part => part is IrGlobalRef reference && reference.Global == global.Global) || Reached(nodes).Any(readers.Contains)) {
           diagnostics.Add(lowering.ReadEarly(node, global.Name));
           break;
@@ -158,6 +161,18 @@ internal static partial class ModuleState {
       }
     }
   }
+
+  /// <summary>The variables of the module each function reads or writes, itself or through its calls, those of its folded case labels among them (#4129).</summary>
+  private static IReadOnlyDictionary<string, HashSet<string>> GlobalsRead(IEnumerable<IrFunction> functions, Lowering lowering)
+    => IrVerifier.GlobalsReached(new IrModule("", [.. functions.Select(function
+      => function with { Body = new IrBlock([.. LabelReads(function.Name, lowering).Select(read => new IrExprStmt(read)), .. function.Body.Statements]) })]));
+
+  /// <summary>The reads of the case labels folded in a function, of which its body has no trace (#4129).</summary>
+  private static IEnumerable<IrExpr> LabelReads(string function, Lowering lowering) => lowering.LabelReads.GetValueOrDefault(function, []).Select(label => label.Read);
+
+  /// <summary>The reads of the case labels folded within a statement of the source.</summary>
+  private static IEnumerable<IrExpr> LabelReads(Node statement, Lowering lowering)
+    => lowering.LabelReads.Values.SelectMany(labels => labels).Where(label => label.At.Start >= statement.Start && label.At.End <= statement.End).Select(label => label.Read);
 
   /// <summary>Whether a statement at the top level only declares: a function, a variable, an import or an export, or the directive <c>"use strict"</c>.</summary>
   private static bool IsDeclaration(Statement statement)

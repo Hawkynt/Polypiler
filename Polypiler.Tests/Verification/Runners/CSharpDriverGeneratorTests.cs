@@ -9,6 +9,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 using Polypiler.Core.Verification.Images;
 using Polypiler.Core.Verification.Runners;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.Verification.Runners;
 
@@ -52,7 +53,7 @@ public sealed class CSharpDriverGeneratorTests {
   private static IReadOnlyList<Diagnostic> Compile(params string[] drivers) {
     var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
       .Where(path => Path.GetFileName(path).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(path) is "netstandard.dll" or "mscorlib.dll")
-      .Select(path => MetadataReference.CreateFromFile(path));
+      .Select(RuntimeReferences.Of);
     var options = new CSharpParseOptions(LanguageVersion.CSharp14);
     var trees = drivers.Select(driver => CSharpSyntaxTree.ParseText(driver, options)).Append(CSharpSyntaxTree.ParseText(_declarations, options));
     var compilation = CSharpCompilation.Create("Driver", trees, references,

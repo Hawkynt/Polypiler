@@ -8,6 +8,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 using Polypiler.Cli;
+using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
 using Polypiler.Tests.Acceptance.Support;
 
@@ -60,7 +61,7 @@ public sealed class MsilCrossTranspilationTests {
     var trusted = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
     var references = trusted
       .Where(path => Path.GetFileName(path) is "System.Private.CoreLib.dll" or "System.Runtime.dll" or "System.Numerics.dll")
-      .Select(path => MetadataReference.CreateFromFile(path))
+      .Select(RuntimeReferences.Of)
       .ToList();
     var compilation = CSharpCompilation.Create(
       assemblyName,
