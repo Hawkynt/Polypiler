@@ -199,6 +199,26 @@ Feature: C++ computes whole numbers with integers
       | cpp/cpp20 |
       | cpp/cpp23 |
 
+  Scenario Outline: The count of a block filled from a list is an integer
+    Given the whole-number module "class Absorber { /** @param {int32} size */ constructor(size) { if (!(size > 0)) throw new Error('size'); /** @type {int32} */ this._size = size; /** @type {uint8[]} */ this._held = new Array(64).fill(0); this._pending = 0; } /** @param {uint8[]} data */ absorb(data) { const size = this._size; const total = data.length; let offset = 0; while (offset < total) { if (this._pending === size) this._pending = 0; const take = Math.min(size - this._pending, total - offset); for (let i = 0; i < take; i++) this._held[this._pending + i] = data[offset + i]; this._pending += take; offset += take; } } clear() { this._pending = 0; } count() { return this._pending * 100 + this._held[1]; } } /** @param {int32} n */ export function f(n) { const d = []; for (let i = 0; i < n; ++i) d.push((i * 3) & 255); const a = new Absorber(8); a.absorb(d); return a.count() | 0; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ does not contain "double offset"
+    And the whole-number C++ does not contain "ply_fmin"
+    And the whole-number C++ contains "for (std::int32_t i = 0; i < take; ++i)"
+    And "f" of the whole-number C++ gives 503 for 5 and 351 for 19
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A call that may empty the block keeps its count a double
+    Given the whole-number module "class Absorber { /** @param {int32} size */ constructor(size) { if (!(size > 0)) throw new Error('size'); /** @type {int32} */ this._size = size; /** @type {uint8[]} */ this._held = new Array(64).fill(0); this._pending = 0; } /** @param {uint8[]} data */ absorb(data) { const size = this._size; const total = data.length; let offset = 0; while (offset < total) { if (this._pending === size) this._pending = 0; const take = Math.min(size - this._pending, total - offset); for (let i = 0; i < take; i++) this._held[this._pending + i] = data[offset + i]; if (offset === 1000) this.clear(); this._pending += take; offset += take; } } clear() { this._pending = 0; } count() { return this._pending * 100 + this._held[1]; } } /** @param {int32} n */ export function f(n) { const d = []; for (let i = 0; i < n; ++i) d.push((i * 3) & 255); const a = new Absorber(8); a.absorb(d); return a.count() | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "double offset"
+    And "f" of the whole-number C++ gives 503 for 5 and 351 for 19
+
   Scenario: The count of a block whose size may be negative stays a double
     Given the whole-number module "class Absorber { /** @param {int32} size */ constructor(size) { /** @type {int32} */ this._size = size; /** @type {uint8[]} */ this._held = new Array(64).fill(0); this._pending = 0; } /** @param {uint8[]} data */ absorb(data) { const size = this._size; const total = data.length; let offset = 0; while (offset < total) { if (this._pending === size) this._pending = 0; const take = Math.min(size - this._pending, total - offset); for (let i = 0; i < take; i++) this._held[this._pending + i] = data[offset + i]; this._pending += take; offset += take; } } count() { return this._pending; } } /** @param {int32} n */ export function f(n) { const a = new Absorber(8); a.absorb(new Uint8Array(n)); return a.count() | 0; }"
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"

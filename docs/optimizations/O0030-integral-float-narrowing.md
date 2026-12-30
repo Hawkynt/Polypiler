@@ -879,7 +879,12 @@ for (std::int32_t i = 0; i < take; ++i) {
   … ply_at(*data, offset + i)
 ```
 
-A size that may be negative, a count that is stepped, and one a closure writes stay a `double`.
+The input may be a list as well ([#4497](https://github.com/Hawkynt/Polypiler/issues/4497)), as in HMAC, PBKDF2 and scrypt: the
+shared summaries take an operation on a list for a write of every place, `CppCallEffects` for one of its elements alone, and
+looks through what is called. Between `take` and `count + take` nothing may write the count.
+
+A size that may be negative, a count that is stepped, and one a closure writes stay a `double`, as does one a call
+or a function value may write between the two.
 
 A `bigint` made of a whole number is made of the integer ([#4487](https://github.com/Hawkynt/Polypiler/issues/4487)), and a
 number made of at most 32 bits of a wide integer is an integer of 32 bits
