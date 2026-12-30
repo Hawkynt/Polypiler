@@ -96,6 +96,9 @@ public sealed class CSharpNullArrayTests {
   [TestCase("", "var l = new List<byte[]?>(); l.Add(Pick(n)); var s = 0; foreach (var a in l) s += Sum(a); return s;")]
   [TestCase("", "var a = new byte[]?[] { Pick(n), Pick(n + 1) }; return Sum(a[0]) + Sum(a[1]);")]
   [TestCase("", "var (a, k) = (Pick(n), n); return Sum(a) + k;")]
+  [TestCase("class Box<T>(T v) { public T Field = v; public T Value { get; } = v; public T Get() => Field; }", "var b = new Box<byte[]?>(Pick(n)); return Sum(b.Field) + Sum(b.Value) * 3 + Sum(b.Get()) * 5;")]
+  [TestCase("static class G { public static T Same<T>(T v) => v; }", "return Sum(G.Same(Pick(n)));")]
+  [TestCase("", "var l = new List<byte[]?> { Pick(n) }; return Sum(l[0]) + Sum(Again(l[0])) * 3 + Sum(new byte[2]) * 5; static byte[]? Again(byte[]? a) => a;")]
   public void Null_Arrives(string types, string body)
     => AgreesWithDotNet(types, $"public static int All(Span<byte> v) => v.Length + 1; static void Give(int n, out byte[]? a) {{ a = Pick(n); }} public static int F(int n) {{ {body} }}");
 
