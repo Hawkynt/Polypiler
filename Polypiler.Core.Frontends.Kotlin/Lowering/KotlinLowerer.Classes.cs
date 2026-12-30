@@ -801,6 +801,10 @@ internal sealed partial class KotlinLowerer {
         if (instance && container.Interface is not null)
           throw Refuse(KotlinFrontend.Type, function, $"the extension function '{function.Receiver.Name}.{function.Name}' of an interface, which has two receivers, is outside the imported subset");
 
+        // It is a function of the module, which no instance chooses (#4301).
+        if (instance && function.Modifiers.Contains("override"))
+          throw Refuse(KotlinFrontend.Type, function, $"the extension function '{function.Receiver.Name}.{function.Name}' that overrides one of a base class is outside the imported subset");
+
         // Of a class, its instance is the second receiver, the dispatch receiver (#4301).
         this.DeclareExtension(function, container, this._extensions, parameters, result, instance ? container : null);
         return;
@@ -1244,14 +1248,14 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The receiver through which the body being lowered reaches the instance members of a class: <c>this</c> where the body is a member of it.</summary>
   /// <remarks>The body of an inner class reaches the members of the classes around it through the instances it holds of them (#2725).</remarks>
   private IrExpr? ThisOf(Container container)
-    => this.ThisOfSelf(container)
-      // The body of an extension of a class reaches the class's members through its dispatch receiver (#4301).
-      ?? (this._dispatch is { } dispatch && this.ContainerOf(dispatch.Type) is { } owner && owner.Supers.Contains(container) ? new IrLocalRef(dispatch) : null);
+    // The receiver of an extension is the value alone, not the instances around it.
+    => (this._this is { } self ? this.Through(self, container, around: !this._extending) : null) ?? this.DispatchOf(container);
 
-  private IrExpr? ThisOfSelf(Container container) {
-    if (this._this is not { } self)
-      return null;
+  /// <summary>The instance of a class the body of an extension of a class reaches through its dispatch receiver (#4301); <see langword="null"/> elsewhere.</summary>
+  private IrExpr? DispatchOf(Container container) => this._dispatch is { } dispatch ? this.Through(dispatch, container, around: true) : null;
 
+  /// <summary>The instance of a class that a receiver is, or with <paramref name="around"/> an instance around it.</summary>
+  private IrExpr? Through(IrLocal self, Container container, bool around) {
     if (self.Type.EnumType is { } enumeration)
       return ReferenceEquals(enumeration, container.Enum) ? new IrLocalRef(self) : null;
 
@@ -1260,7 +1264,7 @@ internal sealed partial class KotlinLowerer {
       if (own.Supers.Contains(container))
         return instance;
 
-      if (this.OuterOf(own, instance) is not { } outer)
+      if (!around || this.OuterOf(own, instance) is not { } outer)
         return null;
 
       instance = outer;
@@ -1824,7 +1828,7 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>A call of a signature: of a function of the module, a method on its receiver, or a constructor.</summary>
-  private IrExpr Invoke(Signature signature, IrExpr? receiver, List<IrExpr> arguments, KNode at) {
+  private IrExpr Invoke(Signature signature, IrExpr? receiver, List<IrExpr> arguments, KNode at, IrExpr? dispatch = null) {
     this.CheckAccess(!signature.IsPublic, signature.Owner, signature.Name, at);
     IrExpr call = signature.Kind switch {
       // An instance of a class, or a call of a function of an object, is a use of it, which initializes a companion's statics or the object's first (#3879).
@@ -1834,7 +1838,7 @@ internal sealed partial class KotlinLowerer {
       Callable.DefaultMethod => new IrCall(signature.IrName, signature.Result, [receiver!, .. arguments]),
       Callable.EnumMethod => new IrCall(signature.IrName, signature.Result, [receiver!, .. arguments]),
       Callable.Extension => new IrCall(signature.IrName, signature.Result,
-        [.. signature.Dispatch is null ? (IrExpr[])[] : [this.DispatchOf(signature, at)], this.Coerce(receiver!, signature.Receiver!, at), .. arguments]),
+        [.. signature.Dispatch is null ? (IrExpr[])[] : [dispatch ?? this.ThisOf(signature.Dispatch)!], this.Coerce(receiver!, signature.Receiver!, at), .. arguments]),
       _ => new IrCall(signature.IrName, signature.Result, arguments)
     };
     // The result of a function declared Char, or whose expression body is one, is a character (#2703).

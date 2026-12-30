@@ -131,20 +131,22 @@ internal sealed partial class KotlinLowerer {
   /// which win over them as kotlinc lets them. Nothing changes where there is no receiver.
   /// </summary>
   private Receiver Receiving(IrLocal? self) {
-    var saved = new Receiver(this, this._this, this._extending, this._extended);
+    var saved = new Receiver(this, this._this, this._extending, this._extended, this._dispatch);
     if (self is not null) {
       this._this = self;
       this._extending = true;
       this._extended = this.ContainerOf(self.Type);
+      // The receiver of the extension around the lambda is out of its reach, so the class's members, which come after it, are too.
+      this._dispatch = null;
     }
 
     return saved;
   }
 
   /// <summary>The receiver of the body around a lambda with one, restored when it ends.</summary>
-  private readonly struct Receiver(KotlinLowerer lowerer, IrLocal? self, bool extending, Container? extended) : IDisposable {
+  private readonly struct Receiver(KotlinLowerer lowerer, IrLocal? self, bool extending, Container? extended, IrLocal? dispatch) : IDisposable {
 
-    public void Dispose() => (lowerer._this, lowerer._extending, lowerer._extended) = (self, extending, extended);
+    public void Dispose() => (lowerer._this, lowerer._extending, lowerer._extended, lowerer._dispatch) = (self, extending, extended, dispatch);
 
   }
 

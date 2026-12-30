@@ -465,11 +465,12 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       parameters.Add(this._this);
     } else if (signature.Kind == Callable.Extension) {
       if (signature.Dispatch is { } dispatch) {
-        this._dispatch = this.NewLocal("dispatch", ReferenceOf(dispatch), declare: false);
+        this._dispatch = this.NewLocal("dispatch", dispatch.Enum is { } enumeration ? IrType.Enum(enumeration) : ReferenceOf(dispatch), declare: false);
         parameters.Add(this._dispatch);
       }
 
       this._this = this.NewLocal("this", signature.Receiver!, declare: false);
+      this.MarkChar(this._this, function.Receiver);
       parameters.Add(this._this);
       this._extending = true;
       this._extended = this.ContainerOf(signature.Receiver!);

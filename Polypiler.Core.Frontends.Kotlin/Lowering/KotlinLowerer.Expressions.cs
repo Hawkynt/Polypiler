@@ -265,11 +265,14 @@ internal sealed partial class KotlinLowerer {
     if (this.BuilderName(name) is { } builder)
       return builder;
 
-    if (name.Name == "this" && this._this is { } self)
+    if (name.Name is "this" or ExtensionReceiver && this._this is { } self)
       return new IrLocalRef(self);
 
     if (name.Name.StartsWith("this@", StringComparison.Ordinal))
       return this.LabeledThis(name);
+
+    if (this.ReceiverHas(name) is { } own)
+      return this.Member(own);
 
     if (this.PropertyName(name) is { } property)
       return property;
