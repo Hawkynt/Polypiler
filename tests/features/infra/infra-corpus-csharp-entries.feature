@@ -26,6 +26,10 @@ Feature: Entries of the pinned C# corpus are held against the original run by do
       | codec.refpack-decompress | Decompress 10fb000007e0414243440003fc          | 41424344414243                           |
       | checksum.mpeg2-crc32     | Compute 313233343536373839                     | 58124007                                 |
       | image.xbox-swizzle       | Swizzle 000102030405060708090a0b0c0d0e0f 4 4 1 | 000104050203060708090c0d0a0b0e0f         |
+      | codec.mpq-sparse         | Decompress 0000000c8261626306 12               | 616263000000000000000000                 |
+      | codec.macrium-prex       | Decode 010000004f004142 5                      | 4141414142                               |
+      | codec.stac-lzs           | Compress 414241424142                          | 2090b0540000                             |
+      | hash.xxhash64            | InParts 616263 0                               | 4952883123889572249                      |
 
   Scenario: An input the original rejects is rejected by the translation
     Given the pinned C# corpus
@@ -44,6 +48,12 @@ Feature: Entries of the pinned C# corpus are held against the original run by do
     When the entry "codec.refpack-decompress" is checked on "csharp"
     Then every case of "csharp" passes
     And the original and "csharp" both throw on "Decompress 10fb000005e041424344fc"
+
+  Scenario: A copy in front of the first byte is rejected
+    Given the pinned C# corpus
+    When the entry "codec.macrium-prex" is checked on "csharp"
+    Then every case of "csharp" passes
+    And the original and "csharp" both throw on "Decode 010000000400 4"
 
   Scenario: A published value the original does not give stops the entry
     Given the pinned C# corpus
