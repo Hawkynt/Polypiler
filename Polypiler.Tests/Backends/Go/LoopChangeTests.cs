@@ -53,6 +53,7 @@ public sealed class LoopChangeTests {
   [TestCase("public static int F(List<int> l) { var c = 0; Func<int, int> g = x => c += x; " + Loop, TestName = "Go function value: a lambda with a variable")]
   [TestCase("public static int F(List<int> l) { var o = new List<string>(); Func<int, int> g = x => { o.Add(\"a\"); return x; }; " + Loop, TestName = "Go function value: a change of another list")]
   [TestCase("public static int F(List<int> l) { Func<int, int> g = x => x; Action a = () => l.Add(1); a(); " + Loop, TestName = "Go function value: another number of parameters")]
+  [TestCase("private sealed class B { public int N; public int G(int x) => this.N += x; } public static int F(List<int> l) { Func<int, int> g = new B().G; " + Loop, TestName = "Go function value: a method of an object")]
   public void AFunctionOfTheModule_ChangesWhatItsBodyDoes(string members) => Assert.That(Problems(members), Is.Empty);
 
   // Rows 3 and 4.
@@ -66,6 +67,7 @@ public sealed class LoopChangeTests {
   [TestCase("public sealed class K { public int S; public K(List<int> l, Func<int, int> g) { foreach (var x in l) this.S += g(x); } } public static int F(List<int> l) => new K(l, x => x).S;", TestName = "Go function value: from the caller of a constructor")]
   [TestCase("public sealed class K { public int Sum(List<int> l, Func<int, int> g) { " + Loop + " } public static int F(List<int> l) => new K().Sum(l, x => x);", TestName = "Go function value: from the caller of a method")]
   [TestCase("public interface I { Func<int, int> Give(); } public static int F(List<int> l, I i) { var g = i.Give(); " + Loop, TestName = "Go function value: from an interface nothing implements")]
+  [TestCase("private sealed class B { public List<int> L; public int G(int x) { this.L.Add(x); return x; } } public static int F(List<int> l) { var b = new B(); b.L = l; Func<int, int> g = b.G; " + Loop, TestName = "Go function value: a method of an object that changes the list")]
   public void AFunctionThatMayChangeTheList_IsRefused(string members) => Assert.That(Problems(members), Has.Some.Contains("PLY2160"));
 
   [TestCase("Dictionary<int, int>", "d[p.Key + 1] = 2;", "foreach (var p in d)", TestName = "Go checked loop: a map")]
