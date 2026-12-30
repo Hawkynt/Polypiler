@@ -336,7 +336,8 @@ public static partial class RustEmitter {
     /// <summary>
     /// An assignment; where the value is an operator on the variable itself that Rust has a compound
     /// form for and that is not an integer's wrapping arithmetic - a bitwise operator, or arithmetic on
-    /// floating-point numbers - the compound assignment <c>x ^= v</c>, as clippy's <c>assign_op_pattern</c> asks.
+    /// floating-point numbers - the compound assignment <c>x ^= v</c>, as clippy's <c>assign_op_pattern</c> asks; also
+    /// where the variable is the right operand of an operator that commutes, <c>x = a + x</c> as <c>x += a</c>.
     /// </summary>
     private RsExpression Assignment(IrLocal local, IrExpr value) {
       var place = new RsPath(this._locals[local]) { Type = local.Type };
@@ -354,8 +355,8 @@ public static partial class RustEmitter {
         return new RsAssign(place, "=", this.CollectionValue(value, local));
       if (value is IrBinary { Left: IrLocalRef self } binary && self.Local == local && Compound(binary) is { } op)
         return new RsAssign(place, op + "=", this.CompoundOperand(this.Expression(binary.Right)));
-      if (value is IrBinary { Right: IrLocalRef other } swapped && other.Local == local && Compound(swapped) is { } bitwise && bitwise is "&" or "|" or "^")
-        return new RsAssign(place, bitwise + "=", this.CompoundOperand(this.Expression(swapped.Left)));
+      if (value is IrBinary { Right: IrLocalRef other } swapped && other.Local == local && Compound(swapped) is { } commuting && (commuting is "&" or "|" or "^" || commuting is "+" or "*" && !HasEffect(swapped.Left)))
+        return new RsAssign(place, commuting + "=", this.CompoundOperand(this.Expression(swapped.Left)));
 
       return new RsAssign(place, "=", this.Expression(value));
     }

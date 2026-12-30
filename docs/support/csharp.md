@@ -199,6 +199,7 @@ also with its values,
 casts to a span or a memory,
 `ToArray`,
 `MemoryMarshal.Cast`/`AsBytes` into a read-only span and `MemoryMarshal.Read`/`Write`;
+`Span<bool>` of the whole of a new array;
 `Memory<T>` and `ReadOnlyMemory<T>` as locals,
 parameters,
 results and fields of a class that is no record - `AsMemory`,
@@ -312,6 +313,7 @@ default values of positional parameters and copy constructors,
 `==`/`!=`/`is null`/`ReferenceEquals` as identity and a record's `==`/`Equals(T)` as field-wise equality,
 object initializers in a declaration,
 an assignment or a `return`;
+`?:` and `switch` expressions that choose between objects of several classes;
 a member reached through `null` traps.
 [Hierarchies](../reference/classes.md#inheritance-interfaces-and-dispatch):
 single inheritance within the file,
@@ -419,6 +421,7 @@ the indexer,
 `Add`,
 `TryAdd`,
 `if (d.TryGetValue(k, out var v))`,
+of references where nothing reads that of a missing key,
 `ContainsKey`,
 `Remove`,
 `Clear`,
@@ -432,6 +435,8 @@ and so is a list,
 a set,
 the keys or values of a dictionary or a sequence to copy (`new List<T>(s)`;
 no `new HashSet<T>(set)`);
+`IReadOnlyList<T>`,
+`IReadOnlyCollection<T>` and `IList<T>` are the list they are given (caveat `cs-list-interface`);
 other collections and comparers are refused by name.
 [Functions and closures](../reference/functions-and-closures.md):
 lambdas (expression and block bodies),
