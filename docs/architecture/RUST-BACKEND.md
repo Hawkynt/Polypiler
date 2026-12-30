@@ -41,7 +41,10 @@ lines measures its last line from the cast's column and goes on a line of its ow
 an operator and the root of a chain keep what follows the whole in their width, the `;` of a `let` or the `,` of an argument
 (`flatten`, `format_root`); the one call of a `vec![...]` too wide for a call's arguments opens as a nested call does;
 short elements fill a line by the columns their characters take, two of a wide one and none of a combining mark
-(`unicode_str_width`); a value whose first line would pass the width after the head of a `let` goes on the next line
+(`unicode_str_width`); so do the arguments of a function's or a method's call too wide for its line where every one is simple
+(a literal, a path of one segment, or a borrow, a prefix operator, a cast, a field, a `?` or an index of such) and none is wider
+than a short element (`is_every_expr_simple`, #4092); a `vec![...]` of several elements, an `if` or a `match` that is the one
+argument of a call that must take several lines opens on the call's line, its elements or blocks below (#4092); a value whose first line would pass the width after the head of a `let` goes on the next line
 where that line holds it (`choose_rhs`); a `vec![value; count]` as the argument of a call too wide for one goes over
 several lines, its count within a call's width less an indentation; a method chain that ends in `?` has two columns less
 than its length.
@@ -117,7 +120,8 @@ nanoseconds of `SystemTime::now()` since `UNIX_EPOCH`, negative before it.
 | `Divide`, `Remainder` of integers | `ply_div_<t>(a, b)`, `ply_rem_<t>(a, b)`: `panic!("DivideByZero")` on 0, then `checked_div`/`checked_rem` with `IntegerOverflow`; `a / 7` where the divisor is a constant other than 0 and -1 |
 | `ShiftLeft`, `ShiftRight`, `ShiftRightLogical` | `a.wrapping_shl(n as u32)`, `wrapping_shr`, which mask the count as the IR does; a logical shift of a signed value `(a as u32).wrapping_shr(n as u32) as i32` |
 | `Negate`, `BitNot`, `LogicalNot` | `a.wrapping_neg()` (`-a` for floating point), `!a`, `!c` - a negated comparison of integers turned around (`a >= b`) |
-| arithmetic and comparisons of floating point | the operators; a compound assignment where clippy's `assign_op_pattern` asks |
+| arithmetic and comparisons of floating point | the operators; a compound assignment where clippy's `assign_op_pattern` asks, also where the variable or the element is the right operand of `+` or `*` and the other operand has no effect (`lo[0] = a + b + lo[0]` as `lo[0] += a + b`, #4092) |
+| `And` with every bit of the operand's width set | the other operand, as clippy's `identity_op` asks (`OpCodes.ToQWord`'s `x & 0xFFFFFFFFFFFFFFFFn` on a `u64`, #4092); a mask short of the width stays |
 | conversions between integers | `i64::from(a)` where every value fits (a literal in it, also in the arms of an `if`, carries its type: `u64::from(if c { 1u32 } else { 0u32 })`), `a as u8` wrapping, `u8::try_from(a).expect("IntegerOverflow")` trapping |
 | conversions to and from floating point | `a as f64`, `f64::from(a)` for `f32` to `f64`, `a as i32` saturating (Rust's `as`), `ply_f2i_trap_<t>(a)` trapping; ECMA-262's wrapping `ToInt32`/`ToUint32` (4294967301.0 to 5) the spelling function `ply_rs_f2i_wrap_i32(a)`, `(x.trunc() % 4294967296.0) as i64 as i32`, the IR library's `ToInt32` in Rust's casts (#461) |
 | intrinsics with a method | `rotate_left`, `count_ones`, `leading_zeros`, `trailing_zeros`, `leading_ones` and `trailing_ones` (Rust 1.46), `swap_bytes`, `reverse_bits` (also `swap_bytes().reverse_bits()` for `ReverseBitsInBytes`), `is_power_of_two`, `min`, `max`, `saturating_*`, `checked_abs`, `wrapping_abs`, `sqrt`, `floor`, `ceil`, `trunc`, `round`, `round_ties_even`, `abs`, `mul_add`, `copysign`, `is_nan`, `is_infinite`, `is_finite`, `is_sign_negative`, `is_normal`, `is_subnormal`, `to_bits`, `from_bits` |
@@ -133,6 +137,7 @@ nanoseconds of `SystemTime::now()` since `UNIX_EPOCH`, negative before it.
 | `try`/`finally` around a body that always returns and throws nothing | `let value = 'f0: { … break 'f0 v; };`, the `finally`, then `value` |
 | a read-only table | `static NAME: [u32; N] = […];`, read as `NAME[i as usize]`, borrowed as `&NAME` |
 | an array parameter | `&[T]`, or `&mut [T]` where the function or a callee writes it (#460) |
+| a whole copy of an array lent to a parameter the callee only reads, `instance.Feed(Array.from(block))` | the array itself, `feed(block)`, where it is a variable the function owns or borrows that no field, no shared list and no other argument of the call reaches and that is never null (clippy's `unnecessary_to_owned`, #4092); a copy the callee writes stays one |
 | an array the function makes | `Vec<T>`: `vec![0; n]` (`usize::try_from(n).expect("IntegerOverflow")` for a signed length), `vec![a, b]`, `Vec::new()`; a temporary one only read is an array `[a, b]` |
 | an array result | `Vec<T>`, or the borrow of its parameters, `fn f<'a>(a: &'a [T], b: &'a [T]) -> &'a [T]`, exclusive where a caller writes through it |
 | `a[i]`, `a[i] = v`, `a.Length` | `a[i as usize]` with Rust's own bounds panic as the trap, `a[i as usize] = v` (an index with an effect bound first, since Rust evaluates the value before the place), `a.len() as i32` |
