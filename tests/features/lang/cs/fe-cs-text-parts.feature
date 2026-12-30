@@ -24,6 +24,6 @@ Feature: Parts of a text in C# sources
 
   @EndToEnd
   Scenario: A part outside of a text is caught as in .NET
-    Given the C# method "public static int F(int n) { var s = new string('x', 4); try { return s.Substring(n).Length; } catch (ArgumentOutOfRangeException) { return -7; } }"
+    Given the C# method "public static int F(int n) { var s = new string('x', 4); try { return s.Substring(n).Length; } catch (System.ArgumentOutOfRangeException) { return -7; } }"
     When it is translated and node calls F(5)
     Then the result is -7

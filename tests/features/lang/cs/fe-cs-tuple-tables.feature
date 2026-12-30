@@ -14,6 +14,6 @@ Feature: Constant tables of tuples in C# sources
     And stderr contains "the table T of tuples, which is not only read by element"
 
   Scenario: A table of tuples with a text is read by entry
-    Given the file "Snippet.cs" with content "public static class Snippet { private static readonly (string, int)[] T = [("a", 1), ("bb", 2)]; public static string F(int n) { var t = T[n]; return t.Item1 + t.Item2; } }"
+    Given the file "Snippet.cs" with content "public static class Snippet { private static readonly (string, int)[] T = [(nameof(F), 1), (nameof(Snippet), 2)]; public static string F(int n) { var t = T[n]; return t.Item1 + t.Item2; } }"
     When I run "polypiler translate Snippet.cs --from csharp --to python --output out"
     Then the exit code is 0

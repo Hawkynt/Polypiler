@@ -78,7 +78,7 @@ internal sealed partial class Lowering {
   private static bool HoldsTime(ITypeSymbol type, HashSet<ITypeSymbol> seen) => type switch {
     INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } optional => HoldsTime(optional.TypeArguments[0], seen),
     INamedTypeSymbol named when TimeSource.IsTime(named) => true,
-    { IsRecord: true } or { TypeKind: TypeKind.Struct, SpecialType: SpecialType.None }
+    INamedTypeSymbol { IsRecord: true } or INamedTypeSymbol { TypeKind: TypeKind.Struct, SpecialType: SpecialType.None }
       => seen.Add(type) && type.GetMembers().OfType<IFieldSymbol>().Any(field => !field.IsStatic && HoldsTime(field.Type, seen)),
     _ => false
   };
