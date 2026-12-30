@@ -137,6 +137,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
     else if (model.Problem is null && candidate.Function.Body is FunctionBody block && Completes.MayComplete(block.Body))
       model.Result = JsType.UndefinedValue;
 
+    model.Returned = model.Result;
     return model;
   }
 
@@ -566,7 +567,9 @@ internal sealed partial class TypeInference(string path, string source, List<Can
           && this.Reach(flow.Target, JsType.ArrayOf(Stepped(stepped.Element!), true), flow.Node);
       case FlowKind.Return:
         var argument = Returned(flow);
-        var result = JsType.Join(model.Result, argument is null ? JsType.UndefinedValue : this.Of(argument));
+        var given = argument is null ? JsType.UndefinedValue : this.Of(argument);
+        model.Returned = JsType.Join(model.Returned, given);
+        var result = JsType.Join(model.Result, given);
         // A returned variable is the list the result is (#1328), of the integers JSDoc states where its whole doubles fit them (#1413).
         var aliased = argument is not null && (this.Alias(model, argument, result) | this.Fit(model, argument, model.StatedResult));
         if (result == model.Result)
