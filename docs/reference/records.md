@@ -134,7 +134,8 @@ private static int BitReader_Bit(ReadOnlySpan<byte> data, ref int position)   //
 - The arguments of the constructor run first, then the initializers in the order they are written, then the
   assignments of its body. A parameter of the primary constructor that a member uses is a field. A field
   nothing gives a value is zero, an empty view or `null`; `new T()` without a constructor of its own runs no
-  initializer, as in C#.
+  initializer, as in C#. A field nothing but a constructor names makes no variable where it is given a constant or
+  nothing (#4448); what else it is given still runs.
 - Two fields of a cursor are never one place, so `held |= data[position++] << left` takes its step in front of
   the statement also in a method that has both by reference.
 - `static int Code(ref BitReader bits, int width)` takes the fields it uses, itself or in what it calls and hands

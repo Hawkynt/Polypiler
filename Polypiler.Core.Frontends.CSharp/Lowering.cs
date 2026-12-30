@@ -81,7 +81,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
     this.FindStackedStructs(parts, structs);
     this.DeclareStructs([.. structs.Where(part => !this.IsCursor(part))]);
     this.DeclareClasses(objects);
-    this.DeclareCursors(structs);
+    this.DeclareCursors(structs, parts);
     // A delegate type beside the class is checked once the types it may name are declared.
     foreach (var (file, semantics, declared) in this._delegates) {
       (path, model) = (file, semantics);
