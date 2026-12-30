@@ -341,4 +341,5 @@ calls the helper `$regexExec`, which reads the indices of the groups through the
 ECMAScript 2022 and names the global `RegExp`, which a class of the module may shadow; the capability
 table refuses the operation on an older profile. Since ECMAScript forgets a group inside a repetition,
 the helper throws where a match leaves such a group without a capture, rather than give a result the
-canonical form does not. The other backends refuse the operation.
+canonical form does not. The Go backend calls a helper that matches the canonical form itself (#4557,
+[Go backend](../architecture/GO-BACKEND.md#regular-expressions)). The other backends refuse the operation.

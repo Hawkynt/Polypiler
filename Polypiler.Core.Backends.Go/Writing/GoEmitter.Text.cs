@@ -70,6 +70,8 @@ public static partial class GoEmitter {
           return this.CallHelper(GoHelpers.CompareText, IrType.I32, this.Operands(arguments));
         case IrIntrinsicOp.RegexTest:
           return this.RegexTest(intrinsic);
+        case IrIntrinsicOp.RegexExec:
+          return this.RegexExec(intrinsic);
         default:
           return null;
       }

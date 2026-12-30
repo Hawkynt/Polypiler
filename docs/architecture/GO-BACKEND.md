@@ -102,6 +102,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | code point, its code units (#3053) | `plyCodePointAt(s, i)`, `plyCodePointUnits(s, i)`; `index out of range` outside |
 | string of an array of code units, its code units (#3053) | `plyTextOfUnits(a)`, `plyTextOfUnitRange(a, i, n)`; `utf16.Encode([]rune(s))` |
 | test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags; [below](#regular-expressions) |
+| match of a regular expression with its groups (#4557) | `plyRegexExec(s, pattern, start)`, the start and the length of each as `[]int32`; [below](#regular-expressions) |
 | text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
 | text of an `f64` by ECMA-262 that can only be whole, `"#" + (index + 1)` (#4025) | `strconv.FormatInt(int64(index)+1, 10)`: the text of the integer O0030 computes. `GoWholeTexts` runs O0030 with these texts in it. `-0` is `0` in both; .NET's text, which keeps the sign, is not one of them |
 | number read by ECMA-262 (#3734) | `plyParseNumberEcma(s)` for `Number(s)`, `plyParseFloatEcma(s)`: the grammar first, then `strconv.ParseFloat` |
@@ -321,6 +322,14 @@ set, or a run of one, with every surrogate in it, `[^0-9]`: then a character abo
 its halves are. Such a pattern is written with the sets of `RegexOperations`, so that no class, flag or
 anchor of Go decides anything. `PLY2151` refuses any other, `^.{2}$` for one, and a pattern that repeats a
 part more than 1000 times, nested repetitions multiplied: `regexp` would panic while the package is loaded.
+
+A match with its groups, `RegexExec` of a pattern in the
+[canonical form](../reference/string-operations.md#a-pattern-made-when-the-program-runs), is
+`plyRegexExec(s, pattern, start)`, a helper of the package (#4557): `regexp` has no look around and no backreference,
+matches code points and forgets other captures. The helper reads a pattern once, keeps it in a `sync.Map`, and goes
+back over one stack of choices, so that a long text needs no deep recursion; like every matcher that goes back, .NET's
+too, it can take exponential time. .NET gives a wrong match for a lazy repetition with an empty iteration,
+`[ab]\1(\1+?)[^cd]` in `bbc`; the helper gives that of ECMAScript.
 
 ## Strings of ASCII
 
