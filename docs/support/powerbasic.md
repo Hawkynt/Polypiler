@@ -402,6 +402,8 @@ the nearest double for the radixes 2,
 10,
 16 and 32,
 and `PlyParseRadix#` with V8's approximation for any other (#3742).
+The ordinal order of two strings is `(a < b) - (a > b)`,
+as PowerBASIC compares strings by their bytes (#3743).
 Refused with PLY1250-PLY1265:
 records,
 an interface implemented in two hierarchies,
