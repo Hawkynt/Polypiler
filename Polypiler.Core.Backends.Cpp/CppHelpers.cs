@@ -287,31 +287,28 @@ internal static partial class CppHelpers {
       }
       """, ["<limits>", "<stdexcept>", "<type_traits>"]),
 
+    // Between the limits the cast of C++ cuts the fraction off itself; outside of them it is undefined.
     [FloatToInt] = new("""
       template <typename Dst, bool Trap, typename Src>
       Dst ply_float_to_int(Src value) {
-        if (std::isnan(value)) {
-          if constexpr (Trap)
-            throw std::overflow_error("integer overflow");
-          return Dst{0};
-        }
-        const double t = std::trunc(static_cast<double>(value));
         constexpr int bits = static_cast<int>(sizeof(Dst) * 8);
         constexpr double lo = std::is_signed_v<Dst> ? -static_cast<double>(1ULL << (bits - 1)) : 0.0;
         constexpr double hi_excl = std::is_signed_v<Dst>
           ? static_cast<double>(1ULL << (bits - 1))
           : (bits == 64 ? 18446744073709551616.0 : static_cast<double>(1ULL << bits));
-        if (t < lo) {
-          if constexpr (Trap)
-            throw std::overflow_error("integer overflow");
-          return std::numeric_limits<Dst>::min();
+        const double number = static_cast<double>(value);
+        if (number >= lo && number < hi_excl)
+          return static_cast<Dst>(number);
+        if constexpr (Trap) {
+          // Only the fraction is below the least value: -0.5 is 0.
+          if (number < lo && number > lo - 1.0)
+            return std::numeric_limits<Dst>::min();
+          throw std::overflow_error("integer overflow");
+        } else {
+          if (std::isnan(number))
+            return Dst{0};
+          return number < lo ? std::numeric_limits<Dst>::min() : std::numeric_limits<Dst>::max();
         }
-        if (t >= hi_excl) {
-          if constexpr (Trap)
-            throw std::overflow_error("integer overflow");
-          return std::numeric_limits<Dst>::max();
-        }
-        return static_cast<Dst>(t);
       }
       """, ["<cmath>", "<limits>", "<stdexcept>", "<type_traits>"]),
 
