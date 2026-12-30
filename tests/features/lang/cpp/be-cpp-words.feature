@@ -40,3 +40,59 @@ Feature: C++ computes the 64-bit words of BigInt in std::uint64_t
     When the word module is translated to C++ with "--profile cpp/cpp20 --disable-opt O0062"
     Then the word C++ contains "PlyBigInt value"
     And "f" of the word C++ gives 16909060 for 1 and -16776958 for -1
+
+  Scenario Outline: The state of a generator is held in words
+    Given the word module "const M = 0xFFFFFFFFFFFFFFFFn; let calls = 0n; /** @param {bigint} z @returns {bigint} */ export function mix(z) { z = z & M; z = ((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n) & M; return z ^ (z >> 27n); } class Generator { constructor() { /** @type {bigint} */ this._state = 0n; } /** @param {int32} n */ seed(n) { this._state = 0n; for (let i = 0; i < 8; ++i) this._state = this._state | (BigInt((n + i) & 255) << BigInt(i * 8)); } /** @returns {bigint} */ _next() { this._state = (this._state + 0x9E3779B97F4A7C15n) & M; calls = (calls + 1n) & M; return mix(this._state); } } export function f(n) { const g = new Generator(); g.seed(n | 0); let sum = 0n; for (let i = 0; i < 4; ++i) sum = (sum + g._next()) & M; return Number((sum ^ calls) & 0xFFFFFFFFn) | 0; }"
+    When the word module is translated to C++ with "--profile <profile>"
+    Then the word C++ does not contain "PlyBigInt state"
+    And the word C++ contains "std::uint64_t state{}"
+    And the word C++ contains "std::uint64_t ply_g_calls = 0ULL"
+    And the word C++ contains "std::uint64_t next()"
+    And the word C++ contains "PlyBigInt mix(const PlyBigInt& z)"
+    And the word C++ contains "static std::uint64_t mix_words(std::uint64_t z)"
+    And "f" of the word C++ gives -2066135931 for 1 and 456218897 for -1
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A public field and a public method keep their types
+    Given the word module "class Counter { constructor() { /** @type {bigint} */ this.total = 0n; } /** @param {bigint} v @returns {bigint} */ add(v) { const z = (this.total + v) & 0xFFFFFFFFFFFFFFFFn; this.total = z ^ (z >> 1n); return this.total; } } export function f(n) { const c = new Counter(); c.add(BigInt(n >>> 0)); return Number(c.add(0xFFFFFFFFFFFFFFFEn) & 0xFFFFFFFFn) | 0; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "PlyBigInt total{}"
+    And the word C++ contains "PlyBigInt add(const PlyBigInt& v)"
+    And "f" of the word C++ gives 0 for 1 and 1073741825 for -1
+
+  Scenario: A field whose high bits are read stays a number of any size
+    Given the word module "class Wide { constructor() { /** @type {bigint} */ this._p = 1n; } /** @param {bigint} v */ _take(v) { this._p = this._p * v; } /** @returns {bigint} */ _high() { return this._p >> 100n; } } export function f(n) { const w = new Wide(); w._take(BigInt(n >>> 0) * 0x9E3779B97F4A7C15n); w._take(0x9E3779B97F4A7C15n); return Number(w._high() & 0xFFFFFFFFn) | 0; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "PlyBigInt p{}"
+    And "f" of the word C++ gives 102533220 for 1 and 1643040730 for -1
+
+  Scenario Outline: The state of a hash in an array is held in words
+    Given the word module "const M = 0xFFFFFFFFFFFFFFFFn; /** @param {bigint} x @param {int32} n @returns {bigint} */ function rot(x, n) { return ((x << BigInt(n)) | (x >> BigInt(64 - n))) & M; } class Sip { constructor() { /** @type {bigint[]} */ this._v = [1n, 2n, 3n, 4n]; } /** @param {bigint[]} v */ _round(v) { v[0] = (v[0] + v[1]) & M; v[1] = rot(v[1], 13) ^ v[0]; v[2] = (v[2] + v[3]) & M; v[3] = rot(v[3], 16) ^ v[2]; } /** @param {int32} n @returns {bigint} */ _run(n) { this._v[3] = BigInt(n >>> 0) * 0x9E3779B97F4A7C15n & M; for (let i = 0; i < 4; ++i) this._round(this._v); return this._v[0] ^ this._v[1] ^ this._v[2] ^ this._v[3]; } } export function f(n) { return Number((new Sip()._run(n | 0) >> 7n) & 0xFFFFFFFFn) | 0; }"
+    When the word module is translated to C++ with "--profile <profile>"
+    Then the word C++ does not contain "std::vector<PlyBigInt>"
+    And the word C++ contains "std::vector<std::uint64_t> v{};"
+    And the word C++ contains "void round(std::vector<std::uint64_t>& v)"
+    And "f" of the word C++ gives -216117738 for 1 and 1165784090 for -1
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: An array in a public field keeps its type
+    Given the word module "class Lanes { constructor() { /** @type {bigint[]} */ this.lanes = [1n, 2n]; } /** @param {int32} n */ step(n) { this.lanes[0] = (this.lanes[0] * 0x9E3779B97F4A7C15n + BigInt(n >>> 0)) & 0xFFFFFFFFFFFFFFFFn; this.lanes[1] = this.lanes[0] ^ (this.lanes[1] >> 3n); } } export function f(n) { const s = new Lanes(); s.step(n | 0); s.step(n | 0); return Number((s.lanes[1] >> 5n) & 0xFFFFFFFFn) | 0; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "std::vector<PlyBigInt> lanes{};"
+    And "f" of the word C++ gives 1528028370 for 1 and 1074308241 for -1
+
+  Scenario: An array with an element of more than a word stays one of any size
+    Given the word module "class Wide { constructor() { /** @type {bigint[]} */ this._p = [1n, 1n]; } /** @param {bigint[]} p @param {bigint} v */ _take(p, v) { p[0] = p[0] * v; p[1] = p[0] >> 100n; } /** @returns {bigint} */ _high() { return this._p[1]; } /** @param {bigint} v */ _go(v) { this._take(this._p, v); } } export function f(n) { const w = new Wide(); w._go(BigInt(n >>> 0) * 0x9E3779B97F4A7C15n); w._go(0x9E3779B97F4A7C15n); return Number(w._high() & 0xFFFFFFFFn) | 0; }"
+    When the word module is translated to C++ with "--profile cpp/cpp20"
+    Then the word C++ contains "std::vector<PlyBigInt> p{};"
+    And "f" of the word C++ gives 102533220 for 1 and 1643040730 for -1

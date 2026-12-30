@@ -91,6 +91,8 @@ internal sealed partial class PbLowerer {
     private PbSlot NewVariable(string name, PbType type, bool global, PbAt at, bool isStatic) {
       if (this.IsMain && owner.AddressedVariable(name, type, at) is { } addressed)
         return addressed;
+      if (this.IsMain && owner.HandledVariable(name, type, at) is { } handled)
+        return handled;
       if (type.Record is { } record)
         return new PbSlot(type, null, null) {
           Fields = record.Ordered.ToDictionary(field => field.Name, field => this.NewVariable(name + "_" + field.Name, field.Type, global, at, isStatic), StringComparer.OrdinalIgnoreCase)

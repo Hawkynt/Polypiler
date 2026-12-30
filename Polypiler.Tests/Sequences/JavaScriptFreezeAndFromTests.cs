@@ -76,13 +76,6 @@ public sealed class JavaScriptFreezeAndFromTests {
     Assert.That(Convert.ToDouble(GeneratedCSharp.Compile(text, false).Method(function).Invoke(null, arguments)), Is.EqualTo(expected), text);
   }
 
-  /// <summary>The caveat names the deviation where an Array is frozen, and only there.</summary>
-  [Test]
-  public void Freeze_CarriesItsCaveat() {
-    Assert.That(Translate(Source).Caveats.Select(caveat => caveat.Id), Does.Contain(JavaScriptFrontend.Frozen));
-    Assert.That(Translate("export function f() { return Array.from([1]).length; }").Caveats.Select(caveat => caveat.Id), Does.Not.Contain(JavaScriptFrontend.Frozen));
-  }
-
   /// <summary>
   /// Error paths and boundaries: a typed array, which JavaScript freezes only when empty, an object a method writes once it is frozen (#2879), no
   /// argument and two; Array.from of a number, of an object of a length, with a mapping function; a

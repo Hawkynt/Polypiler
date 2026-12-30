@@ -3,6 +3,8 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- A test run calls most methods too few times to pay back the instrumented code tiered PGO runs first (#4121). -->
+    <TieredPGO>false</TieredPGO>
     <!-- The code Reqnroll generates for a feature file goes to obj, not next to the feature in tests/. -->
     <ReqnrollUseIntermediateOutputPathForCodeBehind>true</ReqnrollUseIntermediateOutputPathForCodeBehind>
     <!-- Reqnroll names the culture of a feature file ("en"); with invariant globalization, which the
@@ -53,6 +55,7 @@
     <Compile Include="..\Polypiler.Tests\Frontends\Python\Support\*.cs" LinkBase="Frontends\Python\Support" />
     <Compile Include="..\Polypiler.Tests\Types\Support\*.cs" LinkBase="Types\Support" />
     <Compile Include="..\Polypiler.Tests\Frontends\Kotlin\Support\*.cs" LinkBase="Frontends\Kotlin\Support" />
+    <Compile Include="..\Polypiler.Tests\Frontends\X86Asm\Support\*.cs" LinkBase="Frontends\X86Asm\Support" />
     <Compile Include="..\Polypiler.Tests\Frontends\Rust\Support\*.cs" LinkBase="Frontends\Rust\Support" />
     <Compile Include="..\Polypiler.Tests\Frontends\Go\Support\*.cs" LinkBase="Frontends\Go\Support" />
     <Compile Include="..\Polypiler.Tests\Float\Support\FloatVectors.cs" LinkBase="Float\Support" />
@@ -102,6 +105,7 @@
     <ProjectReference Include="..\Polypiler.Core.Frontends.CSharp\Polypiler.Core.Frontends.CSharp.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.JavaScript\Polypiler.Core.Frontends.JavaScript.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Kotlin\Polypiler.Core.Frontends.Kotlin.csproj" />
+    <ProjectReference Include="..\Polypiler.Core.Frontends.X86.Asm\Polypiler.Core.Frontends.X86.Asm.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Jvm\Polypiler.Core.Frontends.Jvm.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Msil\Polypiler.Core.Frontends.Msil.csproj" />
     <ProjectReference Include="..\Polypiler.Core.Frontends.Perl\Polypiler.Core.Frontends.Perl.csproj" />

@@ -88,6 +88,14 @@ public sealed class O0389GlobalLocalizationTests {
     Assert.That(Interpret(result, "Twice"), Is.EqualTo(49504950));
   }
 
+  /// <summary>A volatile global (#2362) is written and read as the source says, and another thread may run the function: it stays.</summary>
+  [Test]
+  public void AVolatileGlobal_Stays() {
+    var g = new IrGlobal("g", IrType.I32, null) { IsVolatile = true };
+    var f = new IrFunction("f", true, IrType.I32, [], [], Block(new IrGlobalAssign(g, Int(7)), new IrReturn(new IrGlobalRef(g))));
+    Kept(new IrModule("M", [f]) { Globals = [g] }, "g: volatile");
+  }
+
   [Test]
   public void ARecursiveFunction_KeepsItsGlobal() {
     var g = new IrGlobal("g", IrType.I32, null);

@@ -34,9 +34,11 @@ internal sealed partial class PbLowerer {
     if (this._fileTable.TryGetValue(key, out var array))
       return array;
     var element = PbType.OfSuffix(suffix)!;
-    var global = new IrGlobal(this.ModuleName(name), IrType.Array(element.Ir), this.NewStorage(element, Int32(16)));
+    // PLYTH...: the 256 handles of the string manager; the others, the 16 files
+    var size = name.StartsWith("PLYTH", StringComparison.Ordinal) ? 256 : 16;
+    var global = new IrGlobal(this.ModuleName(name), IrType.Array(element.Ir), this.NewStorage(element, Int32(size)));
     this._globals.Add(global);
-    array = new PbArray(new PbSlot(element, null, global), element, 1, [(Int32(0), Int32(15))], null);
+    array = new PbArray(new PbSlot(element, null, global), element, 1, [(Int32(0), Int32(size - 1))], null);
     this._fileTable[key] = array;
     return array;
   }
@@ -150,7 +152,8 @@ internal sealed partial class PbLowerer {
       pieces.Add(this.CallHelper("PlyLtrim", text).Expr);
     }
 
-    pieces.Add(new IrStrConst("\n"));
+    // a file's line ends in a carriage return and a line feed, as PowerBASIC 3.50 writes it (#4080)
+    pieces.Add(new IrStrConst(write.File is null ? "\n" : FileLineEnd));
     var line = new PbValue(pieces.Aggregate(Concat), PbType.String);
     if (write.File is { } file) {
       this.Helper(into, "PlyFOut", this.FileNumber(file), line);
@@ -283,7 +286,7 @@ internal sealed partial class PbLowerer {
         Arity(0);
         return this.CallHelper("PlyFreeFile");
       case "INPUT$" when arguments.Count == 2:
-        return this.CallHelper("PlyBytes", this.FileNumber(arguments[1]), new(this.Index(arguments[0]), PbType.Long));
+        return this.Limited(this.CallHelper("PlyBytes", this.FileNumber(arguments[1]), new(this.Index(arguments[0]), PbType.Long)).Expr);
       case "INPUT$":
         Arity(1);
         return this.CallHelper("PlyKeys", new PbValue(this.Index(arguments[0]), PbType.Long));
