@@ -53,9 +53,11 @@ internal sealed partial class Lowering {
     switch (node) {
       case MemberExpression { Computed: true } element when this.ListOf(element.Object) is { } list:
         this.AccessesElements = true;
-        return Read(ListOp(IrCollectionOp.ListGet, list, this.Expression(element.Object), this.ListIndex(element.Property)));
+        var items = this.Listed(element.Object, list);
+        var index = this.ListIndex(element.Property);
+        return list.Element!.IsObject && !this.InRange(element) ? this.Absent(element, list, items, index) : Read(ListOp(IrCollectionOp.ListGet, list, items, index));
       case MemberExpression { Computed: false, Property: Identifier { Name: "length" } } length when this.ListOf(length.Object) is { } list:
-        return ListOp(IrCollectionOp.ListCount, list, this.Expression(length.Object));
+        return ListOp(IrCollectionOp.ListCount, list, this.Listed(length.Object, list));
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } member } call when this.ListOf(member.Object) is { } list:
         return this.ListCall(call, method, member, list);
       default:
@@ -98,8 +100,33 @@ internal sealed partial class Lowering {
       : new IrWhile(new IrBinary(IrBinaryOp.Less, Count(), target), new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, items, hole))])));
   }
 
+  /// <summary>
+  /// An element of a list of objects at an index nothing proves inside it (#3372): JavaScript reads <c>undefined</c> outside, which
+  /// the import reads as the null reference the type of the elements holds. Where the module tells the two apart at the value
+  /// (<see cref="TypeInference.Told"/>), the read stays the element itself, which traps outside as a list of numbers does.
+  /// </summary>
+  private IrExpr Absent(MemberExpression element, IrType list, IrExpr items, IrExpr index) {
+    if (types.Told(element))
+      return ListOp(IrCollectionOp.ListGet, list, items, index);
+
+    var (inside, read) = this.ListGuard(list, items, index);
+    return new IrConditional(inside, read, new IrNull(list.Element!));
+  }
+
+  /// <summary>Whether an element read is at the variable of a loop the length of the list it reads bounds.</summary>
+  private bool InRange(MemberExpression member) => member is { Object: Identifier array, Property: Identifier index }
+    && this._model.Bindings.GetValueOrDefault(array) is { } arrayBinding && this._model.Bindings.GetValueOrDefault(index) is { } indexBinding
+    && this._inRange.Contains((indexBinding, arrayBinding));
+
   /// <summary>An index of a list as an <c>int32</c>; one outside the list traps.</summary>
   private IrExpr ListIndex(Node node) => Convert(this.Index(node), IrType.I32);
+
+  /// <summary>
+  /// The list an element, the length or a method is read of: a literal where it stands is the list the inference makes of it, as it is
+  /// where a local holds it (#3678), and anything else its value.
+  /// </summary>
+  private IrExpr Listed(Node holder, IrType list)
+    => holder is ArrayExpression literal && !this._substitutes.ContainsKey(holder) ? this.ListLiteral(literal, list) : this.Expression(holder);
 
   /// <summary>The value of a method of a list: <c>pop</c>, <c>indexOf</c>, <c>includes</c>; a push or a splice yields what nothing uses here.</summary>
   private IrExpr ListCall(CallExpression call, string method, MemberExpression member, IrType list) {
@@ -109,25 +136,28 @@ internal sealed partial class Lowering {
         // A list of arrays, lists or strings gives null for undefined, which the element's type holds (#2633); one whose elements
         // may be null would give null for both, which a test against null tells apart.
         if (IrCollections.Absent(element) is null && element.IsNullable && types.Of(member.Object).Element is { MayBeNull: false })
-          return this.Popped(list, this.Expression(member.Object));
+          return this.Popped(list, this.Listed(member.Object, list));
         if (IrCollections.Absent(element) is null)
           throw this.Unsupported(call, $"the value of pop of a list of {JsType.Spell(element)}");
 
-        return ListOp(IrCollectionOp.ListRemoveLast, list, this.Expression(member.Object));
+        return ListOp(IrCollectionOp.ListRemoveLast, list, this.Listed(member.Object, list));
       case "indexOf" or "includes" when call.Arguments.Count == 1:
         if (element.IsStruct)
           throw this.Unsupported(call, $"{method} of a list of records, which compares them by identity");
 
+        if (element.IsUnion)
+          throw this.Unsupported(call, $"{method} of a list of BigInts and Numbers");
+
         var op = method == "indexOf" ? IrCollectionOp.ListIndexOfStrict : IrCollectionOp.ListIncludesSameValueZero;
-        return ListOp(op, list, this.Expression(member.Object), this.Value(call.Arguments[0], element));
+        return ListOp(op, list, this.Listed(member.Object, list), this.Value(call.Arguments[0], element));
       case "slice" when call.Arguments.Count <= 2:
-        return this.Sliced(call, list, this.Expression(member.Object));
+        return this.Sliced(call, list, this.Listed(member.Object, list));
       case "reverse" when call.Arguments.Count == 0:
-        return this.Reversed(list, this.Expression(member.Object));
+        return this.Reversed(list, this.Listed(member.Object, list));
       case "shift" when call.Arguments.Count == 0:
-        return this.Shifted(call, list, this.Expression(member.Object));
+        return this.Shifted(call, list, this.Listed(member.Object, list));
       case "splice" when call.Arguments.Count is 1 or 2:
-        return this.Spliced(call, list, this.Expression(member.Object));
+        return this.Spliced(call, list, this.Listed(member.Object, list));
       case "concat":
         return this.Concatenated(call)!;
       default:
@@ -493,6 +523,15 @@ internal sealed partial class Lowering {
     if (types.Holes(assignment) && type.IsOptional)
       into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, ListOp(IrCollectionOp.ListCount, list, target), index),
         new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, None(type, true)))])));
+
+    // A store past the length of a list of objects grows it, and its holes read as the null reference (#3372); so does one of a list of
+    // arrays the inference finds may leave holes (#3952), a list filled in order keeps its arrays. An element read of a hole traps, as
+    // JavaScript throws reading an element of undefined. Where the module tells undefined from null at an element of the list, the
+    // store keeps the trap past the end (caveat js-oob-read).
+    if ((type.IsObject || (type.IsArray && types.Holes(assignment))) && !types.ToldHolder(element.Object)) {
+      into.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, ListOp(IrCollectionOp.ListCount, list, target), index),
+        new IrBlock([new IrExprStmt(ListOp(IrCollectionOp.ListAdd, list, target, new IrNull(type)))])));
+    }
 
     IrStmt set = new IrExprStmt(ListOp(IrCollectionOp.ListSet, list, target, index, stored));
     // A store no proof keeps inside an Array made with elements throws past the length, where JavaScript would leave a hole (#2732).

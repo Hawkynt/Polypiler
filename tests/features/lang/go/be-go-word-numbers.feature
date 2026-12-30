@@ -31,7 +31,20 @@ Feature: Go backend: numbers that are words
   Scenario: The numbers of a list that grows are words
     Given the JavaScript source "export function p(n) { const m = n | 0; const w = []; for (let i = 0; i < 6; i++) w.push(i % 2 === 0 ? (m * i) | 0 : (m ^ i) >>> 0); let t = 0; for (let i = 0; i < 6; i++) t = ((t ^ (w[i] >>> 3)) + (w[i] & 255)) | 0; return t; }"
     When it is translated to Go
-    Then the package contains "w := &[]uint32{}"
+    Then the package contains "w := make([]uint32, 0, 6)"
     And the package does not contain "float64"
     And "p" of 5 is 43 and of -1 is -1610612487
     And "p" of -70000 is 536810151 and of 2147483647 is 1342177529
+
+  Scenario: The conversion to a word is inlined, and right outside the integers of 64 bits
+    Given the JavaScript source "export function w(n) { const i = n | 0; const v = [0.25, -1.5, 2147483648, -2147483649, 9223372036854774784, 9223372036854775808, -9223372036854775808, -9223372036854777856, 27670116110564331520, 1e300, Infinity, -Infinity, NaN]; return (v[i] | 0) + (v[i] === 0.25 ? 7 : 0); }"
+    When it is translated to Go
+    Then the go compiler inlines the calls of "plyToInt32"
+    And "w" of 0 is 7 and of 1 is -1
+    And "w" of 7 is -2048 and of 8 is 4096
+    And "w" of 11 is 0 and of 12 is 0
+
+  Scenario: The conversion of the numbers Go leaves open stays a call
+    Given the JavaScript source "export function w(x) { return (x * 0.5) | 0; }"
+    When it is translated to Go
+    Then the go compiler does not inline the calls of "plyToInt32Far"

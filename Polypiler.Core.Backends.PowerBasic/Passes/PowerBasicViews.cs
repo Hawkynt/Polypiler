@@ -7,10 +7,11 @@ namespace Polypiler.Core.Backends.PowerBasic.Passes;
 
 /// <summary>
 /// The views PowerBASIC writes: a view that one operation takes as soon as it is made, of an array a local,
-/// a field or a global names. A copy between two such views is <c>ArrayCopy</c> after the length test of
+/// a field or a global names, or a slice of such a view. A copy between two such views is <c>ArrayCopy</c> after the length test of
 /// <c>CopyTo</c>, a fill a loop over the part, and a view made into an array a new array the part is copied
 /// into. Each part is tested as <c>AsSpan</c> tests it - a start or a length outside the array throws an
-/// argument out of range - before anything is read. Any other view stays and is refused by name.
+/// argument out of range - before anything is read. An array that a later part of the operation may replace
+/// under its name is held first, so that the view keeps it. Any other view stays and is refused by name.
 /// </summary>
 public static class PowerBasicViews {
 
@@ -20,8 +21,9 @@ public static class PowerBasicViews {
   public static IrModule Run(IrModule module) {
     ArgumentNullException.ThrowIfNull(module);
     var changed = false;
+    var replaced = module.Functions.SelectMany(function => IrBodies.Statements(function.Body)).OfType<IrGlobalAssign>().Select(assign => assign.Global).ToHashSet();
     var functions = module.Functions.Select(function => {
-      var rewriting = new Rewriting();
+      var rewriting = new Rewriting(replaced, function.Parameters.Concat(function.Locals).Select(local => local.Name));
       var body = rewriting.Block(function.Body);
       if (rewriting.Temporaries.Count == 0)
         return function;
@@ -35,7 +37,17 @@ public static class PowerBasicViews {
   /// <summary>An array, the start of a part of it and the part's length, each an expression read more than once.</summary>
   private sealed record Part(IrExpr Array, IrExpr Start, IrExpr Length);
 
-  private sealed class Rewriting {
+  /// <summary>A view as the module writes it: a name's array and the bounds of each cut of it, the first one's first.</summary>
+  private sealed record Taken(IrExpr Array, IReadOnlyList<(IrExpr Start, IrExpr? Length)> Cuts) {
+
+    public IEnumerable<IrExpr> Bounds => this.Cuts.SelectMany(cut => cut.Length is { } length ? (IrExpr[])[cut.Start, length] : [cut.Start]);
+
+  }
+
+  private sealed class Rewriting(HashSet<IrGlobal> replaced, IEnumerable<string> names) {
+
+    /// <summary>The names of the function's variables, which PowerBASIC tells apart without case.</summary>
+    private readonly HashSet<string> _names = new(names, StringComparer.OrdinalIgnoreCase);
 
     public List<IrLocal> Temporaries { get; } = [];
 
@@ -46,7 +58,7 @@ public static class PowerBasicViews {
         case IrExprStmt { Expression: IrIntrinsic { Op: IrIntrinsicOp.ViewCopy, Arguments: [var source, var target] } } when Of(source) is { } from && Of(target) is { } to:
           return this.Copy(from, to);
         case IrExprStmt { Expression: IrIntrinsic { Op: IrIntrinsicOp.ViewFill, Arguments: [var view, var value] } } when Of(view) is { } filled:
-          return this.Fill(filled, this.Expression(value));
+          return this.Fill(filled, value);
         case IrBlock block:
           return this.Block(block);
       }
@@ -64,18 +76,13 @@ public static class PowerBasicViews {
       return rebuilt is IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [var view] } made && Of(view) is { } part ? this.ToArray(part, made.Type) : rebuilt;
     }
 
-    /// <summary>The part a view of an array names, when the array is a name read again without effect and the bounds are 32-bit integers.</summary>
-    private static (IrExpr Array, IrExpr? Start, IrExpr? Length)? Of(IrExpr view) {
-      // A slice of a view of a whole array is the part it names, tested as the slice tests it (#3742).
-      if (view is IrIntrinsic { Op: IrIntrinsicOp.Slice, Arguments: var sliced })
-        return Of(sliced[0]) is (var whole, null, null) && sliced.Skip(1).All(bound => bound.Type == IrType.I32) ? (whole, sliced[1], sliced.Count > 2 ? sliced[2] : null) : null;
-
-      if (view is not IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: { Count: > 0 } arguments } || arguments[0] is not { Type.IsArray: true } array || !IsName(array))
-        return null;
-      if (arguments.Skip(1).Any(bound => bound.Type != IrType.I32))
+    /// <summary>The view an operation takes, when it is one of an array with a name or a slice of one, with bounds that are 32-bit integers.</summary>
+    private static Taken? Of(IrExpr view) {
+      if (view is not IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice, Arguments: { Count: > 0 } arguments } made || arguments.Skip(1).Any(bound => bound.Type != IrType.I32))
         return null;
 
-      return (array, arguments.Count > 1 ? arguments[1] : null, arguments.Count > 2 ? arguments[2] : null);
+      var whole = made.Op == IrIntrinsicOp.Slice ? Of(arguments[0]) : arguments[0].Type.IsArray && IsName(arguments[0]) ? new Taken(arguments[0], []) : null;
+      return whole is null || arguments.Count == 1 ? whole : whole with { Cuts = [.. whole.Cuts, (arguments[1], arguments.Count > 2 ? arguments[2] : null)] };
     }
 
     private static bool IsName(IrExpr array) => array switch {
@@ -84,26 +91,66 @@ public static class PowerBasicViews {
       _ => false
     };
 
+    /// <summary>
+    /// Whether evaluating an expression may give a name another array: a call may do so to a field or to
+    /// a global the module assigns, a statement inside the expression or a reference passed on to a variable too.
+    /// </summary>
+    private bool MayReplace(IrExpr name, IrExpr expression) => (name is not IrGlobalRef global || replaced.Contains(global.Global)) && IrTree.Nodes(expression).Any(node => node switch {
+      IrFieldLoad or IrGlobalRef or IrNewArray => false,
+      IrCall or IrMethodCall or IrNew => name is not IrLocalRef,
+      _ => !IrPurity.IsSideEffectFreeNode(node)
+    });
+
     private IrLocal Temporary(IrType type, string stem) {
-      var local = new IrLocal($"pv{stem}{this.Temporaries.Count}", type);
+      var name = $"pv{stem}{this.Temporaries.Count}";
+      while (!this._names.Add(name))
+        name += "_";
+
+      var local = new IrLocal(name, type);
       this.Temporaries.Add(local);
       return local;
     }
 
-    /// <summary>The statements that hold a part's start and length and test them against the array.</summary>
-    private Part Bound((IrExpr Array, IrExpr? Start, IrExpr? Length) view, List<IrStmt> statements) {
-      var start = this.Temporary(IrType.I32, "start");
-      statements.Add(new IrDeclare(start, view.Start is { } given ? this.Expression(given) : new IrConst(IrType.I32, 0)));
+    /// <summary>
+    /// The statements that hold the start and the length of a view's part and test each cut against what it is
+    /// cut from; the array itself is held first where what the operation evaluates after it may replace it.
+    /// </summary>
+    private Part Bound(Taken view, List<IrStmt> statements, params IEnumerable<IrExpr> later) {
+      var array = view.Array;
+      if (view.Bounds.Concat(later).Any(expression => MayReplace(array, expression))) {
+        var held = this.Temporary(array.Type, "held");
+        statements.Add(new IrDeclare(held, array));
+        array = new IrLocalRef(held);
+      }
+
+      // The length is read now: a missing array traps before anything else of the operation runs.
       var length = this.Temporary(IrType.I32, "length");
-      var all = new IrArrayLength(view.Array);
-      statements.Add(new IrDeclare(length, view.Length is { } counted ? this.Expression(counted) : new IrBinary(IrBinaryOp.Subtract, all, new IrLocalRef(start))));
+      statements.Add(new IrDeclare(length, new IrArrayLength(array)));
+      var part = new Part(array, new IrConst(IrType.I32, 0), new IrLocalRef(length));
+      foreach (var cut in view.Cuts)
+        part = this.Cut(part, cut.Start, cut.Length, statements);
+      return part;
+    }
+
+    /// <summary>A part of a part, held and tested as <c>AsSpan</c> and <c>Slice</c> test it.</summary>
+    private Part Cut(Part whole, IrExpr from, IrExpr? count, List<IrStmt> statements) {
+      var start = new IrLocalRef(this.Temporary(IrType.I32, "start"));
+      statements.Add(new IrDeclare(start.Local, this.Expression(from)));
+      var rest = new IrBinary(IrBinaryOp.Subtract, whole.Length, start);
+      var length = new IrLocalRef(this.Temporary(IrType.I32, "length"));
+      statements.Add(new IrDeclare(length.Local, count is null ? rest : this.Expression(count)));
       var outside = Any(
-        new IrBinary(IrBinaryOp.Less, new IrLocalRef(start), new IrConst(IrType.I32, 0)),
-        new IrBinary(IrBinaryOp.Greater, new IrLocalRef(start), all),
-        new IrBinary(IrBinaryOp.Less, new IrLocalRef(length), new IrConst(IrType.I32, 0)),
-        new IrBinary(IrBinaryOp.Greater, new IrLocalRef(length), new IrBinary(IrBinaryOp.Subtract, all, new IrLocalRef(start))));
+        new IrBinary(IrBinaryOp.Less, start, new IrConst(IrType.I32, 0)),
+        new IrBinary(IrBinaryOp.Greater, start, whole.Length));
+      if (count is not null)
+        outside = Any(outside, new IrBinary(IrBinaryOp.Less, length, new IrConst(IrType.I32, 0)), new IrBinary(IrBinaryOp.Greater, length, rest));
       statements.Add(Throwing(outside));
-      return new(view.Array, new IrLocalRef(start), new IrLocalRef(length));
+      if (whole.Start is IrConst { Value: 0 })
+        return new(whole.Array, start, length);
+
+      // The start counts from the start of the array, once it is known to lie in the part.
+      statements.Add(new IrAssign(start.Local, new IrBinary(IrBinaryOp.Add, whole.Start, start)));
+      return new(whole.Array, start, length);
     }
 
     private static IrExpr Any(params IrExpr[] tests) => tests.Aggregate((left, right) => new IrBinary(IrBinaryOp.LogicalOr, left, right));
@@ -116,20 +163,20 @@ public static class PowerBasicViews {
     private static IrExprStmt ArrayCopy(Part from, Part to, IrExpr length)
       => new(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [from.Array, from.Start, to.Array, to.Start, length]));
 
-    private IrBlock Copy((IrExpr, IrExpr?, IrExpr?) source, (IrExpr, IrExpr?, IrExpr?) target) {
+    private IrBlock Copy(Taken source, Taken target) {
       var statements = new List<IrStmt>();
-      var from = this.Bound(source, statements);
+      var from = this.Bound(source, statements, target.Bounds);
       var to = this.Bound(target, statements);
       statements.Add(Throwing(new IrBinary(IrBinaryOp.Greater, from.Length, to.Length)));
       statements.Add(ArrayCopy(from, to, from.Length));
       return new IrBlock(statements);
     }
 
-    private IrBlock Fill((IrExpr Array, IrExpr?, IrExpr?) view, IrExpr value) {
+    private IrBlock Fill(Taken view, IrExpr value) {
       var statements = new List<IrStmt>();
-      var part = this.Bound(view, statements);
+      var part = this.Bound(view, statements, value);
       var held = this.Temporary(view.Array.Type.Element!, "value");
-      statements.Add(new IrDeclare(held, value));
+      statements.Add(new IrDeclare(held, this.Expression(value)));
       var index = this.Temporary(IrType.I32, "i");
       statements.Add(new IrDeclare(index, new IrConst(IrType.I32, 0)));
       statements.Add(new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), part.Length), new IrBlock([
@@ -138,7 +185,7 @@ public static class PowerBasicViews {
       return new IrBlock(statements);
     }
 
-    private IrBlockValue ToArray((IrExpr, IrExpr?, IrExpr?) view, IrType type) {
+    private IrBlockValue ToArray(Taken view, IrType type) {
       var statements = new List<IrStmt>();
       var part = this.Bound(view, statements);
       var made = this.Temporary(type, "array");

@@ -97,8 +97,18 @@ internal static class PowerBasicHelpers {
   /// <summary>Whether a unit of a set is anywhere in a text (#3742): the test of <c>c</c> and <c>c+</c>.</summary>
   public const string AnyIn = "PlyAnyIn%";
 
-  /// <summary>ECMA-262's <c>parseInt</c> (#3742): white space, a sign, a <c>0x</c> prefix, the longest run of digits of the radix; NaN for none or for a radix outside 2 to 36. A radix other than 2, 4, 8, 10, 16 and 32 is approximated as V8 does it, in runs of digits whose multiplier stays within 32 bits, each step rounded to a <c>DOUBLE</c>, which ECMA-262 allows.</summary>
+  /// <summary>The digits <c>parseInt</c> of ECMA-262 reads (#3742), a character for the value of each: after white space, a sign and a <c>0x</c> prefix the longest run of digits of the radix, which it gives back as 10 or 16 for none; the empty string for no digit or a radix outside 2 to 36.</summary>
+  public const string ParseDigits = "PlyDigits$";
+
+  /// <summary>
+  /// ECMA-262's <c>parseInt</c> (#3742) without a radix or with 2, 4, 8, 10, 16 or 32: the nearest <c>DOUBLE</c>, rounded once.
+  /// The first 56 bits or more are exact in an <c>EXT</c>, whose last bit then holds whether anything follows; the digits of a long decimal are written as bytes first.
+  /// NaN without a digit.
+  /// </summary>
   public const string ParseInt = "PlyParseInt#";
+
+  /// <summary>ECMA-262's <c>parseInt</c> (#3742) with any radix: one <see cref="ParseInt"/> does not read is approximated as V8 does it, which ECMA-262 allows, in runs of digits whose multiplier stays within 32 bits, each step rounded to a <c>DOUBLE</c>.</summary>
+  public const string ParseRadix = "PlyParseRadix#";
 
   /// <summary>The high 32 bits of a <c>QUAD</c> as a <c>DWORD</c>: the IR's <c>HighWord</c>.</summary>
   public const string High64 = "PlyHi???";
@@ -195,6 +205,18 @@ internal static class PowerBasicHelpers {
 
   /// <summary>ECMA-262's <c>ToInt32</c>: <see cref="ToUint32"/> read as a two's complement number.</summary>
   public const string ToInt32 = "PlyToI32&";
+
+  /// <summary>A string that is not the text <c>null</c> is: the string, or error 91.</summary>
+  public const string NotNullText = "PlyNotNull$";
+
+  /// <summary>The host's random number in [0, 1), <c>RND</c> after one <c>RANDOMIZE TIMER</c> (#2587).</summary>
+  public const string Random = "PlyRandom#";
+
+  /// <summary>The host's monotonic clock in nanoseconds: <c>TIMER</c>, a day further at each midnight it passed (#2587).</summary>
+  public const string MonotonicClock = "PlyMonotonic&&";
+
+  /// <summary>The host's wall clock in nanoseconds since 1970: the days of <c>DATE$</c> and the seconds of <c>TIMER</c> (#2587).</summary>
+  public const string WallClock = "PlyWallClock&&";
 
   /// <summary>
   /// ECMA-262's <c>Number::toString</c> of a <c>DOUBLE</c> (#2836): the shortest digits that read back as the
@@ -432,8 +454,8 @@ internal static class PowerBasicHelpers {
       LOOP
     END FUNCTION
 
-    FUNCTION PlyParseInt#(s AS STRING, BYVAL radix AS LONG)
-      LOCAL i AS LONG, n AS LONG, c AS INTEGER, d AS INTEGER, negative AS INTEGER, strip AS INTEGER, digits AS LONG, v AS EXT, r AS DOUBLE, generic AS INTEGER, started AS INTEGER, p AS DOUBLE, m AS DOUBLE
+    FUNCTION PlyDigits$(s AS STRING, radix AS LONG, negative AS INTEGER)
+      LOCAL i AS LONG, n AS LONG, c AS INTEGER, r AS STRING
       n = LEN(s)
       i = 1
       DO WHILE i <= n
@@ -443,6 +465,7 @@ internal static class PowerBasicHelpers {
         END IF
         i = i + 1
       LOOP
+      negative = 0
       IF i <= n THEN
         c = ASC(MID$(s, i, 1))
         IF c = 45 THEN
@@ -452,72 +475,124 @@ internal static class PowerBasicHelpers {
           i = i + 1
         END IF
       END IF
-      strip = -1
-      IF radix = 0 THEN
-        radix = 10
-      ELSE
-        IF radix < 2 OR radix > 36 THEN
-          PlyParseInt# = CVD(CHR$(0, 0, 0, 0, 0, 0, 248, 255))
-          EXIT FUNCTION
-        END IF
-        IF radix <> 16 THEN
-          strip = 0
-        END IF
-      END IF
-      IF strip AND i < n THEN
+      IF (radix = 0 OR radix = 16) AND i < n THEN
         IF MID$(s, i, 1) = "0" AND (MID$(s, i + 1, 1) = "x" OR MID$(s, i + 1, 1) = "X") THEN
           i = i + 2
           radix = 16
         END IF
       END IF
-      generic = radix <> 2 AND radix <> 4 AND radix <> 8 AND radix <> 10 AND radix <> 16 AND radix <> 32
-      m = 1
-      DO WHILE i <= n
-        c = ASC(MID$(s, i, 1))
-        IF c >= 48 AND c <= 57 THEN
-          d = c - 48
-        ELSEIF c >= 97 AND c <= 122 THEN
-          d = c - 87
-        ELSEIF c >= 65 AND c <= 90 THEN
-          d = c - 55
-        ELSE
-          d = 99
-        END IF
-        IF d >= radix THEN
-          EXIT DO
-        END IF
-        IF generic THEN
-          IF started OR d <> 0 THEN
-            started = -1
-            IF m * radix > 119304647 THEN
-              r = r * m
-              r = r + p
-              p = 0
-              m = 1
-            END IF
-            p = p * radix + d
-            m = m * radix
+      IF radix = 0 THEN
+        radix = 10
+      END IF
+      r = ""
+      IF radix >= 2 AND radix <= 36 THEN
+        DO WHILE i <= n
+          c = ASC(MID$(s, i, 1))
+          IF c >= 48 AND c <= 57 THEN
+            c = c - 48
+          ELSEIF c >= 97 AND c <= 122 THEN
+            c = c - 87
+          ELSEIF c >= 65 AND c <= 90 THEN
+            c = c - 55
+          ELSE
+            c = 99
           END IF
-        ELSE
-          v = v * radix + d
-        END IF
-        digits = digits + 1
-        i = i + 1
-      LOOP
-      IF digits = 0 THEN
+          IF c >= radix THEN
+            EXIT DO
+          END IF
+          r = r + CHR$(c)
+          i = i + 1
+        LOOP
+      END IF
+      PlyDigits$ = r
+    END FUNCTION
+
+    FUNCTION PlyParseInt#(s AS STRING, BYVAL radix AS LONG)
+      LOCAL i AS LONG, j AS INTEGER, k AS LONG, c AS INTEGER, t AS INTEGER, negative AS INTEGER, v AS EXT, r AS DOUBLE, g AS STRING, w AS STRING
+      g = PlyDigits$(s, radix, negative)
+      IF LEN(g) = 0 THEN
         PlyParseInt# = CVD(CHR$(0, 0, 0, 0, 0, 0, 248, 255))
         EXIT FUNCTION
       END IF
-      IF generic THEN
-        r = r * m
-        r = r + p
-      ELSE
-        r = v
+      IF radix = 10 AND LEN(g) > 17 THEN
+        w = ""
+        i = 1
+        DO WHILE i <= LEN(g) AND LEN(w) <= 128
+          c = ASC(MID$(g, i, 1))
+          j = LEN(w)
+          DO WHILE j > 0
+            t = ASC(MID$(w, j, 1)) * 10 + c
+            c = t \ 256
+            MID$(w, j, 1) = CHR$(t - c * 256)
+            j = j - 1
+          LOOP
+          IF c > 0 THEN
+            w = CHR$(c) + w
+          END IF
+          i = i + 1
+        LOOP
+        g = w
+        radix = 256
       END IF
+      v = 0
+      k = 0
+      i = 1
+      DO WHILE i <= LEN(g)
+        c = ASC(MID$(g, i, 1))
+        IF v < 36028797018963968 THEN
+          v = v * radix + c
+        ELSE
+          k = k + 1
+          IF c <> 0 AND INT(v / 2) * 2 = v THEN
+            v = v + 1
+          END IF
+        END IF
+        i = i + 1
+      LOOP
+      r = v
+      DO WHILE k > 0
+        r = r * radix
+        k = k - 1
+      LOOP
       IF negative THEN
         r = -r
       END IF
       PlyParseInt# = r
+    END FUNCTION
+
+    FUNCTION PlyParseRadix#(s AS STRING, BYVAL radix AS LONG)
+      LOCAL i AS LONG, c AS INTEGER, negative AS INTEGER, r AS DOUBLE, p AS LONG, m AS LONG, g AS STRING
+      IF radix = 0 OR radix = 2 OR radix = 4 OR radix = 8 OR radix = 10 OR radix = 16 OR radix = 32 THEN
+        PlyParseRadix# = PlyParseInt#(s, radix)
+        EXIT FUNCTION
+      END IF
+      g = PlyDigits$(s, radix, negative)
+      IF LEN(g) = 0 THEN
+        PlyParseRadix# = CVD(CHR$(0, 0, 0, 0, 0, 0, 248, 255))
+        EXIT FUNCTION
+      END IF
+      r = 0
+      p = 0
+      m = 1
+      i = 1
+      DO WHILE i <= LEN(g)
+        c = ASC(MID$(g, i, 1))
+        IF m > 1 OR r > 0 OR c > 0 THEN
+          IF m * radix > 119304647 THEN
+            r = PlyAddD#(PlyMulD#(r, m), p)
+            p = 0
+            m = 1
+          END IF
+          p = p * radix + c
+          m = m * radix
+        END IF
+        i = i + 1
+      LOOP
+      r = PlyAddD#(PlyMulD#(r, m), p)
+      IF negative THEN
+        r = -r
+      END IF
+      PlyParseRadix# = r
     END FUNCTION
     """;
 
@@ -581,6 +656,54 @@ internal static class PowerBasicHelpers {
         r = q
       END IF
       PlyAsQword = r
+    END FUNCTION
+    """;
+
+  // The host operations of Math.random, performance.now and Date.now (#2587), with what DOS has: RND,
+  // seeded once from TIMER; TIMER, the seconds since midnight in steps of the timer tick (about 55 ms);
+  // DATE$, mm-dd-yyyy. DOS keeps local time and knows no zone, so the wall clock is the local time
+  // read as UTC. The monotonic clock adds a day each time TIMER went back past midnight between two
+  // readings, which a program that reads it at least once a day never misses. The days since 1970 are
+  // the proleptic Gregorian count of Howard Hinnant's days_from_civil, for a year from 1980 on.
+  private const string HostSource = """
+    FUNCTION PlyRandom#()
+      STATIC seeded AS INTEGER
+      IF seeded = 0 THEN
+        RANDOMIZE TIMER
+        seeded = -1
+      END IF
+      PlyRandom# = RND
+    END FUNCTION
+
+    FUNCTION PlyMonotonic&&()
+      STATIC last AS EXT, days AS EXT
+      LOCAL t AS EXT
+      t = TIMER
+      IF t < last THEN
+        days = days + 1
+      END IF
+      last = t
+      PlyMonotonic&& = (days * 86400 + t) * 1000000000
+    END FUNCTION
+
+    FUNCTION PlyWallClock&&()
+      LOCAL d AS STRING, t AS EXT, y AS EXT, m AS EXT, days AS EXT
+      d = DATE$
+      t = TIMER
+      IF DATE$ <> d THEN
+        d = DATE$
+        t = TIMER
+      END IF
+      y = VAL(MID$(d, 7, 4))
+      m = VAL(MID$(d, 1, 2))
+      IF m <= 2 THEN
+        y = y - 1
+        m = m + 9
+      ELSE
+        m = m - 3
+      END IF
+      days = y * 365 + FIX(y / 4) - FIX(y / 100) + FIX(y / 400) + FIX((153 * m + 2) / 5) + VAL(MID$(d, 4, 2)) - 719469
+      PlyWallClock&& = (days * 86400 + t) * 1000000000
     END FUNCTION
     """;
 
@@ -1187,20 +1310,27 @@ internal static class PowerBasicHelpers {
       END IF
       PlyRef& = h
     END FUNCTION
+
+    FUNCTION PlyNotNull$(BYVAL s AS STRING)
+      IF s = CHR$(0, 110, 117, 108, 108, 0) THEN
+        ERROR 91
+      END IF
+      PlyNotNull$ = s
+    END FUNCTION
     """;
 
   private static readonly Lazy<IReadOnlyDictionary<string, PbProcedure>> _declarations = new(() =>
-    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource + "\n\n" + WordSource + "\n\n" + TextSource + "\n\n" + ObjectSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
+    PbSyntaxReader.Procedures(Source + "\n\n" + ExtendedSource + "\n\n" + QwordSource + "\n\n" + FloatSource + "\n\n" + WordSource + "\n\n" + TextSource + "\n\n" + ObjectSource + "\n\n" + HostSource).ToDictionary(procedure => procedure.Name, procedure => procedure with { IsHelper = true }, StringComparer.Ordinal));
 
   /// <summary>Every helper, in the order a module declares them.</summary>
   public static IReadOnlyList<string> Order { get; } = [
     WrapU32, Wrap32, WrapU16, Wrap16, WrapU8, Wrap8, Check32, CheckU32, Check16, CheckU16, Check8, CheckU8,
-    MultiplyU32, Multiply32, Divide32, Remainder32, ShiftRight32, Saturate, CheckFloat, CodeUnitAt, Substring, IndexOf, AllIn, AnyIn, ParseInt,
+    MultiplyU32, Multiply32, Divide32, Remainder32, ShiftRight32, Saturate, CheckFloat, CodeUnitAt, Substring, IndexOf, AllIn, AnyIn, ParseDigits, ParseInt, ParseRadix,
     High64, Low64, Join64, AsQuad, AsQword,
     IsNaN, IsInfinity, IsNegative, LessFloat, LessOrEqualFloat, EqualFloat, MinFloat, MaxFloat, SignFloat, RoundEven, RoundAway, RemainderFloat,
     HalfwayDouble, ResidualSign, SideDouble, AddDouble, SubtractDouble, MultiplyDouble, DivideDouble, DoubleBits, BitsDouble,
     ToUint32, ToInt32, DecimalMultiply, DecimalAdd, DecimalPower, DecimalText, FormatDouble,
-    Reference
+    Reference, NotNullText, Random, MonotonicClock, WallClock
   ];
 
   /// <summary>The names of every helper without their suffixes, which no name of a module may take.</summary>
@@ -1223,6 +1353,8 @@ internal static class PowerBasicHelpers {
     AddDouble => [HalfwayDouble, SideDouble],
     SubtractDouble => [AddDouble],
     MultiplyDouble or DivideDouble => [HalfwayDouble, ResidualSign, SideDouble],
+    ParseInt => [ParseDigits],
+    ParseRadix => [ParseInt, ParseDigits, MultiplyDouble, AddDouble],
     DoubleBits => [Join64],
     BitsDouble => [High64, Low64],
     ToUint32 => [IsNaN, IsInfinity],

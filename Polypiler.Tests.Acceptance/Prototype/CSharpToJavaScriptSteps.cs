@@ -12,13 +12,39 @@ namespace Polypiler.Tests.Acceptance.Prototype;
 
 /// <summary>
 /// The steps of <c>tests/features/prototype/csharp-to-javascript.feature</c> and
-/// <c>csharp-to-javascript-wide.feature</c>: the generated module is run by <c>node</c>, and the
-/// expected outcome of a call is never computed here but is what the fixture does after the C#
+/// <c>csharp-to-javascript-wide.feature</c>, and the calls of <c>fe-cs-unsafe-members.feature</c> and <c>fe-cs-pointer-steps.feature</c>: the
+/// generated module is run by <c>node</c>, and the expected outcome of a call is never computed here but is what the fixture does after the C#
 /// compiler built it into this assembly, or what the interpreter does with the imported IR.
 /// </summary>
 [Binding]
 [Scope(Feature = "Translate a small C# algorithm to JavaScript")]
 [Scope(Feature = "Translate wider C# to JavaScript")]
+[Scope(Feature = "Unsafe members of classes in C# sources")]
+[Scope(Feature = "Steps of pointers as values in C# sources")]
+[Scope(Feature = "Assignments whose value is used in C# sources")]
+[Scope(Feature = "Buffers and tables written with their values in C# sources")]
+[Scope(Feature = "Memory streams that collect output in C# sources")]
+[Scope(Feature = "Streams in C# sources")]
+[Scope(Feature = "Cloned arrays and scoped parameters in C# sources")]
+[Scope(Feature = "Cursors on the stack in C# sources")]
+[Scope(Feature = "Patterns on scalar values in C# sources")]
+[Scope(Feature = "Sorts in C# sources")]
+[Scope(Feature = "Constructors of structs that compute in C# sources")]
+[Scope(Feature = "Operators of structs in C# sources")]
+[Scope(Feature = "Indexers in C# sources")]
+[Scope(Feature = "List interfaces in C# sources")]
+[Scope(Feature = "Choices between objects of several classes in C# sources")]
+[Scope(Feature = "Dictionaries of references in C# sources")]
+[Scope(Feature = "Spans of truth values in C# sources")]
+[Scope(Feature = "Fields that hold collections in C# sources")]
+[Scope(Feature = "Encodings in C# sources")]
+[Scope(Feature = "DateTime and TimeSpan in C# sources")]
+[Scope(Feature = "Object initializers inside expressions in C# sources")]
+[Scope(Feature = "Tuples with a text in C# sources")]
+[Scope(Feature = "Parts of a text in C# sources")]
+[Scope(Feature = "params arrays in C# sources")]
+[Scope(Feature = "ref variables of elements in C# sources")]
+[Scope(Feature = "Loops over a variable the body replaces in C# sources")]
 public sealed class CSharpToJavaScriptSteps(PrototypeScenario scenario) {
 
   private PrototypeCall? _call;

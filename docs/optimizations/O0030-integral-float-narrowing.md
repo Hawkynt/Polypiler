@@ -1,7 +1,7 @@
 # O0030 — Narrow f64 values proven integral to integer types
 
 <!-- status: implemented (prototype) -->
-> **Status: implemented (prototype), the expression trees, the webs of variables and the calls.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust, Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)) and the JVM ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)), all four with `i64`: the 32-bit or 64-bit integer that holds each interval, run it, C#, Rust and the JVM once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
+> **Status: implemented (prototype), the expression trees, the webs of variables, the calls and the constant fields.** `IrIntegralFloats` (shared IR) computes an integral `f64` expression tree converted to an integer or compared as integers ([#2603](https://github.com/Hawkynt/Polypiler/issues/2603)), makes the `f64` variables of a function that only integral trees write integers, and gives a function of integral results an integer copy for the calls that pass integral trees ([#264](https://github.com/Hawkynt/Polypiler/issues/264)), and knows the ranges of the counters of loops, exact quotients and ECMA-262's `ToInt32` ([#2672](https://github.com/Hawkynt/Polypiler/issues/2672)). The legalizations of Python (with Python's integers) and of C#, Rust, Perl ([#2673](https://github.com/Hawkynt/Polypiler/issues/2673)), the JVM ([#3018](https://github.com/Hawkynt/Polypiler/issues/3018)) and C++ ([#3480](https://github.com/Hawkynt/Polypiler/issues/3480)), all five with `i64`: the 32-bit or 64-bit integer that holds each interval, run it, C#, Rust, the JVM and C++ once more over the library helpers their legalizations add. Switched off with `--disable-opt O0030`, off at `--opt none`.
 
 ## What runs today
 
@@ -48,7 +48,9 @@ must reach, through `+`, `-`, `*`, a remainder, a negation or a choice, a conver
 comparison with another integral tree, or the value of a variable of the web. A read as a float would
 gain nothing and cost a conversion; it would also see the sign of a zero, which the integers lose. A
 variable of the web becomes an integer: Python's integer, or with `i64` the `i32` or `i64` holding its
-interval. Each read becomes the integer made a float, each write the integer of its tree, and the trees
+interval, under its own name, or where the function has that integer variable already - Keccak's
+lane index `i = 2 * x` beside the `i32` counter `i` of another loop - under the name with the first number
+from 2 up that the function has nowhere, `i2` ([#3344](https://github.com/Hawkynt/Polypiler/issues/3344)). Each read becomes the integer made a float, each write the integer of its tree, and the trees
 that read it know its interval. A variable stepped, bound, passed by reference, captured by a lambda,
 iterated over, taken the address of or bound anew each iteration stays a float.
 
@@ -133,6 +135,100 @@ panama's 12 KATs on Python take 6.44 s of CPU before and 5.65 s after (the least
 edges of `i32` and `u32`, the webs, the copies and the negative zeros included. In the Cipher corpus, darkcrypt-iraqi's KATs take 7.8 s of CPU before and
 5.3 s after. In panama, the index function's integer copy replaces the float function at 14 calls.
 
+### Counters a condition bounds
+
+A step such as `i += 2` grows without end when nobody looks at the condition of its loop. `FloatCounters`
+(`Polypiler.Core.Optimize/Target`, [#3593](https://github.com/Hawkynt/Polypiler/issues/3593)) looks: it follows the
+statements of a function, keeps the interval of each variable at each point and narrows it by the comparisons in the
+branch they choose. An `f64` variable whose every write is bounded, and that a conversion to an integer reads, becomes
+an `i32` or an `i64`. It is for every backend with integers of 32 and 64 bits; C++ and the JVM run it in front of
+`IntegralFloatNarrowing`; both are switched off as O0030. A counter of 64 bits steps in `i64` even where its
+condition shows an `i32`, so that a loop still ends with the step of its counter.
+
+```text
+let i: f64 = f64(n) - 1.0; while (i >= 0.0) { …; i = i - 1.0 }        before
+let i: i64 = i64(n) - 1;   while (i >= 0)   { …; i = i - 1 }          after
+```
+
+`Math.min` and `Math.max` of whole numbers are whole ([#3701](https://github.com/Hawkynt/Polypiler/issues/3701)): the
+smaller of two integers bounds the counter below it, and is itself an integer where a counter it is compared with is one.
+Of a number that may be a fraction, `-0` or `NaN` it stays the minimum of doubles.
+
+```text
+let limit: f64 = min(f64(n), f64(m) - f64(at)); while (i < limit) { …; i = i + 1.0 }                        before
+let limit: i64 = min(i64(n), i64(m) - i64(at)); while (i < limit) { …; i = i + 1 }                          after
+```
+
+A variable that no conversion reads is an integer too when it is only compared with whole numbers, or copied to one of
+its kind ([#3905](https://github.com/Hawkynt/Polypiler/issues/3905)): the bound of a search, or a counter of passes. It must
+not cost a conversion: one that is read as a double anywhere, or takes a value computed as one, stays a double.
+
+```text
+let start: f64 = max(0.0, f64(n) - 3.0); while (f64(k) >= start) { … }                                      before
+let start: i64 = max(0, i64(n) - 3);     while (i64(k) >= start) { … }                                      after
+```
+
+An access that did not trap bounds its index like a condition ([#3907](https://github.com/Hawkynt/Polypiler/issues/3907)):
+behind `data[p + 15]` the position is at most 2^31 - 17, so a step of 16 leaves an `i32`, though the loop only counts what
+is left. So does a conversion that traps. An access on one way of a branch, inside a `try`, or one that gives a value for
+an index outside the array, bounds nothing behind it.
+
+```text
+let p: f64 = 0.0; while (left > 16.0) { … data[trap i32(p + 15.0)] …; p = p + 16.0; left = left - 16.0 }     before
+let p: i32 = 0;   while (left > 16)   { … data[p + 15] …;             p = p + 16;   left = left - 16 }       after
+```
+
+The passes of a loop bound what each of them adds to ([#3951](https://github.com/Hawkynt/Polypiler/issues/3951)). The walk
+keeps what the pass at hand has added to every variable the loop steps. One that begins at 2^31 - 1 at most, loses 16 or
+more in each pass and is above 16 behind the test allows 2^27 - 2 passes in front of the last one, so another one that
+begins at 0 and gains 16 a pass stays an `i32`, though no access or condition names it. The ways through a pass join,
+`continue` among them, and an inner loop adds to the outer pass what its own passes add. A pass that may take
+nothing away, a variable written in another way, inside a `try` or by a sum that may wrap or be rounded, counts nothing.
+
+```text
+let p: f64 = 0.0; while (left > 16) { … inside(p + f64(i)) ? data[…] : 0 …; p = p + 16.0; left = left - 16 }   before
+let p: i32 = 0;   while (left > 16) { … inside(p + i) ? data[…] : 0 …;      p = p + 16;   left = left - 16 }   after
+```
+
+The integer has the name of the double. Where the function has an integer of that name, as of two loops over `i`, it is
+`i2` ([#3956](https://github.com/Hawkynt/Polypiler/issues/3956)).
+
+### Whole numbers across calls
+
+A backend may ask `FloatCounters` to follow the calls of the module as well
+([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `FloatCounters.Calls.cs`); the JVM does. It follows the functions
+that nothing but a call in the body of a function names: not a public one, a member of a class, one with defaults, a
+function value, or one a lambda, the initial value of a global or a library calls. A parameter of such a function holds what
+the calls that run pass, a result what the returns give. Both are found together, from nothing to a fixed point over the
+module, so a recursion that counts down is bounded by its first call; what is behind a call that never returns never runs.
+
+A parameter or result that is an `f64` becomes an integer under the rules for a variable: every value is a whole number
+below 2^53, and a conversion or a comparison reads it, on either side of a call or behind further ones. One that is only
+compared stays an `f64` where an argument is computed as a double or the integer would be made a double again. One caller
+that passes a fraction, a `NaN` or a `-0` keeps the double for all. A result that has to stay an `f64`, such as a remainder
+that may be `-0`, asks nothing of the parameters it is computed from: `IrIntegralFloats` may still copy the whole function
+with integers. A module that takes more than 2,000,000 visits is lowered function by function.
+
+```text
+fn sum(a, n: f64) { …; while (f64(i) < n) … }    sum(t, f64(length(t)) - 1.0)      before
+fn sum(a, n: i32) { …; while (i < n) … }         sum(t, length(t) - 1)             after
+```
+
+The backend may name fields that nobody but the module writes as well
+([#3987](https://github.com/Hawkynt/Polypiler/issues/3987), `FloatCounters.Fields.cs`). A field holds a zero, as in a new
+object, or what the stores of the module write, whichever object they write to; the fixed point finds these values with
+those of the calls. The field keeps its type. Where the module converts or compares the `f64` it reads, it computes with the
+integer that is. A store in a lambda, or a reference to the field, leaves it as it was.
+
+An interval also knows a number that divides its values: 16, 24 and 32 are multiples of 8, and a position that starts at 0
+and goes in steps of 4 is one of 4. So the quotient by a constant above zero is whole where the constant divides that number.
+
+```text
+self.RATE_WORDS = f64(config.RATE_BYTES) / 4.0      // 0, 4, 6 or 8
+while (f64(i) < self.RATE_WORDS / 2.0)              before
+while (i < i32(self.RATE_WORDS) / 2)                after
+```
+
 ### On the JVM
 
 `JvmEmitter.Legalize` runs the pass with `i64`, before the floats are legalized and once more over the helpers of
@@ -154,14 +250,15 @@ iload_3; i2l; ldc2_w 4l; lmul; l2i; baload
 The block function of `hash/sha256.js` does 134 MB/s of CPU time after and 74 MB/s before (jdk 27, the best of 12
 rounds of 100,000 blocks).
 
-In front of it runs a pass of the backend that reads conditions ([#3198](https://github.com/Hawkynt/Polypiler/issues/3198),
-`JvmCounters.cs`). It follows the statements of a function and keeps the interval of each variable at each point. A
-comparison narrows the variables on both sides of it in the branch it chooses, through `v + c`, `v - c` and conversions
-that keep the value. The interval at the head of a loop is a fixed point: a bound that grows goes to 2^31 - 1, a little
-above 2^31, 2^40 and then none, and is narrowed as far as another pass confirms. Behind an exception nothing is known of
-what the statements in front of it wrote. An `f64` variable whose every write is bounded, and that a conversion to an
-integer reads, becomes an `int` or a `long`; a read a test keeps below 2^31 is an `int` again. A variable a closure
-captures stays a `double`, as does a position only the number of passes bounds and a value that may be `-0`.
+In front of it runs `FloatCounters`, which reads conditions ([#3198](https://github.com/Hawkynt/Polypiler/issues/3198),
+[#3598](https://github.com/Hawkynt/Polypiler/issues/3598)). It follows the statements of a function and keeps the
+interval of each variable at each point. A comparison narrows the variables on both sides of it in the branch it
+chooses, through `v + c`, `v - c` and conversions that keep the value. The interval at the head of a loop is a fixed
+point: a bound that grows goes to 2^31 - 1, a little above 2^31, 2^40 and then none, and is narrowed as far as another
+pass confirms. Behind an exception nothing is known of what the statements in front of it wrote. An `f64` variable whose
+every write is bounded, and that a conversion to an integer reads, becomes an `int` or a `long`; a read a test keeps
+below 2^31 is an `int` again. A variable a closure captures stays a `double`, as does a position only the number of
+passes bounds and a value that may be `-0`.
 
 ```text
 // while (p < s.length && t < 1000) { t = (t * 7 + (s[p] | 0)) | 0; p += 2; }, the read of s[p], before
@@ -196,6 +293,44 @@ conversion that traps or saturates, the body of a lambda and a sum handed to a b
 iload_1; i2d; …; ifle; getstatic K; iload_1; iaload; i2l; ldc2_w 4294967295l; land; l2d; goto; ldc2_w NaNd; dadd; invokestatic ToUint32
 // after
 iconst_m1; istore_2; iload_1; …; ifle; getstatic K; iload_1; iaload; goto; iconst_0; …; istore_2; …; iadd; iload_2; iand
+```
+
+Java code may give a public method any number, so its signature stays. The calls inside the module go to a copy of it,
+`<name>$whole`, where that takes or gives an integer in place of a `double`
+([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `JvmWholeCopies.cs`). A static method has one, and one that no
+class overrides, called on the caller's own object or on one the caller made: `new Finder(n).at(p)`, or a variable that every
+declaration gives a `new` and nothing else writes ([#4225](https://github.com/Hawkynt/Polypiler/issues/4225)). Any other object
+may be `null`, which java checks where it calls the method itself. Where the calls on objects others made give a method fractions, its copy is there for
+the calls of the class itself alone. A constructor, a method that calls its base class and a
+function of more than 500 nodes have none. What a public method calls with numbers of others has a copy too, so that those numbers do not
+reach the calls of the module.
+
+```text
+// sundae-gift: the calls of sundaeGiftAeadMac inside the module, before
+i2d; invokestatic sundaeGiftAeadMac:(LGIFT128KeySchedule;[B[BI[BD)V
+// after
+i2l; invokestatic sundaeGiftAeadMac$whole:(LGIFT128KeySchedule;[B[BI[BJ)V
+```
+
+The fields it follows ([#3987](https://github.com/Hawkynt/Polypiler/issues/3987)) are those of classes that are private or
+read-only, and those whose names are words in capitals, as JavaScript marks a constant. The class file has them as public
+fields of the type they had; Java code that writes another number to one of them gets the whole part of it where the module
+expects an integer. A name with a single capital letter, such as `X`, may be a coordinate and is not followed, nor is a
+property or a field of a record.
+
+It also follows the fields of a class of which the module only ever sees objects it has made itself
+([#4244](https://github.com/Hawkynt/Polypiler/issues/4244), `JvmOwnObjects.cs`), such as the match a finder returns:
+`const m = finder.find(p); p += m.length;`. Java code gets such an object only when the module is done with it, so what it
+writes there is never read. No field, global, array, lambda or generator holds one, no public function and no method takes
+one, and the class has no base, no derived class, no interface, no property and no instance method. What a `new` passes to a
+constructor that stores it as it is counts as stored, and what a function only others call puts into an object it only
+returns does not: that number goes back to them.
+
+```text
+// xpress: the call of findMatch in compressChunk, before
+invokevirtual HashChainMatchFinder.findMatch:(Lxpress$ByteList;DIII)LXpressMatch;
+// after
+invokestatic findMatch$whole:(LHashChainMatchFinder;Lxpress$ByteList;IIII)LXpressMatch;
 ```
 
 ## What it does
@@ -294,6 +429,96 @@ A remainder of whole numbers whose divisor lies above zero is a whole number as 
 ([#3539](https://github.com/Hawkynt/Polypiler/issues/3539)), `(num + 2) % 4` for `math.Mod(num+2.0, 4.0)`. Its interval
 is `[0, divisor - 1]`, or less where the dividend is, so that an index that goes round, `p = (p + 1) % 72`, settles. The
 remainder of a dividend that may be negative may be `-0`: a variable written with it stays a float.
+
+A sum is `-0` only where both operands may be, a difference only where the left one may be and the right one may be `+0`
+([#4169](https://github.com/Hawkynt/Polypiler/issues/4169)). So what brings a number into a range is an integer:
+
+```go
+// misty1.js, before
+r1 := fIWhole(int32(a1), eK[plyFloatToInt32Checked(8.0+Mod8(float64(k)+5.0))])
+// after, with return int32((x%8 + 8) % 8) in the copy
+r1 := fIWhole(int32(a1), eK[8+mod8Whole(k+5)])
+```
+
+A key repeated by its length, `key[i % key.length]`, has a divisor that may be 0
+([#4168](https://github.com/Hawkynt/Polypiler/issues/4168)). In an index Go tests itself
+([#3461](https://github.com/Hawkynt/Polypiler/issues/3461)) that does no harm: the conversion of the NaN panicked, now
+the division does.
+
+```go
+// enrupt.js, before
+mx := e.calculateEnRUPTMX(z, y, sum, (*k)[plyFloatToInt32Checked(math.Mod(float64(p), float64(keyLen)))], p, uint32(e2))
+// after
+mx := e.calculateEnRUPTMX(z, y, sum, (*k)[p%keyLen], p, uint32(e2))
+```
+
+Anywhere else the divisor must be shown to be above 0, by its interval or by a test in front of the statement
+(`GoKnownBounds`, so O0008 has to run too), and nothing may see the sign of a zero: the remainder is converted to an
+integer, compared with a whole number, or its dividend is never negative. The operands are integers of at most 32 bits
+and their sums, differences and products below 2^53, computed with 64 bits where 32 need not hold a part. It does not
+fire on a divisor that may be 0 or negative, on an operand that is an `f64` variable, in a module that asks for a class
+of the library, which tells the panics apart, nor on the index of an element whose value has an effect.
+
+So is a minimum, a maximum or a choice of whole numbers ([#3910](https://github.com/Hawkynt/Polypiler/issues/3910)), and the floor, ceiling or
+truncation of one. A quotient by a positive whole constant is one when it is rounded: `x / 4` for the floor and the
+truncation, `(x + 3) / 4` for the ceiling, as long as `x` is not negative and below 2^52. Integers cut towards zero, so
+of a dividend that may be negative only the floor by a power of two is taken, as a shift. A saturation of a whole number
+the type may not hold is a minimum and a maximum of the integer. An `f64` compared with an integer is wanted as an
+integer like one converted to it.
+
+```go
+// darkcrypt-rc6-512.js, before
+c := max(float64(1.0), math.Floor(float64(d.KeySize)/4.0))
+iterations := 3.0 * max(c, tABLESIZE)
+for k := float64(0.0); k < iterations; k += 1.0 {
+// after
+c := max(int32(1), d.KeySize>>2)
+iterations := 3 * max(c, 44)
+for k := int32(0); k < iterations; k++ {
+```
+
+A bound need not be a whole number to bound one ([#3909](https://github.com/Hawkynt/Polypiler/issues/3909)): `i < q` with `q` between two whole
+numbers says that `i` is below the higher one. The range of a bound is that of its sums, quotients by positive
+constants, minima, maxima, roundings, choices and variables, up to three variables deep; a minimum is bounded from above
+by either side alone. A bound that is NaN makes its comparison false, so what it says never applies. `i < n / 4` of whole
+numbers is `i * 4 < n`, which a double answers alike while both stay below 2^52.
+
+Where no condition bounds a variable, a check may ([#3908](https://github.com/Hawkynt/Polypiler/issues/3908)): behind a conversion of `v + c` that
+traps outside its type, `v + c` lies in the type. A statement tells that of the conversions it always runs, not of those
+behind `&&` or in a choice, a closure or a block value, and of the variables it does not write; the condition of an `if`
+tells it to both branches. It holds up to a write of the variable, and in the step of a `for` whose body nothing
+continues. The variable has 64 bits, since its step may pass the largest `i32` by one, where the next check traps as
+before. No check is dropped for what another one says.
+
+```go
+// spook.js, before
+for i2 := float64(0.0); i2 < remaining; i2 += 1.0 {
+	t2 := (*state)[plyFloatToInt32Checked(i2)]
+// after
+for i2 := int64(0); float64(i2) < remaining; i2++ {
+	t2 := (*state)[i2]
+```
+
+What is left are positions nothing in the program bounds: a decompressor reads until its data says stop. They are bounded
+by time ([#3919](https://github.com/Hawkynt/Polypiler/issues/3919)). **This is an assumption, the only one of this kind here:** no program runs one step of a
+variable more than 2^49 times, which at a step a nanosecond is six days and a half. A position that begins with whole
+numbers near 0 and steps by at most 15 in all is below 2^53 until then, so that the `i64` and the double are the same
+number. It is the last resort, behind conditions, passes and checks, and never gives an `i32`. Such a variable
+is an integer only where something reads it as one or compares it with one: being stepped is no reason, since a counter that is only
+added to a float would be converted in every pass. A step by an `i32` nothing is known of would reach 2^53 in 2^22
+passes, so it stays a float.
+
+```go
+// suffix-tree.js, before
+t6 := uint32((*data)[plyFloatToInt32Checked(pos)])
+t7 := uint32((*data)[plyFloatToInt32Checked(pos+1.0)])
+t10 := uint32((*data)[plyFloatToInt32Checked(pos+2.0)])
+offset := pack32LE(t6, t7, t10, uint32((*data)[plyFloatToInt32Checked(pos+3.0)]))
+pos += 4.0
+// after
+offset := binary.LittleEndian.Uint32((*data)[pos:])
+pos += 4
+```
 
 An `f64` parameter is such a variable too, which the calls of the module write
 ([#3519](https://github.com/Hawkynt/Polypiler/issues/3519)). Its interval is the union of those of its arguments, found
@@ -423,6 +648,153 @@ Mash(r, k)
 r := []int32{pack16LE(…), …}
 mixWhole(r, k, j) // t = uint32(r[0]); …; r[0] = int32(Rotl16(…))
 mashWords(r, k)
+```
+
+The ECMA-262 text of a number asks for an integer as an index does ([#4025](https://github.com/Hawkynt/Polypiler/issues/4025)):
+below `2^53` a whole number is its digits, and `-0` is `0`, so nothing the integer loses is seen. `GoWholeTexts` puts a
+conversion around the number of each such text, runs `IrIntegralFloats`, and takes back the conversions that are still ones
+of an `f64`: a fraction, a parameter, a variable that grows without a bound. .NET's text writes `-0` and is left alone.
+
+```go
+// before
+description = "Test vector #" + plyFormatEcma(float64(index)+1.0)
+// after
+description = "Test vector #" + strconv.FormatInt(int64(index)+1, 10)
+```
+
+A remainder by a variable or a field that may be 0 is compared with a whole number by integers too
+([#4035](https://github.com/Hawkynt/Polypiler/issues/4035)): by 0 it is NaN, which equals nothing. `GoWholeRemainders` runs in front
+of the rest, reads the divisor twice, and takes a dividend that may trap into a variable first; a
+constant of the module that is not 0 is not tested. It must not fire on a
+remainder that is an index, whose trap would be another one, on an order, nor on an operand that is an `f64`.
+
+```go
+// before
+if math.Mod(float64(len(*k.InputBuffer)), float64(k.BlockSize)) != 0.0 {
+// after
+length := int32(len(*k.InputBuffer))
+if k.BlockSize == 0 || length%k.BlockSize != 0 {
+```
+
+A field of a class is an integer too ([#4059](https://github.com/Hawkynt/Polypiler/issues/4059)) where no caller of the
+package can name it and every value the module writes to it is a whole number below `2^53` and never `-0`. `GoWholeFields`
+runs in front of `GoFloatCounters`; the block a hash of Cipher fills was
+
+```go
+take := min(float64(blockSize)-b.pending, float64(total)-offset)
+for i := float64(0.0); i < take; i += 1.0 {
+	t := plyFloatToInt32Checked(b.pending + i)
+	b.held[t] = data[plyFloatToInt32Checked(offset+i)]
+}
+```
+
+and is
+
+```go
+take := min(blockSize-b.pending, total-offset)
+for i := int32(0); i < take; i++ {
+	b.held[b.pending+i] = data[offset+i]
+}
+```
+
+The values are found from below, over all functions of the module, until nothing grows. Beside the least and the greatest
+value of a place the pass keeps how places compare: from `take = min(size - p, total - offset)` follow `take + p <= size` and
+`take + offset <= total`, so that `p + take` and `offset + take` stay in their types. `p <= size` holds of every object as long
+as nothing but the constructor writes `size` and every write of `p` keeps it. A write through one variable is one to every
+object of the class; a call takes away what is known of the fields it may write, and a method called for its effect leaves what
+its fields hold at each of its ends. The field stays an `f64` where
+
+- a caller of the package can write it, or read it: `BlockSize` of a public class may be set to any number;
+- nothing bounds a step: a total, `length += take`, or a position compared with `===` alone;
+- a value may be a fraction, `-0` or a NaN, or the reference to the field is handed on.
+
+### In C++
+
+`CppEmitter.Legalize` runs the pass with `i64` behind the conditions that are constants, and once more over the helpers
+of the library ([#3480](https://github.com/Hawkynt/Polypiler/issues/3480)). C++ leaves the overflow of a signed integer
+undefined, so `CppWideRanges` takes the range of a sum, a difference or a product of 64 bits from the types of its leaves
+and its constants. Where every partial result fits, it has the operators of the signed type; where a leaf is itself of 64
+bits it is computed in `std::uint64_t`, as before. A sum of `std::uint32_t` cut to 32 bits is one of
+`std::uint32_t`. Two integers of at most 32 bits compare without a detour through 64. A comparison the ranges decide
+is its answer, and so is one of an integer with itself, what `p !== p` becomes: g++ warns of it.
+
+```cpp
+// sha256.js, the message schedule, before
+ply_at(w, ply_float_to_int<std::int32_t, true>(static_cast<double>(t) - 7.0))
+// after
+ply_at(w, static_cast<std::int32_t>(t - 7LL))
+```
+
+The block function of `hash/sha256.js` does 68 MB/s of CPU time after and 37 MB/s before (g++ 16, `-O2`, the best of three
+runs of 25 rounds of 40,000 blocks, on a machine with other work).
+
+In front of it runs `FloatCounters` ([#3492](https://github.com/Hawkynt/Polypiler/issues/3492)). A signed step is `++i`
+or `i += 2LL` where the condition leaves room for it: the bound is a constant, a sum of 64 bits of known range, or any
+number of its type. Any other step wraps around as before (`ply_pre_inc(i)`).
+
+Two rewritings run in front of both. `CppConversionCalls` writes the conversion in the place of a call of a function that
+only converts its number, `function ToUint32(value) { return value >>> 0; }`
+([#3868](https://github.com/Hawkynt/Polypiler/issues/3868)), by the rules of [Go](#in-go); an argument that is an integer
+of at most 32 bits or a whole constant is that word at once, and a function nothing calls any more is not written.
+`CppMissingWords` puts the test of an index in front of the sum its element is added in
+([#3869](https://github.com/Hawkynt/Polypiler/issues/3869)), since the word of a NaN is 0.
+
+```cpp
+// darkcrypt-xtea-tw.js, before
+v0 = to_uint32(static_cast<double>(v0) + static_cast<double>(static_cast<std::uint32_t>(held_1) ^ to_uint32(static_cast<double>(sum)
+  + ((held_2 > static_cast<std::uint32_t>(t5 = static_cast<std::int32_t>(sum) & 3)) ? static_cast<double>(ply_at(k, t5)) : std::numeric_limits<double>::quiet_NaN()))));
+sum = to_uint32(static_cast<double>(sum) + static_cast<double>(ply_c_delta));
+// after
+v0 += held_1 ^ static_cast<std::int32_t>((held_2 > static_cast<std::uint32_t>(t5 = static_cast<std::int32_t>(sum) & 3)) ? (sum + ply_at(k, t5)) : 0u);
+sum += ply_c_delta;
+```
+
+A product a double may round, `ToUint32(a * b)` of two words, stays a call, and so does a fraction.
+
+Behind those two runs `CppWholeNumbers` ([#3883](https://github.com/Hawkynt/Polypiler/issues/3883)), which follows variables
+through the steps of loops that something else bounds, and parameters and results through the calls of the module, by the
+rules of [Go](#in-go). The conditions that are constants are looked for again behind it, since an interval decides some of
+them. A global whose number took the place of its last read is not written, and neither is a function or a global that only
+a branch switched off named: g++ reports each of them.
+
+```cpp
+// darkcrypt-gtea21.js, before
+static double sbox(std::uint32_t row, std::uint32_t col) { return static_cast<double>(ply_at(ply_deref(ply_g_sbox), …)); }
+double b0 = sbox(r0, (w >> 24) & 255u);
+return (((ply_float_to_int<std::uint32_t, true>(b0) << 24) | …
+// after
+static std::int32_t sbox_whole(std::uint32_t row, std::uint32_t col) { return static_cast<std::int32_t>(ply_at(ply_deref(ply_g_sbox), …)); }
+std::int32_t b0 = sbox_whole(r0, (w >> 24) & 255u);
+return (((static_cast<std::uint32_t>(b0) << 24) | …
+```
+
+What the emitter knows of the variables goes further ([#3612](https://github.com/Hawkynt/Polypiler/issues/3612)):
+`CppProvenRanges` asks `RangeAnalysis` for the state at every statement, and where the exact result is an `i32`, a sum,
+a difference or a product of 32 bits has the operator of `std::int32_t`, a conversion from 64 bits loses its test and is
+computed in 32 where every partial result fits, and a shift count below the width loses its mask. Conditions of loops,
+lambdas and functions that hand out a reference to an integer variable stay as they were.
+
+```cpp
+// ascon.js and gascon.js, two indexes, before
+ply_at(*bytes, static_cast<std::int32_t>(static_cast<std::uint32_t>(base) + 1u))
+ply_at(this->perm->b, static_cast<std::int32_t>(24LL + i))
+// after
+ply_at(*bytes, base + 1)
+ply_at(this->perm->b, 24 + i)
+```
+
+This is for the reader: g++ drops such casts and tests itself, and the vectors of six Cipher files take the same number of
+instructions before and after, within 0.03 % (callgrind, g++ 16, `-O2`).
+
+```cpp
+// speck.js, the key schedule, before
+for (double i = 0.0; i < (static_cast<double>(this->rounds) - 1.0); ++i) {
+  double idx = std::fmod(i, 3.0);
+  ply_at(l, ply_float_to_int<std::int32_t, true>(idx)) = std::rotr(ply_at(l, ply_float_to_int<std::int32_t, true>(idx)), this->alpha & 31);
+// after
+for (std::int32_t i = 0; i < (this->rounds - 1LL); ++i) {
+  std::int32_t idx = ply_rem<std::int32_t>(i, 3);
+  ply_at(l, idx) = std::rotr(ply_at(l, idx), this->alpha & 31);
 ```
 
 ## When it applies

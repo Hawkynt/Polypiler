@@ -61,8 +61,10 @@ interpolation whose holes are strings or chars; `==`, `!=`, `Equals` (also with
 StringComparison.Ordinal)` only against 0; `Substring`; `IndexOf` of a char, or of a string with
 `StringComparison.Ordinal`; `LastIndexOf(char)`; `Contains`; `StartsWith`/`EndsWith` of a char or
 with `StringComparison.Ordinal`; `Replace` of chars and of strings; `Split` at one char or a
-constant string; `string.Join`; `Trim`, `TrimStart`, `TrimEnd` (the `DotNet` set); `PadLeft`,
-`PadRight`; `new string(char, int)` and from a `char[]`; `ToCharArray`; `char.ToString`. A `switch`
+constant string; `string.Join`; a range, `s[a..b]` and `s[1..^1]`, as the substring the compiler makes of it, each part
+evaluated once (#4112); `string.IsNullOrEmpty` and `IsNullOrWhiteSpace`, which ask for the empty text alone, as no
+string of a module is `null` (caveat `cs-null-text`); `Trim`, `TrimStart`, `TrimEnd` (the `DotNet` set), or
+by one character (#4077), a call of a private function of the module; `PadLeft`, `PadRight`; `new string(char, int)` and from a `char[]`; `ToCharArray`; `char.ToString`. A `switch`
 on a string chooses its section by an index computed from `StrEquals` in source order, so that every
 `break` and `continue` keeps its meaning; `foreach (char c in s)` is a loop over the code units.
 
@@ -105,14 +107,34 @@ literal every match of which is one code unit of a class or a maximal run of the
 character, alone, in a group, with `{1}`, a lazy `+?` or a greedy `+` (#2473), the flag `i` included -
 and a constant replacement whose only pattern is `$$`: a function of the module per pattern walks the
 code units and replaces every match with `g` and the first without, so no backend needs a
-regular-expression engine for it; `replaceAll` without `g` is refused, as node throws a `TypeError`. `split` by such a literal
+regular-expression engine for it; `replaceAll` without `g` is refused, as node throws a `TypeError`. A pattern anchored at
+one end is a walk from that end (#2854, #3524): `^` followed by characters and classes, each greedy with a count, as
+`/^perk[-_]?/`, or one such atom followed by `$`, as `/=+$/`. Every atom whose count varies takes no code unit an atom after
+it takes, so taking as many as it may is the match ECMA-262 finds; one that takes fewer than its count leaves the string as it is.
+With `g`, `^` changes nothing, and an atom at `$` that may match nothing matches once more after a run it took:
+`"a==".replace(/=*$/g, "x")` is `"axx"`. A pattern that would need to go back, `/^a*ab/`, stays refused. `split` by such a literal
 without a limit is a function of the module per pattern as well, which collects the pieces between the matches,
-an empty one before a match at the start and after one at the end, the whole string where nothing matches (#2743). An operand that the translation reads twice - the
+an empty one before a match at the start and after one at the end, the whole string where nothing matches (#2743).
+The flag `u` (#3768) is taken by all three where the set holds no code point above U+FFFF; `\p{L}` holds some and is refused
+there. An operand that the translation reads twice - the
 receiver and the position of `charAt`, the positions of `substring`, a needle `$&` repeats - is
 evaluated once into a local where it has an effect, the receiver first where an argument has one, so
 every effect happens once and in JavaScript's order (#2477).
+`s.localeCompare(t)` without locales or options (#3007) is ICU's root collation on ASCII strings, which node
+uses for a default locale that orders ASCII as root does (`de-DE` and `en-US` do). The weights are those
+of CLDR 48's `common/uca/allkeys_CLDR.txt` (UCA 17.0.0, node 22's ICU 78), copied into a table of the
+module (`PlyJsCollationWeights`): every ASCII code point has one collation element there, so the
+primary weights over the whole string decide first, then the secondary, then the tertiary - lower case
+before upper, `"a" < "A" < "b"` - and the control characters U+0000 to U+0008, U+000E to U+001F and
+U+007F, all of whose weights are 0, count for nothing. Punctuation and digits sort before the letters in
+the file's order (`_` before `-`, `$` last before `0`). The result is -1, 0 or 1, as V8 returns it. A
+function of the module compares the weights level by level, as numbers and never as text, so every target
+computes the same order, the byte strings of C++ included, and none uses its own collation; a comparator
+of `sort` may call it. A code unit beyond U+007F raises a
+`NotSupportedException` by name where JavaScript returns its order: the caveat `js-locale-compare`
+announces it.
 
-Refused, each by name (`PLY1102`): `localeCompare` and the locale methods (`toLocaleUpperCase`,
+Refused, each by name (`PLY1102`): `localeCompare` with locales or options and the locale methods (`toLocaleUpperCase`,
 `toLocaleLowerCase`), `normalize`, tagged templates (`String.raw`), regular expressions but the test of a
 literal and the replace of one class ([below](#regular-expressions)), the patterns
 `` $` ``, `$'` and `$n` and a replacement that is no constant, `replaceAll` with a needle that may be
@@ -192,6 +214,26 @@ A `str` is a Go `string` in UTF-8, which has no form for half of a surrogate pai
 result would be one panics with `half of a surrogate pair`. Every operation has a form ([Go backend](../architecture/GO-BACKEND.md)):
 `strings` where it answers the same question, a helper where a position, a width or a trap counts code units.
 
+## C++ backend
+
+The strings of a module are all `std::string`, with a code unit in each byte, or all `std::u16string` (#4078). They
+are `std::string` where every unit that gets into one is proven to be at most U+00FF: the constants are, and so are, by
+the ranges of the integers, the units a string is made of, repeated, searched, replaced or split by. What is read from a
+string or from an array of units counts as a byte as long as nothing wider is put into one. A module without that proof
+has `std::u16string`; no unit is cut. An exported function that takes a `std::string` takes a unit per byte.
+
+A constant with a unit above U+00FF that the module only carries, such as the icon of an algorithm, is UTF-8 in a
+`std::string` and makes no module wide. Carried is a text that is stored, passed on, joined to others, tested for being
+empty, compared with an ASCII constant or written out. A text whose length, units, order or parts are asked for, that is
+a key, that an exported function returns or that holds half of a surrogate pair is not carried.
+
+- Literals of the wide form are `u"…"`: a character above U+00FF as `\uXXXX` or `\UXXXXXXXX`, half of a surrogate pair as
+  its number, `\xD800`.
+- The operations are the same helpers in both forms; trimming is given the units of its white-space set.
+- `what()` of an exception is UTF-8 in the wide form. Half of a surrogate pair keeps three bytes there, so that the
+  message is read back unit by unit; standard output and a text for an ANSI parameter get U+FFFD for it.
+- Text of a module with `std::string` is written as its bytes. `StrCodePointAt` and `StrNextCodePoint` are refused (`PLY1452`).
+
 ## Interpretations
 
 - A trap is the exception each backend already throws (`IndexOutOfRangeException`,
@@ -227,10 +269,26 @@ escapes `\d \w \s \D \W \S \t \n \v \f \r \0 \xHH \uHHHH \cX` and those of any c
 letter or digit, classes with ranges and negation (`[]` and `[^]` too), `.`, `^`, `$`,
 `* + ? {n} {n,} {n,m}` greedy and lazy, `( )`, `(?: )`, `|`, and the flag `i` where the pattern's own
 characters are ASCII. Refused by name (`PLY1102` 'a regular expression with …'): the flags `g` and
-`y` (their `lastIndex` is state), `m`, `s`, `u`, `v`, `d`; backreferences, octal escapes, lookahead,
-lookbehind, named groups, `\b`, `\B`, `\k`, `\p`, `\P`, a `{` that starts no quantifier, and `i` with a
+`y` (their `lastIndex` is state), `m`, `s`, `v`, `d`; backreferences, octal escapes, lookahead,
+lookbehind, named groups, `\b`, `\B`, `\k`, `\p` and `\P` without `u`, a `{` that starts no quantifier, and `i` with a
 character outside ASCII. Any other use of a regular expression - `exec`, `match`, `replace`,
 `split`, a literal held in a variable - stays refused.
+
+The flag `u` (#3768), not together with `i`, makes every set one of code points, and adds `\u{H…}`, a
+pair of surrogates (written or as `\uHHHH\uHHHH`) as the one code point it encodes, and the property
+escape `\p{L}` - also `\p{Letter}`, `\p{gc=L}`, `\p{General_Category=Letter}` and their mixes - of
+General_Category Letter (Lu, Ll, Lt, Lm, Lo). Its ranges are those of the Unicode Character Database
+16.0.0, the version of the case mappings, which `Polypiler.Core.Frontends.Python/Syntax/Unicode/generate.py`
+writes to `Polypiler.Core.IR/String/Unicode/categories.txt.gz`; node 22.23 carries Unicode 17.0, which
+adds 4644 letters. A set is then written as code units: its part below U+10000 one class, each code
+point above it the pair of its surrogates, consecutive high surrogates with the same low ones in one
+pair, `/[\u{10000}-\u{10BFF}]/u` as `(?:[\uD800-\uD802][\uDC00-\uDFFF])`. So every backend that writes
+the subset of code units writes `u` unchanged: no such set takes half of a pair, and none starts a
+match inside one. A set that takes a lone surrogate - `.`, `\D`, `\W`, `\S`, `\P{L}`, a negated class,
+`\uD800` - is refused under `u` ('the flag u and a set that takes a lone surrogate'), since a pattern
+of code units cannot tell it from half of a pair; so are every other property escape and `\u{…}` of
+no code point. The JavaScript backend writes the literal back from ECMAScript 2018, which has the
+property escapes, and below it the pattern of code units without the flag (`RegexOperations.ToEcmaScript`).
 
 The C# backend writes a `private static readonly Regex` field per pattern and flags, named
 `Pattern1`, `Pattern2`, … where no member or variable has the name, and the test as
@@ -254,7 +312,8 @@ The C++ backend (#3207) writes a pattern that is a run of one class as a loop ov
 `ply_any_unit(s, ply_unitsN)`, which is `std::any_of`, for `c` and `c+`, with one `constexpr` predicate per class.
 Any other pattern is its program in `constexpr` tables, `ply_regexN` and `ply_regexN_units`, walked by
 `ply_regex_test` without heap and without backtracking. A pattern of more than 4096 instructions is refused
-(`PLY1452`). A `std::string` holds one code unit per byte there, so a class matches its units up to U+00FF.
+(`PLY1452`). A `std::string` holds one code unit per byte there, so a class is a set of 256 bits; for a `std::u16string` it is the
+ranges of its units.
 The VBScript backend (#3379) makes one `RegExp` of the script engine per pattern and flags,
 `Set ply_rx1 = ply_regex("…")`, from .NET's form of the pattern with `$` for `\z`, and tests with `ply_rx1.Test(s)`.
 

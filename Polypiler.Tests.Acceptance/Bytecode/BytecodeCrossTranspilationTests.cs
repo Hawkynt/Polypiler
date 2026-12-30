@@ -8,7 +8,9 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using NUnit.Framework;
 using Polypiler.Cli;
+using Polypiler.Prototype.Testing;
 using Polypiler.Tests.Acceptance.Infra;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.Bytecode;
 
@@ -41,10 +43,9 @@ public sealed class MsilCrossTranspilationTests {
     foreach (var arg in args)
       psi.ArgumentList.Add(arg);
 
-    using var proc = Process.Start(psi)!;
-    var stdout = proc.StandardOutput.ReadToEnd();
-    var stderr = proc.StandardError.ReadToEnd();
-    proc.WaitForExit();
+    var proc = ChildProcess.Run(psi);
+    var stdout = proc.Stdout;
+    var stderr = proc.Stderr;
     return (proc.ExitCode, stdout, stderr);
   }
 
@@ -60,7 +61,7 @@ public sealed class MsilCrossTranspilationTests {
     var trusted = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
     var references = trusted
       .Where(path => Path.GetFileName(path) is "System.Private.CoreLib.dll" or "System.Runtime.dll" or "System.Numerics.dll")
-      .Select(path => MetadataReference.CreateFromFile(path))
+      .Select(RuntimeReferences.Of)
       .ToList();
     var compilation = CSharpCompilation.Create(
       assemblyName,
@@ -207,10 +208,9 @@ public sealed class JvmCrossTranspilationTests {
     foreach (var arg in args)
       psi.ArgumentList.Add(arg);
 
-    using var proc = Process.Start(psi)!;
-    var stdout = proc.StandardOutput.ReadToEnd();
-    var stderr = proc.StandardError.ReadToEnd();
-    proc.WaitForExit();
+    var proc = ChildProcess.Run(psi);
+    var stdout = proc.Stdout;
+    var stderr = proc.Stderr;
     return (proc.ExitCode, stdout, stderr);
   }
 

@@ -48,9 +48,9 @@ KFile(At: 0:0, Declarations: [
   KFunction(At: 38:1, Expression: KTemplate(At: 38:32, Parts: [
     KString(At: 38:32, Value: "state ")
     KCall(Arguments: [
-      KName(At: 1:7, Name: "index")], At: 1:6, Callee: KName(At: 1:1, Name: "state"))
+      KName(At: 38:47, Name: "index")], At: 38:46, Callee: KName(At: 38:41, Name: "state"))
     KString(At: 38:32, Value: " of ")
-    KMember(At: 1:15, Name: "size", Receiver: KCall(At: 1:13, Callee: KMember(At: 1:6, Name: "values", Receiver: KName(At: 1:1, Name: "State"))))]), Name: "text", Parameters: [
+    KMember(At: 38:74, Name: "size", Receiver: KCall(At: 38:72, Callee: KMember(At: 38:65, Name: "values", Receiver: KName(At: 38:60, Name: "State"))))]), Name: "text", Parameters: [
     KParameter(At: 38:10, Name: "index", Type: KTypeRef(At: 38:17, Name: "Int"))], Result: KTypeRef(At: 38:23, Name: "String"))
   KFunction(At: 40:1, Body: KBlock(At: 40:28, Statements: [
     KVariable(At: 41:5, Initializer: KWhen(At: 41:16, Entries: [

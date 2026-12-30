@@ -72,13 +72,18 @@ internal sealed partial class Lowering {
     return value.Type.IsArray ? ToView(value, IrType.Span(value.Type.Element!)) : value;
   }
 
-  /// <summary><c>stackalloc T[n]</c> made a view: a run of zeros the length of <c>n</c>. An initializer is refused.</summary>
-  private IrExpr StackAlloc(StackAllocArrayCreationExpressionSyntax creation, ITypeSymbol? converted) {
-    if (creation.Initializer is not null || creation.Type is not ArrayTypeSyntax { RankSpecifiers: [{ Sizes: [var size] }] } || size is OmittedArraySizeExpressionSyntax)
-      throw new UnsupportedException(creation, "stackalloc with an initializer");
-
+  /// <summary>
+  /// <c>stackalloc T[n]</c> made a view: a run of zeros the length of <c>n</c>, or with an initializer an array of
+  /// its values (#3895), which is refused into a pointer.
+  /// </summary>
+  private IrExpr StackAlloc(ExpressionSyntax creation, ITypeSymbol? converted) {
     // Into a pointer (#1331) the result is the pointer to the first of the zeros.
     var view = this.PointerType(converted, creation) ?? this.ViewType(converted, creation)!;
+    if (creation is not StackAllocArrayCreationExpressionSyntax { Initializer: null, Type: ArrayTypeSyntax { RankSpecifiers: [{ Sizes: [var size] }] } })
+      return view.IsPointer
+        ? throw new UnsupportedException(creation, "stackalloc with an initializer")
+        : ToView(this.ArrayOf(IrType.Array(view.Element!), creation), view);
+
     return new IrIntrinsic(IrIntrinsicOp.StackAlloc, view.IsPointer ? view : IrType.Span(view.Element!), [this.Index(size)]);
   }
 
@@ -150,6 +155,9 @@ internal sealed partial class Lowering {
     if (method.ReducedFrom is not null || (!method.IsStatic && receiver is not null))
       arguments.Insert(0, receiver!);
 
+    if (arguments.Select(argument => model.GetTypeInfo(argument)).Any(info => IsTruthSpan(info.Type) || IsTruthSpan(info.ConvertedType)) || IsTruthSpan(method.ReturnType))
+      throw new UnsupportedException(invocation, $"{name} of a span of bool");
+
     if (CSharpViewApi.Find(declaring, method.Name, arguments.Count) is null)
       throw new UnsupportedException(invocation, name);
 
@@ -181,6 +189,8 @@ internal sealed partial class Lowering {
         return this.ViewEnds(arguments[0], arguments[1], method.Name == "StartsWith");
       case "StartsWith" or "EndsWith":
         throw new UnsupportedException(invocation, $"{name} of one value");
+      case "IndexOf" or "LastIndexOf" or "IndexOfAny" or "IndexOfAnyExcept" or "Contains" or "CommonPrefixLength":
+        return this.ViewSearch(invocation, method, type, arguments);
       case "ToArray":
         return Utf8(arguments[0]) is { } bytes ? BytesOf(type, bytes) : Node(IrIntrinsicOp.ViewToArray, type, this.Value(arguments[0]));
       case "Cast" or "AsBytes":
@@ -226,6 +236,6 @@ internal sealed partial class Lowering {
     => reference.Expression is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method
        && method.ContainingType.ToDisplayString() == Marshal
       ? new UnsupportedException(reference, $"MemoryMarshal.{method.Name}")
-      : new UnsupportedException(reference, "a ref expression");
+      : new UnsupportedException(reference, reference.Parent is AssignmentExpressionSyntax ? "a ref variable that names another place" : "a ref expression");
 
 }

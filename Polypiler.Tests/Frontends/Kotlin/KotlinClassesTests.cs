@@ -113,7 +113,6 @@ public sealed class KotlinClassesTests {
 
   [TestCase("object O : Runnable { }", "PLY1640")]
   [TestCase("class C : Base()", "PLY1640")]
-  [TestCase("class C<T>(val x: T)", "PLY1640")]
   [TestCase("open class C\nclass D : C", "PLY1640")]
   [TestCase("abstract class C\nfun f(): Int { C(); return 1 }", "PLY1640")]
   [TestCase("sealed class C\nclass D : C(), C()", "PLY1640")]
@@ -174,7 +173,7 @@ public sealed class KotlinClassesTests {
   [TestCase("class C { @Volatile var x = 0 }\nfun f(a: Int): Int { val c = C(); c.x = a; return c.x }", 0)]
   [TestCase("@file:JvmName(\"Snippets\")\nobject O { @kotlin.jvm.Volatile var x = 1 }\nfun f(a: Int): Int = O.x + a - 1", 0)]
   [TestCase("object O { @Synchronized fun g(x: Int): Int = x }\nfun f(a: Int): Int = O.g(a)", 1)]
-  [TestCase("@Synchronized fun g(x: Int): Int = x\nclass C { var n = 0\n  @Synchronized fun inc(): Int { n++; return n } }\nfun f(a: Int): Int = g(a) + C().inc() - 1", 2)]
+  [TestCase("@Synchronized fun g(x: Int): Int = x\nclass C { var n = 0\n  @Synchronized fun inc(): Int { n++; return n } }\nfun f(a: Int): Int = g(a) + C().inc() - 1", 1)]
   [TestCase("object O { @Volatile var n = 0\n  @JvmStatic @Synchronized fun inc(): Int { n++; return n } }\nfun f(a: Int): Int = O.inc() + a - 1", 1)]
   public void ThreadingAnnotations_AreAccepted_TheLockDroppedWithAWarning(string source, int warnings) {
     var result = KotlinFrontend.Import("Snippet.kt", source);

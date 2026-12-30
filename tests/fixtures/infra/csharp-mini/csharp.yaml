@@ -42,3 +42,63 @@ entries:
           - { arguments: ['03', '3'], expected: throws, source: 'a count without its byte' }
           - { arguments: ['0307', '4'], expected: throws, source: 'three bytes of four' }
       - { name: Size, decodes: Pairs.Encode, vectors: [] }
+  - id: mini.marked
+    fixture: mini.csharp
+    type: Marked
+    uses: [Runs]
+    methods:
+      - name: Pack
+        values: { marker: ['0', '0xFF'] }
+        vectors:
+          - { arguments: ['0707070707', '0'], expected: '000507', source: 'five times 7 behind the marker' }
+      - name: Unpack
+        throws: true
+        decodes: Marked.Pack
+        values: { marker: ['0', '0xFF'] }
+        vectors:
+          - { arguments: ['000507', '0', '5'], expected: '0707070707', source: 'five times 7 behind the marker' }
+  - id: mini.adapted
+    fixture: mini.csharp
+    type: Steps
+    uses: [StepWriter, StepReader]
+    adapter: |
+      public static byte[] Encode(ReadOnlySpan<byte> data) {
+        using var output = new MemoryStream();
+        var writer = new StepWriter(output);
+        writer.Write(data);
+        writer.Finish();
+        return output.ToArray();
+      }
+
+      public static byte[] Decode(ReadOnlySpan<byte> data) => StepReader.Read(data);
+    methods:
+      - name: Encode
+        vectors:
+          - { arguments: ['050709'], expected: '05020215', source: 'the steps 5, 2 and 2 and the sum 21' }
+      - name: Decode
+        throws: true
+        decodes: Steps.Encode
+        vectors:
+          - { arguments: ['05020215'], expected: '050709', source: 'the steps 5, 2 and 2 and the sum 21' }
+          - { arguments: ['04'], expected: 'throws', source: 'the sum of nothing is 0' }
+  - id: mini.decoder
+    fixture: mini.csharp
+    type: StepBytes
+    uses: [StepReader]
+    adapter: |
+      public static byte[] Encode(ReadOnlySpan<byte> data) {
+        using var output = new MemoryStream();
+        var writer = new StepWriter(output);
+        writer.Write(data);
+        writer.Finish();
+        return output.ToArray();
+      }
+
+      public static byte[] Decode(ReadOnlySpan<byte> data) => StepReader.Read(data);
+    methods:
+      - name: Decode
+        throws: true
+        decodes: StepBytes.Encode
+        vectors:
+          - { arguments: ['05020215'], expected: '050709', source: 'the steps 5, 2 and 2 and the sum 21' }
+          - { arguments: ['04'], expected: 'throws', source: 'the sum of nothing is 0' }

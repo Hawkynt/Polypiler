@@ -67,7 +67,8 @@ the receiver of the constructor or method it stands in. The receiver is never `n
 store could trap. A removed store leaves behind only the effects of its value: nothing of an inert
 value, and only the parts that do something of an array, a list, an optional or a new object. Inert
 values are constants, locals, `null`, optionals, arrays and lists of inert values, and new objects
-whose constructor does nothing but fill the object with inert values. A constructor's call of its
+whose constructor does nothing but fill the object with inert values. A list made of an array that
+may be `null` is none, since making it traps. A constructor's call of its
 base stays. The pass repeats until nothing changes, so the objects that only such fields held go
 too. The record of the class loses the field.
 

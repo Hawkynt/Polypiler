@@ -130,7 +130,7 @@ public sealed class RebuildCheckTests {
   /// <summary>Test design 17: a run over a limit passes the runner's diagnostic through, and nothing more runs or is compared.</summary>
   [Test]
   public void ARunThatDoesNotComplete_EndsTheCheck() {
-    var timedOut = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, 1000L);
+    var timedOut = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
     var runner = new ScriptedRebuildRunner(ScriptedRebuildRunner.Wrote(_stable), ScriptedRebuildRunner.Ended(RunOutcome.TimedOut, -1, diagnostics: timedOut), ScriptedRebuildRunner.Wrote(_stable));
     var result = Check(runner, Request(3));
     Assert.That((result.Trees.Count, result.Deterministic, runner.Plans.Count), Is.EqualTo((0, false, 2)));

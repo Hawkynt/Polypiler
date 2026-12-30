@@ -186,6 +186,21 @@ public sealed class PowerBasicUnreadFieldsTests {
     Assert.That(IrTree.Nodes(make.Body).OfType<IrCall>().Select(call => call.Function), Is.EqualTo(new[] { "count" }));
   }
 
+  /// <summary>#2832: a field nothing has set yet holds <c>null</c>, and its length traps, where the module tells <c>null</c> from an empty text.</summary>
+  [Test]
+  public void StringFieldThatMayBeNull_StartsAsNull_AndIsCheckedWhereItIsUsed() {
+    var text = Translated("""
+      class Box {
+        constructor(flag) { this.name = null; if (flag) this.name = 'abc'; }
+        /** @returns {string} */
+        Name() { return this.name; }
+      }
+      export function length(flag) { const box = new Box(flag); return box.Name().length; }
+      """);
+    Assert.That(text, Does.Match(@"LEN\(PlyNotNull\$\(BoxName\w*\$\(\w+\)\)\)"));
+    Assert.That(text, Does.Match(@"PlyStrBoxname\w*\(PlyTopBox\) = CHR\$\(0, 110, 117, 108, 108, 0\)"));
+  }
+
   [Test]
   public void ModuleWithoutFieldsToRemove_IsTheSame() {
     var module = Imported("export function f(a) { return a + 1; }\n");
@@ -201,6 +216,12 @@ public sealed class PowerBasicUnreadFieldsTests {
     Assert.That(PowerBasicUnreadFields.Inert(made, constructors), Is.EqualTo(known));
     Assert.That(PowerBasicUnreadFields.Inert(new IrSome(new IrConst(IrType.I32, 1)), constructors), Is.True);
     Assert.That(PowerBasicUnreadFields.Inert(new IrNone(IrType.Optional(IrType.I32)), constructors), Is.True);
+    var list = IrType.List(IrType.I32);
+    var array = new IrLocal("array", IrType.Array(IrType.I32));
+    var copy = new IrCollection(IrCollectionOp.ListFromArray, list, [new IrLocalRef(array)]);
+    Assert.That(PowerBasicUnreadFields.Inert(copy, constructors), Is.False, "a list of an array that is null traps");
+    Assert.That(PowerBasicUnreadFields.Effects(copy, constructors), Is.EqualTo(new IrExpr[] { copy }));
+    Assert.That(PowerBasicUnreadFields.Inert(new IrCollection(IrCollectionOp.ListFromArray, list, [new IrIntrinsic(IrIntrinsicOp.ArrayOf, array.Type, [new IrConst(IrType.I32, 1)])]), constructors), Is.True);
     Assert.That(PowerBasicUnreadFields.Inert(new IrBinary(IrBinaryOp.Add, new IrConst(IrType.I32, 1), new IrConst(IrType.I32, 2)), constructors), Is.False);
   }
 

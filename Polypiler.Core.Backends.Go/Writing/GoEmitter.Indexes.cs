@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Polypiler.Core.Backends.Go.Passes;
 using Polypiler.Core.Backends.Go.Syntax;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
@@ -30,6 +31,12 @@ public static partial class GoEmitter {
     private readonly HashSet<IrExpr> _indexes = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
+    /// The remainders of integers written for those of doubles in such an index (#4168), by the conversion and by themselves. By 0,
+    /// where the conversion of the NaN panics, Go's operator does.
+    /// </summary>
+    private readonly Dictionary<IrExpr, IrBinary> _remainders = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
     /// Finds the conversions Go's index makes unnecessary: none in a module that asks for a class of the library, which
     /// tells an overflow from an index outside. Go tests the index of an element it writes behind the value, so there the
     /// value must do nothing the check would have kept from running.
@@ -49,7 +56,7 @@ public static partial class GoEmitter {
       }
 
       foreach (var node in IrTree.Nodes(body)) {
-        if (IsCheckedInteger(node))
+        if (IsChecked(node))
           Count(node, 1);
 
         switch (node) {
@@ -75,10 +82,21 @@ public static partial class GoEmitter {
         else if (statement is IrFieldStore field)
           Bound(field.Target);
 
-      bool IsIndex(IrExpr index) => IsCheckedInteger(index) && others[index] == 0;
+      bool IsChecked(IrExpr node) {
+        if (IsCheckedInteger(node))
+          return true;
+        if (!this.NarrowsRemainders || node is not IrConvert { Contract: IrConversion.Trap, Type.Kind: IrTypeKind.I32, Operand: var converted } || GoIntegerRemainders.Of(converted) is not { } remainder)
+          return false;
+
+        if (this._remainders.TryAdd(node, remainder))
+          this._remainders.Add(remainder, remainder);
+        return true;
+      }
+
+      bool IsIndex(IrExpr index) => others.GetValueOrDefault(index) == 0 && IsChecked(index);
       this._indexes.UnionWith(reads.Where(IsIndex));
       foreach (var (index, value) in writes)
-        if (IsIndex(index) && !new Doing(IrEffects.None with { MayTrap = true }, true).Hides(this.DoingOf(value)))
+        if (IsIndex(index) && !new Doing(IrEffects.None with { MayTrap = true }, true).Hides(this.DoingOf(value, withLists: true)))
           this._indexes.Add(index);
 
       // The element a reference is bound to, or a field is written of: what stands behind it may run before Go tests the index.
@@ -106,10 +124,12 @@ public static partial class GoEmitter {
     /// <summary>
     /// An index as Go takes it: one the IR checks to be an <c>i32</c> (<see cref="FindIndexes"/>), or a 64-bit or unsigned
     /// one it clamps into 32 bits - so that a value outside them is out of range rather than wrapped into it - is Go's
-    /// index as it is.
+    /// index as it is. One the ranges show to be an <c>i32</c> (#3920) is computed on 32 bits where that takes no
+    /// conversion, <c>a[i+12]</c> for <c>a[int64(i)+12]</c>.
     /// </summary>
     private IrExpr Unclamped(IrExpr index) => index switch {
-      IrConvert conversion when this._indexes.Contains(index) => conversion.Operand,
+      IrConvert conversion when this._fitting.ContainsKey(index) && this.Fewest(conversion with { Contract = IrConversion.Wrap }) is var narrow && Conversions(narrow) == 0 => narrow,
+      IrConvert conversion when this._indexes.Contains(index) => this._remainders.TryGetValue(index, out var remainder) ? remainder : conversion.Operand,
       IrConvert { Type.Kind: IrTypeKind.I32, Contract: IrConversion.Wrap, Operand: IrIntrinsic { Op: IrIntrinsicOp.Clamp, Arguments: [var value, IrConst { Value: -1 }, IrConst { Value: int.MaxValue }] } } => value,
       IrConvert { Type.Kind: IrTypeKind.I32, Contract: IrConversion.Wrap, Operand: IrIntrinsic { Op: IrIntrinsicOp.Min, Arguments: [var value, IrConst { Value: int.MaxValue }] } } when !value.Type.IsSigned => value,
       _ => index

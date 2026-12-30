@@ -58,6 +58,7 @@ Blanks[object]: (EOL | ':')+
 # The statements of one logical piece of a line: a label in front, then one statement, ended by the end of the line or ':'.
 Statements[List<PbStatement>]:
     | l=Label &LINEEND { [l] }
+    | s=ArrayInitializer &&(StatementTail) { s }
     | l=Label s=&&(Statement) &&(StatementTail) { [l, s] }
     | s=&&(Statement) &&(StatementTail) { [s] }
 
@@ -72,7 +73,7 @@ Statement[PbStatement]:
     # DIM ... AT lays an array over memory at a segment
     | k='DIM' &((?more !'AT' ANY)* 'AT') ('DYNAMIC' | 'STATIC' | 'HUGE' | 'VIRTUAL')? s='SHARED'? v=&&(Variable) &&'AT' e=&&(Expression) { DimAt(k, s is not null, v, e) }
     # DYNAMIC, STATIC and HUGE name how DOS keeps an array, which a program does not see; VIRTUAL puts it in EMS, which FRE(-11) sees
-    | k='DIM' ('DYNAMIC' | 'STATIC' | 'HUGE')? m='VIRTUAL'? s='SHARED'? v=&&(VariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v, m is not null) }
+    | k='DIM' ('DYNAMIC' | 'STATIC' | 'HUGE')? m='VIRTUAL'? s='SHARED'? v=&&(DimVariableList) { Dim(k, PbDeclareKind.Dim, s is not null, false, v, m is not null) }
     | k='REDIM' p='PRESERVE'? v=&&(VariableList) { Dim(k, PbDeclareKind.ReDim, false, p is not null, v) }
     | k='STATIC' v=&&(VariableList) { Dim(k, PbDeclareKind.Static, false, false, v) }
     | k='LOCAL' v=&&(VariableList) { Dim(k, PbDeclareKind.Local, false, false, v) }
@@ -82,6 +83,7 @@ Statement[PbStatement]:
     | e=EQUATE &&'=' v=&&(Expression) { new PbEquate(e.Text, v, At(e)) }
     | k='IF' c=&&(Expression) r=&&(IfForm) { this.If(k, c, r) }
     | k='SELECT' &&'CASE' v=&&(Expression) &&(EndStatement) Blanks? r=&&(SelectArms) { this.Select(k, v, r) }
+    | k='FOR' 'EACH' !'=' v=&&(Counter) &&'IN' e=&&(EachSource) d=&&(NextBlock) n=(&NAME i=&&(IDENT) { i })? { this.ForEach(k, v, e, d) }
     | k='FOR' v=&&(Counter) &&'=' a=&&(Expression) &&'TO' b=&&(Expression) s=('STEP' e=&&(Expression) { e })? d=&&(NextBlock) n=(&NAME i=&&(IDENT) { i })? { new PbFor(v, a, b, s, d, At(k)) }
     | k='DO' p=DoTest? b=&&(LoopBlock) q=DoTest? { Do(k, p, b, q) }
     | k='WHILE' c=&&(Expression) b=&&(WendBlock) { new PbDo(true, false, c, b, At(k)) }
@@ -121,8 +123,12 @@ Statement[PbStatement]:
     | k='RESTORE' l=LabelRef? { new PbRestore(l?.Text, At(k)) }
     | k='ERASE' f=&&(IDENT) r=(',' n=&&(IDENT) { n })* { new PbErase(Names(f, r), At(k)) }
     | m=META { new PbMeta(m.Text, m.Rest, At(m)) }
-    | a=ASM { new PbUnsupported("inline assembler", At(a)) }
+    | a=ASM { Asm(a) }
     | k='SUB' n=&&(IDENT) p=Parameters? Modifier* &&(EndStatement) b=&&(SubBlock) { this.Procedure(k, false, false, n, p, null, b) }
+    # pb36: FUNCTION f(...) [AS type] = expression, a function of one expression (#4143)
+    | k='FUNCTION' &(IDENT (?more !'=' !EOL !EOF ANY)* '=') n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* '=' e=&&(Expression) { this.ExpressionBodied(k, n, p, r, e) }
+    # FUNCTION = value assigns the result of the function it stands in (#4151)
+    | k='FUNCTION' '=' v=&&(Expression) { new PbAssign(new PbResult(At(k)), v, At(k)) }
     | k='FUNCTION' n=&&(IDENT) p=Parameters? r=('AS' t=&&(TypeRef) { t })? Modifier* &&(EndStatement) b=&&(FunctionBlock) { this.Procedure(k, true, false, n, p, r, b) }
     | k='DEF' 'SEG' e=('=' s=&&(Expression) { s })? { new PbDefSeg(e, At(k)) }
     | k='DEF' n=&&(IDENT) p=Parameters? r=&&(DefBody) { this.DefFn(k, n, p, r) }
@@ -209,13 +215,38 @@ Argument[PbExpr]: 'BYVAL' e=&&(Expression) { new PbParenthesized(e, e.At, true) 
 
 # A variable, an element or a field, as INCR, SWAP, READ and FOR name it.
 Target[PbExpr]: &&(Postfix)
+# what pb36's FOR EACH runs over: an array. A range, a list and the removed brackets are refused with pbc's messages.
+EachSource[PbName]:
+    | k='[' { EachBracketed(k) }
+    | k='{' Expression 'TO' { this.EachRange(k) }
+    | k='{' { this.EachList(k) }
+    | n=IDENT ('(' ')')? &(LINEEND | ':') { new PbName(n.Text, n.Suffix, At(n)) }
+    | a=&&(Expression) k=&&'TO' { this.EachRange(k) }
+
 Counter[PbExpr]: n=&&(IDENT) { new PbName(n.Text, n.Suffix, At(n)) }
 
 # ---------------------------------------------------------------- Declarations
 
 VariableList[List<PbVariable>]: f=&&(Variable) r=(',' v=&&(Variable) { v })* { Gathered(f, r) }
 
+# pb36: DIM x [AS type] = value declares and sets the variable (#4143)
+DimVariableList[List<PbVariable>]: f=&&(DimVariable) r=(',' v=&&(DimVariable) { v })* { Gathered(f, r) }
+DimVariable[PbVariable]: v=&&(Variable) i=('=' e=&&(Expression) { e })? { this.WithInitializer(v, i) }
+
 Variable[PbVariable]: n=&&(IDENT) d=Dimensions? t=('AS' s='SHARED'? r=&&(TypeRef) { new PbAsClause(r, s is not null) })? { Variable(n, d, t) }
+
+# pb36: DIM a%() = { v, lo TO hi, ..arr } fills the array, auto-sized from 0 without bounds (#4127)
+ArrayInitializer[List<PbStatement>]: k='DIM' &((?more !'=' ANY)* '=' ('{' | '[')) v=&&(Variable) &&'=' l=&&(Collection) { Initialized(k, v, l) }
+
+Collection[List<PbInitElement>]:
+    | '{' '}' { [] }
+    | '{' f=&&(InitElement) r=(',' x=&&(InitElement) { x })* &&'}' { Gathered(f, r) }
+    # pb36 removed the square-bracket form; PB-Compiler refuses it and asks for braces
+    | k='[' { Bracketed(k) }
+
+InitElement[PbInitElement]:
+    | '.' &&'.' n=&&(IDENT) { new PbInitElement(null, null, new PbName(n.Text, n.Suffix, At(n))) }
+    | a=&&(Expression) b=('TO' e=&&(Expression) { e })? { new PbInitElement(a, b, null) }
 
 Dimensions[PbDimensions]:
     | '(' ')' { new PbDimensions([]) }
@@ -333,8 +364,9 @@ B14[PbExpr]: l=&&(Postfix) r=[PowOps] { Fold(l, r) }
 ImpOps[List<PbOperation>]: ('IMP' x=&&(B2) { new PbOperation("IMP", x) })+
 EqvOps[List<PbOperation>]: ('EQV' x=&&(B3) { new PbOperation("EQV", x) })+
 XorOps[List<PbOperation>]: ('XOR' x=&&(B4) { new PbOperation("XOR", x) })+
-OrOps[List<PbOperation>]: ('OR' x=&&(B5) { new PbOperation("OR", x) })+
-AndOps[List<PbOperation>]: ('AND' x=&&(B6) { new PbOperation("AND", x) })+
+# pb36's ANDALSO and ORELSE (#4198) have the precedence of AND and OR
+OrOps[List<PbOperation>]: (k=('OR' | 'ORELSE') x=&&(B5) { new PbOperation(this.Logical(k), x) })+
+AndOps[List<PbOperation>]: (k=('AND' | 'ANDALSO') x=&&(B6) { new PbOperation(this.Logical(k), x) })+
 CompareOps[List<PbOperation>]: (o=COMPARISON x=&&(B8) { new PbOperation(o.Text, x) })+
 ConcatOps[List<PbOperation>]: ('&' x=&&(B9) { new PbOperation("+", x) })+
 AddOps[List<PbOperation>]: (o=('+' | '-') x=&&(B10) { new PbOperation(o.Text, x) })+
@@ -357,4 +389,5 @@ Primary[PbExpr]:
     | t=STRING { new PbString(t.Text, At(t)) }
     | t=FLOAT { new PbFloat(t.Float, t.Suffix, t.Digits, At(t)) }
     | t='(' e=&&(Expression) &&')' { new PbParenthesized(e, At(t)) }
+    | k='IF' '(' c=&&(Expression) &&',' a=&&(Expression) &&',' b=&&(Expression) &&')' { this.Ternary(k, c, a, b) }
     | k='@' n=&&(IDENT) i=('[' e=&&(Expression) &&']' { e })? { new PbDeref(new PbName(n.Text, n.Suffix, At(n)), i, At(k)) }

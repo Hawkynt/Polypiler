@@ -13,17 +13,17 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// </summary>
 internal sealed partial class Lowering {
 
-  private static bool IsTruthArray(ITypeSymbol? type) => type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Boolean };
+  private static bool IsTruthArray(ITypeSymbol? type) => type is IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_Boolean };
 
-  /// <summary>Lowers <c>Array.Fill(array, value)</c> and <c>Array.Clear(array)</c> of truth values as a statement; <see langword="false"/> for any other call.</summary>
+  /// <summary>Lowers <c>Array.Fill(array, value)</c>, <c>Array.Clear(array)</c> and <c>Fill</c> and <c>Clear</c> of a span, of truth values, as a statement; <see langword="false"/> for any other call.</summary>
   private bool TruthFill(InvocationExpressionSyntax invocation, List<IrStmt> into) {
-    if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol { ContainingType.SpecialType: SpecialType.System_Array } method
-        || (method.Name, method.Parameters.Length) is not (("Fill", 2) or ("Clear", 1))
-        || invocation.ArgumentList.Arguments.Any(argument => argument.NameColon is not null))
+    if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol method || invocation.ArgumentList.Arguments.Any(argument => argument.NameColon is not null))
       return false;
 
     var operands = invocation.ArgumentList.Arguments.Select(argument => argument.Expression).ToList();
-    if (!IsTruthArray(model.GetTypeInfo(operands[0]).Type))
+    if (IsTruthSpan(method.ContainingType) && method.Name is "Fill" or "Clear")
+      operands.Insert(0, ((MemberAccessExpressionSyntax)invocation.Expression).Expression);
+    else if (method.ContainingType.SpecialType != SpecialType.System_Array || (method.Name, method.Parameters.Length) is not (("Fill", 2) or ("Clear", 1)) || !IsTruthArray(model.GetTypeInfo(operands[0]).Type))
       return false;
 
     IrExpr value = new IrConst(IrType.Bool, 0);
@@ -31,9 +31,9 @@ internal sealed partial class Lowering {
     if (operands.Count == 1)
       array = this.Once(array, into);
     else {
-      // The array is evaluated before the value, which may assign the variable it is read from.
+      // The array is evaluated before the value, which may assign the variable it is read from; a span is handed over by its address and read behind.
       var outer = this._moving;
-      this._moving = [.. this.EffectsOf(operands[1]).Variables];
+      this._moving = IsTruthSpan(method.ContainingType) ? [] : [.. this.EffectsOf(operands[1]).Variables];
       array = this.Once(array, into);
       this._moving = outer;
       value = this.Once(this.Value(operands[1]), into);

@@ -11,7 +11,8 @@ namespace Polypiler.Tests.Backends.PowerBasic;
 /// 1: an <c>i32</c> index made a double plus one is a <c>QUAD</c>, for it may pass a <c>LONG</c>;
 /// 2: a product past a <c>LONG</c> is a <c>QUAD</c>, a short less three a <c>LONG</c> whose text is <c>STR$</c>
 /// without the double helpers; 3: 2^53 is on the edge and is an integer, 2^53 + 2 and
-/// 1.5 and NaN are not; 4: an <c>i64</c> or <c>u64</c> made a double, a double local, and a module without
+/// 1.5 and NaN are not, a <c>LONG</c> ends at int.MaxValue in magnitude, and a step outside +-2^53 keeps the double
+/// even where the whole comes back; 4: an <c>i64</c> or <c>u64</c> made a double, a double local, and a module without
 /// a text stay.
 /// </summary>
 [TestFixture]
@@ -57,6 +58,33 @@ public sealed class PowerBasicIntegerTextsTests {
     Assert.That(run, integral ? Is.Not.SameAs(module) : Is.SameAs(module));
     if (integral)
       Assert.That(Argument(run).Type, Is.EqualTo(value == 0 ? IrType.I32 : IrType.I64));
+  }
+
+  [TestCase(2147483646.0, true)]
+  [TestCase(2147483647.0, true)]
+  [TestCase(2147483648.0, false)]
+  [TestCase(-2147483647.0, true)]
+  [TestCase(-2147483648.0, false)]
+  public void MagnitudeOnAndBeyondALong_ChoosesTheType(double value, bool fits) {
+    var module = Returning(new IrLocal("a", IrType.U8), Text(Double(value)));
+    Assert.That(Argument(PowerBasicIntegerTexts.Run(module)), Is.EqualTo(new IrConst(fits ? IrType.I32 : IrType.I64, (long)value)));
+  }
+
+  [TestCase(4194304.0, true)]
+  [TestCase(-4194304.0, true)]
+  [TestCase(4194305.0, false)]
+  public void ProductOfAnIndex_OnAndBeyondTheEdge_IsAnIntegerOnlyWithin(double factor, bool integral) {
+    var index = new IrLocal("index", IrType.I32);
+    var module = Returning(index, Text(new IrBinary(IrBinaryOp.Multiply, new IrConvert(IrType.F64, new IrLocalRef(index)), Double(factor))));
+    Assert.That(PowerBasicIntegerTexts.Run(module), integral ? Is.Not.SameAs(module) : Is.SameAs(module));
+  }
+
+  [Test]
+  public void StepOutsideTheEdge_WhoseWholeComesBack_Stays() {
+    var a = new IrLocal("a", IrType.U8);
+    var outside = new IrBinary(IrBinaryOp.Add, Double(9007199254740992), new IrConvert(IrType.F64, new IrLocalRef(a)));
+    var module = Returning(a, Text(new IrBinary(IrBinaryOp.Subtract, outside, Double(1000))));
+    Assert.That(PowerBasicIntegerTexts.Run(module), Is.SameAs(module));
   }
 
   [Test]

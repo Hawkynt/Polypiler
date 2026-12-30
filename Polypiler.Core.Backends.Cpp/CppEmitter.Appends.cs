@@ -23,7 +23,7 @@ public static partial class CppEmitter {
 
     /// <summary>
     /// Writes a loop as one append. A list nobody else can hold is given an <c>insert</c> of all elements, and
-    /// so is any list of a table, which is no list; else the list may be the source itself, and a part may end
+    /// so is any list of a table or an array of the frame, which are no lists; else the list may be the source itself, and a part may end
     /// outside of it, which <c>ply_append</c> looks after.
     /// What may be <c>null</c> is not touched by a loop without a pass, but for the length it asks for.
     /// </summary>
@@ -32,11 +32,14 @@ public static partial class CppEmitter {
         || this.ElementTypeOf(append.List) != this.ElementTypeOf(append.Source))
         return false;
 
-      var isTable = this._tables.Holds(this.FunctionName, append.Source);
+      var isTable = this._tables.Holds(this.FunctionName, append.Source) || this.FormOf(append.Source) is { Length: not null };
       if (isTable && append.From is not null)
         return false;
 
+      // What a pass shows is not known in front of the first one.
+      this._appending = statements[index];
       var (list, source) = (this.EmitHeld(append.List), this.EmitHeld(append.Source));
+      this._appending = null;
       var pad = Indent(indent);
       if (append.From is not { } start) {
         if (MayThrow(list))

@@ -501,6 +501,8 @@ public sealed class CipherKatTests {
   [Test]
   public void Templates_AreEmbedded() {
     Assert.That(KatHarness.Template("KatTests.cs.txt"), Does.Contain("namespace Polypiler.CipherKat;"));
+    // A Number given where the translation takes no Number is a failure by name (#2850).
+    Assert.That(KatHarness.Template("KatTests.cs.txt"), Does.Contain("where the translation takes {target.Name}, which no Number is"));
     Assert.That(KatHarness.Template("Kat.Tests.csproj.txt"), Does.Contain("<TargetFramework>net10.0</TargetFramework>"));
   }
 

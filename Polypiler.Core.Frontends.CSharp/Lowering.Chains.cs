@@ -12,7 +12,7 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// Assignments whose value is used (#3017). A chain, <c>a = b = v</c>, becomes one store after the other
 /// from the inside out: C# evaluates the targets from the left first, so what a store or the value could
 /// change of an outer target is copied in front of them. A variable assigned inside a larger expression
-/// is an <see cref="IrBind"/>.
+/// is an <see cref="IrBind"/>; an assignment to anything else there is a store in front of the statement (#3859).
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -69,23 +69,75 @@ internal sealed partial class Lowering {
     return shared;
   }
 
-  /// <summary>Lowers <c>b += v</c> of a variable and gives the variable.</summary>
-  private IrLocalRef Combined(AssignmentExpressionSyntax assignment, List<IrStmt> into) {
+  /// <summary>Lowers <c>b += v</c> and gives the value <c>b</c> has then: the variable, or what was stored.</summary>
+  private IrExpr Combined(AssignmentExpressionSyntax assignment, List<IrStmt> into) {
+    this.RefuseMulticast(assignment);
+    if (this.IsPointer(assignment.Left))
+      throw AsValue(assignment);
+
+    if (this.VariableOf(assignment.Left) is { IsReference: false } variable) {
+      this.Assignment(assignment, into);
+      return new IrLocalRef(variable);
+    }
+
+    var (read, write) = this.Target(assignment.Left, into, true);
+    var value = this.Once(this.CompoundValue(assignment, read()), into);
+    into.Add(write(value));
+    return value;
+  }
+
+  /// <summary>
+  /// Whether an assignment is a store of its own that has to stand in front of the statement: one inside a larger
+  /// expression to anything but a variable. One that is the statement, an initializer, a returned value or part of a
+  /// chain is lowered where that is.
+  /// </summary>
+  private bool IsStoredInFront(ExpressionSyntax expression) {
+    if (expression is not AssignmentExpressionSyntax { Left: not TupleExpressionSyntax } assignment || assignment.IsKind(SyntaxKind.CoalesceAssignmentExpression))
+      return false;
+
+    var outer = assignment.Parent;
+    while (outer is ParenthesizedExpressionSyntax)
+      outer = outer.Parent;
+
+    return outer is ArgumentSyntax or IfStatementSyntax or SwitchStatementSyntax or WhileStatementSyntax or DoStatementSyntax
+        or ExpressionSyntax and not (InitializerExpressionSyntax or AnonymousFunctionExpressionSyntax or AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression })
+      && this.VariableOf(assignment.Left) is not { IsReference: false }
+      && model.GetSymbolInfo(assignment.Left).Symbol is not IDiscardSymbol;
+  }
+
+  /// <summary>
+  /// Stores to the target of an assignment in front of the statement that begins with <paramref name="root"/> and keeps
+  /// the value for where the assignment stands; <see langword="false"/> where C# may not evaluate it there.
+  /// </summary>
+  private bool StoreInFront(AssignmentExpressionSyntax assignment, ExpressionSyntax root, List<IrStmt> into) {
+    if (!this.RunsFirst(assignment, root, this.EffectsOf(assignment)))
+      return false;
+
+    var value = assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) ? this.Stored(assignment, into) : this.Combined(assignment, into);
+    // A later store or step of the statement may write the variable the value is.
+    if (value is IrLocalRef read && this.EffectsOf(root).Variables.Contains(read.Local)) {
+      var kept = this.Local($"$t{this._localBase + this._locals.Count}", value.Type);
+      into.Add(new IrDeclare(kept, value));
+      value = new IrLocalRef(kept);
+    }
+
+    this._stepped[assignment] = value;
+    return true;
+  }
+
+  /// <summary><c>x = v</c> or <c>x += v</c> of a variable inside an expression, or the value of an assignment lowered in front of it.</summary>
+  private IrExpr AssignmentValue(AssignmentExpressionSyntax assignment) {
+    if (this._assigned.Remove(assignment, out var value) || this._stepped.TryGetValue(assignment, out value))
+      return value;
+
+    this.RefuseMulticast(assignment);
     if (this.VariableOf(assignment.Left) is not { IsReference: false } variable)
       throw AsValue(assignment);
 
-    this.Assignment(assignment, into);
-    return new IrLocalRef(variable);
-  }
+    if (assignment.IsKind(SyntaxKind.SimpleAssignmentExpression))
+      return new IrBind(variable, this.Value(assignment.Right));
 
-  /// <summary><c>x = v</c> of a variable inside an expression, or the value of an assignment lowered in front of it.</summary>
-  private IrExpr AssignmentValue(AssignmentExpressionSyntax assignment) {
-    if (this._assigned.Remove(assignment, out var value))
-      return value;
-
-    return assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) && this.VariableOf(assignment.Left) is { IsReference: false } variable
-      ? new IrBind(variable, this.Value(assignment.Right))
-      : throw AsValue(assignment);
+    return this.IsPointer(assignment.Left) ? throw AsValue(assignment) : new IrBind(variable, this.CompoundValue(assignment, new IrLocalRef(variable)));
   }
 
   private static UnsupportedException AsValue(AssignmentExpressionSyntax assignment) => new(assignment, assignment.Kind().ToString());
@@ -125,7 +177,8 @@ internal sealed partial class Lowering {
       || this.IsComputed(node)
       || this.VariableOf(node) is { IsReference: true } && !this.IsFieldOfCursor(node)
       || model.GetTypeInfo(node).Type is IPointerTypeSymbol
-      || model.GetSymbolInfo(node).Symbol is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator });
+      || model.GetSymbolInfo(node).Symbol is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion }
+      || this.ConversionInserted(node) is not null);
     var flow = model.Inner.AnalyzeDataFlow(expression)!;
     var written = runs ? flow.WrittenInside.Concat(flow.Captured).Concat(flow.UnsafeAddressTaken) : flow.WrittenInside;
     var fields = nodes.Select(node => node switch {
@@ -134,8 +187,10 @@ internal sealed partial class Lowering {
       PostfixUnaryExpressionSyntax postfix => postfix.Operand,
       _ => null
     }).OfType<ExpressionSyntax>().Select(target => model.GetSymbolInfo(target).Symbol).OfType<ISymbol>();
+    // The compiler tells of the struct being made as a whole, not of its fields.
+    var given = this._making is null ? [] : nodes.Select(WrittenBy).OfType<ExpressionSyntax>().Select(this.VariableOf);
     return new(
-      [.. written.Select(symbol => this._variables.GetValueOrDefault(model.Close(symbol)!)).OfType<IrLocal>(), .. nodes.OfType<IdentifierNameSyntax>().SelectMany(this.VariablesOfCursor)],
+      [.. written.Select(symbol => this._variables.GetValueOrDefault(model.Close(symbol)!)).Concat(given).OfType<IrLocal>(), .. nodes.OfType<IdentifierNameSyntax>().SelectMany(this.VariablesOfCursor)],
       new(fields, SymbolEqualityComparer.Default),
       runs);
   }
@@ -172,16 +227,23 @@ internal sealed partial class Lowering {
       case BinaryExpressionSyntax binary when IsWrapping(binary.Kind()):
         return IsInteger(binary) && !this.IsChecked(binary) && this.IsStill(binary.Left, effects) && this.IsStill(binary.Right, effects);
       case IdentifierNameSyntax or MemberAccessExpressionSyntax:
+        // A cursor is never copied: where it is named, C# passes where it is.
+        if (this._cursors.Count > 0 && this.CursorVariables(expression) is not null)
+          return true;
+
         var symbol = model.GetSymbolInfo(expression).Symbol;
         if (this.VariableOf(expression) is { } variable)
           return variable.IsReference
             ? this.IsFieldOfCursor(expression) && !effects.AnyField && !effects.Fields.Contains(symbol!)
             : !effects.Variables.Contains(variable);
 
-        return symbol is INamespaceOrTypeSymbol || (this.IsOwnField(expression, symbol) && !effects.AnyField && !effects.Fields.Contains(symbol!));
+        return symbol is INamespaceOrTypeSymbol || (this.IsOwnField(expression, symbol) && !(effects.AnyField && !IsKept(symbol)) && !effects.Fields.Contains(symbol!));
       default:
         return false;
     }
+
+    // Code that is called cannot give a read-only field of this object another value.
+    static bool IsKept(ISymbol? symbol) => symbol is IFieldSymbol { IsStatic: false, IsReadOnly: true } or IPropertySymbol { IsStatic: false, SetMethod: null };
 
     static bool IsWrapping(SyntaxKind kind) => kind is SyntaxKind.AddExpression or SyntaxKind.SubtractExpression or SyntaxKind.MultiplyExpression
       or SyntaxKind.LeftShiftExpression or SyntaxKind.RightShiftExpression or SyntaxKind.BitwiseAndExpression or SyntaxKind.BitwiseOrExpression;
@@ -191,7 +253,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether an expression names a static field, a parameter the object keeps, or a field or a property without accessors of its own of <c>this</c>.</summary>
   private bool IsOwnField(ExpressionSyntax expression, ISymbol? symbol) {
-    if (symbol is not IFieldSymbol && !(symbol is IPropertySymbol or IParameterSymbol && this._fields.ContainsKey(symbol)))
+    if (symbol is not IFieldSymbol && !(symbol is IPropertySymbol or IParameterSymbol && this.AccessedField(symbol, expression) is not null))
       return false;
 
     return symbol.IsStatic || expression is IdentifierNameSyntax or MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax };
@@ -199,7 +261,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether C# takes the address of a target before it evaluates the value: the element of a span, and a field of a struct that is an element or lies in an object.</summary>
   private bool IsAddressed(ExpressionSyntax target) => target switch {
-    ElementAccessExpressionSyntax element => this.ViewType(model.GetTypeInfo(element.Expression).Type, element) is not null,
+    ElementAccessExpressionSyntax element => model.GetTypeInfo(element.Expression).Type is INamedTypeSymbol owner && ViewKind(owner) is not null,
     MemberAccessExpressionSyntax member => this.IsStructValue(member.Expression) && this.IsReached(member.Expression),
     _ => false
   };
@@ -221,8 +283,8 @@ internal sealed partial class Lowering {
     _ => null
   };
 
-  /// <summary>Whether an expression names a property with accessors of its own.</summary>
+  /// <summary>Whether an expression names a property with accessors of its own, or is what an indexer gives.</summary>
   private bool IsComputed(ExpressionSyntax expression)
-    => expression is IdentifierNameSyntax or MemberAccessExpressionSyntax && model.GetSymbolInfo(expression).Symbol is IPropertySymbol property && (this._properties.ContainsKey(property) || this.IsGetter(property));
+    => this.IndexerOf(expression) is not null || expression is IdentifierNameSyntax or MemberAccessExpressionSyntax && model.GetSymbolInfo(expression).Symbol is IPropertySymbol property && (this.AccessedProperty(property, expression) is not null || this.IsGetter(property));
 
 }

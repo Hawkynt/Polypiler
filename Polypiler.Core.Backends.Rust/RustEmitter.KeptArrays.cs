@@ -65,26 +65,56 @@ public static partial class RustEmitter {
     /// <summary>Whether an argument is an array its caller, or the caller's caller, names after the call while one side writes it.</summary>
     private bool Diverges(IrFunction caller, IrStmt call, IrExpr argument, IrField field, HashSet<(string, int)> seen) {
       switch (argument) {
-        case IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } or IrCall or IrMethodCall or IrNull:
+        // A copy a view makes is a new array too, `v.slice(0, n)` of a typed array (#3904, asymmetric/hqc.js).
+        case IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf or IrIntrinsicOp.ViewToArray } or IrCall or IrMethodCall or IrNull:
           return false;
+        // A copy of part of an array, key.slice(0, n), is a new one (modes/ede.js, #3286).
+        case IrIntrinsic { Op: IrIntrinsicOp.ViewToArray } or IrCollection { Op: IrCollectionOp.ListCopyToArray }:
+          return false;
+        case IrBlockValue { Value: var value }:
+          return this.Diverges(caller, call, value, field, seen);
         case IrConditional choice:
           return this.Diverges(caller, call, choice.WhenTrue, field, seen) || this.Diverges(caller, call, choice.WhenFalse, field, seen);
         case IrLocalRef { Local: var local }:
           if (caller.Parameters.Contains(local) && this.MayDiverge(caller.Name, caller.Parameters.ToList().IndexOf(local), field, seen))
             return true;
-          if (Moves.IsLast(caller.Body, call, local))
+          // At its last use, also where the call reads it before in an argument that runs first (#3170).
+          if (Moves.IsLast(caller.Body, call, local) || Moves.IsLastAfterEarlierArguments(caller.Body, call, local, argument, this.FunctionsByName()))
             return false;
 
           bool Names(IrExpr array) => array is IrLocalRef { Local: var other } && ReferenceEquals(other, local);
           return this.WrittenAfter(caller, call, Names) || this.FieldWritten(field);
         case IrFieldLoad load:
           return this.FieldWritten(load.Field) || this.FieldWritten(field);
+        case IrCollection { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef { Local: var list }, ..] } when !caller.Parameters.Contains(list):
+          return this.ListElementDiverges(caller, call, list) || this.FieldWritten(field);
         case IrGlobalRef { Global: var global }:
           // A table of the module nobody writes, kept by objects that never write it either (ecc/bacon-shor-code.js, hash/cubehash.js).
           return !this.IsUnwrittenTable(global) || this.FieldWritten(field);
         default:
           return true;
       }
+    }
+
+    /// <summary>
+    /// Whether an element of a local list of arrays handed over may part from the field's copy (#3807, asymmetric/sike.js's
+    /// <c>ladder3pt(pk[0], ..)</c>): the function writes an array of the list after the call - through an element of it, a
+    /// variable given one, or a call that writes such an argument - or names the list other than to read an element of it.
+    /// </summary>
+    private bool ListElementDiverges(IrFunction caller, IrStmt call, IrLocal list) {
+      static bool Element(IrExpr expression, IrLocal list)
+        => expression is IrCollection { Op: IrCollectionOp.ListGet, Arguments: [IrLocalRef { Local: var read }, ..] } && ReferenceEquals(read, list);
+      var nodes = IrClosures.Within(caller.Body).SelectMany(IrTree.Expressions).SelectMany(IrTree.Nodes).ToList();
+      if (nodes.Count(node => node is IrLocalRef { Local: var named } && ReferenceEquals(named, list)) != nodes.Count(node => Element(node, list)))
+        return true;
+
+      var aliases = IrClosures.Within(caller.Body).Select(statement => statement switch {
+        IrDeclare { Local: var declared, Initializer: { } initial } when Element(initial, list) => declared,
+        IrAssign { Local: var assigned, Value: var given } when Element(given, list) => assigned,
+        _ => null
+      }).OfType<IrLocal>().ToHashSet(ReferenceEqualityComparer.Instance);
+      bool Names(IrExpr array) => Element(array, list) || array is IrLocalRef { Local: var local } && aliases.Contains(local);
+      return this.WrittenAfter(caller, call, Names);
     }
 
     /// <summary>
@@ -113,6 +143,13 @@ public static partial class RustEmitter {
     private bool FieldWritten(IrField field) {
       bool Loads(IrExpr array) => array is IrFieldLoad load && load.Field == field;
       return this._module.Functions.Any(function => IrClosures.Within(function.Body).Any(statement => this.WritesArray(statement, Loads)) && this.MayHoldStored(function, field))
+        || this._arrays.Values.Any(facts => facts.FieldAliases.Any(alias => alias.Value.Field == field && facts.MutableLocals.Contains(alias.Key)));
+    }
+
+    /// <summary>Whether any function of the module writes the elements of the arrays a field holds, whatever object it is of.</summary>
+    private bool ElementsWritten(IrField field) {
+      bool Loads(IrExpr array) => array is IrFieldLoad load && load.Field == field;
+      return this._module.Functions.Any(function => IrClosures.Within(function.Body).Any(statement => this.WritesArray(statement, Loads)))
         || this._arrays.Values.Any(facts => facts.FieldAliases.Any(alias => alias.Value.Field == field && facts.MutableLocals.Contains(alias.Key)));
     }
 
@@ -228,16 +265,23 @@ public static partial class RustEmitter {
     private List<IrClassType>? _made;
 
     /// <summary>Whether a statement writes the elements of an array a test names: a store, a step, a fill or a copy into it, a writable view, a call that writes its parameter.</summary>
-    private bool WritesArray(IrStmt statement, Func<IrExpr, bool> names)
-      => statement is IrStore { Array: var stored } && names(stored)
-        || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node switch {
+    private bool WritesArray(IrStmt statement, Func<IrExpr, bool> names) {
+      var nodes = IrTree.Expressions(statement).SelectMany(IrTree.Nodes).ToList();
+      // A view only copied out of, key.slice(0, n) as the copy of a part of the view of the array, writes nothing (modes/ede.js, #3286).
+      var copied = new HashSet<IrExpr>(ReferenceEqualityComparer.Instance);
+      foreach (var copy in nodes.OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewToArray))
+        for (var view = copy.Arguments[0]; view is IrIntrinsic { Op: IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice } part; view = part.Arguments[0])
+          copied.Add(part);
+      return statement is IrStore { Array: var stored } && names(stored)
+        || nodes.Any(node => node switch {
           IrStep { Target: IrArrayLoad load } => names(load.Array),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy } copy => names(copy.Arguments[2]),
           IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig } fill => names(fill.Arguments[0]),
-          IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsWritableSequence: true } view => names(view.Arguments[0]),
+          IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type.IsWritableSequence: true } view => !copied.Contains(view) && names(view.Arguments[0]),
           IrCall call => this._arrays.TryGetValue(call.Function, out var callee) && callee.MutableParameters.Any(index => index < call.Arguments.Count && names(call.Arguments[index])),
           _ => false
         });
+    }
 
   }
 

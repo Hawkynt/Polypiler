@@ -114,12 +114,28 @@ internal static class CppNaming {
     }
   }
 
-  /// <summary>Formats a C++ <c>std::string</c> literal preserving embedded NULs and non-ASCII bytes safely.</summary>
-  public static string StringLiteral(string value) {
-    var hasNul = value.Contains('\0', StringComparison.Ordinal);
-    var sb = new StringBuilder("std::string(\"");
+  /// <summary>The C++ type of a string: a unit of UTF-16 in each element, whose type is <c>char</c> where every unit is a byte.</summary>
+  /// <param name="isWide">Whether a unit may be above U+00FF (<see cref="CppTextUnits"/>).</param>
+  public static string TextType(bool isWide) => isWide ? "std::u16string" : "std::string";
 
-    foreach (var ch in value) {
+  /// <summary>Formats a C++ literal of the type of a string preserving embedded NULs and every unit.</summary>
+  /// <param name="value">The text.</param>
+  /// <param name="isWide">Whether it is a <c>std::u16string</c>.</param>
+  public static string StringLiteral(string value, bool isWide = false)
+    => HasNul(value) ? $"{TextType(isWide)}({Quoted(value, isWide)}, {value.Length.ToString(CultureInfo.InvariantCulture)})" : $"{TextType(isWide)}({Quoted(value, isWide)})";
+
+  /// <summary>A text where a <c>std::string</c> is expected: the literal, or a <c>std::string</c> with its length where a NUL would end it (#3464).</summary>
+  /// <param name="value">The text.</param>
+  /// <param name="isWide">Whether the string is a <c>std::u16string</c>.</param>
+  public static string Literal(string value, bool isWide = false) => HasNul(value) ? StringLiteral(value, isWide) : Quoted(value, isWide);
+
+  private static bool HasNul(string value) => value.Contains('\0', StringComparison.Ordinal);
+
+  private static string Quoted(string value, bool isWide) {
+    var sb = new StringBuilder(isWide ? "u\"" : "\"");
+
+    for (var at = 0; at < value.Length; ++at) {
+      var ch = value[at];
       switch (ch) {
         case '\\': sb.Append("\\\\"); break;
         case '"': sb.Append("\\\""); break;
@@ -129,8 +145,10 @@ internal static class CppNaming {
         default:
           if (ch >= 0x20 && ch <= 0x7E) {
             sb.Append(ch);
+          } else if (ch > CppTextUnits.Largest) {
+            at += AppendWide(sb, value, at);
           } else {
-            var b = (int)ch & 0xFF;
+            var b = (int)ch;
             sb.Append('\\');
             sb.Append((char)('0' + ((b >> 6) & 7)));
             sb.Append((char)('0' + ((b >> 3) & 7)));
@@ -140,11 +158,27 @@ internal static class CppNaming {
       }
     }
 
-    sb.Append('"');
-    if (hasNul)
-      sb.Append(", ").Append(value.Length.ToString(CultureInfo.InvariantCulture));
-    sb.Append(')');
-    return sb.ToString();
+    return sb.Append('"').ToString();
+  }
+
+  /// <summary>Appends a unit above U+00FF: by the name of its character, or by its number where half of a surrogate pair stands alone.</summary>
+  /// <returns>How many units more than one are written.</returns>
+  private static int AppendWide(StringBuilder text, string value, int at) {
+    if (char.IsSurrogatePair(value, at)) {
+      text.Append(CultureInfo.InvariantCulture, $"\\U{char.ConvertToUtf32(value, at):X8}");
+      return 1;
+    }
+
+    if (!char.IsSurrogate(value[at])) {
+      text.Append(CultureInfo.InvariantCulture, $"\\u{(int)value[at]:X4}");
+      return 0;
+    }
+
+    // The number ends where no digit follows: a digit of the text starts a literal of its own.
+    text.Append(CultureInfo.InvariantCulture, $"\\x{(int)value[at]:X4}");
+    if (at + 1 < value.Length && char.IsAsciiHexDigit(value[at + 1]))
+      text.Append("\" u\"");
+    return 0;
   }
 
 }
