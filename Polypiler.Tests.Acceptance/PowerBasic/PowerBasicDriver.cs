@@ -399,7 +399,8 @@ internal static class PowerBasicDriver {
       var size = StorageOf(type.Element!)!.Value.Size;
       var element = shown?.GetElementType();
       var values = Enumerable.Range(0, bytes.Length / size).Select(index => Value(type.Element!, bytes[(index * size)..((index + 1) * size)], element)).ToArray();
-      var array = Array.CreateInstance(element ?? values.FirstOrDefault()?.GetType() ?? typeof(object), values.Length);
+      // An empty array shows the .NET type of its elements too, the one a value of them has.
+      var array = Array.CreateInstance(element ?? Value(type.Element!, new byte[size], null)!.GetType(), values.Length);
       for (var index = 0; index < values.Length; ++index)
         array.SetValue(values[index], index);
       return array;

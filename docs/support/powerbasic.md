@@ -31,8 +31,10 @@ static and dynamic arrays of any rank with `DIM`,
 `OPTION BASE`,
 `LBOUND`/`UBOUND`,
 `SUB`,
-`FUNCTION` and `DEF FN` with `SHARED` and `STATIC`,
+`FUNCTION` (its result by name or by `FUNCTION = value`,
+#4151) and `DEF FN` with `SHARED` and `STATIC`,
 `COMMON` and `CHAIN` to the program itself,
+inline assembler on the registers of `REG` (#2776) with the string manager's `GetStrLoc` and `GetStrLen` (#3878),
 arguments by reference where the procedure writes them,
 `IF`,
 `SELECT CASE`,
@@ -127,6 +129,12 @@ where `CLS` and `LOCATE` move the cursor `POS` and `CSRLIN` read and `COLOR`,
 `WIDTH`,
 `PALETTE`,
 `BEEP` and `SOUND` do nothing;
+`$STRING` and the longest string,
+error 15 past it for what the program builds,
+for `GET$` and for the lines and fields it reads,
+which end at a carriage return as in PowerBASIC 3.50 (#3985,
+#3993);
+`PRINT #` and `WRITE #` end a line with CR LF as PowerBASIC 3.50 does (#4080);
 the string,
 environment and directory functions (#2405):
 `TALLY`,
@@ -186,12 +194,24 @@ Integer `+`,
 `-` and `*` keep their full value and print as the `SINGLE` or `DOUBLE` PowerBASIC types them,
 and a `QUAD` prints as a real.
 Twenty golden programs of PB-Compiler print the same text as C#.
+Under `--dialect pb36` (PB-Compiler's superset) it computes integer `+`,
+`-`,
+`*` and negation exactly,
+in the narrowest of `INTEGER`,
+`LONG` and `QUAD` that holds the result,
+and prints a `QUAD` with every digit (#4166),
+and reads array initializer literals `DIM a%() = {10,
+20 TO 25,
+..b}`,
+typing an array without suffix or type from its widest element (#4127),
+and `FOR EACH v IN` an array (#4134),
+`DIM x [AS type] = value` with the type inferred as PB-Compiler infers it and `FUNCTION f(...) = expression` (#4143).
 Not yet:
 devices,
 `ON KEY`,
 the graphics screen,
 `CHAIN` to another program,
-inline assembler,
+the instructions of the machine in inline assembler,
 `$LINK` of object files.
 The PowerBASIC runner (#248) is the oracle the backend is checked against:
 the pinned PB-Compiler (`pbc`) builds the DOS program and DOSBox-X runs it,
@@ -335,6 +355,38 @@ an element outside one is error 9,
 `Array.Fill` and `Array.Clear` reach into the store,
 and a public function still takes and returns native arrays,
 copied into handles and back.
+The statements at the top level of a JavaScript module run once,
+before its first public call,
+and standard output is `PRINT ...;`,
+the line end being part of the text (#2821).
+`polypiler-tooling cipher kat --targets powerbasic` (#2821) spells every vector of a Cipher file out as a JavaScript driver translated with the file,
+builds it with `pbc --optimize` (PB-Compiler builds one 64 KiB near segment,
+PB-Compiler#891) and checks all of them in one DOSBox-X run.
+For the Cipher framework (#2832):
+fields no code reads go with their stores and the objects only they held (O0334),
+` | 0` and `>>>0` are ECMA-262's ToInt32 and ToUint32 (`PlyToI32&`,
+`PlyToU32???`),
+a list literal fills a new list,
+the text of an integer is `LTRIM$(STR$(...))` and of a double ECMA-262's shortest digits (`PlyFmtD$`,
+an exact decimal expansion of its rounding interval in limbs of nine digits,
+#2836),
+but a double that is an integer by its form,
+such as an index plus one,
+takes the integer's text (#3623),
+and a string that may be `null` holds `CHR$(0, 110, 117, 108, 108, 0)` in its place,
+which every operation but equality checks for (`PlyNotNull$`,
+error 91).
+A view of an array a local,
+a field or a global names,
+or a slice of one,
+taken by one operation as it is made,
+is a copy,
+a loop or a new array (#3587):
+`CopyTo` an `ArrayCopy` after its length test,
+`Fill` a loop,
+`ToArray` a copy of the part,
+each part tested as `AsSpan` tests it;
+an array that a call in the operation may replace in its field is held first.
 Refused with PLY1250-PLY1265:
 records,
 an interface implemented in two hierarchies,

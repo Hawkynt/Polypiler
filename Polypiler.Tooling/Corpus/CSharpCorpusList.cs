@@ -35,7 +35,8 @@ public sealed record CSharpCorpusMethod(
 /// <param name="Type">The class.</param>
 /// <param name="Methods">The methods to check, at least one.</param>
 /// <param name="Uses">The other types of the fixture's files the class needs, which are translated with it (#3858).</param>
-public sealed record CSharpCorpusEntry(string Id, string Fixture, string Type, IReadOnlyList<CSharpCorpusMethod> Methods, IReadOnlyList<string>? Uses = null);
+/// <param name="Adapter">The members of a class of the entry's own, named <paramref name="Type"/>, which calls the fixture's files where a driver cannot: overloads, objects, streams, tuples (#4042).</param>
+public sealed record CSharpCorpusEntry(string Id, string Fixture, string Type, IReadOnlyList<CSharpCorpusMethod> Methods, IReadOnlyList<string>? Uses = null, string? Adapter = null);
 
 /// <summary>
 /// <c>tooling/corpus/csharp.yaml</c> (#2886): the classes of pinned C# repositories that are translated

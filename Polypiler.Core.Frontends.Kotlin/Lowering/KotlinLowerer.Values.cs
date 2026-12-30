@@ -17,10 +17,13 @@ internal sealed partial class KotlinLowerer {
 
   #region Values
 
-  /// <summary>Gives every data class, pair, triple and data object of the module its value, once its bodies are lowered.</summary>
+  /// <summary>
+  /// Gives every data class, pair, triple and data object of the module its value, once its bodies are lowered; a group
+  /// of a match is the library's, whose equality the module has only where it compares two (#3865).
+  /// </summary>
   private void DefineValues() {
     foreach (var container in this._byType.Values.ToList()) {
-      if (container.Failed || container.Type is not { HasMembers: true, HasValue: false } type)
+      if (container.Failed || container.Type is not { HasMembers: true, HasValue: false } type || this.IsGroup(IrType.Object(type)))
         continue;
 
       var self = IrType.Object(type);
@@ -40,10 +43,10 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// Whether two equal values of a property's type hold the same number, characters, reference or equal
-  /// object, from which a hash code may be computed: not a collection or a progression, which Kotlin
-  /// compares by their contents.
+  /// object, from which a hash code may be computed: not a collection, a progression or a <c>Properties</c>, which
+  /// Kotlin compares by their contents.
   /// </summary>
-  private bool Hashed(IrType type) => (type.IsOptional ? type.Underlying! : type) is var value && !value.IsCollection && !this.IsProgression(value);
+  private bool Hashed(IrType type) => (type.IsOptional ? type.Underlying! : type) is var value && !value.IsCollection && !this.IsProgression(value) && !this.IsJavaProperties(value);
 
   /// <summary>The name a step gives, or <see langword="null"/> where it is refused; the helpers it made on the way are dropped with it.</summary>
   private string? Attempted(System.Func<string> step) {

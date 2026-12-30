@@ -180,7 +180,10 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
     static string Problem(ProcessResult translated) => FirstProblem(translated.TimedOut ? "the translation timed out" : translated.StandardError + "\n" + translated.StandardOutput, ": error ");
 
     var own = Path.Combine(corpus, "algorithms", relative.Replace('/', Path.DirectorySeparatorChar));
-    var entry = this.Entry(folder, relative, checkable);
+    // A DOS program reflects over nothing: its vectors are code, a driver translated with the file (#2821).
+    var entry = target.Language == "powerbasic"
+      ? KatPowerBasic.Write(folder, corpus, [relative, .. checkable.SelectMany(item => item.Vector.Files).Where(other => other != relative).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)], checkable)
+      : this.Entry(folder, relative, checkable);
     var translated = Translate(entry);
     // A file translated together with the files of its vectors' instances that is refused so is still told apart from one refused on its own (#2439).
     if (translated.ExitCode != 0 && entry != own) {
@@ -207,6 +210,7 @@ public sealed partial class KatHarness(IProcessRunner runner, IReadOnlyList<stri
       "jvm" => this.RunJvm(folder, target, checkable),
       "visualbasic" => this.RunVisualBasic(folder, target, checkable),
       "vbscript" => this.RunVBScript(folder, target, checkable),
+      "powerbasic" => this.RunPowerBasic(folder, target, checkable),
       _ => new(target.Name, KatStage.Translated, $"no test project for {target.Name} yet", 0, [])
     };
   }

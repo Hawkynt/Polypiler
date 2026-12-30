@@ -97,7 +97,7 @@ public sealed class JavaScriptClassImportTests {
   [TestCase("export class P { m() { return 1; } } export function f() { const p = new P(); const g = p.m; return 1; }", "a method taken from its object")]
   [TestCase("export class P { m() { return 1; } } export function f() { const p = new P(); return p.m.bind(p)(); }", "call, apply or bind of a method")]
   [TestCase("export function f() { return this.a; }", "this")]
-  [TestCase("export class P { constructor() { this.a = 1; } } export function f() { const p = new P(); delete p.a; return 1; }", "delete p.a as a statement")]
+  [TestCase("export class P { constructor() { this.a = 1; } } export function f() { const p = new P(); return delete p.a ? 1 : 0; }", "delete")]
   [TestCase("export class P { static { } } export function f() { return 1; }", "a static block")]
   [TestCase("export class P { constructor() { this.a = 1; } } export function f() { return P; }", "the class P used as a value")]
   public void Construct_IsRefusedByName(string source, string what) {
