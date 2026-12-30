@@ -196,7 +196,8 @@ a frozen object of object literals of one shape (`Object.freeze({ HASH: { name: 
 and of an operand with an effect - a call,
 `new`,
 an assignment,
-a step - the operand is evaluated once (#3033);
+a step - the operand is evaluated once (#3033),
+as is one that may throw, a property of what may be null or undefined, alone or behind an effect, whose TypeError is the typeof's (#4205);
 `Object.keys(o)` of an object of a known shape,
 and a loop over it,
 are its keys,
