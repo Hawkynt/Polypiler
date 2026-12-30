@@ -89,7 +89,7 @@ internal sealed partial class PbLowerer {
         return new(arguments.Select(code => (IrExpr)Intrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, new IrConvert(IrType.U16, this.Index(code)))).Aggregate(Concat), PbType.String);
       case "SPACE$":
         Arity(1);
-        return new(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, new IrStrConst(" "), Clamped(Count(0).Expr)), PbType.String);
+        return this.Limited(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, new IrStrConst(" "), Clamped(Count(0).Expr)));
       case "STRING$": {
         Arity(2);
         var count = Clamped(Count(0).Expr);
@@ -97,12 +97,12 @@ internal sealed partial class PbLowerer {
         IrExpr unit = filler.Type.IsString
           ? filler.Expr is IrStrConst { Value.Length: 1 } single ? single : Intrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, Intrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, filler.Expr, Int32(0)))
           : Intrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, new IrConvert(IrType.U16, this.Converted(filler, PbType.Long, at)));
-        return new(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, unit, count), PbType.String);
+        return this.Limited(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, unit, count));
       }
 
       case "REPEAT$":
         Arity(2);
-        return new(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, Text(1).Expr, Clamped(Count(0).Expr)), PbType.String);
+        return this.Limited(Intrinsic(IrIntrinsicOp.StrRepeat, IrType.String, Text(1).Expr, Clamped(Count(0).Expr)));
       case "LEFT$":
         Arity(2);
         return this.CallHelper("PlyLeft", Text(0), Count(1));
@@ -345,7 +345,7 @@ internal sealed partial class PbLowerer {
   /// <summary>The helpers' procedures by name, parsed once.</summary>
   private static Dictionary<string, PbProcedure> HelperProcedures {
     get {
-      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbMemoryHelpers.Source + PbFileHelpers.Source + PbUsingHelpers.Source + PbRuntimeHelpers.Source + PbStringHelpers.Source, _ => null));
+      _helperProgram ??= PbParser.Parse(PbLexer.Tokenize("<helpers>", PbHelpers.Source + PbMemoryHelpers.Source + PbFileHelpers.Source + PbUsingHelpers.Source + PbRuntimeHelpers.Source + PbStringHelpers.Source + PbAsmHelpers.Source, _ => null));
       return _helperProgram.Statements.OfType<PbProcedure>().ToDictionary(procedure => procedure.Name, StringComparer.OrdinalIgnoreCase);
     }
   }

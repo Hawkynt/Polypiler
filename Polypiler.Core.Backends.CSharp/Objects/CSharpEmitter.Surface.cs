@@ -302,11 +302,13 @@ public static partial class CSharpEmitter {
 
     /// <summary>
     /// The modifiers of a global after its visibility: a constant <c>const</c>, a read-only one or an
-    /// array <c>static readonly</c>, any other <c>static</c>.
+    /// array <c>static readonly</c>, a volatile one <c>static volatile</c> where C# takes the modifier
+    /// (#2362), any other <c>static</c>.
     /// </summary>
     private static IReadOnlyList<string> Storage(IrGlobal global) => global.Mutability switch {
       IrGlobalMutability.Constant => ["const"],
       IrGlobalMutability.ReadOnly => ["static", "readonly"],
+      _ when global.IsVolatile => WithVolatile(["static"], true, global.Type),
       _ => global.Type.IsArray ? ["static", "readonly"] : ["static"]
     };
 

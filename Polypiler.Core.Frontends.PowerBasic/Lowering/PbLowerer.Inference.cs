@@ -19,6 +19,84 @@ internal sealed partial class PbLowerer {
   private PbKind InferredKind(PbExpr value) => this.Typed(value);
 
   /// <summary>
+  /// The type of pb36's <c>DIM x = value</c> (#4143), which names none: the one PB-Compiler's binder gives the
+  /// value, <c>42</c> an <c>INTEGER</c>, <c>100000</c> a <c>LONG</c>, <c>K% + 1</c> a <c>LONG</c>, <c>1 / 3</c> a
+  /// <c>SINGLE</c>, a fixed-length string one of its length.
+  /// </summary>
+  private PbTypeRef InferredType(Parsing.PbVariable variable) {
+    var value = variable.Initializer!;
+    var kind = this.InferredKind(value);
+    if (kind is PbKind.Record or PbKind.Asciiz)
+      throw this.Unsupported(variable.At, "DIM x = value of a record or an ASCIIZ string");
+    if (kind != PbKind.Fixed)
+      return new PbTypeRef(kind.ToString().ToUpperInvariant(), null, variable.At);
+    var length = this.Expression(value).Type.Length;
+    this.TakePending();
+    return new PbTypeRef("STRING", new PbInteger(length, "", false, 1, variable.At), variable.At);
+  }
+
+  /// <summary>
+  /// Refuses a <c>DIM x [AS type] = value</c> of a name the body has already, as pbc does: another declaration, a
+  /// parameter, the function itself, or a statement before the <c>DIM</c>, whose value would be another variable's.
+  /// </summary>
+  private void RefuseInitializedTwice(IReadOnlyList<PbStatement> body, PbSignature? signature) {
+    var declared = Walk(body).OfType<PbDim>().Where(dim => dim.Kind != PbDeclareKind.ReDim).SelectMany(dim => dim.Variables).Where(variable => !variable.IsArray).ToList();
+    foreach (var variable in declared.Where(variable => variable.Initializer is not null)) {
+      var isTaken = declared.Count(other => IsSame(other.Name, other.Suffix, variable)) > 1
+        || signature is not null && (signature.IsFunction && string.Equals(signature.Name, variable.Name, StringComparison.OrdinalIgnoreCase)
+          || signature.Parameters.Any(parameter => !parameter.Source.IsArray && IsSame(parameter.Source.Name, parameter.Source.Suffix, variable)))
+        || NamesBefore(body, variable).Any(name => IsSame(name.Name, name.Suffix, variable));
+      if (isTaken)
+        throw this.Unresolved(variable.At, $"the variable '{variable.Name}{variable.Suffix}' is already declared, or named before its DIM with a value");
+    }
+  }
+
+  private static bool IsSame(string name, string suffix, Parsing.PbVariable variable)
+    => suffix == variable.Suffix && string.Equals(name, variable.Name, StringComparison.OrdinalIgnoreCase);
+
+  /// <summary>The scalar names the statements of a body before the <c>DIM</c> of a variable hold, those of its own value among them.</summary>
+  private static IEnumerable<PbName> NamesBefore(IReadOnlyList<PbStatement> body, Parsing.PbVariable variable) {
+    foreach (var statement in Walk(body)) {
+      if (statement is not PbDim dim) {
+        // the condition of LOOP UNTIL and of ELSEIF belongs to a statement that starts before the DIM and stands after it
+        foreach (var name in Read(statement).SelectMany(ScalarNames).Where(name => name.At.File != variable.At.File || name.At.Line <= variable.At.Line))
+          yield return name;
+        continue;
+      }
+
+      foreach (var other in dim.Variables) {
+        var values = other.Bounds.SelectMany(bound => new[] { bound.Lower, bound.Upper }).Append(other.Initializer).Concat(other.Elements ?? []);
+        foreach (var name in values.OfType<PbExpr>().SelectMany(ScalarNames))
+          yield return name;
+        if (other.At == variable.At && IsSame(other.Name, other.Suffix, variable))
+          yield break;
+      }
+    }
+  }
+
+  /// <summary>The names of an expression that are variables by themselves, not an array's or a function's before its parentheses.</summary>
+  private static IEnumerable<PbName> ScalarNames(PbExpr expression)
+    => expression is PbCall { Target: PbName } call ? call.Arguments.SelectMany(ScalarNames) : Children(expression).SelectMany(ScalarNames).Concat(expression is PbName name ? [name] : []);
+
+  /// <summary>The expressions a statement reads or writes, those of the statements for files too.</summary>
+  private static IEnumerable<PbExpr> Read(PbStatement statement) => (statement switch {
+    PbPrint print => Expressions(print).Append(print.File),
+    PbWrite write => write.Items.Append(write.File),
+    PbInputFile input => input.Targets.Append(input.File),
+    PbOpen open => [open.Path, open.Number, open.Length],
+    PbClose close => close.Numbers,
+    PbRecordIo record => [record.File, record.Record, record.Variable],
+    PbGetBytes get => [get.File, get.Count, get.Target],
+    PbPutBytes put => [put.File, put.Value],
+    PbSeek seek => [seek.File, seek.Position],
+    PbKill kill => [kill.Path],
+    PbSetEof end => [end.File],
+    PbRename rename => [rename.From, rename.To],
+    PbRaise raise => [raise.Code],
+    _ => Expressions(statement).Cast<PbExpr?>()
+  }).OfType<PbExpr>();
+
+  /// <summary>
   /// The element type of pb36's <c>DIM a() = { ... }</c> without a type: the widest of its values, each typed as
   /// <c>DIM x = value</c> types it, so <c>{1, 2, 3}</c> is <c>INTEGER</c>, <c>{1, 100000}</c> <c>LONG</c> and
   /// <c>{1, 2.5}</c> <c>DOUBLE</c>; values all strings make a <c>STRING</c> array.

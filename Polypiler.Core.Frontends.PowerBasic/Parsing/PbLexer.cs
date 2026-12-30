@@ -258,6 +258,12 @@ internal sealed class PbLexer {
         if (string.Equals(word, "REM", StringComparison.OrdinalIgnoreCase) && atStart)
           break;
 
+        // ASM is a reserved word: an instruction follows it as it follows !
+        if (string.Equals(word, "ASM", StringComparison.OrdinalIgnoreCase) && atStart && line[at..].TrimStart(' ', '\t') is [>= 'A' and <= 'Z' or >= 'a' and <= 'z', ..] && line[at] is ' ' or '\t') {
+          tokens.Add(Make(PbTokenKind.Asm, word, start) with { Rest = WithoutComment(line[at..]).Trim() });
+          break;
+        }
+
         if (string.Equals(word, "DATA", StringComparison.OrdinalIgnoreCase) && atStart && (at >= line.Length || line[at] is ' ' or '\t')) {
           tokens.Add(Make(PbTokenKind.Data, word, start) with { Rest = DataText(line[at..]) });
           break;

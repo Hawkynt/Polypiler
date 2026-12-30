@@ -172,13 +172,22 @@ records two caveats:
 
 ## Kotlin: when the properties of an object are initialized
 
-Kotlin initializes an `object` and a companion when it is first used, and the properties of the file
-when its class is first used. A property whose initializer is not static - it creates an object,
-calls a method, reads a field or needs statements before its value (#2579) - is assigned by the
-module's initializer instead, in source order, when the module is loaded; so is the one instance of an
-object with supertypes (#2580), before any of those properties. What it computes is the
-same; only a side effect of such an initializer - a write of another object's property, an exception
-it throws - happens at load rather than at the first use. MediaDroyd's initializers have none.
+An `object` and the companion of a class are initialized on their first use, as in Kotlin (#3879). What
+differs:
+
+- The companion of an enum class or an interface, and the one instance of an object with supertypes in
+  every target but C#, are initialized when the module is loaded (#4402, #3967).
+- A `String` or another reference a function reads before its initializer has run is empty text or the
+  start value of its type, where Kotlin reads `null` and throws a `NullPointerException`.
+- `list.map(O::f)` and the other inlined functions initialize `O` at the first element, so not at all for
+  an empty list, where Kotlin does it before the loop.
+- An exception in an initializer is thrown as it is, not as an `ExceptionInInitializerError` (#3968).
+
+## Kotlin: the names of a Properties
+
+`Properties.stringPropertyNames()` gives an unmodifiable set in the JDK, and removing from it throws an
+`UnsupportedOperationException`. The imported set is a copy the program may change, which changes nothing
+of the `Properties` (#4007).
 
 ## Oracle differences
 
