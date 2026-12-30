@@ -64,3 +64,16 @@ Feature: Go backend: loops that append an array
     When it is translated to Go
     Then the package does not contain "encoding/binary"
     And "f" of 0 is 4012 and of 1 is 4013
+
+  Scenario: The copy of a whole list is Go's own
+    Given the JavaScript source "export function f(n) { const a = []; for (let i = 0; i < (n | 0); i++) a.push(i * 3 + 1); const b = a.slice(); b.push(9); b[0] = 7; let s = a.length; for (let i = 0; i < b.length; i++) s = s * 5 + b[i]; for (let i = 0; i < a.length; i++) s = s * 5 + a[i]; return s; }"
+    When it is translated to Go
+    Then the package contains "slices.Clone("
+    And the package does not contain "2147483647"
+    And "f" of 1 is 346 and of 4 is 11005895
+
+  Scenario: The copy of a part of a list keeps its positions
+    Given the JavaScript source "export function f(n) { const a = []; for (let i = 0; i < (n | 0); i++) a.push(i * 3 + 1); const b = a.slice(1); b.push(9); let s = a.length; for (let i = 0; i < b.length; i++) s = s * 5 + b[i]; return s; }"
+    When it is translated to Go
+    Then the package contains "2147483647"
+    And "f" of 1 is 14 and of 4 is 3234
