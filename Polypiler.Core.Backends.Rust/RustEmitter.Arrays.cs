@@ -285,6 +285,11 @@ public static partial class RustEmitter {
         case IrConditional choice when this.HoldsNew(choice):
           // A temporary borrowed in a branch would not outlive the branch: the choice owns the vector, the borrow takes it all.
           return new RsReference(false, new RsParenthesized(this.Choice(choice, branch => this.Vector(branch, false)))) { Type = array.Type };
+        case IrConditional choice when this.HoldsCell(choice) && mutable:
+          return this.Refuse("an exclusive borrow of a choice between the arrays of two objects");
+        case IrConditional choice when this.HoldsCell(choice):
+          // So would the guard of a field's cell (E0716): the choice owns a copy, which nothing writes through a shared borrow (#3556).
+          return new RsReference(false, new RsParenthesized(this.Choice(choice, branch => this.Vector(branch, false)))) { Type = array.Type };
         case IrConditional choice:
           return this.Choice(choice, branch => this.Borrow(branch, mutable));
         case IrBind bind when !mutable:
@@ -328,6 +333,13 @@ public static partial class RustEmitter {
       IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } => true,
       IrCall call => this._arrays.TryGetValue(call.Function, out var callee) && callee.Result == ArrayHolder.Owned,
       IrConditional choice => this.HoldsNew(choice.WhenTrue) || this.HoldsNew(choice.WhenFalse),
+      _ => false
+    };
+
+    /// <summary>Whether an array expression may borrow the cell of an object's field, whose guard ends with the branch it is made in.</summary>
+    private bool HoldsCell(IrExpr array) => array switch {
+      IrFieldLoad { Target.Type.IsObject: true } load => !this.IsPlain(load.Target.Type),
+      IrConditional choice => this.HoldsCell(choice.WhenTrue) || this.HoldsCell(choice.WhenFalse),
       _ => false
     };
 
@@ -425,6 +437,14 @@ public static partial class RustEmitter {
       if (store.Value is IrBinary { Left: IrArrayLoad self } binary && Same(self.Array, store.Array) && Same(self.Index, store.Index) && store.Index is IrLocalRef or IrConst
         && Compound(binary) is { } op) {
         into.Add(new RsExpressionStatement(new RsAssign(element, op + "=", this.Operand(this.Expression(binary.Right), 2))));
+        return;
+      }
+
+      // The element as the right operand of an operator that commutes, lo[0] = tl + yl + lo[0] of asymmetric/hawk.js's two_sum: the same compound form,
+      // where the other operand has no effect that could write the element.
+      if (store.Value is IrBinary { Right: IrArrayLoad other } swapped && Same(other.Array, store.Array) && Same(other.Index, store.Index) && store.Index is IrLocalRef or IrConst
+        && Compound(swapped) is "&" or "|" or "^" or "+" or "*" && !HasEffect(swapped.Left)) {
+        into.Add(new RsExpressionStatement(new RsAssign(element, Compound(swapped) + "=", this.Operand(this.Expression(swapped.Left), 2))));
         return;
       }
 
@@ -895,10 +915,26 @@ public static partial class RustEmitter {
           continue;
         }
 
-        arguments.Add((mutable ? this.SharedRowLent(call, index, false) : null) ?? this.Borrow(argument, mutable));
+        arguments.Add((mutable ? this.SharedRowLent(call, index, false) : null) ?? this.Borrow(mutable ? argument : this.Uncopied(argument, call.Arguments), mutable));
       }
 
       return arguments;
+    }
+
+    /// <summary>
+    /// The array a whole copy is made of, where the copy is only lent to a callee that reads it (clippy's
+    /// <c>unnecessary_to_owned</c>, asymmetric/hawk.js's <c>instance.Feed(Array.from(block))</c>): a variable the
+    /// function owns or borrows, which nothing but its own name reaches - no field's, no shared one, none
+    /// that may be null - and that no other argument of the call names, so nothing can write it while the
+    /// callee reads it. Any other argument as it is.
+    /// </summary>
+    private IrExpr Uncopied(IrExpr argument, IReadOnlyList<IrExpr> siblings) {
+      if (argument is not IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [IrLocalRef { Local: var local } original] }] }
+        || original.Type != argument.Type || this.IsFieldAlias(local) || this._takenAliases.Contains(local) || this.IsNullableArray(original))
+        return argument;
+
+      var named = siblings.Where(sibling => !ReferenceEquals(sibling, argument)).SelectMany(IrTree.Nodes).Any(node => node is IrLocalRef { Local: var other } && other == local);
+      return named ? argument : original;
     }
 
     /// <summary>

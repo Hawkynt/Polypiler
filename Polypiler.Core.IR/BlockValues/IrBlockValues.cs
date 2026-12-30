@@ -244,8 +244,11 @@ public static class IrBlockValues {
       return IrTree.With(expression, hoisted);
     }
 
-    /// <summary>Whether a node evaluates all its operands, left to right, before it does anything else.</summary>
-    private static bool Ordered(IrExpr expression) => expression is IrCall or IrNew or IrStructNew or IrCollection or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf };
+    /// <summary>
+    /// Whether a node evaluates all its operands, left to right, before it does anything else: a call of a
+    /// function value checks its callee only after its arguments (#3744).
+    /// </summary>
+    private static bool Ordered(IrExpr expression) => expression is IrCall or IrNew or IrStructNew or IrCollection or IrInvoke or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf };
 
     /// <summary>An expression whose block values are calls of lambdas, and whose lambdas hold none.</summary>
     private IrExpr Expression(IrExpr expression) {

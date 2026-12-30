@@ -39,8 +39,14 @@ public static partial class GoEmitter {
     /// <summary>Whether a division (#3856) or a checked operation (#3920) the ranges show not to overflow is Go's own.</summary>
     public bool KnowsRanges { get; init; }
 
+    /// <summary>Whether an index that is a remainder of whole numbers is one of integers (#4168).</summary>
+    public bool NarrowsRemainders { get; init; }
+
     /// <summary>The divisions and checked operations that never overflow, with whether they never trap: a divisor may be 0.</summary>
     private Dictionary<IrExpr, bool> _fitting = [];
+
+    /// <summary>The parts of arrays and views that lie in them, each with its positions (#4066).</summary>
+    private readonly Dictionary<IrExpr, GoPart> _parts = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The helpers and library functions the package carries, their texts still empty; none before <see cref="Module"/> ran.</summary>
     public IReadOnlyList<HelperText> HelperTexts { get; private set; } = [];
@@ -95,15 +101,17 @@ public static partial class GoEmitter {
       this.Reserve();
       this._nulls = GoNullness.Of(module);
       if (this.KnowsRanges)
-        this._fitting = GoKnownBounds.Fitting(module, this._nulls);
+        this._fitting = GoKnownBounds.Fitting(module, this._nulls, this._parts);
 
       this.FindComparedArrays(module);
       this.FindMaps(module);
+      this.FindKinds(module);
       this.FindLibraryClasses(module);
       this.NameTypes(module);
       this.NameFunctions(module);
       this.NameMakers(module);
       this.NameUnions(module);
+      this.NameKinds();
       foreach (var constant in module.Constants)
         this._constants[constant.Name] = this.Take(GoNaming.Mixed(constant.Name, false));
 
@@ -114,6 +122,7 @@ public static partial class GoEmitter {
       var declarations = new List<GoDecl>();
       declarations.AddRange(this.TypeDeclarations(module));
       declarations.AddRange(this.UnionDeclarations());
+      declarations.AddRange(this.KindDeclarations());
       declarations.AddRange(module.Constants.Select(this.Constant));
       this._function = GoNullness.Package;
       declarations.AddRange(module.Globals.Select(this.Global));
@@ -157,7 +166,7 @@ public static partial class GoEmitter {
 
       header.AddRange(FloatManifest.Lines(module, mode, Runtime));
       header.AddRange(ImplementationSources.Notices(module.Implementations.Select(pair => pair.Implementation).Concat(module.Inlined)));
-      return new GoFile(header, package, [], [.. declarations, .. helpers]);
+      return new GoFile(header, package, [], this.TypedNulls([.. declarations, .. helpers]));
     }
 
     /// <summary>
@@ -330,6 +339,9 @@ public static partial class GoEmitter {
           return this.OptionalTypeOf(held);
         case { IsStruct: true, Declaration: { } declaration } when this._types.TryGetValue(declaration, out var name):
           return new GoIdent(name);
+        case { IsVariant: true }:
+        case { IsObject: true } when IsRoot(type):
+          return new GoIdent("any");
         case { IsObject: true } when IsError(type):
           return new GoIdent("error");
         case { IsObject: true, Declaration: { } declaration } when IsClass(declaration) && this._types.TryGetValue(declaration, out var name):
