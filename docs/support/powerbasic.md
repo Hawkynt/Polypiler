@@ -387,6 +387,19 @@ a loop or a new array (#3587):
 `ToArray` a copy of the part,
 each part tested as `AsSpan` tests it;
 an array that a call in the operation may replace in its field is held first.
+A regular expression that tests one character class - `^[...]*$`,
+`^[...]+$`,
+`^[...]{n,}$` or a class anywhere,
+also ignoring case - is `PlyAllIn%` or `PlyAnyIn%` over the units of the class,
+at most 200 of them,
+any other pattern being refused by name (#3742).
+ECMA-262's `parseInt` is `PlyParseInt#`,
+the nearest double for the radixes 2,
+4,
+8,
+10,
+16 and 32,
+and `PlyParseRadix#` with V8's approximation for any other (#3742).
 Refused with PLY1250-PLY1265:
 records,
 an interface implemented in two hierarchies,
