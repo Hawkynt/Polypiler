@@ -207,8 +207,9 @@ public sealed class CppFillCountTests {
   [TestCase("int rounds = 0;", "int rounds = 0; double[] more = { 1, 2 }; foreach (double one in more) rounds -= (int)one / 2;", "i32")]
   [TestCase("double take = System.Math.Min(this._size - this._pending, total - offset);", "double take = System.Math.Min(this._size - this._pending, total - offset); double other = 0; double both = other = take; offset += both - other;", "i32")]
   public void AClassOfCSharp_HasTheSameCounts(string part, string other, string type) {
-    Assert.That(Sharp, Does.Contain(part));
-    var module = ImportCSharp(part.Length == 0 ? Sharp : Sharp.Replace(part, other, StringComparison.Ordinal));
+    var source = part.Length == 0 ? Sharp : Sharp.Replace(part, other, StringComparison.Ordinal);
+    Assert.That(source == Sharp, Is.EqualTo(part.Length == 0), "the part is in the source");
+    var module = ImportCSharp(source);
     var (counted, counts) = CppFillCounts.Run(module);
     Assert.That(IrVerifier.Verify(counted), Is.Empty);
     var name = module.Functions.Single(function => function.Name.EndsWith("F", StringComparison.Ordinal)).Name;
