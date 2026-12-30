@@ -33,7 +33,7 @@ internal sealed class GoHandedLists {
 
     // From all parameters down to those every call agrees on: a function that calls itself gives the list it got.
     var known = candidates.Select(place => (place.Function, place.Parameter, place.Index, Calls: calls(place.Function.Name))).Where(place => place.Calls is { Count: > 0 }).ToList();
-    var handed = new Dictionary<string, HashSet<(IrExpr Call, int Index)>>(StringComparer.Ordinal);
+    var handed = new Dictionary<string, IReadOnlyList<(IrExpr Call, int Index)>>(StringComparer.Ordinal);
     var asked = module.Functions.ToList();
     while (asked.Count > 0) {
       foreach (var function in asked)

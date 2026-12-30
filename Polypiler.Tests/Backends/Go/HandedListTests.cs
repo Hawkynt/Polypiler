@@ -35,6 +35,7 @@ public sealed class HandedListTests {
   public void AListHandedOn_StaysPrivate() => Assert.Multiple(() => {
     Joins(Run + "static void Twice(List<byte> o, byte[] d, int n) { o.Add(1); Run(o, d, 0, n); Run(o, d, n, n); } public static int F(byte[] d, int n) { var o = new List<byte>(); Twice(o, d, n); return o.Count; }", "through a second function");
     Joins(Run + "public static int F(byte[] d, int n) { var o = new List<byte>(); for (int k = 0; k < 3; k++) if (k != n) Run(o, d, k, n); return o.Count; }", "in a loop and a branch");
+    Joins(Run + "public static int F(byte[] d, int n) { var o = new List<byte>(); Run(o, d, 1, n); Run(o, d, 1, n); return o.Count; }", "two calls of the same text");
     Joins("static void Run(List<byte> o, byte[] d, int p, int n) { for (int i = 0; i < n; i++) o.Add(d[p + i]); if (n > 1) Run(o, d, p, n - 1); } public static int F(byte[] d, int n) { var o = new List<byte>(); Run(o, d, 0, n); return o.Count; }", "a function that calls itself");
     Joins(Run + "public static int F(byte[] d, int n) { try { var o = new List<byte>(); Run(o, d, 0, n); return o.Count; } catch (IndexOutOfRangeException) { return -1; } }", "the handler cannot name the list");
     Joins(Run + "public static List<byte> F(byte[] d, int n) { var o = new List<byte>(); Run(o, d, 0, n); return o; }", "given back behind the call");

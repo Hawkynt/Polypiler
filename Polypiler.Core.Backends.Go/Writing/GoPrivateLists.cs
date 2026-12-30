@@ -17,13 +17,13 @@ internal static class GoPrivateLists {
   /// <param name="function">The function.</param>
   /// <param name="given">The parameters that are private lists when the function starts.</param>
   /// <param name="isLent">Whether a call leaves the list it gives a parameter to the caller alone.</param>
-  public static (HashSet<IrStmt> Appends, HashSet<(IrExpr Call, int Index)> Handed) Appends(IrFunction function, IEnumerable<IrLocal> given, Func<IrExpr, int, bool> isLent) {
+  public static (HashSet<IrStmt> Appends, IReadOnlyList<(IrExpr Call, int Index)> Handed) Appends(IrFunction function, IEnumerable<IrLocal> given, Func<IrExpr, int, bool> isLent) {
     var found = new Found(new(ReferenceEqualityComparer.Instance), [], isLent);
     foreach (var parameter in given)
       found.Collect(function.Body.Statements, parameter);
 
     found.Visit(function.Body);
-    return (found.Appends, [.. found.Handed]);
+    return (found.Appends, found.Handed);
   }
 
   /// <summary>
