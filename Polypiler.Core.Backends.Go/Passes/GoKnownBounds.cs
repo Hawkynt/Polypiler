@@ -15,7 +15,7 @@ namespace Polypiler.Core.Backends.Go.Passes;
 /// of a part of a string. The answer comes from the intervals of the operands, or from what the range and
 /// relational analyses know in front of the statement.
 /// </summary>
-public sealed class GoKnownBounds {
+public sealed partial class GoKnownBounds {
 
   /// <summary>The most statements an analysis visits: one repeats a loop for every pass over the loops around it.</summary>
   private const long Budget = 20_000;
@@ -46,17 +46,21 @@ public sealed class GoKnownBounds {
     this._held = [.. blocks.SelectMany(block => block.Statements).OfType<IrDeclare>().Where(declaration => declaration.Initializer is { } value && IsLength(value) && written.GetValueOrDefault(declaration.Local) == 1).Select(declaration => declaration.Local)];
   }
 
+  /// <summary>Whether remainders of doubles are looked at too, <see cref="GoIntegerRemainders"/>.</summary>
+  private bool _narrows;
+
   /// <summary>The module without the bounds whose answer is known.</summary>
   /// <param name="module">The module.</param>
+  /// <param name="narrows">Whether a remainder of whole numbers whose divisor always is above 0 becomes one of integers as well (O0030, #4168).</param>
   /// <returns>The module rebuilt, or itself where it has none.</returns>
-  public static IrModule Run(IrModule module) {
+  public static IrModule Run(IrModule module, bool narrows = false) {
     ArgumentNullException.ThrowIfNull(module);
     var nulls = new Lazy<GoNullness>(() => GoNullness.Of(module));
     var functions = module.Functions.Select(function => {
-      if (!IrTree.Nodes(function.Body).Any(node => node is IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Type.IsInteger: true }))
+      if (!IrTree.Nodes(function.Body).Any(node => node is IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Type.IsInteger: true } || (narrows && GoIntegerRemainders.IsCandidate(node))))
         return function;
 
-      var body = new GoKnownBounds(function, nulls).Block(function.Body, true);
+      var body = new GoKnownBounds(function, nulls) { _narrows = narrows }.Block(function.Body, true);
       return ReferenceEquals(body, function.Body) ? function : function with { Body = body };
     }).ToList();
     return Same(functions, module.Functions) ? module : module with { Functions = functions };
@@ -69,13 +73,23 @@ public sealed class GoKnownBounds {
   /// </summary>
   /// <param name="module">The module as it is written.</param>
   /// <param name="nulls">Which strings of it may be <c>null</c>.</param>
+  /// <param name="parts">Takes the parts of arrays and views that lie in them (#4066).</param>
   /// <returns>The operations by their nodes, <see langword="true"/> for one that never traps; one that stands in several places is there where it holds in all of them.</returns>
-  internal static Dictionary<IrExpr, bool> Fitting(IrModule module, GoNullness nulls) {
+  internal static Dictionary<IrExpr, bool> Fitting(IrModule module, GoNullness nulls, Dictionary<IrExpr, GoPart> parts) {
     var found = new Dictionary<IrExpr, bool>(ReferenceEqualityComparer.Instance);
     var open = new HashSet<IrExpr>(ReferenceEqualityComparer.Instance);
-    foreach (var function in module.Functions.Where(function => IrTree.Nodes(function.Body).Any(node => IsDivision(node) || IsChecked(node)))) {
+    foreach (var function in module.Functions.Where(function => IrTree.Nodes(function.Body).Any(node => IsDivision(node) || IsChecked(node) || IsPart(node)))) {
       var bounds = new GoKnownBounds(function, new(() => nulls));
       bounds._asked = (operation, point) => {
+        if (IsPart(operation)) {
+          // One that stands in several places is there where it is the same in all of them.
+          if (bounds.PartOf(operation, point) is { } part && parts.GetValueOrDefault(operation, part) == part)
+            parts[operation] = part;
+          else
+            open.Add(operation);
+          return;
+        }
+
         if (bounds.Fits(operation, point) is { } neverTraps)
           found[operation] = neverTraps && found.GetValueOrDefault(operation, true);
         else
@@ -84,8 +98,10 @@ public sealed class GoKnownBounds {
       bounds.Block(function.Body, true);
     }
 
-    foreach (var operation in open)
+    foreach (var operation in open) {
       found.Remove(operation);
+      parts.Remove(operation);
+    }
 
     return found;
   }
@@ -161,16 +177,29 @@ public sealed class GoKnownBounds {
   }
 
   private IrExpr Expression(IrExpr expression, ProgramPoint? point) {
+    // From the outside in: what a remainder is converted to says more than the remainder.
+    if (this._narrows && this.Narrowed(expression, point) is { } narrowed)
+      expression = narrowed;
+
     if (expression is IrLambda lambda)
       return this.Block(lambda.Body, false) is var body && ReferenceEquals(body, lambda.Body) ? lambda : lambda with { Body = body };
 
-    if (this._asked is { } asked && (IsDivision(expression) || IsChecked(expression)))
+    if (this._asked is { } asked && (IsDivision(expression) || IsChecked(expression) || IsPart(expression)))
       asked(expression, point);
+
+    if (this._asked is null && IsReadable(expression))
+      return this.Unclamped(expression, point);
 
     var operands = IrTree.Operands(expression);
     var written = operands.Select(operand => this.Expression(operand, point)).ToList();
     if (!Same(written, operands))
       expression = IrTree.With(expression, written);
+
+    // What is left of the end behind a start of 0.
+    if (this._whole is not null && expression is IrBinary { Op: IrBinaryOp.Subtract, Left: var kept, Right: var none } && IsZero(none))
+      return kept;
+    if (this.Decided(expression, point) is { } decided)
+      return decided;
 
     return expression is IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max, Type.IsInteger: true } bound ? this.Chosen(bound, point) ?? bound : expression;
   }
@@ -187,7 +216,7 @@ public sealed class GoKnownBounds {
 
   /// <summary>Whether an expression has no effect and never traps.</summary>
   private bool IsIdle(IrExpr expression)
-    => expression is IrIntrinsic { Op: IrIntrinsicOp.StrLength, Arguments: [IrLocalRef text] } ? !this._mayBeNull(text.Local) : IrPurity.IsTrapFreeNode(expression) && IrPurity.Operands(expression).All(this.IsIdle);
+    => (this._whole is { } whole && IsLengthOf(expression, whole)) || (expression is IrIntrinsic { Op: IrIntrinsicOp.StrLength, Arguments: [IrLocalRef text] } ? !this._mayBeNull(text.Local) : IrPurity.IsTrapFreeNode(expression) && IrPurity.Operands(expression).All(this.IsIdle));
 
   /// <summary>Whether one integer is never above another.</summary>
   private bool Holds(IrExpr low, IrExpr high, ProgramPoint? point) {

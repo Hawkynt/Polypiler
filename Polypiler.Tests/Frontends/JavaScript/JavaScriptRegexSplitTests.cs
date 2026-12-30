@@ -25,6 +25,7 @@ public sealed class JavaScriptRegexSplitTests {
     /** @returns {string} */ export function none() { return show("abc".split(/\s+/)); }
     /** @returns {string} */ export function empty() { return show("".split(/\s+/)); }
     /** @returns {string} */ export function only() { return show("   ".split(/\s+/)); }
+    /** @returns {string} */ export function points() { return show("a,b;;\u{1F600},c".split(/[,;]/u)); }
     """;
 
   /// <summary>
@@ -37,6 +38,7 @@ public sealed class JavaScriptRegexSplitTests {
   [TestCase("none", "1:[abc]")]
   [TestCase("empty", "1:[]")]
   [TestCase("only", "2:[][]")]
+  [TestCase("points", "5:[a][b][][\U0001F600][c]")]
   public void SplitByAClassOfCodeUnits_GivesThePiecesBetweenTheMatches(string function, string node) {
     var imported = JavaScriptFrontend.Import("split.mjs", Source);
     Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
@@ -48,6 +50,7 @@ public sealed class JavaScriptRegexSplitTests {
 
   /// <summary>Error paths: a pattern of more than one class, and a limit beside a regular expression, stay refused.</summary>
   [TestCase("\"a1b\".split(/[0-9][a-z]/)", "matches more than one class of code units")]
+  [TestCase("\"a b\".split(/\\p{L}/u)", "matches more than one class of code units")]
   [TestCase("\"a b\".split(/\\s+/, 1)", "split with a regular expression")]
   public void OtherPatterns_AreRefused(string call, string named) {
     var imported = JavaScriptFrontend.Import("split.mjs", $"/** @returns {{number}} */ export function f() {{ return {call}.length; }}\n");

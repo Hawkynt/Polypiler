@@ -72,7 +72,7 @@ internal sealed class GeneratedCSharp {
   private static readonly Lazy<MetadataReference[]> _libraries = new(() => [
     .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
       .Where(path => Path.GetFileName(path) is "System.Runtime.dll" or "System.Linq.dll" or "System.Collections.dll")
-      .Select(path => MetadataReference.CreateFromFile(path))
+      .Select(RuntimeReferences.Of)
   ]);
 
   private static byte[] Build(string source, bool checkOverflow, bool fullyOptimized, IReadOnlyList<MetadataReference>? libraries = null) {
@@ -91,14 +91,15 @@ internal sealed class GeneratedCSharp {
       "Generated" + Guid.NewGuid().ToString("N"),
       [tree],
       // The BCL, the console, and the assemblies for arbitrary-precision integers and regular expressions.
-      [MetadataReference.CreateFromFile(typeof(object).Assembly.Location), MetadataReference.CreateFromFile(typeof(System.Numerics.BigInteger).Assembly.Location),
-        MetadataReference.CreateFromFile(typeof(Console).Assembly.Location),
-        MetadataReference.CreateFromFile(typeof(System.Text.RegularExpressions.Regex).Assembly.Location),
-        MetadataReference.CreateFromFile(typeof(System.Security.Cryptography.RandomNumberGenerator).Assembly.Location),
-        MetadataReference.CreateFromFile(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(object).Assembly.Location)!, "System.Runtime.dll")), .. libraries ?? []],
+      [RuntimeReferences.Of(typeof(object).Assembly.Location), RuntimeReferences.Of(typeof(System.Numerics.BigInteger).Assembly.Location),
+        RuntimeReferences.Of(typeof(Console).Assembly.Location),
+        RuntimeReferences.Of(typeof(System.Text.RegularExpressions.Regex).Assembly.Location),
+        RuntimeReferences.Of(typeof(System.Security.Cryptography.RandomNumberGenerator).Assembly.Location),
+        RuntimeReferences.Of(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(object).Assembly.Location)!, "System.Runtime.dll")), .. libraries ?? []],
       new CSharpCompilationOptions(
         OutputKind.DynamicallyLinkedLibrary,
         optimizationLevel: OptimizationLevel.Release,
+        concurrentBuild: false,
         checkOverflow: checkOverflow,
         warningLevel: 9999,
         // Pointer code (#1331) is unsafe; its header asks the consuming project for AllowUnsafeBlocks.
@@ -139,6 +140,7 @@ internal sealed class GeneratedCSharp {
       new CSharpCompilationOptions(
         OutputKind.DynamicallyLinkedLibrary,
         optimizationLevel: OptimizationLevel.Release,
+        concurrentBuild: false,
         generalDiagnosticOption: ReportDiagnostic.Error,
         warningLevel: 9999,
         allowUnsafe: true));

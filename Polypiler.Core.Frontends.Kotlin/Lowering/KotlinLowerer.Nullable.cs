@@ -21,6 +21,9 @@ internal sealed partial class KotlinLowerer {
     if (!value.Type.IsOptional)
       return value;
 
+    if (this._unprovenValues.Contains(value))
+      return this.Tested(value);
+
     var unwrapped = new IrUnwrap(value);
     return this.IsChar(value) ? this.Char(unwrapped) : unwrapped;
   }
@@ -152,9 +155,13 @@ internal sealed partial class KotlinLowerer {
     if (!value.Type.IsOptional)
       return value;
 
-    var result = new IrCoalesce(value, new IrThrowExpression(value.Type.Underlying!, this.NewException(IrExceptionClass.NullReferenceException, new IrStrConst("null"))));
+    var result = this.Tested(value);
     return this.IsChar(value) ? this.Char(result) : result;
   }
+
+  /// <summary>The value a nullable value holds, or the throw of a <c>NullPointerException</c>.</summary>
+  private IrCoalesce Tested(IrExpr value)
+    => new(value, new IrThrowExpression(value.Type.Underlying!, this.NewException(IrExceptionClass.NullReferenceException, new IrStrConst("null"))));
 
   /// <summary>
   /// <c>==</c>, <c>!=</c>, <c>===</c> and <c>!==</c> where an operand is nullable: two that hold none
