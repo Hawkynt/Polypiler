@@ -21,7 +21,7 @@ internal sealed partial class Lowering {
   /// <summary>Whether a call is <c>d.TryGetValue(k, out …)</c> of a dictionary, with its parts.</summary>
   private bool IsLookup(InvocationExpressionSyntax invocation, out ExpressionSyntax dictionary, out ExpressionSyntax key, out ExpressionSyntax output, out IrType map) {
     (dictionary, key, output, map) = (invocation, invocation, invocation, IrType.Void);
-    if (invocation is not { Expression: MemberAccessExpressionSyntax { Name.Identifier.Text: "TryGetValue" } member, ArgumentList.Arguments: [{ NameColon: null } first, { RefKindKeyword.RawKind: (int)SyntaxKind.OutKeyword } second] }
+    if (invocation is not { Expression: MemberAccessExpressionSyntax { Name.Identifier.Text: "TryGetValue" } member, ArgumentList.Arguments: [var first, { RefKindKeyword.RawKind: (int)SyntaxKind.OutKeyword } second] }
         || this.CollectionOf(member.Expression) is not { Kind: IrTypeKind.Map } owner)
       return false;
 
@@ -158,7 +158,7 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether the values of a dictionary may be <c>null</c>, as its type states them or leaves open.</summary>
   private bool MayHoldNull(ExpressionSyntax dictionary)
-    => model.GetTypeInfo(dictionary).Type is not INamedTypeSymbol { TypeArgumentNullableAnnotations: [_, NullableAnnotation.NotAnnotated] };
+    => ((INamedTypeSymbol)model.GetTypeInfo(dictionary).Type!).TypeArgumentNullableAnnotations[1] != NullableAnnotation.NotAnnotated;
 
   /// <summary>Whether .NET sets a value of a type to a <c>null</c> for a missing key that nothing here could read.</summary>
   private bool IsNulled(IrType value) => value.IsString || value.IsArray || value.IsCollection || this.IsHeldValue(value);
@@ -206,7 +206,9 @@ internal sealed partial class Lowering {
 
     // What the truth value of the expression, true or false, tells of the key; and whether it was found behind the statement.
     var (whenTrue, whenFalse, isBehind) = (true, false, false);
-    for (SyntaxNode child = lookup; child.Parent is { } parent; child = parent) {
+    SyntaxNode child = lookup;
+    while (true) {
+      var parent = child.Parent!;
       var isRead = parent.Contains(read);
       switch (parent) {
         case ParenthesizedExpressionSyntax:
@@ -244,9 +246,9 @@ internal sealed partial class Lowering {
           (whenTrue, whenFalse, isBehind) = (false, false, false);
           break;
       }
-    }
 
-    return false;
+      child = parent;
+    }
   }
 
   /// <summary>The operands of <c>a &amp;&amp; b &amp;&amp; c</c>, in their order, or the condition itself.</summary>

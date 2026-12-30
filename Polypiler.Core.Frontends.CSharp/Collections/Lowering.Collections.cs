@@ -317,8 +317,8 @@ internal sealed partial class Lowering {
     }
 
     List<ExpressionSyntax> also = [];
-    if (!negated && conditional.Else is null && AllOf(condition).ToList() is [var first, .. { Count: > 0 } rest])
-      (condition, also) = (first, rest);
+    if (!negated && conditional.Else is null)
+      (condition, also) = (AllOf(condition).First(), [.. AllOf(condition).Skip(1)]);
 
     if (Bare(condition) is not InvocationExpressionSyntax invocation || !this.IsLookup(invocation, out var dictionary, out var key, out var output, out var map))
       return false;

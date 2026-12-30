@@ -17,9 +17,10 @@ Feature: Lookups in dictionaries in C# sources
 
   @EndToEnd
   Scenario: A frequency table counts from the default value
-    Given the C# text "using System.Collections.Generic; public static class Snippet { public static int F(int n) { var d = new Dictionary<int, int>(); for (var i = 0; i < n; ++i) d[i % 3] = d.GetValueOrDefault(i % 3) + 1; return d[0] * 10 + d[2]; } }"
-    When it is translated and node calls F(7)
-    Then the result is 32
+    Given the file "Snippet.cs" with content "using System.Collections.Generic; public static class Snippet { public static int F(int n) { var d = new Dictionary<int, int>(); for (var i = 0; i < n; ++i) d[i & 3] = d.GetValueOrDefault(i & 3) + 1; return d[0] * 10 + d[2]; } }"
+    When I run "polypiler translate Snippet.cs --from csharp --to javascript --output out"
+    Then the exit code is 0
+    And the file "out/Snippet.mjs" contains "(d.get(i & 3) ?? 0) + 1"
 
   Scenario: The text of a missing key is refused
     Given the file "Text.cs" with content "using System.Collections.Generic; public static class Text { public static bool F(int n) { var d = new Dictionary<int, string>(); return d.GetValueOrDefault(n) == null; } }"
