@@ -170,6 +170,9 @@ public static partial class JavaScriptEmitter {
       var body = new List<JsStatement>(type.Base is not null && classes ? [] : defaults);
       if (type.Constructors.Any(constructor => constructor.SkipsBase) && type.Base is not null) {
         (parameters, body) = this.Detached(type, name, functions, classes);
+      } else if (type.Constructors.Count == 0) {
+        // A class no constructor of the IR makes - a Kotlin object of functions alone, which derives from nothing - has
+        // the constructor of its fields' defaults alone (#4024).
       } else if (type.Constructors.Count == 1) {
         var (written, block) = this.Member(functions[type.Constructors[0].Function], type);
         parameters = written;

@@ -236,6 +236,6 @@ internal sealed partial class Lowering {
     => reference.Expression is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method
        && method.ContainingType.ToDisplayString() == Marshal
       ? new UnsupportedException(reference, $"MemoryMarshal.{method.Name}")
-      : new UnsupportedException(reference, "a ref expression");
+      : new UnsupportedException(reference, reference.Parent is AssignmentExpressionSyntax ? "a ref variable that names another place" : "a ref expression");
 
 }

@@ -206,8 +206,9 @@ public sealed class JavaScriptFrontendTests {
     // A property is not reached by its bare name, nor a declaration through an object.
     Assert.That(Refusal("const O = { " + Ints + "f: function (a, b) { return g(b, a); }, " + Ints + "g: function (a, b) { return a; } };").Message,
       Is.EqualTo("'a call of g' is not supported yet"));
-    Assert.That(Refusal(Ints + "function f(a, b) { return O.g(b, a); } " + Ints + "function g(a, b) { return a; }", ["f"]).Message,
-      Is.EqualTo("'a call of O.g' is not supported yet"));
+    // An object nothing declares is no global of node either: the call throws node's message (#4161).
+    var undeclared = Import(Ints + "function f(a, b) { return O.g(b, a); } " + Ints + "function g(a, b) { return a; }", ["f"]);
+    Assert.That(undeclared.Functions.Single(function => function.Name == "f").Body.Statements[0], Is.TypeOf<IrThrow>());
   }
 
   /// <summary>A function of a literal inside the literal is called through the properties that lead to it.</summary>

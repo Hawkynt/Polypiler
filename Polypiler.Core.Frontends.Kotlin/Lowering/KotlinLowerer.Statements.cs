@@ -388,6 +388,10 @@ internal sealed partial class KotlinLowerer {
       case KCall { Callee: KName { Name: ("require" or "check") and var named } } call when call.Arguments.Count == 1 && !this.DeclaresFunction(named):
         this.Requirement(call, into);
         return;
+      case KCall { Callee: KName { Name: ("requireNotNull" or "checkNotNull") and var named } } call
+        when call.Arguments.Count == 1 && call.Arguments[0] is not (KNamedArgument or KSpread) && !this.DeclaresFunction(named):
+        this.RequiredStatement(call, into);
+        return;
       case KCall { Callee: KName { Name: "repeat" }, Trailing: { } body } call when call.Arguments.Count == 1:
         this.Repeat(call, body, into);
         return;
@@ -578,6 +582,9 @@ internal sealed partial class KotlinLowerer {
 
       return (variable.Local.Type, value => new IrAssign(variable.Local, value));
     }
+
+    if (this.ReceiverHas(name) is not null)
+      throw Refuse(KotlinFrontend.Function, name, $"the assignment to '{name.Name}' of the receiver of an extension is outside the imported subset");
 
     if (this.PropertyPlace(name) is { } place)
       return place;

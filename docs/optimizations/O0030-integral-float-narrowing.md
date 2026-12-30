@@ -297,9 +297,12 @@ iconst_m1; istore_2; iload_1; …; ifle; getstatic K; iload_1; iaload; goto; ico
 
 Java code may give a public method any number, so its signature stays. The calls inside the module go to a copy of it,
 `<name>$whole`, where that takes or gives an integer in place of a `double`
-([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `JvmWholeCopies.cs`). A static method has one, and one called on the
-caller's own object that no class overrides; a constructor, a method that calls its base class and a function of more than
-500 nodes have none. What a public method calls with numbers of others has a copy too, so that those numbers do not
+([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `JvmWholeCopies.cs`). A static method has one, and one that no
+class overrides, called on the caller's own object or on one the caller made: `new Finder(n).at(p)`, or a variable that every
+declaration gives a `new` and nothing else writes ([#4225](https://github.com/Hawkynt/Polypiler/issues/4225)). Any other object
+may be `null`, which java checks where it calls the method itself. Where the calls on objects others made give a method fractions, its copy is there for
+the calls of the class itself alone. A constructor, a method that calls its base class and a
+function of more than 500 nodes have none. What a public method calls with numbers of others has a copy too, so that those numbers do not
 reach the calls of the module.
 
 ```text
@@ -314,6 +317,21 @@ read-only, and those whose names are words in capitals, as JavaScript marks a co
 fields of the type they had; Java code that writes another number to one of them gets the whole part of it where the module
 expects an integer. A name with a single capital letter, such as `X`, may be a coordinate and is not followed, nor is a
 property or a field of a record.
+
+It also follows the fields of a class of which the module only ever sees objects it has made itself
+([#4244](https://github.com/Hawkynt/Polypiler/issues/4244), `JvmOwnObjects.cs`), such as the match a finder returns:
+`const m = finder.find(p); p += m.length;`. Java code gets such an object only when the module is done with it, so what it
+writes there is never read. No field, global, array, lambda or generator holds one, no public function and no method takes
+one, and the class has no base, no derived class, no interface, no property and no instance method. What a `new` passes to a
+constructor that stores it as it is counts as stored, and what a function only others call puts into an object it only
+returns does not: that number goes back to them.
+
+```text
+// xpress: the call of findMatch in compressChunk, before
+invokevirtual HashChainMatchFinder.findMatch:(Lxpress$ByteList;DIII)LXpressMatch;
+// after
+invokestatic findMatch$whole:(LHashChainMatchFinder;Lxpress$ByteList;IIII)LXpressMatch;
+```
 
 ## What it does
 
