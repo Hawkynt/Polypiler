@@ -52,7 +52,8 @@ public sealed class JvmConversionCallTests {
 
   private static IEnumerable<IrExpr> Nodes(IrModule module) => module.Functions.Where(function => function.Name == "f").SelectMany(function => IrTree.Nodes(function.Body));
 
-  private static bool Calls(IrModule module) => Nodes(module).OfType<IrCall>().Any(call => call.Function == "conv");
+  /// <summary>Whether <c>f</c> calls the conversion, or its copy for whole numbers (#3957).</summary>
+  private static bool Calls(IrModule module) => Nodes(module).OfType<IrCall>().Any(call => call.Function is "conv" or "conv$whole");
 
   private static bool HasFloats(IrModule module) => Nodes(module).Any(node => node.Type == IrType.F64);
 
@@ -79,7 +80,13 @@ public sealed class JvmConversionCallTests {
     Assert.That(HasFloats(legal), Is.False, what);
   }
 
-  private static void Stays(IrModule module, string what) => Assert.That(Calls(Checked(module)), Is.True, what);
+  /// <summary>Holds a module whose call is no conversion: O0006 may write it in place, once the function takes an integer (#3957).</summary>
+  private static void Stays(IrModule module, string what) {
+    Checked(module);
+    Assert.That(Calls(Legal(module, _uncalled)), Is.True, what);
+  }
+
+  private static readonly TargetPassOptions _uncalled = new() { Disabled = new HashSet<string> { "O0006" } };
 
   /// <summary>Test design 1 and 2.</summary>
   [Test, Category("Slow")]
@@ -147,7 +154,7 @@ public sealed class JvmConversionCallTests {
     Stays(Module(Function("conv", IrType.U32, [_v], new IrAssign(_v, F64(1)), new IrReturn(Unsigned(ToInt32(R(_v))))), _sum), "writes it");
     Stays(Module(Function("conv", IrType.I32, [_v, _w], new IrReturn(ToInt32(R(_v)))), _sum, _sum), "takes two");
     // O0006 writes a function of integers that is no more than one operator (#3652); O0030 leaves it.
-    Assert.That(Calls(Legal(Module(Function("conv", IrType.I32, [_i], new IrReturn(R(_i))), R(_i)), new TargetPassOptions { Disabled = new HashSet<string> { "O0006" } })), Is.True, "takes an integer");
+    Assert.That(Calls(Legal(Module(Function("conv", IrType.I32, [_i], new IrReturn(R(_i))), R(_i)), _uncalled)), Is.True, "takes an integer");
   });
 
   /// <summary>Test design 6: the number that does not fit traps where the call did.</summary>

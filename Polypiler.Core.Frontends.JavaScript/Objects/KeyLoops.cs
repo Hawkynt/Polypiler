@@ -41,6 +41,34 @@ internal sealed record KeyLoop(Identifier Key, Expression Object, Node Body) {
   public bool Jumps => Lowering.Contains(this.Body, node => node is ReturnStatement or BreakStatement or ContinueStatement or YieldExpression or AwaitExpression);
 
   /// <summary>
+  /// Whether the body does nothing but copy the keys, <c>r[key] = o[key]</c>, under a condition that changes nothing or none: a
+  /// key the object lacks then leaves undefined in the copy, which reads as the key it lacks.
+  /// </summary>
+  public bool CopiesOnly => this.Body is Expression body ? this.Copies(body) : !Lowering.Contains(this.Body, node => node switch {
+    ExpressionStatement { Expression: var effect } => !this.Copies(effect),
+    AssignmentExpression assignment => !this.Copies(assignment),
+    CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: "includes" or "indexOf" or "startsWith" or "endsWith" } } } => false,
+    CallExpression or NewExpression or UpdateExpression => true,
+    _ => false
+  });
+
+  private bool Copies(Expression effect) => this.Object is Identifier { Name: var from } && effect is AssignmentExpression {
+    Operator: Acornima.Operator.Assignment,
+    Left: MemberExpression { Computed: true, Object: Identifier, Property: Identifier { Name: var stored } },
+    Right: MemberExpression { Computed: true, Object: Identifier { Name: var read }, Property: Identifier { Name: var taken } }
+  } && stored == this.Key.Name && taken == stored && read == from;
+
+  /// <summary>
+  /// The key that some objects of the classes may lack or list at another place, and why, as a refusal names it: one a store adds
+  /// outside the constructor (#2378) or a <c>delete</c> removes, which a store then adds behind the others (#3834); <see langword="null"/> for none.
+  /// </summary>
+  public static string? Uncertain(IEnumerable<ClassModel> classes) {
+    var fields = classes.SelectMany(type => type.Keys.Select(type.Field)).OfType<ClassField>().ToList();
+    return fields.Find(field => field.IsLate) is { } late ? $"{late.Key}, a store adds to some of the objects"
+      : fields.Find(field => field.Deletable) is { } gone ? $"{gone.Key}, a delete may remove" : null;
+  }
+
+  /// <summary>
   /// The keys of an object of a type, in the order <c>Object.keys</c> gives them; <see langword="null"/>
   /// for a type of no known shape, and for a class with a field derived classes declare accessors over,
   /// which is an own key of an object of its class only (#1402).
@@ -68,6 +96,10 @@ internal sealed partial class Lowering {
 
     var type = types.Of(loop.Object);
     var keys = JavaScript.KeyLoop.KeysOf(type) ?? throw this.Unsupported(loop.Object, $"Object.keys of {type.Describe()}, whose keys are not known");
+    // Which keys the object has, and in which order, is known when the program runs, and only a copy of the keys comes out the same without knowing it (#3832, #3834).
+    if (type.Class is { } listed && JavaScript.KeyLoop.Uncertain(types.Shapes.Classes.Below(listed)) is { } uncertain && !loop.CopiesOnly)
+      throw this.Unsupported(loop.Object, $"a loop over the keys of {types.Text(loop.Object)} that does more than copy them, one of which, {uncertain}");
+
     var variable = (Variable)this._model.Bindings[loop.Key];
     // An object that may be of a class made for literals or for copied keys has the keys of its class: the loop is written once per class (#1388).
     if (type.Class is { } owner && types.Shapes.Classes.Below(owner) is { Count: > 1 } classes) {
@@ -104,7 +136,8 @@ internal sealed partial class Lowering {
   /// of JavaScript would lack, while the class has its field (#1388).
   /// </summary>
   private void Copied(Variable source, ClassModel from, KeyLoop loop, IrBlock written) {
-    static IEnumerable<IrStmt> Always(IrBlock block) => block.Statements.SelectMany(statement => statement is IrBlock inner ? Always(inner) : [statement]);
+    IEnumerable<IrStmt> Always(IrBlock block) => block.Statements.SelectMany(statement => statement is IrBlock inner ? Always(inner)
+      : statement is IrIf present && this._keyPresent.Contains(present) ? Always(present.Then) : [statement]);
     static IEnumerable<IrStmt> All(IrStmt statement)
       => (statement is IrBlock block ? block.Statements : IrTree.Blocks(statement).SelectMany(nested => nested.Statements)).SelectMany(All).Prepend(statement);
 
@@ -126,8 +159,11 @@ internal sealed partial class Lowering {
   private IrBlock WrittenOut(KeyLoop loop, Variable variable, IReadOnlyList<string> keys) {
     // The object is read for its keys only; it is no part of what the body computes.
     var statements = new List<IrStmt>();
+    var source = loop.Object is Identifier && this._model.Bindings.GetValueOrDefault(loop.Object) is Variable narrowed && this._narrowed.TryGetValue(narrowed, out var known)
+      ? known : types.Of(loop.Object).Class;
     foreach (var key in keys) {
       this._keys[variable] = key;
+      var start = statements.Count;
       try {
         if (loop.Body is Statement body)
           statements.Add(this.Body(body));
@@ -135,6 +171,19 @@ internal sealed partial class Lowering {
           this.Effect((Expression)loop.Body, statements);
       } finally {
         this._keys.Remove(variable);
+      }
+
+      // A key a delete may have removed is copied only where the object has it; the target keeps what it has where it lacks it (#3834).
+      if (source?.Field(key) is { Deleted: { } deleted }) {
+        var written = statements.GetRange(start, statements.Count - start);
+        statements.RemoveRange(start, statements.Count - start);
+        var holder = this.Expression(loop.Object);
+        if (holder.Type != IrType.Object(source.Ir))
+          holder = new IrCast(IrType.Object(source.Ir), holder);
+
+        var present = new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrFieldLoad(holder, deleted)), new IrBlock(written), null);
+        this._keyPresent.Add(present);
+        statements.Add(present);
       }
     }
 
@@ -152,6 +201,9 @@ internal sealed partial class Lowering {
 
     var type = types.Of(target);
     var keys = JavaScript.KeyLoop.KeysOf(type) ?? throw this.Unsupported(target, $"Object.keys of {type.Describe()}, whose keys are not known");
+    if (type.Class is { } listed && JavaScript.KeyLoop.Uncertain(types.Shapes.Classes.Below(listed)) is { } uncertain)
+      throw this.Unsupported(call, $"Object.keys of {types.Text(target)}, one key of which, {uncertain}");
+
     if (IrTree.Nodes(this.Expression(target)).Any(part => part is IrCall or IrStep or IrMethodCall or IrNew or IrBind or IrCollection))
       throw this.Unsupported(call, "Object.keys of an operand with an effect");
 
@@ -225,8 +277,12 @@ internal sealed partial class Lowering {
       ? this.To(new Typed(this.KeyedMember(source)!, from.Field(key)!.Variable.Type), field.Ir!.Type, assignment.Right)
       : this.Value(assignment.Right, field.Ir!.Type);
     into.Add(new IrFieldStore(target, field.Ir!, value));
+    Restored(target, field, into);
     return true;
   }
+
+  /// <summary>The branches of key loops that run where the object has the key, which store what they copy on every pass that has it (#3834).</summary>
+  private readonly HashSet<IrIf> _keyPresent = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>
   /// <c>[…].includes(key)</c> of a literal array of strings and a key of a key loop, or any other

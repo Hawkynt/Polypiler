@@ -41,10 +41,19 @@ public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<str
     if (files.FirstOrDefault(file => !File.Exists(file)) is { } missing)
       throw CSharpCorpusList.Problem($"entry '{entry.Id}': '{missing}' is not imported; run '{Program.Name} corpus import --fixture {fixture.Id}'");
 
-    var source = CSharpCorpusSource.Cut(entry, File.ReadAllText(files[0]), fixture.Licence, [.. files.Skip(1).Select(File.ReadAllText)]);
+    var texts = files.Select(File.ReadAllText).ToList();
+    var adapter = entry.Adapter is { } members ? CSharpCorpusSource.Adapter(entry, members, texts) : null;
+    if (adapter is not null)
+      texts.Insert(0, adapter);
+    var source = CSharpCorpusSource.Cut(entry, texts[0], fixture.Licence, [.. texts.Skip(1)]);
     var folder = Path.Combine(work, entry.Id);
     if (Directory.Exists(folder))
       Directory.Delete(folder, true);
+    if (adapter is not null) {
+      files.Insert(0, Path.Combine(folder, "adapter", entry.Type + ".cs"));
+      Directory.CreateDirectory(Path.GetDirectoryName(files[0])!);
+      File.WriteAllText(files[0], adapter);
+    }
 
     var streams = new Dictionary<string, IReadOnlyList<CSharpCorpusStream>>(StringComparer.Ordinal);
     foreach (var (method, signature) in entry.Methods.Zip(source.Methods))
@@ -70,7 +79,7 @@ public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<str
       throw Problem("which is not <Type>.<Method>");
 
     var text = files.Select(File.ReadAllText).FirstOrDefault(file => CSharpCorpusSource.Declares(file, type)) ?? throw Problem($"whose class no file of '{entry.Fixture}' declares");
-    var encoding = entry with { Type = type, Methods = [new(name, [])] };
+    var encoding = entry with { Type = type, Methods = [new(name, [])], Uses = null }; // the original is compiled whole
     var source = CSharpCorpusSource.Cut(encoding, text, "");
     var made = source.Methods[0];
     if (made is not { Parameters: [CSharpCorpusSource.Span, ..], Returns: CSharpCorpusSource.Bytes } || made.Names.Skip(1).Any(parameter => method.Values?.ContainsKey(parameter) != true))

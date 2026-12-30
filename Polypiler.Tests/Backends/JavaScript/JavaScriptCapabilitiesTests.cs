@@ -198,6 +198,7 @@ public sealed class JavaScriptCapabilitiesTests {
   [TestCase("Atomics.wait", 2017, "a busy wait on Date.now")]
   [TestCase("Atomics.load", 2017, null)]
   [TestCase("Atomics.store", 2017, null)]
+  [TestCase("RegExp flag u", 2018, "code-unit pattern")]
   public void Standard_ListsTheEntry(string name, int since, string? replacement) {
     var entry = _table[name];
     Assert.That((entry.Name, entry.Since, entry.Replacement), Is.EqualTo((name, since, replacement)));
