@@ -242,7 +242,7 @@ temporary. Nothing is declared that nothing reads, also beside a variable of its
 is read (#3200), nor what only a statement without a form in Go read, or one behind a panic (#4513,
 `Passes/GoUnreadVariables.cs`, over the finished tree), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`
-rejects as idle is not written either (#3493): a variable assigned to itself once the value is written, with `_ = x`
+rejects as idle is not written either (#3493), nor what stands behind a throw or a jump (#4562): a variable assigned to itself once the value is written, with `_ = x`
 in its place where nothing else uses the local, and a `return` of nothing or of a constant behind a loop without a
 `break` or another terminating statement.
 
