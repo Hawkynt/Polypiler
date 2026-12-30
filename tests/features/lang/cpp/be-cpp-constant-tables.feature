@@ -79,3 +79,23 @@ Feature: C++ keeps a table that is only read as a constant
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "constexpr std::array"
     And the program prints "2" for 32
+
+  Scenario Outline: A field that only holds a table is a constant of its class
+    Given the C# class body "sealed class Box { private readonly uint[] _t; public Box() { _t = new uint[] { 7u, 11u, 13u }; } public uint At(int i) => _t[i]; } public static uint F(int i) => new Box().At(i);"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ header contains "static constexpr std::array<std::uint32_t, 3>"
+    And the C++ does not contain "std::vector<std::uint32_t>"
+    And the program prints "13" for 2
+    And the program prints "out of range" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A field whose table is written stays an array of its object
+    Given the C# class body "sealed class Box { private readonly uint[] _t; public Box() { _t = new uint[] { 7u, 11u, 13u }; } public uint At(int i) { _t[0] = 5u; return _t[i]; } } public static uint F(int i) => new Box().At(i);"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ header does not contain "static constexpr"
+    And the program prints "5" for 0

@@ -53,6 +53,12 @@ public sealed class CppConstantTableSteps : IDisposable {
   [Then(@"^the C\+\+ does not contain ""(.*)""$")]
   public void DoesNotContain(string text) => Assert.That(File.ReadAllText(this.Source), Does.Not.Contain(text));
 
+  [Then(@"^the C\+\+ header contains ""(.*)""$")]
+  public void HeaderContains(string text) => Assert.That(File.ReadAllText(Path.ChangeExtension(this.Source, ".hpp")), Does.Contain(text));
+
+  [Then(@"^the C\+\+ header does not contain ""(.*)""$")]
+  public void HeaderDoesNotContain(string text) => Assert.That(File.ReadAllText(Path.ChangeExtension(this.Source, ".hpp")), Does.Not.Contain(text));
+
   [Then("^the program prints \"(.*)\" for (\\d+)$")]
   public void Prints(string text, int index) {
     new RequiresToolchainAttribute("gcc").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));

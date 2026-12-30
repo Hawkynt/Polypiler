@@ -49,6 +49,10 @@ public static partial class CppEmitter {
           var fname = CppNaming.Free(CppNaming.Identifier(field.Name, "field"), takenMembers.Contains);
           takenMembers.Add(fname);
           this._fieldNames[field] = fname;
+          if (this._fieldTables.TryGetValue(field, out var table)) {
+            this._staticClassGlobals.Add(table);
+            this._globalNames[table] = $"{clsName}::{fname}";
+          }
         }
 
         foreach (var sf in cls.StaticFields) {
@@ -155,7 +159,10 @@ public static partial class CppEmitter {
         text.Append("class ").Append(name).Append(" : ").AppendJoin(", ", bases).Append(" {\npublic:\n");
 
         foreach (var field in cls.Fields)
-          text.Append("  ").Append(this.CppType(field.Type, inHeader: true, this._forms.Of(field))).Append(' ').Append(this._fieldNames[field]).Append("{};\n");
+          if (this._fieldTables.TryGetValue(field, out var table))
+            text.Append(this.EmitMemberTable(this._fieldNames[field], table));
+          else
+            text.Append("  ").Append(this.CppType(field.Type, inHeader: true, this._forms.Of(field))).Append(' ').Append(this._fieldNames[field]).Append("{};\n");
 
         foreach (var sf in cls.StaticFields) {
           var localName = this._globalNames[sf][(name.Length + 2)..];

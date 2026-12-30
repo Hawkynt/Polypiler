@@ -64,6 +64,9 @@ public static partial class CppEmitter {
     /// <summary>The arrays that are constants of the C++ program.</summary>
     private CppTables _tables = null!;
 
+    /// <summary>The constants of the classes that stand for fields, by these fields (#4563).</summary>
+    private IReadOnlyDictionary<IrField, IrGlobal> _fieldTables = null!;
+
     /// <summary>The arrays in the frames of their functions.</summary>
     private CppFrameArrays _frames = null!;
 
@@ -77,7 +80,7 @@ public static partial class CppEmitter {
 
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
-      module = CppTableCopies.Run(CppFrameCopies.Run(CppCauses.Drop(module), this._steps));
+      module = CppFieldTables.Run(CppCauses.Drop(module), given => CppTableCopies.Run(CppFrameCopies.Run(given, this._steps)), out this._fieldTables);
       module = CppOperandOrder.Keep(CppReadViews.Narrow(module), this._steps, out this._order);
       module = CppViewOwners.Hold(module, (function, construct) => {
         this._currentFunction = function;
@@ -475,6 +478,17 @@ public static partial class CppEmitter {
       for (var rows = CppTables.Listed(written); rows is not null; rows = CppTables.Listed(rows.FirstOrDefault()))
         lengths.Add(rows.Count);
       return this.EmitTable(name, written.Type, this.TableRows(written), lengths);
+    }
+
+    /// <summary>The declaration of a table in the header, as a member of its class (#4563).</summary>
+    /// <param name="name">Its name in the class.</param>
+    /// <param name="table">The table.</param>
+    private string EmitMemberTable(string name, IrGlobal table) {
+      var text = this.EmitTable(name, table.Initializer!);
+      this._headerIncludes.Add("<array>");
+      if (text.Contains("std::numeric_limits", StringComparison.Ordinal))
+        this._headerIncludes.Add("<limits>");
+      return $"  static {text}";
     }
 
     private string EmitTable(string name, IrType type, string elements, IReadOnlyList<int> lengths) {

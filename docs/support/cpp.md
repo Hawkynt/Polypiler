@@ -173,6 +173,8 @@ a table a function is given, or a variable holds or chooses, that only looks int
 `step(v, rc00, round)`,
 in a private copy `<name>_tables` where others may call the function or it is also given other arrays (#4536),
 also a table that is searched, `KEY_SIZES.includes(n)` (#4541),
+a field that only ever holds one table, which nobody writes and which every constructor gives before anything reads it, as a `static constexpr std::array` of its class,
+where the field is private or internal, begins with an underscore or has its name in capitals, `this.SBOX = [...]` (#4563),
 a small array of a known length that never leaves its function,
 a `stackalloc` among them,
 or that only private functions give each other,
