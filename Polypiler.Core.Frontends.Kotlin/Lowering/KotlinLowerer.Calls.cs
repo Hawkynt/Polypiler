@@ -107,7 +107,8 @@ internal sealed partial class KotlinLowerer {
       case KName name:
         return this.Function(name.Name, call, expected);
       case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }
-      or KMember { Receiver: KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: "Math" } }:
+      or KMember { Receiver: KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: "Math" } }
+        when ((KMember)call.Callee).Receiver is not KName { Name: var library } || this.Scope.Find(library) is null && this.TypeNamed(library) is null:
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
       case KMember { Name: "startsWith", Safe: false, Receiver: var receiver } when call.Arguments.Count == 1 && call.Trailing is null && this.HoldsOperatingSystemName(receiver):
         return this.OperatingSystemStarts(call.Arguments[0]);

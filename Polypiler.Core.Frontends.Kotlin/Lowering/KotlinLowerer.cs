@@ -28,8 +28,14 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
   private readonly List<Diagnostic> _diagnostics = [];
 
-  /// <summary>The names the file imports.</summary>
+  /// <summary>The names the files import.</summary>
   private IReadOnlyList<string> _imports = [];
+
+  /// <summary>The scope of the imports of each source: the nested types its imports name, by their simple names (#4320).</summary>
+  private IReadOnlyList<Container> _importScopes = [];
+
+  /// <summary>The source of what is being lowered, whose imports its names are read with.</summary>
+  private int _source;
 
   /// <summary>The name of the module: the file's, with <c>Kt</c> after it where a class of the file has it, as Kotlin names the class of a file.</summary>
   private string _moduleName = moduleName;
@@ -136,6 +142,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this._reserved.TryAdd(property, this.TakeName(property.Name));
 
     this.DeclareTypes(kotlin.Declarations, this._file);
+    this._importScopes = [.. parsed.Select(this.ImportScope)];
     this.DeclareLocalClasses(kotlin.Declarations, this._file);
     this.DeclareInstances(instances ?? []);
     this.Inherit(this._file);
@@ -188,11 +195,23 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
   /// <summary>Runs a step of the lowering, a refusal reported where it stands.</summary>
   private void Guard(KNode node, Action step) {
+    var outer = this.EnterSource(node);
     try {
       step();
     } catch (KotlinRefusal refusal) {
       this.Report(refusal.Descriptor, refusal.At, refusal.Message);
+    } finally {
+      this._source = outer;
     }
+  }
+
+  /// <summary>Makes the source a node's names are read in the current one; one the lowering made without a position stays in the source around it.</summary>
+  /// <returns>The source before, for the caller to put back.</returns>
+  private int EnterSource(KNode node) {
+    var outer = this._source;
+    var named = ((node as KExpressionStatement)?.Expression ?? node) is KCall call ? call.Callee.NamedIn : node.NamedIn;
+    this._source = named ?? (node.At.Line > 0 ? node.At.Source : outer);
+    return outer;
   }
 
   /// <summary>A name of the IR no function, constant or global of the module has yet.</summary>
@@ -380,6 +399,16 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// scope of its own. An expression body is the return of its value.
   /// </summary>
   private IrFunction LowerFunction(Signature signature) {
+    var outer = this.EnterSource(signature.Declaration);
+    try {
+      return this.LowerBody(signature);
+    } finally {
+      this._source = outer;
+    }
+  }
+
+  /// <summary>A function lowered in the source it is declared in.</summary>
+  private IrFunction LowerBody(Signature signature) {
     var function = signature.Declaration;
     var (parameters, own) = this.BindFunction(signature);
     var copied = this._copies.ToList();

@@ -212,9 +212,14 @@ internal sealed partial class KotlinLowerer {
       if (this.LocalScope is { } local)
         yield return local;
 
-      for (var container = this._container; container is not null; container = container.Outer)
+      for (var container = this._container; container is not null; container = container.Outer) {
+        // What the file imports by its name wins over the declarations at the top of the files (#4320).
+        if (ReferenceEquals(container, this._file) && this.Imported is { } imported)
+          yield return imported;
+
         if (!ReferenceEquals(container, this._extended))
           yield return container;
+      }
     }
   }
 
@@ -1302,14 +1307,14 @@ internal sealed partial class KotlinLowerer {
         return initialized;
       case KName { Name: var name } when this.Scope.Find(name) is null && !this.IsValueName(name):
         foreach (var container in this.Containers) {
-          if (container.Nested.TryGetValue(name, out var nested))
+          if (NestedOf(container, name) is { } nested)
             return nested;
 
-          if (container.SimpleName == name && !ReferenceEquals(container, this._file))
+          if (container.SimpleName == name && !ReferenceEquals(container, this._file) && !this.HiddenByImport(container))
             return container;
         }
 
-        return this.ImportedNested(name);
+        return null;
       case KMember { Safe: false, Receiver: var receiver, Name: var name } when this.NamedContainer(receiver) is { } outer:
         return outer.Nested.GetValueOrDefault(name);
       default:
@@ -1318,7 +1323,11 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>Whether a name is a property the body sees, which hides a class or object of the name.</summary>
-  private bool IsValueName(string name) => this.Containers.Any(container => container.Properties.ContainsKey(name) || MemberOf(container, name) is not null && this.ThisOf(container) is not null);
+  private bool IsValueName(string name) => this.Containers.TakeWhile(container => !this.Imports(container, name))
+    .Any(container => container.Properties.ContainsKey(name) || MemberOf(container, name) is not null && this.ThisOf(container) is not null);
+
+  /// <summary>Whether a container is the scope of the imports and gives the name a type, which hides what the top of the files declares (#4320).</summary>
+  private bool Imports(Container container, string name) => ReferenceEquals(container, this.Imported) && container.Nested.ContainsKey(name);
 
   /// <summary>Refuses a private member reached from outside its container.</summary>
   private void CheckAccess(bool isPrivate, Container owner, string name, KNode at) {
@@ -1577,11 +1586,11 @@ internal sealed partial class KotlinLowerer {
       if (ReferenceEquals(container, this._file) && this._classTemplates.TryGetValue(name, out var template))
         return this.Construct(this.Instance(template, this.ClassTypeArguments(template, call), call), call);
 
-      if (container.Nested.TryGetValue(name, out var nested))
+      if (NestedOf(container, name) is { } nested)
         return this.Construct(nested, call);
     }
 
-    return this.ImportedNested(name) is { } imported ? this.Construct(imported, call) : null;
+    return null;
   }
 
   /// <summary>The functions of objects declared before their turn, by <see cref="DeclareEarly"/>.</summary>

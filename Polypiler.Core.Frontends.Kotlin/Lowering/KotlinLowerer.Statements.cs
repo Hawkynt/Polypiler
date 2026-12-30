@@ -31,6 +31,16 @@ internal sealed partial class KotlinLowerer {
   }
 
   private void Statement(KStatement statement, List<IrStmt> into) {
+    var outer = this.EnterSource(statement);
+    try {
+      this.LowerStatement(statement, into);
+    } finally {
+      this._source = outer;
+    }
+  }
+
+  /// <summary>A statement lowered in the source it stands in.</summary>
+  private void LowerStatement(KStatement statement, List<IrStmt> into) {
     switch (statement) {
       case KBlock block:
         this.Block(block, into);
