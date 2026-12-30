@@ -36,12 +36,12 @@ public static partial class JavaScriptFrontend {
           || Shaped(inference, models, model, parameter)))) {
       // An array the function writes an element of is the caller's: a list of bytes and one of words are two copies, not one of words (#2611).
       var fine = !model.Parameters.Exists(parameter => Undecided(parameter) && Split(parameter.Entry));
-      // A call of the function itself passed to a stated BigInt is of the kind its own first argument is: the copy of that kind gives it,
+      // A call of the function itself passed to a stated BigInt is of the kind its own argument there is: the copy of that kind gives it,
       // where the one function of the first pass gives the variant of both kinds (#4184).
       var own = models.SelectMany(caller => caller.Flows.Where(flow => flow.Kind == FlowKind.Argument && flow.Callee == model.Candidate).Select(flow => flow.Source))
         .OfType<CallExpression>().ToHashSet();
-      string StatedKind(Node argument)
-        => argument is CallExpression { Arguments: [var first, ..] } inner && own.Contains(inner) ? StatedKind(first) : inference.Of(argument).Present.Kind.ToString();
+      string StatedKind(Node argument, int index)
+        => argument is CallExpression inner && own.Contains(inner) && index < inner.Arguments.Count ? StatedKind(inner.Arguments[index], index) : inference.Of(argument).Present.Kind.ToString();
       var calls = models
         .SelectMany(caller => caller.Flows.Where(flow => flow.Kind == FlowKind.Argument && flow.Callee == model.Candidate && flow.Source is CallExpression).Select(flow => (Caller: caller, Call: (CallExpression)flow.Source!)))
         .DistinctBy(entry => entry.Call)
@@ -50,7 +50,7 @@ public static partial class JavaScriptFrontend {
           // A value and the same value or null are one kind: the copy for both takes the null, as two copies of one signature cannot (#2344).
           // A stated BigInt the calls pass Numbers and BigInts gets a copy per kind, a Number of any range being one (#2677).
           return (entry.Caller, entry.Call, Kinds: string.Join(",", entry.Call.Arguments.Select((argument, index) => model.Parameters.ElementAtOrDefault(index) is { } parameter && IsStatedBigInt(parameter)
-            ? StatedKind(argument) : Kind(Passed(inference.Of(argument), model.Parameters.ElementAtOrDefault(index)), fine))), Views: Views(inference, model, entry.Call));
+            ? StatedKind(argument, index) : Kind(Passed(inference.Of(argument), model.Parameters.ElementAtOrDefault(index)), fine))), Views: Views(inference, model, entry.Call));
         })
         .ToList();
       if (model.IsPublic) {

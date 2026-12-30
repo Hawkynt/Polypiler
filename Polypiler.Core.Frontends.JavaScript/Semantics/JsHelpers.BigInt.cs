@@ -51,7 +51,7 @@ public static partial class JsHelpers {
   /// <summary>The message of the RangeError of a BigInt shifted beyond any memory, node's own.</summary>
   public const string SizeMessage = "Maximum BigInt size exceeded";
 
-  /// <summary>The count beyond which a shift of a BigInt other than 0n leaves nothing to the right or needs more memory than JavaScript has to the left.</summary>
+  /// <summary>The bits a BigInt of JavaScript has at most: a shift of a BigInt other than 0n by as many to the left needs one more, and one by more to the right leaves its sign.</summary>
   private const int ShiftLimit = 1 << 30;
 
   private static IrStmt Thrown(IrClassType exception, string message)
@@ -110,7 +110,7 @@ public static partial class JsHelpers {
   /// <summary>
   /// <see cref="BigBits"/>: both operands to primitives; two BigInts by the operators of their two's complements, and a shift by a
   /// count of either sign, the other way for a negative one: a count beyond <see cref="ShiftLimit"/> leaves the sign to the right
-  /// and is the RangeError to the left, unless the value is 0n. A BigInt beside any other value is the TypeError; else the Numbers
+  /// and one from it on is the RangeError to the left, unless the value is 0n. A BigInt beside any other value is the TypeError; else the Numbers
   /// of <see cref="Bits"/>.
   /// </summary>
   private static IrFunction BuildBigBits() {
@@ -132,7 +132,7 @@ public static partial class JsHelpers {
         If(Code(2), Made(Binary(IrBinaryOp.Xor, Ref(x), Ref(y)))),
         Declare(left, new IrConditional(Code(3), Ref(y), Binary(IrBinaryOp.Subtract, Big(0), Ref(y)))),
         If(Equal(Ref(x), Big(0)), Made(Big(0))),
-        If(Binary(IrBinaryOp.Greater, Ref(left), Big(ShiftLimit)), RangeError(SizeMessage)),
+        If(Binary(IrBinaryOp.GreaterOrEqual, Ref(left), Big(ShiftLimit)), RangeError(SizeMessage)),
         If(Binary(IrBinaryOp.Less, Ref(left), Big(-ShiftLimit)), Made(new IrConditional(Binary(IrBinaryOp.Less, Ref(x), Big(0)), Big(-1), Big(0)))),
         Declare(count, new IrConvert(IrType.I32, Ref(left), IrConversion.Wrap)),
         If(Binary(IrBinaryOp.GreaterOrEqual, Ref(count), I32(0)), Made(Binary(IrBinaryOp.ShiftLeft, Ref(x), Ref(count)))),

@@ -165,6 +165,6 @@ internal sealed partial class Lowering {
 
   /// <summary>A bitwise operator of the table, whose double is the 32-bit integer ToInt32 or ToUint32 made: that integer exactly.</summary>
   private IrExpr Bits(int code, IrExpr left, IrExpr right, IrType type)
-    => new IrConvert(type, this.Helper(JsHelpers.Bits, IrType.F64, new IrConst(IrType.I32, code), left, right));
+    => new IrConvert(type, this.Helper(JsHelpers.Bits, IrType.F64, new IrConst(IrType.I32, code), left, right), IrConversion.Saturate);
 
 }
