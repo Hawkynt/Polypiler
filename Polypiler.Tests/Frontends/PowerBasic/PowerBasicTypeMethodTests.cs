@@ -75,6 +75,13 @@ public sealed class PowerBasicTypeMethodTests {
   public void AMemberCall_IsAValue(string program, string expected)
     => Assert.That(Run(program), Is.EqualTo(expected));
 
+  /// <summary>A member call is the value a variable starts with (#4143), and the expression of a one-line FUNCTION, whose parameters it writes.</summary>
+  [TestCase(Steps + "U c\nPRINT c.V\nSUB U(q AS C)\n  DIM x = q.Nxt\n  DIM y = q.Out(x)\n  PRINT x; y\nEND SUB\n", " 11  12\n 1")]
+  [TestCase(Steps + "DIM x = c.Nxt\nx = 2.6\nPRINT x; c.V\n", " 3  1")]
+  [TestCase(Steps + "DIM n AS INTEGER\nn = 1\nPRINT W2%(c, n); n; c.V\nFUNCTION W2%(q AS C, z AS INTEGER) = q.Out(z) + q.Nxt\n", " 12  11  1")]
+  public void AMemberCall_StartsAVariableAndIsAOneLineFunction(string program, string expected)
+    => Assert.That(Run(program), Is.EqualTo(expected));
+
   /// <summary>A record that lies in a UNION is changed by its members as any other.</summary>
   [TestCase(InUnion + "u.R.B\nPRINT u.L\n", " 5")]
   [TestCase(InUnion + "PRINT u.R.F; u.L\n", " 10  5")]
