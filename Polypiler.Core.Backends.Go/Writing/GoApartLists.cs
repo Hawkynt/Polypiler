@@ -17,7 +17,7 @@ internal sealed class GoApartLists {
   private readonly Dictionary<IrStmt, IrFunction> _loops = new(ReferenceEqualityComparer.Instance);
 
   /// <summary>The calls of the functions nothing else can reach: the caller and what it gives.</summary>
-  private readonly ILookup<string, (IrFunction Caller, IReadOnlyList<IrExpr> Arguments)> _calls;
+  private readonly ILookup<string, (IrFunction Caller, IrExpr Node, IReadOnlyList<IrExpr> Arguments)> _calls;
 
   /// <summary>The functions whose calls are all in <see cref="_calls"/>.</summary>
   private readonly HashSet<string> _known;
@@ -37,13 +37,17 @@ internal sealed class GoApartLists {
     }
 
     var nodes = module.Functions.SelectMany(function => IrTree.Nodes(function.Body).Select(node => (Caller: function, Node: node))).ToList();
-    this._calls = nodes.Select(pair => (pair.Caller, Call: Direct(pair.Node))).Where(pair => pair.Call is not null).ToLookup(pair => pair.Call!.Value.Function, pair => (pair.Caller, pair.Call!.Value.Arguments), StringComparer.Ordinal);
+    this._calls = nodes.Select(pair => (pair.Caller, pair.Node, Call: Direct(pair.Node))).Where(pair => pair.Call is not null).ToLookup(pair => pair.Call!.Value.Function, pair => (pair.Caller, pair.Node, pair.Call!.Value.Arguments), StringComparer.Ordinal);
     var elsewhere = nodes.Select(pair => pair.Node).Where(node => Direct(node) is null).Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes)).Select(Named).OfType<string>();
     var classes = module.Types.OfType<IrClassType>().ToList();
     var methods = classes.SelectMany(type => type.Methods).Where(method => !IsOwn(method)).Select(method => method.Function).Concat(classes.SelectMany(type => type.Constructors).Select(constructor => constructor.Function));
     this._known = [.. module.Functions.Where(function => function is { IsPublic: false, Defaults.Count: 0 }).Select(function => function.Name)];
     this._known.ExceptWith(elsewhere.Concat(methods));
   }
+
+  /// <summary>The calls of a function, where the module knows all of them; <see langword="null"/> otherwise.</summary>
+  /// <param name="function">The name of the function.</param>
+  public IReadOnlyList<IrExpr>? Calls(string function) => this._known.Contains(function) ? [.. this._calls[function].Select(call => call.Node)] : null;
 
   /// <summary>The changes in the body of a loop, by its own statements, of collections it does not go over.</summary>
   /// <param name="loop">A loop of the module.</param>
@@ -125,7 +129,7 @@ internal sealed class GoApartLists {
       if (first < 0 || second < 0 || !given.Contains(pair.Left) || !given.Contains(pair.Right) || !this._known.Contains(pair.Function.Name))
         return false;
 
-      foreach (var (caller, arguments) in this._calls[pair.Function.Name]) {
+      foreach (var (caller, _, arguments) in this._calls[pair.Function.Name]) {
         if (GoPrivateLists.IsMade(arguments[first]) || GoPrivateLists.IsMade(arguments[second]))
           continue;
 
@@ -144,7 +148,7 @@ internal sealed class GoApartLists {
   private static IEnumerable<IrBlock> Bodies(IrFunction function) => IrTree.Nodes(function.Body).OfType<IrLambda>().Select(lambda => lambda.Body).Prepend(function.Body);
 
   /// <summary>The function a call names and what it gives its parameters, the object of a method first; <see langword="null"/> for anything else.</summary>
-  private static (string Function, IReadOnlyList<IrExpr> Arguments)? Direct(IrExpr node) => node switch {
+  public static (string Function, IReadOnlyList<IrExpr> Arguments)? Direct(IrExpr node) => node switch {
     IrCall call => (call.Function, call.Arguments),
     IrMethodCall { Kind: IrMethodCallKind.Direct } call => (call.Method.Function, call.Target is { } target ? [target, .. call.Arguments] : call.Arguments),
     _ => null

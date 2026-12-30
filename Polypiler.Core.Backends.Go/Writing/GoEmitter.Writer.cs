@@ -101,6 +101,7 @@ public static partial class GoEmitter {
         GoPrivateLists.Changes(function, this._ownChanges);
 
       this._apart = new(module);
+      this._handed = new(module, this._apart.Calls);
 
       this._module = module;
       this.Reserve();

@@ -8,17 +8,22 @@ namespace Polypiler.Core.Backends.Go;
 /// <summary>
 /// The appends to lists nothing but one variable can reach yet (#3107): the list was made by the
 /// declaration of the variable, and until the append the variable stood for nothing but operations on the
-/// list. No call can read such a list, and after a panic nobody does, so when it gets its elements cannot be seen.
+/// list and calls that do not keep it (#4500). No call can read such a list, and after a panic nobody does, so when it gets its elements cannot be seen.
 /// The changes of such a list, map or set alike, are none of a collection a loop goes over (#4457).
 /// </summary>
 internal static class GoPrivateLists {
 
-  /// <summary>The appends of a function to private lists, by reference.</summary>
+  /// <summary>The appends of a function to private lists, and the calls that hand one on with the position of the parameter that gets it, by reference.</summary>
   /// <param name="function">The function.</param>
-  public static HashSet<IrStmt> Appends(IrFunction function) {
-    var found = new HashSet<IrStmt>(ReferenceEqualityComparer.Instance);
-    Visit(function.Body, found);
-    return found;
+  /// <param name="given">The parameters that are private lists when the function starts.</param>
+  /// <param name="isLent">Whether a call leaves the list it gives a parameter to the caller alone.</param>
+  public static (HashSet<IrStmt> Appends, HashSet<(IrExpr Call, int Index)> Handed) Appends(IrFunction function, IEnumerable<IrLocal> given, Func<IrExpr, int, bool> isLent) {
+    var found = new Found(new(ReferenceEqualityComparer.Instance), [], isLent);
+    foreach (var parameter in given)
+      found.Collect(function.Body.Statements, parameter);
+
+    found.Visit(function.Body);
+    return (found.Appends, [.. found.Handed]);
   }
 
   /// <summary>
@@ -154,34 +159,63 @@ internal static class GoPrivateLists {
   public static IEnumerable<IrExpr> Operations(IrBlock block, Func<IrLocal, bool> isOne)
     => IrTree.Nodes(block).Where(node => node is IrCollection { Op: not IrCollectionOp.ListOf, Arguments: [IrLocalRef { Local: var held }, ..] } && isOne(held));
 
-  private static void Visit(IrBlock block, HashSet<IrStmt> found) {
-    for (var index = 0; index < block.Statements.Count; ++index) {
-      var statement = block.Statements[index];
-      if (statement is IrDeclare { Local: var list, Initializer: { } made } && GoNullness.IsMadeList(made))
-        foreach (var next in block.Statements.Skip(index + 1).TakeWhile(next => !Exposes(next, list)))
-          Collect(next, list, found);
+  /// <summary>What a function does to its private lists.</summary>
+  /// <param name="Appends">The appends.</param>
+  /// <param name="Handed">The calls that hand one on, with the position of the parameter.</param>
+  /// <param name="IsLent">Whether a call leaves the list it gives a parameter to the caller alone.</param>
+  private sealed record Found(HashSet<IrStmt> Appends, List<(IrExpr Call, int Index)> Handed, Func<IrExpr, int, bool> IsLent) {
 
-      foreach (var inner in Blocks(statement))
-        Visit(inner, found);
+    /// <summary>Adds what a block does to the lists its declarations make.</summary>
+    public void Visit(IrBlock block) {
+      for (var index = 0; index < block.Statements.Count; ++index) {
+        var statement = block.Statements[index];
+        if (statement is IrDeclare { Local: var list, Initializer: { } made } && GoNullness.IsMadeList(made))
+          this.Collect(block.Statements.Skip(index + 1), list);
+
+        foreach (var inner in Blocks(statement))
+          this.Visit(inner);
+      }
     }
-  }
 
-  /// <summary>Adds the appends to a list within a statement; those a <c>try</c> stands around are left out, since its handlers may read the list after a panic.</summary>
-  private static void Collect(IrStmt statement, IrLocal list, HashSet<IrStmt> found) {
-    if (Appended(statement) is { List: IrLocalRef { Local: var appended } } && appended == list)
-      found.Add(statement);
+    /// <summary>Adds what statements do to a list up to the first one that uses it for anything else.</summary>
+    public void Collect(IEnumerable<IrStmt> statements, IrLocal list) {
+      foreach (var next in statements.TakeWhile(next => !Exposes(next, list, this.IsLent)))
+        this.Collect(next, list);
+    }
 
-    if (statement is not IrTry)
+    /// <summary>Adds what a statement does to a list; a <c>try</c> is left out, since its handlers may read the list after a panic.</summary>
+    private void Collect(IrStmt statement, IrLocal list) {
+      if (statement is IrTry)
+        return;
+
+      if (Appended(statement) is { List: IrLocalRef { Local: var appended } } && appended == list)
+        this.Appends.Add(statement);
+
+      // A block or a closure within an expression may have a handler of its own.
+      var nodes = IrTree.Expressions(statement).SelectMany(IrTree.Nodes).ToList();
+      if (!nodes.Any(node => node is IrBlockValue or IrLambda))
+        this.Handed.AddRange(nodes.SelectMany(node => Given(node, list).Select(index => (node, index))));
+
       foreach (var inner in Blocks(statement).SelectMany(block => block.Statements))
-        Collect(inner, list, found);
+        this.Collect(inner, list);
+    }
+
   }
+
+  /// <summary>The positions of the parameters a call by name gives a variable.</summary>
+  private static IEnumerable<int> Given(IrExpr node, IrLocal local) => GoApartLists.Direct(node) is var (_, arguments)
+    ? Enumerable.Range(0, arguments.Count).Where(index => arguments[index] is IrLocalRef { Local: var given } && given == local)
+    : [];
 
   /// <summary>The list and the value of an append; <see langword="null"/> for any other statement.</summary>
   public static (IrExpr List, IrExpr Value)? Appended(IrStmt statement)
     => statement is IrExprStmt { Expression: IrCollection { Op: IrCollectionOp.ListAdd, Arguments: [var list, var value] } } ? (list, value) : null;
 
   /// <summary>Whether a statement uses a variable for anything but operations on the collection it holds, or gives it another value.</summary>
-  private static bool Exposes(IrStmt statement, IrLocal list) {
+  /// <param name="statement">The statement.</param>
+  /// <param name="list">The variable.</param>
+  /// <param name="isLent">Whether a call leaves the list it gives a parameter to the caller alone; without it none does.</param>
+  public static bool Exposes(IrStmt statement, IrLocal list, Func<IrExpr, int, bool>? isLent = null) {
     var uses = 0;
     foreach (var node in IrTree.Nodes(statement))
       switch (node) {
@@ -195,6 +229,10 @@ internal static class GoPrivateLists {
         case IrLambda lambda when lambda.Captures.Contains(list):
         case IrBind { Local: var bound } when bound == list:
           return true;
+        // Given twice, the list would have two names in the function.
+        case IrCall or IrMethodCall when isLent is not null && Given(node, list).ToList() is [var index] && isLent(node, index):
+          --uses;
+          break;
       }
 
     return uses != 0 || GoProvenNull.Statements(new([statement])).Any(inner => inner switch {

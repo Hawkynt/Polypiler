@@ -108,7 +108,7 @@ public static partial class GoEmitter {
           this._referenced.Add(this._globals[assignment.Global]);
 
       this._made.UnionWith(GoNullness.MadeLists(function));
-      this._private.UnionWith(GoPrivateLists.Appends(function));
+      this._private.UnionWith(this._handed.Appends(function));
       this._slices.UnionWith(GoSliceLists.Variables(function));
       this._handedOver.UnionWith(GoSliceLists.Returned(function, this._slices));
       foreach (var (conversion, number) in GoExactIndexes.Conversions(function))

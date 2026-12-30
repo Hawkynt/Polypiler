@@ -167,7 +167,7 @@ public sealed class AppendLoopTests {
     var part = new IrIntrinsic(IrIntrinsicOp.Slice, View.Type, [R(View), Num(1)]);
     void Stays(string text) => Assert.That(text, Does.Contain("for ").And.Not.Contain("..."));
     Assert.Multiple(() => {
-      Stays(Viewed(View, Loop(Length(R(View)), [Add(R(List), At(View))], 1)));
+      Stays(Viewed(View, Loop(Length(R(View)), [Add(R(List), At(View))], step: Next(I, Num(2)))));
       Stays(Viewed(View, Loop(less, [Add(R(List), At(View))])));
       Stays(Viewed(View, Loop(Length(R(View)), [Add(R(List), At(View)), Add(R(List), At(View))])));
       Stays(Viewed(View, Loop(Length(R(View)), [Add(R(List), new IrArrayLoad(R(View), Num(0)))])));

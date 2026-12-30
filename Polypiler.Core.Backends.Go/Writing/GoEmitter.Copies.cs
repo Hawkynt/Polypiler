@@ -30,8 +30,8 @@ public static partial class GoEmitter {
         return null;
 
       var isMoved = place is not IrConst { Value: 0 };
-      var toTheEnd = !isMoved && Measured(limit) == source;
-      if (!(limit is IrConst || IsPath(limit) || Measured(limit) is { } other && IsPath(other)) || !(this._private.Contains(body[^1]) || (toTheEnd && first is IrConst)))
+      var toTheEnd = !isMoved && Counted(limit) == source;
+      if (!(limit is IrConst || IsPath(limit) || Counted(limit) is { } other && IsPath(other)) || !(this._private.Contains(body[^1]) || (toTheEnd && first is IrConst)))
         return null;
 
       if (first is IrConst from && limit is IrConst to && from.Value >= to.Value)
@@ -156,7 +156,7 @@ public static partial class GoEmitter {
     /// <summary>A bound of a range: Go takes any integer, so a length needs no conversion.</summary>
     private GoExpr Bound(IrExpr bound) => bound switch {
       IrConst constant => new GoInt(constant.Value),
-      _ when Measured(bound) is { } array => Call(Name("len"), this.ItemsOf(array)),
+      _ when Counted(bound) is { } array => Call(Name("len"), this.ItemsOf(array)),
       _ => this.Expression(bound)
     };
 

@@ -2,7 +2,7 @@
 Feature: Go backend: loops that append an array
   A loop that appends every element of an array, a list or a span is Go's one append of all of them (#3103, #4486),
   one over consecutive elements, also behind a place (#4492), the append of a range, and one that fills a new array with all of them a copy
-  (#3378); a loop without passes never touches the list. Any other loop over the indexes of one is a range (#3430).
+  (#3378), also of a span up to its end (#4501) and in a private function every call gives a list nobody else holds (#4500); a loop without passes never touches the list. Any other loop over the indexes of one is a range (#3430).
   Lists that are joined into a new one are one expression, slices.Concat or append (#4335).
   The bytes a function makes of a word are appended by encoding/binary (#3453), also where several are joined (#4347).
   A part of an array that is only read is a slice of it, no copy (#4364), also while elements of another type are written (#4426).
@@ -20,11 +20,11 @@ Feature: Go backend: loops that append an array
     And the package does not contain "range h"
     And "F" of 5 is 613523 and of 0 is 613023
 
-  Scenario: An empty span leaves the list alone, and a loop behind its first element stays
+  Scenario: An empty span leaves the list alone, and the rest behind its first element is one append
     Given the C# source "using System; using System.Collections.Generic; public static class S { static void All(List<int> l, ReadOnlySpan<int> d) { for (int i = 0; i < d.Length; i++) l.Add(d[i]); } static void Rest(List<int> l, ReadOnlySpan<int> d) { for (int i = 1; i < d.Length; i++) l.Add(d[i]); } public static int F(int n) { var l = new List<int> { 7 }; var a = new int[n]; for (int i = 0; i < n; i++) a[i] = i + 4; All(l, a); Rest(l, a); return l.Count * 10 + l[l.Count - 1]; } }"
     When it is translated to Go
     Then the package contains "*l = append(*l, d...)"
-    And the package contains "*l = append(*l, d[i])"
+    And the package contains "*l = append(*l, d[1:]...)"
     And "F" of 3 is 66 and of 0 is 17
 
   Scenario: A loop that starts behind the first element is one append of the rest
@@ -45,6 +45,19 @@ Feature: Go backend: loops that append an array
     Then the package contains "o = append(o, d[start:start+n:len(d)]...)"
     And "F" of 2 is 34 and of 0 is 0
     And "F" of 3 is 345 and of 4 is -1
+
+  Scenario: The literals a private function appends to its caller's new list are one append of a range
+    Given the C# source "using System; using System.Collections.Generic; public static class S { static void Run(List<byte> o, byte[] d, int start, int n) { for (int i = 0; i < n; i++) o.Add(d[start + i]); } static int Sum(byte[] d, int n) { var o = new List<byte>(); Run(o, d, 2, n); Run(o, d, 0, 1); int r = 0; foreach (var x in o) r = r * 10 + x; return r; } public static int F(int n) { try { return Sum(new byte[] { 1, 2, 3, 4, 5 }, n); } catch (IndexOutOfRangeException) { return -1; } } }"
+    When it is translated to Go
+    Then the package contains "*o = append(*o, d[start:start+n:len(d)]...)"
+    And "F" of 2 is 341 and of 0 is 1
+    And "F" of 3 is 3451 and of 4 is -1
+
+  Scenario: The list a handler of the caller reads keeps the loop
+    Given the C# source "using System; using System.Collections.Generic; public static class S { static void Run(List<byte> o, byte[] d, int start, int n) { for (int i = 0; i < n; i++) o.Add(d[start + i]); } public static int F(int n) { var o = new List<byte>(); try { Run(o, new byte[] { 1, 2, 3, 4, 5 }, 2, n); } catch (IndexOutOfRangeException) { o.Add(9); } int r = 0; foreach (var x in o) r = r * 10 + x; return r; } }"
+    When it is translated to Go
+    Then the package does not contain "...)"
+    And "F" of 3 is 345 and of 4 is 3459
 
   Scenario: The second half of a state of JavaScript is one append of a range
     Given the JavaScript source "/** @param {uint8[]} s @returns {uint8[]} */ function half(s) { const t = []; for (let i = 0; i < 4; i++) t.push(s[4 + i]); return t; } export function h(n) { const s = new Uint8Array(8); for (let i = 0; i < 8; i++) s[i] = i + (n | 0); const t = half(s); return t.length * 100 + t[0] * 10 + t[3]; }"

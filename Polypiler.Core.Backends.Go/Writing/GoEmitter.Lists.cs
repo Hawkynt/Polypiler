@@ -19,6 +19,8 @@ public static partial class GoEmitter {
     /// <summary>Which collections are none a loop goes over.</summary>
     private GoApartLists _apart = null!;
 
+    private GoHandedLists _handed = null!;
+
     /// <summary>While a loop is asked about, the changes in its body of collections it does not go over.</summary>
     private HashSet<IrExpr> _ofOthers = [];
 

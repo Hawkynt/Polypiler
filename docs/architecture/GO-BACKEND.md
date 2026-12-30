@@ -645,13 +645,18 @@ Appends directly behind each other on one variable are one (#3107): `*l = append
 The values behind the first are then evaluated before it is in the list, and where one of them panics none
 is. Nobody can tell where the list is private (`GoPrivateLists`): made by the declaration of the variable,
 which from there up to the append stands for nothing but operations on the list, with no `try` in between.
+A call of a function of the module that does not keep the list leaves it private (#4500, `GoHandedLists`): the
+function uses its parameter for operations on the list and for such calls only. Where every call of a private function
+gives a private list, once and in no `try` behind its declaration, the parameter is a private list there as well. An
+iterator keeps what it gets, since it panics after its call.
 To any other list the appends are joined where the values behind the first are constants, variables and
 arithmetic that wraps on them. A value that reads the list itself waits for the append before it.
 
 The append of all elements also takes a view (#4486), `ms = append(ms, header...)`, but no array of strings that
 holds `null` for a list of strings (#4491): a `*string` is no `string`, and the read of the element is `PLY2151`.
 The append of a range also takes elements behind a place, `a[p+i]` (#4492), where `p` is a sum of variables and
-literals: `l = append(l, a[p:p+n:len(a)]...)`, of literals `state[16:24:len(state)]`. A list never takes a range of
+literals: `l = append(l, a[p:p+n:len(a)]...)`, of literals `state[16:24:len(state)]`. A view is a source of
+such a range too, up to its end `s[1:]` (#4501). A list never takes a range of
 itself, since it grows while the loop reads it.
 
 An index outside the list panics with Go's own message, as that of an array does

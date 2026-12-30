@@ -101,6 +101,25 @@ public sealed class CopyLoopTests {
     Stays(After(Loop(GoIr.I(-1), Length(D), Part)));
   });
 
+  [Test]
+  public void ARangeOfAView_EndsWithIt() {
+    string Of(bool isReadOnly, IrLocal target, IrExpr first, Func<IrLocal, IrLocal, IrExpr> limit) {
+      var (view, other) = (L("v", isReadOnly ? IrType.ReadOnlySpan(IrType.U8) : IrType.Span(IrType.U8)), L("w", IrType.ReadOnlySpan(IrType.U8)));
+      return Emit(new("M", [Function("f", IrType.I32, [view, other, Shared, A, B], [Made, .. Loop(first, limit(view, other), Add(target, new IrArrayLoad(R(view), R(I)))), new IrReturn(Count(List))])]));
+    }
+
+    IrExpr Whole(IrLocal view, IrLocal other) => new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [R(view)]);
+    IrExpr Other(IrLocal view, IrLocal other) => new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [R(other)]);
+    Assert.Multiple(() => {
+      Assert.That(Of(true, List, GoIr.I(1), Whole), Does.Contain("if len(v) > 1 {\n\t\tl = append(l, v[1:]...)\n\t}"));
+      Assert.That(Of(false, List, GoIr.I(1), Whole), Does.Contain("l = append(l, v[1:]...)"));
+      Assert.That(Of(true, Shared, GoIr.I(2), Whole), Does.Contain("*o = append(*o, v[2:]...)"), "it cannot panic");
+      Assert.That(Of(true, List, R(A), Whole), Does.Contain("l = append(l, v[a:]...)"));
+      Assert.That(Of(true, List, GoIr.I(1), Other), Does.Contain("if len(w) > 1 {\n\t\tl = append(l, v[1:len(w):len(v)]...)\n\t}"), "another view");
+      Assert.That(Of(true, Shared, R(A), Whole), Does.Not.Contain("...)"), "the start may be negative");
+    });
+  }
+
   /// <summary>The element of <c>d</c> behind a place.</summary>
   private static IrStmt Behind(IrExpr place) => Add(List, new IrArrayLoad(R(D), place));
 
