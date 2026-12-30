@@ -69,23 +69,8 @@ internal static partial class CppWordNumbers {
     /// The type of the elements a function copies one by one: <c>r = new T[a.Length]; for (i = 0; i &lt; a.Length; ++i) r[i] = a[i]; return r</c>,
     /// each converted; <see langword="null"/> for a function that does anything else.
     /// </summary>
-    private static IrType? Copied(IrFunction function) {
-      if (function is not { IsAsync: false, Parameters: [{ IsReference: false } source], Body.Statements: [IrDeclare { Local: var copy, Initializer: IrNewArray { Length: var length } }, IrDeclare { Local: var at, Initializer: IrConst { Value: 0 } }, var loop, IrReturn { Value: IrLocalRef { Local: var given } }] } || given != copy || !IsLength(length))
-        return null;
-
-      var (condition, store, step) = loop switch {
-        IrFor { Body.Statements: [IrStore only], Step.Statements: [var next] } counted => (counted.Condition, only, next),
-        IrWhile { Body.Statements: [IrStore first, var last] } open => (open.Condition, first, last),
-        _ => (null, null, null)
-      };
-      return condition is IrBinary { Op: IrBinaryOp.Less, Left: var tested, Right: var end } && Is(tested, at) && IsLength(end)
-        && step is IrAssign { Local: var stepped, Value: IrBinary { Op: IrBinaryOp.Add, Left: var before, Right: IrConst { Value: 1 } } } && stepped == at && Is(before, at)
-        && Is(store!.Array, copy) && Is(store.Index, at) && store.Value is IrConvert { Operand: { Type.IsInteger: true } integer } && Body.Inner(integer) is IrArrayLoad load && Is(load.Array, source) && Is(load.Index, at)
-        ? load.Type : null;
-
-      static bool Is(IrExpr value, IrLocal local) => value is IrLocalRef { Local: var named } && named == local;
-      bool IsLength(IrExpr value) => value is IrArrayLength { Array: var array } && Is(array, source);
-    }
+    private static IrType? Copied(IrFunction function)
+      => CppCopyLoop.Whole(function) is { From: { IsInteger: true } type, Source.Type.IsArray: true } ? type : null;
 
   }
 

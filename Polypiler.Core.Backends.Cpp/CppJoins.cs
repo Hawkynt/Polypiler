@@ -43,12 +43,25 @@ internal sealed class CppJoins : CppMapper {
 
   /// <summary>The functions that join views, which the writer has a helper for: nothing but a call names them.</summary>
   /// <param name="module">The module as it is written.</param>
-  public static HashSet<string> Written(IrModule module) {
-    var joins = module.Functions.Where(function => function.ReturnType.IsArray && IsJoin(function, IrType.ReadOnlySpan(function.ReturnType.Element!))).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
-    joins.ExceptWith(module.Types.OfType<IrClassType>().SelectMany(type => type.Functions));
-    if (joins.Count > 0)
-      joins.ExceptWith(module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrFunctionRef>().Select(reference => reference.Function));
-    return joins;
+  public static HashSet<string> Written(IrModule module)
+    => OnlyCalled(module, function => function.ReturnType.IsArray && IsJoin(function, IrType.ReadOnlySpan(function.ReturnType.Element!)));
+
+  /// <summary>The functions of a kind that belong to no class and that only calls name.</summary>
+  /// <param name="module">The module.</param>
+  /// <param name="isOne">Whether a function is of the kind.</param>
+  public static HashSet<string> OnlyCalled(IrModule module, Func<IrFunction, bool> isOne) {
+    var found = module.Functions.Where(isOne).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
+    found.ExceptWith(module.Types.OfType<IrClassType>().SelectMany(type => type.Functions));
+    if (found.Count > 0)
+      found.ExceptWith(module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrFunctionRef>().Select(reference => reference.Function));
+    return found;
+  }
+
+  /// <summary>Whether a call of a join may read what its parts are copies of (#4365): no part behind the first has an effect.</summary>
+  /// <param name="module">The module as it is written.</param>
+  public static Func<IrCall, bool> ReadsOrigins(IrModule module) {
+    var joins = new CppJoins(module, []);
+    return call => call.Arguments.Skip(1).All(joins.IsQuiet);
   }
 
   /// <summary>Whether a function joins its parameters: <c>r = new T[a.Length + b.Length]</c>, a copy of each behind the one before, <c>return r</c>.</summary>
