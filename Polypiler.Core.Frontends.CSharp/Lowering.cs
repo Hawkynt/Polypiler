@@ -1301,8 +1301,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         return this.Default(type, expression);
       case DefaultExpressionSyntax or LiteralExpressionSyntax when this.IsHeldValue(type):
         throw this.NoDefault(type, expression);
-      case WithExpressionSyntax:
-        throw new UnsupportedException(expression, "a with expression");
+      case WithExpressionSyntax copy:
+        return this.Copy(copy, type);
       case MemberAccessExpressionSyntax { Name.Identifier.Text: "Length" } member when model.GetTypeInfo(member.Expression).Type is IArrayTypeSymbol:
         return new IrArrayLength(this.Read(member.Expression));
       case IdentifierNameSyntax or MemberAccessExpressionSyntax
