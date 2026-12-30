@@ -303,10 +303,17 @@ internal sealed partial class PbLowerer {
     into.Add(place.Store(converted));
   }
 
+  /// <summary>The name an expression is, in parentheses or not.</summary>
+  private static string? Bare(PbExpr expression) => expression switch {
+    PbParenthesized parenthesized => Bare(parenthesized.Inner),
+    PbName name => name.Name,
+    _ => null
+  };
+
   private void Assign(PbAssign assign, List<IrStmt> into) {
     // pb36 reads a bare FUNCTION after += and -= only on an EVENT, as arithmetic on a silent call is no
     // more than a slip (#4233, docs/PB36-LANGUAGE.md "Compound assignment").
-    if (assign is { Compound: "+=" or "-=", Value: PbBinary { Right: PbName { Name: var called } } } && this.ProcedureOf(called) is { IsFunction: true } && this._scope.Signature?.Name.Equals(called, StringComparison.OrdinalIgnoreCase) != true) {
+    if (assign is { Compound: "+=" or "-=", Value: PbBinary { Right: var addend } } && Bare(addend) is { } called && this.ProcedureOf(called) is { IsFunction: true } && this._scope.Signature?.Name.Equals(called, StringComparison.OrdinalIgnoreCase) != true) {
       var target = assign.Target is PbName name ? name.Name + name.Suffix : "the target";
       throw this.Unresolved(assign.At, $"'{assign.Compound}' takes a bare procedure name only on an EVENT, and '{target}' is not one: write {called}() to use its result, or CODEPTR32({called}) for its address");
     }

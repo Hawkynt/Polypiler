@@ -166,12 +166,15 @@ result ("Expression-bodied FUNCTION"). Under pb35 both are syntax errors that na
 pb36's operators (#4233, docs/PB36-LANGUAGE.md "Compound assignment", "Shift and rotate operators",
 "IN membership test") are read by the parser. The lexer reads `<<`, `>>`, `>>>`, `<<>`, `<>>`, the
 compound forms `+=` to `<>>=` and the removed `<<<`, `<<<=`, `|` and `|=` as one symbol each, none of
-them pb35. `target OP= value` becomes `target = target OP value` with the target read on both sides; the
-lowering refuses a bare `FUNCTION` after `+=` and `-=` as pbc does. The shifts bind looser than `+` and
-`-` and tighter than the comparisons and work in the width of the left operand, each operand evaluated
-once: a rotate turns by the count modulo the width, `<<` and `>>>` by a count at or past it give 0, `>>`
+them pb35. `target OP= value` becomes `target = target OP value` with the target read on both sides, so a
+subscript with an effect has it twice, as in pbc; `FUNCTION OP= value` reads the result of the function it stands in. The
+lowering refuses a bare `FUNCTION`, in parentheses or not, after `+=` and `-=` as pbc does. The shifts bind looser than `+` and
+`-` and tighter than the comparisons and work in the type pbc's binder gives the left operand: a
+`DWORD` for `h??? XOR i%`, that of its operand for `ABS`, a `LONG` for a real. A rotate turns by the count modulo the width, `<<` and `>>>` by a count at or past it give 0, `>>`
 gives 0 or -1 by the sign and is logical for `BYTE`, `WORD` and `DWORD`, and a negative count reads as a
-large unsigned one. `x IN lo TO hi` becomes `(x >= lo) AND (x <= hi)` and `x IN {a, lo TO hi}` the
+large unsigned one. Constants are folded, so `DIM a%(1 << 3)` has a constant bound; plain operands stand in
+the result as often as it needs them, any other is an argument of a helper (`PlyShl`, `PlyShr`, `PlySar`,
+`PlyRol`), which keeps it evaluated once and in its place. `x IN lo TO hi` becomes `(x >= lo) AND (x <= hi)` and `x IN {a, lo TO hi}` the
 `OR` of a test per element. An `IN` without braces or `TO` stays `REPLACE`'s.
 
 ## Output

@@ -540,13 +540,17 @@ internal sealed partial class PbParser {
     return elements.Skip(1).Aggregate(Test(elements[0]), (tests, element) => new PbBinary(tests, "OR", Test(element), value.At));
   }
 
+  /// <summary><c>target = target OP value</c> for a compound assignment, the target read on both sides as pbc reads it.</summary>
+  private static PbAssign Compounded(PbExpr target, PbCallTail tail, PbAt at) {
+    // &= appends as & does, which the parser reads as +.
+    var op = tail.Compound![..^1] == "&" ? "+" : tail.Compound[..^1];
+    return new PbAssign(target, new PbBinary(target, op, tail.Values[0], at), at) { Compound = tail.Compound };
+  }
+
   private PbStatement Finish(PbCallTail tail) {
     var (at, subject) = this._subjects.Pop();
-    if (tail.Compound is { } compound) {
-      // &= appends as & does, which the parser reads as +.
-      var op = compound[..^1] == "&" ? "+" : compound[..^1];
-      return new PbAssign(subject, new PbBinary(subject, op, tail.Values[0], at), at) { Compound = compound };
-    }
+    if (tail.Compound is not null)
+      return Compounded(subject, tail, at);
 
     if (tail.Assign) {
       // MID$(target, start[, length]) = value replaces characters of the target.

@@ -123,6 +123,11 @@ internal sealed partial class PbLowerer {
         return IntegralOf(this.Typed(inversion.Operand));
       case PbBinary binary:
         return this.TypedBinary(binary);
+      // ABS keeps the type of its operand; CBYT's result is a WORD to the binder
+      case PbCall { Target: PbName { Name: var name, Suffix: "" }, Arguments: [var operand] } when name.Equals("ABS", StringComparison.OrdinalIgnoreCase):
+        return this.Typed(operand);
+      case PbCall { Target: PbName { Name: var name, Suffix: "" }, Arguments: [_] } when name.Equals("CBYT", StringComparison.OrdinalIgnoreCase):
+        return PbKind.Word;
       default:
         return this.Lowered(value);
     }
@@ -139,17 +144,39 @@ internal sealed partial class PbLowerer {
       "+" or "-" or "*" when IsExact(left) && IsExact(right) => this.Lowered(binary),
       "/" => DivideKind(binary, left, right),
       "^" => PbKind.Ext,
-      "\\" or "MOD" => left == PbKind.Dword || right == PbKind.Dword ? PbKind.Dword : PromoteUnsigned(IntegralOf(Widest(left, right))),
-      "AND" or "OR" or "XOR" or "EQV" or "IMP" => IntegralOf(Widest(left, right)),
-      "<<" or ">>" or ">>>" or "<<>" or "<>>" => IsReal(left) ? PbKind.Quad : left,
+      "\\" or "MOD" => left == PbKind.Dword || right == PbKind.Dword ? PbKind.Dword : PromoteUnsigned(Widest(IntegralOf(left), IntegralOf(right))),
+      "AND" or "OR" or "XOR" or "EQV" or "IMP" => Widest(IntegralOf(left), IntegralOf(right)),
+      "<<" or ">>" or ">>>" or "<<>" or "<>>" => IntegralOf(left),
       _ => PromoteUnsigned(Widest(left, right))
     };
   }
 
-  /// <summary>The kind the lowering gives a value, which the pending statements of its lowering are not kept for.</summary>
+  /// <summary>
+  /// The type a shift or a rotate works in, that of its left operand: the binder's where the lowering computes
+  /// wider than the binder types - <c>(h??? XOR i%) &lt;&lt;&gt; 7</c> turns a <c>DWORD</c> - else the value's own,
+  /// and a <c>LONG</c> for a real.
+  /// </summary>
+  private PbKind ShiftedKind(PbExpr operand, PbValue value) => operand switch {
+    PbParenthesized parenthesized => this.ShiftedKind(parenthesized.Inner, value),
+    PbUnary { Operator: "NOT" } or PbCall { Target: PbName } => IntegralOf(this.Typed(operand)),
+    PbBinary { Operator: var op } when op.ToUpperInvariant() is "\\" or "MOD" or "AND" or "OR" or "XOR" or "EQV" or "IMP" => this.Typed(operand),
+    _ => value.Type.IsInteger ? value.Type.Kind : PbKind.Long
+  };
+
+  private static PbType OfKind(PbKind kind) => kind switch {
+    PbKind.Byte => PbType.Byte,
+    PbKind.Word => PbType.Word,
+    PbKind.Dword => PbType.Dword,
+    PbKind.Integer => PbType.Integer,
+    PbKind.Quad => PbType.Quad,
+    _ => PbType.Long
+  };
+
+  /// <summary>The kind the lowering gives a value; what its lowering leaves pending is dropped, what was pending before it stays.</summary>
   private PbKind Lowered(PbExpr value) {
+    var pending = this.TakePending();
     var kind = this.Expression(value).Type.Kind;
-    this.TakePending();
+    this._pending = pending;
     return kind;
   }
 
