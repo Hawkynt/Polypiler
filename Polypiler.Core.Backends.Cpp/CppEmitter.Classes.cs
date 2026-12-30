@@ -202,13 +202,14 @@ public static partial class CppEmitter {
     /// <summary>The name and the parameters a constructor of the source is declared with in the header.</summary>
     private string FormatConstruction(string name, IrFunction fn) {
       var modes = this._forms.Modes(fn);
+      var names = CppNaming.Parameters(fn.Parameters.Skip(1).Select(parameter => parameter.Name));
       var sb = new StringBuilder();
       sb.Append(name).Append('(');
       for (var i = 1; i < fn.Parameters.Count; ++i) {
         if (i > 1)
           sb.Append(", ");
         var p = fn.Parameters[i];
-        sb.Append(this.FormatParamType(fn, p, modes[i], inHeader: true)).Append(' ').Append(CppNaming.Identifier(p.Name, "p"));
+        sb.Append(this.FormatParamType(fn, p, modes[i], inHeader: true)).Append(' ').Append(names[i - 1]);
       }
       sb.Append(')');
       return sb.ToString();

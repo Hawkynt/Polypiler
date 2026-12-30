@@ -52,6 +52,7 @@ internal static partial class CppHelpers {
   public const string Deref = "ply_deref";
   public const string Cast = "ply_cast";
   public const string ScopeGuard = "ply_finally";
+  public const string ThrowingGuard = "ply_finally_throwing";
   public const string StrCodeUnitAt = "ply_str_at";
   public const string StrFromCodeUnits = "ply_str_from_units";
   public const string StrOfCodeUnits = "ply_str_of_units";
@@ -121,8 +122,8 @@ internal static partial class CppHelpers {
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, NumberText, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
-    LoadEndian, StoreEndian, NewArray, ArrayAt, ArrayCopy, TableCopy, Append, AppendAll,
-    Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, ScopeGuard, WhenAll,
+    LoadEndian, StoreEndian, NewArray, ArrayAt, ListItem, ArrayCopy, TableCopy, Append, AppendItems, AppendAll, Join,
+    Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, ScopeGuard, ThrowingGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
     StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring,
@@ -142,7 +143,9 @@ internal static partial class CppHelpers {
     [PreIncrement] = StepOf(PreIncrement, '+', isPostfix: false),
     [PreDecrement] = StepOf(PreDecrement, '-', isPostfix: false),
     [Append] = AppendSpec,
+    [AppendItems] = AppendItemsSpec,
     [AppendAll] = AppendAllSpec,
+    [Join] = JoinSpec,
     [ListTake] = ListTakeSpec,
     [ListFront] = ListFrontSpec,
     [Clamp] = ClampSpec,
@@ -615,7 +618,7 @@ internal static partial class CppHelpers {
       template <typename T>
       std::int32_t ply_fsign(T a) {
         if (std::isnan(a))
-          throw std::domain_error("NaN has no sign");
+          throw std::runtime_error("NaN has no sign");
         return a < T{0} ? -1 : (a > T{0} ? 1 : 0);
       }
       """, ["<cmath>", "<cstdint>", "<stdexcept>"]),
@@ -905,6 +908,22 @@ internal static partial class CppHelpers {
       };
       template <typename F>
       PlyScopeGuard<F> ply_finally(F f) { return PlyScopeGuard<F>(std::move(f)); }
+      """, ["<utility>"]),
+
+    // A destructor must not throw while an exception unwinds the stack: a handler runs the block then (#4171).
+    [ThrowingGuard] = new("""
+      template <typename F>
+      struct PlyThrowingGuard {
+        F fn;
+        bool is_armed = true;
+        explicit PlyThrowingGuard(F f) : fn(std::move(f)) {}
+        ~PlyThrowingGuard() noexcept(false) { if (is_armed) fn(); }
+        void run() { is_armed = false; fn(); }
+        PlyThrowingGuard(const PlyThrowingGuard&) = delete;
+        PlyThrowingGuard& operator=(const PlyThrowingGuard&) = delete;
+      };
+      template <typename F>
+      PlyThrowingGuard<F> ply_finally_throwing(F f) { return PlyThrowingGuard<F>(std::move(f)); }
       """, ["<utility>"]),
 
     [StrCodeUnitAt] = new("""
@@ -1963,6 +1982,6 @@ internal static partial class CppHelpers {
   /// <summary>The definition of a helper.</summary>
   /// <param name="name">Its name.</param>
   /// <param name="isWide">Whether the strings of the module are <c>std::u16string</c>.</param>
-  public static HelperSpec Get(string name, bool isWide = false) => isWide ? Wide(name, _specs[name]) : _specs[name];
+  public static HelperSpec Get(string name, bool isWide = false) => name == ListItem ? ListItemSpec(_specs[ArrayAt]) : isWide ? Wide(name, _specs[name]) : _specs[name];
 
 }

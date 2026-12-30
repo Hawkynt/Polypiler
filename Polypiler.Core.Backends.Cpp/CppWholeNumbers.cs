@@ -24,12 +24,19 @@ internal static partial class CppWholeNumbers {
   /// <summary>The most rounds the intervals take to settle before the variables still growing are given up.</summary>
   private const int Rounds = 16;
 
+  /// <summary>
+  /// The most times one call is taken to run a statement where nothing says how often (#3919): at one a nanosecond that is
+  /// three days. A step of 16, the block of most ciphers, stays below 2^53 until then.
+  /// </summary>
+  private const long MostPasses = 1L << 48;
+
   /// <summary>The module with the counters of its loops made integers.</summary>
   /// <param name="module">The module.</param>
+  /// <param name="byTime">Whether a loop nothing bounds ends as well: after <see cref="MostPasses"/>. What a bound gives is narrower, so that is for what is left.</param>
   /// <returns>The module rebuilt, or itself where it has none.</returns>
-  public static IrModule Run(IrModule module) {
+  public static IrModule Run(IrModule module, bool byTime = false) {
     ArgumentNullException.ThrowIfNull(module);
-    return new Calls(module).Lowered();
+    return new Calls(module, byTime ? MostPasses : null).Lowered();
   }
 
   /// <summary>The whole numbers from one to another; none where the lowest is above the highest.</summary>
@@ -110,7 +117,8 @@ internal static partial class CppWholeNumbers {
   /// <param name="parameters">Its <c>f64</c> parameters the calls of the module are followed for.</param>
   /// <param name="constants">The numbers of the globals nothing writes, by name.</param>
   /// <param name="results">What a call in the function gives; <see langword="null"/> where it need not be a whole number.</param>
-  private sealed class Counters(IrFunction function, IReadOnlyList<IrLocal> parameters, IReadOnlyDictionary<string, double> constants, Func<Counters, Site, Interval?> results) {
+  /// <param name="most">The most times a statement runs where nothing says how often; <see langword="null"/> where that leaves its variables floats.</param>
+  private sealed class Counters(IrFunction function, IReadOnlyList<IrLocal> parameters, IReadOnlyDictionary<string, double> constants, Func<Counters, Site, Interval?> results, long? most) {
 
     /// <summary>The values written to each <c>f64</c> variable of the function.</summary>
     private readonly Dictionary<IrLocal, List<Write>> _writes = function.Locals.Where(local => local is { Type.Kind: IrTypeKind.F64, IsReference: false }).Concat(parameters).Distinct().ToDictionary(local => local, _ => new List<Write>());
@@ -146,6 +154,9 @@ internal static partial class CppWholeNumbers {
 
     /// <summary>The variables written in a way no value stands for, or seen by a closure.</summary>
     private readonly HashSet<IrLocal> _pinned = [];
+
+    /// <summary>The variables of which something may tell <c>-0</c> from 0.</summary>
+    private readonly IReadOnlySet<IrLocal> _signed = CppZeroSigns.Seen(function.Body);
 
     private Dictionary<IrLocal, Interval> _intervals = [];
 
@@ -194,7 +205,8 @@ internal static partial class CppWholeNumbers {
     /// <returns>Whether that chose any more than the last time.</returns>
     public bool Choose(IEnumerable<IrExpr> passed) {
       var before = this._retyped.Count + this.Wanted.Count;
-      var pending = new Queue<IrLocal>(this._intervals.Keys.Where(local => this._writes[local].Any(write => write.Guards.Any(guard => guard.Local == local) && Leaves(write.Value).Contains(local))));
+      // Being stepped is no reason where the time alone bounds a variable: one only added to a float would be converted in every pass.
+      var pending = new Queue<IrLocal>(this._intervals.Keys.Where(local => most is null && this._writes[local].Any(write => write.Guards.Any(guard => guard.Local == local) && Leaves(write.Value).Contains(local))));
       var trees = this._converted.Where(tree => this.Of(tree.Value, tree.Guards) is not null).Select(tree => tree.Value).Concat(passed);
       foreach (var tree in this.Result is null ? trees : trees.Concat(this._returns.Select(write => write.Value)))
         Read(tree);
@@ -282,7 +294,7 @@ internal static partial class CppWholeNumbers {
 
     // ---- The intervals --------------------------------------------------------------------------
 
-    /// <summary>Finds the intervals; a variable with a value that has none, that may be <c>-0</c> or that still grows is given up, and the rest settle again.</summary>
+    /// <summary>Finds the intervals; a variable with a value that has none, that may be <c>-0</c> where something sees it or that still grows is given up, and the rest settle again.</summary>
     public void Settle() {
       this._positions.Clear();
       var open = this._writes.Keys.Where(local => !this._pinned.Contains(local) && (this.Given.ContainsKey(local) || !parameters.Contains(local))).ToHashSet();
@@ -293,7 +305,7 @@ internal static partial class CppWholeNumbers {
           var growing = new HashSet<IrLocal>();
           foreach (var local in open)
             foreach (var write in this._writes[local].Where(write => !this._positions.Contains(local) || !this._strides.ContainsKey(write)))
-              if (this.Reached(local, write) is not { } interval || this.NegativeZero(write.Value, write.Guards)) {
+              if (this.Reached(local, write) is not { } interval || (this._signed.Contains(local) && this.NegativeZero(write.Value, write.Guards))) {
                 leaving.Add(local);
               } else if (this._intervals[local].With(interval) is var grown && grown != this._intervals[local]) {
                 this._intervals[local] = grown;
@@ -372,8 +384,11 @@ internal static partial class CppWholeNumbers {
 
         Int128 times = 1;
         foreach (var loop in stride.Loops)
-          if (this.Passes(loop) is not { } passes || (times *= passes) >= (Int128)Limit)
+          if ((this.Passes(loop) ?? most) is not { } passes)
             return null;
+          else
+            // However many loops are around it, the time for its passes is the same.
+            times = Int128.Min(times * passes, most ?? (Int128)Limit);
 
         if (by.IsNone)
           continue;
@@ -467,7 +482,7 @@ internal static partial class CppWholeNumbers {
       return interval.IsNone ? Interval.None : interval;
     }
 
-    /// <summary>Whether a tree of whole numbers may be <c>-0</c>, which no integer is; a variable with an interval never is.</summary>
+    /// <summary>Whether a tree of whole numbers may be <c>-0</c>, which no integer is; a variable with an interval never is where something sees it.</summary>
     private bool NegativeZero(IrExpr expression, IReadOnlyList<Guard> guards) {
       if (Number(expression, constants) is { } value)
         return value == 0 && double.IsNegative(value);
@@ -630,6 +645,19 @@ internal static partial class CppWholeNumbers {
       return [.. Kept(statement, guards).Where(guard => !gone.Contains(guard.Local))];
     }
 
+    /// <summary>What a remainder leaves in a variable: <c>p &lt; 64</c> and <c>p &gt; -64</c> behind <c>p = p % 64</c>.</summary>
+    private IEnumerable<Guard> Behind(IrStmt statement) {
+      if (statement is not (IrAssign { Value: IrBinary { Op: IrBinaryOp.Remainder } } or IrDeclare { Initializer: IrBinary { Op: IrBinaryOp.Remainder } }))
+        return [];
+
+      var (local, value) = statement is IrAssign assignment ? (assignment.Local, assignment.Value) : (((IrDeclare)statement).Local, ((IrDeclare)statement).Initializer!);
+      return Number(((IrBinary)value).Right, constants) is { } divisor and > 0 and < Limit && Math.Truncate(divisor) == divisor
+        ? [new(local, IrBinaryOp.Less, Bound(divisor)), new(local, IrBinaryOp.Greater, Bound(-divisor))]
+        : [];
+
+      static IrConst Bound(double value) => new(IrType.F64, BitConverter.DoubleToInt64Bits(value));
+    }
+
     /// <summary>A comparison of a variable that went down and up by so much at most.</summary>
     private static Guard Moved(Guard guard, int down, int up) {
       var by = guard.Op is IrBinaryOp.Less or IrBinaryOp.LessOrEqual ? up : -down;
@@ -696,7 +724,7 @@ internal static partial class CppWholeNumbers {
 
         this._at = (block, index);
         statements.Add(this.Statement(statement, guards));
-        guards = After(statement, guards);
+        guards = [.. After(statement, guards), .. this.Behind(statement)];
       }
 
       foreach (var (local, depth) in Enumerable.Reverse(outside))

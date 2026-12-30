@@ -77,6 +77,9 @@ internal sealed partial class CppForms {
   /// <summary>The variables that are references to rows (#4075), and the rows that are taken out.</summary>
   private CppRowReferences _rows = null!;
 
+  /// <summary>The functions that join views (<see cref="CppJoins"/>).</summary>
+  private HashSet<string> _joins = [];
+
   private string _function = "";
   private HashSet<IrLocal> _captured = [];
   private HashSet<IrLocal> _parameters = [];
@@ -170,6 +173,7 @@ internal sealed partial class CppForms {
     foreach (var function in module.ForeignFunctions)
       this._foreign[function.Name] = function;
 
+    this._joins = CppJoins.Written(module);
     this._rows = new(module);
     this.FindSlots(module);
     this._places = new(module, this._functions, this._slots);
@@ -587,6 +591,9 @@ internal sealed partial class CppForms {
   private CppForm? FindCall(IrExpr expression) {
     switch (expression) {
       case IrCall call:
+        // A join has read its parts when it returns.
+        if (this._joins.Contains(call.Function))
+          this._passing.UnionWith(call.Arguments.SelectMany(CppReadViews.Views));
         return this.Pass(call.Function, call.Arguments, 0, call.Type);
       case IrNew creation:
         this.Pass(creation.Constructor.Function, creation.Arguments, 1, creation.Type);
