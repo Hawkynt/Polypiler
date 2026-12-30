@@ -75,6 +75,12 @@ public sealed class CppSpanElementReferenceTests {
   public void TheArrayOfAViewInTheArgument_IsHeldWhereTheCallReplacesIt(string member, bool isHeld)
     => Assert.That(Emitted(member), isHeld ? Does.Contain("lentArray").Or.Contain("lent_array") : Does.Not.Contain("lentArray").And.Not.Contain("lent_array"));
 
+  /// <summary>Test design, error: no variable holds the array of a view a call returns, so one the function called replaces is refused.</summary>
+  [Test]
+  public void AViewACallReturnsOfAnArrayTheCallReplaces_IsRefused()
+    => Assert.That(CppEmitter.Check(Import(Helpers + "static Span<int> All() => _store.Data.AsSpan(); public static int F() => Lose(ref All()[0]);"), CppProfile.Cpp20).Select(problem => problem.Message),
+      Is.EqualTo(new[] { "construct 'a view a call makes of an array that is replaced meanwhile' cannot be emitted as C++" }));
+
   /// <summary>What a call gives: its value, or the message C++ throws the trap with.</summary>
   private static string Expected(IrModule module, PrototypeCall call) {
     try {
@@ -121,9 +127,10 @@ public sealed class CppSpanElementReferenceTests {
       new("Model", [0]), new("Model", [5]), new("Model", [7]), new("OutAndIn", [255]), new("OutAndIn", [256]),
       new("Outside", [-1]), new("Outside", [0]), new("Outside", [1]), new("Outside", [2])
     ];
-    var compiled = typeof(Polypiler.Fixtures.Prototype.References.SpanElements);
+    // A build of its own: the fixture counts in a static field, which cases beside this one would count in too.
+    var compiled = GeneratedCSharp.CompileSource(PrototypeFixture.SourceOf("references/SpanElements"));
     Compare(PrototypeFixture.Imported("references/SpanElements"), AllProfiles[standard], calls,
-      [.. calls.Select(call => Convert.ToString(compiled.GetMethod(call.Method)!.Invoke(null, [.. call.FreshArguments()!]), CultureInfo.InvariantCulture)!)]);
+      [.. calls.Select(call => Convert.ToString(compiled.Method(call.Method).Invoke(null, [.. call.FreshArguments()!]), CultureInfo.InvariantCulture)!)]);
   }
 
 }
