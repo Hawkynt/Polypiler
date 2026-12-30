@@ -124,6 +124,32 @@ public sealed class JavaScriptTypeOfEffectTests {
     /** @returns {string} */
     export function run() { return told(new A()) + "," + told(new Base()); }
     """, TestName = "TypeOfMayThrow_LengthOfAPropertyOfAClassBelow")]
+  [TestCase("""
+    let made = 0;
+    function step() { made++; return 1; }
+    /** @param {uint8[]} a @returns {string} */
+    function kind(a) { return typeof (step(), a.length); }
+    /** @param {uint8[]} a @returns {string} */
+    function told(a) { try { return kind(a); } catch (e) { return e instanceof TypeError ? "TypeError" : "other"; } }
+    /** @returns {string} */
+    export function run() { return told([1, 2]) + "," + told(null) + (made === 2 ? "" : " evaluated " + made); }
+    """, TestName = "TypeOfMayThrow_LengthBehindAnEffect")]
+  [TestCase("""
+    /** @param {uint8[]} a @returns {string} */
+    function kind(a) { return typeof a[0]; }
+    /** @param {uint8[]} a @returns {string} */
+    function told(a) { try { return kind(a); } catch (e) { return e instanceof TypeError ? "TypeError" : "other"; } }
+    /** @returns {string} */
+    export function run() { return told([1, 2]) + "," + told(null); }
+    """, TestName = "TypeOfMayThrow_ElementOfAnArrayThatMayBeNull")]
+  [TestCase("""
+    /** @param {uint8[]} a @returns {string} */
+    function kind(a) { return typeof (a.length + 1); }
+    /** @param {uint8[]} a @returns {string} */
+    function told(a) { try { return kind(a); } catch (e) { return e instanceof TypeError ? "TypeError" : "other"; } }
+    /** @returns {string} */
+    export function run() { return told([1, 2]) + "," + told(null); }
+    """, TestName = "TypeOfMayThrow_ReadInsideAnOperator")]
   public void TypeOfAnOperandThatMayThrow_ThrowsWhereNodeThrows(string source) {
     var (module, compiled) = Import(source);
     Assert.That(IrInterpreter.Call(module, "run", []), Is.EqualTo("number,TypeError"), "interpreter");
@@ -141,6 +167,21 @@ public sealed class JavaScriptTypeOfEffectTests {
       """);
     Assert.That(IrInterpreter.Call(module, "run", []), Is.EqualTo("array,none"), "interpreter");
     Assert.That(compiled.Method("run").Invoke(null, []), Is.EqualTo("array,none"), "C#");
+  }
+
+  /// <summary>Boundary (#4205): undefined behind a read that may throw is no value to keep; the read is still evaluated.</summary>
+  [Test]
+  public void TypeOfUndefinedBehindAReadThatMayThrow_EvaluatesTheRead() {
+    var (module, compiled) = Import("""
+      /** @param {uint8[]} a @returns {string} */
+      function kind(a) { let n = 0; return typeof (n = a.length, undefined) + n; }
+      /** @param {uint8[]} a @returns {string} */
+      function told(a) { try { return kind(a); } catch (e) { return e instanceof TypeError ? "TypeError" : "other"; } }
+      /** @returns {string} */
+      export function run() { return told([1, 2]) + "," + told(null); }
+      """);
+    Assert.That(IrInterpreter.Call(module, "run", []), Is.EqualTo("undefined2,TypeError"), "interpreter");
+    Assert.That(compiled.Method("run").Invoke(null, []), Is.EqualTo("undefined2,TypeError"), "C#");
   }
 
   /// <summary>
