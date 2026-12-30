@@ -12,6 +12,12 @@
     <Deterministic>true</Deterministic>
   </PropertyGroup>
 
+  <!-- Every test project runs with tests/polypiler.runsettings: without it a FullyQualifiedName filter
+       that selects more than 2000 tests runs the whole assembly (CONTRIBUTING.md, #3811). -->
+  <PropertyGroup>
+    <RunSettingsFilePath>$(MSBuildThisFileDirectory)tests/polypiler.runsettings</RunSettingsFilePath>
+  </PropertyGroup>
+
   <!-- Source generators write what they add under obj/<configuration>/<tfm>/generated, so that the
        parsers generated from the grammars (ADR 1000) can be read and stepped through. A grammar
        listed only as the base of another's @extends carries PolypilerGrammar="base". -->

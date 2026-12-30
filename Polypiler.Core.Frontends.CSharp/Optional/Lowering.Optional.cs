@@ -27,7 +27,8 @@ internal sealed partial class Lowering {
       return null;
 
     // A nullable value type holds a number, a truth value or a struct, which is what the IR's optional type holds.
-    return IrType.Optional(this.Map(nullable.TypeArguments[0], node));
+    var held = this.Map(nullable.TypeArguments[0], node);
+    return this.IsHeldTuple(held) ? throw new UnsupportedException(node, $"{type.ToDisplayString()}, a tuple with a text or a collection that may be absent") : IrType.Optional(held);
   }
 
   /// <summary>Whether a type is <c>Nullable&lt;T&gt;</c>.</summary>
@@ -84,7 +85,7 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrExpr Converted(IrExpr value, IrType type, bool trap = false) {
     var from = value.Type;
-    if (from.IsStruct && type.IsStruct && from != type)
+    if (from != type && (from.IsStruct && type.IsStruct || this.IsTuple(from) && this.IsTuple(type)))
       return this.ConvertedTuple(value, type, trap);
 
     if (from == type || !(from.IsOptional || type.IsOptional))
@@ -132,7 +133,7 @@ internal sealed partial class Lowering {
       case IsPatternExpressionSyntax { Pattern: UnaryPatternSyntax { Pattern: ConstantPatternSyntax constant } } pattern when IsNull(constant.Expression) && this.IsNullTested(pattern.Expression):
         return Not(Absent(this.Value(pattern.Expression)));
       case IsPatternExpressionSyntax { Pattern: DeclarationPatternSyntax or RecursivePatternSyntax or TypePatternSyntax } pattern
-          when model.GetTypeInfo(pattern.Expression).Type is not { TypeKind: TypeKind.Class or TypeKind.Interface }:
+          when !IsPropertyPattern(pattern.Pattern) && Bare(pattern.Expression) is not TupleExpressionSyntax && model.GetTypeInfo(pattern.Expression).Type is not { TypeKind: TypeKind.Class or TypeKind.Interface }:
         throw new UnsupportedException(pattern, "a type pattern such as 'is int i'");
       default:
         return null;
@@ -184,7 +185,7 @@ internal sealed partial class Lowering {
     IrExpr member = access.WhenNotNull switch {
       MemberBindingExpressionSyntax { Name.Identifier.Text: "Length" } when receiver.Type.IsArray => new IrArrayLength(again),
       ElementBindingExpressionSyntax { ArgumentList.Arguments: [var index] } when receiver.Type.IsArray => new IrArrayLoad(again, this.ArrayIndex(index.Expression)),
-      MemberBindingExpressionSyntax binding when receiver.Type.IsObject && model.GetSymbolInfo(binding).Symbol is { } symbol && this._fields.TryGetValue(symbol, out var field)
+      MemberBindingExpressionSyntax binding when receiver.Type.IsObject && model.GetSymbolInfo(binding).Symbol is { } symbol && this.AccessedField(symbol, binding) is { } field
         => new IrFieldLoad(again, field),
       _ => throw new UnsupportedException(access.WhenNotNull, "a null-conditional access of anything but a length, an element or a field")
     };

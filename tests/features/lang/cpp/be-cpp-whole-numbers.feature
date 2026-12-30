@@ -1,0 +1,111 @@
+@EndToEnd @Layer.native
+Feature: C++ computes whole numbers with integers
+  O0030 in C++ (#3480): the arithmetic of JavaScript numbers that only ever hold whole numbers runs on integers;
+  what shows the sign of a zero stays a double.
+
+  Scenario Outline: An index of whole numbers is computed with integers
+    Given the whole-number module "const B = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3]; export function f(n) { let s = 0; for (let i = 0; i < 4; i++) s = (s * (n & 15) + B[i * 4 + 1]) | 0; return s; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "(i * 4LL) + 1"
+    And the whole-number C++ does not contain "ply_float_to_int"
+    And "f" of the whole-number C++ gives 7 for 0 and 1937 for 10
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A value whose negative zero is seen stays a double
+    Given the whole-number module "export function f(x) { const p = -(x | 0) % 17; return 1 / p < 0 ? 1 : 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::fmod"
+    And "f" of the whole-number C++ gives 1 for 17 and 1 for 0
+
+  Scenario: An index past the largest integer throws
+    Given the whole-number module "const B = [3, 1, 4]; export function f(n) { return B[(n | 0) + 1]; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then "f" of the whole-number C++ gives 1 for 0 and 4 for 1
+    And "f" of the whole-number C++ throws "integer overflow" for 2147483647
+
+  Scenario: The pass is switched off
+    Given the whole-number module "const B = [3, 1, 4, 1]; export function f(n) { return B[(n & 1) * 2 + 1]; }"
+    When the whole-number module is translated to C++ with "--disable-opt O0030"
+    Then the whole-number C++ contains "static_cast<double>"
+    And "f" of the whole-number C++ gives 1 for 0 and 1 for 1
+
+  Scenario Outline: A sum converted by a function is a sum of integers
+    Given the whole-number module "function ToUint32(value) { return value >>> 0; } export function f(n) { const a = (n | 0) >>> 0; const b = (a ^ 5) >>> 0; return ToUint32(a + b) | 0; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "a + b"
+    And the whole-number C++ does not contain "double"
+    And "f" of the whole-number C++ gives 5 for 0 and -7 for -1
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A product a double rounds is still rounded
+    Given the whole-number module "function ToUint32(value) { return value >>> 0; } export function f(n) { const a = (n | 0) >>> 0; return ToUint32(a * a) | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "to_uint32(static_cast<double>("
+    And "f" of the whole-number C++ gives 0 for -1 and 131073 for 65537
+
+  Scenario Outline: An element that may be missing is a word where it is read as one
+    Given the whole-number module "const K = [7, 0xFFFFFFFF]; function ToUint32(value) { return value >>> 0; } export function f(n) { const s = 9; return ToUint32(s + K[n | 0]) | 0; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ does not contain "quiet_NaN"
+    And the whole-number C++ does not contain "double"
+    And "f" of the whole-number C++ gives <first> for <n> and <second> for <m>
+
+    Examples:
+      | profile   | n | first | m  | second |
+      | cpp/cpp17 | 0 | 16    | 1  | 8      |
+      | cpp/cpp20 | 2 | 0     | -1 | 0      |
+      | cpp/cpp23 | 1 | 8     | 2  | 0      |
+
+  Scenario: An element that may be missing stays a NaN where the NaN is seen
+    Given the whole-number module "const K = [7, 8]; export function f(n) { const x = K[n | 0] + 1; return x === x ? 1 : 2; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "quiet_NaN"
+    And "f" of the whole-number C++ gives 1 for 1 and 2 for 2
+
+  Scenario Outline: A parameter every caller gives whole numbers is an integer
+    Given the whole-number module "function word(b, off) { return ((b[off] << 24) | (b[off + 1] << 16) | (b[off + 2] << 8) | b[off + 3]) >>> 0; } /** @param {uint8[]} b @param {int32} n */ function g(b, n) { let t = 0; for (let i = 0; i < n; i++) { t = (t ^ word(b, i * 4)) >>> 0; t = (t + word(b, 4 + i)) >>> 0; } return t; } export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50, 60, 70, 80, 9]), n | 0) % 65537; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "std::int64_t off"
+    And the whole-number C++ does not contain "ply_float_to_int"
+    And "f" of the whole-number C++ gives 5654 for 1 and 60790 for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A parameter one caller gives a fraction stays a double for that caller
+    Given the whole-number module "function at(b, off) { return b[off] | 0; } /** @param {int32} n */ export function f(n) { const b = new Uint8Array([10, 20, 30, 40, 50, 60]); let t = at(b, n / 2) * 100; for (let i = 0; i < 3; i++) t += at(b, i * 2); return t; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "double off"
+    And the whole-number C++ contains "std::int64_t off"
+    And "f" of the whole-number C++ gives 1090 for 0 and 90 for 1
+
+  Scenario: A function that only returns whole numbers returns an integer
+    Given the whole-number module "const S = [7, 1, 250, 3]; function sbox(i) { return S[i & 3]; } /** @param {int32} n */ export function f(n) { let a = n >>> 0, b = 0; for (let r = 0; r < 3; r++) { b = sbox((a + r) >>> 0); b = (b << 8) >>> 0; a = (a ^ b) >>> 0; b = sbox((b >>> 8) >>> 0); a = (a + b) >>> 0; } return a % 65537; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ does not contain "double sbox"
+    And "f" of the whole-number C++ gives 1801 for 0 and 268 for 5
+
+  Scenario: A function that may return a fraction returns a double
+    Given the whole-number module "function half(i) { return i / 2; } /** @param {int32} n */ export function f(n) { let t = 0; for (let i = 0; i < 4; i++) t = (t * 3 + (half(i + n) >>> 0)) >>> 0; return t; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "double half"
+    And "f" of the whole-number C++ gives 4 for 0 and 84 for 4
+
+  Scenario: A position stepped in every read, from a constant of the module on, is an integer
+    Given the whole-number module "const HALF = 9; const START = Math.floor(HALF / 4); /** @param {uint8[]} ek */ function g(ek) { let t = 0; let k = START; for (let r = 0; r < HALF / 3; r++) { t = (t * 3 + ek[k++]) | 0; t = (t * 5 + ek[k++]) | 0; } return t; } /** @param {int32} n */ export function f(n) { return g(new Uint8Array([1, 2, 3, 4, 50, 60, 70, n])); }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ does not contain "double k"
+    And "f" of the whole-number C++ gives 9276 for 1 and 9284 for 9

@@ -72,8 +72,6 @@ public static partial class GoEmitter {
     /// <summary>Whether a class is one of fields alone that nothing derives from, whose fields are all exported.</summary>
     private bool IsBare(IrTypeDeclaration declaration) => IsPlainClass(declaration) && !this._bases.Contains(declaration);
 
-    private static bool IsExported(string name, IrVisibility visibility) => visibility == IrVisibility.Public && !name.StartsWith('_');
-
     /// <summary>Finds the classes to write and their members.</summary>
     private void FindClasses(IrModule module) {
       var classes = module.Types.OfType<IrClassType>().Where(IsClass).ToList();
@@ -369,6 +367,7 @@ public static partial class GoEmitter {
       IrNew creation when this._makers.TryGetValue(creation.Constructor.Function, out var maker)
         => new GoCall(Name(maker), this.Operands([.. this.As(creation.Arguments, this._byName[creation.Constructor.Function], 1)])) { Type = creation.Type },
       IrMethodCall call => this.MethodCall(call),
+      IrBoundMethod bound => this.BoundMethod(bound),
       _ => this.Casts(expression)
     };
 
@@ -391,8 +390,8 @@ public static partial class GoEmitter {
       while (this._objects.RemoveWhere(local => values[local].Any(value => value is null || !this.IsObject(value))) > 0) { }
     }
 
-    /// <summary>Whether a value of a class is known to be an object: the receiver of a member, a new object or a local that holds nothing else.</summary>
-    private bool IsObject(IrExpr value) => value switch {
+    /// <summary>Whether a value of a class is known to be an object: the receiver of a member, a new object, a local that holds nothing else, or a read behind an access or a test that has shown it (#3855).</summary>
+    private bool IsObject(IrExpr value) => this._nulls.IsProven(value) || value switch {
       IrLocalRef reference => reference.Local == this._receiver || this._objects.Contains(reference.Local),
       IrNew => true,
       IrCast cast => this.IsObject(cast.Value),
@@ -473,13 +472,38 @@ public static partial class GoEmitter {
           operands[1] = this.Hoist(operands[1], arguments[0].Type);
         }
 
-        if (!reads || (effects && !setter)) {
-          var type = target.Type.ClassType!;
-          operands[0] = this.ReferenceHelper("plyNotNil" + this._types[type], type, type, reference => [new GoAssign([Name("_")], "=", [new GoStar(reference)]), new GoReturn([reference])], operands[0]);
-        }
+        if (!reads || (effects && !setter))
+          operands[0] = this.NotNil(operands[0], target.Type.ClassType!);
       }
 
       return new GoCall(new GoSelector(operands[0], name), operands[1..]) { Type = call.Type };
+    }
+
+    /// <summary>A pointer to an object of a class through a function that panics where it is <c>nil</c>.</summary>
+    private GoCall NotNil(GoExpr target, IrClassType type)
+      => this.ReferenceHelper("plyNotNil" + this._types[type], type, type, reference => [new GoAssign([Name("_")], "=", [new GoStar(reference)]), new GoReturn([reference])], target);
+
+    /// <summary>
+    /// A method as a value (#3714): a static one is the function, one of an object Go's method value <c>o.m</c>, which holds
+    /// the object it was made of. Go panics for a <c>nil</c> interface where the value is made, as the IR traps, but
+    /// for a <c>nil</c> pointer only where the method reads the object: one that may be <c>nil</c> is checked first.
+    /// </summary>
+    private GoExpr BoundMethod(IrBoundMethod bound) {
+      if (bound.Receiver is not { } receiver)
+        return this.FunctionValue(bound.Method.Function);
+
+      var method = receiver.Type.ClassType?.Implementation(bound.Method) ?? bound.Method;
+      GoExpr Value(GoExpr target, string name) => this.AsFunctionValue(method.Function, new GoSelector(target, name) { Type = bound.Type });
+      if (this._contractMethods.TryGetValue(method.Function, out var shared))
+        return Value(this.Expression(receiver), shared);
+
+      if (!this._members.ContainsKey(method.Function))
+        return this.Inexpressible($"the method '{method.Name}' as a value");
+
+      var type = receiver.Type.ClassType!;
+      var body = method.IsVirtual ? this.OnlyBody(method, type) : method;
+      var target = this.Expression(receiver);
+      return Value(this.IsObject(receiver) ? target : this.NotNil(target, type), body is null ? this._dispatchers[method.Root] : this._bodies[body]);
     }
 
     /// <summary>The one method every object of a class or a class derived from it selects for a virtual method, where the class has it or inherits it; <see langword="null"/> where there are several.</summary>
@@ -492,7 +516,13 @@ public static partial class GoEmitter {
     }
 
     /// <summary>Whether a method reads or writes a field of its object before it does anything else that can be observed, so that Go panics on a <c>nil</c> one where the IR traps.</summary>
-    private bool ReadsReceiverFirst(IrFunction function) {
+    private bool ReadsReceiverFirst(IrFunction function) => this.ReadsReceiverFirst(function, []);
+
+    /// <summary>The same with the methods followed already: one that comes back to them reads nothing first.</summary>
+    private bool ReadsReceiverFirst(IrFunction function, HashSet<string> followed) {
+      if (!followed.Add(function.Name))
+        return false;
+
       var self = function.Parameters[0];
       bool IsSelf(IrExpr expression) => expression is IrLocalRef reference && reference.Local == self;
       bool Reads(IrExpr expression) => expression switch {
@@ -506,13 +536,37 @@ public static partial class GoEmitter {
 
       // An element of another array could be out of range before the field is read.
       bool Harmless(IrExpr expression) => !this.Calls(expression) && !IrTree.Nodes(expression).Any(node => node is IrArrayLoad { Array: not IrFieldLoad } or IrNewArray or IrIntrinsic or IrBlockValue);
-      return function.Body.Statements is [var first, ..] && first switch {
-        IrFieldStore store => Harmless(store.Value) && (IsSelf(store.Target) || Reads(store.Target) || Reads(store.Value)),
-        IrReturn { Value: { } value } => Harmless(value) && Reads(value),
-        IrDeclare { Initializer: { } value } => Harmless(value) && Reads(value),
-        IrIf branch => Harmless(branch.Condition) && Reads(branch.Condition),
+
+      // The first thing the expression does that can be observed is a call of the same object that reads a field first (#3855).
+      bool CallsFirst(IrExpr expression) => expression switch {
+        IrMethodCall { Target: { } target } call => IsSelf(target) && call.Arguments.All(Harmless) && this.ReadsReceiverFirst(call, followed),
+        IrUnary or IrConvert => CallsFirst(IrTree.Operands(expression)[0]),
+        IrConditional choice => CallsFirst(choice.Condition),
+        IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } binary => CallsFirst(binary.Left),
+        IrBinary binary => CallsFirst(binary.Left) || (Harmless(binary.Left) && CallsFirst(binary.Right)),
         _ => false
       };
+
+      bool First(IrExpr expression) => (Harmless(expression) && Reads(expression)) || CallsFirst(expression);
+      return function.Body.Statements.SkipWhile(statement => statement is IrDeclare { Initializer: null or IrConst }).FirstOrDefault() switch {
+        IrFieldStore store => (Harmless(store.Value) && (IsSelf(store.Target) || Reads(store.Target) || Reads(store.Value))) || (IsSelf(store.Target) && CallsFirst(store.Value)),
+        IrReturn { Value: { } value } => First(value),
+        IrDeclare { Initializer: { } value } => First(value),
+        IrAssign assignment => First(assignment.Value),
+        IrExprStmt { Expression: var value } => First(value),
+        IrIf branch => First(branch.Condition),
+        IrWhile loop => First(loop.Condition),
+        _ => false
+      };
+    }
+
+    /// <summary>Whether the method a call on the receiver runs reads a field first; one selected by the class of the object is found through the object.</summary>
+    private bool ReadsReceiverFirst(IrMethodCall call, HashSet<string> followed) {
+      if (call.Kind == IrMethodCallKind.Base || !this._members.ContainsKey(call.Method.Function) || this._contractMethods.ContainsKey(call.Method.Function))
+        return false;
+
+      var body = call.Kind == IrMethodCallKind.Virtual ? this.OnlyBody(call.Method, call.Target!.Type.ClassType!) : call.Method;
+      return body is null || this.ReadsReceiverFirst(this._byName[body.Function], followed);
     }
 
   }

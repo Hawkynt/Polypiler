@@ -13,7 +13,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.VBScript;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/vbs/be-vbs-optional-arrays.feature</c> (#1798): a program of
+/// The steps of <c>tests/features/lang/vbs/be-vbs-optional-arrays.feature</c> (#1798, #3434): a program of
 /// <see cref="OptionalArrayModules"/> through the VBScript backend, its refusal, or the script run by
 /// cscript (<c>cscript.exe</c> on Windows, <c>wine cscript</c> elsewhere).
 /// </summary>
@@ -26,7 +26,9 @@ public sealed class VBScriptOptionalArraySteps(ScenarioWorkspace workspace) {
 
   [Given("^the optional array program \"(.*)\"$")]
   public void TheProgram(string program)
-    => this._module = OptionalArrayModules.Refused.TryGetValue(program, out var refused) ? refused.Module : OptionalArrayModules.Written[program].Module;
+    => this._module = OptionalArrayModules.Refused.TryGetValue(program, out var refused) ? refused.Module
+      : OptionalArrayModules.Shared.TryGetValue(program, out var shared) ? shared.Module
+      : OptionalArrayModules.Written[program].Module;
 
   [When("^it is translated to VBScript$")]
   public void Translated() => this._problems = VBScriptEmitter.Check(this._module!);
@@ -45,21 +47,17 @@ public sealed class VBScriptOptionalArraySteps(ScenarioWorkspace workspace) {
     if (!windows)
       start.Environment["WINEDEBUG"] = "-all";
 
-    Process? process;
+    ChildRun? run;
     try {
-      process = Process.Start(start);
+      run = ChildProcess.Run(start);
     } catch (System.ComponentModel.Win32Exception) {
-      process = null;
+      run = null;
     }
 
-    if (process is null)
+    if (run is null)
       Assert.Ignore("No cscript runs on this host.");
-    using (process) {
-      this._output = process!.StandardOutput.ReadToEnd();
-      var error = process.StandardError.ReadToEnd();
-      process.WaitForExit();
-      Assert.That(process.ExitCode, Is.Zero, error);
-    }
+    this._output = run!.Stdout;
+    Assert.That(run.ExitCode, Is.Zero, run.Stderr);
   }
 
   [Then("^the translation is refused with (PLY\\d{4}) naming \"(.*)\"$")]

@@ -12,3 +12,33 @@ Feature: Accesses to a view on the JVM
     Given the C# byte method "static uint Put(byte[] b, int i) { var s = b.AsSpan(2, 3); s[i] = 255; return 0; }"
     When it is translated for jvm/21
     Then java throws an ArrayIndexOutOfBoundsException for Put at 3 of the bytes 1 to 10 and leaves "01 02 03 04 05 06 07 08 09 0A"
+
+  Scenario: A span over new memory that stays in the method is an array
+    Given the C# byte method "static uint Twice(byte[] b, int i) { Span<uint> t = stackalloc uint[10]; for (var k = 0; k < t.Length; ++k) t[k] = b[k] * 2u; return t[i]; }"
+    When it is translated for jvm/21
+    Then java returns 16 for Twice at 7 of the bytes 1 to 10
+    And the method Twice makes no view
+
+  Scenario: An index behind such a span is refused
+    Given the C# byte method "static uint Behind(byte[] b, int i) { Span<byte> t = stackalloc byte[3]; t[i] = 1; b[0] = 9; return t[i]; }"
+    When it is translated for jvm/21
+    Then java throws an ArrayIndexOutOfBoundsException for Behind at 3 of the bytes 1 to 10 and leaves "01 02 03 04 05 06 07 08 09 0A"
+    And the method Behind makes no view
+
+  Scenario: A span handed to a round function is an array
+    Given the C# byte method "static uint Rounds(byte[] b, int i) { Span<uint> t = stackalloc uint[4]; for (var k = 0; k < 4; ++k) t[k] = b[k]; Round(t); Round(t); return t[i] + t[0] * 100u; } static void Round(Span<uint> t) { t[0] += t[1]; }"
+    When it is translated for jvm/21
+    Then java returns 503 for Rounds at 2 of the bytes 1 to 10
+    And the method Rounds makes a view
+
+  Scenario: A span that is only handed on stays a view
+    Given the C# byte method "static uint Handed(byte[] b, int i) { Span<byte> t = stackalloc byte[3]; Set(t, b[i]); Set(t, b[i]); return Last(t); } static void Set(Span<byte> t, byte v) { t[2] += v; } static uint Last(Span<byte> t) => t[2];"
+    When it is translated for jvm/21
+    Then java returns 16 for Handed at 7 of the bytes 1 to 10
+    And the method Handed makes a view
+
+  Scenario: A span that is copied into has a view for the copy
+    Given the C# byte method "static uint Given(byte[] b, int i) { Span<byte> t = stackalloc byte[3]; b.AsSpan(i, 3).CopyTo(t); return t[2]; }"
+    When it is translated for jvm/21
+    Then java returns 10 for Given at 7 of the bytes 1 to 10
+    And the method Given makes a view

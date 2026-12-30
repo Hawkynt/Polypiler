@@ -14,7 +14,7 @@ namespace Polypiler.Tests.Backends.Cpp;
 [TestFixture]
 public sealed class CppClassesAndCSharpPipelineTests {
 
-  [Test]
+  [Test, Category("Slow")]
   public void ClassesInheritanceInterfacesAndUsing_ParityAcrossAllStandards() {
     var source = """
       using System;
@@ -141,7 +141,7 @@ public sealed class CppClassesAndCSharpPipelineTests {
     CompileAndRunAllStandards(mod, driver);
   }
 
-  [Test]
+  [Test, Category("Slow")]
   public void CSharpFrontendPipeline_Adler32AndAlgorithms_ParityAcrossAllStandards() {
     var source = """
       public static class Checksums {

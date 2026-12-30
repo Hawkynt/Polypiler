@@ -409,7 +409,16 @@ public sealed record KClass(string Name, IReadOnlyList<string> TypeParameters, I
   /// <summary>Whether the declaration is an interface, <c>interface I { … }</c>, rather than a class.</summary>
   public bool IsInterface { get; init; }
 
+  /// <summary>The type parameters as declared, with their variance and bound.</summary>
+  public IReadOnlyList<KTypeParameter> TypeParameterDeclarations { get; init; } = [];
+
 }
+
+/// <summary>A type parameter of a declaration, <c>out T : Bound</c>.</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Variance">The variance or <c>reified</c> written before it, or <see langword="null"/>.</param>
+/// <param name="Bound">The upper bound after <c>:</c>, or <see langword="null"/>.</param>
+public sealed record KTypeParameter(string Name, string? Variance, KTypeRef? Bound) : KNode;
 
 /// <summary>An object declaration, or a companion object.</summary>
 /// <param name="Name">The name; <see langword="null"/> for a companion without one.</param>
@@ -422,7 +431,12 @@ public sealed record KObject(string? Name, bool Companion, IReadOnlyList<KSupert
 /// <param name="Body">The block.</param>
 public sealed record KInit(KBlock Body) : KDeclaration;
 
-/// <summary>A declaration the frontend parses only to refuse it: an interface, a type alias, a secondary constructor.</summary>
+/// <summary>A type alias, <c>typealias Name = Target</c>, which stands for its target wherever a type is written (#3830).</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Target">The type it stands for.</param>
+public sealed record KTypeAlias(string Name, KTypeRef Target) : KDeclaration;
+
+/// <summary>A declaration the frontend parses only to refuse it: a generic type alias, a secondary constructor.</summary>
 /// <param name="Kind">The keyword.</param>
 /// <param name="Name">The name.</param>
 public sealed record KUnsupportedDeclaration(string Kind, string Name) : KDeclaration;

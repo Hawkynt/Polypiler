@@ -65,7 +65,8 @@ Both are checked against the interpreter on the same modules, results and traps 
   or of a local function that uses nothing of the function around it (#3101), is a parameter of that mode; its argument is the reference to the place the caller names - a
   variable, an element of an array, a field of an object, a static field, or a parameter passed by
   reference, which is passed on as itself. `out var x` and `out T x` declare their variable at the
-  start of the function, `out _` passes a variable of its own, and a value that is no place may only
+  start of the function - two of one name and type are one variable, beside another variable of the name or a lambda
+  each is one of its own, `c2` (#3708) -, `out _` passes a variable of its own, and a value that is no place may only
   be passed `in`, where the call reads a variable of its own. A step of such a parameter whose value is
   used (#3041), `data[pos++]`, is taken in front of the statement: `t = *pos`, `*pos = *pos + 1`, then
   `data[t]`. That needs C# to take it always and once, and after nothing but variables, constants and
@@ -76,9 +77,13 @@ Both are checked against the interpreter on the same modules, results and traps 
   front of every `continue`; `return c ? data[p++] : x` is an `if` with two returns (#3099). A `for` that steps such a parameter
   (#3056), `for (…; ++i, ++p)`, is a `while` with the step at the end of the body and in front of every
   `continue`; a `continue` out of a `try` or `using` in it is refused. A method of a `ref struct` takes the
-  fields it writes by reference ([cursors on the stack](records.md#cursors-on-the-stack), #3552). A parameter of a struct type passed
+  fields it writes by reference ([cursors on the stack](records.md#cursors-on-the-stack), #3552). A `private` or `internal` method of a
+  class that takes such a parameter (#3702) is a function of the module that is not exported and takes the object
+  first: `this.Step(ref this._ix)` of the class `Cpu` is `Cpu_Step(this, ref this._ix)`. What it uses of the class
+  is `Internal`. A call of it on another object than `this` is refused, as C# finds a `null` there at the call and
+  the function would later. A parameter of a struct type passed
   by reference, `ref` locals, `ref` returns and the
-  parameters of the methods of an object and of constructors ([#2150](https://github.com/Hawkynt/Polypiler/issues/2150))
+  parameters of the other methods of an object, of those of a generic class and of constructors ([#2150](https://github.com/Hawkynt/Polypiler/issues/2150))
   and of native calls ([#2151](https://github.com/Hawkynt/Polypiler/issues/2151)) are still refused by name.
 - **Perl** (#1997 step 3). `foreach` aliases its variable to each element: the loop variable is a
   reference local bound to the element at the start of each pass, so `$_ *= 2 for @a` changes `@a`,
@@ -94,13 +99,23 @@ Both are checked against the interpreter on the same modules, results and traps 
 - **Go** writes a reference parameter as a pointer ([#3186](https://github.com/Hawkynt/Polypiler/issues/3186)):
   `func inc(x *int32)`, called as `inc(&a[i])`. A value passed `in` gets a variable of the call's own.
   A reference to an element of a list is refused by name: `append` may move the elements.
+- **C++** writes a reference parameter as a reference ([#3518](https://github.com/Hawkynt/Polypiler/issues/3518)):
+  `void inc(std::int32_t& x)`, called as `inc(x)`, `inc(ply_at(a, i))` or `inc(ply_nonnull(o)->value)`, and
+  `const std::int32_t&` for `in`. A value passed `in` that is read from a place is a copy, `std::int32_t(x)`.
+  C++ leaves the order of arguments and operands open: a variable read beside a call that writes it is read in
+  front of the statement, and a reference in front of an operand with an effect is bound there,
+  `std::int32_t& held_1 = ply_at(a, i);`. An array a call may replace while it has a reference to one of its
+  elements is a `std::shared_ptr`, and the call holds it, as it holds the object of a field. A reference to an
+  element of a list, which a longer list moves, and to one of an array of `bool`, whose elements are bits, is
+  refused by name.
 - **JavaScript and Python** write the accessor box. An exported function keeps its native signature:
   one that takes a parameter `in` takes the value and calls a private implementation `<name>Refs`,
   which every call inside the module calls directly (`ReferenceLegalization.Exported`); one that takes
   a parameter by `ref` or `out` is refused by name, since a caller outside the module has no reference
   to pass.
-- **JVM bytecode** (#3104) writes a reference to a number or truth value as two parameters, an array and
-  an index: `Mix(ref ulong a, ref ulong b)` is `Mix(long[] a, int aAt, long[] b, int bAt)`. An element
+- **JVM bytecode** (#3104) writes a reference to a number, a truth value, an array or an object (#4277) as two parameters, an array and
+  an index: `Mix(ref ulong a, ref ulong b)` is `Mix(long[] a, int aAt, long[] b, int bAt)`,
+  and `Swap(ref uint[] a, ref uint[] b)` is `Swap(int[][] a, int aAt, int[][] b, int bAt)`. An element
   is passed as its array and its index, which is checked at the call; a variable whose reference is
   passed lives in an array of one element from its declaration on, and a value passed `in` goes into one of
   its own. Nothing is boxed, no closure is made, and two references to one place see each other's

@@ -52,7 +52,7 @@ internal sealed partial class TypeInference {
   /// <summary>Lets a store into the Array a field holds leave holes where it may; says whether the type of the field changed.</summary>
   private bool Holes(FunctionModel model, ClassField field, AssignmentExpression store, MemberExpression held) {
     var flows = this._models.Values.SelectMany(each => each.Flows).Where(flow => flow.Kind is FlowKind.FieldElement or FlowKind.FieldGrow
-      && flow.Source is MemberExpression member && Binder.KeyOf(member) == field.Key && ReferenceEquals(this.Of(member.Object).Class?.Field(field.Key), field)).ToList();
+      && flow.Source is MemberExpression member && Binder.KeyOf(member) == field.Key && this.FieldsOf(member).Contains(field)).ToList();
     var stores = flows.Where(flow => flow.Kind == FlowKind.FieldElement).Select(flow => (AssignmentExpression)flow.Node).ToList();
     // A growth of a field of the name through any object counts: which class an object is of is known only as the inference goes on,
     // and a field of one class may be reached through another, so only no growth of the name at all lets holes be fixed.
@@ -85,7 +85,7 @@ internal sealed partial class TypeInference {
     return !element.IsHole && this.Reach(array, JsType.ListOf(JsType.Holed(element)), store);
   }
 
-  /// <summary>Whether a store of a number into an Array built by index alone is not proven at or inside its length.</summary>
+  /// <summary>Whether a store of a number or of an array (#3952) into an Array built by index alone is not proven at or inside its length.</summary>
   /// <param name="model">The function of the store.</param>
   /// <param name="store">The store.</param>
   /// <param name="made">Every value the Array is made as.</param>
@@ -94,11 +94,15 @@ internal sealed partial class TypeInference {
   /// <param name="isArray">Whether an expression reads the Array.</param>
   /// <param name="of">The type of an expression.</param>
   private bool MayLeaveHoles(FunctionModel model, AssignmentExpression store, List<Node> made, List<AssignmentExpression> stores, bool grown, Func<Expression, bool> isArray, Func<Expression, JsType> of) {
-    if (grown || made.Count == 0 || store.Operator != Operator.Assignment || of(store.Right) is not { Kind: JsKind.Number, IsAbsent: false } || store.Left is not MemberExpression { Computed: true, Property: var index })
+    if (grown || made.Count == 0 || store.Operator != Operator.Assignment || of(store.Right) is not { Kind: JsKind.Number or JsKind.Array, IsAbsent: false } || store.Left is not MemberExpression { Computed: true, Property: var index })
       return false;
 
     if (!made.TrueForAll(node => (node is ArrayExpression { Elements: var elements } && elements.All(element => element is not (null or SpreadElement)))
         || node is NewExpression { Callee: Identifier { Name: "Array" }, Arguments: [] or [NumericLiteral { Value: 0 }] }))
+      return false;
+
+    // Nothing is before the first element.
+    if (index is NumericLiteral { Value: 0 })
       return false;
 
     if ((index is MemberExpression { Computed: false, Object: var measured, Property: Identifier { Name: "length" } } && isArray(measured)) || Bounds.Inside(model, made, store, isArray))

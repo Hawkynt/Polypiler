@@ -28,7 +28,7 @@ internal enum ParamMode {
 /// The methods of a virtual slot, and those that implement a method of an interface, have one form for
 /// each parameter and for the result, and pass their parameters alike.
 /// </summary>
-internal sealed class CppForms {
+internal sealed partial class CppForms {
 
   private sealed class ByFunctionAndNode : IEqualityComparer<(string Function, object Node)> {
 
@@ -68,8 +68,14 @@ internal sealed class CppForms {
   /// <summary>The places arguments are read from, and which calls may give them another value.</summary>
   private CppLentPlaces _places = null!;
 
-  /// <summary>The views a view that cannot be written is made of at once.</summary>
-  private readonly HashSet<IrExpr> _readOnly = new(ReferenceEqualityComparer.Instance);
+  /// <summary>The views that end with the operation that reads them.</summary>
+  private readonly HashSet<IrExpr> _passing = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The forms of the containers whose rows are taken out for good, by the loads that take them (#4055).</summary>
+  private readonly Dictionary<(string Function, object Load), CppForm> _taken = new(ByFunctionAndNode.Instance);
+
+  /// <summary>The variables that are references to rows (#4075), and the rows that are taken out.</summary>
+  private CppRowReferences _rows = null!;
 
   private string _function = "";
   private HashSet<IrLocal> _captured = [];
@@ -87,12 +93,16 @@ internal sealed class CppForms {
   /// <summary>Where a <c>return</c> gives its value to: the result of the function or of the lambda being walked.</summary>
   private CppForm? _result;
 
-  private CppForms() { }
+  /// <summary>The arrays that are constants of the C++ program, which nothing has to hold.</summary>
+  private readonly CppTables _tables;
+
+  private CppForms(CppTables tables) => this._tables = tables;
 
   /// <summary>Decides the forms of a module.</summary>
   /// <param name="module">The legalized module.</param>
-  public static CppForms Of(IrModule module) {
-    var forms = new CppForms();
+  /// <param name="tables">The arrays that are constants of the C++ program.</param>
+  public static CppForms Of(IrModule module, CppTables tables) {
+    var forms = new CppForms(tables);
     forms.Find(module);
     return forms;
   }
@@ -117,6 +127,12 @@ internal sealed class CppForms {
   /// <param name="value">The expression.</param>
   public CppForm? Of(string function, IrExpr value) => this._values.GetValueOrDefault((function, value));
 
+  /// <summary>The forms of all places and values of the module.</summary>
+  public IEnumerable<CppForm> Every => this._locals.Values.Concat(this._results.Values).Concat(this._members.Values).Concat(this._values.Values).OfType<CppForm>();
+
+  /// <summary>The forms of the fields, the globals and the constants of the module.</summary>
+  public IEnumerable<CppForm> Members => this._members.Values.OfType<CppForm>();
+
   /// <summary>Whether a branch of a conditional is a string its condition has just shown to be no <c>null</c>.</summary>
   /// <param name="function">The function the conditional stands in.</param>
   /// <param name="choice">The conditional.</param>
@@ -125,6 +141,19 @@ internal sealed class CppForms {
     => Shown(choice.Condition) is var (tested, present) && tested is not null && present == whenTrue
       && IsStable(tested) && tested.Equals(whenTrue ? choice.WhenTrue : choice.WhenFalse) && CppForm.IsText(tested.Type)
       && this.Of(function, tested) is { IsOptionalText: true };
+
+  /// <summary>Whether a load takes a row out of a container nothing reads that row from afterwards: it may be moved.</summary>
+  /// <param name="function">The function the load stands in.</param>
+  /// <param name="load">The load.</param>
+  public bool IsTaken(string function, IrExpr load) => this._taken.TryGetValue((function, load), out var container) && !HasOtherName(container);
+
+  /// <summary>Whether a second name of a container may be there, which reaches its rows too.</summary>
+  private static bool HasOtherName(CppForm container) => container.IsCopied || container.IsShared;
+
+  /// <summary>The row a variable is a reference to; <see langword="null"/> for a variable that holds a value of its own.</summary>
+  /// <param name="function">The function.</param>
+  /// <param name="local">The variable.</param>
+  public IrExpr? RowOf(string function, IrLocal local) => this._rows.Of(function, local);
 
   /// <summary>How C++ passes the parameters of a function.</summary>
   public ParamMode[] Modes(IrFunction function) => this._modes[function.Name];
@@ -141,8 +170,9 @@ internal sealed class CppForms {
     foreach (var function in module.ForeignFunctions)
       this._foreign[function.Name] = function;
 
+    this._rows = new(module);
     this.FindSlots(module);
-    this._places = new(module, this._slots.SelectMany(slot => new[] { slot.First, slot.Second }));
+    this._places = new(module, this._functions, this._slots);
     foreach (var global in module.Globals)
       this.Initialize(global);
     foreach (var type in module.Types.OfType<IrClassType>())
@@ -150,13 +180,16 @@ internal sealed class CppForms {
     foreach (var function in module.Functions)
       this.Walk(function);
     this.ShareLent();
+    this.ShareBound();
 
-    var every = this._locals.Values.Concat(this._results.Values).Concat(this._members.Values).Concat(this._values.Values)
-      .OfType<CppForm>().SelectMany(form => form.All).Distinct().ToList();
+    var every = this.Every.SelectMany(form => form.All).Distinct().ToList();
     for (var changed = true; changed;) {
       changed = false;
       foreach (var form in every)
         changed |= form.Settle();
+      foreach (var ((function, load), container) in this._taken)
+        if (HasOtherName(container))
+          changed |= this._values[(function, load)]!.MarkContainers(CppUse.Copied);
     }
 
     this.FindModes(module);
@@ -202,7 +235,7 @@ internal sealed class CppForms {
 
   /// <summary>A field a constructor does not set in every run holds <c>null</c> after it. The fields of a shape are stored right after it is made.</summary>
   private void FindUnset(IrClassType type) {
-    if (type.IsLibrary || type.IsShape || IrExceptionClass.IsException(type))
+    if (type.IsLibrary || type.IsShape)
       return;
 
     foreach (var field in type.Fields)
@@ -229,6 +262,8 @@ internal sealed class CppForms {
     this._function = function.Name;
     this._captured = CppInPlace.Captured(function.Body);
     this._parameters = [.. function.Parameters];
+    foreach (var (load, container) in this._rows.Taken(function.Name))
+      this._taken[(function.Name, load)] = this.Local(container)!;
     var result = this.ResultOf(function);
     this._result = function.IsAsync || IrSequences.IsIterator(function) ? result?.Element : result;
     // The body of an iterator runs when it is enumerated, on what its parameters held at the call; a parameter a closure captures moves into a cell.
@@ -247,12 +282,14 @@ internal sealed class CppForms {
   private void Walk(IrStmt statement) {
     switch (statement) {
       case IrDeclare declare:
-        if (declare.Initializer is { } initial)
-          this.Give(initial, this.Local(declare.Local));
+        this.Declare(declare);
         break;
       case IrAssign assign:
         this.Give(assign.Value, this.Local(assign.Local));
         this.Replace(assign.Local);
+        break;
+      case IrRefStore store:
+        this.Give(store.Value, this.Local(store.Reference));
         break;
       case IrGlobalAssign assign:
         this.Give(assign.Value, this.Of(assign.Global));
@@ -293,6 +330,15 @@ internal sealed class CppForms {
           this.Walk(block);
         break;
     }
+  }
+
+  private void Declare(IrDeclare declare) {
+    if (declare.Initializer is IrRef { Place: var place })
+      this.Bind(place, this.Local(declare.Local), true);
+    else if (this.RowOf(this._function, declare.Local) is { } row)
+      Unite(this.Visit(row), this.Local(declare.Local));
+    else if (declare.Initializer is { } initial)
+      this.Give(initial, this.Local(declare.Local));
   }
 
   /// <summary>A value stored into an element of a container.</summary>
@@ -359,13 +405,13 @@ internal sealed class CppForms {
       return;
 
     form.FlowInto(place);
-    if (!isLast && IsPlace(value))
+    if (!isLast && IsPlace(value) && !this._taken.ContainsKey((this._function, value)))
       form.MarkContainers(CppUse.Copied);
   }
 
   /// <summary>Whether a value is read from a place that keeps it.</summary>
   private static bool IsPlace(IrExpr value) => value switch {
-    IrLocalRef or IrGlobalRef or IrConstRef or IrFieldLoad or IrArrayLoad or IrBind or IrAwait => true,
+    IrLocalRef or IrGlobalRef or IrConstRef or IrRefLoad or IrFieldLoad or IrArrayLoad or IrBind or IrAwait => true,
     IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.MapGet } => true,
     IrConditional choice => IsPlace(choice.WhenTrue) || IsPlace(choice.WhenFalse),
     IrCoalesce choice => IsPlace(choice.Value) || IsPlace(choice.Fallback),
@@ -418,6 +464,8 @@ internal sealed class CppForms {
     switch (expression) {
       case IrLocalRef reference:
         return this.Local(reference.Local);
+      case IrRefLoad load:
+        return this.Local(load.Reference);
       case IrGlobalRef reference:
         return this.Of(reference.Global);
       case IrConstRef reference:
@@ -449,7 +497,7 @@ internal sealed class CppForms {
       // Operands held in front of the value that takes them (CppOperandOrder).
       case IrBlockValue block:
         foreach (var declare in block.Body.Statements.OfType<IrDeclare>())
-          this.Give(declare.Initializer!, this.Local(declare.Local));
+          this.Declare(declare);
         return this.Visit(block.Value);
       case IrArrayLoad load:
         this.Visit(load.Index);
@@ -489,7 +537,7 @@ internal sealed class CppForms {
 
   /// <summary>A parameter tested for <c>null</c> is one a caller outside the module may pass it to.</summary>
   private void Test(IrExpr tested) {
-    if (tested is IrLocalRef { Local: var local } && this._parameters.Contains(local) && (this._open.Contains(this._function) || this._functions[this._function].IsPublic))
+    if ((tested is IrRefLoad load ? load.Reference : (tested as IrLocalRef)?.Local) is { } local && this._parameters.Contains(local) && (this._open.Contains(this._function) || this._functions[this._function].IsPublic))
       this.Local(local)?.Mark(CppUse.Null);
   }
 
@@ -534,7 +582,7 @@ internal sealed class CppForms {
   };
 
   /// <summary>Whether reading an expression twice in a row gives one value.</summary>
-  private static bool IsStable(IrExpr value) => value is IrLocalRef or IrGlobalRef or IrFieldLoad { Target: IrLocalRef };
+  private static bool IsStable(IrExpr value) => value is IrLocalRef or IrGlobalRef or IrRefLoad or IrFieldLoad { Target: IrLocalRef };
 
   private CppForm? FindCall(IrExpr expression) {
     switch (expression) {
@@ -634,8 +682,13 @@ internal sealed class CppForms {
 
     for (var index = 0; index < arguments.Count; ++index) {
       var (argument, parameter) = (arguments[index], function.Parameters[index + first]);
+      if (parameter.IsReference) {
+        this.PassReference(argument, function, index + first);
+        continue;
+      }
+
       var form = this.Visit(argument);
-      if (form is null && !parameter.Type.IsBigInt)
+      if (form is null && !IsCopiedWhereReplaced(parameter.Type))
         continue;
 
       this._passed.Add((this._function, argument, called, index + first));
@@ -647,7 +700,7 @@ internal sealed class CppForms {
       if (isLent)
         form.MarkContainers(CppUse.Lent);
       // C++ passes a variable by reference; a parameter given another value is a variable of its own, a copy of what is passed.
-      if (IsPlace(argument) && (this.IsReassigned(function, parameter) || (argument is not IrLocalRef && !isLent)))
+      if (IsPlace(argument) && (this.IsReassigned(function, parameter) || (argument is not (IrLocalRef or IrRefLoad) && !isLent)))
         form.MarkContainers(CppUse.Copied);
     }
 
@@ -693,9 +746,8 @@ internal sealed class CppForms {
   private CppForm? Apply(IrIntrinsic intrinsic) {
     var form = CppForm.Of(intrinsic.Type);
     var arguments = intrinsic.Arguments;
-    // A view that is only made to be read is read: data.AsSpan() where a ReadOnlySpan is wanted.
-    if (intrinsic is { Op: IrIntrinsicOp.ViewOf, Type.Kind: IrTypeKind.ReadOnlySpan or IrTypeKind.ReadOnlyMemory } && arguments[0] is IrIntrinsic { Op: IrIntrinsicOp.ViewOf } view)
-      this._readOnly.Add(view);
+    // Nobody sees what is written into the container after a view that ends with the operation reading it.
+    this._passing.UnionWith(CppReadViews.Read(intrinsic));
     foreach (var argument in arguments)
       this.Visit(argument);
 
@@ -713,11 +765,15 @@ internal sealed class CppForms {
       case IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig:
         this.Write(arguments[0]);
         break;
-      case IrIntrinsicOp.ViewOf when intrinsic.Type.Kind is IrTypeKind.Span or IrTypeKind.Memory && !this._readOnly.Contains(intrinsic):
+      case IrIntrinsicOp.ViewOf when !CppReadViews.IsReadOnly(intrinsic.Type):
         this.Write(arguments[0]);
+        this.Hold(intrinsic);
+        break;
+      case IrIntrinsicOp.ViewOf when this._passing.Contains(intrinsic):
         break;
       case IrIntrinsicOp.ViewOf or IrIntrinsicOp.Pin:
         this.View(arguments[0]);
+        this.Hold(intrinsic);
         break;
       case IrIntrinsicOp.AddressOf:
         this.WriteThrough(arguments[0]);
@@ -725,6 +781,12 @@ internal sealed class CppForms {
     }
 
     return form;
+  }
+
+  /// <summary>A memory shares the array it is made of; a constant table is there for good.</summary>
+  private void Hold(IrIntrinsic made) {
+    if (made.Type.IsMemory && !this._tables.Holds(this._function, made.Arguments[0]))
+      this.Visit(made.Arguments[0])?.MarkContainers(CppUse.Identity);
   }
 
   private CppForm? Apply(IrCollection operation) {
@@ -804,12 +866,14 @@ internal sealed class CppForms {
   private void FindModes(IrModule module) {
     foreach (var function in module.Functions)
       this._modes[function.Name] = [.. function.Parameters.Select(parameter => {
-        var isPassedByReference = IsCopiedWhereReplaced(parameter.Type) || (CppForm.IsContainer(parameter.Type) && !this.Of(function.Name, parameter)!.IsShared);
-        return isPassedByReference && !this.IsReassigned(function, parameter) ? ParamMode.ConstRef : ParamMode.Value;
+        if (parameter.IsReference)
+          return parameter.Mode == IrLocalMode.In ? ParamMode.ConstRef : ParamMode.MutRef;
+
+        return (IsCopiedWhereReplaced(parameter.Type) || CppForm.IsContainer(parameter.Type)) && !this.IsReassigned(function, parameter) ? ParamMode.ConstRef : ParamMode.Value;
       })];
 
     foreach (var (function, argument, called, parameter) in this._passed)
-      if (this._modes[called][parameter] == ParamMode.ConstRef && IsCopiedWhereReplaced(this._functions[called].Parameters[parameter].Type) && this.MayBeReplaced(function, argument, called))
+      if (this._modes[called][parameter] == ParamMode.ConstRef && this.IsCopiedWhereReplaced(this._functions[called], parameter) && this.MayBeReplaced(function, argument, called))
         this._modes[called][parameter] = ParamMode.Value;
 
     foreach (var (function, container) in this._writes)
@@ -820,6 +884,9 @@ internal sealed class CppForms {
       foreach (var (function, argument, called, parameter) in this._passed)
         if (this._modes[called][parameter] == ParamMode.MutRef)
           changed |= this.PassForWriting(function, argument);
+      foreach (var (function, place, called, parameter) in this._bound)
+        if (this._modes[called][parameter] == ParamMode.MutRef)
+          changed |= this.PassForWriting(function, place);
 
       foreach (var (first, second) in this._slots)
         if (this._modes.TryGetValue(first, out var slot) && this._modes.TryGetValue(second, out var method))
@@ -831,8 +898,12 @@ internal sealed class CppForms {
     }
   }
 
-  /// <summary>Whether values of a type have no identity but are worth a reference: a parameter is a copy only where its place may be replaced.</summary>
-  private static bool IsCopiedWhereReplaced(IrType type) => CppForm.IsText(type) || type.IsBigInt;
+  /// <summary>Whether C++ holds values of a type by themselves, and a copy costs more than a reference: a parameter is a copy only where its place may be replaced.</summary>
+  private static bool IsCopiedWhereReplaced(IrType type) => CppForm.IsText(type) || type.IsBigInt || type.IsObject || type.IsMemory || type.Kind == IrTypeKind.Function;
+
+  /// <summary>Whether a parameter is a copy where its place may be replaced: a container is where its pointer is passed (#3578).</summary>
+  private bool IsCopiedWhereReplaced(IrFunction function, int parameter)
+    => IsCopiedWhereReplaced(function.Parameters[parameter].Type) || this.Of(function.Name, function.Parameters[parameter]) is { IsShared: true };
 
   private static ParamMode Common(ParamMode left, ParamMode right)
     => left == ParamMode.Value || right == ParamMode.Value ? ParamMode.Value : (ParamMode)Math.Max((int)left, (int)right);
@@ -854,7 +925,11 @@ internal sealed class CppForms {
         case IrFieldLoad { Target.Type.IsStruct: true } load:
           container = load.Target;
           continue;
-        case IrLocalRef { Local: var local } when this._functions.TryGetValue(function, out var owner): {
+        case IrLocalRef { Local: var name } when this.RowOf(function, name) is { } row:
+          container = row;
+          continue;
+        case IrLocalRef or IrRefLoad when this._functions.TryGetValue(function, out var owner): {
+          var local = container is IrRefLoad through ? through.Reference : ((IrLocalRef)container).Local;
           var index = owner.Parameters.TakeWhile(parameter => parameter != local).Count();
           if (index == owner.Parameters.Count || this._modes[function][index] != ParamMode.ConstRef)
             return false;
@@ -868,12 +943,28 @@ internal sealed class CppForms {
     }
   }
 
+  /// <summary>Whether a parameter is given another value, in its function or, as C++ passes them alike, in any method of its slot (#4109).</summary>
   private bool IsReassigned(IrFunction function, IrLocal parameter) {
-    if (!this._reassigned.TryGetValue((function.Name, parameter), out var isReassigned))
-      this._reassigned[(function.Name, parameter)] = isReassigned = Statements(function.Body).Any(statement => (statement is IrAssign assign && assign.Local == parameter)
-        || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrBind bind && bind.Local == parameter));
+    if (this._reassigned.TryGetValue((function.Name, parameter), out var isReassigned))
+      return isReassigned;
+
+    var index = function.Parameters.TakeWhile(other => other != parameter).Count();
+    var alike = this.Slot(function.Name).Where(this._functions.ContainsKey).Select(name => this._functions[name]).Select(method => (Function: method, Parameter: method.Parameters[index])).ToList();
+    isReassigned = alike.Any(method => this.IsAssigned(method.Function, method.Parameter));
+    foreach (var method in alike)
+      this._reassigned[(method.Function.Name, method.Parameter)] = isReassigned;
     return isReassigned;
   }
+
+  /// <summary>A function and every method that shares a slot with it, by way of others too.</summary>
+  private HashSet<string> Slot(string function) {
+    HashSet<string> found = [function];
+    while (this._slots.Any(slot => found.Contains(slot.First) != found.Contains(slot.Second) && found.Add(found.Contains(slot.First) ? slot.Second : slot.First))) { }
+    return found;
+  }
+
+  private bool IsAssigned(IrFunction function, IrLocal parameter) => Statements(function.Body).Any(statement => (statement is IrAssign assign && assign.Local == parameter)
+    || IrTree.Expressions(statement).SelectMany(IrTree.Nodes).Any(node => node is IrBind bind && bind.Local == parameter)) || this.IsPassedForWriting(function, parameter);
 
   private static IEnumerable<IrStmt> Statements(IrBlock block) => block.Statements.SelectMany(statement
     => IrTree.Blocks(statement).SelectMany(Statements).Prepend(statement));

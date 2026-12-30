@@ -52,6 +52,9 @@ internal sealed partial class Lowering {
     /// <summary>The pending jumps that leave this statement for one further out.</summary>
     public List<int> Passing { get; } = [];
 
+    /// <summary>The variables assigned at each <c>break</c> that ends at this statement (#2915).</summary>
+    public List<HashSet<Variable>> Breaks { get; } = [];
+
     /// <summary>Whether the IR's <c>continue</c> stops at the IR construct of this statement.</summary>
     public bool IsIrLoop => this.Kind is not JumpKind.Switch;
 
@@ -121,6 +124,15 @@ internal sealed partial class Lowering {
     this._assigned = before;
   }
 
+  /// <summary>
+  /// What is assigned behind a loop that only a <c>break</c> leaves - <c>for (;;)</c>, <c>while (true)</c> - (#2915): what every
+  /// <c>break</c> that ends at it has assigned; what was before it where none does, as nothing runs behind it then.
+  /// </summary>
+  private HashSet<Variable> AssignedAtBreaks(HashSet<Variable> before) {
+    var breaks = this._targets[^1].Breaks;
+    return breaks.Count == 0 ? before : breaks.Skip(1).Aggregate(new HashSet<Variable>(breaks[0]), (all, assigned) => { all.IntersectWith(assigned); return all; });
+  }
+
   /// <summary>Lowers a statement a jump may name, with the labels it took, then the test of the jumps that pass it.</summary>
   private void Targeted(JumpKind kind, Func<IrStmt> lower, List<IrStmt> into) {
     var target = new JumpTarget(kind, this.TakeLabels());
@@ -155,6 +167,11 @@ internal sealed partial class Lowering {
     var index = this._targets.FindLastIndex(target => label is not null ? target.Labels.Contains(label)
       : isContinue ? target.Kind == JumpKind.Loop : target.Kind is not JumpKind.Block);
     // JavaScript's parser has made sure there is one: a break or continue outside its statement, or of an unknown label, is a syntax error.
+    // A break the IR's own break is carries what it has assigned; one through the pending jump nothing, as the target's own
+    // definite assignment does not follow the jump either.
+    if (!isContinue)
+      this._targets[index].Breaks.Add(index == this._targets.Count - 1 ? this._assigned : []);
+
     var inner = this._targets.Skip(index + 1);
     if (isContinue ? !inner.Any(target => target.IsIrLoop) : index == this._targets.Count - 1) {
       into.Add(isContinue ? new IrContinue() : new IrBreak());

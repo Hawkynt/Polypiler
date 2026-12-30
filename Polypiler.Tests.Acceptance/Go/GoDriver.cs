@@ -11,6 +11,7 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.Go.Printing;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
+using Polypiler.Tests.Acceptance.Support;
 
 namespace Polypiler.Tests.Acceptance.Go;
 
@@ -85,7 +86,7 @@ internal static class GoDriver {
     		return "trap: integer overflow"
     	case strings.HasPrefix(text, "invalid memory address"):
     		return "trap: null reference"
-    	case text == "integer overflow", text == "divide by zero", text == "invalid operation", text == "index out of range", text == "argument out of range", text == "missing value", text == "invalid cast", text == "null reference", text == "key not found", text == "duplicate key":
+    	case text == "integer overflow", text == "divide by zero", text == "invalid operation", text == "index out of range", text == "argument out of range", text == "missing value", text == "invalid cast", text == "null reference", text == "key not found", text == "duplicate key", text == "invalid format", text == "unknown name":
     		return "trap: " + text
     	}
     	return "exception: " + text
@@ -166,6 +167,24 @@ internal static class GoDriver {
     }
   }
 
+  /// <summary>The functions the compiler inlines calls of while it builds a generated module, by what <c>-gcflags=-m</c> reports.</summary>
+  /// <param name="files">The files of the generated module.</param>
+  /// <returns>The name of every such function, once.</returns>
+  public static IReadOnlyList<string> Inlined(IReadOnlyList<GeneratedFile> files) {
+    const string Report = "inlining call to ";
+    var directory = Directory.CreateTempSubdirectory("polypiler-go-inlined-").FullName;
+    try {
+      foreach (var file in files)
+        File.WriteAllText(Path.Combine(directory, file.Path), file.Content);
+
+      var (exit, output) = Run(directory, "build", "-gcflags=-m", ".");
+      Assert.That(exit, Is.Zero, output);
+      return [.. output.Split('\n').Where(line => line.Contains(Report, StringComparison.Ordinal)).Select(line => line[(line.IndexOf(Report, StringComparison.Ordinal) + Report.Length)..].Trim()).Distinct()];
+    } finally {
+      Directory.Delete(directory, true);
+    }
+  }
+
   /// <summary>Runs a <c>go</c> command in a folder and returns its exit code and output, both streams.</summary>
   public static (int ExitCode, string Output) Run(string directory, params string[] arguments) {
     var result = Execute("go", directory, arguments);
@@ -187,11 +206,10 @@ internal static class GoDriver {
     start.Environment["GOPROXY"] = "off";
     start.Environment["GOFLAGS"] = "-mod=mod";
     start.Environment["CGO_ENABLED"] = "0";
-    using var process = Process.Start(start)!;
-    var output = process.StandardOutput.ReadToEndAsync();
-    var errors = process.StandardError.ReadToEndAsync();
-    process.WaitForExit();
-    return (process.ExitCode, output.Result, errors.Result);
+    var process = ChildProcess.Run(start);
+    var output = process.Stdout;
+    var errors = process.Stderr;
+    return (process.ExitCode, output, errors);
   }
 
   /// <summary>

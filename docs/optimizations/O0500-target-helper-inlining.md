@@ -68,9 +68,11 @@ function F(x) {
   conversion the call made, and the result is cast to the return type unless the body is that cast.
   The helpers compute the same in a checked and an unchecked context, so the body may stand anywhere.
 - In Rust, a body that is a `collect()`, whose result type the helper's signature decided, names that type
-  where a borrow alone takes the inlined body: `&ply_utf16(HEX)` becomes
-  `&HEX.encode_utf16().collect::<Vec<u16>>()`, since `[u16]`, all the borrow asks for, cannot be collected
-  into ([#2508](https://github.com/Hawkynt/Polypiler/issues/2508)); anywhere else the place's own type decides.
+  wherever it is inlined: `&ply_utf16(HEX)` becomes `&HEX.encode_utf16().collect::<Vec<u16>>()`. A borrow alone
+  asks for `[u16]`, which cannot be collected into ([#2508](https://github.com/Hawkynt/Polypiler/issues/2508)); a
+  method call or an index gives the collect no type (#2563), nor does a comparison, as `&[u16] == _` has several
+  `PartialEq` impls, nor a branch of a borrowed conditional; a typed place loses nothing by it
+  ([#3740](https://github.com/Hawkynt/Polypiler/issues/3740)).
 
 ## When it must not fire
 
