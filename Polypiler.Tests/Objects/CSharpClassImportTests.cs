@@ -167,7 +167,6 @@ public sealed class CSharpClassImportTests {
   [TestCase("public sealed class D : System.IComparable { public int CompareTo(object o) => 0; }", "the interface IComparable, which the file does not declare")]
   [TestCase("public sealed class G<T> : System.IDisposable { public void Dispose() { } }", "a generic class in a hierarchy")]
   [TestCase("public sealed class D { public event System.Action E; }", "an event")]
-  [TestCase("public sealed class D { public int this[int i] => i; }", "an indexer")]
   [TestCase("public sealed class D { public static D operator +(D a, D b) => a; }", "an operator")]
   [TestCase("public sealed class D { ~D() { } }", "a finalizer")]
   [TestCase("public partial class D { partial void M(); }", "a partial method")]

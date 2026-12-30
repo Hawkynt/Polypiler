@@ -87,14 +87,16 @@ public sealed class PowerBasicProgramsSteps(ScenarioWorkspace workspace) {
     var program = Path.Combine(directory, "program.dll");
     var assemblies = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
       .Where(file => Path.GetFileName(file).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(file) is "netstandard.dll" or "mscorlib.dll")
-      .Select(file => MetadataReference.CreateFromFile(file));
+      .Select(RuntimeReferences.Of);
     var compilation = CSharpCompilation.Create("program", [CSharpSyntaxTree.ParseText(source)], assemblies,
       new CSharpCompilationOptions(OutputKind.ConsoleApplication, optimizationLevel: OptimizationLevel.Release));
     var result = compilation.Emit(program);
     Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()), Is.Empty);
     File.WriteAllText(Path.Combine(directory, "program.runtimeconfig.json"),
       $$"""{ "runtimeOptions": { "tfm": "net10.0", "framework": { "name": "Microsoft.NETCore.App", "version": "{{Environment.Version}}" } } }""");
-    var run = ChildProcess.Run(new ProcessStartInfo("dotnet", [program]), input: input);
+    // Each program runs in its scenario's own workspace: the scenarios run in parallel, and programs that
+    // make, list and kill files would otherwise share the test process's directory (#4260).
+    var run = ChildProcess.Run(new ProcessStartInfo("dotnet", [program]) { WorkingDirectory = directory }, input: input);
     Assert.That((run.ExitCode, run.Stderr), Is.EqualTo((0, "")));
     return run.Stdout;
   }

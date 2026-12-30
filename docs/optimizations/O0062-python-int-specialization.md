@@ -112,14 +112,81 @@ std::uint64_t s1 = (rot_r64n(e, 14) ^ rot_r64n(e, 18)) ^ rot_r64n(e, 41);
 std::uint64_t temp2 = s0 + maj;
 ```
 
-`x >> n | x << 64 - n` in `rot_r64n` is `std::rotr(x, n)`. Fields, globals, lists, methods and exported
-functions keep `PlyBigInt`. `--opt none` and `--disable-opt O0062` switch it off.
+`x >> n | x << 64 - n` in `rot_r64n` is `std::rotr(x, n)`. `--opt none` and `--disable-opt O0062` switch it off.
+
+The same rules hold for more places than variables
+([#3748](https://github.com/Hawkynt/Polypiler/issues/3748)):
+
+- **a field** that is private or internal in the source, or whose name begins with an underscore, as JavaScript
+  marks what others leave alone. Its class is no record and has no property for it. Fields of one name are one place;
+- **a global** that is no static field of a class;
+- **a method** that is private, internal or named with an underscore, and neither virtual nor an implementation of
+  an interface nor used as a value: its parameters and its result.
+
+The state of a 64-bit generator, and the step it makes, before and after:
+
+```cpp
+PlyBigInt state{};
+PlyBigInt next();
+
+this->state = PlyBigInt(static_cast<std::uint64_t>((this->state.low() + 11400714819323198485ULL) & ply_c_m));
+return mix(this->state);
+```
+
+```cpp
+std::uint64_t state{};
+std::uint64_t next();
+
+this->state = static_cast<std::uint64_t>((this->state + 11400714819323198485ULL) & ply_c_m);
+return mix_words(this->state);
+```
+
+An exported function keeps its signature. Where the module itself calls it, the calls go to a private copy
+`<name>Words` whose parameters or result are words; so do those of a public method that is not virtual and does not
+use its object. A copy is made of a function of at most 200 nodes, and only where one of its parameters or its
+result is a word. A shift by a count is known where a counted loop bounds it: `state | b << i * 8` with a byte `b`
+and `i` below 8 is a word, with `i` below 9 it is none.
+
+An array or a list of words is a `std::vector<std::uint64_t>` also where it goes to another function, into such a
+field or into a global ([#4006](https://github.com/Hawkynt/Polypiler/issues/4006)). All places between which the
+module carries a reference are one group: a number that is no word, stored through one of them, keeps
+`PlyBigInt` for all. The state of SipHash, before and after:
+
+```cpp
+void round(std::vector<PlyBigInt>& v);
+
+ply_at(v, 1) = ply_at(v, 1) ^ ply_at(v, 0);
+```
+
+```cpp
+void round(std::vector<std::uint64_t>& v);
+
+ply_at(v, 1) = ply_at(v, 1) ^ ply_at(v, 0);
+```
+
+A helper every call shares, as `slice` and `fill` of JavaScript are, has a copy for the calls that give it words
+where another one does not. A named constant, an element of a table of constants and `And32(x, 255)` are known to
+be as wide as their values.
+
+It does not fire where something else can reach the array: a closure, a reference, a loop over the collection, a
+search in it, or a caller of the module. Fields, methods and functions such a caller may name keep their types.
 
 The Go backend does the same with `uint64` and `*big.Int` (`GoBigWords`,
 [#3924](https://github.com/Hawkynt/Polypiler/issues/3924)), and further through lists, parameters that are arrays,
 and methods no other type can see or override; all arrays that may be one object change together. The module calls a
 copy of a public function, `rotR64nWords`, whose own signature stays. Unexported fields and globals are words too
 ([#3936](https://github.com/Hawkynt/Polypiler/issues/3936)): the state of a generator is `s0, s1, s2, s3 uint64`.
+An exported method has a copy as well ([#3979](https://github.com/Hawkynt/Polypiler/issues/3979)), unless something else
+than its name may select it, and the public one of the two is a call of the copy
+([#3980](https://github.com/Hawkynt/Polypiler/issues/3980)):
+
+```go
+func (c *City) Mix(v *big.Int) *big.Int {
+	return new(big.Int).SetUint64(c.mixWords(plyBigLow(v)))
+}
+```
+
+It keeps a body of its own where the copy would give another result for a number beyond 64 bits.
 
 A read needs as many low bits as reach its result ([#3944](https://github.com/Hawkynt/Polypiler/issues/3944)): `n` bits of `x >> k` are `n + k` of `x`, and `x & m` needs
 no more of `x` than `m` has. A variable that is assigned again in its own block has a type for each value

@@ -112,7 +112,7 @@ Feature: Go backend: counters of loops
     Given the JavaScript source "function at(b, off) { return b[off] | 0; } /** @param {int32} n */ export function f(n) { const b = new Uint8Array([10, 20, 30, 40, 50, 60]); let t = at(b, n / 2) * 100; for (let i = 0; i < 3; i++) t += at(b, i * 2); return t; }"
     When it is translated to Go
     Then the package contains "off float64)"
-    And the package contains "off int64)"
+    And the package contains "off int32)"
     And "f" of 0 is 1090 and of 1 is 90
     And "f" of 2 is 2090 and of 3 is 90
 
@@ -170,3 +170,23 @@ Feature: Go backend: counters of loops
     Then the package contains "return x % 8"
     And the package does not contain "plyFloatToInt32Checked("
     And "h" of 1 is 6 and of 5 is 752
+
+  Scenario: The block a hash fills is counted with integers
+    Given the JavaScript source "class Absorber { /** @param {int32} size */ constructor(size) { if (!(size > 0)) throw new Error('size'); /** @type {int32} */ this._size = size; /** @type {uint8[]} */ this._held = new Uint8Array(size); this._pending = 0; /** @type {int32} */ this._sum = 0; } /** @param {uint8[]} data */ absorb(data) { const size = this._size, total = data.length; let offset = 0; while (offset < total) { if (this._pending === size) { this._sum = (this._sum * 31 + this._held[size - 1]) | 0; this._pending = 0; } const take = Math.min(size - this._pending, total - offset); for (let i = 0; i < take; i++) this._held[this._pending + i] = data[offset + i]; this._pending += take; offset += take; } } sum() { return (this._sum * 31 + this._pending) | 0; } } /** @param {int32} n */ export function f(n) { const data = new Uint8Array(n & 63); for (let i = 0; i < data.length; i++) data[i] = i * 7; const a = new Absorber(16); a.absorb(data); a.absorb(data); return a.sum(); }"
+    When it is translated to Go
+    Then the package contains "take := min(size-a.pending, total-offset)"
+    And the package contains "= data[offset+i]"
+    And the package does not contain "plyFloatToInt32Checked("
+    And "f" of 5 is 10 and of 40 is 103486448
+
+  Scenario: An index kept in a private field is an integer
+    Given the JavaScript source "const SIZE = 5; class Ring { constructor() { /** @type {uint32[]} */ this._s = [7, 1, 9, 4, 3]; this._at = SIZE; } next() { if (this._at >= SIZE) this._at = 0; return this._s[this._at++]; } } /** @param {int32} n */ export function f(n) { const r = new Ring(); let t = 0; for (let i = 0; i < (n & 15); i++) t = (t * 3 + r.next()) | 0; return t; }"
+    When it is translated to Go
+    Then the package does not contain "float64"
+    And "f" of 1 is 7 and of 12 is 1515262
+
+  Scenario: A field that may hold a fraction stays a float
+    Given the JavaScript source "class Half { constructor() { this._p = 8; } step() { this._p = this._p / 2; return this._p; } } /** @param {int32} n */ export function f(n) { const h = new Half(); let t = 0; for (let i = 0; i < (n & 7); i++) t += h.step() * 4; return t | 0; }"
+    When it is translated to Go
+    Then the package contains "p float64"
+    And "f" of 2 is 24 and of 5 is 31

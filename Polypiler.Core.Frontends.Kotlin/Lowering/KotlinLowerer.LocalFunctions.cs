@@ -13,6 +13,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The local functions lowered so far, by their declaration: a body lowered twice, in a probe and for real, declares one function.</summary>
   private readonly Dictionary<KFunction, LocalFunction> _localFunctions = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The names of the parameters of a local function of a member of a class, by the local holding it: a call may name its arguments (#4305).</summary>
+  private readonly Dictionary<IrLocal, IReadOnlyList<string>> _parameterNames = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>The parameters a local function takes by reference, by its signature: the names of the values of its function it assigns.</summary>
   private readonly Dictionary<Signature, IReadOnlySet<string>> _referenceParameters = new(ReferenceEqualityComparer.Instance);
 
@@ -126,6 +129,7 @@ internal sealed partial class KotlinLowerer {
     var type = IrType.Function(new IrFunctionType(types, result));
     var value = this.LambdaValue(lambda, type, localFunction: true);
     var local = this.NewLocal(function.Name, type);
+    this._parameterNames[local] = [.. function.Parameters.Select(parameter => parameter.Name)];
     this.Flush(into);
     into.Add(new IrDeclare(local, value));
     this.Scope.Add(function.Name, new Variable(local, false));
@@ -142,7 +146,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A call of a local function: its own arguments, then the values it reads, by name.</summary>
   private IrExpr LocalCall(LocalFunction local, KCall call) {
     var captures = local.Captures.Select(capture => (KExpression)new KNamedArgument(capture.Parameter, new KName(capture.Argument) { At = call.At }) { At = call.At });
-    var folded = call.Trailing is { } trailing ? call with { Arguments = [.. call.Arguments, trailing], Trailing = null } : call;
+    // The captures are the last parameters: a trailing lambda is the argument of the one before them (#4353).
+    var own = local.Signature.Declaration.Parameters.Take(local.Signature.Declaration.Parameters.Count - local.Captures.Count).ToList();
+    var folded = call.Trailing is { } trailing ? call with { Arguments = Trailed(own, call.Arguments, trailing), Trailing = null } : call;
     var lowered = this.UserCall(local.Signature.Name, [local.Signature], folded with { Arguments = [.. folded.Arguments, .. captures] }, null);
     if (local.ByReference.Count == 0)
       return lowered;

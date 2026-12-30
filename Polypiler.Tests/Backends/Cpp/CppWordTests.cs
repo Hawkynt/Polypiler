@@ -100,7 +100,7 @@ public sealed class CppWordTests {
     var words = Same(F(Hash));
     Assert.That(Of(words, IrType.U64), Is.SupersetOf(new[] { "f.w", "f.v", "f.a", "f.e", "f.s", "f.x", "rotr", "rotr.v", "rotl", "rotl.v" }));
     Assert.That(words.Functions.Where(function => function.Name is "f" or "rotr" or "rotl").SelectMany(function => IrTree.Nodes(function.Body)).Where(node => node is IrBinary { Type.IsBigInt: true }), Is.Empty);
-    Assert.That(Text(F(Hash)), Does.Contain("std::rotr(").And.Contain("std::rotl(").And.Contain("std::vector<std::uint64_t> w = "));
+    Assert.That(Text(F(Hash)), Does.Contain("std::rotr(").And.Contain("std::rotl(").And.Contain("std::array<std::uint64_t, 4> w{};"));
   }
 
   // What is shifted right is read whole: only the values given decide.
@@ -160,12 +160,19 @@ public sealed class CppWordTests {
     Holds($"let z = {first}; for (let i = 0; i < {passes}; i++) {{ const b = xor(3n, 5n); z = BigInt((n + i) & 255) + (z << {count}n); if (b > 9n) break; }} return (z >> 3n).toString();", "f.z", isWord);
   }
 
+  /// <summary>What the counter can be bounds the passes, whichever way and by whatever step it goes (#3748).</summary>
+  [TestCase("for (let i = 0; i < 8; i += 2) z = (z << 8n) | 1n;")]
+  [TestCase("for (let i = 7; i >= 0; i--) z = (z << 8n) | 1n;")]
+  [TestCase("for (let i = 0; i < Math.min(8, n); i++) z = (z << 8n) | 1n;")]
+  [TestCase("for (let i = 0; i < n && i <= 7; i++) z = (z << 8n) | 1n;")]
+  public void ABoundedCounter_GathersAWord(string loop) => Holds($"let z = 0n; {loop} return (z >> 3n).toString();", "f.z", true);
+
   [TestCase("for (let i = 0; i < n; i++) z = (z << 8n) | 1n;")]
   [TestCase("for (let i = 0; i < 8; i++) { z = (z << 8n) | 1n; if (z < 0x10000000000n) i--; }")]
   [TestCase("for (let i = 0; i < 8; i++) { z = (z << 8n) | 1n; z = (z << 8n) | 1n; }")]
   [TestCase("for (let i = 0; i < 8; i++) z = (z << 8n) | z;")]
   [TestCase("for (let i = 0; i < 8; i++) z = (z << 8n) | BigInt(n);")]
-  [TestCase("for (let i = 0; i < 8; i += 2) z = (z << 8n) | 1n;")]
+  [TestCase("for (let i = 0; i < 18; i += 2) z = (z << 8n) | 1n;")]
   [TestCase("for (let j = 0; j < 2; j++) for (let i = 0; i < 8; i++) z = (z << 8n) | 1n;")]
   [TestCase("if (n > 1) z = 1n << 70n; for (let i = 0; i < 8; i++) z = (z << 8n) | 1n;")]
   [TestCase("let i = 0; while (n > 90 || i < 8) { z = (z << 8n) | 1n; i++; if (i > 20) return ''; }")]

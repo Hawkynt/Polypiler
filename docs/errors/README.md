@@ -251,6 +251,13 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1294](PLY1294.md) | error | 5 (SemanticMismatch) | `call <index>: expected <values>, actual <values>` | #248 |
 | [PLY1295](PLY1295.md) | error | 7 (OracleFailure) | `<reason>` | #248 |
 
+## PLY1300–PLY1399 · c
+
+| Code | Severity | Exit code | Message | Owner |
+| --- | --- | --- | --- | --- |
+| [PLY1300](PLY1300.md) | error | 4 (InvalidSource) | `C syntax error: <clang's reason>, at clang's line and column` | #1681 |
+| [PLY1301](PLY1301.md) | error | 3 (UnsupportedConstruct) | `C construct not supported: <the construct named>` | #1681 |
+
 ## PLY1400–PLY1499 · cpp
 
 | Code | Severity | Exit code | Message | Owner |
@@ -328,6 +335,7 @@ Every diagnostic Polypiler reports carries a code, `PLY` and four digits, that m
 | [PLY1630](PLY1630.md) | error | 3 (UnsupportedConstruct) | `<the function or name and why>` | #422 |
 | [PLY1640](PLY1640.md) | error | 3 (UnsupportedConstruct) | `<the class, interface, object or nullable type>` | #425 |
 | [PLY1641](PLY1641.md) | warning | — (3 with --strict) | `the lock of '@Synchronized' is dropped: the translated code does not synchronize` | #2361 |
+| [PLY1642](PLY1642.md) | info | — | `the resource 'top/a.txt' is read from the program's directory: ship it beside the program` | #4285 |
 | [PLY1650](PLY1650.md) | error | 3 (UnsupportedConstruct) | `type '<type>' has no Kotlin representation in profile '<profile>'` | #419 |
 | [PLY1651](PLY1651.md) | error | 3 (UnsupportedConstruct) | `'<operation>' cannot be expressed in Kotlin profile '<profile>'` | #419 |
 | [PLY1658](PLY1658.md) | error | 3 (UnsupportedConstruct) | `<the statement or jump and why>` | #416 |
