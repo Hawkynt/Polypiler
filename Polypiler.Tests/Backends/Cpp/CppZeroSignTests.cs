@@ -171,7 +171,7 @@ public sealed class CppZeroSignTests {
   [Test]
   public void WhatAClosureReads_IsSeen() {
     var lambda = new IrLambda(IrType.Function(IrType.F64), [_p], [], [], Block(new IrReturn(R(_p))));
-    Assert.That(CppZeroSigns.Seen(Block(new IrDeclare(_p, F64(1)), new IrExprStmt(lambda))), Is.EquivalentTo(new[] { _p }));
+    Assert.That(CppZeroSigns.Of(Block(new IrDeclare(_p, F64(1)), new IrExprStmt(lambda))).Seen(true), Is.EquivalentTo(new[] { _p }));
   }
 
   /// <summary>Two variables made of one another are seen where one of them is.</summary>
@@ -179,7 +179,7 @@ public sealed class CppZeroSignTests {
   [TestCase(false)]
   public void ARing_IsSeenAsAWhole(bool returned) {
     var body = Block(new IrAssign(_p, R(_q)), new IrAssign(_q, R(_p)), returned ? new IrReturn(R(_q)) : new IrReturn(Word(R(_q))));
-    Assert.That(CppZeroSigns.Seen(body), Is.EquivalentTo(returned ? new[] { _p, _q } : []));
+    Assert.That(CppZeroSigns.Of(body).Seen(true), Is.EquivalentTo(returned ? new[] { _p, _q } : []));
   }
 
 }

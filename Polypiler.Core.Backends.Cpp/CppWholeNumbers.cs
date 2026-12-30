@@ -126,12 +126,12 @@ internal static partial class CppWholeNumbers {
     /// <summary>What the calls pass for the parameters; none for one that is given up.</summary>
     public Dictionary<IrLocal, Interval> Given { get; } = parameters.ToDictionary(parameter => parameter, _ => Interval.None);
 
-    /// <summary>What the function returns, by the intervals settled last; none before that, <see langword="null"/> where it need not be a whole number, or may be <c>-0</c>.</summary>
+    /// <summary>What the function returns, by the intervals settled last; none before that, <see langword="null"/> where it need not be a whole number, or may be a <c>-0</c> something sees.</summary>
     public Interval? Returned {
       get {
         var returned = Interval.None;
         foreach (var write in this._returns)
-          if (this.Argument(write.Value, write.Guards) is { } interval)
+          if ((this.IsSigned ? this.Argument(write.Value, write.Guards) : this.Of(write.Value, write.Guards)) is { } interval)
             returned = returned.With(interval);
           else
             return null;
@@ -156,7 +156,13 @@ internal static partial class CppWholeNumbers {
     private readonly HashSet<IrLocal> _pinned = [];
 
     /// <summary>The variables of which something may tell <c>-0</c> from 0.</summary>
-    private readonly IReadOnlySet<IrLocal> _signed = CppZeroSigns.Seen(function.Body);
+    private IReadOnlySet<IrLocal> _signed = new HashSet<IrLocal>();
+
+    /// <summary>What reads the zeros of the function.</summary>
+    public CppZeroSigns Signs { get; } = CppZeroSigns.Of(function.Body);
+
+    /// <summary>Whether something may tell <c>-0</c> from 0 where the function returns it.</summary>
+    public bool IsSigned { get; set; } = true;
 
     private Dictionary<IrLocal, Interval> _intervals = [];
 
@@ -273,6 +279,8 @@ internal static partial class CppWholeNumbers {
       IrStep { Target: IrLocalRef stepped } => [stepped.Local],
       IrBind bind => [bind.Local],
       IrBinary { Type.Kind: IrTypeKind.F64 } binary => Leaves(binary.Left).Concat(Leaves(binary.Right)),
+      IrConditional { Type.Kind: IrTypeKind.F64 } choice => Leaves(choice.WhenTrue).Concat(Leaves(choice.WhenFalse)),
+      _ when Rounded(expression) is { } whole => Leaves(whole),
       _ => []
     };
 
@@ -280,8 +288,14 @@ internal static partial class CppWholeNumbers {
     private static IEnumerable<IrExpr> Made(IrExpr expression) => expression switch {
       IrCall { Type.Kind: IrTypeKind.F64 } or IrMethodCall { Type.Kind: IrTypeKind.F64 } => [expression],
       IrBinary { Type.Kind: IrTypeKind.F64 } binary => Made(binary.Left).Concat(Made(binary.Right)),
+      IrConditional { Type.Kind: IrTypeKind.F64 } choice => Made(choice.WhenTrue).Concat(Made(choice.WhenFalse)),
+      _ when Rounded(expression) is { } whole => Made(whole),
       _ => []
     };
+
+    /// <summary>What <c>trunc</c> and <c>floor</c> round, which a whole number is itself; <see langword="null"/> for any other expression.</summary>
+    private static IrExpr? Rounded(IrExpr expression)
+      => expression is IrIntrinsic { Op: IrIntrinsicOp.Truncate or IrIntrinsicOp.Floor, Type.Kind: IrTypeKind.F64, Arguments: [var rounded] } ? rounded : null;
 
     /// <summary>A variable of a type under a name the function has no variable of that type for.</summary>
     private IrLocal Named(string name, IrType type) {
@@ -296,6 +310,7 @@ internal static partial class CppWholeNumbers {
 
     /// <summary>Finds the intervals; a variable with a value that has none, that may be <c>-0</c> where something sees it or that still grows is given up, and the rest settle again.</summary>
     public void Settle() {
+      this._signed = this.Signs.Seen(this.IsSigned);
       this._positions.Clear();
       var open = this._writes.Keys.Where(local => !this._pinned.Contains(local) && (this.Given.ContainsKey(local) || !parameters.Contains(local))).ToHashSet();
       while (open.Count > 0) {
@@ -436,6 +451,9 @@ internal static partial class CppWholeNumbers {
       IrConvert { Type.Kind: IrTypeKind.F64, Operand: { Type: { IsInteger: true, Bits: <= 32 } } operand } => this.Whole(operand, guards),
       IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.Remainder, Type.Kind: IrTypeKind.F64 } binary
         => this.Of(binary.Left, guards) is { } left && this.Of(binary.Right, guards) is { } right ? Interval.Of(binary.Op, left, right) : null,
+      IrConditional { Type.Kind: IrTypeKind.F64 } choice
+        => this.Of(choice.WhenTrue, this.Behind(choice.Condition, guards, choice.WhenTrue)) is { } chosen && this.Of(choice.WhenFalse, this.Unless(choice, guards)) is { } other ? chosen.With(other) : null,
+      _ when Rounded(expression) is { } whole => this.Of(whole, guards),
       IrCall { Type.Kind: IrTypeKind.F64 } or IrMethodCall { Type.Kind: IrTypeKind.F64 } => Site.Of(expression, guards) is { } site ? results(this, site) : null,
       { Type: { IsInteger: true, Bits: <= 32 } } => this.Whole(expression, guards),
       _ => null
@@ -488,6 +506,10 @@ internal static partial class CppWholeNumbers {
         return value == 0 && double.IsNegative(value);
       if (expression is IrBind bind)
         return this.NegativeZero(bind.Value, guards);
+      if (Rounded(expression) is { } whole)
+        return this.NegativeZero(whole, guards);
+      if (expression is IrConditional choice)
+        return this.NegativeZero(choice.WhenTrue, this.Behind(choice.Condition, guards, choice.WhenTrue)) || this.NegativeZero(choice.WhenFalse, this.Unless(choice, guards));
       if (expression is not IrBinary binary)
         return false;
       if (this.NegativeZero(binary.Left, guards) || this.NegativeZero(binary.Right, guards))
@@ -540,6 +562,18 @@ internal static partial class CppWholeNumbers {
       var written = all.ToHashSet();
       return [.. guards, .. this.Holding(condition).Where(guard => !written.Contains(guard.Local))];
     }
+
+    /// <summary>What holds in the other side of a choice: the opposite of a comparison, which no NaN takes part in where both of its sides are whole numbers.</summary>
+    private IReadOnlyList<Guard> Unless(IrConditional choice, IReadOnlyList<Guard> guards) => choice.Condition is IrBinary { Op: >= IrBinaryOp.Less and <= IrBinaryOp.GreaterOrEqual } comparison
+      ? this.Behind(comparison with {
+        Op = comparison.Op switch {
+          IrBinaryOp.Less => IrBinaryOp.GreaterOrEqual,
+          IrBinaryOp.LessOrEqual => IrBinaryOp.Greater,
+          IrBinaryOp.Greater => IrBinaryOp.LessOrEqual,
+          _ => IrBinaryOp.Less
+        }
+      }, guards, choice.WhenFalse)
+      : guards;
 
     /// <summary>
     /// The length and the index of the test the JavaScript frontend writes in front of a read that may be outside:
@@ -870,7 +904,7 @@ internal static partial class CppWholeNumbers {
         case IrBinary { Op: IrBinaryOp.LogicalAnd } both:
           return this.Tested(both, guards) ?? both with { Left = this.Expression(both.Left, guards), Right = this.Expression(both.Right, this.Behind(both.Left, guards, both.Right)) };
         case IrConditional choice:
-          return IrTree.With(choice, [this.Expression(choice.Condition, guards), this.Expression(choice.WhenTrue, this.Behind(choice.Condition, guards, choice.WhenTrue)), this.Expression(choice.WhenFalse, guards)]);
+          return IrTree.With(choice, [this.Expression(choice.Condition, guards), this.Expression(choice.WhenTrue, this.Behind(choice.Condition, guards, choice.WhenTrue)), this.Expression(choice.WhenFalse, this.Unless(choice, guards))]);
         case IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual } comparison when this._callees is not null && this.Of(comparison.Left, guards) is { } left && this.Of(comparison.Right, guards) is { } right:
           if (Decided(comparison.Op, left, right) is { } answer && this.Idle(comparison.Left, guards) && this.Idle(comparison.Right, guards))
             return new IrConst(IrType.Bool, answer ? 1 : 0);
@@ -953,8 +987,15 @@ internal static partial class CppWholeNumbers {
     }
 
     /// <summary>The integer type that holds a tree of whole numbers, every partial result included.</summary>
-    private IrType Computed(IrExpr expression, IReadOnlyList<Guard> guards)
-      => this.Of(expression, guards) is { Fits: true } && (expression is not IrBinary binary || (this.Computed(binary.Left, guards) == IrType.I32 && this.Computed(binary.Right, guards) == IrType.I32)) ? IrType.I32 : IrType.I64;
+    private IrType Computed(IrExpr expression, IReadOnlyList<Guard> guards) {
+      return this.Of(expression, guards) is { Fits: true } && expression switch {
+        IrBinary binary => Fits(binary.Left, guards) && Fits(binary.Right, guards),
+        IrConditional choice => Fits(choice.WhenTrue, this.Behind(choice.Condition, guards, choice.WhenTrue)) && Fits(choice.WhenFalse, this.Unless(choice, guards)),
+        _ => Rounded(expression) is not { } whole || Fits(whole, guards)
+      } ? IrType.I32 : IrType.I64;
+
+      bool Fits(IrExpr part, IReadOnlyList<Guard> holding) => this.Computed(part, holding) == IrType.I32;
+    }
 
     /// <summary>A tree of whole numbers as the same operations on integers of a type.</summary>
     private IrExpr Integer(IrExpr expression, IrType type, IReadOnlyList<Guard> guards) {
@@ -969,6 +1010,8 @@ internal static partial class CppWholeNumbers {
         IrBind bind when this._retyped[bind.Local] is var kept => Typed(new IrBind(kept, this.Typed(bind.Value, kept.Type, guards))),
         IrCall or IrMethodCall => Typed(this.Called(expression, guards)!),
         IrStep step => Typed(On(step, this._retyped[((IrLocalRef)step.Target).Local])),
+        IrConditional choice => new IrConditional(this.Expression(choice.Condition, guards), this.Integer(choice.WhenTrue, type, this.Behind(choice.Condition, guards, choice.WhenTrue)), this.Integer(choice.WhenFalse, type, this.Unless(choice, guards))) { Origins = choice.Origins },
+        _ when Rounded(expression) is { } rounded => this.Integer(rounded, type, guards),
         _ => new IrBinary(((IrBinary)expression).Op, this.Integer(((IrBinary)expression).Left, type, guards), this.Integer(((IrBinary)expression).Right, type, guards)) { Origins = expression.Origins }
       };
     }

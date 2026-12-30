@@ -150,6 +150,7 @@ internal static partial class CppWholeNumbers {
         body.Walk();
 
       this.Reach();
+      this.Show();
       this.Settle();
       bool more;
       do {
@@ -166,16 +167,35 @@ internal static partial class CppWholeNumbers {
       return this.Built();
     }
 
-    /// <summary>Gives up the methods something but a call the walk has seen names: a value, a closure, the initializer of a global.</summary>
+    /// <summary>The functions something but a call the walk has seen names: a value, a closure, the initializer of a global.</summary>
+    private readonly HashSet<string> _named = new(StringComparer.Ordinal);
+
+    /// <summary>Finds what is named otherwise than by a call, and gives up the methods among it.</summary>
     private void Reach() {
-      var methods = this._followed.Values.Where(followed => followed.IsMethod).ToList();
-      if (methods.Count == 0)
+      if (this._followed.Count == 0)
         return;
 
       var named = this._module.Functions.SelectMany(function => Named(function.Body)).Concat(this._module.Globals.SelectMany(Named)).CountBy(name => name, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
       var seen = this._originals.SelectMany(pair => pair.Body.Sites).CountBy(site => site.Function, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
-      foreach (var method in methods.Where(method => named.GetValueOrDefault(method.Function.Name) != seen.GetValueOrDefault(method.Function.Name)))
+      this._named.UnionWith(named.Where(pair => pair.Value != seen.GetValueOrDefault(pair.Key)).Select(pair => pair.Key));
+      foreach (var method in this._followed.Values.Where(followed => followed.IsMethod && this._named.Contains(followed.Function.Name)))
         method.Forget();
+    }
+
+    /// <summary>
+    /// Finds the results nothing sees the sign of a zero of (#4458). What a function hands to a caller of the package, to one
+    /// that names it otherwise or that is not followed is seen; of a copy, which the calls of the module alone get, what they do with it decides.
+    /// </summary>
+    private void Show() {
+      if (this._followed.Count == 0)
+        return;
+
+      bool IsShown(IrFunction function) => function.IsPublic || this._named.Contains(function.Name) || !this._followed.ContainsKey(function.Name);
+      var seen = CppZeroSigns.Results([.. this._originals.Select(pair => (pair.Function.Name, pair.Body.Signs, IsShown(pair.Function)))]);
+      foreach (var (function, body) in this._originals)
+        body.IsSigned = IsShown(function) || seen.Contains(function.Name);
+      foreach (var followed in this._followed.Values.Where(followed => !followed.IsMethod))
+        followed.Body.IsSigned = seen.Contains(followed.Function.Name);
     }
 
     /// <summary>The functions an expression of a body names, as often as it does.</summary>

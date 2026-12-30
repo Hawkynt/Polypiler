@@ -154,3 +154,21 @@ Feature: C++ computes whole numbers with integers
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
     Then the whole-number C++ contains "std::fmod"
     And "f" of the whole-number C++ gives 1 for -8 and 2 for 8
+
+  Scenario Outline: A remainder nobody asks for the sign of its zero is one of integers
+    Given the whole-number module "function byte(value) { const r = Math.trunc(value) % 256; return r < 0 ? r + 256 : r; } export function f(n) { return byte(n | 0) | 0; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ does not contain "double"
+    And "f" of the whole-number C++ gives 0 for -256 and 255 for -1
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: The zero of a remainder is seen through the function
+    Given the whole-number module "function byte(value) { const r = Math.trunc(value) % 256; return r < 0 ? r + 256 : r; } export function f(n) { return 1 / byte(n | 0) < 0 ? 1 : 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::fmod"
+    And "f" of the whole-number C++ gives 1 for -256 and 0 for 256
