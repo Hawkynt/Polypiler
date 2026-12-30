@@ -28,3 +28,6 @@ run in an empty directory.
 lines are what the pinned PB-Compiler's DOS build prints under DOSBox-X for the same program with the
 character stored through `AL` before the first `PRINT`, as that build takes no number stored through
 `ES:[BX]` and does not keep `BX` across a `PRINT`.
+
+`UNIONS.expected` is captured from PowerBASIC 3.50 PBC.EXE under DOSBox-X: its `PUT #1, 1, h` and
+`GET #1, 1, h2` are at byte 1 of the BINARY file, which PowerBASIC 3.50 counts from 0 (#4116).

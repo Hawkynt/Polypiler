@@ -830,7 +830,7 @@ internal sealed partial class KotlinLowerer {
   private IrExpr? CollectionProperty(IrExpr receiver, KMember member) => member.Name switch {
     "size" => Count(receiver),
     "lastIndex" when receiver.Type.IsList => new IrBinary(IrBinaryOp.Subtract, Count(receiver), Integer(1)),
-    "keys" or "values" when receiver.Type.Kind == IrTypeKind.Map && this._readViews.Contains(member) => this.MapPart(member.Name, receiver),
+    "keys" or "values" or "entries" when receiver.Type.Kind == IrTypeKind.Map && this._readViews.Contains(member) => this.MapPart(member.Name, receiver, member),
     "indices" when receiver.Type.Kind is IrTypeKind.List or IrTypeKind.Set => this.Indices(Count(receiver), member),
     "keys" or "values" or "entries" when receiver.Type.Kind == IrTypeKind.Map
       => throw Refuse(KotlinFrontend.Memory, member, $"the {member.Name} of a map outside a for loop over them and outside a call that reads them are outside the imported subset"),
@@ -838,8 +838,8 @@ internal sealed partial class KotlinLowerer {
   };
 
   /// <summary>
-  /// The views <c>m.keys</c> and <c>m.values</c> that are the receiver of a call reading them (#2797), which the call reads at once
-  /// and nothing else holds: a new list of the keys or the values in the map's order is the same to it.
+  /// The views <c>m.keys</c>, <c>m.values</c> (#2797) and <c>m.entries</c> (#4243) that are the receiver of a call reading them, which
+  /// the call reads at once and nothing else holds: a new list of the keys, the values or the entries in the map's order is the same to it.
   /// </summary>
   private readonly HashSet<KMember> _readViews = new(ReferenceEqualityComparer.Instance);
 
@@ -850,7 +850,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Notes the view of a map a call's receiver is, where the call reads it (<see cref="_readViews"/>).</summary>
   private void NoteReadView(KMember call) {
-    if (call.Receiver is KMember { Safe: false, Name: "keys" or "values" } view && !_viewWriters.Contains(call.Name))
+    if (call.Receiver is KMember { Safe: false, Name: "keys" or "values" or "entries" } view && !_viewWriters.Contains(call.Name))
       this._readViews.Add(view);
   }
 
@@ -906,18 +906,21 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(name, result, [left, operand]);
   }
 
-  /// <summary>The keys or the values of a map as a new list, in the map's order.</summary>
-  private IrExpr MapPart(string part, IrExpr map) {
+  /// <summary>The keys, the values or the entries of a map as a new list, in the map's order.</summary>
+  private IrExpr MapPart(string part, IrExpr map, KNode at) {
     var type = map.Type;
-    var list = IrType.List(part == "keys" ? type.Key! : type.Element!);
+    // An entry is the entry class of the map's lambdas (#2798): key and value, destructured to them, written key=value.
+    var entry = part == "entries" ? this.Entry(type.Key!, type.Element!, at).Type! : null;
+    var list = IrType.List(entry is not null ? IrType.Object(entry) : part == "keys" ? type.Key! : type.Element!);
     var name = this.Helper($"{part} {type}", list, [new IrLocal("map", type)], parameters => {
       var made = new IrLocal("part", list);
       var key = new IrLocal("key", type.Key!);
       var value = new IrLocal("value", type.Element!);
+      IrExpr added = entry is not null ? new IrNew(IrType.Object(entry), entry.Constructors[0], [Local(key), Local(value)]) : Local(part == "keys" ? key : value);
       return [
         new IrDeclare(made, new IrCollection(IrCollectionOp.ListNew, list, [])),
-        new IrForEachCollection(Local(parameters[0]), EnumerationMode.Checked, part == "keys" ? key : null, part == "keys" ? null : value,
-          new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(made), Local(part == "keys" ? key : value)]))])),
+        new IrForEachCollection(Local(parameters[0]), EnumerationMode.Checked, part == "values" ? null : key, part == "keys" ? null : value,
+          new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(made), added]))])),
         new IrReturn(Local(made))
       ];
     });

@@ -58,7 +58,13 @@ public static partial class FloatCounters {
     private static bool HasNumber(IrField field) => field.Type == IrType.F64 || field.Type is { IsInteger: true, Bits: <= 64 };
 
     /// <summary>Whether the values of a field are found.</summary>
-    public bool IsFollowed(IrField field) => HasNumber(field) && this._fields.ContainsKey(field.Name);
+    public bool IsFollowed(IrField field) => HasNumber(field) && this.IsFollowed(field.Name);
+
+    /// <summary>Whether the values of the numbers in the fields of a name are found.</summary>
+    public bool IsFollowed(string field) => this._fields.ContainsKey(field);
+
+    /// <summary>The objects only the module makes for itself.</summary>
+    public OwnObjects Objects { get; }
 
     /// <summary>The values of a field in any object.</summary>
     public Interval? ValuesOf(string field) => this._fields[field].Values;
@@ -75,9 +81,15 @@ public static partial class FloatCounters {
 
     private IrFieldStore Stored(IrFieldStore store) {
       var (target, value) = (this.Visit(store.Target), this.Visit(store.Value));
-      if (this._state is not null && !this._searching)
-        this.Kept[store.Field.Name] = !this.Kept.TryGetValue(store.Field.Name, out var before) ? value.Range : before is { } some && value.Range is { } more ? some.With(more) : null;
+      if (!this.IsHandedOn(store))
+        this.Keep(store.Field.Name, value.Range);
       return store with { Target = target.Expression, Value = value.Expression };
+    }
+
+    /// <summary>Notes the values a field gets here.</summary>
+    private void Keep(string field, Interval? values) {
+      if (this._state is not null && !this._searching && calls!.IsFollowed(field))
+        this.Kept[field] = !this.Kept.TryGetValue(field, out var before) ? values : before is { } some && values is { } more ? some.With(more) : null;
     }
 
     /// <summary>What a field holds; of a double, the integer it is as well.</summary>

@@ -86,6 +86,9 @@ internal sealed record PbToken : IToken<PbTokenKind> {
   /// <summary>Whether the token starts its physical line, where a name followed by <c>:</c> is a label and a number is a line number.</summary>
   public bool LineStart { get; init; }
 
+  /// <summary>Whether a <c>??</c> is glued to a value that follows it as a suffix, <c>a??15</c>, or to a bracket or a string before it, <c>f(x)??5</c>, which pb36 refuses as neither a suffix nor a coalescing.</summary>
+  public bool GluedCoalesce { get; init; }
+
   /// <inheritdoc />
   public SourcePosition Start { get; }
 

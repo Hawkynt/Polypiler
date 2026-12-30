@@ -22,9 +22,12 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The globals the module's initializer assigns, which a static initializer cannot read.</summary>
   private readonly HashSet<IrGlobal> _initialized = new(ReferenceEqualityComparer.Instance);
 
-  /// <summary>Whether a value has to be computed by the module's initializer rather than by a static initializer of its global.</summary>
+  /// <summary>
+  /// Whether a value has to be computed by the module's initializer rather than by a static initializer of its global:
+  /// one the IR takes for no static initializer, such as <c>pow</c> or <c>exp</c> (#4226), is too.
+  /// </summary>
   private bool NeedsInitializer(IrExpr value)
-    => this._pending.Count > 0 || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
+    => this._pending.Count > 0 || !IrVerifier.IsStaticInitializer(value) || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
       || node is IrGlobalRef { Global: var global } && this._initialized.Contains(global));
 
   /// <summary>
@@ -38,15 +41,22 @@ internal sealed partial class KotlinLowerer {
   /// The global of a property the module's initializer assigns: the statements before the value and the
   /// assignment join the initializer. An array global holds one array for its whole life, so it is created
   /// by its static initializer with the length of the array the value makes, which the initializer copies
-  /// in; any other starts at its default.
+  /// in - of a literal such as <c>doubleArrayOf(exp(1.0), 0.0)</c> the count of its elements (#4226); any
+  /// other starts at its default.
   /// </summary>
   private IrGlobal InitializedGlobal(string name, IrType type, IrExpr value, KProperty property, IrVisibility visibility = IrVisibility.Public) {
+    if (value is IrIntrinsic { Op: IrIntrinsicOp.ArrayOf, Type.Element.IsNumeric: true })
+      value = new IrLocalRef(this.Bound(value, "table"));
+
     var statements = new List<IrStmt>();
     this.Flush(statements);
     IrGlobal global;
     if (type.IsArray) {
-      if (value is not IrLocalRef { Local: var array } || statements.OfType<IrDeclare>().FirstOrDefault(declare => declare.Local == array)?.Initializer is not IrNewArray created
-        || this.LengthValue(created.Length, statements) is not { } length || created.Type.Element is not { IsNumeric: true })
+      var created = value is IrLocalRef { Local: var array } ? statements.OfType<IrDeclare>().FirstOrDefault(declare => declare.Local == array)?.Initializer switch {
+        IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal => new IrNewArray(literal.Type, new IrConst(IrType.I32, literal.Arguments.Count)),
+        var initializer => initializer as IrNewArray
+      } : null;
+      if (created is not { Type.Element.IsNumeric: true } || this.LengthValue(created.Length, statements) is not { } length)
         throw Refuse(KotlinFrontend.Function, property, $"the initializer of the property '{property.Name}' makes an array whose length is no constant, which the module's initializer cannot copy into its global");
 
       global = new IrGlobal(name, type, created with { Length = new IrConst(IrType.I32, length) }) { Visibility = visibility, IsVolatile = IsVolatile(property.Annotations) };

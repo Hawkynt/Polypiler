@@ -442,7 +442,7 @@ internal sealed partial class KotlinLowerer {
         return this.MapNotNull(member, call, lambda);
       case "forEach" or "forEachIndexed" or "map" or "mapIndexed" or "filter" or "filterNot" or "any" or "all" or "none" or "count"
         or "sumOf" or "firstOrNull" or "lastOrNull" or "first" or "last" or "indexOfFirst" or "indexOfLast" or "maxOf" or "minOf"
-        or "maxByOrNull" or "minByOrNull" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending"
+        or "maxByOrNull" or "minByOrNull" or "maxBy" or "minBy" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending"
         or "flatMap":
         return this.Looping(member, call, lambda, others, expected);
       default:
@@ -453,7 +453,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The functions of the library <see cref="HigherOrder"/> inlines.</summary>
   private static readonly HashSet<string> _higherOrder = new(StringComparer.Ordinal) {
     "let", "also", "run", "apply", "takeIf", "takeUnless", "forEach", "forEachIndexed", "map", "mapIndexed", "filter", "filterNot", "any", "all", "none", "count",
-    "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "fold", "joinToString",
+    "sumOf", "firstOrNull", "lastOrNull", "first", "last", "indexOfFirst", "indexOfLast", "maxOf", "minOf", "maxByOrNull", "minByOrNull", "maxBy", "minBy", "fold", "joinToString",
     "mapNotNull", "filterIndexed", "associateWith", "sortedBy", "sortedByDescending", "mapValues", "flatMap"
   };
 
@@ -708,8 +708,10 @@ internal sealed partial class KotlinLowerer {
         result = new IrLocalRef(at);
         break;
       }
-      case "maxOf" or "minOf" or "maxByOrNull" or "minByOrNull": {
+      case "maxOf" or "minOf" or "maxByOrNull" or "minByOrNull" or "maxBy" or "minBy": {
+        // maxBy and minBy give the element itself and throw on an empty receiver, as maxOf does (#4196).
         var by = name.EndsWith("OrNull", StringComparison.Ordinal);
+        var itself = name is "maxBy" or "minBy";
         var type = Result([element]);
         if (!type.IsInteger && !type.IsFloat)
           throw Refuse(KotlinFrontend.Function, lambda, $"{name} of {type} values is outside the imported subset");
@@ -724,8 +726,9 @@ internal sealed partial class KotlinLowerer {
         statements.Add(new IrDeclare(best, new IrConst(type, 0)));
         var any = this.NewLocal("seen", IrType.Bool);
         statements.Add(new IrDeclare(any, new IrConst(IrType.Bool, 0)));
+        // The element chosen so far, none before the first: minBy and maxBy unwrap it once the receiver had one.
         IrLocal? chosen = null;
-        if (by) {
+        if (by || itself) {
           chosen = this.NewLocal("chosen", IrType.Optional(element));
           statements.Add(new IrDeclare(chosen, new IrNone(IrType.Optional(element))));
           Mark(chosen);
@@ -749,7 +752,7 @@ internal sealed partial class KotlinLowerer {
 
         statements.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(any)),
           new IrBlock([new IrThrow(this.NewException(IrExceptionClass.KeyNotFoundException, "Collection is empty."))]), null));
-        result = new IrLocalRef(best);
+        result = chosen is null ? new IrLocalRef(best) : new IrUnwrap(new IrLocalRef(chosen)) { IsTested = true };
         break;
       }
       case "sortedBy" or "sortedByDescending": {
