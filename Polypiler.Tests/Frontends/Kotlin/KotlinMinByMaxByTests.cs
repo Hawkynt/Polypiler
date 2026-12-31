@@ -84,6 +84,15 @@ public sealed class KotlinMinByMaxByTests {
     });
   }
 
+  // kotlin.comparisons' maxOf and minOf of a Double or a Float are java.lang.Math's max and min: 0.0 is above -0.0, whichever comes first; a NaN stays.
+  [TestCase("maxOfOrNull { it }", "0.0 0.0 NaN")]
+  [TestCase("minOfOrNull { it }", "-0.0 -0.0 NaN")]
+  [TestCase("maxOfOrNull { it.toFloat() }", "0.0 0.0 NaN")]
+  [TestCase("minOfOrNull { it.toFloat() }", "-0.0 -0.0 NaN")]
+  public void Selectors_OrderZerosAndNaNAsMathDoes(string call, string expected)
+    => Assert.That(Run("fun f(a: Int): String {\n  val z = a.toDouble()\n"
+      + $"  return \"${{listOf(-z, z).{call}}} ${{listOf(z, -z).{call}}} ${{listOf(1.0, z / z, 2.0).{call}}}\"\n}}\n", 0), Is.EqualTo(expected));
+
   // minOfWith, firstNotNullOf and a map receiver stay outside the subset, each refused by name.
   [TestCase("fun f(): Int? = listOf(1, 2).minOfWith(null) { it }", "the member 'minOfWith'")]
   [TestCase("fun f(): Int? = listOf(1, 2).firstNotNullOf { it }", "the member 'firstNotNullOf'")]

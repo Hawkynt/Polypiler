@@ -836,15 +836,13 @@ internal sealed partial class KotlinLowerer {
         var greater = name.StartsWith("max", StringComparison.Ordinal);
         this.Each(member.Receiver, statements, (value, _, body) => {
           var key = this.Inline(lambda, name, [this.Held(value, isChar)], type, body)!;
-          // Strings order by their UTF-16 units, as compareTo does; a NaN wins over every other value.
-          IrExpr ordered = type.IsString
-            ? new IrBinary(greater ? IrBinaryOp.Greater : IrBinaryOp.Less, new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [new IrLocalRef(key), new IrLocalRef(best)]), new IrConst(IrType.I32, 0))
-            : new IrBinary(greater ? IrBinaryOp.Greater : IrBinaryOp.Less, new IrLocalRef(key), new IrLocalRef(best));
-          var better = type.IsFloat
-            ? new IrBinary(IrBinaryOp.LogicalOr, new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [new IrLocalRef(key)]), ordered)
-            : ordered;
-          body.Add(new IrIf(new IrBinary(IrBinaryOp.LogicalOr, new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(any)), better),
-            new IrBlock([new IrAssign(best, new IrLocalRef(key)), new IrAssign(any, new IrConst(IrType.Bool, 1))]), null));
+          // Strings order by their UTF-16 units, as compareTo does; numbers as Math.max and Math.min do: -0.0 below 0.0, and a NaN stays.
+          IrExpr next = type.IsString
+            ? new IrConditional(new IrBinary(greater ? IrBinaryOp.Greater : IrBinaryOp.Less, new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [new IrLocalRef(key), new IrLocalRef(best)]), new IrConst(IrType.I32, 0)), new IrLocalRef(key), new IrLocalRef(best))
+            : Extreme(greater ? IrIntrinsicOp.Max : IrIntrinsicOp.Min, new IrLocalRef(best), new IrLocalRef(key));
+          body.Add(new IrIf(new IrLocalRef(any),
+            new IrBlock([new IrAssign(best, next)]),
+            new IrBlock([new IrAssign(best, new IrLocalRef(key)), new IrAssign(any, new IrConst(IrType.Bool, 1))])));
         });
         result = new IrConditional(new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(any)), new IrNone(IrType.Optional(type)), AsNullable(new IrLocalRef(best), IrType.Optional(type)));
         break;
