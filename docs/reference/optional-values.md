@@ -66,7 +66,7 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
 | Construct | IR | Status |
 | --- | --- | --- |
 | `T?`, `Nullable<T>` of the scalar types; `null`, `default` | `T?`, `IrNone` | supported |
-| a struct that may be missing, `P?`, in a variable, a parameter, a result or a field of a plain class; in a field of a record, which compares it, or of a struct refused with `PLY1002` (#4231) | `T?` over the struct | supported |
+| a struct that may be missing, `P?`, in a variable, a parameter, a result or a field of a class or a record; in a field of a struct refused with `PLY1002` (#4231) | `T?` over the struct | supported |
 | `HasValue`, `Value`, `GetValueOrDefault()`, `GetValueOrDefault(d)`, `(T)x`, `(T?)v`, `int?` to `long?` | `IrIsNone`, `IrUnwrap`, `IrCoalesce`, `IrSome`, a conversion where it holds a value | supported |
 | `a ?? b`, `x ??= v` as a statement and as the value of a variable | `IrCoalesce`; an `if` on `IrIsNone`; `IrCoalesce` with `IrBind` | supported |
 | `a?.Length`, `a?[i]`, `o?.f` on arrays and objects | `IrConditional(IrIsNull(IrBind(t, a)), none, member of t)` | supported |

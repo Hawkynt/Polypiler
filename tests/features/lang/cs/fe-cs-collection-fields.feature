@@ -8,8 +8,8 @@ Feature: Fields that hold collections in C# sources
     When it is translated and node calls F(3)
     Then the result is 7
 
-  Scenario: A record that compares its list is refused
-    Given the file "Snippet.cs" with content "using System; using System.Collections.Generic; public sealed record Box(List<string> Names); public static class Snippet { public static int F(int n) => new Box(new List<string>()).Names.Count; }"
-    When I run "polypiler translate Snippet.cs --from csharp --to csharp --output out"
-    Then the exit code is 3
-    And stderr contains "PLY1002"
+  @EndToEnd
+  Scenario: A record compares its list of texts by the reference
+    Given the C# method "private sealed record Box(System.Collections.Generic.List<string> Names); public static int F(int n) { var l = new System.Collections.Generic.List<string>(); var a = new Box(l); return (a == new Box(l) ? 10 : 0) + (a == new Box(new System.Collections.Generic.List<string>()) ? 20 : 0) + n; }"
+    When it is translated and node calls F(3)
+    Then the result is 13
