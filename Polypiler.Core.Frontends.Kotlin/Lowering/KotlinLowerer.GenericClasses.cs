@@ -208,7 +208,8 @@ internal sealed partial class KotlinLowerer {
 
     return this.ContainerOf(type) switch {
       { Reference: { } reference } => reference,
-      { Class: not null } container when this._file.Nested.TryGetValue(container.Name, out var declared) && ReferenceEquals(declared, container) => new KTypeRef(container.Name, [], false),
+      { Class: not null } container when this._file.Nested.TryGetValue(container.Name, out var declared) && ReferenceEquals(declared, container)
+        => new KTypeRef(container.Name, [], false) { NamedIn = KNode.NoImports },
       _ => throw Refuse(KotlinFrontend.Type, at, $"the type argument {type} of the generic class '{template.Name}' is outside the imported subset")
     };
   }

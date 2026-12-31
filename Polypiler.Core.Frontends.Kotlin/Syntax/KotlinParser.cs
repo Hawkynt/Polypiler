@@ -108,7 +108,7 @@ public sealed partial class KotlinParser {
   /// </summary>
   private KName NameOf(KToken token)
     => this.Is("(") && this._aliases.TryGetValue(token.Text, out var target) && target is { Arguments.Count: 0, Nullable: false, IsFunction: false }
-      ? new KName(target.Name) { At = token.At }
+      ? new KName(target.Name) { At = token.At, NamedIn = target.NamedIn }
       : new KName(token.Text) { At = token.At };
 
   /// <summary>The tokens with the source in their positions.</summary>

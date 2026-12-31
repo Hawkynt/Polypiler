@@ -519,16 +519,20 @@ public static partial class PerlEmitter {
       if (name is PerlHelpers.FloatDivide56 or PerlHelpers.FormatFloat or PerlHelpers.FixedEcma)
         this._usedHelpers.Add(PerlHelpers.FloatSignBit);
       if (name is PerlHelpers.BigDivide or PerlHelpers.BigShift or PerlHelpers.BigToInteger or PerlHelpers.FloatToBig or PerlHelpers.FixedEcma
-          or PerlHelpers.BigNormal or PerlHelpers.BigOfMagnitude or PerlHelpers.BigAdd or PerlHelpers.BigSubtract or PerlHelpers.BigMultiply or PerlHelpers.BigAnd or PerlHelpers.BigOr
+          or PerlHelpers.BigNormal or PerlHelpers.BigOfMagnitude or PerlHelpers.BigParts or PerlHelpers.BigSum or PerlHelpers.BigAdd or PerlHelpers.BigSubtract or PerlHelpers.BigMultiply or PerlHelpers.BigAnd or PerlHelpers.BigOr
           or PerlHelpers.BigXor or PerlHelpers.BigNegate or PerlHelpers.BigNot or PerlHelpers.BigText or PerlHelpers.BigToFloat or PerlHelpers.BigCompare)
         this._usesBigInt = true;
-      if (name is PerlHelpers.BigDivide or PerlHelpers.BigShift or PerlHelpers.BigAdd or PerlHelpers.BigSubtract or PerlHelpers.BigMultiply
+      if (name is PerlHelpers.BigDivide or PerlHelpers.BigShift or PerlHelpers.BigMultiply
           or PerlHelpers.BigAnd or PerlHelpers.BigOr or PerlHelpers.BigXor or PerlHelpers.BigNegate or PerlHelpers.BigNot)
         this._usedHelpers.Add(PerlHelpers.BigNormal);
       if (name == PerlHelpers.BigSubtractTwoTo64)
         this.UseHelper(PerlHelpers.BigSubtract);
-      if (name is PerlHelpers.BigShift or PerlHelpers.BigMultiply)
+      if (name is PerlHelpers.BigShift or PerlHelpers.BigMultiply or PerlHelpers.BigSum)
         this.UseHelper(PerlHelpers.BigOfMagnitude);
+      if (name is PerlHelpers.BigMultiply or PerlHelpers.BigSum)
+        this.UseHelper(PerlHelpers.BigParts);
+      if (name is PerlHelpers.BigAdd or PerlHelpers.BigSubtract)
+        this.UseHelper(PerlHelpers.BigSum);
       if (name == PerlHelpers.BigShiftLow) {
         this.UseHelper(PerlHelpers.BigAnd);
         this.UseHelper(PerlHelpers.BigShift);

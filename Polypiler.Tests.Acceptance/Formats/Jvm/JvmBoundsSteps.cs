@@ -29,6 +29,17 @@ public sealed class JvmBoundsSteps {
   [Given("^a module whose function divides the smallest int by n$")]
   public void AQuotient() => this.Returns(IrBinaryOp.Divide, new IrConst(IrType.I32, int.MinValue), new IrLocalRef(_n));
 
+  private static readonly IrConvert _unsigned = new(IrType.U32, new IrLocalRef(_n), IrConversion.Wrap);
+
+  private void ReturnsUnsigned(IrBinaryOp op, IrExpr left, uint divisor)
+    => this.Runs([], new IrReturn(new IrConvert(IrType.I32, new IrBinary(op, left, new IrConst(IrType.U32, divisor)), IrConversion.Wrap)));
+
+  [Given(@"^a module whose function gives the remainder of the unsigned number n \* 3 by ([0-9]+)$")]
+  public void AnUnsignedRemainder(uint divisor) => this.ReturnsUnsigned(IrBinaryOp.Remainder, new IrBinary(IrBinaryOp.Multiply, _unsigned, new IrConst(IrType.U32, 3)), divisor);
+
+  [Given("^a module whose function divides the unsigned number n by ([0-9]+)$")]
+  public void AnUnsignedQuotient(uint divisor) => this.ReturnsUnsigned(IrBinaryOp.Divide, _unsigned, divisor);
+
   private static IrExpr Wide(IrLocal local, long factor) => new IrBinary(IrBinaryOp.Multiply, new IrConvert(IrType.I64, new IrLocalRef(local), IrConversion.Wrap), new IrConst(IrType.I64, factor));
 
   private static IrAssign Add(IrLocal local, IrExpr value) => new(local, new IrBinary(IrBinaryOp.Add, new IrLocalRef(local), value));

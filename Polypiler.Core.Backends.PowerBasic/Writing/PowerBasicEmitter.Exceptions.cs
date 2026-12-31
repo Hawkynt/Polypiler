@@ -241,8 +241,8 @@ public static partial class PowerBasicEmitter {
       }
     }
 
-    /// <summary>Whether a finally block may catch, and so replace the exception in flight that runs it: it holds a try or calls a procedure.</summary>
-    private static bool MayCatch(IrBlock final) => IrTree.Nodes(final).OfType<IrCall>().Any() || Flattened(final).OfType<IrTry>().Any();
+    /// <summary>Whether a finally block may catch, and so replace the exception in flight that runs it: it holds a try or calls a procedure, by name, as a method, as a constructor or through a function value.</summary>
+    private static bool MayCatch(IrBlock final) => IrTree.Nodes(final).Any(node => node is IrCall or IrMethodCall or IrNew or IrInvoke) || Flattened(final).OfType<IrTry>().Any();
 
     /// <summary>
     /// The exception in flight leaves a try that does not take it: its finally block runs, the

@@ -200,6 +200,30 @@ A rotation is `bits.RotateLeft64(x, -n)`:
 s1 := bits.RotateLeft64(e, -14) ^ bits.RotateLeft64(e, -18) ^ bits.RotateLeft64(e, -41)
 ```
 
+A shift of a word by a count that may be negative, or 64 and more, is no shift of the pass. Where only the low bits
+of the result are read, the writer still needs no `*big.Int` ([#4307](https://github.com/Hawkynt/Polypiler/issues/4307)):
+`(x >> BigInt(n)) & 0xFFn` is `plyShr64(x, n) & 255`, and `x >> n & 255` where `n` is never negative.
+
+What a counted loop gathers may have a name in Go's pass, or come from a function of one operator
+([#4330](https://github.com/Hawkynt/Polypiler/issues/4330)): a variable that is declared with its value and never
+written again has the interval of that value.
+
+```js
+for (let i = 0; i < 8; i++) { const next = And32(b[i], 0xFF); v = (v << 8n) | BigInt(next); }
+```
+
+```go
+for i := int32(0); i < 8; i++ {
+	next := b[i] & 255
+	v = v<<8 | uint64(next)
+}
+```
+
+A `number` that becomes a `BigInt` on the way to a word or a count goes there at once
+([#4329](https://github.com/Hawkynt/Polypiler/issues/4329), `GoNumberConversions`): `x << BigInt(n)` is
+`plyBigLsh(x, plyFloatToInt32Checked(n))`, `BigInt(n) & 0xFFn` is `plyFloatLow64(n) & 255`. Read whole, as in
+`x + BigInt(n)`, it stays a `*big.Int`.
+
 ## When it must not fire
 
 - `2 ** n` for an unbounded `n` stays exact: `2 ** 64` is 18446744073709551616, not 0.

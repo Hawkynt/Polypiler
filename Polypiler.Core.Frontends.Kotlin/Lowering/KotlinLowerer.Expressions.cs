@@ -162,10 +162,16 @@ internal sealed partial class KotlinLowerer {
 
   private static bool Fits(Int128 value, IrType type) => value >= IrOperators.Minimum(type) && value <= IrOperators.Maximum(type);
 
-  private IrExpr Expression(KExpression expression, IrType? expected)
-    => this._ahead.TryGetValue(expression, out var held) ? new IrLocalRef(held)
-      : this.JumpsInside(expression) ? this.InOrder(expression, expected)
-      : this.Ordered(Operands(expression), () => this.InOrder(expression, expected));
+  private IrExpr Expression(KExpression expression, IrType? expected) {
+    var outer = this.EnterSource(expression);
+    try {
+      return this._ahead.TryGetValue(expression, out var held) ? new IrLocalRef(held)
+        : this.JumpsInside(expression) ? this.InOrder(expression, expected)
+        : this.Ordered(Operands(expression), () => this.InOrder(expression, expected));
+    } finally {
+      this._source = outer;
+    }
+  }
 
   /// <summary>An expression whose operands are lowered where they stand.</summary>
   private IrExpr InOrder(KExpression expression, IrType? expected) {
@@ -193,7 +199,7 @@ internal sealed partial class KotlinLowerer {
       case KMember member:
         return this.Member(member);
       case KCall call:
-        return this.Call(call, expected);
+        return this.InPlace(call, () => this.Call(call, expected));
       case KIndex index:
         return this.Index(index);
       case KPrefix prefix:
@@ -265,11 +271,14 @@ internal sealed partial class KotlinLowerer {
     if (this.BuilderName(name) is { } builder)
       return builder;
 
-    if (name.Name == "this" && this._this is { } self)
+    if (name.Name is "this" or ExtensionReceiver && this._this is { } self)
       return new IrLocalRef(self);
 
     if (name.Name.StartsWith("this@", StringComparison.Ordinal))
       return this.LabeledThis(name);
+
+    if (this.ReceiverHas(name) is { } own)
+      return this.Member(own);
 
     if (this.PropertyName(name) is { } property)
       return property;
@@ -312,6 +321,12 @@ internal sealed partial class KotlinLowerer {
 
     if (member.Receiver is KName { Name: var owner } && Scalar(owner) is { } type && this.Scope.Find(owner) is null)
       return this.TypeConstant(type, member);
+
+    // IntRange.EMPTY and LongRange.EMPTY (#4328): the standard library's 1..0, unless the program declares the name.
+    if (member is { Name: "EMPTY", Receiver: KName { Name: "IntRange" or "LongRange" } range } && this.Scope.Find(range.Name) is null && this.NamedContainer(range) is null) {
+      var element = ProgressionElementNamed(range.Name)!;
+      return this.NewProgression(member, element, Number(element, 1), Number(element, 0), Number(element, 1));
+    }
 
     if (member.Receiver is KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: var boxed } && this.JavaIsThePackage)
       return this.JavaLangConstant(boxed, member);
@@ -630,6 +645,10 @@ internal sealed partial class KotlinLowerer {
     if (left.Type.IsString && op == "+")
       return Concat(left, this.Text(right, at));
 
+    // a + b of two primitive arrays of one type: a new array of a's elements and then b's (#4322).
+    if (op == "+" && left.Type is { IsArray: true, Element: { IsNumeric: true } or { Kind: IrTypeKind.Bool } } && right.Type == left.Type && !this.IsCharArray(left))
+      return new IrCall(this.ArrayPlus(left.Type), left.Type, [left, right]);
+
     if (left.Type.IsString && right.Type.IsString && op is "==" or "!=" or "<" or "<=" or ">" or ">=") {
       if (op is "==" or "!=") {
         var equal = new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [left, right]);
@@ -684,7 +703,7 @@ internal sealed partial class KotlinLowerer {
       if (op is "===" or "!==" && this.IsGroup(left.Type))
         throw Refuse(KotlinFrontend.Function, at, "the identity of a MatchGroup is outside the imported subset: == compares its value and range");
 
-      IrExpr same = op is "==" or "!=" && this.IsProgression(left.Type) ? new IrCall(this.ProgressionEquals(at), IrType.Bool, [left, right])
+      IrExpr same = op is "==" or "!=" && this.IsProgression(left.Type) ? new IrCall(this.ProgressionEquals(at, left.Type), IrType.Bool, [left, right])
         : op is "==" or "!=" && this.IsJavaFile(left.Type) ? new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [this.PathOf(left), this.PathOf(right)])
         : op is "==" or "!=" && this.IsByteOrder(left.Type) ? Binary(IrBinaryOp.Equal, this.OrderLittle(left), this.OrderLittle(right))
         : op is "==" or "!=" && this.ResultValue(left.Type) is not null ? throw Refuse(KotlinFrontend.Function, at, "== of two Results is outside the imported subset")
