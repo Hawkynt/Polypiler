@@ -35,6 +35,17 @@ internal static class CppDecidedConditions {
   private static bool Same<T>(IReadOnlyList<T> left, IReadOnlyList<T> right) where T : class
     => left.Count == right.Count && left.Zip(right).All(pair => ReferenceEquals(pair.First, pair.Second));
 
+  /// <summary>The variables a statement brings into being, those of its blocks aside.</summary>
+  /// <param name="statement">The statement.</param>
+  public static IEnumerable<IrLocal> Declared(IrStmt statement) => statement switch {
+    IrDeclare declaration => [declaration.Local],
+    IrForEachCollection loop => new[] { loop.Element, loop.Value }.OfType<IrLocal>(),
+    IrForEachSequence loop => [loop.Element],
+    IrUsing scope => [scope.Resource],
+    IrTry attempt => attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>(),
+    _ => []
+  };
+
   /// <summary>One function.</summary>
   /// <param name="function">The function.</param>
   private sealed class Walk(IrFunction function) {
@@ -48,15 +59,6 @@ internal static class CppDecidedConditions {
       IrLambda lambda => lambda.Body,
       IrBlockValue value => value.Body,
       _ => null
-    };
-
-    private static IEnumerable<IrLocal> Declared(IrStmt statement) => statement switch {
-      IrDeclare declaration => [declaration.Local],
-      IrForEachCollection loop => new[] { loop.Element, loop.Value }.OfType<IrLocal>(),
-      IrForEachSequence loop => [loop.Element],
-      IrUsing scope => [scope.Resource],
-      IrTry attempt => attempt.Catches.Select(clause => clause.Local).OfType<IrLocal>(),
-      _ => []
     };
 
     /// <summary>A block without the conditions that are constants; the block itself where it has none.</summary>

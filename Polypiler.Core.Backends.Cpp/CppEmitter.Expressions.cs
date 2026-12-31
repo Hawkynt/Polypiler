@@ -152,6 +152,10 @@ public static partial class CppEmitter {
         return this.EmitArithmeticShift(binary);
       if (IsDividedByConstant(binary))
         return this.EmitDivision(binary);
+      if (this._tested.Contains(binary))
+        return this.InTypeOfDividend(binary, this.EmitExpr(binary.Right));
+      if (TestedDivision(binary) is { } division)
+        this._tested.Add(division);
 
       if ((this.EmitKindTest(binary) ?? this.EmitAnswer(binary)) is { } answer)
         return answer;

@@ -154,3 +154,72 @@ Feature: C++ computes whole numbers with integers
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
     Then the whole-number C++ contains "std::fmod"
     And "f" of the whole-number C++ gives 1 for -8 and 2 for 8
+
+  Scenario Outline: A remainder nobody asks for the sign of its zero is one of integers
+    Given the whole-number module "function byte(value) { const r = Math.trunc(value) % 256; return r < 0 ? r + 256 : r; } export function f(n) { return byte(n | 0) | 0; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ does not contain "double"
+    And "f" of the whole-number C++ gives 0 for -256 and 255 for -1
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: The zero of a remainder is seen through the function
+    Given the whole-number module "function byte(value) { const r = Math.trunc(value) % 256; return r < 0 ? r + 256 : r; } export function f(n) { return 1 / byte(n | 0) < 0 ? 1 : 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::fmod"
+    And "f" of the whole-number C++ gives 1 for -256 and 0 for 256
+
+  Scenario Outline: The length of a field is divided by a field with integers
+    Given the whole-number module "class Block { constructor(size) { this.size = size | 0; this.data = [1, 2, 3, 4]; } odd() { if (this.data.length === 0) return 2; return this.data.length % this.size !== 0 ? 1 : 0; } } export function f(n) { return new Block(n).odd(); }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "(this->size == 0) || ((static_cast<std::int32_t>(this->data.size()) % this->size) != 0)"
+    And "f" of the whole-number C++ gives 1 for 0 and 0 for 2
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario Outline: The count of what a block holds is an integer
+    Given the whole-number module "class Absorber { /** @param {int32} size */ constructor(size) { if (!(size > 0)) throw new Error('size'); /** @type {int32} */ this._size = size; /** @type {uint8[]} */ this._held = new Array(64).fill(0); this._pending = 0; } /** @param {uint8[]} data */ absorb(data) { const size = this._size; const total = data.length; let offset = 0; while (offset < total) { if (this._pending === size) this._pending = 0; const take = Math.min(size - this._pending, total - offset); for (let i = 0; i < take; i++) this._held[this._pending + i] = data[offset + i]; this._pending += take; offset += take; } } count() { return this._pending; } } /** @param {int32} n */ export function f(n) { const a = new Absorber(8); a.absorb(new Uint8Array(n)); return a.count() | 0; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ does not contain "double offset"
+    And the whole-number C++ does not contain "ply_fmin"
+    And the whole-number C++ contains "for (std::int32_t i = 0; i < take; ++i)"
+    And "f" of the whole-number C++ gives 5 for 5 and 3 for 19
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: The count of a block whose size may be negative stays a double
+    Given the whole-number module "class Absorber { /** @param {int32} size */ constructor(size) { /** @type {int32} */ this._size = size; /** @type {uint8[]} */ this._held = new Array(64).fill(0); this._pending = 0; } /** @param {uint8[]} data */ absorb(data) { const size = this._size; const total = data.length; let offset = 0; while (offset < total) { if (this._pending === size) this._pending = 0; const take = Math.min(size - this._pending, total - offset); for (let i = 0; i < take; i++) this._held[this._pending + i] = data[offset + i]; this._pending += take; offset += take; } } count() { return this._pending; } } /** @param {int32} n */ export function f(n) { const a = new Absorber(8); a.absorb(new Uint8Array(n)); return a.count() | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "double offset"
+    And "f" of the whole-number C++ gives 5 for 5 and 3 for 19
+
+  Scenario Outline: The start and the length of a slice have no clamp that does nothing
+    Given the whole-number module "/** @param {uint8[]} a */ function head(a) { return a.slice(0, 4); } /** @param {int32} n */ export function f(n) { return head(new Uint8Array(n)).length; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ does not contain "std::min<std::int32_t>(0,"
+    And the whole-number C++ does not contain "std::max<std::int32_t>("
+    And "f" of the whole-number C++ gives 3 for 3 and 4 for 9
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A slice that ends before it starts keeps its clamp
+    Given the whole-number module "/** @param {uint8[]} a */ function none(a) { return a.slice(4, 2); } /** @param {int32} n */ export function f(n) { return none(new Uint8Array(n)).length; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::max<std::int32_t>("
+    And "f" of the whole-number C++ gives 0 for 3 and 0 for 9

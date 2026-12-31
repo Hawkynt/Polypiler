@@ -126,6 +126,85 @@ public sealed class CppIntegerRemainderTests {
     Assert.That(Types(Bin(IrBinaryOp.NotEqual, Mod(Float(And(R(_a), 63)), Float(Bin(IrBinaryOp.Xor, And(R(_b), 7), I(1)))), F64(0))), Is.EqualTo("f64"), "a long divisor");
   });
 
+  private const string Doubles = "std::fmod(static_cast<double>(";
+
+  /// <summary>The C++ of a class whose method compares a remainder, and whether its result is the one of the interpreter for each size.</summary>
+  private static string OfFields(string condition, string first = "") {
+    var module = JavaScriptFrontend.Import("Block.mjs", $$"""
+      class Block {
+        constructor(size) { this.size = size | 0; this.data = [1, 2, 3, 4]; }
+        reset(size) { this.size = size | 0; this.data = null; }
+        odd() { {{first}} return {{condition}} ? 1 : 0; }
+      }
+      export function f(n) { return new Block(n).odd() | 0; }
+      """).Module!;
+    var legalized = CppEmitter.Legalize(module, () => PrecomputedImplementations.Module);
+    Assert.That(IrVerifier.Verify(legalized), Is.Empty);
+    foreach (var size in _numbers.Append(3).Append(-2))
+      Assert.That(Eval(legalized, "f", (double)size), Is.EqualTo(Eval(module, "f", (double)size)), $"{size}");
+    return CppEmitter.Emit(legalized).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
+  }
+
+  /// <summary>The test of an input length in the block ciphers of the Cipher corpus (#4460): what was read before is there, so that the test of the divisor may come first.</summary>
+  [Test]
+  public void TheLengthOfAField_IsDividedByAField() => Assert.Multiple(() => {
+    const string empty = "if (this.data.length === 0) return 2;";
+    Assert.That(OfFields("this.data.length % this.size !== 0", empty), Does.Contain("(this->size == 0) || ").And.Contain("% this->size) != 0").And.Not.Contain(Doubles).And.Not.Contain("ply_rem"));
+    Assert.That(OfFields("this.data.length % this.size === 0", empty), Does.Contain("(this->size != 0) && ").And.Contain("% this->size) == 0").And.Not.Contain(Doubles).And.Not.Contain("ply_rem"));
+    Assert.That(OfFields("this.data.length % this.size < 1", empty), Does.Contain(Doubles), "a NaN is not less");
+    Assert.That(OfFields("this.data.length % this.size !== 0"), Does.Contain(Doubles), "a list that may be null traps ahead of the test");
+  });
+
+  /// <summary>A size of 0 does not hide the trap of an object that is null.</summary>
+  [Test]
+  public void AnObjectThatMayBeNull_KeepsTheDouble() {
+    var type = new IrClassType("C");
+    var size = new IrField("size", IrType.I32, false);
+    type.Define([size]);
+    type.Inherit(null, []);
+    type.DefineMembers([], [], [], []);
+    var o = L("o", IrType.Object(type));
+    IrExpr value = Bin(IrBinaryOp.NotEqual, Mod(Float(And(R(_a), 63)), Float(new IrFieldLoad(R(o), size))), F64(0));
+    IrModule Of(params IrStmt[] first) => new("M", [Function("f", IrType.Bool, [_a, o], [.. first, new IrReturn(value)])]) { Types = [type] };
+    var open = Of();
+    Assert.That(CppIntegerRemainders.Run(open), Is.SameAs(open));
+    var tested = CppIntegerRemainders.Run(Of(new IrExprStmt(new IrFieldLoad(R(o), size))));
+    Assert.That(IrVerifier.Verify(tested), Is.Empty);
+    Assert.That(IrTree.Nodes(tested.Functions[0].Body).Any(node => node.Type == IrType.F64), Is.False, "read before, it is there");
+  }
+
+  /// <summary>The length of an array is a divisor like a field: read first only where the array is known to be there.</summary>
+  [Test]
+  public void TheLengthOfAnArray_IsADivisorWhereTheArrayIsThere() {
+    var array = L("array", IrType.Array(IrType.I32));
+    IrExpr value = Bin(IrBinaryOp.NotEqual, Mod(Float(And(R(_a), 63)), Float(new IrArrayLength(R(array)))), F64(0));
+    IrModule Of(params IrStmt[] first) => new("M", [Function("f", IrType.Bool, [_a, array], [.. first, new IrReturn(value)])]);
+    var open = Of();
+    Assert.That(CppIntegerRemainders.Run(open), Is.SameAs(open));
+    var tested = CppIntegerRemainders.Run(Of(new IrExprStmt(new IrArrayLength(R(array)))));
+    Assert.That(IrVerifier.Verify(tested), Is.Empty);
+    Assert.That(IrTree.Nodes(tested.Functions[0].Body).Any(node => node.Type == IrType.F64), Is.False, "read before, it is there");
+  }
+
+  /// <summary>Behind its test a division is the operator of C++, where the dividend is not the least integer; that one by -1 has no quotient, and a call between the two may give the divisor another value.</summary>
+  [Test]
+  public void ADivisionBehindATestOfItsDivisor_IsTheOperator() => Assert.Multiple(() => {
+    string Of(IrBinaryOp both, IrBinaryOp test, IrExpr dividend, IrExpr? tested = null, IrBinaryOp op = IrBinaryOp.Remainder, IrType? type = null) {
+      IrExpr divisor = type is null ? R(_b) : new IrConvert(type, R(_b));
+      return CppEmitter.Emit(Module(Bin(both, Bin(test, tested ?? divisor, new IrConst(divisor.Type, 0)), Bin(IrBinaryOp.Equal, Bin(op, dividend, divisor), new IrConst(divisor.Type, 1))))).Single(file => file.Path.EndsWith(".cpp", StringComparison.Ordinal)).Content;
+    }
+
+    Assert.That(Of(IrBinaryOp.LogicalOr, IrBinaryOp.Equal, And(R(_a), 7)), Does.Contain("(b == 0) || (((a & 7) % b) == 1)"));
+    Assert.That(Of(IrBinaryOp.LogicalAnd, IrBinaryOp.NotEqual, And(R(_a), 7), op: IrBinaryOp.Divide), Does.Contain("(b != 0) && (((a & 7) / b) == 1)"));
+    Assert.That(Of(IrBinaryOp.LogicalOr, IrBinaryOp.Equal, new IrConvert(IrType.I64, R(_a)), type: IrType.I64), Does.Not.Contain("ply_rem"), "a wider type");
+    Assert.That(Of(IrBinaryOp.LogicalOr, IrBinaryOp.Equal, new IrConvert(IrType.U32, R(_a)), type: IrType.U32), Does.Not.Contain("ply_rem"), "no sign");
+    Assert.That(Of(IrBinaryOp.LogicalOr, IrBinaryOp.Equal, R(_a)), Does.Contain("ply_rem"), "the least integer by -1");
+    Assert.That(Of(IrBinaryOp.LogicalAnd, IrBinaryOp.Equal, And(R(_a), 7)), Does.Contain("ply_rem"), "behind a test for 0");
+    Assert.That(Of(IrBinaryOp.LogicalOr, IrBinaryOp.NotEqual, And(R(_a), 7)), Does.Contain("ply_rem"), "behind the other test");
+    Assert.That(Of(IrBinaryOp.LogicalOr, IrBinaryOp.Equal, And(R(_a), 7), R(_a)), Does.Contain("ply_rem"), "a test of another variable");
+    Assert.That(Of(IrBinaryOp.LogicalOr, IrBinaryOp.Equal, And(new IrCall("g", IrType.I32, [R(_a)]), 7)), Does.Contain("ply_rem"), "a call in between");
+  });
+
   [TestCase(3, 2147483644, "i32")]
   [TestCase(3, 2147483645, "i64")]
   public void APartialResult_GivesTheType(int mask, int added, string type)

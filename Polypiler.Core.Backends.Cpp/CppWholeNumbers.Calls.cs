@@ -81,6 +81,10 @@ internal static partial class CppWholeNumbers {
 
   }
 
+  /// <summary>The numbers of the globals no function writes and no caller of the package can, by name.</summary>
+  /// <param name="module">The module.</param>
+  public static Dictionary<string, double> Constants(IrModule module) => Calls.Constants(module, module.Types.OfType<IrClassType>());
+
   /// <summary>
   /// The calls of a module. The interval of a parameter is the union of those of its arguments, found to a fixed point
   /// over the calls, and that of a result the union of what its function returns; then the parameters and the results
@@ -98,7 +102,7 @@ internal static partial class CppWholeNumbers {
 
     private readonly Dictionary<string, Followed> _followed = new(StringComparer.Ordinal);
 
-    public Calls(IrModule module, long? most) {
+    public Calls(IrModule module, CppFillCounts counts, long? most) {
       this._module = module;
       var classes = module.Types.OfType<IrClassType>().ToList();
       var methods = classes.SelectMany(type => type.Methods).GroupBy(method => method.Function, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
@@ -110,15 +114,15 @@ internal static partial class CppWholeNumbers {
         IReadOnlyList<IrLocal> own = [.. function.Parameters.Skip(method is { IsStatic: false } ? 1 : 0)];
         var isFollowed = !left.Contains(function.Name) && (method is null || IsOwn(function, method));
         IReadOnlyList<IrLocal> floats = !isFollowed ? [] : [.. own.Where(parameter => parameter is { Type.Kind: IrTypeKind.F64, IsReference: false })];
-        var body = new Counters(function, method is null ? [] : floats, constants, this.Given, most);
+        var body = new Counters(function, method is null ? [] : floats, method is { IsStatic: false } ? function.Parameters[0] : null, constants, this.Given, counts, most);
         this._originals.Add((function, body));
         if (floats.Count > 0 || (isFollowed && function.ReturnType.Kind == IrTypeKind.F64))
-          this._followed[function.Name] = new(function, own, method is null ? new Counters(function, floats, constants, this.Given, most) : body, method is not null);
+          this._followed[function.Name] = new(function, own, method is null ? new Counters(function, floats, null, constants, this.Given, counts, most) : body, method is not null);
       }
     }
 
     /// <summary>The numbers of the globals no function writes and no caller of the package can, by name.</summary>
-    private static Dictionary<string, double> Constants(IrModule module, IEnumerable<IrClassType> classes) {
+    public static Dictionary<string, double> Constants(IrModule module, IEnumerable<IrClassType> classes) {
       var constants = new Dictionary<string, double>(StringComparer.Ordinal);
       if (module.Globals.Count == 0)
         return constants;
@@ -150,6 +154,7 @@ internal static partial class CppWholeNumbers {
         body.Walk();
 
       this.Reach();
+      this.Show();
       this.Settle();
       bool more;
       do {
@@ -166,16 +171,35 @@ internal static partial class CppWholeNumbers {
       return this.Built();
     }
 
-    /// <summary>Gives up the methods something but a call the walk has seen names: a value, a closure, the initializer of a global.</summary>
+    /// <summary>The functions something but a call the walk has seen names: a value, a closure, the initializer of a global.</summary>
+    private readonly HashSet<string> _named = new(StringComparer.Ordinal);
+
+    /// <summary>Finds what is named otherwise than by a call, and gives up the methods among it.</summary>
     private void Reach() {
-      var methods = this._followed.Values.Where(followed => followed.IsMethod).ToList();
-      if (methods.Count == 0)
+      if (this._followed.Count == 0)
         return;
 
       var named = this._module.Functions.SelectMany(function => Named(function.Body)).Concat(this._module.Globals.SelectMany(Named)).CountBy(name => name, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
       var seen = this._originals.SelectMany(pair => pair.Body.Sites).CountBy(site => site.Function, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
-      foreach (var method in methods.Where(method => named.GetValueOrDefault(method.Function.Name) != seen.GetValueOrDefault(method.Function.Name)))
+      this._named.UnionWith(named.Where(pair => pair.Value != seen.GetValueOrDefault(pair.Key)).Select(pair => pair.Key));
+      foreach (var method in this._followed.Values.Where(followed => followed.IsMethod && this._named.Contains(followed.Function.Name)))
         method.Forget();
+    }
+
+    /// <summary>
+    /// Finds the results nothing sees the sign of a zero of (#4458). What a function hands to a caller of the package, to one
+    /// that names it otherwise or that is not followed is seen; of a copy, which the calls of the module alone get, what they do with it decides.
+    /// </summary>
+    private void Show() {
+      if (this._followed.Count == 0)
+        return;
+
+      bool IsShown(IrFunction function) => function.IsPublic || this._named.Contains(function.Name) || !this._followed.ContainsKey(function.Name);
+      var seen = CppZeroSigns.Results([.. this._originals.Select(pair => (pair.Function.Name, pair.Body.Signs, IsShown(pair.Function)))]);
+      foreach (var (function, body) in this._originals)
+        body.IsSigned = IsShown(function) || seen.Contains(function.Name);
+      foreach (var followed in this._followed.Values.Where(followed => !followed.IsMethod))
+        followed.Body.IsSigned = seen.Contains(followed.Function.Name);
     }
 
     /// <summary>The functions an expression of a body names, as often as it does.</summary>

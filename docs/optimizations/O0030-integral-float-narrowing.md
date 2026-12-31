@@ -845,7 +845,9 @@ A remainder of whole numbers is one of integers where it is converted to an inte
 ([#4316](https://github.com/Hawkynt/Polypiler/issues/4316), by the rules of `GoIntegerRemainders`), as neither sees the
 sign of a `-0`. A divisor that may be 0 makes a NaN: as an index that throws, and `ply_rem` throws as well, though
 `std::domain_error` for `std::overflow_error`, so that a module that asks for a library class of exceptions keeps the
-conversion. `a % b !== 0` is `(b == 0) || ((a % b) != 0)`. Read by `ToInt32` the NaN is 0, for which `IrIntegralFloats` has a
+conversion. `a % b !== 0` is `(b == 0) || ((a % b) != 0)`. In C++ `a` and `b` may read fields and lengths of objects known not
+to be `null` there ([#4460](https://github.com/Hawkynt/Polypiler/issues/4460)), `this.data.length % this.size !== 0` behind a line
+that has read the length; of any other object the read may throw, ahead of the test. Read by `ToInt32` the NaN is 0, for which `IrIntegralFloats` has a
 choice already.
 
 A remainder kept in a variable is an integer where nothing tells its `-0` from 0
@@ -870,6 +872,27 @@ if (positions_0 < 32) {
 
 It stays a `double` where the sign is asked for, `1 / r < 0` behind `r = n % 8`, and where the divisor may be 0.
 
+In C++ the result of a function is followed the same way ([#4458](https://github.com/Hawkynt/Polypiler/issues/4458)): it may be
+`-0` and an integer where every call of it ends in a conversion to an integer, a comparison or a value nobody reads, itself
+or through the results of other functions. What a caller of the package, a function value or a closure gets is seen, and
+the copy the calls of the module take is looked at by itself. `trunc` and `floor` of a whole number are that number, and a
+choice between two is one of both; what its condition says of a variable holds in the one, the opposite in the other.
+
+```cpp
+// sm3.js and 57 more hashes, before
+static double byte(std::int32_t value) {
+  double reduced = std::fmod(std::trunc(static_cast<double>(value)), 256.0);
+  return (reduced < 0.0) ? (reduced + 256.0) : reduced;
+}
+// after
+static std::int32_t byte(std::int32_t value) {
+  std::int32_t reduced = value % 256;
+  return (reduced < 0) ? static_cast<std::int32_t>(static_cast<std::uint32_t>(reduced) + 256u) : reduced;
+}
+```
+
+`1 / byte(n) < 0` keeps the `double`, and so does `trunc` of a number that need not be whole.
+
 ```cpp
 // groestl.js, the mixing of a column, before
 for (double col = 0.0; col < this->cols; ++col) {
@@ -878,6 +901,26 @@ for (double col = 0.0; col < this->cols; ++col) {
 for (std::int64_t col = 0LL; static_cast<double>(col) < this->cols; ply_pre_inc(col)) {
   … column[(row_2 + k) % ply_c_rows]
 ```
+
+A field that counts what a block holds is an `i32` as well ([#4468](https://github.com/Hawkynt/Polypiler/issues/4468)):
+`CppFillCounts` proves `0 <= count <= size` for a field of type `f64` nobody but the module names. The size is a constant or an
+`i32` field the constructors alone write, once and behind a test that leaves out negative numbers; the count gets 0, a
+constant within, or `count + take` with `take = min(size - count, rest)` and a rest that is whole and not negative. What
+`CppWholeNumbers` knows beside it: the smaller and the larger of whole numbers are whole, `x - y` is not negative as long as
+`y < x` holds, and `y + t` is at most `x` as long as `t <= x - y` does. A write of either side ends that.
+
+```cpp
+// BlockAbsorber of 58 hashes, before
+double take = ply_fmin(static_cast<double>(block_size) - this->pending, static_cast<double>(total) - offset);
+for (double i = 0.0; i < take; ++i) {
+  … ply_at(*data, ply_float_to_int<std::int32_t, true>(offset + i))
+// after, the sums wrapped by casts to std::uint32_t left out here
+std::int32_t take = std::min<std::int32_t>(block_size - this->pending, total - offset);
+for (std::int32_t i = 0; i < take; ++i) {
+  … ply_at(*data, offset + i)
+```
+
+A size that may be negative, a count that is stepped, and one a closure writes stay a `double`.
 
 What the emitter knows of the variables goes further ([#3612](https://github.com/Hawkynt/Polypiler/issues/3612)):
 `CppProvenRanges` asks `RangeAnalysis` for the state at every statement, and where the exact result is an `i32`, a sum,
