@@ -386,6 +386,28 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(name, result, [receiver]);
   }
 
+  /// <summary>
+  /// The function of <c>sum()</c> of a list or a set (#4310): its elements added in their order, in <c>Int</c> for
+  /// <c>Byte</c> and <c>Short</c> elements as Kotlin sums them, otherwise in the element type; 0 for none.
+  /// </summary>
+  private IrExpr CollectionSum(IrExpr receiver) {
+    var type = receiver.Type;
+    var element = type.Element!;
+    var result = element.IsInteger && element.Bits < 32 ? IrType.I32 : element;
+    var name = this.Helper($"sum {type}", result, [new IrLocal("collection", type)], parameters => {
+      var (sum, item) = (new IrLocal("sum", result), new IrLocal("element", element));
+      IrExpr value = Local(item);
+      if (value.Type != result)
+        value = new IrConvert(result, value);
+      return [
+        new IrDeclare(sum, new IrConst(result, 0)),
+        new IrForEachCollection(Local(parameters[0]), EnumerationMode.Checked, item, null, new IrBlock([new IrAssign(sum, new IrBinary(IrBinaryOp.Add, Local(sum), value))])),
+        new IrReturn(Local(sum))
+      ];
+    });
+    return new IrCall(name, result, [receiver]);
+  }
+
   /// <summary>The function of <c>contentEquals</c>: the same length and every element equal as Kotlin's equals says.</summary>
   private string ArrayContentEquals(IrType type) => this.Helper($"contentEquals {type}", IrType.Bool, [new IrLocal("a", type), new IrLocal("b", type)], parameters => {
     var (a, b) = (Local(parameters[0]), Local(parameters[1]));

@@ -162,7 +162,7 @@ internal sealed partial class KotlinLowerer {
     // A group without a match is an empty one at -1..-2, marked as not found.
     var group = new IrNew(IrType.Object(groupType), groupType.Constructors[0], [
       part,
-      this.NewProgression(at, Start(), Binary(IrBinaryOp.Subtract, Binary(IrBinaryOp.Add, Start(), Length()), Integer(1)), Integer(1)),
+      this.NewProgression(at, IrType.I32, Start(), Binary(IrBinaryOp.Subtract, Binary(IrBinaryOp.Add, Start(), Length()), Integer(1)), Integer(1)),
       Binary(IrBinaryOp.GreaterOrEqual, Start(), Integer(0))
     ]);
     var type = this.MatchClass(at).Type!;
@@ -177,7 +177,7 @@ internal sealed partial class KotlinLowerer {
         new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(matched), group])),
         new IrAssign(index, Binary(IrBinaryOp.Add, Local(index), Integer(2)))
       ])),
-      new IrAssign(into, new IrNew(IrType.Object(type), type.Constructors[0], [Get(Local(groups), Integer(0)), Local(groups), this.NewProgression(at, first, last, Integer(1)), Local(matched)]))
+      new IrAssign(into, new IrNew(IrType.Object(type), type.Constructors[0], [Get(Local(groups), Integer(0)), Local(groups), this.NewProgression(at, IrType.I32, first, last, Integer(1)), Local(matched)]))
     ];
   }
 

@@ -39,6 +39,8 @@ internal sealed partial class Lowering {
         throw this.Unsupported(tagged, $"the tagged template {types.Text(tagged.Tag)}");
       case RegExpLiteral expression:
         throw this.Unsupported(expression, "a regular expression");
+      case MemberExpression member when types.Of(member.Object).IsDynamic && (member.Computed || member.Property is Identifier { Name: "length" }):
+        return this.VariantMember(member);
       case MemberExpression member when types.Of(member.Object).Kind == JsKind.String:
         var text = this.Expression(member.Object);
         // s[i] is undefined outside the string, which no value of the IR is: the read traps there, as reading an array does (caveat js-oob-read).
@@ -48,6 +50,9 @@ internal sealed partial class Lowering {
           : member.Property is Identifier { Name: "length" } ? Str(IrIntrinsicOp.StrLength, IrType.I32, text) : throw this.Unsupported(member, types.Text(member));
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } callee } call:
         var receiver = types.Of(callee.Object);
+        if (receiver.IsDynamic && types.Of(call).Kind != JsKind.Unknown)
+          return this.VariantMethod(call, callee, method);
+
         if (receiver is { Kind: JsKind.Array, Element.Kind: JsKind.String or JsKind.Number or JsKind.Boolean or JsKind.BigInt } && method == "join")
           return this.Join(call, callee);
 
