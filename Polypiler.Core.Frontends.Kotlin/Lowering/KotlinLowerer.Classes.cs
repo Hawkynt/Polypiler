@@ -631,7 +631,7 @@ internal sealed partial class KotlinLowerer {
       foreach (var parameter in type.Constructor ?? []) {
         var local = this.NewLocal(parameter.Name, this.TypeOf(parameter.Type), declare: false);
         this.MarkChar(local, parameter.Type);
-        this.Scope.Add(parameter.Name, new Variable(local, false));
+        this.Scope.Add(parameter.Name, this.ConstructorVariable(local, parameter));
       }
 
       // Array(n) { … }: the type of the elements alone, so that the length may be a constant declared later.

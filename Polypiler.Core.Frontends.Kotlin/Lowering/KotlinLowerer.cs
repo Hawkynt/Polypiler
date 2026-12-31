@@ -536,7 +536,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       var local = this.NewLocal(parameter.Name, signature.Parameters[index], declare: false);
       // A parameter declared Char is a character, whose distance to another is an Int (#2703).
       this.MarkChar(local, parameter.Type);
-      this.Scope.Add(parameter.Name, new Variable(local, false));
+      this.Scope.Add(parameter.Name, this.ConstructorVariable(local, signature.Kind == Callable.Constructor ? signature.Owner.Class?.Constructor?.ElementAtOrDefault(index) : null));
       own.Add(local);
     }
 

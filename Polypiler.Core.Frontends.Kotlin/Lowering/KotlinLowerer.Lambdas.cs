@@ -128,7 +128,8 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// The receiver of a lambda with one as the <c>this</c> of its body, until disposed: its members are
   /// seen without a receiver, as those of an extension's are, after the locals around the lambda,
-  /// which win over them as kotlinc lets them. Nothing changes where there is no receiver.
+  /// which win over them as kotlinc lets them; the members of the class around the lambda come after them.
+  /// Nothing changes where there is no receiver.
   /// </summary>
   private Receiver Receiving(IrLocal? self) {
     var saved = new Receiver(this, this._this, this._extending, this._extended, this._dispatch);
@@ -136,8 +137,9 @@ internal sealed partial class KotlinLowerer {
       this._this = self;
       this._extending = true;
       this._extended = this.ContainerOf(self.Type);
-      // The receiver of the extension around the lambda is out of its reach, so the class's members, which come after it, are too.
-      this._dispatch = null;
+      // In a member of a class its instance is the next implicit receiver, which the lambda captures (#4410). The receiver of an extension
+      // or of a lambda around this one comes before it and is out of the lambda's reach, so the class's members, which come after it, are too.
+      this._dispatch = saved.Extends || !this.KnowsMembers(self) ? null : saved.Self;
     }
 
     return saved;
@@ -145,6 +147,12 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The receiver of the body around a lambda with one, restored when it ends.</summary>
   private readonly struct Receiver(KotlinLowerer lowerer, IrLocal? self, bool extending, Container? extended, IrLocal? dispatch) : IDisposable {
+
+    /// <summary>The <c>this</c> of the body around.</summary>
+    public IrLocal? Self => self;
+
+    /// <summary>Whether that is the receiver of an extension or of a lambda, not the instance of a class.</summary>
+    public bool Extends => extending;
 
     public void Dispose() => (lowerer._this, lowerer._extending, lowerer._extended, lowerer._dispatch) = (self, extending, extended, dispatch);
 
