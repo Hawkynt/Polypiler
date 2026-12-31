@@ -30,6 +30,18 @@ public sealed class KotlinVarargArraysTests {
   public void VarargsOfArrays_AreKotlins()
     => Assert.That(PrototypeFixture.InterpretedOutcome(Import(Joined), new PrototypeCall("f", [])), Is.EqualTo(Expected));
 
+  // A BooleanArray, whose elements the IR copies one by one, and two empty ones.
+  [TestCase(1, "true,false,true 0")]
+  [TestCase(0, "true,false,false 0")]
+  public void PlusOfTruthValues_IsKotlins(int a, string expected) {
+    var module = Import("fun f(a: Int): String = (booleanArrayOf(true) + booleanArrayOf(false, a > 0)).joinToString(\",\") + \" \" + (booleanArrayOf() + booleanArrayOf()).size");
+    Assert.Multiple(() => {
+      Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [a])), Is.EqualTo(expected));
+      var text = LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content;
+      Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, [a]), Is.EqualTo(expected), text);
+    });
+  }
+
   [TestCase("fun g(vararg xs: List<Int>): Int = xs.size\nfun f(): Int = g(listOf(1))", "a vararg parameter of")]
   public void TheOutOfScopeForms_AreRefusedByName(string source, string message)
     => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", source).Diagnostics.Select(diagnostic => diagnostic.Message)), Does.Contain(message));

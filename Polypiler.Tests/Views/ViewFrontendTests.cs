@@ -28,12 +28,11 @@ public sealed class ViewFrontendTests {
   [TestCase("public static int F(int[] a) { ref int r = ref MemoryMarshal.GetReference(a.AsSpan()); return r; }", "MemoryMarshal.GetReference")]
   [TestCase("public static int F(int[] a) { Span<int> s = MemoryMarshal.CreateSpan(ref a[0], 1); return s[0]; }", "MemoryMarshal.CreateSpan")]
   [TestCase("public static int F(int[] a) { ReadOnlySpan<int> s = MemoryMarshal.CreateReadOnlySpan(ref a[0], 1); return s[0]; }", "MemoryMarshal.CreateReadOnlySpan")]
-  [TestCase("public static int F(int[] a) { ref int r = ref a[0]; return r; }", "a ref expression")]
   [TestCase("public static int F(Span<bool> a) => 1;", "System.Span<bool>")]
   [TestCase("public static int F(Span<char> a) => 1;", "System.Span<char>")]
   [TestCase("public static unsafe int F() { int* s = stackalloc int[] { 1, 2 }; return s[0]; }", "stackalloc with an initializer")]
-  [TestCase("public static int F(int[] a) { a.AsSpan().Reverse(); return a[0]; }", "MemoryExtensions.Reverse")]
-  [TestCase("public static int F(int[] a) => a.AsSpan().IndexOf(3);", "MemoryExtensions.IndexOf")]
+  [TestCase("public static int F(int[] a) { a.AsSpan().Sort(); return a[0]; }", "MemoryExtensions.Sort")]
+  [TestCase("public static int F(int[] a) => a.AsSpan().IndexOfAnyInRange(3, 5);", "MemoryExtensions.IndexOfAnyInRange")]
   [TestCase("public static int F(byte[] a) { Span<uint> w = MemoryMarshal.Cast<byte, uint>(a.AsSpan()); return (int)w[0]; }", "MemoryMarshal.Cast into a writable span")]
   [TestCase("public static int F(byte[] a) => MemoryMarshal.Read<byte>(a);", "MemoryMarshal.Read of u8")]
   [TestCase("public static int F(int[] a) => a.AsSpan(1..2).Length;", "MemoryExtensions.AsSpan of anything but an array, at an int")]
@@ -54,7 +53,7 @@ public sealed class ViewFrontendTests {
     Assert.That(CSharpViewApi.Find("System.Span<T>", "Slice", 3)!.Ir, Is.EqualTo("Slice"));
     Assert.That(CSharpViewApi.Find("System.Span<T>", "Slice", 4), Is.Null);
     Assert.That(CSharpViewApi.Find("System.Span<T>", "Reverse", 1), Is.Null);
-    Assert.That(CSharpViewApi.Members.Select(member => member.Ir).Distinct(), Is.SubsetOf(IrViews.Operations.Select(op => op.ToString()).Append("LoadLittle").Append("StoreLittle")));
+    Assert.That(CSharpViewApi.Members.Select(member => member.Ir).Distinct(), Is.SubsetOf(IrViews.Operations.Select(op => op.ToString()).Append("LoadLittle").Append("StoreLittle").Append("IrCall")));
     Assert.That((CSharpViewApi.Syntax.Count, CSharpViewApi.Diagnosed.Count), Is.EqualTo((20, 12)));
   }
 

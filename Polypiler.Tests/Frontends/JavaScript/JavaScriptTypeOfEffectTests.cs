@@ -102,6 +102,89 @@ public sealed class JavaScriptTypeOfEffectTests {
   }
 
   /// <summary>
+  /// Error paths and boundary (#4205): an operand that throws without an effect - the length of an array that may be null, the
+  /// length of a property an object of a class above the declaring one reads as undefined (#2931) - is evaluated, so typeof throws
+  /// node's TypeError where node's does; a present one gives the kind. The values are node's.
+  /// </summary>
+  [TestCase("""
+    /** @param {uint8[]} a @returns {string} */
+    function kind(a) { return typeof a.length; }
+    /** @param {uint8[]} a @returns {string} */
+    function told(a) { try { return kind(a); } catch (e) { return e instanceof TypeError ? "TypeError" : "other"; } }
+    /** @returns {string} */
+    export function run() { return told([1, 2]) + "," + told(null); }
+    """, TestName = "TypeOfMayThrow_LengthOfAnArrayThatMayBeNull")]
+  [TestCase("""
+    class Base { constructor() { this.name = "b"; } }
+    class A extends Base { constructor() { super(); this.k = [1, 2]; } }
+    /** @param {Base} b @returns {string} */
+    function kind(b) { return typeof b.k.length; }
+    /** @param {Base} b @returns {string} */
+    function told(b) { try { return kind(b); } catch (e) { return e instanceof TypeError ? "TypeError" : "other"; } }
+    /** @returns {string} */
+    export function run() { return told(new A()) + "," + told(new Base()); }
+    """, TestName = "TypeOfMayThrow_LengthOfAPropertyOfAClassBelow")]
+  [TestCase("""
+    let made = 0;
+    function step() { made++; return 1; }
+    /** @param {uint8[]} a @returns {string} */
+    function kind(a) { return typeof (step(), a.length); }
+    /** @param {uint8[]} a @returns {string} */
+    function told(a) { try { return kind(a); } catch (e) { return e instanceof TypeError ? "TypeError" : "other"; } }
+    /** @returns {string} */
+    export function run() { return told([1, 2]) + "," + told(null) + (made === 2 ? "" : " evaluated " + made); }
+    """, TestName = "TypeOfMayThrow_LengthBehindAnEffect")]
+  [TestCase("""
+    /** @param {uint8[]} a @returns {string} */
+    function kind(a) { return typeof a[0]; }
+    /** @param {uint8[]} a @returns {string} */
+    function told(a) { try { return kind(a); } catch (e) { return e instanceof TypeError ? "TypeError" : "other"; } }
+    /** @returns {string} */
+    export function run() { return told([1, 2]) + "," + told(null); }
+    """, TestName = "TypeOfMayThrow_ElementOfAnArrayThatMayBeNull")]
+  [TestCase("""
+    /** @param {uint8[]} a @returns {string} */
+    function kind(a) { return typeof (a.length + 1); }
+    /** @param {uint8[]} a @returns {string} */
+    function told(a) { try { return kind(a); } catch (e) { return e instanceof TypeError ? "TypeError" : "other"; } }
+    /** @returns {string} */
+    export function run() { return told([1, 2]) + "," + told(null); }
+    """, TestName = "TypeOfMayThrow_ReadInsideAnOperator")]
+  public void TypeOfAnOperandThatMayThrow_ThrowsWhereNodeThrows(string source) {
+    var (module, compiled) = Import(source);
+    Assert.That(IrInterpreter.Call(module, "run", []), Is.EqualTo("number,TypeError"), "interpreter");
+    Assert.That(compiled.Method("run").Invoke(null, []), Is.EqualTo("number,TypeError"), "C#");
+  }
+
+  /// <summary>Equivalence class (#4205): a guard that the array is there leaves typeof of its length the constant, as node's value.</summary>
+  [Test]
+  public void TypeOfAGuardedLength_GivesNodesValue() {
+    var (module, compiled) = Import("""
+      /** @param {uint8[]} a @returns {string} */
+      function kind(a) { return a && typeof a.length === 'number' ? "array" : "none"; }
+      /** @returns {string} */
+      export function run() { return kind([1, 2]) + "," + kind(null); }
+      """);
+    Assert.That(IrInterpreter.Call(module, "run", []), Is.EqualTo("array,none"), "interpreter");
+    Assert.That(compiled.Method("run").Invoke(null, []), Is.EqualTo("array,none"), "C#");
+  }
+
+  /// <summary>Boundary (#4205): undefined behind a read that may throw is no value to keep; the read is still evaluated.</summary>
+  [Test]
+  public void TypeOfUndefinedBehindAReadThatMayThrow_EvaluatesTheRead() {
+    var (module, compiled) = Import("""
+      /** @param {uint8[]} a @returns {string} */
+      function kind(a) { let n = 0; return typeof (n = a.length, undefined) + n; }
+      /** @param {uint8[]} a @returns {string} */
+      function told(a) { try { return kind(a); } catch (e) { return e instanceof TypeError ? "TypeError" : "other"; } }
+      /** @returns {string} */
+      export function run() { return told([1, 2]) + "," + told(null); }
+      """);
+    Assert.That(IrInterpreter.Call(module, "run", []), Is.EqualTo("undefined2,TypeError"), "interpreter");
+    Assert.That(compiled.Method("run").Invoke(null, []), Is.EqualTo("undefined2,TypeError"), "C#");
+  }
+
+  /// <summary>
   /// A list's length alone has no effect: typeof of it is the constant, and a test of it is decided without a read.
   /// </summary>
   [Test]

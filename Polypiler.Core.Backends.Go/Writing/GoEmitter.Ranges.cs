@@ -124,7 +124,27 @@ public static partial class GoEmitter {
 
     /// <summary>Whether a block writes no element an array or a list may share with the one a place names; a struct is not worth the copy.</summary>
     private bool IsUnwritten(IrExpr source, IrBlock block) => !source.Type.Element!.IsStruct
-      && (source.Type.IsList ? !this.MayChange(block, source.Type, true) : source is IrConstRef || !this.WritesElements(block, source.Type));
+      && (source.Type.IsList ? !this.MayChange(block, source.Type, true) : source is IrConstRef || (source is IrLocalRef { Local: var local } && this._units.Contains(local)) || !this.WritesElements(block, source.Type));
+
+    /// <summary>The arrays of code units of the function being written (#4245) that only their variable names: nothing writes their elements.</summary>
+    private HashSet<IrLocal> _units = [];
+
+    /// <summary>The variables of a function that hold the code units of a string and are only read element by element.</summary>
+    private static HashSet<IrLocal> UnitsOf(IrFunction function) {
+      var units = IrTreeStatements(function.Body).OfType<IrDeclare>().Where(declaration => declaration.Initializer is IrIntrinsic { Op: IrIntrinsicOp.StrToCodeUnits }).Select(declaration => declaration.Local).ToHashSet();
+      if (units.Count == 0)
+        return units;
+
+      var nodes = IrTree.Nodes(function.Body).ToList();
+      var read = nodes.Select(node => node switch {
+        IrArrayLoad { Array: IrLocalRef array } => array.Local,
+        IrArrayLength { Array: IrLocalRef array } => array.Local,
+        _ => null
+      }).OfType<IrLocal>().CountBy(local => local).ToDictionary();
+      units.RemoveWhere(local => nodes.Count(node => node is IrLocalRef reference && reference.Local == local) != read.GetValueOrDefault(local)
+        || nodes.Any(node => node is IrBind bind && bind.Local == local) || IrTreeStatements(function.Body).Any(statement => statement is IrAssign assignment && assignment.Local == local));
+      return units;
+    }
 
     private bool WritesElements(IrBlock block, IrType array)
       => IrEffectQuery.Of(this._module).Statements(block.Statements) is var effects && (effects.WritesEverything || effects.Writes.Any(place => place.Kind == IrPlaceKind.Elements && place.Name == array.Element!.ToString()));

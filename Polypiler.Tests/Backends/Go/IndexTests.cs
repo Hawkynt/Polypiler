@@ -177,14 +177,14 @@ public sealed class IndexTests {
     Assert.That(Done(new IrFieldStore(At(E, Checked(Sum)), Pair.Fields[0], Call("next"))), Does.Contain(_CHECK));
   });
 
-  /// <summary>What the arguments behind a reference do would come in front of Go's test of the index.</summary>
+  /// <summary>The reference is bound in front of what the arguments behind it do, and with it Go's test of the index (#4195).</summary>
   [Test]
-  public void AReferenceToAnElement_IsBoundBehindTheCheck() {
+  public void AReferenceToAnElement_IsBoundInFrontOfTheOtherArguments() {
     var place = new IrLocal("x", IrType.I32) { Mode = IrLocalMode.Ref };
     var read = Function("read", IrType.I32, [place, N], new IrReturn(new IrRefLoad(place)));
     var called = new IrCall("read", IrType.I32, [new IrRef(At(A, Checked(Sum))), Call("next")]);
     var text = Emit(new IrModule("M", [Function("f", IrType.I32, [A, N], new IrReturn(called)), read, .. Callees]) { Globals = [G] });
-    Assert.That(text, Does.Contain($"&a[{_CHECK}int64(n)*4+1)]"));
+    Assert.That(text, Does.Contain(" := &a[int64(n)*4+1]\n\treturn Read("));
   }
 
   /// <summary>An index clamped into 32 bits is outside every array where the number is outside them.</summary>

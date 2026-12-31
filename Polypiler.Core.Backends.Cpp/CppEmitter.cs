@@ -57,6 +57,12 @@ public static partial class CppEmitter {
   /// <summary>The part of O0062 the legalization runs over a whole module (#3626): integers of any size that are words of 64 bits (<see cref="CppWords"/>).</summary>
   public static PassEntry Words { get; } = new("O0062", "Python int specialization", PassStage.Target, PassKind.Optional);
 
+  /// <summary>The part of O0451 the legalization runs over a whole module (#4334): arrays of numbers put together with one allocation (<see cref="CppJoins"/>).</summary>
+  public static PassEntry Joins { get; } = new("O0451", "multi-concatenation", PassStage.Target, PassKind.Optional);
+
+  /// <summary>The part of O0010 the legalization runs over a whole module (#4365): elements converted from where they are (<see cref="CppElementCopies"/>).</summary>
+  public static PassEntry ElementCopies { get; } = new("O0010", "copy elision", PassStage.Target, PassKind.Optional);
+
   private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
 
   /// <summary>
@@ -67,7 +73,7 @@ public static partial class CppEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <param name="profile">The target C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
-  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/> and <see cref="Words"/> run; they do by default.</param>
+  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/> and <see cref="ElementCopies"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
@@ -94,15 +100,31 @@ public static partial class CppEmitter {
       module = CppOperatorCalls.WithoutEmptied(module, LibraryLegalization.Lower(module, implementations, (expression, _) => missing.Rewrite(expression) ?? conversions.Rewrite(expression)));
     }
     // Integers have ranges that decide what the floats they were did not.
-    if (IntegralFloatNarrowing.Run(FloatCounters.Run(module, passes), IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
-      module = decides ? CppDecidedConditions.Decide(narrowed) : narrowed;
+    var whole = Runs(IntegralFloats, passes ?? TargetPassOptions.Default) ? CppWholeNumbers.Run(module) : module;
+    if (IntegralFloatNarrowing.Run(FloatCounters.Run(whole, passes), IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
+      module = CppOperatorCalls.WithoutEmptied(module, decides ? CppDecidedConditions.Decide(narrowed) : narrowed);
+    // What none of them bounds the time does.
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && CppWholeNumbers.Run(module, byTime: true) is var timed && !ReferenceEquals(timed, module)) {
+      timed = IntegralFloatNarrowing.Run(FloatCounters.Run(timed, passes), IrType.I64, passes);
+      module = decides ? CppOperatorCalls.WithoutEmptied(module, CppDecidedConditions.Decide(timed)) : timed;
+    }
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default))
+      module = CppIntegerRemainders.Run(module);
+    // The words behind the trees: what is left of the floats is read as a word or is none. The next O0030 computes with them.
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && IntegralFloatNarrowing.Run(CppWordNumbers.Run(module), IrType.I64, passes) is var words && !ReferenceEquals(words, module))
+      module = decides ? CppOperatorCalls.WithoutEmptied(module, CppDecidedConditions.Decide(words)) : words;
+    // Again behind O0030: an index and a length that were floats are integers now, which have ranges and names.
+    module = CppListStores.Settle(module);
     module = CppInPlace.Lower(IrMissingSets.ToStructs(module));
     var legalized = LibraryLegalization.Lower(SequenceFusion.Run(decides ? CppDecidedConditions.Tidy(module) : module), implementations,
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
     // Again over the helpers of the library the legalization adds, so that a second legalization finds nothing to do.
     legalized = IntegralFloatNarrowing.Run(legalized, IrType.I64, passes);
     // Last: O0030 knows the functions of its results by their calls.
-    return Runs(OperatorCalls, passes ?? TargetPassOptions.Default) ? CppOperatorCalls.Run(legalized) : legalized;
+    legalized = Runs(OperatorCalls, passes ?? TargetPassOptions.Default) ? CppOperatorCalls.Run(legalized) : legalized;
+    // Nothing behind them has to know what a copy or a join reads: the types of the elements are settled.
+    legalized = Runs(ElementCopies, passes ?? TargetPassOptions.Default) ? CppElementCopies.Run(legalized) : legalized;
+    return Runs(Joins, passes ?? TargetPassOptions.Default) ? CppJoins.Run(legalized) : legalized;
   }
 
   private static bool WritesFloat(IrIntrinsic intrinsic) => intrinsic.Op switch {

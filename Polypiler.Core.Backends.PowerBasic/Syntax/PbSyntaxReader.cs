@@ -272,8 +272,10 @@ public static class PbSyntaxReader {
       return new PbRead(Expression(After(line, "READ")));
     if (Starts(line, "RANDOMIZE"))
       return new PbRandomize(Expression(After(line, "RANDOMIZE")));
-    if (Starts(line, "PRINT"))
-      return new PbPrint(Expression(After(line, "PRINT")));
+    if (Starts(line, "PRINT")) {
+      var printed = After(line, "PRINT");
+      return printed.EndsWith(';') ? new PbPrint(Expression(printed[..^1])) { Continues = true } : new PbPrint(Expression(printed));
+    }
     if (Starts(line, "CALL")) {
       var tokens = new Tokens(After(line, "CALL"));
       var name = tokens.Name();

@@ -2,7 +2,7 @@
 Feature: Go backend: conditions the types decide
   A test whose answer the types give is not written, nor the code it switches off (#3113); a test that
   calls a function runs all the same. The length of null is 0 and answers the test for null (#3402). A slice just made is not copied again (#3114).
-  A return nothing reaches is not written (#3493).
+  A return nothing reaches is not written (#3493). The kind of a text that may be missing is a test for nil, and no test is asked twice (#4034).
 
   Scenario: A test of an array that always is one is not written
     Given the JavaScript source "class B { constructor() { this.b = []; } feed(n) { if (!this.b) this.b = []; this.b.push(n | 0); } size() { return this.b ? this.b.length : 0; } } export function f(n) { n = n | 0; const x = new B(); x.feed(n); x.feed(n); return x.size() + n; }"
@@ -52,6 +52,35 @@ Feature: Go backend: conditions the types decide
     Then the package contains "if d == nil || len(d) > 2 {"
     And "g" of 2 is 2 and of 0 is -1
 
+  Scenario: What an argument that is always null switches off is not written
+    Given the JavaScript source "/** @param {Uint8Array} k */ function h(n, k) { let r = n; if (k !== null && k.length > 0) { for (let i = 0; i < k.length && i < 4; i++) r = (r + k[i]) | 0; } return r; } export function f(n) { return h(n | 0, null); }"
+    When it is translated to Go
+    Then the package does not contain "== nil"
+    And the package does not contain "!= nil"
+    And the package does not contain "(nil)"
+    And "f" of 1 is 1 and of 7 is 7
+
+  Scenario: A list that is always null is not tested either
+    Given the JavaScript source "/** @param {number[]} k */ function h(n, k) { const t = [n, 1, 2]; if (k !== null) { for (let i = 0; i < 3; i++) t[i] = (t[i] ^ k[i]) | 0; } return t[0] + t[2]; } export function f(n) { return h(n | 0, null); }"
+    When it is translated to Go
+    Then the package does not contain "nil != nil"
+    And the package does not contain "*nil"
+    And "f" of 1 is 3 and of 7 is 9
+
+  Scenario: The element of an array that is always null panics
+    Given the JavaScript source "/** @param {Uint8Array} k */ function h(n, k) { if (n > 5) return k[n & 1]; return n; } export function f(n) { return h(n | 0, null); }"
+    When it is translated to Go
+    Then the package contains "[]uint8(nil)["
+    And "f" of 1 is 1 and of 5 is 5
+    And "f" of 6 panics with "index out of range"
+
+  Scenario: The length of a string that is always null panics
+    Given the JavaScript source "/** @param {string} k */ function h(n, k) { if (n > 5) return k.length; return n; } export function f(n) { return h(n | 0, null); }"
+    When it is translated to Go
+    Then the package contains "*(*string)(nil)"
+    And "f" of 1 is 1 and of 5 is 5
+    And "f" of 6 panics with "null reference"
+
   Scenario: A return behind a loop that never ends is not written
     Given the JavaScript source "export function f(n) { let k = n | 0; for (;;) { if (k > 9) return k; k = (k + 3) | 0; } return 0; }"
     When it is translated to Go
@@ -63,3 +92,16 @@ Feature: Go backend: conditions the types decide
     When it is translated to Go
     Then the package contains "return 7"
     And "f" of 1 is 7 and of 20 is 7
+
+  Scenario: The kind of a text that may be missing is the test for nil
+    Given the JavaScript source "class Item { constructor(name) { this.name = name; } } export function f(k) { k = k | 0; const item = new Item(k === 0 ? null : k === 1 ? '' : 'AES'); if (!item.name || typeof item.name !== 'string') return -1; return item.name.length; }"
+    When it is translated to Go
+    Then the package does not contain "object"
+    And the package does not contain "item.Name == nil"
+    And "f" of 0 is -1 and of 2 is 3
+
+  Scenario: What a call may have changed is asked again
+    Given the JavaScript source "let state = 0; function next() { state = state + 1; return state; } export function f(n) { state = n | 0; return state === 0 && next() === 1 && state !== 0 ? 1 : 2; }"
+    When it is translated to Go
+    Then the package contains "state != 0"
+    And "f" of 0 is 1 and of 3 is 2

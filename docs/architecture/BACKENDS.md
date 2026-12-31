@@ -162,7 +162,11 @@ and why:
 | `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.BigInts.cs` | The C++ standard library has no integer beyond 64 bits: `PlyBigInt`, a sign and 32-bit digits, up to nine of them in the value itself and more in a `std::vector` (#3255), is the representation of the IR's `bigint`, and its operators, `low`, `fit<T>`, `to_double` and `of_double` are the operations themselves on it, converted from num-bigint (MIT, `THIRD-PARTY-NOTICE.num-bigint.txt`); the IR has no type the library could write them in (#3239). |
 | `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.Appends.cs` | `insert` of a `std::vector` takes no range of the vector itself and tests no bounds: `ply_append` and `ply_append_all` are one `insert` where the range lies inside another list, and else append one element a pass and throw behind the last one there is, as the loop of the source does (#3435). |
 | `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.Bounds.cs` | `std::clamp` is undefined for a low bound above the high one, and C++ rounds to no digits but none: `ply_clamp` throws there and ignores a NaN bound, `ply_round_digits` scales by a power of ten, rounds in the mode it is given as a template argument and throws for a number of digits the type does not have, as .NET does (#3871). |
+| `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.Exceptions.cs` | `std` throws one class where the IR's library has several: the library class of every throw of a helper, and the access to an element of a list as a helper beside that of an array, for a module that tells the two exceptions apart (#4139). |
+| `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.Joins.cs` | `std::vector` has no call that joins several ranges: `ply_join` makes the vector once with the length of all parts and copies each part from where it is with `std::copy` (#4334). |
+| `Polypiler.Core.Backends.Cpp/CppHelpers.cs`, `ScopeGuard` and `ThrowingGuard` | C++ has no `finally`: `ply_finally` runs the block in a destructor, which must not throw while an exception unwinds the stack; `ply_finally_throwing` is for a block that may, as a handler runs it then and disarms the destructor (#4171). |
 | `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.Removals.cs` | C++ has no call that moves a range of a `std::vector` to another, and `erase` tests no bounds: `ply_list_take` is one `insert` and one `erase` where the range lies inside a list that is not the other one, and else moves one element a pass and throws behind the last one there is, as the loop of the source does (#3610). A `std::vector` has no cheap removal at its front: `PlyFront` reads blocks from an offset and erases them once, when the loop that takes them is left (#3749). |
+| `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.WideTexts.cs` | C++ has no conversion between UTF-16 and UTF-8 since `std::codecvt_utf8` is deprecated, and no operation of a string that throws as the IR does: the helpers of `std::string` as those of `std::u16string`, for the modules with a code unit above U+00FF (#4078); `ply_to_utf8`, `ply_to_u16`, `ply_widen` and `ply_number_text` stand in `CppHelpers.cs`. |
 | `Polypiler.Core.Backends.Cpp/Helpers/CppHelpers.Steps.cs` | C++ leaves the overflow of a signed integer as wide as `int` or wider undefined, where a step of the IR wraps around: `ply_post_inc`, `ply_post_dec`, `ply_pre_inc` and `ply_pre_dec` compute the step in the unsigned type and store it in the variable they are given by reference, which a function of the library cannot take (#3359). |
 | `Polypiler.Core.Backends.Rust/Helpers/Strings.cs` | A string of Rust is its UTF-16 code units, `Vec<u16>` or `&[u16]`, since `str` is UTF-8 and holds no lone surrogate: the searches, the split, the trim with the IR's white-space tables, the padding and the replacements work on that representation, which the IR has no type for (`ply_utf16`, `ply_position`, `ply_index_of`, `ply_last_index_of`, `ply_replace`, `ply_replace_first`, `ply_split`, `ply_trim`, `ply_pad`). The same file holds the other forms of Rust's own the backend writes once: `ply_non_null` and `ply_value` read an `Option` that a test before has to hold a value, `ply_with` holds the `Mutex` of a global for one access, the `ply_list_*`, `ply_map_*`, `ply_set_*` and `ply_slot_*` functions keep a list's checked indices and the order of the slots of .NET's `Dictionary` and `HashSet` on a vector. |
 | `Polypiler.Core.Backends.Rust/Helpers/Strings.Results.cs` | The same helpers of `Strings.cs` that trap, in the form the trap policy `result` takes (#1415): the trap as the value, an `Option`, or a `Result` of the error each trap is given, since a panic is no value a caller can turn into an error. The same representation, not another algorithm. |
@@ -175,7 +179,7 @@ and why:
 | `Polypiler.Core.Backends.Go/Helpers/GoHelpers.Views.cs` | A view is a Go slice, whose own operations are no exact form of the IR's: a slice expression reaches up to the capacity, `copy` moves what fits and `==` tells a NaN from a NaN, so `plySlice<T>`, `plySliceFrom<T>`, `plyCopy<T>`, `plyTryCopy<T>` and `plySlicesEqual<T>` test first; `plyFill<T>` is the loop Go has no function for; `plyLoadLittle<T>` and its kin are `encoding/binary` behind the range test, `plyView<T>As<U>` the copy that stands for a reinterpretation without `unsafe` (#2950). |
 | `Polypiler.Core.Backends.Go/Helpers/GoHelpers.Exceptions.cs` | Go has no `try`: `recover` stops a panic only in a function a `defer` runs, and gives whatever the panic was given. `plyTry` is that function, which gives the panic as an `error`; `plyNotNilError` stands in front of a `panic` whose error may be `nil`, where the IR traps (#3032). |
 | `Polypiler.Core.Backends.Go/Helpers/GoHelpers.Maps.cs` | Go's `map` gives the zero value for a missing key, says nothing of what an insertion or removal found, has no order and never finds a NaN again, and the IR has no type for that representation: `plyMapGet`, `plyMapFind`, `plyMapHas`, `plyMapAdd`, `plyMapTryAdd` and `plyMapRemove` ask it with the second result of a lookup; `plyOrderedMap` with its `plyEntry` links the entries in the order of insertion (#3088). |
-| `Polypiler.Core.Backends.Go/Helpers/GoHelpers.BigInts.cs` | `math/big` has the operations of `bigint`, but leaves `Int64` and `Uint64` of a value outside their range undefined, so `plyBigLow` reads the low 64 bits from the words and `plyBigTo<T>` asks for the range first; its shift counts are unsigned where the IR's `plyBigLsh`, `plyBigRsh` go the other way below zero; the conversions of a double, `plyBigToFloat64` and `plyBigFromFloat64`, are methods of `big.Float` with two results that panic on a NaN; `plyBigOf` makes a constant beyond 64 bits from its digits, `plyNewBigs` an array of zeros where `make` leaves `nil` (#3010). |
+| `Polypiler.Core.Backends.Go/Helpers/GoHelpers.BigInts.cs` | `math/big` has the operations of `bigint`, but leaves `Int64` and `Uint64` of a value outside their range undefined, so `plyBigLow` reads the low 64 bits from the words and `plyBigTo<T>` asks for the range first; its shift counts are unsigned where the IR's `plyBigLsh`, `plyBigRsh` go the other way below zero; the conversions of a double, `plyBigToFloat64` and `plyBigFromFloat64`, are methods of `big.Float` with two results that panic on a NaN, where a double below 2^63 needs only an `int64`; Go leaves the conversion of a double outside `int64` to the implementation, so `plyFloatLow64` takes the low 64 bits of a larger one from its significand (#4329); `plyBigOf` makes a constant beyond 64 bits from its digits, `plyNewBigs` an array of zeros where `make` leaves `nil` (#3010). |
 | `Polypiler.Core.Backends.Cpp/CppHelpers.cs`, `HostRandom` to `HostMonotonicClock` | Random numbers and the clocks of the host where C++ takes more than one call (#3244), operations no other of the IR can express: `ply_random` gives the upper 53 bits of a `std::mt19937_64` per thread, seeded from `std::random_device`, since `std::generate_canonical` may give 1; `ply_secure_bytes` fills a vector from `std::random_device`, which is the source of the system in libstdc++, libc++ and Microsoft's library, though the standard leaves that to the library; `ply_wall_clock` and `ply_monotonic_clock` count nanoseconds of `system_clock` and `steady_clock`. The sleep is `std::this_thread::sleep_for` itself. |
 
 Outside the folders the emitters keep a few more of the same kind: the C# `Throw<T>` of a throw
@@ -296,10 +300,16 @@ every value written to it in the method:
 | Construct | Where the bounds allow it | Else |
 | --- | --- | --- |
 | `<`, `<=`, `>`, `>=` of unsigned integers | `if_icmp<cond>`, `lcmp` | `compareUnsigned` |
-| `/`, `%` of unsigned integers | `idiv`, `irem`, `ldiv`, `lrem` | `divideUnsigned`, `remainderUnsigned` |
+| `/`, `%` of unsigned integers | `idiv`, `irem`, `ldiv`, `lrem` | by a constant as below, else `divideUnsigned`, `remainderUnsigned` |
 | `/`, `%` of signed integers | `idiv`, `irem`, `ldiv`, `lrem` | the check for overflow first |
 | unsigned to a wider integer or a float | `i2l`, `i2d`, `l2d` | the mask, the two halves |
 | to a narrower integer | nothing, `l2i` | the mask, `i2b`, `i2s`, `i2c`, the check of a trap |
+
+HotSpot multiplies where `ldiv` has a constant divisor, but compiles `Integer.remainderUnsigned` to a division of the
+processor. So an unsigned number divided by a constant is written without the library
+([#4279](https://github.com/Hawkynt/Polypiler/issues/4279)): `x / 8` is `x >>> 3`, `x % 8` is `x & 7`, and a `u32` by any
+other constant below 2<sup>31</sup> is a division of `long`, `(int)((x & 0xFFFFFFFFL) % 65521)`. A larger constant, and
+one of `u64` that is no power of two, stays with the library.
 
 A `u8` local in a slot holds 0 to 255 and is loaded without a mask. A parameter, an element, a field, a
 result and a local other code writes too have the bound of their type.
@@ -395,7 +405,9 @@ each number type of the JVM. What the module does with a view is a call of a met
 ([#3279](https://github.com/Hawkynt/Polypiler/issues/3279)): `get` and `set`, `slice` and the static `of`,
 `copyTo`, `tryCopyTo`, `fill`, `contentEquals` and `toArray`, `getVolatile` and `setVolatile`, and for words of
 a view of bytes `getShortLE` to `setLongBE`. `JvmEmitter.Views.cs` writes a method when its first call is
-written, so a class has only those its module uses.
+written, so a class has only those its module uses. A view that may be null, as a typed array of JavaScript a variable
+keeps, is a reference to that class, null for none, and in no box
+([#4110](https://github.com/Hawkynt/Polypiler/issues/4110)).
 
 The checks lie inside the methods. HotSpot inlines every method of up to 35 bytes, which `get` and `set` keep
 to, and a hot one of up to 325; it never compiles one of 8,000 bytes or more, which a function reached when
@@ -405,8 +417,10 @@ before the check, as in .NET.
 A local span over a whole new array needs no such object ([#3736](https://github.com/Hawkynt/Polypiler/issues/3736)):
 `JvmWholeViews` makes `Span<int> t = stackalloc int[64]` an `int[]`, so `t[i]` is `iaload`, `t.Length` is
 `arraylength` and `t.Fill(v)` is `Arrays.fill`. Every value of the local has to be a `stackalloc`, a new array, a
-list of elements or a choice between such, and nothing may ask for the view as a whole: a call, a copy, a
-comparison, a word of bytes or a closure keeps it. A slice of the array is a view as before. The exceptions are
+list of elements or a choice between such, and no closure may capture it. Where something asks for the view as a
+whole too - a call, a copy, a comparison, a word of bytes - the one view of the array is made beside it
+([#4282](https://github.com/Hawkynt/Polypiler/issues/4282)): `t[i]` is still `iaload`, and `Round(t)` passes the view.
+A local that is only handed on stays a view. A slice of the array is a view as before. The exceptions are
 those of the view.
 
 ## Checked conversions of floats in the JVM backend

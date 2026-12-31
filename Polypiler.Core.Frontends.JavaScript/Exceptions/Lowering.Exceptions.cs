@@ -53,6 +53,9 @@ internal sealed partial class Lowering {
       if (handler.Param is not (null or Identifier))
         throw this.Unsupported(handler.Param, "a destructuring catch binding");
 
+      if (handler.Param is not null && this._model.Refused.TryGetValue(handler.Param, out var refused))
+        throw this.Unsupported(handler.Param, refused);
+
       var variable = handler.Param is Identifier caught ? (Variable)this._model.Bindings[caught] : null;
       IrLocal? local = null;
       if (variable is not null) {

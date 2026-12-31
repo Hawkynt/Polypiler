@@ -9,6 +9,7 @@ using NUnit.Framework;
 using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Backends.JavaScript;
 using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
 
 namespace Polypiler.Tests.IR;
 
@@ -125,7 +126,7 @@ public sealed class HostProgramTests {
       var program = Path.Combine(work, "program.dll");
       var assemblies = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
         .Where(file => Path.GetFileName(file).StartsWith("System.", StringComparison.Ordinal) || Path.GetFileName(file) is "netstandard.dll" or "mscorlib.dll")
-        .Select(file => MetadataReference.CreateFromFile(file));
+        .Select(RuntimeReferences.Of);
       var source = text + "\npublic static class PolypilerEntry { public static void Main() { HostProgram.Run(); } }\n";
       var compiled = CSharpCompilation.Create("program", [CSharpSyntaxTree.ParseText(source)], assemblies, new CSharpCompilationOptions(OutputKind.ConsoleApplication)).Emit(program);
       Assert.That(compiled.Success, Is.True, source);

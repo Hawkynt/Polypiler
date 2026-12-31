@@ -189,7 +189,8 @@ lists - and selects:
   it or a namespace below it): the JavaScript frontend's class tests live in `Objects`, its collection
   tests in `Collections`;
 - for a frontend or the IR, also every backend folder of `Polypiler.Tests` (`Polypiler.Tests.Backends.`),
-  since what they lower decides what every backend emits;
+  since what they lower decides what every backend emits, and the features of every language
+  (`tests/features/lang`), which run it;
 - for a file of a test project, the namespace of its folder; for a feature file of `tests/features`,
   the class Reqnroll generates for it; for `tests/fixtures/<name>`, every test folder named `<name>`;
 - the `Layer.<x>` category of every layer whose `paths` match, unless one of its toolchains is missing
@@ -242,11 +243,19 @@ in the pull request.
 Both test projects declare `[assembly: Parallelizable(ParallelScope.All)]` with
 `FixtureLifeCycle(LifeCycle.InstancePerTestCase)`: every case gets its own fixture instance and runs
 beside the others, one NUnit worker per logical processor. `Polypiler.Tests` runs with the server
-garbage collector, because most of its tests allocate hard. What that asks of a test:
+garbage collector, because most of its tests allocate hard, and both projects run without tiered PGO
+(`TieredPGO`): most methods of a run are called too few times to pay back their instrumented code
+(#4121). What that asks of a test:
 
 - **Share nothing mutable.** A working directory comes from the `[SetUp]` of the case. A cache is a
   `ConcurrentDictionary` of `Lazy` values, filled during the run and never written to disk — the
   compiled fixtures, the builds of `GeneratedCSharp`, the translations of the acceptance tests.
+  Never fill one under a `lock` over the whole cache: every other test that wants a value waits for the
+  one being made.
+- **Compile against shared references.** A test that calls Roslyn takes the assemblies of the running .NET
+  from `RuntimeReferences.Of` and passes `concurrentBuild: false`: a `MetadataReference` of its own makes
+  Roslyn read the core library again for every compilation, and a parallel compilation competes with the
+  other tests for the same processors.
 - **Process-wide state is the exception.** A test that swaps `Console.Out` is `[NonParallelizable]`,
   with a comment saying why; nothing else is.
 - **One case per fixture and profile.** A test that loops over fixtures, profiles or millions of
@@ -555,6 +564,14 @@ generator as an analyzer (the build step in [grammars](docs/architecture/GRAMMAR
 ```bash
 dotnet run --project Polypiler.Tooling -c Release -- grammar generate <path/to/grammar.pgram>   # the same text, written beside a grammar no project builds
 ```
+
+### Unpaired surrogates in test arguments
+
+An attribute stores its strings as UTF-8, which cannot hold an unpaired surrogate: `[TestCase("\uD83D")]`
+runs with U+FFFD. A `const` does not help, since the attribute copies its value. Pass such text through
+`[TestCaseSource]` of a static field or property, or build it inside the snippet from a valid pair
+(`s.substring(0, 1)`), as `KotlinRegexTemplatesTests` does. `AttributeTextTests` reports the file and line
+of every attribute argument that breaks this.
 
 ## Commit conventions
 

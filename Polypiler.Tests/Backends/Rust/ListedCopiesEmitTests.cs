@@ -115,7 +115,8 @@ public sealed class ListedCopiesEmitTests {
   [Test]
   public void AListOfVariablesGivenToAnArray_WhoseRowsOfItsTypeAreOnlyRead_HoldsCopies() {
     var text = Emitted(Round("s = s * 7 + keys[r][0][0] + keys[r][1][1];"));
-    Assert.That(text, Does.Contain("vec![Some(left.clone()), Some(right.clone())]"), text);
+    // rustfmt 1.99.0 opens the vector on the line of the calls too wide for their arguments (#4092).
+    Assert.That(text, Does.Contain("Some(Rc::new(RefCell::new(vec![\n            Some(left.clone()),\n            Some(right.clone()),\n        ])));"), text);
   }
 
   [TestCase("keys[r][1][0] = 5; s = s + keys[r][0][1];", TestName = "AListOfVariablesGivenToAnArray_WhoseRowIsWrittenElsewhere_IsRefused")]

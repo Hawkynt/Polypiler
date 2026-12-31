@@ -106,14 +106,18 @@ internal sealed partial class KotlinLowerer {
         return this.LocalCall(local, call);
       case KName name:
         return this.Function(name.Name, call, expected);
-      case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:
+      case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }
+      or KMember { Receiver: KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: "Math" } }
+        when ((KMember)call.Callee).Receiver is not KName { Name: var library } || this.Scope.Find(library) is null && this.TypeNamed(library) is null:
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
-      case KMember { Name: "startsWith", Receiver: KCall { Callee: KMember { Receiver: KName { Name: "System" }, Name: "getProperty" }, Arguments: [KString { Value: "os.name" }] } }
-        when call.Arguments.Count == 1 && call.Trailing is null && this.Scope.Find("System") is null && this.TypeNamed("System") is null:
+      case KMember { Name: "startsWith", Safe: false, Receiver: var receiver } when call.Arguments.Count == 1 && call.Trailing is null && this.HoldsOperatingSystemName(receiver):
         return this.OperatingSystemStarts(call.Arguments[0]);
       case KMember { Name: "toFloat" or "toDouble" } member when member.Receiver is KCall { Callee: KMember { Name: "setScale", Receiver: KCall { Callee: KName { Name: "BigDecimal" } } constructor } } scaled
         && call.Arguments.Count == 0 && call.Trailing is null && this.Scope.Find("BigDecimal") is null && this.TypeNamed("BigDecimal") is null:
         return this.ScaledDecimal(constructor, scaled, member.Name == "toFloat" ? IrType.F32 : IrType.F64);
+      case KMember { Name: "getResourceAsStream" } member when call.Arguments is [var resource] && resource is not (KNamedArgument or KSpread) && call.Trailing is null
+        && this.ResourceOwner(member.Receiver) is { } owner:
+        return this.ClassResource(owner, resource, call);
       case KMember member when this.DiscoveredThrough(member, call) is { } discovered:
         return discovered;
       case KMember member when this.ResultStatic(member, call, expected) is { } made:
@@ -124,6 +128,10 @@ internal sealed partial class KotlinLowerer {
         return java;
       case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "io" } } member when this.QualifiedJavaIo(member, call) is { } io:
         return io;
+      case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "util" }, Name: "Properties" } when this.JavaIsThePackage:
+        return this.NewJavaProperties(call);
+      case KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "util" }, Name: "Random" } when this.JavaIsThePackage:
+        return this.NewJavaRandom(call);
       case KMember member when this.ReceiverInvoke(member, call) is { } invoked:
         return invoked;
       case KMember member:
@@ -156,7 +164,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A call of a function by its name: one of the file, an array factory, or a function of the standard library the subset has.</summary>
   private IrExpr Function(string name, KCall call, IrType? expected, bool mathOnly = false) {
     var arguments = call.Arguments;
-    var folded = call.Trailing is { } trailing ? call with { Arguments = [.. call.Arguments, trailing], Trailing = null } : call;
+    var folded = this.Folded(call);
     if (!mathOnly && this.BuilderCall(name, call) is { } member)
       return member;
 
@@ -165,6 +173,14 @@ internal sealed partial class KotlinLowerer {
 
     if (!mathOnly && this.Scope.Find(name) is null && this.BuiltString(name, call) is { } text)
       return text;
+
+    if (!mathOnly && name == "Random")
+      this.CheckRandomOfTheFile(call);
+
+    if (!mathOnly && this.ReceiverTakes(name, call, expected)) {
+      var own = this.Implicit(name, call)!;
+      return this.Method(own, call with { Callee = own }, expected);
+    }
 
     if (!mathOnly && this.ContainerCall(name, folded) is { } called)
       return called;
@@ -196,12 +212,19 @@ internal sealed partial class KotlinLowerer {
     if (mathOnly && name is "floorDiv" or "floorMod" && arguments.Count == 2)
       return this.Floored(name == "floorDiv", this.Value(this.Expression(arguments[0], null)), this.Value(this.Expression(arguments[1], null)), call);
 
+    if (mathOnly && name is "toRadians" or "toDegrees" && arguments.Count == 1)
+      return this.Angle(name == "toRadians", arguments[0]);
+
     if (mathOnly)
       throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' of kotlin.math or java.lang.Math is outside the imported subset");
 
     switch (name) {
       case "String" when arguments.Count is >= 1 and <= 4 && call.Trailing is null && arguments.All(argument => argument is not (KNamedArgument or KSpread)) && this.TypeNamed(name) is null:
         return this.StringOfCodeUnits(arguments, call);
+      case "Properties" when this.IsJavaPropertiesConstructor(name):
+        return this.NewJavaProperties(call);
+      case "Random" when this.IsJavaRandomConstructor(name):
+        return this.NewJavaRandom(call);
       case "StringBuilder" when this.IsStringBuilderConstructor(name):
         return this.NewStringBuilder(call);
       case "File" when this.IsJavaFileConstructor(name):
@@ -230,6 +253,8 @@ internal sealed partial class KotlinLowerer {
         return this.Char(new IrConvert(IrType.U16, this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0])));
       case "require" or "check" when arguments.Count == 1:
         throw Refuse(KotlinFrontend.Function, call, $"{name} is a statement, not a value");
+      case "requireNotNull" or "checkNotNull" when arguments.Count == 1 && arguments[0] is not (KNamedArgument or KSpread) && !this.DeclaresFunction(name):
+        return this.RequiredValue(call, expected);
       case "ProcessBuilder" when this.TypeNamed(name) is null:
         throw Refuse(KotlinFrontend.Function, call, "java.lang.ProcessBuilder and Process are outside the imported subset: the host of the IR starts no processes");
       case "BigDecimal" when this.TypeNamed(name) is null:
@@ -253,6 +278,11 @@ internal sealed partial class KotlinLowerer {
     if (this.ArrayCall(name, call, expected) is { } array)
       return array;
 
+    if (name is "List" or "MutableList" && arguments.Count == 1 && arguments[0] is not (KNamedArgument or KSpread) && call.Trailing is { } listInitializer && this.TypeNamed(name) is null) {
+      var size = this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0]);
+      return this.FilledList(this.ElementWanted(call, expected, IrTypeKind.List) ?? this.InitializedType(listInitializer), size, listInitializer, call);
+    }
+
     if (_arrayFactories.TryGetValue(name, out var element)) {
       var values = arguments.Select(argument => this.Coerce(this.Expression(argument, element), element, argument)).ToList();
       return new IrIntrinsic(IrIntrinsicOp.ArrayOf, IrType.Array(element), values);
@@ -275,6 +305,9 @@ internal sealed partial class KotlinLowerer {
   /// trailing ones filled with their defaults; the arguments are evaluated in order.
   /// </summary>
   private IrExpr UserCall(string name, List<Signature> overloads, KCall call, IrExpr? receiver) {
+    // A trailing lambda is an argument of any function of the program (#4297), its last parameter's (#4353).
+    call = this.Folded(call);
+
     var candidates = overloads.Where(candidate => candidate.Parameters.Count >= Packed(candidate.Declaration.Parameters, call).Arguments.Count).ToList();
     // One candidate is the call: what does not fit it is refused for what it is.
     if (candidates is [var only] && this.Arguments(only, call, receiver, strict: true) is { } fitting)
@@ -298,6 +331,9 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private (List<IrExpr> Values, IrExpr? Receiver)? Arguments(Signature signature, KCall call, IrExpr? receiver, bool strict = false) {
     var parameters = signature.Declaration.Parameters;
+    if (call.Arguments is [.., KLambda last] && this._trailing.Contains(last))
+      call = call with { Arguments = Trailed(parameters, call.Arguments.Take(call.Arguments.Count - 1).ToList(), last) };
+
     call = Packed(parameters, call);
     var given = new KExpression?[signature.Parameters.Count];
     var order = new List<int>();
@@ -340,13 +376,51 @@ internal sealed partial class KotlinLowerer {
         values[index] = temporaries ? this.Once(value, parameters[index].Name) : value;
       }
 
-      foreach (var index in defaults)
-        values[index] = this.Default(signature, index, values, receiver);
+      // A default a later one reads is computed once, and so before it is what stands before it (#4303).
+      var read = defaults.LastOrDefault(index => defaults.Any(before => before < index && ReadBy(signature.Defaults[index]!).Contains(parameters[before].Name)), -1);
+      foreach (var index in defaults) {
+        var front = this._pending.Count;
+        var value = this.Default(signature, index, values, receiver);
+        // The statements a default needs run after the defaults before it.
+        if (this._pending.Count > front)
+          foreach (var before in defaults.Where(before => before < index && values[before] is not (IrConst or IrLocalRef or IrConstRef or IrStrConst))) {
+            var held = this.NewLocal(parameters[before].Name, values[before]!.Type);
+            this._pending.Insert(front++, new IrDeclare(held, values[before]));
+            values[before] = new IrLocalRef(held);
+          }
+
+        values[index] = index < read ? this.Once(value, parameters[index].Name) : value;
+      }
 
       return ([.. values.Select(value => value!)], receiver);
     } catch (KotlinRefusal) when (!strict) {
       return null;
     }
+  }
+
+  /// <summary>The trailing lambdas <see cref="Folded"/> made arguments, which <see cref="Arguments"/> binds to the last parameter.</summary>
+  private readonly HashSet<KExpression> _trailing = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>A call with its trailing lambda as its last argument, noted as trailing for <see cref="Arguments"/> (#4353).</summary>
+  private KCall Folded(KCall call) {
+    if (call.Trailing is not { } trailing)
+      return call;
+
+    this._trailing.Add(trailing);
+    return call with { Arguments = [.. call.Arguments, trailing], Trailing = null };
+  }
+
+  /// <summary>
+  /// The arguments of a call with a trailing lambda, which Kotlin binds to the last parameter (#4353): after the others as
+  /// they stand, named for the last parameter where they leave out a parameter before it - a default, or a <c>vararg</c>,
+  /// which would gather it - so that the parameters between take their defaults.
+  /// </summary>
+  private static List<KExpression> Trailed(IReadOnlyList<KParameter> parameters, IReadOnlyList<KExpression> others, KExpression trailing) {
+    var positional = others.Count(argument => argument is not KNamedArgument);
+    var skips = parameters.Count > 0 && (positional < parameters.Count - 1 || parameters.Take(parameters.Count - 1).Any(parameter => parameter.Vararg));
+    return skips && !others.Any(argument => argument is KNamedArgument named && named.Name == parameters[^1].Name)
+      ? [.. others, new KNamedArgument(parameters[^1].Name, trailing) { At = trailing.At }]
+      : [.. others, trailing];
   }
 
   /// <summary>
@@ -464,24 +538,45 @@ internal sealed partial class KotlinLowerer {
     return this.Copy(new IrCollection(IrCollectionOp.ListCopyToArray, type, [new IrLocalRef(list)]), "varargs");
   }
 
-  /// <summary>A default of a parameter, lowered in the scope of its function: the parameters before it are the call's values, <c>this</c> its receiver.</summary>
-  private IrExpr Default(Signature signature, int index, IrExpr?[] values, IrExpr? receiver) {
-    var (container, self, scope) = (this._container, this._this, this._scope);
+  /// <summary>
+  /// A default of a parameter, lowered in the scope of its function: the parameters before it are the call's values,
+  /// <c>this</c> its receiver, whose members an extension's sees without it; <paramref name="dispatch"/> is the instance
+  /// of the class an extension of a class is called on, by default the one the call's body has (#4301).
+  /// </summary>
+  private IrExpr Default(Signature signature, int index, IrExpr?[] values, IrExpr? receiver, IrLocal? dispatch = null) {
+    var (container, self, scope, extending, extended, around) = (this._container, this._this, this._scope, this._extending, this._extended, this._dispatch);
+    var before = this._pending.Count;
+    this._dispatch = signature.Dispatch is null ? null : dispatch ?? this.Bound(this.ThisOf(signature.Dispatch)!, "dispatch");
     this._container = signature.Owner;
-    this._this = receiver is IrLocalRef { Local: var local } ? local : null;
+    // A constant is the receiver as it is: 5.f(), whose default reads it (#4301).
+    this._this = receiver is IrLocalRef or IrConst or IrConstRef or IrStrConst ? this.Bound(receiver, "receiver") : null;
+    this._extending = signature.Kind == Callable.Extension;
+    this._extended = this._extending ? this.ContainerOf(signature.Receiver!) : null;
     this._scope = new Names(null);
+    var bound = this._pending.Skip(before).OfType<IrDeclare>().ToList();
     try {
       var initial = signature.Defaults[index]!;
-      var read = KotlinAstWalker.Descendants(initial).Select(pair => pair.Node).Prepend(initial).OfType<KName>().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
+      var read = ReadBy(initial);
       for (var earlier = 0; earlier < index; ++earlier)
         if (read.Contains(signature.Declaration.Parameters[earlier].Name))
           this.Scope.Add(signature.Declaration.Parameters[earlier].Name, new Variable(this.Bound(values[earlier]!, signature.Declaration.Parameters[earlier].Name), false));
 
-      return this.Coerce(this.Expression(initial, signature.Parameters[index]), signature.Parameters[index], initial);
+      var value = this.Coerce(this.Expression(initial, signature.Parameters[index]), signature.Parameters[index], initial);
+      // A receiver bound for a default that does not read it is no variable of the caller.
+      foreach (var declare in bound.Where(declare => !this._pending.Skip(before).SelectMany(IrTree.Nodes).Concat(IrTree.Nodes(value)).OfType<IrLocalRef>().Any(reference => ReferenceEquals(reference.Local, declare.Local)))) {
+        this._pending.Remove(declare);
+        this._locals.Remove(declare.Local);
+      }
+
+      return value;
     } finally {
-      (this._container, this._this, this._scope) = (container, self, scope);
+      (this._container, this._this, this._scope, this._extending, this._extended, this._dispatch) = (container, self, scope, extending, extended, around);
     }
   }
+
+  /// <summary>The names a default reads.</summary>
+  private static HashSet<string> ReadBy(KExpression initial)
+    => KotlinAstWalker.Descendants(initial).Select(pair => pair.Node).Prepend(initial).OfType<KName>().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
 
   /// <summary>The local a value is: a variable as it is, any other value in a temporary.</summary>
   private IrLocal Bound(IrExpr value, string name) {
@@ -581,6 +676,9 @@ internal sealed partial class KotlinLowerer {
     if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name == "orEmpty" && arguments.Count == 0)
       return this.OrEmpty(raw);
 
+    if (raw.Type is { IsOptional: true, Underlying: { IsArray: true } or { IsCollection: true } } && member.Name == "orEmpty" && arguments.Count == 0)
+      return this.OrEmptyOf(raw);
+
     if (raw.Type is { IsOptional: true, Underlying.IsString: true } && member.Name is "isNullOrEmpty" or "isNullOrBlank" && arguments.Count == 0) {
       var text = this.Once(raw, "text");
       var unwrapped = new IrUnwrap(text) { IsTested = true };
@@ -635,6 +733,16 @@ internal sealed partial class KotlinLowerer {
       return this.CollectionMethod(member.Name, receiver, arguments, call);
 
     throw Refuse(KotlinFrontend.Function, call, $"the member '{member.Name}' of a {type} is outside the imported subset");
+  }
+
+  // java.lang.Math multiplies by DEGREES_TO_RADIANS or RADIANS_TO_DEGREES (#4366), which rounds unlike
+  // a division by 180 followed by a product with PI; both constants are copied from the JDK.
+  private IrExpr Angle(bool radians, KExpression argument) {
+    var value = this.Value(this.Expression(argument, null));
+    if (value.Type != IrType.F64)
+      throw Refuse(KotlinFrontend.Scalar, argument, $"{(radians ? "toRadians" : "toDegrees")} of a {value.Type}: java.lang.Math takes a Double");
+
+    return new IrBinary(IrBinaryOp.Multiply, value, Real(radians ? 0.017453292519943295 : 57.29577951308232));
   }
 
   /// <summary>
@@ -860,7 +968,7 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary><c>array[index]</c>, or the <c>Char</c> of a string at an index.</summary>
-  private IrExpr Index(KIndex index) => this.Index(index, this.Value(this.Expression(index.Receiver, null)));
+  private IrExpr Index(KIndex index) => this.GroupOfMatch(index) ?? this.Index(index, this.Value(this.Expression(index.Receiver, null)));
 
   /// <summary>An index of a receiver already lowered: an <c>operator fun get</c> of its class, an element of an array, a list, a map or a string.</summary>
   private IrExpr Index(KIndex index, IrExpr receiver) {
