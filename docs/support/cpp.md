@@ -220,6 +220,7 @@ an array or a list that is given away for the last time, or copied for the last 
 as `left = std::move(next)` (#4588),
 a slice that is only read while nothing writes what it is taken from
 as a view, `std::span<const T> block` (#4592),
+also where it is passed to functions that only read it, whose parameters are views then, `encrypt_block(std::span<const T> block)` (#4664),
 IEEE-754 floating-point operations,
 `<bit>`/`std::bit_cast`/`std::byteswap` per profile with C++17 fallbacks,
 arrays/spans (`std::span` on C++20/23,

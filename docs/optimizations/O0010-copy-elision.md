@@ -122,14 +122,37 @@ std::span<const std::uint8_t> block = slice0_view(ply_view_of<std::span<const st
 `slice0_view` clamps the positions as `slice0` does. Every use of the variable reads an element or the length, or copies them.
 From the slice to the last of these uses nothing writes the elements or changes the length of the list, in the function or in what it
 calls, and while the variable is in scope nothing gives the variable, field or global that holds the list another one. It does not fire
-where the slice is passed on, kept, captured by a closure or shown by a view that lasts longer, for slices of rows, of results of calls and
-of slices that are views themselves, or where a write goes through a
+where the slice is kept, captured by a closure or shown by a view that lasts longer, for slices of rows and of results of calls, or where a write goes through a
 view or a second name that may show the same elements:
 
 ```js
 const c = d.slice(0, 2);
 d[0] = 9;
 return c[0]; // the element before the write: a copy
+```
+
+A block that is passed on is one as well where the function only reads it
+([#4664](https://github.com/Hawkynt/Polypiler/issues/4664)). `CppReadParameters` finds the parameters of functions and methods that only
+read an element or the length, copy or slice what they are given, or pass it to such a parameter, and those a view is passed to become views:
+
+```cpp
+// before
+std::vector<std::uint8_t> encrypt_block(const std::vector<std::uint8_t>& block);
+std::vector<std::uint8_t> block = slice0(*this->input_buffer, i, i + 16);
+std::vector<std::uint8_t> out = this->encrypt_block(block);
+// after
+std::vector<std::uint8_t> encrypt_block(std::span<const std::uint8_t> block);
+std::span<const std::uint8_t> block = slice0_view(*this->input_buffer, i, i + 16);
+std::vector<std::uint8_t> out = this->encrypt_block(block);
+```
+
+All methods of a slot change together. The block stays a copy where the function, or anything it calls, writes the block or what it is taken
+from, keeps it, gives it back, tests it for `null` or walks it by `foreach`, where a list it may be taken from changes its length meanwhile,
+and for constructors, function values, iterators and functions a caller of the module can name that are no methods:
+
+```js
+function hit(c, d) { d[0] = 66; return c[0]; }
+return hit(d.slice(0, 2), d); // the element before the write: a copy
 ```
 
 ## Interactions with other passes
