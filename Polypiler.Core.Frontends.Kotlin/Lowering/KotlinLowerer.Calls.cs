@@ -376,8 +376,21 @@ internal sealed partial class KotlinLowerer {
         values[index] = temporaries ? this.Once(value, parameters[index].Name) : value;
       }
 
-      foreach (var index in defaults)
-        values[index] = this.Default(signature, index, values, receiver);
+      // A default a later one reads is computed once, and so before it is what stands before it (#4303).
+      var read = defaults.LastOrDefault(index => defaults.Any(before => before < index && ReadBy(signature.Defaults[index]!).Contains(parameters[before].Name)), -1);
+      foreach (var index in defaults) {
+        var front = this._pending.Count;
+        var value = this.Default(signature, index, values, receiver);
+        // The statements a default needs run after the defaults before it.
+        if (this._pending.Count > front)
+          foreach (var before in defaults.Where(before => before < index && values[before] is not (IrConst or IrLocalRef or IrConstRef or IrStrConst))) {
+            var held = this.NewLocal(parameters[before].Name, values[before]!.Type);
+            this._pending.Insert(front++, new IrDeclare(held, values[before]));
+            values[before] = new IrLocalRef(held);
+          }
+
+        values[index] = index < read ? this.Once(value, parameters[index].Name) : value;
+      }
 
       return ([.. values.Select(value => value!)], receiver);
     } catch (KotlinRefusal) when (!strict) {
@@ -518,7 +531,7 @@ internal sealed partial class KotlinLowerer {
     var bound = this._pending.Skip(before).OfType<IrDeclare>().ToList();
     try {
       var initial = signature.Defaults[index]!;
-      var read = KotlinAstWalker.Descendants(initial).Select(pair => pair.Node).Prepend(initial).OfType<KName>().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
+      var read = ReadBy(initial);
       for (var earlier = 0; earlier < index; ++earlier)
         if (read.Contains(signature.Declaration.Parameters[earlier].Name))
           this.Scope.Add(signature.Declaration.Parameters[earlier].Name, new Variable(this.Bound(values[earlier]!, signature.Declaration.Parameters[earlier].Name), false));
@@ -535,6 +548,10 @@ internal sealed partial class KotlinLowerer {
       (this._container, this._this, this._scope, this._extending, this._extended, this._dispatch) = (container, self, scope, extending, extended, around);
     }
   }
+
+  /// <summary>The names a default reads.</summary>
+  private static HashSet<string> ReadBy(KExpression initial)
+    => KotlinAstWalker.Descendants(initial).Select(pair => pair.Node).Prepend(initial).OfType<KName>().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
 
   /// <summary>The local a value is: a variable as it is, any other value in a temporary.</summary>
   private IrLocal Bound(IrExpr value, string name) {
