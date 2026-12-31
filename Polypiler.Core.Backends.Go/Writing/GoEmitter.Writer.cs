@@ -97,6 +97,12 @@ public static partial class GoEmitter {
       foreach (var function in module.Functions)
         this._byName[function.Name] = function;
 
+      foreach (var function in module.Functions)
+        GoPrivateLists.Changes(function, this._ownChanges);
+
+      this._apart = new(module);
+      this._handed = new(module, this._apart.Calls);
+
       this._module = module;
       this.Reserve();
       this._nulls = GoNullness.Of(module);
@@ -105,11 +111,13 @@ public static partial class GoEmitter {
 
       this.FindComparedArrays(module);
       this.FindMaps(module);
+      this.FindKinds(module);
       this.FindLibraryClasses(module);
       this.NameTypes(module);
       this.NameFunctions(module);
       this.NameMakers(module);
       this.NameUnions(module);
+      this.NameKinds();
       foreach (var constant in module.Constants)
         this._constants[constant.Name] = this.Take(GoNaming.Mixed(constant.Name, false));
 
@@ -120,6 +128,7 @@ public static partial class GoEmitter {
       var declarations = new List<GoDecl>();
       declarations.AddRange(this.TypeDeclarations(module));
       declarations.AddRange(this.UnionDeclarations());
+      declarations.AddRange(this.KindDeclarations());
       declarations.AddRange(module.Constants.Select(this.Constant));
       this._function = GoNullness.Package;
       declarations.AddRange(module.Globals.Select(this.Global));
@@ -336,6 +345,9 @@ public static partial class GoEmitter {
           return this.OptionalTypeOf(held);
         case { IsStruct: true, Declaration: { } declaration } when this._types.TryGetValue(declaration, out var name):
           return new GoIdent(name);
+        case { IsVariant: true }:
+        case { IsObject: true } when IsRoot(type):
+          return new GoIdent("any");
         case { IsObject: true } when IsError(type):
           return new GoIdent("error");
         case { IsObject: true, Declaration: { } declaration } when IsClass(declaration) && this._types.TryGetValue(declaration, out var name):
@@ -346,6 +358,8 @@ public static partial class GoEmitter {
           return this.UnionTypeOf(union);
         case { IsLazySequence: true, Element: { } produced }:
           return this.SequenceTypeOf(produced);
+        case { IsCursor: true, Element: { } stepped }:
+          return new GoStar(new GoInstance(this.Helper(GoHelpers.Cursor), [this.TypeOf(stepped)]));
         default:
           this.Refuse(TypeUnsupportedDescriptor, $"type '{type}' has no Go representation in profile '{profile.Name}'");
           return new GoIdent("any");

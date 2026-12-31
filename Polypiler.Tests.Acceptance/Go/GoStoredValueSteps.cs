@@ -14,7 +14,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-stored-values.feature</c> (#4176): values with one store behind them,
+/// The steps of <c>tests/features/lang/go/be-go-stored-values.feature</c> (#4176, #4416): values with one store or one reader behind them,
 /// vetted, built and run by the pinned go, and compared with the C# compiler's build of the same source.
 /// </summary>
 [Binding, Scope(Feature = "Go backend: values stored where they are made")]
@@ -29,6 +29,9 @@ public sealed class GoStoredValueSteps {
 
   [Given("^the C# methods that store values$")]
   public void TheMethods() => (this._source, this._calls, this._module) = (GoStoredValueCases.Source, GoStoredValueCases.Calls, PrototypeFixture.Import("Stored.cs", GoStoredValueCases.Source));
+
+  [Given("^the C# methods that read values once$")]
+  public void TheReaders() => (this._source, this._calls, this._module) = (GoReadOnceCases.Source, GoReadOnceCases.Calls, PrototypeFixture.Import("Once.cs", GoReadOnceCases.Source));
 
   [Given("^the JavaScript source \"(.*)\"$")]
   public void TheSource(string source) {

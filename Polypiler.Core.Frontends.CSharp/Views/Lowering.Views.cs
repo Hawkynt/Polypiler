@@ -155,6 +155,9 @@ internal sealed partial class Lowering {
     if (method.ReducedFrom is not null || (!method.IsStatic && receiver is not null))
       arguments.Insert(0, receiver!);
 
+    if (arguments.Select(argument => model.GetTypeInfo(argument)).Any(info => IsTruthSpan(info.Type) || IsTruthSpan(info.ConvertedType)) || IsTruthSpan(method.ReturnType))
+      throw new UnsupportedException(invocation, $"{name} of a span of bool");
+
     if (CSharpViewApi.Find(declaring, method.Name, arguments.Count) is null)
       throw new UnsupportedException(invocation, name);
 
@@ -233,6 +236,6 @@ internal sealed partial class Lowering {
     => reference.Expression is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method
        && method.ContainingType.ToDisplayString() == Marshal
       ? new UnsupportedException(reference, $"MemoryMarshal.{method.Name}")
-      : new UnsupportedException(reference, "a ref expression");
+      : new UnsupportedException(reference, reference.Parent is AssignmentExpressionSyntax ? "a ref variable that names another place" : "a ref expression");
 
 }

@@ -304,7 +304,7 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   as `Error`, where the file may see the name (a read of it, the text of a caught error, or a throw no `try`
   catches when the name is not the class's own), and are dropped elsewhere; a class without a store reads
   `Error`; a class with the field has its text as its own (`IrClassType.Text`), which C# writes as `ToString`,
-  the text .NET prints for an unhandled exception; Rust (#3764), Perl (#3765) and Python (#3766) print their
+  the text .NET prints for an unhandled exception, and the JVM backend as `toString()`, which `java` prints for one (#4396); Rust (#3764), Perl (#3765) and Python (#3766) print their
   own uncaught text as before; `console.log(e)` stays refused, as node writes the stack -, and `instanceof` a class of the file, `Error` (every exception), `RangeError` (the
   arithmetic family: besides one the source throws, only a `BigInt` division by zero and an invalid
   array length raise it) and `TypeError` (`NullReferenceException`: besides one the source throws, in a

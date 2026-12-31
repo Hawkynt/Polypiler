@@ -61,7 +61,19 @@ public sealed class KotlinExtensionsTests {
   public void Extensions_HaveKotlinsMeaning(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
-  [TestCase("class C {\n  fun String.f(): Int = 1\n}", "PLY1640")]
+  // In the body of an extension the receiver has a name before the file and an object have it (#4301).
+  [TestCase("val size = 99\nfun List<Int>.a(): Int = size\nfun go(): Int = listOf(1, 2).a()", "2")]
+  [TestCase("object O { val length = 5; fun String.b(): Int = length; fun run() = \"abc\".b() }\nfun go(): Int = O.run()", "3")]
+  [TestCase("fun trim(): String = \"file\"\nfun String.b(): String = trim()\nfun go(): String = \" x \".b()", "x")]
+  [TestCase("class R(val q: Int)\nfun g(): Int = 1\nfun R.g(): Int = 2\nfun R.t(): Int = g()\nfun go(): Int = R(1).t()", "2")]
+  [TestCase("open class A; class B : A()\nfun A.g(): Int = 1\nfun B.g(): Int = 2\nfun go(): Int = B().g() * 10 + A().g()", "21")]
+  [TestCase("fun Char.s(): String = \"$this\"\nfun go(): String = 'a'.s()", "a")]
+  [TestCase("class R(val q: Int)\nfun R.g(a: Int = q, b: Int = a * 10): Int = a * 1000 + b + q\nfun go(): Int = R(5).g()", "5055")]
+  [TestCase("fun Int.h(a: Int = this + 1): Int = a\nfun go(): Int = 5.h()", "6")]
+  public void TheReceiver_IsAskedBeforeWhatIsAroundTheExtension(string source, string expected)
+    => Assert.That(PrototypeFixture.InterpretedOutcome(Import(source), new PrototypeCall("go", [])), Is.EqualTo(expected));
+
+  [TestCase("interface C {\n  fun String.f(): Int = 1\n}", "PLY1640")]
   [TestCase("class C {\n  val String.p: Int get() = 1\n}", "PLY1640")]
   [TestCase("interface I {\n  val String.p: Int get() = 1\n}", "PLY1640")]
   [TestCase("var String.p: Int\n  get() = 1\n  set(value) { }", "PLY1630")]
