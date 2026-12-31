@@ -71099,7 +71099,7 @@ std::int32_t measure(bool rect, std::int32_t a, std::int32_t b) {
   } else {
     item = std::make_shared<Square>(a);
   }
-  std::int32_t bonus = (std::dynamic_pointer_cast<Square>(item) != nullptr) ? 1 : 0;
+  std::int32_t bonus = (dynamic_cast<Square*>(item.get()) != nullptr) ? 1 : 0;
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(item->area()) + static_cast<std::uint32_t>(bonus));
 }
 
