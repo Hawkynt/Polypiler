@@ -119,3 +119,24 @@ Feature: C++ keeps a table that is only read as a constant
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "constexpr std::array"
     And the program prints "5" for 0
+
+  Scenario Outline: A table a function computes from constants is a constant
+    Given the C# class body "static uint[] Squares(int n) { var t = new uint[n]; for (var i = 0; i < n; ++i) t[i] = (uint)(i * i + 1); return t; } static readonly uint[] T = Squares(8); public static uint F(int i) => T[i];"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::uint32_t, 8> ply_g_t = {1u, 2u, 5u, 10u, 17u, 26u, 37u, 50u};"
+    And the C++ does not contain "squares("
+    And the program prints "26" for 5
+    And the program prints "out of range" for 8
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A computed array that is written stays an array of its own
+    Given the C# class body "static uint[] Squares(int n) { var t = new uint[n]; for (var i = 0; i < n; ++i) t[i] = (uint)(i * i + 1); return t; } static readonly uint[] T = Squares(8); public static uint F(int i) { T[2] = 9u; return T[i]; }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ contains "ply_g_t = squares(8)"
+    And the program prints "9" for 2
+    And the program prints "26" for 5

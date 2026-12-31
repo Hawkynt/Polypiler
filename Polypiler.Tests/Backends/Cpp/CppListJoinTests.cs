@@ -190,7 +190,7 @@ public sealed class CppListJoinTests {
     var module = Module(Chain(New(), R(_a), R(_b)));
     var function = Function("f", _list, [_n], new IrDeclare(_a, Listed(Bytes(1, 2))), new IrDeclare(_b, Bytes(3)), new IrDeclare(made, Chain(New(), R(_a), R(_b))),
       new IrIf(Bin(IrBinaryOp.Less, R(_n), I(1)), new([new IrAssign(made, R(_a))]), null),
-      new IrExprStmt(Op(IrCollectionOp.ListAdd, IrType.Void, R(made), C(IrType.U8, 1))), new IrReturn(R(made)));
+      new IrExprStmt(Op(IrCollectionOp.ListAdd, IrType.Void, R(made), C(IrType.U8, 1))), new IrExprStmt(Op(IrCollectionOp.ListAdd, IrType.Void, R(_a), C(IrType.U8, 2))), new IrReturn(R(made)));
     var text = Text(module with { Functions = [function, .. module.Functions.Skip(1)] });
     Assert.Multiple(() => {
       Assert.That(text, Does.Contain("std::make_shared<std::vector<std::uint8_t>>(ply_join<std::uint8_t>("));

@@ -26,8 +26,17 @@ public static partial class CppEmitter {
         return $"std::move({CppText.Alone(this.EmitRead(expression))})";
       }
 
+      if (this.LastUseOf(expression) is { } source) {
+        this._sourceIncludes.Add("<utility>");
+        return $"std::move({this.EmitRead(source)})";
+      }
+
       return this.EmitRead(expression);
     }
+
+    /// <summary>The variable whose container a value, or the copy it is, may take (#4588): it is a value of the same C++ type, and nothing reads it again.</summary>
+    private IrLocalRef? LastUseOf(IrExpr value) => this._forms.LastUseOf(this.FunctionName, value) is { } source
+      && this.FormOf(source) is { IsShared: false, Length: null } && this.HeldTypeOf(source) == this.HeldTypeOf(value) ? source : null;
 
     private string EmitRead(IrExpr expression) {
       return expression switch {

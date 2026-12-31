@@ -4,7 +4,8 @@
 > **Status: planned.** Not implemented yet — tracked in [#502](https://github.com/Hawkynt/Polypiler/issues/502). Once implemented it is switched off with `--disable-opt O0015`.
 
 The C++ backend has a part of it of its own ([#4128](https://github.com/Hawkynt/Polypiler/issues/4128),
-[#4522](https://github.com/Hawkynt/Polypiler/issues/4522)), described in [C++](#c).
+[#4522](https://github.com/Hawkynt/Polypiler/issues/4522),
+[#4589](https://github.com/Hawkynt/Polypiler/issues/4589)), described in [C++](#c).
 
 ## What it does
 
@@ -56,7 +57,8 @@ for (std::int32_t i = 0; i < static_cast<std::int32_t>(a.size()); ++i) {
 ```
 
 An array keeps its length, so only a write of the variable, field or global that holds it ends what is known; a list loses it where one of its type
-may get shorter as well. The order of the operands of C++ is open: of `a[n] * a[n]` both keep the test. So does `i <= a.Length`,
+may get shorter as well. A view, `std::span`, has one length until its variable is given another view, and a table of the module has one
+whatever runs. The order of the operands of C++ is open: of `a[n] * a[n]` both keep the test. So does `i <= a.Length`,
 an index only known to be below the length, `if (n < a.Length) a[n]`, and `a[i + 1]` below `i < a.Length`.
 A test of `(int)n` with an `n` of 64 bits tells of its low 32 bits alone: the subscript stays `a[static_cast<std::int32_t>(n)]`, unless
 the range of `n` is known to fit.

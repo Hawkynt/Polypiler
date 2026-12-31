@@ -46,10 +46,11 @@ internal sealed partial class CppListStores {
     return number;
   }
 
-  /// <summary>The array or list whose length an expression is, <see langword="null"/> for any other one.</summary>
+  /// <summary>The array, list or view whose length an expression is, <see langword="null"/> for any other one.</summary>
   private Place? MeasuredBy(IrExpr length, State state) => Bare(length) switch {
     IrArrayLength { Array: var array } => this.PlaceOf(array, state),
     IrCollection { Op: IrCollectionOp.ListCount, Arguments: [var list] } => this.PlaceOf(list, state),
+    IrIntrinsic { Op: IrIntrinsicOp.ViewLength, Arguments: [var view] } => this.PlaceOf(view, state),
     _ => null
   };
 

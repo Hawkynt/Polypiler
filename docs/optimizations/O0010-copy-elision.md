@@ -86,6 +86,27 @@ It is `std::vector<std::uint8_t> c = std::vector<std::uint8_t>(a);`, and a join 
 itself. The function is found by its body. It does not fire where a variable gives a position, where the constants leave an element
 out, `a.slice(1)`, or for lists of objects.
 
+## Copies that are moves in C++
+
+A container with one name is a value in C++, so giving it to another variable copies all its elements. `CppLastUses`
+([#4588](https://github.com/Hawkynt/Polypiler/issues/4588)) finds the uses no later statement follows, and the writer moves there:
+
+```cpp
+// before
+left = next;
+this->h = std::make_shared<std::vector<std::uint32_t>>(t);
+return std::vector<std::uint8_t>(t);
+// after
+left = std::move(next);
+this->h = std::make_shared<std::vector<std::uint32_t>>(std::move(t));
+return t;
+```
+
+The second and the third are copies the source asks for, `[...t]`, of numbers or truth values, that nothing could tell from `t` itself.
+A use is no last one where the statement names the variable twice, where a statement behind it, another part of a `try` or a `switch`
+around it or the next round of a loop may read it, or where a closure, a view, a sequence or a row still reads the elements. It does not fire for parameters, tables
+and shared containers.
+
 ## Interactions with other passes
 
 runs in phase `optimize` after [#160](https://github.com/Hawkynt/Polypiler/issues/160) and alias analysis; enables [#500](https://github.com/Hawkynt/Polypiler/issues/500), [#504](https://github.com/Hawkynt/Polypiler/issues/504) and [#507](https://github.com/Hawkynt/Polypiler/issues/507).
