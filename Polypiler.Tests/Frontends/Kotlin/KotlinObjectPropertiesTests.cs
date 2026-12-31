@@ -51,6 +51,28 @@ public sealed class KotlinObjectPropertiesTests {
     });
   }
 
+  // The object of the property has none of its own state yet when its base class takes a member of the class around, a plain parameter and a constant.
+  private const string BaseArguments = """
+    open class Base(val k: Int, val s: String) { open fun v() = "$s$k" }
+    class M(val b: Int, var c: Int, d: Int) {
+      private val own = 40
+      val p: Base = object : Base(b + own, "p" + d) { override fun v() = super.v() + c }
+      fun make(z: Int): Base = object : Base(own + z, "m") { override fun v() = super.v() + b }
+    }
+    fun k(): String { val m = M(1, 2, 3); m.c = 8; return m.p.v() + "|" + m.make(5).v() }
+    """;
+
+  [Test]
+  public void AnObjectWithABaseClass_GivesItMembersOfTheClassAround() {
+    var result = KotlinFrontend.Import("Snippet.kt", BaseArguments);
+    var module = result.Module ?? throw new InvalidOperationException(string.Join(Environment.NewLine, result.Diagnostics));
+    var text = LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content;
+    Assert.Multiple(() => {
+      Assert.That(IrInterpreter.Instantiate(module).Call("k", []), Is.EqualTo("p3418|m451"));
+      Assert.That(GeneratedCSharp.Compile(text, false).Method("k").Invoke(null, []), Is.EqualTo("p3418|m451"), text);
+    });
+  }
+
   private const string L = "interface L { fun on(x: Int): Int }\n";
 
   /// <summary>What stays outside is refused for what it is: a supertype of the JDK, no supertype, a member left out, the receiver of an extension, a generic class.</summary>

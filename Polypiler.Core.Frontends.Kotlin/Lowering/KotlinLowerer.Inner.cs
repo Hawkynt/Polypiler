@@ -171,7 +171,15 @@ internal sealed partial class KotlinLowerer {
   /// where the class is no inner class.
   /// </summary>
   private IrExpr? OuterOf(Container container, IrExpr instance)
-    => this.IsInner(container) ? new IrFieldLoad(instance, container.Members[this._outerName!].Field!) : null;
+    => !this.IsInner(container) ? null
+      : this._baseArguments is { } made && instance is IrLocalRef { Local: var local } && ReferenceEquals(local, made.Self) ? new IrLocalRef(made.Outer)
+      : new IrFieldLoad(instance, container.Members[this._outerName!].Field!);
+
+  /// <summary>
+  /// The instance a constructor of an inner class makes and its parameter for the instance around it, while the arguments for the
+  /// base class are lowered: they are computed before the property is stored, so they read the parameter.
+  /// </summary>
+  private (IrLocal Self, IrLocal Outer)? _baseArguments;
 
   /// <summary><c>this@L</c>: the instance of the class <c>L</c> the body is a member of, itself or one around it.</summary>
   private IrExpr LabeledThis(KName name) {
