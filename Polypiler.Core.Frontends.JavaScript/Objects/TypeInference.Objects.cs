@@ -391,6 +391,11 @@ internal sealed partial class TypeInference {
           changed = true;
         }
 
+      // The type JSDoc states for the result is that of the whole slot too: the one the highest method states that states one (#2858).
+      if (models.Select(model => model.DeclaredResult).FirstOrDefault(declared => declared is not null) is { } declaredResult)
+        foreach (var model in models)
+          model.DeclaredResult = declaredResult;
+
       var result = models.Select(model => model.Result).Aggregate(JsType.Join);
       foreach (var model in models.Where(model => model.Result != result)) {
         model.ResultEvidence ??= models.Select(other => other.ResultEvidence).FirstOrDefault(evidence => evidence is not null);
