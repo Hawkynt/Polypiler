@@ -1,0 +1,1 @@
+- tests/fixtures/javascript/golden/trees/infra_cipher-cpp_algorithms_random_stepped.js.tree.golden: the tree of a new fixture of cipher kat for C++ (#4433) (source: Acornima, the parser the other trees are recorded from, by JsGrammarTests.Record; no recorded tree changed)

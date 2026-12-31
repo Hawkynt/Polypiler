@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -22,14 +23,21 @@ internal sealed partial class Lowering {
   /// The operand of patterns, already of the type its comparisons are computed in: the first test, in
   /// the order of the source, evaluates it, the others read what it was.
   /// </summary>
-  private sealed class Operand(IrExpr first, IrExpr again, bool isPlain) {
+  private sealed class Operand(IrExpr first, Func<IrExpr> again, bool isPlain) {
+
+    /// <summary>A tuple written where it is tested, which is never read as a whole.</summary>
+    /// <param name="parts">The operands its parts are.</param>
+    public Operand(IReadOnlyList<Operand> parts) : this(new IrConst(IrType.Bool, 1), () => new IrConst(IrType.Bool, 1), true) => this.Parts = parts;
+
+    /// <summary>The parts of a tuple; none for any other operand.</summary>
+    public IReadOnlyList<Operand> Parts { get; } = [];
 
     private bool _isRead = isPlain;
 
     /// <summary>The operand for the next test.</summary>
     public IrExpr Next() {
       if (this._isRead)
-        return again;
+        return again();
 
       this._isRead = true;
       return first;
@@ -42,39 +50,46 @@ internal sealed partial class Lowering {
 
   /// <summary><c>x is p</c> with a pattern on a scalar.</summary>
   private IrExpr IsPattern(IsPatternExpressionSyntax test)
-    => this.Test(test.Pattern, this.PatternOperand(test.Expression, this.Value(test.Expression), Tests(test.Pattern), []));
+    => IsPropertyPattern(test.Pattern) ? this.PropertyTest(test.Pattern, this.Read(test.Expression)) : this.Test(test.Pattern, this.PatternOperand(test.Expression, null, Tests(test.Pattern), []));
 
   /// <summary><c>x is C</c> with the name of a constant, which the parser reads as that of a type.</summary>
   private IrExpr IsConstant(BinaryExpressionSyntax test)
-    => this.EqualTo(test.Right, this.PatternOperand(test.Left, this.Value(test.Left), 1, []).Next());
+    => this.EqualTo(test.Right, this.PatternOperand(test.Left, null, 1, []).Next());
 
   /// <summary>
   /// A <c>switch</c> expression as a chain of conditional expressions. The last arm needs no test: the
   /// compiler says whether the arms cover every value, and an expression that leaves some out is refused.
   /// </summary>
-  private IrExpr SwitchExpression(SwitchExpressionSyntax choice) {
+  private IrExpr SwitchExpression(SwitchExpressionSyntax choice, IrType type) {
+    var conditions = this.SwitchTests(choice);
+    var arms = choice.Arms;
+    var value = this.Value(arms[^1].Expression);
+    for (var index = conditions.Count - 1; index >= 0; --index)
+      value = this.Chosen(conditions[index], this.Value(arms[index].Expression), value, type, choice);
+
+    return value;
+  }
+
+  /// <summary>The tests of the arms of a <c>switch</c> expression, of all but the last.</summary>
+  private List<IrExpr> SwitchTests(SwitchExpressionSyntax choice) {
     if (this.LeavesValuesOut(choice))
       throw new UnsupportedException(choice, "a switch expression that does not cover every value");
 
     var arms = choice.Arms;
     var tested = arms.Take(arms.Count - 1).ToList();
-    var operand = this.PatternOperand(choice.GoverningExpression, this.Value(choice.GoverningExpression), arms.Sum(arm => Tests(arm.Pattern)), tested.Select(arm => arm.WhenClause));
+    var operand = this.PatternOperand(choice.GoverningExpression, null, arms.Sum(arm => Tests(arm.Pattern)), tested.Select(arm => arm.WhenClause));
     var conditions = tested.Select(arm => this.Guarded(arm.Pattern, arm.WhenClause, operand, choice.GoverningExpression)).ToList();
     if (tested.Count == 0 && !operand.IsEvaluated)
       throw Unread(choice.GoverningExpression);
 
-    var value = this.Value(arms[^1].Expression);
-    for (var index = tested.Count - 1; index >= 0; --index)
-      value = new IrConditional(conditions[index], this.Value(tested[index].Expression), value);
-
-    return value;
+    return conditions;
   }
 
   /// <summary>
   /// The position of the section a <c>switch</c> statement with a pattern among its labels runs, or -1
   /// for none: the first section, in the order of the source, one of whose labels holds.
   /// </summary>
-  private IrLocalRef PatternSelector(SwitchStatementSyntax choice, IrExpr value, List<IrStmt> before) {
+  private IrLocalRef PatternSelector(SwitchStatementSyntax choice, IrExpr? value, List<IrStmt> before) {
     var labels = choice.Sections.SelectMany(section => section.Labels).ToList();
     var operand = this.PatternOperand(choice.Expression, value, labels.Sum(label => label switch {
       CasePatternSwitchLabelSyntax pattern => Tests(pattern.Pattern),
@@ -124,6 +139,7 @@ internal sealed partial class Lowering {
     ParenthesizedPatternSyntax parenthesized => Tests(parenthesized.Pattern),
     UnaryPatternSyntax negated => Tests(negated.Pattern),
     BinaryPatternSyntax both => Tests(both.Left) + Tests(both.Right),
+    RecursivePatternSyntax { Type: null, PropertyPatternClause: null, Designation: null, PositionalPatternClause: { } parts } => parts.Subpatterns.Sum(part => Tests(part.Pattern)),
     _ => throw new UnsupportedException(pattern, pattern.Kind().ToString())
   };
 
@@ -131,18 +147,25 @@ internal sealed partial class Lowering {
   /// The value patterns test, promoted as the operators promote it. It is copied when it is read more
   /// than once and is more than a variable, and a variable is where a <c>when</c> clause may write it.
   /// </summary>
-  private Operand PatternOperand(ExpressionSyntax expression, IrExpr value, int tests, IEnumerable<WhenClauseSyntax?> clauses) {
-    var type = value.Type;
-    if (!(type.IsInteger || type.IsFloat || type.IsEnum || type.IsString || type == IrType.Bool))
-      throw new UnsupportedException(expression, $"a pattern on {type}");
+  private Operand PatternOperand(ExpressionSyntax expression, IrExpr? value, int tests, IEnumerable<WhenClauseSyntax?> clauses) {
+    if (Bare(expression) is TupleExpressionSyntax tuple)
+      return this.TupleOperand(tuple);
 
+    value ??= this.Value(expression);
+    RequireTested(value.Type, expression);
     var isPlain = value is IrLocalRef or IrConst or IrStrConst && !clauses.Any(MayWrite);
     value = Compared(value);
     if (isPlain || tests <= 1)
-      return new Operand(value, value, isPlain);
+      return new Operand(value, () => value, isPlain);
 
     var temporary = this.BoundLocal(value.Type);
-    return new Operand(new IrBind(temporary, value), new IrLocalRef(temporary), false);
+    return new Operand(new IrBind(temporary, value), () => new IrLocalRef(temporary), false);
+  }
+
+  /// <summary>Refuses an operand of a type no pattern taken here tests.</summary>
+  private static void RequireTested(IrType type, ExpressionSyntax expression) {
+    if (!(type.IsInteger || type.IsFloat || type.IsEnum || type.IsString || type == IrType.Bool))
+      throw new UnsupportedException(expression, $"a pattern on {type}");
   }
 
   /// <summary>Whether a <c>when</c> clause holds something that writes a variable: an assignment, a step or a call.</summary>
@@ -156,7 +179,7 @@ internal sealed partial class Lowering {
 
   /// <summary>A pattern and the <c>when</c> clause behind it.</summary>
   private IrExpr Guarded(PatternSyntax pattern, WhenClauseSyntax? clause, Operand operand, ExpressionSyntax expression) {
-    if (pattern is not DiscardPatternSyntax) {
+    if (Tests(pattern) > 0) {
       var test = this.Test(pattern, operand);
       return clause is null ? test : new IrBinary(IrBinaryOp.LogicalAnd, test, this.Value(clause.Condition));
     }
@@ -180,6 +203,8 @@ internal sealed partial class Lowering {
         return new IrBinary(both.IsKind(SyntaxKind.AndPattern) ? IrBinaryOp.LogicalAnd : IrBinaryOp.LogicalOr, left, this.Test(both.Right, operand));
       case ConstantPatternSyntax constant:
         return this.EqualTo(constant.Expression, operand.Next());
+      case RecursivePatternSyntax positional:
+        return this.TupleTest(positional, operand);
       default:
         var relation = (RelationalPatternSyntax)pattern;
         var op = relation.OperatorToken.Kind() switch {

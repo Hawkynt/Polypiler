@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Polypiler.Core;
+using Polypiler.Core.Verification.Gates;
 using Polypiler.Tooling.Cipher;
 using Polypiler.Tooling.Commands;
 using Polypiler.Tooling.Toolchains;
@@ -13,10 +14,12 @@ namespace Polypiler.Tooling.Corpus;
 
 /// <summary>
 /// <c>corpus csharp (&lt;id&gt;... | --all | --repository &lt;owner/repo&gt;) [--targets csharp,rust,python,perl,go,cpp,jvm]
-/// [--require &lt;target&gt;,...] [--jobs &lt;n&gt;] [--polypiler &lt;path&gt;] [--report &lt;file.md&gt;] [--work &lt;dir&gt;]</c> holds the
+/// [--require &lt;target&gt;,...] [--jobs &lt;n&gt;] [--polypiler &lt;path&gt;] [--report &lt;file.md&gt;] [--work &lt;dir&gt;]
+/// [--gates &lt;dir&gt; [--commit &lt;sha&gt;]]</c> holds the
 /// translations of the entries of <see cref="CSharpCorpusList.RepositoryPath"/> against the original run by
 /// <c>dotnet</c> (#2886); <c>--repository</c> takes the entries of one pinned repository (#2980). It prints
-/// the row of every entry and, with <c>--report</c>, writes the table. It fails when an entry cannot be
+/// the row of every entry and, with <c>--report</c>, writes the table; with <c>--gates</c> it records what every
+/// entry reached as evidence of the pair (<see cref="CorpusEvidence"/>, #4575). It fails when an entry cannot be
 /// checked, and when a target of <c>--require</c> does not pass every case.
 /// </summary>
 /// <param name="runner">Starts polypiler and the toolchains.</param>
@@ -31,7 +34,10 @@ public sealed class CSharpCorpusCommand(IProcessRunner runner, string root) {
 
   private const string AllTargets = "csharp,rust,python,perl,go,cpp,jvm";
 
-  private static readonly string[] _options = ["--repository", "--targets", "--require", "--jobs", "--polypiler", "--report", "--work"];
+  private static readonly string[] _options = ["--repository", "--targets", "--require", "--jobs", "--polypiler", "--report", "--work", CorpusEvidence.Gates, CorpusEvidence.Commit];
+
+  /// <summary>The source profile of the entries, as <c>spec/languages/csharp</c> names it.</summary>
+  public const string Profile = "net10.0";
 
   /// <summary>Runs the arguments that follow the verb and returns the exit code.</summary>
   public int Run(IReadOnlyList<string> args, TextWriter output, TextWriter error) {
@@ -72,6 +78,10 @@ public sealed class CSharpCorpusCommand(IProcessRunner runner, string root) {
     if (options.TryGetValue("--jobs", out var count) && (!int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out jobs) || jobs < 1))
       return Usage(error, $"--jobs needs a number of at least 1, not '{count}'");
 
+    var recorder = CorpusEvidence.Recorder(options, Environment.GetEnvironmentVariable(GateRecorder.CommitVariable), out var problem);
+    if (problem is not null)
+      return Usage(error, problem);
+
     try {
       var manifest = CorpusManifest.Load(Path.Combine(root, CorpusManifest.RepositoryPath));
       var list = CSharpCorpusList.Load(root);
@@ -79,11 +89,17 @@ public sealed class CSharpCorpusCommand(IProcessRunner runner, string root) {
         : all ? list.Entries
         : [.. ids.Distinct().Select(id => list.Entries.FirstOrDefault(entry => entry.Id == id) ?? throw CSharpCorpusList.Problem($"there is no entry '{id}'"))];
       var polypiler = CipherCommand.Command(options.GetValueOrDefault("--polypiler") ?? Path.Combine(root, "Polypiler.Cli", "bin", "Release", "net10.0", "polypiler.dll"));
-      var harness = new CSharpCorpusHarness(runner, polypiler, manifest, root, Path.GetFullPath(options.GetValueOrDefault("--work") ?? Path.Combine(root, Work)));
+      var harness = new CSharpCorpusHarness(runner, polypiler, manifest, root, Path.GetFullPath(options.GetValueOrDefault("--work") ?? Path.Combine(root, Work))) { KeepIr = recorder is not null };
       IReadOnlyList<KatTarget> targets = [.. names.Select(name => KatTarget.Known[name])];
       var rows = Check(harness, entries, targets, jobs, output);
       if (options.TryGetValue("--report", out var report))
         File.WriteAllText(report, CSharpCorpusReport.Markdown(rows, targets, Header(manifest, entries, names, repository is not null ? $"--repository {repository}" : all ? "--all" : string.Join(' ', ids.Distinct()))));
+
+      if (recorder is not null) {
+        var evidence = new CorpusEvidence(recorder, "csharp", Profile, "the original run by dotnet on published and generated inputs", "dotnet");
+        foreach (var (target, column) in targets.Select((target, column) => (target, column)))
+          evidence.Record(target, [.. rows.Select(row => new CorpusOutcome(row.Entry.Id, $"{Program.Name} corpus {Verb} {row.Entry.Id} --targets {target.Name}", row.Targets[column]))]);
+      }
 
       var failing = rows.Where(row => row.Targets.Any(result => required.Contains(result.Target) && !result.AllPassed)).ToList();
       foreach (var row in failing)

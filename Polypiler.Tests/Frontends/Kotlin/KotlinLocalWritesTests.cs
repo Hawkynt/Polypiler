@@ -60,11 +60,9 @@ public sealed class KotlinLocalWritesTests {
   public void AFunctionNamedCheck_HidesTheLibrarys(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
-  // The library's check of a number; a reference to a local function that assigns; a local function in
-  // a member of a class with a default (#2709).
+  // The library's check of a number; a reference to a local function that assigns.
   [TestCase("fun f(a: Int) {\n  check(a)\n}", "PLY1610")]
   [TestCase("fun f(): Int {\n  var n = 0\n  fun bump() {\n    n++\n  }\n  val g = ::bump\n  g()\n  return n\n}", "PLY1630")]
-  [TestCase("class C(var k: Int) {\n  fun m(): Int {\n    var n = 0\n    fun g(d: Int = 1) {\n      n = k + d\n    }\n    g()\n    return n\n  }\n}\nfun f(): Int = C(1).m()", "PLY1630")]
   public void OutsideTheSubset_IsRefused(string source, string code) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
     Assert.Multiple(() => {

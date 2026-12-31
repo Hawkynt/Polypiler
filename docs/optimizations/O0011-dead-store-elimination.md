@@ -54,6 +54,21 @@ is a non-escaping local allocation dead at every exit. Atomic and synchronized s
 
 `--disable-opt O0011`; active at `--opt balanced`, `speed`, `size` and `memory`, off at `--opt none`.
 
+## New arrays that are filled in C++
+
+The general rule is still to come. The C++ backend does a part of it at the end of its legalization
+(`CppFills`, [#4443](https://github.com/Hawkynt/Polypiler/issues/4443)). JavaScript makes an array with
+`new Array(n).fill(v)`, which a frontend writes as a call of a function that fills its parameter and gives it back:
+
+```cpp
+std::shared_ptr<std::vector<std::uint8_t>> c = fill0(std::make_shared<std::vector<std::uint8_t>>(ply_new_array<std::uint8_t>(n)), 7u);
+```
+
+Nothing reads the zeros the array is made with, so it is made with the value,
+`std::vector<std::uint8_t> c = ply_filled_array<std::uint8_t>(n, 7u);`, or `std::vector<std::uint8_t> c(16, 7u);` for a length that is
+never negative. A fill with zero is a store of what is there: only the new array is left, and nothing shares it any more. It does not
+fire where the array is not new, where the value may trap or has an effect, or where only a part is filled; `-0.0` is not zero.
+
 ## Interactions with other passes
 
 runs in phase `optimize` after [#503](https://github.com/Hawkynt/Polypiler/issues/503), [#160](https://github.com/Hawkynt/Polypiler/issues/160) and alias analysis; enables [#156](https://github.com/Hawkynt/Polypiler/issues/156) (the stored values) and [#500](https://github.com/Hawkynt/Polypiler/issues/500).

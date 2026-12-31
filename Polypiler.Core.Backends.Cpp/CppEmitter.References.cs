@@ -24,7 +24,7 @@ public static partial class CppEmitter {
           return this.ReportUnsupportedConstruct("reference to an element of an array of bool");
         case IrArrayLoad load:
           this.UseHelper(CppHelpers.ArrayAt);
-          return $"{CppHelpers.ArrayAt}({CppText.Alone(this.EmitHolder(load.Array, called))}, {this.EmitAlone(load.Index)})";
+          return $"{CppHelpers.ArrayAt}({CppText.Alone(this.EmitHolder(load.Array, called))}, {this.EmitIndex(load.Index)})";
         case IrFieldLoad { Target.Type.IsObject: true } load when this.LetsGo(load.Target, called):
           return $"{this.EmitPresent(load.Target, this.EmitCallee(load.Target, called))}->{this._fieldNames[load.Field]}";
         case IrFieldLoad { Target.Type.IsObject: false } load:
@@ -56,6 +56,12 @@ public static partial class CppEmitter {
       _ when this.IsPlace(argument) => $"{this.TypeOf(argument)}({this.EmitAlone(argument)})",
       _ => this.EmitGiven(argument)
     };
+
+    /// <summary>The type of a variable that is a reference to a row (#4075).</summary>
+    private string RowReference(IrLocal local) => IsWritten(this._forms.Of(this.FunctionName, local)) ? "auto&" : "const auto&";
+
+    /// <summary>Whether a container, or one in its own storage, is written; what a shared pointer points to is not part of it.</summary>
+    private static bool IsWritten(CppForm? form) => form is { IsShared: false } && (form.IsWritten || (CppForm.IsContainer(form.Type) && IsWritten(form.Element)));
 
     /// <summary>The declaration of a variable that holds an operand: a value, or a reference bound where it stands.</summary>
     private string EmitHeldVariable(IrLocal local, IrExpr value) => value is IrRef reference

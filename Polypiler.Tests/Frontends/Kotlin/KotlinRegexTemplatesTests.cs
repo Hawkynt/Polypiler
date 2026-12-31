@@ -106,6 +106,7 @@ public sealed class KotlinRegexTemplatesTests {
   private const string LambdaThrows = Logged + "fun f(s: String): String = try { \"\" + e(1) + s.replace(Regex(\"b\")) { throw IllegalStateException(\"no \" + it.value) } } catch (x: IllegalStateException) { \"caught \" + x.message + log }";
   private const string LambdaThrowsNoMatch = Logged + "fun f(s: String): String = s.replace(Regex(\"z\")) { throw IllegalStateException(\"no\") }";
   private const string LambdaReturns = Logged + "fun f(s: String): String = s.replace(Regex(\"b\")) { return@replace \"q\" }";
+  private const string ValueInOrder = "fun e(s: String): String = s\nfun f(s: String): String {\n  val p = \"${Regex.escape(s)}b\"\n  return e(s) + \"ab\".replace(Regex(p)) { \"#\" }\n}";
 
   // What stands before Regex.escape, or a replace with a lambda, in its expression is evaluated before it; the right side of
   // ?: and of && only where Kotlin evaluates it; a lambda that only throws has no result.
@@ -128,6 +129,7 @@ public sealed class KotlinRegexTemplatesTests {
   [TestCase(LambdaThrows, "ab", "caught no be1;", TestName = "LambdaThrows")]
   [TestCase(LambdaThrowsNoMatch, "ab", "ab", TestName = "LambdaThrowsNoMatch")]
   [TestCase(LambdaReturns, "ab", "aq", TestName = "LambdaReturns")]
+  [TestCase(ValueInOrder, "a", "a#", TestName = "ValueInOrder")]
   public void APatternAndALambda_RunWhereKotlinRunsThem(string source, string text, string expected)
     => Assert.That(Run(source, text), Is.EqualTo(expected));
 
@@ -148,7 +150,6 @@ public sealed class KotlinRegexTemplatesTests {
   private const string AfterBackslash = "fun f(s: String): String = \"\" + Regex(\"\\\\${Regex.escape(s)}\").containsMatchIn(\"\\\\Qx\")";
   private const string NotText = "fun f(s: String): String = Regex.escape(s.length)";
   private const string Mixed = "fun f(s: String): String = \"\" + Regex(\"<${Regex.escape(s)}$s>\").containsMatchIn(\"<aa>\")";
-  private const string ValueInOrder = "fun e(s: String): String = s\nfun f(s: String): String {\n  val p = \"${Regex.escape(s)}b\"\n  return e(s) + \"ab\".replace(Regex(p)) { \"#\" }\n}";
   private const string Raw = "fun f(s: String): String = \"\" + Regex(\"<$s>\").containsMatchIn(\"<a>\")";
   private const string Mutable = "fun f(s: String): String {\n  var p = \"<${Regex.escape(s)}>\"\n  return \"\" + Regex(p).containsMatchIn(\"<a>\")\n}";
 
@@ -176,8 +177,6 @@ public sealed class KotlinRegexTemplatesTests {
   [TestCase(NotText, "Regex.escape takes a String", TestName = "NotText")]
   // kotlinc: "true" of "a"
   [TestCase(Mixed, "a Regex of a pattern known only when the program runs is outside the imported subset", TestName = "Mixed")]
-  // kotlinc: "a#" of "a"
-  [TestCase(ValueInOrder, "a Regex of a pattern known only when the program runs is outside the imported subset", TestName = "ValueInOrder")]
   // kotlinc: "true" of "a"
   [TestCase(Raw, "a Regex of a pattern known only when the program runs is outside the imported subset", TestName = "Raw")]
   // kotlinc: "true" of "a"

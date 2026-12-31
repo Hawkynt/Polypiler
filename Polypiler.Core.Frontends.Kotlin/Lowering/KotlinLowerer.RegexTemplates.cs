@@ -33,9 +33,19 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The <c>val</c>s such a value initialised.</summary>
   private readonly Dictionary<IrLocal, IReadOnlyList<RegexPart>> _regexLocals = new(ReferenceEqualityComparer.Instance);
 
-  /// <summary><c>Regex.escape(text)</c>: Java's <c>Pattern.quote</c>, the text held for the pattern it may stand in.</summary>
-  private IrExpr RegexEscape(KExpression argument) {
-    var text = this.Value(this.Expression(argument, IrType.String));
+  /// <summary>Whether a call is <c>Regex.escape</c> of Kotlin's own <c>Regex</c> with one argument.</summary>
+  private bool IsRegexEscape(KCall call)
+    => call is { Callee: KMember { Name: "escape", Receiver: KName { Name: "Regex" } }, Arguments: [not (KNamedArgument or KSpread or KLambda)], Trailing: null }
+      && this.Scope.Find("Regex") is null && this.TypeNamed("Regex") is null;
+
+  /// <summary>
+  /// <c>Regex.escape(text)</c>: Java's <c>Pattern.quote</c>, the text held for the pattern it may stand in. Only what the
+  /// argument needs is kept where the call stands (<see cref="InPlace"/>); the local is declared before the statement,
+  /// where the pattern sees it.
+  /// </summary>
+  private IrExpr RegexEscape(KCall call) {
+    var argument = call.Arguments[0];
+    var text = this.InPlace(call, () => this.Value(this.Expression(argument, IrType.String)));
     if (!text.Type.IsString)
       throw Refuse(KotlinFrontend.Memory, argument, "Regex.escape takes a String");
 

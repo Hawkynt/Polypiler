@@ -1,0 +1,24 @@
+(TranslationUnit 1:1
+  (FunctionDefinition 1:1
+    (Specifiers 1:1
+      (TypeSpecifier 1:1 "void")
+    )
+    (Declarator 1:6
+      (Name 1:6 "f")
+      (Function 1:7
+        (Parameter 1:8
+          (Specifiers 1:8
+            (TypeSpecifier 1:8 "void")
+          )
+        )
+      )
+    )
+    (Compound 1:14
+      (Declaration 2:3
+        (Specifiers 2:3
+          (StorageClass 2:3 "static")
+        )
+      )
+    )
+  )
+)

@@ -1299,7 +1299,55 @@ public enum IrIntrinsicOp {
   SubstringUnchecked,
 
   /// <summary><c>(str, str, i32 from) → i32</c>: the first start at or after a position the caller has checked lies in <c>[0, length]</c>; the unchecked form of <see cref="StrIndexOf"/> (#1358).</summary>
-  IndexOfUnchecked
+  IndexOfUnchecked,
+
+  // The XML of #2746: docs/reference/xml.md, IrXml.
+
+  /// <summary><c>(str text, i32 options) → xml.document</c>: the text parsed as XML (<see cref="IrXml"/>); a malformed one gives a document that <see cref="XmlFailed"/>.</summary>
+  XmlParse,
+
+  /// <summary><c>xml.document → bool</c>: whether the parse of the document failed, which leaves it no node but its root.</summary>
+  XmlFailed,
+
+  /// <summary><c>xml.document → xml.node</c>: the document node, the root of the tree.</summary>
+  XmlRoot,
+
+  /// <summary><c>xml.node → i32</c>: the kind of a node, the DOM's <c>nodeType</c> (<see cref="IrXml.Element"/> and the others).</summary>
+  XmlKind,
+
+  /// <summary><c>xml.node → str</c>: the name of a node, the DOM's <c>nodeName</c>: the qualified name of an element as written, <c>#text</c> and the other names of the kinds without one.</summary>
+  XmlName,
+
+  /// <summary><c>xml.node → str</c>: the characters of a text, CDATA section, comment or processing instruction; empty for the other kinds.</summary>
+  XmlValue,
+
+  /// <summary><c>xml.node → xml.node?</c>: the parent of a node, none for the document node.</summary>
+  XmlParent,
+
+  /// <summary><c>xml.node → i32</c>: how many children a node has.</summary>
+  XmlChildCount,
+
+  /// <summary><c>(xml.node, i32 index) → xml.node</c>: a child of a node, in document order; <see cref="IrTrap.IndexOutOfRange"/> outside the children.</summary>
+  XmlChild,
+
+  /// <summary><c>xml.node → i32</c>: how many attributes an element has, none for the other kinds.</summary>
+  XmlAttributeCount,
+
+  /// <summary><c>(xml.node, i32 index) → str</c>: the qualified name of an attribute as written, in source order; <see cref="IrTrap.IndexOutOfRange"/> outside the attributes.</summary>
+  XmlAttributeName,
+
+  /// <summary><c>(xml.node, i32 index) → str</c>: the value of an attribute, normalised; <see cref="IrTrap.IndexOutOfRange"/> outside the attributes.</summary>
+  XmlAttributeValue,
+
+  /// <summary>
+  /// <c>(str text, i32 charset, i32 options) → xml.document</c>: the text encoded in a charset (<see cref="IrXml.Utf8"/>
+  /// to <see cref="IrXml.Ascii"/>) and the bytes parsed as XML reads bytes, by a byte order mark, the first bytes
+  /// and the encoding the declaration names; <see cref="IrTrap.ArgumentOutOfRange"/> for another charset.
+  /// </summary>
+  XmlParseEncoded,
+
+  /// <summary><c>xml.document → str</c>: the encoding a document's bytes declare that the parse does not decode, which fails it; empty for every other document.</summary>
+  XmlRefusedEncoding
 
 }
 
@@ -1589,5 +1637,8 @@ public sealed record IrModule(string Name, IReadOnlyList<IrFunction> Functions, 
   /// an incompatible one (<see cref="IrVerifier.OverlayRefused"/>).
   /// </summary>
   public IrAliasing Aliasing { get; init; }
+
+  /// <summary>The frozen Arrays the module lets out and the writes that are safe only while they are read-only there (#3753).</summary>
+  public IrFrozenBoundary FrozenBoundary { get; init; } = IrFrozenBoundary.None;
 
 }
