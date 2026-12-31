@@ -51,6 +51,9 @@ public sealed class KotlinMapMembersTests {
   [TestCase("lookups in a map of the natural order", "fun f(): String {\n  val s = mapOf(\"b\" to 1, \"A\" to 2, \"a\" to 3).toSortedMap()\n  s.remove(\"A\")\n  return \"${s[\"b\"]} ${\"A\" in s} ${s.containsKey(\"a\")} ${s.getOrDefault(\"q\", 4)} ${s == mapOf(\"b\" to 1, \"a\" to 3)} ${s.keys.contains(\"a\")} $s\"\n}\n", "1 false true 4 true true {a=3, b=1}")]
   [TestCase("a sorted map plus a pair", "fun f(): String {\n  val s = mapOf(\"b\" to 1, \"A\" to 2).toSortedMap(String.CASE_INSENSITIVE_ORDER)\n  return \"${s + (\"B\" to 5)} \" + s\n}\n", "{A=2, b=1, B=5} {A=2, b=1}")]
   [TestCase("a sorted map in a method", "class C(val m: Map<String, Int>) {\n  fun text(): String {\n    val s = m.toSortedMap()\n    return \"$s\"\n  }\n}\n\nfun f(): String = C(mapOf(\"b\" to 1, \"a\" to 2)).text()\n", "{a=2, b=1}")]
+  [TestCase("mapNotNull of a map a call before it made", "fun f(): String {\n  val m = mapOf(\"b\" to 1, \"a\" to 2, \"c\" to 3)\n  return \"${m.mapValues { it.value * 2 }.mapNotNull { (k, v) -> if (v > 2) k + v else null }} ${m.filterValues { it != 2 }.mapNotNull { it.key }}\"\n}\n", "[a4, c6] [b, c]")]
+  [TestCase("mapNotNull of a sorted map", "fun f(): String = \"${mapOf(\"b\" to 1, \"a\" to 2).toSortedMap().mapNotNull { (k, v) -> k + v }}\"\n", "[a2, b1]")]
+  [TestCase("filterKeys and filterValues of a nullable map", "fun g(m: Map<String, Int>?): String = \"${m?.filterKeys { it > \"a\" }} ${m?.filterValues { it > 1 }}\"\n\nfun f(): String = g(mapOf(\"b\" to 1, \"a\" to 2)) + \" \" + g(null)\n", "{b=1} {a=2} null null")]
   [TestCase("a sorted map of a nullable map", "fun g(m: Map<String, Int>?): String = \"${m?.toSortedMap()}\"\n\nfun f(): String = g(mapOf(\"b\" to 1, \"a\" to 2)) + g(null)\n", "{a=2, b=1}null")]
   public void ASnippet_IsKotlins(string name, string source, string expected)
     => Assert.That(Run(source), Is.EqualTo(expected), name);
@@ -72,6 +75,9 @@ public sealed class KotlinMapMembersTests {
   [TestCase("lookups in a map of the natural order", "fun f(): String {\n  val s = mapOf(\"b\" to 1, \"A\" to 2, \"a\" to 3).toSortedMap()\n  s.remove(\"A\")\n  return \"${s[\"b\"]} ${\"A\" in s} ${s.containsKey(\"a\")} ${s.getOrDefault(\"q\", 4)} ${s == mapOf(\"b\" to 1, \"a\" to 3)} ${s.keys.contains(\"a\")} $s\"\n}\n", "1 false true 4 true true {a=3, b=1}")]
   [TestCase("a sorted map plus a pair", "fun f(): String {\n  val s = mapOf(\"b\" to 1, \"A\" to 2).toSortedMap(String.CASE_INSENSITIVE_ORDER)\n  return \"${s + (\"B\" to 5)} \" + s\n}\n", "{A=2, b=1, B=5} {A=2, b=1}")]
   [TestCase("a sorted map in a method", "class C(val m: Map<String, Int>) {\n  fun text(): String {\n    val s = m.toSortedMap()\n    return \"$s\"\n  }\n}\n\nfun f(): String = C(mapOf(\"b\" to 1, \"a\" to 2)).text()\n", "{a=2, b=1}")]
+  [TestCase("mapNotNull of a map a call before it made", "fun f(): String {\n  val m = mapOf(\"b\" to 1, \"a\" to 2, \"c\" to 3)\n  return \"${m.mapValues { it.value * 2 }.mapNotNull { (k, v) -> if (v > 2) k + v else null }} ${m.filterValues { it != 2 }.mapNotNull { it.key }}\"\n}\n", "[a4, c6] [b, c]")]
+  [TestCase("mapNotNull of a sorted map", "fun f(): String = \"${mapOf(\"b\" to 1, \"a\" to 2).toSortedMap().mapNotNull { (k, v) -> k + v }}\"\n", "[a2, b1]")]
+  [TestCase("filterKeys and filterValues of a nullable map", "fun g(m: Map<String, Int>?): String = \"${m?.filterKeys { it > \"a\" }} ${m?.filterValues { it > 1 }}\"\n\nfun f(): String = g(mapOf(\"b\" to 1, \"a\" to 2)) + \" \" + g(null)\n", "{b=1} {a=2} null null")]
   [TestCase("a sorted map of a nullable map", "fun g(m: Map<String, Int>?): String = \"${m?.toSortedMap()}\"\n\nfun f(): String = g(mapOf(\"b\" to 1, \"a\" to 2)) + g(null)\n", "{a=2, b=1}null")]
   public void ASnippet_RunsInCSharp(string name, string source, string expected)
     => Assert.That(RunCSharp(source), Is.EqualTo(expected), name);

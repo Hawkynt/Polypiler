@@ -101,6 +101,13 @@ internal sealed partial class KotlinLowerer {
         return new Referent([declared], null, null, (_, arguments) => Call(callee, arguments));
       }
 
+      // One of a member of a class is a function value in a variable (#2709), which the lambda calls.
+      if (this.Scope.Find(name) is { Local: var held } && this._memberFunctions.TryGetValue(held, out var declaration)) {
+        var signature = held.Type.Signature!;
+        return new Referent([new Signature(name, held.Name, signature.Parameters, [.. signature.Parameters.Select(_ => (KExpression?)null)], signature.Result, false, declaration)],
+          null, null, (_, arguments) => Call(callee, arguments));
+      }
+
       foreach (var container in this.Containers) {
         if (this.MethodsOf(container, name) is { } methods && this.ThisOf(container) is not null)
           return new Referent(methods, null, null, (_, arguments) => Call(callee, arguments));

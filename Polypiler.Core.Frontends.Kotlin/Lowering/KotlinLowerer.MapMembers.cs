@@ -21,7 +21,7 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The members of a sorted map that read it as a whole, or empty it, and give no way to put a key: a map of the module answers them as the <c>TreeMap</c> does.</summary>
   private static readonly HashSet<string> _sortedMapReads = new(System.StringComparer.Ordinal) {
-    "size", "isEmpty", "isNotEmpty", "count", "clear", "toString", "values", "keys", "entries", "containsValue", "toMap", "toSortedMap", "toList", "mapValues", "mapKeys", "map", "flatMap",
+    "size", "isEmpty", "isNotEmpty", "count", "clear", "toString", "values", "keys", "entries", "containsValue", "toMap", "toSortedMap", "toList", "mapValues", "mapKeys", "map", "mapNotNull", "flatMap",
     "filter", "filterNot", "filterKeys", "filterValues", "any", "all", "none", "forEach"
   };
 

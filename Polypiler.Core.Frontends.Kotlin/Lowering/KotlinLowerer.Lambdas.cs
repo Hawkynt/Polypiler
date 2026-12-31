@@ -502,7 +502,7 @@ internal sealed partial class KotlinLowerer {
       // A safe call is the call of the map its receiver holds, which the safe call lowers (#2798).
       case "mapValues" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { } probed && (probed.IsOptional ? probed.Underlying! : probed).Kind == IrTypeKind.Map:
         return this.MapValues(member, call, lambda);
-      case "filterKeys" or "filterValues" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { Kind: IrTypeKind.Map }:
+      case "filterKeys" or "filterValues" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { } filtered && (filtered.IsOptional ? filtered.Underlying! : filtered).Kind == IrTypeKind.Map:
         return this.MapFiltered(member, call, lambda);
       case "mapNotNull" when others.Count == 0 && !member.Safe && this.ProbedType(member.Receiver) is { } entries && (entries.IsOptional ? entries.Underlying! : entries).Kind == IrTypeKind.Map:
         return this.MapNotNull(member, call, lambda);
@@ -566,6 +566,9 @@ internal sealed partial class KotlinLowerer {
     var saved = this._pending.ToList();
     this._pending.Clear();
     var map = this.Value(this.Expression(member.Receiver, null));
+    // What the receiver set pending comes before the loop, as in MapValues (#3802).
+    statements.AddRange(this._pending);
+    this._pending.Clear();
     var entry = this.Entry(map.Type.Key!, map.Type.Element!, call);
     var entryType = IrType.Object(entry.Type!);
     var produced = this.InferResult(lambda, [entryType], "mapNotNull");
