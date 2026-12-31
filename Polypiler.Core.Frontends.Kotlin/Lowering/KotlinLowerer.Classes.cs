@@ -522,9 +522,15 @@ internal sealed partial class KotlinLowerer {
         if (property.Mutable)
           throw Refuse(KotlinFrontend.Type, property, $"the var '{property.Name}' with a getter is outside the imported subset");
 
+        // Without a declared type, an expression body's type, as Kotlin reads it, lowered as an initializer is for its type (#4359).
+        var inferredChar = false;
         var getterType = property.Type is { } declaredType ? this.TypeOf(declaredType)
-          : throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has a getter without a declared type, which the frontend does not infer");
+          : property.Getter.Expression is { } expression ? this.InitializerType(container, type, property with { Initializer = expression, Getter = null }, out inferredChar)
+          : throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has a getter with a block body and no declared type, which kotlinc refuses as well");
         this.AddGetter(container, property, getterType, this.OverriddenBy(container, property.Name, property.Modifiers, property));
+        if (inferredChar)
+          this._charGetters.Add(container.Members[property.Name].Getter!);
+
         continue;
       }
 

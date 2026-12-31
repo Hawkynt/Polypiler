@@ -80,7 +80,7 @@ Feature: C++ holds numbers only words are read of in words
     Given the whole-number module "/** @param {number[]} s @param {int32} k */ function mix(s, k) { for (let i = 0; i < 4; i++) s[i] = (s[i] ^ (s[(i + 1) & 3] << 3) ^ k) >>> 0; } export function f(n) { const kept = []; const s = new Array(4); s.fill(0); s[1] = n >>> 0; for (let r = 0; r < 3; r++) { mix(s, r); kept.push([...s]); } return (kept[0][1] / 2 + kept[2][0] / 4 + kept[1][3]) | 0; }"
     When the whole-number module is translated to C++ with "--profile <profile>"
     Then the whole-number C++ contains "std::array<std::uint32_t, 4> s{};"
-    And the whole-number C++ contains "kept.push_back(converted0(s));"
+    And the whole-number C++ contains "kept.push_back(std::vector<double>(s.begin(), s.end()));"
     And "f" of the whole-number C++ gives 340 for 5 and -1073741883 for -1
     And "f" of the whole-number C++ gives -1078396813 for -70000 and 2147483589 for 2147483647
 
