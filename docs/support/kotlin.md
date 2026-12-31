@@ -219,6 +219,7 @@ extension functions and properties of the module's and the library's types,
 extension functions declared in a class or an object, with the instance and the receiver both in reach, the receiver first
 (#4301; none that overrides another),
 and `object` expressions with the values they capture (#2368),
+also as the value of a property of a class, an object, a companion or the file, with the instance of the class around in reach (#3383),
 operator functions of the module's classes (`a[i, j]` and `a[i, j] = v` through `get`/`set`,
 `+ - * / %`,
 unary `-`/`+`/`!`,
