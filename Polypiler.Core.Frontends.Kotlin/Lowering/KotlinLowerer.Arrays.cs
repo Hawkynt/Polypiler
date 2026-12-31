@@ -159,8 +159,9 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// The members of an array (#2582), as kotlin.collections defines them on the JVM: emptiness, copies
-  /// of the whole, of a length and of a range, <c>copyInto</c>, the elements at an index or the first
-  /// and last, the largest, the smallest and the sum of numbers, <c>toList</c> and <c>contentEquals</c>.
+  /// of the whole, of a length and of a range, <c>copyInto</c>, <c>reverse</c>, the elements at an index
+  /// or the first and last, the largest, the smallest and the sum of numbers, <c>toList</c> and
+  /// <c>contentEquals</c>.
   /// </summary>
   private IrExpr ArrayMethod(string name, IrExpr receiver, KCall call) {
     var type = receiver.Type;
@@ -191,6 +192,8 @@ internal sealed partial class KotlinLowerer {
         return new IrCall(this.ArrayCopyOfRange(type), type, [receiver, Int(0), Int(1)]);
       case ("copyInto", >= 1 and <= 4) when numbers:
         return this.CopyInto(receiver, call);
+      case ("reverse", 0) when call.Trailing is null:
+        return this.ArrayReverse(receiver);
       case ("getOrNull", 1) when element.IsOptionalUnderlying: {
         var array = this.Once(receiver, "array");
         var index = this.Once(Int(0), "index");
@@ -278,6 +281,35 @@ internal sealed partial class KotlinLowerer {
     var end = Int(bound[3], new IrArrayLength(source));
     this._pending.Add(new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ArrayCopy, IrType.Void, [source, start, destination, offset, new IrBinary(IrBinaryOp.Subtract, end, start)])));
     return destination;
+  }
+
+  /// <summary>
+  /// <c>a.reverse()</c> of an array (#4380): the elements swapped towards the middle, in the array
+  /// itself, so an alias of it and a function given it see the new order; an empty or a one-element
+  /// array keeps its order. It gives no value, as Kotlin's does not.
+  /// </summary>
+  private IrExpr ArrayReverse(IrExpr receiver) {
+    var type = receiver.Type;
+    var name = this.Helper($"reverse {type}", IrType.Void, [new IrLocal("array", type)], parameters => {
+      var array = Local(parameters[0]);
+      var (low, high) = (new IrLocal("low", IrType.I32), new IrLocal("high", IrType.I32));
+      var held = new IrLocal("held", type.Element!);
+      return [
+        new IrDeclare(low, Integer(0)),
+        new IrDeclare(high, new IrBinary(IrBinaryOp.Subtract, new IrArrayLength(array), Integer(1))),
+        new IrFor(new IrBinary(IrBinaryOp.Less, Local(low), Local(high)),
+          new IrBlock([
+            new IrDeclare(held, new IrArrayLoad(array, Local(low))),
+            new IrStore(array, Local(low), new IrArrayLoad(array, Local(high))),
+            new IrStore(array, Local(high), Local(held))
+          ]),
+          new IrBlock([
+            new IrAssign(low, new IrBinary(IrBinaryOp.Add, Local(low), Integer(1))),
+            new IrAssign(high, new IrBinary(IrBinaryOp.Subtract, Local(high), Integer(1)))
+          ]))
+      ];
+    });
+    return new IrCall(name, IrType.Void, [this.Once(receiver, "array")]);
   }
 
   /// <summary>

@@ -80,6 +80,8 @@ the everyday members of `String` and of the arrays of numbers (`trim` over Kotli
 `copyInto`,
 `getOrElse`,
 `sum` …, #2582),
+`reverse()` of an array, `Array<T>` and the primitive arrays alike, swapping its elements in place
+(#4380; not `reverse(fromIndex, toIndex)`, `MutableList.reverse()` or `reversedArray()`),
 string templates,
 objects and companions (#2337),
 properties whose initializers read the statics of the companion or the outer object declared after them (#2595),
