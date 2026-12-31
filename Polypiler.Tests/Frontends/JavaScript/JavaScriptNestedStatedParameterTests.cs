@@ -129,6 +129,32 @@ public sealed class JavaScriptNestedStatedParameterTests {
   [TestCase("/** @param {Unknown} v @returns {number} r */ function g(v) { return v + 1; }", "return g(k);", 4.0)]
   public void WhatACallPasses_ComesBeforeTheComment(string nested, string body, double node) => AssertOf3(nested, body, node);
 
+  /// <summary>
+  /// Equivalence classes of the null a call through a function value passes a function of the file for a stated array (#2396, #4004): the
+  /// literal and a variable that may hold it, tested by <c>===</c> and by truth. The parameter kept no null, so the test for it threw.
+  /// </summary>
+  [TestCase("const g = k % 2 ? counted : tested; return g(null) * 10 + g([new P(k)]);", 3, 71.0)]
+  [TestCase("const g = k % 2 ? counted : tested; return g(null) * 10 + g([new P(k)]);", 2, 92.0)]
+  [TestCase("const g = k % 2 ? counted : tested; const a = k > 2 ? null : [new P(1)]; return g(a) * 10 + counted(a);", 1, 11.0)]
+  [TestCase("const g = k % 2 ? counted : tested; const a = k > 2 ? null : [new P(1)]; return g(a) * 10 + counted(a);", 4, 97.0)]
+  public void NullForAStatedArray_ThroughAFunctionValue_IsNull(string body, int k, double node) {
+    var result = Import($$"""
+      class P { constructor(x) { this.x = x; } }
+      /** @param {P[]} a @returns {number} r */
+      function counted(a) { return a === null ? 7 : a.length; }
+      /** @param {P[]} a @returns {number} r */
+      function tested(a) { return a ? a.length + 1 : 9; }
+      /** @param {int32} k @returns {number} result */
+      export function f(k) { {{body}} }
+      """);
+    Assert.That(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", result.Diagnostics));
+    var module = result.Module!;
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var compiled = GeneratedCSharp.Compile(LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content, false);
+    Assert.That(System.Convert.ToDouble(IrInterpreter.Call(module, "f", [k])), Is.EqualTo(node));
+    Assert.That(System.Convert.ToDouble(compiled.Method("f").Invoke(null, [k])), Is.EqualTo(node));
+  }
+
   /// <summary>Error path: a literal of numbers where a function of the file or a method states an array of a class stays refused, by name.</summary>
   [TestCase("/** @param {P[]} a @returns {number} r */ function g(a) { return a.length; }", "g([1])")]
   [TestCase("class Q { /** @param {P[]} a @returns {number} r */ g(a) { return a.length; } }", "new Q().g([1])")]
