@@ -394,33 +394,43 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(name, target, [source, .. java ? (IrExpr[])[Integer(capacity)] : []]);
   }
 
+  /// <summary>Whether the files write <c>LinkedHashSet</c> or <c>linkedSetOf</c>, without which no expression is of that type.</summary>
+  public bool NamesLinkedHashSet { get; init; }
+
+  /// <summary>
+  /// Whether an expression is a call of the library that makes a new collection and gives it as a <c>List</c> or a <c>Set</c>,
+  /// so surely no <c>LinkedHashSet</c>: the IR has one type for every set in the order of insertion.
+  /// </summary>
+  private static bool IsMadeByTheLibrary(KExpression? made) {
+    var maker = made is KCall { Callee: var callee } ? callee switch { KName name => name.Name, KMember member => member.Name, _ => null } : null;
+    return maker is not (null or "linkedSetOf") && _freshCollections.Contains(maker);
+  }
+
   /// <summary>
   /// <c>xs.reversed()</c> of a list or a set (#4370): a new list of the elements in the reverse order of
-  /// iteration, a list read from its last index down, a set's elements each put first.
+  /// iteration, a list read from its last index down, a set through a list of its elements.
   /// </summary>
-  private IrExpr Reversed(IrExpr source) {
-    var target = IrType.List(source.Type.Element!);
-    var name = this.Helper($"reversed {source.Type}", target, [new IrLocal("source", source.Type)], parameters => {
-      var made = new IrLocal("made", target);
-      var items = Local(parameters[0]);
-      IrStmt walk;
-      if (source.Type.IsList) {
-        var index = new IrLocal("index", IrType.I32);
-        walk = new IrBlock([
-          new IrDeclare(index, new IrBinary(IrBinaryOp.Subtract, Count(items), Integer(1))),
-          new IrFor(new IrBinary(IrBinaryOp.GreaterOrEqual, Local(index), Integer(0)),
-            new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(made), Get(items, Local(index))]))]),
-            new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Subtract, Local(index), Integer(1)))]))
-        ]);
-      } else {
-        var item = new IrLocal("element", source.Type.Element!);
-        walk = new IrForEachCollection(items, EnumerationMode.Checked, item, null,
-          new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListInsert, IrType.Void, [Local(made), Integer(0), Local(item)]))]));
-      }
+  private IrExpr Reversed(IrExpr source, KCall call) {
+    // LinkedHashSet has a reversed() of its own since JDK 21, a view of the set, which Kotlin calls instead of the library's.
+    if (!source.Type.IsList && this.NamesLinkedHashSet && !IsMadeByTheLibrary((call.Callee as KMember)?.Receiver))
+      throw Refuse(KotlinFrontend.Memory, call, "reversed() of a set that may be a LinkedHashSet is outside the imported subset: the JDK gives a view that follows the set; copy the elements first, s.toList().reversed()");
 
-      return [new IrDeclare(made, new IrCollection(IrCollectionOp.ListNew, target, [])), walk, new IrReturn(Local(made))];
+    var target = IrType.List(source.Type.Element!);
+    var list = source.Type.IsList ? source : this.Copy(source, target);
+    var name = this.Helper($"reversed {target}", target, [new IrLocal("source", target)], parameters => {
+      var made = new IrLocal("made", target);
+      var index = new IrLocal("index", IrType.I32);
+      var items = Local(parameters[0]);
+      return [
+        new IrDeclare(made, new IrCollection(IrCollectionOp.ListNew, target, [])),
+        new IrDeclare(index, new IrBinary(IrBinaryOp.Subtract, Count(items), Integer(1))),
+        new IrFor(new IrBinary(IrBinaryOp.GreaterOrEqual, Local(index), Integer(0)),
+          new IrBlock([new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(made), Get(items, Local(index))]))]),
+          new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Subtract, Local(index), Integer(1)))])),
+        new IrReturn(Local(made))
+      ];
     });
-    return new IrCall(name, target, [source]);
+    return new IrCall(name, target, [list]);
   }
 
   /// <summary>
@@ -1057,7 +1067,7 @@ internal sealed partial class KotlinLowerer {
       case ("distinct", 0) when !type.IsMap():
         return this.Distinct(receiver);
       case ("reversed", 0) when !type.IsMap():
-        return this.Reversed(receiver);
+        return this.Reversed(receiver, call);
       case ("sum", 0) when !type.IsMap() && call.Trailing is null && (element.IsSigned || element.IsFloat):
         return this.CollectionSum(receiver);
       case ("toSet" or "toMutableSet", 0) when !type.IsMap():
