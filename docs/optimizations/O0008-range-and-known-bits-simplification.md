@@ -7,7 +7,9 @@
 >
 > Another part runs in the JVM backend ([#3666](https://github.com/Hawkynt/Polypiler/issues/3666)): a comparison with the [length of a local array or list](#known-lengths-on-the-jvm) that is always the same. `--opt none` switches it off too.
 >
-> The Go backend asks the same of arrays ([#3923](https://github.com/Hawkynt/Polypiler/issues/3923)): `state[i] = t` for `if uint32(len(state)) > uint32(i) { state[i] = t }` of an array made with 16 elements in a loop up to 16. The length of a parameter follows from the calls where nothing else reaches the function. Lists, and arrays and lists in fields, count as well ([#3927](https://github.com/Hawkynt/Polypiler/issues/3927)), up to the next statement that may replace or resize them, itself or in a function it calls. The comparison stays where the array or the list may be `null`. `--opt none` switches it off as well.
+> The Go backend asks the same of arrays ([#3923](https://github.com/Hawkynt/Polypiler/issues/3923)): `state[i] = t` for `if uint32(len(state)) > uint32(i) { state[i] = t }` of an array made with 16 elements in a loop up to 16. The length of a parameter follows from the calls where nothing else reaches the function. Lists, and arrays and lists in fields, count as well ([#3927](https://github.com/Hawkynt/Polypiler/issues/3927)), up to the next statement that may replace or resize them, itself or in a function it calls. The comparison stays where the array or the list may be `null`. `--opt none` switches it off as well. A store into a list, which appends at its length, loses its test where the list never grows, `w[i] = t`, or is filled from its start, `w = append(w, t)` ([#4154](https://github.com/Hawkynt/Polypiler/issues/4154)).
+>
+> It leaves out tests of an index the loop has answered as well ([#4246](https://github.com/Hawkynt/Polypiler/issues/4246)): `i >= 0 && i < length`, which `s.charCodeAt(i)` asks for its `NaN`, and `i < length` for a held length. Each side is asked alone, so `s.charCodeAt(i + 1)` keeps the end. The condition of a loop, and a test whose operands call or may trap, stay.
 
 ## What it does
 

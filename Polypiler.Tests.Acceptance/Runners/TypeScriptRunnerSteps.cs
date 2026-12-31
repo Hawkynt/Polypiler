@@ -151,6 +151,8 @@ public sealed class TypeScriptRunnerSteps : IDisposable {
     this._limits = RunnerTesting.Limits(wallTime: TimeSpan.FromSeconds(3));
     this._input = TypeScriptRunnerCaseTests.FixtureInput(file, export, "() -> void");
     this._compiled = this.Runner.Compile(this._input);
+    // A build that failed leaves no directory, and the call would report that as PLY1995 (#2878).
+    Assert.That(this._compiled.Outcome, Is.EqualTo(RunOutcome.Completed), () => string.Join("\n", this._compiled.Diagnostics.Select(diagnostic => $"{diagnostic}: {diagnostic.Cause}")));
   }
 
   [When(@"^ExecuteFunction runs " + StepText.Quoted + " on the empty tuple$")]

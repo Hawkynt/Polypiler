@@ -11,12 +11,13 @@ namespace Polypiler.Core.Frontends.CSharp;
 
 /// <summary>
 /// Value tuples (#3105). The names of the elements are no part of the type, so every list of element
-/// types is one struct of the module, whose fields take the names the sources agree on.
+/// types is one struct of the module, whose fields take the names the sources agree on. A tuple with an
+/// element no struct of the IR holds, a text or a list, is an object of a sealed class (<c>Lowering.HeldTuples.cs</c>).
 /// </summary>
 internal sealed partial class Lowering {
 
-  /// <summary>The structs made for tuple types, by the types of their elements.</summary>
-  private readonly List<(IReadOnlyList<IrType> Elements, IrStructType Type)> _tuples = [];
+  /// <summary>The structs and classes made for tuple types, by the types of their elements.</summary>
+  private readonly List<(IReadOnlyList<IrType> Elements, IrType Type)> _tuples = [];
 
   /// <summary>The tuple types the sources write with a name for an element.</summary>
   private readonly List<INamedTypeSymbol> _namedTuples = [];
@@ -52,26 +53,34 @@ internal sealed partial class Lowering {
 
   private static bool IsTupleElement(ISymbol? symbol) => symbol is IFieldSymbol { ContainingType.IsTupleType: true };
 
-  /// <summary>The struct a tuple type is, or <see langword="null"/> for any other type.</summary>
+  /// <summary>The struct or the class a tuple type is, or <see langword="null"/> for any other type.</summary>
   private IrType? TupleType(ITypeSymbol? type, SyntaxNode node) {
     if (type is not INamedTypeSymbol { IsTupleType: true } tuple)
       return null;
 
     var elements = tuple.TupleElements.Select(element => this.Map(element.Type, node)).ToList();
-    if (elements.FirstOrDefault(element => !IsElement(element)) is { } other)
-      throw new UnsupportedException(node, $"a tuple with an element of the type {other}");
+    if (this._tuples.FirstOrDefault(made => made.Elements.SequenceEqual(elements)).Type is { } known)
+      return known;
 
-    if (this._tuples.FirstOrDefault(made => made.Elements.SequenceEqual(elements)).Type is not { } declared) {
-      var names = this.ElementNames(tuple);
-      declared = new IrStructType(this.TupleName(elements), [.. elements.Select((element, index) => new IrField(names[index], element, !this._writesTuples))]) { IsEquatable = !this._refersToTuples && elements.All(IsExact) };
-      this._tuples.Add((elements, declared));
+    var names = this.ElementNames(tuple);
+    IrType made;
+    if (elements.All(IsElement)) {
+      var declared = new IrStructType(this.TupleName(elements), [.. elements.Select((element, index) => new IrField(names[index], element, !this._writesTuples))]) { IsEquatable = !this._refersToTuples && elements.All(IsExact) };
       this._types.Add(declared);
+      made = IrType.Struct(declared);
+    } else {
+      made = this.HeldTuple(elements, names, node);
     }
 
-    return IrType.Struct(declared);
+    this._tuples.Add((elements, made));
+    return made;
+  }
 
-    static bool IsElement(IrType element) => IsValue(element) || element is { IsArray: true, Element: { } item } && IsValue(item);
-    static bool IsValue(IrType element) => element.IsNumeric || element.IsStruct || element.Representation == IrType.Bool;
+  /// <summary>Whether a struct of the IR holds an element of a type.</summary>
+  private static bool IsElement(IrType element) {
+    return IsValue(element) || element is { IsArray: true, Element: { } item } && IsValue(item);
+
+    static bool IsValue(IrType type) => type.IsNumeric || type.IsStruct || type.Representation == IrType.Bool;
   }
 
   /// <summary>Whether <c>==</c> of C# compares two values as the equality of a struct does, which it does not do with a NaN and with arrays.</summary>
@@ -101,22 +110,31 @@ internal sealed partial class Lowering {
     return name;
   }
 
-  /// <summary>The field of the struct of a tuple an element is, by the position its name <c>Item1</c>, <c>Item2</c>, … states.</summary>
-  private IrField TupleField(IFieldSymbol element, SyntaxNode node)
-    => this.Map(element.ContainingType, node).StructType!.Fields[int.Parse(element.CorrespondingTupleField!.Name.AsSpan("Item".Length), CultureInfo.InvariantCulture) - 1];
+  /// <summary>Whether a type is one made for a tuple type, a struct or a class.</summary>
+  private bool IsTuple(IrType type) => this._tuples.Exists(made => made.Type == type);
 
-  /// <summary><c>(x, y)</c>: the struct made of its elements, each converted to the type the element has where the literal stands.</summary>
+  /// <summary>The fields of the struct or the class of a tuple, one per element.</summary>
+  private static IReadOnlyList<IrField> TupleFields(IrType type) => type.Declaration!.Fields;
+
+  /// <summary>The field of a tuple an element is, by the position its name <c>Item1</c>, <c>Item2</c>, … states.</summary>
+  private IrField TupleField(IFieldSymbol element, SyntaxNode node)
+    => TupleFields(this.Map(element.ContainingType, node))[int.Parse(element.CorrespondingTupleField!.Name.AsSpan("Item".Length), CultureInfo.InvariantCulture) - 1];
+
+  /// <summary><c>(x, y)</c>: the struct or object made of its elements, each converted to the type the element has where the literal stands.</summary>
   private IrExpr TupleValue(TupleExpressionSyntax literal, ITypeSymbol? target) {
     var type = this.Map(target, literal);
     var made = this.TupleOf(literal, type.Underlying ?? type, argument => this.Value(argument));
     return type.IsOptional ? new IrSome(made) : made;
   }
 
-  private IrStructNew TupleOf(TupleExpressionSyntax literal, IrType type, Func<ExpressionSyntax, IrExpr> value, bool trap = false)
-    => new(type, [.. literal.Arguments.Select((argument, index) => this.Converted(value(argument.Expression), type.StructType!.Fields[index].Type, trap))]);
+  private IrExpr TupleOf(TupleExpressionSyntax literal, IrType type, Func<ExpressionSyntax, IrExpr> value, bool trap = false)
+    => MadeTuple(type, [.. literal.Arguments.Select((argument, index) => this.Converted(value(argument.Expression), TupleFields(type)[index].Type, trap))]);
+
+  private static IrExpr MadeTuple(IrType type, IReadOnlyList<IrExpr> values)
+    => type.ClassType is { } held ? new IrNew(type, held.Constructors[0], values) : new IrStructNew(type, values);
 
   /// <summary><c>((byte, byte))(x, y)</c>: each element converted from the type it has itself, which traps in a checked context.</summary>
-  private IrStructNew TupleCast(TupleExpressionSyntax literal, IrType type, bool trap) {
+  private IrExpr TupleCast(TupleExpressionSyntax literal, IrType type, bool trap) {
     return this.TupleOf(literal, type, Own, trap);
 
     IrExpr Own(ExpressionSyntax element) {
@@ -133,7 +151,7 @@ internal sealed partial class Lowering {
   /// elements one after the other in front of the statement; <see langword="null"/> for any other value.
   /// </summary>
   private IrExpr? TupleInFront(ExpressionSyntax value, List<IrStmt> into) {
-    if (Bare(value) is not TupleExpressionSyntax literal || !this.TakesStep(literal) || this.Map(model.GetTypeInfo(literal).ConvertedType, literal) is not { IsStruct: true } type)
+    if (Bare(value) is not TupleExpressionSyntax literal || !this.TakesStep(literal) || this.Map(model.GetTypeInfo(literal).ConvertedType, literal) is not { IsOptional: false } type)
       return null;
 
     var outer = this._moving;
@@ -149,9 +167,10 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>A tuple converted to one of other element types, element by element; the tuple is evaluated once.</summary>
-  private IrStructNew ConvertedTuple(IrExpr tuple, IrType type, bool trap) {
+  private IrExpr ConvertedTuple(IrExpr tuple, IrType type, bool trap) {
     var (first, again) = this.Bound(tuple);
-    return new(type, [.. tuple.Type.StructType!.Fields.Zip(type.StructType!.Fields, (from, to) => this.Converted(new IrFieldLoad(ReferenceEquals(from, tuple.Type.StructType.Fields[0]) ? first : again, from), to.Type, trap))]);
+    var fields = TupleFields(tuple.Type);
+    return MadeTuple(type, [.. fields.Zip(TupleFields(type), (from, to) => this.Converted(new IrFieldLoad(ReferenceEquals(from, fields[0]) ? first : again, from), to.Type, trap))]);
   }
 
   /// <summary>

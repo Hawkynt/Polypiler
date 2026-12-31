@@ -3,6 +3,8 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- A test run calls most methods too few times to pay back the instrumented code tiered PGO runs first (#4121). -->
+    <TieredPGO>false</TieredPGO>
     <!-- The code Reqnroll generates for a feature file goes to obj, not next to the feature in tests/. -->
     <ReqnrollUseIntermediateOutputPathForCodeBehind>true</ReqnrollUseIntermediateOutputPathForCodeBehind>
     <!-- Reqnroll names the culture of a feature file ("en"); with invariant globalization, which the

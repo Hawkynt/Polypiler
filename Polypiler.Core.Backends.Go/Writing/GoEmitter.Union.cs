@@ -52,7 +52,9 @@ public static partial class GoEmitter {
       { IsList: true, Element: { } element } => "ListOf" + ReadableName(element),
       { Kind: IrTypeKind.Map } => $"MapOf{ReadableName(type.Key!)}To{ReadableName(type.Element!)}",
       { Kind: IrTypeKind.Set } => "SetOf" + ReadableName(type.Element!),
-      _ => GoNaming.Mixed(GoHelpers.GoName(type), true)
+      { IsNumeric: true } => GoNaming.Mixed(GoHelpers.GoName(type), true),
+      // A type Go may not have, a variant (#4230): its kind, so that the refusal of the type names it.
+      _ => type.Kind.ToString()
     };
 
     /// <summary>The type of a member of a union written as an interface: the union's name and the member's, <c>Int32OrStringString</c>.</summary>

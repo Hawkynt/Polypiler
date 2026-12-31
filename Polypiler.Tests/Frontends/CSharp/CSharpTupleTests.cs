@@ -161,9 +161,7 @@ public sealed class CSharpTupleTests {
   /// <summary>Test design 7: what is refused, by name.</summary>
   [TestCase("var ((a, b), c) = ((n, 2), 3); return a + b + c;", "a nested deconstruction")]
   [TestCase("(int, int) t = (n, 2); int c; ((_, _), c) = (t, 3); return c;", "a nested deconstruction")]
-  [TestCase("var t = (n, \"x\"); return t.Item1;", "a tuple with an element of the type str")]
-  [TestCase("var t = (n, new List<int>()); return t.Item1;", "a tuple with an element of the type list<i32>")]
-  [TestCase("var t = (n, new string[1] { \"x\" }); return t.Item1;", "a tuple with an element of the type str[]")]
+  [TestCase("var t = (n, (int?)n); return t.Item1;", "a tuple with an element of the type i32?")]
   [TestCase("var t = (n, 2.0); return t == (1, 2.0) ? 1 : 0;", "EqualsExpression on Tuple_i32_f64 and Tuple_i32_f64")]
   [TestCase("static void R(ref int x) => ++x; var t = (A: n, B: 2); R(ref t.A); return t == (2, 2) ? 1 : 0;", "EqualsExpression on Tuple_i32_i32 and Tuple_i32_i32")]
   [TestCase("var t = (n, 2); return t.GetHashCode();", "(int n, int).GetHashCode")]

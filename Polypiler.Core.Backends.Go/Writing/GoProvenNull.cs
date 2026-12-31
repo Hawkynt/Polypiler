@@ -7,7 +7,7 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Backends.Go;
 
 /// <summary>
-/// Which reads of a string, an array or an object (#3855) of a function are known not to give <c>null</c> (#2965): behind a
+/// Which reads of a string, an array, an object (#3855) or an optional value (#4229) of a function are known not to give <c>null</c> (#2965): behind a
 /// test for <c>null</c>, or behind a read that would have trapped on it. A place is a variable, a field of a
 /// variable, a global, or the element of an array of strings in one of these at an index of variables and
 /// constants (#3123); what may write it takes the knowledge away again: an assignment, a store to the field
@@ -69,7 +69,7 @@ internal sealed class GoProvenNull {
     this.Block(function.Body, new([], false));
   }
 
-  private static bool IsTracked(IrType type) => type.IsString || type.IsArray || type.IsObject;
+  private static bool IsTracked(IrType type) => type.IsString || type.IsArray || type.IsObject || type.IsOptional;
 
   /// <summary>Whether a node may run code that writes a field or a global.</summary>
   private static bool Calls(IrExpr node) => node is IrCall or IrMethodCall or IrInvoke or IrNew or IrSequence or IrCursor or IrAwait or IrAsync or IrHost or IrForeignCall or IrBlockValue or IrGenericEquals or IrGenericCompare;
@@ -129,7 +129,7 @@ internal sealed class GoProvenNull {
 
   /// <summary>Whether a value just walked is never <c>null</c>, whatever the module does.</summary>
   private bool IsValue(IrExpr value) => value switch {
-    IrStrConst or IrConstRef or IrNewArray or IrIntrinsic or IrNew => true,
+    IrStrConst or IrConstRef or IrNewArray or IrIntrinsic { Type.IsOptional: false } or IrNew or IrSome => true,
     IrCast cast => this.IsValue(cast.Value),
     IrCollection { Op: IrCollectionOp.ListCopyToArray } => true,
     IrConditional choice => this.IsValue(choice.WhenTrue) && this.IsValue(choice.WhenFalse),
@@ -171,6 +171,13 @@ internal sealed class GoProvenNull {
         this.Know(test.Value, given);
         return (state.Copy(), given);
       }
+      // The test of an optional for any missing value it may hold; one for null alone leaves undefined.
+      case IrIsNone { Value: var optional, Missing: var missing } when missing == IrMissing.None || missing == optional.Type.Missing: {
+        this.Expression(optional, state);
+        var given = state.Copy();
+        this.Know(optional, given);
+        return (state.Copy(), given);
+      }
       // The null test of an object (#3855).
       case IrReferenceEquals { Left: var left, Right: var right } when left is IrNull != right is IrNull && (left is IrNull ? right : left) is { Type.IsObject: true } tested: {
         this.Expression(tested, state);
@@ -192,7 +199,7 @@ internal sealed class GoProvenNull {
   /// <summary>Walks an expression in the order it is evaluated, changing what is known on the way.</summary>
   private void Expression(IrExpr expression, State state) {
     switch (expression) {
-      case IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } or IrUnary { Op: IrUnaryOp.LogicalNot } or IrIsNull: {
+      case IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr } or IrUnary { Op: IrUnaryOp.LogicalNot } or IrIsNull or IrIsNone { Missing: IrMissing.None }: {
         var (holds, fails) = this.Condition(expression, state);
         Become(state, holds.Meet(fails));
         return;
@@ -240,6 +247,7 @@ internal sealed class GoProvenNull {
     IReadOnlyList<IrExpr> read = expression switch {
       IrArrayLoad load => [load.Array],
       IrArrayLength length => [length.Array],
+      IrUnwrap unwrap => [unwrap.Value],
       IrIntrinsic { Op: not (IrIntrinsicOp.StrEquals or IrIntrinsicOp.ArrayOf) } operation => operation.Arguments,
       _ => []
     };

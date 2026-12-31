@@ -73,7 +73,7 @@ internal sealed partial class KotlinLowerer {
         constants[at] = this.Probe(() => {
           try {
             var pending = this._pending.Count;
-            var value = this.Default(signature, at, values, receiver);
+            var value = this.Default(signature, at, values, receiver, this._dispatch);
             return value is IrConst or IrStrConst or IrNone or IrNull && this._pending.Count == pending ? value : null;
           } catch (KotlinRefusal) {
             return null;
@@ -129,7 +129,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Starts a function with the receiver and the parameters of a signature in scope; the receiver as a value, or <see langword="null"/> for none.</summary>
   private (IrExpr? Receiver, List<IrLocal> Own) BindDefaults(Signature signature) {
     var (parameters, own) = this.BindFunction(signature);
-    return (parameters.Count > own.Count ? new IrLocalRef(parameters[0]) : null, own);
+    return (parameters.Count > own.Count ? new IrLocalRef(this._this!) : null, own);
   }
 
   /// <summary>
@@ -141,12 +141,13 @@ internal sealed partial class KotlinLowerer {
   private IrFunction OverloadFunction(Overload overload, (IrExpr? Receiver, List<IrLocal> Own) bound) {
     var signature = overload.Of;
     var (receiver, own) = bound;
+    var dispatch = this._dispatch;
     var values = new IrExpr?[own.Count];
     for (var index = 0; index < overload.Kept; ++index)
       values[index] = new IrLocalRef(own[index]);
 
     for (var index = overload.Kept; index < own.Count; ++index) {
-      var value = this.Default(signature, index, values, receiver);
+      var value = this.Default(signature, index, values, receiver, dispatch);
       if (value is IrConst or IrStrConst or IrNone or IrNull || index == own.Count - 1) {
         values[index] = value;
         continue;
@@ -157,12 +158,12 @@ internal sealed partial class KotlinLowerer {
       values[index] = new IrLocalRef(temporary);
     }
 
-    var call = this.Invoke(signature, receiver, [.. values.Select(value => value!)], signature.Declaration);
+    var call = this.Invoke(signature, receiver, [.. values.Select(value => value!)], signature.Declaration, dispatch is null ? null : new IrLocalRef(dispatch));
     var body = new List<IrStmt>();
     this.Flush(body);
     body.Add(signature.Result == IrType.Void ? new IrExprStmt(call) : new IrReturn(call));
     body.InsertRange(0, this._flags.Select(flag => (IrStmt)new IrDeclare(flag, new IrConst(IrType.Bool, 0))));
-    IReadOnlyList<IrLocal> parameters = [.. receiver is IrLocalRef { Local: var self } ? [self] : (IrLocal[])[], .. own.Take(overload.Kept)];
+    IReadOnlyList<IrLocal> parameters = [.. dispatch is null ? (IrLocal[])[] : [dispatch], .. receiver is IrLocalRef { Local: var self } ? [self] : (IrLocal[])[], .. own.Take(overload.Kept)];
     return new IrFunction(overload.IrName, true, signature.Result, parameters, [.. this._locals], new IrBlock(body)) { OverloadOf = signature.IrName };
   }
 

@@ -109,6 +109,9 @@ internal sealed partial class Lowering {
   /// hands its parameter on; <see langword="null"/> for any other expression and for a text .NET refuses.
   /// </summary>
   private static byte[]? Decoded(BoundModel semantics, ExpressionSyntax expression) {
+    if (Encoded(semantics, expression) is { } encoded)
+      return encoded;
+
     if (Bare(expression) is not InvocationExpressionSyntax { ArgumentList.Arguments: [{ } argument] } invocation
         || semantics.GetSymbolInfo(invocation).Symbol is not IMethodSymbol method
         || semantics.GetConstantValue(argument.Expression) is not { HasValue: true, Value: string text })

@@ -216,6 +216,10 @@ public static partial class CSharpEmitter {
       if (type.StaticFields.Any(this.InitializedGlobals.Contains))
         members.Add(new CsConstructor(["static"], name, [], new CsBlock([new CsExpressionStatement(new CsInvocation(new CsName("global::System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor"),
           [new CsMemberAccess(new CsTypeOf(new CsType(this._class)), "TypeHandle")]))])));
+      // The one instance is made when the class is first used and not before, as Kotlin makes an object's (#3879):
+      // a static constructor keeps the runtime from initializing the class early (beforefieldinit).
+      else if (type.Instance is not null)
+        members.Add(new CsConstructor(["static"], name, [], new CsBlock([])));
 
       var positional = type.IsRecord && this.Has(CSharpFeature.Record) && this._table.HasApi("IsExternalInit", this._profile) ? this.Positional(type, functions) : null;
       foreach (var field in type.Fields.Where(field => (type.PropertyOf(field) is null || !this.Auto(field)) && !this.WriteOnly(field)))

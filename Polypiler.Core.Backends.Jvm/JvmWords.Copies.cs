@@ -95,9 +95,9 @@ internal static partial class JvmWords {
       var inside => inside
     };
 
-    /// <summary>The call of the function in place of its copy, with the numbers the words were taken from.</summary>
+    /// <summary>The call of the function in place of its copy, with the numbers the words were taken from. The object may be one of a class that inherits the method.</summary>
     private IrExpr Back(IrCall call, IrFunction function) {
-      IrExpr[] arguments = [.. call.Arguments.Zip(function.Parameters, (argument, parameter) => argument.Type == parameter.Type ? argument : Whole(argument))];
+      IrExpr[] arguments = [.. call.Arguments.Zip(function.Parameters, (argument, parameter) => parameter.Type.IsBigInt && !argument.Type.IsBigInt ? Whole(argument) : argument)];
       IrExpr back = !methods.TryGetValue(function.Name, out var method) ? new IrCall(function.Name, function.ReturnType, arguments) { Origins = call.Origins }
         : method.IsStatic ? new IrMethodCall(function.ReturnType, method, null, arguments) { Origins = call.Origins }
         : new IrMethodCall(function.ReturnType, method, arguments[0], arguments[1..]) { Origins = call.Origins };

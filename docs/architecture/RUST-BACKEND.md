@@ -41,7 +41,10 @@ lines measures its last line from the cast's column and goes on a line of its ow
 an operator and the root of a chain keep what follows the whole in their width, the `;` of a `let` or the `,` of an argument
 (`flatten`, `format_root`); the one call of a `vec![...]` too wide for a call's arguments opens as a nested call does;
 short elements fill a line by the columns their characters take, two of a wide one and none of a combining mark
-(`unicode_str_width`); a value whose first line would pass the width after the head of a `let` goes on the next line
+(`unicode_str_width`); so do the arguments of a function's or a method's call too wide for its line where every one is simple
+(a literal, a path of one segment, or a borrow, a prefix operator, a cast, a field, a `?` or an index of such) and none is wider
+than a short element (`is_every_expr_simple`, #4092); a `vec![...]` of several elements, an `if` or a `match` that is the one
+argument of a call that must take several lines opens on the call's line, its elements or blocks below (#4092); a value whose first line would pass the width after the head of a `let` goes on the next line
 where that line holds it (`choose_rhs`); a `vec![value; count]` as the argument of a call too wide for one goes over
 several lines, its count within a call's width less an indentation; a method chain that ends in `?` has two columns less
 than its length.
@@ -79,7 +82,8 @@ name escapes as a raw identifier (`r#gen`). A method of the source named as a me
 through a trait of the prelude or a derive - `clone`, `clone_from`, `clone_into`, `to_owned`, `as_ref`, `borrow`,
 `borrow_mut`, `into`, `try_into`, `type_id`, `eq`, `ne` - keeps its name and is called by its path, `Shake256::clone(&base)`:
 `base.clone()` would find `Rc::clone` before the object's own method and share the object where the source copies it
-(the SHAKE256 sponge of asymmetric/hawk.js, #3223). The MSRV decides the rows of `RustCapabilities`:
+(the SHAKE256 sponge of asymmetric/hawk.js, #3223). So is `drop`, where `h.drop()` would find `Rc`'s destructor and
+rustc refuses it (E0040, #4175); a plain struct has none and keeps `h.drop()`, a free function `drop` its name. The MSRV decides the rows of `RustCapabilities`:
 
 | Row | Since | Without it |
 | --- | --- | --- |
@@ -117,7 +121,8 @@ nanoseconds of `SystemTime::now()` since `UNIX_EPOCH`, negative before it.
 | `Divide`, `Remainder` of integers | `ply_div_<t>(a, b)`, `ply_rem_<t>(a, b)`: `panic!("DivideByZero")` on 0, then `checked_div`/`checked_rem` with `IntegerOverflow`; `a / 7` where the divisor is a constant other than 0 and -1 |
 | `ShiftLeft`, `ShiftRight`, `ShiftRightLogical` | `a.wrapping_shl(n as u32)`, `wrapping_shr`, which mask the count as the IR does; a logical shift of a signed value `(a as u32).wrapping_shr(n as u32) as i32` |
 | `Negate`, `BitNot`, `LogicalNot` | `a.wrapping_neg()` (`-a` for floating point), `!a`, `!c` - a negated comparison of integers turned around (`a >= b`) |
-| arithmetic and comparisons of floating point | the operators; a compound assignment where clippy's `assign_op_pattern` asks |
+| arithmetic and comparisons of floating point | the operators; a compound assignment where clippy's `assign_op_pattern` asks, also where the variable or the element is the right operand of `+` or `*` and the other operand has no effect (`lo[0] = a + b + lo[0]` as `lo[0] += a + b`, #4092) |
+| `And` with every bit of the operand's width set | the other operand, as clippy's `identity_op` asks (`OpCodes.ToQWord`'s `x & 0xFFFFFFFFFFFFFFFFn` on a `u64`, #4092); a mask short of the width stays |
 | conversions between integers | `i64::from(a)` where every value fits (a literal in it, also in the arms of an `if`, carries its type: `u64::from(if c { 1u32 } else { 0u32 })`), `a as u8` wrapping, `u8::try_from(a).expect("IntegerOverflow")` trapping |
 | conversions to and from floating point | `a as f64`, `f64::from(a)` for `f32` to `f64`, `a as i32` saturating (Rust's `as`), `ply_f2i_trap_<t>(a)` trapping; ECMA-262's wrapping `ToInt32`/`ToUint32` (4294967301.0 to 5) the spelling function `ply_rs_f2i_wrap_i32(a)`, `(x.trunc() % 4294967296.0) as i64 as i32`, the IR library's `ToInt32` in Rust's casts (#461) |
 | intrinsics with a method | `rotate_left`, `count_ones`, `leading_zeros`, `trailing_zeros`, `leading_ones` and `trailing_ones` (Rust 1.46), `swap_bytes`, `reverse_bits` (also `swap_bytes().reverse_bits()` for `ReverseBitsInBytes`), `is_power_of_two`, `min`, `max`, `saturating_*`, `checked_abs`, `wrapping_abs`, `sqrt`, `floor`, `ceil`, `trunc`, `round`, `round_ties_even`, `abs`, `mul_add`, `copysign`, `is_nan`, `is_infinite`, `is_finite`, `is_sign_negative`, `is_normal`, `is_subnormal`, `to_bits`, `from_bits` |
@@ -133,6 +138,7 @@ nanoseconds of `SystemTime::now()` since `UNIX_EPOCH`, negative before it.
 | `try`/`finally` around a body that always returns and throws nothing | `let value = 'f0: { … break 'f0 v; };`, the `finally`, then `value` |
 | a read-only table | `static NAME: [u32; N] = […];`, read as `NAME[i as usize]`, borrowed as `&NAME` |
 | an array parameter | `&[T]`, or `&mut [T]` where the function or a callee writes it (#460) |
+| a whole copy of an array lent to a parameter the callee only reads, `instance.Feed(Array.from(block))` | the array itself, `feed(block)`, where it is a variable the function owns or borrows that no field, no shared list and no other argument of the call reaches and that is never null (clippy's `unnecessary_to_owned`, #4092); a copy the callee writes stays one |
 | an array the function makes | `Vec<T>`: `vec![0; n]` (`usize::try_from(n).expect("IntegerOverflow")` for a signed length), `vec![a, b]`, `Vec::new()`; a temporary one only read is an array `[a, b]` |
 | an array result | `Vec<T>`, or the borrow of its parameters, `fn f<'a>(a: &'a [T], b: &'a [T]) -> &'a [T]`, exclusive where a caller writes through it |
 | `a[i]`, `a[i] = v`, `a.Length` | `a[i as usize]` with Rust's own bounds panic as the trap, `a[i as usize] = v` (an index with an effect bound first, since Rust evaluates the value before the place), `a.len() as i32` |
@@ -186,7 +192,7 @@ nanoseconds of `SystemTime::now()` since `UNIX_EPOCH`, negative before it.
 | a global of an object, a collection or a function value (#1422) | a static of each thread, `thread_local! { static ALGORITHMS: RefCell<Rc<RefCell<Vec<Rc<dyn Algorithm>>>>> = RefCell::new(…); }` (an object `RefCell<Option<Rc<T>>>`, `const { RefCell::new(None) }` from Rust 1.59): an `Rc` is no `Send`, so no `static` of the process may hold one, and each thread has module state of its own where .NET has one for the process; read `ALGORITHMS.with(\|algorithms\| algorithms.borrow().clone())`, written `*name.borrow_mut() = v` after the value; a public reader per such global, `pub fn algorithms() -> Vec<Rc<dyn Algorithm>>`, a copy of a collection's elements or the value |
 | the module's initializer (a JavaScript file's top level) | `fn ply_load()`, which runs it once per thread through `PLY_LOADED`, called first by every function that reads or writes module state and by the readers - as .NET runs a static constructor before the state is first used; the flag is set before the initializer runs, so module state it touches itself does not run it again. An initializer that lets an exception out is refused |
 | a collection a field, a global, another collection or array, an optional or a function signature names (a shared collection, #1422) | `Rc<RefCell<Vec<T>>>` - every holder reads and changes the one collection, as .NET's references do; `Rc::new(RefCell::new(vec![a, b]))`, a variable cloned as its `Rc` where a place takes it, a parameter by value; `c.borrow().len()`, `c.borrow()[ply_list_index(i, c.borrow().len())].clone()`, `c.borrow_mut().push(v)` with every operand that may read a collection bound before the exclusive borrow, the position of a removal or an insertion among them, `let at = ply_list_index(i, c.borrow().len()); c.borrow_mut().remove(at);` (#2503); a collection a call or an operation gives, read, stored into, inserted into or removed from at a position, bound once first, `let list = d.r();`, so the bounds check does not run the call again (#4083); a loop over it holds `c.borrow()`, so a change through another holder panics where .NET traps. A collection only variables hold stays the vector one variable owns |
-| a list of objects, of arrays, of shared collections | `Vec<Rc<T>>` (`Vec<Option<Rc<T>>>` where the module puts a value that may be null into a list of the type), `Vec<Vec<T>>` (`Vec<Vec<Vec<u16>>>` of string rows, the key grid of classical/playfair.js, #2812), `Vec<Rc<RefCell<…>>>`; an element cloned out, an array element read in place, `perm.borrow()[ply_list_index(i, len)][d]`; a row of a local list lent to a function that writes it with its position bound first, `{ let at = ply_list_index(j, t.len()); &mut t[at] }` (#2520); a new list filled right after its declaration made of its elements, `vec![a, b]` (clippy's `vec_init_then_push`), an object of a trait converted, `Thing::new(1) as Rc<dyn Base>` |
+| a list of objects, of arrays, of shared collections | `Vec<Rc<T>>` (`Vec<Option<Rc<T>>>` where the module puts a value that may be null into a list of the type), `Vec<Vec<T>>` (`Vec<Vec<Vec<u16>>>` of string rows, the key grid of classical/playfair.js, #2812), `Vec<Rc<RefCell<…>>>`; an element cloned out, an array element read in place, `perm.borrow()[ply_list_index(i, len)][d]`; a row of a shared list a call gives, tested for null or lent, through `ply_list_row(&d.r().borrow(), i)`, which evaluates the list once (#4120); a row of a local list lent to a function that writes it with its position bound first, `{ let at = ply_list_index(j, t.len()); &mut t[at] }` (#2520); a new list filled right after its declaration made of its elements, `vec![a, b]` (clippy's `vec_init_then_push`), an object of a trait converted, `Thing::new(1) as Rc<dyn Base>` |
 | a helper's `collect()` inlined (O0500) where its result is indexed or a method's receiver, `DIGITS.substring(i, i + 2)` of block/frog.js (#2625) | the collected type named, `.collect::<Vec<u16>>()[..]`, as `&collect()` already is |
 | a new array a closure declares and writes, the copy of `new Uint8Array(list)` handed on (#2625) | `let mut t: Vec<u8> = vec![0; n];` inside the closure, whose statements the array analysis of the function does not see |
 | a field's array (#2549) | a variable given it and read while the field is replaced takes it out, `let old = std::mem::take(&mut self.keys);` - also where a direct call of a method replaces it first, a setter whose first touch of the field, itself or through what it calls, is a store of a value that does not touch it (#4081, asymmetric/dilithium.js Verify); a guard of it dropped after its last use, before the field is written (`drop(source);`); a variable given another field's array or a part of a value that is written and read no more holds a copy (`x = out.a.clone();`); a field stepped as a value, `this.buffer[this.pos++]`, stepped where it stands (`let v1 = self.pos; self.pos = v1 + 1.0;`), so it touches no other field (#2563); an element of a shared object's array field stepped as a statement, `++this.counts[s]`, read in a statement of its own before the cell is borrowed to write it (`let old = self.counts.borrow()[s as usize]; self.counts.borrow_mut()[s as usize] = old.wrapping_add(1);`) (#3325); a field's array saved and the field given a value made of it reads the variable there, `self.a = (&saved_a[..]).to_vec();`, so the variable takes the array out (#2563); a call of a function value while a variable names the field's array reaches what the module's function values may - its lambdas' bodies, the functions and methods it makes values, every method of a slot it binds - so the variable keeps the field where none of them touches it, as the absorbers of aead/gimli24.js (12 of 12) and block/xtea.js (2 of 2) (#3013) |
@@ -454,7 +460,13 @@ a function capture:
   writes by a copy of its own - only where the closure is the argument of a call whose callee does
   nothing with it but call it, or is called where it is made (the branch of a conditional that needs
   statements, block/magma.js's key schedule, #2870), so that no one can write the array while the
-  copy lives (any other captured array is refused); one that may be null stays an `Option`. An array
+  copy lives; one that may be null stays an `Option`. An array written before the closure is
+  made is copied the same way, where nothing writes it while the closure lives - neither the closure,
+  nor the statement that holds it (the array a sort orders), nor anything after it or in a loop around
+  it - and the callee only calls the closure or passes it on to a callee that does (#4135, the
+  comparator of asymmetric/ntru.js and asymmetric/classic-mceliece.js); a shared list is captured by
+  its `Rc` there (the copy a typed array's sort makes, compression/lzwl.js). Any other captured array
+  is refused. An array
   a closure called where it is made gives back is a new one where the closure makes every array it
   returns (a getter's `this._key ? new Uint8Array(this._key) : null`, aead/gift-cofb.js, #2872). A variable declared in a loop's body is a new one each pass, as `let`
   in Rust is;
@@ -695,7 +707,7 @@ held by two of them or passed on where no variable holds it, an array a shared l
 another array while it lives, or gives the array away whole, a function value that takes or gives more than values, other function values, arrays and shared lists,
 one that writes the array it is given, two function values
 compared with each other, an array a closure captures that is
-written, or a variable other than a value that is assigned, collections (`Collection`), `using`, a global
+written while the closure lives, or a variable other than a value that is assigned, collections (`Collection`), `using`, a global
 array without a first value of a known length or used as a whole (passed on, iterated as a slice) unless it is a
 table nothing writes, a global function value without a first value, a module initializer that lets an exception out, a record with a floating-point field,
 a method that passes on the object of a hierarchy; an array safe Rust cannot own (written and shared by two variables while both live, or a parameter and a new

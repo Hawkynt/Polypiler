@@ -47,8 +47,8 @@ internal enum JsKinds {
 /// the rest. A Number is an <c>f64</c>, and every exact integer or binary32 type is a Number too, so
 /// two of them join to an <c>f64</c>; <c>undefined</c> and <c>null</c> are the two missing values;
 /// an array, a plain object, an instance and a function are the tags of #1583. A function converted
-/// and a BigInt have no element of the table: the helpers raise a <c>TypeError</c>, which
-/// <see cref="Trap"/> states.
+/// has no element of the table, nor a BigInt where a Number is needed: the helpers raise a <c>TypeError</c>,
+/// which <see cref="Trap"/> states.
 /// </summary>
 public sealed class JsSemantics : IDynamicSemantics {
 
@@ -120,6 +120,9 @@ public sealed class JsSemantics : IDynamicSemantics {
         // A string, or an object, whose primitive is its text, on either side makes the sum a string.
         if ((Kinds(left) & ~(JsKinds.String | JsKinds.Object)) == JsKinds.None || (Kinds(right) & ~(JsKinds.String | JsKinds.Object)) == JsKinds.None)
           return _string;
+        // Two BigInts add to a BigInt (#4184), which the table names no element of its own for.
+        if ((both & JsKinds.BigInt) != JsKinds.None)
+          return DynamicType.Variant;
         return (both & (JsKinds.String | JsKinds.Object | JsKinds.Function)) == JsKinds.None ? _number : DynamicType.Union(this.Joins, _number, _string);
       case DynamicOperation.Subtract or DynamicOperation.Multiply or DynamicOperation.Divide or DynamicOperation.Modulo or DynamicOperation.Power
         or DynamicOperation.And or DynamicOperation.Or or DynamicOperation.Xor or DynamicOperation.ShiftLeft or DynamicOperation.ShiftRight
@@ -138,22 +141,24 @@ public sealed class JsSemantics : IDynamicSemantics {
   /// <inheritdoc/>
   /// <remarks>
   /// Every operation that converts an operand raises a <c>TypeError</c> where the operand may be a
-  /// function or a BigInt, as the helpers refuse them; <c>===</c>, <c>!==</c> and <c>typeof</c> convert
-  /// nothing and never fail. An operation the table does not state may fail.
+  /// function, as the helpers refuse it, and every numeric one where an operand may be a BigInt, which
+  /// ToNumber refuses and another kind beside it mixes with (#4184); <c>===</c>, <c>!==</c>, <c>typeof</c>
+  /// and the truth convert nothing and never fail. An operation the table does not state may fail.
   /// </remarks>
   public DynamicTrap Trap(DynamicOperation operation, DynamicType left, DynamicType right) {
     ArgumentNullException.ThrowIfNull(left);
     ArgumentNullException.ThrowIfNull(right);
-    var refused = ((Kinds(left) | Kinds(right)) & (JsKinds.Function | JsKinds.BigInt)) != JsKinds.None;
+    var kinds = Kinds(left) | Kinds(right);
+    var converted = (kinds & JsKinds.Function) != JsKinds.None;
+    var numeric = (kinds & (JsKinds.Function | JsKinds.BigInt)) != JsKinds.None;
     return operation switch {
-      DynamicOperation.StrictEqual or DynamicOperation.StrictNotEqual or DynamicOperation.TypeOf => DynamicTrap.None,
-      // A function is truthy without a conversion.
-      DynamicOperation.Truthiness => (Kinds(left) & JsKinds.BigInt) != JsKinds.None ? TypeError : DynamicTrap.None,
+      // A function is truthy without a conversion, a BigInt unless it is 0n.
+      DynamicOperation.StrictEqual or DynamicOperation.StrictNotEqual or DynamicOperation.TypeOf or DynamicOperation.Truthiness => DynamicTrap.None,
       DynamicOperation.Add or DynamicOperation.Subtract or DynamicOperation.Multiply or DynamicOperation.Divide or DynamicOperation.Modulo or DynamicOperation.Power
         or DynamicOperation.And or DynamicOperation.Or or DynamicOperation.Xor or DynamicOperation.ShiftLeft or DynamicOperation.ShiftRight
-        or DynamicOperation.ShiftRightUnsigned or DynamicOperation.Negate or DynamicOperation.Not or DynamicOperation.ToNumber or DynamicOperation.ToString
-        or DynamicOperation.Equal or DynamicOperation.NotEqual or DynamicOperation.Less or DynamicOperation.LessOrEqual or DynamicOperation.Greater
-        or DynamicOperation.GreaterOrEqual => refused ? TypeError : DynamicTrap.None,
+        or DynamicOperation.ShiftRightUnsigned or DynamicOperation.Negate or DynamicOperation.Not or DynamicOperation.ToNumber => numeric ? TypeError : DynamicTrap.None,
+      DynamicOperation.ToString or DynamicOperation.Equal or DynamicOperation.NotEqual or DynamicOperation.Less or DynamicOperation.LessOrEqual
+        or DynamicOperation.Greater or DynamicOperation.GreaterOrEqual => converted ? TypeError : DynamicTrap.None,
       _ => TypeError
     };
   }
