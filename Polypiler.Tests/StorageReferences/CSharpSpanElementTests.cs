@@ -32,7 +32,10 @@ public sealed class CSharpSpanElementTests {
 
   private static IrModule Module => PrototypeFixture.Imported(Fixture);
 
-  private static string Oracle(PrototypeCall call) => PrototypeFixture.InvokedOutcome(_compiled.GetMethod(call.Method)!, call);
+  /// <summary>The outcome of every call, asked once and one after the other: <c>Outside</c> counts in a static field the cases would share (#4537).</summary>
+  private static readonly Lazy<string[]> _outcomes = new(() => [.. _calls.Select(call => PrototypeFixture.InvokedOutcome(_compiled.GetMethod(call.Method)!, call))]);
+
+  private static string Oracle(int call) => _outcomes.Value[call];
 
   private static IEnumerable<TestCaseData> Calls() => _calls.Select((call, index) => new TestCaseData(index).SetName($"{{m}}({call})"));
 
@@ -49,7 +52,15 @@ public sealed class CSharpSpanElementTests {
   /// <summary>Test design, boundaries and aliasing: the interpreter gives what the compiled fixture gives, traps included.</summary>
   [TestCaseSource(nameof(Calls))]
   public void TheInterpreter_AgreesWithTheCompiledFixture(int call)
-    => Assert.That(PrototypeFixture.InterpretedOutcome(Module, _calls[call]), Is.EqualTo(Oracle(_calls[call])));
+    => Assert.That(PrototypeFixture.InterpretedOutcome(Module, _calls[call]), Is.EqualTo(Oracle(call)));
+
+  /// <summary>Test design, order of the cases: the fixture counts in a static field, and cases that ask the oracle side by side get the one answer (#4537).</summary>
+  [Test]
+  public void TheOracle_GivesOneAnswer_ToCasesThatRunSideBySide() {
+    var outside = Enumerable.Range(0, _calls.Length).Where(call => _calls[call].Method == "Outside").ToArray();
+    var asked = Enumerable.Range(0, 20_000).AsParallel().WithDegreeOfParallelism(8).Select(at => (Call: at % outside.Length, Outcome: Oracle(outside[at % outside.Length]))).Distinct();
+    Assert.That(asked, Is.EquivalentTo(new[] { (0, "-101"), (1, "110"), (2, "11"), (3, "-101") }));
+  }
 
   /// <summary>The C# backend writes the reference as the source has it, and the compiled result gives what the fixture gives.</summary>
   [Test]
@@ -57,7 +68,7 @@ public sealed class CSharpSpanElementTests {
     var text = LegalizedCSharp.Emit(Module)[0].Content;
     Assert.That(text, Does.Contain("Mix(ref s[0], ref s[1])").And.Contain("out b[1]").And.Contain("in d[1]"));
     var generated = GeneratedCSharp.CompileSource(text);
-    Assert.That(_calls.Select(generated.Outcome), Is.EqualTo(_calls.Select(Oracle)));
+    Assert.That(_calls.Select(generated.Outcome), Is.EqualTo(_outcomes.Value));
   }
 
   /// <summary>The boxing targets capture the span in the closures of the box, which no function takes as a parameter.</summary>
