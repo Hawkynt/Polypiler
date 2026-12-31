@@ -63,7 +63,8 @@ flowchart LR
 with `\` and `/` as one character, so the module is the same byte for byte. No file, or one path
 twice, is refused with `PLY1004`; a file without a declaration is ignored. A `global using` of any
 file holds for all, and `CSharpImportOptions.ImplicitUsings` adds the seven the .NET 10 SDK writes
-for `Microsoft.NET.Sdk`. An error is at the path, line and column of its own file. The files hold static classes, each in one part or several,
+for `Microsoft.NET.Sdk`; `translate` does both, for several files or a folder
+([docs/cli/translate.md](../cli/translate.md)). An error is at the path, line and column of its own file. The files hold static classes, each in one part or several,
 beside or nested in one another, and supporting types, whose classes may have several parts too, beside or inside them and one another, or types alone. Namespaces and `using` directives are resolved by Roslyn.
 
 The host class is the first static class that is public, with every class around it, or the first
