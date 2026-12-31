@@ -110,14 +110,15 @@ public sealed class KotlinNullableTests {
   }
 
   // null as T? and null as? T give a null of T? wherever the cast stands (#3820) - the body of a local
-  // function and an initializer here; null as a non-nullable T throws a NullPointerException on the JVM
-  // and stays refused by name. Each expected text is what kotlinc 2.4.21 printed for the same calls.
+  // function, an initializer and an argument here; null as a non-nullable T throws a NullPointerException
+  // on the JVM and stays refused by name. The first three expected texts are kotlinc's (#3820).
   private const string NullCasts = "fun f(a: Int): String {\n  fun refuse(why: String) = (null as String?)\n  val m = null as Int?\n  return if (a < 0) \"${refuse(\"negative\")}\" else \"ok$a ${m ?: 7}\"\n}";
 
   [TestCase(NullCasts, -1, "null", TestName = "{m}(the result of a local function)")]
   [TestCase(NullCasts, 1, "ok1 7", TestName = "{m}(an initializer)")]
   [TestCase(NullCasts, 0, "ok0 7", TestName = "{m}(the first value that is not refused)")]
   [TestCase("fun f(a: Int): String { val m = null as? Int; return \"ok$a ${m ?: 7}\" }", 1, "ok1 7", TestName = "{m}(a safe cast of null)")]
+  [TestCase("fun g(s: String?): String = s ?: \"none\"\nfun f(a: Int): String = g(null as String?) + g(null as? String) + a", 1, "nonenone1", TestName = "{m}(an argument)")]
   public void NullAsANullableType_IsANullOfIt(string source, int a, string expected)
     => Assert.That(Run(source, a), Is.EqualTo(expected));
 
