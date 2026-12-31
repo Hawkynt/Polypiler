@@ -205,7 +205,7 @@ public static partial class GoEmitter {
 
     // Behind the last pass over the module: what the writer proves holds for a node in one place.
     module = GoSingleNodes.Run(Walked(module, passes));
-    var problems = IrVerifier.Verify(module).Concat(Settings(module, options)).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(Settings(module, options)).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options)) { ReadsWords = Runs(WordCalls, passes), KnowsRanges = Runs(KnownBounds, passes), NarrowsRemainders = Runs(IntegralFloats, passes) };
     var tree = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
@@ -217,7 +217,7 @@ public static partial class GoEmitter {
       tree = GoWordAppends.Run(tree!, profile, detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
 
     tree = GoZeroFills.Run(GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(GoCheckedIndexes.Run(GoStoredValues.Run(tree!, writer.AsksForClasses), writer.AsksForClasses)), writer.AsksForClasses)));
-    tree = GoLateDeclarations.Run(GoOwnValues.Run(GoJoinedArms.Run(GoHandedValues.Run(tree))));
+    tree = GoLateDeclarations.Run(GoOwnValues.Run(GoJoinedArms.Run(GoIdleAssignments.Run(GoHandedValues.Run(tree)))));
     tree = GoPlainDeclarations.Run(GoCopiedNames.Run(GoNamedCasts.Run(GoPlainConditions.Run(GoCopiedNames.Run(GoHeldPlaces.Run(GoOutdentedElse.Run(tree)))))));
     var hasNew = (capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile);
     if (hasNew)
@@ -273,7 +273,7 @@ public static partial class GoEmitter {
     ArgumentNullException.ThrowIfNull(module);
     ArgumentNullException.ThrowIfNull(profile);
     module = SequenceFusion.Run(GoResourceScopes.Lower(module));
-    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
+    var problems = IrVerifier.Verify(module).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
     if (problems.Count > 0)
       return problems;
 

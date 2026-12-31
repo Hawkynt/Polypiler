@@ -82,7 +82,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether a block leaves the array or list a place names there, and a list as long as it is.</summary>
     private bool IsKept(IrExpr source, IrBlock block)
-      => !(source.Type.IsList && this.MayChange(block, source.Type, false)) && this.IsNamed(source, block);
+      => !(source.Type.IsList && this.MayChange(block, source.Type, false, false)) && this.IsNamed(source, block);
 
     /// <summary>Whether a place names the same array or list while a block runs.</summary>
     private bool IsNamed(IrExpr place, IrBlock block) => place switch {
@@ -124,7 +124,7 @@ public static partial class GoEmitter {
 
     /// <summary>Whether a block writes no element an array or a list may share with the one a place names; a struct is not worth the copy.</summary>
     private bool IsUnwritten(IrExpr source, IrBlock block) => !source.Type.Element!.IsStruct
-      && (source.Type.IsList ? !this.MayChange(block, source.Type, true) : source is IrConstRef || (source is IrLocalRef { Local: var local } && this._units.Contains(local)) || !this.WritesElements(block, source.Type));
+      && (source.Type.IsList ? !this.MayChange(block, source.Type, true, false) : source is IrConstRef || (source is IrLocalRef { Local: var local } && this._units.Contains(local)) || !this.WritesElements(block, source.Type));
 
     /// <summary>The arrays of code units of the function being written (#4245) that only their variable names: nothing writes their elements.</summary>
     private HashSet<IrLocal> _units = [];

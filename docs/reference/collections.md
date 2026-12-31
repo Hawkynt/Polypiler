@@ -219,11 +219,12 @@ the type may get shorter, also in a function that is called.
 ## Go backend
 
 A list is a pointer to a slice, `*[]T`, which `append`, the index, `range` and the package `slices`
-work on ([Go backend](../architecture/GO-BACKEND.md#lists), #2890). A checked loop whose body may
-change a list of the type is `PLY2160`. Maps and sets are Go's `map`, or, where a loop of the module walks
-one of the type or a key may be a NaN, a map of entries linked in the order of insertion
-([Go backend](../architecture/GO-BACKEND.md#maps-and-sets), #3088). A loop in .NET's order over a map the
-module removes from, and a checked loop whose body may insert, are `PLY2160`.
+work on ([Go backend](../architecture/GO-BACKEND.md#lists), #2890). A checked loop that may take a step
+behind a change of a list of the type is `PLY2160`; one that is left behind the change is a loop as any other
+(#4439). Maps and sets are Go's `map`, or, where a loop of the module walks one of the type or a key may be a
+NaN, a map of entries linked in the order of insertion ([Go backend](../architecture/GO-BACKEND.md#maps-and-sets),
+#3088); where the module removes from a map in .NET's order that it walks, a slice of slots with the freed ones
+taken again (#4441). A checked loop that may take a step behind an insertion is `PLY2160`.
 
 ## Visual Basic .NET backend
 

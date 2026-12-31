@@ -181,6 +181,9 @@ and turns `Next`, `NextOr` and `Rest` into functions of the module over `MoveNex
 - **JavaScript:** a cursor is `{ it, value }`. Its iterator is `s[Symbol.iterator]()` from
   ECMAScript 2015, and below that the cursor `$iterate` opens. `$moveNext` keeps the value of a step,
   and nothing calls `return()` on the iterator.
+- **Go:** a cursor is a `*plyCursor[T]`; the steps are `c.moveNext()` and `c.current`. `Open` of an
+  array is `plyOpenSlice(a)`, and of any other sequence `plyOpenCursor(s)`, a coroutine of `iter.Pull`,
+  which is `PLY2151` below `go1.23` ([the Go backend](../architecture/GO-BACKEND.md#lazy-sequences)).
 - **Every other backend** refuses a function that keeps or steps a cursor: "a stateful iterator cannot
   be expressed in X", with the backend's code for an unsupported construct.
 
