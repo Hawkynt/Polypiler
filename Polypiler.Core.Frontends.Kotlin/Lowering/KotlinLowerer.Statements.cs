@@ -526,6 +526,9 @@ internal sealed partial class KotlinLowerer {
     if (op is not null && (this.CollectionAdd(assignment, into) || this.OperatorAssign(assignment, op, into)))
       return;
 
+    if (op is null && this.FactoryPropertyStore(assignment, into))
+      return;
+
     switch (assignment.Target) {
       case KName name: {
         var (type, store) = this.Place(name);

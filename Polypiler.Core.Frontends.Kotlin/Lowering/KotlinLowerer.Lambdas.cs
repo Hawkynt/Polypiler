@@ -1016,6 +1016,9 @@ internal sealed partial class KotlinLowerer {
   /// <c>apply</c>, #3760), the result the lambda's or the receiver.
   /// </summary>
   private IrExpr Scoping(KMember member, KLambda lambda, KCall call, IrType? expected) {
+    if (member.Name == "apply" && !member.Safe && this.ProbedType(member.Receiver) is { } probed && (this.IsFactory(probed) || this.IsBuilder(probed)))
+      return this.ParserApplied(member, lambda);
+
     if (member.Name is "run" or "apply" && this.ScopeInPlace(call) is { } inPlace)
       return inPlace;
 

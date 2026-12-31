@@ -274,6 +274,7 @@ public static partial class CSharpEmitter {
       CSharpCollectionClasses.VariantDateName => CSharpCollectionClasses.VariantDate,
       CSharpCollectionClasses.VariantBoxName => CSharpCollectionClasses.VariantBox,
       CSharpHostFiles.HostFileName => CSharpHostFiles.HostFile,
+      CSharpXml.TreeName => CSharpXml.Tree,
       CSharpHostFiles.IoErrorName => CSharpHostFiles.IoError,
       CSharpHostFiles.HostStreamsName => CSharpHostFiles.HostStreams,
       CSharpHostFiles.HostRandomName => CSharpHostFiles.HostRandom,
