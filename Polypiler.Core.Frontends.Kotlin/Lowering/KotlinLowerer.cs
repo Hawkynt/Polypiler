@@ -467,11 +467,20 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this.Aside(() => {
         this.BindFunction(signature);
         type = this.Probe(() => {
-          var value = this.Expression(function.Expression!, null);
-          if (this.IsChar(value))
-            this._charResults.Add(signature);
+          // The body that is the name Unit is lowered where its value is dropped, so a declaration of
+          // that name answers first; what no declaration answers stands for Unit.
+          var unit = function.Expression is KName { Name: "Unit" };
+          var dropping = this._dropping;
+          this._dropping = unit;
+          try {
+            var value = this.Expression(function.Expression!, null);
+            if (this.IsChar(value))
+              this._charResults.Add(signature);
 
-          return value.Type;
+            return unit && ReferenceEquals(value, Unit) ? IrType.Void : value.Type;
+          } finally {
+            this._dropping = dropping;
+          }
         });
       });
       return type;

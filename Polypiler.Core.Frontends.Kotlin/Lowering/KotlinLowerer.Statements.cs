@@ -341,6 +341,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The call of the statement being lowered, whose value nothing reads; <see langword="null"/> elsewhere.</summary>
   private KCall? _discarded;
 
+  /// <summary>Whether an expression is lowered where its value is dropped, so the name <c>Unit</c> may stand there.</summary>
+  private bool _dropping;
+
   /// <summary>An expression evaluated for its effect: a call, an increment, a branching statement, a <c>println</c>.</summary>
   private void ExpressionStatement(KExpression expression, List<IrStmt> into) {
     switch (expression) {
@@ -410,11 +413,14 @@ internal sealed partial class KotlinLowerer {
     // A call whose value nothing reads may lower to a plainer form (#2775).
     var discarded = this._discarded;
     this._discarded = expression as KCall;
+    var dropping = this._dropping;
+    this._dropping = expression is KName; // not what stands inside it: the argument of a dropped call is kept
     IrExpr lowered;
     try {
       lowered = this.Expression(expression, null);
     } finally {
       this._discarded = discarded;
+      this._dropping = dropping;
     }
 
     this.Flush(into);

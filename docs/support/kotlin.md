@@ -228,6 +228,12 @@ and destructured lambda parameters,
 `{ (a, b) -> … }`, #2541),
 result types of expression bodies inferred from the expression and local functions,
 which take the values they read of their function as parameters (#2542),
+`Unit` where a function or a lambda gives nothing - the expression body of a function of the result
+`Unit`, declared or inferred, `return Unit`, the statement `Unit`, a branch of an `if` or a `when`
+of the result `Unit` and the last expression of a lambda of the result `Unit` (#4411);
+`Unit` as a value that is kept - stored in a variable, compared, printed, `kotlin.Unit`,
+gathered into a collection - and a bare `Unit` branch of an `if` or a `when` read as a value,
+are refused by name,
 `vararg` parameters of scalars and strings and spread arguments (#2543),
 `vararg` parameters of primitive arrays and `+` of two primitive arrays (#4322),
 spreads into a `vararg` of strings or arrays and `toTypedArray()` of a list or a set (#4373),
