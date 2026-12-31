@@ -425,7 +425,7 @@ internal sealed partial class Lowering {
         expression = new IrIntrinsic(IrIntrinsicOp.PowEcma, IrType.F64, [raised, this.Exponent(raised, this.Element(right, Coercion.None) ?? this.Evaluate(right), right)]);
         break;
       case Plan.Compare:
-        expression = this.AbsentOperandEquality(op, left, right, operand) ?? new IrBinary(Operation(op), this.To(this.Evaluate(left), operand, left), this.To(this.Evaluate(right), operand, right));
+        expression = this.AbsentOperandEquality(op, left, right, operand) ?? new IrBinary(Operation(op), this.Compared(left, operand), this.Compared(right, operand));
         break;
       case Plan.Big:
         // A quotient and a remainder of arbitrary-precision integers trap on a zero divisor, where JavaScript throws a RangeError.
@@ -467,6 +467,15 @@ internal sealed partial class Lowering {
       throw this.Unsupported(whole, $"{OperatorText(op)} on {types.Whole(left).Describe()} and an operand with an effect");
 
     return new Typed(expression, operation.Result);
+  }
+
+  /// <summary>An operand of a comparison in the type both are compared in: an integer beside a BigInt is the BigInt of its value (#4387).</summary>
+  private IrExpr Compared(Node operand, IrType type) {
+    var value = this.Evaluate(operand);
+    if (!type.IsBigInt || value.Type.Kind != JsKind.Number)
+      return this.To(value, type, operand);
+
+    return value.Type.IsWord ? Convert(value.Expr, type) : new IrConvert(type, this.Integral(value, operand), IrConversion.Trap);
   }
 
   /// <summary>The message of the TypeError of an operator on a BigInt and a Number, node's own.</summary>
@@ -522,6 +531,9 @@ internal sealed partial class Lowering {
       return new IrConst(IrType.I32, (long)literal.Value);
 
     var value = this.Held(this.Evaluate(count), throwsAbsent);
+    if (this.Throws(value.Expr) is { } never)
+      return new IrBlockValue(never, this.Mixed(IrType.I32));
+
     if (value.Type is not { Kind: JsKind.BigInt, IsAbsent: false })
       throw this.Unsupported(count, $"{value.Type.Describe()} as a bigint");
 
@@ -1364,6 +1376,10 @@ internal sealed partial class Lowering {
   /// <summary>An operand of a 64-bit operation under a wrapper: a <c>BigInt</c> of which only the value modulo 2^64 matters.</summary>
   private IrExpr Big(Node node, Coercion coercion, IrType type, bool throwsAbsent = false) {
     var value = this.Held(this.Evaluate(node, coercion), throwsAbsent);
+    // An operand that always throws has no value to take (#4387).
+    if (this.Throws(value.Expr) is { } never)
+      return new IrBlockValue(never, this.Mixed(type));
+
     return value.Type is { Kind: JsKind.BigInt, IsAbsent: false } ? Convert(value.Expr, type) : throw this.Unsupported(node, $"{value.Type.Describe()} as a bigint");
   }
 
