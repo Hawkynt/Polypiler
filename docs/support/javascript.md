@@ -933,7 +933,9 @@ a BigInt JSDoc states is a hint the calls decide,
 so a helper of `a ^ b` called with Numbers computes on Numbers,
 and one called with Numbers and BigInts gets a copy per kind (#2677);
 an operator between a `BigInt` and a Number literal throws the `TypeError` node throws,
-never converting either (#2755);
+never converting either (#2755),
+as does one between two operands whose values decide the kinds (#4387),
+and a `BigInt` compares with a Number proven an integer by their values;
 a place a `BigInt`,
 or a `BigInt` or a Number,
 and a value of another kind reach is a variant that holds the `BigInt` beside the other kinds,

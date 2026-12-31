@@ -706,12 +706,11 @@ internal sealed partial class TypeInference {
   /// </summary>
   /// <summary>
   /// Whether an operator throws a TypeError of a BigInt and a Number for certain: one operand is a BigInt, present, and the other a
-  /// numeric literal, which no inference makes a Number that may be a BigInt after all. A Number the types only infer stays refused.
+  /// numeric literal, which no inference makes a Number that may be a BigInt after all, or the values decide the kinds of both
+  /// (<see cref="MixesByValue"/>, #4387). Any other mix stays refused.
   /// </summary>
-  private static bool Mixes(Operator op, Node left, JsType leftType, Node right, JsType rightType)
-    => op is Operator.Addition or Operator.Subtraction or Operator.Multiplication or Operator.Division or Operator.Remainder or Operator.Exponentiation
-        or Operator.BitwiseOr or Operator.BitwiseXor or Operator.BitwiseAnd or Operator.LeftShift or Operator.RightShift or Operator.UnsignedRightShift
-      && (leftType is { Kind: JsKind.BigInt, IsAbsent: false } && IsNumberLiteral(right) || rightType is { Kind: JsKind.BigInt, IsAbsent: false } && IsNumberLiteral(left));
+  private bool Mixes(Operator op, Node left, JsType leftType, Node right, JsType rightType)
+    => IsArithmetic(op) && (this.MixesByValue(left, leftType, right, rightType) || leftType is { Kind: JsKind.BigInt, IsAbsent: false } && IsNumberLiteral(right) || rightType is { Kind: JsKind.BigInt, IsAbsent: false } && IsNumberLiteral(left));
 
   /// <summary>Whether a name reads a stated 64-bit integer that is a BigInt only because nothing decided it (#2755).</summary>
   private bool Defaulted(Node node)
@@ -728,6 +727,12 @@ internal sealed partial class TypeInference {
     if (op is Operator.Equality or Operator.Inequality or Operator.StrictEquality or Operator.StrictInequality
         && (this.Of(left).Kind == JsKind.Null || this.Of(right).Kind == JsKind.Null))
       return new(Plan.Invalid, JsType.Boolean);
+
+    // A BigInt compares with a Number by their mathematical values (ECMA-262 §7.2.13 and §7.2.14), and an integer is one (#4387).
+    if (op is Operator.LessThan or Operator.LessThanOrEqual or Operator.GreaterThan or Operator.GreaterThanOrEqual or Operator.Equality or Operator.Inequality
+        && (this.Of(left), this.Of(right)) is ( { Kind: JsKind.BigInt, IsAbsent: false }, { Kind: JsKind.Number, IsAbsent: false, IsExactInteger: true }) or ( { Kind: JsKind.Number, IsAbsent: false, IsExactInteger: true }, { Kind: JsKind.BigInt, IsAbsent: false })
+        && !this.Defaulted(left) && !this.Defaulted(right))
+      return new(Plan.Compare, JsType.Boolean, IrType.BigInt);
 
     // A BigInt and a number do not mix: JavaScript throws a TypeError, and there is nothing to compute.
     if (this.Of(left).Kind is not (JsKind.BigInt or JsKind.Unknown) || this.Of(right).Kind is not (JsKind.BigInt or JsKind.Unknown))
