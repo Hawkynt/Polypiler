@@ -5,8 +5,22 @@ using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.Cpp;
 
+/// <summary>How a <c>std::uint64_t</c> can hold the numbers of a place.</summary>
+internal enum CppWordPlace {
+
+  /// <summary>It cannot, or the place holds no <c>bigint</c>.</summary>
+  None,
+
+  /// <summary>Every value is a word.</summary>
+  Exact,
+
+  /// <summary>Every read needs the low 64 bits alone.</summary>
+  Low
+
+}
+
 /// <summary>
-/// Which variables, parameters, results and elements of arrays of <c>bigint</c> a <c>std::uint64_t</c> holds
+/// Which variables, parameters, results, fields, globals and elements of arrays of <c>bigint</c> a <c>std::uint64_t</c> holds
 /// (<see cref="CppWords"/>). Two kinds do:
 /// <list type="bullet">
 /// <item>One whose every value is in <c>[0, 2^64)</c>, by the masks, the types and the counted loops that make it.</item>
@@ -17,10 +31,39 @@ namespace Polypiler.Core.Backends.Cpp;
 /// </summary>
 internal sealed class CppWordFacts {
 
-  /// <summary>A variable of a function, or its result where <paramref name="Local"/> is <see langword="null"/>; one of an array stands for its elements.</summary>
-  private readonly record struct Place(string Function, IrLocal? Local);
+  private enum PlaceKind {
+
+    /// <summary>A variable of a function.</summary>
+    Local,
+
+    /// <summary>The elements of the arrays of a group (<see cref="CppWordArrays"/>).</summary>
+    Elements,
+
+    /// <summary>What a function gives.</summary>
+    Result,
+
+    /// <summary>The fields of one name, whatever class has them.</summary>
+    Field,
+
+    Global
+
+  }
+
+  /// <summary>What holds a number: a variable of the function <paramref name="Name"/>, the elements of a group, or what has that name itself.</summary>
+  private readonly record struct Place(PlaceKind Kind, string Name, IrLocal? Local = null, object? Group = null) {
+
+    public static Place Of(string function, IrLocal local) => new(PlaceKind.Local, function, local);
+
+    public static Place Result(string function) => new(PlaceKind.Result, function);
+
+    /// <summary>The elements of a group; <see langword="null"/> for arrays that keep their type.</summary>
+    public static Place? Elements(object? group) => group is null ? null : new(PlaceKind.Elements, "", null, group);
+
+  }
 
   private readonly Dictionary<string, IrFunction> _internal;
+
+  private readonly CppWordArrays _arrays;
 
   /// <summary>The values each place is given, with the function they stand in; <see langword="null"/> for one a counted loop shows to be a word.</summary>
   private readonly Dictionary<Place, List<(string Function, IrExpr? Value)>> _writes = [];
@@ -29,24 +72,52 @@ internal sealed class CppWordFacts {
 
   private readonly HashSet<Place> _low = [];
 
+  /// <summary>The results others than the module get too, which keep their type: what is known of them is only their values.</summary>
+  private readonly HashSet<Place> _seen = [];
+
+  /// <summary>The counters of the loops around what is looked at, and the counts of the shifts.</summary>
+  private readonly CppWordCounters _counters;
+
+  private readonly Dictionary<string, IrFunction> _functions;
+
+  /// <summary>The variables of the function that is looked at of which its statements do not show every write.</summary>
+  private HashSet<IrLocal> _hidden = [];
+
   /// <summary>Finds the places of a module.</summary>
   /// <param name="module">The module.</param>
   public CppWordFacts(IrModule module) {
     this._internal = Internal(module);
+    this._functions = module.Functions.ToDictionary(function => function.Name);
+    this._counters = new(this.GivesBack);
     foreach (var function in module.Functions) {
       foreach (var local in Candidates(function, this._internal.ContainsKey(function.Name)))
-        this._writes[new(function.Name, local)] = [];
-      if (function.ReturnType.IsBigInt && this._internal.ContainsKey(function.Name))
-        this._writes[new(function.Name, null)] = [];
+        this._writes[Place.Of(function.Name, local)] = [];
+      if (function.ReturnType.IsBigInt) {
+        this._writes[Place.Result(function.Name)] = [];
+        if (!this._internal.ContainsKey(function.Name))
+          this._seen.Add(Place.Result(function.Name));
+      }
     }
 
-    foreach (var function in module.Functions)
+    var (fields, globals) = (Fields(module), Globals(module));
+    this._arrays = new(module, this._internal, fields, globals);
+    foreach (var place in fields.Select(name => new Place(PlaceKind.Field, name)).Concat(globals.Select(name => new Place(PlaceKind.Global, name))).Concat(this._arrays.All.Select(group => Place.Elements(group)!.Value)))
+      this._writes[place] = [];
+
+    foreach (var global in module.Globals)
+      if (global.Initializer is { } first) {
+        this.Written("", new(PlaceKind.Global, global.Name), first);
+        this.Collect("", first);
+      }
+    foreach (var function in module.Functions) {
+      this._hidden = Hidden(function);
       this.Collect(function.Name, function.Body, true);
+    }
 
     this._exact.UnionWith(this._writes.Keys);
     while (this._exact.RemoveWhere(place => this._writes[place].Any(write => write.Value is { } value && !this.IsWord(write.Function, value))) > 0) { }
 
-    this._low.UnionWith(this._writes.Keys.Where(place => !this._exact.Contains(place)));
+    this._low.UnionWith(this._writes.Keys.Where(place => !this._exact.Contains(place) && !this._seen.Contains(place)));
     for (var before = -1; before != this._low.Count;) {
       before = this._low.Count;
       foreach (var function in module.Functions)
@@ -54,38 +125,109 @@ internal sealed class CppWordFacts {
     }
   }
 
-  /// <summary>Whether a variable, or the elements of one that is an array, is held in a <c>u64</c>.</summary>
+  /// <summary>Whether a variable, or the elements of the arrays it holds, is held in a <c>u64</c>.</summary>
   /// <param name="function">The function the variable is of.</param>
   /// <param name="local">The variable.</param>
-  public bool Holds(string function, IrLocal local) => this.Holds(new Place(function, local));
+  public bool Holds(string function, IrLocal local) => this.Holds(this.PlaceOf(function, local));
 
-  /// <summary>Whether the result of a function is returned in a <c>u64</c>.</summary>
+  /// <summary>Whether the elements of the arrays an expression of a function gives are held in <c>u64</c>.</summary>
+  /// <param name="function">The function the expression stands in.</param>
+  /// <param name="array">The expression.</param>
+  public bool HoldsElements(string function, IrExpr array) => this.Holds(Place.Elements(this._arrays.Of(function, array)));
+
+  /// <summary>Whether the result of a function, or the elements of the arrays it gives, is returned in a <c>u64</c>.</summary>
   /// <param name="function">The function.</param>
-  public bool Returns(string function) => this.Holds(new Place(function, null));
+  public bool Returns(string function) => this.Holds(Place.Result(function)) || this.Holds(Place.Elements(this._arrays.OfResult(function)));
+
+  /// <summary>Whether a field, or the elements of the arrays it holds, is a <c>u64</c>.</summary>
+  /// <param name="field">The field.</param>
+  public bool Holds(IrField field) => this.Holds(field.Type.IsBigInt ? new Place(PlaceKind.Field, field.Name) : CppWordArrays.IsArray(field.Type) ? Place.Elements(this._arrays.Of(field)) : null);
+
+  /// <summary>Whether a global, or the elements of the arrays it holds, is a <c>u64</c>.</summary>
+  /// <param name="global">The global.</param>
+  public bool Holds(IrGlobal global) => this.Holds(global.Type.IsBigInt ? new Place(PlaceKind.Global, global.Name) : Place.Elements(this._arrays.Of(global)));
 
   /// <summary>Whether every value of an expression is in <c>[0, 2^64)</c>.</summary>
   /// <param name="function">The function the expression stands in.</param>
   /// <param name="value">The expression, of type <c>bigint</c>.</param>
   public bool IsWord(string function, IrExpr value) => this.Bits(function, value) <= 64;
 
-  private bool Holds(Place place) => this._exact.Contains(place) || this._low.Contains(place);
+  /// <summary>How the result and the parameters of a function are held.</summary>
+  /// <param name="function">The function.</param>
+  public IReadOnlyList<CppWordPlace> Places(IrFunction function) => [
+    this.Of(function.ReturnType.IsBigInt ? Place.Result(function.Name) : Place.Elements(this._arrays.OfResult(function.Name))),
+    .. function.Parameters.Select(parameter => this.Of(this.PlaceOf(function.Name, parameter)))
+  ];
+
+  private Place? PlaceOf(string function, IrLocal local) => local.Type.IsBigInt ? Place.Of(function, local) : Place.Elements(this._arrays.Of(function, local));
+
+  private CppWordPlace Of(Place? held) => held is not { } place ? CppWordPlace.None
+    : this._exact.Contains(place) && !this._seen.Contains(place) ? CppWordPlace.Exact
+    : this._low.Contains(place) ? CppWordPlace.Low : CppWordPlace.None;
+
+  private bool Holds(Place? held) => this.Of(held) != CppWordPlace.None;
+
+  /// <summary>The place an expression of type <c>bigint</c> reads.</summary>
+  private Place? Read(string function, IrExpr expression) => expression.Type.IsBigInt ? expression switch {
+    IrLocalRef { Local: var local } => Place.Of(function, local),
+    IrArrayLoad { Array: var array } => Place.Elements(this._arrays.Of(function, array)),
+    IrCollection { Op: IrCollectionOp.ListGet, Arguments: [var list, _] } => Place.Elements(this._arrays.Of(function, list)),
+    IrFieldLoad { Field.Name: var name } => new(PlaceKind.Field, name),
+    IrGlobalRef { Global.Name: var name } => new(PlaceKind.Global, name),
+    _ => Callee(expression) is { } callee ? Place.Result(callee) : null
+  } : null;
+
+  /// <summary>The function that runs for a call; <see langword="null"/> where the class of an object decides, and for what is no call.</summary>
+  /// <param name="expression">The expression.</param>
+  public static string? Callee(IrExpr expression) => expression switch {
+    IrCall call => call.Function,
+    IrMethodCall { Kind: IrMethodCallKind.Direct or IrMethodCallKind.Base } call => call.Method.Function,
+    _ => null
+  };
+
+  /// <summary>
+  /// The names of the fields that hold a <c>bigint</c>, or arrays of them, and are no part of the interface of a class: each is private or
+  /// internal in the source, or begins with an underscore, as JavaScript marks what others leave alone. Its class is no
+  /// record, has no property for it and can be declared anew, and no first value of a global reads it.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  public static IReadOnlyList<string> Fields(IrModule module) {
+    var read = First(module).OfType<IrFieldLoad>().Select(load => load.Field.Name).Concat(module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrRef>().Select(reference => reference.Place).OfType<IrFieldLoad>().Select(load => load.Field.Name)).ToHashSet();
+    return [.. module.Types.SelectMany(type => type.Fields.Where(field => CppWordArrays.Holds(field.Type)).Select(field => (field.Name, IsInternal: type is IrClassType { IsRecord: false } owner && owner.PropertyOf(field) is null && IsInternal(field.Visibility, field.Name))))
+      .GroupBy(field => field.Name, field => field.IsInternal).Where(group => group.All(isInternal => isInternal) && !read.Contains(group.Key)).Select(group => group.Key)
+      .Where(name => CppWordClasses.CanChange(module, field => CppWordArrays.Holds(field.Type) && field.Name == name))];
+  }
+
+  /// <summary>The names of the globals that hold a <c>bigint</c>, or arrays of them, which C++ writes in a namespace without a name; not those of a class, and none another first value reads.</summary>
+  private static IReadOnlyList<string> Globals(IrModule module) => [.. module.Globals.Where(global => CppWordArrays.Holds(global.Type)).Select(global => global.Name)
+    .Except(module.Types.OfType<IrClassType>().SelectMany(type => type.StaticFields).Select(field => field.Name))
+    .Except(First(module).OfType<IrGlobalRef>().Select(read => read.Global.Name))
+    .Except(module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrRef>().Select(reference => reference.Place).OfType<IrGlobalRef>().Select(read => read.Global.Name))];
+
+  private static IEnumerable<IrExpr> First(IrModule module) => module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes);
+
+  internal static bool IsInternal(IrVisibility visibility, string name) => visibility is IrVisibility.Private or IrVisibility.Internal || name.StartsWith('_');
 
   /// <summary>
   /// The functions only calls of the module reach, whose parameters and result may change their types: none that is
-  /// public, a method, a constructor, used as a value, called by the first value of a global, or of a library.
+  /// public, a constructor, used as a value, called by the first value of a global, or of a library, and of the methods
+  /// those alone that are no part of the interface of their class and that a call names itself.
   /// </summary>
-  private static Dictionary<string, IrFunction> Internal(IrModule module) {
-    var others = module.Types.OfType<IrClassType>().SelectMany(type => type.Methods.Select(method => method.Function).Concat(type.Constructors.Select(constructor => constructor.Function)))
+  /// <param name="module">The module.</param>
+  public static Dictionary<string, IrFunction> Internal(IrModule module) {
+    var types = module.Types.OfType<IrClassType>().ToList();
+    var methods = types.SelectMany(type => type.Methods).Where(method => method is { Kind: IrMethodKind.Method, IsVirtual: false, Implements.Count: 0 } && IsInternal(method.Visibility, method.Name)).Select(method => method.Function).ToHashSet();
+    var others = types.SelectMany(type => type.Functions).Where(function => !methods.Contains(function))
       .Concat(module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrFunctionRef>().Select(reference => reference.Function))
-      .Concat(module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).OfType<IrCall>().Select(call => call.Function))
+      .Concat(First(module).Select(Callee).OfType<string>())
       .Concat(module.Implementations.Select(pair => pair.Function))
       .ToHashSet();
-    return module.Functions.Where(function => !function.IsPublic && function.Defaults.Count == 0 && !others.Contains(function.Name)).ToDictionary(function => function.Name);
+    return module.Functions.Where(function => (!function.IsPublic || methods.Contains(function.Name)) && function.Defaults.Count == 0 && !others.Contains(function.Name)).ToDictionary(function => function.Name);
   }
 
-  /// <summary>The variables of a function whose every read and write the pass sees.</summary>
-  private static IEnumerable<IrLocal> Candidates(IrFunction function, bool isInternal) {
-    var hidden = IrReferences.Bound(function);
+  /// <summary>The variables of a function that something else than its statements reads or writes: a closure, a reference, an expression.</summary>
+  private static HashSet<IrLocal> Hidden(IrFunction function) {
+    var hidden = IrReferences.Bound(function).ToHashSet();
     foreach (var node in IrTree.Nodes(function.Body))
       switch (node) {
         case IrLambda lambda:
@@ -98,6 +240,12 @@ internal sealed class CppWordFacts {
           break;
       }
 
+    return hidden;
+  }
+
+  /// <summary>The variables of <c>bigint</c> of a function whose every read and write the pass sees.</summary>
+  private static IEnumerable<IrLocal> Candidates(IrFunction function, bool isInternal) {
+    var hidden = Hidden(function);
     foreach (var statement in Statements(function.Body))
       switch (statement) {
         case IrForEachCollection loop:
@@ -108,38 +256,8 @@ internal sealed class CppWordFacts {
           break;
       }
 
-    var arrays = Arrays(function);
     return (isInternal ? function.Parameters.Concat(function.Locals) : function.Locals.Except(function.Parameters))
-      .Where(local => !hidden.Contains(local) && (local.Type.IsBigInt || arrays.Contains(local))).Distinct();
-  }
-
-  /// <summary>The variables that hold arrays of <c>bigint</c> the function makes for them alone: nothing else than an element or the length of one is used.</summary>
-  private static HashSet<IrLocal> Arrays(IrFunction function) {
-    var arrays = function.Locals.Except(function.Parameters).Where(local => local.Type is { IsArray: true, Element.IsBigInt: true }).ToHashSet();
-    if (arrays.Count == 0)
-      return arrays;
-
-    void Uses(IrExpr expression) {
-      if (expression is IrLocalRef { Local: var used })
-        arrays.Remove(used);
-      foreach (var (operand, index) in IrTree.Operands(expression).Select((operand, index) => (operand, index)))
-        if (index != 0 || operand is not IrLocalRef || expression is not (IrArrayLoad or IrArrayLength))
-          Uses(operand);
-      foreach (var statement in Bodies(expression).SelectMany(Statements))
-        In(statement);
-    }
-
-    void In(IrStmt statement) {
-      foreach (var expression in IrTree.Expressions(statement))
-        if (statement is not IrStore { Array: IrLocalRef } store || !ReferenceEquals(expression, store.Array))
-          Uses(expression);
-      if (Written(statement) is ( { } local, var value) && value is not (null or IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf }))
-        arrays.Remove(local);
-    }
-
-    foreach (var statement in Statements(function.Body))
-      In(statement);
-    return arrays;
+      .Where(local => !hidden.Contains(local) && local.Type.IsBigInt).Distinct();
   }
 
   private static (IrLocal? Local, IrExpr? Value) Written(IrStmt statement) => statement switch {
@@ -168,7 +286,42 @@ internal sealed class CppWordFacts {
   /// <summary>Collects the values the statements of a block give to places; <paramref name="returns"/> is whether a <c>return</c> in it is one of the function.</summary>
   private void Collect(string function, IrBlock block, bool returns) => this.Collect(function, block, returns, []);
 
-  private void Collect(string function, IrBlock block, bool returns, Dictionary<IrLocal, BigInteger> known) {
+  /// <summary>What a counted loop gathers a word in: a variable, or a field of the object a variable holds.</summary>
+  private readonly record struct Cell(IrLocal Local, string? Field);
+
+  /// <summary>The cell a statement writes and the value it is given, <see langword="null"/> for a variable that is only declared.</summary>
+  private static (Cell? Cell, IrExpr? Value) Given(IrStmt statement) => statement switch {
+    IrFieldStore { Target: IrLocalRef { Local: var target } } store => (new(target, store.Field.Name), store.Value),
+    _ when Written(statement) is ( { } local, var value) => (new(local, null), value),
+    _ => default
+  };
+
+  /// <summary>Forgets what a statement may change: the variables it writes, the fields of the names it stores, whatever object has them, and every field where it calls something.</summary>
+  private void Forget(Dictionary<Cell, BigInteger> known, IrStmt statement) {
+    var block = new IrBlock([statement]);
+    var writes = Assigned(block);
+    var stored = IrBodies.Statements(block).OfType<IrFieldStore>().Select(store => store.Field.Name).ToHashSet();
+    var calls = this.Calls(statement);
+    foreach (var cell in known.Keys.Where(cell => writes.ContainsKey(cell.Local) || cell.Field is { } field && (calls || stored.Contains(field))).ToList())
+      known.Remove(cell);
+  }
+
+  /// <summary>How often the statements of a block give a variable another value; a store into a field of the object it holds does not.</summary>
+  private static Dictionary<IrLocal, int> Assigned(IrBlock block) {
+    var writes = IrBodies.Writes(block);
+    foreach (var store in IrBodies.Statements(block).OfType<IrFieldStore>())
+      if (store.Target is IrLocalRef { Type.IsObject: true, Local: var target } && --writes[target] == 0)
+        writes.Remove(target);
+    foreach (var declared in IrBodies.Statements(block).OfType<IrDeclare>())
+      writes[declared.Local] = writes.GetValueOrDefault(declared.Local) + 1;
+    return writes;
+  }
+
+  /// <summary>Whether something runs in a statement that may write a field the statement does not show.</summary>
+  private bool Calls(IrStmt statement) => IrTree.Nodes(statement).Any(node => node is IrCall call && !this.GivesBack(call) || node is IrMethodCall or IrInvoke or IrNew or IrLambda or IrBlockValue)
+    || IrBodies.Statements(new([statement])).Any(inner => inner is IrForEachSequence or IrForEachCollection or IrUsing or IrYield or IrYieldFrom);
+
+  private void Collect(string function, IrBlock block, bool returns, Dictionary<Cell, BigInteger> known) {
     foreach (var statement in block.Statements) {
       foreach (var expression in IrTree.Expressions(statement))
         this.Collect(function, expression);
@@ -179,53 +332,83 @@ internal sealed class CppWordFacts {
       }
 
       switch (statement) {
-        case IrStore { Array: IrLocalRef { Local: var array } } store:
-          this.Written(function, new(function, array), store.Value);
+        case IrStore store:
+          this.Element(function, store.Array, store.Value);
           break;
         case IrReturn { Value: { } value } when returns:
-          this.Written(function, new(function, null), value);
+          this.Written(function, Place.Result(function), value);
+          break;
+        case IrFieldStore store:
+          this.Written(function, new(PlaceKind.Field, store.Field.Name), store.Value);
+          break;
+        case IrGlobalAssign assignment:
+          this.Written(function, new(PlaceKind.Global, assignment.Global.Name), assignment.Value);
           break;
       }
 
-      if (Written(statement) is ( { } local, var written)) {
-        if (written is not null)
-          foreach (var value in local.Type.IsArray ? written is IrIntrinsic literal ? literal.Arguments : [] : [written])
-            this.Written(function, new(function, local), value);
+      if (Written(statement) is ( { } local, { } written))
+        this.Written(function, Place.Of(function, local), written);
 
-        if ((written is null ? BigInteger.Zero : Constant(written)) is { } constant)
-          known[local] = constant;
+      if (Given(statement) is ( { } cell, var given)) {
+        this.Forget(known, statement);
+        if (!this._hidden.Contains(cell.Local) && (given is null ? BigInteger.Zero : Constant(given)) is { } constant)
+          known[cell] = constant;
         else
-          known.Remove(local);
+          known.Remove(cell);
         continue;
       }
 
       var blocks = IrTree.Blocks(statement);
-      if (blocks.Count == 0)
-        continue;
-
-      if (CppCounters.CounterOf(statement) is { } counter && CppCounters.LoopOf(statement, counter) is { } loop && this.Gathers(function, loop, counter, known) is { } gathered) {
-        this.Written(function, new(function, gathered), null);
-        known.Remove(gathered);
-        foreach (var part in loop.Body.Statements)
-          if (Written(part) is ( { } joined, { } value) && joined == gathered)
-            this.Collect(function, value);
-          else
-            this.Collect(function, new IrBlock([part]), returns, []);
+      if (blocks.Count > 0 && CppCounters.CounterOf(statement) is { } counter && CppCounters.LoopOf(statement, counter) is { } loop
+        && known.TryGetValue(new(counter, null), out var start) && this._counters.Of(loop, counter, start) is var (least, most, passes)) {
+        this._counters.Enter(counter, (least, most));
+        this.CollectPass(function, loop.Body, returns, this.Gathers(function, loop.Condition, loop.Body, passes, known));
+        this._counters.Leave(counter);
         this.Collect(function, loop.Step, returns, []);
       } else
         foreach (var nested in blocks)
           this.Collect(function, nested, returns, []);
 
-      foreach (var changed in IrBodies.Writes(new IrBlock([statement])).Keys)
-        known.Remove(changed);
+      this.Forget(known, statement);
     }
   }
 
-  private void Collect(string function, IrExpr expression) {
-    if (expression is IrCall call && this._internal.TryGetValue(call.Function, out var callee))
-      foreach (var (parameter, argument) in callee.Parameters.Zip(call.Arguments))
-        this.Written(function, new(callee.Name, parameter), argument);
+  /// <summary>Collects a pass of a counted loop, in which the values some cells are given are known to be words.</summary>
+  private void CollectPass(string function, IrBlock body, bool returns, HashSet<Cell> gathered) {
+    Dictionary<Cell, BigInteger> known = [];
+    foreach (var statement in body.Statements)
+      if (Given(statement) is ( { } cell, { } value) && gathered.Contains(cell)) {
+        this.Collect(function, value);
+        this.Written(function, cell.Field is { } field ? new(PlaceKind.Field, field) : Place.Of(function, cell.Local), null);
+      } else {
+        this.Collect(function, new IrBlock([statement]), returns, known);
+      }
+  }
 
+  /// <summary>Notes a value that an array is given, as an element.</summary>
+  private void Element(string function, IrExpr array, IrExpr value) {
+    if (value.Type.IsBigInt && Place.Elements(this._arrays.Of(function, array)) is { } place)
+      this.Written(function, place, value);
+  }
+
+  /// <summary>The array an expression puts elements in, and the first of its operands that is one; <see langword="null"/> for any other expression.</summary>
+  private static (IrExpr Array, int First)? Stores(IrExpr expression) => expression switch {
+    IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } or IrCollection { Op: IrCollectionOp.ListOf } => (expression, 0),
+    IrCollection { Op: IrCollectionOp.ListAdd, Arguments: [var list, _] } => (list, 1),
+    IrCollection { Op: IrCollectionOp.ListSet or IrCollectionOp.ListInsert, Arguments: [var list, _, _] } => (list, 2),
+    _ => null
+  };
+
+  private void Collect(string function, IrExpr expression) {
+    if (Stores(expression) is var (array, first))
+      foreach (var element in IrTree.Operands(expression).Skip(first))
+        this.Element(function, array, element);
+
+    if (Callee(expression) is { } name && this._internal.TryGetValue(name, out var callee))
+      foreach (var (parameter, argument) in callee.Parameters.Zip(IrTree.Operands(expression)))
+        this.Written(function, Place.Of(name, parameter), argument);
+
+    this._counters.Note(expression);
     foreach (var operand in IrTree.Operands(expression))
       this.Collect(function, operand);
     foreach (var body in Bodies(expression))
@@ -233,37 +416,32 @@ internal sealed class CppWordFacts {
   }
 
   /// <summary>
-  /// The variable a counted loop gathers a word in: eight times <c>value = value &lt;&lt; 8 | next</c>, where the
-  /// variable holds nothing in front of the loop and every pass moves as many bits as <c>next</c> has.
+  /// What a counted loop gathers a word in: eight times <c>value = value &lt;&lt; 8 | next</c>, where the variable or the
+  /// field holds nothing in front of the loop and every pass moves as many bits as <c>next</c> has.
   /// </summary>
-  private IrLocal? Gathers(string function, IrFor loop, IrLocal counter, Dictionary<IrLocal, BigInteger> known) {
-    if (loop.Condition is not IrBinary { Op: IrBinaryOp.Less, Left: IrLocalRef { Local: var tested }, Right: IrConst { Type.IsInteger: true, Value: var end } } || tested != counter
-      || CppCounters.StepOf(loop.Step.Statements[0]) is not { IsByOne: true, IsUp: true }
-      || !known.TryGetValue(counter, out var start) || IrBodies.Writes(loop.Body).ContainsKey(counter))
-      return null;
-
-    var passes = (BigInteger)end - start;
-    foreach (var statement in loop.Body.Statements)
-      if (statement is IrAssign { Local: var local, Value: IrBinary { Op: IrBinaryOp.Or or IrBinaryOp.Add } joined }
-        && known.TryGetValue(local, out var first) && first.IsZero && IrBodies.Writes(loop.Body)[local] == 1
-        && (Moved(joined.Left, local) ?? Moved(joined.Right, local)) is { } count
-        && this.Unread(function, Moved(joined.Left, local) is null ? joined.Left : joined.Right) is { } bits && bits <= count && passes * count <= 64)
-        return local;
-
-    return null;
+  private HashSet<Cell> Gathers(string function, IrExpr condition, IrBlock body, long passes, Dictionary<Cell, BigInteger> known) {
+    var writes = Assigned(body);
+    bool IsWrittenOnce(Cell cell) => cell.Field is not { } field ? writes[cell.Local] == 1
+      : !writes.ContainsKey(cell.Local) && IrBodies.Statements(body).OfType<IrFieldStore>().Count(store => store.Field.Name == field) == 1 && !body.Statements.Prepend(new IrExprStmt(condition)).Any(this.Calls);
+    return [.. body.Statements.Where(statement => statement is IrAssign or IrFieldStore && Given(statement) is ( { } cell, IrBinary { Op: IrBinaryOp.Or or IrBinaryOp.Add } joined)
+      && known.TryGetValue(cell, out var first) && first.IsZero && IsWrittenOnce(cell)
+      && (Moved(joined.Left, cell) ?? Moved(joined.Right, cell)) is { } count
+      && this.Unread(function, Moved(joined.Left, cell) is null ? joined.Left : joined.Right) is { } bits && bits <= count && passes * count <= 64)
+      .Select(statement => Given(statement).Cell!.Value)];
   }
 
   /// <summary>The bits a value has by its types and masks alone, while the places are still being collected.</summary>
-  private int? Unread(string function, IrExpr value) => IrTree.Nodes(value).Any(node => node is IrLocalRef { Type.IsBigInt: true } or IrArrayLoad { Type.IsBigInt: true } or IrCall { Type.IsBigInt: true }) ? null : this.Bits(function, value);
+  private int? Unread(string function, IrExpr value) => IrTree.Nodes(value).Any(node => Read(function, node) is not null) ? null : this.Bits(function, value);
 
-  private static long? Moved(IrExpr value, IrLocal local)
-    => value is IrBinary { Op: IrBinaryOp.ShiftLeft, Left: IrLocalRef { Local: var moved }, Right: IrConst { Value: > 0 and <= 64 and var count } } && moved == local ? count : null;
+  private static long? Moved(IrExpr value, Cell cell)
+    => value is IrBinary { Op: IrBinaryOp.ShiftLeft, Left: var moved, Right: IrConst { Value: > 0 and <= 64 and var count } }
+      && (cell.Field is null ? moved is IrLocalRef { Local: var local } && local == cell.Local : moved is IrFieldLoad { Target: IrLocalRef { Local: var target }, Field.Name: var field } && target == cell.Local && field == cell.Field) ? count : null;
 
   private static BigInteger? Constant(IrExpr value) => value switch {
     IrBigConst constant => constant.Value,
     IrConst { Type: { IsInteger: true, IsEnum: false } type } constant => IrBigInts.Of(type, constant.Value),
     IrConvert { Type: { IsBigInt: true }, Operand: { } operand } => Constant(operand),
-    _ => null
+    _ => CppWordCounters.Number(value)
   };
 
   // ---- values ----
@@ -273,20 +451,14 @@ internal sealed class CppWordFacts {
     switch (value) {
       case IrBigConst { Value.Sign: >= 0 } constant:
         return (int)constant.Value.GetBitLength();
-      case IrLocalRef { Type.IsBigInt: true } read:
-        return this.Word(new(function, read.Local));
-      case IrArrayLoad { Type.IsBigInt: true, Array: IrLocalRef { Local: var array } }:
-        return this.Word(new(function, array));
-      case IrCall { Type.IsBigInt: true } call:
-        return this.Word(new(call.Function, null));
       case IrConvert { Type.IsBigInt: true } conversion:
-        return Bits(conversion.Operand);
+        return this.Bits(conversion.Operand);
       case IrConditional choice:
         return Max(this.Bits(function, choice.WhenTrue), this.Bits(function, choice.WhenFalse));
       case IrBinary { Type.IsBigInt: true } binary:
         break;
       default:
-        return null;
+        return Read(function, value) is { } place && this._exact.Contains(place) ? 64 : null;
     }
 
     var operation = (IrBinary)value;
@@ -296,7 +468,8 @@ internal sealed class CppWordFacts {
         (_, _) when left is null => null,
         (IrBinaryOp.ShiftLeft, IrConst { Value: >= 0 and <= 64 and var by }) => left + (int)by,
         (IrBinaryOp.ShiftRight, IrConst { Value: >= 0 and var by }) => (int)System.Math.Max(0, left.Value - by),
-        (IrBinaryOp.ShiftRight, _) when Count(count) => left,
+        (IrBinaryOp.ShiftLeft, _) when this.MostOf(count) is { } most and <= 64 => left + most,
+        (IrBinaryOp.ShiftRight, _) when this.MostOf(count) is not null => left,
         _ => null
       };
 
@@ -313,33 +486,68 @@ internal sealed class CppWordFacts {
     };
   }
 
-  private int? Word(Place place) => this._exact.Contains(place) ? 64 : null;
-
   private static int? Max(int? left, int? right) => left is { } a && right is { } b ? System.Math.Max(a, b) : null;
 
   /// <summary>The bits of a value of a fixed width that is not negative.</summary>
-  private static int? Bits(IrExpr value) => value switch {
+  private int? Bits(IrExpr value) => value switch {
     IrConst { Type.IsInteger: true, Value: >= 0 } constant => (int)((BigInteger)constant.Value).GetBitLength(),
+    IrConstRef { Type: { IsInteger: true, IsEnum: false }, Constant: var named } => Bits(named),
+    IrArrayLoad { Type: { IsInteger: true, IsEnum: false }, Array: IrConstRef { Constant: var table } } => Bits(table),
+    IrCall { Type.IsInteger: true } call when this.Masked(call) is { } bits => bits,
     { Type: { IsInteger: true, IsSigned: false, Bits: var bits } } => bits,
-    IrBinary { Op: IrBinaryOp.And } mask => Bits(mask.Right) ?? Bits(mask.Left),
+    IrBinary { Op: IrBinaryOp.And } mask => this.Bits(mask.Right) ?? this.Bits(mask.Left),
     // A length, and what a wider type, or a double, holds of a narrow one, is not negative either.
-    IrArrayLength => 31,
-    IrConvert { Operand: { Type.IsInteger: true } operand } widened when Bits(operand) is { } bits && bits < (widened.Type.IsFloat ? 54 : widened.Type.Bits) => bits,
+    IrArrayLength or IrCollection { Op: IrCollectionOp.ListCount } => 31,
+    IrConvert { Operand: { Type.IsInteger: true } operand } widened when this.Bits(operand) is { } bits && bits < (widened.Type.IsFloat ? 54 : widened.Type.Bits) => bits,
     _ => null
   };
 
+  /// <summary>The bits of a constant of the module, of a table those of its largest element; <see langword="null"/> where a value is negative.</summary>
+  private static int? Bits(IrModuleConst constant) {
+    var type = constant.Type.Element ?? constant.Type;
+    var values = constant.Values.Select(value => IrBigInts.Of(type, value)).ToList();
+    return values.Any(value => value.Sign < 0) ? null : values.Max(value => (int?)value.GetBitLength());
+  }
+
+  /// <summary>The bits of what a function gives that does nothing but lay one argument on the other as a mask, as <c>And32(x, 255)</c> does; <see langword="null"/> for any other call.</summary>
+  private int? Masked(IrCall call) {
+    if (this._functions.GetValueOrDefault(call.Function) is not { Parameters: [var one, var other], Body.Statements: [IrReturn { Value: { } result }] })
+      return null;
+
+    int? Of(IrExpr value) => value switch {
+      IrConvert { Type: { IsInteger: true, Bits: var width }, Operand: { Type.IsInteger: true } operand } when Of(operand) is { } bits && bits < width => bits,
+      IrBinary { Op: IrBinaryOp.And, Left: IrLocalRef { Local: var left }, Right: IrLocalRef { Local: var right } } when left == one && right == other => this.Bits(call.Arguments[1]) ?? this.Bits(call.Arguments[0]),
+      _ => null
+    };
+    return Of(result);
+  }
+
   /// <summary>Whether a count is known to be from 0 to 63.</summary>
   /// <param name="count">The count of a shift.</param>
-  public static bool Count(IrExpr count) => Bits(count) <= 6;
+  public bool Count(IrExpr count) => this.MostOf(count) <= 63;
+
+  /// <summary>The most a count can be that is not negative, by its own bits or by the counters in it.</summary>
+  private int? MostOf(IrExpr count) => this.Bits(count) is <= 6 and var bits ? (1 << bits) - 1 : (int?)this._counters.MostOf(count);
+
+  /// <summary>Whether a call gives back its argument, or throws where that is a number with a fraction, as <c>BigInt(64 - n)</c> does.</summary>
+  /// <param name="call">The call.</param>
+  public bool GivesBack(IrCall call) => this._functions.GetValueOrDefault(call.Function) is { } function && IsIntegerTest(function);
+
+  private static bool IsIntegerTest(IrFunction function) => function is {
+    Parameters: [var number],
+    Body.Statements: [IrIf { Condition: IrBinary { Op: IrBinaryOp.NotEqual, Left: IrIntrinsic { Op: IrIntrinsicOp.Truncate, Arguments: [IrLocalRef { Local: var cut }] }, Right: IrLocalRef { Local: var whole } }, Then.Statements: [IrThrow], Else: null }, IrReturn { Value: IrLocalRef { Local: var given } }]
+  } && cut == number && whole == number && given == number;
 
   // ---- reads ----
 
   private void Read(string function, IrBlock block, bool returns) {
     foreach (var statement in block.Statements) {
       var value = statement switch {
-        IrStore { Array: IrLocalRef { Local: var array } } store when this.Holds(new Place(function, array)) => store.Value,
-        IrReturn { Value: { } returned } when returns && this.Holds(new Place(function, null)) => returned,
-        _ when Written(statement) is ( { } local, { } written) && this.Holds(new Place(function, local)) => written,
+        IrStore store when this.HoldsElements(function, store.Array) => store.Value,
+        IrFieldStore store when this.Holds(store.Field) => store.Value,
+        IrGlobalAssign assignment when this.Holds(assignment.Global) => assignment.Value,
+        IrReturn { Value: { } returned } when returns && this.Returns(function) => returned,
+        _ when Written(statement) is ( { } local, { } written) && this.Holds(function, local) => written,
         _ => null
       };
       foreach (var expression in IrTree.Expressions(statement))
@@ -351,18 +559,8 @@ internal sealed class CppWordFacts {
 
   /// <summary>Goes through the reads of an expression, of which the low 64 bits alone are needed, or the whole value.</summary>
   private void Read(string function, IrExpr expression, bool low) {
-    if (!low)
-      switch (expression) {
-        case IrLocalRef { Type.IsBigInt: true } read:
-          this._low.Remove(new(function, read.Local));
-          break;
-        case IrArrayLoad { Type.IsBigInt: true, Array: IrLocalRef { Local: var array } }:
-          this._low.Remove(new(function, array));
-          break;
-        case IrCall { Type.IsBigInt: true } call:
-          this._low.Remove(new(call.Function, null));
-          break;
-      }
+    if (!low && Read(function, expression) is { } place)
+      this._low.Remove(place);
 
     var operands = IrTree.Operands(expression);
     for (var index = 0; index < operands.Count; ++index)
@@ -375,12 +573,11 @@ internal sealed class CppWordFacts {
     IrConvert { Type: { IsInteger: true, Bits: <= 64 }, Contract: IrConversion.Wrap, Operand.Type.IsBigInt: true } => true,
     IrBinary { Op: IrBinaryOp.And, Type.IsBigInt: true } mask => low || this.IsWord(function, mask.Left) || this.IsWord(function, mask.Right),
     IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Multiply or IrBinaryOp.Or or IrBinaryOp.Xor, Type.IsBigInt: true } => low,
-    IrBinary { Op: IrBinaryOp.ShiftLeft, Type.IsBigInt: true } shift => low && index == 0 && Bits(shift.Right) is not null,
+    IrBinary { Op: IrBinaryOp.ShiftLeft, Type.IsBigInt: true } shift => low && index == 0 && (this.Bits(shift.Right) is not null || this.MostOf(shift.Right) is not null),
     IrUnary { Type.IsBigInt: true } => low,
     IrConditional { Type.IsBigInt: true } => low && index > 0,
-    IrCall call => this._internal.TryGetValue(call.Function, out var callee) && this.Holds(new Place(callee.Name, callee.Parameters[index])),
-    IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } => low,
-    _ => false
+    IrCall or IrMethodCall => Callee(expression) is { } name && this._internal.TryGetValue(name, out var callee) && this.Holds(name, callee.Parameters[index]),
+    _ => Stores(expression) is var (array, first) && index >= first && this.HoldsElements(function, array)
   };
 
 }

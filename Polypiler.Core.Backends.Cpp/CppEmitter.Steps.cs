@@ -15,8 +15,12 @@ public static partial class CppEmitter {
 
     private string EmitStep(IrStep step) {
       var isPlain = !step.Type.IsEnum && !(step.Trap && step.Type.IsInteger);
-      if (step.Target is IrLocalRef { Local: var local }) {
-        var name = this.LocalAccess(local);
+      var name = step.Target switch {
+        IrLocalRef { Local: var local } => this.LocalAccess(local),
+        IrGlobalRef { Global: var global } => this._globalNames[global],
+        _ => null
+      };
+      if (name is not null) {
         if (isPlain)
           return this.PlainStep(step, name);
 

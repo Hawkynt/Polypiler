@@ -121,7 +121,12 @@ internal sealed partial class KotlinLowerer {
   /// bounds and the step are evaluated once, before the loop, the loop variable is a <c>val</c> of
   /// every pass.
   /// </summary>
-  private void For(KFor loop, List<IrStmt> into) {
+  private void For(KFor loop, List<IrStmt> into) => this.Ordered(Operands(loop.Range), () => {
+    this.ForInOrder(loop, into);
+    return 0;
+  });
+
+  private void ForInOrder(KFor loop, List<IrStmt> into) {
     if (loop.Names.Count > 0) {
       this.DestructuringFor(loop, into);
       return;
@@ -278,8 +283,8 @@ internal sealed partial class KotlinLowerer {
       (first, end, type) = (new IrConvert(IrType.I32, first), new IrConvert(IrType.I32, end), IrType.I32);
     }
 
-    var start = this.Once(this.Coerce(first, type, range.First), "first");
-    var last = this.Once(this.Coerce(end, type, range.End), range.Inclusive ? "last" : "end");
+    var start = this.Once(Widen(first, type), "first");
+    var last = this.Once(Widen(end, type), range.Inclusive ? "last" : "end");
     IrExpr? step = null;
     if (range.Step is { } stepExpression) {
       var stepType = type.IsSigned ? (type == IrType.I64 ? IrType.I64 : IrType.I32) : type == IrType.U64 ? IrType.I64 : IrType.I32;

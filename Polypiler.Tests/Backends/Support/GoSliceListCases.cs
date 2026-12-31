@@ -6,7 +6,8 @@ namespace Polypiler.Backends.Testing;
 
 /// <summary>
 /// Lists of one variable for the Go backend (#3853): built and returned, copied from an array, passed on, stored, captured,
-/// made in every pass of a loop, given up for another list, and read by a handler behind the <c>return</c>.
+/// made in every pass of a loop, given up for another list, and read by a handler behind the <c>return</c>; and lists private
+/// functions hand each other (#4142): made, written, given another name, grown and replaced by the function they are passed to.
 /// </summary>
 internal static class GoSliceListCases {
 
@@ -30,12 +31,23 @@ internal static class GoSliceListCases {
       public static int[] Finally(int n) { var l = new List<int>(); try { l.Add(n); return l.ToArray(); } finally { l[0] = 100; } }
       public static int Order(int n) { var l = new List<int>(); System.Func<int> grow = () => { l.Add(1); return l.Count; }; l.Add(n); l.Add(grow()); return l.Count * 100 + l[l.Count - 1] * 10 + (l.Count + grow()); }
       public static byte[] Bytes(uint x) { var l = new List<byte>(); for (var i = 0; i < 4; ++i) l.Add((byte)(x >> (24 - 8 * i))); l.Add((byte)(x >> 24)); l.Add((byte)(x >> 16)); l.Add((byte)(x >> 8)); l.Add((byte)x); return l.ToArray(); }
+      private static List<int> Turned(List<int> l) { var r = new List<int>(); for (var i = l.Count - 1; i >= 0; --i) r.Add(l[i] * 3 + i); return r; }
+      private static int Digest(List<int> l) { var s = l.Count; foreach (var x in l) s = s * 7 + x; return s; }
+      private static void Raise(List<int> l) { for (var i = 0; i < l.Count; ++i) l[i] += 10; }
+      private static List<int> Deeper(List<int> l, int n) { if (n <= 0) return Turned(l); return Deeper(Turned(l), n - 1); }
+      private static void Replace(ref List<int> l, int n) { l[0] = 50; if (n > 1) l = new List<int> { n, n }; l.Add(4); }
+      public static int Rounds(int n) { var l = Kept(n); for (var i = 0; i < 4; ++i) l = Turned(l); Raise(l); return Digest(l); }
+      public static int Recursed(int n) { var l = Kept(3); var r = Deeper(l, n); return Digest(r) * 3 + Digest(l); }
+      public static int Named(int n) { var l = Kept(n); var k = l; Raise(k); k.Add(1); return Digest(l) + l.Count; }
+      public static int Written(int n) { var l = Kept(n + 1); var k = l; k[0] = 8; Raise(l); return Digest(k) * 5 + Digest(l); }
+      public static int Replaced(int n) { var l = Kept(2); var k = l; Replace(ref l, n); return Digest(l) * 5 + Digest(k); }
+      public static int HeldOn(int n) { var h = new Holder(); h.Items = Kept(n); var l = h.Items; l.Add(6); return Digest(h.Items) + h.Sum(); }
     }
     """;
 
   /// <summary>The calls: every method without elements, with one and with several.</summary>
   public static IReadOnlyList<PrototypeCall> Calls { get; } = [
-    .. new[] { "Squares", "Use", "Elements", "Passed", "Stored", "Closed", "Rows", "Again", "Finally", "Order" }.SelectMany(method => new[] { 0, 1, 2, 5 }.Select(count => new PrototypeCall(method, [count]))),
+    .. new[] { "Squares", "Use", "Elements", "Passed", "Stored", "Closed", "Rows", "Again", "Finally", "Order", "Rounds", "Recursed", "Named", "Written", "Replaced", "HeldOn" }.SelectMany(method => new[] { 0, 1, 2, 5 }.Select(count => new PrototypeCall(method, [count]))),
     new("Outside", [0]),
     .. new[] { 0u, 0x12345678u, uint.MaxValue }.Select(word => new PrototypeCall("Bytes", [word])),
     new("Copied", [new[] { 1 }]), new("Copied", [new[] { 4, 5, 6 }]), new("Copied", [System.Array.Empty<int>()])

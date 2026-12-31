@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Polypiler.Core.IR;
@@ -12,9 +13,10 @@ internal static class CppUnread {
 
   /// <summary>The variables of a function that nothing but an assignment to themselves reads.</summary>
   /// <param name="body">The body of the function.</param>
-  public static HashSet<IrLocal> Of(IrBlock body) {
+  /// <param name="isInFrame">Whether a variable is a <c>std::array</c>, which has no destructor either.</param>
+  public static HashSet<IrLocal> Of(IrBlock body, Func<IrLocal, bool> isInFrame) {
     var statements = IrBodies.Statements(body).Concat(body.Statements.SelectMany(IrTree.Nodes).SelectMany(Inner).SelectMany(IrBodies.Statements)).ToList();
-    var unread = statements.OfType<IrDeclare>().Select(declare => declare.Local).Where(local => IsWarnedOf(local.Type)).ToHashSet();
+    var unread = statements.OfType<IrDeclare>().Select(declare => declare.Local).Where(local => IsWarnedOf(local.Type) || isInFrame(local)).ToHashSet();
     if (unread.Count > 0)
       foreach (var statement in statements)
         unread.ExceptWith(IrTree.Expressions(statement).SelectMany(Reads).Where(read => read != WrittenBy(statement)));
@@ -23,7 +25,7 @@ internal static class CppUnread {
   }
 
   /// <summary>Whether g++ warns of a variable of a type: one without a destructor.</summary>
-  private static bool IsWarnedOf(IrType type) => type.Representation == IrType.Bool || type.Integral.IsNumeric || type.IsPointer || type.IsView || type.IsMemory;
+  private static bool IsWarnedOf(IrType type) => type.Representation == IrType.Bool || type.Integral.IsNumeric || type.IsPointer || type.IsView;
 
   /// <summary>The blocks of statements an expression holds itself.</summary>
   private static IEnumerable<IrBlock> Inner(IrExpr node) => node switch {

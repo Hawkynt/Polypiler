@@ -33,6 +33,7 @@ internal sealed partial class KotlinLowerer {
   private IrType? RegexTypeNamed(KTypeRef type, KNode at) => type.Arguments.Count > 0 ? null : type.Name switch {
     "Regex" or "kotlin.text.Regex" => IrType.Object(this.RegexClass(at).Type!),
     "MatchResult" or "kotlin.text.MatchResult" => IrType.Object(this.MatchClass(at).Type!),
+    "MatchGroup" or "kotlin.text.MatchGroup" => IrType.Object(this.GroupClass(at).Type!),
     _ => null
   };
 
@@ -67,10 +68,46 @@ internal sealed partial class KotlinLowerer {
     ("canonical", TypeRef("String"), IrType.String), ("whole", TypeRef("String"), IrType.String)
   ], at);
 
-  /// <summary>The class of the matches: <c>value</c>, <c>groupValues</c> (an empty string for a group without a match) and <c>range</c>.</summary>
+  /// <summary>
+  /// The class of the matches: <c>value</c>, <c>groupValues</c> (an empty string for a group without a
+  /// match), <c>range</c> and the groups (#3865).
+  /// </summary>
   private Container MatchClass(KNode at) => this._match ??= this.LibraryClass("MatchResult", [
-    ("value", TypeRef("String"), IrType.String), ("groupValues", TypeRef("List", TypeRef("String")), IrType.List(IrType.String)), ("range", TypeRef("IntRange"), this.ProgressionType(at))
+    ("value", TypeRef("String"), IrType.String), ("groupValues", TypeRef("List", TypeRef("String")), IrType.List(IrType.String)), ("range", TypeRef("IntRange"), this.ProgressionType(at)),
+    (HiddenGroups, TypeRef("List", TypeRef("MatchGroup")), IrType.List(this.GroupType(at)))
   ], at);
+
+  /// <summary>
+  /// The field of the groups of a match: every group, one without a match marked so, since no list of the
+  /// IR holds an optional object; <c>groups[i]</c> and <c>groups.size</c> read it (#3865).
+  /// </summary>
+  private const string HiddenGroups = "kotlin_groups";
+
+  /// <summary>The class of the groups of a match, made at the first use.</summary>
+  private Container? _group;
+
+  /// <summary>
+  /// The class of a group of a match: its <c>value</c> and its <c>range</c> (#3865). It is a data class, as in
+  /// Kotlin: two groups are equal by both, and a group a program reaches always took part in its match.
+  /// </summary>
+  private Container GroupClass(KNode at) {
+    if (this._group is { } made)
+      return made;
+
+    var container = this.LibraryClass("MatchGroup", [
+      ("value", TypeRef("String"), IrType.String), ("range", TypeRef("IntRange"), this.ProgressionType(at)), (HiddenFound, TypeRef("Boolean"), IrType.Bool)
+    ], at);
+    container.Class = container.Class! with { Modifiers = ["data"] };
+    return this._group = container;
+  }
+
+  /// <summary>Whether a type is that of a group of a match.</summary>
+  private bool IsGroup(IrType type) => this._group is { } made && type == IrType.Object(made.Type!);
+
+  /// <summary>The field of a group that tells whether it took part in the match.</summary>
+  private const string HiddenFound = "kotlin_found";
+
+  private IrType GroupType(KNode at) => IrType.Object(this.GroupClass(at).Type!);
 
   private IrType MatchType(KNode at) => IrType.Object(this.MatchClass(at).Type!);
 
@@ -115,21 +152,32 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The match of the spans <see cref="IrIntrinsicOp.RegexExec"/> gives: the groups' texts, an empty one where a group took no part.</summary>
   private IEnumerable<IrStmt> NewMatch(IrLocal spans, IrExpr text, IrLocal into, KNode at) {
     var groups = new IrLocal("groups", IrType.List(IrType.String));
+    var matched = new IrLocal("matched", IrType.List(this.GroupType(at)));
     var index = new IrLocal("index", IrType.I32);
-    var start = Spans(spans, Local(index));
-    var part = new IrConditional(Binary(IrBinaryOp.Less, start, Integer(0)), new IrStrConst(""),
-      new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [text, start, Spans(spans, Binary(IrBinaryOp.Add, Local(index), Integer(1)))]));
+    IrExpr Start() => Spans(spans, Local(index));
+    IrExpr Length() => Spans(spans, Binary(IrBinaryOp.Add, Local(index), Integer(1)));
+    IrExpr Missing() => Binary(IrBinaryOp.Less, Start(), Integer(0));
+    var part = new IrConditional(Missing(), new IrStrConst(""), new IrIntrinsic(IrIntrinsicOp.StrSubstring, IrType.String, [text, Start(), Length()]));
+    var groupType = this.GroupClass(at).Type!;
+    // A group without a match is an empty one at -1..-2, marked as not found.
+    var group = new IrNew(IrType.Object(groupType), groupType.Constructors[0], [
+      part,
+      this.NewProgression(at, IrType.I32, Start(), Binary(IrBinaryOp.Subtract, Binary(IrBinaryOp.Add, Start(), Length()), Integer(1)), Integer(1)),
+      Binary(IrBinaryOp.GreaterOrEqual, Start(), Integer(0))
+    ]);
     var type = this.MatchClass(at).Type!;
     var first = Spans(spans, Integer(0));
     var last = Binary(IrBinaryOp.Subtract, Binary(IrBinaryOp.Add, first, Spans(spans, Integer(1))), Integer(1));
     return [
       new IrDeclare(groups, new IrCollection(IrCollectionOp.ListNew, IrType.List(IrType.String), [])),
+      new IrDeclare(matched, new IrCollection(IrCollectionOp.ListNew, IrType.List(this.GroupType(at)), [])),
       new IrDeclare(index, Integer(0)),
       new IrWhile(Binary(IrBinaryOp.Less, Local(index), new IrArrayLength(Local(spans))), new IrBlock([
         new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(groups), part])),
+        new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(matched), group])),
         new IrAssign(index, Binary(IrBinaryOp.Add, Local(index), Integer(2)))
       ])),
-      new IrAssign(into, new IrNew(IrType.Object(type), type.Constructors[0], [Get(Local(groups), Integer(0)), Local(groups), this.NewProgression(at, IrType.I32, first, last, Integer(1))]))
+      new IrAssign(into, new IrNew(IrType.Object(type), type.Constructors[0], [Get(Local(groups), Integer(0)), Local(groups), this.NewProgression(at, IrType.I32, first, last, Integer(1)), Local(matched)]))
     ];
   }
 
@@ -296,6 +344,56 @@ internal sealed partial class KotlinLowerer {
 
     var regex = this.Expression(arguments[0], null);
     return this.RegexMember(regex, name == "contains" ? "containsMatchIn" : name, receiver, [.. arguments.Skip(1)], call);
+  }
+
+  /// <summary>Whether an expression is a match, its type that of the class of the matches.</summary>
+  private bool IsMatch(KExpression expression) {
+    var type = this.Probe(() => this.Expression(expression, null)).Type;
+    return this._match is { } match && type == IrType.Object(match.Type!);
+  }
+
+  /// <summary>
+  /// <c>match.groups[i]</c> (#3865): the group, or <c>null</c> for one that took no part in the match; an
+  /// index past the last throws as the list does. <see langword="null"/> where the receiver is no match's groups.
+  /// </summary>
+  private IrExpr? GroupOfMatch(KIndex index) {
+    if (index.Receiver is not KMember { Name: "groups", Safe: false } groups || !this.IsMatch(groups.Receiver))
+      return null;
+
+    var at = this.Expression(index.Index, IrType.I32);
+    var list = new IrFieldLoad(this.Expression(groups.Receiver, null), this.MatchClass(index).Fields[3]);
+    var group = this.Once(Get(list, at), "group");
+    var found = IrType.Optional(this.GroupType(index));
+    return new IrConditional(new IrFieldLoad(group, this.GroupClass(index).Fields[2]), new IrSome(group), new IrNone(found));
+  }
+
+  /// <summary><c>match.groups.size</c> (#3865): the number of groups with the whole match; <see langword="null"/> for any other member.</summary>
+  private IrExpr? GroupCount(KMember member)
+    => member is { Name: "size", Safe: false, Receiver: KMember { Name: "groups", Safe: false } groups } && this.IsMatch(groups.Receiver)
+      ? new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrFieldLoad(this.Expression(groups.Receiver, null), this.MatchClass(member).Fields[3])])
+      : null;
+
+  /// <summary>
+  /// <c>val (a, b) = match.destructured</c> (#3865): the values of the groups from the first, in order, an
+  /// empty string for a group without a match; a name past the last group throws, as <c>componentN</c> of
+  /// Kotlin's <c>Destructured</c> does. <see langword="false"/> where the value is no match's <c>destructured</c>.
+  /// </summary>
+  private bool DestructureMatch(KDestructuring destructuring, List<IrStmt> into) {
+    if (destructuring.Initializer is not KMember { Name: "destructured", Safe: false } member || !this.IsMatch(member.Receiver))
+      return false;
+
+    var values = this.Once(new IrFieldLoad(this.Expression(member.Receiver, null), this.MatchClass(member).Fields[1]), "destructured");
+    for (var index = 0; index < destructuring.Names.Count; ++index) {
+      if (destructuring.Names[index] == "_")
+        continue;
+
+      var local = this.NewLocal(destructuring.Names[index], IrType.String);
+      this.Flush(into);
+      into.Add(new IrDeclare(local, Get(values, Integer(index + 1))));
+      this.Scope.Add(destructuring.Names[index], new Variable(local, destructuring.Mutable));
+    }
+
+    return true;
   }
 
   #endregion

@@ -40,6 +40,68 @@ public sealed class KotlinLongRangesTests {
   public void TheEdgesOfLongRanges_AreKotlins(string source, string expected)
     => Assert.That(PrototypeFixture.InterpretedOutcome(Import(source), new PrototypeCall("f", [5L])), Is.EqualTo(expected));
 
+  // Either end may be the Int: Int.rangeTo(Long), Long.rangeTo(Int), until, ..< and downTo widen it, a value or a loop.
+  [TestCase("i..l", "3 9 1")]
+  [TestCase("l..i", "9 3 1")]
+  [TestCase("i until l", "3 8 1")]
+  [TestCase("l until i", "9 2 1")]
+  [TestCase("i..<l", "3 8 1")]
+  [TestCase("l downTo i", "9 3 -1")]
+  [TestCase("i downTo l", "3 9 -1")]
+  public void AnIntAndALongEnd_MakeALongProgression(string range, string expected) {
+    var module = Import($"fun f(i: Int, l: Long): String {{\n    val r: LongProgression = {range}\n    return \"${{r.first}} ${{r.last}} ${{r.step}}\"\n}}");
+    Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [3, 9L])), Is.EqualTo(expected));
+  }
+
+  [TestCase("i..l", "3 4 5 ")]
+  [TestCase("i until l", "3 4 ")]
+  [TestCase("l downTo i step 2", "5 3 ")]
+  [TestCase("l..i", "")]
+  public void ALoopFromAnIntToALong_CountsInLong(string range, string expected) {
+    var module = Import($"fun g(x: Long): String = \"$x \"\nfun f(i: Int, l: Long): String {{\n    var t = \"\"\n    for (x in {range}) t += g(x)\n    return t\n}}");
+    Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [3, 5L])), Is.EqualTo(expected));
+  }
+
+  // LongRange.contains(Int), (Short) and (Byte) widen what they are asked for.
+  [TestCase("Int", 5, "true true")]
+  [TestCase("Int", 11, "false false")]
+  [TestCase("Short", (short)5, "true true")]
+  [TestCase("Byte", (sbyte)-5, "false false")]
+  public void ANarrowerNumberInALongRange_IsWidened(string type, object x, string expected) {
+    var module = Import($"fun f(x: {type}): String {{\n    val r = 1L..10L\n    return \"${{x in r}} ${{r.contains(x)}}\"\n}}");
+    Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [x])), Is.EqualTo(expected));
+  }
+
+  // The standard library's contains(element: Int?) and contains(element: Long?): null is in no range.
+  [TestCase("Long", "1L..5L", "false true false", "false true false")]
+  [TestCase("Int", "1..5", "false true false", "false true false")]
+  [TestCase("Long", "1L..5L step 2", "false true false", "false true false")]
+  public void NullInARange_IsFalse(string type, string range, string tested, string called) {
+    var suffix = type == "Long" ? "L" : "";
+    var module = Import($"fun g(x: {type}?): Boolean {{\n    val r = {range}\n    return x in r\n}}\nfun h(x: {type}?): Boolean = ({range}).contains(x)\nfun f(): String = \"${{g(null)}} ${{g(3{suffix})}} ${{g(8{suffix})}}|${{h(null)}} ${{h(3{suffix})}} ${{h(8{suffix})}}\"");
+    Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [])), Is.EqualTo(tested + "|" + called));
+  }
+
+  // A Long asked of an IntRange is evaluated once, after the range.
+  [Test]
+  public void AskingARange_EvaluatesItsOperandsOnce() {
+    const string source = "val log = mutableListOf<String>()\nfun r(): IntRange { log.add(\"r\"); return 1..7 }\nfun g(x: Long): Long { log.add(\"g\" + x); return x }\nfun f(): String {\n    val a = r().contains(g(3L))\n    val b = r().contains(g(9L))\n    val c = r().contains(g(0L))\n    return \"$a $b $c \" + log.joinToString(\",\")\n}";
+    Assert.That(PrototypeFixture.InterpretedOutcome(Import(source), new PrototypeCall("f", [])), Is.EqualTo("true false false r,g3,r,g9,r,g0"));
+  }
+
+  // An end kotlinc proved not to be null is its value.
+  [TestCase("fun f(a: Long?): Long = if (a == null) LongRange.EMPTY.last else (0L..a).last", 5L, "5")]
+  [TestCase("fun f(a: Int?): Int = if (a == null) IntRange.EMPTY.last else (a until 9).first", 5, "5")]
+  public void AnEndThatMayBeNull_IsItsValueWhereItIsProven(string source, object a, string expected)
+    => Assert.That(PrototypeFixture.InterpretedOutcome(Import(source), new PrototypeCall("f", [a])), Is.EqualTo(expected));
+
+  // A class, an object or an enum of the program hides the standard library's.
+  [TestCase("class LongRange(val first: Long) { companion object { val EMPTY = LongRange(9L) } }\nfun f(): Long = LongRange.EMPTY.first", "9")]
+  [TestCase("object IntRange { const val EMPTY = 77 }\nfun f(): Int = IntRange.EMPTY + (1..3).last", "80")]
+  [TestCase("enum class LongRange { FULL, EMPTY }\nfun f(): Int = LongRange.EMPTY.ordinal", "1")]
+  public void ARangeOfTheProgram_HidesTheLibrarys(string source, string expected)
+    => Assert.That(PrototypeFixture.InterpretedOutcome(Import(source), new PrototypeCall("f", [])), Is.EqualTo(expected));
+
   [TestCase("fun f(a: Long): Long = (0L..a step 0L).last", "trap: argument out of range")]
   [TestCase("fun f(a: Long): Long = (0L..a step -2L).last", "trap: argument out of range")]
   public void AStepThatIsNotPositive_Throws(string source, string expected)
@@ -48,6 +110,8 @@ public sealed class KotlinLongRangesTests {
   [TestCase("fun f(a: Long): String = \"${0L..a}\"", "PLY1620")]
   [TestCase("fun f(a: ULong): ULong = (0uL..a).last", "PLY1640")]
   [TestCase("fun f(a: Long): Boolean = 'c' in (0L..a step 2)", "PLY1640")]
+  [TestCase("fun f(a: Long, c: Char): Long = (c..a).last", "PLY1640")]
+  [TestCase("fun f(a: Long, b: Boolean): Boolean = (0L..a).contains(b)", "PLY1630")]
   public void OutsideTheSubset_IsRefused(string source, string code)
     => Assert.That(KotlinFrontend.Import("Snippet.kt", source).Diagnostics.Select(diagnostic => diagnostic.Code), Does.Contain(code));
 
