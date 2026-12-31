@@ -101,7 +101,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | padding (#3053) | `plyPadStart(s, n, t)`, `plyPadEnd(s, n, t)`, the width in code units |
 | code point, its code units (#3053) | `plyCodePointAt(s, i)`, `plyCodePointUnits(s, i)`; `index out of range` outside |
 | string of an array of code units, its code units (#3053) | `plyTextOfUnits(a)`, `plyTextOfUnitRange(a, i, n)`; `utf16.Encode([]rune(s))` |
-| test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags; [below](#regular-expressions) |
+| test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags, or `plyPattern.MatchString(plySplitPairs(s))` for one of halves of surrogate pairs (#4689); [below](#regular-expressions) |
 | match of a regular expression with its groups (#4557) | `plyRegexExec(s, pattern, start)`, the start and the length of each as `[]int32`; [below](#regular-expressions) |
 | text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
 | text of an `f64` by ECMA-262 that can only be whole, `"#" + (index + 1)` (#4025) | `strconv.FormatInt(int64(index)+1, 10)`: the text of the integer O0030 computes. `GoWholeTexts` runs O0030 with these texts in it. `-0` is `0` in both; .NET's text, which keeps the sign, is not one of them |
@@ -323,8 +323,15 @@ Go's `regexp` matches code points, ECMA-262 code units (#2994). Both find a matc
 no set of characters of the pattern holds a surrogate, `^[0-9A-Fa-f]*$`, and where the whole pattern is one
 set, or a run of one, with every surrogate in it, `[^0-9]`: then a character above U+FFFF is in the set, as
 its halves are. Such a pattern is written with the sets of `RegexOperations`, so that no class, flag or
-anchor of Go decides anything. `PLY2151` refuses any other, `^.{2}$` for one, and a pattern that repeats a
-part more than 1000 times, nested repetitions multiplied: `regexp` would panic while the package is loaded.
+anchor of Go decides anything.
+
+Any other pattern, `^.{2}$` for one, tests `plySplitPairs(s)` (#4689): the text with each character above U+FFFF as the
+two halves of its surrogate pair, a half as the character 0x100000 above it, U+10D800 to U+10DFFF. Nothing else of that
+text is there, and the sets of the pattern name the halves by the same characters, so `regexp` matches code units, in
+linear time. A text without a character above U+FFFF is not copied.
+
+`PLY2151` refuses a pattern that repeats a part more than 1000 times, nested repetitions multiplied: `regexp` would
+panic while the package is loaded.
 
 A match with its groups, `RegexExec` of a pattern in the
 [canonical form](../reference/string-operations.md#a-pattern-made-when-the-program-runs), is
