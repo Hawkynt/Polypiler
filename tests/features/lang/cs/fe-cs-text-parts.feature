@@ -21,3 +21,9 @@ Feature: Parts of a text in C# sources
     Then the exit code is 3
     And stderr contains "PLY1002"
     And stderr contains "an end of a range of a string that has an effect"
+
+  @EndToEnd
+  Scenario: A part outside of a text is caught as in .NET
+    Given the C# method "public static int F(int n) { var s = new string('x', 4); try { return s.Substring(n).Length; } catch (System.ArgumentOutOfRangeException) { return -7; } }"
+    When it is translated and node calls F(5)
+    Then the result is -7

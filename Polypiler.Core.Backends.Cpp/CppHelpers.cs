@@ -83,7 +83,9 @@ internal static partial class CppHelpers {
   public const string ListRemoveLast = "ply_list_pop";
   public const string ListInsert = "ply_list_insert";
   public const string ListRemoveAt = "ply_list_remove_at";
+  public const string ValueEquals = "ply_equals";
   public const string ListIndexOf = "ply_list_index_of";
+  public const string ListIndexOfEquals = "ply_list_index_of_equals";
   public const string GenericCompare = "ply_compare";
   public const string FormatFloat = "ply_format_float";
   public const string ToFixed = "ply_to_fixed";
@@ -139,7 +141,7 @@ internal static partial class CppHelpers {
     StrCompare, StrIndexOf, StrLastIndexOf, StrStartsWith, StrEndsWith,
     StrReplaceAll, StrReplaceFirst, StrSplit, StrJoin, StrTrim, StrPad,
     AllUnits, AnyUnit, RegexTest,
-    ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListTake, ListFront, ListIndexOf,
+    ListRemoveLast, ListRemoveLastRef, ListInsert, ListRemoveAt, ListTake, ListFront, ValueEquals, ListIndexOf, ListIndexOfEquals,
     GenericCompare, FormatFloat, ToFixed, FixedNet, ToRadix, Widen, ToUtf16, ToUtf8,
     HostRandom, HostSecureBytes, HostWallClock, HostMonotonicClock
   ];
@@ -1280,21 +1282,34 @@ internal static partial class CppHelpers {
       }
       """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<vector>"]),
 
-    [ListIndexOf] = new("""
+    // Numbers, optional ones and objects as Equals compares them: a NaN is a NaN, an object is what its fields are.
+    [ValueEquals] = new("""
       template <typename T>
-      std::int32_t ply_list_index_of(const std::vector<T>& list, const T& value) {
-        for (std::size_t i = 0; i < list.size(); ++i) {
-          if constexpr (std::is_floating_point_v<T>) {
-            if (list[i] == value || (std::isnan(list[i]) && std::isnan(value)))
-              return static_cast<std::int32_t>(i);
-          } else {
-            if (list[i] == value)
-              return static_cast<std::int32_t>(i);
-          }
-        }
-        return -1;
+      bool ply_equals(const T& left, const T& right) {
+        if constexpr (std::is_floating_point_v<T>)
+          return left == right || (std::isnan(left) && std::isnan(right));
+        else if constexpr (std::is_constructible_v<bool, T>)
+          return left == right || (left && right && ply_equals(*left, *right));
+        else
+          return left == right;
       }
-      """, ["<cmath>", "<cstddef>", "<cstdint>", "<type_traits>", "<vector>"]),
+      """, ["<cmath>", "<type_traits>"]),
+
+    [ListIndexOf] = new("""
+      template <typename List, typename T>
+      std::int32_t ply_list_index_of(const List& list, const T& value) {
+        const auto at = std::find(list.begin(), list.end(), value);
+        return at == list.end() ? -1 : static_cast<std::int32_t>(at - list.begin());
+      }
+      """, ["<algorithm>", "<cstdint>"]),
+
+    [ListIndexOfEquals] = new("""
+      template <typename List, typename T>
+      std::int32_t ply_list_index_of_equals(const List& list, const T& value) {
+        const auto at = std::find_if(list.begin(), list.end(), [&](const T& element) { return ply_equals(element, value); });
+        return at == list.end() ? -1 : static_cast<std::int32_t>(at - list.begin());
+      }
+      """, ["<algorithm>", "<cstdint>"]),
 
     [GenericCompare] = new("""
       template <typename T>
@@ -2027,6 +2042,10 @@ internal static partial class CppHelpers {
       }
       """, ["<chrono>", "<cstdint>"])
   };
+
+  /// <summary>The code of <see cref="ArrayAt"/> for a module with an index of 64 bits: as a number without a sign one below 0 is past every length.</summary>
+  public static string WideArrayAt { get; } = _specs[ArrayAt].Code.Replace("std::int32_t index", "std::int64_t index", StringComparison.Ordinal)
+    .Replace("index < 0 || static_cast<std::size_t>(index) >=", "static_cast<std::uint64_t>(index) >=", StringComparison.Ordinal);
 
   /// <summary>Returns the helper specification for a helper name.</summary>
   /// <summary>The definition of a helper.</summary>

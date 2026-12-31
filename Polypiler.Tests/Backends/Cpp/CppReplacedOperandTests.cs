@@ -123,12 +123,12 @@ public sealed class CppReplacedOperandTests {
 
   [TestCase("Swap s = new Twice(); return Arr(s.A, s.Next(n));", "held_1 = s->a;", TestName = "a field, a virtual call")]
   [TestCase("var s = new Swap(); IStep step = s; return Arr(s.A, step.Next(n));", "held_1 = s->a;", TestName = "a field, a call through an interface")]
-  [TestCase("var s = new Swap(); Func<int, int> f = k => { s.A = new byte[k]; return k; }; return Arr(s.A, f(n));", "->a;\n  return arr(held_1, ", TestName = "a field, a function value")]
+  [TestCase("var s = new Swap(); Func<int, int> f = k => { s.A = new byte[k]; return k; }; return Arr(s.A, f(n));", "->a;\n  return arr(*held_1, ", TestName = "a field, a function value")]
   [TestCase("var s = new Swap(); return Arr(s.Rows[n], s.Row(n));", "held_1 = ply_at(s->rows, n);", TestName = "an element of an array")]
   [TestCase("var s = new Swap(); return Arr(s.List[0], SetFirst(s.List, n));", "held_1 = ply_at(s->list, 0);", TestName = "an element of a list")]
   [TestCase("var s = new Swap(); return Arr(s.List[0], Grow(s.List, n));", "held_1 = ply_at(s->list, 0);", TestName = "an element of a list that grows")]
   [TestCase("var s = new Swap(); return Arr(s.P.Cells, s.Repack(n));", "held_1 = s->p.cells;", TestName = "a field of a struct that is replaced")]
-  [TestCase("var list = new List<Pack>(); list.Add(new Pack(new byte[2])); return Arr(list[0].Cells, SetPack(list, n));", "held_1 = ply_at(list, 0).cells;", TestName = "a field of a struct in a list")]
+  [TestCase("var list = new List<Pack>(); list.Add(new Pack(new byte[2])); return Arr(list[0].Cells, SetPack(list, n));", "held_1 = list[0].cells;", TestName = "a field of a struct in a list")]
   [TestCase("var s = new Swap(); return Arr(s.M!, s.Renew(n));", "held_1 = s->m;", TestName = "a field that may be null")]
   public void AContainerThatMayBeReplaced_IsHeld(string body, string held) => Assert.That(Written(body), Does.Contain(held));
 

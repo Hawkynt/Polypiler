@@ -17,17 +17,18 @@ internal sealed partial class Lowering {
   /// <summary>Whether elements of a type are rows of the subset: arrays of numbers, truth values or strings, or of such rows.</summary>
   private static bool IsRow(IrType element) => element.IsArray && (element.Element!.IsNumeric || element.Element == IrType.Bool || element.Element.IsString || IsRow(element.Element));
 
-  /// <summary>Refuses <c>new T[n][]</c>, one of whose rows may be read before it is given.</summary>
+  /// <summary>Refuses <c>new T[n][]</c>, one of whose rows may be read before it is given, and <c>new C[n]</c> with such an object (#4474).</summary>
   private void RequireRows(ArrayCreationExpressionSyntax creation, IrType type) {
-    if (type.Element!.IsArray && !RowFill.IsComplete(model.Inner, creation))
-      throw new UnsupportedException(creation, $"{creation.WithoutTrivia()}, an array of arrays without its rows, which .NET fills with null");
+    var isObjects = this.IsObjectOfSource(type.Element!) && !this.IsHeldValue(type.Element!);
+    if ((type.Element!.IsArray || isObjects) && !RowFill.IsComplete(model.Inner, creation))
+      throw new UnsupportedException(creation, $"{creation.WithoutTrivia()}, an array of {(isObjects ? "objects without its elements" : "arrays without its rows")}, which .NET fills with null");
   }
 
-  /// <summary>Refuses an operation of <c>System.Array</c>, such as <c>Array.Fill</c>, that writes or copies whole rows.</summary>
+  /// <summary>Refuses an operation of <c>System.Array</c>, such as <c>Array.Fill</c>, that writes or copies whole rows or objects.</summary>
   private void RefuseWholeRows(IMethodSymbol method, List<ExpressionSyntax> operands) {
     if (method.ContainingType.SpecialType == SpecialType.System_Array
-        && operands.FirstOrDefault(operand => model.GetTypeInfo(operand).Type is IArrayTypeSymbol { ElementType: IArrayTypeSymbol }) is { } rows)
-      throw new UnsupportedException(rows, $"Array.{method.Name} on an array of arrays");
+        && operands.FirstOrDefault(operand => model.GetTypeInfo(operand).Type is IArrayTypeSymbol { ElementType: IArrayTypeSymbol or { TypeKind: TypeKind.Class or TypeKind.Interface, SpecialType: SpecialType.None } }) is { } rows)
+      throw new UnsupportedException(rows, $"Array.{method.Name} on an array of {(model.GetTypeInfo(rows).Type is IArrayTypeSymbol { ElementType: IArrayTypeSymbol } ? "arrays" : "objects")}");
   }
 
 }

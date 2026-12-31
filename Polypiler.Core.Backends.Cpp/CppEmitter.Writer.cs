@@ -58,8 +58,14 @@ public static partial class CppEmitter {
     /// <summary>What the ranges of the variables prove of its integers.</summary>
     private CppProvenRanges _proven = null!;
 
+    /// <summary>The elements whose index something ahead of them shows to be inside.</summary>
+    private CppKnownIndices _known = null!;
+
     /// <summary>The arrays that are constants of the C++ program.</summary>
     private CppTables _tables = null!;
+
+    /// <summary>The constants of the classes that stand for fields, by these fields (#4563).</summary>
+    private IReadOnlyDictionary<IrField, CppFieldTables.Constant> _fieldTables = null!;
 
     /// <summary>The arrays in the frames of their functions.</summary>
     private CppFrameArrays _frames = null!;
@@ -74,7 +80,7 @@ public static partial class CppEmitter {
 
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
-      module = CppFrameCopies.Run(CppCauses.Drop(module), this._steps);
+      module = CppFieldTables.Run(CppCauses.Drop(module), given => CppTableCopies.Run(CppFrameCopies.Run(given, this._steps)), out this._fieldTables);
       module = CppOperandOrder.Keep(CppReadViews.Narrow(module), this._steps, out this._order);
       module = CppViewOwners.Hold(module, (function, construct) => {
         this._currentFunction = function;
@@ -113,6 +119,7 @@ public static partial class CppEmitter {
       this._throws = new(module, this._presence.Holds);
       this._fronts = new(module);
       this._proven = new(module);
+      this._known = CppListStores.Known(module);
       this.AssignTypesAndMembers(module);
       this.AssignFunctions(module);
       this.AssignConstantsAndGlobals(module);
@@ -330,6 +337,9 @@ public static partial class CppEmitter {
               this._headerIncludes.Add("<cmath>");
               text.Append("((this->").Append(fname).Append(" == other.").Append(fname)
                 .Append(") || (std::isnan(this->").Append(fname).Append(") && std::isnan(other.").Append(fname).Append(")))");
+            } else if (IsOptionalFloat(field.Type)) {
+              this._headerIncludes.Add("<cmath>");
+              text.Append($"((this->{fname} == other.{fname}) || (this->{fname} && other.{fname} && std::isnan(*this->{fname}) && std::isnan(*other.{fname})))");
             } else {
               text.Append("(this->").Append(fname).Append(" == other.").Append(fname).Append(')');
             }
@@ -421,7 +431,7 @@ public static partial class CppEmitter {
       foreach (var constant in module.Constants.Where(this._namedConstants.Contains)) {
         var name = this._constNames[constant];
         if (this._tables.Holds(constant)) {
-          text.Append(this.EmitTable(name, constant.Type.Element!, constant.Values));
+          text.Append(this.EmitTable(name, constant.Type, this.TableElements(constant.Type, constant.Values), [constant.Values.Count]));
           continue;
         }
 
@@ -449,7 +459,7 @@ public static partial class CppEmitter {
           continue;
         var name = this._globalNames[global];
         if (this._tables.Holds(global)) {
-          text.Append(this.EmitTable(name, global.Type.Element!, CppTables.Elements(global.Initializer)!));
+          text.Append(this.EmitTable(name, global.Initializer!));
           continue;
         }
 
@@ -460,12 +470,57 @@ public static partial class CppEmitter {
       }
     }
 
-    /// <summary>The declaration of a table that is only read (#3351).</summary>
-    private string EmitTable(string name, IrType element, IReadOnlyList<long> values) {
-      this._sourceIncludes.Add("<array>");
-      var elements = string.Join(", ", values.Select(value => this.FormatGiven(element, value)));
-      return $"constexpr std::array<{this.CppType(element, inHeader: false)}, {values.Count}> {name} = {{{elements}}};\n";
+    /// <summary>The declaration of a table that is only read (#3351), of rows too (#4532).</summary>
+    /// <param name="name">Its name.</param>
+    /// <param name="written">The list of its elements or rows.</param>
+    private string EmitTable(string name, IrExpr written, bool inHeader = false) => this.EmitTable(name, written.Type, this.TableRows(written), CppTables.Lengths(written)!, inHeader);
+
+    private string TableType(IrExpr written, bool inHeader) => this.TableType(written.Type, CppTables.Lengths(written)!, inHeader);
+
+    /// <summary>Whether a field that is a shared table stays a name of it for the callers: no reader is left of one that is no part of the interface (#4581).</summary>
+    private static bool IsReference(IrField field, CppFieldTables.Constant constant) => constant.IsShared && !CppWordFacts.IsInternal(field.Visibility, field.Name);
+
+    /// <summary>The declaration of a table in the header, as a member of its class (#4563), or as a reference to a shared one (#4581).</summary>
+    /// <param name="field">The field.</param>
+    /// <param name="constant">The constant that stands for it.</param>
+    private string EmitMemberTable(IrField field, CppFieldTables.Constant constant) {
+      var isReference = IsReference(field, constant);
+      if (constant.IsShared && !isReference)
+        return "";
+
+      this._headerIncludes.Add("<array>");
+      if (isReference)
+        return $"  static const {this.TableType(constant.Table.Initializer!, inHeader: true)}& {this._fieldNames[field]};\n";
+
+      var text = this.EmitTable(this._fieldNames[field], constant.Table.Initializer!, inHeader: true);
+      if (text.Contains("std::numeric_limits", StringComparison.Ordinal))
+        this._headerIncludes.Add("<limits>");
+      return $"  static {text}";
     }
+
+    /// <summary>The definition of a member that is a reference to a shared table.</summary>
+    private string EmitTableReference(string className, IrField field) {
+      var table = this._fieldTables[field].Table;
+      return $"const {this.TableType(table.Initializer!, inHeader: false)}& {className}::{this._fieldNames[field]} = {this._globalNames[table]};\n";
+    }
+
+    private string EmitTable(string name, IrType type, string elements, IReadOnlyList<int> lengths, bool inHeader = false) {
+      (inHeader ? this._headerIncludes : this._sourceIncludes).Add("<array>");
+      return $"constexpr {this.TableType(type, lengths, inHeader)} {name} = {elements};\n";
+    }
+
+    private string TableType(IrType type, IReadOnlyList<int> lengths, bool inHeader) {
+      foreach (var _ in lengths)
+        type = type.Element!;
+      return lengths.Reverse().Aggregate(this.CppType(type, inHeader), (inner, length) => $"std::array<{inner}, {length}>");
+    }
+
+    /// <summary>The initializer of a table. A <c>std::array</c> holds an array, whose braces may only be left out around numbers.</summary>
+    private string TableRows(IrExpr written) => CppTables.Elements(written) is { } values
+      ? this.TableElements(written.Type, values)
+      : $"{{{{{string.Join(", ", CppTables.Listed(written)!.Select(this.TableRows))}}}}}";
+
+    private string TableElements(IrType type, IEnumerable<long> values) => $"{{{string.Join(", ", values.Select(value => this.FormatGiven(type.Element!, value)))}}}";
 
     private string FormatFunctionSignature(IrFunction fn, string cppName, bool inHeader, bool withParamNames, int skipParams = 0) {
       var ret = this.CppType(fn.ReturnType, inHeader, this._forms.ResultOf(fn));

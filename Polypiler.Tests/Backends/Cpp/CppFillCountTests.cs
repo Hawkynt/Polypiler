@@ -275,6 +275,50 @@ public sealed class CppFillCountTests {
   public void TheBlock_IsFilledByWhatFits(string part, string other, string type)
     => Assert.That(Field(Lowered(Module(part, other), _pieces)), Is.EqualTo(type));
 
+  /// <summary>The absorber whose input grows, which is a list (#4497), with something between what is taken and what is added.</summary>
+  private static string Listed(string between) => Source.Replace("const d = new Uint8Array(n); for (let i = 0; i < n; i++) d[i] = i * 7 + k;", "const d = []; for (let i = 0; i < n; i++) d.push((i * 7 + k) & 255);", StringComparison.Ordinal)
+    .Replace("this._pending += take;", between + " this._pending += take;", StringComparison.Ordinal)
+    .Replace("reset() {", "note(x) { this._seen.push(x); } mapped(x) { this._seen = this._seen.map((y) => y + x); } clear() { this._seen.push(0); this._pending = 0; } reset() {", StringComparison.Ordinal)
+    .Replace("this._length = 0;", "this._length = 0; /** @type {number[]} */ this._seen = [];", StringComparison.Ordinal);
+
+  /// <summary>An operation on a list or a map writes no field, a call what the function writes, a function value anything.</summary>
+  [TestCase("", "i32")]
+  [TestCase("this._seen.push(take);", "i32")]
+  [TestCase("this.note(take);", "i32")]
+  [TestCase("const m = new Map(); m.set(take, 1); if (m.has(3)) rounds++;", "i32")]
+  [TestCase("const o = new Absorber(3, this._take); if (o.state() > take) rounds++;", "f64")]
+  [TestCase("const g = (x) => { this._seen.push(x); }; g(take);", "f64")]
+  [TestCase("if (take > 1000) throw new Error('take' + this._seen.length);", "i32")]
+  [TestCase("this.mapped(take);", "f64")]
+  [TestCase("if (offset === 1000) this.clear();", "f64")]
+  [TestCase("this._seen.push(take); if (offset === 1000) this._pending = 0;", "f64")]
+  [TestCase("const g = (x) => { this._seen.push(x); if (x > 1000) this.clear(); }; g(take);", "f64")]
+  public void AnInputThatIsAList_IsCountedWithIntegers(string between, string type) {
+    var module = Imported(Listed(between));
+    Assert.That(module.Functions.Single(function => function.Name == "Absorber.absorb").Parameters[1].Type.IsList, Is.True);
+    var lowered = Lowered(module, _pieces);
+    Assert.That(Field(lowered), Is.EqualTo(type));
+    if (type == "i32")
+      foreach (var name in new[] { "offset", "take", "i" })
+        Assert.That(Local(lowered, "Absorber.absorb", name), Is.EqualTo("i32"), name);
+  }
+
+  /// <summary>What a statement and an expression may write, where the module they stand in has a function the counts were found without.</summary>
+  [Test]
+  public void AFunctionNobodyKnows_MayWriteTheCount() {
+    var (counted, counts) = CppFillCounts.Run(Imported(Listed("")));
+    var count = counted.Types.OfType<IrClassType>().SelectMany(type => type.Fields).Single(field => field.Name == "_pending");
+    IrExpr list = new IrCollection(IrCollectionOp.ListCount, IrType.I32, [new IrCollection(IrCollectionOp.ListNew, IrType.List(IrType.I32), [])]);
+    IrExpr Called(string name) => Bin(IrBinaryOp.Add, list, new IrCall(name, IrType.I32, []));
+    Assert.Multiple(() => {
+      Assert.That(counts.MayWrite(list, count), Is.False);
+      Assert.That(counts.MayWrite(new IrExprStmt(list), count), Is.False);
+      Assert.That(counts.MayWrite(Called("nobody"), count), Is.True);
+      Assert.That(counts.MayWrite(new IrExprStmt(Called("Absorber.reset")), count), Is.True);
+      Assert.That(counts.MayWrite(Called("Absorber.state"), count), Is.False);
+    });
+  }
+
   /// <summary>The comparison that says that something is left, which has to hold where the rest is taken.</summary>
   [TestCase("while (offset < total) {", "while (total > offset) {", "i32")]
   [TestCase("while (offset < total) {", "while (offset < total && offset < 1000) {", "i32")]

@@ -28,15 +28,15 @@ internal sealed class CppFillCounts {
 
   private readonly Dictionary<IrField, Size> _sizes;
 
-  /// <summary>What the functions write; there is none where there are no counts, of which alone it is asked.</summary>
-  private readonly IrEffectTable? _effects;
+  /// <summary>What the statements write; there is none where there are no counts, of which alone it is asked.</summary>
+  private readonly Writers? _writers;
 
   /// <summary>The constructors, in which a size may still change.</summary>
   private readonly HashSet<string> _constructors;
 
-  private CppFillCounts(Dictionary<IrField, Size> sizes, IrEffectTable? effects, HashSet<string> constructors) {
+  private CppFillCounts(Dictionary<IrField, Size> sizes, Writers? writers, HashSet<string> constructors) {
     this._sizes = new(sizes, ReferenceEqualityComparer.Instance);
-    this._effects = effects;
+    this._writers = writers;
     this._constructors = constructors;
   }
 
@@ -63,14 +63,34 @@ internal sealed class CppFillCounts {
   /// <summary>Whether a statement may write a field, itself, in its blocks or in what it calls.</summary>
   /// <param name="statement">The statement.</param>
   /// <param name="field">The field.</param>
-  public bool MayWrite(IrStmt statement, IrField field) => Writes(this._effects!.Statements([statement]), field);
+  public bool MayWrite(IrStmt statement, IrField field) => this._writers!.MayWrite(statement, field);
 
   /// <summary>Whether an expression may write a field in what it calls.</summary>
   /// <param name="expression">The expression.</param>
   /// <param name="field">The field.</param>
-  public bool MayWrite(IrExpr expression, IrField field) => Writes(this._effects!.Expression(expression), field);
+  public bool MayWrite(IrExpr expression, IrField field) => this._writers!.MayWrite(new IrExprStmt(expression), field);
 
-  private static bool Writes(IrEffects effects, IrField field) => effects.WritesEverything || effects.Writes.Any(place => place.Kind == IrPlaceKind.Field && place.Name == field.Name);
+  /// <summary>
+  /// What the statements of a module write. The summaries take an operation on a list for a write of every place, the
+  /// input of an absorber that is a list as well (#4497); <see cref="CppCallEffects"/> looks through them.
+  /// </summary>
+  private sealed class Writers {
+
+    private readonly IrEffectTable _effects;
+    private readonly CppCallEffects _calls;
+
+    public Writers(IrModule module) {
+      this._effects = IrEffectQuery.Of(module);
+      this._calls = new(module, this._effects, module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal), []);
+    }
+
+    public bool MayWrite(IrStmt statement, IrField field) {
+      var place = new IrPlace(IrPlaceKind.Field, field.Name);
+      var effects = this._effects.Statements([statement]);
+      return effects.WritesEverything ? this._calls.Writes(statement) is not { } writes || writes.Contains(place) : effects.Writes.Contains(place);
+    }
+
+  }
 
   /// <summary>Finds the counts of a module and makes them integers.</summary>
   /// <param name="module">The module.</param>
@@ -107,7 +127,7 @@ internal sealed class CppFillCounts {
       fields.Add(field, field with { Type = IrType.I32 });
     var mapper = new Mapper(fields);
     var changed = CppWordClasses.Run(module with { Functions = [.. module.Functions.Select(function => function with { Body = mapper.Body(function.Body) })] }, fields);
-    return (changed, new(fields.ToDictionary(pair => pair.Value, pair => sizes[pair.Key], (IEqualityComparer<IrField>)ReferenceEqualityComparer.Instance), IrEffectQuery.Of(changed), finder.Constructors));
+    return (changed, new(fields.ToDictionary(pair => pair.Value, pair => sizes[pair.Key], (IEqualityComparer<IrField>)ReferenceEqualityComparer.Instance), new(changed), finder.Constructors));
   }
 
   private static IrBlock? Inner(IrExpr node) => node switch {
@@ -181,7 +201,7 @@ internal sealed class CppFillCounts {
 
     private readonly Dictionary<string, IrFunction> _functions = module.Functions.GroupBy(function => function.Name, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
     private readonly Dictionary<string, double> _constants = CppWholeNumbers.Constants(module);
-    private readonly IrEffectTable _effects = IrEffectQuery.Of(module);
+    private readonly Writers _writers = new(module);
 
     public HashSet<string> Constructors { get; } = module.Types.OfType<IrClassType>().SelectMany(type => type.Constructors).Select(constructor => constructor.Function).ToHashSet(StringComparer.Ordinal);
 
@@ -347,7 +367,7 @@ internal sealed class CppFillCounts {
       }
 
       /// <summary>What still fits the block behind a statement: nothing is known where it may write the count.</summary>
-      private IReadOnlyList<Take> Kept(IrStmt statement, IReadOnlyList<Take> takes) => takes.Count > 0 && Writes(finder._effects.Statements([statement]), count) ? [] : takes;
+      private IReadOnlyList<Take> Kept(IrStmt statement, IReadOnlyList<Take> takes) => takes.Count > 0 && finder._writers.MayWrite(statement, count) ? [] : takes;
 
       /// <summary>Whether a write leaves the count between 0 and its size.</summary>
       private bool Keeps(IrFieldStore store, IReadOnlyList<Take> takes) {

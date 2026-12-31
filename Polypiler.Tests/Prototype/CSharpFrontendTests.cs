@@ -118,7 +118,7 @@ public sealed class CSharpFrontendTests {
   [TestCase("public static int F() { async void G() { } G(); return 1; }", "an async local function", 25, TestName = "local function")]
   [TestCase("public static int F() { lock (typeof(int)) { return 1; } }", "LockStatement", 25, TestName = "lock")]
   [TestCase("public static int F(int a) { var k = a; L: return G(); int G() => k; }", "a label in a block with a local function that is a closure", 41, TestName = "label")]
-  [TestCase("public static void F(ref System.Guid a) { }", "ref", 22, TestName = "ref parameter of a struct")]
+  [TestCase("public static void F(ref System.Guid a) { }", "System.Guid", 22, TestName = "ref parameter of a type outside the subset")]
   [TestCase("public static int F() { var x = 1; ref int r = ref x; r = 2; return x; }", "a ref expression", 48, TestName = "ref local")]
   [TestCase("public static int F(params System.ReadOnlySpan<int> a) => 1;", "params", 21, TestName = "params parameter of a span")]
   [TestCase("public static int F(int? a = 1) => 1;", "a default parameter value of the type int?", 28, TestName = "default parameter value of a nullable")]

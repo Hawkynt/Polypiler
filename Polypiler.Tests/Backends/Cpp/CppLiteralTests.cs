@@ -82,7 +82,7 @@ public sealed class CppLiteralTests {
       Assert.That(source, Does.Contain(" = \"kind\";\n"));
       Assert.That(source, Does.Contain("{std::optional<std::string>(), \"a\"}"));
       Assert.That(source, Does.Contain("std::optional<std::string>(\"xyz\") : std::optional<std::string>()"));
-      Assert.That(source, Does.Contain(", 1) = \"b\";\n"));
+      Assert.That(source, Does.Contain("a[1] = \"b\";\n"));
     });
   }
 

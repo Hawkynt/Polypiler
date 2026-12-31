@@ -148,8 +148,14 @@ internal sealed class CppExceptions {
   private static bool HasOwnClass(IrClassType type) => !type.IsLibrary || type == IrExceptionClass.Exception || type == IrExceptionClass.OverflowException
     || type == IrExceptionClass.DivideByZeroException || type == IrExceptionClass.InvalidCastException;
 
+  /// <summary>Whether the module asks for a library class other than the one above them all, and so may tell one test that fails from another.</summary>
+  public bool AsksForLibraryClass { get; private set; }
+
   /// <summary>The module asks whether an exception is of a class.</summary>
-  private void Ask(IrClassType type) => this._asked.UnionWith(Parts(type).Where(part => !HasOwnClass(part)));
+  private void Ask(IrClassType type) {
+    this.AsksForLibraryClass |= type.IsLibrary && type != IrExceptionClass.Exception;
+    this._asked.UnionWith(Parts(type).Where(part => !HasOwnClass(part)));
+  }
 
   private static bool IsOwn(IrClassType type) => !type.IsLibrary && IrExceptionClass.IsException(type);
 

@@ -90,6 +90,9 @@ internal abstract class CppRangeWalk {
       this.Add(operand, state);
   }
 
+  /// <summary>Whether a type holds every number of another one, both of integers.</summary>
+  internal static bool Covers(IrType type, IrType other) => ValueRange.Of(type).Covers(ValueRange.Of(other));
+
   /// <summary>Whether a type of integers has a number.</summary>
   internal static bool Holds(IrType type, Int128 number) => ValueRange.Of(type).Covers(ValueRange.Of(number));
 

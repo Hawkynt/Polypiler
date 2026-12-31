@@ -196,6 +196,8 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       module = module with { Caveats = [.. module.Caveats, CSharpFrontend.NullText] };
     if (this._sortsByComparison)
       module = module with { Caveats = [.. module.Caveats, CSharpFrontend.Sort] };
+    if (this._hidesMethod)
+      module = module with { Caveats = [.. module.Caveats, CSharpFrontend.MethodByReference] };
     if (this._diagnostics.Count == 0)
       this.Constructed(module);
 
@@ -274,7 +276,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
         => element is ExpressionElementSyntax single ? single.Expression : throw new UnsupportedException(element, element.Kind().ToString())),
       _ => throw new UnsupportedException(initializer, "an array initializer that is not a list of elements")
     };
-    return new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, elements.Select(element => Convert(this.Value(element), type.Element!)).ToList());
+    return new IrIntrinsic(IrIntrinsicOp.ArrayOf, type, elements.Select(element => InArray(Convert(this.Value(element), type.Element!), type.Element!)).ToList());
   }
 
   /// <summary>What the source uses of a type of .NET that a module can declare itself, but not with that member (#4206).</summary>
@@ -347,8 +349,10 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       var parameterSymbol = symbol.Parameters[index];
       if (index < syntax.Count) {
         var parameter = syntax[index];
-        if (PassingOf(parameter) is [var passing, ..] && !IsListed(parameterSymbol) && !this.TakesByReference(symbol, receiver, parameter, parameterSymbol))
+        if (PassingOf(parameter) is [var passing, ..] && !IsListed(parameterSymbol) && !this.TakesByReference(symbol, receiver, parameter))
           throw new UnsupportedException(parameter, passing.Text);
+
+        this.RefuseGivenByField(parameterSymbol, parameter, (SyntaxNode?)block ?? expressionBody);
 
         if (parameterSymbol.IsOptional)
           Declare(defaults, this.DefaultOf(parameterSymbol, (SyntaxNode?)parameter.Default ?? parameter));
@@ -475,7 +479,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
 
     if (type is IArrayTypeSymbol { Rank: 1 } array) {
       var element = this.Map(array.ElementType, node);
-      if (element.IsNumeric || element == IrType.Bool || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element) || IsRow(element) || this.IsHeldValue(element))
+      if (element.IsNumeric || element == IrType.Bool || element.IsStruct || element.IsString || element.IsFunction || this.IsStandIn(element) || IsRow(element) || this.IsObjectOfSource(element))
         return IrType.Array(element);
     }
 
@@ -1070,6 +1074,7 @@ internal sealed partial class Lowering(string path, BoundModel model) {
       return foreign;
 
     var info = model.GetTypeInfo(expression);
+    RefuseDerivedArray(info, expression);
     if (expression is TupleExpressionSyntax literal)
       return this.TupleValue(literal, info.ConvertedType ?? info.Type);
 

@@ -12,7 +12,7 @@ public static partial class CppEmitter {
 
     /// <summary>The value of an expression in the form of its place (<see cref="CppForm"/>).</summary>
     private string EmitExpr(IrExpr expression) => this.EmitTake(expression) is { } block ? this.Shared(expression, block)
-      : IsNew(expression) || this.IsJoin(expression) ? this.Shared(expression, this.EmitValue(expression)) : this.EmitValue(expression);
+      : IsNew(expression) || this.IsJoin(expression) || this._forms.IsGiven(this.FunctionName, expression) ? this.Shared(expression, this.EmitValue(expression)) : this.EmitValue(expression);
 
     /// <summary>An expression as C++ gives it: a new container by value.</summary>
     private string EmitValue(IrExpr expression) {
@@ -217,8 +217,13 @@ public static partial class CppEmitter {
       return text.Append("return ").Append(this.EmitAlone(block.Value)).Append("; }()").ToString();
     }
 
+    /// <summary>The table a value is a view of the whole of (#4536), which a <c>std::span&lt;const T&gt;</c> is made of by itself; <see langword="null"/> for any other value.</summary>
+    private IrExpr? TableOf(IrExpr value) => this._profile.HasSpanHeader && value is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type: { Kind: IrTypeKind.ReadOnlySpan, IsVolatile: false }, Arguments: [var table] } && this._tables.Holds(this.FunctionName, table) ? table : null;
+
     /// <summary>The first value of a variable; that of the receiver of a call is tested for <c>null</c>.</summary>
     private string HeldValue(IrLocal local, IrExpr value) {
+      if (this.TableOf(value) is { } table)
+        return this.EmitExpr(table);
       if (!this._order.Receivers.Contains(local) || this.IsPresent(value))
         return this.EmitExpr(value);
 
@@ -386,29 +391,62 @@ public static partial class CppEmitter {
     }
 
     /// <summary>
-    /// An element of a table or of an array in the frame at an index inside of it, which needs no test (#4128);
-    /// <see langword="null"/> for any other one.
+    /// An element of a table or of an array in the frame at an index inside of it, which needs no test (#4128), or of any other
+    /// array or list where something ahead tested the index (#4522); <see langword="null"/> for any other one.
     /// </summary>
     private string? KnownElement(IrExpr array, IrExpr index) {
-      if ((this._tables.LengthOf(this.FunctionName, array) ?? this.FormOf(array)?.Length) is not { } length)
-        return null;
-      if (index is IrConst { Value: >= 0 and var at } && at < length)
-        return string.Create(CultureInfo.InvariantCulture, $"{this.EmitExpr(array)}[{at}]");
+      if ((this._tables.LengthOf(this.FunctionName, array) ?? this.FormOf(array)?.Length) is { } length
+        && (index is IrConst { Value: var at } ? at >= 0 && at < length : this._proven.IsInside(index, length)))
+        return $"{this.EmitExpr(array)}[{this.EmitInside(index)}]";
 
-      return this._proven.IsInside(index, length) ? $"{this.EmitExpr(array)}[{CppText.Alone(this.EmitSubscript(index))}]" : null;
+      return this._known.IsInside(array, index, this._proven) ? $"{CppText.Operand(this.EmitHeld(array))}[{this.EmitInside(index)}]" : null;
     }
 
-    /// <summary>An index that is known to be inside: a subscript takes a number of any type, so the last conversion is left out.</summary>
+    private string EmitInside(IrExpr index) => index is IrConst { Value: var number } ? number.ToString(CultureInfo.InvariantCulture) : CppText.Alone(this.EmitSubscript(index));
+
+    /// <summary>An index that is known to be inside: a subscript takes a number of any type, so a last conversion that keeps the number is left out.</summary>
     private string EmitSubscript(IrExpr index)
-      => index is IrConvert { Operand: { Type: { IsInteger: true, IsEnum: false } } operand } && !this._proven.IsNarrow(index) ? this.EmitExpr(operand) : this.EmitInt(index);
+      => index is IrConvert { Operand: { Type: { IsInteger: true, IsEnum: false } } operand } convert && this.KeepsIndex(convert, operand.Type) && !this._proven.IsNarrow(index) ? this.EmitExpr(operand) : this.EmitInt(index);
+
+    /// <summary>
+    /// Whether the number converted to an index that is inside is that index (#4522). One of 64 bits cut to 32 is another one where
+    /// only the index was tested; where its range is known, it was not cut.
+    /// </summary>
+    private bool KeepsIndex(IrConvert index, IrType from)
+      => index.Contract == IrConversion.Trap || from.Bits <= index.Type.Bits || this._proven.Fits(index) || this._proven.IsInside(index, 1L << 31);
 
     private string EmitArrayLoad(IrArrayLoad load) {
       if (this.KnownElement(load.Array, load.Index) is { } element)
         return element;
 
       this.UseHelper(CppHelpers.ArrayAt);
-      return $"{CppHelpers.ArrayAt}({CppText.Alone(this.EmitHeld(load.Array))}, {this.EmitAlone(load.Index)})";
+      return $"{CppHelpers.ArrayAt}({CppText.Alone(this.EmitHeld(load.Array))}, {this.EmitIndex(load.Index)})";
     }
+
+    /// <summary>Whether an index of the module has 64 bits, which its <c>ply_at</c> then takes.</summary>
+    private bool _hasWideIndex;
+
+    /// <summary>
+    /// An index <c>ply_at</c> tests. One of 64 bits is not brought to 32 before (#4510): a number they do not hold is outside of every array.
+    /// </summary>
+    private string EmitIndex(IrExpr index) {
+      if (this.WideIndex(index) is not { } wide)
+        return this.EmitAlone(index);
+
+      this._hasWideIndex = true;
+      // The parameter is a std::int64_t, whichever type of 64 bits a literal gives the sum.
+      return CppText.Alone(this.EmitCompared(wide));
+    }
+
+    /// <summary>
+    /// The number of 64 bits an index is made of: by <c>(int)min((ulong)i, int.MaxValue)</c>, as C# throws for an element that is not there, or by a
+    /// conversion that throws an exception of its own, which only a module that asks for no library class may lose; <see langword="null"/> for any other index.
+    /// </summary>
+    private IrExpr? WideIndex(IrExpr index) => index switch {
+      IrConvert { Operand: IrIntrinsic { Op: IrIntrinsicOp.Min, Arguments: [IrConvert { Type.Kind: IrTypeKind.U64, Operand: { Type.Kind: IrTypeKind.I64 or IrTypeKind.U64 } wide }, IrConst { Value: int.MaxValue }] } } => wide,
+      IrConvert { Contract: IrConversion.Trap, Operand: { Type: { IsInteger: true, IsEnum: false } } wide } when !this._exceptions.AsksForLibraryClass => wide,
+      _ => null
+    };
 
     private string EmitStructNew(IrStructNew structNew) {
       var st = structNew.Type.StructType!;
@@ -847,6 +885,9 @@ public static partial class CppEmitter {
         return $"({this.EmitCompound(place, element, given) ?? $"{place} = {(given is IrConst ? this.EmitGiven(given) : CppText.Alone(this.EmitTyped(given, given.Type, this.FormOf(list)?.Element)))}"})";
       }
 
+      if (collection is { Op: IrCollectionOp.ListGet, Arguments: [var holder, var at] })
+        return this.KnownElement(holder, at) ?? $"{this.Helper(this.ListElement)}({CppText.Alone(this.EmitHeld(holder))}, {this.EmitIndex(at)})";
+
       var args = this.EmitCollectionArguments(collection);
       // The collection as an argument; a member is taken from args[0].
       var held = args.Length == 0 ? "" : CppText.Alone(args[0]);
@@ -858,10 +899,6 @@ public static partial class CppEmitter {
         case IrCollectionOp.ListCount:
           this._sourceIncludes.Add("<cstdint>");
           return $"static_cast<std::int32_t>({CppText.Member(args[0], "size()")})";
-        case IrCollectionOp.ListGet when this.KnownElement(collection.Arguments[0], collection.Arguments[1]) is { } known:
-          return known;
-        case IrCollectionOp.ListGet:
-          return $"{this.Helper(this.ListElement)}({held}, {args[1]})";
         case IrCollectionOp.ListAdd:
           return CppText.Member(args[0], $"push_back({(collection.Arguments[1] is IrConst number ? this.EmitGiven(number) : args[1])})");
         case IrCollectionOp.ListInsert:
@@ -880,11 +917,9 @@ public static partial class CppEmitter {
         case IrCollectionOp.ListClear:
           return CppText.Member(args[0], "clear()");
         case IrCollectionOp.ListContains or IrCollectionOp.ListIncludesSameValueZero:
-          this.UseHelper(CppHelpers.ListIndexOf);
-          return $"({CppHelpers.ListIndexOf}({held}, {args[1]}) >= 0)";
+          return $"({this.SearchOf(collection)}({held}, {args[1]}) >= 0)";
         case IrCollectionOp.ListIndexOfEquals or IrCollectionOp.ListIndexOfStrict:
-          this.UseHelper(CppHelpers.ListIndexOf);
-          return $"{CppHelpers.ListIndexOf}({held}, {args[1]})";
+          return $"{this.SearchOf(collection)}({held}, {args[1]})";
         case IrCollectionOp.MapNew or IrCollectionOp.SetNew:
           return $"{this.HeldTypeOf(collection)}{{}}";
         case IrCollectionOp.MapCount or IrCollectionOp.SetCount:
@@ -914,6 +949,19 @@ public static partial class CppEmitter {
           return CppText.Member(args[0], $"contains({args[1]})");
       }
     }
+
+    /// <summary>The helper that finds an element as a search compares it (#4540): <c>==</c> does where it says the same.</summary>
+    private string SearchOf(IrCollection search) {
+      var element = search.Arguments[0].Type.Element!;
+      var isPlain = search.Op == IrCollectionOp.ListIndexOfStrict || search.Arguments[1] is IrNull or IrNone
+        || !(element.IsFloat || ComparesInside(element)) || (element.IsObject && search.Op == IrCollectionOp.ListIncludesSameValueZero);
+      return isPlain ? this.Helper(CppHelpers.ListIndexOf) : this.Helper(CppHelpers.ValueEquals, CppHelpers.ListIndexOfEquals);
+    }
+
+    /// <summary>Whether two values may be equal though <c>==</c> says no (#4540): a record compares its fields, an optional number what it holds.</summary>
+    private static bool ComparesInside(IrType type) => type.ClassType is { IsRecord: true } || IsOptionalFloat(type);
+
+    private static bool IsOptionalFloat(IrType type) => type is { IsOptional: true, Underlying.IsFloat: true };
 
     /// <summary>
     /// Whether an expression may be written twice (#3382): it names a value that is there already, so that it has no
@@ -946,7 +994,7 @@ public static partial class CppEmitter {
       this._sourceIncludes.Add("<vector>");
       if (IsNamed(range))
         return $"std::vector<{element}>({CppText.Member(code, "begin()")}, {CppText.Member(code, "end()")})";
-      if (CppForm.IsContainer(range.Type) && range.Type.Element == copy.Type.Element && this.FormOf(range) is not { Length: not null })
+      if (CppForm.IsContainer(range.Type) && range.Type.Element == copy.Type.Element && this.FormOf(range) is not { Length: not null } && !this._tables.Holds(this.FunctionName, range))
         return Made($"std::vector<{element}>", code);
 
       this.UseHelper(CppHelpers.ToVector);
@@ -956,8 +1004,11 @@ public static partial class CppEmitter {
     private string EmitViewIntrinsic(IrIntrinsic intrinsic, string[] args) {
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ViewOf: {
-          this.UseHelper(CppHelpers.ViewOf);
           var dstSpan = this.CppType(intrinsic.Type, inHeader: false);
+          if (this.TableOf(intrinsic) is not null)
+            return $"{dstSpan}({args[0]})";
+
+          this.UseHelper(CppHelpers.ViewOf);
           return $"{CppHelpers.ViewOf}<{dstSpan}>({string.Join(", ", args)})";
         }
         case IrIntrinsicOp.Slice:
@@ -1208,6 +1259,8 @@ public static partial class CppEmitter {
         var rv = this.Temp("ply_er");
         return $"[&]() {{ const auto {lv} = {l}; const auto {rv} = {r}; return ({lv} == {rv}) || (std::isnan({lv}) && std::isnan({rv})); }}()";
       }
+      if (eq.Left.Type.IsObject && eq is { Left: not IrNull, Right: not IrNull })
+        return $"{this.Helper(CppHelpers.ValueEquals)}({CppText.Alone(l)}, {CppText.Alone(r)})";
       return $"({CppText.Compared(l)} == {CppText.Compared(r)})";
     }
 

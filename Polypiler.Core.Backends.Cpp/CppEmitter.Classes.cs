@@ -49,6 +49,10 @@ public static partial class CppEmitter {
           var fname = CppNaming.Free(CppNaming.Identifier(field.Name, "field"), takenMembers.Contains);
           takenMembers.Add(fname);
           this._fieldNames[field] = fname;
+          if (this._fieldTables.TryGetValue(field, out var constant) && !constant.IsShared) {
+            this._staticClassGlobals.Add(constant.Table);
+            this._globalNames[constant.Table] = $"{clsName}::{fname}";
+          }
         }
 
         foreach (var sf in cls.StaticFields) {
@@ -155,7 +159,10 @@ public static partial class CppEmitter {
         text.Append("class ").Append(name).Append(" : ").AppendJoin(", ", bases).Append(" {\npublic:\n");
 
         foreach (var field in cls.Fields)
-          text.Append("  ").Append(this.CppType(field.Type, inHeader: true, this._forms.Of(field))).Append(' ').Append(this._fieldNames[field]).Append("{};\n");
+          if (this._fieldTables.TryGetValue(field, out var constant))
+            text.Append(this.EmitMemberTable(field, constant));
+          else
+            text.Append("  ").Append(this.CppType(field.Type, inHeader: true, this._forms.Of(field))).Append(' ').Append(this._fieldNames[field]).Append("{};\n");
 
         foreach (var sf in cls.StaticFields) {
           var localName = this._globalNames[sf][(name.Length + 2)..];
@@ -222,6 +229,12 @@ public static partial class CppEmitter {
       foreach (var cls in classes) {
         this._currentClass = cls;
         var clsName = this._typeNames[cls];
+
+        var references = cls.Fields.Where(field => this._fieldTables.TryGetValue(field, out var constant) && IsReference(field, constant)).ToList();
+        foreach (var field in references)
+          text.Append(this.EmitTableReference(clsName, field));
+        if (references.Count > 0)
+          text.Append('\n');
 
         foreach (var sf in cls.StaticFields) {
           var sType = this.CppType(sf.Type, inHeader: false, this._forms.Of(sf));
@@ -391,6 +404,8 @@ public static partial class CppEmitter {
             this._sourceIncludes.Add("<cmath>");
             text.Append("((this->").Append(fname).Append(" == other.").Append(fname)
               .Append(") || (std::isnan(this->").Append(fname).Append(") && std::isnan(other.").Append(fname).Append(")))");
+          } else if (ComparesInside(field.Type)) {
+            text.Append(this.Helper(CppHelpers.ValueEquals)).Append("(this->").Append(fname).Append(", other.").Append(fname).Append(')');
           } else {
             text.Append("(this->").Append(fname).Append(" == other.").Append(fname).Append(')');
           }
@@ -478,8 +493,16 @@ public static partial class CppEmitter {
 
       this._sourceIncludes.Add("<memory>");
       var targetName = this._typeNames[test.Target.Declaration!];
-      return $"(std::dynamic_pointer_cast<{targetName}>({this.EmitAlone(test.Value)}) != nullptr)";
+      // The test needs the object alone: a pointer that owns it would count a reference (#4580).
+      if (test.Value is IrLocalRef { Local: var local } && ReferenceEquals(local, this._currentThis))
+        return this.IsAlways(test.Target) ? "true" : $"(dynamic_cast<{targetName}*>(this) != nullptr)";
+      return $"(dynamic_cast<{targetName}*>({CppText.Operand(this.EmitAlone(test.Value))}.get()) != nullptr)";
     }
+
+    /// <summary>Whether every object of the class being written is of a type; compilers warn of a test that cannot fail.</summary>
+    private bool IsAlways(IrType target) => target.Declaration is IrInterfaceType implemented
+      ? this._currentClass!.AllInterfaces.Contains(implemented)
+      : target.Declaration is IrClassType type && (type == this._currentClass || this._currentClass!.DerivesFrom(type));
 
     private string EmitAsCast(IrAsCast cast) {
       if (this.RefuseRoot(cast.Value) is { } refused)

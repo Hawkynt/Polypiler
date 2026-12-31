@@ -71099,7 +71099,7 @@ std::int32_t measure(bool rect, std::int32_t a, std::int32_t b) {
   } else {
     item = std::make_shared<Square>(a);
   }
-  std::int32_t bonus = (std::dynamic_pointer_cast<Square>(item) != nullptr) ? 1 : 0;
+  std::int32_t bonus = (dynamic_cast<Square*>(item.get()) != nullptr) ? 1 : 0;
   return static_cast<std::int32_t>(static_cast<std::uint32_t>(item->area()) + static_cast<std::uint32_t>(bonus));
 }
 
@@ -129468,7 +129468,6 @@ public class LinqShowcase {
 
 ```cpp
 #include "linq_showcase.hpp"
-#include <cstddef>
 #include <limits>
 #include <stdexcept>
 #include <type_traits>
@@ -129492,22 +129491,6 @@ T ply_checked_add(T a, T b) {
   }
 }
 
-[[noreturn]] void ply_throw_index() {
-  throw std::out_of_range("index out of range");
-}
-template <typename C>
-inline auto ply_at(C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    ply_throw_index();
-  return arr[static_cast<std::size_t>(index)];
-}
-template <typename C>
-inline auto ply_at(const C& arr, std::int32_t index) -> decltype(arr[static_cast<std::size_t>(0)]) {
-  if (index < 0 || static_cast<std::size_t>(index) >= arr.size())
-    ply_throw_index();
-  return arr[static_cast<std::size_t>(index)];
-}
-
 } // namespace
 
 std::int32_t top_squared_sum(const std::vector<std::int32_t>& values, std::int32_t count) {
@@ -129517,7 +129500,7 @@ std::int32_t top_squared_sum(const std::vector<std::int32_t>& values, std::int32
     std::int32_t i = 0;
     std::int32_t n = 0;
     while (i < static_cast<std::int32_t>(values.size())) {
-      std::int32_t x = ply_at(values, i);
+      std::int32_t x = values[i];
       ++i;
       if (x > 0) {
         std::int32_t y = static_cast<std::int32_t>(static_cast<std::uint32_t>(x) * static_cast<std::uint32_t>(x));
