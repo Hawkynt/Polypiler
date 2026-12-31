@@ -14,7 +14,7 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Go;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/go/be-go-known-lengths.feature</c> (#3923, #3927, #4154): tests of the length of an array or a list,
+/// The steps of <c>tests/features/lang/go/be-go-known-lengths.feature</c> (#3923, #3927, #4154, #4432): tests of the length of an array or a list,
 /// vetted, built and run by the pinned go, and compared with the C# compiler's build of the same source.
 /// </summary>
 [Binding, Scope(Feature = "Go backend: lengths of arrays that are known")]

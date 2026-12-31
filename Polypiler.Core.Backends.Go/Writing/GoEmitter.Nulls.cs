@@ -33,7 +33,7 @@ public static partial class GoEmitter {
     private IrType PlaceType(string function, IrLocal local) => PlaceType(local.Type, this._nulls.MayBeNull(function, local), this._nulls.HoldsNulls(function, local));
 
     /// <summary>The type of a variable of the function being written.</summary>
-    private IrType PlaceType(IrLocal local) => this.PlaceType(this._function, local);
+    private IrType PlaceType(IrLocal local) => this._stepped.Contains(local) ? IrType.Cursor(local.Type.Element!) : this.PlaceType(this._function, local);
 
     private IrType PlaceType(IrField field) => PlaceType(field.Type, this._nulls.MayBeNull(field), this._nulls.HoldsNulls(field));
 

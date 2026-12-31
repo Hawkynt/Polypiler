@@ -97,7 +97,7 @@ internal sealed partial class KotlinLowerer {
         if (container.Functions.TryGetValue(name, out var functions))
           return new Referent(functions, null, null, (_, arguments) => Call(callee, arguments));
 
-        if (container.Nested.TryGetValue(name, out var nested) && nested.Constructor is { } constructor)
+        if (NestedOf(container, name) is { Constructor: { } constructor })
           return new Referent([constructor], null, null, (_, arguments) => Call(callee, arguments));
 
         if (container.Properties.TryGetValue(name, out var property))

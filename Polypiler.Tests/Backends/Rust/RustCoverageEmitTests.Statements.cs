@@ -16,9 +16,9 @@ public sealed partial class RustCoverageEmitTests {
   }
 
   [Test]
-  public void Assignment_OfFloatingPointArithmetic_IsCompound_ButNotWithTheVariableOnTheRight()
-    => Assert.That(Emitted("public static double F(double x, double y) { double z = 1; z = z + y; z = z - y; z = z * y; z = z / y; z = z % y; z = y * z; return z; }"),
-      Does.Contain("    z += y;\n    z -= y;\n    z *= y;\n    z /= y;\n    z %= y;\n    z = y * z;\n"));
+  public void Assignment_OfFloatingPointArithmetic_IsCompound_ButNotWithTheVariableOnTheRightOfAnOperatorThatDoesNotCommute()
+    => Assert.That(Emitted("public static double F(double x, double y) { double z = 1; z = z + y; z = z - y; z = z * y; z = z / y; z = z % y; z = y * z; z = y - z; z = y / z; return z; }"),
+      Does.Contain("    z += y;\n    z -= y;\n    z *= y;\n    z /= y;\n    z %= y;\n    z *= y;\n    z = y - z;\n    z = y / z;\n"));
 
   [TestCase("double", "z++; z--;", "    z += 1.0;\n    z -= 1.0;\n", TestName = "Step_OfADouble_AddsOne")]
   [TestCase("float", "++z;", "    z += 1.0;\n", TestName = "Step_OfAFloat_AddsOne")]

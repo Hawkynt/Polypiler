@@ -180,7 +180,10 @@ public sealed class PowerBasicTranslateTests {
     var error = process.StandardError.ReadToEndAsync();
     var output = process.StandardOutput.ReadToEnd();
     process.WaitForExit();
-    Assert.That((process.ExitCode, error.Result), Is.EqualTo((0, "")));
+    // A program PowerBASIC ends with a run-time error it does not handle exits with the code of its .EXIT file.
+    var exit = Path.ChangeExtension(file, ".EXIT");
+    var code = File.Exists(exit) ? int.Parse(File.ReadAllText(exit).Trim(), System.Globalization.CultureInfo.InvariantCulture) : 0;
+    Assert.That((process.ExitCode, error.Result), Is.EqualTo((code, "")));
     Assert.That(PowerBasicRun.Normalized(output), Is.EqualTo(PowerBasicRun.Normalized(File.ReadAllText(Path.ChangeExtension(file, ".expected")))));
   }
 

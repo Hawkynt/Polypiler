@@ -82,7 +82,7 @@ and native interop across all supported text and disassembled binary backends �
 | [C#](docs/support/csharp.md) | Frontend: C# 14, .NET 10. Backend, by `--profile`: `net2.0` (C# 2), `net3.5` (C# 3), `net4.6` (C# 6), `net4.8` and `netstandard2.0` (C# 7.3), `netstandard2.1` and `netcoreapp3.1` (C# 8), `net8.0` (C# 12), `net10.0` (C# 14, the default); the test profile `narrow8`, .NET 10 with integer arithmetic on bytes only, whose integers of 32 and 64 bits are 8-bit limbs of the runtime library ([O0075](docs/optimizations/O0075-wide-integer-legalization.md#narrow-limbs)) | ⚠️ | ⚠️ | `net2.0` … `net10.0` (9) |
 | [JavaScript](docs/support/javascript.md) | Frontend: ES2022 scripts and modules. Backend: ES5, ES2015, ES2017, ES2020, ES2022 as ES module, CommonJS module or script; Node | ⚠️ | ⚠️ | `es5` … `es2022` (5) |
 | [PowerBASIC](docs/support/powerbasic.md) | DOS 3.5 (`pb35`), `pb36` | ⚠️ | ⚠️ | `powerbasic/pb35`, `powerbasic/pb36` |
-| [C](docs/support/c.md) | C11 / C17 / C23 | — | — |  |
+| [C](docs/support/c.md) | C11 / C17 / C23 | ⚠️ | — |  |
 | [C++](docs/support/cpp.md) | C++17 / C++20 / C++23 (`--profile cpp/cpp17\|cpp/cpp20\|cpp/cpp23`, `--namespace`) | ⚠️ | ⚠️ | `cpp/cpp17`, `cpp/cpp20`, `cpp/cpp23` |
 | [Rust](docs/support/rust.md) | Frontend: 2024 edition; the overflow mode of `--overflow-checks panic` (debug) or `wrap` (release), else the `overflow-checks` of the Cargo profile (`--cargo-profile`, default `dev`) in the `Cargo.toml` above the source, else panic. Backend, by `--profile`: `rust2018` (Rust 1.31), `rust2021` (Rust 1.56), `rust2024` (Rust 1.85, the default); `--rust-version` raises the MSRV; `--trap-policy panic` (default) or `result`; `--allow-unsafe` admits the one unsafe lowering | ⚠️ | ⚠️ | `rust2018`, `rust2021`, `rust2024` |
 | [Kotlin](docs/support/kotlin.md) | Frontend: Kotlin/JVM, parsed by a parser generated from the specification's grammar (`kotlin.pgram`, [ADR 1000](docs/adr/1000-grammar-described-frontends.md), #1643; oracle: pinned `kotlinc` 2.4.21). Backend, by `--profile`: `kotlin2.0` to `kotlin2.4` (the default), each optionally `-jvm11`, `-jvm17` or `-jvm21` (else JVM 1.8) | ⚠️ | ⚠️ | `kotlin2.0` … `kotlin2.4-jvm21` (20) |
@@ -122,6 +122,7 @@ For these, the frontend *lifts* (decodes and recovers semantics) and the backend
 | [Zilog Z80 / Intel 8080](docs/support/zilog-z80-intel-8080.md) | Z80 (NMOS, documented instruction set); Intel 8080 not yet | ⚠️ | — |  |
 | [8086 / x86-16](docs/support/8086-x86-16.md) | real mode, DOS `MZ` and `COM` | ⚠️ | ⚠️ |  |
 | [x86 (32-bit) / x64](docs/support/x86-32-bit-x64.md) | 32-bit protected mode (`protected32`); extensions in the table below | ⚠️ | — |  |
+| [x86 assembler text](docs/support/x86-assembler-text.md) | NASM syntax with Intel operands: `.asm` sources and `nasm -l` listings | ⚠️ | — |  |
 | [ARM32 / Thumb](docs/support/arm32-thumb.md) | ARMv7-A ARM state (A32), little-endian, AAPCS | ⚠️ | — |  |
 | [AArch64](docs/support/aarch64.md) | A64 (ARMv8.0-A, little-endian), AAPCS64 | ⚠️ | — |  |
 | [Commodore BASIC tokenized](docs/support/commodore-basic-tokenized.md) | C64 PRG; VIC-20, C128 | — | — |  |

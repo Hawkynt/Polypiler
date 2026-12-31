@@ -114,14 +114,14 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>Runs a step that lowers other functions while one is being lowered, and restores the state of the one.</summary>
   private void Aside(Action step) {
-    var (function, self, extending, extended, scope, container, subject) = (this._function, this._this, this._extending, this._extended, this._scope, this._container, this._whenSubject);
+    var (function, self, extending, extended, scope, container, subject, dispatch) = (this._function, this._this, this._extending, this._extended, this._scope, this._container, this._whenSubject, this._dispatch);
     var (locals, names, flags, loops, pending, narrowings, lambdas) = (this._locals.ToList(), this._localNames.ToList(), this._flags.ToList(), this._loops.ToList(), this._pending.ToList(), this._narrowings.ToList(), this._lambdas.ToList());
     this._narrowings.Clear();
     this._lambdas.Clear();
     try {
       step();
     } finally {
-      (this._function, this._this, this._extending, this._extended, this._scope, this._container, this._whenSubject) = (function, self, extending, extended, scope, container, subject);
+      (this._function, this._this, this._extending, this._extended, this._scope, this._container, this._whenSubject, this._dispatch) = (function, self, extending, extended, scope, container, subject, dispatch);
       Restore(this._locals, locals);
       Restore(this._flags, flags);
       Restore(this._loops, loops);

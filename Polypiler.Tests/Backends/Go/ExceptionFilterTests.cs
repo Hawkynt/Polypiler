@@ -80,6 +80,36 @@ public sealed class ExceptionFilterTests {
   public void AFilterThatHasToRunFirst_IsRefused(string filter)
     => Assert.That(Problems(Import($"public static int F(Exception o, int k) {{ try {{ return G(k); }} catch (Exception e) when ({filter}) {{ return 1; }} }}")), Has.Some.Contains("PLY2160").And.Some.Contains("exception filter"));
 
+  // #4466: a field nothing but the constructors of its class writes is the same after the finally blocks.
+  private const string Coded = "public enum Kind { A, B } public class Coded : Exception { public int Code; public string Name; public Kind Kind; public bool Hard; public Coded(int c, string m) : base(m) { this.Code = c; this.Name = m; this.Kind = c > 5 ? Kind.B : Kind.A; this.Hard = c > 7; } } public sealed class Deep : Coded { public Deep(int c) : base(c, \"deep\") { } } ";
+
+  private static string[] CodedProblems(string filter, string members = "", string classes = Coded)
+    => [.. Problems(PrototypeFixture.Import("S.cs", $"using System; {classes} public static class S {{ static int G(int k) {{ if (k > 3) throw new Coded(k, \"x\"); return k; }} {members} public static int F(Coded o, int k) {{ try {{ try {{ return G(k); }} finally {{ k = 0; }} }} catch (Coded e) when ({filter}) {{ return e.Code; }} }} }}"))];
+
+  [TestCase("e.Code > 5", TestName = "Go exception filter: a number of the exception")]
+  [TestCase("e.Name == \"x\" && e.Code != 4", TestName = "Go exception filter: a string of the exception")]
+  [TestCase("e.Kind == Kind.B", TestName = "Go exception filter: an enum of the exception")]
+  [TestCase("e.Hard || e.Message == \"x\"", TestName = "Go exception filter: a truth value of the exception")]
+  public void AFieldOnlyTheConstructorWrites_StaysTheSame(string filter) => Assert.That(CodedProblems(filter), Is.Empty);
+
+  [TestCase("o.Code > 5", "", TestName = "Go exception filter: a field of another exception")]
+  [TestCase("e.Code > 5", "static void Set(Coded e) { e.Code = 1; }", TestName = "Go exception filter: a field a method writes")]
+  [TestCase("e.Code > 5", "static void Set(Coded e) { e.Code++; }", TestName = "Go exception filter: a field a method steps")]
+  [TestCase("e.Code > 5", "static void One(ref int n) { n = 1; } static void Set(Coded e) { One(ref e.Code); }", TestName = "Go exception filter: a field passed by reference")]
+  [TestCase("e.Code > 5", "public sealed class Other { public Other(Coded e) { e.Code = 1; } }", TestName = "Go exception filter: a field the constructor of another class writes")]
+  public void AFieldThatMayChange_IsRefused(string filter, string members) => Assert.That(CodedProblems(filter, members), Has.Some.Contains("PLY2160").And.Some.Contains("exception filter"));
+
+  /// <summary>A clause without a variable, whose filter reads a field of another exception.</summary>
+  [Test]
+  public void AFieldInAClauseWithoutAVariable_IsRefused()
+    => Assert.That(Problems(PrototypeFixture.Import("S.cs", $"using System; {Coded} public static class S {{ public static int F(Coded o, int k) {{ try {{ return 10 / k; }} catch (Coded) when (o.Code > 5) {{ return 1; }} }} }}")), Has.Some.Contains("PLY2160"));
+
+  [TestCase("public Coded(int c, string m) : base(m) { this.Code = c; } public Coded(Coded o) : base(\"y\") { o.Code = 1; }", TestName = "Go exception filter: a constructor that writes another object")]
+  [TestCase("public Coded(int c, string m) : base(m) { try { this.Code = 10 / c; } catch (DivideByZeroException) { this.Code = 1; } }", TestName = "Go exception filter: a constructor with a try")]
+  [TestCase("public Coded(int c, string m) : base(m) { Action a = () => this.Code = c; a(); }", TestName = "Go exception filter: a constructor with a closure")]
+  public void AConstructorThatDoesMore_IsRefused(string constructors)
+    => Assert.That(CodedProblems("e.Code > 5", "", "public class Coded : Exception { public int Code; " + constructors + " }"), Has.Some.Contains("PLY2160"));
+
   /// <summary>A clause without a variable has no exception its filter could test.</summary>
   [Test]
   public void AFilterWithoutAVariable_MayTestNoClass()

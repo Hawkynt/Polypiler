@@ -116,11 +116,11 @@ public sealed class JavaScriptInferenceTests {
   }
 
   /// <summary>Test design 11: a place that values of two kinds reach that no variant holds both of is PLY1105, at the value that made it two (#1593).</summary>
-  [TestCase("function f(n) { let x = 1; x = 1n; x = \"a\"; return 1; }", "'x' holds both bigint or number and string", 40)]
+  [TestCase("function f(n) { let x = [1]; x = 1n; return 1; }", "'x' holds both int32[] and bigint", 34)]
   [TestCase("function f(n) { let x = new Uint8Array(1); x = new Int8Array(1); return 1; }", "'x' holds both uint8[] and int8[]", 48)]
   [TestCase("function f(n) { let x = [1]; x = new BigInt64Array(1); return 1; }", "'x' holds both int32[] and int64[]", 34)]
   [TestCase("function f(n) { let x = new Float32Array(1); x = [0.5]; return 1; }", "'x' holds both float32[] and float64[]", 50)]
-  [TestCase("function f(n) { let x = 1; x = true; x = 1n; return 1; }", "'x' holds both a variant and bigint", 42)]
+  [TestCase("function f(n) { let x = 1; x = true; x = 1n; x = [1]; return 1; }", "'x' holds both a variant and int32[]", 50)]
   public void ValuesOfTwoKinds_AreRefused(string source, string message, int column) {
     var diagnostics = JavaScriptFrontend.Import("snippet.mjs", source).Diagnostics;
     Assert.That(diagnostics.Select(diagnostic => diagnostic.ToString()), Does.Contain($"snippet.mjs(1,{column}): error PLY1105: {message}"));
