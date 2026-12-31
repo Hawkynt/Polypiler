@@ -226,7 +226,12 @@ public static partial class IrInterpreter {
         ? ArrayOf(element, constant.Values.Select(value => Constant(element, value)).ToList())
         : Constant(constant.Type, constant.Values[0]);
 
-    return new Program(functions, constants);
+    // How the instances of classes are made is kept apart from the initializer, which does not make them (#3967).
+    var creations = IrInstances.Creations(module);
+    if (creations.Count > 0)
+      functions[module.Initializer!] = functions[module.Initializer!] with { Body = new IrBlock([.. functions[module.Initializer!].Body.Statements.Skip(creations.Count)]) };
+
+    return new Program(functions, constants, creations.ToDictionary(creation => creation.Global, creation => creation.Value));
   }
 
   /// <summary>A constant as the interpreter carries a value of its type.</summary>
@@ -387,7 +392,7 @@ public static partial class IrInterpreter {
     _ => External(HostType(type), value)
   };
 
-  private sealed record Program(Dictionary<string, IrFunction> Functions, Dictionary<IrModuleConst, object> Constants);
+  private sealed record Program(Dictionary<string, IrFunction> Functions, Dictionary<IrModuleConst, object> Constants, Dictionary<IrGlobal, IrExpr> Instances);
 
   private sealed partial class Machine(Program program, Dictionary<IrGlobal, object> globals, Action<string>? standardOutput) {
 
@@ -617,7 +622,7 @@ public static partial class IrInterpreter {
 
           return Copied(read!);
         case IrGlobalRef reference:
-          return Copied(globals[reference.Global]);
+          return Copied(globals[reference.Global] is Unmade unmade ? this.Made(reference.Global, unmade) : globals[reference.Global]);
         case IrRef reference:
           return this.Bind(reference.Place, frame);
         case IrRefLoad load:

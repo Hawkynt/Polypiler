@@ -35,11 +35,16 @@ Related: [repository README](../../README.md) · [value records](records.md) ·
   another module or in itself. A target with nested types writes the type inside the other one, any
   other beside the rest.
 - **One instance.** A class with an `Instance` (`DefineInstance`, #2598) has exactly one object, as a
-  Kotlin `object` has: the global `Instance` names, which the module's initializer makes first, with
-  the constructor that takes nothing, in one of the statements it begins with. Nothing else makes an
-  object of the class or writes the global, so every read of the global is the instance. A backend may
-  write it as a read-only static member of the class and the constructor as private; the others
-  read and write the global as any other.
+  Kotlin `object` has: the global `Instance` names, which one of the statements the module's
+  initializer begins with makes, with the constructor that takes nothing. Nothing else makes an
+  object of the class or writes the global, so every read of the global is the instance. The statement
+  runs where the global is first read and not when the module is loaded (#3967): an instance nothing
+  reads is never made, the constructor itself still finds `null`, and what it throws reaches the first
+  use. The interpreter does so, and C#, which writes the instance as a read-only static member of the
+  class and the constructor as private. For every other target a function of the module makes the
+  instance and each read calls it (`IrInstances.ByFunctions`), except where the constructor only gives
+  its fields values that depend on nothing: no run can tell when that happens, and the initializer
+  makes it. There a constructor that threw is not run again and a later use finds `null`.
 - **Value.** `DefineValue` gives a class the value its source language has (#2599): `Equality`, a
   function `(T, T) → bool` of the module that says whether two objects are equal, with the
   `EqualityFields` of which two equal objects hold the same number (the same bits, or two NaNs),

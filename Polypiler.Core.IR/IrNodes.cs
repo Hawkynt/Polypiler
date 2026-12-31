@@ -1641,4 +1641,11 @@ public sealed record IrModule(string Name, IReadOnlyList<IrFunction> Functions, 
   /// <summary>The frozen Arrays the module lets out and the writes that are safe only while they are read-only there (#3753).</summary>
   public IrFrozenBoundary FrozenBoundary { get; init; } = IrFrozenBoundary.None;
 
+  /// <summary>
+  /// Whether functions of the module make the one instance of a class where it is first read
+  /// (<see cref="IrInstances.ByFunctions"/>), so that <see cref="IrClassType.Instance"/> is a global like
+  /// any other and the initializer runs as it stands; <see langword="false"/> as every frontend makes a module.
+  /// </summary>
+  public bool InstancesByFunctions { get; init; }
+
 }
