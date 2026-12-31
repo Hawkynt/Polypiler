@@ -1049,7 +1049,8 @@ internal sealed partial class KotlinLowerer {
       case "toByteArray" when arguments.Count <= 1:
         return arguments.Count == 0 ? this.Encoded(receiver, Charset.Utf8) : this.EncodedIn(receiver, arguments[0]);
       case "format" when call.Trailing is null:
-        return this.Formatted(receiver, arguments, false, call);
+        // format(locale, args) is an overload of its own.
+        return arguments.Count > 0 && this.IsAsciiLocale(arguments[0]) ? this.Formatted(receiver, [.. arguments.Skip(1)], true, call) : this.Formatted(receiver, arguments, false, call);
       case "encodeToByteArray" when arguments.Count == 0:
         return this.Encoded(receiver, Charset.Utf8);
       default:
