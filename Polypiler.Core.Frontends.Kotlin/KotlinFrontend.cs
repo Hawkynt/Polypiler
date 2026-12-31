@@ -163,7 +163,7 @@ public static class KotlinFrontend {
     KotlinLowerer lowerer;
     IrModule module;
     for (var round = 1; ; ++round) {
-      lowerer = new KotlinLowerer(names, moduleName, instances) { JavaOrdered = ordered, CyclicAliases = cyclic };
+      lowerer = new KotlinLowerer(names, moduleName, instances) { JavaOrdered = ordered, CyclicAliases = cyclic, NamesLinkedHashSet = files.Any(file => file.NamesLinkedHashSet) };
       module = lowerer.Lower(files);
       if (lowerer.MissingInstances.Count > 0 && round < KotlinLowerer.InstanceRounds) {
         instances.AddRange(lowerer.MissingInstances);
