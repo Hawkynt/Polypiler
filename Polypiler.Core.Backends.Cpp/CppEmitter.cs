@@ -103,7 +103,7 @@ public static partial class CppEmitter {
     }
     if (Runs(Words, passes ?? TargetPassOptions.Default))
       module = CppOperatorCalls.WithoutEmptied(module, CppWords.Run(module));
-    module = CppListStores.Settle(CppReturnedChoices.Split(ReferenceLegalization.PlaceForm(module)));
+    module = CppListStores.Settle(CppIndexFills.Run(CppReturnedChoices.Split(ReferenceLegalization.PlaceForm(module))));
     var floats = FloatLegalization.Rewrite(WritesFloat);
     LibraryRewrite integers = static (expression, calls) =>
       expression is IrIntrinsic intrinsic && NeedsIntegerLibrary(intrinsic)
