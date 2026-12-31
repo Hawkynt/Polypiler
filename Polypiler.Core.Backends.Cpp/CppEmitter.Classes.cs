@@ -487,8 +487,16 @@ public static partial class CppEmitter {
 
       this._sourceIncludes.Add("<memory>");
       var targetName = this._typeNames[test.Target.Declaration!];
-      return $"(std::dynamic_pointer_cast<{targetName}>({this.EmitAlone(test.Value)}) != nullptr)";
+      // The test needs the object alone: a pointer that owns it would count a reference (#4580).
+      if (test.Value is IrLocalRef { Local: var local } && ReferenceEquals(local, this._currentThis))
+        return this.IsAlways(test.Target) ? "true" : $"(dynamic_cast<{targetName}*>(this) != nullptr)";
+      return $"(dynamic_cast<{targetName}*>({CppText.Operand(this.EmitAlone(test.Value))}.get()) != nullptr)";
     }
+
+    /// <summary>Whether every object of the class being written is of a type; compilers warn of a test that cannot fail.</summary>
+    private bool IsAlways(IrType target) => target.Declaration is IrInterfaceType implemented
+      ? this._currentClass!.AllInterfaces.Contains(implemented)
+      : target.Declaration is IrClassType type && (type == this._currentClass || this._currentClass!.DerivesFrom(type));
 
     private string EmitAsCast(IrAsCast cast) {
       if (this.RefuseRoot(cast.Value) is { } refused)
