@@ -408,6 +408,23 @@ conversion to an integer reads stays a float. One that is read through a copy is
 ([#3538](https://github.com/Hawkynt/Polypiler/issues/3538)): `t = p; p++; a[t]`, also where an expression makes it,
 `a[t = p++]`.
 
+The condition may be one of a sum ([#4219](https://github.com/Hawkynt/Polypiler/issues/4219)): `pos + rate <= n` is
+`pos <= n - rate`, `n - pos >= rate` is `pos <= n - rate`. The step bounds the position from below, so the `rate` must not
+be negative: an integer variable that only declarations and assignments write holds one of the values written, followed
+through three such variables. A parameter, a field and a variable that is stepped or referred to may hold any value of
+their type; a position stepped by one of these is an integer only where the pass checks it. What the checks at the end
+of both arms of an `if` have in common holds behind it.
+
+```go
+// spook.js, before
+for float64(len(ad))-offset >= float64(rate) {
+	t := (*state)[i]
+	(*state)[i] = t ^ ad[plyFloatToInt32Checked(offset+float64(i))]
+// after
+for int64(len(ad))-offset >= int64(rate) {
+	(*state)[i] ^= ad[offset+int64(i)]
+```
+
 It may begin at a constant of the module, or at a global that no function writes, steps or refers to and no caller of
 the package can write: that is its number, computed from its initializer (numbers, other such globals, `+ - * / %`,
 `Math.floor`, `Math.trunc`). A tree of such numbers converted to an integer is written as the integer.

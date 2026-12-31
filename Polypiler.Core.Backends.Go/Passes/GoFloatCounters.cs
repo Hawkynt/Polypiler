@@ -575,6 +575,7 @@ public static partial class GoFloatCounters {
       // The bits a mask leaves: x & 255.
       IrBinary { Op: IrBinaryOp.And, Right: IrConst { Value: >= 0 } mask } => new(0, mask.Value),
       IrBinary { Op: IrBinaryOp.And, Left: IrConst { Value: >= 0 } mask } => new(0, mask.Value),
+      IrLocalRef reference => this.Whole(reference.Local, Depth),
       _ => Values(expression.Type)
     };
 
@@ -656,14 +657,7 @@ public static partial class GoFloatCounters {
       if (binary.Op == IrBinaryOp.LogicalAnd)
         return this.Holding(binary.Left, of).Concat(this.Holding(binary.Right, of));
 
-      IrBinaryOp? turned = binary.Op switch {
-        IrBinaryOp.Less => IrBinaryOp.Greater,
-        IrBinaryOp.LessOrEqual => IrBinaryOp.GreaterOrEqual,
-        IrBinaryOp.Greater => IrBinaryOp.Less,
-        IrBinaryOp.GreaterOrEqual => IrBinaryOp.LessOrEqual,
-        _ => null
-      };
-      if (turned is not { } other)
+      if (Turned(binary.Op) is not { } other)
         return [];
 
       var guards = Converted(binary, other).Where(guard => of(guard.Local)).ToList();
@@ -671,8 +665,33 @@ public static partial class GoFloatCounters {
         guards.Add(new(left.Local, binary.Op, binary.Right));
       if (binary.Right is IrLocalRef right && of(right.Local))
         guards.Add(new(right.Local, other, binary.Left));
+      guards.AddRange(Solved(binary.Left, binary.Op, binary.Right).Concat(Solved(binary.Right, other, binary.Left)).Where(guard => of(guard.Local)));
       return guards;
     }
+
+    /// <summary>
+    /// What the comparison of a sum or a difference says of the variables in it (#4219): <c>pos + rate &lt;= n</c> is
+    /// <c>pos &lt;= n - rate</c>. Rounding keeps the order, so no sum of a whole number falls on the other side of a bound
+    /// below <c>2^53</c>; <see cref="Range"/> says nothing of one farther away.
+    /// </summary>
+    private static IEnumerable<Guard> Solved(IrExpr side, IrBinaryOp op, IrExpr bound) {
+      if (side is not IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Type.Kind: IrTypeKind.F64 } sum)
+        yield break;
+
+      if (sum.Left is IrLocalRef left)
+        yield return new(left.Local, op, new IrBinary(sum.Op == IrBinaryOp.Add ? IrBinaryOp.Subtract : IrBinaryOp.Add, bound, sum.Right));
+      if (sum.Right is IrLocalRef right)
+        yield return sum.Op == IrBinaryOp.Add ? new(right.Local, op, new IrBinary(IrBinaryOp.Subtract, bound, sum.Left)) : new(right.Local, Turned(op)!.Value, new IrBinary(IrBinaryOp.Subtract, sum.Left, bound));
+    }
+
+    /// <summary>The comparison with its sides exchanged; <see langword="null"/> for one that is no order.</summary>
+    private static IrBinaryOp? Turned(IrBinaryOp op) => op switch {
+      IrBinaryOp.Less => IrBinaryOp.Greater,
+      IrBinaryOp.LessOrEqual => IrBinaryOp.GreaterOrEqual,
+      IrBinaryOp.Greater => IrBinaryOp.Less,
+      IrBinaryOp.GreaterOrEqual => IrBinaryOp.LessOrEqual,
+      _ => null
+    };
 
     /// <summary>What holds where a condition does and none of the code behind it writes the variable; the test of an index says it of the variable it writes the index to.</summary>
     private IReadOnlyList<Guard> Behind(IrExpr condition, IReadOnlyList<Guard> guards, params IrExpr[] behind) {
@@ -730,6 +749,10 @@ public static partial class GoFloatCounters {
           inner = this.Behind(part, inner);
         return Joined(kept, inner);
       }
+
+      // What the checks of both arms have let through.
+      if (statement is IrIf { Else: { } other } choice && this.Behind(choice.Then, []) is { Count: > 0 } passed)
+        kept = Joined(kept, passed.Intersect(this.Behind(other, [])));
 
       return statement is IrIf || IrTree.Blocks(statement).Count == 0 ? Joined(kept, this.Checked(IrTree.Expressions(statement), Written(IrBodies.Statements(new IrBlock([statement]))))) : kept;
     }

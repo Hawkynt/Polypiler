@@ -903,12 +903,12 @@ public static partial class CppEmitter {
     }
 
     /// <summary>The elements of a range as a new array; a vector a call has just made is taken as it is.</summary>
-    private string EmitCopy(IrIntrinsic copy, IrExpr range, string code) {
+    private string EmitCopy(IrExpr copy, IrExpr range, string code) {
       var element = this.ElementTypeOf(copy);
       this._sourceIncludes.Add("<vector>");
       if (IsNamed(range))
         return $"std::vector<{element}>({CppText.Member(code, "begin()")}, {CppText.Member(code, "end()")})";
-      if (CppForm.IsContainer(range.Type) && this.FormOf(range) is not { Length: not null })
+      if (CppForm.IsContainer(range.Type) && range.Type.Element == copy.Type.Element && this.FormOf(range) is not { Length: not null })
         return Made($"std::vector<{element}>", code);
 
       this.UseHelper(CppHelpers.ToVector);

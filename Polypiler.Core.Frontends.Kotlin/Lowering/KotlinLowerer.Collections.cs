@@ -1023,6 +1023,8 @@ internal sealed partial class KotlinLowerer {
         return this.Copy(receiver, IrType.List(element));
       case ("distinct", 0) when !type.IsMap():
         return this.Distinct(receiver);
+      case ("sum", 0) when !type.IsMap() && call.Trailing is null && (element.IsSigned || element.IsFloat):
+        return this.CollectionSum(receiver);
       case ("toSet" or "toMutableSet", 0) when !type.IsMap():
         return this.Copy(receiver, this.Checked(IrType.Set(element, MapOrder.Insertion), call));
       case ("addAll", 1) when !type.IsMap():
