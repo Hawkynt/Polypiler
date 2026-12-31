@@ -93,8 +93,9 @@ internal sealed partial class Lowering {
 
   private static UnsupportedException NotRead(TupleTable table, SyntaxNode use) => new(use, $"the table {table.Symbol.Name} of tuples, which is not only read by element");
 
-  private IrStructNew Entry(TupleTable table, IrType type, IrExpr index, IrExpr again, SyntaxNode use)
-    => new(type, [.. table.Elements.Select((_, position) => this.Load(table, position, position == 0 ? index : again, use))]);
+  /// <summary>An entry as a tuple of its own: a struct, or with a text the object that stands for one (#4480).</summary>
+  private IrExpr Entry(TupleTable table, IrType type, IrExpr index, IrExpr again, SyntaxNode use)
+    => MadeTuple(type, [.. table.Elements.Select((_, position) => this.Load(table, position, position == 0 ? index : again, use))]);
 
   private IrArrayLoad Load(TupleTable table, int element, IrExpr index, SyntaxNode use) => new(this.Column(table, element, use), index);
 

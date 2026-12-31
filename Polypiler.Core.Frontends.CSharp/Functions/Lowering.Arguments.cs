@@ -83,7 +83,7 @@ internal sealed partial class Lowering {
     if (!IsListed(parameter) || this.Map(parameter.Type, node) is not { IsArray: true } type)
       throw new UnsupportedException(node, $"a params parameter of the type {parameter.Type.ToDisplayString()}");
 
-    return new(IrIntrinsicOp.ArrayOf, type, [.. arguments.Select(argument => this.Converted(this.Value(argument.Expression), type.Element!))]);
+    return new(IrIntrinsicOp.ArrayOf, type, [.. arguments.Select(argument => InArray(this.Converted(this.Value(argument.Expression), type.Element!), type.Element!))]);
   }
 
   /// <summary>

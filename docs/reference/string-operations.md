@@ -62,7 +62,9 @@ StringComparison.Ordinal)` only against 0; `Substring`; `IndexOf` of a char, or 
 `StringComparison.Ordinal`; `LastIndexOf(char)`; `Contains`; `StartsWith`/`EndsWith` of a char or
 with `StringComparison.Ordinal`; `Replace` of chars and of strings; `Split` at one char or a
 constant string; `string.Join`; a range, `s[a..b]` and `s[1..^1]`, as the substring the compiler makes of it, each part
-evaluated once (#4112); `string.IsNullOrEmpty` and `IsNullOrWhiteSpace`, which ask for the empty text alone where no
+evaluated once (#4112) - where a handler of the module names `ArgumentOutOfRangeException`, `ArgumentException` or
+`IndexOutOfRangeException`, `Substring` and the ranges are a call of a private function that throws what .NET throws outside
+the string (#4481), elsewhere the trap `IndexOutOfRange` of `StrSubstring`; `string.IsNullOrEmpty` and `IsNullOrWhiteSpace`, which ask for the empty text alone where no
 `null` can arrive (caveat `cs-null-text`), and for `null` too where one can ([#4346](optional-values.md#c-strings-that-may-be-null)); `Trim`, `TrimStart`, `TrimEnd` (the `DotNet` set), or
 by one character (#4077), a call of a private function of the module; `PadLeft`, `PadRight`; `new string(char, int)` and from a `char[]`; `ToCharArray`; `char.ToString`. A `switch`
 on a string chooses its section by an index computed from `StrEquals` in source order, so that every

@@ -115,6 +115,12 @@ public static class CSharpFrontend {
   /// </summary>
   public const string DateTime = "cs-date-time";
 
+  /// <summary>
+  /// The caveat of a module in which a public or protected method of a class with a <c>ref</c>, <c>out</c> or <c>in</c>
+  /// parameter is a function of the module that only the module calls: code outside of it finds no such method.
+  /// </summary>
+  public const string MethodByReference = "cs-method-by-reference";
+
   private static readonly Lazy<MetadataReference> _coreLibrary = new(() => Loaded(typeof(object).Assembly));
   private static readonly Lazy<MetadataReference> _runtime = new(() => Loaded(System.Reflection.Assembly.Load("System.Runtime")));
   private static readonly Lazy<MetadataReference> _console = new(() => Loaded(typeof(Console).Assembly));
