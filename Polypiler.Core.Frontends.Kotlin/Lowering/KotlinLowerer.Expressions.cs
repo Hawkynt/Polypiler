@@ -322,6 +322,12 @@ internal sealed partial class KotlinLowerer {
     if (member.Receiver is KName { Name: var owner } && Scalar(owner) is { } type && this.Scope.Find(owner) is null)
       return this.TypeConstant(type, member);
 
+    // IntRange.EMPTY and LongRange.EMPTY (#4328): the standard library's 1..0, unless the program declares the name.
+    if (member is { Name: "EMPTY", Receiver: KName { Name: "IntRange" or "LongRange" } range } && this.Scope.Find(range.Name) is null && this.NamedContainer(range) is null) {
+      var element = ProgressionElementNamed(range.Name)!;
+      return this.NewProgression(member, element, Number(element, 1), Number(element, 0), Number(element, 1));
+    }
+
     if (member.Receiver is KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: var boxed } && this.JavaIsThePackage)
       return this.JavaLangConstant(boxed, member);
 
@@ -697,7 +703,7 @@ internal sealed partial class KotlinLowerer {
       if (op is "===" or "!==" && this.IsGroup(left.Type))
         throw Refuse(KotlinFrontend.Function, at, "the identity of a MatchGroup is outside the imported subset: == compares its value and range");
 
-      IrExpr same = op is "==" or "!=" && this.IsProgression(left.Type) ? new IrCall(this.ProgressionEquals(at), IrType.Bool, [left, right])
+      IrExpr same = op is "==" or "!=" && this.IsProgression(left.Type) ? new IrCall(this.ProgressionEquals(at, left.Type), IrType.Bool, [left, right])
         : op is "==" or "!=" && this.IsJavaFile(left.Type) ? new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [this.PathOf(left), this.PathOf(right)])
         : op is "==" or "!=" && this.IsByteOrder(left.Type) ? Binary(IrBinaryOp.Equal, this.OrderLittle(left), this.OrderLittle(right))
         : op is "==" or "!=" && this.ResultValue(left.Type) is not null ? throw Refuse(KotlinFrontend.Function, at, "== of two Results is outside the imported subset")
