@@ -310,7 +310,7 @@ internal sealed partial class TypeInference(string path, string source, List<Can
         changed |= this.Unify();
         changed |= this.RecordFields();
       }
-    } while (this.Promote([.. this.Flowing(models)]) || this.SettlePresentReads());
+    } while (this.Promote([.. this.Flowing(models)]) || this.SettlePresentReads() || this.WidenStoredInto(this.Flowing(models)));
 
     this.SettleShapes();
 

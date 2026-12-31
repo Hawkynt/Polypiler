@@ -162,6 +162,11 @@ internal sealed partial class TypeInference {
         && passed.IsGrowable == place.IsGrowable && kept != both && JsType.Join(kept, both) == both)
       return this.Widen(model, source, place.IsGrowable ? JsType.ListOf(both) : JsType.ArrayOf(both, true));
 
+    // So does one of any kind that reaches a place of variants, as an Array of strings a helper clears with the Number 0 (#4159).
+    if (place is { Kind: JsKind.Array, IsPlain: true, IsView: false, Element: { IsDynamic: true } variant } && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, IsView: false, Wrapped: null, Element: { } single } singles
+        && single != variant && (single.Kind == JsKind.Unknown || single.IsHeld) && JsType.Join(single, variant) == variant)
+      return this.Widen(model, source, place.IsGrowable || singles.IsGrowable ? JsType.ListOf(variant) : JsType.ArrayOf(variant, true));
+
     // So do rows of narrower numbers that reach rows of wider ones, which a write into a row widens (#2513).
     if (place is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } widerRow } placeRow }
         && this.Of(source) is { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Array, IsPlain: true, Element: { Kind: JsKind.Number } narrowerRow } givenRow } givenRows

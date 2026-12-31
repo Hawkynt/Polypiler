@@ -954,9 +954,16 @@ a literal of both kinds and a table's row too,
 read as `undefined` past the end,
 at a fraction and at a NaN,
 and one made of a length or grown by its length holds `undefined` until something is stored there,
-but one a callee stores the other kind into,
 `indexOf` and `includes` of one,
 and `++` of an element but as a statement on a list stay refused by name (#4185);
+an Array of strings a helper stores Numbers into,
+as `OpCodes.ClearArray` clears the wheels of `classical/jefferson-wheel.js`,
+holds variants in the helper,
+in its callers and in every variable,
+field and result that holds it,
+so a read gives the string before the clear and the Number after it,
+while such an Array stays refused by name where JSDoc states `string[]`,
+in an object literal and for `join` and the value of `pop` (#4159);
 a typed array made of a literal with spread elements joins the parts and converts each element,
 one made of an array that is `null` or `undefined` is empty,
 and a parameter handed only to a function that reads it is one its function only reads (#2756);

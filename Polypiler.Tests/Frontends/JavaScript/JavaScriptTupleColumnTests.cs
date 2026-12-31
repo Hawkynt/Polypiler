@@ -54,20 +54,21 @@ public sealed class JavaScriptTupleColumnTests {
   }
 
   /// <summary>
-  /// Error paths: a column of a value that is no constant, an arrow of two parameters, a position the rows lack and one that is no
-  /// constant leave the table an Array of elements of two kinds, refused as before.
+  /// A column of a value that is no constant, an arrow of two parameters, a position the rows lack and one that is no constant make no
+  /// table of constants: the rows stay Arrays of elements of two kinds, whose column holds what node's does (#4159).
   /// </summary>
-  [TestCase("const T = [['a', k], ['b', 2]]; const c = T.map(t => t[1]); return c[0];", TestName = "AColumnOfAValueThatIsNoConstant_IsRefused")]
-  [TestCase("const T = [['a', 1], ['b', 2]]; const c = T.map((t, i) => t[1]); return c[0];", TestName = "AnArrowOfTwoParameters_IsRefused")]
-  [TestCase("const T = [['a', 1], ['b', 2]]; const c = T.map(t => t[2]); return c[0];", TestName = "APositionTheRowsLack_IsRefused")]
-  [TestCase("const T = [['a', 1], ['b', 2]]; const c = T.map(t => t[k]); return c[0];", TestName = "APositionThatIsNoConstant_IsRefused")]
-  public void AColumnThatIsNoTableOfConstants_IsRefused(string body) {
-    var imported = JavaScriptFrontend.Import("refused.mjs", $$"""
-      /** @param {int32} k @returns {int32} */
+  [TestCase("const T = [['a', k], ['b', 2]]; const c = T.map(t => t[1]); return typeof c[0] + c[0];", "number0", "number1", "number2", TestName = "AColumnOfAValueThatIsNoConstant")]
+  [TestCase("const T = [['a', 1], ['b', 2]]; const c = T.map((t, i) => t[1]); return typeof c[0] + c[0];", "number1", "number1", "number1", TestName = "AColumnOfAnArrowOfTwoParameters")]
+  [TestCase("const T = [['a', 1], ['b', 2]]; const c = T.map(t => t[2]); return typeof c[0] + c[0];", "undefinedundefined", "undefinedundefined", "undefinedundefined", TestName = "AColumnOfAPositionTheRowsLack")]
+  [TestCase("const T = [['a', 1], ['b', 2]]; const c = T.map(t => t[k]); return typeof c[0] + c[0];", "stringa", "number1", "undefinedundefined", TestName = "AColumnOfAPositionThatIsNoConstant")]
+  public void AColumnThatIsNoTableOfConstants_HoldsTheRowsValues(string body, string first, string second, string third) {
+    var imported = JavaScriptFrontend.Import("variants.mjs", $$"""
+      /** @param {int32} k @returns {string} */
       export function run(k) { {{body}} }
       """);
-    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Not.Empty);
-    Assert.That(imported.Module?.Types.OfType<IrClassType>().Select(type => type.Name) ?? [], Does.Not.Contain("TRow"));
+    Assert.That(imported.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error), Is.Empty, string.Join("; ", imported.Diagnostics));
+    Assert.That(imported.Module!.Types.OfType<IrClassType>().Select(type => type.Name), Does.Not.Contain("TRow"));
+    Assert.That(Enumerable.Range(0, 3).Select(k => IrInterpreter.Call(imported.Module, "run", [k])), Is.EqualTo(new[] { first, second, third }));
   }
 
 }

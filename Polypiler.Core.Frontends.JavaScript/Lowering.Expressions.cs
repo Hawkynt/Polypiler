@@ -48,6 +48,10 @@ internal sealed partial class Lowering {
     if (this._substitutes.TryGetValue(node, out var substitute))
       return substitute;
 
+    // An element read before a helper stores another kind into the Array (#4159).
+    if (node is MemberExpression { Computed: true } early && this.StringBefore(early) is { } still)
+      return still;
+
     // A write to an Array that may be frozen throws, or is refused (#3477).
     if (this.FrozenWrite(node) is { } frozen)
       return frozen;
@@ -1670,6 +1674,11 @@ internal sealed partial class Lowering {
       var widened = this.Copy(words, IrType.Array(wide), element => Convert(element, wide));
       return type.IsArray ? widened : ListOp(IrCollectionOp.ListFromArray, type, widened);
     }
+
+    // A new array or list of values of one kind where one of variants is expected is one of those values, each in a variant (#4159):
+    // nothing else holds it, so no one sees the copy.
+    if (this.IntoVariants(value, type, node) is { } variants)
+      return variants;
 
     // A choice is the choice of the lists of its branches, and null stays null.
     if (type.IsList && from.IsArray && from.Element == type.Element && this.IsFresh(node))
