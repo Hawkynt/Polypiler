@@ -59,6 +59,8 @@ public static partial class CppEmitter {
         return this.VariantCode();
 
       var code = helper == CppHelpers.ArrayAt && this._hasWideIndex ? CppHelpers.WideArrayAt : CppHelpers.Get(helper, this._isWide).Code;
+      if (helper is CppHelpers.LoadEndian or CppHelpers.LoadView && this._hasWideIndex)
+        code = code.Replace("std::int32_t offset", "std::int64_t offset", StringComparison.Ordinal);
       if (this._libraryNames.Count == 0)
         return code;
       if (helper == CppHelpers.ListTake)

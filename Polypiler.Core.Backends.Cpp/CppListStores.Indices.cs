@@ -102,6 +102,25 @@ internal sealed partial class CppListStores {
       state.Pending.Add((place, number));
   }
 
+  /// <summary>Notes what the check of a number read from bytes tells (#4714): all of its bytes are inside.</summary>
+  private void NoteWord(IrIntrinsic load, State state) {
+    var bytes = load.Arguments[0] is IrCollection { Op: IrCollectionOp.ListCopyToArray, Arguments: [var list] } ? list : load.Arguments[0];
+    if (this.PlaceOf(bytes, state) is not { } place)
+      return;
+
+    var (start, from) = Bare(load.Arguments[1]) switch {
+      IrBinary { Op: IrBinaryOp.Add, Left: var left, Right: IrConst added } => (left, added.Value),
+      var index => (index, 0L)
+    };
+    for (var offset = 0; offset < load.Type.Size; ++offset) {
+      IrExpr index = start is IrConst first ? first with { Value = first.Value + from + offset }
+        : from + offset == 0 ? start
+        : new IrBinary(IrBinaryOp.Add, start, new IrConst(start.Type, from + offset));
+      if (this.NumberOf(index, state) is { } number)
+        state.Pending.Add((place, number));
+    }
+  }
+
   /// <summary>What the accesses of a statement tell holds from here on.</summary>
   private static void Pass(State state) {
     state.Inside.UnionWith(state.Pending);
