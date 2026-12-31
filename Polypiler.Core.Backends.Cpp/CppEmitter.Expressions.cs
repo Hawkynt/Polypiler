@@ -483,7 +483,8 @@ public static partial class CppEmitter {
       if (intrinsic is { Op: IrIntrinsicOp.ViewOf, Type.IsMemory: true })
         return this.EmitMemory(intrinsic);
 
-      var args = (intrinsic.Op is IrIntrinsicOp.ViewFill or IrIntrinsicOp.ViewToArray ? intrinsic.Arguments.Select(Whole) : intrinsic.Arguments).Select(argument => CppText.Alone(this.EmitHeld(argument))).ToArray();
+      var read = CppTextParts.ReadBy(intrinsic);
+      var args = (intrinsic.Op is IrIntrinsicOp.ViewFill or IrIntrinsicOp.ViewToArray ? intrinsic.Arguments.Select(Whole) : intrinsic.Arguments).Select(argument => ReferenceEquals(argument, read) ? this.EmitTextView(read!) : CppText.Alone(this.EmitHeld(argument))).ToArray();
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayCopy:
           var copy = this._tables.Holds(this.FunctionName, intrinsic.Arguments[0]) ? CppHelpers.TableCopy : CppHelpers.ArrayCopy;
