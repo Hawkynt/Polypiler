@@ -250,7 +250,8 @@ Functions:
 declarations,
 helpers of the wrapping IIFE,
 properties of object literals,
-also nested;
+also nested,
+where `[]` for an array the JSDoc of a nested declaration states holds its elements if nothing else decides them (#2916);
 numeric and table constants of the enclosing scope;
 `let`,
 `var` and written `const` arrays at the top level of a module as [module state](../reference/module-state.md) that its functions share,
