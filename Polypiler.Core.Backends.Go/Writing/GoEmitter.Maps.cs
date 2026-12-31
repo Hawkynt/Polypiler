@@ -9,7 +9,8 @@ public static partial class GoEmitter {
 
   // Maps and sets (#3088). A map no loop of the module walks shows no order and is Go's own; one that is
   // walked, whose keys may be a NaN, or that is compared by identity, which only a pointer has (#4392), is a plyOrderedMap,
-  // or a plySlotMap where .NET's order of slots shows (#4441), or a plyHashMap in the order of the JVM (#4578). The type decides, for every map of it alike.
+  // or a plySlotMap where .NET's order of slots shows (#4441), or a plyHashMap in the order of the JVM (#4578); one
+  // keyed by the value of a class is a plyValueMap or a plyValueHashMap (#4665). The type decides, for every map of it alike.
   private sealed partial class Writer {
 
     /// <summary>The types of the maps and sets the module walks, or compares by identity.</summary>
@@ -27,7 +28,7 @@ public static partial class GoEmitter {
     private static bool IsMap(IrType type) => type.IsCollection && !type.IsList;
 
     /// <summary>Whether a map is written as one that keeps its order.</summary>
-    private bool IsOrdered(IrType map) => this._walked.Contains(map) || KeyOf(map).IsFloat;
+    private bool IsOrdered(IrType map) => this._walked.Contains(map) || KeyOf(map).IsFloat || this.IsValueKeyed(map);
 
     /// <summary>
     /// Whether a walk of a map shows the order of .NET's slots: where nothing is removed it is that of insertion.
@@ -43,6 +44,9 @@ public static partial class GoEmitter {
 
     /// <summary>Finds the maps the module walks, and those it takes keys from.</summary>
     private void FindMaps(IrModule module) {
+      this._valued.AddRange(module.Types.OfType<IrClassType>().Where(type => type.Equality is not null));
+      // The equality of the keys tests for the same object first.
+      this._comparesObjects |= this._valued.Count > 0 && IrCollections.ValueKeyed(module).Count > 0;
       foreach (var function in module.Functions) {
         var bodies = IrTree.Nodes(function.Body).OfType<IrLambda>().Select(lambda => lambda.Body).Prepend(function.Body);
         var loops = bodies.SelectMany(IrTreeStatements).OfType<IrForEachCollection>().Where(loop => IsMap(loop.Collection.Type)).ToList();
@@ -62,11 +66,14 @@ public static partial class GoEmitter {
         this._unraised.ExceptWith([GoHelpers.CollectionModified, GoHelpers.UnsupportedOperation]);
     }
 
-    /// <summary>The Go type of a map or a set: <c>map[K]V</c>, whose values are <c>struct{}</c> for a set, <c>*plyOrderedMap[K, V]</c>, <c>*plySlotMap[K, V]</c> or <c>*plyHashMap[K, V]</c>.</summary>
+    /// <summary>The Go type of a map or a set: <c>map[K]V</c>, whose values are <c>struct{}</c> for a set, <c>*plyOrderedMap[K, V]</c>, <c>*plySlotMap[K, V]</c>, <c>*plyHashMap[K, V]</c>, or one keyed by value.</summary>
     private GoExpr MapTypeOf(IrType map) {
       var (key, value) = (this.TypeOf(KeyOf(map)), map.Key is null ? _nothing : this.TypeOf(map.Element!));
       if (!this.IsOrdered(map))
         return new GoMapType(key, value);
+
+      if (this.IsValueKeyed(map))
+        return new GoStar(this.ValueMapTypeOf(map, key, value));
 
       var (entry, name) = this.IsHashed(map) ? (GoHelpers.HashEntry, GoHelpers.HashMap) : this.IsSlotted(map) ? (GoHelpers.Slot, GoHelpers.SlotMap) : (GoHelpers.OrderedEntry, GoHelpers.OrderedMap);
       this.Helper(entry);
@@ -75,6 +82,9 @@ public static partial class GoEmitter {
 
     /// <summary>The operations of maps and sets that are values.</summary>
     private GoExpr MapValue(IrCollection operation) {
+      if (IrCollections.Constructs(operation.Op) && this.IsValueKeyed(operation.Type))
+        return this.NewValueMap(operation);
+
       if (IrCollections.Constructs(operation.Op) && this.IsHashed(operation.Type) && this.MapTypeOf(operation.Type) is GoStar { Operand: GoInstance { Arguments: var types } })
         return Call(new GoInstance(this.Helper(GoHelpers.NewHashMap), types), [.. this.Operands(operation.Arguments), this.Helper(GoHelpers.HashOf(KeyOf(operation.Type)))]);
 

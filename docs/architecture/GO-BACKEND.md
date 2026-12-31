@@ -72,7 +72,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | identity of two arrays (#3001) | `plySameInt32s(a, b)`: the addresses of their first elements, `&a[:1][0] == &b[:1][0]`; [below](#identity-of-two-arrays) |
 | string that may be `null` (#2965) | `*string`, every other one stays `string`; [below](#strings-and-arrays-that-may-be-null) |
 | list (#2890) | `*[]T`, a pointer to a slice, since every holder of a list sees its length change; `nil` the absent list, identity `==`; the operations below |
-| map, set (#3088) | `map[K]V`, `map[K]struct{}`; `*plyOrderedMap[K, V]`, `*plySlotMap[K, V]` or `*plyHashMap[K, V]` where the order can be seen or a key may be a NaN; [below](#maps-and-sets) |
+| map, set (#3088) | `map[K]V`, `map[K]struct{}`; `*plyOrderedMap[K, V]`, `*plySlotMap[K, V]` or `*plyHashMap[K, V]` where the order can be seen or a key may be a NaN; `*plyValueMap[K, D, V]` or `*plyValueHashMap[K, V]` where a class compares its keys by value; [below](#maps-and-sets) |
 | view, memory ([views](../reference/views.md), #2950) | the slice `[]T` of the same elements; the operations below |
 | integer of any size, `bigint` (#3010) | `*big.Int`, never `nil` and never changed once made; `uint64` where it is a word (#3924); [below](#integers-of-any-size) |
 | struct | struct type with exported fields; `==` where Go compares as the IR does, otherwise a generated `plyEqual<T>`; [below](#equality-by-value) |
@@ -961,6 +961,29 @@ for t := m.first(); t != nil; t = m.after(t) {
 and, where a step may come behind an insertion, a removal or a clear, `for t, t2 := m.first(), m.changes; t != nil; t = m.next(t, t2)`,
 which panics with `collection modified` as the IR asks. A ninth key in one bucket of 64 or more, a tree in the JVM,
 panics with `unsupported operation`; Go's `map`, whose order nothing sees, takes it. A live loop over such a map is `PLY2160`.
+
+A map or a set whose keys a class compares by value, a Kotlin data class, pair or triple (#2817), is a
+`*plyValueMap[K, D, V]` (#4665, `Writing/GoEmitter.ValueKeys.cs`), walked or not. Go compares a pointer by identity, so
+each key gives a digest `D` that Go's `map` compares, and the equality of the class decides between the keys of one digest:
+
+```go
+type plyKeyOfP struct {
+	A int32
+	B string
+}
+
+m := &plyValueMap[*P, plyKeyOfP, int32]{digest: plyDigestP, equal: plySameP}
+```
+
+The digest holds the `EqualityFields`, the only one without a struct: a number, a text or a truth value itself, a
+floating-point number as its bits with one NaN (`plyKeyBits`), an absent value as the zero of its type (`plyKeyHeld`), a
+nested key as its own digest, any other object as its pointer. It leaves out what Go cannot compare or what leads back to the
+class itself; keys that differ in that alone are told apart one after the other. A class with a `Hash` has that as its
+digest. For a key of a type above such classes it is a struct with a field for each class, and `plySame…` asks for the class
+of both keys. A key that is changed after its insertion is not found, as on the JVM. Where the order of the JVM can
+be seen the map is a `*plyValueHashMap[K, V]`: `plyHashMap` with `plySame…` for `==` and `plyHash…`, which is
+`31*hash + hash(field)`. `PLY2151`: such a map in .NET's order that keys are removed from, and a class with a value
+equality another derives from below the type of the key.
 
 A test for a key and the reads of its value behind it are one lookup of Go's own `map` (#3854, `Writing/GoEmitter.Lookups.cs`):
 

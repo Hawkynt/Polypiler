@@ -148,7 +148,7 @@ public static partial class GoEmitter {
           declarations.Add(written);
       }
 
-      this._function = "";
+      this.WriteKeyFunctions();
       declarations.AddRange(this._patternDeclarations);
       declarations.AddRange(this.StartDeclaration());
       declarations.AddRange(this._bigDeclarations);

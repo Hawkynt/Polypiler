@@ -311,11 +311,6 @@ public static partial class GoEmitter {
     if (streams.Count > 0)
       return [.. streams.Select(name => InexpressibleDescriptor.At($"'stream' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"in {name}" })];
 
-    // A map or a set keyed by the value of a class (#2817) has no form here yet; the C# backend keeps it.
-    var valueKeyed = IrCollections.ValueKeyed(module);
-    if (valueKeyed.Count > 0)
-      return [.. valueKeyed.Select(name => InexpressibleDescriptor.At($"'a map or a set keyed by value' cannot be expressed in Go profile '{profile.Name}'") with { Cause = $"in {name}" })];
-
     var settings = Settings(module, options).ToList();
     if (settings.Count > 0)
       return settings;
