@@ -113,6 +113,35 @@ public sealed class LibraryExceptionTests {
     Assert.That(text.Contains("\"index out of range\", \"slice bounds out of range\"", StringComparison.Ordinal), Is.EqualTo(taken));
   }
 
+  private const string Made = "static int[] M(int k) => k > 1 ? null : new int[1]; ";
+
+  /// <summary>Where a module tells a null reference from an index outside an array, an array that may be null is asked for it before it is indexed (#4527).</summary>
+  [TestCase("public static int F(int k) { var b = M(k); try { return b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "plyNotNilInt32s(b)[k]", TestName = "Go library exception: a read of an array that may be null")]
+  [TestCase("public static int F(int k) { var b = M(k); try { b[k] = 3; } catch (NullReferenceException) { return 1; } return 0; }", "plyNotNilInt32s(b)[k] = 3", TestName = "Go library exception: a store into an array that may be null")]
+  [TestCase("public static int F(int k) { var b = M(k); try { b[k] ^= 3; } catch (NullReferenceException) { return 1; } return 0; }", "plyNotNilInt32s(b)[k] ^= 3", TestName = "Go library exception: an operator on an element of an array that may be null")]
+  [TestCase("public static int F(int k) { var b = M(k); try { return b[k]++; } catch (NullReferenceException) { return 1; } }", ":= plyNotNilInt32s(b)", TestName = "Go library exception: a step of an element of an array that may be null")]
+  [TestCase("public static int F(int k) { var b = M(k); try { return b[k]; } catch (Exception e) { return e is NullReferenceException ? 1 : 2; } }", "plyNotNilInt32s(b)[k]", TestName = "Go library exception: a type test for a null reference")]
+  [TestCase("static int _s; static int H(int x) { _s = _s * 10 + x; return 0; } public static int F(int k) { var b = M(k); try { b[H(1) + k] = H(2); } catch (NullReferenceException) { return _s; } return 0; }", "\t\tt := h(1) + k\n\t\tt2 := h(2)\n\t\tplyNotNilInt32s(b)[t] = t2\n", TestName = "Go library exception: calls run in front of the check")]
+  public void AnArrayThatMayBeNull_IsAskedForItWhereTheModuleTells(string members, string form)
+    => Assert.That(Text(Made + members), Does.Contain(form).And.Contain("panic(\"null reference\")"));
+
+  [TestCase("public static int F(int k) { var b = M(k); try { return b[k]; } catch (FormatException) { return 1; } }", TestName = "Go library exception: a class neither is of")]
+  [TestCase("public static int F(int k) { var b = M(k); try { return b[k]; } catch (Exception) { return 1; } }", TestName = "Go library exception: a class both are of")]
+  [TestCase("public static int F(int k) { var b = M(k); if (b == null) return 2; try { return b[k]; } catch (NullReferenceException) { return 1; } }", TestName = "Go library exception: an array tested for null")]
+  [TestCase("public static int F(int[] b, int k) { try { return b[k]; } catch (NullReferenceException) { return 1; } }", TestName = "Go library exception: an array that is never null")]
+  public void AnyOtherArray_IsIndexedAsItIs(string members) => Assert.That(Text(Made + members), Does.Not.Contain("plyNotNil"));
+
+  /// <summary>A word of an array that may be null is loaded through the check, which stands behind the calls of its index (#4527).</summary>
+  [Test]
+  public void AWordOfANullArray_IsToldFromAnIndexOutsideIt() {
+    var (b, k) = (L("b", IrType.Array(IrType.U8)), L("k", IrType.I32));
+    var h = Function("h", IrType.I32, [k], new IrReturn(R(k)));
+    var load = new IrIntrinsic(IrIntrinsicOp.LoadLittle, IrType.U32, [R(b), new IrCall("h", IrType.I32, [R(k)])]);
+    var attempt = new IrTry(Block(new IrReturn(load)), [new IrCatch(IrExceptionClass.NullReferenceException, null, null, Block(new IrReturn(C(IrType.U32, 1))))], null);
+    var f = Function("f", IrType.U32, [k], new IrDeclare(b, new IrConditional(new IrBinary(IrBinaryOp.Less, R(k), I(2)), new IrNull(b.Type), new IrNewArray(b.Type, I(8)))), attempt);
+    Assert.That(Emit(new IrModule("M", [h, f])), Does.Match(@"(t\d*) := H\(k\)\n\t+result = binary\.LittleEndian\.Uint32\(plyNotNilUint8s\(b\)\[\1:\]\)"));
+  }
+
   [Test]
   public void TwoTriesThatIndexDifferently_HaveATestEach() {
     var text = Text("public static int F(List<int> a, int k) { try { return a[k]; } catch (ArgumentException) { return 1; } } public static int H(int[] a, int k) { try { return a[k]; } catch (ArgumentException) { return 1; } } public static int I(int[] a, int k) { try { return a[k + 1]; } catch (ArgumentException) { return 1; } }");
@@ -120,7 +149,7 @@ public sealed class LibraryExceptionTests {
   }
 
   [TestCase("public static int F(List<int> a, int[] b, int k) { try { return a[k] + b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "PLY2160", "catch of IndexOutOfRangeException where an index", TestName = "Go library exception: a list and an array")]
-  [TestCase("public static int F(int k) { int[] b = k > 1 ? null : new int[1]; try { return b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "PLY2160", "of a null array", TestName = "Go library exception: an array that may be null")]
+  [TestCase("public static int F(int k) { int[] b = k > 1 ? null : new int[1]; try { Array.Fill(b, k); } catch (NullReferenceException) { return 1; } return 0; }", "PLY2160", "of a null array", TestName = "Go library exception: an operation on an array that may be null")]
   [TestCase("public static int F(List<int> a, int[] b, int k) { k = b[k]; Func<int, int> f = x => a[x]; try { return f(k); } catch (ArgumentException) { return 1; } }", "PLY2160", "catch of ArgumentException", TestName = "Go library exception: a function value may be any")]
   [TestCase("public static int F(List<int> a, int[] b, Exception e, int k) { k = a[k]; try { if (k > 1) throw e; return b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "PLY2160", "catch of IndexOutOfRangeException", TestName = "Go library exception: an exception held as a value")]
   [TestCase("public static int F(List<int> a, int[] b, Exception e, int k) { k = a[k]; try { return k > 1 ? throw e : b[k]; } catch (IndexOutOfRangeException) { return 1; } }", "PLY2160", "catch of IndexOutOfRangeException", TestName = "Go library exception: an exception held as a value, in an expression")]
