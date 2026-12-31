@@ -244,7 +244,7 @@ internal static partial class CppWholeNumbers {
     public bool HasFloats => this._writes.Count > 0 || constants.Count > 0 || this._isCounting || this._isAnySize;
 
     /// <summary>Whether the function reads a field that counts what a block holds.</summary>
-    private readonly bool _isCounting = !counts.IsEmpty && IrTree.Nodes(function.Body).Any(node => node is IrFieldLoad load && counts.Most(load.Field) is not null);
+    private readonly bool _isCounting = !counts.IsEmpty && IrTree.Nodes(function.Body).Any(node => node is IrFieldLoad load && (counts.Most(load.Field) is not null || counts.IsWhole(load.Field)));
 
     /// <summary>Whether the function makes an integer of any size of a float.</summary>
     private readonly bool _isAnySize = IrTree.Nodes(function.Body).Any(IsOfAnySize);
@@ -513,6 +513,7 @@ internal static partial class CppWholeNumbers {
       // The value from before a step or behind it, both among those the variable holds.
       IrStep { Type.Kind: IrTypeKind.F64, Target: IrLocalRef stepped } => this._intervals.TryGetValue(stepped.Local, out var held) ? this.Guarded(stepped.Local, held, guards) : null,
       IrBind { Type.Kind: IrTypeKind.F64 } bind => this._intervals.ContainsKey(bind.Local) ? this.Of(bind.Value, guards) : null,
+      IrConvert { Type.Kind: IrTypeKind.F64, Operand: IrFieldLoad load } when counts.IsWhole(load.Field) => new(-CppWholeFields.Farthest, CppWholeFields.Farthest),
       IrConvert { Type.Kind: IrTypeKind.F64, Operand: { Type: { IsInteger: true, Bits: <= 32 } } operand } => this.Ranged(expression, this.Whole(operand, guards)),
       IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract, Type.Kind: IrTypeKind.F64 } sum
         => this.Of(sum.Left, guards) is { } left && this.Of(sum.Right, guards) is { } right ? this.Summed(sum, left, right, guards) : null,
@@ -1080,7 +1081,7 @@ internal static partial class CppWholeNumbers {
           return first.Equals(second) && this.Idle(comparison.Left, guards)
             ? new IrConst(IrType.Bool, comparison.Op is IrBinaryOp.Equal or IrBinaryOp.LessOrEqual or IrBinaryOp.GreaterOrEqual ? 1 : 0)
             : comparison with { Left = first, Right = second };
-        case IrConvert { Type: { IsInteger: true, Bits: <= 32 }, Operand: { Type.Kind: IrTypeKind.F64 } operand } conversion when (this.IsConstant(operand) || this.Reads(guards, operand)) && this.Of(operand, guards) is not null:
+        case IrConvert { Type: { IsInteger: true, Bits: <= 32 } or { Kind: IrTypeKind.I64 }, Operand: { Type.Kind: IrTypeKind.F64 } operand } conversion when (this.IsConstant(operand) || this.Reads(guards, operand)) && this.Of(operand, guards) is not null:
           var inside = this.Held(conversion, guards) is not null;
           // A saturation of a number the type does not hold stays a float's.
           if (inside || conversion.Contract != IrConversion.Saturate)
@@ -1135,7 +1136,7 @@ internal static partial class CppWholeNumbers {
 
     /// <summary>Whether a tree of floats reads a count itself.</summary>
     private bool Counts(IrExpr tree) => this._isCounting && tree switch {
-      IrConvert { Type.Kind: IrTypeKind.F64, Operand: IrFieldLoad load } => counts.Most(load.Field) is not null,
+      IrConvert { Type.Kind: IrTypeKind.F64, Operand: IrFieldLoad load } => counts.Most(load.Field) is not null || counts.IsWhole(load.Field),
       IrBinary { Type.Kind: IrTypeKind.F64 } or IrConditional { Type.Kind: IrTypeKind.F64 } or IrIntrinsic { Type.Kind: IrTypeKind.F64 } => IrTree.Operands(tree).Any(this.Counts),
       _ => false
     };

@@ -38,5 +38,5 @@ Feature: C++ converts elements from where they are
   Scenario: A slice that leaves an element out stays a slice
     Given the storing module "function grown(b, n) { const r = []; for (let i = 0; i < b.length; i++) r.push(b[i]); r.push(n & 255); return r; } export function f(n) { const a = grown([1, 9], n); a.push(4); const c = a.slice(1); return c.length * 1000 + c[1] * 100 + c[0] * 10; }"
     When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
-    Then the storing C++ contains "slice0(a, 1, 2147483647)"
+    Then the storing C++ contains "c = slice0_view("
     And "f" of the storing C++ gives 3090 for 0 and 3590 for 5

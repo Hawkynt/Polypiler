@@ -80,9 +80,18 @@ internal sealed class CppLookingParameters {
   private List<(string Function, int Parameter)>? Passes(IrBlock block, IrLocal local) {
     var nodes = IrTree.Nodes(block).ToList();
     var passed = nodes.SelectMany(this.Arguments).Where(argument => Names(argument.Value, local)).ToList();
-    var looks = nodes.SelectMany(LookedInto).Concat(CppInPlace.Statements(block).SelectMany(LookedInto)).Count(node => Names(node, local));
+    var looks = nodes.SelectMany(LookedInto).Concat(CppInPlace.Statements(block).SelectMany(LookedInto)).Concat(Shown(block)).Count(node => Names(node, local));
     return nodes.Count(node => Names(node, local)) == looks + passed.Count ? [.. passed.SelectMany(argument => argument.To)] : null;
   }
+
+  /// <summary>The containers of the views a block declares and only reads: such a view ends with the block.</summary>
+  private static IEnumerable<IrExpr> Shown(IrBlock block) => CppInPlace.Statements(block).OfType<IrDeclare>()
+    .Where(declare => declare is { Local.Type.Kind: IrTypeKind.ReadOnlySpan, Initializer: not null } && CppReadSlices.OnlyRead(block, declare.Local))
+    .SelectMany(declare => ViewsIn(declare.Initializer!)).Select(view => view.Arguments[0]);
+
+  /// <summary>The read-only views of containers a value is made of: itself, or what the function that makes it is given.</summary>
+  private static IEnumerable<IrIntrinsic> ViewsIn(IrExpr value) => (value is IrCall call ? call.Arguments : [value]).SelectMany(CppReadViews.Views)
+    .Where(view => view.Op == IrIntrinsicOp.ViewOf && CppReadViews.IsReadOnly(view.Type));
 
   private static bool Names(IrExpr node, IrLocal local) => node is IrLocalRef { Local: var named } && named == local;
 

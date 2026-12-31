@@ -14,6 +14,9 @@ namespace Polypiler.Core.Backends.Cpp;
 /// </summary>
 internal sealed class CppFillCounts {
 
+  /// <summary>No fields; in front of <see cref="None"/>, which is made with it.</summary>
+  private static readonly IReadOnlySet<IrField> _noFields = new HashSet<IrField>();
+
   /// <summary>No counts.</summary>
   public static readonly CppFillCounts None = new(new Dictionary<IrField, Size>(), null, []);
 
@@ -34,14 +37,27 @@ internal sealed class CppFillCounts {
   /// <summary>The constructors, in which a size may still change.</summary>
   private readonly HashSet<string> _constructors;
 
-  private CppFillCounts(Dictionary<IrField, Size> sizes, Writers? writers, HashSet<string> constructors) {
+  /// <summary>The fields that are integers by the time a program runs (<see cref="CppWholeFields"/>).</summary>
+  private readonly IReadOnlySet<IrField> _whole;
+
+  private CppFillCounts(Dictionary<IrField, Size> sizes, Writers? writers, HashSet<string> constructors, IReadOnlySet<IrField>? whole = null) {
     this._sizes = new(sizes, ReferenceEqualityComparer.Instance);
+    this._whole = whole ?? _noFields;
     this._writers = writers;
     this._constructors = constructors;
   }
 
   /// <summary>Whether there is none.</summary>
-  public bool IsEmpty => this._sizes.Count == 0;
+  public bool IsEmpty => this._sizes.Count == 0 && this._whole.Count == 0;
+
+  /// <summary>These counts beside fields that are integers by the time a program runs.</summary>
+  /// <param name="module">The module that has them.</param>
+  /// <param name="fields">The fields.</param>
+  public CppFillCounts With(IrModule module, IReadOnlySet<IrField> fields) => fields.Count == 0 ? this : new(this._sizes, new(module), this._constructors, fields);
+
+  /// <summary>Whether a field is an integer no farther from zero than <see cref="CppWholeFields.Farthest"/>.</summary>
+  /// <param name="field">The field.</param>
+  public bool IsWhole(IrField field) => this._whole.Contains(field);
 
   /// <summary>The most a field counts; <see langword="null"/> for one that is no count.</summary>
   /// <param name="field">The field.</param>

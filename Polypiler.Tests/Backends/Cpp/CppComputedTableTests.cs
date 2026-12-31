@@ -73,6 +73,25 @@ public sealed class CppComputedTableTests {
 
   private const string Filler = "private static int[] Made(int n) { var t = new int[n]; for (var i = 0; i < n; ++i) t[i] = i * 3; return t; } ";
 
+  /// <summary>A slice of a computed table is a view of the constant where it is only read (#4592), and a copy where it is written.</summary>
+  [Test, Category("Slow")]
+  public void ASliceOfAComputedTable_IsAViewOfTheConstant([Values] CppStandard standard) {
+    var source = Check($$"""
+      using System;
+      public static class Parts {
+        {{Filler}}
+        private static int[] _t = Made(8);
+        public static int Read(int n) { var part = _t.AsSpan(n, 3).ToArray(); return part[0] * 100 + part[1] * 10 + part[2] + part.Length; }
+        public static int Written(int n) { var copy = _t.AsSpan(1, 3).ToArray(); copy[0] = n; return copy[0] * 10 + _t[1]; }
+      }
+      """, standard);
+    Assert.Multiple(() => {
+      Assert.That(source, Does.Contain("constexpr std::array<std::int32_t, 8> ply_g_t = {0, 3, 6, 9, 12, 15, 18, 21};"));
+      Assert.That(source, Does.Match(@"[Ss]pan<const std::int32_t> part = "));
+      Assert.That(source, Does.Contain("std::vector<std::int32_t> copy = "));
+    });
+  }
+
   /// <summary>Test design 4 and 5: what may write the array or keep it, and what is no value of its own.</summary>
   [TestCase("private static int[] _t = Made(8); public static int F(int n) { _t[n] = 9; return _t[1]; }", TestName = "Written")]
   [TestCase("private static int[] _t = Made(8); public static int[] F(int n) => _t;", TestName = "Returned")]
