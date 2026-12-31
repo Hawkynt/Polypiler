@@ -96,6 +96,17 @@ internal sealed class CppReadSlices {
     return module;
   }
 
+  /// <summary>What a module is asked for the writes to its containers alone.</summary>
+  /// <param name="module">The module.</param>
+  public static CppReadSlices Writes(IrModule module) => new(module, []);
+
+  /// <summary>Whether a variable holds the same container with the same elements in front of and behind some statements.</summary>
+  /// <param name="function">The function the statements are of.</param>
+  /// <param name="local">The variable, which no closure captures.</param>
+  /// <param name="statements">The statements.</param>
+  public bool IsKept(IrFunction function, IrLocal local, List<IrStmt> statements)
+    => new IrLocalRef(local) is var source && this.Stays(source, statements, []) && !this.IsRow(function.Name, source) && !this.MayWrite(function, statements, source);
+
   /// <summary>Whether every use of a variable in a block reads an element or the length of what it holds, or makes something new of it.</summary>
   /// <param name="block">The block.</param>
   /// <param name="local">The variable: an array, a list or a view.</param>

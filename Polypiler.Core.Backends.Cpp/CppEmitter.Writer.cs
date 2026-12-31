@@ -90,7 +90,7 @@ public static partial class CppEmitter {
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
       module = CppFieldTables.Run(CppCauses.Drop(module), given => CppTableCopies.Run(CppFrameCopies.Run(given, this._steps)), out this._fieldTables);
-      module = CppReadSlices.Run(CppReadViews.Narrow(module), out var slices);
+      module = CppReadSlices.Run(CppKeptHalves.Run(CppReadViews.Narrow(module)), out var slices);
       (this._shown, this._slices) = (slices.Parameters, slices.Variables);
       module = CppOperandOrder.Keep(module, this._steps, this._shown, out this._order);
       module = CppViewOwners.Hold(module, (function, construct) => {

@@ -22,7 +22,8 @@ namespace Polypiler.Tests.Acceptance.Cpp;
  Scope(Feature = "C++ compares an unsigned length as it is"), Scope(Feature = "C++ constructs an array whose length is never negative"),
  Scope(Feature = "C++ casts a number that fits its integer behind two comparisons"), Scope(Feature = "C++ compares records and numbers as .NET does"),
  Scope(Feature = "C++ tests the type of an object without counting a reference"), Scope(Feature = "C++ passes and returns an array by value beside one that may be missing"),
- Scope(Feature = "C++ moves an array that is given away for the last time")]
+ Scope(Feature = "C++ moves an array that is given away for the last time"), Scope(Feature = "C++ moves an array out of a variable that gets another one next"),
+ Scope(Feature = "C++ moves the half a round keeps")]
 public sealed class CppConstantTableSteps : IDisposable {
 
   private readonly string _folder = Directory.CreateTempSubdirectory("polypiler-cpp-tables-").FullName;

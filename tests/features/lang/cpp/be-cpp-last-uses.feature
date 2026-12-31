@@ -7,7 +7,7 @@ Feature: C++ moves an array that is given away for the last time
     Given the C# class body "static int[] Mix(int[] a, int[] b) { var r = new int[a.Length]; for (var i = 0; i < a.Length; ++i) r[i] = a[i] * 2 + b[i]; return r; } static int[] Of(int n) { var r = new int[n + 1]; for (var i = 0; i <= n; ++i) r[i] = n + i; return r; } public static int F(int n) { var left = Of(n); var right = Mix(left, left); for (var i = 0; i < n; ++i) { var next = Mix(left, right); left = right; right = next; } return left[n] * 1000 + right[0]; }"
     When it is translated to C++ for "<profile>" and compiled with g++
     Then the C++ contains "right = std::move(next);"
-    And the C++ contains "left = right;"
+    And the C++ contains "left = std::move(right);"
     And the program prints "6005" for 1
     And the program prints "20022" for 2
 
