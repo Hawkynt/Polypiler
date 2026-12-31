@@ -62,6 +62,11 @@ internal sealed partial class PbLowerer {
         again.Add(new IrExprStmt(Intrinsic(IrIntrinsicOp.ArrayFill, IrType.Void, new IrGlobalRef(global), Zero(global.Type.Element))));
     }
 
+    // the strings with a handle start empty again, but a COMMON one
+    var common = this._common.Select(variable => this.MainKey(variable.Name, variable.Suffix, variable.Type, variable.At)).ToHashSet(StringComparer.Ordinal);
+    foreach (var (key, handle) in this._mainHandles)
+      if (!common.Contains(key))
+        again.Add(this.HandledString(handle).Store(new IrStrConst("")));
     again.Add(run);
     var body = new IrBlock([run, new IrWhile(new IrBinary(IrBinaryOp.NotEqual, Widen(new PbValue(chained.Load(), PbType.Integer), IrType.I32), Int32(0)), new IrBlock(again))]);
     return new IrFunction(name, true, IrType.Void, [], [], body);
@@ -69,7 +74,7 @@ internal sealed partial class PbLowerer {
 
   /// <summary>The globals of the <c>COMMON</c> variables: of a scalar, of the fields of a record, of the elements and bounds of an array.</summary>
   private IEnumerable<IrGlobal> CommonGlobals() {
-    static IEnumerable<IrGlobal> Of(PbSlot slot) => slot.Fields is { } fields ? fields.Values.SelectMany(Of) : [slot.Global!];
+    static IEnumerable<IrGlobal> Of(PbSlot slot) => slot.Fields is { } fields ? fields.Values.SelectMany(Of) : slot.Memory is null ? [slot.Global!] : [];
     foreach (var variable in this._common) {
       var key = this.MainKey(variable.Name, variable.Suffix, variable.Type, variable.At);
       if (!variable.IsArray) {

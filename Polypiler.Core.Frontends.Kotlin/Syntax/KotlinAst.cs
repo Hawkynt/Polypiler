@@ -25,6 +25,15 @@ public abstract record KNode {
   /// <summary>Where the node starts.</summary>
   public KPosition At { get; init; }
 
+  /// <summary>
+  /// The source whose imports the node's name is read with, where that is not the one the node stands in: a type an alias
+  /// stands for is named in the file of the alias (#4320). <see cref="NoImports"/> for a name of the top level of the files.
+  /// </summary>
+  public int? NamedIn { get; init; }
+
+  /// <summary>The <see cref="NamedIn"/> of a name no import gives.</summary>
+  public const int NoImports = -1;
+
 }
 
 /// <summary>A type reference: <c>Int</c>, <c>IntArray</c>, <c>Array&lt;Int&gt;</c>, <c>Int?</c>.</summary>
@@ -409,7 +418,16 @@ public sealed record KClass(string Name, IReadOnlyList<string> TypeParameters, I
   /// <summary>Whether the declaration is an interface, <c>interface I { … }</c>, rather than a class.</summary>
   public bool IsInterface { get; init; }
 
+  /// <summary>The type parameters as declared, with their variance and bound.</summary>
+  public IReadOnlyList<KTypeParameter> TypeParameterDeclarations { get; init; } = [];
+
 }
+
+/// <summary>A type parameter of a declaration, <c>out T : Bound</c>.</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Variance">The variance or <c>reified</c> written before it, or <see langword="null"/>.</param>
+/// <param name="Bound">The upper bound after <c>:</c>, or <see langword="null"/>.</param>
+public sealed record KTypeParameter(string Name, string? Variance, KTypeRef? Bound) : KNode;
 
 /// <summary>An object declaration, or a companion object.</summary>
 /// <param name="Name">The name; <see langword="null"/> for a companion without one.</param>
@@ -436,6 +454,11 @@ public sealed record KUnsupportedDeclaration(string Kind, string Name) : KDeclar
 /// <param name="Package">The package, or <see langword="null"/>.</param>
 /// <param name="Imports">The imported names.</param>
 /// <param name="Declarations">The declarations.</param>
-public sealed record KFile(string? Package, IReadOnlyList<string> Imports, IReadOnlyList<KDeclaration> Declarations) : KNode;
+public sealed record KFile(string? Package, IReadOnlyList<string> Imports, IReadOnlyList<KDeclaration> Declarations) : KNode {
+
+  /// <summary>Whether the file writes <c>LinkedHashSet</c> or <c>linkedSetOf</c> outside its comments (#4370).</summary>
+  public bool NamesLinkedHashSet { get; init; }
+
+}
 
 #endregion

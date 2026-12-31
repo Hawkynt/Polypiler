@@ -8,9 +8,10 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Frontends.CSharp;
 
 /// <summary>
-/// String fields and automatic string properties of classes (#3616). C# starts them as <c>null</c>, which no
-/// string of this frontend is: one is imported where an initializer gives it a string, or where every constructor
-/// does in a statement of its body, before anything could read it. Any other is refused by name.
+/// String fields and automatic string properties of classes (#3616). C# starts them as <c>null</c>. Where an
+/// initializer gives one a string, or every constructor does in a statement of its body before anything could read it,
+/// nothing sees that <c>null</c>; any other may be <c>null</c> (#4346). A field of a tuple with a text, and one whose
+/// type is a type parameter, is refused by name there.
 /// </summary>
 internal sealed partial class Lowering {
 
@@ -21,13 +22,13 @@ internal sealed partial class Lowering {
     _ => true
   };
 
-  /// <summary>Refuses a string field of a class, whose fields have been made, that something may read while it is <c>null</c>.</summary>
+  /// <summary>Notes the string fields of a class, whose fields have been made, that something may read while they are <c>null</c>.</summary>
   private void StringFields(IReadOnlyList<MemberDeclarationSyntax> members, bool hasPrimaryConstructor) {
     var unset = members.SelectMany(member => member switch {
       FieldDeclarationSyntax field => field.Declaration.Variables.Where(variable => variable.Initializer is null).Select(variable => (Node: (SyntaxNode)variable, Symbol: model.GetDeclaredSymbol(variable)!)),
       PropertyDeclarationSyntax { Initializer: null } property => [(property, model.GetDeclaredSymbol(property)!)],
       _ => []
-    }).Where(member => this._fields.TryGetValue(member.Symbol, out var field) && field.Type.IsString).ToList();
+    }).Where(member => this._fields.TryGetValue(member.Symbol, out var field) && (field.Type.IsString || this.IsHeldTuple(field.Type))).ToList();
     if (unset.Count == 0)
       return;
 
@@ -36,7 +37,11 @@ internal sealed partial class Lowering {
     var left = constructors.Select(constructor => this.LeftNull(constructor, unset.Select(member => member.Symbol))).ToList();
     foreach (var (node, symbol) in unset)
       if (hasPrimaryConstructor || left.Count == 0 || left.Any(fields => fields.Contains(symbol)))
-        throw new UnsupportedException(node, $"a string field that may be null, {symbol.Name}");
+        if (this._fields[symbol].Type.IsString && !symbol.ContainingType.IsGenericType) {
+          this._nullTexts.Add(symbol);
+          this._nullFields.Add(this._fields[symbol]);
+        } else
+          throw new UnsupportedException(node, $"{(this._fields[symbol].Type.IsString ? "a string field that may be null" : "a field of a tuple with a text or a collection that may have no value")}, {symbol.Name}");
   }
 
   /// <summary>The fields among some that a constructor has not assigned when something could read them, or at its end.</summary>

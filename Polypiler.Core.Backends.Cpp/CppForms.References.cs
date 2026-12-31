@@ -57,7 +57,8 @@ internal sealed partial class CppForms {
         this._places.Replace(global);
         break;
       case IrArrayLoad load:
-        this.Visit(load.Array)!.Element?.MarkContainers(CppUse.Replaced);
+        // A view has no form of its own (#4504): the array it is made of has one, which counts as written where the view is made.
+        this.Visit(load.Array)?.Element?.MarkContainers(CppUse.Replaced);
         this.Write(load.Array);
         break;
       case IrFieldLoad load:

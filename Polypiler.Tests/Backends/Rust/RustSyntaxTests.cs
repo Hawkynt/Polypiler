@@ -32,9 +32,10 @@ public sealed class RustSyntaxTests {
 
   [Test]
   public void CallWithArgumentsWiderThan60Columns_PutsOneOnEachLine() {
-    var arguments = Enumerable.Range(0, 7).Select(index => (RsExpression)P("argument" + index)).ToList();
+    // Wider than a short element, so that they do not fill the lines (rustfmt's mixed tactic, #4092).
+    var arguments = Enumerable.Range(0, 7).Select(index => (RsExpression)P("long_argument" + index)).ToList();
     Assert.That(Function(new RsBlock([], new RsCall(P("g"), arguments))),
-      Is.EqualTo("pub fn f() -> u32 {\n    g(\n" + string.Concat(Enumerable.Range(0, 7).Select(index => $"        argument{index},\n")) + "    )\n}\n"));
+      Is.EqualTo("pub fn f() -> u32 {\n    g(\n" + string.Concat(Enumerable.Range(0, 7).Select(index => $"        long_argument{index},\n")) + "    )\n}\n"));
   }
 
   [Test]
@@ -56,9 +57,9 @@ public sealed class RustSyntaxTests {
 
   [Test]
   public void ChainAfterABrokenRoot_StandsAtTheRootsIndentation() {
-    var root = new RsCall(P("i8::try_from"), [.. Enumerable.Range(0, 7).Select(index => (RsExpression)P("argument" + index))]);
+    var root = new RsCall(P("i8::try_from"), [.. Enumerable.Range(0, 7).Select(index => (RsExpression)P("long_argument" + index))]);
     var text = Function(new RsBlock([], new RsMethodCall(root, "expect", [new RsString("IntegerOverflow")])));
-    Assert.That(text, Does.EndWith("        argument6,\n    )\n    .expect(\"IntegerOverflow\")\n}\n"));
+    Assert.That(text, Does.EndWith("        long_argument6,\n    )\n    .expect(\"IntegerOverflow\")\n}\n"));
   }
 
   [Test]

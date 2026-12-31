@@ -7,6 +7,14 @@ public static partial class IrInterpreter {
   /// <summary>A value of a closed tagged union as the interpreter carries it: the member's index and the payload as the interpreter carries a value of the member's type.</summary>
   private sealed record Held(int Member, object Payload);
 
+  /// <summary>The zero of a number, a truth value or a BigInt as the interpreter carries it, which a new element of a union array holds as its first member (#3015).</summary>
+  private static object ZeroOf(IrType type)
+    => type.IsBigInt ? System.Numerics.BigInteger.Zero
+      : type.Representation == IrType.F64 ? 0.0
+      : type.Representation == IrType.F32 ? 0f
+      : type.Representation == IrType.Bool ? false
+      : 0L;
+
   /// <summary>A value of a union taken across the boundary: an <see cref="IrUnion"/> of a member the type has, whose payload is a value of that member's type.</summary>
   private static object? AcceptedUnion(IrType type, object? value)
     => value is IrUnion union && IrUnions.MemberType(type, union.Member) is { } member && Accepted(member, union.Value) is { } payload ? new Held(union.Member, payload) : null;

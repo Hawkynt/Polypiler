@@ -1,0 +1,13 @@
+(TranslationUnit 1:1
+  (Declaration 1:1
+    (Specifiers 1:1
+      (TypeSpecifier 1:1 "int")
+    )
+    (InitDeclarator 1:5
+      (Declarator 1:5
+        (Name 1:5 "x")
+      )
+      (Integer 1:9 "1")
+    )
+  )
+)

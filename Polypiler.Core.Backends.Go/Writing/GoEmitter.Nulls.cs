@@ -33,7 +33,7 @@ public static partial class GoEmitter {
     private IrType PlaceType(string function, IrLocal local) => PlaceType(local.Type, this._nulls.MayBeNull(function, local), this._nulls.HoldsNulls(function, local));
 
     /// <summary>The type of a variable of the function being written.</summary>
-    private IrType PlaceType(IrLocal local) => this.PlaceType(this._function, local);
+    private IrType PlaceType(IrLocal local) => this._stepped.Contains(local) ? IrType.Cursor(local.Type.Element!) : this.PlaceType(this._function, local);
 
     private IrType PlaceType(IrField field) => PlaceType(field.Type, this._nulls.MayBeNull(field), this._nulls.HoldsNulls(field));
 
@@ -75,7 +75,10 @@ public static partial class GoEmitter {
         case IrConditional { Type.IsString: true } choice when this.MayBeNull(choice):
           return new GoStar(this.Expression(this.Nullable(choice))) { Type = IrType.String };
         case IrNull { Type.IsArray: true }:
-          return Name("nil") with { Type = expression.Type };
+          return Name("nil") with { Type = this.ArrayType(expression) };
+        // Read as a string, which panics; a place that takes null gets the pointer (Nullable).
+        case IrNull { Type.IsString: true }:
+          return new GoStar(Name("nil") with { Type = _nullableString }) { Type = IrType.String };
         case not IrNull and not IrConditional when this.IsPointer(expression):
           return new GoStar(this.Read(expression)) { Type = IrType.String };
         case IrIsNull { Value: { Type: { IsString: true } or { IsArray: true } } tested }:

@@ -5,10 +5,15 @@ Feature: Storage references in Python
   runs, with the accessor box.
 
   @EndToEnd
-  Scenario: A C# method that takes its parameters by reference runs in Python as the C# compiler built it
-    Given the prototype fixture "references/StorageReferences"
+  Scenario Outline: A C# method that takes its parameters by reference runs in Python as the C# compiler built it
+    Given the prototype fixture "references/<fixture>"
     When it is translated to python
     Then every call has the outcome of the compiled fixture
+
+    Examples:
+      | fixture           |
+      | StorageReferences |
+      | SpanElements      |
 
   @EndToEnd
   Scenario Outline: A perl foreach writes the elements of its array in Python
