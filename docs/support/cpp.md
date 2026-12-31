@@ -209,6 +209,8 @@ at an index of 64 bits with that one test alone as `ply_at(b, offset + 1LL)` (#4
 but for elements of a list or of an array of `bool` (#3518),
 a returned choice of arrays as two returns,
 so that the array is moved (#3532),
+an array or a list that is given away for the last time, or copied for the last time,
+as `left = std::move(next)` (#4588),
 IEEE-754 floating-point operations,
 `<bit>`/`std::bit_cast`/`std::byteswap` per profile with C++17 fallbacks,
 arrays/spans (`std::span` on C++20/23,

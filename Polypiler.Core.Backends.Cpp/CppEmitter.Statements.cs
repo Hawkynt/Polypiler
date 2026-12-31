@@ -193,6 +193,9 @@ public static partial class CppEmitter {
             else
               text.Append(pad).Append("return PlyTask<").Append(this.CppType(asyncElem, inHeader: false, this._forms.ResultOf(this._currentFunction!)?.Element))
                 .Append(">::from_result(").Append(this.EmitAlone(ret.Value!)).Append(");\n");
+          } else if (ret.Value is { } copy && this.FormOf(copy) is not { IsShared: true } && this.LastUseOf(copy) is { } returned) {
+            // C++ moves a variable it returns.
+            text.Append(pad).Append("return ").Append(this.EmitRead(returned)).Append(";\n");
           } else if (ret.Value is { } val) {
             text.Append(pad).Append("return ").Append(Braced(this.TypeOf(val), this.EmitGiven(val))).Append(";\n");
           } else {
