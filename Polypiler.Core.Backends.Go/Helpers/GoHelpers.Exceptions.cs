@@ -26,6 +26,9 @@ internal static partial class GoHelpers {
   /// <summary>The name of the helper that tells whether an error is a trap whose text begins with one of those given.</summary>
   public const string IsTrap = "plyIsTrap";
 
+  /// <summary>The name of the error of the library's that has an inner exception (#4657).</summary>
+  public const string CausedError = "plyCausedError";
+
   /// <summary>The error types of the classes of the library, by their names.</summary>
   private static readonly HashSet<string> _errorTypes = [.. IrExceptionClass.All.Select(ErrorType), Trap];
 
@@ -79,6 +82,17 @@ internal static partial class GoHelpers {
       }
       """,
     _ when _errorTypes.Contains(name) => $"type {name} string\n\nfunc (e {name}) Error() string {{\n\treturn string(e)\n}}",
+    CausedError => """
+      // plyCausedError is an error that was made because of another.
+      type plyCausedError struct {
+      	error
+      	inner error
+      }
+
+      func (e *plyCausedError) Unwrap() error {
+      	return e.inner
+      }
+      """,
     NotNilError => Body(name, "e error", "error", ["if e == nil {", "\tpanic(\"null reference\")", "}", "return e"]),
     _ => null
   };

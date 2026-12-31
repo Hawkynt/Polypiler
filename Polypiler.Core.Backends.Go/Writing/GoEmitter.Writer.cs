@@ -114,6 +114,7 @@ public static partial class GoEmitter {
       this.FindMaps(module);
       this.FindKinds(module);
       this.FindLibraryClasses(module);
+      this.FindInnerExceptions(module);
       this.NameTypes(module);
       this.NameFunctions(module);
       this.NameMakers(module);
@@ -203,6 +204,7 @@ public static partial class GoEmitter {
 
       this.Reserve(module);
       this.FindClasses(module);
+      this.FindInnerExceptions(module);
       this.NameTypes(module);
       this.NameFunctions(module);
       return this._functions;

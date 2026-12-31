@@ -566,7 +566,8 @@ func (i *Instance) Valid(k float64) bool {
 
 | IR | Go |
 | --- | --- |
-| exception of the library as a value | `error`; made `errors.New("…")`, its message `e.Error()`, `null` `nil`. Its class is kept only where the module asks for one (#3212); its inner exception is not kept, and what reads it is refused |
+| exception of the library as a value | `error`; made `errors.New("…")`, its message `e.Error()`, `null` `nil`. Its class is kept only where the module asks for one (#3212), its inner exception where the module reads one or computes one (#4657) |
+| inner exception (#4657) | made `&plyCausedError{error: errors.New("…"), inner: e}`, read `errors.Unwrap(e)`, so `errors.Is` and `errors.As` of a caller find it; `null` is `nil`. In a module with operations of the host, whose errors wrap those of the system, `plyInner(e)`, which gives `nil` for any the program did not make. That of an `IoError` is refused where the module has files or asks for a kind or a path |
 | `throw e;`, `throw;` | `panic(e)` with the error itself, `panic(plyNotNilError(e))` where it may be `nil`: `null reference` |
 | filters and several clauses | `if e.Error() == "one" { … }`, in order; `panic(e)` where none takes it. A test of the class of the exception caught gives the same after the `finally` blocks inside the `try` (#3231): `if plyIsFormatException(e) \|\| plyIsOverflowException(e) { … }`. So does a field of it that nothing but the constructors of its class writes (#4466): `if e := plyErrorAsCoded(err); e != nil && e.Code > 5 { … }`. A filter that has to run before them is `PLY2160` |
 | a clause without a statement | `_ = plyTry(…)` |
@@ -593,16 +594,18 @@ func (c *Coded) Error() string {
 | IR | Go |
 | --- | --- |
 | `new Coded("a", 3)`, `throw` of it | `NewCoded("a", 3)`; `panic(NewCoded("a", 3))`, which a caller of the package gets with `recover` or `errors.As` |
+| inner exception | `c.Unwrap()` |
 | message | `c.Error()`; made without one or with `null` the text .NET gives |
 | a clause for a class nothing derives from | `if e, ok := err.(*Coded); ok { … }`, the next clause in the `else`, `panic(err)` at the end |
 | a clause for a class others derive from | `if e := plyErrorAsCoded(err); e != nil { … }`, a type switch with a case for each class |
 | type test, `as`, cast from an exception of the library | `plyErrorAsCoded(e) != nil`, `plyErrorAsCoded(e)`, `plyErrorToCoded(e)`, which panics with `invalid cast` |
 | such an object as an exception of the library | the pointer; `plyCodedAsError(c)` where it may be `nil`, which gives a `nil` error, and `c.Object().(error)`, the whole object, where classes derive from its class |
 
+Where the module keeps inner exceptions (#4657), the struct has the field `inner error` beside the message, and the method `Unwrap() error` gives it.
+
 A method of the source named `Error` becomes `Error2`, and so does a class of that name others derive from, whose
 struct would hide the method in theirs. Refused (`PLY2151`): the message of an object made without
-one where its class derives from `Exception` and another class from it, since only the object knows its class; the
-inner exception, as of any other. A filter of such a clause that needs statements and the variable is `PLY2160`.
+one where its class derives from `Exception` and another class from it, since only the object knows its class. A filter of such a clause that needs statements and the variable is `PLY2160`.
 
 A module that asks for a class of the library other than `Exception` (#3212), in a clause, a type test, `as` or a cast,
 throws those exceptions as values of an error type of their class, and tells the traps by the text of Go's panic:

@@ -100,21 +100,18 @@ public static partial class GoEmitter {
       var type = call.Arguments[0].Type.ClassType!;
       IrExpr[] arguments = [.. call.Arguments.Skip(1)];
       var owner = IrExceptionClass.All.First(known => known.Constructors.Contains(constructor));
-      if (ReferenceEquals(constructor, IrExceptionClass.IoErrorOfKind) || HasComputedInner(arguments))
-        return [new GoExprStmt(this.Inexpressible(HasComputedInner(arguments) ? ComputedInner : "the kind of an IoError"))];
+      if (ReferenceEquals(constructor, IrExceptionClass.IoErrorOfKind))
+        return [new GoExprStmt(this.Inexpressible("the kind of an IoError"))];
 
       // Exception words its message with the class of the object, which only the object knows where others derive from this one.
       var named = ReferenceEquals(owner, IrExceptionClass.Exception);
       if (named && this._bases.Contains(type) && (arguments.Length == 0 || this.MayBeNull(arguments[0])))
         return [new GoExprStmt(this.Inexpressible($"the message of an object made without one, by '{type.Name}' or a class derived from it"))];
 
-      return [new GoAssign([new GoSelector(this.Expression(call.Arguments[0]), this._messages[RootOf(type)])], "=", [this.Expression(this.MessageOf(named ? type : owner, arguments))])];
+      GoAssign Stored(string field, GoExpr value) => new([new GoSelector(this.Expression(call.Arguments[0]), field)], "=", [value]);
+      var (message, inner) = this.MessageAndInner(named ? type : owner, arguments);
+      return [Stored(this._messages[RootOf(type)], message), .. inner is null ? (IEnumerable<GoStmt>)[] : [Stored(this._inners[RootOf(type)], inner)]];
     }
-
-    private const string ComputedInner = "an inner exception that is computed";
-
-    /// <summary>Whether the arguments of a constructor hold an inner exception whose evaluation could be observed: Go keeps none.</summary>
-    private static bool HasComputedInner(IReadOnlyList<IrExpr> arguments) => arguments is [_, { Type.IsInteger: false } and not (IrLocalRef or IrNull or IrConst), ..];
 
     /// <summary>Counts the loop or switch a statement is around what is written in it, or takes it away again.</summary>
     private void Within(IrStmt statement, int change) {
@@ -488,9 +485,6 @@ public static partial class GoEmitter {
       else
         thrown = this.Inexpressible("throw of " + KindOf(exception));
 
-      if (exception is IrNew { Arguments: var given } && IsError(exception.Type) && HasComputedInner(given))
-        this.Inexpressible(ComputedInner);
-
       return new GoExprStmt(Call(Name("panic"), thrown));
     }
 
@@ -498,15 +492,13 @@ public static partial class GoEmitter {
     private GoExpr? Exceptions(IrExpr expression) {
       switch (expression) {
         case IrNew created when IsError(created.Type):
-          if (HasComputedInner(created.Arguments))
-            return this.Inexpressible(ComputedInner);
-
-          return new GoCall(this._asksForClasses || this.IsFileError(created.Type.ClassType!) ? Name("error") : Member("errors", "New"), [this.ErrorOfClass(created)]) { Type = created.Type };
+          return new GoCall(this._asksForClasses || this._keepsInner && InnerOf(created.Arguments) is not null || this.IsFileError(created.Type.ClassType!) ? Name("error") : Member("errors", "New"), [this.ErrorOfClass(created)]) { Type = created.Type };
         case IrTypeTest or IrAsCast or IrCast when AskedFor(expression) is { } asked:
           return this.AskForClass(expression, asked);
         case IrFieldLoad load when IsOfLibraryException(load):
           return ReferenceEquals(load.Field, IrExceptionClass.Message)
             ? new GoCall(new GoSelector(this.Expression(load.Target), ErrorMethod), []) { Type = IrType.String }
+            : ReferenceEquals(load.Field, IrExceptionClass.InnerException) ? this.InnerException(load)
             : IsError(load.Target.Type) && this.IsFileError(load.Target.Type.ClassType!) ? this.IoErrorField(load)
             : this.Inexpressible($"{load.Field.Name} of an exception");
         case IrTypeTest test when IsError(test.Value.Type) && test.Target.ClassType is { } target && test.Value.Type.ClassType!.DerivesFrom(target):

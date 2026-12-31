@@ -109,11 +109,12 @@ public static partial class GoEmitter {
     /// </summary>
     private GoExpr ErrorOfClass(IrNew created) {
       var type = created.Type.ClassType!;
-      var message = this.Expression(this.MessageOf(type, created.Arguments));
+      var (message, inner) = this.MessageAndInner(type, created.Arguments);
       if (this.IsFileError(type))
-        return this.FileErrorOf(message, ReferenceEquals(created.Constructor, IrExceptionClass.IoErrorOfKind) ? created.Arguments[1] : null);
+        return inner is null ? this.FileErrorOf(message, ReferenceEquals(created.Constructor, IrExceptionClass.IoErrorOfKind) ? created.Arguments[1] : null) : this.Inexpressible("the inner exception of an IoError");
 
-      return this._asksForClasses ? new GoCall(this.Helper(GoHelpers.ErrorType(type)), [message]) : message;
+      var error = this._asksForClasses ? new GoCall(this.Helper(GoHelpers.ErrorType(type)), [message]) : message;
+      return inner is null ? error : this.Caused(this._asksForClasses ? error : Call(Member("errors", "New"), message), inner);
     }
 
     /// <summary>Whether an exception of a class is a <c>plyFileError</c>.</summary>
@@ -158,6 +159,12 @@ public static partial class GoEmitter {
       string[] texts = [.. _trapTexts.Where(trap => trap.Class.DerivesFrom(type)).SelectMany(trap => trap.Texts).Where(text => !this._unraised.Contains(text)), .. withIndexes ? _indexTexts : []];
       var error = Name("err");
       var body = new List<GoStmt>();
+      // An exception with an inner one is of the class of the error in it.
+      if (this._causes) {
+        var (caused, ok) = (Name("e"), Name("ok"));
+        body.Add(new GoIf(new GoAssign([caused, ok], ":=", [new GoTypeAssert(error, new GoStar(this.Helper(GoHelpers.CausedError)))]), ok, new GoBlock([new GoAssign([error], "=", [new GoSelector(caused, "error")])]), null));
+      }
+
       if (types.Count > 0)
         body.Add(new GoSwitch(null, new GoTypeAssert(error, Name("type")), [new GoCaseClause(types, [new GoReturn([Name("true")])])]));
 
