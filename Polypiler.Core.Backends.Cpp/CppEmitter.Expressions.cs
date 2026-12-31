@@ -504,16 +504,14 @@ public static partial class CppEmitter {
           var cleared = intrinsic.Arguments[0].Type.Element!;
           return this.EmitFill(intrinsic.Arguments[0], args[0], cleared is { IsInteger: true, IsEnum: false } ? FormatIntLiteral(cleared.Integral, 0) : this.DefaultValue(cleared, null));
         case IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig: {
-          this.UseHelper(CppHelpers.LoadEndian);
           var little = intrinsic.Op == IrIntrinsicOp.LoadLittle ? "true" : "false";
           var valCpp = this.CppType(intrinsic.Type, inHeader: false);
-          return $"{CppHelpers.LoadEndian}<{valCpp}, {little}>({args[0]}, {args[1]})";
+          return $"{this.EndianAccess(intrinsic, CppHelpers.LoadEndian, CppHelpers.LoadView)}<{valCpp}, {little}>({args[0]}, {args[1]})";
         }
         case IrIntrinsicOp.StoreLittle or IrIntrinsicOp.StoreBig: {
-          this.UseHelper(CppHelpers.StoreEndian);
           var little = intrinsic.Op == IrIntrinsicOp.StoreLittle ? "true" : "false";
           var valCpp = this.CppType(intrinsic.Arguments[2].Type, inHeader: false);
-          return $"{CppHelpers.StoreEndian}<{valCpp}, {little}>({args[0]}, {args[1]}, {args[2]})";
+          return $"{this.EndianAccess(intrinsic, CppHelpers.StoreEndian, CppHelpers.StoreView)}<{valCpp}, {little}>({args[0]}, {args[1]}, {args[2]})";
         }
         case >= IrIntrinsicOp.ViewOf and <= IrIntrinsicOp.Reinterpret:
           return this.EmitViewIntrinsic(intrinsic, args);
