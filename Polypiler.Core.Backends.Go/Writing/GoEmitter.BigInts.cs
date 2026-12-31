@@ -113,19 +113,26 @@ public static partial class GoEmitter {
       if (!to.IsBigInt && !to.IsFloat && conversion.Contract == IrConversion.Wrap)
         return this.LowBits(conversion);
 
+      if (from.IsFloat)
+        return this.CallHelper(GoHelpers.BigFromFloat, to, this.Double(conversion.Operand));
+
       var value = this.Expression(conversion.Operand);
       if (to.IsBigInt)
-        return from.IsFloat ? this.CallHelper(GoHelpers.BigFromFloat, to, from.Representation == IrType.F64 ? value : this.Conversion(IrType.F64, value))
-          : from.Representation == IrType.U64 ? NewBig("SetUint64", value)
+        return from.Representation == IrType.U64 ? NewBig("SetUint64", value)
           : Call(Member("big", "NewInt"), from.Representation == IrType.I64 ? value : this.Conversion(IrType.I64, value)) with { Type = to };
 
       return to.IsFloat ? this.CallHelper(GoHelpers.BigToFloat, to, value) : this.CallHelper(GoHelpers.BigTo(to), to, value);
     }
 
+    /// <summary>A floating-point number as a <c>float64</c>, which holds every one of the narrower types.</summary>
+    private GoExpr Double(IrExpr number) => this.Expression(number) is var value && number.Type.Representation == IrType.F64 ? value : this.Conversion(IrType.F64, value);
+
     /// <summary>The low bits of an integer of any size, 64 at most.</summary>
     private GoExpr LowBits(IrConvert conversion) {
       var to = conversion.Type;
-      var low = this.ShiftedWord(conversion.Operand) ?? this.CallHelper(GoHelpers.BigLow, IrType.U64, this.Expression(conversion.Operand));
+      var low = conversion.Operand is IrConvert { Operand: { Type.IsFloat: true } number }
+        ? this.CallHelper(GoHelpers.FloatLow, IrType.U64, this.Double(number))
+        : this.ShiftedWord(conversion.Operand) ?? this.CallHelper(GoHelpers.BigLow, IrType.U64, this.Expression(conversion.Operand));
       return to.Representation == IrType.U64 ? low : this.Conversion(to, low);
     }
 

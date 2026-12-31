@@ -235,6 +235,9 @@ internal sealed partial class Lowering {
     // n = list[i]++ reads and writes one element of a list, and yields the number before or after the step (#2537).
     if (step.Argument is MemberExpression { Computed: true } listed && this.ListOf(listed.Object) is { } list) {
       this.Unwrapped(listed.Object, step, JsType.F64);
+      if (list.Element == IrType.Variant)
+        throw this.Unsupported(step, "a ++ or -- of an element of an Array of variants");
+
       var steps = new List<IrStmt>();
       var holder = this.Once(this.Expression(listed.Object), steps);
       var at = this.Once(this.ListIndex(listed.Property), steps);
@@ -572,9 +575,16 @@ internal sealed partial class Lowering {
       var array = this.Array(member.Object);
       var index = this.Index(member.Property);
       var load = new IrArrayLoad(array, index);
-      if (!this.Inside(member, load))
-        this._trappingReads.Add(load);
+      if (this.Inside(member, load))
+        return Read(load);
 
+      // An element of variants outside the array is the undefined JavaScript reads there, which a variant holds (#4185).
+      if (load.Type == IrType.Variant) {
+        var (inside, element) = this.Guard(array, index);
+        return new IrConditional(inside, element, _undefinedValue);
+      }
+
+      this._trappingReads.Add(load);
       return Read(load);
     }
 
@@ -944,6 +954,28 @@ internal sealed partial class Lowering {
     return name;
   }
 
+  private string? _undefinedElements;
+
+  /// <summary>The function of the module that makes an array of variants of a length, each the <c>undefined</c> JavaScript reads of a hole; a new variant of the IR is empty, which no value of JavaScript is (#4185).</summary>
+  private string UndefinedElements() {
+    if (this._undefinedElements is { } known)
+      return known;
+
+    var name = this._undefinedElements = "$undefinedElements";
+    var type = IrType.Array(IrType.Variant);
+    var (length, made, at) = (new IrLocal("n", IrType.I32), new IrLocal("a", type), new IrLocal("i", IrType.I32));
+    this.Callbacks.Add(new IrFunction(name, false, type, [length], [made, at], new IrBlock([
+      new IrDeclare(made, new IrNewArray(type, new IrLocalRef(length))),
+      new IrDeclare(at, I32(0)),
+      new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), new IrLocalRef(length)), new IrBlock([
+        new IrStore(new IrLocalRef(made), new IrLocalRef(at), _undefinedValue),
+        new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), I32(1)))
+      ])),
+      new IrReturn(new IrLocalRef(made))
+    ])));
+    return name;
+  }
+
   /// <summary>A new typed array of a length or of listed elements, or a new <c>Array</c> of a length.</summary>
   private IrExpr New(NewExpression creation, IrType type) {
     var name = creation.Callee is Identifier constructor && !this._model.Bindings.ContainsKey(constructor) ? constructor.Name : null;
@@ -958,6 +990,9 @@ internal sealed partial class Lowering {
 
       if (arguments.Count == 0)
         return new IrNewArray(type, new IrConst(IrType.I32, 0));
+
+      if (type.Element == IrType.Variant)
+        return new IrCall(this.UndefinedElements(), type, [Int32Length(this.ArrayLength(arguments[0]))]);
 
       return new IrNewArray(type, this.ArrayLength(arguments[0]));
     }
