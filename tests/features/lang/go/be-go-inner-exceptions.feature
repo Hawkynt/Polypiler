@@ -16,7 +16,7 @@ Feature: Go backend: inner exceptions
       | with inner exceptions told by class | go1.27  |
 
   Scenario: The inner exception is what errors.Unwrap gives
-    Given the C# source "public static class S { public static bool F(System.Exception e) => e.InnerException == null; public static void G(System.Exception e) { throw new System.Exception(\"a\", e); } }"
+    Given the C# source "public static class S { public static bool F(System.Exception e) => e.InnerException == null; public static void G(string m, System.Exception e) { throw new System.Exception(m, e); } }"
     When it is translated to Go for "go1.27"
     Then the package contains "errors.Unwrap("
     And the package contains "panic(&plyCausedError{error: errors.New("

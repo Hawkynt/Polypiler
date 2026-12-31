@@ -108,13 +108,13 @@ public sealed class GoExceptionSteps {
     Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, [new(function, [argument])]), Is.EqualTo(new[] { "exception: " + message }));
   }
 
-  [Then("^\"(.*)\" of the path \"(.*)\" gives (.*)$")]
+  [Then("^\"([^\"]*)\" of the path \"([^\"]*)\" gives (.*)$")]
   public void GivesOfAPath(string function, string path, string value) {
     new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
     Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, [new(function, [path])]), Is.EqualTo(new[] { value }).IgnoreCase);
   }
 
-  [Then("^\"(.*)\" gives (.*)$")]
+  [Then("^\"([^\"]*)\" gives (.*)$")]
   public void GivesOne(string function, string value) {
     new RequiresToolchainAttribute("go").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
     Assert.That(GoDriver.Outcomes(this._translation!.Files!, this._translation.Names!, [new(function, [])]), Is.EqualTo(new[] { value }).IgnoreCase);
