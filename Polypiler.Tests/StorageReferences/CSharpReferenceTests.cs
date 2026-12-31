@@ -160,7 +160,7 @@ public sealed class CSharpReferenceTests {
 
   /// <summary>Test design, error path: what the frontend still refuses, by name.</summary>
   [TestCase("static int F(int a) { return Twice(ref a); } static int Twice(ref int x) { var y = x > 0 ? x++ : 0; return y; }", "a step of a parameter passed by reference whose value is used")]
-  [TestCase("static int F() { var a = new int[1]; ref int r = ref a[0]; r = 2; return a[0]; }", "a ref expression")]
+  [TestCase("static int F() { var a = 1; ref int r = ref a; r = 2; return a; }", "a ref expression")]
   public void WhatTheFrontendRefuses_IsNamed(string methods, string message) {
     var result = Core.Frontends.CSharp.CSharpFrontend.Import("Refused.cs", PrototypeFixture.Wrap(methods));
     Assert.That(result.Diagnostics, Is.Not.Empty);

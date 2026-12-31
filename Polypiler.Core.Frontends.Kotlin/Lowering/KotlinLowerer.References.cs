@@ -29,6 +29,10 @@ internal sealed partial class KotlinLowerer {
     if (reference.Name == "class")
       throw Refuse(KotlinFrontend.Type, reference, "a class literal is outside the imported subset beyond its simpleName");
 
+    // The reference holds the object, so making it is a use that initializes it (#3879).
+    if (reference.Receiver is not null && this.StaticContainer(reference.Receiver) is { } owner && (owner.Functions.ContainsKey(reference.Name) || owner.Properties.ContainsKey(reference.Name)))
+      this._pending.AddRange(this.RunInits(owner));
+
     var signature = SignatureOf(expected);
     var (lambda, type) = this.ReferenceLambda(reference, signature);
     return this.LambdaValue(lambda, signature is null ? IrType.Function(type) : expected);
@@ -104,7 +108,7 @@ internal sealed partial class KotlinLowerer {
         if (container.Functions.TryGetValue(name, out var functions))
           return new Referent(functions, null, null, (_, arguments) => Call(callee, arguments));
 
-        if (container.Nested.TryGetValue(name, out var nested) && nested.Constructor is { } constructor)
+        if (NestedOf(container, name) is { Constructor: { } constructor })
           return new Referent([constructor], null, null, (_, arguments) => Call(callee, arguments));
 
         if (container.Properties.TryGetValue(name, out var property))

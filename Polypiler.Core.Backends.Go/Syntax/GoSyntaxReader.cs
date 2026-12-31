@@ -847,7 +847,7 @@ public static class GoSyntaxReader {
         }
 
         // In the clause of if, for and switch a brace after a type name opens the block, not a composite literal.
-        if (this.Peek.Is("{") && IsLiteralType(expression) && (this._level >= 0 || expression is GoArrayType or GoMapType or GoStructType or GoInstance)) {
+        if (this.Peek.Is("{") && IsLiteralType(expression) && (this._level >= 0 || expression is GoArrayType or GoMapType or GoStructType)) {
           expression = this.Composite(expression);
           continue;
         }

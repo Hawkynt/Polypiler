@@ -97,6 +97,7 @@ public sealed class KotlinResultsTests {
   }
 
   [TestCase("class Result(val n: Int) {\n  fun getOrNull(): Int = n\n}\n\nfun f(): String = \"\" + Result(3).getOrNull()\n", "3")]
+  [TestCase("class Result(val n: Int)\n\nfun g(): List<Result> = listOf(Result(3))\n\nfun f(): String = \"\" + g()[0].n\n", "3")]
   [TestCase("object Result {\n  fun success(n: Int): Int = n + 1\n}\n\nfun f(): String = \"\" + Result.success(2)\n", "3")]
   public void AClassOfTheProgramNamedResult_IsTheProgramsOwn(string source, string expected)
     => Assert.That(IrInterpreter.InstantiateHosted(Import(source), new FixedHost([], new Dictionary<string, string>())).Call("f", []), Is.EqualTo(expected));

@@ -6,7 +6,7 @@ Feature: C++ writes integers that cannot overflow with plain operators
     Given the ranged class with "static int F(int n) { var t = new int[16]; for (int i = 0; i < 4; ++i) { int b = i * 4; t[b + 1] = n + i; } return t[13]; }"
     When the ranged class is translated to C++ for "<profile>" and compiled with g++
     Then the ranged C++ contains "std::int32_t b = i * 4;"
-    And the ranged C++ contains "ply_at(t, b + 1)"
+    And the ranged C++ contains "t[b + 1] = "
     And the ranged program prints "10" for 7
 
     Examples:

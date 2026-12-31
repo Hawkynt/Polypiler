@@ -526,7 +526,7 @@ public static partial class JvmEmitter {
 
         void Take(IrLocal? local, string field) {
           if (local is not null)
-            this.EmitStoreLocalValue(local, () => {
+            this.EmitBegin(local, () => {
               this.Code.EmitLoad(at, entryType);
               this.Code.EmitField(JvmOpcode.Getfield, entry, field, "Ljava/lang/Object;", objType);
               this.EmitUnboxFromObject(local.Type);
@@ -537,7 +537,7 @@ public static partial class JvmEmitter {
 
         Take(loop.Element, "key");
         Take(loop.Value, "value");
-        this._controls.Push((end, next, this._finallyBlocks.Count));
+        this._controls.Push((end, next, this._tries.Count));
         this.EmitStmt(loop.Body);
         this._controls.Pop();
         this.Code.EmitGoto(next);

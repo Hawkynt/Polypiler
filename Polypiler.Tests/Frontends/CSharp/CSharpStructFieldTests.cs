@@ -22,7 +22,7 @@ public sealed class CSharpStructFieldTests {
   [TestCase("bool[]", "bool[]")]
   public void Field_IsRefusedByName(string type, string shown) {
     foreach (var form in new[] {
-      $"public struct T {{ public {type} N; }}", $"public readonly struct T {{ public {type} N {{ get; }} }}", $"public readonly record struct T({type} N, int Q);"
+      $"public struct T {{ public {type} N; }}", $"public struct T {{ public {type} N {{ get; }} }}", $"public record struct T({type} N, int Q);"
     }) {
       var diagnostic = Import(form).Diagnostics.Single();
       Assert.That($"{diagnostic.Code} {diagnostic.Message}", Is.EqualTo($"PLY1002 'a field of the type {shown} of a struct' is not supported yet"), form);

@@ -1,0 +1,53 @@
+(TranslationUnit 2:1
+  (Declaration 2:1
+    (Specifiers 2:1
+      (StorageClass 2:1 "typedef")
+      (TypeSpecifier 2:9 "int")
+    )
+    (InitDeclarator 2:13
+      (Declarator 2:13
+        (Name 2:13 "T")
+      )
+    )
+  )
+  (FunctionDefinition 3:1
+    (Specifiers 3:1
+      (TypeSpecifier 3:1 "void")
+    )
+    (Declarator 3:6
+      (Name 3:6 "f")
+      (Function 3:7
+        (Parameter 3:8
+          (Specifiers 3:8
+            (TypeSpecifier 3:8 "void")
+          )
+        )
+      )
+    )
+    (Compound 3:14
+      (Declaration 4:3
+        (Specifiers 4:3
+          (TypeSpecifier 4:3 "int")
+        )
+        (InitDeclarator 4:7
+          (Declarator 4:7
+            (Name 4:7 "T")
+          )
+          (Integer 4:11 "2")
+        )
+        (InitDeclarator 4:14
+          (Declarator 4:14
+            (Name 4:14 "p")
+          )
+          (Integer 4:18 "3")
+        )
+      )
+      (ExpressionStatement 5:3
+        (Binary 5:5 "*"
+          (Identifier 5:3 "T")
+          (Identifier 5:7 "p")
+        )
+      )
+    )
+  )
+)

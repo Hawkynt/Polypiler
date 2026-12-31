@@ -304,6 +304,17 @@ public sealed class TypeScriptRunnerUnitTests {
     Assert.That(timedOut.Diagnostics.Single().Code, Is.EqualTo("PLY0031"));
   }
 
+  /// <summary>A run ended at its time limit is that, whatever part of an answer it had written (#2878).</summary>
+  [TestCase("")]
+  [TestCase("0000")]
+  [TestCase("0000000000000040\n")]
+  public void ARunThatTimesOut_IsNoProtocolError(string output) {
+    var timeout = Diagnostic.Create(RunnerDiagnostics.TimeLimitExceeded, null, "time", 1000L);
+    var error = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Result(RunOutcome.TimedOut, -1, output, diagnostics: timeout))).ExecuteFunction(this.Compiled(), "add", _add, [new byte[16]]))!;
+
+    Assert.That(error.Diagnostics.Select(diagnostic => diagnostic.Code), Is.EqualTo(new[] { "PLY0031" }));
+  }
+
   [Test]
   public void OutputOutsideTheProtocol_AndAnInputOutsideTheSignature_ArePLY1995() {
     var output = Assert.Throws<LanguageRunnerException>(() => this.Runner(new Replay(Result(RunOutcome.Completed, 0, "nonsense\n"))).ExecuteFunction(this.Compiled(), "add", _add, [new byte[16]]))!;

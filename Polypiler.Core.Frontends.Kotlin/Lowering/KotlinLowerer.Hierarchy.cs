@@ -194,6 +194,7 @@ internal sealed partial class KotlinLowerer {
       container.IrMethods.Add(getter);
       container.IrProperties.Add(new IrProperty(property.Name, valueType) { Getter = getter });
       container.Members[property.Name] = new InstanceProperty(property.Name, valueType, null, getter, false, false, false, container);
+      this.MarkCharGetter(getter, property.Type);
       var declaration = new KFunction(property.Name, [], property.Type, property.Getter?.Body, property.Getter?.Expression) { At = property.At };
       this._bodies.Add(new Signature(property.Name, irName, [], [], valueType, true, declaration with { Body = null, Expression = null }) {
         Owner = container, Kind = Callable.Getter, Method = getter
@@ -351,9 +352,19 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// <c>x as T</c>, which throws <c>ClassCastException</c> where <c>x</c> is no <c>T</c>; <c>x as? T</c>,
-  /// which is <c>null</c> there; <c>x as T?</c>, which keeps <c>null</c>.
+  /// which is <c>null</c> there; <c>x as T?</c>, which keeps <c>null</c>. <c>null as T?</c> and
+  /// <c>null as? T</c> are a null of <c>T?</c> wherever the cast stands; <c>null as T</c> of a
+  /// non-nullable <c>T</c> throws a <c>NullPointerException</c> on the JVM and is refused.
   /// </summary>
   private IrExpr Cast(KAs cast) {
+    // The cast of null names no class to test, so it needs no object type and stands where any expression does.
+    if (cast.Value is KNull) {
+      if (!cast.Type.Nullable && !cast.Safe)
+        throw Refuse(KotlinFrontend.Type, cast, $"null as {cast.Type.Name}, which throws a NullPointerException on the JVM, is outside the imported subset");
+
+      return new IrNone(Nullable(this.TypeOf(cast.Type), cast));
+    }
+
     var target = this.TestedType(cast.Type);
     var value = this.Expression(cast.Value, null);
     if (!value.Type.IsObject && !(value.Type.IsOptional && value.Type.Underlying!.IsObject))

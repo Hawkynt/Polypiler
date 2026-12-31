@@ -58,7 +58,7 @@ public sealed class ListTests {
   public void NewLists_AreAddressesOfLiterals() => Assert.Multiple(() => {
     Assert.That(Returned(Op(IrCollectionOp.ListNew, Ints), null), Is.EqualTo("return &[]int32{}"));
     Assert.That(Returned(Op(IrCollectionOp.ListOf, Ints, I(1), I(2)), null), Is.EqualTo("return &[]int32{1, 2}"));
-    Assert.That(Returned(Op(IrCollectionOp.ListOf, IrType.List(Ints), R(List), Op(IrCollectionOp.ListNew, Ints)), null, List), Is.EqualTo("return &[]*[]int32{l, &[]int32{}}"));
+    Assert.That(Returned(Op(IrCollectionOp.ListOf, IrType.List(Ints), R(List), Op(IrCollectionOp.ListNew, Ints)), null, List), Is.EqualTo("return &[]*[]int32{l, {}}"));
     Assert.That(Returned(Op(IrCollectionOp.ListOf, Ints, [.. Enumerable.Range(0, 9).Select(value => I(value))]), null), Is.EqualTo("return &[]int32{\n\t0, 1, 2, 3, 4, 5, 6, 7,\n\t8,\n}"));
   });
 
@@ -67,13 +67,13 @@ public sealed class ListTests {
   [TestCase("go1.21", "slices.Clone(a)")]
   [TestCase("go1.27", "slices.Clone(a)")]
   public void AListOfAnArray_HoldsACopy(string profile, string copy)
-    => Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, R(L("a", IrType.Array(IrType.I32)))), profile, L("a", IrType.Array(IrType.I32))), Is.EqualTo($"t := {copy}\nreturn &t"));
+    => Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, R(L("a", IrType.Array(IrType.I32)))), profile, L("a", IrType.Array(IrType.I32))), Is.EqualTo(profile == "go1.27" ? $"return new({copy})" : $"t := {copy}\nreturn &t"));
 
   [Test]
   public void AListOfAnArrayMadeInPlace_HoldsThatArray() => Assert.Multiple(() => {
     var array = IrType.Array(IrType.I32);
     Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, new IrIntrinsic(IrIntrinsicOp.ArrayOf, array, [I(1), I(2)])), null), Is.EqualTo("return &[]int32{1, 2}"));
-    Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, new IrNewArray(array, R(Index))), null, Index), Is.EqualTo("t := make([]int32, i)\nreturn &t"));
+    Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, new IrNewArray(array, R(Index))), null, Index), Is.EqualTo("return new(make([]int32, i))"));
   });
 
   /// <summary>A slice the statement itself makes has no other holder (#3114): <c>[...a]</c> of an array.</summary>
@@ -82,7 +82,7 @@ public sealed class ListTests {
   public void AListOfASliceJustMade_IsNotCopiedAgain(string profile) => Assert.Multiple(() => {
     var array = IrType.Array(IrType.I32);
     var view = L("v", IrType.Span(IrType.I32));
-    Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, new IrIntrinsic(IrIntrinsicOp.ViewToArray, array, [R(view)])), profile, view), Is.EqualTo("t := append([]int32{}, v...)\nreturn &t"));
+    Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, new IrIntrinsic(IrIntrinsicOp.ViewToArray, array, [R(view)])), profile, view), Is.EqualTo(profile == "go1.27" ? "return new(append([]int32{}, v...))" : "t := append([]int32{}, v...)\nreturn &t"));
     Assert.That(Returned(Op(IrCollectionOp.ListCopyToArray, array, Op(IrCollectionOp.ListOf, Ints, I(1))), profile), Is.EqualTo("return []int32{1}"), "a literal");
     Assert.That(Returned(Op(IrCollectionOp.ListCopyToArray, array, Op(IrCollectionOp.ListNew, Ints)), profile), Is.EqualTo("return []int32{}"), "an empty one, not nil");
   });
@@ -130,7 +130,7 @@ public sealed class ListTests {
     Assert.Multiple(() => {
       Assert.That(Text([List], null, new IrExprStmt(Op(IrCollectionOp.ListRemoveLast, IrType.Optional(IrType.I32), R(List)))), Is.EqualTo("if n := len(*l); n > 0 {\n\t*l = (*l)[:n-1]\n}"));
       Assert.That(Returned(Op(IrCollectionOp.ListRemoveLast, IrType.Optional(IrType.I32), R(List)), null, List),
-        Is.EqualTo("var t *int32\nif n := len(*l); n > 0 {\n\tt = &[]int32{(*l)[n-1]}[0]\n\t*l = (*l)[:n-1]\n}\nreturn t"));
+        Is.EqualTo("var t *int32\nif n := len(*l); n > 0 {\n\tt = new((*l)[n-1])\n\t*l = (*l)[:n-1]\n}\nreturn t"));
     });
   }
 
@@ -186,7 +186,7 @@ public sealed class ListTests {
     Assert.That(BodyOf(WithCallees(Do(IrCollectionOp.ListAdd, R(List), Call("grow")))), Is.EqualTo("t := grow(l)\n*l = append(*l, t)"));
     Assert.That(BodyOf(WithCallees(Do(IrCollectionOp.ListSet, R(List), I(0), Call("deep")))), Is.EqualTo("t := deep(l)\n(*l)[0] = t"), "through a call of the callee");
     Assert.That(BodyOf(WithCallees(Do(IrCollectionOp.ListSet, R(List), Call("grow"), I(5)))), Is.EqualTo("t := grow(l)\n(*l)[t] = 5"), "the index");
-    Assert.That(BodyOf(WithCallees(Do(IrCollectionOp.ListAdd, R(List), Call("first")))), Is.EqualTo("*l = append(*l, first(l))"), "a callee that only reads");
+    Assert.That(BodyOf(WithCallees(Do(IrCollectionOp.ListAdd, R(List), Call("first")))), Is.EqualTo("*l = append(*l, first(*l))"), "a callee that only reads");
     Assert.That(BodyOf(WithCallees(new IrExprStmt(Bin(IrBinaryOp.Add, Op(IrCollectionOp.ListGet, IrType.I32, R(List), I(0)), Call("grow"))))), Is.EqualTo("t := (*l)[0]\n_ = t + grow(l)"), "a read before a call");
   });
 
@@ -228,7 +228,7 @@ public sealed class ListTests {
       Function("give", Ints, [], new IrReturn(Op(IrCollectionOp.ListNew, Ints))) with { IsPublic = false }
     ]);
     Assert.Multiple(() => {
-      Assert.That(BodyOf(Module(new IrCall("give", Ints, []))), Does.Contain("t := give()\nfor t2 := 0; t2 < len(*t); t2++ {"));
+      Assert.That(BodyOf(Module(new IrCall("give", Ints, []))), Does.Contain("t := give()\nfor t2 := 0; t2 < len(t); t2++ {"));
       Assert.That(BodyOf(Module(R(made), new IrAssign(made, R(List)))), Does.Contain("t := made\nfor t2 := 0; t2 < len(*t); t2++ {"), "a variable the body gives another list");
       Assert.That(BodyOf(Module(R(made), Do(IrCollectionOp.ListAdd, R(List), I(0)))), Does.Contain("for t := 0; t < len(*made); t++ {"));
     });
@@ -304,7 +304,7 @@ public sealed class ListTests {
     var (element, called) = (L("x", IrType.I32), L("g", IrType.Function(IrType.Void)));
     var module = new IrModule("M", [new IrFunction("f", true, IrType.Void, [List, called], [element], Block(
       new IrForEachCollection(R(List), EnumerationMode.Live, element, null, Block(new IrExprStmt(new IrInvoke(IrType.Void, R(called), []))))))]);
-    Assert.That(BodyOf(module), Does.StartWith("t := l\nfor t2 := 0; t2 < len(*t); t2++ {"));
+    Assert.That(BodyOf(module), Does.StartWith("for t2 := 0; t2 < len(*l); t2++ {"));
   }
 
 }

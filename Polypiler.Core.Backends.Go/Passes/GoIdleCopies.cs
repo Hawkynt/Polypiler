@@ -70,7 +70,7 @@ public static class GoIdleCopies {
           if (source is GoIdent && statements[at] is GoAssign { Op: ":=", Left: [GoIdent { Name: var name }], Right: [var whole] } && ReferenceEquals(whole, copy) && this.IsOnlyName(name) && this.IsOnlyName(held)
             && statements[made] is GoAssign && !statements.Take(at).Any(earlier => Uses(earlier, name) > 0)) {
             output.RemoveAt(at);
-            var (kept, gone) = IsTemporary(held) && !IsTemporary(name) ? (name, held) : (held, name);
+            var (kept, gone) = GoNaming.IsTemporary(held) && !GoNaming.IsTemporary(name) ? (name, held) : (held, name);
             return [.. output.Select(statement => Renamed(statement, gone, kept))];
           }
 
@@ -96,9 +96,6 @@ public static class GoIdleCopies {
       => statements.Take(before).ToList().FindLastIndex(statement => statement is GoAssign { Op: ":=" } or GoVarStmt && GoOwnedSlices.Function.Declarations(statement, name) > 0);
 
     private bool IsOnlyName(string name) => GoOwnedSlices.Function.Declarations(function, name) == 1;
-
-    /// <summary>Whether a name is one the writer has given: <c>t</c>, <c>t12</c>, <c>spill3</c>.</summary>
-    private static bool IsTemporary(string name) => name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9') is "t" or "spill";
 
     private static GoStmt Renamed(GoStmt statement, string from, string to) => (GoStmt)GoSyntaxRewriter.Replace(statement, expression => expression is GoIdent { Name: var name } identifier && name == from ? identifier with { Name = to } : null);
 

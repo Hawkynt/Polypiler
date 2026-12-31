@@ -8,7 +8,7 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 /// <summary>
 /// The members of the standard library that make a new map of a map or of a list of pairs (#3758): <c>toMap</c>,
 /// <c>associate</c>, <c>filterKeys</c>, <c>filterValues</c> and <c>toSortedMap</c>, and <c>singleOrNull</c> of a
-/// list or a set. Each map they make is a <c>LinkedHashMap</c>, filled in the order of its source: a key put
+/// set. Each map they make is a <c>LinkedHashMap</c>, filled in the order of its source: a key put
 /// again keeps the place of its first insertion and takes the last value. <c>toSortedMap</c> is a
 /// <c>TreeMap</c>, of the natural order of its keys or of <c>String.CASE_INSENSITIVE_ORDER</c>: a map of the
 /// module in the order of the sorted keys, where keys the comparator finds equal merge into the first of them
@@ -350,11 +350,11 @@ internal sealed partial class KotlinLowerer {
     });
   }
 
-  /// <summary><c>xs.singleOrNull()</c> of a list or a set: its element where it has exactly one, otherwise <c>null</c>.</summary>
+  /// <summary><c>xs.singleOrNull()</c> of a set: its element where it has exactly one, otherwise <c>null</c>.</summary>
   private IrExpr SingleOrNull(IrExpr receiver, KCall call) {
     var element = receiver.Type.Element!;
     var result = Nullable(element, call);
-    var list = this.Once(receiver.Type.IsList ? receiver : this.Copy(receiver, IrType.List(element)), "list");
+    var list = this.Once(this.Copy(receiver, IrType.List(element)), "list");
     return new IrConditional(Binary(IrBinaryOp.Equal, Count(list), Integer(1)), AsNullable(Get(list, Integer(0)), result), new IrNone(result));
   }
 
