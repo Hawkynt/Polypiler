@@ -759,7 +759,7 @@ public static partial class CSharpEmitter {
         .Concat(type.Properties.Select(property => property.Name)).Contains(this.ClassName)) ? "global::" + this._class : this._class;
       this.NestTypes();
       // The nested classes of the collections give way to every name of the module and its helpers.
-      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.JavaSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName, CSharpHostFiles.HostRandomName, CSharpHostFiles.HostSecureRandomName],
+      this._nested = Names([CSharpCollectionClasses.KeyedSlotsName, CSharpCollectionClasses.JavaSlotsName, CSharpCollectionClasses.FloatKeysName, CSharpCollectionClasses.SingleKeysName, CSharpCollectionClasses.AssertionExceptionName, CSharpCollectionClasses.UninitializedName, CSharpCollectionClasses.VariantDateName, CSharpCollectionClasses.VariantBoxName, CSharpHostFiles.HostFileName, CSharpHostFiles.IoErrorName, CSharpHostFiles.HostStreamsName, CSharpHostFiles.HostClockName, CSharpHostFiles.HostRandomName, CSharpHostFiles.HostSecureRandomName, CSharpXml.TreeName],
         [.. this._taken, .. this._typeNames.Values, .. this._nestedNames.Values.Select(name => name.TrimStart('@'))]);
     }
 
@@ -1594,7 +1594,8 @@ public static partial class CSharpEmitter {
       if (this.Rewritten(intrinsic) is { } rewritten)
         return this.Expression(rewritten);
 
-      return this.Stream(intrinsic) ?? this.View(intrinsic) ?? this.Call(Row(intrinsic, this._table)!, intrinsic.Arguments, EnumOperations.IsEnum(intrinsic.Op) ? this.TypeName(EnumOperations.Of(intrinsic).Type) : null);
+      return this.Stream(intrinsic) ?? this.View(intrinsic) ?? this.Call(Row(intrinsic, this._table)!, intrinsic.Arguments,
+        EnumOperations.IsEnum(intrinsic.Op) ? this.TypeName(EnumOperations.Of(intrinsic).Type) : IrXml.IsXml(intrinsic.Op) ? this.Nested(CSharpXml.TreeName) : null);
     }
 
     /// <summary>

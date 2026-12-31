@@ -109,7 +109,8 @@ public static class IrPurity {
     // A load through a volatile view or pointer is an event of its own (#146): it never merges, moves or goes.
     IrArrayLoad load => !load.Array.Type.IsVolatile,
     // An operation on a stream reads or moves the stream, whose state every other operation on it sees (#378).
-    IrIntrinsic intrinsic => intrinsic.Type.Representation != IrType.Void && intrinsic.Op != IrIntrinsicOp.ArrayOf
+    // A parse of XML reads nothing but its text, yet makes a document of its own, whose nodes two parses never share (#2746).
+    IrIntrinsic intrinsic => intrinsic.Type.Representation != IrType.Void && intrinsic.Op is not (IrIntrinsicOp.ArrayOf or IrIntrinsicOp.XmlParse or IrIntrinsicOp.XmlParseEncoded)
       && !intrinsic.Arguments.Any(argument => argument.Type.IsVolatile) && !IrStreams.Touches(intrinsic),
     _ => true
   };

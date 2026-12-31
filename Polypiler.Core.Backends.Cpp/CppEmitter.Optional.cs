@@ -75,20 +75,25 @@ public static partial class CppEmitter {
     /// <summary>An expression in a place with an end of its own, which needs no parentheses around it (<see cref="CppText"/>).</summary>
     private string EmitAlone(IrExpr expression) => CppText.Alone(this.EmitExpr(expression));
 
-    /// <summary>A value nobody reads that does something (#4267): without the conversions that only change it, which g++ warns of.</summary>
+    /// <summary>A value nobody reads that does something (#4267): without the conversions that only change it, which g++ warns of. A length and an operator are warned of as well.</summary>
     private string EmitUnread(IrExpr value) {
       while (value is IrConvert { Contract: not IrConversion.Trap } conversion)
         value = conversion.Operand;
 
       var text = this.EmitAlone(value);
-      return value is IrArrayLoad && text.EndsWith(']') ? $"static_cast<void>({text})" : text;
+      var measured = value.Type.IsInteger ? CppText.Within(text, $"static_cast<{this.CppType(value.Type, inHeader: false)}>", '(') : null;
+      return measured is not null || value is IrBinary or IrUnary || value is IrArrayLoad && text.EndsWith(']') ? $"static_cast<void>({measured ?? text})" : text;
     }
 
     /// <summary>A new vector of what makes one, which is one already where it is written as the vector or as a new array (#3595).</summary>
     private static string Made(string vector, string code)
-      => CppText.Within(code, vector, '(') is not null || CppText.Within(code, vector, '{') is not null || CppText.Within(code, CppHelpers.NewArray + vector["std::vector".Length..], '(') is not null
+      => CppText.Within(code, vector, '(') is not null || CppText.Within(code, vector, '{') is not null
+        || new[] { CppHelpers.NewArray, CppHelpers.FilledArray, CppHelpers.ToVector, CppHelpers.Join }.Any(maker => CppText.Within(code, maker + vector["std::vector".Length..], '(') is not null)
         ? code
         : $"{vector}({code})";
+
+    /// <summary>What stands behind the name of a variable that is given a new container: <c>(n)</c> for <c>T(n)</c>, else the assignment.</summary>
+    private static string Constructed(string type, string code) => CppText.Within(code, type, '(') is not null ? code[type.Length..] : $" = {code}";
 
     /// <summary>A value where the type it is made of stands in front of the place already: <c>{x}</c> for <c>T{x}</c> (#3595).</summary>
     private static string Braced(string type, string code) => CppText.Within(code, type, '{') is not null ? code[type.Length..] : code;

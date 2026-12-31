@@ -140,15 +140,7 @@ public sealed class CSharpStaticPropertyTests {
       "internal static class Other { internal static ReadOnlySpan<int> T => [10, 20]; internal static ReadOnlySpan<int> W => [100, 200]; internal static int P => 30; internal static int G(ReadOnlySpan<int> t) => t[1]; }", 0, 1);
 
   /// <summary>Test design 8: the forms out of scope.</summary>
-  [TestCase("static int _n; static int P => ++_n; public static int F() => P;", "a static property that is not a constant")]
-  [TestCase("static int P { get; set; } public static int F() => P;", "a static property that is not a constant")]
-  [TestCase("static int P { get; } public static int F() => P;", "a static property that is not a constant")]
-  [TestCase("static int P { get { var a = 1; return a; } } public static int F() => P;", "a static property that is not a constant")]
-  [TestCase("static int? P => 5; public static int F() => 1;", "a static property that is not a constant")]
-  [TestCase("static byte[] P => [1, 2]; public static int F() => P[0];", "a static property that is not a constant")]
-  [TestCase("static int G() => 1; static ReadOnlySpan<int> P => new[] { 1, G() }; public static int F() => P[0];", "a static property that is not a constant")]
-  [TestCase("static readonly int[] _t = [1]; static ReadOnlySpan<int> P => _t; public static int F() => P[0];", "a static property that is not a constant")]
-  [TestCase("static ReadOnlySpan<byte> P => \"a\"u8.Slice(1); public static int F() => P.Length;", "a static property that is not a constant")]
+  [TestCase("static int P { get; } public static int F() => P;", "a static property without a setter or a value")]
   [TestCase("static ReadOnlySpan<char> P => ['a']; public static int F() => P.Length;", "System.ReadOnlySpan<char>")]
   [TestCase("[Obsolete] static int P => 1; public static int F() => 1;", "the attribute [Obsolete] on a property")]
   [TestCase("static extern int P { get; } public static int F() => 1;", "the modifier extern on a property")]

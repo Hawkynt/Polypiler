@@ -253,7 +253,7 @@ public sealed class CppListStoreTests {
       Settled(Text(new IrAssign(K, new IrBlockValue(Block(Read(R(X), R(I)), Write()), R(K)))));
       Tested(Optional(new IrCoalesce(R(maybe), Get(R(X), R(I)))));
       Settled(Optional(Bin(IrBinaryOp.Add, Get(R(X), R(I)), new IrCoalesce(R(maybe), Num(1)))));
-      Assert.That(Text(new IrDeclare(closure, lambda), new IrAssign(K, new IrInvoke(IrType.I32, R(closure), []))), Does.Contain("ply_at(y, 0) = 9").And.Not.Contain("push_back("));
+      Assert.That(Text(new IrDeclare(closure, lambda), new IrAssign(K, new IrInvoke(IrType.I32, R(closure), []))), Does.Contain("y[0] = 9").And.Not.Contain("push_back("));
       Tested(Text(Read(R(X), R(I)), new IrWriteLine(new IrStrConst("k")), Write()));
     });
   }

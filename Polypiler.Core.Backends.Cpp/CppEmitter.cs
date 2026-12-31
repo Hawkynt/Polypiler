@@ -60,6 +60,15 @@ public static partial class CppEmitter {
   /// <summary>The part of O0451 the legalization runs over a whole module (#4334): arrays of numbers put together with one allocation (<see cref="CppJoins"/>).</summary>
   public static PassEntry Joins { get; } = new("O0451", "multi-concatenation", PassStage.Target, PassKind.Optional);
 
+  /// <summary>The part of O0010 the legalization runs over a whole module (#4365, #4401): elements converted from where they are (<see cref="CppElementCopies"/>) and copies of whole lists (<see cref="CppListCopies"/>).</summary>
+  public static PassEntry ElementCopies { get; } = new("O0010", "copy elision", PassStage.Target, PassKind.Optional);
+
+  /// <summary>The part of O0011 the legalization runs over a whole module (#4443): new arrays made with the value they are filled with (<see cref="CppFills"/>).</summary>
+  public static PassEntry Fills { get; } = new("O0011", "dead-store elimination", PassStage.Target, PassKind.Optional);
+
+  /// <summary>The part of O0001 the legalization runs last (#4469): the clamps of a slice that do nothing (<see cref="CppClamps"/>).</summary>
+  public static PassEntry Clamps { get; } = new("O0001", "constant folding", PassStage.Target, PassKind.Optional);
+
   private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
 
   /// <summary>
@@ -70,7 +79,7 @@ public static partial class CppEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <param name="profile">The target C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
-  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/> and <see cref="Joins"/> run; they do by default.</param>
+  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/>, <see cref="ElementCopies"/>, <see cref="Fills"/> and <see cref="Clamps"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
@@ -79,9 +88,16 @@ public static partial class CppEmitter {
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
     _ = floatMode;
-    if (Runs(Words, passes ?? TargetPassOptions.Default)) {
-      module = CppWords.Run(Runs(OperatorCalls, passes ?? TargetPassOptions.Default) ? CppOperatorCalls.RunOfAnySize(module) : module);
+    if (Runs(Words, passes ?? TargetPassOptions.Default) && Runs(OperatorCalls, passes ?? TargetPassOptions.Default))
+      module = CppOperatorCalls.RunOfAnySize(module);
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default)) {
+      module = CppMaskedNumbers.Run(module);
+      // Integers of any size made of integers instead of floats: a count then has the bounds the words need.
+      if (module.Functions.Any(function => IrTree.Nodes(function.Body).Any(CppWholeNumbers.IsOfAnySize)))
+        module = CppOperatorCalls.WithoutEmptied(module, CppWholeNumbers.Run(module, ranges: new(module)));
     }
+    if (Runs(Words, passes ?? TargetPassOptions.Default))
+      module = CppOperatorCalls.WithoutEmptied(module, CppWords.Run(module));
     module = CppListStores.Settle(CppReturnedChoices.Split(ReferenceLegalization.PlaceForm(module)));
     var floats = FloatLegalization.Rewrite(WritesFloat);
     LibraryRewrite integers = static (expression, calls) =>
@@ -97,11 +113,14 @@ public static partial class CppEmitter {
       module = CppOperatorCalls.WithoutEmptied(module, LibraryLegalization.Lower(module, implementations, (expression, _) => missing.Rewrite(expression) ?? conversions.Rewrite(expression)));
     }
     // Integers have ranges that decide what the floats they were did not.
-    var whole = Runs(IntegralFloats, passes ?? TargetPassOptions.Default) ? CppWholeNumbers.Run(module) : module;
+    var counts = CppFillCounts.None;
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default))
+      (module, counts) = CppFillCounts.Run(module);
+    var whole = Runs(IntegralFloats, passes ?? TargetPassOptions.Default) ? CppWholeNumbers.Run(module, counts, ranges: new(module)) : module;
     if (IntegralFloatNarrowing.Run(FloatCounters.Run(whole, passes), IrType.I64, passes) is var narrowed && !ReferenceEquals(narrowed, module))
       module = CppOperatorCalls.WithoutEmptied(module, decides ? CppDecidedConditions.Decide(narrowed) : narrowed);
     // What none of them bounds the time does.
-    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && CppWholeNumbers.Run(module, byTime: true) is var timed && !ReferenceEquals(timed, module)) {
+    if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default) && CppWholeNumbers.Run(module, counts, byTime: true) is var timed && !ReferenceEquals(timed, module)) {
       timed = IntegralFloatNarrowing.Run(FloatCounters.Run(timed, passes), IrType.I64, passes);
       module = decides ? CppOperatorCalls.WithoutEmptied(module, CppDecidedConditions.Decide(timed)) : timed;
     }
@@ -117,10 +136,15 @@ public static partial class CppEmitter {
       (expression, calls) => floats(expression, calls) ?? integers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
     // Again over the helpers of the library the legalization adds, so that a second legalization finds nothing to do.
     legalized = IntegralFloatNarrowing.Run(legalized, IrType.I64, passes);
+    legalized = Runs(IntegralFloats, passes ?? TargetPassOptions.Default) ? CppMaskedNumbers.Settle(CppIntegerTests.Run(legalized)) : legalized;
     // Last: O0030 knows the functions of its results by their calls.
     legalized = Runs(OperatorCalls, passes ?? TargetPassOptions.Default) ? CppOperatorCalls.Run(legalized) : legalized;
-    // Nothing behind it has to know what a join reads: the types of the elements are settled.
-    return Runs(Joins, passes ?? TargetPassOptions.Default) ? CppJoins.Run(legalized) : legalized;
+    legalized = Runs(Fills, passes ?? TargetPassOptions.Default) ? CppFills.Run(legalized) : legalized;
+    // Nothing behind them has to know what a copy or a join reads: the types of the elements are settled.
+    legalized = Runs(ElementCopies, passes ?? TargetPassOptions.Default) ? CppElementCopies.Run(CppListCopies.Run(legalized)) : legalized;
+    legalized = Runs(Joins, passes ?? TargetPassOptions.Default) ? CppJoins.Run(legalized) : legalized;
+    // Behind all that knows a slice by its clamps.
+    return Runs(Clamps, passes ?? TargetPassOptions.Default) ? CppClamps.Run(legalized, counts) : legalized;
   }
 
   private static bool WritesFloat(IrIntrinsic intrinsic) => intrinsic.Op switch {
@@ -158,9 +182,9 @@ public static partial class CppEmitter {
       return [.. streams.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "stream") with { Cause = $"in {name}" })];
 
     // A map or a set in the JVM's order (#2777) has no form here; the C# backend keeps it.
-    var javaHashed = IrCollections.JavaHashed(module);
-    if (javaHashed.Count > 0)
-      return [.. javaHashed.Select(name => Diagnostic.Create(UnsupportedConstruct, null, "a map or a set in the JVM's order") with { Cause = $"in {name}" })];
+    var csharpOnly = IrCollections.CSharpOnlyKeyed(module);
+    if (csharpOnly.Count > 0)
+      return [.. csharpOnly.Select(item => Diagnostic.Create(UnsupportedConstruct, null, item.Construct) with { Cause = $"in {item.Name}" })];
 
     var writer = new Writer(profile ?? CppProfile.Default, CppEmitOptions.Default);
     writer.EmitModule(ReferenceLegalization.PlaceForm(module));

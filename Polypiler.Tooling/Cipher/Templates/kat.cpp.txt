@@ -549,19 +549,28 @@ constexpr bool takes_nothing(R (O::*)(P...)) { return sizeof...(P) == 0; }
 template <class R, class O, class... P>
 constexpr bool takes_nothing(R (O::*)(P...) const) { return sizeof...(P) == 0; }
 
-/// Sets a property: through its setter where the class has a getter too or no such field - a method setX beside a field x is no setter - else through the field.
+/// Sets a property: through its setter where the class has a getter too or no such field, else through the field, as a method setX may stand
+/// beside a field x. Where the field cannot take the value, it is what a setter without a getter keeps, and the setter gets the value.
 void set(const Object& object, std::string_view name, const Value& value) {
   visit(object, [&]<class C>(const std::shared_ptr<C>& target) {
     with_members(name, [&]<class Members>(Members) {
       constexpr auto setter = Members::setter::template of<C>();
       constexpr auto getter = Members::getter::template of<C>();
       constexpr auto field = Members::field::template of<C>();
+      constexpr bool has_setter = std::is_member_function_pointer_v<decltype(setter)>;
       constexpr bool has_field = std::is_member_object_pointer_v<decltype(field)>;
-      if constexpr (std::is_member_function_pointer_v<decltype(setter)> && (std::is_member_function_pointer_v<decltype(getter)> || !has_field))
+      if constexpr (has_field && !(has_setter && std::is_member_function_pointer_v<decltype(getter)>)) {
+        try {
+          (*target).*field = given<std::remove_cvref_t<decltype((*target).*field)>>(value);
+          return;
+        } catch (const Failure&) {
+          if constexpr (!has_setter)
+            throw;
+        }
+      }
+      if constexpr (has_setter)
         call(*target, setter, name, {value}, [](const auto&) {});
-      else if constexpr (has_field)
-        (*target).*field = given<std::remove_cvref_t<decltype((*target).*field)>>(value);
-      else
+      else if constexpr (!has_field)
         fail("the translation of " + class_name(typeid(C)) + " has no property '" + std::string(name) + "' to set");
     });
   });

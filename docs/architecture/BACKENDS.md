@@ -122,6 +122,7 @@ and why:
 | `Polypiler.Core.Backends.CSharp/Helpers/Views.cs` | Below .NET Standard 2.1 a view is an `ArraySegment<T>`; its helpers work on that representation, which the IR does not see. |
 | `Polypiler.Core.Backends.CSharp/Helpers/Streams.cs` | The reads and writes of the IR's byte streams (#378, #2745) on a `System.IO.Stream`, below .NET Standard 2.1 through a view's `ArraySegment<byte>`: the stream and its view are the target's own representations, which no IR function can express. |
 | `Polypiler.Core.Backends.CSharp/Helpers/Collections/CSharpCollectionClasses.cs` | The nested classes the keyed collections are where .NET's do not order or compare as the IR says: a representation of the target. |
+| `Polypiler.Core.Backends.CSharp/Helpers/Xml/CSharpXml.cs` | The nested class `XmlTree` and its `Node` (#2746): a document parsed by `System.Xml` and copied into a tree that never changes, with the bytes of a text read as the JDK's parser reads them - a representation of the target, over a library the IR does not see. |
 | `Polypiler.Core.Backends.CSharp/Helpers/Host/CSharpHostFiles.cs` | The nested classes `HostFile` and `IoError`, `HostStreams`, and `HostClock` (the clock of #2067 on `DateTime`, `Stopwatch` and `Thread.Sleep`): the host files of ADR 0010 (#1760) on `FileStream`, the encodings and newline handlings as the IR states them, and the host-neutral error - the target's own runtime, which no IR function can express. |
 | `Polypiler.Core.Backends.CSharp/Helpers/String/CSharpNumberTextHelpers.cs` | The numbers to text and back of ECMA-262 in C# (Ryu, V8): operations of the IR, not yet carried into the library (a follow-up of #1353). |
 | `Polypiler.Core.Backends.CSharp/Helpers/String/CSharpRegexHelpers.cs` | `RegexExec` of a pattern made at run time (#1895): the canonical pattern rewritten for .NET as `RegexRuntime.ToDotNet` rewrites it for the interpreter, then `Regex.Match`. The rewrite is the IR's own, not yet carried into the library. |
@@ -428,6 +429,12 @@ whole too - a call, a copy, a comparison, a word of bytes - the one view of the 
 A local that is only handed on stays a view. A slice of the array is a view as before. The exceptions are
 those of the view.
 
+`Round(Span<int> p)` takes an `int[]` where every call gives it all of such an array
+([#4384](https://github.com/Hawkynt/Polypiler/issues/4384)), and the caller then makes no view for it. The function has to
+be one only calls in functions of the module reach - not public, no method, no function value, not called in a closure -
+and may ask `p` only for its elements, its length, a fill or a part, or hand it on to another such parameter. One call
+with a slice or with a span of somebody else keeps the view for all.
+
 ## Checked conversions of floats in the JVM backend
 
 `d2i` and `d2l` saturate and give 0 for a NaN, and the JDK has no checked form for a `double`. A conversion
@@ -478,7 +485,7 @@ lower case: the property `KeySize` is the field `key_size`, not the constructor 
 | --- | --- |
 | names its algorithm | an element of a sequence of `std::shared_ptr` a variable holds, itself or behind a `std::shared_ptr`, whose field `name`, method `name()` or `get_name()` is the name |
 | makes the instance | `create_instance`, with or without the parameter `is_inverse` |
-| sets a property | `set_x` where the class has `get_x` too or no field `x`, else the public field |
+| sets a property | `set_x` where the class has `get_x` too or no field `x`, else the public field; where the type of the field does not take the value, `set_x` gets it, as a property with a setter alone may keep another type ([#4433](https://github.com/Hawkynt/Polypiler/issues/4433)) |
 | calls a method | the public method whose name differs in case and underscores alone; for `setX` of a class that also has a property `x`, whose setter is `set_x`, the method `set_x_2` ([#3385](https://github.com/Hawkynt/Polypiler/issues/3385)) |
 | gives a value | the declared type: `bool`, integers with a range check, `float`, `double`, `std::string`, `std::vector`, `std::array`, `std::span`, `std::optional`, `std::shared_ptr`, the first member of a `std::variant` that takes it, and for a recorded `bigint` the integer of any size the translation brings along ([#3375](https://github.com/Hawkynt/Polypiler/issues/3375)) |
 | expects bytes | a sequence of whole numbers from 0 to 255 |

@@ -446,7 +446,8 @@ public sealed class PowerBasicDifferentialTests {
   /// #3744: function values without closures - a lambda in a field that captures its object, a lambda that
   /// captures a parameter, a function of the module, a virtual method bound to its object, a lambda over a
   /// string, a lambda that makes a lambda, the call of <c>null</c>, a lambda that writes what the operand left of
-  /// its call reads and one that catches in a finally block - agree with the interpreter.
+  /// its call reads, one that catches in a finally block, and arrays taken and returned by a function value
+  /// (#3781) - agree with the interpreter.
   /// </summary>
   [TestCase("pb35")]
   [TestCase("pb36")]
@@ -460,6 +461,8 @@ public sealed class PowerBasicDifferentialTests {
     List<PrototypeCall> calls = [
       new("Sum", [3, 4]), new("Sum", [-1, 0]), new("Values", [5, 6]), new("Values", [-2, 0]), new("Bound", [3, 2]), new("Bound", [0, 9]),
       new("Text", ["n=", "7"]), new("Text", ["", ""]), new("Nested", [1, 2]), new("Nested", [10, -3]), new("Missing", [1]), new("Missing", [0]),
+      new("Held", [4]), new("Held", [0]), new("Local", [7]), new("Local", [-2]), new("Fresh", [5]), new("Returned", [9]),
+      new("Read", [4]), new("Read", [0]), new("Chosen", [0]), new("Chosen", [3]), new("Row", [0]), new("Row", [1]),
       new("Order", [4]), new("Order", [-1]), new("Finally", [2]), new("Finally", [0])
     ];
     var runner = PowerBasicRunnerCaseTests.Runner(this._workspace!.FullName);
@@ -495,6 +498,7 @@ public sealed class PowerBasicDifferentialTests {
 
   private const string FunctionValueSource = """
     using System;
+    using System.Collections.Generic;
     namespace Functions;
     public abstract class Shape { public abstract int Area(int k); }
     public sealed class Square : Shape {
@@ -528,6 +532,21 @@ public sealed class PowerBasicDifferentialTests {
       private static int Low(int x) { if (x > 1) throw new ArgumentException("high"); if (x < 0) throw new InvalidOperationException("low"); return x; }
       public static int Finally(int a) { Func<int, int> quiet = x => { try { return Low(x); } catch (InvalidOperationException) { return -1; } }; try { return Low(a); } finally { quiet(-5); } }
       public static int Missing(int a) { Func<int, int>? none = a > 0 ? null : Twice; return none!(a); }
+      private static int[] Made(int k) => new[] { k, k + 1 };
+      private static void Fill(int[] a, int k) { a[0] = k; }
+      public static int Held(int v) { var holder = new Holder(block => { block[0] = block[1] + 1; block[2] = block[1] * 2; }); return holder.Feed(v); }
+      public static int Local(int k) { var a = new int[2]; Action<int[], int> fill = Fill; fill(a, k); return a[0]; }
+      public static int Fresh(int k) { Func<int[], int> second = x => x[1]; return second(new[] { k, k * 3 }); }
+      public static int Read(int k) { Func<int, int[]> make = Made; make(1); return make(k)[1] * 10 + make(k).Length; }
+      public static int Chosen(int k) { Func<int, int[]> make = Made; var a = k > 1 ? make(k) : new[] { 40 }; return a[0]; }
+      public static int Row(int k) { var rows = new List<int[]>(); rows.Add(new[] { 1, 2, 3 }); rows.Add(new[] { 4, 5, 6 }); var part = rows[k].AsSpan(1).ToArray(); part[0] += 70; return part[0] * 100 + rows[k][1] * 10 + part.Length; }
+      public static int Returned(int k) { Func<int, int[]> make = Made; var a = make(k); return a[0] + a[1]; }
+    }
+    public sealed class Holder {
+      private readonly int[] _held = new int[3];
+      private readonly Action<int[]> _block;
+      public Holder(Action<int[]> block) { this._block = block; }
+      public int Feed(int value) { this._held[1] = value; this._block(this._held); return this._held[0] * 10 + this._held[2]; }
     }
     """;
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Polypiler.Core.IR;
@@ -166,6 +167,22 @@ public static partial class CppEmitter {
     private static bool IsDividedByConstant(IrBinary binary) => binary is { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder, Type: { IsInteger: true, IsEnum: false } }
       && CppNamedNumbers.Of(binary.Right) is { } by && by != 0 && by != -1;
 
+    /// <summary>The divisions that stand behind a test of their divisor for zero.</summary>
+    private readonly HashSet<IrExpr> _tested = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// The division in <c>b == 0 || a % b != c</c> or <c>b != 0 &amp;&amp; a % b == c</c> that never traps (#4460): nothing writes
+    /// between the test and the division, and the dividend is not the smallest number, which has no quotient by minus one.
+    /// </summary>
+    private static IrBinary? TestedDivision(IrBinary condition)
+      => condition is { Op: IrBinaryOp.LogicalOr or IrBinaryOp.LogicalAnd, Left: IrBinary { Right: IrConst { Value: 0, Type.IsInteger: true } } test, Right: IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual, Left: IrBinary { Op: IrBinaryOp.Divide or IrBinaryOp.Remainder, Type: { IsInteger: true, IsEnum: false } } division } }
+        && test.Op == (condition.Op == IrBinaryOp.LogicalOr ? IrBinaryOp.Equal : IrBinaryOp.NotEqual) && test.Left.Equals(division.Right)
+        && IrTree.Nodes(division).All(node => node is IrFieldLoad || IrPurity.IsSideEffectFreeNode(node)) && IsAboveTheLeast(division.Left) ? division : null;
+
+    /// <summary>Whether an integer is never the smallest one of its type, by what it is: unsigned, a length, or a narrower one.</summary>
+    private static bool IsAboveTheLeast(IrExpr value) => !value.Type.IsSigned || value is IrArrayLength or IrCollection { Op: IrCollectionOp.ListCount } or IrIntrinsic { Op: IrIntrinsicOp.StrLength }
+      or IrBinary { Op: IrBinaryOp.And, Right: IrConst { Value: >= 0 } } || (value is IrConvert { Operand.Type: { IsInteger: true } narrower } && narrower.Bits < value.Type.Bits);
+
     /// <summary>A quotient or a remainder by a constant, which C++ truncates as the IR does.</summary>
     private string EmitDivision(IrBinary binary) {
       var type = binary.Type;
@@ -270,6 +287,8 @@ public static partial class CppEmitter {
 
     /// <summary>The operands of an operation: of a comparison of 64 bits those of at most 32 where both are made of such values and C++ compares those alike.</summary>
     private (string Left, string Right) EmitPair(IrBinary binary) {
+      if (binary.Left.Type.Kind == IrTypeKind.U32 && TryComparisonOperator(binary.Op, out _))
+        return (this.EmitUnsignedOperand(binary.Left), this.EmitUnsignedOperand(binary.Right));
       if (binary.Left.Type.Kind != IrTypeKind.I64 || !TryComparisonOperator(binary.Op, out _))
         return (this.EmitCompared(binary.Left), this.EmitCompared(binary.Right));
       if (CppWideRanges.Narrow(binary) is var (left, right))
@@ -277,6 +296,10 @@ public static partial class CppEmitter {
 
       return (this.EmitWideOperand(binary.Left, CppWideRanges.Leaf(binary.Right) is null).Text, this.EmitWideOperand(binary.Right, true).Text);
     }
+
+    /// <summary>An operand of a comparison of <c>std::uint32_t</c>: a length is <c>size()</c>, which C++ compares with one as it is (#4428).</summary>
+    private string EmitUnsignedOperand(IrExpr value)
+      => value is IrConvert { Operand: var length } && IsWrapping(value) && this.EmitMeasured(length) is { } container ? CppText.Member(container, "size()") : this.EmitCompared(value);
 
     /// <summary>What a conversion converts: the type of a literal in it does not matter.</summary>
     private string EmitConverted(IrExpr value) => value is IrBinary binary && CppWideRanges.Fits(binary) ? this.EmitFitting(binary).Text : this.EmitExpr(value);

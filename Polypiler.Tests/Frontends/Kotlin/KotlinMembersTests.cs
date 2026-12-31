@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core.Backends.CSharp;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.IR;
 using Polypiler.Prototype.Testing;
@@ -8,10 +10,10 @@ using Polypiler.Prototype.Testing;
 namespace Polypiler.Tests.Frontends.Kotlin;
 
 /// <summary>
-/// The everyday members of <c>String</c> and of the arrays of numbers (#2582): what each computes in
-/// the interpreter, on the boundaries Kotlin's standard library draws, the exceptions it throws, and
-/// what stays refused. The fixture <c>Members.kt</c> holds the behavior against <c>kotlinc</c>; the
-/// expected values here are kotlinc 2.4.21's.
+/// The everyday members of <c>String</c>, of the arrays of numbers and of <c>Array&lt;T&gt;</c> (#2582,
+/// #4380): what each computes in the interpreter and in C#, on the boundaries Kotlin's standard library
+/// draws, the exceptions it throws, and what stays refused. The fixture <c>Members.kt</c> holds the
+/// behavior against <c>kotlinc</c>; the expected values here are kotlinc 2.4.21's.
 /// </summary>
 [TestFixture]
 public sealed class KotlinMembersTests {
@@ -169,6 +171,52 @@ public sealed class KotlinMembersTests {
     Assert.Multiple(() => {
       Assert.That(result.Module, Is.Null);
       Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Has.Member(code), string.Join("\n", result.Diagnostics));
+    });
+  }
+
+  private const string Words = "fun f(a: Int): String { val xs = arrayOf(\"p\", \"q\", \"r\")\n  xs.reverse()\n  return xs.joinToString() }";
+  private const string Numbers = "fun f(a: Int): String { val xs = intArrayOf(1, 2, 3)\n  xs.reverse()\n  return xs.joinToString() }";
+  private const string Pair = "fun f(a: Int): String { val xs = intArrayOf(1, 2)\n  xs.reverse()\n  return xs.joinToString() }";
+  private const string None = "fun f(a: Int): String { val xs = IntArray(0)\n  xs.reverse()\n  return xs.joinToString() }";
+  private const string One = "fun f(a: Int): String { val xs = arrayOf(\"z\")\n  xs.reverse()\n  return xs.joinToString() }";
+  private const string Alias = "fun show(xs: IntArray): String = xs.joinToString()\n"
+    + "fun f(a: Int): String {\n  val xs = intArrayOf(1, 2, 3)\n  val alias = xs\n  xs.reverse()\n  return show(alias) + \" \" + xs.joinToString()\n}";
+  private const string ThroughAParameter = "fun show(xs: IntArray): String = xs.joinToString()\n"
+    + "fun f(a: Int): String {\n  val xs = intArrayOf(1, 2, 3)\n  xs.reverse()\n  return show(xs)\n}";
+
+  // reverse() of an array: its elements swapped towards the middle, in the array itself, so that an alias
+  // of it and a function given it see the new order; nothing is copied and it gives no value.
+  [TestCase(Words, "r, q, p", TestName = "{m}(an Array of strings)")]
+  [TestCase(Numbers, "3, 2, 1", TestName = "{m}(an array of numbers)")]
+  [TestCase(Pair, "2, 1", TestName = "{m}(an even length)")]
+  [TestCase(None, "", TestName = "{m}(an empty array)")]
+  [TestCase(One, "z", TestName = "{m}(one element)")]
+  [TestCase(Alias, "3, 2, 1 3, 2, 1", TestName = "{m}(an alias sees the new order)")]
+  [TestCase(ThroughAParameter, "3, 2, 1", TestName = "{m}(a parameter sees the new order)")]
+  public void Reverse_TurnsAnArrayAboutInPlace(string source, string expected)
+    => Assert.That(Run(source, 0), Is.EqualTo(expected));
+
+  [Test]
+  public void TheReversals_RunInCSharp() {
+    var cases = new (string Source, string Expected)[] { (Words, "r, q, p"), (Numbers, "3, 2, 1"), (Pair, "2, 1"), (None, ""), (One, "z"), (Alias, "3, 2, 1 3, 2, 1"), (ThroughAParameter, "3, 2, 1") };
+    Assert.Multiple(() => {
+      foreach (var (source, expected) in cases) {
+        var text = LegalizedCSharp.Emit(Import(source), CSharpProfile.Default)[0].Content;
+        Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, [0]), Is.EqualTo(expected), text);
+      }
+    });
+  }
+
+  [TestCase("fun f(a: IntArray): Unit = a.reverse(1)")]
+  [TestCase("fun f(a: Array<String>): Unit = a.reverse(1)")]
+  [TestCase("fun f(a: IntArray): Unit = a.reverse { }")]
+  [TestCase("fun f(a: MutableList<Int>): Unit = a.reverse()")]
+  [TestCase("fun f(a: IntArray): IntArray = a.reversedArray()")]
+  public void TheOtherFormsOfReverse_AreRefused(string source) {
+    var result = KotlinFrontend.Import("Snippet.kt", source);
+    Assert.Multiple(() => {
+      Assert.That(result.Module, Is.Null);
+      Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Has.Member("PLY1620"), string.Join("\n", result.Diagnostics));
     });
   }
 

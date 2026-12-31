@@ -11,6 +11,7 @@ using Polypiler.Core;
 using Polypiler.Core.Backends.Cpp;
 using Polypiler.Core.Frontends.CSharp;
 using Polypiler.Core.IR;
+using Polypiler.Core.Verification.Running;
 
 namespace Polypiler.Tests.Backends.Cpp;
 
@@ -209,8 +210,21 @@ internal static class CppTestHarness {
       // The text mode of Windows writes "\r\n" for each "\n" of the program.
       return run.StdOut.Replace("\r\n", "\n", StringComparison.Ordinal);
     } finally {
-      if (Directory.Exists(dir))
-        Directory.Delete(dir, true);
+      DeleteFolder(dir);
+    }
+  }
+
+  /// <summary>
+  /// Deletes the folder of a test. Windows holds an executable for a moment after its process ended, so the deletion is tried again;
+  /// a folder that stays held is named in the output, as the clean-up has no say in the result of the test (#4651).
+  /// </summary>
+  /// <param name="folder">The folder; one that does not exist is no error.</param>
+  /// <param name="log">Where a folder that stays is named; the output of the test if null.</param>
+  public static void DeleteFolder(string folder, TextWriter? log = null) {
+    try {
+      RunDirectory.Delete(folder);
+    } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) {
+      (log ?? TestContext.Out).WriteLine($"The folder {folder} is left behind: {exception.Message}");
     }
   }
 

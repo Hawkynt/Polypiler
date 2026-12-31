@@ -116,6 +116,23 @@ public sealed class CppTableTests {
     Assert.That(Regex.Count(source, "^  std::array<std::int32_t, 3> t = ", RegexOptions.Multiline), Is.EqualTo(1));
   }
 
+  /// <summary>One of two variables of a name in blocks beside each other has an element that is no constant (#4395).</summary>
+  [Test]
+  public void VariablesOfOneName_AreTablesWhereEachIsOne() {
+    static string Of(string second) => Source(ImportCSharp($$"""
+      public static class Arms {
+        public static int Read(int i) {
+          if (i > 0) { int[] t = { 1, 2, 3 }; return t[i]; }
+          else { int[] t = { 4, {{second}}, 6 }; return t[-i]; }
+        }
+      }
+      """), CppProfile.Cpp20);
+    Assert.Multiple(() => {
+      Assert.That(Regex.Count(Of("5"), "constexpr std::array<std::int32_t, 3> t"), Is.EqualTo(2));
+      Assert.That(Regex.Count(Of("i"), "constexpr std::array<std::int32_t, 3> t"), Is.Zero);
+    });
+  }
+
   /// <summary>Test design 1 and 3: a global of the module, which no source above makes, by its uses.</summary>
   [TestCase("read", true)]
   [TestCase("length", true)]
