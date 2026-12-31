@@ -235,6 +235,43 @@ public static class IrCollections {
     ];
   }
 
+  /// <summary>
+  /// Whether a type is a map or a set keyed by value, or holds one (#2817): its keys, or the elements of the set, are objects of a
+  /// class with a value equality (<see cref="IrClassType.Equality"/>) or of a type above one, which the map compares them by, as
+  /// Kotlin's data classes, pairs and triples are compared by <c>equals</c>.
+  /// </summary>
+  private static bool IsValueKeyed(IrType type, IReadOnlyList<IrType> valued) => type.IsCollection && !type.IsList && valued.Any(value => value.IsAssignableTo(type.Key ?? type.Element))
+    || (type.Element is { } element && IsValueKeyed(element, valued)) || (type.Key is { } key && IsValueKeyed(key, valued)) || (type.Underlying is { } underlying && IsValueKeyed(underlying, valued))
+    || (type.Signature is { } signature && signature.Parameters.Append(signature.Result).Any(part => IsValueKeyed(part, valued)));
+
+  /// <summary>
+  /// The functions, classes and globals of a module that use a map or a set keyed by value (#2817): its keys are objects of a class
+  /// with a value equality (<see cref="IrClassType.Equality"/>), or of a base class or an interface of one. A target compares such
+  /// keys by the class's own equality, as C#'s <c>Dictionary</c> calls <c>Equals</c> and <c>GetHashCode</c>, or refuses them, as every
+  /// backend but C# does: a parameter, a local, the result or a node of a function, a field of a class, a global.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <returns>Their names, empty when the module has none.</returns>
+  public static IReadOnlyList<string> ValueKeyed(IrModule module) {
+    System.ArgumentNullException.ThrowIfNull(module);
+    IReadOnlyList<IrType> valued = [.. module.Types.OfType<IrClassType>().Where(type => type.Equality is not null).Select(IrType.Object)];
+    return valued.Count == 0 ? [] : [
+      .. module.Functions.Where(function => function.Parameters.Concat(function.Locals).Select(local => local.Type).Append(function.ReturnType).Any(type => IsValueKeyed(type, valued))
+        || IrTree.Nodes(function.Body).Any(node => IsValueKeyed(node.Type, valued))).Select(function => function.Name),
+      .. module.Types.OfType<IrClassType>().Where(type => type.Fields.Any(field => IsValueKeyed(field.Type, valued))).Select(type => type.Name),
+      .. module.Globals.Where(global => IsValueKeyed(global.Type, valued)).Select(global => global.Name)
+    ];
+  }
+
+  /// <summary>
+  /// The names of the functions, classes and globals of a module that use a map or a set no backend but C# writes: one in the JVM's
+  /// order (<see cref="JavaHashed"/>) or one keyed by value (<see cref="ValueKeyed"/>), each with what it uses.
+  /// </summary>
+  /// <param name="module">The module.</param>
+  /// <returns>The name and the construct, empty when the module has none.</returns>
+  public static IReadOnlyList<(string Name, string Construct)> CSharpOnlyKeyed(IrModule module)
+    => [.. JavaHashed(module).Select(name => (name, "a map or a set in the JVM's order")), .. ValueKeyed(module).Select(name => (name, "a map or a set keyed by value"))];
+
   /// <summary>Whether a key type has the Java hash <see cref="MapOrder.JavaHash"/> orders by: a string, a truth value, a signed integer; no enum, which the JVM hashes by identity.</summary>
   /// <param name="key">The key type.</param>
   /// <returns><see langword="true"/> for the key types of the order.</returns>

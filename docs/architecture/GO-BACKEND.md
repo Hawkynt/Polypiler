@@ -149,7 +149,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | string a loop appends to (#4247) | `var sb strings.Builder`, `sb.WriteString(x)` for `s += x`, `sb.WriteRune(rune(b))` for `s += string(rune(b))`, then `s := sb.String()`, or `return sb.String()` where that is the only read. Every statement between the declaration and the last append only appends. `GoTextBuilders` runs over the tree and is part of [O0455](../optimizations/O0455-string-builder-recognition.md) |
 | `min` and `max` of integers whose answer is known (#3334) | the operand: `int32(i)` for `min(int32(i), length)` behind the test `i < length`, `2` for `max(2, 0)`. The answer comes from the intervals of the operands - a length is never negative - or from the range and relational analyses in front of the statement; an operand that calls or may trap is not left out. `GoKnownBounds` runs behind `GoLoopLengths` and is part of [O0008](../optimizations/O0008-range-and-known-bits-simplification.md): off by `--opt none` |
 | test of an index that a loop has answered (#4246) | not written: `bytes = append(bytes, uint8(x))` for `if i >= 0 && i < length { … }` below `i < length`; one side alone where the other one is open, `if i+1 < length`. `GoKnownBounds.WithoutTests`, part of [O0008](../optimizations/O0008-range-and-known-bits-simplification.md) |
-| comparison with the length of an array or a list whose answer is known (#3923, #3927, #4154) | not written: `state[i] = t` for `if uint32(len(state)) > uint32(i) { state[i] = t }` of `state := make([]uint8, 16)` in a loop up to 16. The length follows from what made the array, from an access or a test in front, and for an unexported function or method that nothing but direct calls reach from what these calls pass. A list, and an array or a list in a field of an object a variable names, is followed until something may replace or resize it: `k.K[3] = t` behind `k.K = make([]uint32, 4)`, unless a statement in between, or a function it may run, writes a field of that name and type or changes the length of a list of its type. What may be `nil` keeps the test unless a test or an access in front has shown it, as do what a closure captures and a parameter a caller of the package gives. A store into a list asks whether it stands at its length, where JavaScript grows the array: it is `w[i] = t` where the list never grows, and `w = append(w, t)` in a loop that fills it from its start. All such stores are taken for ones that never append, and those the analyses do not show under that are given up, until the rest is shown (`GoKnownLengths.Appends.cs`). A list with one name in the function that makes it is no other list, whatever else grows. `GoKnownLengths` runs in front of the second `GoDecidedConditions`, which leaves out what the answer switches off, and is part of [O0008](../optimizations/O0008-range-and-known-bits-simplification.md): off by `--opt none` |
+| comparison with the length of an array or a list whose answer is known (#3923, #3927, #4154) | not written: `state[i] = t` for `if uint32(len(state)) > uint32(i) { state[i] = t }` of `state := make([]uint8, 16)` in a loop up to 16. The length follows from what made the array, from an access or a test in front, and for an unexported function or method that nothing but direct calls reach from what these calls pass. A list, and an array or a list in a field of an object a variable names, is followed until something may replace or resize it: `k.K[3] = t` behind `k.K = make([]uint32, 4)`, unless a statement in between, or a function it may run, writes a field of that name and type or changes the length of a list of its type. What may be `nil` keeps the test unless a test or an access in front has shown it, as do what a closure captures and a parameter a caller of the package gives. A store into a list asks whether it stands at its length, where JavaScript grows the array: it is `w[i] = t` where the list never grows, and `w = append(w, t)` in a loop that fills it from its start. All such stores are taken for ones that never append, and those the analyses do not show under that are given up, until the rest is shown (`GoKnownLengths.Appends.cs`). The length may be a variable or that of another array as well, `w[i] = t` in a loop up to `len(table)` for `w := make([]uint8, len(table))`; a list that only gets longer keeps the elements it was made with, so one store that may append leaves the others below its first length alone; and what a function returns is as long as the expression it makes it with says of the arguments, `nulls(n)` (#4432, `GoKnownLengths.Bounds.cs`). A list with one name in the function that makes it is no other list, whatever else grows. `GoKnownLengths` runs in front of the second `GoDecidedConditions`, which leaves out what the answer switches off, and is part of [O0008](../optimizations/O0008-range-and-known-bits-simplification.md): off by `--opt none` |
 | clamp of a floating-point number to the range of an integer type (#3670) | one saturating conversion: `plyFloatToUint8Sat(x)` for `(byte)Math.Clamp(x, 0, 255)` and `(byte)Math.Clamp((int)x, 0, 255)`, `plyFloatToUint8Sat(float64(x*255.0) + 0.5)` for `(byte)(Math.Clamp(x, 0, 1) * 255 + 0.5)`. The bounds are carried through roundings, constants added or subtracted, positive factors and conversions, each rounded as its step rounds; a clamp whose bounds are not exactly the limits of a type in the end stays, as does a conversion that traps. `GoSaturatedClamps` runs in front of `GoKnownBounds` and is part of [O0008](../optimizations/O0008-range-and-known-bits-simplification.md): off by `--opt none` |
 | condition that is a constant (#3113) | not written, nor what it switches off: `if (!this.buffer)` of a buffer that always is there, `typeof x === "string"` of an array, a comparison of two numbers. `GoDecidedConditions` runs over every function in front of the legalization and of the writer; `x && false` stays where `x` calls or may trap; the branch taken is a block of its own only where a variable it declares has a namesake in the function. Part of [O0005](../optimizations/O0005-dead-code-elimination.md): off by `--opt none` and `--disable-opt O0005` |
 | kind of a text that may be missing, a test asked twice (#4034) | `if t0 == nil \|\| *t0 == ""` for `!name \|\| typeof name !== "string"`: a choice between constant texts compared with one is the condition of the choice, and a test for `nil` or of equality is not asked on the right of `&&` or `\|\|` where the left has answered it. Only between sides that call and store nothing; `GoDecidedConditions.Answers.cs`, switched with #3113 |
@@ -192,7 +192,14 @@ write `x`, `a[i] op= y` where `y` writes nothing (#3044); what is narrowed or jo
 are not associative. What the writer names for a second use that is gone is written into the one store behind it, value, index
 and slice (#4176, `Passes/GoStoredValues.cs`): `w[p] += mx` for `t := w[p] + mx` and `w[p] = t`. The value of a call keeps its
 name where the call could move the place, `t := g(y)`, `(*l)[k] = t`, since Go leaves the order of calls and the variables
-beside them open. A variable without a first value, `var t *string`, which for one the IR only binds inside an
+beside them open. A value any other statement reads once, right behind it, stands there too (#4416, `Passes/GoReadOnce.cs`,
+behind the passes that make lists slices): `temp := slices.Clone(right)`, `return concat(a, b)`,
+`for _, b := range blocks(x)`, `h.W = new(slices.Clone(w))` for `&t`. It does where each other part of the statement reads
+only what no call can write and cannot panic, or the value does, or neither writes anything, or both are calls and the
+part stands behind the value. A conversion, `len` and `append` are no calls: the go compiler reads the field of
+`float64(h.U) + h.next()` behind the call. Of a function of the package and a read that may panic the first stays first, and so
+does an argument in front of a receiver that may be `nil`; behind `&&` and `||` stands only what neither writes nor panics. A constant, a product
+beside a sum, which Go may round once, the receiver of a method and what is sliced keep their name. A variable without a first value, `var t *string`, which for one the IR only binds inside an
 expression stands at the top of the function, is declared with the value it gets, `t := a.Name`, where that assignment
 is the first statement to name it and stands among the same ones
 (#3949, `Passes/GoLateDeclarations.cs`), or in the one arm, clause or loop that names it; behind any other first use
@@ -695,6 +702,15 @@ the length it asks for. An end the program is only given does not count - all of
 loop may panic long before that end - nor does a constant above 65536 elements, or more than 256 for one of a length. A slice with one more append under a
 condition, or whose address a function or a variable is given, is made without a capacity, and so is one with a single
 append, which allocates once by itself.
+A loop may count down as well (#4437), from a constant or from the last element of what exists: the four bits of
+`for j := int32(3); j >= 0; j--` in each of eight passes are `make([]uint8, 0, 32)`.
+
+`make` gives zeros, so none are stored behind it (#4437, `Passes/GoZeroFills.cs`, over the finished tree):
+
+| Go before | Go after | where |
+| --- | --- | --- |
+| `l := make([]bool, n)`, `for i := int32(0); i < n; i++ { l[i] = false }` | `l := make([]bool, n)` | the loop does nothing else, ends at the length or before it, and the value is the zero value of a type that is known; a loop that may end behind the slice panics and stays |
+| `r := make([][]uint8, 0, 16)`, `for i := int32(0); i < 16; i++ { r = append(r, nil) }` | `r := make([][]uint8, 16)` | the loop appends one zero value in each pass, as often as there is room |
 
 A copy between the two is left out where nobody needs it (#3906, `Passes/GoIdleCopies.cs`, over the finished tree):
 
@@ -723,7 +739,14 @@ the passes that make lists slices and arrays):
 back; `part0` has the same body with `r = l[i:j:len(l)]`, so its bounds and its panics are the same. Where nobody needs
 the copy any more, `slice0` itself gives the part, and there is no `part0`. The elements are
 numbers, strings or `bool`. A slice that one variable of the function holds alone is written by its name; for any other
-every store counts, also of a called function, but for one into a slice made since. Two parameters may be one slice.
+every store into elements of its type counts, also of a called function, but for one into a slice made since. Two
+parameters may be one slice.
+
+A store changes elements of one type (#4426, `Passes/GoStoredTypes.cs`): `d.words[0] ^= 1` leaves every `[]uint8` as it is,
+since the output has no `unsafe`. The type is read off the declarations by name. Where two that have the name differ, or
+none is found, the store may change anything, as do one into a struct or a pointer, a function that is a value, a closure
+and a generic function. An array of a function that is neither sliced nor pointed to is no memory of a slice. What
+`new(x)` leads to is held like `x`: `block := new(slice0(data, i, i+8))` is a pointer to the part under the same rules.
 
 ## Indexes
 

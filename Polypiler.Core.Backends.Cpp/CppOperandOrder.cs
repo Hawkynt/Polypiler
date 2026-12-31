@@ -141,7 +141,7 @@ internal sealed class CppOperandOrder {
     this._held.AddRange(front.OfType<IrDeclare>().Select(declare => declare.Local));
     into.AddRange(front);
     // x = 2 * ++x and x = 2 * (x = y) are in order, but gcc warns of them (-Wsequence-point).
-    if (statement is IrAssign { Local: var local } && Assigns(rewritten[0], local)) {
+    if (statement switch { IrAssign { Local: var local } => Assigns(rewritten[0], local), IrGlobalAssign { Global: var global } => Steps(rewritten[0], global), _ => false }) {
       var value = this.Hold(rewritten[0], into);
       this._held.Add(value.Local);
       rewritten = [value];
@@ -387,6 +387,9 @@ internal sealed class CppOperandOrder {
   /// <param name="expression">The expression.</param>
   /// <param name="local">The variable.</param>
   public static bool Assigns(IrExpr expression, IrLocal local) => IrTree.Nodes(expression).Any(node => Written(node) == local);
+
+  /// <summary>Whether an expression steps a global itself, not by a call.</summary>
+  private static bool Steps(IrExpr expression, IrGlobal global) => IrTree.Nodes(expression).Any(node => node is IrStep { Target: IrGlobalRef { Global: var stepped } } && ReferenceEquals(stepped, global));
 
   /// <summary>The variable a node of an expression assigns itself.</summary>
   private static IrLocal? Written(IrExpr node) => node switch {

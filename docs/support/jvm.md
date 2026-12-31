@@ -37,7 +37,7 @@ closures/lambdas, which keep the variable of their pass of a loop and of their e
 statements inside an expression in place,
 without a closure (#2953),
 parameters passed by `ref`,
-`out` and `in` as [an array and an index](../reference/storage-references.md#frontends-and-backends) (#3104),
+`out` and `in` as [an array and an index](../reference/storage-references.md#frontends-and-backends) (#3104), a span as an object that holds it (#4476),
 a local span over new memory as the array itself (#3736),
 a view that may be null as [a reference to its class](../architecture/BACKENDS.md#views-in-the-jvm-backend) (#4110, #4256),
 the text a source gives the objects of a class, as Kotlin's data classes and errors with a name have one, as its `toString()` (#4396),

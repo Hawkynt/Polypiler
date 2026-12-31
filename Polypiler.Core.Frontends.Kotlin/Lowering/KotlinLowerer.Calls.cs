@@ -665,6 +665,11 @@ internal sealed partial class KotlinLowerer {
         && (primitive.IsNumeric || primitive.IsString || primitive == IrType.Bool))
       return this.Text(raw, member);
 
+    // hashCode() and contentHashCode() are functions of Any? and of DoubleArray?: 0 for null (#3514).
+    if (!member.Safe && arguments.Count == 0 && call.Trailing is null && raw.Type is { IsOptional: true, Underlying: { } hashed }
+        && (member.Name == "hashCode" && (hashed.IsFloat || hashed.IsString) || member.Name == "contentHashCode" && hashed is { IsArray: true, Element.IsFloat: true }))
+      return new IrCall(this.NullableHash(member.Name, raw.Type), IrType.I32, [raw]);
+
     var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
     if (this.ResultValue(receiver.Type) is not null)
       return this.ResultCall(receiver, member, call, expected);
@@ -695,6 +700,7 @@ internal sealed partial class KotlinLowerer {
         "isFinite" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.IsFinite, IrType.Bool, [receiver]),
         "toRawBits" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.FloatBits, type == IrType.F64 ? IrType.I64 : IrType.I32, [receiver]),
         "toBits" when arguments.Count == 0 => this.CanonicalBits(receiver),
+        "hashCode" when arguments.Count == 0 => this.FloatHash(receiver),
         _ => this.FloatMethod(member.Name, receiver, arguments, call)
       };
 
@@ -817,6 +823,47 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Scalar, call, $"the member '{name}' of a {type} is outside the imported subset");
     }
   }
+
+  /// <summary>
+  /// <c>hashCode()</c> of a <c>Float</c> or a <c>Double</c> as the JVM computes it (#3514): <c>floatToIntBits</c>, and of a
+  /// <c>Double</c> the bits of <c>doubleToLongBits</c> folded, <c>bits xor (bits ushr 32)</c> - every NaN the canonical one.
+  /// A function of the module each, so that the operands before the call are read before the receiver.
+  /// </summary>
+  private IrExpr FloatHash(IrExpr receiver)
+    => new IrCall(receiver.Type == IrType.F32 ? this.SingleHash() : this.DoubleHash(), IrType.I32, [receiver]);
+
+  /// <summary>The function of <c>hashCode()</c> or <c>contentHashCode()</c> of a nullable value: 0 for null, else the value's hash.</summary>
+  private string NullableHash(string name, IrType type) => this.Helper($"{name} {type.Underlying} or null", IrType.I32, [new IrLocal("value", type)], parameters => {
+    var value = new IrLocalRef(parameters[0]);
+    var present = new IrUnwrap(value) { IsTested = true };
+    var hash = type.Underlying! switch {
+      { IsArray: true } array => new IrCall(this.ArrayContentHash(array), IrType.I32, [present]),
+      { IsString: true } => new IrCall(this.StringHash(), IrType.I32, [present]),
+      _ => this.FloatHash(present)
+    };
+    return [new IrReturn(new IrConditional(new IrIsNone(value), Integer(0), hash))];
+  });
+
+  /// <summary>The function of <c>Float.hashCode()</c>: the canonical bits.</summary>
+  private string SingleHash() => this.Helper("hashCode f32", IrType.I32, [new IrLocal("value", IrType.F32)], parameters => {
+    var value = new IrLocalRef(parameters[0]);
+    return [
+      new IrReturn(new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [value]),
+        new IrConst(IrType.I32, JavaFloatNaN), new IrIntrinsic(IrIntrinsicOp.FloatBits, IrType.I32, [value])))
+    ];
+  });
+
+  /// <summary>The function of <c>Double.hashCode()</c>: the canonical bits, their two halves combined by xor.</summary>
+  private string DoubleHash() => this.Helper("hashCode f64", IrType.I32, [new IrLocal("value", IrType.F64)], parameters => {
+    var bits = new IrLocal("bits", IrType.I64);
+    var value = new IrLocalRef(parameters[0]);
+    return [
+      new IrDeclare(bits, new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [value]),
+        new IrConst(IrType.I64, JavaDoubleNaN), new IrIntrinsic(IrIntrinsicOp.FloatBits, IrType.I64, [value]))),
+      new IrReturn(new IrConvert(IrType.I32, new IrBinary(IrBinaryOp.Xor, new IrLocalRef(bits),
+        new IrBinary(IrBinaryOp.ShiftRightLogical, new IrLocalRef(bits), new IrConst(IrType.I32, 32))), IrConversion.Wrap))
+    ];
+  });
 
   /// <summary>The bits of Java's NaN of a <c>Float</c>, <c>Float.NaN</c>: the canonical quiet NaN with the sign clear.</summary>
   private const long JavaFloatNaN = 0x7FC00000L;

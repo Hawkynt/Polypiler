@@ -13,22 +13,31 @@ public sealed partial class GoKnownLengths {
 
     private readonly HashSet<IrField> _fields = [];
     private readonly HashSet<IrType> _lists = [];
+    private readonly HashSet<IrType> _shortened = [];
     private bool _isAll;
 
     public void All() => this._isAll = true;
 
     public void Field(IrField field) => this._fields.Add(field);
 
-    public void List(IrType list) => this._lists.Add(list);
+    public void List(IrType list, bool isGrowth) {
+      this._lists.Add(list);
+      if (!isGrowth)
+        this._shortened.Add(list);
+    }
 
     public void Add(Changes other) {
       this._isAll |= other._isAll;
       this._fields.UnionWith(other._fields);
       this._lists.UnionWith(other._lists);
+      this._shortened.UnionWith(other._shortened);
     }
 
     /// <summary>Whether what a place holds may be another array or list, or a list of another length.</summary>
     public bool Reach(IrField? field, IrType type) => this._isAll || (field is not null && this._fields.Contains(field)) || this._lists.Contains(type);
+
+    /// <summary>Whether a list of a type may lose elements.</summary>
+    public bool Shorten(IrType type) => this._isAll || this._shortened.Contains(type);
 
   }
 
@@ -109,7 +118,7 @@ public sealed partial class GoKnownLengths {
         break;
       case IrCollection when this.Resized(node) is { } list:
         if (list is not IrLocalRef read || !this._owned.Of(function).Contains(read.Local))
-          changes.List(list.Type);
+          changes.List(list.Type, IsGrowth(node));
 
         break;
       // None takes any of these today; one that does may do anything with it.

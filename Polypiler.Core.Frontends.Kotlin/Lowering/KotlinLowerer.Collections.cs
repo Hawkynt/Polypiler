@@ -91,6 +91,11 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Type, at, $"a {Spelled(type)} of nullable elements is outside the imported subset");
 
     var key = type.Key ?? (type.IsList ? null : type.Element);
+    if (key is not null && this._declaredKeys is { } pending && this.DataClassOf(key) is not null) {
+      pending.Add((type, at));
+      return type;
+    }
+
     if (key is not null && !this.IsPlainKey(key))
       throw Refuse(KotlinFrontend.Type, at, $"a {Spelled(type)} of keys of the type {Spelled(key)}, which Kotlin compares by equals and hashCode as the translated code does not, is outside the imported subset");
 
@@ -99,9 +104,53 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// Whether two values of a type are equal as a key of a set or a map of the IR when they are equal as Kotlin's equals and hashCode say:
-  /// not a range, which Kotlin compares by its ends and the IR by identity (#4328).
+  /// a data class, a pair or a triple too, which the IR compares by its value equality (#2817), unless it declares an equality of its own,
+  /// is a MatchGroup, whose class has no value (#3865), or has a property its equality does not compare as Kotlin's does.
   /// </summary>
-  private bool IsPlainKey(IrType type)
+  private bool IsPlainKey(IrType type) => this.IsPlainKey(type, []);
+
+  private bool IsPlainKey(IrType type, HashSet<IrType> visiting) {
+    if (this.IsPlainElement(type))
+      return true;
+
+    if (!type.IsObject || this.DataClassOf(type) is not { } data || this.HasOwnEquality(type) || this.IsGroup(type))
+      return false;
+
+    // A data class that holds itself, through a nullable property, is compared by the fields of each level.
+    return !visiting.Add(type) || data.Fields.All(field => this.IsPlainPart(field.Type, visiting));
+  }
+
+  /// <summary>
+  /// Whether the equality of a data class (<see cref="Same"/>) compares a property of a type as Kotlin does: a range by its ends (#4328),
+  /// a collection by its elements; not an object of a type above a data class, which is compared by identity.
+  /// </summary>
+  private bool IsPlainPart(IrType type, HashSet<IrType> visiting) => type switch {
+    { IsOptional: true } => this.IsPlainPart(type.Underlying!, visiting),
+    { IsCollection: true } => (type.Key is null || this.IsPlainPart(type.Key, visiting)) && this.IsPlainPart(type.Element!, visiting),
+    { IsObject: true } => this.IsProgression(type) || !this.IsAboveDataClass(type) && this.IsPlainKey(type, visiting),
+    _ => true
+  };
+
+  /// <summary>Whether a class below a type is a data class, whose objects Kotlin compares by value and hashes by their properties.</summary>
+  private bool IsAboveDataClass(IrType type)
+    => this._byType.Keys.Any(declared => IrType.Object(declared) is var below && below != type && below.IsAssignableTo(type) && this.DataClassOf(below) is not null);
+
+  /// <summary>
+  /// The collections keyed by a data class that a declaration names before every class has its fields, checked by
+  /// <see cref="CheckDeclaredKeys"/> once they do; <see langword="null"/> from then on.
+  /// </summary>
+  private List<(IrType Collection, KNode At)>? _declaredKeys = [];
+
+  /// <summary>Refuses the keys of the collections the declarations named that the IR does not compare as Kotlin does.</summary>
+  private void CheckDeclaredKeys() {
+    var declared = this._declaredKeys!;
+    this._declaredKeys = null;
+    foreach (var (collection, at) in declared)
+      this.Guard(at, () => this.Checked(collection, at));
+  }
+
+  /// <summary>Whether the IR's search of a list (<see cref="IrCollectionOp.ListIndexOfEquals"/>), which compares objects by identity, finds a value as Kotlin's <c>equals</c> does.</summary>
+  private bool IsPlainElement(IrType type)
     => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.HasOwnEquality(type) && !this.IsJavaFile(type) && !this.IsByteBuffer(type) && !this.IsJavaProperties(type) && !this.IsByteOrder(type) && !this.IsCharset(type) && !this.IsStringBuilder(type)
       && !this.IsProgression(type);
 
@@ -473,7 +522,7 @@ internal sealed partial class KotlinLowerer {
   private IrExpr Distinct(IrExpr source) {
     var element = source.Type.Element!;
     var target = IrType.List(element);
-    if (this.IsPlainKey(element))
+    if (this.IsPlainElement(element))
       return this.Copy(this.Copy(source, IrType.Set(element, MapOrder.Insertion)), target);
 
     var made = new IrLocal("made", target);
@@ -585,9 +634,9 @@ internal sealed partial class KotlinLowerer {
     return MapOrder.Insertion;
   }
 
-  /// <summary>Whether instances of a class are hashed by their identity: no data class, pair or triple, and no class of its hierarchy overrides <c>hashCode</c>.</summary>
+  /// <summary>Whether instances of a class are hashed by their identity: no data class, pair or triple, nor a class above one, and no class of its hierarchy overrides <c>hashCode</c>.</summary>
   private bool IdentityHashed(IrType key, IrClassType owner)
-    => this.DataClassOf(key) is null && !(this.ContainerOf(key) is { } container && this.IsTuple(container))
+    => this.DataClassOf(key) is null && !this.IsAboveDataClass(key) && !(this.ContainerOf(key) is { } container && this.IsTuple(container))
       && !Hierarchy(owner).Any(type => type.Methods.Any(method => method.Name == "hashCode"));
 
   private static IEnumerable<IrClassType> Hierarchy(IrClassType type) {
@@ -604,7 +653,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private IrExpr IndexOf(IrExpr list, IrExpr value) {
     var element = list.Type.Element!;
-    if (this.IsPlainKey(element))
+    if (this.IsPlainElement(element))
       return new IrCollection(IrCollectionOp.ListIndexOfEquals, IrType.I32, [list, value]);
 
     var name = this.Helper($"indexOf {list.Type}", IrType.I32, [new IrLocal("list", list.Type), new IrLocal("value", element)], parameters => {

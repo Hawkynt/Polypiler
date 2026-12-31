@@ -100,6 +100,7 @@ public static partial class CppEmitter {
       var ns = this._namespace = CppNaming.Namespace(module.Name, this._options.Namespace);
 
       this._tables = new(module);
+      this._variants = new(module);
       this._forms = CppForms.Of(module, this._tables);
       this._carried = new(module, this._forms, this._exceptions);
       this._isWide = CppTextUnits.IsWide(module, this._carried);
@@ -680,7 +681,13 @@ public static partial class CppEmitter {
         case IrTypeKind.Object:
           if (type.ClassType is { } cls && IrExceptionClass.IsException(cls))
             return this.HeldException(cls, inHeader);
-          // A class the module does not declare - the root object of the dynamic type's references (#1901) - has no C++ class.
+          // A reference of any class, as the dynamic type holds it.
+          if (type == IrVariants.RootObjectType) {
+            includes.Add("<memory>");
+            return "std::shared_ptr<void>";
+          }
+
+          // A class the module does not declare has no C++ class.
           if (!this._typeNames.TryGetValue(type.Declaration!, out var declared)) {
             this.ReportUnsupportedType(type);
             return "int";
@@ -728,6 +735,8 @@ public static partial class CppEmitter {
           return $"PlyMemory<{(CppReadViews.IsReadOnly(type) ? "const " : "")}{Qualified(type, this.CppType(type.Element!, inHeader))}>";
         case IrTypeKind.Pointer:
           return $"{Qualified(type, this.CppType(type.Element!, inHeader))}*";
+        case IrTypeKind.Variant:
+          return this.VariantType(inHeader);
         case IrTypeKind.Union:
           // A closed union (#1603) is std::variant of its members in their order: the tag is the index, so two members of one C++ type stay apart.
           includes.Add("<variant>");

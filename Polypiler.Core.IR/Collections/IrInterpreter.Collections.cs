@@ -23,9 +23,9 @@ public static partial class IrInterpreter {
   /// map drops every slot, as .NET resets its count, and one of an insertion-ordered map empties them,
   /// so that a live loop goes on to the keys inserted after it.
   /// </summary>
-  private sealed class TableValue(MapOrder order) {
+  private sealed class TableValue(MapOrder order, KeyEquality keys) {
 
-    private readonly Dictionary<object, int> _index = new(KeyEquality.Default);
+    private readonly Dictionary<object, int> _index = new(keys);
     private readonly Stack<int> _free = [];
 
     public List<Entry?> Slots { get; } = [];
@@ -226,19 +226,35 @@ public static partial class IrInterpreter {
   /// <summary>
   /// The equality of keys: integers, truth values and strings by value, references by identity, and
   /// floating-point numbers by <c>Equals</c>, under which every NaN is one key and <c>-0</c> is <c>+0</c>.
+  /// An object of a class with a value equality (<see cref="IrClassType.Equality"/>, #2817) is equal to
+  /// another of its class that the equality calls equal; it hashes by the class's <see cref="IrClassType.Hash"/>,
+  /// or else by the values of its <see cref="IrClassType.EqualityFields"/>, which equal objects share.
   /// </summary>
-  private sealed class KeyEquality : IEqualityComparer<object> {
+  private sealed class KeyEquality(Machine machine) : IEqualityComparer<object> {
 
-    public static KeyEquality Default { get; } = new();
+    public new bool Equals(object? x, object? y) {
+      if (x is Instance first && y is Instance second && first.Type.Equality is { } equality)
+        return ReferenceEquals(first, second) || first.Type == second.Type && (bool)machine.Call(equality, [first, second])!;
 
-    public new bool Equals(object? x, object? y) => x is Instance || y is Instance || x is NullReference || y is NullReference ? ReferenceEquals(x, y) : object.Equals(x, y);
+      return x is Instance || y is Instance || x is NullReference || y is NullReference ? ReferenceEquals(x, y) : object.Equals(x, y);
+    }
 
     public int GetHashCode(object value) => value switch {
       double number => double.IsNaN(number) ? -1 : number == 0 ? 0 : number.GetHashCode(),
       float number => float.IsNaN(number) ? -1 : number == 0 ? 0 : number.GetHashCode(),
+      Instance { Type.Hash: { } hash } instance when instance.Type.Equality is not null => unchecked((int)System.Convert.ToInt64(machine.Call(hash, [instance]))),
+      Instance { Type.Equality: not null } instance => this.FieldHash(instance),
       Instance or NullReference => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value),
       _ => value.GetHashCode()
     };
+
+    private int FieldHash(Instance instance) {
+      var hash = 17;
+      foreach (var field in instance.Type.EqualityFields)
+        hash = unchecked(hash * 31 + this.GetHashCode(instance.Fields[ObjectPosition(field, IrType.Object(instance.Type))]));
+
+      return hash;
+    }
 
   }
 
@@ -268,6 +284,12 @@ public static partial class IrInterpreter {
 
   private sealed partial class Machine {
 
+    /// <summary>The equality of the keys of the maps and sets, made at the first one.</summary>
+    private KeyEquality? _keys;
+
+    /// <summary>A function of the program called by its name, as a key's equality or hash calls it.</summary>
+    public object? Call(string function, object[] arguments) => this.Invoke(program.Functions[function], arguments);
+
     /// <summary>An operation on a collection; <see langword="null"/> for one without a value.</summary>
     private object Collection(IrCollection operation, Frame frame) {
       var arguments = operation.Arguments.Select(argument => this.Evaluate(argument, frame)).ToArray();
@@ -293,7 +315,7 @@ public static partial class IrInterpreter {
 
           return listed;
         case IrCollectionOp.MapNew or IrCollectionOp.SetNew:
-          return new TableValue(operation.Type.Order) {
+          return new TableValue(operation.Type.Order, this._keys ??= new KeyEquality(this)) {
             Java = operation.Type.Order == MapOrder.JavaHash ? new JavaTable(operation.Type.Key ?? operation.Type.Element!, System.Convert.ToInt64(arguments[0])) : null
           };
         case IrCollectionOp.ListCount:

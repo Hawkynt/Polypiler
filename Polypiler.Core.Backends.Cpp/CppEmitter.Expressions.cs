@@ -60,6 +60,7 @@ public static partial class CppEmitter {
         IrNull => "nullptr",
         IrMethodCall methodCall => this.EmitMethodCall(methodCall),
         IrReferenceEquals refEq when IsHeldApart(refEq.Left.Type) => this.EmitSame(refEq.Left, refEq.Right),
+        IrReferenceEquals { Left: not IrNull, Right: not IrNull, Left.Type.IsFunction: true } functions => this.EmitSameFunction(functions),
         IrReferenceEquals refEq => $"({CppText.Operand(this.EmitExpr(refEq.Left))} == {CppText.Operand(this.EmitExpr(refEq.Right))})",
         IrNone none => $"{this.TypeOf(none)}{{}}",
         IrSome some => this.EmitSome(some),
@@ -85,6 +86,9 @@ public static partial class CppEmitter {
         IrUnionOf made => $"{this.TypeOf(made)}(std::in_place_index<{made.Member}>, {this.EmitAlone(made.Value)})",
         IrUnionTagOf tag => this.EmitUnionTag(tag),
         IrUnionValue value => this.EmitUnionValue(value),
+        IrVariantOf made => this.EmitVariantOf(made),
+        IrVariantTagOf tag => this.EmitVariantTag(tag),
+        IrVariantValue value => this.EmitVariantValue(value),
         IrHost operation => this.EmitHost(operation),
         _ => this.ReportUnsupportedConstruct(expression.GetType().Name)
       };
@@ -149,7 +153,7 @@ public static partial class CppEmitter {
       if (IsDividedByConstant(binary))
         return this.EmitDivision(binary);
 
-      if (this.EmitAnswer(binary) is { } answer)
+      if ((this.EmitKindTest(binary) ?? this.EmitAnswer(binary)) is { } answer)
         return answer;
 
       var (left, right) = this.EmitPair(binary);

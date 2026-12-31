@@ -286,6 +286,7 @@ public sealed class CppListLengthTests {
       Tested(Between(R(N), new IrExprStmt(new IrStep(R(N), true, true, false))));
       Tested(Between(R(N), new IrAssign(X, R(Y))));
       Tested(Between(global, new IrGlobalAssign(Total, I(9))));
+      Tested(Between(global, new IrExprStmt(new IrStep(global, false, true, false))));
       Tested(Between(global, Call("counts")));
       Tested(Between(new IrArrayLength(R(A)), new IrAssign(A, new IrNewArray(Row, I(9)))));
       Tested(Between(Count(Y), Do(IrCollectionOp.ListAdd, R(Y), I(1))));
