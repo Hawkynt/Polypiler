@@ -350,7 +350,13 @@ and a call goes through one `PlyCall<n>` per shape of signature,
 a `SELECT CASE` on the tag that raises error 91 for `null`.
 A closure copies what it captures,
 so a lambda that captures a variable something assigns (#3774) or an array is refused by name,
-and so is a function value in the signature of a public function or one that takes or returns an array.
+and so is a function value in the signature of a public function.
+An array a function value takes or returns is a handle (#3781),
+a `LONG` that `PlyCall<n>` passes on,
+so the function called writes the caller's array;
+a table or a global,
+which PowerBASIC keeps as a native array,
+is passed as a copy and refused by name where the program writes elements of it or of what the function takes.
 Lists (#2546) are handles too:
 a table of sequences holds each list's start,
 count,
@@ -416,6 +422,9 @@ a loop or a new array (#3587):
 `ToArray` a copy of the part,
 each part tested as `AsSpan` tests it;
 an array that a call in the operation may replace in its field is held first.
+`ToArray` also takes a view of an element of an array or a list such a name holds,
+`rows[i]`,
+which is held first (#3781).
 A regular expression that tests one character class - `^[...]*$`,
 `^[...]+$`,
 `^[...]{n,}$` or a class anywhere,

@@ -22,7 +22,7 @@ public sealed class CppReferenceSteps : IDisposable {
 
   public void Dispose() => Directory.Delete(this._folder, true);
 
-  private void Write(string members) => File.WriteAllText(Path.Combine(this._folder, "Refs.cs"), $"public static class Refs {{\n{members}\n}}\n");
+  private void Write(string members, string usings = "") => File.WriteAllText(Path.Combine(this._folder, "Refs.cs"), $"{usings}public static class Refs {{\n{members}\n}}\n");
 
   [Given(@"^the C# file that reads bytes with a position passed by ref$")]
   public void TheReader() => this.Write("""
@@ -39,6 +39,24 @@ public sealed class CppReferenceSteps : IDisposable {
   [Given("^the C# file that passes an element of an array of bool by ref$")]
   public void TheBits() => this.Write("""
       public static bool F(int n) { var a = new bool[n]; Turn(ref a[0]); return a[0]; }
+      private static void Turn(ref bool x) { x = !x; }
+    """);
+
+  [Given("^the C# file that mixes two elements of a span passed by ref$")]
+  public void TheSpan() => this.Write("""
+      public static int F(byte[] d) { System.Span<int> s = new int[] { d[0], d[1] }; Mix(ref s[0], ref s[1]); return s[0] * 10 + s[1]; }
+      private static void Mix(ref int x, ref int y) { x += y; y = x + 1; }
+    """);
+
+  [Given("^the C# file that replaces the array behind a span while a reference to its element is held$")]
+  public void TheReplacedSpan() => this.Write("""
+      public static int F(byte[] d) { var a = new int[] { d[0], d[1] }; return Swap(ref a.AsSpan()[0], ref a) * 10 + a.Length; }
+      private static int Swap(ref int x, ref int[] a) { a = new int[] { 0, 0, 0 }; x += 5; return x; }
+    """, "using System;\n");
+
+  [Given("^the C# file that passes an element of a span of bool by ref$")]
+  public void TheSpanOfBits() => this.Write("""
+      public static bool F(int n) { System.Span<bool> a = new bool[n]; Turn(ref a[0]); return a[0]; }
       private static void Turn(ref bool x) { x = !x; }
     """);
 

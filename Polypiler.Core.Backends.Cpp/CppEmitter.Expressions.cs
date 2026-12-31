@@ -34,7 +34,7 @@ public static partial class CppEmitter {
         IrConst constant => this.FormatScalarConstant(constant.Type, constant.Value),
         IrStrConst str when this.IsUtf8(str) => this.EmitStringLiteral(Utf8Bytes(str.Value)),
         IrStrConst str => this.EmitStringLiteral(str.Value),
-        IrConstRef constRef => this._constNames[constRef.Constant],
+        IrConstRef constRef => this.NameOf(constRef.Constant),
         IrLocalRef localRef => this.EmitLocalRef(localRef),
         IrRefLoad load => this.LocalName(load.Reference),
         IrGlobalRef globalRef => this._globalNames[globalRef.Global],
@@ -60,6 +60,7 @@ public static partial class CppEmitter {
         IrNull => "nullptr",
         IrMethodCall methodCall => this.EmitMethodCall(methodCall),
         IrReferenceEquals refEq when IsHeldApart(refEq.Left.Type) => this.EmitSame(refEq.Left, refEq.Right),
+        IrReferenceEquals { Left: not IrNull, Right: not IrNull, Left.Type.IsFunction: true } functions => this.EmitSameFunction(functions),
         IrReferenceEquals refEq => $"({CppText.Operand(this.EmitExpr(refEq.Left))} == {CppText.Operand(this.EmitExpr(refEq.Right))})",
         IrNone none => $"{this.TypeOf(none)}{{}}",
         IrSome some => this.EmitSome(some),
@@ -85,6 +86,9 @@ public static partial class CppEmitter {
         IrUnionOf made => $"{this.TypeOf(made)}(std::in_place_index<{made.Member}>, {this.EmitAlone(made.Value)})",
         IrUnionTagOf tag => this.EmitUnionTag(tag),
         IrUnionValue value => this.EmitUnionValue(value),
+        IrVariantOf made => this.EmitVariantOf(made),
+        IrVariantTagOf tag => this.EmitVariantTag(tag),
+        IrVariantValue value => this.EmitVariantValue(value),
         IrHost operation => this.EmitHost(operation),
         _ => this.ReportUnsupportedConstruct(expression.GetType().Name)
       };
@@ -149,7 +153,7 @@ public static partial class CppEmitter {
       if (IsDividedByConstant(binary))
         return this.EmitDivision(binary);
 
-      if (this.EmitAnswer(binary) is { } answer)
+      if ((this.EmitKindTest(binary) ?? this.EmitAnswer(binary)) is { } answer)
         return answer;
 
       var (left, right) = this.EmitPair(binary);
@@ -163,29 +167,36 @@ public static partial class CppEmitter {
     }
 
     /// <summary>
-    /// A comparison of the length of an array, a view or a list with zero as <c>empty()</c> or its negation (#3502);
+    /// A comparison of a length with zero as <c>empty()</c> or its negation (#3502), with or without a sign;
     /// <see langword="null"/> for any other. A <c>size()</c> cast to 32 bits lets g++ warn of a length of 2^32.
     /// </summary>
     private string? EmitEmpty(IrBinary binary) {
-      var (length, isEmpty) = binary switch {
-        { Op: IrBinaryOp.Equal, Left: var left, Right: IrConst { Value: 0 } } => (left, true),
-        { Op: IrBinaryOp.Equal, Left: IrConst { Value: 0 }, Right: var right } => (right, true),
-        { Op: IrBinaryOp.NotEqual or IrBinaryOp.Greater, Left: var left, Right: IrConst { Value: 0 } } => (left, false),
-        { Op: IrBinaryOp.NotEqual or IrBinaryOp.Less, Left: IrConst { Value: 0 }, Right: var right } => (right, false),
+      var (length, isEmpty) = (binary.Op, IsZero(binary.Left), IsZero(binary.Right)) switch {
+        (IrBinaryOp.Equal, _, true) => (binary.Left, true),
+        (IrBinaryOp.Equal, true, _) => (binary.Right, true),
+        (IrBinaryOp.NotEqual or IrBinaryOp.Greater, _, true) => (binary.Left, false),
+        (IrBinaryOp.NotEqual or IrBinaryOp.Less, true, _) => (binary.Right, false),
         _ => (null, false)
       };
-      var container = length switch {
-        IrArrayLength measured => this.EmitHeld(measured.Array),
-        IrIntrinsic { Op: IrIntrinsicOp.ViewLength } measured => this.EmitHeld(measured.Arguments[0]),
-        IrCollection { Op: IrCollectionOp.ListCount } counted => this.EmitCollectionArguments(counted)[0],
-        _ => null
-      };
-      if (container is null)
+      if (length is null || this.EmitMeasured(Unsigned(length) ?? length) is not { } container)
         return null;
 
       var test = CppText.Member(container, "empty()");
       return isEmpty ? test : CppText.Not(test);
     }
+
+    private static bool IsZero(IrExpr value) => (Unsigned(value) ?? value) is IrConst { Value: 0 };
+
+    /// <summary>What a conversion to 32 bits without a sign converts, which keeps every length; <see langword="null"/> for any other expression.</summary>
+    private static IrExpr? Unsigned(IrExpr value) => value is IrConvert { Type.Kind: IrTypeKind.U32, Operand: var converted } && converted.Type.Kind == IrTypeKind.I32 && IsWrapping(value) ? converted : null;
+
+    /// <summary>What a length is the one of: an array, a text, a view or a list; <see langword="null"/> where the expression is none.</summary>
+    private string? EmitMeasured(IrExpr length) => length switch {
+      IrArrayLength measured => this.EmitHeld(measured.Array),
+      IrIntrinsic { Op: IrIntrinsicOp.ViewLength or IrIntrinsicOp.StrLength } measured => this.EmitHeld(measured.Arguments[0]),
+      IrCollection { Op: IrCollectionOp.ListCount } counted => this.EmitCollectionArguments(counted)[0],
+      _ => null
+    };
 
     /// <summary>
     /// An expression whose operands are held where it stands (<see cref="CppOperandOrder"/>): a lambda called
@@ -277,6 +288,11 @@ public static partial class CppEmitter {
     private string EmitConvert(IrConvert convert) {
       if (convert.Type.IsBigInt || convert.Operand.Type.IsBigInt)
         return this.EmitBigConvert(convert);
+      // An integer of 32 bits is a double without a change: the literal says it.
+      if (convert is { Type: var real, Operand: IrConst { Type: { IsInteger: true, IsEnum: false, Bits: <= 32 }, Value: var given } } && real == IrType.F64)
+        return this.EmitExpr(new IrConst(real, IrOperators.Bits(real, given)));
+      if (convert.Type.Integral.Bits == 32 && IsWrapping(convert) && convert.Operand is IrConst { Type.IsEnum: false, Value: var number })
+        return FormatIntLiteral(convert.Type.Integral, unchecked((int)number));
       if (this._proven.Fits(convert))
         return this.EmitLossless(convert);
       if (IsWrapping(convert))
@@ -337,10 +353,27 @@ public static partial class CppEmitter {
       return $"std::array<{this.ElementTypeOf(made)}, {(text.Contains(">>", StringComparison.Ordinal) ? $"({text})" : text)}>";
     }
 
-    private string EmitNewArray(IrNewArray array) {
-      this.UseHelper(CppHelpers.NewArray);
-      var elemCpp = this.ElementTypeOf(array);
-      return $"{CppHelpers.NewArray}<{elemCpp}>({this.EmitAlone(array.Length)})";
+    private string EmitNewArray(IrNewArray array) => this.EmitNewArray(this.ElementTypeOf(array), array.Length);
+
+    /// <summary>A new array: the constructor of its vector where the length is never negative (#4444), which a helper tests elsewhere.</summary>
+    private string EmitNewArray(string element, IrExpr length, IrExpr? value = null) {
+      var filled = value is null ? "" : $", {this.EmitGiven(value)}";
+      this._sourceIncludes.Add("<vector>");
+      if (this.EmitMeasured(Unsigned(length) ?? length) is { } container)
+        return $"std::vector<{element}>({CppText.Member(container, "size()")}{filled})";
+      if (this._proven.IsLength(length))
+        return $"std::vector<{element}>({this.EmitAlone(length)}{filled})";
+
+      return $"{this.Helper(value is null ? CppHelpers.NewArray : CppHelpers.FilledArray)}<{element}>({this.EmitAlone(length)}{filled})";
+    }
+
+    /// <summary>Whether an expression makes an array of a length, of zeros or of another value.</summary>
+    private bool IsSized(IrExpr made) => CppFrameArrays.Zeros(made) is not null || (this.IsJoin(made) && IsFilled((IrCall)made));
+
+    /// <summary>The name of a constant of the module, which declares it.</summary>
+    private string NameOf(IrModuleConst constant) {
+      this._namedConstants.Add(constant);
+      return this._constNames[constant];
     }
 
     private string EmitArrayLength(IrArrayLength length) {
@@ -417,7 +450,8 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.ArrayFill:
           return this.EmitFill(intrinsic.Arguments[0], args[0], args[1]);
         case IrIntrinsicOp.ArrayClear:
-          return this.EmitFill(intrinsic.Arguments[0], args[0], this.DefaultValue(intrinsic.Arguments[0].Type.Element!, null));
+          var cleared = intrinsic.Arguments[0].Type.Element!;
+          return this.EmitFill(intrinsic.Arguments[0], args[0], cleared is { IsInteger: true, IsEnum: false } ? FormatIntLiteral(cleared.Integral, 0) : this.DefaultValue(cleared, null));
         case IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig: {
           this.UseHelper(CppHelpers.LoadEndian);
           var little = intrinsic.Op == IrIntrinsicOp.LoadLittle ? "true" : "false";
@@ -903,12 +937,12 @@ public static partial class CppEmitter {
     }
 
     /// <summary>The elements of a range as a new array; a vector a call has just made is taken as it is.</summary>
-    private string EmitCopy(IrIntrinsic copy, IrExpr range, string code) {
+    private string EmitCopy(IrExpr copy, IrExpr range, string code) {
       var element = this.ElementTypeOf(copy);
       this._sourceIncludes.Add("<vector>");
       if (IsNamed(range))
         return $"std::vector<{element}>({CppText.Member(code, "begin()")}, {CppText.Member(code, "end()")})";
-      if (CppForm.IsContainer(range.Type) && this.FormOf(range) is not { Length: not null })
+      if (CppForm.IsContainer(range.Type) && range.Type.Element == copy.Type.Element && this.FormOf(range) is not { Length: not null })
         return Made($"std::vector<{element}>", code);
 
       this.UseHelper(CppHelpers.ToVector);

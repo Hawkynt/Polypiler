@@ -400,7 +400,8 @@ public sealed class PerlEcmaOperationsTests {
     var module = new IrModule("Lowered", [
       new IrFunction("lowered", true, IrType.F64, [x], [n, t], Block(
         new IrDeclare(n, I(0)),
-        new IrReturn(Bin(IrBinaryOp.Add, new IrConvert(IrType.F64, R(x), IrConversion.Wrap), new IrConvert(IrType.F64, stepped, IrConversion.Wrap)))))
+        new IrReturn(new IrConditional(Bin(IrBinaryOp.Greater, new IrConvert(IrType.I32, R(x), IrConversion.Wrap), I(0)),
+          Bin(IrBinaryOp.Add, new IrConvert(IrType.F64, R(x), IrConversion.Wrap), new IrConvert(IrType.F64, stepped, IrConversion.Wrap)), new IrConvert(IrType.F64, R(x), IrConversion.Wrap)))))
     ]);
     var source = Legalized(module);
     Assert.That(source, Does.Contain("sub {"));

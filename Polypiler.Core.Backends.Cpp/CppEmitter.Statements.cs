@@ -64,10 +64,8 @@ public static partial class CppEmitter {
             if (this._frames.LengthOf(declare) is { } known) {
               text.Append(this.FrameArray(elemCpp, known)).Append(' ').Append(buf).Append("{};\n");
             } else {
-              this.UseHelper(CppHelpers.NewArray);
-              text.Append("std::vector<").Append(elemCpp).Append("> ").Append(buf)
-                .Append(" = ").Append(CppHelpers.NewArray).Append('<').Append(elemCpp).Append(">(")
-                .Append(this.EmitAlone(sa.Arguments[0])).Append(");\n");
+              var vector = $"std::vector<{elemCpp}>";
+              text.Append(vector).Append(' ').Append(buf).Append(Constructed(vector, this.EmitNewArray(elemCpp, sa.Arguments[0]))).Append(";\n");
             }
 
             if (sa.Type.IsPointer) {
@@ -92,6 +90,12 @@ public static partial class CppEmitter {
           }
 
           var type = this.TypeOf(declare.Local);
+          if (declare.Initializer is IrCall filled && this.IsFrameFill(filled) && !this._capturedLocals.Contains(declare.Local)) {
+            text.Append(pad).Append(unread).Append(type).Append(' ').Append(name).Append("{};\n")
+              .Append(pad).Append(name).Append(".fill(").Append(this.EmitGiven(this.FillOf(filled).Value)).Append(");\n");
+            break;
+          }
+
           var init = declare.Initializer is { } expr ? this.HeldValue(declare.Local, expr) : this.DefaultValue(declare.Local.Type, this._forms.Of(this.FunctionName, declare.Local));
           // std::make_shared names the type already.
           if (declare.Initializer is { } made && (IsNew(made) || this.IsJoin(made)) && this.FormOf(made) is { IsShared: true } && !this._capturedLocals.Contains(declare.Local))
@@ -101,6 +105,8 @@ public static partial class CppEmitter {
             text.Append(pad).Append("auto ").Append(name).Append(" = std::make_shared<").Append(type).Append(">(").Append(CppText.Alone(init)).Append(");\n");
           } else if (declare.Initializer is { } zeros && CppFrameArrays.Zeros(zeros) is not null && this.FormOf(zeros) is { Length: not null }) {
             text.Append(pad).Append(unread).Append(this.FrameTypeOf(zeros)).Append(' ').Append(name).Append("{};\n");
+          } else if (declare.Initializer is { } sized && this.IsSized(sized)) {
+            text.Append(pad).Append(unread).Append(type).Append(' ').Append(name).Append(Constructed(type, init)).Append(";\n");
           } else {
             text.Append(pad).Append(unread).Append(type).Append(' ').Append(name).Append(" = ").Append(declare.Initializer is IrStrConst or IrConst ? this.EmitGiven(declare.Initializer) : Braced(type, CppText.Alone(init))).Append(";\n");
           }

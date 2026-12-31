@@ -26,13 +26,20 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
   insertion and doubles when the count passes three quarters of it, each bucket splitting into its
   low and high half in order; `Clear` keeps its size. A key's bucket is `h ^ (h >>> 16)` masked to
   the table, of Java's hash code: `String.hashCode`, an integer of 32 bits or fewer itself, a 64-bit
-  one `(int)(v ^ (v >>> 32))`, `true` 1231 and `false` 1237; no other key has this order. A ninth key
+  one `(int)(v ^ (v >>> 32))`, `true` 1231 and `false` 1237, an object of a class with a value
+  equality and no `Hash` of its own `31 * h + hash` folded over its `EqualityFields` from 0, as a
+  Kotlin data class's `hashCode` does (#2817), every field one of these keys
+  (`IrCollections.HasJavaHash`); no other key has this order. A ninth key
   in one bucket of a table of 64 or more would become a tree bin, whose order differs: it traps
   with `UnsupportedOperation`. A checked loop traps after any insertion, removal or clear. The
   interpreter and the C# backend keep this order; every other backend refuses a module that has it.
 - **Key equality**, one rule for both orders: integers and truth values by value, strings by code
-  unit, class references by identity, floating-point numbers by `Equals` - every NaN equals every
-  NaN, `+0` equals `-0`. Inserting a key equal to a present one keeps the **present key** and
+  unit, class references by identity - but an object of a class with a value equality
+  (`IrClassType.Equality`, a Kotlin data class, pair or triple, #2817) by that equality, hashed by the
+  class's `Hash` or its `EqualityFields`, also where the key type is a base class or an interface of it - floating-point numbers by `Equals` - every NaN equals every
+  NaN, `+0` equals `-0`. A map or a set keyed by value is written by the C# backend, whose `Dictionary`
+  and `HashSet` call the class's `Equals` and `GetHashCode`; every other backend refuses it, as it refuses
+  `JavaHash` (`IrCollections.CSharpOnlyKeyed`). Inserting a key equal to a present one keeps the **present key** and
   replaces the value. The JavaScript frontend inserts a floating-point key as `k + 0`, which is how
   a `Map` stores `-0` as `+0`.
 - **Enumeration** (`IrForEachCollection(collection, mode, element, value, body)`; the element of a

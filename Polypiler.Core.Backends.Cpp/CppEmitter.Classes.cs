@@ -473,12 +473,18 @@ public static partial class CppEmitter {
       if (CppExceptions.IsException(test.Value.Type))
         return this.EmitExceptionTest(test);
 
+      if (this.RefuseRoot(test.Value) is { } refused)
+        return refused;
+
       this._sourceIncludes.Add("<memory>");
       var targetName = this._typeNames[test.Target.Declaration!];
       return $"(std::dynamic_pointer_cast<{targetName}>({this.EmitAlone(test.Value)}) != nullptr)";
     }
 
     private string EmitAsCast(IrAsCast cast) {
+      if (this.RefuseRoot(cast.Value) is { } refused)
+        return refused;
+
       this._sourceIncludes.Add("<memory>");
       var targetName = this._typeNames[cast.Type.Declaration!];
       return $"std::dynamic_pointer_cast<{targetName}>({this.EmitAlone(cast.Value)})";
@@ -487,6 +493,8 @@ public static partial class CppEmitter {
     private string EmitCast(IrCast cast) {
       if (CppExceptions.IsException(cast.Type))
         return this.EmitExceptionCast(cast);
+      if (this.RefuseRoot(cast.Value) is { } refused)
+        return refused;
 
       this.UseHelper(CppHelpers.Cast);
       var targetName = this._typeNames[cast.Type.Declaration!];

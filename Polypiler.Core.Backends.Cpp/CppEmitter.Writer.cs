@@ -21,6 +21,10 @@ public static partial class CppEmitter {
     private readonly Dictionary<string, IrFunction> _functionMap = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IrForeignFunction> _foreignMap = new(StringComparer.Ordinal);
     private readonly Dictionary<IrModuleConst, string> _constNames = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The constants of the module the C++ names, which are the ones it declares.</summary>
+    private readonly HashSet<IrModuleConst> _namedConstants = new(ReferenceEqualityComparer.Instance);
+
     private readonly Dictionary<IrGlobal, string> _globalNames = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<IrGlobal> _staticClassGlobals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<IrTypeDeclaration, string> _typeNames = new(ReferenceEqualityComparer.Instance);
@@ -77,7 +81,8 @@ public static partial class CppEmitter {
         this.ReportUnsupportedConstruct(construct);
       });
       this._module = module;
-      this._joins = CppJoins.Written(module);
+      this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module), .. CppFills.Written(module)];
+      this._readsOrigins = CppJoins.ReadsOrigins(module);
       this._exceptions = new(module);
       foreach (var (function, construct) in this._exceptions.Refusals) {
         this._currentFunction = function;
@@ -99,6 +104,7 @@ public static partial class CppEmitter {
       var ns = this._namespace = CppNaming.Namespace(module.Name, this._options.Namespace);
 
       this._tables = new(module);
+      this._variants = new(module);
       this._forms = CppForms.Of(module, this._tables);
       this._carried = new(module, this._forms, this._exceptions);
       this._isWide = CppTextUnits.IsWide(module, this._carried);
@@ -142,9 +148,11 @@ public static partial class CppEmitter {
       var classImpls = this.EmitClassDefinitions(module);
 
       // Constants and globals (module-level)
+      var globals = new StringBuilder();
+      this.EmitModuleGlobals(module, globals);
       var constsAndGlobals = new StringBuilder();
       this.EmitModuleConstants(module, constsAndGlobals);
-      this.EmitModuleGlobals(module, constsAndGlobals);
+      constsAndGlobals.Append(globals);
       constsAndGlobals.Insert(0, this._regexDeclarations);
       constsAndGlobals.Insert(0, this._bigConstants);
 
@@ -408,8 +416,9 @@ public static partial class CppEmitter {
         text.Append('\n');
     }
 
+    /// <summary>The constants the text written so far names. No caller reaches any other one, and clang++ warns of it.</summary>
     private void EmitModuleConstants(IrModule module, StringBuilder text) {
-      foreach (var constant in module.Constants) {
+      foreach (var constant in module.Constants.Where(this._namedConstants.Contains)) {
         var name = this._constNames[constant];
         if (this._tables.Holds(constant)) {
           text.Append(this.EmitTable(name, constant.Type.Element!, constant.Values));
@@ -679,7 +688,13 @@ public static partial class CppEmitter {
         case IrTypeKind.Object:
           if (type.ClassType is { } cls && IrExceptionClass.IsException(cls))
             return this.HeldException(cls, inHeader);
-          // A class the module does not declare - the root object of the dynamic type's references (#1901) - has no C++ class.
+          // A reference of any class, as the dynamic type holds it.
+          if (type == IrVariants.RootObjectType) {
+            includes.Add("<memory>");
+            return "std::shared_ptr<void>";
+          }
+
+          // A class the module does not declare has no C++ class.
           if (!this._typeNames.TryGetValue(type.Declaration!, out var declared)) {
             this.ReportUnsupportedType(type);
             return "int";
@@ -727,6 +742,8 @@ public static partial class CppEmitter {
           return $"PlyMemory<{(CppReadViews.IsReadOnly(type) ? "const " : "")}{Qualified(type, this.CppType(type.Element!, inHeader))}>";
         case IrTypeKind.Pointer:
           return $"{Qualified(type, this.CppType(type.Element!, inHeader))}*";
+        case IrTypeKind.Variant:
+          return this.VariantType(inHeader);
         case IrTypeKind.Union:
           // A closed union (#1603) is std::variant of its members in their order: the tag is the index, so two members of one C++ type stay apart.
           includes.Add("<variant>");
@@ -747,6 +764,7 @@ public static partial class CppEmitter {
       };
     }
 
+    /// <summary>The value a variable, a field or a global has before one is given to it, where its type is named.</summary>
     private string DefaultValue(IrType type, CppForm? form) {
       if (HoldsContainer(type) || (CppForm.IsContainer(type) && form is { IsShared: true }))
         return "nullptr";
@@ -765,7 +783,7 @@ public static partial class CppEmitter {
       if (type.IsEnum)
         return $"{this.CppType(type, inHeader: false)}{{}}";
       if (type.IsInteger)
-        return $"static_cast<{this.CppType(type, inHeader: false)}>(0)";
+        return this.FormatGiven(type, 0);
       return $"{this.CppType(type, inHeader: false, form)}{{}}";
     }
 

@@ -121,7 +121,11 @@ Both are checked against the interpreter on the same modules, results and traps 
   is passed as its array and its index, which is checked at the call; a variable whose reference is
   passed lives in an array of one element from its declaration on, and a value passed `in` goes into one of
   its own. Nothing is boxed, no closure is made, and two references to one place see each other's
-  writes. A parameter of another type, and one that some call passes a field, a static field or an element
+  writes. A span is an object with one field (#4476), `Next(ref ReadOnlySpan<byte> s)` is `Next(Refs$SpanReference s)`:
+  the variable lives in it from its declaration on, and what it gets is the view itself, so no element is copied.
+  Passed `in`, a span is the view, unless an argument beside it can give the variable another one. A span that comes
+  from a `Reinterpret`, a volatile one and one that is the parameter of a method others override are refused with
+  `PLY3150`. A parameter of another type, and one that some call passes a field, a static field or an element
   of a list, is the accessor box. An exported function has the same form: a caller in Java passes an
   array and an index.
 - **Every other backend** refuses each function that takes or passes a reference, by name, rather

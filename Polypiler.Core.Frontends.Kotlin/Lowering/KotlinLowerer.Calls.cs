@@ -107,7 +107,8 @@ internal sealed partial class KotlinLowerer {
       case KName name:
         return this.Function(name.Name, call, expected);
       case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }
-      or KMember { Receiver: KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: "Math" } }:
+      or KMember { Receiver: KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: "Math" } }
+        when ((KMember)call.Callee).Receiver is not KName { Name: var library } || this.Scope.Find(library) is null && this.TypeNamed(library) is null:
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
       case KMember { Name: "startsWith", Safe: false, Receiver: var receiver } when call.Arguments.Count == 1 && call.Trailing is null && this.HoldsOperatingSystemName(receiver):
         return this.OperatingSystemStarts(call.Arguments[0]);
@@ -375,8 +376,21 @@ internal sealed partial class KotlinLowerer {
         values[index] = temporaries ? this.Once(value, parameters[index].Name) : value;
       }
 
-      foreach (var index in defaults)
-        values[index] = this.Default(signature, index, values, receiver);
+      // A default a later one reads is computed once, and so before it is what stands before it (#4303).
+      var read = defaults.LastOrDefault(index => defaults.Any(before => before < index && ReadBy(signature.Defaults[index]!).Contains(parameters[before].Name)), -1);
+      foreach (var index in defaults) {
+        var front = this._pending.Count;
+        var value = this.Default(signature, index, values, receiver);
+        // The statements a default needs run after the defaults before it.
+        if (this._pending.Count > front)
+          foreach (var before in defaults.Where(before => before < index && values[before] is not (IrConst or IrLocalRef or IrConstRef or IrStrConst))) {
+            var held = this.NewLocal(parameters[before].Name, values[before]!.Type);
+            this._pending.Insert(front++, new IrDeclare(held, values[before]));
+            values[before] = new IrLocalRef(held);
+          }
+
+        values[index] = index < read ? this.Once(value, parameters[index].Name) : value;
+      }
 
       return ([.. values.Select(value => value!)], receiver);
     } catch (KotlinRefusal) when (!strict) {
@@ -456,23 +470,15 @@ internal sealed partial class KotlinLowerer {
       return array.Type == type ? array : throw Refuse(KotlinFrontend.Function, varargs.Parts[0], $"a spread of a {array.Type} into a vararg of {type}");
     }
 
-    // The array is made at its length and filled, which the IR has of elements with a zero only.
+    // The IR makes an array of strings or of arrays only with its elements: they are gathered into a list (#4373).
     if (element.IsString || element.IsArray)
-      throw Refuse(KotlinFrontend.Type, varargs.Parts.First(part => part is KSpread), $"a spread into a vararg of {(element.IsString ? "strings" : "arrays")} is outside the imported subset");
+      return this.Gathered(varargs, type);
 
     var parts = new List<(IrExpr Value, bool Spread)>();
-    foreach (var part in varargs.Parts) {
-      if (part is KSpread spread) {
-        var array = this.Value(this.Expression(spread.Value, type));
-        if (array.Type != type)
-          throw Refuse(KotlinFrontend.Function, spread, $"a spread of a {array.Type} into a vararg of {type}");
+    foreach (var part in varargs.Parts)
+      parts.Add(part is KSpread spread ? (this.Copy(this.Spread(spread, type), "spread"), true) : (this.Copy(this.Coerce(this.Expression(part, element), element, part), "part"), false));
 
-        parts.Add((this.Copy(array, "spread"), true));
-      } else {
-        parts.Add((this.Copy(this.Coerce(this.Expression(part, element), element, part), "part"), false));
-      }
-    }
-
+    // An array of numbers or truth values is made at its length and filled.
     IrExpr length = new IrConst(IrType.I32, parts.Count(part => !part.Spread));
     foreach (var (value, _) in parts.Where(part => part.Spread))
       length = new IrBinary(IrBinaryOp.Add, length, new IrArrayLength(value));
@@ -499,6 +505,43 @@ internal sealed partial class KotlinLowerer {
     return new IrLocalRef(result);
   }
 
+  /// <summary>The array a spread gives a <c>vararg</c> parameter, of the parameter's type.</summary>
+  private IrExpr Spread(KSpread spread, IrType type) {
+    var array = this.Value(this.Expression(spread.Value, type));
+    return array.Type == type ? array : throw Refuse(KotlinFrontend.Function, spread, $"a spread of a {array.Type} into a vararg of {type}");
+  }
+
+  /// <summary>
+  /// The array of a <c>vararg</c> of strings or of arrays with a spread among its parts (#4373): each single value and
+  /// each element of a spread array added in order to a list, which is copied into the array.
+  /// </summary>
+  /// <remarks>
+  /// A spread's elements are read before the next part is evaluated, as the JVM's <c>SpreadBuilder</c> reads them: a later
+  /// part that writes the array does not change them. An array of numbers it reads once every part is evaluated.
+  /// </remarks>
+  private IrExpr Gathered(KVarargs varargs, IrType type) {
+    var element = type.Element!;
+    var list = this.NewLocal("gathered", IrType.List(element));
+    this._pending.Add(new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, list.Type, [])));
+    IrStmt Add(IrExpr value) => new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), value]));
+    foreach (var part in varargs.Parts) {
+      if (part is not KSpread spread) {
+        var value = this.Coerce(this.Expression(part, element), element, part);
+        this._pending.Add(Add(value));
+        continue;
+      }
+
+      var array = this.Copy(this.Spread(spread, type), "spread");
+      var index = this.NewLocal("index", IrType.I32);
+      this._pending.Add(new IrDeclare(index, new IrConst(IrType.I32, 0)));
+      this._pending.Add(new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), new IrArrayLength(array)),
+        new IrBlock([Add(new IrArrayLoad(array, new IrLocalRef(index)))]),
+        new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))])));
+    }
+
+    return this.Copy(new IrCollection(IrCollectionOp.ListCopyToArray, type, [new IrLocalRef(list)]), "varargs");
+  }
+
   /// <summary>
   /// A default of a parameter, lowered in the scope of its function: the parameters before it are the call's values,
   /// <c>this</c> its receiver, whose members an extension's sees without it; <paramref name="dispatch"/> is the instance
@@ -517,7 +560,7 @@ internal sealed partial class KotlinLowerer {
     var bound = this._pending.Skip(before).OfType<IrDeclare>().ToList();
     try {
       var initial = signature.Defaults[index]!;
-      var read = KotlinAstWalker.Descendants(initial).Select(pair => pair.Node).Prepend(initial).OfType<KName>().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
+      var read = ReadBy(initial);
       for (var earlier = 0; earlier < index; ++earlier)
         if (read.Contains(signature.Declaration.Parameters[earlier].Name))
           this.Scope.Add(signature.Declaration.Parameters[earlier].Name, new Variable(this.Bound(values[earlier]!, signature.Declaration.Parameters[earlier].Name), false));
@@ -534,6 +577,10 @@ internal sealed partial class KotlinLowerer {
       (this._container, this._this, this._scope, this._extending, this._extended, this._dispatch) = (container, self, scope, extending, extended, around);
     }
   }
+
+  /// <summary>The names a default reads.</summary>
+  private static HashSet<string> ReadBy(KExpression initial)
+    => KotlinAstWalker.Descendants(initial).Select(pair => pair.Node).Prepend(initial).OfType<KName>().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
 
   /// <summary>The local a value is: a variable as it is, any other value in a temporary.</summary>
   private IrLocal Bound(IrExpr value, string name) {
@@ -647,6 +694,11 @@ internal sealed partial class KotlinLowerer {
         && (primitive.IsNumeric || primitive.IsString || primitive == IrType.Bool))
       return this.Text(raw, member);
 
+    // hashCode() and contentHashCode() are functions of Any? and of DoubleArray?: 0 for null (#3514).
+    if (!member.Safe && arguments.Count == 0 && call.Trailing is null && raw.Type is { IsOptional: true, Underlying: { } hashed }
+        && (member.Name == "hashCode" && (hashed.IsFloat || hashed.IsString) || member.Name == "contentHashCode" && hashed is { IsArray: true, Element.IsFloat: true }))
+      return new IrCall(this.NullableHash(member.Name, raw.Type), IrType.I32, [raw]);
+
     var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
     if (this.ResultValue(receiver.Type) is not null)
       return this.ResultCall(receiver, member, call, expected);
@@ -677,6 +729,7 @@ internal sealed partial class KotlinLowerer {
         "isFinite" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.IsFinite, IrType.Bool, [receiver]),
         "toRawBits" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.FloatBits, type == IrType.F64 ? IrType.I64 : IrType.I32, [receiver]),
         "toBits" when arguments.Count == 0 => this.CanonicalBits(receiver),
+        "hashCode" when arguments.Count == 0 => this.FloatHash(receiver),
         _ => this.FloatMethod(member.Name, receiver, arguments, call)
       };
 
@@ -787,6 +840,8 @@ internal sealed partial class KotlinLowerer {
         var high = this.Once(this.Coerce(this.Expression(arguments[1], type), type, arguments[1]), "high");
         return this.EmptyRangeCheck(low, high, Extreme(IrIntrinsicOp.Max, Extreme(IrIntrinsicOp.Min, value, high), low), call);
       }
+      case "coerceIn" when arguments.Count == 1:
+        return this.CoerceInRange(receiver, arguments[0], call);
       case "floorDiv" or "mod" when arguments.Count == 1 && type.IsSigned:
         return this.Floored(name == "floorDiv", receiver, this.Value(this.Expression(arguments[0], null)), call);
       case "coerceAtLeast" when arguments.Count == 1:
@@ -799,6 +854,47 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Scalar, call, $"the member '{name}' of a {type} is outside the imported subset");
     }
   }
+
+  /// <summary>
+  /// <c>hashCode()</c> of a <c>Float</c> or a <c>Double</c> as the JVM computes it (#3514): <c>floatToIntBits</c>, and of a
+  /// <c>Double</c> the bits of <c>doubleToLongBits</c> folded, <c>bits xor (bits ushr 32)</c> - every NaN the canonical one.
+  /// A function of the module each, so that the operands before the call are read before the receiver.
+  /// </summary>
+  private IrExpr FloatHash(IrExpr receiver)
+    => new IrCall(receiver.Type == IrType.F32 ? this.SingleHash() : this.DoubleHash(), IrType.I32, [receiver]);
+
+  /// <summary>The function of <c>hashCode()</c> or <c>contentHashCode()</c> of a nullable value: 0 for null, else the value's hash.</summary>
+  private string NullableHash(string name, IrType type) => this.Helper($"{name} {type.Underlying} or null", IrType.I32, [new IrLocal("value", type)], parameters => {
+    var value = new IrLocalRef(parameters[0]);
+    var present = new IrUnwrap(value) { IsTested = true };
+    var hash = type.Underlying! switch {
+      { IsArray: true } array => new IrCall(this.ArrayContentHash(array), IrType.I32, [present]),
+      { IsString: true } => new IrCall(this.StringHash(), IrType.I32, [present]),
+      _ => this.FloatHash(present)
+    };
+    return [new IrReturn(new IrConditional(new IrIsNone(value), Integer(0), hash))];
+  });
+
+  /// <summary>The function of <c>Float.hashCode()</c>: the canonical bits.</summary>
+  private string SingleHash() => this.Helper("hashCode f32", IrType.I32, [new IrLocal("value", IrType.F32)], parameters => {
+    var value = new IrLocalRef(parameters[0]);
+    return [
+      new IrReturn(new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [value]),
+        new IrConst(IrType.I32, JavaFloatNaN), new IrIntrinsic(IrIntrinsicOp.FloatBits, IrType.I32, [value])))
+    ];
+  });
+
+  /// <summary>The function of <c>Double.hashCode()</c>: the canonical bits, their two halves combined by xor.</summary>
+  private string DoubleHash() => this.Helper("hashCode f64", IrType.I32, [new IrLocal("value", IrType.F64)], parameters => {
+    var bits = new IrLocal("bits", IrType.I64);
+    var value = new IrLocalRef(parameters[0]);
+    return [
+      new IrDeclare(bits, new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [value]),
+        new IrConst(IrType.I64, JavaDoubleNaN), new IrIntrinsic(IrIntrinsicOp.FloatBits, IrType.I64, [value]))),
+      new IrReturn(new IrConvert(IrType.I32, new IrBinary(IrBinaryOp.Xor, new IrLocalRef(bits),
+        new IrBinary(IrBinaryOp.ShiftRightLogical, new IrLocalRef(bits), new IrConst(IrType.I32, 32))), IrConversion.Wrap))
+    ];
+  });
 
   /// <summary>The bits of Java's NaN of a <c>Float</c>, <c>Float.NaN</c>: the canonical quiet NaN with the sign clear.</summary>
   private const long JavaFloatNaN = 0x7FC00000L;
@@ -857,6 +953,38 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Scalar, call, $"the member '{name}' of a {type} is outside the imported subset");
     }
   }
+
+  /// <summary>
+  /// <c>x.coerceIn(range)</c> of an <c>Int</c> with an <c>IntRange</c> or a <c>Long</c> with a <c>LongRange</c> (#4381):
+  /// the range's first where x is below it, its last where x is above it, else x; an empty range throws Kotlin's
+  /// <c>IllegalArgumentException</c> naming it. The receiver is evaluated before the range, each once: a variable is
+  /// copied where the range may change it, as <c>x.coerceIn(x++..9)</c> does.
+  /// </summary>
+  private IrExpr CoerceInRange(IrExpr receiver, KExpression at, KCall call) {
+    var range = this.Value(this.Expression(at, null));
+    if (this.ProgressionElement(range.Type) != receiver.Type)
+      throw Refuse(KotlinFrontend.Scalar, at, $"coerceIn of a {receiver.Type} with a {Spelled(range.Type)} is outside the imported subset: an Int takes an IntRange, a Long a LongRange");
+
+    var changed = receiver is IrLocalRef && call.Callee is KMember member && !this.IsSettled(member.Receiver) && !OnlyReads(at);
+    var value = changed ? new IrLocalRef(this.Frozen(receiver, "value")) : this.Once(receiver, "value");
+    var bounds = this.Once(range, "range");
+    var container = this.ProgressionOf(range.Type, at);
+    var (low, high) = (new IrFieldLoad(bounds, container.Fields[0]), new IrFieldLoad(bounds, container.Fields[1]));
+    // The text of a range of step 1, which kotlinc admits here alone, is its ends with ".." between them.
+    var message = Concat(Concat(Concat(Concat(new IrStrConst("Cannot coerce value to an empty range: "), this.Text(low, at)), new IrStrConst("..")), this.Text(high, at)), new IrStrConst("."));
+    var coerced = new IrConditional(new IrBinary(IrBinaryOp.Less, value, low), low, new IrConditional(new IrBinary(IrBinaryOp.Greater, value, high), high, value));
+    return new IrConditional(new IrBinary(IrBinaryOp.Greater, low, high),
+      new IrThrowExpression(receiver.Type, this.NewException(IrExceptionClass.ArgumentException, message)), coerced);
+  }
+
+  /// <summary>Whether an expression is made of numbers, names, members and operators alone, which change no variable of the function.</summary>
+  private static bool OnlyReads(KExpression expression) => expression switch {
+    KInteger or KName => true,
+    KMember member => OnlyReads(member.Receiver),
+    KPrefix { Operator: "-" or "+" } prefix => OnlyReads(prefix.Operand),
+    KBinary binary => OnlyReads(binary.Left) && OnlyReads(binary.Right),
+    _ => false
+  };
 
   /// <summary>
   /// The coercion of a value into bounds as Kotlin's <c>coerceIn</c> has it: a lower bound above the upper one throws

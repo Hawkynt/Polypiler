@@ -31,6 +31,16 @@ internal sealed partial class KotlinLowerer {
   }
 
   private void Statement(KStatement statement, List<IrStmt> into) {
+    var outer = this.EnterSource(statement);
+    try {
+      this.LowerStatement(statement, into);
+    } finally {
+      this._source = outer;
+    }
+  }
+
+  /// <summary>A statement lowered in the source it stands in.</summary>
+  private void LowerStatement(KStatement statement, List<IrStmt> into) {
     switch (statement) {
       case KBlock block:
         this.Block(block, into);
@@ -595,7 +605,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary><c>x op= value</c>: <c>x = x op value</c>, whose type must be the variable's - Kotlin has no narrowing compound assignment.</summary>
   private IrExpr Compound(string op, IrExpr current, KExpression value, IrType type, KNode at) {
     // The value read before a jump of the operand's is the one Kotlin combines, whatever runs up to there (#3567).
-    if (this.HoldsJump(value))
+    if (this.JumpsOut(value))
       current = new IrLocalRef(this.Frozen(current, "current"));
 
     var combined = (current.Type.IsObject ? this.OperatorBinary(current, op, value, at) : null) ?? this.Operator(current, op, this.Expression(value, type), at);

@@ -268,4 +268,40 @@ KFile(At: 0:0, Declarations: [
       "k"
       "v"], Range: KName(At: 147:20, Name: "m"), Variable: "")
     KReturn(At: 148:5, Value: KName(At: 148:12, Name: "text"))]), Name: "updates", Parameters: [
-    KParameter(At: 139:13, Name: "a", Type: KTypeRef(At: 139:16, Name: "Int"))], Result: KTypeRef(At: 139:22, Name: "String"))], Package: "javahashorder")
+    KParameter(At: 139:13, Name: "a", Type: KTypeRef(At: 139:16, Name: "Int"))], Result: KTypeRef(At: 139:22, Name: "String"))
+  KClass(At: 151:1, Constructor: [
+    KClassParameter(At: 151:17, Binding: "val", Name: "x", Type: KTypeRef(At: 151:24, Name: "Int"))
+    KClassParameter(At: 151:29, Binding: "val", Name: "label", Type: KTypeRef(At: 151:40, Name: "String"))
+    KClassParameter(At: 151:48, Binding: "val", Name: "wide", Type: KTypeRef(At: 151:58, Name: "Long"))], Modifiers: [
+    "data"], Name: "Spot")
+  KFunction(At: 154:1, Body: KBlock(At: 154:31, Statements: [
+    KVariable(At: 155:5, Initializer: KCall(At: 155:40, Callee: KName(At: 155:17, Name: "HashSet"), TypeArguments: [
+      KTypeRef(Arguments: [
+        KTypeRef(At: 155:30, Name: "Int")
+        KTypeRef(At: 155:35, Name: "Int")], At: 155:25, Name: "Pair")]), Name: "pairs")
+    KFor(At: 156:5, Body: KExpressionStatement(At: 156:27, Expression: KCall(Arguments: [
+      KBinary(At: 156:49, Left: KBinary(At: 156:40, Left: KName(At: 156:38, Name: "a"), Operator: "+", Right: KBinary(At: 156:44, Left: KName(At: 156:42, Name: "i"), Operator: "%", Right: KInteger(At: 156:46, Value: 7))), Operator: "to", Right: KBinary(At: 156:59, Left: KBinary(At: 156:55, Left: KName(At: 156:53, Name: "i"), Operator: "*", Right: KName(At: 156:57, Name: "a")), Operator: "%", Right: KInteger(At: 156:61, Value: 5)))], At: 156:36, Callee: KMember(At: 156:32, Name: "add", Receiver: KName(At: 156:27, Name: "pairs")))), Range: KBinary(At: 156:17, Left: KInteger(At: 156:15, Value: 0), Operator: "until", Right: KInteger(At: 156:23, Value: 20)), Variable: "i")
+    KVariable(At: 157:5, Initializer: KCall(At: 157:35, Callee: KName(At: 157:17, Name: "HashMap"), TypeArguments: [
+      KTypeRef(At: 157:25, Name: "Spot")
+      KTypeRef(At: 157:31, Name: "Int")]), Name: "spots")
+    KFor(At: 158:5, Body: KAssignment(At: 158:27, Operator: "=", Target: KIndex(At: 158:32, Index: KCall(Arguments: [
+      KBinary(At: 158:40, Left: KName(At: 158:38, Name: "i"), Operator: "-", Right: KName(At: 158:42, Name: "a"))
+      KTemplate(At: 158:45, Parts: [
+        KString(At: 158:45, Value: "s")
+        KBinary(At: 158:51, Left: KName(At: 158:49, Name: "i"), Operator: "%", Right: KInteger(At: 158:53, Value: 4))])
+      KBinary(At: 158:80, Left: KBinary(At: 158:69, Left: KCall(At: 158:66, Callee: KMember(At: 158:59, Name: "toLong", Receiver: KName(At: 158:58, Name: "a"))), Operator: "*", Right: KInteger(At: 158:71, Long: true, Value: 1000003)), Operator: "+", Right: KName(At: 158:82, Name: "i"))], At: 158:37, Callee: KName(At: 158:33, Name: "Spot")), Receiver: KName(At: 158:27, Name: "spots")), Value: KName(At: 158:88, Name: "i")), Range: KBinary(At: 158:17, Left: KInteger(At: 158:15, Value: 0), Operator: "until", Right: KInteger(At: 158:23, Value: 14)), Variable: "i")
+    KVariable(At: 159:5, Initializer: KString(At: 159:16, Value: ""), Mutable: true, Name: "text")
+    KFor(At: 160:5, Body: KAssignment(At: 160:22, Operator: "+=", Target: KName(At: 160:22, Name: "text"), Value: KTemplate(At: 160:30, Parts: [
+      KMember(At: 160:34, Name: "first", Receiver: KName(At: 160:33, Name: "p"))
+      KString(At: 160:30, Value: ":")
+      KMember(At: 160:45, Name: "second", Receiver: KName(At: 160:44, Name: "p"))
+      KString(At: 160:30, Value: ",")])), Range: KName(At: 160:15, Name: "pairs"), Variable: "p")
+    KAssignment(At: 161:5, Operator: "+=", Target: KName(At: 161:5, Name: "text"), Value: KString(At: 161:13, Value: "|"))
+    KFor(At: 162:5, Body: KAssignment(At: 162:27, Operator: "+=", Target: KName(At: 162:27, Name: "text"), Value: KTemplate(At: 162:35, Parts: [
+      KMember(At: 162:39, Name: "x", Receiver: KName(At: 162:38, Name: "s"))
+      KMember(At: 162:45, Name: "label", Receiver: KName(At: 162:44, Name: "s"))
+      KString(At: 162:35, Value: "=")
+      KIndex(At: 162:60, Index: KName(At: 162:61, Name: "s"), Receiver: KName(At: 162:55, Name: "spots"))
+      KString(At: 162:35, Value: ",")])), Range: KMember(At: 162:20, Name: "keys", Receiver: KName(At: 162:15, Name: "spots")), Variable: "s")
+    KReturn(At: 163:5, Value: KName(At: 163:12, Name: "text"))]), Name: "valueKeys", Parameters: [
+    KParameter(At: 154:15, Name: "a", Type: KTypeRef(At: 154:18, Name: "Int"))], Result: KTypeRef(At: 154:24, Name: "String"))], Package: "javahashorder")
