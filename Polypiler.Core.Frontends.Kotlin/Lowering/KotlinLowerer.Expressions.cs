@@ -162,10 +162,16 @@ internal sealed partial class KotlinLowerer {
 
   private static bool Fits(Int128 value, IrType type) => value >= IrOperators.Minimum(type) && value <= IrOperators.Maximum(type);
 
-  private IrExpr Expression(KExpression expression, IrType? expected)
-    => this._ahead.TryGetValue(expression, out var held) ? new IrLocalRef(held)
-      : this.JumpsInside(expression) ? this.InOrder(expression, expected)
-      : this.Ordered(Operands(expression), () => this.InOrder(expression, expected));
+  private IrExpr Expression(KExpression expression, IrType? expected) {
+    var outer = this.EnterSource(expression);
+    try {
+      return this._ahead.TryGetValue(expression, out var held) ? new IrLocalRef(held)
+        : this.JumpsInside(expression) ? this.InOrder(expression, expected)
+        : this.Ordered(Operands(expression), () => this.InOrder(expression, expected));
+    } finally {
+      this._source = outer;
+    }
+  }
 
   /// <summary>An expression whose operands are lowered where they stand.</summary>
   private IrExpr InOrder(KExpression expression, IrType? expected) {
