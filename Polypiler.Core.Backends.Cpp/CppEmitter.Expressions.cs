@@ -34,7 +34,7 @@ public static partial class CppEmitter {
         IrConst constant => this.FormatScalarConstant(constant.Type, constant.Value),
         IrStrConst str when this.IsUtf8(str) => this.EmitStringLiteral(Utf8Bytes(str.Value)),
         IrStrConst str => this.EmitStringLiteral(str.Value),
-        IrConstRef constRef => this._constNames[constRef.Constant],
+        IrConstRef constRef => this.NameOf(constRef.Constant),
         IrLocalRef localRef => this.EmitLocalRef(localRef),
         IrRefLoad load => this.LocalName(load.Reference),
         IrGlobalRef globalRef => this._globalNames[globalRef.Global],
@@ -178,18 +178,20 @@ public static partial class CppEmitter {
         { Op: IrBinaryOp.NotEqual or IrBinaryOp.Less, Left: IrConst { Value: 0 }, Right: var right } => (right, false),
         _ => (null, false)
       };
-      var container = length switch {
-        IrArrayLength measured => this.EmitHeld(measured.Array),
-        IrIntrinsic { Op: IrIntrinsicOp.ViewLength } measured => this.EmitHeld(measured.Arguments[0]),
-        IrCollection { Op: IrCollectionOp.ListCount } counted => this.EmitCollectionArguments(counted)[0],
-        _ => null
-      };
-      if (container is null)
+      if (length is null || this.EmitMeasured(length) is not { } container)
         return null;
 
       var test = CppText.Member(container, "empty()");
       return isEmpty ? test : CppText.Not(test);
     }
+
+    /// <summary>What a length is the one of: an array, a view or a list; <see langword="null"/> where the expression is none.</summary>
+    private string? EmitMeasured(IrExpr length) => length switch {
+      IrArrayLength measured => this.EmitHeld(measured.Array),
+      IrIntrinsic { Op: IrIntrinsicOp.ViewLength } measured => this.EmitHeld(measured.Arguments[0]),
+      IrCollection { Op: IrCollectionOp.ListCount } counted => this.EmitCollectionArguments(counted)[0],
+      _ => null
+    };
 
     /// <summary>
     /// An expression whose operands are held where it stands (<see cref="CppOperandOrder"/>): a lambda called
@@ -281,6 +283,11 @@ public static partial class CppEmitter {
     private string EmitConvert(IrConvert convert) {
       if (convert.Type.IsBigInt || convert.Operand.Type.IsBigInt)
         return this.EmitBigConvert(convert);
+      // An integer of 32 bits is a double without a change: the literal says it.
+      if (convert is { Type: var real, Operand: IrConst { Type: { IsInteger: true, IsEnum: false, Bits: <= 32 }, Value: var given } } && real == IrType.F64)
+        return this.EmitExpr(new IrConst(real, IrOperators.Bits(real, given)));
+      if (convert.Type.Integral.Bits == 32 && IsWrapping(convert) && convert.Operand is IrConst { Type.IsEnum: false, Value: var number })
+        return FormatIntLiteral(convert.Type.Integral, unchecked((int)number));
       if (this._proven.Fits(convert))
         return this.EmitLossless(convert);
       if (IsWrapping(convert))
@@ -345,6 +352,12 @@ public static partial class CppEmitter {
       this.UseHelper(CppHelpers.NewArray);
       var elemCpp = this.ElementTypeOf(array);
       return $"{CppHelpers.NewArray}<{elemCpp}>({this.EmitAlone(array.Length)})";
+    }
+
+    /// <summary>The name of a constant of the module, which declares it.</summary>
+    private string NameOf(IrModuleConst constant) {
+      this._namedConstants.Add(constant);
+      return this._constNames[constant];
     }
 
     private string EmitArrayLength(IrArrayLength length) {
@@ -421,7 +434,8 @@ public static partial class CppEmitter {
         case IrIntrinsicOp.ArrayFill:
           return this.EmitFill(intrinsic.Arguments[0], args[0], args[1]);
         case IrIntrinsicOp.ArrayClear:
-          return this.EmitFill(intrinsic.Arguments[0], args[0], this.DefaultValue(intrinsic.Arguments[0].Type.Element!, null));
+          var cleared = intrinsic.Arguments[0].Type.Element!;
+          return this.EmitFill(intrinsic.Arguments[0], args[0], cleared is { IsInteger: true, IsEnum: false } ? FormatIntLiteral(cleared.Integral, 0) : this.DefaultValue(cleared, null));
         case IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig: {
           this.UseHelper(CppHelpers.LoadEndian);
           var little = intrinsic.Op == IrIntrinsicOp.LoadLittle ? "true" : "false";

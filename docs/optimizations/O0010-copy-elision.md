@@ -75,6 +75,17 @@ loop alone, which runs right behind it, so nothing can change the source between
 may write anything. It does not fire where the copy or the counter is read again, where the loop leaves elements out, or where a
 conversion traps or saturates.
 
+A slice of a whole list is such a copy too (`CppListCopies`, [#4401](https://github.com/Hawkynt/Polypiler/issues/4401)).
+`a.slice()` is a call of the function that slices from any position to any other, which clamps both:
+
+```cpp
+std::vector<std::uint8_t> c = slice0(a, 0, 2147483647);
+```
+
+It is `std::vector<std::uint8_t> c = std::vector<std::uint8_t>(a);`, and a join or a converted copy that takes it reads `a`
+itself. The function is found by its body. It does not fire where a variable gives a position, where the constants leave an element
+out, `a.slice(1)`, or for lists of objects.
+
 ## Interactions with other passes
 
 runs in phase `optimize` after [#160](https://github.com/Hawkynt/Polypiler/issues/160) and alias analysis; enables [#500](https://github.com/Hawkynt/Polypiler/issues/500), [#504](https://github.com/Hawkynt/Polypiler/issues/504) and [#507](https://github.com/Hawkynt/Polypiler/issues/507).

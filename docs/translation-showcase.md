@@ -62013,7 +62013,6 @@ namespace statics_showcase {
 
 namespace {
 
-const std::int32_t ply_c_salt = 7;
 constexpr std::array<std::int32_t, 4> ply_c_weights = {3, 5, 11, 17};
 std::int32_t ply_g_counter = 1;
 
@@ -112837,7 +112836,7 @@ std::int32_t run(const std::vector<std::int32_t>& values) {
       list.push_back(v);
     }
     std::string bucket = (v >= 0) ? std::string("pos") : std::string("neg");
-    std::int32_t current = static_cast<std::int32_t>(0);
+    std::int32_t current = 0;
     if (counts.contains_key(bucket)) {
       current = counts.get(bucket);
       counts.put(bucket, static_cast<std::int32_t>(static_cast<std::uint32_t>(current) + 1u));
@@ -112848,7 +112847,7 @@ std::int32_t run(const std::vector<std::int32_t>& values) {
   }
   std::int32_t pos = 0;
   std::string t8 = "pos";
-  std::int32_t p = static_cast<std::int32_t>(0);
+  std::int32_t p = 0;
   if (counts.contains_key(t8)) {
     p = counts.get(t8);
     pos = p;
