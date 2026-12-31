@@ -62,8 +62,8 @@ public sealed class KotlinValueKeysTests {
       Has.Some.Contains("a map or a set keyed by value").And.Some.Contains("f"));
   }
 
-  // A HashSet of them whose order is read: the JVM's order of their hashCode; a key of a class with an equals of its own.
-  [TestCase("data class P(val a: Int)\nfun f(a: Int): String = hashSetOf(P(a), P(1)).joinToString(\",\") { \"${it.a}\" }", "enumerates in the order of their hashCode")]
+  // A HashSet of them with a Double whose order is read: the JVM's order of its hashCode, which the IR has not; a key of a class with an equals of its own.
+  [TestCase("data class D(val x: Double)\nfun f(a: Int): String = hashSetOf(D(1.0), D(a.toDouble())).joinToString(\",\") { \"${it.x}\" }", "enumerates in the order of their hashCode")]
   [TestCase("class Q(val a: Int) {\n  override fun equals(other: Any?): Boolean = other is Q && other.a == a\n  override fun hashCode(): Int = a\n}\nfun f(a: Int): Int = setOf(Q(a), Q(1)).size", "which Kotlin compares by equals and hashCode")]
   public void TheOutOfScopeKeys_AreRefusedByName(string source, string message)
     => Assert.That(Messages(source), Does.Contain(message));

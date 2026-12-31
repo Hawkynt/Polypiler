@@ -150,9 +150,13 @@ internal sealed partial class KotlinLowerer {
     return new IrCall(helper, to, [value]);
   }
 
-  /// <summary>Whether a collection type is one of the same kind whose elements - the values of a map - are of a supertype, or the nullable numbers of its numbers.</summary>
+  /// <summary>
+  /// Whether a collection type is one of the same kind whose elements - the values of a map - are of a supertype, or the nullable numbers of its numbers;
+  /// not one in the JVM's order where the other is in the order of insertion, which <see cref="Coerce(IrExpr, IrType, KNode)"/> settles by the declared type (#2796).
+  /// </summary>
   private static bool CollectionUpcast(IrType from, IrType to) {
-    if (!from.IsCollection || from.Kind != to.Kind || from.Kind == IrTypeKind.Map && from.Key != to.Key || from == to)
+    if (!from.IsCollection || from.Kind != to.Kind || from.Kind == IrTypeKind.Map && from.Key != to.Key || from == to
+        || from.Order == MapOrder.JavaHash != (to.Order == MapOrder.JavaHash))
       return false;
 
     var (element, wanted) = (from.Element!, to.Element!);
