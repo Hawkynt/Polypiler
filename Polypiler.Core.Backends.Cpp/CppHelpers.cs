@@ -134,7 +134,7 @@ internal static partial class CppHelpers {
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, NumberText, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
     LoadEndian, StoreEndian, NewArray, FilledArray, FilledFrame, ArrayAt, ListItem, ArrayCopy, TableCopy, Append, AppendItems, AppendAll, Join,
-    Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, AnyObject, ScopeGuard, ThrowingGuard, WhenAll,
+    Kept, Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, AnyObject, ScopeGuard, ThrowingGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
     StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring,
@@ -159,6 +159,7 @@ internal static partial class CppHelpers {
     [Join] = JoinSpec,
     [ListTake] = ListTakeSpec,
     [ListFront] = ListFrontSpec,
+    [Kept] = KeptSpec,
     [Clamp] = ClampSpec,
     [RoundDigits] = RoundDigitsSpec,
 

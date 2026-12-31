@@ -237,6 +237,7 @@ maps and sets by value where they have one name and as a [`std::shared_ptr`](../
 a new one a function returns and one it only works on as `std::vector<T>` and `const std::vector<T>&` whatever holds it in the caller (#4585),
 strings that may be `null` as `std::optional<std::string>` (#3206, #3209),
 a view with the array it is made of in a variable beside it where nothing else keeps that array or a called function replaces it (#3870, #3884),
+a new array given to a function that writes it and returns a view of it as `mark(ply_kept(make(n)))`, which lasts as long as the expression that reads the view (#4695),
 `Math.Clamp` with constant bounds as `std::clamp`,
 `Math.Round` to digits in every mode (#3871),
 a variable that is written and never read as `[[maybe_unused]]` (#3872),
