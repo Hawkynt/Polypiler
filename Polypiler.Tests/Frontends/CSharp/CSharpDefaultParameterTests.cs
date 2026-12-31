@@ -157,7 +157,6 @@ public sealed class CSharpDefaultParameterTests {
   }
 
   /// <summary>Test design 8 and 9: a default outside the subset, and an argument of a kind the call does not take, refused by name.</summary>
-  [TestCase("static int G(string s = null) => 1; public static int F() => 1;", "a default parameter value of the type string")]
   [TestCase("static int G(P p = default) => 1; public static int F() => 1;", "a default parameter value of the type P")]
   [TestCase("static int G(ReadOnlySpan<char> p = default) => 1; public static int F() => 1;", "System.ReadOnlySpan<char>")]
   [TestCase("static int G([System.Runtime.InteropServices.Optional] ReadOnlySpan<byte> p) => 1; public static int F() => 1;", "an attribute on a parameter with a default value")]
@@ -166,8 +165,6 @@ public sealed class CSharpDefaultParameterTests {
   [TestCase("static int G([System.Runtime.InteropServices.Optional] int n) => n; public static int F() => 1;", "an attribute on a parameter with a default value")]
   [TestCase("public static int F() { return G(1); int G(int a, int? n = 5) => a; }", "a default parameter value of the type int?")]
   [TestCase("public static int F() { int x = 1; return new D().M(ref x); }", "a ref argument", "public sealed class D { public int M(ref int x) => x; }")]
-  [TestCase("public static int F() => G(1, 2, 3); static int G(params int[] v) => v.Length;", "a params parameter")]
-  [TestCase("public static int F() => G(); static int G(params int[] v) => v.Length;", "a params parameter")]
   [TestCase("public static int F(int a) => Math.Max(val2: a, val1: 1);", "InvocationExpression")]
   public void Refusals_AreNamed(string members, string what, string types = "public struct P { public int X; }") {
     var result = CSharpFrontend.Import("Snippet.cs", Header + Snippet(members, types));

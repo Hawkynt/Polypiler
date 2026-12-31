@@ -67,13 +67,13 @@ public sealed class ListTests {
   [TestCase("go1.21", "slices.Clone(a)")]
   [TestCase("go1.27", "slices.Clone(a)")]
   public void AListOfAnArray_HoldsACopy(string profile, string copy)
-    => Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, R(L("a", IrType.Array(IrType.I32)))), profile, L("a", IrType.Array(IrType.I32))), Is.EqualTo($"t := {copy}\nreturn &t"));
+    => Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, R(L("a", IrType.Array(IrType.I32)))), profile, L("a", IrType.Array(IrType.I32))), Is.EqualTo(profile == "go1.27" ? $"return new({copy})" : $"t := {copy}\nreturn &t"));
 
   [Test]
   public void AListOfAnArrayMadeInPlace_HoldsThatArray() => Assert.Multiple(() => {
     var array = IrType.Array(IrType.I32);
     Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, new IrIntrinsic(IrIntrinsicOp.ArrayOf, array, [I(1), I(2)])), null), Is.EqualTo("return &[]int32{1, 2}"));
-    Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, new IrNewArray(array, R(Index))), null, Index), Is.EqualTo("t := make([]int32, i)\nreturn &t"));
+    Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, new IrNewArray(array, R(Index))), null, Index), Is.EqualTo("return new(make([]int32, i))"));
   });
 
   /// <summary>A slice the statement itself makes has no other holder (#3114): <c>[...a]</c> of an array.</summary>
@@ -82,7 +82,7 @@ public sealed class ListTests {
   public void AListOfASliceJustMade_IsNotCopiedAgain(string profile) => Assert.Multiple(() => {
     var array = IrType.Array(IrType.I32);
     var view = L("v", IrType.Span(IrType.I32));
-    Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, new IrIntrinsic(IrIntrinsicOp.ViewToArray, array, [R(view)])), profile, view), Is.EqualTo("t := append([]int32{}, v...)\nreturn &t"));
+    Assert.That(Returned(Op(IrCollectionOp.ListFromArray, Ints, new IrIntrinsic(IrIntrinsicOp.ViewToArray, array, [R(view)])), profile, view), Is.EqualTo(profile == "go1.27" ? "return new(append([]int32{}, v...))" : "t := append([]int32{}, v...)\nreturn &t"));
     Assert.That(Returned(Op(IrCollectionOp.ListCopyToArray, array, Op(IrCollectionOp.ListOf, Ints, I(1))), profile), Is.EqualTo("return []int32{1}"), "a literal");
     Assert.That(Returned(Op(IrCollectionOp.ListCopyToArray, array, Op(IrCollectionOp.ListNew, Ints)), profile), Is.EqualTo("return []int32{}"), "an empty one, not nil");
   });

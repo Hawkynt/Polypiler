@@ -25,10 +25,17 @@ internal sealed partial class TypeInference {
       case CallExpression { Callee: MemberExpression { Computed: false, Object: RegExpLiteral, Property: Identifier { Name: "test" } } }:
         // The test of a regular-expression literal (#1399).
         return JsType.Boolean;
+      // An indexed read and the length of a variant are variants: a string's, or undefined of any other kind (#4185).
+      case MemberExpression member when this.Of(member.Object).IsDynamic && (member.Computed || member.Property is Identifier { Name: "length" }):
+        return JsType.Dynamic;
       case MemberExpression member when this.Of(member.Object).Kind == JsKind.String:
         return member.Computed ? JsType.String : member.Property is Identifier { Name: "length" } ? JsType.I32 : JsType.Unknown;
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } callee }:
         var receiver = this.Of(callee.Object);
+        // A method of a string on a variant gives what it gives on the string; every other kind throws (#4185). toString takes any kind.
+        if (receiver.IsDynamic)
+          return method == "toString" ? JsType.String : StringResult(method) is { Kind: not JsKind.Unknown } result ? result : null;
+
         if (receiver is { Kind: JsKind.Array, Element.Kind: JsKind.String or JsKind.Number or JsKind.Boolean or JsKind.BigInt } && method == "join")
           return JsType.String;
 

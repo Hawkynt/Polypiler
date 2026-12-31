@@ -136,7 +136,7 @@ as `IrTypeKind.Memory` and `IrTypeKind.ReadOnlyMemory`.
 | `v.Reverse()` as a statement (#3932) | a loop that swaps the two ends, as for an array and a list; refused on a part in an `async` method or an iterator |
 | `MemoryMarshal.Cast<TFrom, TTo>`, `AsBytes` into a read-only span | `Reinterpret` |
 | `MemoryMarshal.Read<T>`, `Write<T>` of a number of more than one byte; `BinaryPrimitives.Read…`/`Write…` on any span of bytes | `LoadLittle`, `StoreLittle`, … |
-| `Memory<T>`, `ReadOnlyMemory<T>` of the same number types as locals, parameters, results and fields of a class that is no record | the memory types |
+| `Memory<T>`, `ReadOnlyMemory<T>` of the same number types as locals, parameters, results and fields of a class or a record class | the memory types |
 | `array.AsMemory()`, `AsMemory(start)`, `AsMemory(start, length)`, `new Memory<T>(array[, start, length])`, an array converted to a memory, a memory to a read-only one | `ViewOf` |
 | `m.Span`, `m.Slice(a)`, `m.Slice(a, n)`, `m.Length`, `m.IsEmpty`, `m.ToArray()` | `ViewOf` as a span, `Slice`, `ViewLength`, `ViewToArray` |
 
@@ -144,7 +144,7 @@ The frontend refuses each of these with `PLY1002`, naming it: `MemoryMarshal.Get
 `CreateSpan` and `CreateReadOnlySpan`; a `ref` local; `==` and `!=` of two spans, which compare addresses; a span of anything but a number; `stackalloc`
 with an initializer into a pointer; `MemoryMarshal.Cast` and `AsBytes` into a writable span; a cast to a span by an operator the source declares; and any member of the span types the table does not
 list, such as `MemoryExtensions.Sort`; a member of the memory types the table does not list, such as
-`Memory<T>.CopyTo`; a memory field of a record and a static memory field. A `[SkipLocalsInit]` method needs unsafe code, which the
+`Memory<T>.CopyTo`; a memory field of a generic record and a static memory field. A `[SkipLocalsInit]` method needs unsafe code, which the
 compiler refuses (`PLY1000`).
 
 ## JavaScript frontend

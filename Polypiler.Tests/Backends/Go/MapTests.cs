@@ -164,17 +164,35 @@ public sealed class MapTests {
       Assert.That(Problems(Walking(Slots, EnumerationMode.Checked, [])), Is.Empty);
       Assert.That(Problems(Walking(Slots, EnumerationMode.Checked, [], clear)), Is.Empty);
       Assert.That(Problems(Walking(Slots, EnumerationMode.Live, [put])), Is.Empty);
-      Assert.That(Problems(Walking(Slots, EnumerationMode.Live, [], clear)), Has.One.Contains("PLY2160"));
-      Assert.That(Problems(Walking(Slots, EnumerationMode.Checked, [], remove)), Has.One.Contains("PLY2160"));
+      Assert.That(Emit(Walking(Slots, EnumerationMode.Checked, [], clear)), Does.Contain("plyOrderedMap").And.Not.Contain("plySlotMap"));
+      Assert.That(Emit(Walking(Slots, EnumerationMode.Live, [put])), Does.Not.Contain("plySlotMap"));
       Assert.That(Problems(Walking(Slots, EnumerationMode.Checked, [put])), Has.One.Contains("PLY2160"));
       Assert.That(Problems(Walking(Table, EnumerationMode.Live, [Do(IrCollectionOp.MapPut, R(L("d", Table)), I(1), I(1)), Drop(IrCollectionOp.MapRemove, R(L("d", Table)), I(1))])), Is.Empty);
     });
   }
 
+  // #4441: the slots show where a key was removed, or a live loop goes on behind a Clear.
   [Test]
-  public void TheIdentityOfTwoMaps_IsRefused() {
+  public void DotNetsOrder_IsThatOfItsSlots_WhereAKeyIsRemoved() {
+    var m = L("d", Slots);
+    var clear = Do(IrCollectionOp.MapClear, R(m));
+    var remove = Drop(IrCollectionOp.MapRemove, R(m), I(1));
+    var put = Do(IrCollectionOp.MapPut, R(m), I(1), R(Value));
+    Assert.Multiple(() => {
+      Assert.That(BodyOf(Walking(Slots, EnumerationMode.Checked, [], remove)), Is.EqualTo("d.remove(1)\nfor _, t := range d.slots {\n\tif t.freed {\n\t\tcontinue\n\t}\n}"));
+      Assert.That(BodyOf(Walking(Slots, EnumerationMode.Checked, [remove])), Does.StartWith("for _, t := range d.slots {"));
+      Assert.That(BodyOf(Walking(Slots, EnumerationMode.Live, [put, clear])), Is.EqualTo("for t2 := 0; t2 < len(d.slots); t2++ {\n\tt := d.slots[t2]\n\tif t.freed {\n\t\tcontinue\n\t}\n\tv := t.value\n\td.put(1, v)\n\td.clear()\n}"));
+      Assert.That(Problems(Walking(Slots, EnumerationMode.Checked, [put, remove])), Has.One.Contains("PLY2160").And.One.Contains("may insert"));
+      Assert.That(Emit(Walking(Slots, EnumerationMode.Checked, [], remove)), Does.Contain("func F(d *plySlotMap[int32, int32]) {").And.Contain("type plySlot[K comparable, V any] struct {").And.Not.Contain("plyOrderedMap"));
+      Assert.That(Emit(new("M", [Function("f", IrType.Void, [m], remove)])), Does.Contain("func F(d map[int32]int32) {"));
+    });
+  }
+
+  /// <summary>Go compares a map with <c>nil</c> alone, so two maps the module compares are held through pointers (#4392).</summary>
+  [Test]
+  public void TheIdentityOfTwoMaps_IsThatOfTheirPointers() {
     var (a, b) = (L("a", Table), L("b", Table));
-    Assert.That(Problems(new IrModule("M", [Function("f", IrType.Bool, [a, b], new IrReturn(new IrReferenceEquals(R(a), R(b))))])), Has.Some.Contains("PLY2151"));
+    Assert.That(Emit(new IrModule("M", [Function("f", IrType.Bool, [a, b], new IrReturn(new IrReferenceEquals(R(a), R(b))))])), Does.Contain("func F(a, b *plyOrderedMap[").And.Contain("return a == b"));
   }
 
   /// <summary>O0501 removes the methods nothing calls, and measures the type with those that are left as one helper.</summary>
@@ -189,12 +207,12 @@ public sealed class MapTests {
     });
   }
 
-  /// <summary>The module of every operation, but for the loops in .NET's order after a removal the optional struct and the catches of one class (#2960), which Go has not.</summary>
+  /// <summary>The module of every operation, but for the optional struct and the catches of one class (#2960), which Go has not.</summary>
   [TestCase("go1.18")]
   [TestCase("go1.27")]
   public void TheModuleOfEveryOperation_IsWritten(string profile) {
     var whole = CollectionModules.Maps();
-    var module = whole with { Functions = [.. whole.Functions.Where(function => function.Name is not ("SlotsLive" or "StructValues" or "Lookups"))] };
+    var module = whole with { Functions = [.. whole.Functions.Where(function => function.Name is not ("StructValues" or "Lookups"))] };
     Assert.That(Problems(module, profile), Is.Empty);
   }
 

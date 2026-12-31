@@ -39,6 +39,8 @@ internal sealed partial class Lowering {
         throw this.Unsupported(tagged, $"the tagged template {types.Text(tagged.Tag)}");
       case RegExpLiteral expression:
         throw this.Unsupported(expression, "a regular expression");
+      case MemberExpression member when types.Of(member.Object).IsDynamic && (member.Computed || member.Property is Identifier { Name: "length" }):
+        return this.VariantMember(member);
       case MemberExpression member when types.Of(member.Object).Kind == JsKind.String:
         var text = this.Expression(member.Object);
         // s[i] is undefined outside the string, which no value of the IR is: the read traps there, as reading an array does (caveat js-oob-read).
@@ -48,6 +50,9 @@ internal sealed partial class Lowering {
           : member.Property is Identifier { Name: "length" } ? Str(IrIntrinsicOp.StrLength, IrType.I32, text) : throw this.Unsupported(member, types.Text(member));
       case CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var method } } callee } call:
         var receiver = types.Of(callee.Object);
+        if (receiver.IsDynamic && types.Of(call).Kind != JsKind.Unknown)
+          return this.VariantMethod(call, callee, method);
+
         if (receiver is { Kind: JsKind.Array, Element.Kind: JsKind.String or JsKind.Number or JsKind.Boolean or JsKind.BigInt } && method == "join")
           return this.Join(call, callee);
 
@@ -166,13 +171,15 @@ internal sealed partial class Lowering {
     if (kind is null)
       throw this.Unsupported(unary, $"typeof of {types.Text(unary.Argument)}, whose kind is not known");
 
-    // An operand with an effect is evaluated once, for the effect, and typeof tells the kind of what it gives (ECMA-262 §13.5.3).
+    // An operand with an effect is evaluated once, for the effect, and typeof tells the kind of what it gives (ECMA-262 §13.5.3); so
+    // is one that may throw, a read of a property of what may be null or undefined, whose TypeError is the typeof's (#4205).
     var value = this.Expression(unary.Argument);
-    if (TestsClass(value) || ReadsThroughClassTest(value))
+    var throws = this.MayThrow(unary.Argument);
+    if (TestsClass(value) || !throws && ReadsThroughClassTest(value))
       throw this.Unsupported(unary, $"typeof of {types.Text(unary.Argument)}, which only some of the classes below declare");
 
     var effect = IrTree.Nodes(value).Any(HasEffect);
-    IrExpr Constant() => effect ? new IrBlockValue(new IrBlock([.. this.Discarded(value)]), new IrStrConst(kind)) : new IrStrConst(kind);
+    IrExpr Constant() => effect || throws ? new IrBlockValue(new IrBlock([.. throws ? this.Evaluated(value) : this.Discarded(value)]), new IrStrConst(kind)) : new IrStrConst(kind);
 
     // Of an object, an array or null alike typeof is object; where an absent value of another spelling reaches the value, a test tells.
     if (type.Kind == JsKind.Null || !type.IsAbsent)
@@ -213,21 +220,38 @@ internal sealed partial class Lowering {
   /// assignment without the read of what it assigned, and anything else into a temporary, as an operator or a choice between
   /// values is no statement in most targets.
   /// </summary>
-  private IEnumerable<IrStmt> Discarded(IrExpr value) {
-    if (!IrTree.Nodes(value).Any(HasEffect))
-      return [];
+  private IEnumerable<IrStmt> Discarded(IrExpr value) => value switch {
+    _ when !IrTree.Nodes(value).Any(HasEffect) => [],
+    IrBlockValue block => [.. block.Body.Statements, .. this.Discarded(block.Value)],
+    _ => this.Evaluated(value)
+  };
 
+  /// <summary>
+  /// The statements that evaluate a value and drop it as <see cref="Discarded"/> does, but also where it has no effect, for what it
+  /// may throw (#4205).
+  /// </summary>
+  private IEnumerable<IrStmt> Evaluated(IrExpr value) {
     switch (value) {
       case IrBlockValue block:
-        return [.. block.Body.Statements, .. this.Discarded(block.Value)];
+        return [.. block.Body.Statements, .. this.Evaluated(block.Value)];
       case IrCall or IrMethodCall or IrInvoke or IrNew or IrStep:
         return [new IrExprStmt(value)];
+      case IrNull { Type.Kind: IrTypeKind.Void }:
+        return [];
       default:
         var temporary = new IrLocal($"$t{this._locals.Count}", value.Type);
         this._locals.Add(temporary);
         return [new IrDeclare(temporary, value)];
     }
   }
+
+  /// <summary>
+  /// Whether evaluating an expression may throw though it has no effect (#4205): a read of a property, not through <c>?.</c>, of a
+  /// value that may be null or undefined - <c>a.length</c> of an array a caller passes null for, <c>b.k.length</c> of a property an
+  /// object of a class above the declaring one reads as undefined (#2931). A function in it is made, not run.
+  /// </summary>
+  private bool MayThrow(Node operand)
+    => Contains(operand, node => node is MemberExpression { Optional: false, Object: not (ThisExpression or Super) } member && types.Of(member.Object).IsAbsent);
 
   /// <summary>A comparison of two strings: equality by code unit, order by the sign of the ordinal comparison (ECMA-262 §7.2.13).</summary>
   private IrExpr StringComparison(Operator op, Node left, Node right) {

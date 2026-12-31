@@ -50,7 +50,7 @@ public static partial class KatPowerBasic {
     return entry;
   }
 
-  /// <summary>The functions of the driver: the comparison, one function per vector, <see cref="Export"/> and the export itself.</summary>
+  /// <summary>The functions of the driver: the comparison, two functions per vector - the vector and the try that prints its outcome -, <see cref="Export"/> and the export itself.</summary>
   /// <param name="checkable">The vectors.</param>
   public static string Script(IReadOnlyList<(KatAlgorithm Algorithm, KatVector Vector)> checkable) {
     var text = new StringBuilder();
@@ -76,13 +76,15 @@ public static partial class KatPowerBasic {
       foreach (var line in lines)
         text.Append("  ").Append(line).Append('\n');
       text.Append(CultureInfo.InvariantCulture, $"  {instance}.Feed({input});\n  const actual = {instance}.Result();\n  return katSame(actual, {answer});\n}}\n");
+      // Each vector's try is a function of its own: one procedure with a handler per vector builds in time
+      // that grows faster than the vectors with PB-Compiler's optimizer (#3742).
+      var number = index.ToString(CultureInfo.InvariantCulture);
+      text.Append(CultureInfo.InvariantCulture, $"\nfunction katCheck{number}() {{\n  try {{\n    console.log(\"KAT {number} \" + (katVector{number}() ? \"pass\" : \"fail\"));\n  }} catch (e) {{\n    console.log(\"KAT {number} error \" + e.message);\n  }}\n}}\n");
     }
 
     text.Append(CultureInfo.InvariantCulture, $"\nfunction {Export}() {{\n");
-    for (var index = 0; index < checkable.Count; ++index) {
-      var number = index.ToString(CultureInfo.InvariantCulture);
-      text.Append(CultureInfo.InvariantCulture, $"  try {{\n    console.log(\"KAT {number} \" + (katVector{number}() ? \"pass\" : \"fail\"));\n  }} catch (e) {{\n    console.log(\"KAT {number} error \" + e.message);\n  }}\n");
-    }
+    for (var index = 0; index < checkable.Count; ++index)
+      text.Append(CultureInfo.InvariantCulture, $"  katCheck{index}();\n");
 
     text.Append(CultureInfo.InvariantCulture, $"}}\n\nmodule.exports = {{ {Export} }};\n");
     return text.ToString();
@@ -136,7 +138,13 @@ public static partial class KatPowerBasic {
   }
 
   /// <summary>
-  /// The program <c>pbc</c> builds: the translation's files, with CR LF line ends, and a main part that
+  /// The metastatement that keeps the program an MZ executable: <c>pbc --optimize</c> makes a self-contained
+  /// program a COM file otherwise, whose code, data and stack must share one 64 KiB segment (#3743).
+  /// </summary>
+  public const string CompileExe = "$COMPILE EXE";
+
+  /// <summary>
+  /// The program <c>pbc</c> builds: <see cref="CompileExe"/>, the translation's files, with CR LF line ends, and a main part that
   /// calls <see cref="Export"/> by the name the translation declares it with; <see langword="null"/> when
   /// the translation declares no such procedure.
   /// </summary>
@@ -144,7 +152,7 @@ public static partial class KatPowerBasic {
   public static string? Source(IReadOnlyList<string> files) {
     var module = string.Join("\n", files).ReplaceLineEndings("\n");
     var declared = DeclaredSub().Matches(module).Select(match => match.Groups["name"].Value).FirstOrDefault(name => string.Equals(name, Export, StringComparison.OrdinalIgnoreCase));
-    return declared is null ? null : (module.TrimEnd('\n') + $"\n\nCALL {declared}\nEND\n").Replace("\n", "\r\n", StringComparison.Ordinal);
+    return declared is null ? null : ($"{CompileExe}\n" + module.TrimEnd('\n') + $"\n\nCALL {declared}\nEND\n").Replace("\n", "\r\n", StringComparison.Ordinal);
   }
 
   /// <summary>The outcomes of the lines the program printed, by the position of the vector; a line that is no outcome is left out.</summary>

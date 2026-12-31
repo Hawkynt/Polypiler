@@ -43,9 +43,9 @@ Feature: PowerBASIC statements and operators of the differential battery
 
   @EndToEnd
   Scenario: FIELD and SETEOF translated to C# print what PB-Compiler's build prints
-    Given the program tests/fixtures/powerbasic/files/FIELDS.BAS
+    Given the program tests/fixtures/powerbasic/files/FIELDS2.BAS
     When it is translated with --from powerbasic --to csharp and the C# program runs
-    Then its standard output equals FIELDS.expected after removing trailing blanks
+    Then its standard output equals FIELDS2.expected after removing trailing blanks
 
   @EndToEnd
   Scenario: The statements translated to C# print what PB-Compiler's build prints

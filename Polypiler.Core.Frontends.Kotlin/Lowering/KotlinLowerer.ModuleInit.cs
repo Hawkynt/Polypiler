@@ -22,9 +22,12 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The globals the module's initializer assigns, which a static initializer cannot read.</summary>
   private readonly HashSet<IrGlobal> _initialized = new(ReferenceEqualityComparer.Instance);
 
-  /// <summary>Whether a value has to be computed by the module's initializer rather than by a static initializer of its global.</summary>
+  /// <summary>
+  /// Whether a value has to be computed by the module's initializer rather than by a static initializer of its global:
+  /// one the IR takes for no static initializer, such as <c>pow</c> or <c>exp</c> (#4226), is too.
+  /// </summary>
   private bool NeedsInitializer(IrExpr value)
-    => this._pending.Count > 0 || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
+    => this._pending.Count > 0 || !IrVerifier.IsStaticInitializer(value) || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
       || node is IrGlobalRef { Global: var global } && this._initialized.Contains(global));
 
   /// <summary>
@@ -38,15 +41,22 @@ internal sealed partial class KotlinLowerer {
   /// The global of a property the module's initializer assigns: the statements before the value and the
   /// assignment join the initializer. An array global holds one array for its whole life, so it is created
   /// by its static initializer with the length of the array the value makes, which the initializer copies
-  /// in; any other starts at its default.
+  /// in - of a literal such as <c>doubleArrayOf(exp(1.0), 0.0)</c> the count of its elements (#4226); any
+  /// other starts at its default.
   /// </summary>
   private IrGlobal InitializedGlobal(string name, IrType type, IrExpr value, KProperty property, IrVisibility visibility = IrVisibility.Public) {
+    if (value is IrIntrinsic { Op: IrIntrinsicOp.ArrayOf, Type.Element.IsNumeric: true })
+      value = new IrLocalRef(this.Bound(value, "table"));
+
     var statements = new List<IrStmt>();
     this.Flush(statements);
     IrGlobal global;
     if (type.IsArray) {
-      if (value is not IrLocalRef { Local: var array } || statements.OfType<IrDeclare>().FirstOrDefault(declare => declare.Local == array)?.Initializer is not IrNewArray created
-        || this.LengthValue(created.Length, statements) is not { } length || created.Type.Element is not { IsNumeric: true })
+      var created = value is IrLocalRef { Local: var array } ? statements.OfType<IrDeclare>().FirstOrDefault(declare => declare.Local == array)?.Initializer switch {
+        IrIntrinsic { Op: IrIntrinsicOp.ArrayOf } literal => new IrNewArray(literal.Type, new IrConst(IrType.I32, literal.Arguments.Count)),
+        var initializer => initializer as IrNewArray
+      } : null;
+      if (created is not { Type.Element.IsNumeric: true } || this.LengthValue(created.Length, statements) is not { } length)
         throw Refuse(KotlinFrontend.Function, property, $"the initializer of the property '{property.Name}' makes an array whose length is no constant, which the module's initializer cannot copy into its global");
 
       global = new IrGlobal(name, type, created with { Length = new IrConst(IrType.I32, length) }) { Visibility = visibility, IsVolatile = IsVolatile(property.Annotations) };
@@ -158,8 +168,22 @@ internal sealed partial class KotlinLowerer {
   private IrStmt Initialized(Container owner, IrStmt store)
     => this.RunInits(owner) is { Count: > 0 } runs ? new IrBlock([.. runs, store]) : store;
 
-  /// <summary>The flags of the initializers with statements, statics of their classes, made before the classes' members are defined.</summary>
+  /// <summary>
+  /// The flags of the initializers with statements, statics of their classes, made before the classes'
+  /// members are defined. An initializer that gives pure values to the statics of its container alone,
+  /// or none at all, joins the module's initializer instead: no use can observe when it runs, so the
+  /// object needs no first-use guard and keeps no initializer of its own. It stands first there, as the
+  /// initializer of a property of the file may reach the object through a function; a pure value reads
+  /// no global, so nothing has to run before it.
+  /// </summary>
   private void SealInits() {
+    var guarded = this.GuardedInits();
+    foreach (var (container, init) in this._objectInits.Where(pair => !guarded.Contains(pair.Value.Method) && PureInit(pair.Key, pair.Value)).ToList()) {
+      this._initialization.InsertRange(0, init.Statements);
+      container.IrMethods.Remove(init.Method);
+      this._objectInits.Remove(container);
+    }
+
     foreach (var (container, init) in this._objectInits.Where(pair => pair.Value.Statements.Count > 0)) {
       init.Flag = new IrGlobal(this.TakeName($"{container.Type!.Name}.kotlin_initialized"), IrType.Bool, new IrConst(IrType.Bool, 0)) {
         Mutability = IrGlobalMutability.Mutable, Visibility = IrVisibility.Private
@@ -168,6 +192,27 @@ internal sealed partial class KotlinLowerer {
       container.StaticFields.Add(init.Flag);
     }
   }
+
+  /// <summary>The initializer methods a statement of the module already calls - a use lowered before the object's statics were sealed, which keeps its guard.</summary>
+  private HashSet<IrMethod> GuardedInits() {
+    var guarded = new HashSet<IrMethod>(ReferenceEqualityComparer.Instance);
+    foreach (var statement in this._initialization.Concat(this._objectInits.Values.SelectMany(init => init.Statements)))
+      foreach (var call in IrTree.Nodes(statement).OfType<IrMethodCall>())
+        guarded.Add(call.Method);
+
+    return guarded;
+  }
+
+  /// <summary>
+  /// Whether an object's initializer can run where the module is loaded: it has no statements, or every
+  /// statement gives a pure value - of the IR's own table, <see cref="IrPurity.IsPure(IrExpr)"/> - to a
+  /// static of the container itself. It then writes the object's own values and nothing else, which no
+  /// use can observe but the values; a read of mutable state, a call or any other statement keeps the
+  /// object lazy.
+  /// </summary>
+  private static bool PureInit(Container container, ObjectInit init)
+    => init.Statements.All(statement => statement is IrGlobalAssign { Global: var global, Value: var value }
+      && container.StaticFields.Contains(global) && IrPurity.IsPure(value));
 
   /// <summary>
   /// The functions of the initializers of the objects: <c>if (flag) return; flag = true;</c> and the

@@ -23,7 +23,7 @@ internal sealed partial class Lowering {
   /// <summary>Finds the methods, constructors and properties the initializers of the static fields of a class name, and those and the fields its static constructor names; one that takes part in an override keeps its visibility.</summary>
   private void FindNamedByInitializers(IEnumerable<MemberDeclarationSyntax> members)
     => this._namedByInitializers.UnionWith(members
-      .Where(member => IsStaticConstructor(member) || member is FieldDeclarationSyntax && member.Modifiers.Any(SyntaxKind.StaticKeyword))
+      .Where(member => IsStaticConstructor(member) || member is FieldDeclarationSyntax or PropertyDeclarationSyntax { Initializer: not null } && member.Modifiers.Any(SyntaxKind.StaticKeyword))
       .SelectMany(field => field.DescendantNodes().OfType<ExpressionSyntax>())
       .Select(node => model.GetSymbolInfo(node).Symbol)
       .Where(symbol => symbol is IMethodSymbol or IPropertySymbol or IFieldSymbol { IsStatic: false } && symbol is { IsVirtual: false, IsAbstract: false, IsOverride: false }

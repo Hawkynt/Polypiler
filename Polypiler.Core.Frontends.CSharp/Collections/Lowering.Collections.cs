@@ -35,7 +35,8 @@ internal sealed partial class Lowering {
     var arguments = type is INamedTypeSymbol named ? named.TypeArguments : [];
     IrType collection;
     switch (CollectionName(type)) {
-      case "List`1":
+      case "List`1" or "IReadOnlyList`1" or "IReadOnlyCollection`1" or "IList`1":
+        this._namesListInterface |= IsListInterface(type);
         collection = IrType.List(this.Map(arguments[0], node));
         break;
       case "Dictionary`2":
@@ -47,6 +48,9 @@ internal sealed partial class Lowering {
       default:
         return null;
     }
+
+    if ((collection.Key ?? (collection.Kind == IrTypeKind.Set ? collection.Element : null)) is { } key)
+      this.RefuseComparison(key, node, "a key that is");
 
     return collection.IsStorable ? collection : throw new UnsupportedException(node, type!.ToDisplayString());
   }
@@ -121,7 +125,7 @@ internal sealed partial class Lowering {
 
   /// <summary>The collection type of an expression, or <see langword="null"/> when it is no collection.</summary>
   private IrType? CollectionOf(ExpressionSyntax expression)
-    => CollectionName(model.GetTypeInfo(expression).Type) is "List`1" or "Dictionary`2" or "HashSet`1"
+    => CollectionName(model.GetTypeInfo(expression).Type) is "List`1" or "IReadOnlyList`1" or "IReadOnlyCollection`1" or "IList`1" or "Dictionary`2" or "HashSet`1"
       && this.Map(model.GetTypeInfo(expression).Type, expression) is { IsCollection: true } type ? type : null;
 
   /// <summary>A member of a collection type as a diagnostic names it: <c>List&lt;int&gt;.Sort</c>.</summary>
@@ -183,6 +187,9 @@ internal sealed partial class Lowering {
     };
     if (methods.TryGetValue(name, out var op) && arguments.Count == IrCollections.Signature(op, owner).Operands.Count
         && arguments.All(argument => argument.RefKindKeyword.IsKind(SyntaxKind.None))) {
+      if (op is IrCollectionOp.ListContains or IrCollectionOp.ListIndexOfEquals)
+        this.RefuseComparison(owner.Element!, invocation, $"{name} of");
+
       var target = this.Read(member.Expression);
       return CollectionOp(op, owner, [target, .. arguments.Select(argument => this.Value(argument.Expression))]);
     }
@@ -234,16 +241,22 @@ internal sealed partial class Lowering {
         return null;
     }
 
+    if (this.Map(model.GetTypeInfo(value).ConvertedType, value) is { IsCollection: true } converted && converted != type)
+      throw this.OtherCollection(type, value);
+
     var target = declared ?? (start as IrLocalRef)?.Local ?? this.Local($"$t{this._locals.Count}", type);
     var reference = new IrLocalRef(target);
-    var adds = elements.Select(element => (IrStmt)new IrExprStmt(type.Kind switch {
-      IrTypeKind.List => CollectionOp(IrCollectionOp.ListAdd, type, reference, this.Value(element)),
-      IrTypeKind.Set => CollectionOp(IrCollectionOp.SetAdd, type, reference, this.Value(element)),
-      // The compiler takes nothing else in the initializer of a dictionary: { k, v } calls Add, [k] = v sets the indexer.
-      _ => element is InitializerExpressionSyntax { Expressions: [var key, var entry] }
-        ? CollectionOp(IrCollectionOp.MapAdd, type, reference, this.Value(key), this.Value(entry))
-        : this.IndexerEntry((AssignmentExpressionSyntax)element, type, reference)
-    })).ToList();
+    var adds = new List<IrStmt>();
+    foreach (var element in elements)
+      adds.Add(new IrExprStmt(type.Kind switch {
+        IrTypeKind.List => CollectionOp(IrCollectionOp.ListAdd, type, reference, Element(element)),
+        IrTypeKind.Set => CollectionOp(IrCollectionOp.SetAdd, type, reference, Element(element)),
+        // The compiler takes nothing else in the initializer of a dictionary: { k, v } calls Add, [k] = v sets the indexer.
+        _ => element is InitializerExpressionSyntax { Expressions: [var key, var entry] }
+          ? CollectionOp(IrCollectionOp.MapAdd, type, reference, this.Value(key), this.IsStill(key, this.EffectsOf(entry)) ? Element(entry) : this.Value(entry))
+          : this.IndexerEntry((AssignmentExpressionSyntax)element, type, reference)
+      }));
+
     if (declared is not null)
       return (start, [.. copied, .. adds]);
 
@@ -252,6 +265,9 @@ internal sealed partial class Lowering {
 
     into.AddRange(adds);
     return (new IrLocalRef(target), []);
+
+    // An object with entries is made between the elements before it and its own addition.
+    IrExpr Element(ExpressionSyntax element) => this.IsFilled(element) ? this.Initialized(element, adds).Value : this.Value(element);
   }
 
   /// <summary>An entry <c>[k] = v</c> of the initializer of a dictionary: the indexer set.</summary>
@@ -304,28 +320,31 @@ internal sealed partial class Lowering {
     var lookup = this.Once(this.Value(key.Expression), into);
     var value = map.Element!;
     IrLocal variable;
+    ISymbol symbol;
     switch (output) {
       case DeclarationExpressionSyntax { Designation: SingleVariableDesignationSyntax designation }:
-        var symbol = model.GetDeclaredSymbol(designation)!;
+        symbol = model.GetDeclaredSymbol(designation)!;
         variable = this.Local(symbol.Name, value);
         this._variables[symbol] = variable;
         into.Add(new IrDeclare(variable, null));
         break;
       case IdentifierNameSyntax when this.Value(output) is IrLocalRef { Local: var assigned } && assigned.Type == value:
         variable = assigned;
+        symbol = model.GetSymbolInfo(output).Symbol!;
         break;
       default:
         throw new UnsupportedException(output, "an out argument of TryGetValue other than a variable of the value type");
     }
 
     IrStmt[] found = [new IrAssign(variable, CollectionOp(IrCollectionOp.MapGet, map, collection, lookup))];
-    IrStmt[] missing = value.IsString ? [] : [new IrAssign(variable, this.Defaulted(value, output))];
+    var isNulled = value.IsString || value.IsArray || value.IsCollection || this.IsHeldValue(value);
+    if (isNulled && this.IsReadWhereMissing(symbol, conditional, negated ? conditional.Statement : conditional.Else?.Statement))
+      throw new UnsupportedException(output, $"TryGetValue of {(value.IsString ? "a string" : value.IsArray ? "an array" : value.IsObject ? $"a {this.HeldKind(value)} with a text or a collection" : "a collection")} that is read where the key is missing, which .NET sets to null");
+
+    IrStmt[] missing = isNulled ? [] : [new IrAssign(variable, this.Defaulted(value, output))];
     var then = this.Body(conditional.Statement).Statements;
     IReadOnlyList<IrStmt> otherwise = conditional.Else is null ? [] : this.Body(conditional.Else.Statement).Statements;
     var (whenFound, whenMissing) = negated ? (otherwise, then) : (then, otherwise);
-    if (value.IsString && whenMissing.Count > 0)
-      throw new UnsupportedException(output, "TryGetValue of a string that is read where the key is missing, which .NET sets to null");
-
     var test = CollectionOp(IrCollectionOp.MapContainsKey, map, collection, lookup);
     var present = new IrBlock([.. found, .. whenFound]);
     var absent = new IrBlock([.. missing, .. whenMissing]);
@@ -335,12 +354,48 @@ internal sealed partial class Lowering {
     return true;
   }
 
+  /// <summary>
+  /// Whether the out variable of a <c>TryGetValue</c> may be read, before it is written, with the null .NET gives it
+  /// where the key is missing (#3745), as the data flow of the compiler tells.
+  /// </summary>
+  /// <param name="variable">The variable.</param>
+  /// <param name="conditional">The <c>if</c> the call is the condition of.</param>
+  /// <param name="missing">What runs where the key is missing, or <see langword="null"/>.</param>
+  /// <returns><see langword="false"/> only where no such read is.</returns>
+  private bool IsReadWhereMissing(ISymbol variable, IfStatementSyntax conditional, StatementSyntax? missing) {
+    var whole = model.Inner.AnalyzeDataFlow(conditional)!;
+    // A closure may read it at any time.
+    if (whole.Captured.Contains(variable, SymbolEqualityComparer.Default))
+      return true;
+
+    var isReadBehind = whole.DataFlowsOut.Contains(variable, SymbolEqualityComparer.Default);
+    if (missing is null)
+      return isReadBehind;
+
+    var flow = model.Inner.AnalyzeDataFlow(missing)!;
+    if (flow.DataFlowsIn.Contains(variable, SymbolEqualityComparer.Default))
+      return true;
+
+    // A throw or a return reaches the catch and finally blocks of a try the variable outlives.
+    if (isReadBehind && conditional.Ancestors().OfType<TryStatementSyntax>().Any(attempt => variable.DeclaringSyntaxReferences.Any(reference => !attempt.Span.Contains(reference.Span))))
+      return true;
+
+    if (!isReadBehind || flow.AlwaysAssigned.Contains(variable, SymbolEqualityComparer.Default))
+      return false;
+
+    var leaving = model.Inner.AnalyzeControlFlow(missing)!;
+    // A break or a continue leaves the scope of a variable the call declares, not that of any other.
+    var isDeclared = variable.DeclaringSyntaxReferences.Any(reference => conditional.Condition.Span.Contains(reference.Span));
+    return leaving.EndPointIsReachable || leaving.ExitPoints.Any(exit => exit is not ReturnStatementSyntax && !(isDeclared && exit is BreakStatementSyntax or ContinueStatementSyntax));
+  }
+
   /// <summary>The default value of a type, as .NET gives it to an out variable: zero, false, the default struct, null.</summary>
-  private IrExpr Defaulted(IrType type, SyntaxNode node)
-    => type.IsStruct ? this.Default(type, node)
+  private IrExpr Defaulted(IrType type, SyntaxNode node) {
+    this.RefuseDefault(type, node);
+    return type.IsStruct ? this.Default(type, node)
       : type.IsObject ? new IrNull(type)
-      : type.IsCollection ? throw new UnsupportedException(node, $"the default value of {type}, which is null")
       : new IrConst(type, type.IsFloat ? IrOperators.Bits(type, 0.0) : 0);
+  }
 
   /// <summary>
   /// A <c>foreach</c> over a collection: a checked loop, as .NET's enumerators check for changes. The
@@ -377,8 +432,8 @@ internal sealed partial class Lowering {
         default:
           throw new UnsupportedException(loop, "a foreach over a dictionary that deconstructs its entry into anything but two new variables");
       }
-    } else if (loop is ForEachVariableStatementSyntax parts && part is null && type.Element!.StructType is { } tuple && this._tuples.Any(made => made.Type == tuple)) {
-      element = this.Local($"$t{this._locals.Count}", type.Element);
+    } else if (loop is ForEachVariableStatementSyntax parts && part is null && this.IsTuple(type.Element!)) {
+      element = this.Local($"$t{this._locals.Count}", type.Element!);
       this.DeconstructElement(parts, element, body);
     } else if (loop is not ForEachStatementSyntax single) {
       // A deconstruction of an element, which no element type of the IR has, is refused as the statement it is.

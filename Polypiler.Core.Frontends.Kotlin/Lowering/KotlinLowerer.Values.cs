@@ -43,10 +43,10 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// Whether two equal values of a property's type hold the same number, characters, reference or equal
-  /// object, from which a hash code may be computed: not a collection, a progression or a <c>Properties</c>, which
-  /// Kotlin compares by their contents.
+  /// object, from which a hash code may be computed: not a collection, a progression, a <c>Properties</c> or a buffer, which
+  /// Kotlin compares by their contents, nor a <c>NodeList</c>, of which two may stand for one of the JDK's.
   /// </summary>
-  private bool Hashed(IrType type) => (type.IsOptional ? type.Underlying! : type) is var value && !value.IsCollection && !this.IsProgression(value) && !this.IsJavaProperties(value);
+  private bool Hashed(IrType type) => (type.IsOptional ? type.Underlying! : type) is var value && !value.IsCollection && !this.IsProgression(value) && !this.IsJavaProperties(value) && !this.IsByteBuffer(value) && !this.IsBufferView(value) && !this.IsNodeList(value);
 
   /// <summary>The name a step gives, or <see langword="null"/> where it is refused; the helpers it made on the way are dropped with it.</summary>
   private string? Attempted(System.Func<string> step) {

@@ -167,6 +167,10 @@ public static class GoNaming {
     if (name.Length == 0 || char.IsAsciiDigit(name[0]))
       name = "p" + name;
 
+    // A package main is a program, which needs a function main and which nothing can import (#4514).
+    if (name == "main")
+      return name + "_";
+
     // The path of a module without one of its own is this name, and a module "encoding" would hide encoding/binary.
     return elements.Length <= 1 && name is ("encoding" or "crypto") ? name + "_" : Usable(name);
   }

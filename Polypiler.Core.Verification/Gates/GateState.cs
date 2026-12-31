@@ -150,4 +150,16 @@ public static class GateStates {
     return fixtures.DefaultIfEmpty(GateState.Planned).Min();
   }
 
+  /// <summary>
+  /// The state of a pair a corpus was run through (#4575): the highest state among its entries,
+  /// <see cref="GateState.Planned"/> without any. A corpus is chosen by its upstream and not by what
+  /// translates, so an entry that got less far lowers no state; it is counted beside it.
+  /// </summary>
+  /// <param name="entries">The states of the entries.</param>
+  /// <returns>The state.</returns>
+  public static GateState Highest(IEnumerable<GateState> entries) {
+    ArgumentNullException.ThrowIfNull(entries);
+    return entries.DefaultIfEmpty(GateState.Planned).Max();
+  }
+
 }
