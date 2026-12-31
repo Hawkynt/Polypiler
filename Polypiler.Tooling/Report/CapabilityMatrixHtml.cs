@@ -115,7 +115,7 @@ public static class CapabilityMatrixHtml {
       foreach (var pair in model.Details(cell.From, cell.To)) {
         var name = GateStates.Name(pair.State);
         var evidence = pair.Evidence is null ? "—" : $"<code>{StatePalette.Escape(pair.Evidence)}</code>";
-        page.Append(CultureInfo.InvariantCulture, $"<tr><td>{StatePalette.Escape(pair.SourceProfile)}</td><td>{StatePalette.Escape(pair.TargetProfile)}</td><td class=\"{StatePalette.ClassOf(name)}\">{name}</td><td>{evidence}</td></tr>\n");
+        page.Append(CultureInfo.InvariantCulture, $"<tr><td>{StatePalette.Escape(pair.SourceProfile)}</td><td>{StatePalette.Escape(pair.TargetProfile)}</td><td class=\"{StatePalette.ClassOf(name)}\">{name}{(pair.Corpus is { } corpus ? $": {corpus}" : "")}</td><td>{evidence}</td></tr>\n");
       }
 
       page.Append("</tbody>\n</table>\n</section>\n");

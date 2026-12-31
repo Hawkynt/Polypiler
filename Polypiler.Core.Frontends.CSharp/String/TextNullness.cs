@@ -45,8 +45,10 @@ internal sealed class TextNullness {
 
     var nullness = new TextNullness();
     nullness._places.UnionWith(started);
-    foreach (var model in models)
+    foreach (var model in models) {
       nullness.Read(model, model.SyntaxTree.GetRoot());
+      nullness.ReadPositional(model);
+    }
 
     nullness.Follow();
     return nullness;
@@ -91,6 +93,15 @@ internal sealed class TextNullness {
         if (child is BaseMethodDeclarationSyntax method)
           this.Read(model, method.ParameterList);
       }
+  }
+
+  /// <summary>Notes the ways from the positional parameters of the records to their properties, which no operation of the source states.</summary>
+  private void ReadPositional(SemanticModel model) {
+    foreach (var stated in model.SyntaxTree.GetRoot().DescendantNodes().OfType<RecordDeclarationSyntax>().SelectMany(record => record.ParameterList?.Parameters ?? [])) {
+      var parameter = model.GetDeclaredSymbol(stated)!;
+      if (IsText(parameter.Type) && parameter.ContainingType.GetMembers(parameter.Name).FirstOrDefault(member => member.DeclaringSyntaxReferences.Any(reference => reference.GetSyntax() == stated)) is { } property)
+        this._ways.Add(new(null, parameter.OriginalDefinition, property.OriginalDefinition, stated, ""));
+    }
   }
 
   private void Note(SemanticModel model, IOperation operation) {

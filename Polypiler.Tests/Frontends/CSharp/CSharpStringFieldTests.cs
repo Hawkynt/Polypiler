@@ -99,8 +99,7 @@ public sealed class CSharpStringFieldTests {
 
   /// <summary>Test design 5: the other members and values that stay refused.</summary>
   [TestCase("class E { static string _a; public int G() => _a.Length; }", "return n;", "a string field without an initializer, _a")]
-  [TestCase("record R(string A);", "return n;", "a field of the type str")]
-  [TestCase("record R(int A) { public string B { get; init; } = \"\"; }", "return n;", "a field of the type str")]
+  [TestCase("record R<T>(T A);", "return new R<string>(\"a\").A.Length + n;", "a field of the type str")]
   public void Member_IsRefused(string types, string body, string reason) => IsRefused(types, body, reason);
 
   /// <summary>Test design 6: a generic class that holds strings, and derived classes.</summary>

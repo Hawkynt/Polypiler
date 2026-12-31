@@ -432,6 +432,22 @@ public sealed class CSharpCorpusTests {
     Assert.That(File.ReadAllText(report), Does.StartWith("# C# corpus: mini/csharp\n\nClasses of `mini/csharp` at `0123456789abcdef0123456789abcdef01234567`").And.Contain("corpus csharp mini.mixer --targets csharp,perl --report").And.Contain("| `mini.mixer` |"));
   }
 
+  /// <summary>With <c>--gates</c> the run is evidence (#4575); a translation that leaves none is refused, and without the option nobody asks for it.</summary>
+  [Test]
+  public void Command_RecordsTheEvidenceItIsAskedFor() {
+    string[] line = ["mini.mixer", "--targets", "csharp", "--gates", Path.Combine(this._root, "corpus", "gates"), "--commit", "0123456789abcdef0123456789abcdef01234567"];
+    var bare = this.Run(new FakeRunner(), line);
+    Assert.That(bare.ExitCode, Is.EqualTo(Polypiler.Tooling.Program.Failure));
+    Assert.That(bare.Error, Does.Contain("PLY0026").And.Contain("the translation to csharp left no valid manifest"));
+    Assert.That(Directory.Exists(Path.Combine(this._root, "corpus", "gates")), Is.False);
+
+    var run = this.Run(new EvidenceLeavingRunner(new FakeRunner()), line);
+    Assert.That((run.ExitCode, run.Error), Is.EqualTo((0, "")));
+    var record = Directory.GetFiles(Path.Combine(this._root, "corpus", "gates")).Single();
+    Assert.That(Path.GetFileName(record), Does.StartWith("csharp--csharp--net10.0--"));
+    Assert.That(File.ReadAllText(record), Does.Contain("\"fixture\": \"mini.mixer\"").And.Contain("\"state\": \"verified\"").And.Contain("\"refused\": []"));
+  }
+
   [TestCase("--all")]
   [TestCase("--repository mini/csharp")]
   public void Selection_OfSeveralEntries_StandsInTheReport(string selection) {
@@ -508,6 +524,8 @@ public sealed class CSharpCorpusTests {
   [TestCase("--all --targets csharp,cobol", "unknown target 'cobol'")]
   [TestCase("--all --targets powerbasic", "unknown target 'powerbasic'")]
   [TestCase("--all --targets csharp --require rust", "the required target 'rust' is not checked")]
+  [TestCase("--all --gates g --commit abc", "'--gates' needs the commit the run is of, 40 lower-case hexadecimal digits: '--commit <sha>' or GITHUB_SHA")]
+  [TestCase("--all --commit abc", "'--commit' names the commit of the records of '--gates', which is not given")]
   [TestCase("--all --jobs 0", "--jobs needs a number of at least 1, not '0'")]
   [TestCase("--all --jobs two", "--jobs needs a number of at least 1, not 'two'")]
   public void CommandLine_ThatIsWrong_IsRefused(string line, string reason) {

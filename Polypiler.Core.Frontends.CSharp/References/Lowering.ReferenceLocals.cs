@@ -69,7 +69,7 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>The fields of cursors an expression reads, which a member called on the cursor may write.</summary>
-  private IEnumerable<IrLocal> CursorFieldsIn(ExpressionSyntax expression) => expression.DescendantNodes().OfType<ExpressionSyntax>()
+  private IEnumerable<IrLocal> CursorFieldsIn(ExpressionSyntax expression) => expression.DescendantNodesAndSelf().OfType<ExpressionSyntax>()
     .Where(node => model.GetSymbolInfo(node).Symbol is IFieldSymbol or IPropertySymbol)
     .Select(this.VariableOf).OfType<IrLocal>();
 
