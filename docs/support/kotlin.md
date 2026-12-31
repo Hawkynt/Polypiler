@@ -195,6 +195,8 @@ interfaces with abstract and default members and properties,
 `abstract` and `sealed` classes and interfaces with `override`,
 `super` and the base constructor's arguments,
 `is`/`!is`/`as`/`as?` with smart casts and the exhaustive `when` over a sealed hierarchy (#2367),
+`null as T?` and `null as? T`, a null of `T?` wherever the cast stands
+(#3820; not `null as T` of a non-nullable `T`, which throws a `NullPointerException`),
 `try`/`catch`/`finally` as statements and values with the JVM's exception classes matched to the IR's,
 each Kotlin exception one fixed .NET type in C# (#2600),
 `runCatching` with `getOrNull`/`getOrDefault`/`getOrElse` (`getOrDefault` of any value,
