@@ -8,7 +8,8 @@ namespace Polypiler.Core.Backends.Cpp;
 /// <summary>
 /// New arrays that are filled as they are made (#4443), a part of O0011. The frontends write <c>new Array(n).fill(v)</c> as a call
 /// of a function that fills its parameter and gives it back. The zeros the array is made with are never read there: it is made
-/// with the value, for which C++ has a constructor, and where that is zero it is the new array itself.
+/// with the value, for which C++ has a constructor, and where that is zero it is the new array itself. A statement that makes an
+/// array and the next one, which fills all of it, are the same in two steps (#4710): <c>a = new int[n]; Array.Fill(a, -1)</c>.
 /// </summary>
 internal sealed class CppFills : CppMapper {
 
@@ -30,11 +31,9 @@ internal sealed class CppFills : CppMapper {
   /// <returns>The module rebuilt, or itself where it has none.</returns>
   public static IrModule Run(IrModule module) {
     var filling = module.Functions.Select(function => (function.Name, Value: ValueOf(function))).Where(fill => fill.Value is not null).ToDictionary(fill => fill.Name, fill => fill.Value!, StringComparer.Ordinal);
-    if (filling.Count == 0)
-      return module;
-
     var fills = new CppFills(module, filling);
-    var functions = module.Functions.Select(function => function with { Body = fills.Block(function.Body) }).ToList();
+    // A function that is such a constructor itself stays one.
+    var functions = module.Functions.Select(function => PartsOf(function) is null ? function with { Body = fills.Block(function.Body) } : function).ToList();
     return fills._isChanged ? CppOperatorCalls.WithoutEmptied(module, module with { Functions = [.. functions, .. fills._made] }) : module;
   }
 
@@ -62,6 +61,45 @@ internal sealed class CppFills : CppMapper {
     var (length, value) = PartsOf(function)!.Value;
     return (length is IrConst ? length : call.Arguments[0], value is IrConst ? value : call.Arguments[1]);
   }
+
+  protected override IrBlock Block(IrBlock block) {
+    var statements = new List<IrStmt>();
+    foreach (var statement in base.Block(block).Statements)
+      if (statements.Count == 0 || this.Joined(statements[^1], statement) is not { } made)
+        statements.Add(statement);
+      else
+        (statements[^1], this._isChanged) = (made, true);
+    return new(statements) { Origins = block.Origins };
+  }
+
+  /// <summary>
+  /// The statement that makes an array with the value the next one fills all of it with; <see langword="null"/> for any other two, and
+  /// for another value than zero in a variable whose array is small enough for the frame of its function, where a <c>std::array</c> asks for no memory at all.
+  /// </summary>
+  private IrStmt? Joined(IrStmt statement, IrStmt next) {
+    if (Made(statement) is not var (place, zeros) || !zeros.Type.Element!.IsNumeric && zeros.Type.Element != IrType.Bool || next is not IrExprStmt { Expression: IrIntrinsic { Op: IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ViewFill, Arguments: [var range, var value] } }
+        || (value is not IrConst { Value: 0 } && place is IrLocalRef && CppFrameArrays.IsSmall(zeros)) || !IsWhole(range, place, zeros.Length) || !IrPurity.IsPure(value) || IrTree.Nodes(value).OfType<IrExpr>().Any(node => CppCompound.IsSame(node, place)))
+      return null;
+
+    var filled = value is IrConst { Value: 0 } ? (IrExpr)zeros : this.Filled(zeros, value);
+    return IrTree.With(statement, [.. IrTree.Expressions(statement).Select(part => ReferenceEquals(part, zeros) ? filled : part)], []);
+  }
+
+  /// <summary>The variable or the field a statement gives a new array, and the array.</summary>
+  private static (IrExpr Place, IrNewArray Zeros)? Made(IrStmt statement) => statement switch {
+    IrDeclare { Local: var local, Initializer: IrNewArray zeros } => (new IrLocalRef(local), zeros),
+    IrAssign { Local: var local, Value: IrNewArray zeros } => (new IrLocalRef(local), zeros),
+    IrFieldStore { Target: IrLocalRef target, Field: var field, Value: IrNewArray zeros } => (new IrFieldLoad(target, field), zeros),
+    _ => null
+  };
+
+  /// <summary>Whether a range is all of a new array: the array, a view of it, or one from 0 on with the length the array was made with.</summary>
+  private static bool IsWhole(IrExpr range, IrExpr place, IrExpr length) => range switch {
+    IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var viewed] } => CppCompound.IsSame(viewed, place),
+    IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Arguments: [var viewed, IrConst { Value: 0 }, var count] } => CppCompound.IsSame(viewed, place)
+      && (count is IrArrayLength { Array: var measured } ? CppCompound.IsSame(measured, place) : count is IrConst or IrLocalRef && CppCompound.IsSame(count, length)),
+    _ => CppCompound.IsSame(range, place)
+  };
 
   protected override IrExpr Value(IrExpr expression) {
     var inside = this.Inside(expression);

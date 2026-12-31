@@ -69,6 +69,20 @@ Nothing reads the zeros the array is made with, so it is made with the value,
 never negative. A fill with zero is a store of what is there: only the new array is left, and nothing shares it any more. It does not
 fire where the array is not new, where the value may trap or has an effect, or where only a part is filled; `-0.0` is not zero.
 
+The same in two statements ([#4710](https://github.com/Hawkynt/Polypiler/issues/4710)), as C# and hand-written JavaScript have it,
+`var head = new int[4096]; Array.Fill(head, -1);`, was two passes:
+
+```cpp
+std::vector<std::int32_t> head(4096);
+std::fill(head.begin(), head.end(), -1);
+```
+
+It is `std::vector<std::int32_t> head(4096, -1);` now. The array may be given to a variable or a field of a variable, and is
+filled by itself, by a view of it, or by a view from 0 on with the length it is made with. It does not fire where a statement stands
+between the two, where the value reads the array, as in `Array.Fill(a, a.Length)`, or for elements other than numbers and `bool`.
+A variable with an array of a known length of up to 4096 bytes keeps both statements, unless the value is zero: such an array may stand in
+the frame of its function, `std::array<std::int32_t, 4> a{}; std::fill(a.begin(), a.end(), 7);`, which asks for no memory.
+
 ## Interactions with other passes
 
 runs in phase `optimize` after [#503](https://github.com/Hawkynt/Polypiler/issues/503), [#160](https://github.com/Hawkynt/Polypiler/issues/160) and alias analysis; enables [#156](https://github.com/Hawkynt/Polypiler/issues/156) (the stored values) and [#500](https://github.com/Hawkynt/Polypiler/issues/500).
