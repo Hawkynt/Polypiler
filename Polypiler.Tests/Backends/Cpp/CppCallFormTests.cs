@@ -140,7 +140,10 @@ public sealed class CppCallFormTests {
     }
     """;
 
-  private static readonly string[] Sanitizers = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-D_GLIBCXX_ASSERTIONS"];
+  /// <summary>The checks of the build: MinGW has no library of the sanitizers, there the assertions of libstdc++ stand alone.</summary>
+  private static readonly string[] Sanitizers = OperatingSystem.IsLinux()
+    ? ["-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-D_GLIBCXX_ASSERTIONS"]
+    : ["-D_GLIBCXX_ASSERTIONS"];
 
   private static string BehindTheHelpers(string source) => source[source.IndexOf("\n} // namespace\n", StringComparison.Ordinal)..];
 
