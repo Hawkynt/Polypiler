@@ -80,6 +80,10 @@ internal static class CppDecidedConditions {
           return [.. effects, .. (answer ? conditional.Then : conditional.Else) is { } reached ? this.Spliced(this.Block(reached)) : []];
         case IrWhile or IrFor when written[0] is IrConst { Value: 0 }:
           return [];
+        // What a decided choice leaves of it, x = x !== undefined ? x : 0, does nothing; a volatile store releases.
+        case IrAssign assign when written[0] is IrLocalRef { Local: var kept } && kept == assign.Local:
+        case IrGlobalAssign store when written[0] is IrGlobalRef { Global: { IsVolatile: false } held } && held == store.Global:
+          return [];
       }
 
       var blocks = IrTree.Blocks(statement);

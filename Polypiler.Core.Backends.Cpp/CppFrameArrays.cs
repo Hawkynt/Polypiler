@@ -12,13 +12,16 @@ namespace Polypiler.Core.Backends.Cpp;
 /// for no memory and whose length the compiler knows. The places it flows between - variables, and the parameters and
 /// results of functions only the module calls - are the ones <see cref="CppForm"/> unites: all of them are arrays of
 /// one length, or none is. The rules are those of O0340: a
-/// function that may call itself keeps its arrays on the heap, and all arrays of a function fit into
-/// <see cref="MaxFrameBytes"/>.
+/// function that may call itself keeps its arrays of more than <see cref="VectorBytes"/> on the heap, and all arrays of
+/// a function fit into <see cref="MaxFrameBytes"/>.
 /// </summary>
 internal sealed class CppFrameArrays {
 
   /// <summary>The most bytes the arrays of one function take: one page, the step in which a stack grows.</summary>
   public const int MaxFrameBytes = 4096;
+
+  /// <summary>The bytes of a <c>std::vector</c> itself, three pointers of 64 bits, which stand in the frame wherever its elements are.</summary>
+  public const int VectorBytes = 24;
 
   /// <summary>Room a function needs in its frame: for the memory of a <c>stackalloc</c>, or for a container of a form.</summary>
   private readonly record struct Room(IrDeclare? Stack, CppForm? Form);
@@ -271,6 +274,8 @@ internal sealed class CppFrameArrays {
 
   private long BytesOf(CppForm form) => IsNumber(form.Type.Element!) ? Bytes(form.Type.Element!, this._lengths[form]) : this._lengths[form] * this.BytesOf(form.Element!.Whole);
 
+  private long BytesOf(Room room) => room.Form is { } form ? this.BytesOf(form) : Bytes(room.Stack!.Local.Type.Element!, Count(room.Stack.Initializer));
+
   private bool IsInFrame(CppForm form) => this._lengths.ContainsKey(form) && !this._heap.Contains(form);
 
   /// <summary>Leaves an array of arrays on the heap where its rows are, and its rows where it is.</summary>
@@ -283,13 +288,17 @@ internal sealed class CppFrameArrays {
     }
   }
 
-  /// <summary>Leaves the arrays of the functions that may call themselves on the heap.</summary>
+  /// <summary>
+  /// Leaves the arrays of the functions that may call themselves on the heap, but for those no larger than the
+  /// <c>std::vector</c> that would stand in the frame for them (#4425): every run of the function takes that much either way.
+  /// </summary>
   private void LeaveRecursive(IrModule module) {
     var calls = new CppCalledWrites(module);
     foreach (var (function, rooms) in this._rooms)
       if (rooms.Any(room => room.Stack is not null || this.IsInFrame(room.Form!)) && calls.MayRunAgain(function)) {
-        this._heap.UnionWith(rooms.Select(room => room.Form).OfType<CppForm>());
-        rooms.Clear();
+        rooms.RemoveAll(room => room.Form is not null && !this.IsInFrame(room.Form));
+        this._heap.UnionWith(rooms.Where(room => this.BytesOf(room) > VectorBytes).Select(room => room.Form).OfType<CppForm>());
+        rooms.RemoveAll(room => room.Form is null ? this.BytesOf(room) > VectorBytes : this._heap.Contains(room.Form));
       }
   }
 
@@ -302,7 +311,7 @@ internal sealed class CppFrameArrays {
         if (form is not null && !this.IsInFrame(form))
           continue;
 
-        var size = form is not null ? this.BytesOf(form) : Bytes(stack!.Local.Type.Element!, Count(stack.Initializer));
+        var size = this.BytesOf(new Room(stack, form));
         if (size <= free) {
           free -= size;
           if (stack is not null)

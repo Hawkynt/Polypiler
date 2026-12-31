@@ -25,7 +25,7 @@ namespace Polypiler.Tests.Backends;
 
 /// <summary>
 /// The IR's dynamic type through the backends: Visual Basic writes a <c>Variant</c>, C# an
-/// <c>object</c>, JavaScript and Perl a pair and Python a tuple, each computing what the interpreter computes;
+/// <c>object</c>, JavaScript and Perl a pair, Python a tuple and C++ a <c>std::variant</c>, each computing what the interpreter computes;
 /// every other backend refuses it with its diagnostic instead of writing it wrongly.
 /// </summary>
 [TestFixture]
@@ -222,7 +222,10 @@ public sealed class VariantBackendTests {
     yield return new TestCaseData("batch", (System.Func<IrModule, IReadOnlyList<Diagnostic>>)(module => BatchEmitter.Check(module)));
   }
 
-  [TestCaseSource(nameof(Others))]
+  private static IEnumerable<TestCaseData> OthersWithoutTheType()
+    => Others().Where(data => !string.Equals((string)data.Arguments[0]!, "cpp", System.StringComparison.Ordinal));
+
+  [TestCaseSource(nameof(OthersWithoutTheType))]
   public void BackendWithoutTheType_RefusesIt(string backend, System.Func<IrModule, IReadOnlyList<Diagnostic>> check)
     => Assert.That(check(Nodes()), Is.Not.Empty, backend);
 
@@ -240,10 +243,13 @@ public sealed class VariantBackendTests {
   public void BackendWithoutTheType_ChecksTheRootObject(string backend, System.Func<IrModule, IReadOnlyList<Diagnostic>> check)
     => Assert.That(() => check(RootObject()), Throws.Nothing, backend);
 
-  /// <summary>C++ refuses the root object by name, as it refuses the dynamic type, rather than failing on a class it never declared (#1901).</summary>
+  /// <summary>C++ writes the type and the root object it holds (#4378), rather than failing on a class it never declared (#1901).</summary>
   [Test]
-  public void Cpp_RefusesTheRootObjectByName()
-    => Assert.That(CppEmitter.Check(RootObject(), CppProfile.Default).Select(diagnostic => diagnostic.ToString()), Has.Some.Contains("type 'Object' has no C++ representation"));
+  public void Cpp_WritesTheTypeAndTheRootObject() {
+    foreach (var tag in IrVariants.Tags.Where(tag => IrVariants.PayloadType(tag) is not null))
+      Assert.That(CppEmitter.Check(Nodes(tag), CppProfile.Default), Is.Empty, $"{tag}");
+    Assert.That(CppEmitter.Emit(RootObject(), CppProfile.Default)[0].Content, Does.Contain("std::shared_ptr<void> f(const std::shared_ptr<void>& o);"));
+  }
 
   private static IEnumerable<TestCaseData> OthersWithoutVisualBasicText()
     => Others().Where(data => !string.Equals((string)data.Arguments[0]!, "batch", System.StringComparison.Ordinal));

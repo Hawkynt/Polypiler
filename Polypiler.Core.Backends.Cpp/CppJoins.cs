@@ -11,7 +11,7 @@ namespace Polypiler.Core.Backends.Cpp;
 /// takes every part as a read-only view: the memory is asked for once, and each part is read where it is. The writer has
 /// <c>ply_join</c> for it. The elements of a part are read behind the parts that follow it, so none of those may have an effect.
 /// </summary>
-internal sealed class CppJoins : CppMapper {
+internal sealed partial class CppJoins : CppMapper {
 
   /// <summary>The functions that join two arrays.</summary>
   private readonly HashSet<string> _pairs;
@@ -23,8 +23,10 @@ internal sealed class CppJoins : CppMapper {
   /// <summary>The functions of the joins: one for each, as C++ writes none of them, so that each has a result of its own form.</summary>
   private readonly List<IrFunction> _joins = [];
 
-  private CppJoins(IrModule module, HashSet<string> pairs) {
-    (this._pairs, this._effects, this._confined) = (pairs, IrEffectQuery.Of(module), new(module));
+  private bool _isChanged;
+
+  private CppJoins(IrModule module, HashSet<string> pairs, HashSet<string> appends) {
+    (this._pairs, this._appends, this._effects, this._confined) = (pairs, appends, IrEffectQuery.Of(module), new(module));
     this._names = module.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
   }
 
@@ -32,13 +34,14 @@ internal sealed class CppJoins : CppMapper {
   /// <param name="module">The legalized module.</param>
   /// <returns>The module rebuilt, or itself where it joins none.</returns>
   public static IrModule Run(IrModule module) {
-    var pairs = module.Functions.Where(function => IsJoin(function, function.ReturnType)).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
-    if (pairs.Count == 0)
+    HashSet<string> Named(Func<IrFunction, bool> isOne) => module.Functions.Where(isOne).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
+    var (pairs, appends) = (Named(function => IsJoin(function, function.ReturnType)), Named(IsAppend));
+    if (pairs.Count + appends.Count == 0)
       return module;
 
-    var joins = new CppJoins(module, pairs);
-    var functions = module.Functions.Select(function => pairs.Contains(function.Name) ? function : function with { Body = joins.Block(function.Body) }).ToList();
-    return joins._joins.Count == 0 ? module : CppOperatorCalls.WithoutEmptied(module, module with { Functions = [.. functions, .. joins._joins] });
+    var joins = new CppJoins(module, pairs, appends);
+    var functions = module.Functions.Select(function => pairs.Contains(function.Name) || appends.Contains(function.Name) ? function : function with { Body = joins.Block(function.Body) }).ToList();
+    return !joins._isChanged ? module : CppOperatorCalls.WithoutEmptied(module, module with { Functions = [.. functions, .. joins._joins] });
   }
 
   /// <summary>The functions that join views, which the writer has a helper for: nothing but a call names them.</summary>
@@ -60,7 +63,7 @@ internal sealed class CppJoins : CppMapper {
   /// <summary>Whether a call of a join may read what its parts are copies of (#4365): no part behind the first has an effect.</summary>
   /// <param name="module">The module as it is written.</param>
   public static Func<IrCall, bool> ReadsOrigins(IrModule module) {
-    var joins = new CppJoins(module, []);
+    var joins = new CppJoins(module, [], []);
     return call => call.Arguments.Skip(1).All(joins.IsQuiet);
   }
 
@@ -96,27 +99,25 @@ internal sealed class CppJoins : CppMapper {
 
   protected override IrExpr Value(IrExpr expression) {
     if (!this.IsPair(expression))
-      return this.Inside(expression);
+      return this.Listed(expression) ?? this.Inside(expression);
 
     var parts = this.Parts(expression).ToList();
-    if (!parts.Skip(1).All(this.IsQuiet))
-      return this.Inside(expression);
-
-    var view = IrType.ReadOnlySpan(expression.Type.Element!);
-    return new IrCall(this.Join(expression.Type, view, parts.Count), expression.Type, [.. parts.Select(part => Viewed(this.Inside(part), view))]) { Origins = expression.Origins };
+    return parts.Count > 0 && parts.Skip(1).All(this.IsQuiet) ? this.Joined(parts, expression.Type) with { Origins = expression.Origins } : this.Inside(expression);
   }
 
   private bool IsPair(IrExpr expression) => expression is IrCall { Function: var name } && this._pairs.Contains(name);
 
-  /// <summary>The arrays a tree of joins puts together, in their order.</summary>
-  private IEnumerable<IrExpr> Parts(IrExpr joined) => this.IsPair(joined) ? ((IrCall)joined).Arguments.SelectMany(this.Parts) : [joined];
+  /// <summary>The arrays and the lists a tree of joins puts together, in their order.</summary>
+  private IEnumerable<IrExpr> Parts(IrExpr joined) => this.IsPair(joined) ? ((IrCall)joined).Arguments.SelectMany(this.Parts)
+    : this.Appended(joined is IrCollection { Op: IrCollectionOp.ListCopyToArray, Arguments: [var list] } ? list : joined) is { } appended ? appended.SelectMany(part => part.Type.Element == joined.Type.Element ? this.Parts(part) : [part])
+    : [joined];
 
   /// <summary>Whether an expression changes nothing the parts in front of it are read from.</summary>
   private bool IsQuiet(IrExpr part) => IrTree.Nodes(part).All(node => node is not (IrBind or IrStep or IrInvoke or IrLambda or IrBlockValue)
-    && (this.IsPair(node) || this._confined.Holds(node) || CppConfinedWrites.IsRead(node) || !this._effects.Node(node).WritesAnything));
+    && (this.IsPair(node) || (this.IsAppend(node) && this.Appended(node) is not null) || this._confined.Holds(node) || CppConfinedWrites.IsRead(node) || !this._effects.Node(node).WritesAnything));
 
   /// <summary>The view of a part: one that is a new copy of a view is read as that view.</summary>
-  private static IrExpr Viewed(IrExpr part, IrType view) => part is IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [{ Type: { IsView: true, IsVolatile: false } } copied] }
+  private static IrExpr Whole(IrExpr part, IrType view) => part is IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [{ Type: { IsView: true, IsVolatile: false } } copied] }
     ? copied.Type == view ? copied : new IrIntrinsic(IrIntrinsicOp.ViewOf, view, [copied])
     : new IrIntrinsic(IrIntrinsicOp.ViewOf, view, [part]);
 

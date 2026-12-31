@@ -211,4 +211,9 @@ public sealed class CppNamedNumberTests {
   public void NamedNumbers_GiveTheValuesOfDotNet([Values] CppStandard standard)
     => GivesTheValuesOfDotNet(Program, "named", DotNet, [0, 1, 2, 3, 7, 8, 77, -1, -2147483647], standard);
 
+  /// <summary>The declaration of a constant names its type, so that its number has no cast (#3595).</summary>
+  [Test]
+  public void AConstantOfABytesType_IsDeclaredWithItsNumber()
+    => Assert.That(Text(IrType.U8, new IrReturn(Name(_small))), Does.Contain("const std::uint8_t ply_c_small = 8u;"));
+
 }

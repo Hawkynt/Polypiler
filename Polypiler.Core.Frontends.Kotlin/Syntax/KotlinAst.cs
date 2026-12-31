@@ -454,6 +454,11 @@ public sealed record KUnsupportedDeclaration(string Kind, string Name) : KDeclar
 /// <param name="Package">The package, or <see langword="null"/>.</param>
 /// <param name="Imports">The imported names.</param>
 /// <param name="Declarations">The declarations.</param>
-public sealed record KFile(string? Package, IReadOnlyList<string> Imports, IReadOnlyList<KDeclaration> Declarations) : KNode;
+public sealed record KFile(string? Package, IReadOnlyList<string> Imports, IReadOnlyList<KDeclaration> Declarations) : KNode {
+
+  /// <summary>Whether the file writes <c>LinkedHashSet</c> or <c>linkedSetOf</c> outside its comments (#4370).</summary>
+  public bool NamesLinkedHashSet { get; init; }
+
+}
 
 #endregion

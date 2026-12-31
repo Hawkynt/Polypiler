@@ -106,6 +106,7 @@ internal sealed class CppLentPlaces {
       IrCoalesce choice => On(choice.Value).Concat(On(choice.Fallback)),
       IrUnwrap unwrap => On(unwrap.Value),
       IrUnionValue part => On(part.Value),
+      IrVariantValue part => On(part.Value),
       _ => []
     };
   }

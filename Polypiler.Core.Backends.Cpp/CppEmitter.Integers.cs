@@ -270,6 +270,8 @@ public static partial class CppEmitter {
 
     /// <summary>The operands of an operation: of a comparison of 64 bits those of at most 32 where both are made of such values and C++ compares those alike.</summary>
     private (string Left, string Right) EmitPair(IrBinary binary) {
+      if (binary.Left.Type.Kind == IrTypeKind.U32 && TryComparisonOperator(binary.Op, out _))
+        return (this.EmitUnsignedOperand(binary.Left), this.EmitUnsignedOperand(binary.Right));
       if (binary.Left.Type.Kind != IrTypeKind.I64 || !TryComparisonOperator(binary.Op, out _))
         return (this.EmitCompared(binary.Left), this.EmitCompared(binary.Right));
       if (CppWideRanges.Narrow(binary) is var (left, right))
@@ -277,6 +279,10 @@ public static partial class CppEmitter {
 
       return (this.EmitWideOperand(binary.Left, CppWideRanges.Leaf(binary.Right) is null).Text, this.EmitWideOperand(binary.Right, true).Text);
     }
+
+    /// <summary>An operand of a comparison of <c>std::uint32_t</c>: a length is <c>size()</c>, which C++ compares with one as it is (#4428).</summary>
+    private string EmitUnsignedOperand(IrExpr value)
+      => value is IrConvert { Operand: var length } && IsWrapping(value) && this.EmitMeasured(length) is { } container ? CppText.Member(container, "size()") : this.EmitCompared(value);
 
     /// <summary>What a conversion converts: the type of a literal in it does not matter.</summary>
     private string EmitConverted(IrExpr value) => value is IrBinary binary && CppWideRanges.Fits(binary) ? this.EmitFitting(binary).Text : this.EmitExpr(value);
