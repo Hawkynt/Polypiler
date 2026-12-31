@@ -112,9 +112,20 @@ public sealed class KotlinValueKeyOrderTests {
   public void ASetOrMapOfBothOrders_IsRefused(string source)
     => Assert.That(Messages(source), Does.Contain("in the order of insertion where a"));
 
-  // A property without a Java hash the IR has: a list, a set.
+  // A property without a Java hash the IR has: a list, a set; an unsigned number, whose hashCode is the one of the signed
+  // number of its bits - a UShort is held in 16 bits as a Char is, whose hashCode is its code (kotlinc: 65535, 1, 7, 40000).
   [TestCase("data class L(val xs: List<Int>)\nfun f(a: Int): String = hashSetOf(L(listOf(a))).joinToString(\",\") { \"${it.xs}\" }")]
   [TestCase("data class S(val n: Int, val xs: Set<String>)\nfun f(a: Int): String = hashSetOf(S(a, setOf(\"x\"))).joinToString(\",\") { \"${it.n}\" }")]
+  [TestCase("data class U(val x: UShort)\nfun f(a: Int): String = hashSetOf(U(a.toUShort()), U(1u)).joinToString(\",\") { \"${it.x}\" }")]
+  [TestCase("data class U(val x: UShort?)\nfun f(a: Int): String = hashSetOf(U(a.toUShort()), U(null)).joinToString(\",\") { \"${it.x}\" }")]
+  [TestCase("typealias W = UShort\ndata class U(val x: W)\nfun f(a: Int): String = hashSetOf(U(a.toUShort()), U(1u)).joinToString(\",\") { \"${it.x}\" }")]
+  [TestCase("data class U(val x: UShort)\ndata class V(val u: U?, val c: Char)\nfun f(a: Int): String = hashSetOf(V(U(a.toUShort()), 'a'), V(null, 'b')).joinToString(\",\") { \"${it.c}\" }")]
+  [TestCase("fun f(a: Int): String = hashSetOf(a.toUShort() to 1, 1.toUShort() to 2).joinToString(\",\") { \"${it.second}\" }")]
+  [TestCase("fun f(a: Int): String = hashSetOf(Triple(a, 1.0, a.toUShort()), Triple(1, 0.5, 1.toUShort())).joinToString(\",\") { \"${it.first}\" }")]
+  [TestCase("fun show(s: Set<U>): String = s.joinToString(\",\") { \"${it.x}\" }\ndata class U(val x: UShort)\nfun f(a: Int): String = show(hashSetOf(U(a.toUShort()), U(1u)))")]
+  [TestCase("fun size(s: HashSet<U>): Int = s.size\ndata class U(val x: UShort)\nfun f(a: Int): Int = a")]
+  [TestCase("data class U(val x: UByte)\nfun f(a: Int): String = hashSetOf(U(a.toUByte()), U(1u)).joinToString(\",\") { \"${it.x}\" }")]
+  [TestCase("data class U(val x: UInt?)\nfun f(a: Int): String = hashSetOf(U(a.toUInt()), U(null)).joinToString(\",\") { \"${it.x}\" }")]
   public void AKeyWithoutAJavaHash_IsRefused(string source)
     => Assert.That(Messages(source), Does.Contain("enumerates in the order of their hashCode"));
 }

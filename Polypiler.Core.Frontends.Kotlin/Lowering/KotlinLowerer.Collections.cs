@@ -661,7 +661,7 @@ internal sealed partial class KotlinLowerer {
       return false;
 
     try {
-      return properties.All(property => data.Members.TryGetValue(property.Name, out var member) && member.Field is { } field && this.HasJavaPropertyHash(field.Type, within));
+      return properties.All(property => data.Members.TryGetValue(property.Name, out var member) && member.Field is { } field && this.HasJavaPropertyHash(field, within));
     } finally {
       within.Remove(data);
     }
@@ -670,11 +670,13 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// Whether a property of a key has a Java hash: a type of <see cref="IrCollections.HasJavaFieldHash(IrType)"/> - a
   /// <c>Double</c>, a <c>Float</c>, a <c>Char</c> and a nullable one besides the key types - or a data class, a pair or a triple
-  /// of <see cref="HasJavaHash(IrType)"/>, nullable or not.
+  /// of <see cref="HasJavaHash(IrType)"/>, nullable or not. A <c>UShort</c> has none here, as no unsigned number has: the IR
+  /// holds it as it does a <c>Char</c>, whose hash is its code, and Kotlin hashes it as the <c>Short</c> of its bits.
   /// </summary>
-  private bool HasJavaPropertyHash(IrType property, HashSet<Container> within) {
-    var present = property.IsOptional ? property.Underlying! : property;
-    return present.IsObject ? this.HasJavaHash(present, within) : IrCollections.HasJavaFieldHash(property);
+  private bool HasJavaPropertyHash(IrField property, HashSet<Container> within) {
+    var present = property.Type.IsOptional ? property.Type.Underlying! : property.Type;
+    return present.IsObject ? this.HasJavaHash(present, within)
+      : (present != IrType.U16 || this._charFields.Contains(property)) && IrCollections.HasJavaFieldHash(property.Type);
   }
 
   /// <summary>Whether instances of a class are hashed by their identity: no data class, pair or triple, nor a class above one, and no class of its hierarchy overrides <c>hashCode</c>.</summary>

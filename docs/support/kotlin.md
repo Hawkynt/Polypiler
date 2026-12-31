@@ -434,7 +434,7 @@ a `return`,
 `mapValues` into a new map in the source's order (#2798),
 `map + pair` (#2799),
 keys of data classes, pairs and triples compared by value in maps and sets of the order of insertion (#2817);
-keys of data classes with a property of another type, such as a collection, in a `HashMap`/`HashSet` whose order is read,
+keys of data classes with a property of another type, such as a collection or an unsigned number, in a `HashMap`/`HashSet` whose order is read,
 floating-point numbers and characters in a `HashMap`/`HashSet`,
 delegation with `by` and local delegated properties,
 `run`/`apply` and exception classes of the module are refused (PLY1600–PLY1640).
