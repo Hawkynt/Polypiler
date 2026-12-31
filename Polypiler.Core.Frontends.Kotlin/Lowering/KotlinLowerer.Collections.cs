@@ -158,7 +158,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Whether the IR's search of a list (<see cref="IrCollectionOp.ListIndexOfEquals"/>), which compares objects by identity, finds a value as Kotlin's <c>equals</c> does.</summary>
   private bool IsPlainElement(IrType type)
     => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.HasOwnEquality(type) && !this.IsJavaFile(type) && !this.IsByteBuffer(type) && !this.IsBufferView(type) && !this.IsJavaProperties(type) && !this.IsByteOrder(type) && !this.IsCharset(type) && !this.IsStringBuilder(type)
-      && !this.IsProgression(type);
+      && !this.IsProgression(type) && !this.IsNodeList(type);
 
   /// <summary>A type as Kotlin writes it, for a diagnostic.</summary>
   private static string Spelled(IrType type) => type.Kind switch {
@@ -357,6 +357,7 @@ internal sealed partial class KotlinLowerer {
     { IsEnum: true } => new IrBinary(IrBinaryOp.Equal, Ordinal(a), Ordinal(b)),
     { IsObject: true } when this.IsJavaProperties(type) => this.SameProperties(a, b),
     { IsObject: true } when this.IsByteBuffer(type) || this.IsBufferView(type) => new IrCall(this.BufferEquals(type), IrType.Bool, [a, b]),
+    { IsObject: true } when this.IsNodeList(type) => this.NodeListEquals(a, b),
     { IsObject: true } when this.IsProgression(type) => new IrCall(this.ProgressionEquals(this._progressions[this.ProgressionElement(type)!.Kind].Class!, type), IrType.Bool, [a, b]),
     { IsObject: true } when this.AnyMember(type, "equals") is { } equals => this.CalledEquals(equals, a, b, equals.Declaration),
     { IsObject: true } => this.DataClassOf(type) is { } nested ? new IrCall(this.DataEquals(nested), IrType.Bool, [a, b]) : new IrReferenceEquals(a, b),

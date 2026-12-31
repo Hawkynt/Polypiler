@@ -719,6 +719,7 @@ internal sealed partial class KotlinLowerer {
         : op is "==" or "!=" && this.ResultValue(left.Type) is not null ? throw Refuse(KotlinFrontend.Function, at, "== of two Results is outside the imported subset")
         : op is "==" or "!=" && this.IsCharset(left.Type) ? Binary(IrBinaryOp.Equal, this.CharsetCode(left), this.CharsetCode(right))
         : op is "==" or "!=" && (this.IsByteBuffer(left.Type) || this.IsBufferView(left.Type)) ? new IrCall(this.BufferEquals(left.Type), IrType.Bool, [left, right])
+        : this.IsNodeList(left.Type) ? this.NodeListEquals(left, right)
         : op is "==" or "!=" && this.IsJavaProperties(left.Type) ? this.SameProperties(left, right)
         : op is "==" or "!=" && this.DataClassOf(left.Type) is { } container ? new IrCall(this.DataEquals(container), IrType.Bool, [left, right])
         : new IrReferenceEquals(left, right);

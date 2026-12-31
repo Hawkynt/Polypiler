@@ -219,6 +219,38 @@ public sealed class KotlinJavaXmlTests {
     Assert.That(Run(source, "<m/>"), Is.EqualTo("m"));
   }
 
+  private const string Lists = """
+    data class Held(val list: NodeList?, val n: Int)
+    fun NodeList.many(): String = "list" + length
+    fun List<Node>.many(): String = "nodes" + size
+    fun kinds(s: String): List<Node> {
+      val document = parse(s)
+      val root = document.documentElement
+      val nodes = arrayListOf<Node>(document, document.doctype!!, root)
+      for (i in 0 until root.childNodes.length) nodes.add(root.childNodes.item(i)!!)
+      return nodes
+    }
+
+    """;
+
+  // Each pinned with kotlinc 2.4.21 on the JDK 27 parser: the list of a node's children is one object for each node, that of the texts,
+  // CDATA sections, comments and processing instructions one empty list for all of them, and every getElementsByTagName a new one.
+  [TestCase("val k = kinds(s); return k.joinToString(\",\") { a -> k.joinToString(\"\") { if (a.childNodes == it.childNodes) \"1\" else \"0\" } }", "100000000,010000000,001000000,000111100,000111100,000111100,000111100,000000010,000000001")]
+  [TestCase("val k = kinds(s); return k.joinToString(\",\") { a -> k.joinToString(\"\") { if (a.childNodes === it.childNodes) \"1\" else \"0\" } }", "100000000,010000000,001000000,000111100,000111100,000111100,000111100,000000010,000000001")]
+  [TestCase("val r = parse(s).documentElement; return \"\" + (r.getElementsByTagName(\"e\") == r.getElementsByTagName(\"e\")) + (r.getElementsByTagName(\"e\") != r.childNodes)", "falsetrue")]
+  [TestCase("val l = parse(s).documentElement.getElementsByTagName(\"e\"); return \"\" + (l == l) + (l === l)", "truetrue")]
+  [TestCase("val r = parse(s).documentElement; val l: NodeList? = r.childNodes; val z: NodeList? = null; return \"\" + (l == r.childNodes) + (l == z) + (z == z) + z?.length", "truefalsetruenull")]
+  [TestCase("val k = kinds(s); return \"\" + (Held(k[2].childNodes, 1) == Held(k[2].childNodes, 1)) + (Held(k[7].childNodes, 1) == Held(k[8].childNodes, 1)) + (Held(null, 1) == Held(k[7].childNodes, 1))", "truefalsefalse")]
+  [TestCase("val k = kinds(s); return \"\" + ((k[7].childNodes to 1) == (k[8].childNodes to 1)) + ((k[7].childNodes to 1) == (k[7].childNodes to 1))", "falsetrue")]
+  [TestCase("val k = kinds(s); val l = listOf(k[0].childNodes, k[7].childNodes); return \"\" + l.indexOf(k[7].childNodes) + (k[8].childNodes in l) + (l == listOf(k[0].childNodes, k[8].childNodes))", "1falsefalse")]
+  [TestCase("val k = kinds(s); return k.many() + k[2].childNodes.many()", "nodes9list6")]
+  public void ANodeList_IsNoListOfNodes_AndIsEqualToItselfAlone(string body, string expected)
+    => Assert.That(Run(Lists + "fun f(s: String): String { " + body + " }", "<!DOCTYPE m [<!ELEMENT z ANY>]><m><!--c-->t<![CDATA[u]]><?p q?><e/><g/></m>"), Is.EqualTo(expected));
+
+  [Test]
+  public void ANodeListOfTheProgram_IsItsOwn()
+    => Assert.That(Run("class NodeList(val n: Int)\nfun f(s: String): String = \"\" + NodeList(3).n + parse(s).documentElement.childNodes.length", "<m>t</m>"), Is.EqualTo("31"));
+
   [Test, NonParallelizable]
   public void TheCSharp_ReadsTheSameTree() {
     const string source = """
@@ -241,6 +273,8 @@ public sealed class KotlinJavaXmlTests {
   [TestCase("fun f(e: SAXParseException): Int = e.lineNumber", "the member 'lineNumber' of a SAXException")]
   [TestCase("fun f(e: SAXParseException): Int = e.getColumnNumber()", "the member 'getColumnNumber' of a SAXException")]
   [TestCase("fun f(e: SAXException): String? = e.message", "the member 'message' of a SAXException")]
+  [TestCase("fun f(s: String): Int { val m = HashMap<NodeList, Int>(); m[parse(s).childNodes] = 1; return m.size }", "of keys of the type NodeList")]
+  [TestCase("fun f(s: String): Int = parse(s).childNodes.size", "the member 'size' of org.w3c.dom")]
   [TestCase("fun f(s: String): Int = parse(s).documentElement.attributes.length", "the member 'attributes' of org.w3c.dom.Node")]
   [TestCase("fun f(s: String): String? = parse(s).documentElement.localName", "the names of namespaces are not modelled")]
   [TestCase("fun f(s: String) { val d = parse(s); d.documentElement.appendChild(d.createElement(\"x\")) }", "the member 'appendChild' of org.w3c.dom changes a document")]

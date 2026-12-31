@@ -11,7 +11,7 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 /// (<see cref="IrXml"/>). Every node type of the DOM - <c>Node</c>, <c>Element</c>, <c>Document</c>,
 /// <c>Text</c>, <c>CDATASection</c>, <c>Comment</c>, <c>CharacterData</c>, <c>ProcessingInstruction</c>,
 /// <c>DocumentType</c> - is the IR's node, and a test or a cast of one compares its kind; a <c>NodeList</c>
-/// is a list of nodes, which, since no document changes, sees what a live one would. The factory and the
+/// is a class of the module over a list of nodes, which, since no document changes, sees what a live one would. The factory and the
 /// builder are classes of the module that hold the options of the parse: namespaces, and whether every
 /// external entity reads as an empty text, which is what an entity resolver of the one shape
 /// <c>{ _, _ -> InputSource(StringReader("")) }</c> asks for. <c>parse(InputSource(StringReader(text)))</c>
@@ -42,6 +42,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The class of the builders, made at the first use.</summary>
   private Container? _documentBuilder;
 
+  /// <summary>The class of the <c>NodeList</c>s, made at the first use.</summary>
+  private Container? _nodeList;
+
   /// <summary>Whether the module declares the exceptions of <c>org.xml.sax</c> of <see cref="SaxPrelude"/>.</summary>
   private bool _saxDeclared;
 
@@ -69,8 +72,8 @@ internal sealed partial class KotlinLowerer {
     if (this.DomTypeName(type.Name) is not null)
       return IrXml.NodeType;
 
-    if (type.Name is "NodeList" && this.Imports("org.w3c.dom", "NodeList") || type.Name == "org.w3c.dom.NodeList")
-      return NodeListType;
+    if (type.Name is "NodeList" && this.Imports("org.w3c.dom", "NodeList") && this.TypeNamed(type.Name) is null || type.Name == "org.w3c.dom.NodeList")
+      return this.NodeListType(type);
 
     if (this.IsParsersName(type.Name, "DocumentBuilderFactory"))
       return IrType.Object(this.FactoryClass(type).Type!);
@@ -81,8 +84,24 @@ internal sealed partial class KotlinLowerer {
     return null;
   }
 
-  /// <summary>The type of a <c>NodeList</c>.</summary>
-  private static IrType NodeListType => IrType.List(IrXml.NodeType);
+  /// <summary>The type of the nodes a <c>NodeList</c> holds.</summary>
+  private static IrType Nodes => IrType.List(IrXml.NodeType);
+
+  /// <summary>
+  /// The type of a <c>NodeList</c>: a class of its nodes and of the node whose children they are, <see langword="null"/> for those of
+  /// <c>getElementsByTagName</c>. Its equality is the identity the JDK's lists have (<see cref="NodeListEquals"/>).
+  /// </summary>
+  private IrType NodeListType(KNode at) => IrType.Object((this._nodeList ??= this.LibraryClass("NodeList", [
+    ("nodes", TypeRef("List", TypeRef("org.w3c.dom.Node")), Nodes), ("owner", TypeRef("org.w3c.dom.Node") with { Nullable = true }, IrType.Optional(IrXml.NodeType))
+  ], at)).Type!);
+
+  /// <summary>Whether a type is that of a <c>NodeList</c>.</summary>
+  private bool IsNodeList(IrType type) => this._nodeList is { } made && type == IrType.Object(made.Type!);
+
+  /// <summary>The nodes a <c>NodeList</c> holds.</summary>
+  private IrExpr NodesOf(IrExpr list) => new IrFieldLoad(list, this._nodeList!.Fields[0]);
+
+  private IrNew NewNodeList(IrExpr nodes, IrExpr owner) => new(IrType.Object(this._nodeList!.Type!), this._nodeList.Type!.Constructors[0], [nodes, owner]);
 
   private Container FactoryClass(KNode at) => this._builderFactory ??= this.LibraryClass("DocumentBuilderFactory", [("options", TypeRef("Int"), IrType.I32)], at, ["options"]);
 
@@ -265,15 +284,14 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// A property of a node, a <c>NodeList</c>, a factory or a builder, or of an exception of SAX it refuses;
-  /// <see langword="null"/> for a receiver of none of these types, and for a name a node list does not
-  /// have, which is then one of the list's.
+  /// <see langword="null"/> for a receiver of none of these types.
   /// </summary>
   private IrExpr? JavaXmlRead(IrExpr receiver, KMember member) {
     if (this.IsSaxException(receiver.Type) && _saxRefused.Contains(member.Name))
       throw SaxMemberRefused(member, member.Name);
 
-    if (receiver.Type == NodeListType)
-      return member.Name == "length" ? Count(receiver) : null;
+    if (this.IsNodeList(receiver.Type))
+      return member.Name == "length" ? Count(this.NodesOf(receiver)) : this.ExtensionRead(receiver, member) ?? throw DomMemberRefused(member, member.Name);
 
     if (this.IsFactory(receiver.Type) || this.IsBuilder(receiver.Type))
       return member.Name == "isNamespaceAware"
@@ -303,7 +321,7 @@ internal sealed partial class KotlinLowerer {
       case "textContent":
         return Call(this.TextContent, IrType.Optional(IrType.String));
       case "childNodes":
-        return Call(this.ChildNodes, NodeListType);
+        return this.ChildNodes(node, at);
       case "parentNode":
         return Of(IrIntrinsicOp.XmlParent);
       case "ownerDocument":
@@ -331,19 +349,18 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// A call of a function of a node, a <c>NodeList</c>, a factory or a builder, or of an exception of SAX
-  /// it refuses; <see langword="null"/> for a receiver of none of these types, and for a name a node list
-  /// does not have.
+  /// it refuses; <see langword="null"/> for a receiver of none of these types.
   /// </summary>
   private IrExpr? JavaXmlCall(IrExpr receiver, KMember member, KCall call) {
     if (this.IsSaxException(receiver.Type) && _saxRefused.Contains(member.Name))
       throw SaxMemberRefused(call, member.Name);
 
     var arguments = call.Arguments;
-    if (receiver.Type == NodeListType)
+    if (this.IsNodeList(receiver.Type))
       return (member.Name, arguments.Count, call.Trailing) switch {
-        ("item", 1, null) => new IrCall(this.NodeItem(), IrType.Optional(IrXml.NodeType), [receiver, this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0])]),
-        ("getLength", 0, null) => Count(receiver),
-        _ => null
+        ("item", 1, null) => new IrCall(this.NodeItem(), IrType.Optional(IrXml.NodeType), [this.NodesOf(receiver), this.Coerce(this.Expression(arguments[0], IrType.I32), IrType.I32, arguments[0])]),
+        ("getLength", 0, null) => Count(this.NodesOf(receiver)),
+        _ => this.ExtensionCall(receiver, member, call) ?? throw DomMemberRefused(call, member.Name)
       };
 
     if (this.IsFactory(receiver.Type))
@@ -387,7 +404,7 @@ internal sealed partial class KotlinLowerer {
       case ("hasChildNodes", 0):
         return Binary(IrBinaryOp.Greater, IrXml.Of(IrIntrinsicOp.XmlChildCount, node), Integer(0));
       case ("getElementsByTagName", 1):
-        return new IrCall(this.ElementsByTagName(), NodeListType, [node, Text(0)]);
+        return this.ElementsByTagName(node, Text(0), call);
       case ("normalize", 0):
         // A parsed document is normal already: no text node is empty, and no two are adjacent.
         return this.Unchanged(node);
@@ -666,19 +683,36 @@ internal sealed partial class KotlinLowerer {
   });
 
   /// <summary><c>getChildNodes</c>: the children in document order.</summary>
-  private string ChildNodes() => this.Helper("java xml child nodes", NodeListType, [new IrLocal("node", IrXml.NodeType)], parameters => {
+  private IrCall ChildNodes(IrExpr of, KNode at) => new(this.Helper("java xml child nodes", this.NodeListType(at), [new IrLocal("node", IrXml.NodeType)], parameters => {
     var node = Local(parameters[0]);
-    var (list, index) = (new IrLocal("list", NodeListType), new IrLocal("index", IrType.I32));
+    var (list, index) = (new IrLocal("list", Nodes), new IrLocal("index", IrType.I32));
     return [
-      new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, NodeListType, [])),
+      new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, Nodes, [])),
       .. Counting(index, IrXml.Of(IrIntrinsicOp.XmlChildCount, node),
         new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [Local(list), IrXml.Of(IrIntrinsicOp.XmlChild, node, Local(index))]))),
-      new IrReturn(Local(list))
+      new IrReturn(this.NewNodeList(Local(list), new IrSome(node)))
     ];
-  });
+  }), this.NodeListType(at), [of]);
+
+  /// <summary>
+  /// <c>==</c> and <c>===</c> of two <c>NodeList</c>s, which are the same where the JDK gives one object: the children of one node, and
+  /// those of any two texts, CDATA sections, comments or processing instructions, which share one empty list; each
+  /// <c>getElementsByTagName</c> gives a new one.
+  /// </summary>
+  private IrCall NodeListEquals(IrExpr left, IrExpr right) => new(this.Helper("java xml node list equals", IrType.Bool, [new IrLocal("a", left.Type), new IrLocal("b", left.Type)], parameters => {
+    var (a, b) = (Local(parameters[0]), Local(parameters[1]));
+    IrExpr OwnerOf(IrExpr list) => new IrFieldLoad(list, this._nodeList!.Fields[1]);
+    IrExpr Owner(IrExpr list) => new IrUnwrap(OwnerOf(list)) { IsTested = true };
+    IrExpr IsLeaf(IrExpr node) => new IrCall(this.KindAmong("leaf", [IrXml.Text, IrXml.CData, IrXml.Comment, IrXml.ProcessingInstruction]), IrType.Bool, [node]);
+    return [
+      new IrIf(new IrReferenceEquals(a, b), Returning(True), null),
+      new IrIf(Binary(IrBinaryOp.LogicalOr, new IrIsNone(OwnerOf(a)), new IrIsNone(OwnerOf(b))), Returning(new IrConst(IrType.Bool, 0)), null),
+      new IrReturn(Binary(IrBinaryOp.LogicalOr, new IrReferenceEquals(Owner(a), Owner(b)), Binary(IrBinaryOp.LogicalAnd, IsLeaf(Owner(a)), IsLeaf(Owner(b)))))
+    ];
+  }), IrType.Bool, [left, right]);
 
   /// <summary><c>NodeList.item</c>: the node at an index, <see langword="null"/> outside the list.</summary>
-  private string NodeItem() => this.Helper("java xml item", IrType.Optional(IrXml.NodeType), [new IrLocal("list", NodeListType), new IrLocal("index", IrType.I32)], parameters => {
+  private string NodeItem() => this.Helper("java xml item", IrType.Optional(IrXml.NodeType), [new IrLocal("list", Nodes), new IrLocal("index", IrType.I32)], parameters => {
     var (list, index) = (Local(parameters[0]), Local(parameters[1]));
     return [
       new IrIf(Outside(list, index), Returning(new IrNone(IrType.Optional(IrXml.NodeType))), null),
@@ -687,18 +721,18 @@ internal sealed partial class KotlinLowerer {
   });
 
   /// <summary><c>getElementsByTagName</c>: the elements below a node of a name, or of any for <c>*</c>, in document order, the node itself left out.</summary>
-  private string ElementsByTagName() => this.Helper("java xml elements by tag name", NodeListType, [new IrLocal("node", IrXml.NodeType), new IrLocal("name", IrType.String)], parameters => {
-    var list = new IrLocal("list", NodeListType);
+  private IrCall ElementsByTagName(IrExpr below, IrExpr named, KNode at) => new(this.Helper("java xml elements by tag name", this.NodeListType(at), [new IrLocal("node", IrXml.NodeType), new IrLocal("name", IrType.String)], parameters => {
+    var list = new IrLocal("list", Nodes);
     return [
-      new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, NodeListType, [])),
+      new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, Nodes, [])),
       new IrExprStmt(new IrCall(this.CollectElements(), IrType.Void, [Local(parameters[0]), Local(parameters[1]), Local(list)])),
-      new IrReturn(Local(list))
+      new IrReturn(this.NewNodeList(Local(list), new IrNone(IrType.Optional(IrXml.NodeType))))
     ];
-  });
+  }), this.NodeListType(at), [below, named]);
 
   /// <summary>The elements below a node of a name, or of any for <c>*</c>, added to a list in document order.</summary>
   private string CollectElements() => this.Helper("java xml collect elements", IrType.Void,
-    [new IrLocal("node", IrXml.NodeType), new IrLocal("name", IrType.String), new IrLocal("list", NodeListType)], parameters => {
+    [new IrLocal("node", IrXml.NodeType), new IrLocal("name", IrType.String), new IrLocal("list", Nodes)], parameters => {
       var (node, name, list) = (Local(parameters[0]), Local(parameters[1]), Local(parameters[2]));
       var (index, child) = (new IrLocal("index", IrType.I32), new IrLocal("child", IrXml.NodeType));
       var matches = Binary(IrBinaryOp.LogicalOr, SameText(name, new IrStrConst("*")), SameText(IrXml.Of(IrIntrinsicOp.XmlName, Local(child)), name));

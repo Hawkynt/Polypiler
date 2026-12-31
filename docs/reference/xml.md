@@ -130,8 +130,11 @@ The Kotlin frontend lowers `org.w3c.dom` and `javax.xml.parsers` onto the operat
   `getAttribute` (empty when absent), `hasAttribute`, `getElementsByTagName` (pre-order, `*` for
   every element), `normalize()` (a parsed document is normal already), `isSameNode`, and the getter
   forms `getNodeName()` and so on.
-- `NodeList` is a list of nodes: `length` and `item(i)`, null outside the list. No document changes,
-  so a list seen once is what a live list would show.
+- `NodeList` is a class of the module over a list of nodes: `length` and `item(i)`, null outside the
+  list. No document changes, so a list seen once is what a live list would show. `==` and `===` are the
+  identity of the JDK's lists, also inside a data class, a pair or a list: the `childNodes` of one node
+  are one object, those of any two texts, CDATA sections, comments or processing instructions one
+  empty list, and every `getElementsByTagName` gives a new one. A `NodeList` as a key is refused.
 - `is`, `!is`, `as`, `as?` and `as T?` of a node type compare the kind: `Text` is a text or a CDATA
   section, `CharacterData` also a comment; a failed `as` throws `ClassCastException`.
 - Refused by name: every change to a document (`appendChild`, `setAttribute`, `createElement`, …),
