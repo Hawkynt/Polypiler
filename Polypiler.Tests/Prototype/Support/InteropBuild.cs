@@ -62,7 +62,7 @@ internal static class InteropBuild {
       "Generated" + Guid.NewGuid().ToString("N"),
       [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(version))],
       ReferenceAssemblies.Of(profile),
-      new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, generalDiagnosticOption: ReportDiagnostic.Error, warningLevel: 9999, allowUnsafe: true));
+      new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, concurrentBuild: false, generalDiagnosticOption: ReportDiagnostic.Error, warningLevel: 9999, allowUnsafe: true));
     using var image = new MemoryStream();
     return [.. Generated(compilation, profile).Emit(image).Diagnostics.Where(diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning).Select(diagnostic => diagnostic.ToString())];
   }
@@ -75,12 +75,12 @@ internal static class InteropBuild {
   public static Type Compile(string source) => _builds.GetOrAdd(source, text => new(() => {
     var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
       .Where(path => Path.GetFileName(path) is "System.Private.CoreLib.dll" or "System.Runtime.dll" or "System.Runtime.InteropServices.dll")
-      .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path));
+      .Select(RuntimeReferences.Of);
     var compilation = CSharpCompilation.Create(
       "Generated" + Guid.NewGuid().ToString("N"),
       [CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest))],
       references,
-      new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, warningLevel: 9999, allowUnsafe: true));
+      new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, concurrentBuild: false, optimizationLevel: OptimizationLevel.Release, warningLevel: 9999, allowUnsafe: true));
     using var image = new MemoryStream();
     var complaints = Generated(compilation, "net10.0").Emit(image).Diagnostics.Where(diagnostic => diagnostic.Severity >= DiagnosticSeverity.Warning).ToList();
     if (complaints.Count > 0)

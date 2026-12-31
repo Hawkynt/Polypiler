@@ -52,7 +52,13 @@ Feature: Translate wider C# to JavaScript
     Then the exit code is 3 and the output contains "PLY1002" and "Math.ReciprocalSqrtEstimate"
     And nothing is written
 
-  Scenario: Writing to a public constant table is refused
+  Scenario: A write to a public readonly table shows in the table the module gives
     Given a class with "public static readonly uint[] T = { 1, 2 };" and a method assigning T[0]
+    When it is translated
+    Then the exit code is 0 and "out/Snippet.mjs" exists
+    And node gives [1, 2] for T() before F() and [3, 2] after it, as .NET does
+
+  Scenario: Writing to a public table that may be replaced is refused
+    Given a class with "public static uint[] T = { 1, 2 };" and a method assigning T[0]
     When it is translated
     Then the exit code is 3 and the output contains "PLY1002"

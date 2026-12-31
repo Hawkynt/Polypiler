@@ -199,7 +199,7 @@ public sealed class NullTests {
       Assert.That(Of(Equal(Read(_text), Read(_other))), Is.EqualTo("return plyEqualText(s, o)"));
       Assert.That(Of(Not(Equal(Read(_text), Read(_other)))), Is.EqualTo("return !plyEqualText(s, o)"));
       Assert.That(Of(Equal(Read(_text), constant)), Is.EqualTo("return s != nil && *s == \"a\""));
-      Assert.That(Of(Not(Equal(constant, Read(_text)))), Is.EqualTo("return s == nil || \"a\" != *s"));
+      Assert.That(Of(Not(Equal(constant, Read(_text)))), Is.EqualTo("return s == nil || *s != \"a\""));
       Assert.That(Of(Equal(Read(_text), new IrNull(IrType.String))), Is.EqualTo("return s == nil"));
       Assert.That(Of(Not(Equal(new IrNull(IrType.String), Read(_text)))), Is.EqualTo("return s != nil"));
       Assert.That(Of(new IrReferenceEquals(new IrNull(IrType.String), Read(_text))), Is.EqualTo("return s == nil"));
@@ -237,7 +237,7 @@ public sealed class NullTests {
     var condition = new IrLocal("c", IrType.Bool);
     var choice = new IrConditional(Read(condition), Read(_text), new IrStrConst("x"));
     var test = new IrIf(IsNull(Read(_text)), Block(Return(new IrStrConst("none"))), null);
-    Assert.That(Emit(Function("f", IrType.String, [condition, _text], [], test, Return(new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [choice, choice])))), Does.Contain("var t string = \"x\"\n\tif c {\n\t\tt = *s\n\t}"));
+    Assert.That(Emit(Function("f", IrType.String, [condition, _text], [], test, Return(new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [choice, choice])))), Does.Contain("t := \"x\"\n\tif c {\n\t\tt = *s\n\t}"));
     var open = Emit(Function("f", IrType.Bool, [condition, _text], [], new IrWriteLine(choice), Return(new IrBinary(IrBinaryOp.LogicalOr, IsNull(Read(_text)), IsNull(choice)))));
     Assert.That(open, Does.Contain("*string").And.Contain("fmt.Println("));
   }
@@ -303,7 +303,7 @@ public sealed class NullTests {
   public void TheMessageOfAThrowThatIsAValue_IsComputedWhereItIsThrown() {
     var condition = new IrLocal("c", IrType.Bool);
     var thrown = new IrThrowExpression(IrType.I32, Exception(new IrConditional(Read(condition), new IrStrConst("a"), new IrStrConst("b"))));
-    Assert.That(Emit(Function("f", IrType.I32, [condition], [], Return(thrown))), Does.Contain("return func() int32 {\n\t\tvar t string = \"b\"\n\t\tif c {\n\t\t\tt = \"a\"\n\t\t}\n\t\tpanic(t)\n\t}()"));
+    Assert.That(Emit(Function("f", IrType.I32, [condition], [], Return(thrown))), Does.Contain("return func() int32 {\n\t\tt := \"b\"\n\t\tif c {\n\t\t\tt = \"a\"\n\t\t}\n\t\tpanic(t)\n\t}()"));
   }
 
 }

@@ -1,0 +1,172 @@
+using System.Linq;
+using NUnit.Framework;
+using Polypiler.Backends.Testing;
+using Polypiler.Core.Backends.Go;
+using Polypiler.Core.Backends.Go.Passes;
+using Polypiler.Core.Backends.Go.Printing;
+using Polypiler.Core.Backends.Go.Syntax;
+using Polypiler.Core.Frontends.JavaScript;
+using Polypiler.Core.IR;
+using Polypiler.Prototype.Testing;
+using static Polypiler.Tests.Backends.Go.GoIr;
+
+namespace Polypiler.Tests.Backends.Go;
+
+/// <summary>
+/// What the sources of the frontend tests showed when each was built as Go: packages the compiler refused (#4512,
+/// #4513, #4514) and answers other than those of the original (#4515, #4516, #4517).
+/// </summary>
+[TestFixture]
+public sealed class FrontendSourceTests {
+
+  private static string Text(GoTranslation translation) {
+    Assert.That(translation.Problems, Is.Empty);
+    return string.Join("\n", translation.Files!.Where(file => file.Path.EndsWith(".go", System.StringComparison.Ordinal)).Select(file => file.Content)).ReplaceLineEndings("\n");
+  }
+
+  private static string OfCSharp(string members) => Text(GoFixtures.Translate(PrototypeFixture.Import("S.cs", $"using System; public static class S {{ {members} }}")));
+
+  private static GoTranslation OfJavaScript(string source, string file = "snippet.js") {
+    var result = JavaScriptFrontend.Import(file, source);
+    Assert.That(result.Module, Is.Not.Null, string.Join("\n", result.Diagnostics));
+    return GoFixtures.Translate(result.Module!);
+  }
+
+  // #4512, rows 1 to 3.
+  [TestCase(32, int.MinValue, "OnesCount32(uint32(2147483648))")]
+  [TestCase(32, -1, "OnesCount32(uint32(4294967295))")]
+  [TestCase(32, int.MaxValue, "OnesCount32(uint32(2147483647))")]
+  [TestCase(64, -1, "OnesCount64(uint64(18446744073709551615))")]
+  [TestCase(64, long.MinValue, "OnesCount64(uint64(9223372036854775808))")]
+  [TestCase(16, short.MinValue, "OnesCount16(uint16(32768))")]
+  [TestCase(8, -1, "OnesCount8(uint8(255))")]
+  [TestCase(8, sbyte.MaxValue, "OnesCount8(uint8(127))")]
+  public void AConstantOutsideTheUnsignedType_IsWrapped(int bits, long value, string expected) {
+    var type = bits switch { 8 => IrType.I8, 16 => IrType.I16, 32 => IrType.I32, _ => IrType.I64 };
+    Assert.That(Emit(Returning(IrType.I32, [], new IrIntrinsic(IrIntrinsicOp.PopCount, IrType.I32, [C(type, value)]))), Does.Contain(expected));
+  }
+
+  // #4512, rows 3 and 4.
+  [Test]
+  public void AValueThatIsNoConstant_IsConvertedAsBefore()
+    => Assert.That(Emit(Returning(IrType.I32, [L("x", IrType.I32)], new IrIntrinsic(IrIntrinsicOp.PopCount, IrType.I32, [R(L("x", IrType.I32))]))), Does.Contain("OnesCount32(uint32(x))"));
+
+  // #4513, row 1.
+  [Test]
+  public void AVariableBehindAThrow_IsNotDeclared() {
+    var text = OfCSharp("private sealed class C { public C(int n) => throw new InvalidOperationException(\"new \" + n); } public static string F(int n) { try { if (n > 0) new C(n); } catch (Exception e) { return e.Message; } return \"none\"; }");
+    Assert.That(text, Does.Contain("panic(\"new \" + strconv.FormatInt(int64(n), 10))").And.Not.Contain("c := &C{}"));
+  }
+
+  // #4514, rows 1 to 3.
+  [TestCase("main", null, "main_")]
+  [TestCase("Main", null, "main_")]
+  [TestCase("domain", null, "domain")]
+  [TestCase("mainframe", null, "mainframe")]
+  [TestCase("m", "example.com/main", "main_")]
+  [TestCase("m", "example.com/main/v2", "main_")]
+  public void APackage_IsNeverAProgram(string name, string? path, string package) {
+    var module = Returning(IrType.I32, [], I(1)) with { Name = name };
+    var options = path is null ? null : new GoEmitOptions { ModulePath = path };
+    Assert.That(GoEmitter.PackageName(module, options), Is.EqualTo(package));
+    Assert.That(GoEmitter.ModulePath(module, options), Is.EqualTo(path ?? package));
+  }
+
+  private const string Calls = "static int _calls; static byte[] Made(byte[] a) { _calls = _calls * 10 + 7; return a; } static int N(int n) { _calls++; return n; } ";
+
+  // #4515, rows 1 and 3.
+  [TestCase("Array.Copy(Made(a), Made(t), N(n));", "made(a)", "made(t)", "n(k)")]
+  [TestCase("Array.Copy(Made(a), N(n), Made(t), N(1), 2);", "made(a)", "n(k)", "made(t)", "n(1)")]
+  public void TheOperandsOfACopiedRange_RunFromTheLeft(string statement, params string[] order) {
+    var text = OfCSharp(Calls + $"static void G(byte[] a, byte[] t, int k) {{ {statement.Replace("N(n)", "N(k)", System.StringComparison.Ordinal)} }} public static int F(int n) {{ _calls = 0; G(new byte[4], new byte[6], n); return _calls; }}");
+    var at = order.Select(call => text.IndexOf(call, System.StringComparison.Ordinal)).ToList();
+    Assert.That(at, Has.None.EqualTo(-1), text);
+    Assert.That(at, Is.Ordered, text);
+  }
+
+  // #4515, row 2.
+  [Test]
+  public void ACopiedRangeWithoutEffects_IsOneStatement()
+    => Assert.That(OfCSharp("public static void F(byte[] a, byte[] t, int n) => Array.Copy(a, 1, t, 2, n);"), Does.Contain("\tcopy(t[2:2+n:len(t)], a[1:1+n:len(a)])\n"));
+
+  // #4516, row 1.
+  [Test]
+  public void UndefinedBesideNull_IsTold() {
+    var text = Text(OfJavaScript("export function b(n) { let x = 1; if (n > 0) x = null; if (n > 1) x = undefined; if (x === null) return 'null'; return x === undefined ? 'u' : String(x * 2); }"));
+    Assert.That(text, Does.Contain("Missing"));
+  }
+
+  // #4516, row 3.
+  [Test]
+  public void OneMissingValue_StaysAPointer() {
+    var text = Text(OfJavaScript("export function b(n) { let x = 1; if (n > 0) x = null; return x === null ? 'null' : String(x * 2); }"));
+    Assert.That(text, Does.Contain("x == nil").And.Not.Contain("Missing"));
+  }
+
+  // #4516, row 2.
+  [Test]
+  public void ABigIntSeveralMissingValuesReach_IsRefused() {
+    var set = IrType.Optional(IrType.BigInt, IrMissing.Null | IrMissing.Undefined);
+    var x = L("x", set);
+    var module = Returning(IrType.Bool, [x], new IrIsNone(R(x)));
+    Assert.That(GoFixtures.Translate(module).Problems, Has.Some.Contains("PLY0103"));
+  }
+
+  private const string When = "public static int F(int n) => n switch { > 5 when n++ > 7 => 1, 6 => 2, 7 => 3, _ => n };";
+
+  // #4517, row 1.
+  [TestCase(When, "\t} else {\n")]
+  [TestCase("public static int F(int n) { bool t = n > 5; if (t) { t = n > 7; n++; } if (t) return 1; return n; }", "\t\tt = false\n")]
+  [TestCase("public static int F(int n) { bool t = n > 5; if (!t) { t = n < 2; n++; } if (t) return 1; return n; }", "\t\tt = true\n")]
+  [TestCase("public static int F(int n) { bool t = n != 5; if (t) { t = n != 7; n += 3; } if (!t) return 1; return n; }", "\t\tt = false\n")]
+  public void TwoTestsOfOneValue_MeetInABlockOfTheirOwn(string members, string expected) => Assert.That(OfCSharp(members), Does.Contain(expected).And.Contain("golang"));
+
+  // #4517, rows 2 and 4.
+  [TestCase("public static int F(int n, int d) { bool t = n > 5; if (t) { t = d > 7; d--; } if (t) return 1; return d; }", TestName = "Go joined tests: another operand")]
+  [TestCase("public static int F(int n) { bool t = n > 5; if (t) { t = n > 7; } if (t) return 1; return n; }", TestName = "Go joined tests: no other variable")]
+  [TestCase("public static int F(int n) { bool t = n > 5; if (t) { t = n > 7; n++; } n *= 3; if (t) return 1; return n; }", TestName = "Go joined tests: a statement between")]
+  public void OtherTests_StayAsTheyAre(string members) => Assert.That(OfCSharp(members), Does.Not.Contain("golang"));
+
+  /// <summary>The text of a function <c>f</c> behind a pass; the body stands on lines of its own.</summary>
+  private static string Behind(System.Func<GoFile, GoFile> pass, string signature, string body) {
+    var text = GoPrinter.Print(pass(GoSyntaxReader.ReadFile($"package p\n\nfunc f{signature} {{\n{body}\n}}\n")));
+    return text[(text.IndexOf("{\n", System.StringComparison.Ordinal) + 2)..text.LastIndexOf("\n}", System.StringComparison.Ordinal)].Replace("\t", "", System.StringComparison.Ordinal);
+  }
+
+  // #4513, rows 1 to 3, statement by statement.
+  [TestCase("var x int = 1\ng()", "g()", TestName = "Go unread variables: a value nobody misses")]
+  [TestCase("var x int\ng()", "g()", TestName = "Go unread variables: no value")]
+  [TestCase("var x int = g()", "_ = g()", TestName = "Go unread variables: the value of a call")]
+  [TestCase("var x int\nx = g()", "_ = g()", TestName = "Go unread variables: assigned by a call")]
+  [TestCase("x := 1\nx = 2\ng()", "g()", TestName = "Go unread variables: assigned constants")]
+  [TestCase("x, y := h()\ng(y)", "_, y := h()\ng(y)", TestName = "Go unread variables: one of two results")]
+  [TestCase("x, y := h()", "_, _ = h()", TestName = "Go unread variables: neither of two results")]
+  [TestCase("x := 1\ny := x\ng()", "g()", TestName = "Go unread variables: read by an unread one only")]
+  [TestCase("switch n {\ncase 1:\nx := 1\ng()\n}", "switch n {\ncase 1:\ng()\n}", TestName = "Go unread variables: in a clause")]
+  [TestCase("x := 1\ng(x)", "x := 1\ng(x)", TestName = "Go unread variables: a read one")]
+  [TestCase("a[0] = 1\ny := 2\na[1] = y", "a[0] = 1\ny := 2\na[1] = y", TestName = "Go unread variables: elements")]
+  [TestCase("x := 1\n{\nx := 2\ng(x)\n}", "x := 1\n{\nx := 2\ng(x)\n}", TestName = "Go unread variables: a name of two variables")]
+  [TestCase("x := 1\nx += 2\ng()", "x := 1\nx += 2\ng()", TestName = "Go unread variables: an operator assignment")]
+  public void AVariableNothingReads_IsNotWritten(string body, string expected) => Assert.That(Behind(GoUnreadVariables.Run, "(n int, a []int)", body), Is.EqualTo(expected));
+
+  private const string Both = "t := n > 5\nif t {\nt = n > 7\nd--\n}\n";
+
+  // #4517, statement by statement.
+  [TestCase(Both + "if t {\ng()\n}", true, TestName = "Go joined tests: two comparisons")]
+  [TestCase(Both + "for t {\ng()\n}", true, TestName = "Go joined tests: a loop behind")]
+  [TestCase(Both + "for {\ng()\n}", false, TestName = "Go joined tests: an endless loop behind")]
+  [TestCase(Both + "for i := 0; t; i++ {\ng()\n}", false, TestName = "Go joined tests: a loop that starts with something")]
+  [TestCase(Both + "if i := g(); t {\ng(i)\n}", false, TestName = "Go joined tests: a test that starts with something")]
+  [TestCase(Both + "if d > 0 {\ng()\n}", false, TestName = "Go joined tests: a test of something else")]
+  [TestCase("var t bool = x != x\nif t {\nt = x > 7.5\nd = 1\n}\nif t {\ng()\n}", true, TestName = "Go joined tests: declared with a type")]
+  [TestCase("t := math.IsNaN(x)\nif t {\nt = x > -7.5\nd = 1\n}\nif t {\ng()\n}", true, TestName = "Go joined tests: not a number")]
+  [TestCase("m := n\nt := m > 5\nif t {\nt = n > 7\nd = 1\n}\nif t {\ng()\n}", true, TestName = "Go joined tests: a copy")]
+  [TestCase("t := n > 5\nif t {\nd--\n}\nif t {\ng()\n}", false, TestName = "Go joined tests: the flag stays")]
+  [TestCase("t := n > 5\nif t {\nt = g()\nd--\n}\nif t {\ng()\n}", false, TestName = "Go joined tests: no comparison")]
+  [TestCase("t := 5 < d\nif t {\nt = 5 < n\nd--\n}\nif t {\ng()\n}", false, TestName = "Go joined tests: one constant, two values")]
+  [TestCase("t := n > 5\nif t {\nt = n > 7\ne := 1\ne = 2\ng(e)\n}\nif t {\ng()\n}", false, TestName = "Go joined tests: a variable of the branch")]
+  [TestCase("t := n > 5\nif t {\nt = n > 7\nd--\n} else {\nd++\n}\nif t {\ng()\n}", false, TestName = "Go joined tests: an else")]
+  public void TwoTestsAroundAFlag_GetAnElseWhereTheyAreJoined(string body, bool isJoined)
+    => Assert.That(Behind(GoJoinedTests.Run, "(n, d int, x float64)", body), isJoined ? Does.Contain("golang").And.Contain("t = false") : Is.EqualTo(body));
+
+}

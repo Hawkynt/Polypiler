@@ -109,17 +109,17 @@ public sealed class LateDeclarationTests {
   public void ATree_IsAskedFor() => Assert.That(() => GoLateDeclarations.Run(null!), Throws.InstanceOf<ArgumentNullException>());
 
   private static readonly IrLocal _n = L("n", IrType.I32);
-  private static readonly IrLocal _t = L("t", IrType.I32);
+  private static readonly IrLocal _v = L("v", IrType.I32);
 
-  /// <summary>The Go of a function with a local <c>t</c>, which the body declares and then gives its value.</summary>
-  private static string Written(params IrStmt[] body) => Emit(new("M", [new IrFunction("f", true, IrType.I32, [_n], [_t], new IrBlock(body))]));
+  /// <summary>The Go of a function with a local <c>v</c>, which the body declares and then gives its value.</summary>
+  private static string Written(params IrStmt[] body) => Emit(new("M", [new IrFunction("f", true, IrType.I32, [_n], [_v], new IrBlock(body))]));
 
   [Test]
   public void AVariableOfTheIr_IsDeclaredWithItsValue() => Assert.Multiple(() => {
     var product = Bin(IrBinaryOp.Multiply, R(_n), R(_n));
-    Assert.That(Written(new IrDeclare(_t, null), new IrAssign(_t, product), new IrReturn(R(_t))), Does.Contain("\tt := n * n\n").And.Not.Contain("var t"));
-    Assert.That(Written(new IrDeclare(_t, null), new IrReturn(Bin(IrBinaryOp.Add, new IrBind(_t, product), R(_t)))), Does.Contain("\tt := n * n\n").And.Not.Contain("var t"), "an assignment that is a value");
-    Assert.That(Written(new IrDeclare(_t, null), new IrAssign(_t, I(5)), new IrReturn(R(_t))), Does.Contain("\tvar t int32 = 5\n"), "a constant would be an int");
+    Assert.That(Written(new IrDeclare(_v, null), new IrAssign(_v, product), new IrReturn(R(_v))), Does.Contain("\tv := n * n\n").And.Not.Contain("var v"));
+    Assert.That(Written(new IrDeclare(_v, null), new IrReturn(Bin(IrBinaryOp.Add, new IrBind(_v, product), R(_v)))), Does.Contain("\tv := n * n\n").And.Not.Contain("var v"), "an assignment that is a value");
+    Assert.That(Written(new IrDeclare(_v, null), new IrAssign(_v, I(5)), new IrReturn(R(_v))), Does.Contain("\tvar v int32 = 5\n"), "a constant would be an int");
   });
 
 }

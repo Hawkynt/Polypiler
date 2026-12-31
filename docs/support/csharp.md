@@ -128,7 +128,7 @@ of fields and elements where C# always takes them,
 `if ((this._n += 64) >= size)`,
 and steps of the fields of other objects and of list elements by the same rule -;
 `ref`,
-`out` and `in` parameters of the class's static methods,
+`out` and `in` parameters of the class's static methods, given variables, fields, elements of arrays and of a `Span<T>`,
 of `private` and `internal` methods of classes that hold objects,
 called on `this`,
 and of local functions that use nothing of the function around them,
@@ -328,6 +328,9 @@ initializers),
 those that implement an interface among them,
 classes in several `partial` parts,
 in one file or more,
+several files as one import in the library's entry point,
+with their `global using` directives and the implicit usings of the SDK as an option
+(the `translate` command takes one file),
 types nested in a class that is not generic,
 which use its private members,
 `required` members and computed properties,
@@ -547,7 +550,8 @@ and the nested class `KeyedSlots` with the slots of either language's order wher
 JavaScript's order with removals,
 a loop that changes what it walks on .NET Framework - with `FloatKeys` as the comparer of floating-point keys below netstandard2.1 ([collections](../reference/collections.md#c-backend)).
 The backend writes a [closed union](../reference/unions.md) as a generated struct of a `byte` tag and one field per member,
-with checked accessors,
+with checked accessors (a BigInt member a `BigInteger` field,
+from .NET Framework 4.6, #3015),
 and the [record of a shape](../reference/records.md#records-of-structural-shapes-1588) as a sealed class,
 on every profile.
 The backend writes exceptions natively,

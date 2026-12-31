@@ -191,7 +191,7 @@ internal static partial class GoHelpers {
     if (BigText(name) is { } big)
       return big;
 
-    if (MapText(name) is { } map)
+    if ((MapText(name) ?? SlotText(name)) is { } map)
       return map;
 
     if (HostText(name) is { } host)

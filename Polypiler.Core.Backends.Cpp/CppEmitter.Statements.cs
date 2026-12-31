@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using Polypiler.Core.IR;
@@ -23,6 +24,12 @@ public static partial class CppEmitter {
       }
 
       (this._depth, this._before) = (outer, before);
+    }
+
+    /// <summary>The type of an array in the frame of its function (<see cref="CppFrameArrays"/>).</summary>
+    private string FrameArray(string element, int length) {
+      this._sourceIncludes.Add("<array>");
+      return string.Create(CultureInfo.InvariantCulture, $"std::array<{element}, {length}>");
     }
 
     private void EmitStatement(IrStmt statement, StringBuilder text, int indent) {
@@ -51,12 +58,16 @@ public static partial class CppEmitter {
           }
 
           if (declare.Initializer is IrIntrinsic { Op: IrIntrinsicOp.StackAlloc } sa) {
-            this.UseHelper(CppHelpers.NewArray);
             var elemCpp = this.CppType(sa.Type.Element!, inHeader: false);
             var buf = this.Temp("ply_sa");
-            text.Append(pad).Append("std::vector<").Append(elemCpp).Append("> ").Append(buf)
-              .Append(" = ").Append(CppHelpers.NewArray).Append('<').Append(elemCpp).Append(">(")
-              .Append(this.EmitAlone(sa.Arguments[0])).Append(");\n");
+            text.Append(pad);
+            if (this._frames.LengthOf(declare) is { } known) {
+              text.Append(this.FrameArray(elemCpp, known)).Append(' ').Append(buf).Append("{};\n");
+            } else {
+              var vector = $"std::vector<{elemCpp}>";
+              text.Append(vector).Append(' ').Append(buf).Append(Constructed(vector, this.EmitNewArray(elemCpp, sa.Arguments[0]))).Append(";\n");
+            }
+
             if (sa.Type.IsPointer) {
               text.Append(pad).Append(unread).Append(elemCpp).Append("* ").Append(name).Append(" = ")
                 .Append(buf).Append(".empty() ? nullptr : ").Append(buf).Append(".data();\n");
@@ -68,14 +79,34 @@ public static partial class CppEmitter {
             break;
           }
 
+          if (this._exceptions.IsName(declare)) {
+            text.Append(pad).Append(unread).Append("const ").Append(this.ReferredException(declare.Local.Type.ClassType!, inHeader: false)).Append("& ").Append(name).Append(" = ").Append(this.EmitAlone(declare.Initializer!)).Append(";\n");
+            break;
+          }
+
+          if (this._forms.RowOf(this.FunctionName, declare.Local) is { } row) {
+            text.Append(pad).Append(unread).Append(this.RowReference(declare.Local)).Append(' ').Append(name).Append(" = ").Append(this.EmitAlone(row)).Append(";\n");
+            break;
+          }
+
           var type = this.TypeOf(declare.Local);
+          if (declare.Initializer is IrCall filled && this.IsFrameFill(filled) && !this._capturedLocals.Contains(declare.Local)) {
+            text.Append(pad).Append(unread).Append(type).Append(' ').Append(name).Append("{};\n")
+              .Append(pad).Append(name).Append(".fill(").Append(this.EmitGiven(this.FillOf(filled).Value)).Append(");\n");
+            break;
+          }
+
           var init = declare.Initializer is { } expr ? this.HeldValue(declare.Local, expr) : this.DefaultValue(declare.Local.Type, this._forms.Of(this.FunctionName, declare.Local));
           // std::make_shared names the type already.
-          if (declare.Initializer is { } made && IsNew(made) && this.FormOf(made) is { IsShared: true } && !this._capturedLocals.Contains(declare.Local))
+          if (declare.Initializer is { } made && (IsNew(made) || this.IsJoin(made)) && this.FormOf(made) is { IsShared: true } && !this._capturedLocals.Contains(declare.Local))
             type = "auto";
           if (this._capturedLocals.Contains(declare.Local)) {
             this._sourceIncludes.Add("<memory>");
             text.Append(pad).Append("auto ").Append(name).Append(" = std::make_shared<").Append(type).Append(">(").Append(CppText.Alone(init)).Append(");\n");
+          } else if (declare.Initializer is { } zeros && CppFrameArrays.Zeros(zeros) is not null && this.FormOf(zeros) is { Length: not null }) {
+            text.Append(pad).Append(unread).Append(this.FrameTypeOf(zeros)).Append(' ').Append(name).Append("{};\n");
+          } else if (declare.Initializer is { } sized && this.IsSized(sized)) {
+            text.Append(pad).Append(unread).Append(type).Append(' ').Append(name).Append(Constructed(type, init)).Append(";\n");
           } else {
             text.Append(pad).Append(unread).Append(type).Append(' ').Append(name).Append(" = ").Append(declare.Initializer is IrStrConst or IrConst ? this.EmitGiven(declare.Initializer) : Braced(type, CppText.Alone(init))).Append(";\n");
           }
@@ -108,8 +139,8 @@ public static partial class CppEmitter {
           text.Append(pad).Append("static_cast<void>(").Append(this.EmitAlone(value)).Append(");\n");
           break;
 
-        case IrExprStmt exprStmt:
-          text.Append(pad).Append(this.EmitAlone(exprStmt.Expression)).Append(";\n");
+        case IrExprStmt { Expression: var value }:
+          text.Append(pad).Append(this.EmitUnread(value)).Append(";\n");
           break;
 
         case IrIf @if:
@@ -164,7 +195,7 @@ public static partial class CppEmitter {
           break;
 
         case IrThrow @throw:
-          text.Append(pad).Append("throw ").Append(this.EmitExceptionValue(@throw.Exception)).Append(";\n");
+          text.Append(pad).Append(this.EmitThrow(@throw, @throw.Exception)).Append(";\n");
           break;
 
         case IrRethrow:
@@ -206,7 +237,7 @@ public static partial class CppEmitter {
 
         case IrWriteLine write:
           this._sourceIncludes.Add("<iostream>");
-          text.Append(pad).Append("std::cout << ").Append(this.EmitText(write.Value)).Append(" << '\\n';\n");
+          text.Append(pad).Append("std::cout << ").Append(this.EmitWritten(write.Value)).Append(" << '\\n';\n");
           break;
 
         default:
@@ -302,17 +333,19 @@ public static partial class CppEmitter {
 
     private void EmitTry(IrTry @try, StringBuilder text, int indent) {
       var pad = Indent(indent);
-      if (@try.Finally is not null) {
-        this.UseHelper(CppHelpers.ScopeGuard);
+      if (@try.Finally is { } final) {
+        var mayThrow = this._throws.MayThrow(final);
         text.Append(pad).Append("{\n");
         var guardVar = this.Temp("ply_guard");
-        text.Append(Indent(indent + 1)).Append("auto ").Append(guardVar).Append(" = ").Append(CppHelpers.ScopeGuard).Append("([&]() {\n");
-        this.EmitBlockStatements(@try.Finally, text, indent + 2);
+        text.Append(Indent(indent + 1)).Append("auto ").Append(guardVar).Append(" = ").Append(this.Guard(mayThrow)).Append("([&]() {\n");
+        this.EmitBlockStatements(final, text, indent + 2);
         text.Append(Indent(indent + 1)).Append("});\n");
-        if (@try.Catches.Count > 0)
-          this.EmitTryCatches(@try, text, indent + 1);
-        else
-          this.EmitBlockStatements(@try.Body, text, indent + 1);
+        this.EmitGuarded(guardVar, mayThrow, text, indent + 1, inner => {
+          if (@try.Catches.Count > 0)
+            this.EmitTryCatches(@try, text, inner);
+          else
+            this.EmitBlockStatements(@try.Body, text, inner);
+        });
         text.Append(pad).Append("}\n");
         return;
       }
@@ -320,21 +353,19 @@ public static partial class CppEmitter {
       this.EmitTryCatches(@try, text, indent);
     }
 
-    private void EmitTryCatches(IrTry @try, StringBuilder text, int indent) {
+    private string Guard(bool mayThrow) => this.Helper(mayThrow ? CppHelpers.ThrowingGuard : CppHelpers.ScopeGuard);
+
+    /// <summary>Writes what a guard stands in front of; one whose block may throw runs in a handler where an exception is on its way (#4171).</summary>
+    private void EmitGuarded(string guard, bool mayThrow, StringBuilder text, int indent, Action<int> body) {
+      if (!mayThrow) {
+        body(indent);
+        return;
+      }
+
       var pad = Indent(indent);
       text.Append(pad).Append("try {\n");
-      this.EmitBlockStatements(@try.Body, text, indent + 1);
-      foreach (var @catch in @try.Catches) {
-        var exType = this.ExceptionCppType(@catch.Class, inHeader: false);
-        text.Append(pad).Append("} catch (const ").Append(exType).Append('&');
-        if (@catch.Local is not null)
-          text.Append(' ').Append(this.LocalName(@catch.Local));
-        text.Append(") {\n");
-        if (@catch.Filter is { } filter)
-          text.Append(Indent(indent + 1)).Append("if (").Append(CppText.Alone(CppText.Not(this.EmitExpr(filter)))).Append(") throw;\n");
-        this.EmitBlockStatements(@catch.Body, text, indent + 1);
-      }
-      text.Append(pad).Append("}\n");
+      body(indent + 1);
+      text.Append(pad).Append("} catch (...) {\n").Append(pad).Append("  ").Append(guard).Append(".run();\n").Append(pad).Append("  throw;\n").Append(pad).Append("}\n");
     }
 
     private void EmitForEachCollection(IrForEachCollection each, StringBuilder text, int indent) {
@@ -417,12 +448,12 @@ public static partial class CppEmitter {
       var resName = this.LocalName(@using.Resource);
       var resType = this.CppType(@using.Resource.Type, inHeader: false);
       text.Append(Indent(indent + 1)).Append(resType).Append(' ').Append(resName).Append(" = ").Append(this.EmitAlone(@using.Initializer)).Append(";\n");
-      this.UseHelper(CppHelpers.ScopeGuard);
+      var mayThrow = this._throws.MayThrow(@using.DisposeCall);
       var guardVar = this.Temp("ply_dispose");
       var methodName = this._methodNames[@using.Dispose];
-      text.Append(Indent(indent + 1)).Append("auto ").Append(guardVar).Append(" = ").Append(CppHelpers.ScopeGuard)
+      text.Append(Indent(indent + 1)).Append("auto ").Append(guardVar).Append(" = ").Append(this.Guard(mayThrow))
         .Append("([&]() { if (").Append(resName).Append(" != nullptr) ").Append(resName).Append("->").Append(methodName).Append("(); });\n");
-      this.EmitBlockStatements(@using.Body, text, indent + 1);
+      this.EmitGuarded(guardVar, mayThrow, text, indent + 1, inner => this.EmitBlockStatements(@using.Body, text, inner));
       text.Append(pad).Append("}\n");
     }
 

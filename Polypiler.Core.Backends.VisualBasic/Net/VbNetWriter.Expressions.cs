@@ -43,8 +43,10 @@ internal sealed partial class VbNetWriter {
         return new VnMember(this.Expression(length.Array), "Length");
       case IrNewArray created:
         // A length outside Integer is -1 as an index, and an array of -1 elements an OverflowException.
+        // A new element of a union is its first member's zero (#3015), which an Object's Nothing is not.
         var upper = created.Length is IrConst { Value: var count } ? Literal(IrType.I32, count - 1) : new VnBinary(this.Index(created.Length), "-", new VnLiteral("1"));
-        return new VnNewArray(this.TypeName(created.Type.Element!), upper, []);
+        var array = new VnNewArray(this.TypeName(created.Type.Element!), upper, []);
+        return IrUnions.Fresh(created.Type.Element!) is { } fresh ? new VnInvoke(this.Helper(VbNetHelpers.Filled), [array, this.Expression(fresh)]) : array;
       case IrCall call:
         return new VnInvoke(this.Outer(this.FunctionName(call.Function)), [.. call.Arguments.Select(this.Stored)]);
       case IrMethodCall call:
