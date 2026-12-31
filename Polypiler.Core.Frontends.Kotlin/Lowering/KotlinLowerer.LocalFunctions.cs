@@ -16,6 +16,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>The names of the parameters of a local function of a member of a class, by the local holding it: a call may name its arguments (#4305).</summary>
   private readonly Dictionary<IrLocal, IReadOnlyList<string>> _parameterNames = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The local functions of members of classes, by the local holding each: a callable reference names one (#3759).</summary>
+  private readonly Dictionary<IrLocal, KFunction> _memberFunctions = new(ReferenceEqualityComparer.Instance);
+
   /// <summary>
   /// The defaults of the parameters of a local function of a member (#4333), by its function value: each parameter's default
   /// or <see langword="null"/>, and the variables the defaults read as the declaration sees them, which a call must still see.
@@ -147,6 +150,7 @@ internal sealed partial class KotlinLowerer {
     var type = IrType.Function(new IrFunctionType(types, result));
     var value = this.LambdaValue(lambda, type, localFunction: true);
     var local = this.NewLocal(function.Name, type);
+    this._memberFunctions[local] = function;
     this._parameterNames[local] = [.. function.Parameters.Select(parameter => parameter.Name)];
     if (function.Parameters.Any(each => each.Default is not null))
       this._parameterDefaults[local] = ([.. function.Parameters.Select(each => each.Default)], reads);

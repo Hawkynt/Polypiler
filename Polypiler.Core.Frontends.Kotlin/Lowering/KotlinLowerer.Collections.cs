@@ -1176,6 +1176,12 @@ internal sealed partial class KotlinLowerer {
         return this.AddAll(receiver, this.Value(this.Expression(arguments[0], type)), arguments[0]);
       case ("putAll", 1) when type.IsMap():
         return this.PutAll(receiver, this.Value(this.Expression(arguments[0], type)), arguments[0]);
+      case ("toMap", 0):
+        return this.ToMap(receiver, call);
+      case ("toSortedMap", 0 or 1) when type.IsMap():
+        return this.SortedMap(receiver, arguments, call);
+      case ("singleOrNull", 0) when type.Kind == IrTypeKind.Set && call.Trailing is null:
+        return this.SingleOrNull(receiver, call);
       case ("chunked", 1) when !type.IsMap():
         return call.Trailing is null
           ? this.Chunked(receiver, Argument(0, IrType.I32), call)
