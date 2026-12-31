@@ -45,6 +45,7 @@ public sealed class RegexEmissionTests {
   [TestCase(@"[\ud7ff-\ud800]a", "", @"[\\x{D7FF}\\x{10D800}]a")]
   [TestCase(@"[\udfff-\ue000]a", "", @"[\\x{10DFFF}\\x{E000}]a")]
   [TestCase(@"[^\udfff]", "", @"[\\x{0}-\\x{D7FF}\\x{10D800}-\\x{10DFFE}\\x{E000}-\\x{FFFF}]")]
+  [TestCase(@"[b-d\ue001-\ue003]\udbff", "", @"[b-d\\x{E001}-\\x{E003}]\\x{10DBFF}")]
   [TestCase(@"^\u{1F600}$", "u", @"^(?:\\x{10D83D}\\x{10DE00})$")]
   public void PatternThatMatchesHalvesOfPairs_TestsATextOfThem(string pattern, string flags, string expected) {
     var text = Emit(Testing(pattern, flags));
