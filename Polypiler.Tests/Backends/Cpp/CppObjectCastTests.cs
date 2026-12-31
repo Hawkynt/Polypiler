@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -91,10 +92,13 @@ public sealed class CppObjectCastTests {
   private static string Program(IEnumerable<string> bodies)
     => Types + string.Concat(bodies.Select((body, index) => string.Create(CultureInfo.InvariantCulture, $"\n  public static int F{index}(int n) {{ var a = Make(n); var b = Make(9 - n); {body} }}"))) + "\n}\n";
 
+  /// <summary>MinGW has no AddressSanitizer: there the checks of undefined behaviour that <c>Check</c> sets by itself remain.</summary>
+  private static readonly string[]? Sanitizers = OperatingSystem.IsLinux() ? ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"] : null;
+
   /// <summary>Test design 1 to 7: the values, the traps and the form of each cast.</summary>
   [Test, Category("Slow")]
   public void ACast_IsOneOfTheObjectWhereOnlyAMemberIsRead([Values] CppStandard standard) {
-    var source = Check(Program(_cases.Select(item => item.Body)), standard, ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]);
+    var source = Check(Program(_cases.Select(item => item.Body)), standard, Sanitizers);
     Assert.Multiple(() => {
       foreach (var (item, index) in _cases.Select((item, index) => (item, index))) {
         var text = Regex.Match(source, $@"^std::int32_t f{index}\(.*?^}}", RegexOptions.Multiline | RegexOptions.Singleline).Value;
