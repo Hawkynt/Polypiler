@@ -116,7 +116,7 @@ internal sealed class UndefinedGlobals : AstRewriter {
   }
 
   /// <summary>The <c>var</c> names a statement declares at its own level, as declarations without a value.</summary>
-  private static IEnumerable<Statement> Vars(Statement statement) {
+  internal static IEnumerable<Statement> Vars(Statement statement) {
     if (statement is VariableDeclaration { Kind: VariableDeclarationKind.Var } declaration && declaration.Declarations.All(declarator => declarator.Id is Identifier))
       yield return declaration.UpdateWith(NodeList.From(declaration.Declarations.Select(declarator => declarator.UpdateWith(declarator.Id, null))));
   }

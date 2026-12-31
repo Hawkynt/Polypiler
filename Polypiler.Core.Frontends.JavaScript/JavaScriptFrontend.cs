@@ -345,8 +345,9 @@ public static partial class JavaScriptFrontend {
     if (Parse(source, comments, out var failure) is not { } parsed)
       return Refused([SyntaxErrorDescriptor.At(failure!.Description, path, failure.LineNumber, failure.Column + 1)]);
 
-    // The probes of the host are decided as node decides them (#2687), the calls of a global nothing defines throw as node's (#4161).
-    var program = Tuples.Rewrite(UndefinedGlobals.Rewrite(HostProbes.Rewrite(ArrayCalls.Rewrite(parsed))));
+    // The probes of the host are decided as node decides them (#2687), the calls of a global nothing defines throw as node's (#4161), and
+    // so do the stores to the name of a class in strict code (#2822).
+    var program = Tuples.Rewrite(UndefinedGlobals.Rewrite(ReadOnlyNames.Rewrite(HostProbes.Rewrite(ArrayCalls.Rewrite(parsed)), source)));
 
     if (exports is { Count: 0 })
       exports = null;
@@ -469,16 +470,17 @@ public static partial class JavaScriptFrontend {
       ModuleInitializer = collector.Initializer, Folded = folded, Hiders = [.. classes.SelectMany(type => type.Members).Where(member => member.Hides is not null && Held(member.Class!))],
       MayHold = Holds, Makes = Makes, Program = program
     };
-    // What the module does when it is loaded runs only where its functions have state it could change; otherwise it is not looked at.
+    // What the module does when it is loaded runs only where its functions have state it could change, or where it throws (#2822);
+    // otherwise it is not looked at.
     var initializer = collector.Initializer;
-    if (initializer is not null && !classes.Any(owner => owner.Statics.Count > 0)
+    if (initializer is not null && collector.Throwing is null && !classes.Any(owner => owner.Statics.Count > 0)
         && !models.Where(model => model.Candidate != initializer).SelectMany(model => model.Bindings.Values).OfType<Variable>().Any(variable => variable.IsGlobal)) {
       models = [.. models.Where(model => model.Candidate != initializer)];
       initializer = null;
     }
 
     var state = ModuleState.Lower(program, globals, models, inference.Initializers, lowering, diagnostics, classes.SelectMany(owner => owner.Statics.Values),
-      initializer is null ? collector.ClassStatements : [.. collector.ClassStatements, .. collector.Effects]);
+      initializer is null ? collector.ClassStatements : [.. collector.ClassStatements, .. collector.Effects, .. program.Body.Where(statement => statement.Start > collector.Throwing?.Start)]);
     if (diagnostics.Count > 0)
       return Refused(diagnostics.OrderBy(diagnostic => diagnostic.Line).ThenBy(diagnostic => diagnostic.Column).ToList());
 
