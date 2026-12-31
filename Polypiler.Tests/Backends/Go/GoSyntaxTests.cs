@@ -43,6 +43,16 @@ public sealed class GoSyntaxTests {
     Assert.That(GoPrinter.Print(new GoCall(new GoFuncType([], []), [N("f")])), Is.EqualTo("(func())(f)"));
   }
 
+  [TestCase("0666", "438")]
+  [TestCase("0o17", "15")]
+  [TestCase("0b101", "5")]
+  [TestCase("0", "0")]
+  [TestCase("10", "10")]
+  public void ANumber_IsReadInItsBase(string text, string expected) {
+    var read = GoSyntaxReader.ReadDeclarations($"func f() int {{\n\treturn {text}\n}}").Single();
+    Assert.That(GoSyntaxRewriter.DescendantsAndSelf(read).OfType<GoInt>().Single().Value.ToString(System.Globalization.CultureInfo.InvariantCulture), Is.EqualTo(expected));
+  }
+
   [TestCase("*", 5), TestCase("&^", 5), TestCase("<<", 5), TestCase("|", 4), TestCase("^", 4), TestCase(">=", 3), TestCase("&&", 2), TestCase("||", 1)]
   public void Precedence_IsGos(string op, int expected) => Assert.That(GoPrinter.Precedence(op), Is.EqualTo(expected));
 

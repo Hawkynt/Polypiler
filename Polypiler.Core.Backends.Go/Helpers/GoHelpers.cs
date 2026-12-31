@@ -109,6 +109,7 @@ internal static partial class GoHelpers {
   public static string? Owner(GoDecl declaration) => declaration switch {
     GoFuncDecl { Receiver.FieldType: GoStar { Operand: GoInstance { Target: GoIdent type } } } => type.Name,
     GoFuncDecl { Receiver.FieldType: GoIdent type } => type.Name,
+    GoFuncDecl { Receiver.FieldType: GoStar { Operand: GoIdent type } } => type.Name,
     GoFuncDecl function => function.Name,
     GoTypeDecl type => type.Name,
     GoVarDecl variable => variable.Spec.Names[0],
@@ -195,7 +196,7 @@ internal static partial class GoHelpers {
     if ((MapText(name) ?? SlotText(name) ?? HashMapText(name)) is { } map)
       return map;
 
-    if (HostText(name) is { } host)
+    if ((HostText(name) ?? FileText(name)) is { } host)
       return host;
 
     foreach (var type in Integers) {

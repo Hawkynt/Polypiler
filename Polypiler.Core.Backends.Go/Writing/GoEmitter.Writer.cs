@@ -105,7 +105,7 @@ public static partial class GoEmitter {
       this._handed = new(module, this._apart.Calls);
 
       this._module = module;
-      this.Reserve();
+      this.Reserve(module);
       this._nulls = GoNullness.Of(module);
       if (this.KnowsRanges)
         this._fitting = GoKnownBounds.Fitting(module, this._nulls, this._parts);
@@ -184,10 +184,14 @@ public static partial class GoEmitter {
       var used = GoSyntaxRewriter.DescendantsAndSelf(file).OfType<GoSelector>().Where(selector => selector.Target is GoIdent).Select(selector => (Package: ((GoIdent)selector.Target).Name, selector.Name)).ToHashSet();
       var names = used.Select(member => member.Package).ToHashSet(StringComparer.Ordinal);
       return [.. _packages.Where(pair => names.Contains(pair.Name)).Select(pair => pair.Path)
+        .Concat(_packagesOfFiles.Where(pair => names.Contains(pair.Name) && GoHelpers.HasFiles(file)).Select(pair => pair.Path))
         .Concat(names.Contains("rand") ? [used.Contains(("rand", "Read")) ? "crypto/rand" : "math/rand/v2"] : []).Order(StringComparer.Ordinal)];
     }
 
     private static readonly (string Name, string Path)[] _packages = [("big", "math/big"), ("binary", "encoding/binary"), ("bits", "math/bits"), ("cmp", "cmp"), ("errors", "errors"), ("fmt", "fmt"), ("iter", "iter"), ("math", "math"), ("os", "os"), ("regexp", "regexp"), ("runtime", "runtime"), ("slices", "slices"), ("strconv", "strconv"), ("strings", "strings"), ("sync", "sync"), ("time", "time"), ("unicode", "unicode"), ("utf16", "unicode/utf16"), ("utf8", "unicode/utf8")];
+
+    /// <summary>The packages only the helpers of the files import (#4583): their names are taken in a module with files alone, so that no other loses a variable called <c>bytes</c>.</summary>
+    private static readonly (string Name, string Path)[] _packagesOfFiles = [("bytes", "bytes"), ("filepath", "path/filepath"), ("fs", "io/fs"), ("sort", "sort"), ("syscall", "syscall")];
 
     /// <summary>The Go name of every function, by its name in the IR.</summary>
     public IReadOnlyDictionary<string, string> Names(IrModule module) {
@@ -195,7 +199,7 @@ public static partial class GoEmitter {
       foreach (var function in module.Functions)
         this._byName[function.Name] = function;
 
-      this.Reserve();
+      this.Reserve(module);
       this.FindClasses(module);
       this.NameTypes(module);
       this.NameFunctions(module);
@@ -206,7 +210,10 @@ public static partial class GoEmitter {
     private const string Initializer = "init";
 
     /// <summary>Takes the names of the helpers and of what the package imports, and <see cref="Initializer"/>, which nothing else of the package may have.</summary>
-    private void Reserve() {
+    private void Reserve(IrModule module) {
+      if (module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node is IrHost operation && IrHostOperations.IsFile(operation.Op)))
+        this._packageNames.UnionWith(_packagesOfFiles.Select(pair => pair.Name));
+
       this._packageNames.UnionWith(GoNaming.Keywords);
       this._packageNames.UnionWith(GoNaming.Reserved);
       this._packageNames.Add(package);
@@ -351,6 +358,8 @@ public static partial class GoEmitter {
           return new GoIdent("any");
         case { IsObject: true } when IsError(type):
           return new GoIdent("error");
+        case { IsObject: true } when IrHostFiles.IsFile(type):
+          return this.FileType(type);
         case { IsObject: true, Declaration: { } declaration } when IsClass(declaration) && this._types.TryGetValue(declaration, out var name):
           return new GoStar(new GoIdent(name));
         case { InterfaceType: { } contract }:

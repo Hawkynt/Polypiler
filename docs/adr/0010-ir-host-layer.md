@@ -141,11 +141,14 @@ the host reach each language's own exceptions?
        nearest millisecond on Java 8, which would wake too early.
      - Each other operation is refused with `PLY3150`: "host operation '<name>' is not supported by the JVM
        backend".
-   - **Go** has the process, the clock, the zone's type record and random numbers on every profile (#3059),
-     and not the files:
+   - **Go** has the process, the clock, the zone's type record and random numbers (#3059) and the files
+     (#4583) on every profile, and not the files as streams:
      - `os.Stdout`, `os.Stderr`, `os.Exit`, `os.Args`, `os.LookupEnv`, `os.Executable`, `runtime.GOOS`,
        `time.Now`, `time.Since`, `time.Sleep`, `Zone` and `IsDST` of a `time.Time`, `crypto/rand`, and
        `math/rand/v2` from Go 1.22 on; before, a random number is 53 bits of `crypto/rand`.
+     - `os.OpenFile`, `os.ReadDir`, `os.Mkdir`, `os.Remove`, `os.Rename`, `os.Stat` and `os.Getwd` behind
+       helpers that ask for what Go does not tell: a directory opened to read, removed as a file or in
+       the way of a renaming.
    - **Every other backend** has neither until an issue fills its row. A profile without the
      capability refuses each host operation with the backend's own diagnostic for an operation it
      cannot express (its `InexpressibleDescriptor`): "host
@@ -166,6 +169,8 @@ the host reach each language's own exceptions?
      `UnauthorizedAccessException` is `PermissionDenied`, and `IOException` is decided by its
      `HResult`.
    - node: `ENOENT`, `EACCES`/`EPERM`, `EEXIST`, `EISDIR`, `ENOTDIR`, `ENOTEMPTY`.
+   - Go: `errors.Is` with `fs.ErrNotExist`, `fs.ErrPermission`, `fs.ErrExist` and the numbers of
+     `syscall`; on Windows, which reports a file in the path as a missing one, the path is asked.
 
    Each language's semantics table maps the kind onto its own classes:
    - Python: `FileNotFoundError`, `PermissionError`, `FileExistsError`, `IsADirectoryError`,
