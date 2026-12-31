@@ -34,6 +34,9 @@ public sealed class KotlinSpreadArraysTests {
     + "fun k(vararg xs: IntArray): Int = xs.sumOf { it.size }\nfun m(a: Array<IntArray>): Int = k(*a) * 100 + k(*a, *a)\n"
     + "fun f(a: Int): String = \"${h(\"x\", \"y\")} ${h()} ${m(arrayOf(IntArray(a), IntArray(2 * a)))} ${m(arrayOf())}\"\n";
 
+  private const string Names = "fun names(vararg xs: String): String = xs.joinToString(\"/\") + \":\" + xs.size\n";
+  private const string Concat = "fun concat(vararg ps: ByteArray): String = ps.fold(ByteArray(0)) { a, b -> a + b }.joinToString()\n";
+
   private static IrModule Import(string source) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
     return result.Module ?? throw new InvalidOperationException(string.Join(Environment.NewLine, result.Diagnostics));
@@ -59,6 +62,30 @@ public sealed class KotlinSpreadArraysTests {
       Assert.That(GeneratedCSharp.Compile(forwarded, false).Method("f").Invoke(null, [1]), Is.EqualTo("32 10 306 0"), forwarded);
     });
   }
+
+  [TestCase(Names + "fun ch(a: Array<String>): String { a[0] = \"z\"\n  return \"q\" }\nfun f(): String { val a = arrayOf(\"b\", \"c\")\n  return names(*a, ch(a)) + \" \" + a[0] }", "b/c/q:3 z", TestName = "{m}(a later value writes the array)")]
+  [TestCase(Names + "fun ch(a: Array<String>): String { a[0] = \"z\"\n  return \"q\" }\nfun f(): String { val a = arrayOf(\"b\", \"c\")\n  return names(ch(a), *a) }", "q/z/c:3", TestName = "{m}(an earlier value writes the array)")]
+  [TestCase(Names + "fun ch(a: Array<String>): Array<String> { a[0] = a[0] + \"z\"\n  return a }\nfun f(): String { val a = arrayOf(\"b\", \"c\")\n  return names(*a, *ch(a), *a) }", "b/c/bz/c/bz/c:6", TestName = "{m}(a later spread writes the array)")]
+  [TestCase(Concat + "fun ch(a: Array<ByteArray>): ByteArray { a[0] = byteArrayOf(9)\n  return byteArrayOf(7) }\nfun f(): String { val a = arrayOf(byteArrayOf(1), byteArrayOf(2))\n  return concat(*a, ch(a)) }", "1, 2, 7", TestName = "{m}(a later value replaces an inner array)")]
+  [TestCase("fun s(vararg xs: Int): String = xs.joinToString()\nfun ch(a: IntArray): Int { a[0] = 9\n  return 7 }\nfun f(): String { val a = intArrayOf(1, 2)\n  return s(*a, ch(a)) }", "9, 2, 7", TestName = "{m}(numbers are read after every part)")]
+  [TestCase(Names + "var n = 0\nfun bump(): Int { n++\n  return n }\nfun f(): String { val a = arrayOf(\"x\")\n  return bump().toString() + names(*a, bump().toString()) + n }", "1x/2:22", TestName = "{m}(an operand before the call)")]
+  [TestCase(Names + "fun t(): String { throw IllegalStateException(\"no\") }\nfun f(): String { val a = arrayOf(\"a\")\n  val b = false\n  return \"${b && names(*a, t()) == \"\"} ${if (b) names(*a, t()) else \"else\"}\" }", "false else", TestName = "{m}(a call that is not reached)")]
+  [TestCase(Names + "fun f(): String { val s = mutableSetOf(\"b\", \"a\", \"b\")\n  val a = s.toTypedArray()\n  s.add(\"c\")\n  a[0] = \"z\"\n  return \"$s ${names(*a)}\" }", "[b, a, c] z/a:2", TestName = "{m}(a set and its array)")]
+  [TestCase("fun f(): String { val s = HashSet<Int>()\n  s.add(40)\n  s.add(33)\n  s.add(2)\n  return s.toTypedArray().joinToString() }", "33, 2, 40", TestName = "{m}(a HashSet in its order)")]
+  [TestCase("fun f(): String { val l = mutableListOf(1, 2, 3)\n  val a = l.toTypedArray()\n  a[0] = 9\n  l[1] = 8\n  l.add(4)\n  return \"$l ${a.joinToString()}\" }", "[1, 8, 3, 4] 9, 2, 3", TestName = "{m}(a list of numbers and its array)")]
+  [TestCase("data class P(var x: Int)\nfun f(): String { val l = listOf(P(1), P(2))\n  val a = l.toTypedArray()\n  a[0].x = 7\n  return \"$l ${a.size}\" }", "[P(x=7), P(x=2)] 2", TestName = "{m}(a list of objects shares them)")]
+  public void AVarargAndAnArrayOfAList_AreAsInKotlin(string source, string expected) {
+    var module = Import(source);
+    var text = LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content;
+    Assert.Multiple(() => {
+      Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [])), Is.EqualTo(expected));
+      Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, []), Is.EqualTo(expected), text);
+    });
+  }
+
+  [Test]
+  public void ASpreadOfAnotherType_IsRefusedByName()
+    => Assert.That(string.Join("\n", KotlinFrontend.Import("Snippet.kt", Names + "fun f(): String = names(\"a\", *intArrayOf(1))").Diagnostics.Select(diagnostic => diagnostic.Message)), Does.Contain("a spread of a i32[] into a vararg of str[]"));
 
   [TestCase("fun f(): Int = mapOf(1 to 2).toTypedArray().size")]
   [TestCase("fun f(): Int = listOf(1).toTypedArray(1).size")]

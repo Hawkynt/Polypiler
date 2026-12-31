@@ -470,22 +470,13 @@ internal sealed partial class KotlinLowerer {
       return array.Type == type ? array : throw Refuse(KotlinFrontend.Function, varargs.Parts[0], $"a spread of a {array.Type} into a vararg of {type}");
     }
 
-    var parts = new List<(IrExpr Value, bool Spread)>();
-    foreach (var part in varargs.Parts) {
-      if (part is KSpread spread) {
-        var array = this.Value(this.Expression(spread.Value, type));
-        if (array.Type != type)
-          throw Refuse(KotlinFrontend.Function, spread, $"a spread of a {array.Type} into a vararg of {type}");
-
-        parts.Add((this.Copy(array, "spread"), true));
-      } else {
-        parts.Add((this.Copy(this.Coerce(this.Expression(part, element), element, part), "part"), false));
-      }
-    }
-
     // The IR makes an array of strings or of arrays only with its elements: they are gathered into a list (#4373).
     if (element.IsString || element.IsArray)
-      return this.Gathered(type, parts);
+      return this.Gathered(varargs, type);
+
+    var parts = new List<(IrExpr Value, bool Spread)>();
+    foreach (var part in varargs.Parts)
+      parts.Add(part is KSpread spread ? (this.Copy(this.Spread(spread, type), "spread"), true) : (this.Copy(this.Coerce(this.Expression(part, element), element, part), "part"), false));
 
     // An array of numbers or truth values is made at its length and filled.
     IrExpr length = new IrConst(IrType.I32, parts.Count(part => !part.Spread));
@@ -514,24 +505,37 @@ internal sealed partial class KotlinLowerer {
     return new IrLocalRef(result);
   }
 
+  /// <summary>The array a spread gives a <c>vararg</c> parameter, of the parameter's type.</summary>
+  private IrExpr Spread(KSpread spread, IrType type) {
+    var array = this.Value(this.Expression(spread.Value, type));
+    return array.Type == type ? array : throw Refuse(KotlinFrontend.Function, spread, $"a spread of a {array.Type} into a vararg of {type}");
+  }
+
   /// <summary>
   /// The array of a <c>vararg</c> of strings or of arrays with a spread among its parts (#4373): each single value and
   /// each element of a spread array added in order to a list, which is copied into the array.
   /// </summary>
-  private IrExpr Gathered(IrType type, List<(IrExpr Value, bool Spread)> parts) {
-    var list = this.NewLocal("gathered", IrType.List(type.Element!));
+  /// <remarks>
+  /// A spread's elements are read before the next part is evaluated, as the JVM's <c>SpreadBuilder</c> reads them: a later
+  /// part that writes the array does not change them. An array of numbers it reads once every part is evaluated.
+  /// </remarks>
+  private IrExpr Gathered(KVarargs varargs, IrType type) {
+    var element = type.Element!;
+    var list = this.NewLocal("gathered", IrType.List(element));
     this._pending.Add(new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, list.Type, [])));
     IrStmt Add(IrExpr value) => new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), value]));
-    foreach (var (value, spread) in parts) {
-      if (!spread) {
+    foreach (var part in varargs.Parts) {
+      if (part is not KSpread spread) {
+        var value = this.Coerce(this.Expression(part, element), element, part);
         this._pending.Add(Add(value));
         continue;
       }
 
+      var array = this.Copy(this.Spread(spread, type), "spread");
       var index = this.NewLocal("index", IrType.I32);
       this._pending.Add(new IrDeclare(index, new IrConst(IrType.I32, 0)));
-      this._pending.Add(new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), new IrArrayLength(value)),
-        new IrBlock([Add(new IrArrayLoad(value, new IrLocalRef(index)))]),
+      this._pending.Add(new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), new IrArrayLength(array)),
+        new IrBlock([Add(new IrArrayLoad(array, new IrLocalRef(index)))]),
         new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))])));
     }
 
