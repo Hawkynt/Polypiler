@@ -80,6 +80,44 @@ public sealed class JavaScriptFieldRangeTests {
     AssertRuns(module, expected);
   }
 
+  /// <summary>
+  /// A function the loop calls gives the variable of the object another one, or shortens the list where only a name leads to it: a field,
+  /// a property or a variable that holds it. Each keeps the test, and an element outside the list is undefined.
+  /// </summary>
+  [TestCase("", "swap();", 101.0)]
+  [TestCase("const h = new H(cut);", "h.step();", 3.0)]
+  [TestCase("const h = new H(cut); h.step = cutTwo;", "h.step();", 101.0)]
+  [TestCase("let run = () => 1; run = cutTwo;", "run();", 101.0)]
+  public void ACallThatLeadsToAShorterList_KeepsTheTest(string before, string call, double expected) {
+    const string source = """
+      class T { constructor(k) { this.k = k; } }
+      export class A {
+        constructor(n) { /** @type {T[]} */ this.tests = []; for (let j = 0; j < n; j++) this.tests.push(new T(j + 1)); }
+        step() { return 1; }
+      }
+      class H { constructor(g) { /** @type {function(): number} */ this.step = g; } }
+      let cur = new A(3);
+      let short = new A(1);
+      function swap() { cur = short; }
+      function cut() { cur.tests.pop(); return 1; }
+      function cutTwo() { cur.tests.pop(); cur.tests.pop(); return 1; }
+      /** @returns {number} */
+      export function f() {
+        %BEFORE%
+        let s = 0;
+        for (let i = 0; i < cur.tests.length; i++) {
+          if (i > 0) { %CALL% }
+          const t = cur.tests[i];
+          s += t ? t.k : 100;
+        }
+        return s;
+      }
+      """;
+    var (module, guards) = Imported(source.Replace("%BEFORE%", before).Replace("%CALL%", call));
+    Assert.That(guards, Is.GreaterThan(0));
+    AssertRuns(module, expected);
+  }
+
   /// <summary>A getter may give another list at each read: it keeps the test.</summary>
   [Test]
   public void AGetter_KeepsTheTest() {

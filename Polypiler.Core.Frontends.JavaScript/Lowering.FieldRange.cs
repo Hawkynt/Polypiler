@@ -78,6 +78,9 @@ internal sealed partial class Lowering {
           return null;
         case UnaryExpression { Operator: Operator.Delete } or SpreadElement:
           return null;
+        // A function the body calls may give the variable of the object another one, whose list is shorter.
+        case AssignmentExpression { Left: Identifier { Name: var written } } when written == holder:
+          return null;
         case NewExpression { Callee: Identifier { Name: var made } } when !Enqueue(made, true):
         case NewExpression { Callee: not Identifier }:
         case CallExpression { Callee: Identifier { Name: var called } } when !Enqueue(called, false):
@@ -89,6 +92,11 @@ internal sealed partial class Lowering {
             Run(function.Node);
           break;
       }
+
+      if (node is CallExpression { Callee: MemberExpression { Computed: false, Property: Identifier { Name: var invoked } } }
+          && (functions.ContainsKey("held ." + invoked) || functions.GetValueOrDefault(invoked, []).Any(function => function.IsAccessor)))
+        // The key holds a function the file gives it by a name or a call, or an accessor gives one: which one runs is not known.
+        return null;
 
       if (node is CallExpression { Callee: MemberExpression { Computed: false, Object: var receiver, Property: Identifier { Name: var method } } }
           && (method is "pop" or "shift" or "splice" || !functions.ContainsKey(method)) && !_keepingLength.Contains(method) && receiver is not Identifier { Name: "Math" or "Number" or "String" or "BigInt" })
@@ -136,7 +144,8 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// The functions a file gives a key - methods, accessors, functions stored under it - by the key, those a name calls by
-  /// <c>call name</c>, and what <c>new name</c> runs by <c>new name</c>.
+  /// <c>call name</c>, and what <c>new name</c> runs by <c>new name</c>. What a name or a key holds that is no function written there
+  /// is under <c>held name</c> and <c>held .key</c>.
   /// </summary>
   private static Dictionary<string, List<(Node Node, bool IsAccessor)>> FunctionsByKey(Program program) {
     var found = new Dictionary<string, List<(Node, bool)>>(System.StringComparer.Ordinal);
@@ -163,14 +172,17 @@ internal sealed partial class Lowering {
         case MethodDefinition method:
           Add(NameOf(method.Key), method.Value, method.Kind is PropertyKind.Get or PropertyKind.Set);
           break;
-        case Property property when property.Value is IFunction:
-          Add(NameOf(property.Key), property.Value, property.Kind is PropertyKind.Get or PropertyKind.Set);
+        case Property property:
+          Add((property.Value is IFunction ? "" : "held .") + NameOf(property.Key), property.Value, property.Kind is PropertyKind.Get or PropertyKind.Set);
           break;
-        case PropertyDefinition { Value: IFunction } member:
-          Add(NameOf(member.Key), member.Value);
+        case PropertyDefinition { Value: { } value } member:
+          Add((value is IFunction ? "" : "held .") + NameOf(member.Key), value);
           break;
-        case AssignmentExpression { Left: MemberExpression { Computed: false, Property: Identifier { Name: var key } }, Right: var function } when function is IFunction:
-          Add(key, function);
+        case AssignmentExpression { Left: MemberExpression { Property: var key }, Right: var stored }:
+          Add((stored is IFunction ? "" : "held .") + NameOf(key), stored);
+          break;
+        case AssignmentExpression { Left: Identifier { Name: var name }, Right: var stored }:
+          Add("held " + name, stored);
           break;
         case ClassDeclaration { Id: { Name: var name } } type:
           // The constructors and fields of the class it extends run as well: the body of every class above is among what new runs.
