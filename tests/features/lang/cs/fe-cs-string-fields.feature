@@ -28,3 +28,15 @@ Feature: String members of classes in C# sources
     When I run "polypiler translate Snippet.cs --from csharp --to csharp --output out"
     Then the exit code is 3
     And stderr contains "a string that may be null as the argument"
+
+  Scenario: A record with a string compares by value
+    Given the file "Snippet.cs" with content "public sealed record Entry(string Name, long Size); public static class Snippet { public static bool F(int i) => new Entry(\"a\", i) == new Entry(\"a\", 3); }"
+    When I run "polypiler translate Snippet.cs --from csharp --to csharp --output out"
+    Then the exit code is 0
+    And the file "out/Snippet.cs" contains "class Entry"
+
+  Scenario: A list of records with a string that is searched is refused
+    Given the file "Snippet.cs" with content "public sealed record Entry(string Name); public static class Snippet { public static bool F(int i) { var l = new System.Collections.Generic.List<Entry>(); l.Add(new Entry(\"a\")); return l.Contains(new Entry(\"b\")); } }"
+    When I run "polypiler translate Snippet.cs --from csharp --to csharp --output out"
+    Then the exit code is 3
+    And stderr contains "Contains of Entry, which compares by a function of its own"

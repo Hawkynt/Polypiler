@@ -70,9 +70,8 @@ public sealed class CSharpHeldTupleTests {
   [TestCase("public static int F(int n) { var t = new[] { (\"a\", n) }; Array.Resize(ref t, 3); return t.Length; }", "Array.Resize of (string, int n)[]", TestName = "Refused_ArrayResized")]
   public void Refused_ByName(string members, string named) => CSharpSourceAgreement.RequireRefusal(Source(members), named);
 
-  /// <summary>Test design 16: a field no constructor gives a tuple, and a record that compares one.</summary>
+  /// <summary>Test design 16: a field no constructor gives a tuple.</summary>
   [TestCase("public sealed class Box { public (string, int) Entry; } public static class Snippet { public static int F(int n) => new Box().Entry.Item2; }", "a field of a tuple with a text or a collection that may have no value, Entry", TestName = "Refused_FieldWithoutAValue")]
-  [TestCase("public sealed record Box((string, int) Entry); public static class Snippet { public static int F(int n) => new Box((\"a\", n)).Entry.Item2; }", "in a record, which compares it", TestName = "Refused_FieldOfARecord")]
   [TestCase("public ref struct Walk { public (string, int) Entry; public int At; public Walk(int at) { this.At = at; } } public static class Snippet { public static int F(int n) { var walk = new Walk(n); return walk.At; } }", "the default value of the tuple Tuple_str_i32", TestName = "Refused_FieldOfARefStruct")]
   public void Fields_RefusedByName(string source, string named) => CSharpSourceAgreement.RequireRefusal(source, named);
 

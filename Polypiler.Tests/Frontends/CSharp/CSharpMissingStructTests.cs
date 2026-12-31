@@ -59,9 +59,7 @@ public sealed class CSharpMissingStructTests {
   [TestCase("P p = new P { X = n }; P? q = p; p.X = 7; return q.Value.X * 10 + p.X;", TestName = "a copy, not the variable")]
   public void Struct_ConvertedOnItsWay_HasTheTypeOfThePlace(string body) => AgreesWithDotNet(body);
 
-  /// <summary>Test design 4: a record compares its fields, and a struct that may be missing is no field of one, nor of a struct.</summary>
-  [TestCase("public record struct R(int A); public sealed record Item(int Id, R? At);", "a field of the type R? in a record, which compares it")]
-  [TestCase("public record struct R(int A); public sealed record Item { public R? At { get; init; } }", "a field of the type R? in a record, which compares it")]
+  /// <summary>Test design 4: a struct that may be missing is no field of a struct.</summary>
   [TestCase("public record struct R(int A); public record struct Item(int Id, R? At);", "a field of the type R? of a struct")]
   [TestCase("public struct R { public int A; } public struct Item { public R? At; }", "a field of the type R? of a struct")]
   public void Field_OfAStructThatMayBeMissing_IsRefusedByName(string types, string named) {
