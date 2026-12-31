@@ -122,7 +122,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// <param name="parsed">The parsed files, in the order of the names the lowerer has.</param>
   /// <returns>The module; meaningful only where <see cref="Diagnostics"/> is empty.</returns>
   public IrModule Lower(IReadOnlyList<KFile> parsed) {
-    parsed = this.Innered(Closeables([.. parsed.Select(Undelegated).Select(this.Singled)]));
+    // The objects with supertypes are read last: their classes are known by reference, which the rewriting of inner classes copies.
+    parsed = Closeables([.. this.Innered([.. parsed.Select(Undelegated)]).Select(this.Singled)]);
     this.FindUnorderedHashes(parsed);
     foreach (var file in parsed)
       foreach (var declaration in file.Declarations)
@@ -171,7 +172,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.PlanDefaults();
     this.DefineMembers(this._file);
     var signatures = this.AllContainers(this._file).SelectMany(container => container.Functions.Values.Concat(container.Methods.Values).SelectMany(overloads => overloads)
-      .Concat(container.Constructor is { } constructor ? [constructor] : [])).Concat(this._bodies)
+      // A class refused after the type of a field needed its constructor has one, but not the fields it stores into.
+      .Concat(container is { Constructor: { } constructor, Failed: false } ? [constructor] : [])).Concat(this._bodies)
       .Concat(this._extensions.Values.SelectMany(overloads => overloads)).Concat(this._extensionProperties.Values.SelectMany(overloads => overloads))
       // An object expression declares its class while a function is lowered, and lowers its members then.
       .ToList();
