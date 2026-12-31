@@ -14,7 +14,7 @@ Feature: Go backend: maps keyed by value
       | go1.27  |
 
   Scenario: A map keyed by a number stays Go's own
-    Given the Kotlin source "data class P(val a: Int)\nfun f(a: Int): Int { val m = mutableMapOf(a to P(a)); return m.size }"
+    Given the Kotlin source "data class P(val a: Int); fun f(a: Int): Int { val m = mutableMapOf(a to P(a)); return m.size }"
     When it is translated to Go for "go1.27"
     Then the package contains "map[int32]*P"
     And the package does not contain "plyValueMap"
