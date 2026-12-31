@@ -107,7 +107,7 @@ internal sealed partial class KotlinLowerer {
       return put ? null : new IrCall(this.ViewAccess(value, false, false, call), element, [view]);
 
     // The first argument tells a bulk get or put of an array of the values from one value or index.
-    var first = this.Value(this.Expression(arguments[0], null));
+    var first = this.Value(this.Expression(arguments[0], arguments.Count == 3 ? null : put && arguments.Count == 1 ? element : IrType.I32));
     if (first.Type == IrType.Array(element)) {
       if (arguments.Count is not (1 or 3))
         return null;
@@ -223,6 +223,43 @@ internal sealed partial class KotlinLowerer {
           new IrReturn(view)
         ];
       });
+  }
+
+  /// <summary>
+  /// <c>equals</c> of two buffers or two views of one type (#4382): as many values remain in both, and those from the
+  /// position of each to its limit are equal in turn; of two numbers of floating point, unlike <c>Double.equals</c>,
+  /// NaN and NaN, and 0.0 and -0.0 are. The orders and the bytes before the positions do not count.
+  /// </summary>
+  private string BufferEquals(IrType type) {
+    var value = this.ViewValue(type);
+    var (element, size) = _bufferValues[value ?? ""];
+    IrExpr Position(IrExpr buffer) => value is null ? this.BufferPosition(buffer) : this.ViewField(value, buffer, 2);
+    IrExpr Remaining(IrExpr buffer) => Binary(IrBinaryOp.Subtract, value is null ? this.BufferLimit(buffer) : this.ViewField(value, buffer, 3), Position(buffer));
+    IrExpr Load(IrExpr buffer, IrExpr step) {
+      var index = Binary(IrBinaryOp.Add, Position(buffer), step);
+      return value is null ? new IrArrayLoad(this.BufferBytes(buffer), index)
+        : new IrCall(this.BytesLoad(element, size), element, [this.ViewField(value, buffer, 0), Binary(IrBinaryOp.Add, this.ViewField(value, buffer, 1), Binary(IrBinaryOp.Multiply, index, Integer(size))), this.ViewField(value, buffer, 5)]);
+    }
+
+    return this.Helper($"java {value}buffer equals", IrType.Bool, [new IrLocal("a", type), new IrLocal("b", type)], parameters => {
+      var (a, b) = (Local(parameters[0]), Local(parameters[1]));
+      var (step, left, right) = (new IrLocal("step", IrType.I32), new IrLocal("left", element), new IrLocal("right", element));
+      IrExpr IsNaN(IrLocal number) => new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [Local(number)]);
+      var same = element.IsFloat
+        ? Binary(IrBinaryOp.LogicalOr, Binary(IrBinaryOp.Equal, Local(left), Local(right)), Binary(IrBinaryOp.LogicalAnd, IsNaN(left), IsNaN(right)))
+        : this.Same(Local(left), Local(right), element);
+      return [
+        new IrIf(Binary(IrBinaryOp.NotEqual, Remaining(a), Remaining(b)), new IrBlock([new IrReturn(False)]), null),
+        new IrDeclare(step, Integer(0)),
+        new IrWhile(Binary(IrBinaryOp.Less, Local(step), Remaining(a)), new IrBlock([
+          new IrDeclare(left, Load(a, Local(step))),
+          new IrDeclare(right, Load(b, Local(step))),
+          new IrIf(Not(same), new IrBlock([new IrReturn(False)]), null),
+          Increment(step)
+        ])),
+        new IrReturn(True)
+      ];
+    });
   }
 
   #endregion

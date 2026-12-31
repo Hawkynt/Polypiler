@@ -211,7 +211,7 @@ internal sealed partial class KotlinLowerer {
 
     if (name is "get" or "put" && arguments.Count > 0) {
       // The first argument tells a bulk get or put of a ByteArray from one of a byte at an index.
-      var first = this.Value(this.Expression(arguments[0], null));
+      var first = this.Value(this.Expression(arguments[0], arguments.Count == 3 ? null : name == "put" && arguments.Count == 1 ? IrType.I8 : IrType.I32));
       if (first.Type == IrType.Array(IrType.I8)) {
         if (arguments.Count is not (1 or 3))
           return null;
