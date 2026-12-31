@@ -79,7 +79,11 @@ internal static class GoNumberTextCases {
     .. NumberTextModules.Doubles.Select(number => new PrototypeCall("OfDouble", [number])),
     .. NumberTextModules.Singles.Select(number => new PrototypeCall("OfSingle", [number])),
     .. new[] { MathF.BitDecrement(1e-4f), MathF.BitIncrement(1e-4f), MathF.BitDecrement(1e9f), MathF.BitIncrement(1e9f) }.Select(number => new PrototypeCall("OfSingle", [number])),
-    .. new[] { Math.BitDecrement(1e-4), Math.BitIncrement(1e-4), Math.BitDecrement(1e17), Math.BitIncrement(1e17) }.Select(number => new PrototypeCall("OfDouble", [number])),
+    .. new[] { Math.BitDecrement(1e-4), Math.BitIncrement(1e-4), Math.BitDecrement(1e17), Math.BitIncrement(1e17) }.Select(number => new PrototypeCall("OfDouble", [number]))
+  ];
+
+  /// <summary>The calls that round to digits (#4561), apart from <see cref="Calls"/>, which the JVM backend runs too beside roundings of its own.</summary>
+  public static IReadOnlyList<PrototypeCall> RoundingCalls { get; } = [
     .. new[] { "Rounded", "RoundedAway", "RoundedToZero", "RoundedDown", "RoundedUp", "RoundedCaught" }.SelectMany(method => Numbers.SelectMany(number => new[] { -1, 0, 1, 2, 7, 15, 16 }.Select(digits => new PrototypeCall(method, [number, digits])))),
     .. new[] { "RoundedSingle", "RoundedSingleAway" }.SelectMany(method => Numbers.SelectMany(number => new[] { -1, 0, 2, 6, 7 }.Select(digits => new PrototypeCall(method, [(float)number, digits]))))
   ];
