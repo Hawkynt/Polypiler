@@ -95,6 +95,33 @@ public sealed class CppComputedTableTests {
     Assert.That(CppComputedTables.Run(module), Is.SameAs(module));
   }
 
+  /// <summary>A static field stays as its class declares it, with what its first value reads; a variable that is assigned beside a table still is.</summary>
+  [Test]
+  public void AStaticField_KeepsItsFunction() {
+    var module = ImportCSharp("""
+      public sealed class Box {
+        public static int[] Own = Made(3);
+        public static int At(int n) => Own[n];
+        public static int[] Made(int n) { var t = new int[n]; for (var i = 0; i < n; ++i) t[i] = i * 3; return t; }
+      }
+      """);
+    Assert.Multiple(() => {
+      Assert.That(module.Types.OfType<IrClassType>().SelectMany(type => type.StaticFields), Is.Not.Empty);
+      Assert.That(CppComputedTables.Run(module), Is.SameAs(module));
+    });
+  }
+
+  [Test]
+  public void AVariableAssignedBesideATable_IsAssigned() {
+    var module = ImportCSharp($"public static class C {{ {Filler}private static int[] _t = Made(4); private static int _n; public static int F(int n) {{ _n = n; return _t[_n] + _n; }} }}");
+    var computed = CppComputedTables.Run(module);
+    Assert.Multiple(() => {
+      Assert.That(IrVerifier.Verify(computed), Is.Empty);
+      Assert.That(computed.Globals.Count(global => CppTables.Elements(global.Initializer) is not null), Is.EqualTo(1));
+      Assert.That(Eval(computed, "F", 3), Is.EqualTo(12));
+    });
+  }
+
   /// <summary>Test design 2: the most elements, one more, and one more made from a text of as many characters.</summary>
   [TestCase("Made(1024)", true)]
   [TestCase("Made(1025)", false)]
