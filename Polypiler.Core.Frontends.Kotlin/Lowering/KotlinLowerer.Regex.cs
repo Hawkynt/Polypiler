@@ -119,8 +119,11 @@ internal sealed partial class KotlinLowerer {
       _ => throw Refuse(KotlinFrontend.Memory, option, "a Regex with an option but RegexOption.IGNORE_CASE is outside the imported subset")
     };
 
+    if (this.RegexTemplateOf(pattern) is { } parts)
+      return this.NewRegexOf(parts, ignoreCase, at);
+
     if (pattern is not IrStrConst { Value: var text })
-      throw Refuse(KotlinFrontend.Memory, at, "a Regex of a pattern known only when the program runs is outside the imported subset");
+      throw Refuse(KotlinFrontend.Memory, at, "a Regex of a pattern known only when the program runs is outside the imported subset: one of constant text and Regex.escape, as a template or a val of one in the same function, is in it");
 
     KotlinRegexPattern translated;
     try {
@@ -295,9 +298,10 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// A member of a regular expression on a subject: <c>find</c>, <c>findAll</c>, <c>matchEntire</c>,
-  /// <c>matches</c>, <c>containsMatchIn</c>, <c>replace</c>, <c>replaceFirst</c>, <c>split</c>.
+  /// <c>matches</c>, <c>containsMatchIn</c>, <c>replace</c>, <c>replaceFirst</c>, <c>split</c>;
+  /// <paramref name="regexFirst"/> where the expression is the receiver, which Kotlin evaluates before the subject.
   /// </summary>
-  private IrExpr RegexMember(IrExpr regex, string name, IrExpr text, IReadOnlyList<KExpression> rest, KCall call) {
+  private IrExpr RegexMember(IrExpr regex, string name, IrExpr text, IReadOnlyList<KExpression> rest, bool regexFirst, KCall call) {
     var plain = rest.Count == 0 && call.Trailing is null;
     switch (name) {
       case "find" or "matchEntire" when plain:
@@ -308,6 +312,10 @@ internal sealed partial class KotlinLowerer {
         var spans = this.Once(Exec(text, this.Pattern(regex, name == "matches", call), Integer(0)), "spans");
         return Binary(IrBinaryOp.Greater, new IrArrayLength(spans), Integer(0));
       }
+      case "replace" when rest is [] && call.Trailing is { } trailing:
+        return this.ReplaceWith(regex, text, trailing, regexFirst, call);
+      case "replace" when rest is [KLambda lambda] && call.Trailing is null:
+        return this.ReplaceWith(regex, text, lambda, regexFirst, call);
       case "replace" or "replaceFirst" when rest.Count == 1 && call.Trailing is null && rest[0] is not KLambda:
         return new IrCall(this.ReplaceHelper(name == "replace"), IrType.String, [this.Pattern(regex, false, call), text, this.Replacement(rest[0], name)]);
       case "split" when plain:
@@ -323,7 +331,7 @@ internal sealed partial class KotlinLowerer {
       throw Refuse(KotlinFrontend.Function, call, $"the member '{member.Name}' of a Regex with these arguments is outside the imported subset");
 
     var text = this.TextOf(call.Arguments[0], member.Name);
-    return this.RegexMember(regex, member.Name, text, [.. call.Arguments.Skip(1)], call);
+    return this.RegexMember(regex, member.Name, text, [.. call.Arguments.Skip(1)], true, call);
   }
 
   private IrExpr TextOf(KExpression argument, string name) => this.Expression(argument, IrType.String) is { Type.IsString: true } text ? text
@@ -343,7 +351,7 @@ internal sealed partial class KotlinLowerer {
       return null;
 
     var regex = this.Expression(arguments[0], null);
-    return this.RegexMember(regex, name == "contains" ? "containsMatchIn" : name, receiver, [.. arguments.Skip(1)], call);
+    return this.RegexMember(regex, name == "contains" ? "containsMatchIn" : name, receiver, [.. arguments.Skip(1)], false, call);
   }
 
   /// <summary>Whether an expression is a match, its type that of the class of the matches.</summary>

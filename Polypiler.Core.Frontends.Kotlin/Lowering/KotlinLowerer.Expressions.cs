@@ -193,7 +193,7 @@ internal sealed partial class KotlinLowerer {
       case KString text:
         return new IrStrConst(text.Value);
       case KTemplate template:
-        return template.Parts.Select(part => this.Text(this.Expression(part, null), part)).Aggregate((left, right) => Concat(left, right));
+        return this.Template(template);
       case KName name:
         return this.Name(name);
       case KCall or KMember when this.Caught(expression) is { } caught:
@@ -203,7 +203,8 @@ internal sealed partial class KotlinLowerer {
       case KMember member:
         return this.Member(member);
       case KCall call:
-        return this.InPlace(call, () => this.Call(call, expected));
+        // Regex.escape keeps its own order: what it binds is read again by the pattern it stands in (#3761).
+        return this.IsRegexEscape(call) ? this.RegexEscape(call) : this.InPlace(call, () => this.Call(call, expected));
       case KIndex index:
         return this.Index(index);
       case KPrefix prefix:
