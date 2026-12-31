@@ -27,8 +27,11 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [gener
   not commute with a later one into a variable of its own (#3262): in front of the statement
   (`std::int32_t held_1 = next(); return weigh(held_1, next());`), or in a lambda called in place where the
   operand is evaluated conditionally or again. An array or a collection is not copied for it, only the index
-  and the object it is read by are held; one whose variable a later operand gives another array is held itself. Two operands that both may trap and have no effect stay as they are,
-  so which of the two traps is raised is up to the compiler.
+  and the object it is read by are held; one whose variable a later operand gives another array is held itself. So is
+  one read from a field, a global or an element that a later operand gives another one, or from a list that grows
+  there; a virtual call, a function value and a list operation replace what the code they may run replaces (#3998).
+  Two operands that both may trap and have no effect stay as they are, so which of the two traps is raised is up to
+  the compiler.
   The receiver of a method call is tested for `null` before its arguments run, so where one of them is held,
   the receiver is held in front of it, tested.
   Where a view of a new array is held, the array is held in front of it, as a `std::span` does not keep it.
@@ -221,6 +224,13 @@ no delegate type for is refused by name (`PLY2656`), as is a lambda of statement
   or a parameter of the function until the block ends (#2374); the import gives it a local of its own,
   renamed in the target. `var` declared twice, or a name declared twice in one block, stays refused
   ("a second declaration of x").
+- A counter a `for (var …)` header declares is one variable of the function, so the block around the
+  loop reads and writes it after the loop, where it holds what the loop left (#3685): the import declares
+  it in front of the loop. A later `for (var …)` or `var` of the name in that block, or in a block inside
+  it, assigns to the same variable; loops whose counter nothing outside them uses keep one each. A read
+  behind a loop of an inner block, which may not have run, or in a function nested after the loop stays
+  refused, also where the module has a variable or a constant of the name: the `var` hides it everywhere
+  in the function.
 - A lambda of a C# 8 or later source may hide a variable of the function around it; the C# backend
   renames the inner one where a C# 7.3 target would refuse the shadowing.
 - In ES5 the environments of the loops of a lambda body are variables of the function the lambda

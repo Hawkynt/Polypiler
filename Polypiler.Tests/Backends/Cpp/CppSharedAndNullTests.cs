@@ -428,8 +428,8 @@ public sealed class CppSharedAndNullTests {
 
   /// <summary>Test design 5: an array is shared from the write on that a second name could see; one only read is a constant (#3351).</summary>
   [TestCase(false, false, "static constexpr std::array<std::int32_t, 1> a = ")]
-  [TestCase(true, false, "std::vector<std::int32_t> b = a;")]
-  [TestCase(false, true, "std::vector<std::int32_t> a = ")]
+  [TestCase(true, false, "std::array<std::int32_t, 1> b = a;")]
+  [TestCase(false, true, "std::array<std::int32_t, 1> a = ")]
   [TestCase(true, true, "std::shared_ptr<std::vector<std::int32_t>> b = a;")]
   public void AnArray_IsSharedWhereTheDifferenceIsSeen(bool hasTwoNames, bool isWritten, string declared) {
     var (a, b) = (L("a", _ints), L("b", _ints));

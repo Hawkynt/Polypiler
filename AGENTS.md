@@ -165,9 +165,11 @@ cannot, commit the captured expected output with a note saying what produced it.
 ## README & repo conventions
 
 - **Documentation moves with the code.** A pull request that adds or widens a frontend, a backend, a
-  lifter or an emitter updates the row of the README support matrix (`## 🧩 Support matrix`: language
-  or format, dialect, frontend/lift, backend/emit, the supported subset in the notes) in the same
-  change — the matrix states what works today, never what is planned. A pull request that implements
+  lifter or an emitter updates that language's file under `docs/support/` (dialect, what is read and
+  written, the supported subset) in the same change — it states what works today, never what is
+  planned. The tables of the README's `## 🧩 Support matrix` are generated from those files and the
+  profiles `polypiler` registers, on `main` only: never edit or regenerate them in a pull request.
+  A pull request that implements
   an optimization rewrites its page under `docs/optimizations/` (drop the `status: planned` marker,
   describe what the code does, keep a before/after example and the cases where it must not fire),
   ticks its box in `docs/optimizations/README.md` and updates the counts there and in the README.

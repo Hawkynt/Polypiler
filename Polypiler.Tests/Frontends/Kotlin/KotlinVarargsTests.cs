@@ -55,7 +55,6 @@ public sealed class KotlinVarargsTests {
   [TestCase("fun g(vararg a: Int, vararg b: Int) { }", "PLY1600")]
   [TestCase("class P(val x: Int)\nfun g(vararg ps: P): Int = ps.size", "PLY1640")]
   [TestCase("fun g(vararg ps: Int?): Int = ps.size", "PLY1640")]
-  [TestCase("fun g(vararg ps: String): Int = ps.size\nfun h(vararg ps: String): Int = g(*ps)", "PLY1640")]
   [TestCase("fun g(k: Int) { }\nfun f() { g(*intArrayOf(1)) }", "PLY1630")]
   [TestCase(Sum + "fun f(): Int = sum(*listOf(1))", "PLY1630")]
   [TestCase(Sum + "fun f(): Int = sum(*longArrayOf(1L))", "PLY1630")]

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Polypiler.Core.IR;
 using Polypiler.Core.Legalize;
 using Polypiler.Core.Recognize;
@@ -13,6 +14,8 @@ namespace Polypiler.Core.Backends.Go.Passes;
 /// <c>pack32BE(b[i], b[i + 1], b[i + 2], b[i + 3])</c>. The bytes are loaded in the caller and combined in the function, so
 /// the rule sees neither whole. Here it is asked about the body with loads in the place of the parameters; where it finds
 /// one load in it, the call is that load. The bytes may stand in an array or a list, whose word the writer alone knows.
+/// Bytes that fill only a part of the result, <c>pack16LE(b[i], b[i + 1])</c> of an <c>i32</c>, are asked about as the word
+/// they are, and the load is converted (#4179).
 /// </summary>
 internal sealed class GoWordCalls {
 
@@ -43,8 +46,16 @@ internal sealed class GoWordCalls {
     ArgumentNullException.ThrowIfNull(module);
     var calls = new GoWordCalls(module);
     return calls._functions.Count == 0 ? module.Functions
-      : LibraryLegalization.Lower(module with { Globals = [] }, () => module, (expression, _) => expression is IrCall call ? calls.Word(call) : null).Functions;
+      : LibraryLegalization.Lower(module with { Globals = [] }, () => module, (expression, _) => expression switch {
+        IrCall call => calls.Word(call),
+        IrConvert conversion => Converted(conversion),
+        _ => null
+      }).Functions;
   }
+
+  /// <summary>A loaded word converted twice, <c>int64(int32(w))</c>, converted once where the first keeps every value of it; <see langword="null"/> for anything else.</summary>
+  private static IrConvert? Converted(IrConvert conversion)
+    => conversion.Operand is IrConvert { Type: { IsInteger: true } held, Operand: IrIntrinsic { Op: IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig } load } && IrOperators.Contains(held, load.Type) ? conversion with { Operand = load } : null;
 
   private static bool IsCandidate(IrFunction function)
     => function is { Parameters.Count: 2 or 4 or 8, ReturnType.IsInteger: true, Body.Statements: [IrReturn { Value: not null }] } && function.Parameters.All(parameter => parameter.Type.IsInteger && !parameter.IsReference);
@@ -69,8 +80,20 @@ internal sealed class GoWordCalls {
     var held = function.Parameters.Zip(call.Arguments, (parameter, argument) => (parameter, argument)).Zip(positions, (pair, position)
       => (pair.parameter, Value: Replaced(pair.argument, new IrConst(IrType.I32, position.Amount - lowest.Amount)))).ToDictionary(pair => pair.parameter, pair => pair.Value);
     var value = IrShape.Map(((IrReturn)function.Body.Statements[0]).Value!, node => node is IrLocalRef read ? held[read.Local] : null);
+    var type = value.Type;
+    if (type.Size > loads.Count) {
+      // The load knows nothing of the bits above the bytes: none of them may be set.
+      if (Largest(value) is not { } largest || largest >> (8 * loads.Count) != 0)
+        return null;
+
+      value = new IrConvert(loads.Count == 2 ? IrType.U16 : IrType.U32, value);
+    }
+
     if (!_rule.TryApply(value, new RuleContext(function, RuleTarget.Neutral), out var word))
       return null;
+
+    if (word.Type != type)
+      word = new IrConvert(type, word);
 
     var from = loads[positions.IndexOf(lowest)]!.Value.Index;
     var isWhole = false;
@@ -82,6 +105,25 @@ internal sealed class GoWordCalls {
       return load with { Arguments = [array, from] };
     });
     return isWhole ? IrOrigins.Replace(loaded, call) : null;
+  }
+
+  /// <summary>What a value made of bytes is at most, none of it computed below 0 or cut; <see langword="null"/> where that is not known.</summary>
+  private static ulong? Largest(IrExpr expression) {
+    var largest = expression switch {
+      IrConst { Value: >= 0 } constant => (ulong)constant.Value,
+      IrArrayLoad => byte.MaxValue,
+      IrConvert { Operand: var operand } => Largest(operand),
+      IrBinary { Op: IrBinaryOp.ShiftLeft, Left: var shifted, Right: IrConst { Value: >= 0 and < 32 and var amount } } => Largest(shifted) << (int)amount,
+      IrBinary { Op: IrBinaryOp.And or IrBinaryOp.Or or IrBinaryOp.Xor or IrBinaryOp.Add } joined when (Largest(joined.Left), Largest(joined.Right)) is ( { } left, { } right) => joined.Op switch {
+        IrBinaryOp.And => Math.Min(left, right),
+        IrBinaryOp.Add => left + right,
+        // Every bit up to the highest of either.
+        _ => ulong.MaxValue >> BitOperations.LeadingZeroCount(left | right)
+      },
+      _ => (ulong?)null
+    };
+    // Every part is held to 32 bits, so that no step here leaves 64.
+    return largest <= Math.Min(uint.MaxValue, (ulong)IrOperators.Maximum(expression.Type)) ? largest : null;
   }
 
   /// <summary>The array or list and the index a byte is loaded from, behind the conversions of the argument.</summary>

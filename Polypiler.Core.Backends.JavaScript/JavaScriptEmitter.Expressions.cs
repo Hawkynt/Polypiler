@@ -98,6 +98,9 @@ public static partial class JavaScriptEmitter {
           // An element of the dynamic type is a pair, which no typed array holds; a new one is Empty.
           if (element.IsVariant)
             return (this.Helper("$new", [count, new JsArray([Number("0")])]), true);
+          // A new element of a union is its first member's zero (#3015); a value is never changed in place, so the elements may share it.
+          if (IrUnions.Fresh(element) is { } fresh)
+            return (this.Helper("$new", [count, this.Value(fresh)]), true);
 
           return (this.TypedStorage(element) ? new JsNew(Id(Storage(element)), [count]) : this.Helper("$new", [count, this.Zero(element)]), true);
         case IrStep step:
@@ -148,6 +151,14 @@ public static partial class JavaScriptEmitter {
       if (this.View(intrinsic) is { } view)
         return view;
 
+      // ECMAScript has no parser of XML (#2746): no operation on it may reach the forms of numbers below.
+      if (IrXml.IsXml(intrinsic.Op)) {
+        if (this._refused.Add(intrinsic.Op.ToString()))
+          this._problems.Add(InexpressibleDescriptor.At($"'{intrinsic.Op}' cannot be expressed in JavaScript profile '{this._profile.LevelName}'"));
+
+        return (new JsNumber(double.NaN), true);
+      }
+
       var arguments = intrinsic.Arguments;
       switch (intrinsic.Op) {
         case IrIntrinsicOp.ArrayOf when intrinsic.Type.Element!.IsStruct || intrinsic.Type.Element.IsString || intrinsic.Type.Element.IsFunction || intrinsic.Type.Element.IsVariant || Referenced(intrinsic.Type.Element):
@@ -186,9 +197,12 @@ public static partial class JavaScriptEmitter {
         return (this.Helper("$regexExec", [.. arguments.Select(this.Text)]), true);
       }
       if (RegexOperations.IsRegex(intrinsic.Op)) {
-        // The literal as the source wrote it, which every level of ECMAScript reads alike (#1399).
+        // The literal as the source wrote it, which every level of ECMAScript reads alike (#1399); one of
+        // the flag u below the level of its property escapes as the pattern of code units it matches (#3768).
         var (pattern, flags) = RegexOperations.Of(intrinsic);
         this.Native(".test");
+        if (flags.Contains('u') && !this.Native("RegExp flag u"))
+          (pattern, flags) = (RegexOperations.ToEcmaScript(pattern, flags), flags.Replace("u", "", StringComparison.Ordinal));
         return (new JsCall(new JsMember(new JsRegExp(pattern, flags), "test"), [this.Text(arguments[0])]), true);
       }
 

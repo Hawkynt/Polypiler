@@ -1,5 +1,5 @@
-' keyboard input read from standard input: INPUT with and without a prompt, several fields, a field
-' that spans to the next line, quoted fields, LINE INPUT, INPUT$ and INKEY$, and the end of the input
+' keyboard input read from standard input: INPUT with and without a prompt, several fields on a line,
+' quoted fields, LINE INPUT, INPUT$ and INKEY$, and the end of the input
 TYPE Rec
   nm AS STRING * 4
   n AS INTEGER

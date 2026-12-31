@@ -76,6 +76,25 @@ public sealed class GoSyntaxTests {
   public void EmbeddedStructs_AreReadBack(string text)
     => Assert.That(GoPrinter.Print(GoSyntaxReader.ReadExpression(text + "{}")), Is.EqualTo(text + "{}"));
 
+  // #4440: go reads the brace behind a type name in a clause as the block.
+  [TestCase("if t == (T{X: 1}) {\n}")]
+  [TestCase("if !(T{X: 1}).Ok || (p.T{}) == t {\n}")]
+  [TestCase("if t := (T{X: 1}); t.Ok {\n}")]
+  [TestCase("if t == (Pair[int32, string]{}) {\n}")]
+  [TestCase("for t := (T{X: 1}); t != (T{}); t = (T{X: 2}) {\n}")]
+  [TestCase("for range (T{X: 1}).All {\n}")]
+  [TestCase("switch t := (T{X: 1}); t {\ncase T{X: 2}:\n}")]
+  [TestCase("if f(T{X: 1}) && a[T{}] && (t == T{} || b) {\n}", TestName = "Go clause: a literal between brackets")]
+  [TestCase("for _, x := range []T{T{X: 1}, {}} {\n}", TestName = "Go clause: a literal of a type written out")]
+  [TestCase("if m == map[T]int32{T{}: 1} || s == struct{}{} {\n}", TestName = "Go clause: a map and a struct type")]
+  [TestCase("if func() bool {\n\tt := T{X: 1}\n\tif t == (T{}) {\n\t}\n\treturn t.Ok\n}() == (T{}) {\n}", TestName = "Go clause: the body of a function in it")]
+  public void ALiteralInAClause_HasParenthesesWhereGoNeedsThem(string statement) {
+    var text = "package p\n\nfunc f() {\n\t" + statement.Replace("\n", "\n\t", StringComparison.Ordinal) + "\n\tt := T{X: 1}\n}\n";
+    var tree = GoSyntaxReader.ReadFile(text);
+    Assert.That(GoPrinter.Print(tree), Is.EqualTo(text));
+    Assert.That(GoSyntaxRewriter.Shape(GoSyntaxReader.ReadFile(GoPrinter.Print(tree))), Is.EqualTo(GoSyntaxRewriter.Shape(tree)));
+  }
+
   [Test]
   public void Statements_PrintAlone() {
     Assert.That(GoPrinter.Print(new GoLabeled("outer", new GoBranch("break", "outer")) { Leading = new GoTrivia(1, ["why", ""]) }), Is.EqualTo("// why\n//\nouter:\nbreak outer\n"));

@@ -167,6 +167,10 @@ public static class GoNaming {
     if (name.Length == 0 || char.IsAsciiDigit(name[0]))
       name = "p" + name;
 
+    // A package main is a program, which needs a function main and which nothing can import (#4514).
+    if (name == "main")
+      return name + "_";
+
     // The path of a module without one of its own is this name, and a module "encoding" would hide encoding/binary.
     return elements.Length <= 1 && name is ("encoding" or "crypto") ? name + "_" : Usable(name);
   }
@@ -218,6 +222,11 @@ public static class GoNaming {
         return candidate;
     }
   }
+
+  /// <summary>Whether a name is one the writer gives what the source has no name for: <c>t</c>, <c>t12</c>, <c>spill3</c>.</summary>
+  /// <param name="name">The name of a variable.</param>
+  /// <returns>Whether another name says more.</returns>
+  internal static bool IsTemporary(string name) => name.TrimEnd([.. "0123456789"]) is "t" or "spill";
 
   /// <summary>Whether a text is a valid Go module path of the subset: elements of lower-case letters, digits, <c>-</c>, <c>.</c>, <c>_</c> and <c>~</c>, separated by <c>/</c>, the first with a dot or a single element.</summary>
   /// <param name="path">The path.</param>

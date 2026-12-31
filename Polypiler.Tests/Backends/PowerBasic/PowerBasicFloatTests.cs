@@ -101,6 +101,42 @@ public sealed class PowerBasicFloatTests {
     }
   }
 
+  /// <summary>#2832: ECMA-262's ToInt32 and ToUint32 of a number, by one helper each, ToInt32 reading the other's word.</summary>
+  [TestCase(IrIntrinsicOp.ToUint32, "u32", "PlyToU32???(a)", false)]
+  [TestCase(IrIntrinsicOp.ToInt32, "i32", "PlyToI32&(a)", true)]
+  public void EcmaWord_IsItsHelper(IrIntrinsicOp op, string typeName, string expected, bool signed) {
+    var a = new IrLocal("a", IrType.F64);
+    var type = typeName == "u32" ? IrType.U32 : IrType.I32;
+    var text = Emitted(Returning(type, [a], new IrIntrinsic(op, type, [Ref(a)])));
+    Assert.That(text, Does.Contain(expected).And.Contain("FUNCTION PlyToU32???(").And.Contain("FUNCTION PlyIsNaN%(").And.Contain("FUNCTION PlyIsInf%("));
+    Assert.That(text.Contains("FUNCTION PlyToI32&(", System.StringComparison.Ordinal), Is.EqualTo(signed));
+  }
+
+  /// <summary>#2832: ECMA-262's text of an integer is its digits, which STR$ writes after a space for the sign; a QWORD and a float stay refused.</summary>
+  [TestCase("i32", "F$ = LTRIM$(STR$(a))")]
+  [TestCase("i64", "AS QUAD)\n  F$ = LTRIM$(STR$(a))")]
+  [TestCase("u8", "AS BYTE)\n  F$ = LTRIM$(STR$(a))")]
+  public void EcmaTextOfAnInteger_IsItsTrimmedDigits(string typeName, string expected) {
+    var a = new IrLocal("a", typeName switch { "i32" => IrType.I32, "i64" => IrType.I64, _ => IrType.U8 });
+    Assert.That(Emitted(Returning(IrType.String, [a], new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [Ref(a)]))), Does.Contain(expected));
+  }
+
+  /// <summary>#2836: ECMA-262's text of a double is its helper, which expands the number's rounding interval in decimal digits.</summary>
+  [Test]
+  public void EcmaTextOfADouble_IsItsHelper() {
+    var a = new IrLocal("a", IrType.F64);
+    var text = Emitted(Returning(IrType.String, [a], new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [Ref(a)])));
+    Assert.That(text, Does.Contain("F$ = PlyFmtD$(a)").And.Contain("FUNCTION PlyFmtD$(").And.Contain("FUNCTION PlyDecPow$(").And.Contain("FUNCTION PlyDecMul$("));
+    Assert.That(text, Does.Contain("MID$(r, i, 4) = MKL$("));
+  }
+
+  [TestCase("u64")]
+  public void EcmaTextOfAQword_IsRefusedByName(string typeName) {
+    var a = new IrLocal("a", IrType.U64);
+    var problems = PowerBasicEmitter.Check(Returning(IrType.String, [a], new IrIntrinsic(IrIntrinsicOp.FormatEcma, IrType.String, [Ref(a)])), PowerBasicProfile.Default);
+    Assert.That(problems.Select(problem => problem.Message), Has.Some.Contains("'FormatEcma'"));
+  }
+
   [TestCase("f64")]
   [TestCase("f32")]
   public void Sign_IsItsHelper_WhichRaisesTheErrorOfAnInvalidOperation(string typeName) {

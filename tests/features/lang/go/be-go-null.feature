@@ -109,6 +109,107 @@ Feature: Go backend: strings and arrays that may be null
     And f of "ab" gives "abab4"
     And f of "a" gives "aa2"
 
+  Scenario: A choice between a value and what it equals is the value
+    Given the JavaScript source "class A { constructor(n) { this.name = n; } } function g(a) { const n = a.name || ''; return n + n.length; } /** @param {string} s */ export function f(s) { return g(new A(s)); }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "n := a.Name"
+    And the package does not contain "} else {"
+    And f of "ab" gives "ab2"
+    And f of "" gives "0"
+
+  Scenario: Two arms in a row that do the same are one
+    Given the JavaScript source "/** @param {string} s */ export function f(s) { let r = 0; if (s.length > 5) { r = s.length * 3; } else if (s === 'ab') { r = s.length * 3; } else { r = 1; } return r; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains " || s == "ab" {"
+    And the package does not contain "} else if "
+    And f of "abcdef" gives 18
+    And f of "ab" gives 6
+    And f of "abc" gives 1
+
+  Scenario: A variable whose value has its type is declared without it
+    Given the JavaScript source "/** @param {string} s */ export function f(s) { let t = 'a'; if (s.length > 2) t = s; return t + t.length; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "t := "a""
+    And the package does not contain "string = "
+    And f of "abc" gives "abc3"
+    And f of "ab" gives "a1"
+
+  Scenario: The rows of a table do not name their type
+    Given the JavaScript source "const ROWS = [[1, 2, 3], [4, 5, 6]]; /** @param {string} s */ export function f(s) { return ROWS[s.length][1] * 10 + ROWS[1][s.length]; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "{1, 2, 3},"
+    And the package contains "{4, 5, 6},"
+    And f of "" gives 24
+    And f of "a" gives 55
+
+  Scenario: A row alone does not get a line of its own
+    Given the JavaScript source "const ROWS = [[1, 2, 3]]; /** @param {string} s */ export function f(s) { return ROWS[0][s.length] * 10 + ROWS.length; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "{{1, 2, 3}}"
+    And f of "ab" gives 31
+
+  Scenario: An object in a list leaves out its type, a field names it
+    Given the JavaScript source "class Size { constructor(min, max) { this.min = min; this.max = max; } } class A { constructor(k) { this.sizes = [new Size(k, 2), new Size(3, k + 4)]; } } /** @param {string} s */ export function f(s) { const a = new A(s.length); return a.sizes[0].min * 100 + a.sizes[1].min * 10 + a.sizes[1].max; }"
+    When it is translated to Go for "go1.27"
+    Then the package does not contain "&Size{Min"
+    And f of "ab" gives 236
+
+  Scenario: An element is appended to the list itself
+    Given the JavaScript source "const all = []; class A { constructor() { this.held = []; } } function put(a, n) { all.push(n); a.held.push(n + 1); return all.length * 10 + a.held.length; } /** @param {string} s */ export function f(s) { const a = new A(); put(a, s.length); return put(a, 1); }"
+    When it is translated to Go for "go1.27"
+    Then the package does not contain "t0"
+    And f of "ab" gives 22
+
+  Scenario: A value read in front of a step is read from the variable itself
+    Given the JavaScript source "/** @param {string} s */ export function f(s) { let k = s.length; const r = k++ * 10; const q = k-- * 3; return r + q + k; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "k++"
+    And the package contains "k--"
+    And the package does not contain "t := "
+    And f of "ab" gives 31
+    And f of "" gives 3
+
+  Scenario: A value the statement reads behind the step as well waits in a variable
+    Given the JavaScript source "/** @param {string} s */ export function f(s) { let k = s.length; const r = k++ * 10 + k; return r; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains ":= k"
+    And f of "ab" gives 23
+
+  Scenario: A negation goes inside its condition
+    Given the JavaScript source "/** @param {string} s */ export function f(s) { return !(s !== 'ab' && s !== 'c') ? 1 : 2; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "s == "ab" || s == "c""
+    And the package does not contain "!("
+    And f of "ab" gives 1
+    And f of "c" gives 1
+    And f of "a" gives 2
+
+  Scenario: A test around nothing is not written
+    Given the JavaScript source "class A { constructor(n) { this.name = n; } } class B extends A { } function g(a) { if (a instanceof B) { } return a.name.length; } /** @param {string} s */ export function f(s) { return g(new A(s)) + g(new B(s)); }"
+    When it is translated to Go for "go1.27"
+    Then the package does not contain "nil"
+    And f of "ab" gives 4
+
+  Scenario Outline: A small array a function gives back is a value
+    Given the JavaScript source "function mix(s) { return new Uint32Array([s[1], s[0] + s[1]]); } /** @param {string} s */ export function f(s) { let a = new Uint32Array([s.length * 3, 1]); for (let i = 0; i < 5; i++) { a = mix(a); a[1] ^= i; } return a[0] * 100 + a[1]; }"
+    When it is translated to Go for "<profile>"
+    Then the package contains ") [2]uint32 {"
+    And the package contains "a = mix(a[:])"
+    And the package does not contain "[]uint32{"
+    And f of "ab" gives 2446
+    And f of "" gives 1020
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario: A small array two names share stays a slice
+    Given the JavaScript source "function pair(n) { return new Uint32Array([n, n + 1]); } /** @param {string} s */ export function f(s) { const a = pair(s.length); const b = a; b[0] = 7; return a[0] + b[1]; }"
+    When it is translated to Go for "go1.27"
+    Then the package does not contain "[2]uint32"
+    And f of "ab" gives 10
+
   Scenario: A string that may be null as an element of a list is refused
     Given a function that puts a string it has tested for null into a list
     When it is checked for Go
