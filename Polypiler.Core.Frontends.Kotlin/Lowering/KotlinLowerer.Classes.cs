@@ -212,9 +212,14 @@ internal sealed partial class KotlinLowerer {
       if (this.LocalScope is { } local)
         yield return local;
 
-      for (var container = this._container; container is not null; container = container.Outer)
+      for (var container = this._container; container is not null; container = container.Outer) {
+        // What the file imports by its name wins over the declarations at the top of the files (#4320).
+        if (ReferenceEquals(container, this._file) && this.Imported is { } imported)
+          yield return imported;
+
         if (!ReferenceEquals(container, this._extended))
           yield return container;
+      }
     }
   }
 
@@ -522,9 +527,15 @@ internal sealed partial class KotlinLowerer {
         if (property.Mutable)
           throw Refuse(KotlinFrontend.Type, property, $"the var '{property.Name}' with a getter is outside the imported subset");
 
+        // Without a declared type, an expression body's type, as Kotlin reads it, lowered as an initializer is for its type (#4359).
+        var inferredChar = false;
         var getterType = property.Type is { } declaredType ? this.TypeOf(declaredType)
-          : throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has a getter without a declared type, which the frontend does not infer");
+          : property.Getter.Expression is { } expression ? this.InitializerType(container, type, property with { Initializer = expression, Getter = null }, out inferredChar)
+          : throw Refuse(KotlinFrontend.Function, property, $"the property '{property.Name}' has a getter with a block body and no declared type, which kotlinc refuses as well");
         this.AddGetter(container, property, getterType, this.OverriddenBy(container, property.Name, property.Modifiers, property));
+        if (inferredChar)
+          this._charGetters.Add(container.Members[property.Name].Getter!);
+
         continue;
       }
 
@@ -607,23 +618,78 @@ internal sealed partial class KotlinLowerer {
     this._this = this.NewLocal("this", IrType.Object(container.Type!), declare: false);
     this._typingFields = true;
     try {
-      (var result, isChar) = this.Probe(() => this.Scoped(() => {
-        foreach (var parameter in type.Constructor ?? []) {
-          var local = this.NewLocal(parameter.Name, this.TypeOf(parameter.Type), declare: false);
-          this.MarkChar(local, parameter.Type);
-          this.Scope.Add(parameter.Name, new Variable(local, false));
-        }
-
-        // Array(n) { … }: the type of the elements alone, so that the length may be a constant declared later.
-        if (property.Initializer is KCall { Callee: KName { Name: "Array" }, Arguments.Count: 1, Trailing: { } elements, TypeArguments.Count: 0 })
-          return (this.Arrayed(this.InitializedType(elements), property.Initializer), false);
-
-        var value = this.Expression(property.Initializer!, null);
-        return (value.Type, this.IsChar(value));
-      }));
+      (var result, isChar) = this.ProbedType(type, property.Initializer!);
       return result;
     } finally {
       this._typingFields = false;
+    }
+  }
+
+  /// <summary>The type of the value of a property of a class, lowered for it alone where the plain parameters are visible, and whether it is a character.</summary>
+  private (IrType Type, bool IsChar) ProbedType(KClass type, KExpression initializer)
+    => this.Probe(() => this.Scoped(() => {
+      foreach (var parameter in type.Constructor ?? []) {
+        var local = this.NewLocal(parameter.Name, this.TypeOf(parameter.Type), declare: false);
+        this.MarkChar(local, parameter.Type);
+        this.Scope.Add(parameter.Name, new Variable(local, false));
+      }
+
+      // Array(n) { … }: the type of the elements alone, so that the length may be a constant declared later.
+      if (initializer is KCall { Callee: KName { Name: "Array" }, Arguments.Count: 1, Trailing: { } elements, TypeArguments.Count: 0 })
+        return (this.Arrayed(this.InitializedType(elements), initializer), false);
+
+      var value = this.Expression(initializer, null);
+      return (value.Type, this.IsChar(value));
+    }));
+
+  /// <summary>
+  /// A property of a class or an interface whose fields are not declared yet, read while the type of
+  /// another field is worked out (#4337): a value of its declared type, else of the type of its
+  /// initializer or its getter's expression, that is never evaluated; <see langword="null"/> where the
+  /// property is declared already or no supertype has one of the name.
+  /// </summary>
+  private IrExpr? LaterMember(Container container, string name) {
+    foreach (var owner in container.Supers) {
+      if (owner.Members.ContainsKey(name))
+        return null;
+
+      if (owner.Class is not { } type)
+        continue;
+
+      var declared = (type.Constructor ?? []).FirstOrDefault(parameter => parameter.Binding is not null && parameter.Name == name)?.Type;
+      var property = type.Members.OfType<KProperty>().FirstOrDefault(member => member.Receiver is null && member.Name == name);
+      if (declared is null && property is null)
+        continue;
+
+      var (result, isChar) = this.LaterMemberType(owner, type, declared ?? property!.Type, property);
+      var value = new IrThrowExpression(result, new IrConst(IrType.I32, 0));
+      return isChar ? this.Char(value) : value;
+    }
+
+    return null;
+  }
+
+  private (IrType Type, bool IsChar) LaterMemberType(Container owner, KClass type, KTypeRef? declared, KProperty? property) {
+    var (outerContainer, outerThis, outerScope) = (this._container, this._this, this._scope);
+    var added = false;
+    try {
+      this._container = owner;
+      if (declared is not null)
+        return (this.TypeOf(declared), Unqualified(declared.Name) == "Char");
+
+      if ((property!.Initializer ?? property.Getter?.Expression) is not { } value || !(added = this._typingStatics.Add(property)))
+        throw Refuse(KotlinFrontend.Function, property, $"the type of the property '{property.Name}' is needed before it is declared");
+
+      if (this.ConstructedType(value) is { } constructed)
+        return (constructed, false);
+
+      this._this = this.NewLocal("this", ReferenceOf(owner), declare: false);
+      this._scope = new Names(null);
+      return this.ProbedType(type, value);
+    } finally {
+      (this._container, this._this, this._scope) = (outerContainer, outerThis, outerScope);
+      if (added)
+        this._typingStatics.Remove(property!);
     }
   }
 
@@ -1286,7 +1352,7 @@ internal sealed partial class KotlinLowerer {
   /// whose name is its instance (#2580).
   /// </summary>
   private Container? StaticContainer(KExpression expression)
-    => this.NamedContainer(expression) is { } container && !this._singletons.ContainsKey(container) ? container : null;
+    => this.NamedContainer(expression) is { } container && !this._singletons.ContainsKey(container) && !(this._typingFields && this.IsSingleton(container)) ? container : null;
 
   /// <summary>The object or class a name or a qualified name stands for, where no variable or property of that name hides it.</summary>
   private Container? NamedContainer(KExpression expression) {
@@ -1296,10 +1362,10 @@ internal sealed partial class KotlinLowerer {
         return initialized;
       case KName { Name: var name } when this.Scope.Find(name) is null && !this.IsValueName(name):
         foreach (var container in this.Containers) {
-          if (container.Nested.TryGetValue(name, out var nested))
+          if (NestedOf(container, name) is { } nested)
             return nested;
 
-          if (container.SimpleName == name && !ReferenceEquals(container, this._file))
+          if (container.SimpleName == name && !ReferenceEquals(container, this._file) && !this.HiddenByImport(container))
             return container;
         }
 
@@ -1312,7 +1378,11 @@ internal sealed partial class KotlinLowerer {
   }
 
   /// <summary>Whether a name is a property the body sees, which hides a class or object of the name.</summary>
-  private bool IsValueName(string name) => this.Containers.Any(container => container.Properties.ContainsKey(name) || MemberOf(container, name) is not null && this.ThisOf(container) is not null);
+  private bool IsValueName(string name) => this.Containers.TakeWhile(container => !this.Imports(container, name))
+    .Any(container => container.Properties.ContainsKey(name) || MemberOf(container, name) is not null && this.ThisOf(container) is not null);
+
+  /// <summary>Whether a container is the scope of the imports and gives the name a type, which hides what the top of the files declares (#4320).</summary>
+  private bool Imports(Container container, string name) => ReferenceEquals(container, this.Imported) && container.Nested.ContainsKey(name);
 
   /// <summary>Refuses a private member reached from outside its container.</summary>
   private void CheckAccess(bool isPrivate, Container owner, string name, KNode at) {
@@ -1399,6 +1469,9 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A name the body sees that is a property: of the instance through <c>this</c>, of a container, or <see langword="null"/>.</summary>
   private IrExpr? PropertyName(KName name) {
     foreach (var container in this.Containers) {
+      if (this._typingFields && this.ThisOf(container) is not null && this.LaterMember(container, name.Name) is { } undeclared)
+        return undeclared;
+
       if (MemberOf(container, name.Name) is { } member && this.ThisOf(container) is { } self)
         return this.Read(member, self, name);
 
@@ -1414,7 +1487,7 @@ internal sealed partial class KotlinLowerer {
         return this.ReadStatic(property, container, name.Name, name);
 
       if (this._typingFields && LaterStatic(container, name.Name) is { } later)
-        return new IrThrowExpression(this.LaterStaticType(later, container), new IrConst(IrType.I32, 0));
+        return this.LaterStaticValue(later, container);
     }
 
     return null;
@@ -1433,11 +1506,18 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// The type of a static the initializer of a field reads before the statics are lowered - a constant
   /// of the companion declared after the field, or of an object a nested class stands in (#2595): its
-  /// declared type, else the type of its initializer, which stands in for the value in the probe.
+  /// declared type, else the type of its initializer, which stands in for the value in the probe, a
+  /// character where the static is one.
   /// </summary>
-  private IrType LaterStaticType(KProperty property, Container container) {
+  private IrThrowExpression LaterStaticValue(KProperty property, Container container) {
+    var (type, isChar) = this.LaterStaticType(property, container);
+    var value = new IrThrowExpression(type, new IrConst(IrType.I32, 0));
+    return isChar ? this.Char(value) : value;
+  }
+
+  private (IrType Type, bool IsChar) LaterStaticType(KProperty property, Container container) {
     if (property.Type is { } declared)
-      return this.TypeOf(declared);
+      return (this.TypeOf(declared), Unqualified(declared.Name) == "Char");
 
     if (property.Initializer is null || !this._typingStatics.Add(property))
       throw Refuse(KotlinFrontend.Function, property, $"the type of the property '{property.Name}' is needed before it is declared");
@@ -1447,7 +1527,10 @@ internal sealed partial class KotlinLowerer {
       this._container = container;
       this._this = null;
       this._scope = new Names(null);
-      return this.Probe(() => this.Expression(property.Initializer, null).Type);
+      return this.Probe(() => {
+        var value = this.Expression(property.Initializer, null);
+        return (value.Type, this.IsChar(value));
+      });
     } finally {
       (this._container, this._this, this._scope) = (outerContainer, outerThis, outerScope);
       this._typingStatics.Remove(property);
@@ -1484,7 +1567,7 @@ internal sealed partial class KotlinLowerer {
       return this.ReadStatic(property, owner, member.Name, member);
 
     return this._typingFields && LaterStatic(owner, member.Name) is { } later
-      ? new IrThrowExpression(this.LaterStaticType(later, owner), new IrConst(IrType.I32, 0))
+      ? this.LaterStaticValue(later, owner)
       : throw Refuse(KotlinFrontend.Function, member, $"'{owner.Name}' has no property '{member.Name}'");
   }
 
@@ -1515,6 +1598,9 @@ internal sealed partial class KotlinLowerer {
     if (this.IsByteBuffer(receiver.Type) || this.IsByteOrder(receiver.Type))
       return (this.IsByteBuffer(receiver.Type) ? this.ByteBufferProperty(receiver, member) : null) ?? this.ExtensionRead(receiver, member)
         ?? throw JavaNioMemberRefused(member, this.IsByteBuffer(receiver.Type) ? "ByteBuffer" : "ByteOrder", member.Name);
+
+    if (this._typingFields && this.LaterMember(container, member.Name) is { } later)
+      return later;
 
     return MemberOf(container, member.Name) is { } found
       ? this.Read(found, receiver, member)
@@ -1571,7 +1657,7 @@ internal sealed partial class KotlinLowerer {
       if (ReferenceEquals(container, this._file) && this._classTemplates.TryGetValue(name, out var template))
         return this.Construct(this.Instance(template, this.ClassTypeArguments(template, call), call), call);
 
-      if (container.Nested.TryGetValue(name, out var nested))
+      if (NestedOf(container, name) is { } nested)
         return this.Construct(nested, call);
     }
 
