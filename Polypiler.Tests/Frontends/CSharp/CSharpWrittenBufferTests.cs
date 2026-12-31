@@ -94,9 +94,7 @@ public sealed class CSharpWrittenBufferTests {
   }
 
   /// <summary>#3896, test design 5: the forms out of scope.</summary>
-  [TestCase("public sealed class C { static int _n; public static int P => ++_n; }", "a static property that is not a constant")]
-  [TestCase("public sealed class C { public static int P { get; set; } }", "a static property that is not a constant")]
-  [TestCase("public sealed class C { public static C P { get; } = new(); }", "a static property that is not a constant")]
+  [TestCase("public sealed class C { static int _n; public static int P { get => _n; set => _n = value; } }", "a static property with a setter of its own")]
   [TestCase("public sealed class C { [Obsolete] public static int P => 1; }", "the attribute [Obsolete] on a property")]
   [TestCase("public class C { protected static int P => 1; }", "the modifier protected on a property")]
   public void OtherStaticProperties_AreRefusedByName(string type, string construct) => IsRefused("public static int F(int n) => n;", type, construct);

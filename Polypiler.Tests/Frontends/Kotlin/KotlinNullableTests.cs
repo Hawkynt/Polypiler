@@ -108,4 +108,27 @@ public sealed class KotlinNullableTests {
     var text = LegalizedCSharp.Emit(Import(source), CSharpProfile.Default)[0].Content;
     Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, []), Is.EqualTo("0 4|7 2 0 3 msl"));
   }
+
+  // null as T? and null as? T give a null of T? wherever the cast stands (#3820) - the body of a local
+  // function, an initializer and an argument here; null as a non-nullable T throws a NullPointerException
+  // on the JVM and stays refused by name. The first three expected texts are kotlinc's (#3820).
+  private const string NullCasts = "fun f(a: Int): String {\n  fun refuse(why: String) = (null as String?)\n  val m = null as Int?\n  return if (a < 0) \"${refuse(\"negative\")}\" else \"ok$a ${m ?: 7}\"\n}";
+
+  [TestCase(NullCasts, -1, "null", TestName = "{m}(the result of a local function)")]
+  [TestCase(NullCasts, 1, "ok1 7", TestName = "{m}(an initializer)")]
+  [TestCase(NullCasts, 0, "ok0 7", TestName = "{m}(the first value that is not refused)")]
+  [TestCase("fun f(a: Int): String { val m = null as? Int; return \"ok$a ${m ?: 7}\" }", 1, "ok1 7", TestName = "{m}(a safe cast of null)")]
+  [TestCase("fun g(s: String?): String = s ?: \"none\"\nfun f(a: Int): String = g(null as String?) + g(null as? String) + a", 1, "nonenone1", TestName = "{m}(an argument)")]
+  public void NullAsANullableType_IsANullOfIt(string source, int a, string expected)
+    => Assert.That(Run(source, a), Is.EqualTo(expected));
+
+  [Test]
+  public void NullAsANonNullableType_IsRefusedByName() {
+    var result = KotlinFrontend.Import("Snippet.kt", "fun f(a: Int): String { val s = null as String; return s }");
+    Assert.Multiple(() => {
+      Assert.That(result.Module, Is.Null);
+      Assert.That(result.Diagnostics.Select(diagnostic => diagnostic.Code), Has.Member("PLY1640"), string.Join("\n", result.Diagnostics));
+      Assert.That(string.Join("\n", result.Diagnostics.Select(diagnostic => diagnostic.Message)), Does.Contain("null as String"), string.Join("\n", result.Diagnostics));
+    });
+  }
 }

@@ -71,7 +71,7 @@ public sealed class PowerBasicAsciizTests {
   [Test]
   public void Field_IsWrittenWithNuls_AndReadToItsFirstNul() {
     const string program = "TYPE R\ntag AS ASCIIZ * 5\nn AS INTEGER\nEND TYPE\nDIM r AS R, q AS R\nr.tag = \"AB\" : r.n = 7\n"
-      + "OPEN \"A.DAT\" FOR BINARY AS #1\nPUT #1, 1, r\nGET #1, 1, q\nSEEK #1, 0\nGET$ #1, 7, t$\nCLOSE #1\n"
+      + "OPEN \"A.DAT\" FOR BINARY AS #1\nPUT #1, 0, r\nGET #1, 0, q\nSEEK #1, 0\nGET$ #1, 7, t$\nCLOSE #1\n"
       + "PRINT q.tag; LEN(q.tag); q.n\nFOR i% = 1 TO LEN(t$) : PRINT ASC(MID$(t$, i%, 1)); : NEXT\n";
     Assert.That(Run(program), Is.EqualTo("AB 2  7\n 65  66  0  0  0  7  0"));
   }
@@ -79,7 +79,7 @@ public sealed class PowerBasicAsciizTests {
   [Test]
   public void Field_ReadFromBytesWithoutANul_KeepsAllItsBytes() {
     const string program = "TYPE R\ntag AS ASCIIZ * 4\nEND TYPE\nDIM q AS R\n"
-      + "OPEN \"A.DAT\" FOR BINARY AS #1\nPUT$ #1, \"WXYZ\"\nGET #1, 1, q\nCLOSE #1\nPRINT q.tag; LEN(q.tag)\n";
+      + "OPEN \"A.DAT\" FOR BINARY AS #1\nPUT$ #1, \"WXYZ\"\nGET #1, 0, q\nCLOSE #1\nPRINT q.tag; LEN(q.tag)\n";
     Assert.That(Run(program), Is.EqualTo("WXYZ 4"));
   }
 

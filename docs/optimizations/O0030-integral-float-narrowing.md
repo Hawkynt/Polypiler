@@ -297,9 +297,12 @@ iconst_m1; istore_2; iload_1; …; ifle; getstatic K; iload_1; iaload; goto; ico
 
 Java code may give a public method any number, so its signature stays. The calls inside the module go to a copy of it,
 `<name>$whole`, where that takes or gives an integer in place of a `double`
-([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `JvmWholeCopies.cs`). A static method has one, and one called on the
-caller's own object that no class overrides; a constructor, a method that calls its base class and a function of more than
-500 nodes have none. What a public method calls with numbers of others has a copy too, so that those numbers do not
+([#3957](https://github.com/Hawkynt/Polypiler/issues/3957), `JvmWholeCopies.cs`). A static method has one, and one that no
+class overrides, called on the caller's own object or on one the caller made: `new Finder(n).at(p)`, or a variable that every
+declaration gives a `new` and nothing else writes ([#4225](https://github.com/Hawkynt/Polypiler/issues/4225)). Any other object
+may be `null`, which java checks where it calls the method itself. Where the calls on objects others made give a method fractions, its copy is there for
+the calls of the class itself alone. A constructor, a method that calls its base class and a
+function of more than 500 nodes have none. What a public method calls with numbers of others has a copy too, so that those numbers do not
 reach the calls of the module.
 
 ```text
@@ -314,6 +317,21 @@ read-only, and those whose names are words in capitals, as JavaScript marks a co
 fields of the type they had; Java code that writes another number to one of them gets the whole part of it where the module
 expects an integer. A name with a single capital letter, such as `X`, may be a coordinate and is not followed, nor is a
 property or a field of a record.
+
+It also follows the fields of a class of which the module only ever sees objects it has made itself
+([#4244](https://github.com/Hawkynt/Polypiler/issues/4244), `JvmOwnObjects.cs`), such as the match a finder returns:
+`const m = finder.find(p); p += m.length;`. Java code gets such an object only when the module is done with it, so what it
+writes there is never read. No field, global, array, lambda or generator holds one, no public function and no method takes
+one, and the class has no base, no derived class, no interface, no property and no instance method. What a `new` passes to a
+constructor that stores it as it is counts as stored, and what a function only others call puts into an object it only
+returns does not: that number goes back to them.
+
+```text
+// xpress: the call of findMatch in compressChunk, before
+invokevirtual HashChainMatchFinder.findMatch:(Lxpress$ByteList;DIII)LXpressMatch;
+// after
+invokestatic findMatch$whole:(LHashChainMatchFinder;Lxpress$ByteList;IIII)LXpressMatch;
+```
 
 ## What it does
 
@@ -390,9 +408,32 @@ conversion to an integer reads stays a float. One that is read through a copy is
 ([#3538](https://github.com/Hawkynt/Polypiler/issues/3538)): `t = p; p++; a[t]`, also where an expression makes it,
 `a[t = p++]`.
 
+The condition may be one of a sum ([#4219](https://github.com/Hawkynt/Polypiler/issues/4219)): `pos + rate <= n` is
+`pos <= n - rate`, `n - pos >= rate` is `pos <= n - rate`. The step bounds the position from below, so the `rate` must not
+be negative: an integer variable that only declarations and assignments write holds one of the values written, followed
+through three such variables. A parameter, a field and a variable that is stepped or referred to may hold any value of
+their type; a position stepped by one of these is an integer only where the pass checks it. What the checks at the end
+of both arms of an `if` have in common holds behind it.
+
+```go
+// spook.js, before
+for float64(len(ad))-offset >= float64(rate) {
+	t := (*state)[i]
+	(*state)[i] = t ^ ad[plyFloatToInt32Checked(offset+float64(i))]
+// after
+for int64(len(ad))-offset >= int64(rate) {
+	(*state)[i] ^= ad[offset+int64(i)]
+```
+
 It may begin at a constant of the module, or at a global that no function writes, steps or refers to and no caller of
 the package can write: that is its number, computed from its initializer (numbers, other such globals, `+ - * / %`,
 `Math.floor`, `Math.trunc`). A tree of such numbers converted to an integer is written as the integer.
+
+A variable that is an integer from the start has an interval too
+([#4367](https://github.com/Hawkynt/Polypiler/issues/4367)), found the same way, and keeps its type: `f64(i) * 65536`
+with `i` counted in an `i32` from 0 is no more negative than with `i` counted in an `f64`. An integer wraps around where a
+double goes on, so a variable that a step may take out of its type is not known, and a condition outlives a step
+only on the side the wrapped number falls on: `i <= k` is `i <= k + 1` behind `i++`, `i >= 0` is nothing.
 
 ```go
 // twofish.js, before

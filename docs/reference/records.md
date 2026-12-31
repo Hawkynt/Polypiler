@@ -61,8 +61,8 @@ type by the declaration it names.
 | `{ get; }`, `{ get; init; }`, `{ get; set; }`, `{ get; private set; }`, also in place of a positional parameter, with a parameter or a constant as its value | a field of the struct | supported |
 | default values and named arguments of a constructor; a constructor that only calls another, `: this(r, g, b, 255)` | `IrStructNew` with every field given | supported |
 | methods, `ToString()` among them, and computed properties that do not write the struct | a function of the module that takes the struct first, `Rect_Right` | supported |
-| constants, static fields, static methods and static properties of a struct | members of the module named after the struct, `Rect_Size`; a static property that computes is a function | supported |
-| object initializer `new T { F = v }` | in a declaration, an assignment to a variable or a `return`: `IrStructDefault` then `IrFieldStore`s on the variable or a temporary; inside an expression, or where it gives a read-only field its value: one `IrStructNew` | supported |
+| constants, static fields, static methods and static properties of a struct | members of the module named after the struct, `Rect_Size`; a static property that computes is a function, and so is a `static readonly` field or a get-only property of a struct type, `Ratio_One()` (#4362, [module state](module-state.md#c-frontend)) | supported |
+| object initializer `new T { F = v }` | in a declaration, an assignment to a variable or a `return`: `IrStructDefault` then `IrFieldStore`s on the variable or a temporary; inside an expression, or where it gives a read-only field its value: one `IrStructNew`; so too where the struct is converted, `T? x = new T { F = v }` (#4231), but for entries in another order than the fields have, which go through a temporary | supported |
 | field read / write on a local, a parameter, an array element, a nested field; compound assignment and `++` as a statement | `IrFieldLoad`, `IrFieldStore` | supported |
 | `==`, `!=`, `Equals(T)` of a record struct | `IrStructEquals` | supported |
 | User-defined static binary `+` on a struct or record struct | Private `IrFunction` and `IrCall`, with operands evaluated once in source order | supported |
@@ -160,15 +160,40 @@ are one struct of the module (#3105), `Tuple_i32_u8` for `(int, byte)`. Its fiel
 where every tuple type of that list the sources write with names gives the same ones, and are `Item1`,
 `Item2`, … elsewhere. They are read-only unless the sources write an element of any tuple.
 
+A tuple with an element no struct holds - a `string`, an object, a collection, a `Memory<T>`, an array of
+anything but numbers and structs - is an object of one sealed class per list of element types (#4108),
+`Tuple_str_i32`, with read-only fields and one constructor. As no source with such a tuple writes an element,
+a copy cannot be told from the original; a comparison and a default value could tell and are refused.
+
 | Construct | IR | Status |
 | --- | --- | --- |
 | `(int A, byte B)` as a parameter, a result, a variable, a field, an element of an array or a list | `IrStructType` | supported |
 | `(x, y)`, `default`, `t.A`, `t.Item1`, `t.A = v` | `IrStructNew`, `IrStructDefault`, `IrFieldLoad`, `IrFieldStore` | supported |
 | `var (a, b) = t`, `(a[i], _) = F()`, `(a, b) = (b, a)`, `foreach (var (a, b) in …)` over an array or a list | a store per element | supported |
 | a tuple converted to one of other element types | `IrStructNew` of the converted fields | supported |
+| `(string Name, byte[] Data)` as a parameter, a result, a variable, a field given by every constructor, a static field with an initializer, an element of a tuple, a list or an array that lists its elements, a value of a dictionary (#4108) | `IrClassType`, `IrNew`, `IrFieldLoad` | supported |
+| of such a tuple: `default`, `new T[n]`, `Array.Clear`, a missing dictionary value that is read, `==`, `Contains`, `IndexOf`, a key, `?`; one beside a tuple an element of which is written; one in a record, which compares it | — | `PLY1002` |
 | `==`, `!=` of tuples whose elements compare exactly | `IrStructEquals`, `IsEquatable` | supported |
 | `==` with a floating-point or array element, or where the sources pass an element by reference | — | `PLY1002` |
-| an element of another type, such as `string`; a nested deconstruction; `Deconstruct` methods; `Equals`, `GetHashCode`, `ToString`; a dictionary or set of tuples; a static field of tuples other than a [constant table](module-state.md#c-frontend) that is only read | — | `PLY1002` |
+| an element that may be absent, such as `int?`; a nested deconstruction; `Deconstruct` methods; `Equals`, `GetHashCode`, `ToString`; a dictionary or set of tuples; a static field of tuples other than a [constant table](module-state.md#c-frontend) that is only read | — | `PLY1002` |
+
+### Times and durations of C#
+
+No target has `System.DateTime`: a `Date` of JavaScript counts milliseconds, `datetime` of Python
+microseconds, and each has another range. A C# source that names `DateTime` or `TimeSpan` is imported with
+both as structs of the module (#4206): `Ticks`, tenths of a microsecond since the year 1, and the `Kind` of a
+time. The members, functions of the module like those of any struct, are
+
+- the constructors of ticks and of year to millisecond, with and without a `DateTimeKind`;
+- `Date`, `TimeOfDay`, `Year` to `Millisecond`, `DayOfWeek`, `DayOfYear`; `MinValue`, `MaxValue`, `UnixEpoch`;
+- `AddTicks` to `AddYears`, `Add`, `Subtract`, `+`, `-`, the comparisons, `CompareTo`, `Compare`, `Equals` of a time;
+- `IsLeapYear`, `DaysInMonth`, `SpecifyKind`, `FromFileTimeUtc`;
+- of `TimeSpan` the constructors, `Days` to `Milliseconds`, `TotalDays` to `TotalMilliseconds`, `FromTicks` to
+  `FromDays`, `Duration`, `Negate`, `+`, `-` and the comparisons.
+
+The module holds those its source uses. The caveat `cs-date-time` says that a caller converts between them and the
+type of its language. `Now`, `UtcNow`, `Today`, `ToLocalTime`, `ToUniversalTime`, `ToFileTimeUtc` (which converts a
+local time), `Parse`, `ToString` and `DateTimeOffset` need a clock, a time zone or a text and are refused.
 
 ## JavaScript frontend
 

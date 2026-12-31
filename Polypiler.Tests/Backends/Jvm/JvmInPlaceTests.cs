@@ -160,9 +160,11 @@ public sealed class JvmInPlaceTests {
     var got = new IrAwait(new IrAsync(IrAsyncOp.FromResult, IrType.Async(IrType.I32), [Add(R(_x), I(1))]));
     IrBlockValue Value(IrExpr value) => new(Block(new IrAssign(_x, value)), R(_x));
     IrModule Legalized(IrExpr result) => JvmEmitter.Legalize(new IrModule("Later", [Function("Run", IrType.Async(IrType.I32), [_x], new IrReturn(result))]), () => PrecomputedImplementations.Module);
-    var refused = IrBlockValues.Refusals(Legalized(Add(Times(R(_x), 10), Value(got))), "jvm");
+    var refused = IrBlockValues.Refusals(Legalized(new IrConditional(new IrBinary(IrBinaryOp.Equal, R(_x), I(0)), Value(got), I(1))), "jvm");
     Assert.That(refused.Select(refusal => refusal.Code), Is.EqualTo(new[] { "PLY0102" }));
     Assert.That(Printed(Legalized(Add(Value(got), Times(R(_x), 10))), "jvm/21", ["Run(4).join()"]), Is.EqualTo(new[] { "55" }));
+    // After an operand, a temporary holds the operand and the statement runs in front (#4303).
+    Assert.That(Printed(Legalized(Add(Times(R(_x), 10), Value(got))), "jvm/21", ["Run(4).join()"]), Is.EqualTo(new[] { "45" }));
     Assert.That(Printed(Legalized(Add(Times(got, 10), Value(I(3)))), "jvm/21", ["Run(4).join()"]), Is.EqualTo(new[] { "53" }));
   }
 

@@ -12,8 +12,8 @@ program keeps the licence of its source. The compiler is not relicensed by this 
 Code converted from third-party sources keeps its own licence, which its file states in its
 `SPDX-License-Identifier` header and its `THIRD-PARTY-NOTICE.*.txt` records: CORE-MATH and musl
 under MIT, FreeBSD msun under BSD-2-Clause. The sort a C# source calls as `Array.Sort` or
-`List<T>.Sort` (`Polypiler.Core.Frontends.CSharp/Library/Sorting.cs`) is converted from the .NET
-runtime under MIT, copyright .NET Foundation and Contributors, and part of the translated program. Every generated file that carries helpers names their
+`List<T>.Sort` (`Polypiler.Core.Frontends.CSharp/Library/Sorting.cs`), and the `DateTime` and `TimeSpan`
+it names (`Library/Time.cs` there), are converted from the .NET runtime under MIT, copyright .NET Foundation and Contributors, and part of the translated program. Every generated file that carries helpers names their
 licence in its header, and `polypiler.manifest.json` lists each helper with its origin and licence
 under `helpers`. A file that carries the single-precision fused multiply-add converted from FreeBSD
 (`FloatFusedMultiplyAddF`) carries FreeBSD's copyright notice, conditions and disclaimer in its

@@ -54,6 +54,7 @@ public sealed class TraitMethodNameEmitTests {
   [TestCase("into", "into")]
   [TestCase("typeId", "type_id")]
   [TestCase("eq", "eq")]
+  [TestCase("drop", "drop")]
   public void AMethodNamedAsAMethodOfRc_IsCalledByItsPath(string method, string rust) {
     var text = Emitted(method);
     Assert.That(text, Does.Contain($"pub fn {rust}("));
@@ -65,8 +66,45 @@ public sealed class TraitMethodNameEmitTests {
   public void AMethodNamedAsAMethodOfRc_OfAnObjectThatMayBeNull_IsCalledByItsPathOnTheClass()
     => Assert.That(Emitted("clone"), Does.Contain("Counter::clone(Rc::as_ref(ply_non_null(&a)))"));
 
+  [TestCase("copy", "copy")]
+  [TestCase("dropAll", "drop_all")]
+  public void AMethodOfAnyOtherName_IsCalledOnItsObject(string method, string rust)
+    => Assert.That(Emitted(method), Does.Contain($"a.{rust}()").And.Not.Contain($"Counter::{rust}("));
+
+  /// <summary>A method named <c>drop</c> of an object that is no <c>Rc</c> (#4175): the struct has no destructor, so the call stays a method call.</summary>
   [Test]
-  public void AMethodOfAnyOtherName_IsCalledOnItsObject()
-    => Assert.That(Emitted("copy"), Does.Contain("a.copy()").And.Not.Contain("Counter::copy("));
+  public void AMethodNamedDrop_OfAPlainStruct_IsCalledOnItsObject() {
+    const string source = """
+      class H {
+        constructor() { /** @type {int32} */ this.n = 1; }
+        drop() { this.n = 0; }
+      }
+      /** @param {int32} n @returns {int32} */
+      export function run(n) { const h = new H(); if (n > 1) h.drop(); return h.n; }
+      """;
+    var module = JavaScriptFrontend.Import("h.mjs", source).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    var text = RustCrates.ModuleText(RustCrates.Emit(module));
+    Assert.That(text, Does.Contain("pub struct H {").And.Contain("h.drop();").And.Not.Contain("H::drop("));
+  }
+
+  /// <summary>A free function named <c>drop</c> beside a method of that name (#4175): the function keeps its own name.</summary>
+  [Test]
+  public void AFreeFunctionNamedDrop_KeepsItsName() {
+    const string source = """
+      class H {
+        constructor() { /** @type {int32} */ this.n = 1; }
+        drop() { this.n = 0; }
+      }
+      /** @param {H} h @returns {int32} */
+      function drop(h) { h.drop(); return h.n; }
+      /** @param {int32} n @returns {int32} */
+      export function run(n) { const h = new H(); const k = h; return n > 1 ? drop(k) : h.n; }
+      """;
+    var module = JavaScriptFrontend.Import("h.mjs", source).Module!;
+    Assert.That(RustCrates.Check(module), Is.Empty);
+    var text = RustCrates.ModuleText(RustCrates.Emit(module));
+    Assert.That(text, Does.Contain("fn drop(h: &Rc<H>) -> i32").And.Contain("drop(&k)").And.Contain("H::drop(").And.Not.Contain(".drop()"));
+  }
 
 }

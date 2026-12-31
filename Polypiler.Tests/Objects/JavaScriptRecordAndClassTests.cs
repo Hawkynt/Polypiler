@@ -240,7 +240,7 @@ public sealed class JavaScriptRecordAndClassTests {
 
   /// <summary>Scenario and test design 4: a key of two kinds is refused, in one array and in two; what stays out is refused by name.</summary>
   [TestCase("class A extends Algorithm { constructor() { super(); this.tests = [{ text: 'a', input: [1], expected: [2], key: 'k' }, { text: 'b', input: [1], expected: [2], key: [3] }]; } }\n"
-    + "export function f() { const a = new A(); register(a); return a.tests.length; }", "PLY1105", "'test' holds both { text, input, expected, key } and { text, input, expected, key }")]
+    + "export function f() { const a = new A(); register(a); return a.tests.length; }", "PLY1105", "'key' holds both string and int32[]")]
   [TestCase("class A extends Algorithm { constructor() { super(); this.tests = [{ text: 'a', input: [1], expected: [2], key: 'k' }]; } }\n"
     + "class B extends Algorithm { constructor() { super(); this.tests = [{ text: 'b', input: [1], expected: [2], key: [3] }]; } }\n"
     + "export function f() { const a = new A(); register(a); const b = new B(); register(b); return a.tests.length + b.tests.length; }", "PLY1105", "'key' holds both string and int32[]")]

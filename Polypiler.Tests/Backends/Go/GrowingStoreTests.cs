@@ -73,6 +73,55 @@ public sealed class GrowingStoreTests {
   public void BehindAFilledList_TheOthersAreShown()
     => Assert.That(Stores("export function f(n) { const w = []; for (let i = 0; i < 4; i++) w[i] = (n * i) >>> 0; const v = new Array(4); v[n & 3] = 1; return w[0] + v[0]; }"), Is.EqualTo("+="));
 
+  // ---- Lists as long as something else -------------------------------------------------------------
+
+  private const string Bytes = "/** @param {Uint8Array} a */ ";
+
+  /// <summary>The length of a list follows from that of an array, which no loop up to it reaches.</summary>
+  [TestCase("const w = new Array(a.length); for (let i = 0; i < a.length; i++) w[i] = a[i] ^ 1; return w;", "=", TestName = "AListAsLongAsAnArray(filled)")]
+  [TestCase("const w = new Array(a.length); for (let i = 0; i <= a.length; i++) w[i] = 1; return w;", "?", TestName = "AListAsLongAsAnArray(one more)")]
+  [TestCase("const w = new Array(a.length + 1); for (let i = 0; i < a.length; i++) w[i + 1] = 1; return w;", "?", TestName = "AListAsLongAsAnArray(a sum that may wrap)")]
+  public void AListAsLongAsAnArray_IsNotLeft(string body, string expected) => Assert.That(Stores(Bytes + "export function f(a) { " + body + " }"), Is.EqualTo(expected));
+
+  // ---- Lists that only get longer ------------------------------------------------------------------
+
+  /// <summary>A store that may append makes a list longer, never shorter: what was inside stays inside.</summary>
+  [TestCase("const w = new Array(8); for (let i = 0; i < 8; i++) w[n & 15] = i; for (let i = 0; i < 8; i++) w[i] = i;", "?=", TestName = "AListThatOnlyGrows(a loop behind it)")]
+  [TestCase("const w = new Array(8); for (let i = 0; i < 8; i++) { w[i] = i; w[n & 15] = i; }", "=?", TestName = "AListThatOnlyGrows(in one loop)")]
+  [TestCase("const w = new Array(8); w[n & 15] = 1; w[7] = 1;", "?=", TestName = "AListThatOnlyGrows(the last element)")]
+  [TestCase("const w = new Array(8); w[n & 15] = 1; w[8] = 1;", "??", TestName = "AListThatOnlyGrows(one behind the last)")]
+  [TestCase("const w = new Array(8); w[n & 15] = 1; w.push(1); w[7] = 1;", "?=", TestName = "AListThatOnlyGrows(an append)")]
+  [TestCase("const w = new Array(8); w[n & 15] = 1; w.pop(); w[7] = 1;", "??", TestName = "AListThatOnlyGrows(a removal)")]
+  [TestCase("let w = new Array(8); w[n & 15] = 1; w = new Array(4); w[n & 7] = 1; w[4] = 1;", "???", TestName = "AListThatOnlyGrows(another list)")]
+  [TestCase("let w = new Array(4); w[n & 15] = 1; w = new Array(8); w[7] = 1;", "?=", TestName = "AListThatOnlyGrows(a longer list)")]
+  [TestCase("let w = new Array(8); if (n > 1) { w = new Array(4); w[n & 15] = 1; } w[7] = 1;", "??", TestName = "AListThatOnlyGrows(another one in a branch)")]
+  [TestCase("const w = []; w[n & 15] = 1; w[0] = 1;", "?=", TestName = "AListThatOnlyGrows(an empty one has an element behind the store)")]
+  [TestCase("const w = []; w[n & 15] = 1; w[1] = 1;", "??", TestName = "AListThatOnlyGrows(an empty one)")]
+  public void AListThatOnlyGrows_KeepsItsFirstLength(string body, string expected) => Assert.That(Stores("export function f(n) { " + body + " return w[0]; }"), Is.EqualTo(expected));
+
+  /// <summary>What a function does with a list it is given decides whether the list keeps its first length.</summary>
+  [Test]
+  public void AListHandedOn_KeepsItsFirstLengthWhereItIsNotCut() => Assert.Multiple(() => {
+    IrStmt Call(string name) => new IrExprStmt(new IrCall(name, IrType.Void, [R(_l)]));
+    var adds = Private("adds", IrType.Void, [_m], new IrExprStmt(On(IrCollectionOp.ListAdd, IrType.Void, R(_m), I(0))));
+    var inserts = Private("inserts", IrType.Void, [_m], new IrExprStmt(On(IrCollectionOp.ListInsert, IrType.Void, R(_m), I(0), I(0))));
+    var cuts = Private("cuts", IrType.Void, [_m], new IrExprStmt(On(IrCollectionOp.ListRemoveAt, IrType.Void, R(_m), I(0))));
+    Assert.That(Asks([Call("adds")], adds), Is.False, "appended to");
+    Assert.That(Asks([Call("inserts")], inserts), Is.False, "inserted into");
+    Assert.That(Asks([Call("cuts")], cuts), Is.True, "cut");
+    Assert.That(Asks([Call("adds"), Call("cuts")], adds, cuts), Is.True, "both");
+  });
+
+  // ---- Lists a function makes as long as it is told ------------------------------------------------
+
+  /// <summary>The empty places of <c>new Array(n)</c> of arrays are those of a list a loop fills.</summary>
+  [TestCase("const w = new Array(8); for (let i = 0; i < 8; i++) w[i] = [i, n]; return w[1][0];", "=", TestName = "AListOfPlaces(a number)")]
+  [TestCase("const m = n & 31, w = new Array(m); for (let i = 0; i < m; i++) w[i] = [i, n]; return w[1][0];", "=", TestName = "AListOfPlaces(a variable)")]
+  [TestCase("const m = n & 31, w = new Array(m); for (let i = 0; i <= m; i++) w[i] = [i, n]; return w[1][0];", "?", TestName = "AListOfPlaces(one more)")]
+  [TestCase("const m = n | 0, w = new Array(m); for (let i = 0; i < m; i++) w[i] = [i, n]; return w[1][0];", "=", TestName = "AListOfPlaces(a number that may be below 0)")]
+  [TestCase("const m = n | 0, w = new Array(m); w[m] = [m, n]; return w[1][0];", "?", TestName = "AListOfPlaces(as many as such a number)")]
+  public void AListOfPlaces_IsAsLongAsTold(string body, string expected) => Assert.That(Stores("export function f(n) { " + body + " }"), Is.EqualTo(expected));
+
   // ---- Lists of their own ---------------------------------------------------------------------------
 
   private const string Made = "function made(n) { const r = new Array(4); r[n & 3] = 5; return r; } ";
@@ -133,6 +182,58 @@ public sealed class GrowingStoreTests {
     Assert.That(Asks([Call("clears", R(_l))], clears), Is.True, "changed");
     Assert.That(Asks([Call("clears", Three())], clears), Is.False, "another one changed");
     Assert.That(Asks([Call("again", R(_l)), Call("clears", Three())], again, clears), Is.True, "a function that calls itself may keep it");
+  });
+
+  private static readonly IrLocal _k = L("k", IrType.I32);
+
+  /// <summary>How the stores of <c>l = made(…)</c> and of what stands behind it end, <c>made</c> last.</summary>
+  private static string Of(IrFunction made, IrExpr[] arguments, params IrStmt[] behind)
+    => Stores(new IrModule("M", [Function("f", IrType.Void, [_n], [new IrDeclare(_l, new IrCall("made", _ints, arguments)), .. behind]), made], []));
+
+  private static IrExpr New(IrExpr length) => On(IrCollectionOp.ListFromArray, _ints, new IrNewArray(IrType.Array(IrType.I32), length));
+
+  /// <summary>A list a function makes is as long as each call tells it.</summary>
+  [Test]
+  public void AListMadeAsLongAsTold_IsFollowed() => Assert.Multiple(() => {
+    var made = Private("made", _ints, [_k], new IrDeclare(_m, New(Bin(IrBinaryOp.Multiply, R(_k), I(2)))), new IrReturn(R(_m)));
+    Assert.That(Of(made, [I(4)], Store(_l, I(7))), Is.EqualTo("="), "the last element");
+    Assert.That(Of(made, [I(4)], Store(_l, I(8))), Is.EqualTo("+"), "one behind it");
+    Assert.That(Of(made, [R(_n)], Store(_l, Bin(IrBinaryOp.Multiply, R(_n), I(2)))), Is.EqualTo("+"), "as many as a variable says");
+    Assert.That(Of(made, [I(4)], new IrDeclare(_m, new IrCall("made", _ints, [I(3)])), Store(_l, I(7)), Store(_m, I(5)), Store(_m, I(6))), Is.EqualTo("==+"), "each call its own");
+  });
+
+  /// <summary>A function that may append returns a list of at least the length it is told.</summary>
+  [Test]
+  public void AListThatMayBeLonger_IsAtLeastThatLong() => Assert.Multiple(() => {
+    var made = Private("made", _ints, [_k, _n], new IrDeclare(_m, New(R(_k))), Store(_m, R(_n)), new IrReturn(R(_m)));
+    Assert.That(Of(made, [I(8), R(_n)], Store(_l, I(7))), Is.EqualTo("=?"), "the last element");
+    Assert.That(Of(made, [I(8), R(_n)], Store(_l, I(8))), Is.EqualTo("??"), "one behind it");
+    Assert.That(Of(made, [I(8), R(_n)], Store(_l, I(8)), Store(_l, I(7))), Is.EqualTo("?=?"), "the last element behind another store");
+  });
+
+  /// <summary>An array a function makes is as long as each call tells it, too.</summary>
+  [TestCase("8", "a.length", "=")]
+  [TestCase("9", "a.length", "?")]
+  [TestCase("8", "a.length + 1", "?")]
+  public void AnArrayMadeAsLongAsTold_IsFollowed(string count, string end, string expected)
+    => Assert.That(Stores("function made(k) { const b = new Uint8Array(k | 0); b[0] = 1; return b; } export function f() { const a = made(" + count + "), w = new Array(8); for (let i = 0; i < " + end + "; i++) w[i] = a[i & 7]; return w[1]; }"), Is.EqualTo(expected));
+
+  /// <summary>What a function returns has no length its call can say where the function does more than make it.</summary>
+  [Test]
+  public void AListOfNoToldLength_IsOpen() => Assert.Multiple(() => {
+    IrLocal other = L("other", _ints), flags = L("flags", IrType.I32);
+    void Open(string why, IrType result, IrLocal[] parameters, params IrStmt[] body)
+      => Assert.That(Of(Private("made", result, parameters, body), [.. parameters.Select(IrExpr (parameter) => parameter.Type.IsList ? Three() : I(8))], Store(_l, I(7))), Does.StartWith("?"), why);
+    Open("the parameter is written", _ints, [_k], new IrAssign(_k, Bin(IrBinaryOp.Multiply, R(_k), I(3))), new IrDeclare(_m, New(R(_k))), new IrReturn(R(_m)));
+    Open("made of a variable", _ints, [_k], new IrDeclare(flags, R(_k)), new IrDeclare(_m, New(R(flags))), new IrReturn(R(_m)));
+    Open("one of two", _ints, [_k], new IrDeclare(_m, New(R(_k))), new IrDeclare(other, New(I(2))), new IrIf(Bin(IrBinaryOp.Less, R(_k), I(3)), Block(new IrReturn(R(other))), null), new IrReturn(R(_m)));
+    Open("given twice", _ints, [_k], new IrDeclare(_m, New(R(_k))), new IrAssign(_m, New(Bin(IrBinaryOp.Multiply, R(_k), I(3)))), new IrReturn(R(_m)));
+    Open("made shorter", _ints, [_k], new IrDeclare(_m, New(R(_k))), Clear(_m), new IrReturn(R(_m)));
+    Open("a parameter", _ints, [_m], new IrReturn(R(_m)));
+    Open("filled otherwise", _ints, [_k], new IrDeclare(_m, On(IrCollectionOp.ListNew, _ints)), new IrIf(Bin(IrBinaryOp.Less, R(_k), I(3)), Block(new IrExprStmt(On(IrCollectionOp.ListAdd, IrType.Void, R(_m), I(1)))), null), new IrReturn(R(_m)));
+    Open("made by another call", _ints, [_k], new IrDeclare(_m, new IrCall("made", _ints, [R(_k)])), new IrReturn(R(_m)));
+    Open("as many as a count", _ints, [_k, other], new IrExprStmt(On(IrCollectionOp.ListAdd, IrType.Void, R(other), R(_k))), new IrDeclare(_m, New(On(IrCollectionOp.ListCount, IrType.I32, R(other)))), new IrReturn(R(_m)));
+    Open("behind a block value", _ints, [_k], new IrExprStmt(new IrBlockValue(Block(new IrExprStmt(R(_k))), I(1))), new IrDeclare(_m, New(R(_k))), new IrReturn(R(_m)));
   });
 
   /// <summary>Methods that make a list and look at one are followed as functions are.</summary>

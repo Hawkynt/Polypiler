@@ -64,6 +64,10 @@ internal sealed partial class Lowering {
 
     switch (expression) {
       case BinaryExpressionSyntax binary when model.Inner.GetOperation(binary) is IBinaryOperation { OperatorMethod: { } method } operation && this._structOperators.TryGetValue(method, out var function):
+        // x == null asks whether there is a value, and calls no operator (#4206).
+        if (operation.IsLifted && (IsNull(binary.Left) || IsNull(binary.Right)) && binary.Kind() is SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression)
+          return null;
+
         RefuseLifted(operation.IsLifted, binary);
         return new IrCall(function.Name, type, [this.Value(binary.Left), this.Value(binary.Right)]);
       case PrefixUnaryExpressionSyntax unary when model.Inner.GetOperation(unary) is IUnaryOperation { OperatorMethod: { } method } operation && this._structOperators.TryGetValue(method, out var function):

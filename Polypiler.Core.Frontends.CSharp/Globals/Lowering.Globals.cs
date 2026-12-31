@@ -24,7 +24,7 @@ internal sealed partial class Lowering {
   private readonly Dictionary<ISymbol, IrGlobal> _globals = new(SymbolEqualityComparer.Default);
 
   /// <summary>The fields that become globals, in source order, with the file and the model they are read with.</summary>
-  private readonly List<(string Path, BoundModel Model, VariableDeclaratorSyntax Variable, IFieldSymbol Symbol, IrType Type)> _state = [];
+  private readonly List<(string Path, BoundModel Model, ExpressionSyntax? Value, ISymbol Symbol, IrType Type)> _state = [];
 
   /// <summary>The globals in source order, each with its initializer in the source.</summary>
   private readonly List<(IrGlobal Global, string Path, ExpressionSyntax? Value)> _initialized = [];
@@ -33,7 +33,7 @@ internal sealed partial class Lowering {
   private readonly HashSet<ISymbol> _writtenArrays = new(SymbolEqualityComparer.Default);
 
   /// <summary>The field whose initializer is being lowered.</summary>
-  private IFieldSymbol? _initializing;
+  private ISymbol? _initializing;
 
   /// <summary>Whether the initializers are being lowered, not the functions behind them.</summary>
   private bool _isInitializing;
@@ -93,7 +93,7 @@ internal sealed partial class Lowering {
     if (symbol.Type is not IArrayTypeSymbol)
       return !model.GetConstantValue(initializer).HasValue;
 
-    return this._writtenArrays.Contains(symbol) || (this._handedOnTables.Contains(symbol) && !this.IsExported(symbol)) || IsComputed(model, initializer);
+    return this._writtenArrays.Contains(symbol) || this._handedOnTables.Contains(symbol) || IsComputed(model, initializer);
   }
 
   /// <summary>Whether the initializer of an array is anything but a list of constants the copy of a UTF-8 literal, or bytes decoded from a constant text.</summary>
@@ -105,33 +105,45 @@ internal sealed partial class Lowering {
     return elements is null || !elements.All(element => semantics.GetConstantValue(element).HasValue);
   }
 
-  /// <summary>Whether code outside the module can name a field.</summary>
-  private bool IsExported(IFieldSymbol symbol)
+  /// <summary>Whether code outside the module can name a field or a property.</summary>
+  private bool IsExported(ISymbol symbol)
     => (!this._qualified.ContainsKey(symbol) || this.IsShown(symbol.ContainingType)) && symbol.DeclaredAccessibility is Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal;
 
   /// <summary>
-  /// Takes note of a field that holds state. A public one is refused: JavaScript code that imports a
-  /// module cannot assign what it exports, and the field made private would no longer be what the
-  /// class shows. A struct is not state yet.
+  /// Takes note of a field or an automatic property that holds state. A public one that may be written is
+  /// refused: JavaScript code that imports a module cannot assign what it exports, and the field made private
+  /// would no longer be what the class shows. A public array nothing replaces is shown by a function
+  /// (<see cref="Show"/>), and a struct nothing replaces is a constant (<see cref="StructConstant"/>); any other is not state yet.
   /// </summary>
-  private void State(FieldDeclarationSyntax field, VariableDeclaratorSyntax variable, IFieldSymbol symbol, IrType type, bool owned = false) {
-    var readOnly = field.Modifiers.Any(SyntaxKind.ReadOnlyKeyword);
-    if (!owned && this.IsExported(symbol) && (!readOnly || type.IsArray))
-      throw new UnsupportedException(variable, $"a public mutable static field {symbol.Name}");
+  private void State(SyntaxNode node, ExpressionSyntax? value, ISymbol symbol, IrType type, bool readOnly, bool owned) {
+    var isShown = !owned && this.IsExported(symbol);
+    if (isShown && !readOnly)
+      throw new UnsupportedException(node, $"a public mutable static field {symbol.Name}");
+
+    if (type.IsStruct && readOnly && value is not null && !this._givenByConstructors.Contains(symbol) && IsPlain(type)) {
+      this.StructConstant(symbol, value, type);
+      return;
+    }
 
     if ((type.Element ?? type).IsStruct)
-      throw new UnsupportedException(variable, $"a static field of the type {type}");
+      throw new UnsupportedException(node, $"a static field of the type {type}");
 
-    var isGiven = variable.Initializer is not null || this._firstValues.ContainsKey(symbol);
+    var isGiven = value is not null || this._firstValues.ContainsKey(symbol);
     if (type.IsArray && !isGiven)
-      throw new UnsupportedException(variable, $"an array field without an initializer, {symbol.Name}");
+      throw new UnsupportedException(node, $"an array field without an initializer, {symbol.Name}");
 
     // A string field without an initializer holds null, which no string of the IR is.
     if (type.IsString && !isGiven)
-      throw new UnsupportedException(variable, $"a string field without an initializer, {symbol.Name}");
+      throw new UnsupportedException(node, $"a string field without an initializer, {symbol.Name}");
+
+    if (!isGiven)
+      this.RefuseDefault(type, node);
+
+    if (isShown && (type.IsArray || symbol is IPropertySymbol))
+      this.Show(symbol);
 
     this._stateFields.Add(symbol);
-    this._state.Add((path, model, variable, symbol, type));
+    this._state.Add((path, model, value, symbol, type));
   }
 
   /// <summary>Lowers the initializers of the fields that hold state, in source order: each may read the ones before it.</summary>
@@ -145,18 +157,17 @@ internal sealed partial class Lowering {
   }
 
   /// <summary>Lowers the initializer of one field that holds state and adds its global.</summary>
-  private void Global((string Path, BoundModel Model, VariableDeclaratorSyntax Variable, IFieldSymbol Symbol, IrType Type) field) {
-    var (file, semantics, variable, symbol, type) = field;
+  private void Global((string Path, BoundModel Model, ExpressionSyntax? Value, ISymbol Symbol, IrType Type) field) {
+    var (file, semantics, value, symbol, type) = field;
     path = file;
     model = semantics;
     this._initializing = symbol;
-    var value = variable.Initializer?.Value;
     if (this._firstValues.TryGetValue(symbol, out var first))
       (path, model, value) = (first.Path, first.Model, first.Assignment.Right);
 
     try {
       // A static field of a class is named after its class, so that two classes may each have one of a name.
-      var name = this._staticOwners.TryGetValue(symbol, out var owner) ? $"{owner.Name}.{symbol.Name}" : this.BaseName(symbol);
+      var name = this._staticOwners.TryGetValue(symbol, out var owner) ? $"{owner.Name}.{symbol.Name}" : this._shown.GetValueOrDefault(symbol) ?? this.BaseName(symbol);
       var global = new IrGlobal(name, type, value is null ? null : this.Initial(value, type, name));
       if (first.Assignment is not null && global.Initializer is { } initial && IrTree.Nodes(initial).Any(node => node is IrGlobalRef))
         throw new UnsupportedException(value!, $"a value of the field {symbol.Name} that reads a static field");

@@ -8,7 +8,7 @@ namespace Polypiler.Core.Backends.Go.Passes;
 
 /// <summary>
 /// Conditions as Go spells them: <c>a == nil || *a == ""</c> for <c>!(a != nil &amp;&amp; *a != "")</c> (#3995), <c>b</c> for
-/// <c>b != false</c>, and no <c>if</c> around nothing (#3996): <c>if c { }</c> goes where <c>c</c> only asks, and
+/// <c>b != false</c>, <c>len(a) == 0</c> for <c>0 == len(a)</c> (#4200), and no <c>if</c> around nothing (#3996): <c>if c { }</c> goes where <c>c</c> only asks, and
 /// <c>if c { } else { s }</c> is <c>if !c { s }</c>.
 /// </summary>
 public static class GoPlainConditions {
@@ -32,9 +32,13 @@ public static class GoPlainConditions {
     GoUnary { Op: "!" } not => Negated(Of(not.Operand)),
     GoBinary { Op: "==" or "!=", Left.Type: { } type, Right: GoIdent { Name: "true" or "false" } constant } test when type == IrType.Bool
       => test.Op == "==" == (constant.Name == "true") ? Of(test.Left) : Negated(Of(test.Left)),
+    // Not of an order: 0 <= i && i < n is how Go spells a range.
+    GoBinary { Op: "==" or "!=" } test when IsLiteral(test.Left) && !IsLiteral(test.Right) => test with { Left = Of(test.Right), Right = test.Left },
     GoBinary { Op: "&&" or "||" } both => Joined(Of(both.Left), both.Op, Of(both.Right)),
     _ => null
   };
+
+  private static bool IsLiteral(GoExpr value) => value is GoInt or GoFloat or GoString or GoUnary { Op: "-", Operand: GoInt or GoFloat };
 
   private static GoExpr Of(GoExpr expression) => (GoExpr)GoSyntaxRewriter.Replace(expression, Plain);
 

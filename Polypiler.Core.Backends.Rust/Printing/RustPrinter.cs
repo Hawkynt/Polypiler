@@ -496,7 +496,7 @@ public static class RustPrinter {
     if (column + head.Length > MaxWidth)
       return null;
 
-    var arguments = Overflowed(last.Arguments, indent, column + head.Length, callee: last.Name.Length + 1) ?? VerticalArguments(last.Arguments, indent);
+    var arguments = Overflowed(last.Arguments, indent, column + head.Length, callee: last.Name.Length + 1) ?? CallArguments(last.Arguments, indent);
     if (!arguments.Contains('\n'))
       return null;
 
@@ -528,7 +528,7 @@ public static class RustPrinter {
     var arguments = Arguments(call.Arguments);
     return head + (arguments is not null && column + head.Length + arguments.Length + 1 + trailing <= MaxWidth
       ? arguments
-      : Overflowed(call.Arguments, indent, column + head.Length, callee: call.Name.Length + 1) ?? VerticalArguments(call.Arguments, indent)) + ")";
+      : Overflowed(call.Arguments, indent, column + head.Length, callee: call.Name.Length + 1) ?? CallArguments(call.Arguments, indent)) + ")";
   }
 
   private static string Label(string? label) => label is null ? "" : $"'{label}: ";
@@ -544,7 +544,7 @@ public static class RustPrinter {
         if (callee.Contains('\n') && Arguments(call.Arguments) is { } after && callee.Length - callee.LastIndexOf('\n') - 1 + after.Length + 2 + trailing <= MaxWidth)
           return callee + "(" + after + ")";
 
-        return callee + "(" + (Overflowed(call.Arguments, indent, column + callee.Length + 1, true, trailing, forced, callee.Length) ?? VerticalArguments(call.Arguments, indent)) + ")";
+        return callee + "(" + (Overflowed(call.Arguments, indent, column + callee.Length + 1, true, trailing, forced, callee.Length) ?? CallArguments(call.Arguments, indent)) + ")";
       }
       case RsMacro { Bracketed: true } macro:
         // The one element of vec![…] that does not fit stands on a line of its own unless it may overflow: the macro's name is
@@ -898,8 +898,11 @@ public static class RustPrinter {
       return OneLineChain(arguments[^1], indent, column + head.Length, trailing + 1) is { } chained && head.Length + chained.Split('\n')[0].Length <= CallWidth
         && !(forced && !chained.Contains('\n')) ? head + chained : null;
 
-    var last = Called(arguments[^1]) && (forced && arguments.Count == 1 || Flat(arguments[^1]) is { Length: > CallWidth }) ? Opened(arguments[^1], indent, column + head.Length, trailing + 1)
-      : Expression(arguments[^1], indent, column + head.Length, trailing + 1);
+    // A vector of several elements, an if or a match that must take several lines opens on the line, its elements or its
+    // blocks below (#4092, asymmetric/hawk.js's Some(Rc::new(RefCell::new(vec![f, g]))) and to_int(wrap(if c { -y } else { y }))).
+    var opened = Called(arguments[^1]) && (forced && arguments.Count == 1 || Flat(arguments[^1]) is { Length: > CallWidth })
+      || forced && arguments is [RsMacro { Bracketed: true, Arguments: [RsArray { Count: null, Elements.Count: > 1 }] } or RsIf or RsMatch];
+    var last = opened ? Opened(arguments[^1], indent, column + head.Length, trailing + 1) : Expression(arguments[^1], indent, column + head.Length, trailing + 1);
     if (forced && !last.Contains('\n'))
       return null;
     // A closure that stays on the line yet makes the arguments wider than a call's may be takes a block body.
@@ -1009,7 +1012,52 @@ public static class RustPrinter {
     RsReference reference => (reference.Mutable ? "&mut " : "&") + Opened(reference.Operand, indent, column + (reference.Mutable ? 5 : 1), trailing),
     RsMacro { Bracketed: true, Arguments: [RsArray { Count: not null } repeated] } macro => macro.Name + "!" + Broken(repeated, indent, column + macro.Name.Length + 1, trailing, true),
     RsMacro { Bracketed: true, Arguments: [RsArray { Elements: [var only] }] } macro => macro.Name + "![" + Opened(only, indent, column + macro.Name.Length + 2, trailing + 1) + "]",
+    RsMacro { Bracketed: true, Arguments: [RsArray { Count: null, Elements.Count: > 1 } several] } macro => macro.Name + "!" + Broken(several, indent, column + macro.Name.Length + 1, trailing, true),
     _ => Broken(argument, indent, column, trailing, true)
+  };
+
+  /// <summary>
+  /// The arguments of a function's or a method's call that do not fit its line: where every one is simple - a literal, a
+  /// path of one segment, or a borrow, a prefix operator, a cast, a field, a <c>?</c> or an index of such - and none is wider
+  /// than a short element, as many on each line as it holds, each followed by a comma (rustfmt's mixed tactic of
+  /// <c>is_every_expr_simple</c>, asymmetric/hawk.js's <c>this.init(name, logn, ..)</c>, #4092); one on each line otherwise.
+  /// </summary>
+  private static string CallArguments(IReadOnlyList<RsExpression> arguments, int indent) {
+    var flat = arguments.Select(argument => IsSimple(argument) ? Flat(argument) : null).ToList();
+    if (arguments.Count < 2 || flat.Any(argument => argument is null || RustDisplayWidth.Of(argument) > ShortElement))
+      return VerticalArguments(arguments, indent);
+
+    var inner = new string(' ', indent + Indent);
+    var text = new StringBuilder();
+    var width = 0;
+    foreach (var argument in flat) {
+      var columns = RustDisplayWidth.Of(argument!) + 1;
+      if (width > 0 && indent + Indent + width + 1 + columns > MaxWidth) {
+        text.Append('\n').Append(inner);
+        width = 0;
+      } else {
+        text.Append(width > 0 ? " " : "\n" + inner);
+        width += width > 0 ? 1 : 0;
+      }
+
+      text.Append(argument).Append(',');
+      width += columns;
+    }
+
+    return text.Append('\n').Append(new string(' ', indent)).ToString();
+  }
+
+  /// <summary>Whether an argument is simple to rustfmt (<c>is_simple_expr</c>): a literal, a path of one segment, and a borrow, a prefix operator, a cast, a field, a <c>?</c> or an index of simple ones.</summary>
+  private static bool IsSimple(RsExpression expression) => expression switch {
+    RsLiteral or RsString => true,
+    RsPath path => !path.Name.Contains("::", StringComparison.Ordinal) && !path.Name.Contains('<', StringComparison.Ordinal),
+    RsReference reference => IsSimple(reference.Operand),
+    RsUnary unary => IsSimple(unary.Operand),
+    RsCast cast => IsSimple(cast.Operand),
+    RsField field => IsSimple(field.Target),
+    RsTry attempt => IsSimple(attempt.Operand),
+    RsIndex index => IsSimple(index.Target) && IsSimple(index.Index),
+    _ => false
   };
 
   /// <summary>Arguments one on each line, each followed by a comma, the closing parenthesis back at the indentation.</summary>
