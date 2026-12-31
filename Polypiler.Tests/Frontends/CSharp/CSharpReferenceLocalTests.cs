@@ -128,6 +128,12 @@ public sealed class CSharpReferenceLocalTests {
   [TestCase("Span<Mark> s = new Mark[2]; foreach (ref var x in s) x = Mark.Two; return (int)s[1];")]
   public void Loop_WritesTheElements(string body) => AgreesWithDotNet(body);
 
+  /// <summary>The element of a loop by reference (#4442) handed on by reference is the element of the span (#3873).</summary>
+  [TestCase("Span<int> s = Made(); foreach (ref var x in s) Bump(ref x); return Sum(s);")]
+  [TestCase("var t = Made(); foreach (ref var x in t.AsSpan(1, 2)) { Bump(ref x); x += n; Bump(ref x); } return Sum(t);")]
+  [TestCase("Span<int> s = Made(); var u = s; foreach (ref var x in s) { s = s[1..]; Bump(ref x); } return Sum(u) * 10 + s.Length;")]
+  public void Loop_HandsTheElementOn(string body) => AgreesWithDotNet(body);
+
   /// <summary>A loop by <c>ref readonly</c> reads the element, also where the body has written it before (#4442).</summary>
   [TestCase("Span<int> s = Made(); var i = 0; var r = 0; foreach (ref readonly var x in s) { s[i++] = n; r = r * 7 + x; } return r;")]
   [TestCase("ReadOnlySpan<int> s = Made(); var r = 0; foreach (ref readonly var x in s) r = r * 7 + x; return r;")]
@@ -151,7 +157,6 @@ public sealed class CSharpReferenceLocalTests {
   /// <summary>A loop by reference over elements that no reference reaches is refused by name, never a copy (#4442).</summary>
   [TestCase("Span<string> s = new[] { \"a\", \"b\" }; foreach (ref var x in s) x = \"cd\"; return s[0].Length;", "Span<string>")]
   [TestCase("var t = new Pair[4]; foreach (ref var x in t.AsSpan()) x.A = n; return t[0].A;", "Span<Pair>")]
-  [TestCase("Span<int> s = Made(); foreach (ref var x in s) Bump(ref x); return Sum(s);", "a ref argument that names no variable")]
   public void OtherLoop_IsRefused(string body, string named) => CSharpSourceAgreement.RequireRefusal(Source(body), named);
 
   /// <summary>Test design 5: what stays refused, by name.</summary>
