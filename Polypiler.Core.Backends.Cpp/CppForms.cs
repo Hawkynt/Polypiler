@@ -102,6 +102,9 @@ internal sealed partial class CppForms {
   /// <summary>The arrays that are constants of the C++ program, which nothing has to hold.</summary>
   private readonly CppTables _tables;
 
+  /// <summary>What the functions of the module write, for the loops that walk a container.</summary>
+  private Lazy<CppCalledWrites> _walks = null!;
+
   private CppForms(CppTables tables) => this._tables = tables;
 
   /// <summary>Decides the forms of a module.</summary>
@@ -117,6 +120,7 @@ internal sealed partial class CppForms {
     foreach (var call in slices is { Parameters.Count: > 0 } ? module.Functions.SelectMany(function => IrTree.Nodes(function.Body)) : [])
       foreach (var argument in Shown(call, slices!.Parameters))
         forms._passing.UnionWith(CppReadViews.Views(argument));
+    forms._walks = new(() => new(module));
     forms.Find(module);
     return forms;
   }
@@ -417,6 +421,10 @@ internal sealed partial class CppForms {
 
   private void Walk(IrForEachCollection loop) {
     var collection = this.Visit(loop.Collection);
+    // The loop goes through the container it began with (#4677): held by value, that would be gone with the first other one.
+    if (loop.Collection is IrLocalRef or IrGlobalRef or IrFieldLoad or IrArrayLoad or IrCollection { Op: IrCollectionOp.ListGet }
+        && !CppRowReferences.Stays(loop.Collection, new HashSet<IrLocal>([.. CppLookingParameters.Given(loop.Body), .. this._captured]), this._walks.Value.Of(loop.Body.Statements)))
+      collection?.Mark(CppUse.Lent | CppUse.Replaced);
     var isMap = loop.Collection.Type.Kind == IrTypeKind.Map;
     if (loop.Element is { } element)
       this.Take(isMap ? collection?.Key : collection?.Element, this.Local(element));
