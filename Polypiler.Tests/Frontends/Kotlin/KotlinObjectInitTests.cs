@@ -148,6 +148,18 @@ public sealed class KotlinObjectInitTests {
     });
   }
 
+  // The initializer of a property of the file reaches the object through a function: the object's values
+  // are there before it runs, whichever of the two the file declares first.
+  [TestCase("var seen = 0\nval t = g().also { seen = it }\nobject K {\n  val a: Int\n  init {\n    a = 42\n  }\n}\nfun g(): Int = K.a\n\nfun f() {\n  println(t)\n}", TestName = "{m}(declared below)")]
+  [TestCase("object K {\n  val a: Int\n  init {\n    a = 42\n  }\n}\nfun g(): Int = K.a\nvar seen = 0\nval t = g().also { seen = it }\n\nfun f() {\n  println(t)\n}", TestName = "{m}(declared above)")]
+  public void APureObject_HasItsValuesBeforeThePropertiesOfTheFile(string source)
+    => Assert.That(Printed(source), Is.EqualTo("42~"));
+
+  // The object's initializer reads a property of the file, which has its value by then.
+  [Test]
+  public void AnObjectThatReadsAPropertyOfTheFile_SeesItsValue()
+    => Assert.That(Printed("fun g(): Int = 41\nval t = g()\nobject K {\n  val a: Int\n  init {\n    a = t + 1\n  }\n}\n\nfun f() {\n  println(K.a)\n}"), Is.EqualTo("42~"));
+
   // An init block that reads an object declared further down initializes that one inside its own.
   [Test]
   public void AnInitBlock_ReadsALaterObject()

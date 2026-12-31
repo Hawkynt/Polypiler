@@ -172,12 +172,14 @@ internal sealed partial class KotlinLowerer {
   /// The flags of the initializers with statements, statics of their classes, made before the classes'
   /// members are defined. An initializer that gives pure values to the statics of its container alone,
   /// or none at all, joins the module's initializer instead: no use can observe when it runs, so the
-  /// object needs no first-use guard and keeps no initializer of its own.
+  /// object needs no first-use guard and keeps no initializer of its own. It stands first there, as the
+  /// initializer of a property of the file may reach the object through a function; a pure value reads
+  /// no global, so nothing has to run before it.
   /// </summary>
   private void SealInits() {
     var guarded = this.GuardedInits();
     foreach (var (container, init) in this._objectInits.Where(pair => !guarded.Contains(pair.Value.Method) && PureInit(pair.Key, pair.Value)).ToList()) {
-      this._initialization.AddRange(init.Statements);
+      this._initialization.InsertRange(0, init.Statements);
       container.IrMethods.Remove(init.Method);
       this._objectInits.Remove(container);
     }
