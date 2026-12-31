@@ -128,6 +128,7 @@ public sealed class CppParsedTextTests {
 
   private static IEnumerable<TestCaseData> Copied() {
     yield return new TestCaseData(Part(new IrCall("same", IrType.String, [R(_s)]), I(1), I(2))).SetArgDisplayNames("the text of a call");
+    yield return new TestCaseData(Part(new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [R(_s), new IrStrConst("7")]), I(1), I(2))).SetArgDisplayNames("a text that is put together");
     yield return new TestCaseData(Part(R(_s), new IrCall("next", IrType.I32, [R(_n)]), I(1))).SetArgDisplayNames("a start that writes");
     yield return new TestCaseData(Part(R(_s), R(_n))).SetArgDisplayNames("no length");
   }
@@ -158,6 +159,20 @@ public sealed class CppParsedTextTests {
       export function f(s, n) { let t = 0; for (let i = 0; {{condition}}; i += 2) { {{before}} t += parseInt({{part}}, 16) | 0; } return t + n; }
       """), ("00ff7f", 0), ("abc", 0), ("f", 1), ("", 2));
     Assert.That(written, Does.Contain(expected));
+  }
+
+  [Test]
+  public void ATextAClosureMadeAheadOfTheLoopWrites_KeepsTheClamp() {
+    var cut = L("cut", IrType.Function(IrType.Void));
+    var start = Min(R(_i), Size(_s));
+    var module = new IrModule("Cuts", [Function("f", IrType.F64, [_s, _n],
+      new IrDeclare(_t, F64(0)), new IrDeclare(_i, I(0)),
+      new IrDeclare(cut, new IrLambda(cut.Type, [_s], [], [], Block(new IrAssign(_s, Part(R(_s), I(0), I(1)))))),
+      new IrFor(Bin(IrBinaryOp.Less, R(_i), Size(_s)),
+        new([new IrExprStmt(new IrInvoke(IrType.Void, R(cut), [])), new IrAssign(_t, Bin(IrBinaryOp.Add, R(_t), Parsed(Part(R(_s), start, Min(I(1), Rest(_s, start))))))]),
+        new([new IrAssign(_i, Bin(IrBinaryOp.Add, R(_i), I(1)))])),
+      new IrReturn(R(_t)))]);
+    Assert.That(CppEmitter.Emit(module, CppProfile.Cpp20)[1].Content, Does.Contain(Clamped));
   }
 
   [Test]
