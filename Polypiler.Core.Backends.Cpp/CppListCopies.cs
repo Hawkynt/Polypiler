@@ -5,6 +5,45 @@ using Polypiler.Core.IR;
 
 namespace Polypiler.Core.Backends.Cpp;
 
+/// <summary>A function that slices its first parameter.</summary>
+/// <param name="Function">The function.</param>
+/// <param name="Declared">What its variables are declared with.</param>
+/// <param name="First">The position of the first element.</param>
+/// <param name="Last">The position behind the last one.</param>
+internal sealed record CppSlice(IrFunction Function, IReadOnlyDictionary<IrLocal, IrExpr> Declared, IrExpr First, IrExpr Last) {
+
+  /// <summary>The function that gives a view of the elements in place of a list of them (#4592).</summary>
+  /// <param name="name">Its name.</param>
+  public IrFunction Viewing(string name) {
+    var list = this.Function.Parameters[0];
+    var view = list with { Type = IrType.ReadOnlySpan(list.Type.Element!) };
+    var measured = new Measured(list, view);
+    // The position the loop starts at has a name: its counter.
+    var start = this.Declared.FirstOrDefault(declared => ReferenceEquals(declared.Value, this.First)).Key;
+    var (first, last, zero) = (start is null ? measured.In(this.First) : new IrLocalRef(start), measured.In(this.Last), new IrConst(IrType.I32, 0));
+    var length = new IrIntrinsic(IrIntrinsicOp.Max, IrType.I32, [new IrBinary(IrBinaryOp.Subtract, last, first), zero]);
+    var statements = new List<IrStmt> { new IrReturn(new IrIntrinsic(IrIntrinsicOp.Slice, view.Type, [new IrLocalRef(view), first, length])) };
+    // Only what the positions are computed from, in its order.
+    foreach (var declare in this.Function.Body.Statements.OfType<IrDeclare>().Reverse())
+      if (statements.SelectMany(IrTree.Nodes).Any(node => node is IrLocalRef { Local: var named } && named == declare.Local))
+        statements.Insert(0, declare with { Initializer = measured.In(declare.Initializer!) });
+    return this.Function with {
+      Name = name, ReturnType = view.Type, Parameters = [view, .. this.Function.Parameters.Skip(1)],
+      Locals = [.. statements.OfType<IrDeclare>().Select(declare => declare.Local)], Body = new(statements)
+    };
+  }
+
+  /// <summary>Puts the length of the view where the one of the list stands.</summary>
+  private sealed class Measured(IrLocal list, IrLocal view) : CppMapper {
+
+    public IrExpr In(IrExpr value) => this.Value(value);
+
+    protected override IrExpr Value(IrExpr expression) => CppListCopies.IsLengthOf(expression, list) ? new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [new IrLocalRef(view)]) : this.Inside(expression);
+
+  }
+
+}
+
 /// <summary>
 /// Slices that take a whole list (#4401), a part of O0010. The frontends write <c>list.slice()</c> as a call of the function they
 /// have for any slice, which clamps two positions and appends what is between them to a new list. Where the arguments of a call make
@@ -20,24 +59,17 @@ internal sealed class CppListCopies : CppMapper {
     End
   }
 
-  /// <summary>A function that slices its first parameter.</summary>
-  /// <param name="Function">The function.</param>
-  /// <param name="Declared">What its variables are declared with.</param>
-  /// <param name="First">The position of the first element.</param>
-  /// <param name="Last">The position behind the last one.</param>
-  private sealed record Slice(IrFunction Function, IReadOnlyDictionary<IrLocal, IrExpr> Declared, IrExpr First, IrExpr Last);
-
-  private readonly Dictionary<string, Slice> _slices;
+  private readonly Dictionary<string, CppSlice> _slices;
 
   private bool _isChanged;
 
-  private CppListCopies(Dictionary<string, Slice> slices) => this._slices = slices;
+  private CppListCopies(Dictionary<string, CppSlice> slices) => this._slices = slices;
 
   /// <summary>The module with the slices of whole lists as copies.</summary>
   /// <param name="module">The legalized module.</param>
   /// <returns>The module rebuilt, or itself where it has none.</returns>
   public static IrModule Run(IrModule module) {
-    var slices = module.Functions.Select(SliceOf).OfType<Slice>().ToDictionary(slice => slice.Function.Name, StringComparer.Ordinal);
+    var slices = module.Functions.Select(SliceOf).OfType<CppSlice>().ToDictionary(slice => slice.Function.Name, StringComparer.Ordinal);
     if (slices.Count == 0)
       return module;
 
@@ -61,7 +93,8 @@ internal sealed class CppListCopies : CppMapper {
   /// The slice a function is: declarations of the length, of a new list and of two positions, a loop that appends the elements
   /// between them, the return of the list; <see langword="null"/> for any other function.
   /// </summary>
-  private static Slice? SliceOf(IrFunction function) {
+  /// <param name="function">The function.</param>
+  public static CppSlice? SliceOf(IrFunction function) {
     if (function is not { IsPublic: false, IsAsync: false, ReturnType.IsList: true, Parameters: [var list, ..], Body.Statements: [_, .., var loop, IrReturn { Value: IrLocalRef { Local: var given } }] statements }
         || list.Type != function.ReturnType || function.Parameters.Any(parameter => parameter.IsReference) || CppCounters.CounterOf(loop) is not { } at || CppCounters.LoopOf(loop, at) is not { } counted)
       return null;
@@ -83,10 +116,13 @@ internal sealed class CppListCopies : CppMapper {
     or IrIntrinsic { Op: IrIntrinsicOp.Min or IrIntrinsicOp.Max } or IrBinary { Op: IrBinaryOp.Add or IrBinaryOp.Subtract or IrBinaryOp.Less }
     || IsLengthOf(node, list));
 
-  private static bool IsLengthOf(IrExpr node, IrLocal list) => node is IrCollection { Op: IrCollectionOp.ListCount, Arguments: [IrLocalRef { Local: var measured }] } && measured == list;
+  /// <summary>Whether a node is the length of a list.</summary>
+  /// <param name="node">The node.</param>
+  /// <param name="list">The list.</param>
+  public static bool IsLengthOf(IrExpr node, IrLocal list) => node is IrCollection { Op: IrCollectionOp.ListCount, Arguments: [IrLocalRef { Local: var measured }] } && measured == list;
 
   /// <summary>What a position is with the arguments of a call. Every one that is known is at least 0.</summary>
-  private static Position PositionOf(Slice slice, IrExpr position, IReadOnlyList<IrExpr> arguments) {
+  private static Position PositionOf(CppSlice slice, IrExpr position, IReadOnlyList<IrExpr> arguments) {
     switch (position) {
       case IrConst { Type.IsInteger: true, Value: 0 }:
         return Position.Start;

@@ -107,8 +107,12 @@ internal sealed partial class CppForms {
   /// <summary>Decides the forms of a module.</summary>
   /// <param name="module">The legalized module.</param>
   /// <param name="tables">The arrays that are constants of the C++ program.</param>
-  public static CppForms Of(IrModule module, CppTables tables) {
+  /// <param name="slices">The variables that are views of elements nothing writes before their last use (<see cref="CppReadSlices"/>).</param>
+  public static CppForms Of(IrModule module, CppTables tables, IReadOnlySet<(string Function, IrLocal Local)>? slices = null) {
     var forms = new CppForms(tables);
+    foreach (var function in slices is { Count: > 0 } ? module.Functions : [])
+      foreach (var declare in IrBodies.Statements(function.Body).OfType<IrDeclare>().Where(declare => slices!.Contains((function.Name, declare.Local))))
+        forms._passing.UnionWith(IrTree.Nodes(declare.Initializer!).OfType<IrIntrinsic>().Where(node => node.Op == IrIntrinsicOp.ViewOf));
     forms.Find(module);
     return forms;
   }

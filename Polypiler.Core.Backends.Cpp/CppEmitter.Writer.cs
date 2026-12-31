@@ -81,7 +81,8 @@ public static partial class CppEmitter {
     public IReadOnlyList<GeneratedFile> EmitModule(IrModule module) {
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
       module = CppFieldTables.Run(CppCauses.Drop(module), given => CppTableCopies.Run(CppFrameCopies.Run(given, this._steps)), out this._fieldTables);
-      module = CppOperandOrder.Keep(CppReadViews.Narrow(module), this._steps, out this._order);
+      module = CppReadSlices.Run(CppReadViews.Narrow(module), out var slices);
+      module = CppOperandOrder.Keep(module, this._steps, out this._order);
       module = CppViewOwners.Hold(module, (function, construct) => {
         this._currentFunction = function;
         this.ReportUnsupportedConstruct(construct);
@@ -111,7 +112,7 @@ public static partial class CppEmitter {
 
       this._tables = new(module);
       this._variants = new(module);
-      this._forms = CppForms.Of(module, this._tables);
+      this._forms = CppForms.Of(module, this._tables, slices);
       this._carried = new(module, this._forms, this._exceptions);
       this._isWide = CppTextUnits.IsWide(module, this._carried);
       this._frames = new(module, this._tables, this._forms);

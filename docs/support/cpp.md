@@ -211,6 +211,8 @@ a returned choice of arrays as two returns,
 so that the array is moved (#3532),
 an array or a list that is given away for the last time, or copied for the last time,
 as `left = std::move(next)` (#4588),
+a slice that is only read while nothing writes what it is taken from
+as a view, `std::span<const T> block` (#4592),
 IEEE-754 floating-point operations,
 `<bit>`/`std::bit_cast`/`std::byteswap` per profile with C++17 fallbacks,
 arrays/spans (`std::span` on C++20/23,

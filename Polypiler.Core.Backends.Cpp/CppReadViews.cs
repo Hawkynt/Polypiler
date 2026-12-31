@@ -36,6 +36,12 @@ internal static class CppReadViews {
   /// <param name="type">The type.</param>
   public static bool IsReadOnly(IrType type) => type.Kind is IrTypeKind.ReadOnlySpan or IrTypeKind.ReadOnlyMemory;
 
+  /// <summary>Whether an operation reads a view, or makes one nobody writes through.</summary>
+  /// <param name="operation">The operation.</param>
+  public static bool OnlyReads(IrIntrinsic operation) => !operation.Type.IsVolatile && !operation.Arguments.Any(argument => argument.Type.IsVolatile || argument.Type.IsPointer)
+    && (operation.Op is IrIntrinsicOp.ViewLength or IrIntrinsicOp.ViewToArray or IrIntrinsicOp.ViewEqual or IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig
+      || (operation.Op is IrIntrinsicOp.ViewOf or IrIntrinsicOp.Slice or IrIntrinsicOp.Reinterpret && IsReadOnly(operation.Type)));
+
   /// <summary>How many of its first operands an operation reads where they are views.</summary>
   private static int ReadBy(IrIntrinsicOp operation) => operation switch {
     IrIntrinsicOp.ViewEqual => 2,
