@@ -812,7 +812,7 @@ internal sealed partial class KotlinLowerer {
         return this.EmptyRangeCheck(low, high, Extreme(IrIntrinsicOp.Max, Extreme(IrIntrinsicOp.Min, value, high), low), call);
       }
       case "coerceIn" when arguments.Count == 1:
-        return this.CoerceInRange(receiver, this.Value(this.Expression(arguments[0], null)), arguments[0]);
+        return this.CoerceInRange(receiver, arguments[0], call);
       case "floorDiv" or "mod" when arguments.Count == 1 && type.IsSigned:
         return this.Floored(name == "floorDiv", receiver, this.Value(this.Expression(arguments[0], null)), call);
       case "coerceAtLeast" when arguments.Count == 1:
@@ -928,13 +928,16 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// <c>x.coerceIn(range)</c> of an <c>Int</c> with an <c>IntRange</c> or a <c>Long</c> with a <c>LongRange</c> (#4381):
   /// the range's first where x is below it, its last where x is above it, else x; an empty range throws Kotlin's
-  /// <c>IllegalArgumentException</c> naming it. The receiver is evaluated before the range, each once.
+  /// <c>IllegalArgumentException</c> naming it. The receiver is evaluated before the range, each once: a variable is
+  /// copied where the range may change it, as <c>x.coerceIn(x++..9)</c> does.
   /// </summary>
-  private IrExpr CoerceInRange(IrExpr receiver, IrExpr range, KNode at) {
+  private IrExpr CoerceInRange(IrExpr receiver, KExpression at, KCall call) {
+    var range = this.Value(this.Expression(at, null));
     if (this.ProgressionElement(range.Type) != receiver.Type)
       throw Refuse(KotlinFrontend.Scalar, at, $"coerceIn of a {receiver.Type} with a {Spelled(range.Type)} is outside the imported subset: an Int takes an IntRange, a Long a LongRange");
 
-    var value = this.Once(receiver, "value");
+    var changed = receiver is IrLocalRef && call.Callee is KMember member && !this.IsSettled(member.Receiver) && !OnlyReads(at);
+    var value = changed ? new IrLocalRef(this.Frozen(receiver, "value")) : this.Once(receiver, "value");
     var bounds = this.Once(range, "range");
     var container = this.ProgressionOf(range.Type, at);
     var (low, high) = (new IrFieldLoad(bounds, container.Fields[0]), new IrFieldLoad(bounds, container.Fields[1]));
@@ -944,6 +947,15 @@ internal sealed partial class KotlinLowerer {
     return new IrConditional(new IrBinary(IrBinaryOp.Greater, low, high),
       new IrThrowExpression(receiver.Type, this.NewException(IrExceptionClass.ArgumentException, message)), coerced);
   }
+
+  /// <summary>Whether an expression is made of numbers, names, members and operators alone, which change no variable of the function.</summary>
+  private static bool OnlyReads(KExpression expression) => expression switch {
+    KInteger or KName => true,
+    KMember member => OnlyReads(member.Receiver),
+    KPrefix { Operator: "-" or "+" } prefix => OnlyReads(prefix.Operand),
+    KBinary binary => OnlyReads(binary.Left) && OnlyReads(binary.Right),
+    _ => false
+  };
 
   /// <summary>
   /// The coercion of a value into bounds as Kotlin's <c>coerceIn</c> has it: a lower bound above the upper one throws

@@ -47,9 +47,38 @@ public sealed class KotlinCoerceInRangeTests {
     });
   }
 
+  // The receiver is read before the range runs, whatever the range changes; kotlinc 2.4.21 prints these values.
+  [TestCase("var x = a\n  val r = x.coerceIn(x++..x + 3)\n  return \"$r $x\"", "3 4")]
+  [TestCase("var x = a.toLong()\n  val r = x.coerceIn(x--..9L)\n  return \"$r $x\"", "3 2")]
+  [TestCase("var x = a\n  val r = x.coerceIn(5.let { x = 50; 2..60 })\n  return \"$r $x\"", "3 50")]
+  [TestCase("var x = a\n  val r = x.coerceIn(listOf(1, 2).map { x += it; x }.let { it[0]..90 })\n  return \"$r $x\"", "4 6")]
+  [TestCase("var x = a\n  return \"$x ${x.coerceIn(x++..x + 3)} $x\"", "3 3 4")]
+  [TestCase("var x = 9\n  var r = 2..6\n  x = x.coerceIn(r)\n  r = 1..a\n  return \"${x.coerceIn(r)} $x\"", "3 6")]
+  public void CoerceIn_ReadsTheReceiverBeforeTheRange(string body, string expected)
+    => Assert.That(PrototypeFixture.InterpretedOutcome(Import("fun f(a: Int): String {\n  " + body + "\n}\n"), new PrototypeCall("f", [3])), Is.EqualTo(expected));
+
+  [TestCase("a.coerceIn(3 until 3)", "3..2")]
+  [TestCase("a.coerceIn(1 until Int.MIN_VALUE)", "1..0")]
+  [TestCase("a.coerceIn(-1..-5)", "-1..-5")]
+  [TestCase("a.toLong().coerceIn(LongRange.EMPTY)", "1..0")]
+  [TestCase("a.toLong().coerceIn(Long.MAX_VALUE..Long.MIN_VALUE)", "9223372036854775807..-9223372036854775808")]
+  public void AnEmptyRange_IsNamedInTheMessage(string call, string range)
+    => Assert.That(PrototypeFixture.InterpretedOutcome(Import("fun f(a: Int): String? = try { " + call + ".toString() } catch (x: IllegalArgumentException) { x.message }"), new PrototypeCall("f", [3])),
+      Is.EqualTo($"Cannot coerce value to an empty range: {range}."));
+
+  [TestCase("a.coerceIn(Int.MIN_VALUE..Int.MAX_VALUE).toString()", "3")]
+  [TestCase("a.coerceIn(2 until 6).toString()", "3")]
+  [TestCase("(a + 9).coerceIn(2..<6).toString()", "5")]
+  [TestCase("Long.MIN_VALUE.coerceIn(-1L..5L).toString()", "-1")]
+  [TestCase("a.coerceIn(0..a.coerceIn(1..2)).toString()", "2")]
+  [TestCase("listOf(1, 4, 9).map { it.coerceIn(2..6) }.toString()", "[2, 4, 6]")]
+  public void CoerceIn_OfOtherRanges(string value, string expected)
+    => Assert.That(PrototypeFixture.InterpretedOutcome(Import("fun f(a: Int): String = " + value), new PrototypeCall("f", [3])), Is.EqualTo(expected));
+
   // kotlinc refuses a LongRange for an Int; a list is no range.
   [TestCase("fun f(a: Int): Int = a.coerceIn(1L..2L)", "PLY1601")]
   [TestCase("fun f(a: Int): Int = a.coerceIn(listOf(1, 2))", "PLY1601")]
+  [TestCase("fun f(a: Long): Long = a.coerceIn(1..2)", "PLY1601")]
   public void OtherArguments_AreRefused(string source, string code) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
     Assert.Multiple(() => {
