@@ -214,13 +214,14 @@ internal sealed class CppWordFacts {
   /// those alone that are no part of the interface of their class and that a call names itself.
   /// </summary>
   /// <param name="module">The module.</param>
-  public static Dictionary<string, IrFunction> Internal(IrModule module) {
+  /// <param name="withLibrary">Whether those legalization copied from Polypiler's own libraries count, which keep the types of their numbers.</param>
+  public static Dictionary<string, IrFunction> Internal(IrModule module, bool withLibrary = false) {
     var types = module.Types.OfType<IrClassType>().ToList();
     var methods = types.SelectMany(type => type.Methods).Where(method => method is { Kind: IrMethodKind.Method, IsVirtual: false, Implements.Count: 0 } && IsInternal(method.Visibility, method.Name)).Select(method => method.Function).ToHashSet();
     var others = types.SelectMany(type => type.Functions).Where(function => !methods.Contains(function))
       .Concat(module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrFunctionRef>().Select(reference => reference.Function))
       .Concat(First(module).Select(Callee).OfType<string>())
-      .Concat(module.Implementations.Select(pair => pair.Function))
+      .Concat(withLibrary ? [] : module.Implementations.Select(pair => pair.Function))
       .ToHashSet();
     return module.Functions.Where(function => (!function.IsPublic || methods.Contains(function.Name)) && function.Defaults.Count == 0 && !others.Contains(function.Name)).ToDictionary(function => function.Name);
   }

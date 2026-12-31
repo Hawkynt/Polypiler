@@ -106,3 +106,22 @@ Feature: C++ keeps a small array of a function in its frame
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "std::array"
     And the program prints "42" for 2
+
+  Scenario Outline: The arrays of the functions a cosine is made of are std::array
+    Given the C# class body "public static int F(int i) { return (int)(System.Math.Cos(i * 100000.0) * 1000000.0); }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "std::array<double, 1> reduced{};"
+    And the C++ does not contain "std::vector"
+    And the program prints "997444" for 2
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: An array others may see stays a std::vector beside a cosine
+    Given the C# class body "public static double[] G(int i) { return new[] { System.Math.Cos(i * 100000.0) }; } public static int F(int i) { return (int)(G(i)[0] * 1000000.0); }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ contains "std::vector<double> g(std::int32_t i)"
+    And the program prints "997444" for 2

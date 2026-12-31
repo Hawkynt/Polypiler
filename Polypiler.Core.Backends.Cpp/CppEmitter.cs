@@ -63,6 +63,9 @@ public static partial class CppEmitter {
   /// <summary>The part of O0010 the legalization runs over a whole module (#4365, #4401): elements converted from where they are (<see cref="CppElementCopies"/>) and copies of whole lists (<see cref="CppListCopies"/>).</summary>
   public static PassEntry ElementCopies { get; } = new("O0010", "copy elision", PassStage.Target, PassKind.Optional);
 
+  /// <summary>The part of O0011 the legalization runs over a whole module (#4443): new arrays made with the value they are filled with (<see cref="CppFills"/>).</summary>
+  public static PassEntry Fills { get; } = new("O0011", "dead-store elimination", PassStage.Target, PassKind.Optional);
+
   private static bool Runs(PassEntry pass, TargetPassOptions passes) => passes.Level != OptimizationLevel.None && !passes.Disabled.Contains(pass.Id);
 
   /// <summary>
@@ -73,7 +76,7 @@ public static partial class CppEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <param name="profile">The target C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
-  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/> and <see cref="ElementCopies"/> run; they do by default.</param>
+  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/>, <see cref="ElementCopies"/> and <see cref="Fills"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
@@ -122,6 +125,7 @@ public static partial class CppEmitter {
     legalized = IntegralFloatNarrowing.Run(legalized, IrType.I64, passes);
     // Last: O0030 knows the functions of its results by their calls.
     legalized = Runs(OperatorCalls, passes ?? TargetPassOptions.Default) ? CppOperatorCalls.Run(legalized) : legalized;
+    legalized = Runs(Fills, passes ?? TargetPassOptions.Default) ? CppFills.Run(legalized) : legalized;
     // Nothing behind them has to know what a copy or a join reads: the types of the elements are settled.
     legalized = Runs(ElementCopies, passes ?? TargetPassOptions.Default) ? CppElementCopies.Run(CppListCopies.Run(legalized)) : legalized;
     return Runs(Joins, passes ?? TargetPassOptions.Default) ? CppJoins.Run(legalized) : legalized;
