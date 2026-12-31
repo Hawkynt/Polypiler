@@ -578,6 +578,10 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       case FlowKind.StepElement:
         return flow.Target!.Type is { Kind: JsKind.Array, IsPlain: true } stepped
           && this.Reach(flow.Target, JsType.ArrayOf(Stepped(stepped.Element!), true), flow.Node);
+      // An element of a field's array that is a BigInt or a Number holds what the step of either leaves (#4394).
+      case FlowKind.FieldStepElement:
+        return this.FieldsOf((MemberExpression)flow.Source!).Aggregate(false, (changed, stepping) => changed
+          | (stepping.Variable.Type is { Kind: JsKind.Array, IsPlain: true, Element: { IsBigOrNumber: true } either } && this.Reach(stepping.Variable, JsType.ArrayOf(Stepped(either), true), flow.Node)));
       case FlowKind.Return:
         var argument = Returned(flow);
         var given = argument is null ? JsType.UndefinedValue : this.Of(argument);
@@ -1160,8 +1164,8 @@ internal sealed partial class TypeInference(string path, string source, List<Can
       && model.Counters.FirstOrDefault(entry => entry.Value.Up && entry.Key.Argument is Identifier stepped && model.Bindings.GetValueOrDefault(stepped) == counter && this.Counts(model, entry.Key)) is { Value: { } loop }
       && this.Of(loop.Start) is { IsInteger: true } start && start.Low >= 0 ? start.Low : null;
 
-  /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound.</summary>
-  private static JsType Stepped(JsType type) => type.Kind == JsKind.BigInt ? JsType.UnboundedBigInt : JsType.F64;
+  /// <summary>What <c>++</c> leaves in a place: the old value plus one, in double arithmetic or as a <c>BigInt</c> without a bound; either in a place of both (#4394).</summary>
+  private static JsType Stepped(JsType type) => type.IsBigOrNumber ? JsType.Join(JsType.UnboundedBigInt, JsType.F64) : type.Kind == JsKind.BigInt ? JsType.UnboundedBigInt : JsType.F64;
 
   /// <summary>
   /// Whether the calls of a function get a copy per kind of array they pass to a parameter it writes (#2611): one the file does not

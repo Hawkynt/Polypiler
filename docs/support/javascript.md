@@ -985,8 +985,18 @@ an operator takes the member of its other operand's kind and throws node's `Type
 `typeof`,
 `String`,
 `Number`,
-`===` and a test of truth ask the tag,
-and an operator on two such values is refused by name (#3015);
+`===` and a test of truth ask the tag (#3015),
+and so do `==` and the comparisons with a Number,
+a `BigInt`,
+a string,
+a truth value or another such value,
+by the mathematical values,
+`++` and `--`,
+which add a one of the kind they find,
+`indexOf` and `includes`,
+and an operator on two such values,
+which computes where both are of one kind and throws node's `TypeError` where they are not;
+a field of a class and a `?:` of a `BigInt` and a Number hold both as well (#4394);
 `toString` of a number or a `BigInt` that may be absent traps where node throws its TypeError (#2996);
 a field of `this` that `if (!this.f) throw`,
 `if (this.f === null) return`,

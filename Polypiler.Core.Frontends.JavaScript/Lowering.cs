@@ -1153,7 +1153,12 @@ internal sealed partial class Lowering(TypeInference types) {
   /// store into that array does, which is the step of the IR.
   /// </summary>
   private void Step(UpdateExpression step, List<IrStmt> into) {
-    this.RefuseUnionStep(step);
+    // A step of a BigInt or a Number adds a one of the kind it holds (#4394).
+    if (types.Of(step.Argument).IsBigOrNumber) {
+      this.StepUnion(step, into, false);
+      return;
+    }
+
     if (this.ObjectStep(step, into))
       return;
 
