@@ -34,7 +34,7 @@ public sealed class CopyLoopTests {
 
   private static readonly IrLocal I = L("i", IrType.I32);
 
-  private static readonly IrLocal T = L("t", Bytes);
+  private static readonly IrLocal T = L("r", Bytes);
 
   private static readonly IrLocal Element = L("x", IrType.U8);
 
@@ -162,10 +162,10 @@ public sealed class CopyLoopTests {
 
   [Test]
   public void ANewArrayFilledFromItsSource_IsCopied() => Assert.Multiple(() => {
-    Assert.That(Text([New(Length(D)), .. Loop(GoIr.I(0), Length(D), Put(At(D)))]), Is.EqualTo("t := make([]uint8, len(d))\ncopy(t, d)"));
-    Assert.That(Text([New(Count(S)), .. Loop(GoIr.I(0), Count(S), Put(Get(S, R(I))))]), Is.EqualTo("t := make([]uint8, len(*s))\ncopy(t, *s)"));
-    Assert.That(Text([New(Length(D)), .. Loop(GoIr.I(0), Length(D), new IrDeclare(Element, At(D)), Put(R(Element)))]), Does.EndWith("copy(t, d)"));
-    Assert.That(Text(New(Length(D)), Block(Loop(GoIr.I(0), Length(D), Put(At(D))))), Is.EqualTo("t := make([]uint8, len(d))\ncopy(t, d)"), "a loop in a block of its own");
+    Assert.That(Text([New(Length(D)), .. Loop(GoIr.I(0), Length(D), Put(At(D)))]), Is.EqualTo("r := make([]uint8, len(d))\ncopy(r, d)"));
+    Assert.That(Text([New(Count(S)), .. Loop(GoIr.I(0), Count(S), Put(Get(S, R(I))))]), Is.EqualTo("r := make([]uint8, len(*s))\ncopy(r, *s)"));
+    Assert.That(Text([New(Length(D)), .. Loop(GoIr.I(0), Length(D), new IrDeclare(Element, At(D)), Put(R(Element)))]), Does.EndWith("copy(r, d)"));
+    Assert.That(Text(New(Length(D)), Block(Loop(GoIr.I(0), Length(D), Put(At(D))))), Is.EqualTo("r := make([]uint8, len(d))\ncopy(r, d)"), "a loop in a block of its own");
   });
 
   [Test]

@@ -5,7 +5,7 @@ Feature: Go backend: loops that append an array
   (#3378); a loop without passes never touches the list. Any other loop over the indexes of one is a range (#3430).
   Lists that are joined into a new one are one expression, slices.Concat or append (#4335).
   The bytes a function makes of a word are appended by encoding/binary (#3453), also where several are joined (#4347).
-  A part of an array that is only read is a slice of it, no copy (#4364).
+  A part of an array that is only read is a slice of it, no copy (#4364), also while elements of another type are written (#4426).
 
   Scenario: Feeding bytes to an object is one append
     Given the JavaScript source "class C { constructor() { this.b = []; } feed(d) { for (let i = 0; i < d.length; i++) this.b.push(d[i]); } } export function f(n) { const c = new C(); const d = [n | 0, 7]; c.feed(d); c.feed(d); return c.b.length * 100 + c.b[2]; }"
@@ -198,3 +198,17 @@ Feature: Go backend: loops that append an array
     Then the package contains "y := x["
     And the package does not contain "append([]"
     And "f" of 1 is 451 and of 2 is 100
+
+  Scenario: A part of the input is none beside words that are written
+    Given the JavaScript source "class C { constructor(n) { /** @type {uint8[]} */ this.b = [n & 255, 7, 8, 9, 5, 6]; /** @type {uint32[]} */ this.w = [1, 2]; /** @type {uint8[]} */ this.o = this.b; } step(v) { this.w[0] = (this.w[0] ^ (v + 5)) >>> 0; } result() { let s = 0; for (let i = 0; i < this.b.length; i += 2) { const x = this.b.slice(i, i + 2); this.step(i); s = (s * 7 + x[0] * 3 + x[1]) & 65535; } return s + (this.w[0] & 255); } } export function f(n) { const c = new C(n | 0); return c.result(); }"
+    When it is translated to Go
+    Then the package contains "x := c.B["
+    And the package does not contain "append([]"
+    And "f" of 5 is 1340 and of 200 is 30005
+
+  Scenario: A part of the input is a copy where its bytes are written by another name
+    Given the JavaScript source "class C { constructor(n) { /** @type {uint8[]} */ this.b = [n & 255, 7, 8, 9, 5, 6]; /** @type {uint32[]} */ this.w = [1, 2]; /** @type {uint8[]} */ this.o = this.b; } step(v) { this.w[0] = (this.w[0] ^ (v + 5)) >>> 0; this.o[v] = 40; } result() { let s = 0; for (let i = 0; i < this.b.length; i += 2) { const x = this.b.slice(i, i + 2); this.step(i); s = (s * 7 + x[0] * 3 + x[1]) & 65535; } return s + (this.w[0] & 255); } } export function f(n) { const c = new C(n | 0); return c.result(); }"
+    When it is translated to Go
+    Then the package contains "x := append([]uint8{}, c.B["
+    And the package does not contain "x := c.B["
+    And "f" of 5 is 1340 and of 200 is 30005

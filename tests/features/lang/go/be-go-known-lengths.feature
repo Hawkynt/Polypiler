@@ -73,3 +73,27 @@ Feature: Go backend: lengths of arrays that are known
     When it is translated to Go for "go1.27"
     Then the package contains "= append("
     And "h" of 1 is 44 and of 4 is 54
+
+  Scenario Outline: A list as long as a variable says is stored into without a test
+    Given the JavaScript source "export function m(n) { const k = n | 0, w = new Array(k); for (let i = 0; i < k; i++) w[i] = i * 3; w.push(k); return (w.length * 100 + w[0]) | 0; }"
+    When it is translated to Go for "<profile>"
+    Then the package does not contain "== int32(len("
+    And "m" of 1 is 200 and of 4 is 500
+
+    Examples:
+      | profile |
+      | go1.18  |
+      | go1.27  |
+
+  Scenario: A list that may have grown keeps its first elements
+    Given the JavaScript source "export function p(n) { const w = new Array(4); w[0] = 1; w[1] = 2; w[2] = 3; w[3] = 4; w[(n | 0) & 7] = 9; w[3] = 5; return (w.length * 10 + w[3]) | 0; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "= append("
+    And the package does not contain "len(w) == 3"
+    And "p" of 1 is 45 and of 4 is 55
+
+  Scenario: A list that may have lost elements is asked again
+    Given the JavaScript source "export function q(n) { const w = new Array(4); w[0] = 1; w[1] = 2; w[2] = 3; w[3] = 4; if ((n | 0) > 2) w.pop(); w[3] = 5; return (w.length * 10 + w[3]) | 0; }"
+    When it is translated to Go for "go1.27"
+    Then the package contains "len(w) == 3"
+    And "q" of 1 is 45 and of 4 is 45

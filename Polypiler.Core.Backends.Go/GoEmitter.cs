@@ -216,7 +216,7 @@ public static partial class GoEmitter {
     if (Runs(WordAppends, passes))
       tree = GoWordAppends.Run(tree!, profile, detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
 
-    tree = GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(GoCheckedIndexes.Run(GoStoredValues.Run(tree!, writer.AsksForClasses), writer.AsksForClasses)), writer.AsksForClasses));
+    tree = GoZeroFills.Run(GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(GoCheckedIndexes.Run(GoStoredValues.Run(tree!, writer.AsksForClasses), writer.AsksForClasses)), writer.AsksForClasses)));
     tree = GoLateDeclarations.Run(GoOwnValues.Run(GoJoinedArms.Run(GoHandedValues.Run(tree))));
     tree = GoPlainDeclarations.Run(GoCopiedNames.Run(GoNamedCasts.Run(GoPlainConditions.Run(GoCopiedNames.Run(GoHeldPlaces.Run(GoOutdentedElse.Run(tree)))))));
     var hasNew = (capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile);
@@ -233,7 +233,8 @@ public static partial class GoEmitter {
     tree = GoJoinedLists.Run(tree, (capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.Concat, profile), hasNew);
     tree = GoJoinedWords.Run(tree, profile, Runs(WordAppends, passes), detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
 
-    tree = GoReadParts.Run(tree);
+    // Behind the passes that read a name to know a list by, and in front of the elements: one may be a literal then.
+    tree = GoReadOnce.Run(GoReadParts.Run(tree), writer.AsksForClasses, hasNew);
 
     // Behind the lists, which know what an append to a string does and nothing of a builder.
     if (Runs(TextBuilders, passes))
