@@ -92,6 +92,7 @@ number, truth value or struct (#4209) as a pointer (#1756),
 without a test for an append where the index is known to be inside (#3102) and with one append for a loop that appends every element of an array (#3103) and for values pushed one after the other (#3107),
 maps and sets as Go's `map`,
 or as a map of linked entries where a loop walks them or a key may be a NaN (#3088),
+or as a map of slots where a loop walks one in .NET's order that keys are removed from (#4441),
 [classes](../reference/classes.md) as structs that embed their base class,
 with methods,
 constructors as `New…` functions and dispatch through an interface only where a class overrides a method (#2898),
@@ -121,8 +122,8 @@ methods of objects as function values by Go's method values (#3714),
 async functions whose tasks are awaited where they are made as functions that block (#3725),
 [bounded pointers](../reference/pointers.md#go-backend) as slices and positions in them (#3696),
 [iterator methods and generators](../reference/sequences.md#go-backend) as `iter.Seq` and range clauses,
-below Go 1.23 as functions that take the body of the loop (#3686);
+below Go 1.23 as functions that take the body of the loop (#3686),
+[iterators stepped by `next`](../reference/sequences.md#cursors) from Go 1.23 on (#4454);
 what has no form in Go,
-as a cursor,
 is `PLY2150`/`PLY2151`/`PLY2160`/`PLY2170`.
 See [Go backend](../architecture/GO-BACKEND.md) and [Go frontend](../architecture/GO-FRONTEND.md).

@@ -26,7 +26,10 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
   insertion and doubles when the count passes three quarters of it, each bucket splitting into its
   low and high half in order; `Clear` keeps its size. A key's bucket is `h ^ (h >>> 16)` masked to
   the table, of Java's hash code: `String.hashCode`, an integer of 32 bits or fewer itself, a 64-bit
-  one `(int)(v ^ (v >>> 32))`, `true` 1231 and `false` 1237; no other key has this order. A ninth key
+  one `(int)(v ^ (v >>> 32))`, `true` 1231 and `false` 1237, an object of a class with a value
+  equality and no `Hash` of its own `31 * h + hash` folded over its `EqualityFields` from 0, as a
+  Kotlin data class's `hashCode` does (#2817), every field one of these keys
+  (`IrCollections.HasJavaHash`); no other key has this order. A ninth key
   in one bucket of a table of 64 or more would become a tree bin, whose order differs: it traps
   with `UnsupportedOperation`. A checked loop traps after any insertion, removal or clear. The
   interpreter and the C# backend keep this order; every other backend refuses a module that has it.
@@ -216,11 +219,12 @@ the type may get shorter, also in a function that is called.
 ## Go backend
 
 A list is a pointer to a slice, `*[]T`, which `append`, the index, `range` and the package `slices`
-work on ([Go backend](../architecture/GO-BACKEND.md#lists), #2890). A checked loop whose body may
-change a list of the type is `PLY2160`. Maps and sets are Go's `map`, or, where a loop of the module walks
-one of the type or a key may be a NaN, a map of entries linked in the order of insertion
-([Go backend](../architecture/GO-BACKEND.md#maps-and-sets), #3088). A loop in .NET's order over a map the
-module removes from, and a checked loop whose body may insert, are `PLY2160`.
+work on ([Go backend](../architecture/GO-BACKEND.md#lists), #2890). A checked loop that may take a step
+behind a change of a list of the type is `PLY2160`; one that is left behind the change is a loop as any other
+(#4439). Maps and sets are Go's `map`, or, where a loop of the module walks one of the type or a key may be a
+NaN, a map of entries linked in the order of insertion ([Go backend](../architecture/GO-BACKEND.md#maps-and-sets),
+#3088); where the module removes from a map in .NET's order that it walks, a slice of slots with the freed ones
+taken again (#4441). A checked loop that may take a step behind an insertion is `PLY2160`.
 
 ## Visual Basic .NET backend
 

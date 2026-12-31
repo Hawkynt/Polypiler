@@ -97,6 +97,12 @@ public static partial class GoEmitter {
       foreach (var function in module.Functions)
         this._byName[function.Name] = function;
 
+      foreach (var function in module.Functions)
+        GoPrivateLists.Changes(function, this._ownChanges);
+
+      this._apart = new(module);
+      this._handed = new(module, this._apart.Calls);
+
       this._module = module;
       this.Reserve();
       this._nulls = GoNullness.Of(module);
@@ -352,6 +358,8 @@ public static partial class GoEmitter {
           return this.UnionTypeOf(union);
         case { IsLazySequence: true, Element: { } produced }:
           return this.SequenceTypeOf(produced);
+        case { IsCursor: true, Element: { } stepped }:
+          return new GoStar(new GoInstance(this.Helper(GoHelpers.Cursor), [this.TypeOf(stepped)]));
         default:
           this.Refuse(TypeUnsupportedDescriptor, $"type '{type}' has no Go representation in profile '{profile.Name}'");
           return new GoIdent("any");

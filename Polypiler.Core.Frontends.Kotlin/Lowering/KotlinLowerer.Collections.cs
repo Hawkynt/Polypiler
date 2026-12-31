@@ -62,8 +62,8 @@ internal sealed partial class KotlinLowerer {
     IrType? made = (name, type.Arguments.Count) switch {
       ("List" or "MutableList" or "ArrayList" or "ArrayDeque" or "Collection" or "MutableCollection" or "Iterable" or "MutableIterable", 1) => IrType.List(Argument(0)),
       // One a HashMap or a HashSet in the JVM's order reaches keeps that order (#2796).
-      ("Set" or "MutableSet", 1) when this.JavaOrdered.Contains(type.At) && IrCollections.HasJavaHash(Argument(0)) => IrType.Set(Argument(0), MapOrder.JavaHash),
-      ("Map" or "MutableMap", 2) when this.JavaOrdered.Contains(type.At) && IrCollections.HasJavaHash(Argument(0)) => IrType.Map(Argument(0), Argument(1), MapOrder.JavaHash),
+      ("Set" or "MutableSet", 1) when this.JavaOrdered.Contains(type.At) && this.HasJavaHash(Argument(0)) => IrType.Set(Argument(0), MapOrder.JavaHash),
+      ("Map" or "MutableMap", 2) when this.JavaOrdered.Contains(type.At) && this.HasJavaHash(Argument(0)) => IrType.Map(Argument(0), Argument(1), MapOrder.JavaHash),
       ("Set" or "MutableSet" or "LinkedHashSet", 1) => IrType.Set(Argument(0), MapOrder.Insertion),
       ("Map" or "MutableMap" or "LinkedHashMap", 2) => IrType.Map(Argument(0), Argument(1), MapOrder.Insertion),
       ("Result", 1) when this.TypeNamed("Result") is null => this.ResultTypeOf(type),
@@ -141,17 +141,23 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private List<(IrType Collection, KNode At)>? _declaredKeys = [];
 
-  /// <summary>Refuses the keys of the collections the declarations named that the IR does not compare as Kotlin does.</summary>
+  /// <summary>The data classes that key a <c>HashMap</c> or a <c>HashSet</c> a declaration names before every class has its properties, whose hash <see cref="CheckDeclaredKeys"/> checks.</summary>
+  private readonly List<(IrType Key, string Name, KNode At)> _declaredOrders = [];
+
+  /// <summary>Refuses the keys of the collections the declarations named that the IR does not compare, or order, as Kotlin does.</summary>
   private void CheckDeclaredKeys() {
     var declared = this._declaredKeys!;
     this._declaredKeys = null;
     foreach (var (collection, at) in declared)
       this.Guard(at, () => this.Checked(collection, at));
+
+    foreach (var (key, name, at) in this._declaredOrders)
+      this.Guard(at, () => this.HashOrder(key, name, at));
   }
 
   /// <summary>Whether the IR's search of a list (<see cref="IrCollectionOp.ListIndexOfEquals"/>), which compares objects by identity, finds a value as Kotlin's <c>equals</c> does.</summary>
   private bool IsPlainElement(IrType type)
-    => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.HasOwnEquality(type) && !this.IsJavaFile(type) && !this.IsByteBuffer(type) && !this.IsJavaProperties(type) && !this.IsByteOrder(type) && !this.IsCharset(type) && !this.IsStringBuilder(type)
+    => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.HasOwnEquality(type) && !this.IsJavaFile(type) && !this.IsByteBuffer(type) && !this.IsBufferView(type) && !this.IsJavaProperties(type) && !this.IsByteOrder(type) && !this.IsCharset(type) && !this.IsStringBuilder(type)
       && !this.IsProgression(type);
 
   /// <summary>A type as Kotlin writes it, for a diagnostic.</summary>
@@ -350,6 +356,7 @@ internal sealed partial class KotlinLowerer {
     { IsString: true } => new IrIntrinsic(IrIntrinsicOp.StrEquals, IrType.Bool, [a, b]),
     { IsEnum: true } => new IrBinary(IrBinaryOp.Equal, Ordinal(a), Ordinal(b)),
     { IsObject: true } when this.IsJavaProperties(type) => this.SameProperties(a, b),
+    { IsObject: true } when this.IsByteBuffer(type) || this.IsBufferView(type) => new IrCall(this.BufferEquals(type), IrType.Bool, [a, b]),
     { IsObject: true } when this.IsProgression(type) => new IrCall(this.ProgressionEquals(this._progressions[this.ProgressionElement(type)!.Kind].Class!, type), IrType.Bool, [a, b]),
     { IsObject: true } when this.AnyMember(type, "equals") is { } equals => this.CalledEquals(equals, a, b, equals.Declaration),
     { IsObject: true } => this.DataClassOf(type) is { } nested ? new IrCall(this.DataEquals(nested), IrType.Bool, [a, b]) : new IrReferenceEquals(a, b),
@@ -623,7 +630,10 @@ internal sealed partial class KotlinLowerer {
   /// the module says; any other key is refused.
   /// </summary>
   private MapOrder HashOrder(IrType key, string name, KNode at) {
-    if (IrCollections.HasJavaHash(key))
+    if (this._declaredKeys is not null && this.DataClassOf(key) is not null)
+      this._declaredOrders.Add((key, name, at));
+
+    if (this.HasJavaHash(key))
       return MapOrder.JavaHash;
 
     if (!key.IsEnum && !(key.ClassType is { } owner && this.IdentityHashed(key, owner)))
@@ -632,6 +642,29 @@ internal sealed partial class KotlinLowerer {
     // The order of insertion is one the JVM allows, not one it reproduces: the module says so.
     this._identityHashOrder = true;
     return MapOrder.Insertion;
+  }
+
+  /// <summary>
+  /// Whether a key has the Java hash of <see cref="MapOrder.JavaHash"/> while the bodies are lowered, before the classes have
+  /// their values: a type of <see cref="IrCollections.HasJavaHash(IrType)"/>, or a data class, a pair or a triple without an
+  /// <c>equals</c> or <c>hashCode</c> of its own each of whose properties has one (#2817), so that its equality's fields are all its
+  /// properties, from which the IR computes the hash Kotlin's generated <c>hashCode</c> does.
+  /// </summary>
+  /// <remarks>While the declarations are read, before the classes have their properties, every data class is taken to have one; <see cref="HashOrder"/> checks it once they do.</remarks>
+  private bool HasJavaHash(IrType key) => this._declaredKeys is not null && this.DataClassOf(key) is not null || this.HasJavaHash(key, []);
+
+  private bool HasJavaHash(IrType key, HashSet<Container> within) {
+    if (!key.IsObject)
+      return IrCollections.HasJavaHash(key);
+
+    if (key.IsOptional || this.DataClassOf(key) is not { Class.Constructor: { } properties } data || this.HasOwnEquality(key) || !within.Add(data))
+      return false;
+
+    try {
+      return properties.All(property => data.Members.TryGetValue(property.Name, out var member) && member.Field is { } field && this.HasJavaHash(field.Type, within));
+    } finally {
+      within.Remove(data);
+    }
   }
 
   /// <summary>Whether instances of a class are hashed by their identity: no data class, pair or triple, nor a class above one, and no class of its hierarchy overrides <c>hashCode</c>.</summary>
