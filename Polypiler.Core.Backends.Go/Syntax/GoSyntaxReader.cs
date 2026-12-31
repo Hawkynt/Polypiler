@@ -946,6 +946,10 @@ public static class GoSyntaxReader {
         return new GoInt(digits[2..].Aggregate(BigInteger.Zero, (value, digit) => value * radix + (digit - '0')));
       }
 
+      // A leading zero alone makes an octal number too: 0666 is 438.
+      if (digits.Length > 1 && digits[0] == '0')
+        return new GoInt(digits.Aggregate(BigInteger.Zero, (value, digit) => value * 8 + (digit - '0')));
+
       return new GoInt(BigInteger.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture));
     }
 

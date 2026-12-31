@@ -48,7 +48,7 @@ no path and the kind `Other`, or with the constructor `IoError..ctor(str,i32)`
 the host and fails with `InvalidData`, and a year beyond C's `int` in Python's `time` is glibc's
 `EOVERFLOW`, `ValueTooLarge`, and a sleep past the monotonic clock's limit is Linux's `EINVAL`,
 `InvalidArgument` (#2069). C# constructs it as `new IoError(message, kind)`, JavaScript
-as `new IoError(message, kind)`; every other backend refuses a module that makes one of a kind or
+as `new IoError(message, kind)`, Go as `&plyFileError{kind: kind, err: errors.New(message)}` (#4583); every other backend refuses a module that makes one of a kind or
 reads its `Kind` or `Path`: "an IoError of a kind cannot be expressed in …: it has no file system". The IR knows no language's names for it: each language's semantics
 table maps the kind onto its own classes. C# nests `public sealed class IoError :
 System.IO.IOException` with the public fields `Kind` and `Path`; JavaScript declares the error class

@@ -34,14 +34,14 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
   other key has this order. A ninth key
   in one bucket of a table of 64 or more would become a tree bin, whose order differs: it traps
   with `UnsupportedOperation`. A checked loop traps after any insertion, removal or clear. The
-  interpreter and the C# backend keep this order; every other backend refuses a module that has it.
+  interpreter, the C# and the Go backend keep this order; every other backend refuses a module that has it.
 - **Key equality**, one rule for both orders: integers and truth values by value, strings by code
   unit, class references by identity - but an object of a class with a value equality
   (`IrClassType.Equality`, a Kotlin data class, pair or triple, #2817) by that equality, hashed by the
   class's `Hash` or its `EqualityFields`, also where the key type is a base class or an interface of it - floating-point numbers by `Equals` - every NaN equals every
   NaN, `+0` equals `-0`. A map or a set keyed by value is written by the C# backend, whose `Dictionary`
-  and `HashSet` call the class's `Equals` and `GetHashCode`; every other backend refuses it, as it refuses
-  `JavaHash` (`IrCollections.CSharpOnlyKeyed`). Inserting a key equal to a present one keeps the **present key** and
+  and `HashSet` call the class's `Equals` and `GetHashCode`, and by the Go backend (#4665); every other backend refuses
+  it, as it refuses `JavaHash` (`IrCollections.CSharpOnlyKeyed`). Inserting a key equal to a present one keeps the **present key** and
   replaces the value. The JavaScript frontend inserts a floating-point key as `k + 0`, which is how
   a `Map` stores `-0` as `+0`.
 - **Enumeration** (`IrForEachCollection(collection, mode, element, value, body)`; the element of a
@@ -227,7 +227,8 @@ behind a change of a list of the type is `PLY2160`; one that is left behind the 
 (#4439). Maps and sets are Go's `map`, or, where a loop of the module walks one of the type or a key may be a
 NaN, a map of entries linked in the order of insertion ([Go backend](../architecture/GO-BACKEND.md#maps-and-sets),
 #3088); where the module removes from a map in .NET's order that it walks, a slice of slots with the freed ones
-taken again (#4441). A checked loop that may take a step behind an insertion is `PLY2160`.
+taken again (#4441). A checked loop that may take a step behind an insertion is `PLY2160`. One in the JVM's order
+that is walked is the table of buckets itself, whose loop counts the changes and traps as the model says (#4578).
 
 ## Visual Basic .NET backend
 
