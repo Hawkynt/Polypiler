@@ -753,9 +753,13 @@ internal static partial class CppHelpers {
       """, ["<cstddef>", "<type_traits>"]),
 
     // One address and constant indices: g++ and clang++ make one access of the bytes, with a swap for the other byte order (#4691).
+    // The throw is a function of its own: with it inside, g++ -O2 calls the access instead of writing it in place (#4714).
     [LoadEndian] = new("""
+      [[noreturn]] void ply_throw_load() {
+        throw std::out_of_range("index out of range");
+      }
       template <typename T, bool Little, std::size_t... I>
-      T ply_load_bytes(const std::uint8_t* from, std::index_sequence<I...>) {
+      inline T ply_load_bytes(const std::uint8_t* from, std::index_sequence<I...>) {
         using U = std::conditional_t<sizeof(T) == 2, std::uint16_t,
                   std::conditional_t<sizeof(T) == 4, std::uint32_t, std::uint64_t>>;
         const U bits = static_cast<U>((... | (static_cast<U>(from[I]) << ((Little ? I : sizeof(T) - 1 - I) * 8))));
@@ -768,22 +772,25 @@ internal static partial class CppHelpers {
         }
       }
       template <typename T, bool Little, typename Buf>
-      T ply_load_endian(const Buf& buf, std::int32_t offset) {
+      inline T ply_load_endian(const Buf& buf, std::int32_t offset) {
         if (offset < 0 || static_cast<std::size_t>(offset) + sizeof(T) > buf.size())
-          throw std::out_of_range("index out of range");
+          ply_throw_load();
         return ply_load_bytes<T, Little>(buf.data() + offset, std::make_index_sequence<sizeof(T)>{});
       }
       """, ["<cstddef>", "<cstdint>", "<cstring>", "<stdexcept>", "<type_traits>", "<utility>"]),
 
     [StoreEndian] = new("""
+      [[noreturn]] void ply_throw_store() {
+        throw std::out_of_range("index out of range");
+      }
       template <bool Little, typename U, std::size_t... I>
-      void ply_store_bytes(std::uint8_t* to, U bits, std::index_sequence<I...>) {
+      inline void ply_store_bytes(std::uint8_t* to, U bits, std::index_sequence<I...>) {
         ((to[I] = static_cast<std::uint8_t>(bits >> ((Little ? I : sizeof(U) - 1 - I) * 8))), ...);
       }
       template <typename T, bool Little, typename Buf>
-      void ply_store_endian(Buf&& buf, std::int32_t offset, T value) {
+      inline void ply_store_endian(Buf&& buf, std::int32_t offset, T value) {
         if (offset < 0 || static_cast<std::size_t>(offset) + sizeof(T) > buf.size())
-          throw std::out_of_range("index out of range");
+          ply_throw_store();
         using U = std::conditional_t<sizeof(T) == 2, std::uint16_t,
                   std::conditional_t<sizeof(T) == 4, std::uint32_t, std::uint64_t>>;
         U bits = 0;

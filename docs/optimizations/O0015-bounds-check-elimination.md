@@ -63,6 +63,8 @@ whatever runs. The order of the operands of C++ is open: of `a[n] * a[n]` both k
 an index only known to be below the length, `if (n < a.Length) a[n]`, and `a[i + 1]` below `i < a.Length`.
 A test of `(int)n` with an `n` of 64 bits tells of its low 32 bits alone: the subscript stays `a[static_cast<std::int32_t>(n)]`, unless
 the range of `n` is known to fit.
+The check of a number read from bytes counts for each of them: behind `ply_load_endian<std::uint32_t, true>(a, n)` the elements `a[n]` to
+`a[n + 3]` are subscripts ([#4714](https://github.com/Hawkynt/Polypiler/issues/4714)).
 
 A number read or written at the start of a part of a buffer is read at the offset of the part, so that one check is left of two:
 
