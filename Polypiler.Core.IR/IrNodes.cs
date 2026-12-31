@@ -1638,4 +1638,7 @@ public sealed record IrModule(string Name, IReadOnlyList<IrFunction> Functions, 
   /// </summary>
   public IrAliasing Aliasing { get; init; }
 
+  /// <summary>The frozen Arrays the module lets out and the writes that are safe only while they are read-only there (#3753).</summary>
+  public IrFrozenBoundary FrozenBoundary { get; init; } = IrFrozenBoundary.None;
+
 }

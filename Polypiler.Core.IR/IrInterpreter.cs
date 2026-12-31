@@ -585,6 +585,8 @@ public static partial class IrInterpreter {
           return Flow.Return;
         case IrUsing scope:
           return this.Using(scope, frame);
+        case IrMonitor monitor:
+          return this.Monitor(monitor, frame);
         case IrAlternativeStmt alternative:
           return this.Alternative(alternative, frame);
         default:
@@ -667,6 +669,8 @@ public static partial class IrInterpreter {
             Array.Fill((object[])created, Absent.Default(creation.Type.Element));
           else if (creation.Type.Element.IsVariant)
             Array.Fill((object[])created, EmptyVariant);
+          else if (IrUnions.Zero(creation.Type.Element) is { } zeroed)
+            Array.Fill((object[])created, new Held(0, ZeroOf(zeroed)));
 
           return created;
         case IrStructNew creation:

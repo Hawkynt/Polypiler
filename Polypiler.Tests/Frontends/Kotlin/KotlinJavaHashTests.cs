@@ -19,7 +19,7 @@ namespace Polypiler.Tests.Frontends.Kotlin;
 [TestFixture]
 public sealed class KotlinJavaHashTests {
 
-  private const string Declarations = "enum class Color { RED, GREEN, BLUE }\nclass Plain(val n: Int)\ndata class Key(val n: Int)\n";
+  private const string Declarations = "enum class Color { RED, GREEN, BLUE }\nclass Plain(val n: Int)\ndata class Key(val n: Int)\ndata class Real(val x: Double)\n";
 
   private static IrModule Import(string source) {
     var result = KotlinFrontend.Import("Snippet.kt", Declarations + source);
@@ -110,9 +110,8 @@ public sealed class KotlinJavaHashTests {
     => Assert.That(Import(source).Caveats, Is.Empty);
 
   // Keys with a hashCode of their own the IR has no Java hash for; a load factor; a copy of a collection.
-  [TestCase("fun f(a: Int): Int { val m = HashMap<Key, Int>(); m[Key(a)] = 1; var t = 0; for (k in m.keys) t += 1; return t }", "hashCode")]
+  [TestCase("fun f(a: Int): Int { val m = HashMap<Real, Int>(); m[Real(a.toDouble())] = 1; var t = 0; for (k in m.keys) t += 1; return t }", "hashCode")]
   [TestCase("fun f(a: Int): Int { val s = hashSetOf(1.5, a.toDouble()); var t = 0; for (k in s) t += 1; return t }", "hashCode")]
-  [TestCase("fun f(a: Int): Int { val m = HashMap<Pair<Int, Int>, Int>(); m[a to 1] = 1; var t = 0; for (k in m.keys) t += 1; return t }", "hashCode")]
   [TestCase("fun f(a: Int): Int { val s = HashSet<Char>(); s.add('a'); var t = 0; for (k in s) t += 1; return t }", "Char")]
   [TestCase("fun f(a: Int): Int { val m = HashMap<Int, Int>(16, 0.5f); m[a] = 1; var t = 0; for (k in m.keys) t += 1; return t }", "load factor")]
   [TestCase("fun f(a: Int): Int { val s = HashSet<Int>(listOf(a, 2)); var t = 0; for (k in s) t += 1; return t }", "copy")]

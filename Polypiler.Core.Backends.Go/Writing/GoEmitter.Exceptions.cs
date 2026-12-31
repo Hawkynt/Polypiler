@@ -330,13 +330,35 @@ public static partial class GoEmitter {
 
     /// <summary>
     /// Whether a filter gives the same after the <c>finally</c> blocks inside the <c>try</c>: as every target
-    /// has it, and a type test of the exception caught, which has no effect and whose answer no block changes.
+    /// has it, a type test of the exception caught, which has no effect and whose answer no block changes, and
+    /// a field of it that nothing writes once the exception is made (#4466).
     /// </summary>
-    private static bool MayFilterLate(IrTry attempt, IrCatch clause) {
-      IrExpr Decided(IrExpr expression) => expression is IrTypeTest { Value: IrLocalRef tested } && tested.Local == clause.Local
-        ? new IrConst(IrType.Bool, 1)
-        : IrTree.Operands(expression) is { Count: > 0 } operands ? IrTree.With(expression, [.. operands.Select(Decided)]) : expression;
+    private bool MayFilterLate(IrTry attempt, IrCatch clause) {
+      bool IsCaught(IrExpr value) => value is IrLocalRef { Local: var tested } && tested == clause.Local;
+      IrExpr Decided(IrExpr expression) => expression switch {
+        IrTypeTest test when IsCaught(test.Value) => new IrConst(IrType.Bool, 1),
+        IrFieldLoad { Field: var field } load when IsCaught(load.Target) && this.IsWrittenOnlyWhenMade(clause.Class, field) => new IrLocalRef(new IrLocal(field.Name, field.Type)),
+        _ => IrTree.Operands(expression) is { Count: > 0 } operands ? IrTree.With(expression, [.. operands.Select(Decided)]) : expression
+      };
       return IrExceptionFilter.MayRunLate(attempt, clause.Filter is { } filter ? clause with { Filter = Decided(filter) } : clause);
+    }
+
+    /// <summary>
+    /// Whether nothing but the constructors of its class writes a field, each into its own object and with no <c>try</c>
+    /// and no closure, which could write behind a throw of the object itself.
+    /// </summary>
+    private bool IsWrittenOnlyWhenMade(IrClassType type, IrField field) {
+      var constructors = type.OwnerOf(field)!.Constructors.Select(constructor => constructor.Function).ToHashSet(StringComparer.Ordinal);
+      return this._module.Functions.All(function => {
+        var nodes = IrTree.Nodes(function.Body).ToList();
+        if (nodes.Any(node => node is IrStep { Target: IrFieldLoad { Field: var stepped } } && ReferenceEquals(stepped, field) || node is IrRef { Place: IrFieldLoad { Field: var passed } } && ReferenceEquals(passed, field)))
+          return false;
+
+        var statements = AllStatements(function.Body).ToList();
+        var stores = statements.OfType<IrFieldStore>().Where(store => ReferenceEquals(store.Field, field)).ToList();
+        return stores.Count == 0 || (constructors.Contains(function.Name) && !statements.Any(statement => statement is IrTry) && !nodes.Any(node => node is IrLambda)
+          && stores.All(store => store.Target is IrLocalRef { Local: var own } && own == function.Parameters[0]));
+      });
     }
 
     private static bool Reassigns(IrBlock body, IrLocal local)

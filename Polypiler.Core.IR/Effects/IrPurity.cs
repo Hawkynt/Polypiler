@@ -170,6 +170,9 @@ public static class IrPurity {
     IrBinary binary => !IrOperators.Traps(binary.Op) && !((binary.Left.Type.IsInteger || binary.Left.Type.IsBigInt) && binary.Op is IrBinaryOp.Divide or IrBinaryOp.Remainder),
     IrConvert conversion => conversion.Contract == IrConversion.Wrap && !conversion.Operand.Type.IsFloat,
     IrConditional or IrVariantOf or IrVariantTagOf or IrUnionOf or IrUnionTagOf => true,
+    // A type test, a test for null or none and a reference comparison have a result for every operand: null is no object of any
+    // type, and the test is false for it (#4265).
+    IrTypeTest or IrIsNull or IrIsNone or IrReferenceEquals => true,
     IrVariantValue value => value.IsTested,
     IrUnionValue value => value.IsTested,
     // A bit cast keeps every bit and has a result for every operand (#375); its validated form traps.

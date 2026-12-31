@@ -26,7 +26,11 @@ public static partial class GoEmitter {
         best = direct;
 
       var unsigned = new IrConvert(to, LowBits(operand, operand.Type.Bits switch { 64 => IrType.U64, 32 => IrType.U32, 16 => IrType.U16, _ => IrType.U8 }));
-      return Conversions(unsigned) < Conversions(best) ? unsigned : best;
+      if (Conversions(unsigned) < Conversions(best))
+        best = unsigned;
+
+      // The conversion that is left may be one from further inside, with a computation of its own in it. Each time there are fewer.
+      return best is IrConvert { Contract: IrConversion.Wrap, Operand: { Type.IsInteger: true } inner } left && !ReferenceEquals(inner, operand) && to.Bits <= inner.Type.Bits ? this.Fewest(left) : best;
     }
 
     /// <summary>An expression of a type with the low bits of a value that is no narrower. A checked operation that always fits (#3920) is the one that wraps.</summary>

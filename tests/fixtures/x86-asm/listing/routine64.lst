@@ -1,0 +1,17 @@
+     1                                  bits 64
+     2                                  default_value equ 42
+     3                                  
+     4                                  start:
+     5 00000000 8B448B10                        mov eax, [rbx+rcx*4+0x10]
+     6 00000004 4C8B0520000000                  mov r8, [rel table]
+     7 0000000B 488D3521000000                  lea rsi, [rel table + 8]
+     8 00000012 478B0CDA                        mov r9d, dword [r10+r11*8]
+     9 00000016 408A3424                        mov sil, byte [rsp]
+    10 0000001A 664183C707                      add r15w, 7
+    11 0000001F 486BC22A                        imul rax, rdx, default_value
+    12 00000023 48837DF800                      cmp qword [rbp-8], 0
+    13 00000028 73D6                            jae short start
+    14 0000002A C3                              ret
+    15 0000002B 010000000000000002-     table:  dq 1, 2, 3
+    15 00000034 000000000000000300-
+    15 0000003D 000000000000       

@@ -111,12 +111,23 @@ public sealed class CSharpStaticPropertyTests {
     Assert.That(Views(module), Is.Empty);
   }
 
-  /// <summary>Test design 6: a table used as a whole is one read-only array of the module; its elements are read without a view all the same.</summary>
-  [Test]
-  public void WholeRead_MakesTheTableAnArrayOfTheModule() {
-    var module = AgreesWithDotNet("private static ReadOnlySpan<int> T => [3, 4, 5]; private static int G(ReadOnlySpan<int> t) => t[0]; public static int F(int n) => G(T) + T[n] + T.Length;", "", 0, 2);
-    Assert.That((module.Constants.Count, module.Globals.Single().Name, module.Globals.Single().Mutability), Is.EqualTo((0, "T", IrGlobalMutability.ReadOnly)));
+  /// <summary>Test design 6: a table used as a whole stays a constant, seen through a read-only view there (#4321); its elements are read without one all the same.</summary>
+  [TestCase("private static int G(ReadOnlySpan<int> t) => t[0]; public static int F(int n) => G(T) + T[n] + T.Length;")]
+  [TestCase("public static int F(int n) { var t = T; return t[n] + T[0]; }")]
+  [TestCase("public static int F(int n) => T[1..][n & 1] + T.Length;")]
+  [TestCase("public static int F(int n) => T.ToArray()[n];")]
+  [TestCase("private static readonly int[] Sums = Made(); private static int[] Made() { var a = new int[3]; for (var i = 0; i < 3; ++i) a[i] = T[i] + i; return a; } public static int F(int n) { var t = T; return Sums[n] * 10 + t[n]; }")]
+  public void WholeRead_LeavesTheTableAConstant(string members) {
+    var module = AgreesWithDotNet("private static ReadOnlySpan<int> T => [3, 4, 5]; " + members, "", 0, 2);
+    Assert.That((module.Constants.Single().Name, module.Globals.Any(global => global.Name == "T")), Is.EqualTo(("T", false)));
     Assert.That(Views(module), Has.Length.EqualTo(1));
+  }
+
+  /// <summary>A table of an enum used as a whole, of which the IR has no view, is one read-only array of the module.</summary>
+  [Test]
+  public void WholeRead_OfAnEnum_MakesTheTableAnArrayOfTheModule() {
+    var module = AgreesWithDotNet("private enum E { A, B } private static ReadOnlySpan<E> T => [E.A, E.B, E.A]; private static int G(ReadOnlySpan<E> t) => (int)t[1]; public static int F(int n) => G(T) * 10 + (int)T[n];", "", 0, 2);
+    Assert.That((module.Constants.Count, module.Globals.Single().Name, module.Globals.Single().Mutability), Is.EqualTo((0, "T", IrGlobalMutability.ReadOnly)));
   }
 
   private static IrExpr[] Views(IrModule module)

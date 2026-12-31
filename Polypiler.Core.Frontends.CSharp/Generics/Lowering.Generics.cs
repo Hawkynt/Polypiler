@@ -461,6 +461,7 @@ internal sealed partial class Lowering {
       return null;
 
     var type = this.Map(info.Type, expression);
+    this.RefuseDefault(type, expression);
     if (type.IsString || type.IsArray || type.IsView)
       throw new UnsupportedException(expression, $"default of the type {type}, which is null");
 
@@ -536,6 +537,7 @@ internal sealed partial class Lowering {
 
     var first = this.Value(left);
     var second = this.Value(right!);
+    this.RefuseComparison(first.Type, invocation, $"{method.ContainingType.Name}.{method.Name} on");
     if (second.Type != first.Type || !(this.IsStandIn(first.Type) || (equality ? IrGenerics.Equates(first.Type) : IrGenerics.Orders(first.Type))))
       throw new UnsupportedException(invocation, $"{method.ContainingType.Name}.{method.Name} on {first.Type}");
 

@@ -74,7 +74,15 @@ internal static class CppDecidedConditions {
       switch (statement) {
         case IrIf conditional when written[0] is IrConst condition:
           return (condition.Value != 0 ? conditional.Then : conditional.Else) is { } taken ? this.Spliced(this.Block(taken)) : [];
+        // What the test does besides goes in front of the branch it takes.
+        case IrIf conditional when written[0] is IrBinary test && CppWideRanges.Answer(test) is { } answer:
+          var effects = new[] { test.Left, test.Right }.Where(operand => !IrPurity.IsPure(operand)).Select(operand => new IrExprStmt(operand) { Origins = statement.Origins });
+          return [.. effects, .. (answer ? conditional.Then : conditional.Else) is { } reached ? this.Spliced(this.Block(reached)) : []];
         case IrWhile or IrFor when written[0] is IrConst { Value: 0 }:
+          return [];
+        // What a decided choice leaves of it, x = x !== undefined ? x : 0, does nothing; a volatile store releases.
+        case IrAssign assign when written[0] is IrLocalRef { Local: var kept } && kept == assign.Local:
+        case IrGlobalAssign store when written[0] is IrGlobalRef { Global: { IsVolatile: false } held } && held == store.Global:
           return [];
       }
 

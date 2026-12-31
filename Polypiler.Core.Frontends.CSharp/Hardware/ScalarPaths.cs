@@ -14,11 +14,12 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// <c>Vector256.IsHardwareAccelerated</c> and <c>Bmi2.IsSupported</c> answer <c>false</c>. The arms such a
 /// question never lets run, and the methods and tables they alone use, are overwritten with blanks before
 /// anything is lowered: no line or column moves, and what is left is compiled as any source is.
+/// <c>BitConverter.IsLittleEndian</c> (#4318) is such a question too, answered with <c>true</c>.
 /// </summary>
 internal static class ScalarPaths {
 
-  /// <summary>Whether a text may ask what instructions the machine has.</summary>
-  private static bool MayAsk(string text) => text.Contains("IsHardwareAccelerated", StringComparison.Ordinal) || text.Contains("IsSupported", StringComparison.Ordinal);
+  /// <summary>Whether a text may ask what the machine is.</summary>
+  private static bool MayAsk(string text) => text.Contains("IsHardwareAccelerated", StringComparison.Ordinal) || text.Contains("IsSupported", StringComparison.Ordinal) || text.Contains("IsLittleEndian", StringComparison.Ordinal);
 
   /// <summary>
   /// The compilation without the code that needs vector instructions, or the same one where it asks for none
@@ -91,6 +92,7 @@ internal static class ScalarPaths {
       PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalNotExpression } not => !this.Answer(model, not.Operand),
       BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalAndExpression } both => this.Answer(model, both, false),
       BinaryExpressionSyntax { RawKind: (int)SyntaxKind.LogicalOrExpression } either => this.Answer(model, either, true),
+      MemberAccessExpressionSyntax or IdentifierNameSyntax when model.GetSymbolInfo(condition).Symbol is IFieldSymbol { Name: "IsLittleEndian", ContainingType: { Name: "BitConverter", ContainingNamespace.Name: "System" } } => true,
       MemberAccessExpressionSyntax or IdentifierNameSyntax when model.GetSymbolInfo(condition).Symbol is IPropertySymbol { IsStatic: true, Type.SpecialType: SpecialType.System_Boolean } property => this.Answer(property),
       _ => null
     };
