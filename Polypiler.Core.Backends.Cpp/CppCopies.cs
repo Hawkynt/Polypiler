@@ -106,10 +106,10 @@ internal abstract class CppCopies : CppMapper {
       }
 
       module = this.Look(module);
-      var called = module.Functions.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrCall>().Where(call => call.Function != function.Name)).Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
+      var called = Called(module);
       var useless = this._names.Where(pair => !called.Contains(pair.Value) || !this.IsUseful(module.Functions.Single(function => function.Name == pair.Value))).Select(pair => pair.Key).ToList();
       if (useless.Count == 0)
-        return this._inner.Count == 0 ? module : module with { Functions = [.. module.Functions.Where(function => !this._inner.Contains(function.Name) || called.Contains(function.Name))] };
+        return this.WithoutEmptied(module);
 
       if (this.TellsCallsApart && this.TellApart(useless))
         continue;
@@ -117,6 +117,24 @@ internal abstract class CppCopies : CppMapper {
       this.Drop(useless);
     }
   }
+
+  /// <summary>The module without the functions only the module calls whose calls all went to their copies, and without those only such a function called.</summary>
+  private IrModule WithoutEmptied(IrModule module) {
+    while (this._inner.Count > 0) {
+      var called = Called(module);
+      var kept = module.Functions.Where(function => !this._inner.Contains(function.Name) || called.Contains(function.Name)).ToList();
+      if (kept.Count == module.Functions.Count)
+        break;
+
+      module = module with { Functions = kept };
+    }
+
+    return module;
+  }
+
+  /// <summary>The names of the functions that another one calls.</summary>
+  private static HashSet<string> Called(IrModule module)
+    => module.Functions.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrCall>().Where(call => call.Function != function.Name)).Select(call => call.Function).ToHashSet(StringComparer.Ordinal);
 
   private void Drop(IEnumerable<string> functions) {
     this.Name([.. this._names.Keys.Except(functions)]);

@@ -26,8 +26,12 @@ internal sealed class CppIntegerRemainders : CppMapper {
   /// <summary>Whether something in the module may tell the trap of a division by 0 from that of a conversion: it asks for a class of the library.</summary>
   private readonly bool _asks;
 
+  /// <summary>What is known not to be <c>null</c>, asked only where a field or a length of an object is compared.</summary>
+  private readonly Lazy<CppPresence> _presence;
+
   private CppIntegerRemainders(IrModule module) {
     this._ranges = new(module);
+    this._presence = new(() => new(module, new HashSet<IrLocal>()));
     this._asks = module.Functions.Any(function => {
       var nodes = IrTree.Nodes(function.Body).ToList();
       return nodes.Any(node => node switch { IrTypeTest test => IsAsked(test.Target.ClassType), IrCast cast => IsAsked(cast.Type.ClassType), _ => false })
@@ -57,7 +61,15 @@ internal sealed class CppIntegerRemainders : CppMapper {
     // Inside of another operator a division would trap ahead of what stands behind it.
     IrConvert { Contract: IrConversion.Trap } => tree.IsDefined || (!this._asks && (tree.IsDefinedInside || IrPurity.IsSideEffectFree(reader))),
     IrConvert conversion => tree.IsDefined && ValueRange.Of(conversion.Type).Covers(tree.Value),
-    _ => tree.IsDefined || (tree.IsDefinedInside && Divisor(reader) is { } divisor && IrTree.Nodes(divisor).Count() <= Repeated && IrPurity.IsPure(reader))
+    _ => tree.IsDefined || (tree.IsDefinedInside && Divisor(reader) is { } divisor && IrTree.Nodes(divisor).Count() <= Repeated && this.IsTotal(reader))
+  };
+
+  /// <summary>Whether reading an expression changes nothing and never traps where it stands, so that a test may come ahead of it: a field and a length are read of an object known not to be <c>null</c> (#4460).</summary>
+  private bool IsTotal(IrExpr expression) => expression switch {
+    IrFieldLoad { Target: { Type.IsObject: true } target } => this._presence.Value.Holds(target) && this.IsTotal(target),
+    IrArrayLength { Array: var array } => this._presence.Value.Holds(array) && this.IsTotal(array),
+    IrCollection { Op: IrCollectionOp.ListCount, Arguments: [var list] } => this._presence.Value.Holds(list) && this.IsTotal(list),
+    _ => IrPurity.IsSideEffectFreeNode(expression) && IrPurity.IsTrapFreeNode(expression) && IrTree.Operands(expression).All(this.IsTotal)
   };
 
   /// <summary>The integer a remainder compared for equality is by; <see langword="null"/> for any other expression.</summary>

@@ -70,8 +70,13 @@ public sealed class CppProfileAndApiTests {
 
   [Test]
   public void CheckAndEmit_UnsupportedType_ReportsPLY1451() {
-    var x = L("x", IrType.Variant);
-    var fn = Function("any", IrType.Variant, [x], new IrReturn(R(x)));
+    // A class of a library that has no C++ class.
+    var library = new IrClassType("Library") { IsLibrary = true };
+    library.Inherit(null, []);
+    library.Define([]);
+    library.DefineMembers([], [], [], []);
+    var x = L("x", IrType.Object(library));
+    var fn = Function("any", x.Type, [x], new IrReturn(R(x)));
     var mod = new IrModule("Any", [fn]);
 
     var problems = CppEmitter.Check(mod, CppProfile.Cpp20);

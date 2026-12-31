@@ -28,8 +28,14 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
   private readonly List<Diagnostic> _diagnostics = [];
 
-  /// <summary>The names the file imports.</summary>
+  /// <summary>The names the files import.</summary>
   private IReadOnlyList<string> _imports = [];
+
+  /// <summary>The scope of the imports of each source: the nested types its imports name, by their simple names (#4320).</summary>
+  private IReadOnlyList<Container> _importScopes = [];
+
+  /// <summary>The source of what is being lowered, whose imports its names are read with.</summary>
+  private int _source;
 
   /// <summary>The name of the module: the file's, with <c>Kt</c> after it where a class of the file has it, as Kotlin names the class of a file.</summary>
   private string _moduleName = moduleName;
@@ -116,7 +122,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// <param name="parsed">The parsed files, in the order of the names the lowerer has.</param>
   /// <returns>The module; meaningful only where <see cref="Diagnostics"/> is empty.</returns>
   public IrModule Lower(IReadOnlyList<KFile> parsed) {
-    parsed = this.Innered(Closeables([.. parsed.Select(Undelegated).Select(this.Singled)]));
+    // The objects with supertypes are read last: their classes are known by reference, which the rewriting of inner classes copies.
+    parsed = Closeables([.. this.Innered(this.WithSaxExceptions([.. parsed.Select(Undelegated)])).Select(this.Singled)]);
     this.FindUnorderedHashes(parsed);
     foreach (var file in parsed)
       foreach (var declaration in file.Declarations)
@@ -136,6 +143,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this._reserved.TryAdd(property, this.TakeName(property.Name));
 
     this.DeclareTypes(kotlin.Declarations, this._file);
+    this._importScopes = [.. parsed.Select(this.ImportScope)];
     this.DeclareLocalClasses(kotlin.Declarations, this._file);
     this.DeclareInstances(instances ?? []);
     this.Inherit(this._file);
@@ -147,6 +155,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this.DeclareFunctions(container);
 
     this.Implement(this._file);
+    this.CheckDeclaredKeys();
     this.DeclareSingletons(this._file);
     this.MakeSingletons();
 
@@ -164,7 +173,8 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
     this.PlanDefaults();
     this.DefineMembers(this._file);
     var signatures = this.AllContainers(this._file).SelectMany(container => container.Functions.Values.Concat(container.Methods.Values).SelectMany(overloads => overloads)
-      .Concat(container.Constructor is { } constructor ? [constructor] : [])).Concat(this._bodies)
+      // A class refused after the type of a field needed its constructor has one, but not the fields it stores into.
+      .Concat(container is { Constructor: { } constructor, Failed: false } ? [constructor] : [])).Concat(this._bodies)
       .Concat(this._extensions.Values.SelectMany(overloads => overloads)).Concat(this._extensionProperties.Values.SelectMany(overloads => overloads))
       // An object expression declares its class while a function is lowered, and lowers its members then.
       .ToList();
@@ -188,11 +198,23 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
 
   /// <summary>Runs a step of the lowering, a refusal reported where it stands.</summary>
   private void Guard(KNode node, Action step) {
+    var outer = this.EnterSource(node);
     try {
       step();
     } catch (KotlinRefusal refusal) {
       this.Report(refusal.Descriptor, refusal.At, refusal.Message);
+    } finally {
+      this._source = outer;
     }
+  }
+
+  /// <summary>Makes the source a node's names are read in the current one; one the lowering made without a position stays in the source around it.</summary>
+  /// <returns>The source before, for the caller to put back.</returns>
+  private int EnterSource(KNode node) {
+    var outer = this._source;
+    var named = ((node as KExpressionStatement)?.Expression ?? node) is KCall call ? call.Callee.NamedIn : node.NamedIn;
+    this._source = named ?? (node.At.Line > 0 ? node.At.Source : outer);
+    return outer;
   }
 
   /// <summary>A name of the IR no function, constant or global of the module has yet.</summary>
@@ -380,6 +402,16 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// scope of its own. An expression body is the return of its value.
   /// </summary>
   private IrFunction LowerFunction(Signature signature) {
+    var outer = this.EnterSource(signature.Declaration);
+    try {
+      return this.LowerBody(signature);
+    } finally {
+      this._source = outer;
+    }
+  }
+
+  /// <summary>A function lowered in the source it is declared in.</summary>
+  private IrFunction LowerBody(Signature signature) {
     var function = signature.Declaration;
     var (parameters, own) = this.BindFunction(signature);
     var copied = this._copies.ToList();
@@ -435,11 +467,20 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this.Aside(() => {
         this.BindFunction(signature);
         type = this.Probe(() => {
-          var value = this.Expression(function.Expression!, null);
-          if (this.IsChar(value))
-            this._charResults.Add(signature);
+          // The body that is the name Unit is lowered where its value is dropped, so a declaration of
+          // that name answers first; what no declaration answers stands for Unit.
+          var unit = function.Expression is KName { Name: "Unit" };
+          var dropping = this._dropping;
+          this._dropping = unit;
+          try {
+            var value = this.Expression(function.Expression!, null);
+            if (this.IsChar(value))
+              this._charResults.Add(signature);
 
-          return value.Type;
+            return unit && ReferenceEquals(value, Unit) ? IrType.Void : value.Type;
+          } finally {
+            this._dropping = dropping;
+          }
         });
       });
       return type;

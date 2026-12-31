@@ -99,8 +99,10 @@ where either
   and quotients of such, and what a counted loop gathers, eight times `value = value << 8 | next`; or
 - every read needs their low 64 bits alone, the closure of the mask form, also through another such place.
 
-A shift to the right needs the whole number, so its operand is a word or stays `PlyBigInt`. The round of
-SHA-512 as Cipher writes it, before and after:
+A shift to the right by at most `k` needs `k` bits more than its result ([#4477](https://github.com/Hawkynt/Polypiler/issues/4477)): `(x >> 8n) & 0xFFFFFFFFn` reads
+40 bits of `x`, a word is enough; `(x >> 33n) & 0xFFFFFFFFn` reads 65, `x` stays `PlyBigInt`, as it does where the
+count is not bounded. A constant, a mask, the counter of a loop and the constants every call gives a parameter bound
+a count, and so does a remainder by a constant ([#4487](https://github.com/Hawkynt/Polypiler/issues/4487)): `(i % 8) * 8` is at most 56. The round of SHA-512 as Cipher writes it, before and after:
 
 ```cpp
 PlyBigInt s1 = xor_n(xor_n(rot_r64n(e, 14), rot_r64n(e, 18)), rot_r64n(e, 41));
@@ -113,6 +115,19 @@ std::uint64_t temp2 = s0 + maj;
 ```
 
 `x >> n | x << 64 - n` in `rot_r64n` is `std::rotr(x, n)`. `--opt none` and `--disable-opt O0062` switch it off.
+
+A variable is judged in parts ([#4478](https://github.com/Hawkynt/Polypiler/issues/4478)): writes that reach a common read, through branches and loops, are one part
+(the webs of Chaitin, SIGPLAN 1982). The parts that are words become one variable, the others keep the name:
+
+```cpp
+PlyBigInt x = PlyBigInt(static_cast<std::int64_t>(n)) * ply_big_value;
+std::uint32_t high = static_cast<std::uint32_t>((x >> 64).low() & 4294967295ULL);
+std::uint64_t x_2 = static_cast<std::uint64_t>((x.low() ^ 4660ULL) & 18446744073709551615ULL);
+x_2 = static_cast<std::uint64_t>((x_2 ^ (x_2 >> 29)) & 18446744073709551615ULL);
+```
+
+A variable stays whole where a closure, a `try` or a `switch` names it, where a wide value comes around the loop to
+its first read, and where each read of the word would only make a `PlyBigInt` of it again.
 
 The same rules hold for more places than variables
 ([#3748](https://github.com/Hawkynt/Polypiler/issues/3748)):

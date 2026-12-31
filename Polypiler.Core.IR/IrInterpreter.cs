@@ -799,6 +799,9 @@ public static partial class IrInterpreter {
             return RegexOperations.Evaluate(arguments);
           if (intrinsic.Op == IrIntrinsicOp.RegexExec)
             return RegexRuntime.Exec((string)arguments[0], (string)arguments[1], (int)(long)arguments[2]);
+          // The parent of the document node is the one result of XML that is none.
+          if (IrXml.IsXml(intrinsic.Op))
+            return XmlRuntime.Evaluate(intrinsic.Op, arguments) ?? Absent.Of(IrMissing.None);
           if (IntegerOperations.Evaluates(intrinsic))
             return IntegerOperations.Evaluate(intrinsic, arguments);
           if (FloatOperationTable.TryEvaluate(intrinsic.Op, arguments, out var computed))

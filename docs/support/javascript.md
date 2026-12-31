@@ -745,7 +745,10 @@ and a call through the base class stays where no object of the hiding class can 
 refused at the call where one can (#2371);
 `++` and `--` of a local JSDoc states an integer are `x += 1` and `x -= 1`,
 checked (#2394);
-the counter of a `for` loop whose test bounds it by an int32 and that only the update writes is an `int32` (#2398);
+the counter of a `for` loop whose test bounds it by an int32 and that only the update writes is an `int32` (#2398),
+and so is one stepped by `++` up to the length of an array wherever the array lives,
+an array variable of the module as much as a constant table,
+whatever the body does to the array (#3844);
 test vectors written as object literals of different keys are objects of the classes made for their own keys (#2406);
 an array that grows after it passed through a setter,
 a field,
@@ -939,6 +942,18 @@ truth,
 text and `typeof` take either by the mathematical values,
 a string as StringToBigInt reads it,
 while a place only BigInts and Numbers reach stays their union (#4184);
+a variant's `length`,
+index and string methods are its string's,
+with `undefined` for the members of another kind and the `TypeError` of a method of one or of a member of `undefined` or `null`,
+and `toString` is the text of any kind;
+an Array a string and a Number reach holds variants,
+a literal of both kinds and a table's row too,
+read as `undefined` past the end,
+at a fraction and at a NaN,
+and one made of a length or grown by its length holds `undefined` until something is stored there,
+but one a callee stores the other kind into,
+`indexOf` and `includes` of one,
+and `++` of an element but as a statement on a list stay refused by name (#4185);
 a typed array made of a literal with spread elements joins the parts and converts each element,
 one made of an array that is `null` or `undefined` is empty,
 and a parameter handed only to a function that reads it is one its function only reads (#2756);

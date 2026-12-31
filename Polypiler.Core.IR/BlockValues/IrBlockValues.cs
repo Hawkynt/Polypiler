@@ -54,7 +54,7 @@ public static class IrBlockValues {
     if (!Holds(function))
       return function;
 
-    var lowering = new Lowering(forms);
+    var lowering = new Lowering(forms, Shared(function.Body));
     var body = lowering.Block(function.Body);
     return function with { Locals = [.. function.Locals.Concat(lowering.Spills).Where(local => !lowering.Moved.Contains(local))], Body = body };
   }
@@ -100,6 +100,28 @@ public static class IrBlockValues {
     return own.OfType<IrLocal>().Concat(inner.SelectMany(Written));
   }
 
+  /// <summary>
+  /// The variables a statement run in front of an operand may change while the operand holds its old value: those it
+  /// assigns or declares, those an expression of it assigns, and those a lambda in it writes (#4303).
+  /// </summary>
+  private static IEnumerable<IrLocal> Changed(IrStmt statement) => Written(statement).Concat(IrTree.Nodes(statement).SelectMany(node => node switch {
+    IrBind bind => [bind.Local],
+    IrStep { Target: IrLocalRef target } => [target.Local],
+    IrBlockValue block => Written(block.Body),
+    IrLambda lambda => Written(lambda.Body),
+    _ => (IEnumerable<IrLocal>)[]
+  }));
+
+  /// <summary>
+  /// The variables of a body that a call or a store through a reference may change without naming them: those a lambda
+  /// captures and writes, and those a reference is taken of.
+  /// </summary>
+  private static HashSet<IrLocal> Shared(IrBlock body) => [.. IrTree.Nodes(body).SelectMany(node => node switch {
+    IrLambda lambda => Changed(lambda.Body).Intersect(lambda.Captures),
+    IrRef { Place: IrLocalRef place } => [place.Local],
+    _ => (IEnumerable<IrLocal>)[]
+  })];
+
   /// <summary>One refusal per function of a module that still holds a block value, which the target named has no form for.</summary>
   /// <param name="module">The module, as legalization left it.</param>
   /// <param name="target">The name of the target language.</param>
@@ -138,7 +160,7 @@ public static class IrBlockValues {
     _ => false
   };
 
-  private sealed class Lowering(IrBlockValueForms forms) {
+  private sealed class Lowering(IrBlockValueForms forms, HashSet<IrLocal> shared) {
 
     /// <summary>The locals the bodies made lambdas declare, which are no longer the function's.</summary>
     public HashSet<IrLocal> Moved { get; } = [];
@@ -175,7 +197,7 @@ public static class IrBlockValues {
         for (var index = 1; index < expressions.Count; ++index) {
           var front = new List<IrStmt>();
           var hoisted = this.Hoisted(expressions[index], front);
-          var written = front.SelectMany(Written).ToHashSet();
+          var written = this.ChangedBy(front);
           if (!expressions.Take(index).All(operand => Stable(operand, written)))
             break;
 
@@ -187,6 +209,9 @@ public static class IrBlockValues {
       var blocks = IrTree.Blocks(statement).Select(this.Block).ToList();
       into.Add(IrTree.With(statement, [.. expressions.Select(this.Expression)], blocks));
     }
+
+    /// <summary>The variables statements run in front may change: none where there are none.</summary>
+    private HashSet<IrLocal> ChangedBy(List<IrStmt> front) => front.Count == 0 ? [] : [.. shared, .. front.SelectMany(Changed)];
 
     /// <summary>Whether an operand is a constant or reads a variable the statements run in front of it do not write.</summary>
     private static bool Stable(IrExpr operand, HashSet<IrLocal> written) => operand switch {
@@ -225,7 +250,7 @@ public static class IrBlockValues {
           continue;
         }
 
-        var written = front.SelectMany(Written).ToHashSet();
+        var written = this.ChangedBy(front);
         var held = Enumerable.Range(0, index).Where(before => !Stable(hoisted[before], written)).ToList();
         if (held.Any(before => hoisted[before] is IrRef))
           break;
@@ -245,10 +270,17 @@ public static class IrBlockValues {
     }
 
     /// <summary>
-    /// Whether a node evaluates all its operands, left to right, before it does anything else: a call of a
-    /// function value checks its callee only after its arguments (#3744).
+    /// Whether a node evaluates all its operands, left to right, before it does anything else: a call, a construction, an
+    /// operator other than <c>&amp;&amp;</c> and <c>||</c>, a concatenation (#4303), and a call of a function value, which
+    /// checks its callee only after its arguments (#3744). A method of a struct is not, as a
+    /// temporary of its receiver would be a copy the method changes.
     /// </summary>
-    private static bool Ordered(IrExpr expression) => expression is IrCall or IrNew or IrStructNew or IrCollection or IrInvoke or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf };
+    private static bool Ordered(IrExpr expression) => expression switch {
+      IrCall or IrNew or IrStructNew or IrCollection or IrInvoke or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf or IrIntrinsicOp.StrConcat } => true,
+      IrMethodCall call => call.Target is not { Type.IsStruct: true },
+      IrBinary binary => binary.Op is not (IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr),
+      _ => false
+    };
 
     /// <summary>An expression whose block values are calls of lambdas, and whose lambdas hold none.</summary>
     private IrExpr Expression(IrExpr expression) {

@@ -287,6 +287,55 @@ public sealed class IrBlockValueTests {
   }
 
   /// <summary>
+  /// #4303: an operator and a concatenation evaluate both operands, left to right: the block value of the right one runs
+  /// in front of the statement, after a temporary holds the left one; under <c>&amp;&amp;</c> it stays where it is.
+  /// </summary>
+  [Test]
+  public void BlockValue_AfterTheLeftOperandOfAnOperator_RunsInFront_AfterATemporaryOfIt() {
+    var sum = Module([T], new IrAssign(Y, Add(new IrBinary(IrBinaryOp.Multiply, R(X), I(1)), PostIncrement())));
+    var lowered = Lowered(sum, 610, 610);
+    Assert.That(IrTree.Nodes(F(lowered).Body).OfType<IrLambda>(), Is.Empty);
+    Assert.That(F(lowered).Locals.Select(local => local.Name), Does.Contain("$spill0"));
+    var s = new IrLocal("s", IrType.String);
+    IrExpr Unit(IrExpr code) => new IrIntrinsic(IrIntrinsicOp.StrFromCodeUnit, IrType.String, [new IrConvert(IrType.U16, Add(code, I(60)), IrConversion.Wrap)]);
+    var text = new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [Unit(R(X)), Unit(PostIncrement())]);
+    var first = new IrConvert(IrType.I32, new IrIntrinsic(IrIntrinsicOp.StrCodeUnitAt, IrType.U16, [R(s), I(0)]), IrConversion.Wrap);
+    var concatenated = Module([T, s], new IrDeclare(s, text), new IrAssign(Y, first));
+    Assert.That(IrTree.Nodes(F(Lowered(concatenated, 665, 665)).Body).OfType<IrLambda>(), Is.Empty);
+    var both = Module([T], new IrAssign(Y, new IrConditional(new IrBinary(IrBinaryOp.LogicalAnd, R(Flag), new IrBinary(IrBinaryOp.Equal, PostIncrement(), I(5))), I(1), I(0))));
+    Assert.That(IrTree.Nodes(F(Lowered(both, 601, 500)).Body).OfType<IrLambda>(), Has.Exactly(1).Items);
+  }
+
+  /// <summary>
+  /// #4303: a variable the statements in front change without naming it - in a lambda they call, through a reference or
+  /// in an expression of theirs - is held in a temporary like one they assign: x + (step(), x) with step = () =&gt; x = x + 1.
+  /// </summary>
+  [TestCase("lambda")]
+  [TestCase("reference")]
+  [TestCase("bind")]
+  [TestCase("step")]
+  [TestCase("nested")]
+  public void BlockValue_AfterAVariableItsBodyChangesWithoutAssigningIt_RunsInFront_AfterATemporaryOfIt(string how) {
+    var step = new IrLocal("step", IrType.Function(IrType.I32));
+    var place = new IrLocal("place", IrType.I32) { Mode = IrLocalMode.Ref };
+    var increment = Add(R(X), I(1));
+    var lambda = IrLambda.Of([], IrType.I32, [], new IrBlock([new IrAssign(X, increment), new IrReturn(R(X))]));
+    IrExpr change = how switch {
+      "lambda" => new IrInvoke(IrType.I32, R(step), []),
+      "bind" => new IrBind(X, increment),
+      "step" => new IrStep(R(X), true, false, false),
+      "nested" => new IrConditional(R(Flag), new IrBlockValue(new IrBlock([new IrAssign(X, increment)]), R(X)), new IrBind(X, increment)),
+      _ => I(0)
+    };
+    IrStmt body = how == "reference" ? new IrRefStore(place, increment) : new IrExprStmt(change);
+    IrStmt[] declared = how switch { "lambda" => [new IrDeclare(step, lambda)], "reference" => [new IrDeclare(place, new IrRef(R(X)))], _ => [] };
+    var module = Module(how switch { "lambda" => [step], "reference" => [place], _ => [] },
+      [.. declared, new IrAssign(Y, Add(R(X), new IrBlockValue(new IrBlock([body]), R(X))))]);
+    var lowered = Lowered(module, 611, 611);
+    Assert.That(F(lowered).Locals.Select(local => local.Name), Does.Contain("$spill0"));
+  }
+
+  /// <summary>
   /// #3744: a call of a function value evaluates its callee and then its arguments, left to right, before
   /// it checks the callee: a block value in an argument runs in front, after the callee, which is held in
   /// a temporary when the body writes the variable it reads (f(x++), then f(f = g, x++)).

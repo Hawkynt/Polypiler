@@ -101,7 +101,7 @@ internal sealed partial class Lowering {
     return parameter.ExplicitDefaultValue switch {
       string text when type.IsString => new IrStrConst(text),
       null when type.IsOptional => new IrNone(type),
-      null when type.IsObject || type.IsArray || type.Kind == IrTypeKind.Function => new IrNull(type),
+      null when type.IsObject || type.IsArray || type.IsString || type.Kind == IrTypeKind.Function => new IrNull(type),
       null when type.IsView || type.IsMemory => EmptyView(type),
       not (null or string) and var value when !type.IsOptional => new IrConst(type, Carried(value)),
       _ => throw new UnsupportedException(node, $"a default parameter value of the type {parameter.Type.ToDisplayString()}")

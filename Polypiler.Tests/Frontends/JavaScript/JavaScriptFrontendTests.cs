@@ -592,7 +592,7 @@ public sealed class JavaScriptFrontendTests {
   [TestCase("const m = new WeakMap(); return a;", "new WeakMap")]
   [TestCase("const m = new a.b(); return a;", "new a.b")]
   [TestCase("return [1, ...t].length;", "a spread of boolean")]
-  [TestCase("return [1, true].length;", "boolean where float64 is expected")]
+  [TestCase("return [1, new Uint8Array(1)].length;", "uint8[] where float64 is expected")]
   [TestCase("const [x = 1] = d; return 1;", "a default in a destructuring")]
   [TestCase("const [x] = t; return 1;", "a destructuring of boolean")]
   [TestCase("var x = 1; { var x = 2; } return x;", "a second declaration of x")]
