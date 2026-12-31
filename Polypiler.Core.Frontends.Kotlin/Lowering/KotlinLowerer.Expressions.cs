@@ -299,6 +299,11 @@ internal sealed partial class KotlinLowerer {
     if (this.Implicit(name.Name, name) is { } through)
       return this.Member(through);
 
+    // Unit where a function or a lambda gives nothing stands where its value is dropped; one that is
+    // kept - stored, compared, printed, gathered - is no value of the imported subset.
+    if (name.Name == "Unit")
+      return this._dropping ? Unit : throw Refuse(KotlinFrontend.Function, name, "Unit as a value is outside the imported subset");
+
     throw Refuse(KotlinFrontend.Function, name, $"the name '{name.Name}' is not declared");
   }
 
@@ -309,6 +314,10 @@ internal sealed partial class KotlinLowerer {
   /// an array, the length of a string, the code of a character, the last index.
   /// </summary>
   private IrExpr Member(KMember member) {
+    // kotlin.Unit written out in full: a value of Unit that is kept is refused as one, not as an undeclared name.
+    if (member.Receiver is KName { Name: "kotlin" } && member.Name == "Unit")
+      throw Refuse(KotlinFrontend.Function, member, "Unit as a value is outside the imported subset");
+
     if (member.Safe)
       return this.Safe(member.Receiver, receiver => member with { Receiver = receiver, Safe = false }, null);
 
