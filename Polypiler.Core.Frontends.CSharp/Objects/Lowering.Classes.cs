@@ -237,10 +237,13 @@ internal sealed partial class Lowering {
         throw new UnsupportedException(member.TypeParameterList, "a generic method");
 
       var methodSymbol = model.GetDeclaredSymbol(member)!;
-      if (IsLoose(methodSymbol)) {
+      if (this.IsLoose(methodSymbol)) {
         this.Loose(member, methodSymbol, declared);
         continue;
       }
+
+      if (MayBeLoose(methodSymbol) && !IsOfInterface(methodSymbol))
+        throw new UnsupportedException(member, $"the {(methodSymbol.DeclaredAccessibility == Accessibility.Public ? "public" : "protected")} method {methodSymbol.Name}, which takes a parameter by reference and which nothing in the source calls");
 
       var method = this.Dispatched(methodSymbol, member, new IrMethod(MemberNames.Of(methodSymbol), names.Next(MemberNames.Of(methodSymbol)), methodSymbol.IsStatic) {
         Visibility = methodSymbol.ExplicitInterfaceImplementations.Length > 0 ? IrVisibility.Public : this.VisibilityOf(methodSymbol)
@@ -352,7 +355,7 @@ internal sealed partial class Lowering {
       throw new UnsupportedException(node, $"a field of the type {type.ToDisplayString()} in a record, which compares it");
 
     this.RefuseCompared(mapped, node);
-    return mapped.IsString && this.IsCompared(node) || mapped.Element is { IsNumeric: false } element && !(mapped.IsArray && element == IrType.Bool) && !(mapped.IsCollection && !this.IsCompared(node)) && !this.IsStandIn(element) && !IsRow(element) && !(this.IsHeldValue(element) && !this.IsCompared(node)) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
+    return mapped.IsString && this.IsCompared(node) || mapped.Element is { IsNumeric: false } element && !(mapped.IsArray && element == IrType.Bool) && !(mapped.IsCollection && !this.IsCompared(node)) && !this.IsStandIn(element) && !IsRow(element) && !(element.IsObject && !this.IsCompared(node)) ? throw new UnsupportedException(node, $"a field of the type {mapped}") : mapped;
   }
 
   /// <summary>Refuses a field of a record of a type whose values not every target compares as .NET does (#3898): rows, truth values, functions, structs that may be missing (#4231).</summary>

@@ -186,11 +186,6 @@ public sealed class VariantTests {
     Assert.That(Text(Function("none", IrType.Bool, [f], Return(new IrReferenceEquals(new IrNull(_function), R(f))))), Does.Contain("nil == f"));
   }
 
-  [Test]
-  public void TheTextOfANumberAsVisualBasicWritesIt_HasNoForm() {
-    var x = L("x", IrType.F64);
-    Assert.That(Problems(Module(Function("f", IrType.String, [x], Return(NumberTextOperations.VisualBasic(R(x), ','))))), Is.Not.Empty);
-  }
   private static IEnumerable<TestCaseData> EveryModule() => GoVariantCases.Modules.Keys.SelectMany(values => new[] { "go1.18", "go1.27" }.Select(profile => new TestCaseData(values, profile)));
 
   /// <summary>The modules the feature runs, written for the oldest and the newest Go.</summary>

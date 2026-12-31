@@ -168,6 +168,29 @@ public sealed class DecidedConditionTests {
     Assert.That(Folded(new IrTry(Block(Set(1)), [new IrCatch(IrExceptionClass.Exception, null, null, Block(new IrIf(_yes, Block(new IrRethrow()), null), Set(2)))], null)).Statements.Cast<IrTry>().Single().Catches[0].Body.Statements, Has.Count.EqualTo(1));
   });
 
+  // #4562: go vet reports what stands behind a statement that leaves, whoever wrote it.
+  [Test]
+  public void WhatStandsBehindAnEnd_IsNotWritten() => Assert.Multiple(() => {
+    var thrown = new IrThrow(new IrNull(IrType.Object(IrExceptionClass.Exception)));
+    var both = new IrIf(R(_t), Block(new IrReturn(I(1))), Block(Block(thrown)));
+    foreach (IrStmt leaving in new IrStmt[] { thrown, new IrReturn(I(1)), Block(thrown), both })
+      Assert.That(Folded(leaving, Set(2), _end).Statements, Is.EqualTo(new[] { leaving }));
+    foreach (IrStmt leaving in new IrStmt[] { new IrBreak(), new IrContinue() })
+      Assert.That(((IrWhile)Folded(new IrWhile(R(_t), Block(leaving, Set(2))), _end).Statements[0]).Body.Statements, Is.EqualTo(new[] { leaving }));
+    Assert.That(Folded(new IrIf(R(_t), Block(thrown), null), Set(2), _end).Statements, Has.Count.EqualTo(3), "one way goes on");
+    var last = Module(IrType.I32, Set(1), thrown);
+    Assert.That(GoDecidedConditions.Run(last), Is.SameAs(last));
+  });
+
+  [Test]
+  public void AYieldBehindAnEnd_StillMakesAnIterator() => Assert.Multiple(() => {
+    var thrown = new IrThrow(new IrNull(IrType.Object(IrExceptionClass.Exception)));
+    foreach (IrStmt yielding in new IrStmt[] { new IrYield(R(_x)), new IrYieldBreak(), Block(new IrYield(R(_x))), new IrWhile(R(_t), Block(new IrIf(R(_t), Block(new IrYield(R(_x))), null))) }) {
+      var module = new IrModule("M", [Function("f", IrType.Sequence(IrType.I32, true), [_x, _t], thrown, yielding)]);
+      Assert.That(GoDecidedConditions.Run(module), Is.SameAs(module));
+    }
+  });
+
   [Test]
   public void ALoopThatNeverRuns_IsLeftOut_OneThatAlwaysDoesStays() => Assert.Multiple(() => {
     Assert.That(Text(new IrWhile(_no, Block(Set(1))), _end), Is.EqualTo("\treturn x"));

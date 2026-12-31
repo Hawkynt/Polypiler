@@ -108,8 +108,11 @@ holds an object.
 | `record R(int A) { public int A { get; init; } = A & 7; }`, a member written out in place of a positional parameter (#3608) | a member like any other, whose initializer reads the parameter | supported |
 | `required` properties and fields (#3608) | members as without it: the C# compiler has checked every `new`, and the C# that is written does not repeat the modifier | supported |
 | instance and static methods, overloads | `IrMethod`s (overloads share the name); the function of each further one is `Class.Get2`, with the first number that names no other member of the class (#3070) | supported |
-| a `private` or `internal` method, static or not, with a `ref`, `out` or `in` parameter (#3702) | a function of the module, `Cpu_Step`, that takes the object first, and no `IrMethod`; the members and private types it uses are `Internal` ([storage references](storage-references.md#frontends-and-backends)) | supported |
-| such a method called on another object than `this`; a `public`, `protected`, virtual or overriding method, one of an interface or of a generic class, and a constructor with such a parameter (#2150) | - | `PLY1002`: "a call on another object than this of M, which takes a parameter by reference", `ref`, `out`, `in` |
+| a method, static or not, with a `ref`, `out` or `in` parameter that is `private` or `internal` (#3702), or that a member of the source other than itself calls (#4471) | a function of the module, `Cpu_Step`, that takes the object first, and no `IrMethod`; no other module sees it, which the caveat `cs-method-by-reference` says of a `public` or `protected` one; the members and private types it uses are `Internal` ([storage references](storage-references.md#frontends-and-backends)) | supported |
+| `o.M(ref x)` of such a method (#4471) | the call of the function with `o` first; where `o` is `null` the function traps before it does anything, by the field of the object it reads first or by a test in front of its body | supported |
+| `o?.M(ref x)`; a `public` or `protected` method with such a parameter that nothing but itself calls; a virtual or overriding method, one of an interface or of a generic class, and a constructor with one (#2150) | - | `PLY1002`: "ConditionalAccessExpression", "the public method M, which takes a parameter by reference and which nothing in the source calls", `ref`, `out`, `in` |
+| `C[]` of a class, a record class or an interface of the source (#4474): `new C[] { … }`, `[ … ]`, `params C[]`, `a[i]`, `a[i].M()`, `a[i] = o`, `foreach`, `Length`, `Clone()`; `new C[n]` where every element is given before one can be read, by the proof of the rows (#4343) | an array of references; an object of a derived class in a literal is an `IrCast` to `C` | supported |
+| `new C[n]` whose elements may be read while they are `null`; an array of a derived class as one of its base, whose stores .NET checks; `Array.Copy`, `Fill` and `Resize` on one; a static field `C[]`; `C[,]`, `C[][]`, `Span<C>` (#4474) | - | `PLY1002`: "new C[n], an array of objects without its elements, which .NET fills with null", "an array of D as an array of C, whose stores .NET checks", "Array.Copy on an array of objects", "a static field of the type C[]", the type |
 | `base.V()` of a virtual method in a method that is such a function (#3702) | - | `PLY1002`: "a call of the virtual base.V in a method that takes a parameter by reference" |
 | `this[…]` with one or more parameters, `x[i]`, `x[i] = v`, `x[i] op= v` and `x[i]++` (#3955) | methods `GetItem` and `SetItem`, `GetItem2` for a further indexer or where the class has the name; the object and the indices are evaluated once | supported |
 | an indexer that is virtual, abstract, of an interface, an explicit implementation, returns by reference, or has an `init` accessor or a parameter with a modifier or a default value; `x[^1]`, `x[a..b]` and named indices on one; `x[i]++` as a value where C# does not always take it | - | `PLY1002` naming it |
@@ -360,8 +363,8 @@ only the hierarchy can name. Where the source has members called `make` or `cons
 - Arrays of references (`Shape[]`, `int[][]`, `Shape?[]`) are in the IR since #2568: an element may be
   an object, an array, a list or a reference that may be null. A new array of nullable references
   holds `null`; one of objects or arrays holds no valid element until each is stored, which the
-  Kotlin frontend does before the array is read. The C#, JavaScript and Python backends write them;
-  the other backends refuse them. The C# frontend and the dispatch fixtures still pass shapes through
-  parameters of the base class.
+  Kotlin frontend does before the array is read. The C#, C++, Go, JavaScript, JVM, Perl and
+  Python backends write them; Rust refuses them by name. The C# frontend gives every element before one is read, too (#4474); the
+  dispatch fixtures still pass shapes through parameters of the base class.
 - `object` as a static type is refused: a value of any class of the file as `object` waits for the
   common root that generics bring.

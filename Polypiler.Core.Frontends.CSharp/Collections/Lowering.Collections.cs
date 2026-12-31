@@ -49,8 +49,12 @@ internal sealed partial class Lowering {
         return null;
     }
 
-    if ((collection.Key ?? (collection.Kind == IrTypeKind.Set ? collection.Element : null)) is { } key)
+    if ((collection.Key ?? (collection.Kind == IrTypeKind.Set ? collection.Element : null)) is { } key) {
       this.RefuseComparison(key, node, "a key that is");
+      // A key of the IR that is an object is the object itself, whatever its class compares (#4484).
+      if (key.ClassType is { IsRecord: true })
+        throw new UnsupportedException(node, $"a key that is the record {key}, which .NET compares by its fields");
+    }
 
     return collection.IsStorable ? collection : throw new UnsupportedException(node, type!.ToDisplayString());
   }

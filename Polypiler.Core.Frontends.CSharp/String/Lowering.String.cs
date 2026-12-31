@@ -220,7 +220,7 @@ internal sealed partial class Lowering {
       case ("IsNullOrEmpty" or "IsNullOrWhiteSpace", true, 1):
         return this.IsEmptyText(operands[0], method.Name != "IsNullOrEmpty");
       case ("Substring", false, 1 or 2):
-        return Str(IrIntrinsicOp.StrSubstring, IrType.String, [Receiver(), .. operands.Select(this.Value)]);
+        return this.TextPart([Receiver(), .. operands.Select(this.Value)]);
       case ("IndexOf", false, 1 or 2) when unit && types.Skip(1).All(type => type == SpecialType.System_Int32):
         return Str(IrIntrinsicOp.StrIndexOf, IrType.I32, [Receiver(), .. operands.Select(this.Value)]);
       case ("IndexOf", false, 2 or 3) when comparison && types[0] == SpecialType.System_String && types[1..^1].All(type => type == SpecialType.System_Int32):
