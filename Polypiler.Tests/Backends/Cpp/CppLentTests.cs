@@ -307,4 +307,22 @@ public sealed class CppLentTests {
     Assert.That(Header(module), Does.Contain(isCopied ? "take(std::string seen)" : "take(const std::string& seen)"));
   }
 
+  /// <summary>#4592: a function that reads through a view nobody writes through replaces nothing; what is written through another is not known.</summary>
+  [TestCase(true)]
+  [TestCase(false)]
+  public void AParameter_IsAReferenceWhereTheFunctionOnlyReadsThroughAView(bool isReadOnly) {
+    var title = new IrGlobal("title", IrType.String, new IrStrConst("a"));
+    var seen = L("seen", IrType.String);
+    var data = L("data", IrType.Array(IrType.U8));
+    IrExpr length = new IrIntrinsic(IrIntrinsicOp.ViewLength, IrType.I32, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.ReadOnlySpan(IrType.U8), [R(data)])]);
+    IrStmt[] body = isReadOnly ? [new IrReturn(length)]
+      : [new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewFill, IrType.Void, [new IrIntrinsic(IrIntrinsicOp.ViewOf, IrType.Span(IrType.U8), [R(data)]), new IrConst(IrType.U8, 7)])), new IrReturn(length)];
+    var module = new IrModule("Snippet", [
+      Function("Take", IrType.I32, [seen, data], body),
+      Function("Rename", IrType.I32, [], new IrGlobalAssign(title, new IrStrConst("x")), new IrReturn(I(1))),
+      Function("Run", IrType.I32, [data], new IrReturn(new IrCall("Take", IrType.I32, [new IrGlobalRef(title), R(data)])))
+    ]) { Globals = [title] };
+    Assert.That(Header(module), Does.Contain(isReadOnly ? "take(const std::string& seen" : "take(std::string seen"));
+  }
+
 }
