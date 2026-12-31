@@ -62,6 +62,10 @@ public sealed class CppShownSliceTests {
       public static int EveryRound(int n) { var a = Of(n); var s = 0; for (var i = 0; i < 3; ++i) { var each = a.AsSpan(i, 2).ToArray(); s = s * 3 + each[0] + each[1]; a = Of(i + 1); } return s; }
       private static List<int> Coded(List<int> plain) { var coded = new List<int>(); for (var i = 0; i + 2 <= plain.Count; i += 2) { var block = Slice(plain, i, i + 2); for (var j = 0; j < block.Count; ++j) coded.Add(block[j] * 3); coded[0]++; } return coded; }
       public static int BesideNew(int n) { var coded = Coded(Listed(n)); return coded[0] * 100 + coded.Count + coded[coded.Count - 1]; }
+      private static List<int> Mixed(List<int> plain, int n) { var mixed = new List<int> { n }; var most = Slice(plain, 1, 4); for (var i = 0; i < most.Count; ++i) mixed.Add(most[i]); for (var j = 1; j < most.Count; ++j) mixed.Add(most[j]); return mixed; }
+      private static List<int> Whole(ReadOnlySpan<int> lent) { var whole = new List<int>(); for (var i = 0; i < lent.Length; ++i) whole.Add(lent[i]); return whole; }
+      public static int OfSpan(int n) { var whole = Whole(Of(n)); return whole[1] * 100 + whole.Count; }
+      public static int Appended(int n) { var mixed = Mixed(Listed(n), n); return mixed[1] * 100 + mixed[mixed.Count - 1] + mixed.Count; }
       private static int[] Tag(List<int> given) { var tag = new int[2]; for (var i = 0; i < given.Count; ++i) tag[i & 1] += given[i]; return tag; }
       private static int Checked(List<int> input) { var body = Slice(input, 0, 4); var seal = Slice(input, 4, 6); var made = Tag(body); return made[0] - seal[0] + (made[1] - seal[1]) * 7; }
       public static int BesideCalled(int n) => Checked(Listed(n));
@@ -86,6 +90,11 @@ public sealed class CppShownSliceTests {
       public static int OfChoice(int n) { var list = Listed(n); return Chosen(list, n); }
       private static int Replaced(List<int> plain) { var other = new List<int>(plain); plain = other; var third = Slice(plain, 0, 2); other[0] = 90; return third[0] * 100 + plain[0]; }
       public static int OfNewOne(int n) => Replaced(Listed(n));
+      private static int Closed(List<int> plain) { var name = plain; var kept = new List<int>(plain); Action f = () => kept = name; f(); var sixth = Slice(plain, 0, 2); kept[0] = 90; return sixth[0] * 100 + plain[0]; }
+      public static int OfClosure(int n) => Closed(Listed(n));
+      private static void Give(ref List<int> into, List<int> from) { into = from; }
+      private static int Referred(List<int> plain) { var given = new List<int>(plain); Give(ref given, plain); var seventh = Slice(plain, 0, 2); given[0] = 90; return seventh[0] * 100 + plain[0]; }
+      public static int OfReference(int n) => Referred(Listed(n));
       public static int InTheNextRound(int n) { var a = Of(n); var s = 0; for (var i = 0; i < 3; ++i) { var fourth = a.AsSpan(0, 2).ToArray(); a = Of(i + 2); s = s * 3 + fourth[1] + a[0]; } return s; }
       public static int Lent(int n) { var made = new List<int> { n, 2, 3 }; Action f = () => made[0] = 50; var fifth = Slice(made, 0, 2); f(); return fifth[0] * 100 + made[0]; }
     }
@@ -114,7 +123,9 @@ public sealed class CppShownSliceTests {
   public void ASliceReadBeforeItsSourceEnds_IsAViewWithoutAnOwner([Values] CppStandard standard) {
     var source = Checked(Ended, standard);
     Assert.Multiple(() => {
-      Assert.That(Views(source), Is.EquivalentTo(new[] { "tag", "last", "each", "block", "body", "seal" }));
+      Assert.That(Views(source), Is.EquivalentTo(new[] { "tag", "last", "each", "block", "most", "body", "seal" }));
+      Assert.That(source, Does.Contain("mixed.insert(mixed.end(), most.begin(), most.end());").And.Contain("mixed.push_back(ply_at(most, j))").Or.Contain("mixed.push_back(most[j])"));
+      Assert.That(source, Does.Not.Contain("whole.insert("), "a view of a caller may show anything");
       Assert.That(source, Does.Not.Contain("tag_array").And.Not.Contain("last_array").And.Not.Contain("each_array"));
     });
   }

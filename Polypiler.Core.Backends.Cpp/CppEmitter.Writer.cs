@@ -70,6 +70,9 @@ public static partial class CppEmitter {
     /// <summary>The parameters that show what they are given while their function runs, by their numbers.</summary>
     private IReadOnlySet<(string Function, int Index)> _shown = null!;
 
+    /// <summary>The variables that are views of slices.</summary>
+    private IReadOnlySet<(string Function, IrLocal Local)> _slices = null!;
+
     /// <summary>The arrays in the frames of their functions.</summary>
     private CppFrameArrays _frames = null!;
 
@@ -88,7 +91,7 @@ public static partial class CppEmitter {
       this._steps = CppTwoSteps.Of(module, module.Types.OfType<IrClassType>().Where(IsUserClass));
       module = CppFieldTables.Run(CppCauses.Drop(module), given => CppTableCopies.Run(CppFrameCopies.Run(given, this._steps)), out this._fieldTables);
       module = CppReadSlices.Run(CppReadViews.Narrow(module), out var slices);
-      this._shown = slices.Parameters;
+      (this._shown, this._slices) = (slices.Parameters, slices.Variables);
       module = CppOperandOrder.Keep(module, this._steps, this._shown, out this._order);
       module = CppViewOwners.Hold(module, (function, construct) => {
         this._currentFunction = function;
