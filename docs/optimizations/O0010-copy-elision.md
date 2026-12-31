@@ -121,7 +121,10 @@ std::span<const std::uint8_t> block = slice0_view(ply_view_of<std::span<const st
 
 `slice0_view` clamps the positions as `slice0` does. Every use of the variable reads an element or the length, or copies them.
 From the slice to the last of these uses nothing writes the elements or changes the length of the list, in the function or in what it
-calls, and while the variable is in scope nothing gives the variable, field or global that holds the list another one. It does not fire
+calls, and nothing gives the variable, field or global that holds the list another one. What follows the last use counts no longer, and
+an array or a list the function makes itself is none it was given
+([#4670](https://github.com/Hawkynt/Polypiler/issues/4670)): `const tag = this.buffer.slice(-16)` is a view where `this.buffer = []` ends the
+function, and so is a block beside which `const out = []` is filled. It does not fire
 where the slice is kept, captured by a closure or shown by a view that lasts longer, for slices of rows and of results of calls, or where a write goes through a
 view or a second name that may show the same elements:
 
@@ -154,6 +157,18 @@ and for constructors, function values, iterators and functions a caller of the m
 function hit(c, d) { d[0] = 66; return c[0]; }
 return hit(d.slice(0, 2), d); // the element before the write: a copy
 ```
+
+A slice that is made for a join or a conversion of elements is read where it is
+([#4669](https://github.com/Hawkynt/Polypiler/issues/4669)). `[...a.slice(n), ...a.slice(0, n)]` allocates the result alone:
+
+```cpp
+// before
+return ply_join<std::uint8_t>(slice0(a, n, 2147483647), slice0(a, 0, n));
+// after
+return ply_join<std::uint8_t>(slice0_view(a, n, 2147483647), slice0_view(a, 0, n));
+```
+
+It is copied where another part writes the elements, `[...a.slice(0, 2), ...change(a)]`.
 
 ## Interactions with other passes
 

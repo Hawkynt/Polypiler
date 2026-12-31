@@ -18,7 +18,7 @@ internal sealed record CppReadPlaces(IReadOnlySet<(string Function, IrLocal Loca
 /// <summary>
 /// The slices that are only read (#4592), a part of O0010: <c>const block = data.slice(i, i + 16)</c> is a new array the
 /// statements behind it look into. Where nothing writes what it was copied from before its last use, and nothing gives the
-/// place that holds this another value while the variable is in scope, the variable is a view of those elements, a
+/// place that holds this another value until then, the variable is a view of those elements, a
 /// <c>std::span&lt;const T&gt;</c>.
 /// </summary>
 internal sealed class CppReadSlices {
@@ -49,6 +49,12 @@ internal sealed class CppReadSlices {
   /// <summary>The slices that are arguments and only read by the function that is given them.</summary>
   private readonly HashSet<IrExpr> _passing = new(ReferenceEqualityComparer.Instance);
 
+  /// <summary>The views of slices that a call is given, as a join and a conversion of elements are: the slice is made for that view alone.</summary>
+  private readonly HashSet<IrExpr> _shown = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The variables of a function that only hold arrays and lists that are made for them.</summary>
+  private readonly Dictionary<string, HashSet<IrLocal>> _made = new(StringComparer.Ordinal);
+
   /// <summary>The parameters that are views: those a view is passed to.</summary>
   private readonly HashSet<(string Function, int Index)> _taking = [];
 
@@ -74,7 +80,7 @@ internal sealed class CppReadSlices {
     views = CppReadPlaces.None;
     var slices = module.Functions.Select(CppListCopies.SliceOf).OfType<CppSlice>().ToDictionary(slice => slice.Function.Name, StringComparer.Ordinal);
     // The forms of a module take their time: only one with such a declaration is asked for them.
-    if (!module.Functions.Any(function => CppInPlace.Statements(function.Body).Any(statement => statement is IrDeclare { Initializer: { } first } && Source(first, slices) is not null) || IrTree.Nodes(function.Body).Any(node => node is IrCall or IrMethodCall && IrTree.Operands(node).Any(operand => Source(operand, slices) is not null))))
+    if (!module.Functions.Any(function => CppInPlace.Statements(function.Body).Any(statement => statement is IrDeclare { Initializer: { } first } && Source(first, slices) is not null) || IrTree.Nodes(function.Body).Any(node => node is IrCall or IrMethodCall && IrTree.Operands(node).Any(operand => Source(operand, slices) is not null || Shown(operand, slices) is not null))))
       return module;
 
     var found = new CppReadSlices(module, slices);
@@ -82,7 +88,7 @@ internal sealed class CppReadSlices {
       found.Find(function);
     found.Take();
     views = new(found._views.Select(view => (view.Function, View(view.Local))).ToHashSet(), found._taking);
-    if (found._views.Count == 0 && found._passing.Count == 0)
+    if (found._views.Count + found._passing.Count + found._shown.Count == 0)
       return module;
 
     module = found.Rewritten();
@@ -140,11 +146,15 @@ internal sealed class CppReadSlices {
   /// <summary>The variable, field or global whose elements a value copies a part of; <see langword="null"/> for any other value.</summary>
   private static IrExpr? Source(IrExpr value, Dictionary<string, CppSlice> slices) => value is not { Type: { IsArray: true } or { IsList: true } } || !value.Type.Element!.IsNumeric ? null : value switch {
     IrCall { Function: var name, Arguments: [var list, ..] } when slices.ContainsKey(name) && CppAppends.IsPath(list) => list,
-    IrCollection { Op: IrCollectionOp.ListFromArray, Arguments: [var array] } => Source(array, slices),
+    IrCollection { Op: IrCollectionOp.ListFromArray or IrCollectionOp.ListCopyToArray, Arguments: [var array] } => Source(array, slices),
     IrIntrinsic { Op: IrIntrinsicOp.ViewToArray, Arguments: [IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type: { Kind: IrTypeKind.ReadOnlySpan, IsVolatile: false }, Arguments: [var container, _, ..] }] }
       when CppForm.IsContainer(container.Type) && CppAppends.IsPath(container) => container,
     _ => null
   };
+
+  /// <summary>The slice a view shows all elements of; <see langword="null"/> for any other value.</summary>
+  private static IrExpr? Shown(IrExpr value, Dictionary<string, CppSlice> slices)
+    => value is IrIntrinsic { Op: IrIntrinsicOp.ViewOf, Type: { Kind: IrTypeKind.ReadOnlySpan, IsVolatile: false }, Arguments: [var copied] } && Source(copied, slices) is not null ? copied : null;
 
   private void Find(IrFunction function) {
     var captured = CppInPlace.Captured(function.Body);
@@ -154,21 +164,31 @@ internal sealed class CppReadSlices {
         if (block.Statements[index] is IrDeclare { Local: { IsReference: false } local, Initializer: { } first } && this.SourceOf(function.Name, first) is { } source && declared[local] == 1 && !captured.Contains(local)) {
           var behind = block.Statements.Skip(index + 1).ToList();
           var last = behind.FindLastIndex(statement => IrTree.Nodes(new IrBlock([statement])).Any(node => Names(node, local)));
-          var rest = new IrBlock(behind);
-          if (last >= 0 && OnlyRead(rest, local, this.Reads) && CppRowReferences.Stays(source, new HashSet<IrLocal>([.. CppLookingParameters.Given(rest), .. captured]), this._writes.Of(behind))
-              && !this.IsRow(function.Name, source) && !this.MayWrite(function, behind.GetRange(0, last + 1), source))
+          // Behind the last use nothing reads the view, whatever becomes of the elements.
+          var until = behind.GetRange(0, last + 1);
+          if (last >= 0 && OnlyRead(new(until), local, this.Reads) && this.Stays(source, until, captured) && !this.IsRow(function.Name, source) && !this.MayWrite(function, until, source))
             this._sources[(function.Name, local)] = this._views.Add((function.Name, local)) ? source : throw new InvalidOperationException();
         }
 
     // What is sliced for a call alone, while nothing the call evaluates or runs writes it.
-    foreach (var node in IrTree.Nodes(function.Body))
+    foreach (var node in IrTree.Nodes(function.Body)) {
       foreach (var (value, to) in this._writes.Arguments(node))
-        if (to.All(place => this._parameters.Contains(place.Function, place.Index)) && this.SourceOf(function.Name, value) is { } source && !this.IsRow(function.Name, source)) {
-          List<IrStmt> call = [new IrExprStmt(node)];
-          if (CppRowReferences.Stays(source, new HashSet<IrLocal>([.. CppLookingParameters.Given(new(call)), .. captured]), this._writes.Of(call)) && !this.MayWrite(function, call, source))
-            this._passing.Add(value);
-        }
+        if (to.All(place => this._parameters.Contains(place.Function, place.Index)) && IsReadDuring(node, value))
+          this._passing.Add(value);
+      if (node is IrCall { Type: { IsView: false, IsMemory: false } } call)
+        this._shown.UnionWith(call.Arguments.Where(argument => Shown(argument, this._slices) is { } copied && IsReadDuring(call, copied)));
+    }
+
+    // Whether nothing writes what a slice is taken from while a call is evaluated.
+    bool IsReadDuring(IrExpr node, IrExpr value) {
+      List<IrStmt> statements = [new IrExprStmt(node)];
+      return this.SourceOf(function.Name, value) is { } source && !this.IsRow(function.Name, source) && this.Stays(source, statements, captured) && !this.MayWrite(function, statements, source);
+    }
   }
+
+  /// <summary>Whether statements give the place of a container no other one.</summary>
+  private bool Stays(IrExpr source, List<IrStmt> statements, IEnumerable<IrLocal> captured)
+    => CppRowReferences.Stays(source, new HashSet<IrLocal>([.. CppLookingParameters.Given(new(statements)), .. captured]), this._writes.Of(statements));
 
   /// <summary>Whether what an argument is may get another length, or another container, by the operands beside it: a view made in front of them would not show that.</summary>
   private bool IsResized(IrFunction function, IrExpr value, List<IrExpr> beside) {
@@ -178,7 +198,7 @@ internal sealed class CppReadSlices {
     List<IrStmt> statements = [.. beside.Select(other => new IrExprStmt(other))];
     // What a call or a constructor gives may be a container something else holds.
     return Source(value, this._slices) is null && (!CppAppends.IsPath(value) || this.MayWrite(function, statements, value, true)
-      || !CppRowReferences.Stays(value, new HashSet<IrLocal>([.. CppLookingParameters.Given(new(statements)), .. CppInPlace.Captured(function.Body)]), this._writes.Of(statements)));
+      || !this.Stays(value, statements, CppInPlace.Captured(function.Body)));
   }
 
   /// <summary>What a slice is taken of: where that is a view of a part itself, what that one shows.</summary>
@@ -326,12 +346,46 @@ internal sealed class CppReadSlices {
       return false;
     if (!isCalled && written is IrLocalRef { Local: var left } && source is IrLocalRef { Local: var right } && left == right)
       return true;
+    // What a called function makes is newer than what the view shows, and what this one makes is none it was given.
+    if (this.IsMade(writer, written) && (isCalled || this.IsMade(reader, source) || IsGiven(reader, source)))
+      return false;
     // A parameter of what is called may be any container, one a variable holds by value too.
     if (this.IsOwn(writer, written) || (this.IsOwn(reader, source) && !(isCalled && written is IrLocalRef { Local: var parameter } && writer.Parameters.Contains(parameter))))
       return false;
 
     return !(written is IrFieldLoad { Field: var one } && source is IrFieldLoad { Field: var other } && one != other && (this._forms.Of(one) is { IsShared: false } || this._forms.Of(other) is { IsShared: false }));
   }
+
+  /// <summary>Whether a place is a variable that only ever holds arrays and lists that were made for it.</summary>
+  private bool IsMade(IrFunction function, IrExpr place) {
+    if (place is not IrLocalRef { Local: var local })
+      return false;
+    if (!this._made.TryGetValue(function.Name, out var made)) {
+      var statements = CppInPlace.Statements(function.Body).ToList();
+      made = [.. statements.OfType<IrDeclare>().Where(declare => !declare.Local.IsReference && declare.Initializer is { } first && this.IsNew(first)).Select(declare => declare.Local)];
+      made.ExceptWith(statements.OfType<IrAssign>().Where(assign => !this.IsNew(assign.Value)).Select(assign => assign.Local));
+      // What a loop, a reference or an expression gives one may be any.
+      var others = CppLookingParameters.Given(function.Body).ToList();
+      foreach (var statement in statements)
+        others.Remove(statement switch { IrDeclare { Local: var declared } => declared, IrAssign { Local: var assigned } => assigned, _ => null! });
+      made.ExceptWith(others);
+      made.ExceptWith(CppInPlace.Captured(function.Body));
+      this._made[function.Name] = made;
+    }
+
+    return made.Contains(local);
+  }
+
+  /// <summary>Whether an expression makes an array or a list no other place holds.</summary>
+  private bool IsNew(IrExpr value) => value switch {
+    IrNewArray or IrIntrinsic { Op: IrIntrinsicOp.ArrayOf or IrIntrinsicOp.ViewToArray } => true,
+    IrCollection { Op: IrCollectionOp.ListNew or IrCollectionOp.ListFromArray or IrCollectionOp.ListCopyToArray } => true,
+    IrCall { Function: var name } => this._slices.ContainsKey(name),
+    _ => false
+  };
+
+  /// <summary>Whether a place is a parameter that holds what the function was given.</summary>
+  private static bool IsGiven(IrFunction function, IrExpr place) => place is IrLocalRef { Local: { IsReference: false } parameter } && function.Parameters.Contains(parameter) && !CppLookingParameters.Given(function.Body).Contains(parameter);
 
   /// <summary>Whether a place is a variable that holds its container by value: no other place is that one.</summary>
   private bool IsOwn(IrFunction function, IrExpr place) => place is IrLocalRef { Local: { IsReference: false } local } && !function.Parameters.Contains(local)
@@ -376,6 +430,9 @@ internal sealed class CppReadSlices {
       // A slice of a view that is more than read is a list of its elements.
       if (expression is IrCall { Arguments: [IrLocalRef { Local: var sliced }, ..] } slice && this.IsView(sliced) && found._slices.ContainsKey(slice.Function))
         return new IrCollection(IrCollectionOp.ListFromArray, slice.Type, [new IrIntrinsic(IrIntrinsicOp.ViewToArray, IrType.Array(slice.Type.Element!), [this.Viewed(slice)])]) { Origins = expression.Origins };
+
+      if (found._shown.Contains(expression))
+        return this.Viewed(((IrIntrinsic)expression).Arguments[0]) with { Origins = expression.Origins };
 
       return expression switch {
         IrCall call => call with { Arguments = this.Arguments(call, call.Arguments) },

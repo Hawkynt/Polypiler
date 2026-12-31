@@ -93,7 +93,7 @@ public static partial class CppEmitter {
       module = CppViewOwners.Hold(module, (function, construct) => {
         this._currentFunction = function;
         this.ReportUnsupportedConstruct(construct);
-      });
+      }, slices.Variables);
       this._module = module;
       this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module), .. CppFills.Written(module)];
       this._readsOrigins = CppJoins.ReadsOrigins(module);
