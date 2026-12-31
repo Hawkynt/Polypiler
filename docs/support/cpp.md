@@ -180,6 +180,7 @@ a table a function is given, or a variable holds or chooses, that only looks int
 `step(v, rc00, round)`,
 in a private copy `<name>_tables` where others may call the function or it is also given other arrays (#4536),
 also a table that is searched, `KEY_SIZES.includes(n)` (#4541),
+and one of at most 1024 numbers a function of the module computes from constants, `K = hex32ToDWords("428a2f98…")` (#4656),
 a field that only ever holds one table, which nobody writes and which every constructor gives before anything reads it, as a `static constexpr std::array` of its class,
 where the field is private or internal, begins with an underscore or has its name in capitals, `this.SBOX = [...]` (#4563),
 also a field given a table of the module, `this.S1 = CAST_S1`, or such a field of another object, `this.SBOX = algorithm.SBOX`, which is then that one constant,

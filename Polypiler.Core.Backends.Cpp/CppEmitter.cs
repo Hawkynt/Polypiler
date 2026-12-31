@@ -41,6 +41,9 @@ public static partial class CppEmitter {
   /// <summary>The runtime key in <c>tooling/toolchains.lock</c>.</summary>
   public const string Runtime = "gcc";
 
+  /// <summary>The part of O0002 the legalization runs first (#4656): tables a function of the module computes from constants when it is loaded (<see cref="CppComputedTables"/>).</summary>
+  public static PassEntry ComputedTables { get; } = new("O0002", "compile-time evaluation", PassStage.Target, PassKind.Optional);
+
   /// <summary>The part of O0005 the legalization runs over every function: conditions that are constants, and what they leave without a use (<see cref="CppDecidedConditions"/>).</summary>
   public static PassEntry DecidedConditions { get; } = new("O0005", "dead-code removal", PassStage.Target, PassKind.Optional);
 
@@ -79,7 +82,7 @@ public static partial class CppEmitter {
   /// <param name="implementations">Supplies the precomputed library module on demand.</param>
   /// <param name="profile">The target C++ profile, or <see langword="null"/> for <see cref="CppProfile.Default"/>.</param>
   /// <param name="floatMode">The floating-point accuracy mode.</param>
-  /// <param name="passes">Whether <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/>, <see cref="ElementCopies"/>, <see cref="Fills"/> and <see cref="Clamps"/> run; they do by default.</param>
+  /// <param name="passes">Whether <see cref="ComputedTables"/>, <see cref="DecidedConditions"/>, <see cref="IntegralFloats"/>, <see cref="OperatorCalls"/>, <see cref="Words"/>, <see cref="Joins"/>, <see cref="ElementCopies"/>, <see cref="Fills"/> and <see cref="Clamps"/> run; they do by default.</param>
   /// <returns>The legalized IR module.</returns>
   public static IrModule Legalize(IrModule module, Func<IrModule> implementations, CppProfile? profile = null, FloatMode floatMode = FloatMode.Accurate, TargetPassOptions? passes = null) {
     // Selection runs first (ADR 0400): until #2195 the chosen part of every alternative.
@@ -88,6 +91,8 @@ public static partial class CppEmitter {
     ArgumentNullException.ThrowIfNull(implementations);
     _ = profile;
     _ = floatMode;
+    if (Runs(ComputedTables, passes ?? TargetPassOptions.Default))
+      module = CppComputedTables.Run(module);
     if (Runs(Words, passes ?? TargetPassOptions.Default) && Runs(OperatorCalls, passes ?? TargetPassOptions.Default))
       module = CppOperatorCalls.RunOfAnySize(module);
     if (Runs(IntegralFloats, passes ?? TargetPassOptions.Default)) {
