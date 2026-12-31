@@ -82,7 +82,7 @@ public static partial class CppEmitter {
 
       var text = this.EmitAlone(value);
       var measured = value.Type.IsInteger ? CppText.Within(text, $"static_cast<{this.CppType(value.Type, inHeader: false)}>", '(') : null;
-      return measured is not null || value is IrBinary or IrUnary || value is IrArrayLoad && text.EndsWith(']') ? $"static_cast<void>({measured ?? text})" : text;
+      return measured is not null || value is IrBinary or IrUnary || (value is IrArrayLoad or IrCollection { Op: IrCollectionOp.ListGet } && text.EndsWith(']')) ? $"static_cast<void>({measured ?? text})" : text;
     }
 
     /// <summary>A new vector of what makes one, which is one already where it is written as the vector or as a new array (#3595).</summary>
@@ -201,8 +201,14 @@ public static partial class CppEmitter {
       var passed = new string[arguments.Count];
       for (var index = 0; index < passed.Length; ++index) {
         var isReference = index + first < modes.Length && target!.Parameters[index + first].IsReference;
+        // The shared pointer a call gives lives until the call around it returns.
+        if (this._forms.IsLoan(this.FunctionName, arguments[index], function, index + first)) {
+          passed[index] = CppText.Alone(this.EmitHeld(arguments[index]));
+          continue;
+        }
+
         var isKept = index + first < modes.Length && modes[index + first] == ParamMode.MutRef && (isReference ? arguments[index] is not IrRef : !this.IsPlace(arguments[index]));
-        passed[index] = isReference && !isKept ? this.EmitReference(arguments[index], function) : isMade || isKept ? this.EmitAlone(arguments[index]) : this.EmitGiven(arguments[index]);
+        passed[index] = isReference && !isKept ? this.EmitReference(arguments[index], function) : this.TableOf(arguments[index]) is { } table ? this.EmitAlone(table) : isMade || isKept ? this.EmitAlone(arguments[index]) : this.EmitGiven(arguments[index]);
         if (!isKept)
           continue;
 

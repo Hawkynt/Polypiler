@@ -75,7 +75,7 @@ public sealed class CppTypedPlaceTests {
   [TestCase("  std::array<std::uint8_t, 3> a = {1u, 2u, static_cast<std::uint8_t>(n)};\n")]
   [TestCase("  a[0] = 200u;\n")]
   [TestCase("  list.push_back(3u);\n")]
-  [TestCase("  ply_at(list, 0) = 9u;\n")]
+  [TestCase("  list[0] = 9u;\n")]
   [TestCase(".push_back(5u);\n")]
   [TestCase("  return {};\n")]
   [TestCase("  return {7u};\n")]

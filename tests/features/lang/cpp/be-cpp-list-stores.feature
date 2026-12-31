@@ -52,7 +52,7 @@ Feature: C++ writes an element that is there without a test for an append
     Given the storing module "function twice(x) { const r = new Array(x.length); for (let i = 0; i < x.length; i++) r[i] = x[i] * 2; return r; } export function f(n) { const x = []; for (let i = 0; i < n; i++) x.push(i + 1); const r = twice(x); let s = 0; for (const v of r) s += v; return s * 10 + r.length; }"
     When the storing module is translated to C++ with "cpp/cpp20" and compiled with g++
     Then the storing C++ has 1 "push_back("
-    And the storing C++ contains "ply_at(r, i) = ply_at(x, i) * 2.0;"
+    And the storing C++ contains "r[i] = x[i] * 2.0;"
     And "f" of the storing C++ gives 0 for 0 and 305 for 5
 
   Scenario: A list whose model got longer keeps the test

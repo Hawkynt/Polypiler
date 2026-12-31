@@ -53,7 +53,7 @@ public static partial class CppEmitter {
           var name = this.LocalName(declare.Local);
           var unread = this._unread.Contains(declare.Local) ? "[[maybe_unused]] " : "";
           if (this._tables.Holds(this.FunctionName, declare.Local)) {
-            text.Append(pad).Append("static ").Append(this.EmitTable(name, declare.Local.Type.Element!, CppTables.Elements(declare.Initializer)!));
+            text.Append(pad).Append("static ").Append(this.EmitTable(name, declare.Initializer!));
             break;
           }
 
@@ -98,7 +98,7 @@ public static partial class CppEmitter {
 
           var init = declare.Initializer is { } expr ? this.HeldValue(declare.Local, expr) : this.DefaultValue(declare.Local.Type, this._forms.Of(this.FunctionName, declare.Local));
           // std::make_shared names the type already.
-          if (declare.Initializer is { } made && (IsNew(made) || this.IsJoin(made)) && this.FormOf(made) is { IsShared: true } && !this._capturedLocals.Contains(declare.Local))
+          if (declare.Initializer is { } made && (IsNew(made) || this.IsJoin(made) || this._forms.IsGiven(this.FunctionName, made)) && this.FormOf(made) is { IsShared: true } && !this._capturedLocals.Contains(declare.Local))
             type = "auto";
           if (this._capturedLocals.Contains(declare.Local)) {
             this._sourceIncludes.Add("<memory>");
@@ -132,6 +132,12 @@ public static partial class CppEmitter {
 
         case IrFieldStore fieldStore:
           this.EmitFieldStore(fieldStore, text, indent);
+          break;
+
+        // A table given from object to object is a constant (#4581): what is left of it is the test of the object.
+        case IrExprStmt { Expression: IrFieldLoad { Field: var field, Target: var holder } } when this._fieldTables.ContainsKey(field):
+          if (!this.IsPresent(holder))
+            text.Append(pad).Append("static_cast<void>(").Append(this.EmitPresent(holder, this.EmitAlone(holder))).Append(");\n");
           break;
 
         // A value nobody reads: g++ warns of a statement without an effect, and of a parameter without a use.
