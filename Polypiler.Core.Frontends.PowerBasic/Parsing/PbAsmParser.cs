@@ -63,7 +63,7 @@ internal sealed partial class PbParser {
   private static readonly HashSet<string> _instructions = new(StringComparer.OrdinalIgnoreCase) {
     "MOV", "XCHG", "ADD", "ADC", "SUB", "SBB", "CMP", "AND", "OR", "XOR", "TEST", "INC", "DEC", "NEG", "NOT",
     "SHL", "SAL", "SHR", "SAR", "ROL", "ROR", "MUL", "IMUL", "DIV", "IDIV", "CBW", "CWD", "PUSH", "POP",
-    "INT", "NOP", "CLC", "STC", "CMC"
+    "INT", "NOP", "CLC", "STC", "CMC", "CALL"
   };
 
   /// <summary>The instructions of the machine itself: ports, the processor's state, the coprocessor's and the vector units'.</summary>

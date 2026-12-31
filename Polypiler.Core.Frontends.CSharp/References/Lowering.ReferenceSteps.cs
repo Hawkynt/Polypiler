@@ -27,13 +27,14 @@ internal sealed partial class Lowering {
   /// <param name="into">The statements in front of it.</param>
   /// <param name="behind">Receives the steps of pointers the caller takes behind the statement, or <see langword="null"/> where nothing can stand there.</param>
   private void StepsInFront(ExpressionSyntax root, List<IrStmt> into, List<ExpressionSyntax>? behind = null) {
-    var candidates = root.DescendantNodesAndSelf(node => node is not AnonymousFunctionExpressionSyntax && !(node is CollectionExpressionSyntax joined && IsJoined(joined))).OfType<ExpressionSyntax>()
+    var candidates = root.DescendantNodesAndSelf(node => node is not AnonymousFunctionExpressionSyntax && !(node is CollectionExpressionSyntax joined && IsJoined(joined)) && !this.IsFilled(node.Parent as BaseObjectCreationExpressionSyntax, node)).OfType<ExpressionSyntax>()
       .Where(node => node is BaseObjectCreationExpressionSyntax || this.IsOfSharedPool(node, "Rent") || IsTested(node) || StepOf(node) is not null || IsJoined(node) || this.IsStoredInFront(node) && (node != root || behind is null)) // the statement itself is lowered behind this
       .OrderBy(node => node.Span.End); // a step in a capacity comes before its check
     foreach (var step in candidates) {
       if (step is BaseObjectCreationExpressionSyntax creation) {
         this.CapacityInFront(creation, root, into);
         this.CopyInFront(creation, root, into);
+        this.MadeInFront(creation, root, into);
       } else if (step is InvocationExpressionSyntax rent)
         this.RentedInFront(rent, root, into);
       else if (step is CollectionExpressionSyntax collection)
@@ -91,7 +92,8 @@ internal sealed partial class Lowering {
 
   /// <summary>Whether a step of an operand is a store to a place found once: a number in a field of another object or of a struct, or in an element of a collection.</summary>
   private bool IsSteppedAsPlace(ExpressionSyntax operand) => operand switch {
-    ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element => this.CollectionOf(element.Expression) is not null,
+    ElementAccessExpressionSyntax { ArgumentList.Arguments.Count: 1 } element => this.CollectionOf(element.Expression) is not null || this.IndexerOf(element) is not null,
+    ElementAccessExpressionSyntax element => this.IndexerOf(element) is not null,
     MemberAccessExpressionSyntax member => model.GetSymbolInfo(member).Symbol is IFieldSymbol or IPropertySymbol
       && !this.IsComputed(member) && !this.IsFieldOfThis(member) && this.VariableOf(member) is null && this.GlobalOf(member) is null,
     _ => false

@@ -247,7 +247,7 @@ public sealed class CppScalarAndBitOpsTests {
         assert(iabs(-7) == 7 && uabs(7u) == 7u && math_bits::fabs(-3.5) == 3.5);
         expect_throw<std::overflow_error>([] { return iabs(INT32_MIN); });
         assert(fsign(-2.0) == -1 && fsign(0.0) == 0 && fsign(2.0) == 1);
-        expect_throw<std::domain_error>([] { return fsign(std::numeric_limits<double>::quiet_NaN()); });
+        expect_throw<std::runtime_error>([] { return fsign(std::numeric_limits<double>::quiet_NaN()); });
         assert(isign(-5) == -1 && isign(0) == 0 && isign(5) == 1);
         assert(usign(0u) == 0 && usign(5u) == 1);
         assert(math_bits::fsqrt(9.0) == 3.0);

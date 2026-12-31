@@ -34,7 +34,7 @@ public static partial class IrInterpreter {
 
   }
 
-  /// <summary>An element of an array, checked when the reference is bound.</summary>
+  /// <summary>An element of an array or of a view, checked when the reference is bound.</summary>
   private sealed class ElementReference(object array, long index) : Reference {
 
     public override object Value {
@@ -90,7 +90,7 @@ public static partial class IrInterpreter {
         case IrArrayLoad load:
           var array = NotNull(this.Evaluate(load.Array, frame));
           var index = (long)this.Evaluate(load.Index, frame);
-          CheckedIndex((System.Array)array, index);
+          LoadElement(array, index);
           return new ElementReference(array, index);
         case IrFieldLoad load when load.Target.Type.IsObject:
           return new ObjectFieldReference((Instance)NotNull(this.Evaluate(load.Target, frame)), ObjectPosition(load.Field, load.Target.Type));

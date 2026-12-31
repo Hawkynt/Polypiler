@@ -18,7 +18,16 @@ the version, characters out, keys of `INTRPTS.IN`, the cursor, the date, the tim
 service neither has and the end. `ASMOPS` runs inline assembler on the registers and on `WORD`, `INTEGER`
 and `BYTE` variables: moves, sums and differences with their carry, a loop on `JNZ`, `MUL`, `DIV` and
 `IDIV` after `CWD`, the shifts, `PUSH` and `POP`, signed and unsigned jumps, `ADC`, `XCHG`, `NEG`, `NOT`,
-`INC` and `INT 21h`. Each `.expected` is
+`INC` and `INT 21h`. `STRLOC` pushes a string's handle and calls the string manager's `GetStrLoc`, as
+PB-Compiler's `DIFF20` does, reads the first character and the length, writes a character through the
+pointer and asks `GetStrLen`. Each `.expected` but `STRLOC.expected` is
 what the program prints when it is built by the pinned PB-Compiler
 (Hawkynt/PB-Compiler@8e2e306416a9cc53b55e049126cdb5bb4563e66e) for Linux with `pbc --platform x64` and
 run in an empty directory.
+`pbc --platform x64` cannot build `STRLOC`, since `GetStrLoc` is not a symbol of that target: its three
+lines are what the pinned PB-Compiler's DOS build prints under DOSBox-X for the same program with the
+character stored through `AL` before the first `PRINT`, as that build takes no number stored through
+`ES:[BX]` and does not keep `BX` across a `PRINT`.
+
+`UNIONS.expected` is captured from PowerBASIC 3.50 PBC.EXE under DOSBox-X: its `PUT #1, 1, h` and
+`GET #1, 1, h2` are at byte 1 of the BINARY file, which PowerBASIC 3.50 counts from 0 (#4116).

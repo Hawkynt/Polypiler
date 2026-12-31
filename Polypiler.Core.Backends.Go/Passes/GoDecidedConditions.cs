@@ -145,6 +145,8 @@ public static partial class GoDecidedConditions {
       IrUnary { Op: IrUnaryOp.LogicalNot, Operand: IrConst operand } => operand with { Value = operand.Value == 0 ? 1 : 0 },
       // 1 == 0 of an argument that is always 1.
       IrBinary { Op: >= IrBinaryOp.Equal and <= IrBinaryOp.GreaterOrEqual, Left: IrConst, Right: IrConst } => O0001ConstantFolding.Fold(expression),
+      // k === null of an argument that is always null (#4124).
+      IrIsNull { Value: IrNull } or IrReferenceEquals { Left: IrNull, Right: IrNull } or IrIntrinsic { Op: IrIntrinsicOp.StrEquals, Arguments: [IrNull, IrNull] } => new IrConst(IrType.Bool, 1),
       IrConditional { Condition: IrConst condition } choice => condition.Value != 0 ? choice.WhenTrue : choice.WhenFalse,
       // true && x and false || x are x, false && x and true || x the constant.
       IrBinary { Op: IrBinaryOp.LogicalAnd or IrBinaryOp.LogicalOr, Left: IrConst left } logical => (left.Value != 0) == (logical.Op == IrBinaryOp.LogicalAnd) ? logical.Right : left,

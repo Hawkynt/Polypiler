@@ -304,7 +304,7 @@ The interpreter tests the clauses in a .NET exception filter, which gives the CL
   as `Error`, where the file may see the name (a read of it, the text of a caught error, or a throw no `try`
   catches when the name is not the class's own), and are dropped elsewhere; a class without a store reads
   `Error`; a class with the field has its text as its own (`IrClassType.Text`), which C# writes as `ToString`,
-  the text .NET prints for an unhandled exception; Rust (#3764), Perl (#3765) and Python (#3766) print their
+  the text .NET prints for an unhandled exception, and the JVM backend as `toString()`, which `java` prints for one (#4396); Rust (#3764), Perl (#3765) and Python (#3766) print their
   own uncaught text as before; `console.log(e)` stays refused, as node writes the stack -, and `instanceof` a class of the file, `Error` (every exception), `RangeError` (the
   arithmetic family: besides one the source throws, only a `BigInt` division by zero and an invalid
   array length raise it) and `TypeError` (`NullReferenceException`: besides one the source throws, in a
@@ -400,6 +400,62 @@ follows the scope, otherwise of a function literal ([Go backend](../architecture
 - **JavaScript frontend:** a `try … finally` that disposes is an `IrTry` and stays one, also in C#
   (recovering `using` from it is O0257). A `using` or `await using` declaration is the parser's syntax
   error (`PLY1100`), a `[Symbol.dispose]` or `[Symbol.asyncDispose]` method of a class `PLY1102`.
+
+## C++
+
+C++ throws an exception as a value and a handler names it by a reference (#4095). An exception class of the module is a
+class with its base class, its fields and its constructors: `Above` over `Exception` derives from `std::runtime_error`,
+one over a library class from the class of `std` the backend throws for that one. A class that only hands its message on
+is written in the header alone.
+
+| IR | C++ |
+| --- | --- |
+| `catch Above e` | `catch (const Above& e)`; without `const` where the handler writes a field |
+| a parameter of an exception class | `const Above& e` |
+| `e is Below`, `((Below)e).Extra` | `dynamic_cast<const Below*>(&e) != nullptr`, `dynamic_cast<const Below&>(e).extra` |
+| the throw of what the handler has caught | `throw;` |
+| a variable, a result | a value: `Above e = Above("m", 3);`; another name of an exception that a handler or a parameter names is a reference, `const Above& k = e;` |
+
+An assignment copies an exception, while the IR has two names of one object. The backend therefore refuses with
+`PLY1450`, each by name: an exception kept where its class is not known (a copy of it as its base class would lose the
+rest), a write to one that has two names, `null` for an exception, a container or a field that holds one, a closure over
+the exception of a handler, and a method, a static field, an interface or a container among the members of an exception
+class. An inner exception that nobody reads is left out with its parameters; one that is read is refused. An
+optional may be given a new exception and be tested for one; what it holds cannot be worked with.
+
+The classes of `std` are fewer than those of the IR and derive from each other in another way, so that `std::out_of_range`
+is thrown for three library classes and `std::logic_error` is above most others (#4139). A library class a clause, a test
+or a cast asks for is therefore a class of the module, `class KeyNotFoundException : public std::out_of_range`, which the
+operations throw as well; the caller of the module still catches the class of `std`. A module that asks for none has none.
+`OverflowException`, `DivideByZeroException` and `InvalidCastException` have a class of `std` each and keep it.
+
+| IR | C++ |
+| --- | --- |
+| `catch InvalidOperationException` | `catch (const InvalidOperationException&)` |
+| `catch ArithmeticException`, `catch ArgumentException`, whose library classes derive from other classes of `std` | `catch (const std::exception& e)` that tests for each and throws on what is none; a parameter is `const std::exception& e` |
+| a filter in front of a clause that may take the same exception | one `catch (const std::exception& ply_caught1)` that tries the clauses in their order, `if (const auto* e = dynamic_cast<const Below*>(&ply_caught1); e != nullptr && e->code > 3)`, and ends in `else { throw; }` |
+| any other filter | `if (!filter) throw;` at the start of the handler |
+
+A filter runs after the `finally` blocks inside the `try`, not before them as in .NET.
+
+A `finally` block and the `Dispose` of a `using` are run by a guard, a variable whose destructor runs them on every way
+out. A destructor must not throw while an exception unwinds the stack, or the program ends (#4171). Where the block may
+throw, a handler therefore runs it, and its exception takes the place of the caught one:
+
+```cpp
+auto ply_guard1 = ply_finally_throwing([&]() { last(n); });
+try {
+  body(n);
+  return s;
+} catch (...) {
+  ply_guard1.run();
+  throw;
+}
+```
+
+A block that only computes, makes an empty container, assigns variables and fields of an object known to be there, and calls functions that do no
+more than that keeps `ply_finally` alone. Where the block throws behind a `return`, clang leaks the memory of the result,
+a string or a container (seen with 23.1.7, not with g++); the exception and all values are right.
 
 ## Perl
 

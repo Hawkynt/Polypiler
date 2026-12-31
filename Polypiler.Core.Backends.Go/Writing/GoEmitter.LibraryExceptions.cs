@@ -53,6 +53,9 @@ public static partial class GoEmitter {
     /// <summary>What an index out of range may be of anywhere in the module, once it was asked.</summary>
     private HashSet<IrClassType>? _indexesOfModule;
 
+    /// <summary>The indexes a test keeps inside, by the function.</summary>
+    private readonly Dictionary<string, GoTestedIndexes> _testedIndexes = new(System.StringComparer.Ordinal);
+
     /// <summary>What an index out of range may be of in the body of the <c>try</c> that caught the exception a variable holds.</summary>
     private readonly Dictionary<IrLocal, HashSet<IrClassType>> _indexesOfCaught = new(ReferenceEqualityComparer.Instance);
 
@@ -201,16 +204,19 @@ public static partial class GoEmitter {
     private HashSet<IrClassType> IndexesOf(IEnumerable<(string Function, IrBlock Body)> bodies) {
       var classes = new HashSet<IrClassType>(ReferenceEqualityComparer.Instance);
       foreach (var (function, body) in bodies) {
+        if (!this._testedIndexes.TryGetValue(function, out var tested))
+          this._testedIndexes[function] = tested = new GoTestedIndexes(this._byName.TryGetValue(function, out var whole) ? whole.Body : body);
+
         void Index(IrExpr indexed) {
           classes.Add(IrExceptionClass.IndexOutOfRangeException);
           if (indexed.Type.IsArray && this._nulls.MayBeNull(function, indexed))
             classes.Add(IrExceptionClass.NullReferenceException);
         }
 
-        foreach (var store in StatementsWithLambdas(body).OfType<IrStore>())
+        foreach (var store in StatementsWithLambdas(body).OfType<IrStore>().Where(store => !tested.IsInside(store)))
           Index(store.Array);
 
-        foreach (var node in IrTree.Nodes(body))
+        foreach (var node in IrTree.Nodes(body).Where(node => !tested.IsInside(node)))
           switch (node) {
             case IrArrayLoad load:
               Index(load.Array);

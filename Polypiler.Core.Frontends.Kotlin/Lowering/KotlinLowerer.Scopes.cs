@@ -76,6 +76,8 @@ internal sealed partial class KotlinLowerer {
   private void BeginFunction(Signature? function) {
     this._function = function;
     this._this = null;
+    this._dispatch = null;
+    this._receiverTakes.Clear();
     this._extending = false;
     this._extended = null;
     this._scope = new Names(null);
@@ -160,6 +162,16 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>The IR type of a Kotlin type the subset has.</summary>
   private IrType TypeOf(KTypeRef type) {
+    var outer = this.EnterSource(type);
+    try {
+      return this.TypeWritten(type);
+    } finally {
+      this._source = outer;
+    }
+  }
+
+  /// <summary>The IR type of a type whose names are read in the current source.</summary>
+  private IrType TypeWritten(KTypeRef type) {
     if (this._preset.TryGetValue(type, out var preset))
       return preset;
 
@@ -172,7 +184,7 @@ internal sealed partial class KotlinLowerer {
     if (type is { Arguments.Count: 0, IsFunction: false } && this.TypeArgumentOf(type.Name) is { } stated)
       return this.TypeOf(stated);
 
-    if (this._classTemplates.TryGetValue(type.Name, out var template))
+    if (this._classTemplates.TryGetValue(type.Name, out var template) && this.Imported?.Nested.ContainsKey(type.Name) != true)
       return type.Arguments.Count > 0 ? ReferenceOf(this.Instance(template, type))
         // The members a data class is given name it bare: inside an instantiation that is the instantiation.
         : this.OwnInstance(template) is { } own ? ReferenceOf(own)
@@ -212,8 +224,8 @@ internal sealed partial class KotlinLowerer {
       return container.Enum is { } enumeration ? IrType.Enum(enumeration) : ReferenceOf(container);
     }
 
-    if (IsProgressionName(type.Name) && type.Arguments.Count == 0)
-      return this.ProgressionType(type);
+    if (ProgressionElementNamed(type.Name) is { } progression && type.Arguments.Count == 0)
+      return this.ProgressionType(type, progression);
 
     if (this.RegexTypeNamed(type, type) is { } regex)
       return regex;
@@ -223,6 +235,9 @@ internal sealed partial class KotlinLowerer {
 
     if (this.JavaNioTypeNamed(type) is { } nio)
       return nio;
+
+    if (this.JavaPropertiesTypeNamed(type) is { } properties)
+      return properties;
 
     if (this.JavaRandomTypeNamed(type) is { } random)
       return random;
@@ -244,12 +259,12 @@ internal sealed partial class KotlinLowerer {
     var parts = name.Split('.');
     Container? found = null;
     foreach (var container in this.Containers) {
-      if (container.Nested.TryGetValue(parts[0], out var nested)) {
+      if (NestedOf(container, parts[0]) is { } nested) {
         found = nested;
         break;
       }
 
-      if (container.SimpleName == parts[0] && container.Outer is not null) {
+      if (container.SimpleName == parts[0] && container.Outer is not null && !this.HiddenByImport(container)) {
         found = container;
         break;
       }
@@ -260,6 +275,53 @@ internal sealed partial class KotlinLowerer {
 
     return found;
   }
+
+  /// <summary>
+  /// The scope of the imports of a file: each type nested in a class or object of the files that an import names by its
+  /// full name, <c>import pkg.Outer.Inner</c>, by its simple name (#4320). It lies between the classes around a body and
+  /// the top level of the files, as Kotlin's explicit imports win over the declarations of the package. Any other import,
+  /// one with an alias or a star among them, gives no type here.
+  /// </summary>
+  private Container ImportScope(KFile file) {
+    var scope = new Container("", this._file);
+    foreach (var import in file.Imports)
+      if (import.Split('.') is { Length: > 1 } path && this.NestedAt(path) is { } type)
+        scope.Nested[path[^1]] = type;
+
+    return scope;
+  }
+
+  /// <summary>The nested type a full name stands for: a package, a class or object the files declare in it and the way down its nested types; <see langword="null"/> for any other.</summary>
+  private Container? NestedAt(string[] path) {
+    for (var start = 0; start < path.Length - 1; ++start) {
+      if (!this._file.Nested.TryGetValue(path[start], out var found) || (this._packages.GetValueOrDefault(path[start]) ?? "") != string.Join('.', path[..start]))
+        continue;
+
+      // The types nested in a companion object are declared into its class.
+      for (var index = start + 1; found is not null && index < path.Length; ++index)
+        if (path[index] != "Companion" || found.Class is null || index == path.Length - 1)
+          found = found.Nested.GetValueOrDefault(path[index]);
+
+      return found;
+    }
+
+    return null;
+  }
+
+  /// <summary>The type of a name nested in a container or in a class it derives from, which its body sees before the imports; an interface hands none on.</summary>
+  private static Container? NestedOf(Container container, string name) {
+    for (var type = container; type is not null; type = type.Base)
+      if (type.Nested.TryGetValue(name, out var nested))
+        return nested;
+
+    return null;
+  }
+
+  /// <summary>Whether a container is a declaration at the top of the files whose name an import of the source gives another type, inside its own body too (#4320).</summary>
+  private bool HiddenByImport(Container container) => ReferenceEquals(container.Outer, this._file) && this.Imported?.Nested.ContainsKey(container.SimpleName) == true;
+
+  /// <summary>The scope of the imports of the source being lowered, or <see langword="null"/> where its names are read without any.</summary>
+  private Container? Imported => this._source >= 0 && this._source < this._importScopes.Count ? this._importScopes[this._source] : null;
 
   /// <summary>The IR type of a Kotlin scalar type, <c>Char</c> as the <c>u16</c> of its code unit and <c>String</c> as <c>str</c>.</summary>
   private static IrType? Scalar(string name) => name switch {

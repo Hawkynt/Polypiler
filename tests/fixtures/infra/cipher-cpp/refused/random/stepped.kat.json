@@ -1,0 +1,24 @@
+{
+ "schema": 1,
+ "file": "algorithms/random/stepped.js",
+ "algorithms": [
+  {
+   "name": "Stepped",
+   "vectors": [
+    {
+     "text": "a truth value where the translation takes bytes",
+     "inverse": false,
+     "steps": [
+      {"set":"step","value":{"t":"bool","v":true}}
+     ],
+     "input": {"t":"bytes","v":"00"},
+     "expected": {"t":"bytes","v":"00"},
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    }
+   ]
+  }
+ ]
+}
