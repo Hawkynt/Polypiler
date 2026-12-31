@@ -228,6 +228,7 @@ result types of expression bodies inferred from the expression and local functio
 which take the values they read of their function as parameters (#2542),
 `vararg` parameters of scalars and strings and spread arguments (#2543),
 `vararg` parameters of primitive arrays and `+` of two primitive arrays (#4322),
+spreads into a `vararg` of strings or arrays and `toTypedArray()` of a list or a set (#4373),
 generic functions of the file,
 specialized per type arguments that are given or inferred from the arguments (#2545),
 type aliases at the top of a file,

@@ -1119,6 +1119,11 @@ internal sealed partial class KotlinLowerer {
         return this.Reversed(receiver, call);
       case ("sum", 0) when !type.IsMap() && call.Trailing is null && (element.IsSigned || element.IsFloat):
         return this.CollectionSum(receiver);
+      case ("toTypedArray", 0) when !type.IsMap(): {
+        // A new array of the elements in order (#4373), a set's through a list of them.
+        var list = type.IsList ? receiver : this.Copy(receiver, IrType.List(element));
+        return this.Copy(new IrCollection(IrCollectionOp.ListCopyToArray, this.Arrayed(element, call), [list]), "array");
+      }
       case ("toSet" or "toMutableSet", 0) when !type.IsMap():
         return this.Copy(receiver, this.Checked(IrType.Set(element, MapOrder.Insertion), call));
       case ("addAll", 1) when !type.IsMap():
