@@ -33,6 +33,7 @@ public sealed class CppObjectCastTests {
       private static int Clear() { Shared = new Base(1); return 1; }
       private static int Sum(int[] a, int n) { Shared = null; return a[0] + a[1] + n; }
       private static int Pass(Low l) => l.K;
+      private static int Step(ref int k) { Shared = null; k += 1; return k; }
     """;
 
   /// <summary>The body of a function and how many casts of each kind it has: static, tested, counted, static and counted; <see langword="null"/> where any number will do.</summary>
@@ -54,6 +55,8 @@ public sealed class CppObjectCastTests {
     new("a.Next = b; if (a.Next is Low) return ((Low)a.Next).K; return 0;", 1, 0, 0, 0),
     new("Shared = a; if (Shared is Low) return ((Low)Shared).K; return 0;", 1, 0, 0, 0),
     new("if (a is Low) { int s = 0; for (int i = 0; i < 3; ++i) s += ((Low)a).K; return s; } return 0;", 1, 0, 0, 0),
+    new("if (a is Mid) return ((Low)(Mid)a).K; return 0;", 0, 1, 0, 0),
+    new("return Pass(new Low(n)) + ((Base)new Low(n)).N;", null, 0, 0, null),
     // Test design 3: the class is not known.
     new("if (a is Mid) return ((Low)a).K; return 0;", 0, 1, 0, 0),
     new("if (a is Low) return 0; return ((Low)a).K;", 0, 1, 0, 0),
@@ -73,6 +76,8 @@ public sealed class CppObjectCastTests {
     new("Shared = a; a = null; return ((Low)Shared).Drop(new Base(1));", 0, 0, null, null),
     new("b = new Base(1); b.Next = a; a = null; return ((Low)b.Next).Drop(b);", 0, 0, null, null),
     new("Shared = a; a = null; if (Shared is Low) return ((Low)Shared).Drop(new Base(1)); return 0;", 0, 0, null, null),
+    new("Shared = a; a = null; return Step(ref ((Low)Shared).K);", 0, 0, null, null),
+    new("Shared = a; a = null; if (Shared is Low) return Step(ref ((Low)Shared).K); return 0;", 0, 0, null, null),
     // Test design 6: what an argument or a later operand takes away is not read through the reference.
     new("Shared = a; a = null; return Sum(((Low)Shared).Data, n);", null, null, null, null),
     new("Shared = a; a = null; return ((Low)Shared).K + Clear();", null, null, null, null),
