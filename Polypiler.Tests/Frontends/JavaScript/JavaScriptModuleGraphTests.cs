@@ -434,7 +434,7 @@ public sealed class JavaScriptModuleGraphTests {
   [TestCase("const L = require('./lib');\nconst { ['square']: square } = L;\nmodule.exports = {};", "'a destructured export under another name' is not supported yet")]
   [TestCase("const L = require('./lib');\nconst { square: { x } } = L;\nmodule.exports = {};", "'a destructured export under another name' is not supported yet")]
   [TestCase("const L = require('./lib');\nconst { ...rest } = L;\nmodule.exports = {};", "'a destructured export under another name' is not supported yet")]
-  [TestCase("const L = require('./lib');\nfunction square() { return 1; }\nmodule.exports = { square };", "'the name 'square', which 'lib.js' declares as well' is not supported yet")]
+  [TestCase("const L = require('./lib');\nfunction square() { return L.square(2); }\nmodule.exports = { square };", "'the name 'square', which 'lib.js' declares as well' is not supported yet")]
   [TestCase("const L = require('./lib');\nconst { cube } = L;\nmodule.exports = {};", "''cube', which the module 'L' does not export by name' is not supported yet")]
   [TestCase("const O = require('./ops');\nconst { Add } = O;\nmodule.exports = {};", "''Add', which the module 'O' does not export by name' is not supported yet")]
   [TestCase("const R = require('./renamed');\nconst { sq } = R;\nmodule.exports = {};", "''sq', which the module 'R' exports under another name' is not supported yet")]
@@ -551,10 +551,45 @@ public sealed class JavaScriptModuleGraphTests {
     Assert.That(IrInterpreter.Call(three, "f", []), Is.EqualTo(111));
   }
 
+  /// <summary>
+  /// A name two files both export is renamed apart in the required one, whose export keeps the name, where no file reaches that
+  /// export (#3794): each file's calls call its own function, and the entry's export keeps its name. node gives 1308 and 10.
+  /// </summary>
   [Test]
-  public void ClassThatTwoFilesDeclare_IsRefused() {
+  public void NameTwoFilesBothExport_IsRenamedInTheOneNoFileReaches() {
+    var module = Imported("a.js",
+      ("a.js", Factory("Lib", "require('./lib')", "  function square(a) { return a + a; }\n  function f() { return Lib.sumsq(2, 3) * 100 + square(4); }\n  return { f, square };")),
+      ("lib.js", Factory("", "", "  function square(a) { return a * a; }\n  function sumsq(a, b) { return square(a) + square(b); }\n  return { square, sumsq };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(1308));
+    Assert.That(IrInterpreter.Call(module, "square", [5.0]), Is.EqualTo(10.0));
+    Assert.That(module.Functions.Select(function => function.Name), Is.SupersetOf(new[] { "square", "square_2" }));
+  }
+
+  /// <summary>Equivalence class: module.exports of an object, and a renamed name that a third file declares renamed again past it.</summary>
+  [Test]
+  public void NameTwoFilesBothExport_ThroughModuleExports_TakesAFreeName() {
+    var module = Imported("main.js",
+      ("main.js", "const L = require('./lib');\nconst O = require('./other');\nfunction square(a) { return a + a; }\nfunction f() { return L.sumsq(1, 2) + square(3) + O.square_2(); }\nmodule.exports = { f, square };"),
+      ("lib.js", Factory("", "", "  function square(a) { return a * a; }\n  function sumsq(a, b) { return square(a) + square(b); }\n  return { square, sumsq };")),
+      ("other.js", "function square_2() { return 100; }\nmodule.exports = { square_2 };"));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(111));
+    Assert.That(module.Functions.Select(function => function.Name), Is.SupersetOf(new[] { "square", "square_2", "square_3" }));
+  }
+
+  /// <summary>Equivalence class: a class two files both export, each file making its own, as node gives 12.</summary>
+  [Test]
+  public void ClassThatTwoFilesBothExport_IsRenamedInTheOneNoFileReaches() {
+    var module = Imported("main.js",
+      ("main.js", "const B = require('./box');\nclass Box { v() { return 2; } }\nfunction f() { return B.make() * 10 + new Box().v(); }\nmodule.exports = { f, Box };"),
+      ("box.js", Factory("", "", "  class Box { v() { return 1; } }\n  function make() { return new Box().v(); }\n  return { Box, make };")));
+    Assert.That(IrInterpreter.Call(module, "f", []), Is.EqualTo(12));
+  }
+
+  /// <summary>Error path: a class both files export, whose required one the entry reaches, stays refused.</summary>
+  [Test]
+  public void ClassThatTwoFilesBothExportAndTheEntryReaches_IsRefused() {
     var refusal = Refusal("main.js",
-      ("main.js", "const B = require('./box');\nclass Box { }\nmodule.exports = { Box };"),
+      ("main.js", "const B = require('./box');\nclass Box { }\nfunction f() { return new B.Box(); }\nmodule.exports = { Box, f };"),
       ("box.js", Factory("", "", "  class Box { }\n  return { Box };")));
     Assert.That(refusal.Message, Is.EqualTo("'the name 'Box', which 'box.js' declares as well' is not supported yet"));
   }

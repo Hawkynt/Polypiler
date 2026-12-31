@@ -28,6 +28,7 @@ using Polypiler.Core.Frontends.Jvm;
 using Polypiler.Core.Frontends.Msil;
 using Polypiler.Core.Frontends.Perl;
 using Polypiler.Core.Frontends.Go;
+using Polypiler.Core.Frontends.C;
 using Polypiler.Core.Frontends.Java;
 using Polypiler.Core.Frontends.Kotlin;
 using Polypiler.Core.Frontends.PowerBasic;
@@ -242,7 +243,8 @@ public sealed partial class TranslateCommand : ICliCommand {
     new("powerbasic", [new(PbDialectOption, "<" + string.Join('|', PowerBasicFrontend.Dialects) + ">")], PbDialectMisuse, ImportPowerBasic) { Decode = PowerBasicText },
     new("kotlin", [new(KotlinWithOption, "<file>")], _ => null, ImportKotlin),
     new("java", [new(JavaReleaseOption, "<" + string.Join('|', JavaFrontend.Releases) + ">")], JavaReleaseMisuse, ImportJava),
-    new("x86-asm", [], _ => null, ImportX86Asm)
+    new("x86-asm", [], _ => null, ImportX86Asm),
+    new("c", [], _ => null, ImportC)
   ];
 
   /// <summary>The target languages; another one is another entry.</summary>
@@ -862,6 +864,19 @@ public sealed partial class TranslateCommand : ICliCommand {
       && minor is >= PythonFrontend.MinimumVersion and <= PythonFrontend.LatestVersion
       ? minor
       : null;
+
+  /// <summary>
+  /// Imports C, parsed as C17 by the frontend's own grammar without clang installed: a syntax error is an
+  /// invalid source, and what parses is refused naming the lowering, which comes with the FE-C issues.
+  /// </summary>
+  private static (IrModule? Module, int ExitCode, IReadOnlyList<ManifestMessage> Caveats) ImportC(string file, string source, IReadOnlyDictionary<string, string> options, CliContext context) {
+    var imported = CFrontend.Import(file, source);
+    foreach (var diagnostic in imported.Diagnostics)
+      context.Report(diagnostic);
+
+    var failure = imported.Diagnostics.Any(diagnostic => diagnostic.Code == CFrontend.SyntaxError) ? InvalidSource : UnsupportedConstruct;
+    return (imported.Module, failure, []);
+  }
 
   /// <summary>The release <c>--java-release</c> names, the newest without it; <see langword="null"/> for one the grammar does not read.</summary>
   private static int? JavaReleaseOf(IReadOnlyDictionary<string, string> options)

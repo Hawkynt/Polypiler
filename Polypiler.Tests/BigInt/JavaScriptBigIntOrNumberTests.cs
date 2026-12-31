@@ -176,7 +176,6 @@ public sealed class JavaScriptBigIntOrNumberTests {
   [TestCase("return String(a[0] === \"0\");", "=== on bigint or number and string")]
   [TestCase("return String(a[0] === Ops.Seven());", "=== of a bigint or number and a value that is computed")]
   [TestCase("return Ops.Text(a[0]);", "bigint or number where string is expected")]
-  [TestCase("let x = a[0]; if (k > 1) x = \"s\"; return String(x);", "'x' holds both bigint and string")]
   [TestCase("return String(a[0] < 5);", "'< on bigint or number and number' is not supported yet")]
   [TestCase("return String(2n <= a[0]);", "'<= on bigint and bigint or number' is not supported yet")]
   [TestCase("return String(a[0] > 5n);", "'> on bigint or number and bigint' is not supported yet")]

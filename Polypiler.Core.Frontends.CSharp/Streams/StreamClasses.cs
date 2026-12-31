@@ -1,10 +1,8 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using RoslynSeverity = Microsoft.CodeAnalysis.DiagnosticSeverity;
 
 namespace Polypiler.Core.Frontends.CSharp;
 
@@ -226,12 +224,15 @@ internal static class StreamClasses {
     if (!compilation.SyntaxTrees.Any(tree => tree.ToString().Contains("Stream", StringComparison.Ordinal) && NeedsClasses(compilation.GetSemanticModel(tree))))
       return compilation;
 
-    var tree = CSharpSyntaxTree.ParseText(Source, (CSharpParseOptions)compilation.SyntaxTrees[0].Options, Path);
-    var declared = compilation.AddSyntaxTrees(tree);
-    return declared.GetDiagnostics().Any(diagnostic => diagnostic.Severity == RoslynSeverity.Error && !CSharpFrontend.IsGeneratedPart(diagnostic))
-      ? compilation
-      : compilation.AddSyntaxTrees(tree.WithRootAndOptions(Used(declared, tree), tree.Options));
+    return DeclaredSource.Beside(compilation, Path, Source, IsAlwaysThere);
   }
+
+  /// <summary>
+  /// What a caller outside the module needs to make a stream, fill it, set its position and take its bytes;
+  /// a constructor over an array, which not every target can share with a caller, is there where the source uses it.
+  /// </summary>
+  private static bool IsAlwaysThere(SyntaxNode member) => member is TypeDeclarationSyntax or ConstructorDeclarationSyntax { ParameterList.Parameters: [] } or PropertyDeclarationSyntax { Identifier.Text: "Position" }
+    or MethodDeclarationSyntax { Identifier.Text: "ToArray" or "Dispose" } or MethodDeclarationSyntax { Identifier.Text: "Write", ParameterList.Parameters: [_] };
 
   /// <summary>Whether a file does with a stream what a list of bytes does not: names <c>Stream</c>, reads, moves the position, starts from an array, holds <c>null</c>.</summary>
   private static bool NeedsClasses(SemanticModel model) => model.SyntaxTree.GetRoot().DescendantNodes().OfType<ExpressionSyntax>().Any(node => node switch {
@@ -257,36 +258,6 @@ internal static class StreamClasses {
       ArgumentSyntax => access.Parent.Parent is TupleExpressionSyntax { Parent: AssignmentExpressionSyntax pair } tuple && pair.Left == tuple,
       _ => false
     };
-  }
-
-  /// <summary>
-  /// The declarations without the members nothing uses. A caller outside the module can always make a
-  /// stream, fill it, set its position and take its bytes; one over an array, which not every target can
-  /// share with a caller, is there where the source makes one.
-  /// </summary>
-  private static SyntaxNode Used(CSharpCompilation compilation, SyntaxTree tree) {
-    var root = tree.GetRoot();
-    var own = compilation.GetSemanticModel(tree);
-    var members = root.DescendantNodes().Where(node => node is BaseMethodDeclarationSyntax or PropertyDeclarationSyntax or EnumDeclarationSyntax)
-      .ToDictionary(node => own.GetDeclaredSymbol(node)!, node => node, SymbolEqualityComparer.Default);
-    var used = new HashSet<SyntaxNode>();
-    var open = new Stack<SyntaxNode>(members.Values.Where(member => member is ConstructorDeclarationSyntax { ParameterList.Parameters: [] } or PropertyDeclarationSyntax { Identifier.Text: "Position" }
-      or MethodDeclarationSyntax { Identifier.Text: "ToArray" or "Dispose" } or MethodDeclarationSyntax { Identifier.Text: "Write", ParameterList.Parameters: [_] }));
-    foreach (var member in open)
-      used.Add(member);
-
-    foreach (var file in compilation.SyntaxTrees.Where(file => file != tree))
-      Follow(compilation.GetSemanticModel(file), file.GetRoot());
-    while (open.TryPop(out var member))
-      Follow(own, member);
-
-    return root.RemoveNodes(members.Values.Where(member => !used.Contains(member)), SyntaxRemoveOptions.KeepNoTrivia)!;
-
-    void Follow(SemanticModel model, SyntaxNode node) {
-      foreach (var symbol in node.DescendantNodes().Where(inner => inner is SimpleNameSyntax or BaseObjectCreationExpressionSyntax or ConstructorInitializerSyntax).Select(inner => model.GetSymbolInfo(inner).Symbol))
-        if (symbol is not null && members.TryGetValue(symbol.OriginalDefinition, out var member) && used.Add(member))
-          open.Push(member);
-    }
   }
 
 }

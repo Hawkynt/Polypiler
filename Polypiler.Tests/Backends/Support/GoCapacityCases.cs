@@ -6,8 +6,8 @@ using Polypiler.Prototype.Testing;
 namespace Polypiler.Backends.Testing;
 
 /// <summary>
-/// Lists whose appends are counted, for the Go backend (#3900): in a row, in loops of constants and over arrays, in
-/// several loops, read and handed on in between, appended to under a condition, and left by a trap in the middle.
+/// Lists whose appends are counted, for the Go backend (#3900, #4437): in a row, in loops of constants and over arrays, in
+/// several loops, read and handed on in between, appended to under a condition, and left by a trap in the middle; loops that count down, and zeros stored into a new array.
 /// </summary>
 internal static class GoCapacityCases {
 
@@ -30,6 +30,13 @@ internal static class GoCapacityCases {
       private static void Fill(List<int> l, int n) { for (var i = 0; i < n; ++i) l.Add(i); }
       public static int[] Handed(int n) { var l = new List<int>(); l.Add(1); l.Add(2); Fill(l, n); return l.ToArray(); }
       public static int Rows(int[] a) { var rows = new List<List<int>>(); for (var i = 0; i < a.Length; ++i) { var row = new List<int>(); for (var j = 0; j < 3; ++j) row.Add(a[i] * j); rows.Add(row); } var s = 0; foreach (var r in rows) s = s * 7 + r[1] + r[2] + r.Count; return s; }
+      public static byte[] Bits(byte[] a) { var l = new List<byte>(); for (var i = 0; i < a.Length; ++i) for (var j = 7; j >= 0; --j) l.Add((byte)(a[i] >> j & 1)); return l.ToArray(); }
+      public static int[] Reversed(int[] a) { var l = new List<int>(); for (var i = a.Length - 1; i >= 0; --i) l.Add(a[i]); return l.ToArray(); }
+      public static int[] Last(int[] a) { var l = new List<int>(); for (var i = 3; i > 0; i -= 2) l.Add(a[i]); return l.ToArray(); }
+      public static int[] Zeros(int n) { var l = new int[n]; for (var i = 0; i < n; ++i) l[i] = 0; if (n > 1) l[1] = 5; return l; }
+      public static int[] Part(int n) { var l = new int[8]; for (var i = 0; i < 6; ++i) l[i] = 0; l[n] = 1; return l; }
+      public static int[] Beyond(int n) { var l = new int[8]; for (var i = 0; i < 9; ++i) l[i] = 0; l[n] = 1; return l; }
+      public static int[] Added(int n) { var l = new List<int>(); for (var i = 0; i < 8; ++i) l.Add(0); l[n] = 1; return l.ToArray(); }
     }
     """;
 
@@ -37,10 +44,12 @@ internal static class GoCapacityCases {
 
   /// <summary>The calls: arrays without elements, with one and with several, one shorter than the other, and none at all.</summary>
   public static IReadOnlyList<PrototypeCall> Calls { get; } = [
-    .. new[] { "Mapped", "Header", "Pairs", "Even", "Grown", "Rows" }.SelectMany(method => _arrays.Select(array => new PrototypeCall(method, [array]))),
+    .. new[] { "Mapped", "Header", "Pairs", "Even", "Grown", "Rows", "Reversed", "Last" }.SelectMany(method => _arrays.Select(array => new PrototypeCall(method, [array]))),
     .. new[] { "Least", "Outside" }.SelectMany(method => _arrays.SelectMany(left => _arrays.Select(right => new PrototypeCall(method, [left, right])))),
-    .. new[] { "Table", "Upto", "Handed" }.SelectMany(method => new[] { -1, 0, 1, 9 }.Select(number => new PrototypeCall(method, [number]))),
-    new("Words", [Array.Empty<uint>()]), new("Words", [new[] { 0x12345678u, uint.MaxValue, 1u }])
+    .. new[] { "Table", "Upto", "Handed", "Zeros", "Part", "Beyond" }.SelectMany(method => new[] { -1, 0, 1, 9 }.Select(number => new PrototypeCall(method, [number]))),
+    // Inside the list only: outside one the trap has the text of an index of Go.
+    new("Added", [0]), new("Added", [7]),
+    new("Bits", [Array.Empty<byte>()]), new("Bits", [new byte[] { 0x81, 0x3C }]), new("Words", [Array.Empty<uint>()]), new("Words", [new[] { 0x12345678u, uint.MaxValue, 1u }])
   ];
 
 }

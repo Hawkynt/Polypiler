@@ -226,6 +226,9 @@ public static partial class RustEmitter {
         case IrWriteLine write:
           this.WriteLine(write, into);
           return false;
+        case IrIf choice when IsEmpty(choice.Then) && (choice.Else is null || IsEmpty(choice.Else)) && IrPurity.IsPure(choice.Condition):
+          // An empty choice on a condition that neither acts nor traps, type tests included, is no statement (#4265, clippy's needless_ifs).
+          return false;
         case IrIf { Else: null, Condition: IrUnary { Op: IrUnaryOp.LogicalNot, Operand: IrReferenceEquals { Left: IrLocalRef { Local: var heldLocal }, Right: IrNull } } } choice
           when heldLocal.Type.IsObject && !this.MayBeNull(heldLocal): {
           var before = into.Count;
@@ -315,6 +318,9 @@ public static partial class RustEmitter {
       }
     }
 
+    /// <summary>Whether a block does nothing: it holds no statement but blocks that do nothing.</summary>
+    private static bool IsEmpty(IrBlock block) => block.Statements.All(statement => statement is IrBlock inner && IsEmpty(inner));
+
     /// <summary>Whether a statement ends the path it is on: a <c>return</c>, <c>break</c>, <c>continue</c> or a panic.</summary>
     internal static bool Diverges(RsStatement statement)
       => statement is RsExpressionStatement { Expression: RsReturn or RsBreak or RsContinue or RsMacro { Name: "panic" or "unreachable" } or RsCall { Callee: RsPath { Name: "ply_unhandled" or "ply_uncaught" or "ply_thrown" } } }
@@ -336,7 +342,8 @@ public static partial class RustEmitter {
     /// <summary>
     /// An assignment; where the value is an operator on the variable itself that Rust has a compound
     /// form for and that is not an integer's wrapping arithmetic - a bitwise operator, or arithmetic on
-    /// floating-point numbers - the compound assignment <c>x ^= v</c>, as clippy's <c>assign_op_pattern</c> asks.
+    /// floating-point numbers - the compound assignment <c>x ^= v</c>, as clippy's <c>assign_op_pattern</c> asks; also
+    /// where the variable is the right operand of an operator that commutes, <c>x = a + x</c> as <c>x += a</c>.
     /// </summary>
     private RsExpression Assignment(IrLocal local, IrExpr value) {
       var place = new RsPath(this._locals[local]) { Type = local.Type };
@@ -354,8 +361,8 @@ public static partial class RustEmitter {
         return new RsAssign(place, "=", this.CollectionValue(value, local));
       if (value is IrBinary { Left: IrLocalRef self } binary && self.Local == local && Compound(binary) is { } op)
         return new RsAssign(place, op + "=", this.CompoundOperand(this.Expression(binary.Right)));
-      if (value is IrBinary { Right: IrLocalRef other } swapped && other.Local == local && Compound(swapped) is { } bitwise && bitwise is "&" or "|" or "^")
-        return new RsAssign(place, bitwise + "=", this.CompoundOperand(this.Expression(swapped.Left)));
+      if (value is IrBinary { Right: IrLocalRef other } swapped && other.Local == local && Compound(swapped) is { } commuting && (commuting is "&" or "|" or "^" || commuting is "+" or "*" && !HasEffect(swapped.Left)))
+        return new RsAssign(place, commuting + "=", this.CompoundOperand(this.Expression(swapped.Left)));
 
       return new RsAssign(place, "=", this.Expression(value));
     }

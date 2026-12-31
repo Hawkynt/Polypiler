@@ -54,6 +54,27 @@ unobservable: no pointer comparison or address-to-integer conversion on it.
 
 `--disable-opt O0010`; active at `--opt balanced`, `speed`, `size` and `memory`, off at `--opt none`.
 
+## Copies that are converted in C++
+
+The general rule is still to come. The C++ backend does a part of it at the end of its legalization
+(`CppElementCopies`, [#4365](https://github.com/Hawkynt/Polypiler/issues/4365)). A frontend writes
+`Uint32Array.from(bytes)` as a copy of the bytes, a loop that converts each and a copy of the result:
+
+```cpp
+std::vector<std::uint8_t> t0 = std::vector<std::uint8_t>(*block);
+std::vector<std::uint32_t> t1 = ply_new_array<std::uint32_t>(static_cast<std::int32_t>(t0.size()));
+for (std::int32_t t2 = 0; t2 < static_cast<std::int32_t>(t0.size()); ++t2) {
+  ply_at(t1, t2) = static_cast<std::uint32_t>(ply_at(t0, t2));
+}
+std::vector<std::uint32_t> b = std::vector<std::uint32_t>(t1);
+```
+
+It is `std::vector<std::uint32_t> b = std::vector<std::uint32_t>(block->begin(), block->end());`. The first copy is read by the
+loop alone, which runs right behind it, so nothing can change the source between the two. A part of a join
+([O0451](O0451-multi-concatenation.md)) that is a copy is read where the original is, unless a part behind the first one
+may write anything. It does not fire where the copy or the counter is read again, where the loop leaves elements out, or where a
+conversion traps or saturates.
+
 ## Interactions with other passes
 
 runs in phase `optimize` after [#160](https://github.com/Hawkynt/Polypiler/issues/160) and alias analysis; enables [#500](https://github.com/Hawkynt/Polypiler/issues/500), [#504](https://github.com/Hawkynt/Polypiler/issues/504) and [#507](https://github.com/Hawkynt/Polypiler/issues/507).

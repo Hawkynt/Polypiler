@@ -90,6 +90,26 @@ internal sealed class CppCalledWrites {
     return seen.Select(run => run.Function!).ToHashSet(StringComparer.Ordinal);
   }
 
+  /// <summary>
+  /// Whether a function may run again before it returns (#4352). A function value runs one of those the module makes, so
+  /// that a call of one is no reason by itself; the steps of a sequence or of an asynchronous function run any function.
+  /// </summary>
+  /// <param name="function">The function.</param>
+  public bool MayRunAgain(IrFunction function) {
+    var open = new Queue<Run>(this.Direct(function.Body.Statements, null).Calls);
+    var seen = new HashSet<Run>(open);
+    while (open.TryDequeue(out var next)) {
+      // A lambda has a frame of its own and no name: one that is called as a value may be the one that calls.
+      if (next.Function is null || next.Function == function.Name || (next == _value && CppInPlace.Closures(function.Body).Any()))
+        return true;
+
+      foreach (var call in this.Direct(next).Calls.Where(seen.Add))
+        open.Enqueue(call);
+    }
+
+    return false;
+  }
+
   /// <summary>The functions a call of a method may run.</summary>
   /// <param name="call">The call.</param>
   public IEnumerable<string> Selected(IrMethodCall call) => this.Selected(call.Method, call.Kind);
@@ -182,6 +202,10 @@ internal sealed class CppCalledWrites {
           break;
         case IrRef { Place: IrArrayLoad { Type: var type } }:
           written.Elements.Add(type);
+          break;
+        case IrIntrinsic { Op: IrIntrinsicOp.ArrayCopy or IrIntrinsicOp.ViewCopy or IrIntrinsicOp.ViewTryCopy or IrIntrinsicOp.ArrayFill or IrIntrinsicOp.ArrayClear or IrIntrinsicOp.ViewFill } fill
+          when CppForm.IsContainer(fill.Arguments[0].Type.Element!):
+          written.Elements.Add(fill.Arguments[0].Type.Element!);
           break;
         case IrNew created:
           calls.Add(new(created.Constructor.Function, true));

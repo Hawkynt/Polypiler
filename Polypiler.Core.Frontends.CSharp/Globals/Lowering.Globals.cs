@@ -130,6 +130,9 @@ internal sealed partial class Lowering {
     if (type.IsString && !isGiven)
       throw new UnsupportedException(variable, $"a string field without an initializer, {symbol.Name}");
 
+    if (!isGiven)
+      this.RefuseDefault(type, variable);
+
     this._stateFields.Add(symbol);
     this._state.Add((path, model, variable, symbol, type));
   }

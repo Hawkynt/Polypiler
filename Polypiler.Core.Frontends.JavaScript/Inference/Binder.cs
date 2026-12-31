@@ -171,6 +171,9 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
     _ => null
   };
 
+  /// <summary>The key <c>delete o.k</c> or <c>delete o['k']</c> removes (#3834), or <see langword="null"/>.</summary>
+  public static string? DeletedKey(MemberExpression member) => KeyOf(member) ?? (member is { Computed: true, Property: StringLiteral { Value: var key } } ? key : null);
+
   /// <summary>The key of a member as the source spells it - a name, or <c>#name</c> for a private one - or <see langword="null"/> for a computed one.</summary>
   public static string? KeyOf(MemberExpression member) => member switch {
     { Computed: false, Property: Identifier { Name: var name } } => name,
@@ -709,6 +712,10 @@ internal sealed partial class Binder(FunctionModel model, List<Candidate> candid
             model.Flows.Add(new Flow(FlowKind.StepElement, step, holder));
         }
 
+        break;
+      case UnaryExpression { Operator: Operator.Delete, Argument: MemberExpression removed } deleted when DeletedKey(removed) is not null:
+        this.Expression(removed.Object);
+        model.Flows.Add(new Flow(FlowKind.Delete, deleted, Source: removed.Object));
         break;
       case UnaryExpression { Operator: Operator.BitwiseNot } complement:
         this.Expression(complement.Argument, Coercion.Int32, complement);
