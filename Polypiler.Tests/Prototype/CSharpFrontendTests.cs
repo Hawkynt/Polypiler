@@ -120,7 +120,7 @@ public sealed class CSharpFrontendTests {
   [TestCase("public static int F(int a) { var k = a; L: return G(); int G() => k; }", "a label in a block with a local function that is a closure", 41, TestName = "label")]
   [TestCase("public static void F(ref System.Guid a) { }", "ref", 22, TestName = "ref parameter of a struct")]
   [TestCase("public static int F() { var x = 1; ref int r = ref x; r = 2; return x; }", "a ref expression", 48, TestName = "ref local")]
-  [TestCase("public static int F(params int[] a) => 1;", "params", 21, TestName = "params parameter")]
+  [TestCase("public static int F(params System.ReadOnlySpan<int> a) => 1;", "params", 21, TestName = "params parameter of a span")]
   [TestCase("public static int F(int? a = 1) => 1;", "a default parameter value of the type int?", 28, TestName = "default parameter value of a nullable")]
   [TestCase("public static int F(this int a) => a;", "this", 21, TestName = "extension method")]
   [TestCase("public static int Field;", "a public mutable static field Field", 19, TestName = "field")]
@@ -164,7 +164,7 @@ public sealed class CSharpFrontendTests {
   [TestCase("public static void F(int[] a) { (a) = a; }", "ParenthesizedExpression", 33, TestName = "parenthesized target")]
   [TestCase("public static void F(int[] a) { a.Length.ToString(\"N2\"); }", "Int32.ToString(String) with the format \"N2\"", 33, TestName = "member call")]
   [TestCase("static int[] A = [1]; static readonly int[] T = [.. A]; public static int F(int i) => ++A[0] + T[i];", "an initializer of T that needs a function of its own and reads or writes a static field", 49, TestName = "table from a spread of state")]
-  [TestCase("public static int F(int n) { var a = new int[n][]; return a.Length; }", "new int[n][], an array of arrays without its rows, which .NET fills with null", 38, TestName = "rows that are never given")]
+  [TestCase("public static int F(int n) { var a = new int[n][]; return a[0].Length; }", "new int[n][], an array of arrays without its rows, which .NET fills with null", 38, TestName = "rows that are never given")]
   public void UnsupportedConstruct_IsRefusedWithItsPosition(string method, string what, int column) {
     var diagnostic = Refusal(PrototypeFixture.Wrap(method));
     Assert.That(diagnostic, Is.EqualTo(CSharpFrontend.UnsupportedDescriptor.At(

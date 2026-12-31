@@ -74,9 +74,10 @@ internal sealed partial class Lowering {
     => type is IArrayTypeSymbol or { SpecialType: SpecialType.System_String } || CollectionName(type) is not null || (type is INamedTypeSymbol named && ViewKind(named) is not null);
 
   /// <summary>The check that throws <c>ArgumentOutOfRangeException</c>.</summary>
-  private static IrIf OutOfRangeWhere(IrExpr condition) {
-    var type = IrExceptionClass.ArgumentOutOfRangeException;
-    return new(condition, new IrBlock([new IrThrow(new IrNew(IrType.Object(type), IrExceptionClass.Constructor(type, 0), []))]), null);
-  }
+  private static IrIf OutOfRangeWhere(IrExpr condition) => ThrownWhere(condition, IrExceptionClass.ArgumentOutOfRangeException);
+
+  /// <summary>A check that throws an exception of a class of the base library without a message.</summary>
+  private static IrIf ThrownWhere(IrExpr condition, IrClassType type)
+    => new(condition, new IrBlock([new IrThrow(new IrNew(IrType.Object(type), IrExceptionClass.Constructor(type, 0), []))]), null);
 
 }

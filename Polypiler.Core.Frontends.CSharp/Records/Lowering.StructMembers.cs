@@ -28,7 +28,7 @@ internal sealed partial class Lowering {
       case MethodDeclarationSyntax { ExplicitInterfaceSpecifier: not null } or PropertyDeclarationSyntax { ExplicitInterfaceSpecifier: not null }:
         throw new UnsupportedException(member, "an explicit implementation by a struct");
       // C# calls these without naming them: ==, a hash table and foreach.
-      case MethodDeclarationSyntax { Identifier.Text: "Equals" or "GetHashCode" or "GetEnumerator" }:
+      case MethodDeclarationSyntax { Identifier.Text: "Equals" or "GetHashCode" or "GetEnumerator" } when !TimeSource.Declares(member):
       case not (MethodDeclarationSyntax or PropertyDeclarationSyntax or IndexerDeclarationSyntax):
         throw new UnsupportedException(member, Describe(member));
       case IndexerDeclarationSyntax indexer:
