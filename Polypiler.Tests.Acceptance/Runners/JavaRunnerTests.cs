@@ -262,11 +262,14 @@ public sealed class JavaRunnerTests : LanguageRunnerConformance {
     });
   }
 
-  [Test]
-  public void EndlessMethod_HitsTheTimeLimit() {
-    var runner = Runner(this._directory!.FullName, RunnerTesting.Limits(wallTime: TimeSpan.FromSeconds(3)));
+  /// <summary>The time limit is reported wherever it falls: before the driver answers anything, and while the method runs (#2878).</summary>
+  [TestCase(1)]
+  [TestCase(3000)]
+  public void EndlessMethod_HitsTheTimeLimit(int milliseconds) {
+    var runner = Runner(this._directory!.FullName, RunnerTesting.Limits(wallTime: TimeSpan.FromMilliseconds(milliseconds)));
     var signature = Signature("");
     var built = runner.Compile(Input("Spin.java", Source("Spin.java"), "Spin.spin", signature));
+    Assert.That(built.Outcome, Is.EqualTo(RunOutcome.Completed), () => string.Join("\n", built.Diagnostics));
     var error = Assert.Throws<LanguageRunnerException>(() => runner.ExecuteFunction(built.Directory, "Spin.spin", signature, [[]]))!;
     Assert.That(error.Diagnostics.Select(diagnostic => diagnostic.Code), Does.Contain("PLY0031"));
   }

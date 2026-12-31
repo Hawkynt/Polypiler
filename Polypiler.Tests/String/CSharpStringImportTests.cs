@@ -66,7 +66,13 @@ public sealed class CSharpStringImportTests {
     ("string.Join(string, string[])", "public static string F(string[] a) => string.Join(\", \", a) + string.Join(\"-\", \"x\", \"y\");", [[new[] { "a", "", "c" }]]),
     ("Trim()", "public static string F(string s) => s.Trim();", [[" \t\u0085a\uFEFF "], ["\uFEFFa\uFEFF"]]),
     ("TrimStart()", "public static string F(string s) => s.TrimStart();", [[" a "]]),
+    ("string.IsNullOrEmpty(string)", "public static bool F(string s) => string.IsNullOrEmpty(s);", [[""], [" "], ["a"]]),
+    ("string.IsNullOrWhiteSpace(string)", "public static bool F(string s) => string.IsNullOrWhiteSpace(s);", [[""], [" \t\u2028\u3000\u0085"], [" \u200B "], ["\uFEFF"], [" a "]]),
+    ("s[a..b]", "public static string F(string s, int a, int b) => s[a..b];", [["abcd", 1, 3], ["abcd", 0, 4], ["abcd", 4, 4], ["", 0, 0]]),
     ("TrimEnd()", "public static string F(string s) => s.TrimEnd();", [[" a \u2028"]]),
+    ("Trim(char) by a constant or a variable", "public static string F(string s, char c) => s.Trim(c) + s.Trim('a');", [["abca", 'a'], ["bb", 'b'], ["", 'b']]),
+    ("TrimStart(char)", "public static string F(string s, char c) => s.TrimStart(c);", [["aaba", 'a'], ["b", 'a']]),
+    ("TrimEnd(char)", "public static string F(string s, char c) => s.TrimEnd(c);", [["abaa", 'a'], ["b", 'a']]),
     ("PadLeft(int)", "public static string F(string s, int n) => s.PadLeft(n);", [["a", 3], ["abc", 2]]),
     ("PadLeft(int, char)", "public static string F(string s, int n) => s.PadLeft(n, '*');", [["a", 3]]),
     ("PadRight(int)", "public static string F(string s, int n) => s.PadRight(n);", [["a", 3]]),
@@ -138,7 +144,7 @@ public sealed class CSharpStringImportTests {
   [TestCase("public static string F(string a) => a.Normalize();", "string.Normalize()")]
   [TestCase("public static string F(string a) => string.Format(\"{0}\", a);", "string.Format(string, object)")]
   [TestCase("public static string F(string a) => new System.Text.StringBuilder(a).ToString();", "StringBuilder.ToString")]
-  [TestCase("public static string F() => null;", "null of the type string")]
+  [TestCase("static T None<T>() => default; public static string F() => None<string>();", "default of the type str, which is null")]
   [TestCase("public static string[] F(int n) => new string[n];", "new string[n], an array of strings without its elements, which .NET fills with null")]
   [TestCase("public static string F(string a) => a + 1m;", "string + decimal")]
   [TestCase("public static string F(int n) => $\"{n:N2}\";", "string + int with the format \"N2\"")]

@@ -62,6 +62,9 @@ internal static partial class ModuleState {
     IEnumerable<string> Called(IEnumerable<IrExpr> nodes) => Runs(nodes.Where(node => node is not IrFunctionRef), overriders);
     var direct = IrVerifier.GlobalsReached(new IrModule("", functions));
     var reached = Closure(functions, function => direct[function.Name], Called);
+    // A folded case label reads its variable without a trace in the function: only one declared after the initializer is not there yet (#4129).
+    var labelled = GlobalsRead(functions, lowering);
+    var read = Closure(functions, function => labelled[function.Name], Called);
 
     // The classes a node uses: the one it makes an object of and the one whose static method it calls. A literal uses none.
     var sources = classes.Where(owner => owner is { Declaration: ClassDeclaration, RecordKeys: null }).ToList();
@@ -82,7 +85,8 @@ internal static partial class ModuleState {
         continue;
 
       var nodes = IrTree.Nodes(value).ToList();
-      if (nodes.Find(node => !Called([node]).SelectMany(function => reached.GetValueOrDefault(function, [])).All(Early)) is { } late)
+      if (nodes.Find(node => Called([node]).Any(function => !reached.GetValueOrDefault(function, []).All(Early)
+          || read.GetValueOrDefault(function, []).Any(name => declared.GetValueOrDefault(name) > global.Declaration.Start))) is { } late)
         diagnostics.Add(lowering.Impure(global.Initializer!, Named(late)));
       else if (Uses(nodes).Concat(Called(nodes).SelectMany(function => used.GetValueOrDefault(function, []))).FirstOrDefault(owner => owner.Declaration.Start > global.Declaration.Start) is { } later)
         diagnostics.Add(lowering.UsedEarly(global.Initializer!, later.Name, global.Name));
@@ -162,7 +166,7 @@ internal static partial class ModuleState {
       _ => System.Array.Empty<string>()
     });
 
-    var bodies = functions.ToDictionary(function => function.Name, function => IrTree.Nodes(function.Body).ToList());
+    var bodies = functions.ToDictionary(function => function.Name, function => IrTree.Nodes(function.Body).Concat(LabelReads(function.Name, lowering)).ToList());
     foreach (var global in state.Where(global => global.Global is not null)) {
       var declared = global.Declaration.Start;
       var early = sites.Where(site => site.Value.Start < declared).ToList();
@@ -179,7 +183,7 @@ internal static partial class ModuleState {
       }
 
       foreach (var (statement, node) in early) {
-        var nodes = IrTree.Nodes(statement).ToList();
+        var nodes = IrTree.Nodes(statement).Concat(LabelReads(node, lowering)).ToList();
         if (nodes.Any(part => part is IrGlobalRef reference && reference.Global == global.Global) || Reached(nodes).Any(readers.Contains)) {
           diagnostics.Add(lowering.ReadEarly(node, global.Name));
           break;
@@ -187,6 +191,18 @@ internal static partial class ModuleState {
       }
     }
   }
+
+  /// <summary>The variables of the module each function reads or writes, itself or through its calls, those of its folded case labels among them (#4129).</summary>
+  private static IReadOnlyDictionary<string, HashSet<string>> GlobalsRead(IEnumerable<IrFunction> functions, Lowering lowering)
+    => IrVerifier.GlobalsReached(new IrModule("", [.. functions.Select(function
+      => function with { Body = new IrBlock([.. LabelReads(function.Name, lowering).Select(read => new IrExprStmt(read)), .. function.Body.Statements]) })]));
+
+  /// <summary>The reads of the case labels folded in a function, of which its body has no trace (#4129).</summary>
+  private static IEnumerable<IrExpr> LabelReads(string function, Lowering lowering) => lowering.LabelReads.GetValueOrDefault(function, []).Select(label => label.Read);
+
+  /// <summary>The reads of the case labels folded within a statement of the source.</summary>
+  private static IEnumerable<IrExpr> LabelReads(Node statement, Lowering lowering)
+    => lowering.LabelReads.Values.SelectMany(labels => labels).Where(label => label.At.Start >= statement.Start && label.At.End <= statement.End).Select(label => label.Read);
 
   /// <summary>Whether a statement at the top level only declares: a function, a variable, an import or an export, or the directive <c>"use strict"</c>.</summary>
   private static bool IsDeclaration(Statement statement)

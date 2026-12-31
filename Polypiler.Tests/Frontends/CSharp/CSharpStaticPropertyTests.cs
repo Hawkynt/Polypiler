@@ -111,12 +111,23 @@ public sealed class CSharpStaticPropertyTests {
     Assert.That(Views(module), Is.Empty);
   }
 
-  /// <summary>Test design 6: a table used as a whole is one read-only array of the module; its elements are read without a view all the same.</summary>
-  [Test]
-  public void WholeRead_MakesTheTableAnArrayOfTheModule() {
-    var module = AgreesWithDotNet("private static ReadOnlySpan<int> T => [3, 4, 5]; private static int G(ReadOnlySpan<int> t) => t[0]; public static int F(int n) => G(T) + T[n] + T.Length;", "", 0, 2);
-    Assert.That((module.Constants.Count, module.Globals.Single().Name, module.Globals.Single().Mutability), Is.EqualTo((0, "T", IrGlobalMutability.ReadOnly)));
+  /// <summary>Test design 6: a table used as a whole stays a constant, seen through a read-only view there (#4321); its elements are read without one all the same.</summary>
+  [TestCase("private static int G(ReadOnlySpan<int> t) => t[0]; public static int F(int n) => G(T) + T[n] + T.Length;")]
+  [TestCase("public static int F(int n) { var t = T; return t[n] + T[0]; }")]
+  [TestCase("public static int F(int n) => T[1..][n & 1] + T.Length;")]
+  [TestCase("public static int F(int n) => T.ToArray()[n];")]
+  [TestCase("private static readonly int[] Sums = Made(); private static int[] Made() { var a = new int[3]; for (var i = 0; i < 3; ++i) a[i] = T[i] + i; return a; } public static int F(int n) { var t = T; return Sums[n] * 10 + t[n]; }")]
+  public void WholeRead_LeavesTheTableAConstant(string members) {
+    var module = AgreesWithDotNet("private static ReadOnlySpan<int> T => [3, 4, 5]; " + members, "", 0, 2);
+    Assert.That((module.Constants.Single().Name, module.Globals.Any(global => global.Name == "T")), Is.EqualTo(("T", false)));
     Assert.That(Views(module), Has.Length.EqualTo(1));
+  }
+
+  /// <summary>A table of an enum used as a whole, of which the IR has no view, is one read-only array of the module.</summary>
+  [Test]
+  public void WholeRead_OfAnEnum_MakesTheTableAnArrayOfTheModule() {
+    var module = AgreesWithDotNet("private enum E { A, B } private static ReadOnlySpan<E> T => [E.A, E.B, E.A]; private static int G(ReadOnlySpan<E> t) => (int)t[1]; public static int F(int n) => G(T) * 10 + (int)T[n];", "", 0, 2);
+    Assert.That((module.Constants.Count, module.Globals.Single().Name, module.Globals.Single().Mutability), Is.EqualTo((0, "T", IrGlobalMutability.ReadOnly)));
   }
 
   private static IrExpr[] Views(IrModule module)
@@ -129,15 +140,7 @@ public sealed class CSharpStaticPropertyTests {
       "internal static class Other { internal static ReadOnlySpan<int> T => [10, 20]; internal static ReadOnlySpan<int> W => [100, 200]; internal static int P => 30; internal static int G(ReadOnlySpan<int> t) => t[1]; }", 0, 1);
 
   /// <summary>Test design 8: the forms out of scope.</summary>
-  [TestCase("static int _n; static int P => ++_n; public static int F() => P;", "a static property that is not a constant")]
-  [TestCase("static int P { get; set; } public static int F() => P;", "a static property that is not a constant")]
-  [TestCase("static int P { get; } public static int F() => P;", "a static property that is not a constant")]
-  [TestCase("static int P { get { var a = 1; return a; } } public static int F() => P;", "a static property that is not a constant")]
-  [TestCase("static int? P => 5; public static int F() => 1;", "a static property that is not a constant")]
-  [TestCase("static byte[] P => [1, 2]; public static int F() => P[0];", "a static property that is not a constant")]
-  [TestCase("static int G() => 1; static ReadOnlySpan<int> P => new[] { 1, G() }; public static int F() => P[0];", "a static property that is not a constant")]
-  [TestCase("static readonly int[] _t = [1]; static ReadOnlySpan<int> P => _t; public static int F() => P[0];", "a static property that is not a constant")]
-  [TestCase("static ReadOnlySpan<byte> P => \"a\"u8.Slice(1); public static int F() => P.Length;", "a static property that is not a constant")]
+  [TestCase("static int P { get; } public static int F() => P;", "a static property without a setter or a value")]
   [TestCase("static ReadOnlySpan<char> P => ['a']; public static int F() => P.Length;", "System.ReadOnlySpan<char>")]
   [TestCase("[Obsolete] static int P => 1; public static int F() => 1;", "the attribute [Obsolete] on a property")]
   [TestCase("static extern int P { get; } public static int F() => 1;", "the modifier extern on a property")]

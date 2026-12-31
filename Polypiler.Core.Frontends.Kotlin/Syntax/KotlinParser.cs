@@ -91,7 +91,10 @@ public sealed partial class KotlinParser {
       throw new KotlinSyntaxException(exception.Reason, exception.At with { Source = source });
     }
 
-    return new KotlinParser(InSource(tokens, source)) { _aliases = aliases }.ParseFile();
+    // The text of a string holds its templates, which name one too.
+    return new KotlinParser(InSource(tokens, source)) { _aliases = aliases }.ParseFile() with {
+      NamesLinkedHashSet = tokens.Any(token => token.Text.Contains("LinkedHashSet", StringComparison.Ordinal) || token.Text.Contains("linkedSetOf", StringComparison.Ordinal))
+    };
   }
 
   /// <summary>
@@ -108,7 +111,7 @@ public sealed partial class KotlinParser {
   /// </summary>
   private KName NameOf(KToken token)
     => this.Is("(") && this._aliases.TryGetValue(token.Text, out var target) && target is { Arguments.Count: 0, Nullable: false, IsFunction: false }
-      ? new KName(target.Name) { At = token.At }
+      ? new KName(target.Name) { At = token.At, NamedIn = target.NamedIn }
       : new KName(token.Text) { At = token.At };
 
   /// <summary>The tokens with the source in their positions.</summary>
@@ -557,9 +560,21 @@ public sealed partial class KotlinParser {
 
   private static List<string> Texts(List<KToken> tokens) => tokens.ConvertAll(token => token.Text);
 
-  private KDeclaration Class(string name, List<string>? typeParameters, PrimaryConstructorParts? constructor, List<KSupertype>? supertypes, ClassBodyParts? body, KPosition at)
-    => new KClass(name, typeParameters ?? [], constructor?.Parameters, supertypes ?? [], body?.Members ?? [], body?.Entries ?? []) {
-      At = at, ConstructorAnnotations = constructor?.Annotations ?? []
+  /// <summary>The names of type parameters, an empty list for none.</summary>
+  private static List<string> Names(List<KTypeParameter>? typeParameters) => typeParameters?.ConvertAll(parameter => parameter.Name) ?? [];
+
+  /// <summary>
+  /// The type parameters of a class with the bounds its <c>where</c> clause writes, as if written in the
+  /// parameters themselves: the first bound of each, so that a class refuses them as it refuses a bound.
+  /// </summary>
+  private static List<KTypeParameter>? Constrained(List<KTypeParameter>? parameters, List<KTypeParameter>? constraints)
+    => parameters is null || constraints is null ? parameters
+      : [.. parameters.Select(parameter => parameter.Bound is null && constraints.FirstOrDefault(constraint => constraint.Name == parameter.Name) is { } constraint
+        ? parameter with { Bound = constraint.Bound } : parameter)];
+
+  private KDeclaration Class(string name, List<KTypeParameter>? typeParameters, PrimaryConstructorParts? constructor, List<KSupertype>? supertypes, ClassBodyParts? body, KPosition at)
+    => new KClass(name, Names(typeParameters), constructor?.Parameters, supertypes ?? [], body?.Members ?? [], body?.Entries ?? []) {
+      At = at, ConstructorAnnotations = constructor?.Annotations ?? [], TypeParameterDeclarations = typeParameters ?? []
     };
 
   /// <summary>A try, which Kotlin requires to have a catch clause or a finally block.</summary>

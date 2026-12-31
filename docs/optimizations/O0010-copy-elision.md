@@ -54,6 +54,59 @@ unobservable: no pointer comparison or address-to-integer conversion on it.
 
 `--disable-opt O0010`; active at `--opt balanced`, `speed`, `size` and `memory`, off at `--opt none`.
 
+## Copies that are converted in C++
+
+The general rule is still to come. The C++ backend does a part of it at the end of its legalization
+(`CppElementCopies`, [#4365](https://github.com/Hawkynt/Polypiler/issues/4365)). A frontend writes
+`Uint32Array.from(bytes)` as a copy of the bytes, a loop that converts each and a copy of the result:
+
+```cpp
+std::vector<std::uint8_t> t0 = std::vector<std::uint8_t>(*block);
+std::vector<std::uint32_t> t1 = ply_new_array<std::uint32_t>(static_cast<std::int32_t>(t0.size()));
+for (std::int32_t t2 = 0; t2 < static_cast<std::int32_t>(t0.size()); ++t2) {
+  ply_at(t1, t2) = static_cast<std::uint32_t>(ply_at(t0, t2));
+}
+std::vector<std::uint32_t> b = std::vector<std::uint32_t>(t1);
+```
+
+It is `std::vector<std::uint32_t> b = std::vector<std::uint32_t>(block->begin(), block->end());`. The first copy is read by the
+loop alone, which runs right behind it, so nothing can change the source between the two. A part of a join
+([O0451](O0451-multi-concatenation.md)) that is a copy is read where the original is, unless a part behind the first one
+may write anything. It does not fire where the copy or the counter is read again, where the loop leaves elements out, or where a
+conversion traps or saturates.
+
+A slice of a whole list is such a copy too (`CppListCopies`, [#4401](https://github.com/Hawkynt/Polypiler/issues/4401)).
+`a.slice()` is a call of the function that slices from any position to any other, which clamps both:
+
+```cpp
+std::vector<std::uint8_t> c = slice0(a, 0, 2147483647);
+```
+
+It is `std::vector<std::uint8_t> c = std::vector<std::uint8_t>(a);`, and a join or a converted copy that takes it reads `a`
+itself. The function is found by its body. It does not fire where a variable gives a position, where the constants leave an element
+out, `a.slice(1)`, or for lists of objects.
+
+## Copies that are moves in C++
+
+A container with one name is a value in C++, so giving it to another variable copies all its elements. `CppLastUses`
+([#4588](https://github.com/Hawkynt/Polypiler/issues/4588)) finds the uses no later statement follows, and the writer moves there:
+
+```cpp
+// before
+left = next;
+this->h = std::make_shared<std::vector<std::uint32_t>>(t);
+return std::vector<std::uint8_t>(t);
+// after
+left = std::move(next);
+this->h = std::make_shared<std::vector<std::uint32_t>>(std::move(t));
+return t;
+```
+
+The second and the third are copies the source asks for, `[...t]`, of numbers or truth values, that nothing could tell from `t` itself.
+A use is no last one where the statement names the variable twice, where a statement behind it, another part of a `try` or a `switch`
+around it or the next round of a loop may read it, or where a closure, a view, a sequence or a row still reads the elements. It does not fire for parameters, tables
+and shared containers.
+
 ## Interactions with other passes
 
 runs in phase `optimize` after [#160](https://github.com/Hawkynt/Polypiler/issues/160) and alias analysis; enables [#500](https://github.com/Hawkynt/Polypiler/issues/500), [#504](https://github.com/Hawkynt/Polypiler/issues/504) and [#507](https://github.com/Hawkynt/Polypiler/issues/507).

@@ -8,11 +8,15 @@ namespace Polypiler.Core.Backends.Go;
 public static partial class GoEmitter {
 
   // Maps and sets (#3088). A map no loop of the module walks shows no order and is Go's own; one that is
-  // walked, or whose keys may be a NaN, is a plyOrderedMap. The type decides, for every map of it alike.
+  // walked, whose keys may be a NaN, or that is compared by identity, which only a pointer has (#4392), is a plyOrderedMap,
+  // or a plySlotMap where .NET's order of slots shows (#4441). The type decides, for every map of it alike.
   private sealed partial class Writer {
 
-    /// <summary>The types of the maps and sets the module walks.</summary>
+    /// <summary>The types of the maps and sets the module walks, or compares by identity.</summary>
     private readonly HashSet<IrType> _walked = [];
+
+    /// <summary>The types of the maps and sets a live loop of the module walks.</summary>
+    private readonly HashSet<IrType> _walkedLive = [];
 
     /// <summary>The types of the maps and sets the module removes a key from, or clears.</summary>
     private readonly HashSet<(IrType Type, bool Clears)> _emptied = [];
@@ -25,27 +29,38 @@ public static partial class GoEmitter {
     /// <summary>Whether a map is written as one that keeps its order.</summary>
     private bool IsOrdered(IrType map) => this._walked.Contains(map) || KeyOf(map).IsFloat;
 
+    /// <summary>
+    /// Whether a walk of a map shows the order of .NET's slots: where nothing is removed it is that of insertion.
+    /// A map that is cleared starts anew, which only a live loop that goes on tells from it.
+    /// </summary>
+    private bool IsSlotted(IrType map) => map.Order == MapOrder.SlotReuse && this._walked.Contains(map)
+      && (this._emptied.Contains((map, false)) || (this._walkedLive.Contains(map) && this._emptied.Contains((map, true))));
+
     private static IrType KeyOf(IrType map) => map.Key ?? map.Element!;
 
     /// <summary>Finds the maps the module walks, and those it takes keys from.</summary>
     private void FindMaps(IrModule module) {
       foreach (var function in module.Functions) {
         var bodies = IrTree.Nodes(function.Body).OfType<IrLambda>().Select(lambda => lambda.Body).Prepend(function.Body);
-        this._walked.UnionWith(bodies.SelectMany(IrTreeStatements).OfType<IrForEachCollection>().Select(loop => loop.Collection.Type).Where(IsMap));
+        var loops = bodies.SelectMany(IrTreeStatements).OfType<IrForEachCollection>().Where(loop => IsMap(loop.Collection.Type)).ToList();
+        this._walked.UnionWith(loops.Select(loop => loop.Collection.Type));
+        this._walkedLive.UnionWith(loops.Where(loop => loop.Mode == EnumerationMode.Live).Select(loop => loop.Collection.Type));
+        this._walked.UnionWith(IrTree.Nodes(function.Body).OfType<IrReferenceEquals>().Select(identity => identity.Left.Type).Where(IsMap));
         foreach (var operation in IrTree.Nodes(function.Body).OfType<IrCollection>())
           if (operation.Op is IrCollectionOp.MapRemove or IrCollectionOp.SetRemove or IrCollectionOp.MapClear or IrCollectionOp.SetClear)
             this._emptied.Add((operation.Arguments[0].Type, operation.Op is IrCollectionOp.MapClear or IrCollectionOp.SetClear));
       }
     }
 
-    /// <summary>The Go type of a map or a set: <c>map[K]V</c>, whose values are <c>struct{}</c> for a set, or <c>*plyOrderedMap[K, V]</c>.</summary>
+    /// <summary>The Go type of a map or a set: <c>map[K]V</c>, whose values are <c>struct{}</c> for a set, <c>*plyOrderedMap[K, V]</c> or <c>*plySlotMap[K, V]</c>.</summary>
     private GoExpr MapTypeOf(IrType map) {
       var (key, value) = (this.TypeOf(KeyOf(map)), map.Key is null ? _nothing : this.TypeOf(map.Element!));
       if (!this.IsOrdered(map))
         return new GoMapType(key, value);
 
-      this.Helper(GoHelpers.OrderedEntry);
-      return new GoStar(new GoInstance(this.Helper(GoHelpers.OrderedMap), [key, value]));
+      var isSlotted = this.IsSlotted(map);
+      this.Helper(isSlotted ? GoHelpers.Slot : GoHelpers.OrderedEntry);
+      return new GoStar(new GoInstance(this.Helper(isSlotted ? GoHelpers.SlotMap : GoHelpers.OrderedMap), [key, value]));
     }
 
     /// <summary>The operations of maps and sets that are values.</summary>
@@ -58,12 +73,14 @@ public static partial class GoEmitter {
       var operands = this.MapOperands(operation);
       GoExpr Of(string method, string helper) => isOrdered
         ? Call(new GoSelector(operands[0], method), operands[1..])
-        : Call(this.Helper(helper), operands);
+        : Call(this.Helper(helper), Inferring());
+      // Go infers the type of the values from every operand: one made in place has that of its payload.
+      GoExpr[] Inferring() => operation is { Op: IrCollectionOp.MapTryAdd, Arguments: [_, _, var value] } ? [operands[0], operands[1], this.AsValue(operands[2], value, type.Element!)] : operands;
       return operation.Op switch {
         IrCollectionOp.MapCount or IrCollectionOp.SetCount => this.Conversion(IrType.I32, isOrdered ? new GoSelector(operands[0], "count") : Call(Name("len"), operands[0])),
         IrCollectionOp.MapGet => Of("get", GoHelpers.MapGet),
-        IrCollectionOp.MapTryGet when operation.Type.IsOptional => Of("lookup", GoHelpers.MapFind),
-        // A missing object is the zero value of its type, nil.
+        IrCollectionOp.MapTryGet when operation.Type.Underlying is { } held && IsHeldByPointer(held) => Of("lookup", GoHelpers.MapFind),
+        // A missing object or number of any size is the zero value of its type, nil.
         IrCollectionOp.MapTryGet => isOrdered ? Call(new GoSelector(operands[0], "value"), operands[1]) : new GoIndex(operands[0], operands[1]),
         IrCollectionOp.MapContainsKey or IrCollectionOp.SetContains => Of("has", GoHelpers.MapHas),
         IrCollectionOp.MapTryAdd or IrCollectionOp.SetAdd => Of("tryAdd", GoHelpers.MapTryAdd),
@@ -77,6 +94,9 @@ public static partial class GoEmitter {
       var operands = this.Operands([operation.Arguments[0], .. operation.Arguments.Skip(1).Select((operand, index) => this.As(operand, index == 0 ? KeyOf(type) : type.Element!))]);
       return operation.Op == IrCollectionOp.SetAdd ? [.. operands, new GoComposite(_nothing, [])] : operands;
     }
+
+    /// <summary>A value of the dynamic type for a generic function, which would take the type of its payload for that of the values of the map.</summary>
+    private GoExpr AsValue(GoExpr written, IrExpr value, IrType element) => element.IsVariant ? this.AsElement(written, value, element) : written;
 
     /// <summary>The statements of an operation that changes a map or a set and whose value nothing reads; <see langword="null"/> for any other.</summary>
     private IReadOnlyList<GoStmt>? MapChange(IrCollection operation) {
@@ -92,9 +112,9 @@ public static partial class GoEmitter {
         case IrCollectionOp.MapPut:
           return [isOrdered ? Of("put") : new GoAssign([new GoIndex(operands[0], operands[1])], "=", [operands[2]])];
         case IrCollectionOp.MapAdd:
-          return [isOrdered ? Of("add") : new GoExprStmt(Call(this.Helper(GoHelpers.MapAdd), operands))];
+          return [isOrdered ? Of("add") : new GoExprStmt(Call(this.Helper(GoHelpers.MapAdd), operands[0], operands[1], this.AsValue(operands[2], operation.Arguments[2], type.Element!)))];
         case IrCollectionOp.MapTryAdd:
-          return [isOrdered ? Of("tryAdd") : new GoExprStmt(Call(this.Helper(GoHelpers.MapTryAdd), operands))];
+          return [isOrdered ? Of("tryAdd") : new GoExprStmt(Call(this.Helper(GoHelpers.MapTryAdd), operands[0], operands[1], this.AsValue(operands[2], operation.Arguments[2], type.Element!)))];
         case IrCollectionOp.SetAdd:
           return [isOrdered ? Of("tryAdd") : new GoAssign([new GoIndex(operands[0], operands[1])], "=", [operands[2]])];
         case IrCollectionOp.MapRemove or IrCollectionOp.SetRemove:
@@ -114,19 +134,18 @@ public static partial class GoEmitter {
     /// <summary>
     /// A loop over a map or a set, from entry to entry in the order of insertion: it visits what its body
     /// adds and passes over what it removes, as JavaScript's iterators do. .NET's slots have that order as
-    /// long as nothing is removed; its checked loop counts the insertions, which the entries do not.
+    /// long as nothing is removed, and are gone through one by one otherwise; its checked loop counts the
+    /// insertions, which neither the entries nor the slots do.
     /// </summary>
     private IReadOnlyList<GoStmt> ForEachMap(IrForEachCollection loop) {
       var type = loop.Collection.Type;
       var isChecked = loop.Mode == EnumerationMode.Checked;
-      if (type.Order == MapOrder.SlotReuse && (this._emptied.Contains((type, false)) || (!isChecked && this._emptied.Contains((type, true)))))
-        this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'a loop in the order of .NET's slots over a {type} the module removes from' cannot be emitted as Go in profile '{profile.Name}'");
-
-      if (isChecked && this.MayChange(loop.Body, type, false))
+      if (isChecked && this.MayChangeBeforeAStep(loop, false))
         this.Refuse(ControlUnsupportedDescriptor, $"control-flow construct 'a checked loop over a {type} whose body may insert into such a one' cannot be emitted as Go in profile '{profile.Name}'");
 
+      var isSlotted = this.IsSlotted(type);
       var map = this.Expression(loop.Collection);
-      if (loop.Collection is not IrLocalRef { Local: var local } || MayAssign(loop.Body, local))
+      if (!(isSlotted && isChecked) && (loop.Collection is not IrLocalRef { Local: var local } || MayAssign(loop.Body, local)))
         map = this.Hoist(map, type);
 
       var entry = Name(this.Temporary());
@@ -137,6 +156,17 @@ public static partial class GoEmitter {
       var read = variables.Where(this._read.Contains).ToList();
       if (read.Count > 0)
         body.Insert(0, new GoAssign([.. read.Select(variable => Name(this.LocalName(variable)))], ":=", [.. read.Select(variable => new GoSelector(entry, ReferenceEquals(variable, loop.Element) ? "key" : "value"))]));
+
+      if (isSlotted) {
+        body.Insert(0, new GoIf(null, new GoSelector(entry, "freed"), new GoBlock([new GoBranch("continue")]), null));
+        var slots = new GoSelector(map, "slots");
+        if (isChecked)
+          return [new GoRange(Name("_"), entry, true, slots, new GoBlock(body))];
+
+        var index = Name(this.Temporary());
+        body.Insert(0, new GoAssign([entry], ":=", [new GoIndex(slots, index)]));
+        return [new GoFor(new GoAssign([index], ":=", [new GoInt(0)]), new GoBinary(index, "<", Call(Name("len"), slots)), new GoIncDec(index, true), new GoBlock(body))];
+      }
 
       return [new GoFor(new GoAssign([entry], ":=", [new GoSelector(map, "first")]), new GoBinary(entry, "!=", Name("nil")), new GoAssign([entry], "=", [Call(new GoSelector(map, "after"), entry)]), new GoBlock(body))];
     }

@@ -26,11 +26,11 @@ internal sealed partial class Lowering {
 
   /// <summary>
   /// Declares the interface of cleanup when a class of the file implements <c>System.IDisposable</c>,
-  /// so that the class implements it, its <c>Dispose</c> implements the interface's, and a reference
+  /// other than a stream, whose <c>Dispose</c> does nothing, so that the class implements it, its <c>Dispose</c> implements the interface's, and a reference
   /// of the type <c>IDisposable</c> is one of the interface.
   /// </summary>
   private void DeclareDisposable(IReadOnlyList<(string Path, BoundModel Model, TypeDeclarationSyntax Type)> classes) {
-    var implementing = classes.FirstOrDefault(entry => entry.Model.GetDeclaredSymbol(entry.Type)!.AllInterfaces.Any(IsDisposable));
+    var implementing = classes.FirstOrDefault(entry => !StreamClasses.Declares(entry.Type) && entry.Model.GetDeclaredSymbol(entry.Type)!.AllInterfaces.Any(IsDisposable));
     if (implementing.Model is null)
       return;
 
@@ -85,6 +85,15 @@ internal sealed partial class Lowering {
     }
 
     var acquired = new List<IrStmt>();
+    if (scope.Expression is { } stream && StreamClasses.IsStream(model.GetTypeInfo(stream).Type)) {
+      if (this.Initialized(stream, acquired).Value is var held && !DoesNothing(held))
+        acquired.Add(new IrExprStmt(held));
+
+      this._disposesBuffers |= this.IsBuffer(stream);
+      into.Add(new IrBlock([.. acquired, .. this.Body(scope.Statement).Statements]));
+      return true;
+    }
+
     List<(IrLocal Resource, IrExpr Initializer, List<IrStmt> Before)> resources;
     if (scope.Declaration is { } declaration) {
       resources = this.Resources(declaration, acquired);
