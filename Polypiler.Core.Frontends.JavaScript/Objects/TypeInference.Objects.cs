@@ -163,6 +163,8 @@ internal sealed partial class TypeInference {
         return owner.Member(MemberKind.Setter, key) is { } setter && this.ModelOf(setter).Parameters.ElementAtOrDefault(0) is { } parameter
           && ((parameter.Declared is null ? this.Pass(parameter, value, store.Right) : parameter.Declared.IsStated && this.Shape(parameter, value, store.Right))
             | (parameter.Declared is { Kind: JsKind.Array, IsStated: false } && this.NullArray(parameter, value))
+            // An object of a class above the one a setter states is stored as it is, as a method takes it (#4156).
+            | (parameter.Declared is { Kind: JsKind.Object or JsKind.Array } && this.Generalized(parameter, value))
             | this.Nulled(parameter, value) | this.Alias(model, store.Right, parameter.Type));
       case FlowKind.FieldStep:
         var step = (UpdateExpression)flow.Node;
@@ -189,7 +191,7 @@ internal sealed partial class TypeInference {
             | (argument.Declared is { Kind: JsKind.Array, IsStated: false } && this.Listed(argument, this.Of(flow.Node)))
             | (argument.Declared is { Kind: JsKind.Array, IsStated: false } && this.NullArray(argument, this.Of(flow.Node)))
             // An object of a class above the one a method states holds the class above, as one passed to a function does (#2753, #2824).
-            | (argument.Declared is { Kind: JsKind.Object } && this.Generalized(argument, this.Of(flow.Node)))
+            | (argument.Declared is { Kind: JsKind.Object or JsKind.Array } && this.Generalized(argument, this.Of(flow.Node)))
             | this.Alias(model, flow.Node, argument.Type));
     }
   }
@@ -407,7 +409,7 @@ internal sealed partial class TypeInference {
           changed |= parameter.Declared is null ? this.Pass(parameter, entry, parameter.Declaration)
             : (parameter.Declared.IsStated && this.Shape(parameter, entry, parameter.Declaration))
               // A stated class gives way to the class above that one of the methods holds, so an override keeps its signature (#2753).
-              | (parameter.Declared.Kind == JsKind.Object && this.Generalized(parameter, entry));
+              | (parameter.Declared.Kind is JsKind.Object or JsKind.Array && this.Generalized(parameter, entry));
         // A null passed for an optional parameter of one of them may reach every other one (#2936).
         if (parameters.Exists(parameter => parameter.Entry.MayBeNull))
           foreach (var parameter in parameters)
