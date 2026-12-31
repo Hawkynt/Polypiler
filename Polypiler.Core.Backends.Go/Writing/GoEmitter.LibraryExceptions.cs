@@ -30,7 +30,7 @@ public static partial class GoEmitter {
       (IrExceptionClass.ArithmeticException, ["invalid operation"]),
       (IrExceptionClass.NullReferenceException, [NullReference, "invalid memory address or nil pointer dereference", "assignment to entry in nil map"]),
       (IrExceptionClass.InvalidCastException, [InvalidCast, "interface conversion"]),
-      (IrExceptionClass.InvalidOperationException, [MissingValue, GoHelpers.CollectionModified, GoHelpers.FileClosed]),
+      (IrExceptionClass.InvalidOperationException, [MissingValue, GoHelpers.CollectionModified, GoHelpers.FileClosed, GoHelpers.StreamEnded]),
       (IrExceptionClass.KeyNotFoundException, ["key not found"]),
       (IrExceptionClass.ArgumentException, ["duplicate key", GoHelpers.UnknownName]),
       (IrExceptionClass.FormatException, [GoHelpers.InvalidFormat]),
@@ -48,7 +48,7 @@ public static partial class GoEmitter {
     public bool AsksForClasses => this._asksForClasses;
 
     /// <summary>The texts of the traps of reading a number and an enum from a text (#3734, #3735) and of a map in the order of the JVM (#4578) and of a file (#4583), where the module has none of them: no panic has them.</summary>
-    private readonly HashSet<string> _unraised = [GoHelpers.InvalidFormat, GoHelpers.UnknownName, GoHelpers.CollectionModified, GoHelpers.UnsupportedOperation, GoHelpers.FileClosed];
+    private readonly HashSet<string> _unraised = [GoHelpers.InvalidFormat, GoHelpers.UnknownName, GoHelpers.CollectionModified, GoHelpers.UnsupportedOperation, GoHelpers.FileClosed, GoHelpers.StreamEnded];
 
     /// <summary>The classes of the library the module makes objects of.</summary>
     private readonly HashSet<IrClassType> _madeErrors = new(ReferenceEqualityComparer.Instance);

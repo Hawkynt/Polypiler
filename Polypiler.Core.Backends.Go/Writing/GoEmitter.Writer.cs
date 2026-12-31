@@ -173,18 +173,20 @@ public static partial class GoEmitter {
 
       header.AddRange(FloatManifest.Lines(module, mode, Runtime));
       header.AddRange(ImplementationSources.Notices(module.Implementations.Select(pair => pair.Implementation).Concat(module.Inlined)));
-      return new GoFile(header, package, [], this.TypedNulls([.. declarations, .. helpers]));
+      return new GoFile(header, package, this._hasStreams ? [StreamPackage] : [], this.TypedNulls([.. declarations, .. helpers]));
     }
 
     /// <summary>
     /// The packages of the standard library a file names, through the selectors it uses. Two are called <c>rand</c>:
     /// a helper reads bytes from <c>crypto/rand</c>, the package itself draws numbers from <c>math/rand/v2</c>, and no file does both.
+    /// The packages the tree names already are imported by a file that uses them: <c>io</c> in a module with streams.
     /// </summary>
     public static IReadOnlyList<string> Imports(GoFile file) {
       var used = GoSyntaxRewriter.DescendantsAndSelf(file).OfType<GoSelector>().Where(selector => selector.Target is GoIdent).Select(selector => (Package: ((GoIdent)selector.Target).Name, selector.Name)).ToHashSet();
       var names = used.Select(member => member.Package).ToHashSet(StringComparer.Ordinal);
       return [.. _packages.Where(pair => names.Contains(pair.Name)).Select(pair => pair.Path)
         .Concat(_packagesOfFiles.Where(pair => names.Contains(pair.Name) && GoHelpers.HasFiles(file)).Select(pair => pair.Path))
+        .Concat(file.Imports.Where(names.Contains))
         .Concat(names.Contains("rand") ? [used.Contains(("rand", "Read")) ? "crypto/rand" : "math/rand/v2"] : []).Order(StringComparer.Ordinal)];
     }
 
@@ -213,6 +215,10 @@ public static partial class GoEmitter {
     private void Reserve(IrModule module) {
       if (module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).Any(node => node is IrHost operation && IrHostOperations.IsFile(operation.Op)))
         this._packageNames.UnionWith(_packagesOfFiles.Select(pair => pair.Name));
+
+      this._hasStreams = HasStreams(module);
+      if (this._hasStreams)
+        this._packageNames.UnionWith([StreamPackage, .. _packagesOfFiles.Select(pair => pair.Name)]);
 
       this._packageNames.UnionWith(GoNaming.Keywords);
       this._packageNames.UnionWith(GoNaming.Reserved);
@@ -368,6 +374,8 @@ public static partial class GoEmitter {
           return this.UnionTypeOf(union);
         case { IsLazySequence: true, Element: { } produced }:
           return this.SequenceTypeOf(produced);
+        case { IsStream: true } when type.Element == IrType.U8:
+          return StreamType(type);
         case { IsCursor: true, Element: { } stepped }:
           return new GoStar(new GoInstance(this.Helper(GoHelpers.Cursor), [this.TypeOf(stepped)]));
         default:

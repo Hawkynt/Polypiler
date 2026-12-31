@@ -79,7 +79,6 @@ public static partial class GoEmitter {
         case IrHostOp.LocalIsDst:
           return Call(new GoSelector(Instant(), "IsDST"));
         default:
-          // A stream never comes here: the module was refused.
           return this.FileOperation(operation)!;
       }
     }

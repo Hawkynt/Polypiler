@@ -189,11 +189,6 @@ public sealed class HostEmissionTests {
       .And.Contain("func Path(e error) *string {\n\treturn plyIoPath(plyNotNilError(e))\n}"));
   }
 
-  [TestCase(IrHostOp.StreamOpen)]
-  [TestCase(IrHostOp.StreamCreate)]
-  public void AFileAsAStream_IsRefused(IrHostOp op)
-    => Assert.That(Problems(new IrModule("M", [Function("f", IrType.Void, [], new IrExprStmt(IrHost.Of(op, new IrStrConst("p"))), new IrReturn(null))])), Has.Some.Contains("PLY2151: 'stream' cannot be expressed in Go profile 'go1.27'"));
-
   [Test]
   public void EveryOtherOperation_IsWritten() {
     foreach (var op in Enum.GetValues<IrHostOp>().Where(op => !IrHostOperations.IsFile(op))) {

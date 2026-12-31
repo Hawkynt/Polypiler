@@ -113,7 +113,7 @@ internal static partial class GoHelpers {
   /// <summary>The helpers a helper of the files calls, all of them; none for any other.</summary>
   /// <param name="name">The name of the helper.</param>
   /// <returns>Their names.</returns>
-  public static IReadOnlyList<string> PartsOfFile(string name) => _fileParts.TryGetValue(name, out var parts) ? parts : [];
+  public static IReadOnlyList<string> PartsOfFile(string name) => _fileParts.TryGetValue(name, out var parts) || _streamParts.TryGetValue(name, out parts) ? parts : [];
 
   /// <summary>Whether a file of the package holds helpers of the files, which all name <see cref="Failed"/> but those of one call.</summary>
   /// <param name="file">The file.</param>

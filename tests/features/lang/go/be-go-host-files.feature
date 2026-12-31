@@ -12,8 +12,3 @@ Feature: Go backend: the files of the host
       | profile |
       | go1.18  |
       | go1.27  |
-
-  Scenario: A file as a stream stays refused
-    Given a module that opens a file as a stream
-    When it is checked for Go
-    Then it is refused with PLY2151 and "'stream' cannot be expressed in Go profile 'go1.27'"

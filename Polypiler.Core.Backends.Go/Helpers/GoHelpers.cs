@@ -196,7 +196,7 @@ internal static partial class GoHelpers {
     if ((MapText(name) ?? SlotText(name) ?? HashMapText(name)) is { } map)
       return map;
 
-    if ((HostText(name) ?? FileText(name)) is { } host)
+    if ((HostText(name) ?? FileText(name) ?? StreamText(name)) is { } host)
       return host;
 
     foreach (var type in Integers) {

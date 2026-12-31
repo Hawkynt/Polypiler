@@ -20,6 +20,11 @@ public static partial class GoEmitter {
       if (node is IrHost { Op: IrHostOp.Read or IrHostOp.ReadLine or IrHostOp.WriteFile })
         this._unraised.ExceptWith([GoHelpers.FileClosed, GoHelpers.UnsupportedOperation]);
 
+      if (node is IrIntrinsic operation && IsStreamCall(operation)) {
+        this._unraised.ExceptWith(operation.Op == IrIntrinsicOp.StreamReadExact ? [GoHelpers.FileClosed, GoHelpers.StreamEnded] : [GoHelpers.FileClosed]);
+        this._tellsIoErrors = true;
+      }
+
       this._tellsIoErrors |= node is IrHost { Op: var op } && IrHostOperations.IsFile(op)
         || node is IrNew { Constructor: var made } && ReferenceEquals(made, IrExceptionClass.IoErrorOfKind)
         || node is IrFieldLoad { Field: var field } && (ReferenceEquals(field, IrExceptionClass.Kind) || ReferenceEquals(field, IrExceptionClass.Path));
@@ -54,7 +59,7 @@ public static partial class GoEmitter {
 
     private GoCall CallFile(string name, IrType type, params GoExpr[] arguments) => new(this.FileHelper(name), arguments) { Type = type };
 
-    /// <summary>An operation on a file or a path; <see langword="null"/> for one of the process, the clock or a stream.</summary>
+    /// <summary>An operation on a file or a path; <see langword="null"/> for one of the process or the clock.</summary>
     private GoCall? FileOperation(IrHost operation) {
       GoCall OnPath(string helper) => this.CallFile(helper, operation.Type, this.Operands(operation.Arguments));
       GoCall OnFile(string method) {
@@ -83,6 +88,8 @@ public static partial class GoEmitter {
         IrHostOp.Modified => OnPath(GoHelpers.Modified),
         IrHostOp.Rename => OnPath(GoHelpers.Rename),
         IrHostOp.WorkingDirectory => OnPath(GoHelpers.WorkingDirectory),
+        IrHostOp.StreamOpen => OnPath(GoHelpers.OpenStream),
+        IrHostOp.StreamCreate => OnPath(GoHelpers.CreateStream),
         _ => null
       };
     }
