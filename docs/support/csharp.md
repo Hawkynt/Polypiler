@@ -127,7 +127,7 @@ of fields and elements where C# always takes them,
 `if ((this._n += 64) >= size)`,
 and steps of the fields of other objects and of list elements by the same rule -;
 `ref`,
-`out` and `in` parameters of the class's static methods,
+`out` and `in` parameters of the class's static methods, given variables, fields, elements of arrays and of a `Span<T>`,
 of `private` and `internal` methods of classes that hold objects,
 called on `this`,
 and of local functions that use nothing of the function around them,

@@ -46,6 +46,7 @@ internal sealed partial class CppForms {
   private readonly Dictionary<string, CppForm?> _results = new(StringComparer.Ordinal);
   private readonly Dictionary<object, CppForm?> _members = new(ReferenceEqualityComparer.Instance);
   private readonly Dictionary<(string Function, object Node), CppForm?> _values = new(ByFunctionAndNode.Instance);
+  private readonly Dictionary<IrVariantTag, CppForm?> _payloads = [];
   private readonly Dictionary<string, ParamMode[]> _modes = new(StringComparer.Ordinal);
 
   private readonly Dictionary<string, IrForeignFunction> _foreign = new(StringComparer.Ordinal);
@@ -77,7 +78,7 @@ internal sealed partial class CppForms {
   /// <summary>The variables that are references to rows (#4075), and the rows that are taken out.</summary>
   private CppRowReferences _rows = null!;
 
-  /// <summary>The functions that join views (<see cref="CppJoins"/>).</summary>
+  /// <summary>The functions that join views (<see cref="CppJoins"/>) or copy one (<see cref="CppElementCopies"/>).</summary>
   private HashSet<string> _joins = [];
 
   private string _function = "";
@@ -125,13 +126,24 @@ internal sealed partial class CppForms {
   /// <summary>The form of a constant.</summary>
   public CppForm? Of(IrModuleConst constant) => Get(this._members, constant, constant.Type);
 
+  /// <summary>The form of what every value of the dynamic type of one kind holds: containers two of them may hold (#4378).</summary>
+  /// <param name="tag">The kind; one with a payload.</param>
+  public CppForm? Payload(IrVariantTag tag) {
+    if (!this._payloads.TryGetValue(tag, out var form)) {
+      this._payloads[tag] = form = CppForm.Of(IrVariants.PayloadType(tag)!);
+      form?.MarkContainers(CppUse.Identity);
+    }
+
+    return form;
+  }
+
   /// <summary>The form of the value of an expression.</summary>
   /// <param name="function">The function the expression stands in; empty for the initializer of a global.</param>
   /// <param name="value">The expression.</param>
   public CppForm? Of(string function, IrExpr value) => this._values.GetValueOrDefault((function, value));
 
   /// <summary>The forms of all places and values of the module.</summary>
-  public IEnumerable<CppForm> Every => this._locals.Values.Concat(this._results.Values).Concat(this._members.Values).Concat(this._values.Values).OfType<CppForm>();
+  public IEnumerable<CppForm> Every => this._locals.Values.Concat(this._results.Values).Concat(this._members.Values).Concat(this._values.Values).Concat(this._payloads.Values).OfType<CppForm>();
 
   /// <summary>The forms of the fields, the globals and the constants of the module.</summary>
   public IEnumerable<CppForm> Members => this._members.Values.OfType<CppForm>();
@@ -173,7 +185,7 @@ internal sealed partial class CppForms {
     foreach (var function in module.ForeignFunctions)
       this._foreign[function.Name] = function;
 
-    this._joins = CppJoins.Written(module);
+    this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module)];
     this._rows = new(module);
     this.FindSlots(module);
     this._places = new(module, this._functions, this._slots);
@@ -423,6 +435,7 @@ internal sealed partial class CppForms {
     IrSome some => IsPlace(some.Value),
     IrUnionOf made => IsPlace(made.Value),
     IrUnionValue part => IsPlace(part.Value),
+    IrVariantValue part => IsPlace(part.Value),
     _ => false
   };
 
@@ -591,7 +604,7 @@ internal sealed partial class CppForms {
   private CppForm? FindCall(IrExpr expression) {
     switch (expression) {
       case IrCall call:
-        // A join has read its parts when it returns.
+        // A join or a copy has read its parts when it returns.
         if (this._joins.Contains(call.Function))
           this._passing.UnionWith(call.Arguments.SelectMany(CppReadViews.Views));
         return this.Pass(call.Function, call.Arguments, 0, call.Type);
@@ -649,6 +662,12 @@ internal sealed partial class CppForms {
       }
       case IrUnionValue part:
         return this.Visit(part.Value)?.Part(part.Member);
+      case IrVariantOf { Value: { } held } made:
+        this.Give(held, this.Payload(made.Tag));
+        return null;
+      case IrVariantValue part:
+        this.Visit(part.Value);
+        return this.Payload(part.Tag);
       case IrAwait awaited:
         return this.Visit(awaited.Operand)?.Element;
       case IrAsync { Op: IrAsyncOp.WhenAll } all: {
@@ -906,7 +925,7 @@ internal sealed partial class CppForms {
   }
 
   /// <summary>Whether C++ holds values of a type by themselves, and a copy costs more than a reference: a parameter is a copy only where its place may be replaced.</summary>
-  private static bool IsCopiedWhereReplaced(IrType type) => CppForm.IsText(type) || type.IsBigInt || type.IsObject || type.IsMemory || type.Kind == IrTypeKind.Function;
+  private static bool IsCopiedWhereReplaced(IrType type) => CppForm.IsText(type) || type.IsBigInt || type.IsObject || type.IsMemory || type.IsVariant || type.Kind == IrTypeKind.Function;
 
   /// <summary>Whether a parameter is a copy where its place may be replaced: a container is where its pointer is passed (#3578).</summary>
   private bool IsCopiedWhereReplaced(IrFunction function, int parameter)

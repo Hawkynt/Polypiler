@@ -423,7 +423,7 @@ public static partial class GoEmitter {
     /// <summary>A call of a generated function on a reference, which is made the first time it is needed.</summary>
     private GoCall ReferenceHelper(string wanted, IrTypeDeclaration from, IrTypeDeclaration to, Func<GoExpr, IReadOnlyList<GoStmt>> body, GoExpr argument) {
       if (!this._references.TryGetValue((wanted, from, to), out var name)) {
-        GoExpr Reference(IrTypeDeclaration type) => type is IrInterfaceType ? Name(this._types[type]) : IrExceptionClass.IsLibrary((IrClassType)type) ? Name("error") : new GoStar(Name(this._types[type]));
+        GoExpr Reference(IrTypeDeclaration type) => type is IrInterfaceType ? Name(this._types[type]) : IsRoot(ReferenceTo(type)) ? Name("any") : IrExceptionClass.IsLibrary((IrClassType)type) ? Name("error") : new GoStar(Name(this._types[type]));
         name = this.TakeHelper(wanted);
         this._references[(wanted, from, to)] = name;
         this._generated.Add(new GoFuncDecl(name, new GoFuncType([new GoField(["o"], Reference(from))], [new GoField([], Reference(to))]), new GoBlock(body(Name("o")))) { IsHelper = true });

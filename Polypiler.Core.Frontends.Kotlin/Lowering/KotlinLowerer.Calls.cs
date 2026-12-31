@@ -106,7 +106,9 @@ internal sealed partial class KotlinLowerer {
         return this.LocalCall(local, call);
       case KName name:
         return this.Function(name.Name, call, expected);
-      case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }:
+      case KMember { Receiver: KName { Name: "kotlin" or "Math" } } or KMember { Receiver: KMember { Receiver: KName { Name: "kotlin" }, Name: "math" } }
+      or KMember { Receiver: KMember { Receiver: KMember { Receiver: KName { Name: "java" }, Name: "lang" }, Name: "Math" } }
+        when ((KMember)call.Callee).Receiver is not KName { Name: var library } || this.Scope.Find(library) is null && this.TypeNamed(library) is null:
         return this.Function(((KMember)call.Callee).Name, call, expected, mathOnly: true);
       case KMember { Name: "startsWith", Safe: false, Receiver: var receiver } when call.Arguments.Count == 1 && call.Trailing is null && this.HoldsOperatingSystemName(receiver):
         return this.OperatingSystemStarts(call.Arguments[0]);
@@ -209,6 +211,9 @@ internal sealed partial class KotlinLowerer {
 
     if (mathOnly && name is "floorDiv" or "floorMod" && arguments.Count == 2)
       return this.Floored(name == "floorDiv", this.Value(this.Expression(arguments[0], null)), this.Value(this.Expression(arguments[1], null)), call);
+
+    if (mathOnly && name is "toRadians" or "toDegrees" && arguments.Count == 1)
+      return this.Angle(name == "toRadians", arguments[0]);
 
     if (mathOnly)
       throw Refuse(KotlinFrontend.Function, call, $"the function '{name}' of kotlin.math or java.lang.Math is outside the imported subset");
@@ -371,8 +376,21 @@ internal sealed partial class KotlinLowerer {
         values[index] = temporaries ? this.Once(value, parameters[index].Name) : value;
       }
 
-      foreach (var index in defaults)
-        values[index] = this.Default(signature, index, values, receiver);
+      // A default a later one reads is computed once, and so before it is what stands before it (#4303).
+      var read = defaults.LastOrDefault(index => defaults.Any(before => before < index && ReadBy(signature.Defaults[index]!).Contains(parameters[before].Name)), -1);
+      foreach (var index in defaults) {
+        var front = this._pending.Count;
+        var value = this.Default(signature, index, values, receiver);
+        // The statements a default needs run after the defaults before it.
+        if (this._pending.Count > front)
+          foreach (var before in defaults.Where(before => before < index && values[before] is not (IrConst or IrLocalRef or IrConstRef or IrStrConst))) {
+            var held = this.NewLocal(parameters[before].Name, values[before]!.Type);
+            this._pending.Insert(front++, new IrDeclare(held, values[before]));
+            values[before] = new IrLocalRef(held);
+          }
+
+        values[index] = index < read ? this.Once(value, parameters[index].Name) : value;
+      }
 
       return ([.. values.Select(value => value!)], receiver);
     } catch (KotlinRefusal) when (!strict) {
@@ -513,7 +531,7 @@ internal sealed partial class KotlinLowerer {
     var bound = this._pending.Skip(before).OfType<IrDeclare>().ToList();
     try {
       var initial = signature.Defaults[index]!;
-      var read = KotlinAstWalker.Descendants(initial).Select(pair => pair.Node).Prepend(initial).OfType<KName>().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
+      var read = ReadBy(initial);
       for (var earlier = 0; earlier < index; ++earlier)
         if (read.Contains(signature.Declaration.Parameters[earlier].Name))
           this.Scope.Add(signature.Declaration.Parameters[earlier].Name, new Variable(this.Bound(values[earlier]!, signature.Declaration.Parameters[earlier].Name), false));
@@ -530,6 +548,10 @@ internal sealed partial class KotlinLowerer {
       (this._container, this._this, this._scope, this._extending, this._extended, this._dispatch) = (container, self, scope, extending, extended, around);
     }
   }
+
+  /// <summary>The names a default reads.</summary>
+  private static HashSet<string> ReadBy(KExpression initial)
+    => KotlinAstWalker.Descendants(initial).Select(pair => pair.Node).Prepend(initial).OfType<KName>().Select(name => name.Name).ToHashSet(StringComparer.Ordinal);
 
   /// <summary>The local a value is: a variable as it is, any other value in a temporary.</summary>
   private IrLocal Bound(IrExpr value, string name) {
@@ -643,6 +665,11 @@ internal sealed partial class KotlinLowerer {
         && (primitive.IsNumeric || primitive.IsString || primitive == IrType.Bool))
       return this.Text(raw, member);
 
+    // hashCode() and contentHashCode() are functions of Any? and of DoubleArray?: 0 for null (#3514).
+    if (!member.Safe && arguments.Count == 0 && call.Trailing is null && raw.Type is { IsOptional: true, Underlying: { } hashed }
+        && (member.Name == "hashCode" && (hashed.IsFloat || hashed.IsString) || member.Name == "contentHashCode" && hashed is { IsArray: true, Element.IsFloat: true }))
+      return new IrCall(this.NullableHash(member.Name, raw.Type), IrType.I32, [raw]);
+
     var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
     if (this.ResultValue(receiver.Type) is not null)
       return this.ResultCall(receiver, member, call, expected);
@@ -673,6 +700,7 @@ internal sealed partial class KotlinLowerer {
         "isFinite" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.IsFinite, IrType.Bool, [receiver]),
         "toRawBits" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.FloatBits, type == IrType.F64 ? IrType.I64 : IrType.I32, [receiver]),
         "toBits" when arguments.Count == 0 => this.CanonicalBits(receiver),
+        "hashCode" when arguments.Count == 0 => this.FloatHash(receiver),
         _ => this.FloatMethod(member.Name, receiver, arguments, call)
       };
 
@@ -686,6 +714,16 @@ internal sealed partial class KotlinLowerer {
       return this.CollectionMethod(member.Name, receiver, arguments, call);
 
     throw Refuse(KotlinFrontend.Function, call, $"the member '{member.Name}' of a {type} is outside the imported subset");
+  }
+
+  // java.lang.Math multiplies by DEGREES_TO_RADIANS or RADIANS_TO_DEGREES (#4366), which rounds unlike
+  // a division by 180 followed by a product with PI; both constants are copied from the JDK.
+  private IrExpr Angle(bool radians, KExpression argument) {
+    var value = this.Value(this.Expression(argument, null));
+    if (value.Type != IrType.F64)
+      throw Refuse(KotlinFrontend.Scalar, argument, $"{(radians ? "toRadians" : "toDegrees")} of a {value.Type}: java.lang.Math takes a Double");
+
+    return new IrBinary(IrBinaryOp.Multiply, value, Real(radians ? 0.017453292519943295 : 57.29577951308232));
   }
 
   /// <summary>
@@ -785,6 +823,47 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Scalar, call, $"the member '{name}' of a {type} is outside the imported subset");
     }
   }
+
+  /// <summary>
+  /// <c>hashCode()</c> of a <c>Float</c> or a <c>Double</c> as the JVM computes it (#3514): <c>floatToIntBits</c>, and of a
+  /// <c>Double</c> the bits of <c>doubleToLongBits</c> folded, <c>bits xor (bits ushr 32)</c> - every NaN the canonical one.
+  /// A function of the module each, so that the operands before the call are read before the receiver.
+  /// </summary>
+  private IrExpr FloatHash(IrExpr receiver)
+    => new IrCall(receiver.Type == IrType.F32 ? this.SingleHash() : this.DoubleHash(), IrType.I32, [receiver]);
+
+  /// <summary>The function of <c>hashCode()</c> or <c>contentHashCode()</c> of a nullable value: 0 for null, else the value's hash.</summary>
+  private string NullableHash(string name, IrType type) => this.Helper($"{name} {type.Underlying} or null", IrType.I32, [new IrLocal("value", type)], parameters => {
+    var value = new IrLocalRef(parameters[0]);
+    var present = new IrUnwrap(value) { IsTested = true };
+    var hash = type.Underlying! switch {
+      { IsArray: true } array => new IrCall(this.ArrayContentHash(array), IrType.I32, [present]),
+      { IsString: true } => new IrCall(this.StringHash(), IrType.I32, [present]),
+      _ => this.FloatHash(present)
+    };
+    return [new IrReturn(new IrConditional(new IrIsNone(value), Integer(0), hash))];
+  });
+
+  /// <summary>The function of <c>Float.hashCode()</c>: the canonical bits.</summary>
+  private string SingleHash() => this.Helper("hashCode f32", IrType.I32, [new IrLocal("value", IrType.F32)], parameters => {
+    var value = new IrLocalRef(parameters[0]);
+    return [
+      new IrReturn(new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [value]),
+        new IrConst(IrType.I32, JavaFloatNaN), new IrIntrinsic(IrIntrinsicOp.FloatBits, IrType.I32, [value])))
+    ];
+  });
+
+  /// <summary>The function of <c>Double.hashCode()</c>: the canonical bits, their two halves combined by xor.</summary>
+  private string DoubleHash() => this.Helper("hashCode f64", IrType.I32, [new IrLocal("value", IrType.F64)], parameters => {
+    var bits = new IrLocal("bits", IrType.I64);
+    var value = new IrLocalRef(parameters[0]);
+    return [
+      new IrDeclare(bits, new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [value]),
+        new IrConst(IrType.I64, JavaDoubleNaN), new IrIntrinsic(IrIntrinsicOp.FloatBits, IrType.I64, [value]))),
+      new IrReturn(new IrConvert(IrType.I32, new IrBinary(IrBinaryOp.Xor, new IrLocalRef(bits),
+        new IrBinary(IrBinaryOp.ShiftRightLogical, new IrLocalRef(bits), new IrConst(IrType.I32, 32))), IrConversion.Wrap))
+    ];
+  });
 
   /// <summary>The bits of Java's NaN of a <c>Float</c>, <c>Float.NaN</c>: the canonical quiet NaN with the sign clear.</summary>
   private const long JavaFloatNaN = 0x7FC00000L;

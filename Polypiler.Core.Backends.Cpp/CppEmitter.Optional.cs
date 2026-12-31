@@ -86,7 +86,8 @@ public static partial class CppEmitter {
 
     /// <summary>A new vector of what makes one, which is one already where it is written as the vector or as a new array (#3595).</summary>
     private static string Made(string vector, string code)
-      => CppText.Within(code, vector, '(') is not null || CppText.Within(code, vector, '{') is not null || CppText.Within(code, CppHelpers.NewArray + vector["std::vector".Length..], '(') is not null
+      => CppText.Within(code, vector, '(') is not null || CppText.Within(code, vector, '{') is not null
+        || new[] { CppHelpers.NewArray, CppHelpers.ToVector, CppHelpers.Join }.Any(maker => CppText.Within(code, maker + vector["std::vector".Length..], '(') is not null)
         ? code
         : $"{vector}({code})";
 

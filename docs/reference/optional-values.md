@@ -194,6 +194,8 @@ How each backend writes an optional of a reference (#1756). Some never copies th
 | C++, a list, an array, a map or a set | `std::shared_ptr<T>` | `nullptr` | `x`, which is a `std::shared_ptr<T>` too | `x == nullptr` | `*x`, `ply_unwrap(x)` throws `std::logic_error` "missing value" |
 | C++, a string, a function value or an object | `std::optional<T>` | `std::optional<T>{}` | `std::optional<T>(x)` | `!x.has_value()` | `*x`, `ply_unwrap(x)` |
 | Go, an array or a function value | `[]T`, `func(…) T` | `nil` | `x` | `x == nil` | `x`; untested, a panic `missing value` for `nil` |
+| Go, a number, a truth value or a struct (#4209) | `*int32`, `*P` | `nil` | `new(x)`, `&P{X: 1}` of a struct made there | `x == nil` | `*x`, a field `x.X`; untested, a panic `missing value` for `nil` |
+| Go, a `bigint` (#4228) | `*big.Int` | `nil` | `x` | `x == nil` | `x`; untested, a panic `missing value` for `nil` |
 | Go, a string | `*string` | `nil` | `new(x)`, up to go1.25 `&[]string{x}[0]` | `x == nil` | `*x`; untested, a panic `missing value` for `nil` |
 | Kotlin, an array or a string | `IntArray?`, `String?` | `null` | `x` | `x == null` | `x!!`; untested, `x ?: throw IllegalStateException("missing value")` |
 | Rust, a list | `Option<Rc<RefCell<Vec<T>>>>` | `None` | `Some(x)`, the `Rc` cloned | `x.is_none()` | the `Rc` cloned, `MissingValue` for `None` |

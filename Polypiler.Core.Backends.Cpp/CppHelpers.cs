@@ -109,6 +109,8 @@ internal static partial class CppHelpers {
   public const string Pdep = "ply_pdep";
   public const string ListRemoveLastRef = "ply_list_pop_ref";
   public const string UnionAs = "ply_union_as";
+  public const string PlyVariant = "PlyVariant";
+  public const string AnyObject = "ply_any_object";
   public const string HostRandom = "ply_random";
   public const string HostSecureBytes = "ply_secure_bytes";
   public const string HostWallClock = "ply_wall_clock";
@@ -117,13 +119,13 @@ internal static partial class CppHelpers {
   public sealed record HelperSpec(string Code, string[] Headers);
 
   public static IReadOnlyList<string> Order { get; } = [
-    PlyBigInt, PlyTask, PlySpan, PlyMemory, PlyMap, PlySet,
+    PlyBigInt, PlyTask, PlySpan, PlyMemory, PlyMap, PlySet, PlyVariant,
     CheckedAdd, CheckedSub, CheckedMul, CheckedNeg, IntDiv, IntRem, ArithShiftRight,
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, NumberText, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
     LoadEndian, StoreEndian, NewArray, ArrayAt, ListItem, ArrayCopy, TableCopy, Append, AppendItems, AppendAll, Join,
-    Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, ScopeGuard, ThrowingGuard, WhenAll,
+    Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, AnyObject, ScopeGuard, ThrowingGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
     StrCodeUnitAt, StrFromCodeUnits, StrOfCodeUnits, StrToCodeUnits, StrRepeat, StrSubstring,
@@ -896,6 +898,17 @@ internal static partial class CppHelpers {
         return std::get<I>(value);
       }
       """, ["<cstddef>", "<typeinfo>", "<variant>"]),
+
+    // Its text is that of the kinds a module uses.
+    [PlyVariant] = new("", ["<array>", "<cstddef>", "<cstdint>", "<typeinfo>", "<utility>", "<variant>"]),
+
+    // A class and an interface of one object are at one address then.
+    [AnyObject] = new("""
+      template <typename T>
+      std::shared_ptr<void> ply_any_object(const std::shared_ptr<T>& object) {
+        return {object, dynamic_cast<void*>(object.get())};
+      }
+      """, ["<memory>"]),
 
     [ScopeGuard] = new("""
       template <typename F>

@@ -139,17 +139,37 @@ public sealed class PowerBasicFunctionValueTests {
     Assert.That(problems, Does.Contain("captures the variable 'a', which is an array"));
   }
 
+  private const string Handed = """
+    public sealed class Holder {
+      private readonly int[] _held = new int[2];
+      private readonly Action<int[]> _block;
+      public Holder(Action<int[]> block) { this._block = block; }
+      public int Feed(int value) { this._held[1] = value; this._block(this._held); return this._held[0]; }
+    }
+    public static class Demo {
+      private static int[] Made(int k) => new[] { k, k + 1 };
+      private static Func<int, int[]> _make = Made;
+      public static int Run(int k) { var holder = new Holder(block => { block[0] = block[1] + 1; }); return holder.Feed(k); }
+      public static int Second(int k) { var a = _make(k); return a[1]; }
+    }
+    """;
+
+  /// <summary>#3781: an array through a function value is a handle, the caller's parameter a LONG, and so is the lambda's.</summary>
   [Test]
-  public void AFunctionValueTakingAnArray_IsRefused() {
-    var problems = Problems("""
-      public static class Demo {
-        public static int Run(int[] a) {
-          Func<int[], int> first = x => x[0];
-          return first(a);
-        }
-      }
-      """);
-    Assert.That(problems, Does.Contain("PLY1251"));
+  public void AFunctionValueTakingAnArray_PassesItsHandle() {
+    var text = Emitted(Handed);
+    Assert.That(text, Does.Contain("SUB PlyCall2(BYVAL fn AS LONG, BYVAL a1 AS LONG)"));
+    Assert.That(text, Does.Contain("SUB RunFn1(BYVAL block AS LONG)"), "the lambda's array is a handle too");
+    Assert.That(text, Does.Contain("CALL PlyCall2(PlyObjHolder(this_).block, PlyObjHolder(this_).held)"), "the field's handle is passed as it is");
+  }
+
+  /// <summary>#3781: a function value returning an array returns the handle, whose suffix is a LONG's.</summary>
+  [Test]
+  public void AFunctionValueReturningAnArray_ReturnsItsHandle() {
+    var text = Emitted(Handed);
+    Assert.That(text, Does.Contain("FUNCTION PlyCall1&(BYVAL fn AS LONG, BYVAL a1 AS LONG)"));
+    Assert.That(text, Does.Contain("PlyCall1& = Made&(a1)"));
+    Assert.That(text, Does.Contain("FUNCTION Second&(BYVAL k AS LONG)\n  LOCAL a AS LONG\n"), "the array it returns lands in a handle");
   }
 
   /// <summary>An interface that classes of two hierarchies implement has no pool: a method bound through it is refused by name, whichever call comes first.</summary>
@@ -174,6 +194,84 @@ public sealed class PowerBasicFunctionValueTests {
   public void AFunctionValueInAPublicSignature_IsRefused_ByName(string member, string name) {
     Assert.That(Problems("public static class Demo { " + member + " }"), Does.Contain($"PLY1250: the public function '{name}' takes or returns a function value"));
     Assert.That(Problems("public static class Demo { " + member.Replace("public static", "private static") + " public static int Run() => 1; }"), Does.Not.Contain("takes or returns"));
+  }
+
+  /// <summary>#3781: the array a function value returns is read as the handle it is, with no variable between.</summary>
+  [TestCase("return _make(k)[1];", "tmp = PlyCall1&(make, k)\n  Run_& = PlyELong(PlyAt&(tmp, 1, 9))", TestName = "AnArrayAFunctionValueReturns_IsAHandle_Element")]
+  [TestCase("return _make(k).Length;", "PlyLen&(PlyCall1&(", TestName = "AnArrayAFunctionValueReturns_IsAHandle_Length")]
+  [TestCase("_make(k)[1] = 5; return 0;", "tmp = PlyCall1&(make, k)\n  PlyELong(PlyAt&(tmp, 1, 9)) = 5", TestName = "AnArrayAFunctionValueReturns_IsAHandle_Store")]
+  [TestCase("var a = k > 1 ? _make(k) : new int[2]; return a[0];", " = PlyLNewLong&(2)", TestName = "AnArrayAFunctionValueReturns_IsAHandle_Choice")]
+  public void AnArrayAFunctionValueReturns_IsAHandle(string body, string expected) {
+    var text = Emitted($$"""
+      public static class Demo {
+        private static int[] Made(int k) => new[] { k, k + 1 };
+        private static Func<int, int[]> _make = Made;
+        public static int Run(int k) { {{body}} }
+      }
+      """);
+    Assert.That(text, Does.Contain(expected));
+    Assert.That(text, Does.Not.Contain("UBOUND(PlyCall"));
+  }
+
+  /// <summary>
+  /// #3781: a call may grow the array that holds the elements, whose address PowerBASIC takes before it evaluates a
+  /// subscript or the value stored, so a call in an array, an index or a value runs before the statement.
+  /// </summary>
+  [TestCase("return Made(k)[1];", "tmp = DemoMade&(k)\n  DemoRun_& = PlyELong(PlyAt&(tmp, 1, 9))", TestName = "ACallThatMayGrowTheStore_RunsFirst_Array")]
+  [TestCase("return _kept[Size(k)];", "tmp = DemoSize&(k)\n  DemoRun_& = PlyELong(PlyAt&(kept, tmp, 9))", TestName = "ACallThatMayGrowTheStore_RunsFirst_Index")]
+  [TestCase("_kept[0] = Size(k); return 0;", "tmp = DemoSize&(k)\n  PlyELong(PlyAt&(kept, 0, 9)) = tmp", TestName = "ACallThatMayGrowTheStore_RunsFirst_Value")]
+  public void ACallThatMayGrowTheStore_RunsFirst(string body, string expected) {
+    var text = Emitted($$"""
+      public sealed class Demo {
+        private readonly int[] _held = new int[3];
+        private int[] Held() => this._held;
+        private static int[] Made(int k) { var demo = new Demo(); demo._held[0] = k; return demo.Held(); }
+        private static int Size(int k) { var made = Made(k); return made[0]; }
+        public static int Run(int k) { var _kept = Made(3); {{body}} }
+      }
+      """);
+    Assert.That(text, Does.Contain(expected));
+  }
+
+  /// <summary>#3781: an array a function value returns and nothing reads lands in a LONG, whatever its elements are.</summary>
+  [Test]
+  public void AnArrayAFunctionValueReturns_Dropped_LandsInALong() {
+    var text = Emitted("""
+      public static class Demo {
+        private static string[] Made(int k) => new[] { "a", "b" };
+        public static int Run(int k) { Func<int, string[]> make = Made; make(k); return k; }
+      }
+      """);
+    Assert.That(text, Does.Match(@"(?m)^\s+discard = PlyCall1&\("));
+    Assert.That(text, Does.Contain("discard AS LONG"));
+  }
+
+  /// <summary>#3781: a global is a native array, so a handle of it is a copy: refused where the callee or the module writes elements.</summary>
+  [TestCase("Action<int[]> f = Fill; f(_kept); return _kept[0];", TestName = "AWrittenGlobalThroughAFunctionValue_IsRefused_CalleeWrites")]
+  [TestCase("Action<int[]> f = Fill; f(new int[1]); Fill(_kept); return _kept[0];", TestName = "AWrittenGlobalThroughAFunctionValue_IsRefused_PlainCallOfTheSameFunction")]
+  [TestCase("Func<int[], int> f = a => { _kept[0] = 5; return a[0]; }; return f(_kept);", TestName = "AWrittenGlobalThroughAFunctionValue_IsRefused_ModuleWrites")]
+  [TestCase("Func<int[], int[]> f = a => a; return f(_kept) == null ? 1 : f(_kept)[0]++;", TestName = "AWrittenGlobalThroughAFunctionValue_IsRefused_WrittenThroughTheResult")]
+  public void AWrittenGlobalThroughAFunctionValue_IsRefused(string body) {
+    var problems = Problems($$"""
+      public static class Demo {
+        private static readonly int[] _kept = new int[3];
+        private static void Fill(int[] a) { a[0] = a[0] + 7; }
+        public static int Run(int k) { {{body}} }
+      }
+      """);
+    Assert.That(problems, Does.Contain("a global array the IR shares"));
+  }
+
+  /// <summary>#3781: a table nothing writes may be copied into a handle, which no program can tell from the table.</summary>
+  [Test]
+  public void ATableThroughAFunctionValueThatReadsIt_IsCopied() {
+    var text = Emitted("""
+      public static class Demo {
+        private static readonly int[] _table = { 1, 2, 3 };
+        public static int Run(int k) { Func<int[], int> second = a => a[1]; return second(_table) + _table[k]; }
+      }
+      """);
+    Assert.That(text, Does.Match(@"PlyCall1&\(\w+, PlyLOfLong&\(table\w*\(\)\)\)"));
   }
 
 }
