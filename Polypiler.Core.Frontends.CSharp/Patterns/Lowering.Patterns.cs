@@ -50,7 +50,7 @@ internal sealed partial class Lowering {
 
   /// <summary><c>x is p</c> with a pattern on a scalar.</summary>
   private IrExpr IsPattern(IsPatternExpressionSyntax test)
-    => this.Test(test.Pattern, this.PatternOperand(test.Expression, null, Tests(test.Pattern), []));
+    => IsPropertyPattern(test.Pattern) ? this.PropertyTest(test.Pattern, this.Read(test.Expression)) : this.Test(test.Pattern, this.PatternOperand(test.Expression, null, Tests(test.Pattern), []));
 
   /// <summary><c>x is C</c> with the name of a constant, which the parser reads as that of a type.</summary>
   private IrExpr IsConstant(BinaryExpressionSyntax test)
@@ -60,7 +60,18 @@ internal sealed partial class Lowering {
   /// A <c>switch</c> expression as a chain of conditional expressions. The last arm needs no test: the
   /// compiler says whether the arms cover every value, and an expression that leaves some out is refused.
   /// </summary>
-  private IrExpr SwitchExpression(SwitchExpressionSyntax choice) {
+  private IrExpr SwitchExpression(SwitchExpressionSyntax choice, IrType type) {
+    var conditions = this.SwitchTests(choice);
+    var arms = choice.Arms;
+    var value = this.Value(arms[^1].Expression);
+    for (var index = conditions.Count - 1; index >= 0; --index)
+      value = this.Chosen(conditions[index], this.Value(arms[index].Expression), value, type, choice);
+
+    return value;
+  }
+
+  /// <summary>The tests of the arms of a <c>switch</c> expression, of all but the last.</summary>
+  private List<IrExpr> SwitchTests(SwitchExpressionSyntax choice) {
     if (this.LeavesValuesOut(choice))
       throw new UnsupportedException(choice, "a switch expression that does not cover every value");
 
@@ -71,11 +82,7 @@ internal sealed partial class Lowering {
     if (tested.Count == 0 && !operand.IsEvaluated)
       throw Unread(choice.GoverningExpression);
 
-    var value = this.Value(arms[^1].Expression);
-    for (var index = tested.Count - 1; index >= 0; --index)
-      value = new IrConditional(conditions[index], this.Value(tested[index].Expression), value);
-
-    return value;
+    return conditions;
   }
 
   /// <summary>

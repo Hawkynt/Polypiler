@@ -568,4 +568,90 @@ public sealed class RustPrinterLayoutTests {
     var text = Body(new RsLet("w", false, "f64", new RsIndex(new RsMethodCall(P(target), "borrow", []), index)));
     Assert.That(text, Does.Contain(string.Format(System.Globalization.CultureInfo.InvariantCulture, expected, target)), text);
   }
+
+  private static readonly string[] _shortArguments = ["name", "logn", "pk_size", "sig_size", "salt_len", "max_norm", "l2low", "d0high", "bits", "lows", "c", "d"];
+
+  private static RsExpression Argument(string text) => text switch {
+    "&name" => new RsReference(false, P("name")),
+    "&mut q" => new RsReference(true, P("q")),
+    "-logn" => new RsUnary("-", P("logn")),
+    "*r" => new RsUnary("*", P("r")),
+    "x as u8" => new RsCast(P("x"), "u8"),
+    "s.sig" => new RsField(P("s"), "sig"),
+    "a[i]" => new RsIndex(P("a"), P("i")),
+    "t?" => new RsTry(P("t")),
+    "f(x)" => new RsCall(P("f"), [P("x")]),
+    "(x)" => new RsParenthesized(P("x")),
+    _ when char.IsAsciiDigit(text[0]) || text[0] == '"' => L(text),
+    _ => P(text)
+  };
+
+  /// <summary>
+  /// The arguments of a call too wide for its line that are all simple and short fill the lines, as many on each as hold
+  /// them with their commas (#4092, asymmetric/hawk.js; rustfmt 1.99.0's mixed tactic): a line of exactly the width holds
+  /// them, one more column wraps the last.
+  /// </summary>
+  [TestCase("", "    init(\n        name, logn, pk_size, sig_size, salt_len, max_norm, l2low, d0high, bits, lows, c, d,\n    );\n", TestName = "ShortArguments_FillOneLine")]
+  [TestCase("eeeeeee", "    init(\n        name, logn, pk_size, sig_size, salt_len, max_norm, l2low, d0high, bits, lows, c, d, eeeeeee,\n    );\n", TestName = "ShortArguments_FillALineToTheWidth")]
+  [TestCase("eeeeeeee", "    init(\n        name, logn, pk_size, sig_size, salt_len, max_norm, l2low, d0high, bits, lows, c, d,\n        eeeeeeee,\n    );\n", TestName = "ShortArguments_WrapAColumnPastTheWidth")]
+  [TestCase("&name|-logn|x as u8|s.sig|a[i]|1u8|\"x\"|&mut q|*r|t?|1.5", "    init(\n        name, logn, pk_size, sig_size, salt_len, max_norm, l2low, d0high, bits, lows, c, d, &name,\n        -logn, x as u8, s.sig, a[i], 1u8, \"x\", &mut q, *r, t?, 1.5,\n    );\n", TestName = "SimpleArgumentsOfEveryKind_FillTheLines")]
+  public void ShortSimpleArgumentsOfACall_FillTheLines(string extra, string expected) {
+    var arguments = _shortArguments.Concat(extra.Length == 0 ? [] : extra.Split('|')).Select(Argument).ToList();
+    Assert.That(Body(new RsExpressionStatement(new RsCall(P("init"), arguments))), Does.Contain(expected));
+  }
+
+  [Test]
+  public void ShortArgumentsOfAMethod_FillTheLine() {
+    var call = new RsMethodCall(P("this"), "init", [.. _shortArguments.Take(10).Select(Argument)]);
+    Assert.That(Body(new RsExpressionStatement(call)), Does.Contain("    this.init(\n        name, logn, pk_size, sig_size, salt_len, max_norm, l2low, d0high, bits, lows,\n    );\n"));
+  }
+
+  /// <summary>An argument wider than a short element, or one that is not simple - a call, a path of two segments, parentheses - puts every argument on a line of its own (rustfmt 1.99.0).</summary>
+  [TestCase("lows_eleven")]
+  [TestCase("f(x)")]
+  [TestCase("a::b")]
+  [TestCase("(x)")]
+  public void AnArgumentThatIsNotShortAndSimple_PutsEachOnALine(string last) {
+    var arguments = _shortArguments.Take(9).Append(last).Select(Argument).ToList();
+    var text = Body(new RsExpressionStatement(new RsCall(P("init"), arguments)));
+    Assert.That(text, Does.Contain("    init(\n        name,\n        logn,\n"), text);
+    Assert.That(text, Does.Contain("        " + last + ",\n    );\n"), text);
+  }
+
+  private static RsExpression Nested(params RsExpression[] elements)
+    => new RsCall(P("Some"), [new RsCall(P("Rc::new"), [new RsCall(P("RefCell::new"), [new RsMacro("vec", [new RsArray(elements)]) { Bracketed = true }])])]);
+
+  private static RsExpression Cloned(string name) => new RsCall(P("Rc::clone"), [new RsReference(false, P(name))]);
+
+  /// <summary>
+  /// A vector of several elements in calls nested too wide for a call's arguments opens its brackets on the line of the
+  /// calls and puts its elements below, short ones filling a line (#4092, asymmetric/hawk.js; rustfmt 1.99.0); narrow
+  /// enough, the whole stays on its line.
+  /// </summary>
+  [TestCase("f_2|g_2", "    Some(Rc::new(RefCell::new(vec![\n        Rc::clone(&f_2),\n        Rc::clone(&g_2),\n    ])));\n", TestName = "AVectorInCallsTooWide_OpensOnTheirLine")]
+  [TestCase("f|g", "    Some(Rc::new(RefCell::new(vec![Rc::clone(&f), Rc::clone(&g)])));\n", TestName = "AVectorInCallsNarrowEnough_StaysOnTheLine")]
+  [TestCase("aaaaaaaaaa|bbbbbbbbbb|cccccccccc|dddd", "    Some(Rc::new(RefCell::new(vec![\n        aaaaaaaaaa, bbbbbbbbbb, cccccccccc, dddd,\n    ])));\n", TestName = "AVectorOfShortElementsInCallsTooWide_FillsALine")]
+  public void AVectorOfSeveralElementsInNestedCalls_IsLaidOutAsRustfmtDoes(string names, string expected) {
+    var elements = names.Split('|').Select(name => name.Length == 10 || name == "dddd" ? P(name) : Cloned(name)).ToArray();
+    Assert.That(Body(new RsExpressionStatement(Nested(elements))), Does.Contain(expected));
+  }
+
+  private static RsExpression Choice() {
+    var negated = new RsBlockExpression(new RsBlock([], P("yre")));
+    return new RsIf(new RsBinary(P("xre"), "<", new RsCall(P("ply_big"), [L("0")])), new RsBlock([], new RsUnary("-", P("yre"))), negated);
+  }
+
+  /// <summary>
+  /// An if or a match, the one argument of a call that is the one argument of a call too wide for a call's arguments, opens on
+  /// the line of the calls, its blocks below (#4092, asymmetric/hawk.js; rustfmt 1.99.0); in calls narrow enough it stays on the line.
+  /// </summary>
+  [TestCase("ply_rs_f2i_wrap_u32", true, "    let t50: f64 = to_int(ply_rs_f2i_wrap_u32(if xre < ply_big(0) {\n        -yre\n    } else {\n        yre\n    })) as f64;\n", TestName = "AnIfInCallsTooWide_OpensOnTheirLine")]
+  [TestCase("ply_rs_f2", true, "    let t50: f64 = to_int(ply_rs_f2(if xre < ply_big(0) { -yre } else { yre })) as f64;\n", TestName = "AnIfInCallsNarrowEnough_StaysOnTheLine")]
+  [TestCase("ply_rs_f2i_wrap_u32_long_name", false, "    to_int(ply_rs_f2i_wrap_u32_long_name(match xre {\n        0 => -yre,\n        _ => yre,\n    }));\n", TestName = "AMatchInCallsTooWide_OpensOnTheirLine")]
+  public void AChoiceInNestedCalls_IsLaidOutAsRustfmtDoes(string inner, bool choice, string expected) {
+    RsExpression argument = choice ? Choice() : new RsMatch(P("xre"), [new RsMatchArm(["0"], new RsUnary("-", P("yre"))), new RsMatchArm(["_"], P("yre"))]);
+    RsExpression call = new RsCall(P("to_int"), [new RsCall(P(inner), [argument])]);
+    var text = choice ? Body(new RsLet("t50", false, "f64", new RsCast(call, "f64"))) : Body(new RsExpressionStatement(call));
+    Assert.That(text, Does.Contain(expected), text);
+  }
 }

@@ -91,6 +91,11 @@ otherwise; an argument in parentheses, or one that is no variable, element or fi
 copy. `SUB S (x)` without `CALL` passes `x` by value, as PowerBASIC does. `COMMON [SHARED]` declares
 its variables as `DIM [SHARED]` does, in globals.
 
+A `FUNCTION` sets its result by its name (`F% = value`) or by `FUNCTION = value` (#4151). Both forms store
+into the same result, converted to the function's type, and the last store wins. `EXIT FUNCTION` returns
+what is stored so far, and a function that stores nothing returns 0 or `""`. `FUNCTION =` in a `SUB`, in
+a `DEF FN` or in the main program is refused; PBC.EXE 3.50 stops there with error 446, "FUNCTION expected".
+
 `CHAIN target$` ends the program and runs the one the target names. A translated program can run itself:
 the target names it when the two names agree without their directories and extensions, so `CHAIN "T.EXE"`
 of a program that runs as `T.dll` or `T.EXE` is a `CHAIN` to itself. The files are closed, and `Main`
@@ -109,6 +114,15 @@ more than the innermost loop becomes a state machine: a loop over a `switch` on 
 per section between labels, with a stack of return states for `GOSUB`. Only the statements that hold
 a jump are taken apart; the others stay structured inside their section.
 
+Under `--dialect pb36` the parser reads `FOR EACH v IN array ... NEXT` (#4134, docs/PB36-LANGUAGE.md
+"`FOR EACH v IN source … NEXT`"). It lowers the loop as PB-Compiler does, to a counted `FOR`: for a
+one-dimensional array `a` or `a()`, a hidden counter `PLYEACHn&` runs from `LBOUND(a)` to `UBOUND(a)` and
+copies the element it reaches into `v` before the body. pb36 no longer counts over a range, so
+`lo TO hi [STEP s]` and `{lo TO hi}` are refused with PB-Compiler's message to write `FOR v = lo TO hi`;
+a list of values, the removed `[ ... ]`, an array of more than one dimension (slices and generators are
+not read yet) and any `FOR EACH ... IN` under pb35 are refused too. `FOR EACH = ...` is a loop over a
+variable named `EACH` in both dialects.
+
 ## Arrays
 
 Arrays are one flat IR array of any rank, the first subscript fastest as PowerBASIC lays them out. Arrays of constant bounds are allocated
@@ -118,14 +132,73 @@ array and gives a static one its first values. `OPTION BASE` sets the lower boun
 not give in the `DIM`, `REDIM` and `TYPE` statements after it in the source, up to the next one. `DATA` of the whole program, procedures included, is one table of strings with a read
 position; `READ` converts as `VAL` does, `RESTORE label` moves to the first item after the label.
 
+Under `--dialect pb36` the parser reads PB-Compiler's array initializer literals (#4127, docs/PB36-LANGUAGE.md
+"Array initializer literals"): `DIM a%() = { ... }` of values, ranges `lo TO hi` (counting down where `hi`
+is below `lo`) and spreads `..arr`. It lowers them as PB-Compiler does, to the `DIM` - from 0 to the count
+of the elements less one where the statement gives no bounds - and one store per element through the
+counters `PLYINITK&` and `PLYINITT&`; elements past the upper bound are dropped. An array with neither a
+suffix nor a type takes the widest type of its elements, by PB-Compiler's rules (`Binder.cs`, `Widest`):
+a real with an integer of more than four bytes is `EXT`, `/` types as `SINGLE` or `DOUBLE`, `^` as `EXT`,
+`\`, `MOD` and the bitwise operators as an integer. An empty `{}` or one that mixes strings and numbers
+gives such an array no type and is refused, and so is the bracketed `[ ... ]` that pb36 removed. Under
+pb35 the literal is a syntax error that names pb36.
+
+pb36 also computes integer `+`, `-`, `*` and negation exactly (#4166, `ExactIntegerArithmetic`): over
+operands of at most four bytes the result is the narrowest of `INTEGER`, `LONG` and `QUAD` that holds
+every value the operands allow, a literal counting as its value and a nested exact operation as the range
+it works out, so `A% * B%` is a `LONG`. A `QUAD` operand stays `QUAD` and wraps at 64 bits, and a store
+into a narrower variable wraps there. `PRINT`, `STR$` and `WRITE` write every digit of a `QUAD`
+(`ExactIntegerText`), where pb35 prints it as a real. Under `$ERROR OVERFLOW ON` the typing stays
+PowerBASIC 3.5's in both dialects.
+
+Also under pb36, `DIM x [AS type] = value` declares a scalar and then assigns the value to it (#4143,
+docs/PB36-LANGUAGE.md "DIM with initializer"). A variable with neither a suffix nor an `AS` type takes the
+type PB-Compiler's binder gives the value, by the same rules as an untyped array initializer: `42` an `INTEGER`, `100000` a `LONG`, `1.5` a `SINGLE`, `K% + 1` or `-K%` a
+`LONG` and `N& * 2` a `QUAD` (exact arithmetic), `1 / 3` a `SINGLE`, a fixed-length string one of its
+length. The name's DEFtype plays no part. The types are found where the scope is declared, after its other
+declarations and in the order of the source, so a procedure's `SHARED x` is the main program's `x` whatever
+its value made it. As in pbc, the name must be new: a second declaration, a parameter, the function itself,
+or a statement or value that names it before its `DIM` is refused. pbc keeps `x` and `x%` apart where the
+value of `x` is an `INTEGER`; here they are one variable, so an `x%` declared, or named before the `DIM`, is
+refused too. A record or an `ASCIIZ` value, which pbc accepts, is still refused here. `FUNCTION f(...) [AS type] = expression` is a function whose body is the one assignment of its
+result ("Expression-bodied FUNCTION"). Under pb35 both are syntax errors that name pb36.
+
+The pb36 ternary `IF(c, a, b)` (#4198, "Ternary IF()") is an expression of the arms' common type - the
+binder's widest of two numbers, `STRING` of two strings, an error when they are mixed - that evaluates
+only the arm the condition selects, an `IrConditional`; a constant condition is its arm, so `%N = IF(1, 3, 4)`
+is an equate. The parser lowers `a ANDALSO b` to `IF(a, b <> 0, 0)` and `a ORELSE b` to `IF(a, -1, b <> 0)` as
+pbc does, at the precedence of `AND` and `OR`. pb35 refuses all three.
+
+An arm that needs statements first (the temporary of an argument passed by reference) holds them as an
+`IrBlockValue`. `Lowering/PbLowerer.StatementsInValues.cs` takes these out when the function is complete: the
+choice becomes an `IF` in front of the statement, and what the statement evaluates before it goes into
+temporaries, so everything runs in the order of the source. The condition of a loop with such statements is
+tested inside the loop; one tested after its body that an `ITERATE` reaches is tested at the start of each pass
+but the first, statements included.
+
+A pb36 nullable `AS T?` or `AS T ?` (#4208, "Nullable types") is a record of its own per type, `$NUL@T`, of an
+`INTEGER` `HasValue` and a `Value` of `T` - a number, a string or a `TYPE`, no pointer and no string of a
+given length. `x = NOTHING` clears `HasValue`, `x = value` sets both fields, `x = y` of a nullable of the same
+type copies the record; one of another type is refused, as pbc refuses it. Read as a value it is its `Value`
+after a test that raises error 5 when it is empty. The test is an `IrBlockValue` where the value is read, so it
+runs after what stands before it in the statement and not at all in an arm that is not taken; a comparison or
+a copy of a whole `TYPE` raises it too, where pbc's x64 target reads the empty one. `LEN` and `SIZEOF` take the
+record, `x.Value` and `x.HasValue` written out are plain fields. `x ?? d` is `IF(x.HasValue, x.Value, d)` at the
+loosest precedence, `x?.m` is `IF(x.HasValue, x.Value.m, d)` with the default of a `??` after it, else 0 or
+`""`; a subscript of `x` is evaluated once. `NOTHING` is reserved and stands nowhere else. As in pbc's lexer a
+`??` with a blank before it coalesces and one glued to a name is the `WORD` suffix, refused where a digit, a
+string or a `$` follows it (`a??15`) or a bracket or a string precedes it (`f(x)??5`).
+
 ## Output
 
-`PRINT` writes a number as `STR$` does, with a space after it; `;` and `,` separators, `TAB` and `SPC`
-are honoured, and a program that uses zones, `TAB` or `SPC` tracks its output column. The text of a
-real follows PB-Compiler's runtime: a sign slot, no leading zero, the exponent form below 1E-7 and
-from 1E7 (`SINGLE`) or 1E15 (`DOUBLE`) on. The helpers that do this - `LEFT$`, `MID$`, `INSTR`, `VAL`,
-the number layout, the zones - are written in PowerBASIC in `Lowering/PbHelpers.cs`, after
-PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program where it calls them.
+`PRINT` writes a number as `STR$` does, with a space after it, and the items before one that may raise
+an error or change a variable before that one is evaluated, as PowerBASIC 3.50 prints them (#4104); `;`
+and `,` separators, `TAB` and `SPC` are honoured, and a program that uses zones, `TAB` or `SPC` tracks
+its output column. The text of a real follows PB-Compiler's runtime: a sign slot, no leading zero, the
+exponent form below 1E-7 and from 1E7 (`SINGLE`) or 1E15 (`DOUBLE`) on. The helpers that do this -
+`LEFT$`, `MID$`, `INSTR`, `VAL`, the number layout, the zones - are written in PowerBASIC in
+`Lowering/PbHelpers.cs`, after PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program
+where it calls them.
 
 ## Files
 
@@ -133,20 +206,42 @@ PB-Compiler's portable runtime (LGPL-3.0), and lowered with the program where it
 `OPEN "O", #1, path`), `CLOSE`, `RESET`, `PRINT #`, `WRITE [#]`, `INPUT #`, `LINE INPUT #`, `GET` and
 `PUT` of a variable, an element or a whole record, `GET$`, `PUT$`, `SEEK`, `KILL` and `NAME`, and the
 functions `EOF`, `LOF`, `LOC`, `SEEK`, `FREEFILE`, `INPUT$(n, #f)` and `MKI$` to `CVD`, are calls of
-the helpers in `Lowering/PbFileHelpers.cs`, which follow PB-Compiler's portable runtime. They keep a
-table of the file numbers 1 to 15 in global arrays. A file read, or opened for `RANDOM` or `BINARY`,
-is read whole when it is opened - one character per byte, through the host's files as Latin-1 text
-with nothing translated - and written back whole when it is closed if the program wrote to it; one
-written in sequence is appended to the host's file in pieces. `END`, the end of the main program and
-an error close every file. A record is laid out as PowerBASIC lays it out in memory: integers
-little-endian, reals in IEEE 754, `STRING * n` as its characters, `ASCIIZ * n` as its characters
-followed by NULs up to n bytes; read back, it ends at its first NUL, or takes all n bytes where they
-hold none, as PB-Compiler's build reads it. A line ends with a line feed;
-`LINE INPUT #` drops carriage returns. A path's backslashes are the host's slashes.
+the helpers in `Lowering/PbFileHelpers.cs`, which follow PB-Compiler's portable runtime. `MKE$` and `CVE`
+are the ten bytes of an x87 extended real, as PowerBASIC 3.50 PBC.EXE writes and reads them (#4088): an
+`EXT` is a double here, so `MKE$` widens it exactly - a subnormal normalised, an infinity or a NaN with
+exponent 32767 - and `CVE` rounds the 64-bit significand once to the nearest double, ties to even,
+subnormals too, and is error 5 on fewer than ten bytes. What PBC.EXE was not asked follows the x87 unit
+itself: a NaN is made quiet and keeps the upper bits of its payload, and a significand without its integer
+bit is the default NaN. The positions follow PowerBASIC 3.50 too: `SEEK` below 0, or below record 1 of a
+RANDOM file, is error 63 and leaves the file where it is (#4102); it moves a file written in sequence too,
+and what is written next goes over what is there, as PB-Compiler's DOS build does it, with zeros up to a
+position past the end. A `FIELD` window past the end of the record is error 50, the windows before it in the
+statement bound (#4103). `EOF` of a file written in sequence (OUTPUT or APPEND) is error 54 and its `LOC` is
+0, while `SEEK` is its length unless a `SEEK #n` moved it; `LOC` of a file read in sequence counts the
+128-byte blocks read (#4104). A RANDOM file counts records: `SEEK #n, r` goes to the start of record r,
+`SEEK(n)` is the next record and `LOC(n)` the last one read or written, and a `GET` or `PUT` leaves the file
+at the start of the record after the one it reached, whatever the size of the value (#4105). `INPUT$(n, #f)`
+reads only a file opened for INPUT and checks before it reads: a BINARY file is error 54, a RANDOM file 62,
+a negative count 5 and a count past the longest string 15, the file staying where it is; a count past the
+end of the file is error 62 with the file at its end (#4106). `GET` and `PUT` of a BINARY file name a byte
+from 0, as `SEEK` does, those of a RANDOM file a record from 1; a position below the first is error 63, and
+`GET$` of a negative count error 15 (#4116). `INPUT` of the keyboard reads one line, as `LINE INPUT` does,
+and takes its variables from it: a field the line lacks is empty and one past the last variable is dropped
+(#4107). The file helpers keep a table of the file numbers 1 to 15 in global arrays. A file read, or opened
+for `RANDOM` or `BINARY`, is read whole when it is opened - one character per byte, through the host's files
+as Latin-1 text with nothing translated - and written back whole when it is closed if the program wrote to
+it; one written in sequence is appended to the host's file in pieces, until a `SEEK` moves it and it is held
+whole too. `END`, the end of the main program and an error close every file. A record is laid out as
+PowerBASIC lays it out in memory: integers little-endian, reals in IEEE 754, `STRING * n` as its characters,
+`ASCIIZ * n` as its characters followed by NULs up to n bytes; read back, it ends at its first NUL, or takes
+all n bytes where they hold none, as PB-Compiler's build reads it. A line `PRINT #` or `WRITE #` writes ends
+with a carriage return and a line feed, as PowerBASIC 3.50 PBC.EXE writes it (#4080), and a trailing `;` or
+`,` ends none; reads take the line ends as the Strings section says. A path's backslashes are the host's
+slashes.
 
 `FIELD #n, width AS name$, ...` makes each variable a blank string of its width and registers its window
 on the file's record, the first window of the statement at the start of the record and each next one
-after it; a window reaching past the record's length is cut there. A bare `GET #n, r` reads one record of
+after it; a window reaching past the record's length is error 50 (#4103). A bare `GET #n, r` reads one record of
 the file's length, zeros past the end of the file, and puts each window into its variable; a bare `PUT`
 gathers the variables, each cut at its window, into a blank record and writes it. Every window of the
 program has a number the frontend gives it, and a bare `GET` or `PUT` reaches the windows of its own
@@ -292,6 +387,22 @@ mask names and `DIR$` goes on with it, matching names without regard to case, `*
 and `?` any one; a directory counts as an entry like a file. `MKDIR` and `RMDIR` are the host's, failing
 with errors 75 and 76; `CHDIR` to a directory that is there makes it the one relative paths are in.
 
+A string the program builds is at most 32750 bytes, or what `$STRING n` gives, as PB-Compiler's
+Ir/IrModule.cs `StringLengthLimitFor` holds it (#3985): 1006, 2030, 4078, 8174, 16366 and 32750 bytes for 1,
+2, 4, 8, 16 and 32 KB, 32750 for any other value. A concatenation, `STRING$`, `SPACE$`, `REPEAT$` or `INPUT$`
+of a file past it is error 15, "String too long", before the string is stored; a constant within it is not
+checked. So are `GET$` and a line or a field `LINE INPUT #` or `INPUT #` reads (#3993): the variable keeps
+its value and the next read takes what follows. Lines and fields are read as PowerBASIC 3.50 PBC.EXE reads
+them under DOSBox-X, whole however long: a line ends at a carriage return, which takes the line feed after
+it along, and a line feed anywhere else is part of the line; the keyboard, standard input here, also ends a
+line at a line feed, so an empty line is an empty field there and a quote not closed on its line ends with
+it, and `LINE INPUT` keeps at most 252 characters of it. A field skips the blanks, tabs and line feeds
+before it; one that opens with a quote runs to the closing quote, across line ends, and takes the blanks and
+then the comma or line end after it along, anything else being the next field; one without quotes runs to a
+comma or a carriage return, drops its tabs and line feeds and keeps its trailing blanks. An empty or blank
+line is an empty field. PB-Compiler's portable run time ends a line at a line feed and reads 1024 bytes of
+it, and its DOS target 255 (Hawkynt/PB-Compiler#996).
+
 ## ARRAY SORT and ARRAY SCAN
 
 `ARRAY SORT a(start) FOR n` sorts the `n` elements from `start` on, by default the array's lower bound
@@ -372,7 +483,7 @@ there, so `PEEK` with `DEF SEG = VARSEG(x)`, a pointer and the name all see the 
 the offset as a `WORD`, `VARSEG` the segment as an `INTEGER`, `VARPTR32` both as a `DWORD`, segment in the
 high word. A variable declared `AS type PTR` holds such a `DWORD`; `@p` is the value of the type at it,
 `@p[i]` the element `i` values of the type after it, `@p.field` a field of a record it points at, and
-`p + n` moves its offset by `n` bytes. A pointer passed `BYVAL` for a parameter passed by reference passes
+`p + n` moves its offset by `n` bytes. A `TYPE`'s field may point at the `TYPE` it is declared in (#4252), the node of a list or a tree; a pointer to a `TYPE` declared later is refused, as PBC.EXE 3.50 refuses it (Error 524). A pointer passed `BYVAL` for a parameter passed by reference passes
 what it points at, as PowerBASIC passes its address; a number passed `BYVAL` stays a copy. A place in
 memory passed by reference is copied into a temporary that is written back after the call: a function's
 value is taken first, so an item of the same statement before the call that reads the place already sees
@@ -409,6 +520,19 @@ PowerBASIC 3.5's run time does with it, error 11 or DOS's "Divide overflow" abor
 `CLI`, `STI`, `HLT`, `PUSHF` and `POPF`, the coprocessor, the vector units, far jumps, `INT` of another
 vector and any other instruction are refused with PLY1201 naming the instruction. A malformed line, or
 one whose width is unknown or whose operands are of two widths, is PLY1202.
+
+A `STRING` variable read as a word is its handle in the string manager (#3878), as PB-Compiler's portable
+run time models the DOS one (docs/BACKENDS.md, Runtime/Portable/PortableRuntime.AsmHandles.cs): a number 1
+to 255 for each string variable the inline assembler names, 0 while it is empty; a program that names more
+is refused with PLY1201. `CALL GetStrLoc` (or `GET$LOC`) pops a handle and answers CX = its length and
+DX:AX = F000h plus the handle : 0, a place whose offsets index the string's characters; `CALL GetStrLen`
+(or `GET$LEN`) answers the length in AX and CX. A string of the main program that the inline assembler
+names is held in the table of the handles, so an instruction anywhere, `PEEK`, `POKE`, `PEEK$`, `POKE$` and
+a pointer reach its characters, and what they write is the BASIC string. A string of a procedure is a
+variable of one call: it is in the table only while an instruction of that procedure reaches memory or the
+string manager. A handle of no string, one of a procedure used outside its instructions, and a place past
+the end are error 5. `GetStrAlloc`, `RlsStrAlloc`, a handle written to a `STRING` variable, a `CALL` of
+anything else and a string parameter passed by reference are refused with PLY1201.
 
 ## Not imported yet
 

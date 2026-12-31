@@ -235,6 +235,9 @@ internal sealed partial class Lowering {
     // n = list[i]++ reads and writes one element of a list, and yields the number before or after the step (#2537).
     if (step.Argument is MemberExpression { Computed: true } listed && this.ListOf(listed.Object) is { } list) {
       this.Unwrapped(listed.Object, step, JsType.F64);
+      if (list.Element == IrType.Variant)
+        throw this.Unsupported(step, "a ++ or -- of an element of an Array of variants");
+
       var steps = new List<IrStmt>();
       var holder = this.Once(this.Expression(listed.Object), steps);
       var at = this.Once(this.ListIndex(listed.Property), steps);
@@ -288,6 +291,11 @@ internal sealed partial class Lowering {
         return AbsentValue;
       case Operator.TypeOf:
         return this.TypeOf(unary);
+      // ~ and - of a variant that may hold a BigInt: a BigInt of one, a Number of anything else (#4184).
+      case Operator.BitwiseNot when type.MayBeBig:
+        return this.Helper(JsHelpers.BigBitNot, IrType.Variant, this.Boxed(this.Evaluate(unary.Argument), unary.Argument));
+      case Operator.UnaryNegation when type.MayBeBig:
+        return this.Helper(JsHelpers.BigNegate, IrType.Variant, this.Boxed(this.Evaluate(unary.Argument), unary.Argument));
       case Operator.BitwiseNot when type.Kind == JsKind.BigInt:
         return new IrUnary(IrUnaryOp.BitNot, this.Big(unary.Argument, coercion, type.Ir!));
       case Operator.BitwiseNot:
@@ -567,9 +575,16 @@ internal sealed partial class Lowering {
       var array = this.Array(member.Object);
       var index = this.Index(member.Property);
       var load = new IrArrayLoad(array, index);
-      if (!this.Inside(member, load))
-        this._trappingReads.Add(load);
+      if (this.Inside(member, load))
+        return Read(load);
 
+      // An element of variants outside the array is the undefined JavaScript reads there, which a variant holds (#4185).
+      if (load.Type == IrType.Variant) {
+        var (inside, element) = this.Guard(array, index);
+        return new IrConditional(inside, element, _undefinedValue);
+      }
+
+      this._trappingReads.Add(load);
       return Read(load);
     }
 
@@ -939,6 +954,28 @@ internal sealed partial class Lowering {
     return name;
   }
 
+  private string? _undefinedElements;
+
+  /// <summary>The function of the module that makes an array of variants of a length, each the <c>undefined</c> JavaScript reads of a hole; a new variant of the IR is empty, which no value of JavaScript is (#4185).</summary>
+  private string UndefinedElements() {
+    if (this._undefinedElements is { } known)
+      return known;
+
+    var name = this._undefinedElements = "$undefinedElements";
+    var type = IrType.Array(IrType.Variant);
+    var (length, made, at) = (new IrLocal("n", IrType.I32), new IrLocal("a", type), new IrLocal("i", IrType.I32));
+    this.Callbacks.Add(new IrFunction(name, false, type, [length], [made, at], new IrBlock([
+      new IrDeclare(made, new IrNewArray(type, new IrLocalRef(length))),
+      new IrDeclare(at, I32(0)),
+      new IrWhile(new IrBinary(IrBinaryOp.Less, new IrLocalRef(at), new IrLocalRef(length)), new IrBlock([
+        new IrStore(new IrLocalRef(made), new IrLocalRef(at), _undefinedValue),
+        new IrAssign(at, new IrBinary(IrBinaryOp.Add, new IrLocalRef(at), I32(1)))
+      ])),
+      new IrReturn(new IrLocalRef(made))
+    ])));
+    return name;
+  }
+
   /// <summary>A new typed array of a length or of listed elements, or a new <c>Array</c> of a length.</summary>
   private IrExpr New(NewExpression creation, IrType type) {
     var name = creation.Callee is Identifier constructor && !this._model.Bindings.ContainsKey(constructor) ? constructor.Name : null;
@@ -953,6 +990,9 @@ internal sealed partial class Lowering {
 
       if (arguments.Count == 0)
         return new IrNewArray(type, new IrConst(IrType.I32, 0));
+
+      if (type.Element == IrType.Variant)
+        return new IrCall(this.UndefinedElements(), type, [Int32Length(this.ArrayLength(arguments[0]))]);
 
       return new IrNewArray(type, this.ArrayLength(arguments[0]));
     }
@@ -1115,7 +1155,7 @@ internal sealed partial class Lowering {
       return new IrBinary(or ? IrBinaryOp.LogicalOr : IrBinaryOp.LogicalAnd, first, this.Within(or ? whenFalse : whenTrue, logical.Right, () => this.Condition(logical.Right)));
     }
 
-    return this.ElementTruth(node) ?? this.MethodTruth(node) ?? this.Truth(this.Evaluate(node), node);
+    return this.BelowTruth(node) ?? this.ElementTruth(node) ?? this.MethodTruth(node) ?? this.Truth(this.Evaluate(node), node);
   }
 
   /// <summary>
@@ -1379,7 +1419,7 @@ internal sealed partial class Lowering {
     // A typed array passed where a list the function only reads is expected is the list of its elements, copied (#2431);
     // so is an Array of its own another call makes a list, and a list passed where an array is is the array of its elements:
     // nobody writes the copy, so nobody sees it is one (#2453).
-    if (type.IsList && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: false } own && (parameter.IsCopiedIn || Holds(type, own) && types.OnlyReads(parameter))
+    if (type.IsList && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: false } own && (parameter.IsCopiedIn || Holds(type, own) && types.OnlyReads(parameter, TypeInference.IsOfBytesOrWords(own)))
         && this.Expression(argument) is { Type.IsArray: true } array) {
       var element = type.Element!;
       // A list of optional numbers, which no array holds, takes every element present (#2732).
@@ -1390,7 +1430,7 @@ internal sealed partial class Lowering {
       return ListOp(IrCollectionOp.ListFromArray, type, copied);
     }
 
-    if (type.IsArray && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: true } list && Holds(type, list) && types.OnlyReads(parameter)
+    if (type.IsArray && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: true } list && Holds(type, list) && types.OnlyReads(parameter, TypeInference.IsOfBytesOrWords(list))
         && this.Expression(argument) is { Type.IsList: true } held && held.Type.Element == type.Element)
       return ListOp(IrCollectionOp.ListCopyToArray, held.Type, held);
 
@@ -1420,7 +1460,7 @@ internal sealed partial class Lowering {
     // An array of narrower numbers passed where an array of wider ones the function only reads is expected is the array of its
     // elements in the wider type, copied: nobody writes the copy, so nobody sees it is one (#2519).
     if (type.IsArray && type.Element!.IsNumeric && types.Of(argument) is { Kind: JsKind.Array, IsGrowable: false, IsView: false } narrower && Holds(type, narrower)
-        && types.OnlyReads(parameter) && this.Expression(argument) is { Type.IsArray: true } narrow && narrow.Type.Element != type.Element)
+        && types.OnlyReads(parameter, TypeInference.IsOfBytesOrWords(narrower)) && this.Expression(argument) is { Type.IsArray: true } narrow && narrow.Type.Element != type.Element)
       return this.Copy(narrow, type, value => Convert(value, type.Element));
 
     // A BigInt the function only hands to BigInt(…) is the integer the parameter states where it fits; outside it traps.

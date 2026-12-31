@@ -154,7 +154,7 @@ public sealed class CSharpPatternTests {
   [TestCase("double n", "n is double.NaN", "a NaN as a pattern")]
   [TestCase("float n", "n is 1 or float.NaN", "a NaN as a pattern")]
   [TestCase("string n", "n is null or \"\"", "null")]
-  [TestCase("int[] n", "n is { Length: 3 }", "a type pattern")]
+  [TestCase("int[] n", "n is int[] { Length: 3 }", "a type pattern")]
   [TestCase("int[] n", "n is [1, 2]", "ListPattern")]
   [TestCase("int[] n", "n is null or { Length: 0 }", "RecursivePattern")]
   [TestCase("int n", "n is var m and > 2", "VarPattern")]

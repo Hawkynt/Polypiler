@@ -64,6 +64,9 @@ public static class KotlinFrontend {
   /// <summary>The code of the warning that a guarantee of the source is dropped: the lock of <c>@Synchronized</c>.</summary>
   public const string DroppedGuaranteeCode = "PLY1641";
 
+  /// <summary>The code of a note: the translated program reads resources from its directory, which must ship there (#4285).</summary>
+  public const string ShippedResourceCode = "PLY1642";
+
   /// <summary>
   /// The caveat of a module that reads the order of a <c>HashMap</c> or a <c>HashSet</c> whose keys the
   /// JVM hashes by their identity (#2777): an enum entry, an instance of a class that does not override
@@ -105,6 +108,10 @@ public static class KotlinFrontend {
   /// <summary>The registered diagnostic of <see cref="DroppedGuaranteeCode"/>: a warning, the import goes on.</summary>
   [Diagnostic]
   public static readonly DiagnosticDescriptor DroppedGuarantee = new(DroppedGuaranteeCode, DiagnosticSeverity.Warning, null, "{0}", "kotlin.frontend.dropped");
+
+  /// <summary>The registered diagnostic of <see cref="ShippedResourceCode"/>: information, the import goes on.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor ShippedResource = new(ShippedResourceCode, DiagnosticSeverity.Info, null, "{0}", "kotlin.frontend.resource");
 
   /// <summary>Imports a Kotlin file.</summary>
   /// <param name="fileName">The file's name, which names the module.</param>
@@ -177,17 +184,22 @@ public static class KotlinFrontend {
   /// <summary>
   /// The type aliases a file sees (#3830): the public ones of every file and its own private ones, each
   /// followed through the aliases it names to a type that is none, nullable where one on the way is. One
-  /// that comes back to itself is left out and named in <paramref name="cyclic"/>.
+  /// that comes back to itself is left out and named in <paramref name="cyclic"/>. The type is named with the imports
+  /// of the alias's file, and an import of the file that gives the name something else hides the alias (#4320).
   /// </summary>
   private static Dictionary<string, KTypeRef> Aliases(List<KFile> files, int index, HashSet<string> cyclic) {
     var declared = new Dictionary<string, KTypeRef>(StringComparer.Ordinal);
     for (var other = 0; other < files.Count; ++other)
       foreach (var alias in files[other].Declarations.OfType<KTypeAlias>())
         if (other == index || !alias.Modifiers.Contains("private"))
-          declared[alias.Name] = alias.Target;
+          declared[alias.Name] = alias.Target with { NamedIn = other };
 
     var seen = new Dictionary<string, KTypeRef>(StringComparer.Ordinal);
     foreach (var (name, target) in declared) {
+      if (files[index].Imports.Any(import => import.EndsWith(" as " + name, StringComparison.Ordinal)
+          || import.EndsWith("." + name, StringComparison.Ordinal) && import != files[target.NamedIn!.Value].Package + "." + name))
+        continue;
+
       var type = target;
       var on = new HashSet<string>(StringComparer.Ordinal) { name };
       while (type is { Arguments.Count: 0, IsFunction: false } && declared.TryGetValue(type.Name, out var next)) {

@@ -201,12 +201,12 @@ public static partial class GoEmitter {
     if (Runs(LoopLengths, passes))
       module = GoLoopLengths.Run(module);
     if (Runs(KnownBounds, passes))
-      module = GoKnownBounds.Run(GoSaturatedClamps.Run(module));
+      module = GoKnownBounds.Run(GoSaturatedClamps.Run(module), Runs(IntegralFloats, passes));
 
     // Behind the last pass over the module: what the writer proves holds for a node in one place.
-    module = GoSingleNodes.Run(module);
+    module = GoSingleNodes.Run(Walked(module, passes));
     var problems = IrVerifier.Verify(module).Concat(Settings(module, options)).Concat(IrExceptionClass.KindRefusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).Concat(IrCursors.Refusals(module, "Go").Select(refusal => InexpressibleDescriptor.At(refusal))).ToList();
-    var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options)) { ReadsWords = Runs(WordCalls, passes), KnowsRanges = Runs(KnownBounds, passes) };
+    var writer = new Writer(profile, capabilities ?? GoCapabilities.Standard, mode, PackageName(module, options)) { ReadsWords = Runs(WordCalls, passes), KnowsRanges = Runs(KnownBounds, passes), NarrowsRemainders = Runs(IntegralFloats, passes) };
     var tree = problems.Count > 0 ? null : writer.Module(module);
     if (problems.Concat(writer.Problems).FirstOrDefault() is { } problem)
       throw new ArgumentException($"The module '{module.Name}' cannot be emitted: {problem.Message}.", nameof(module));
@@ -216,14 +216,28 @@ public static partial class GoEmitter {
     if (Runs(WordAppends, passes))
       tree = GoWordAppends.Run(tree!, profile, detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
 
-    tree = GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(tree!), writer.AsksForClasses));
+    tree = GoListCapacities.Run(GoIdleCopies.Run(GoUpdates.Run(GoCheckedIndexes.Run(GoStoredValues.Run(tree!, writer.AsksForClasses), writer.AsksForClasses)), writer.AsksForClasses));
     tree = GoLateDeclarations.Run(GoOwnValues.Run(GoJoinedArms.Run(GoHandedValues.Run(tree))));
     tree = GoPlainDeclarations.Run(GoCopiedNames.Run(GoNamedCasts.Run(GoPlainConditions.Run(GoCopiedNames.Run(GoHeldPlaces.Run(GoOutdentedElse.Run(tree)))))));
-    if ((capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile))
+    var hasNew = (capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.NewOfValue, profile);
+    if (hasNew)
       tree = GoNewValues.Run(tree);
+
+    // First the lists: a slice may be the array of the next pass.
+    tree = GoArrayValues.Run(GoCopiedNames.Run(GoListValues.Run(tree, writer.AsksForClasses, hasNew)));
 
     // Behind every pass that reads the type of a literal.
     tree = GoPlainElements.Run(tree);
+
+    // Behind the lists too: what is still a pointer there is one here.
+    tree = GoJoinedLists.Run(tree, (capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.Concat, profile), hasNew);
+    tree = GoJoinedWords.Run(tree, profile, Runs(WordAppends, passes), detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
+
+    tree = GoReadParts.Run(tree);
+
+    // Behind the lists, which know what an append to a string does and nothing of a builder.
+    if (Runs(TextBuilders, passes))
+      tree = GoTextBuilders.Run(tree);
 
     var result = GoTargetPasses.Pipeline.Run(tree!, profile, passes);
     return (result with { Applications = [.. appended, .. result.Applications] }, writer.HelperTexts);
@@ -305,8 +319,19 @@ public static partial class GoEmitter {
   /// <summary>The part of O0140 the writer runs (#3360): calls that make a word of consecutive bytes (<see cref="GoWordCalls"/>).</summary>
   public static PassEntry WordCalls { get; } = new("O0140", "endian load from byte loads", PassStage.Target, PassKind.Optional);
 
-  /// <summary>The part of O0141 that runs over the tree (#3453): bytes of a word a function gives and a caller appends (<see cref="GoWordAppends"/>).</summary>
+  /// <summary>The part of O0141 that runs over the tree (#3453): bytes of a word a function gives and a caller appends (<see cref="GoWordAppends"/>) or joins (<see cref="GoJoinedWords"/>, #4347).</summary>
   public static PassEntry WordAppends { get; } = new("O0141", "endian store from byte stores", PassStage.Target, PassKind.Optional);
+
+  /// <summary>The module with its loops over strings: without the tests of an index the loop has answered, and with the units they read taken once, behind the bounds, which read a variable better than the length of an array.</summary>
+  private static IrModule Walked(IrModule module, TargetPassOptions passes) {
+    if (Runs(KnownBounds, passes) && Runs(DecidedConditions, passes))
+      module = GoDecidedConditions.Run(GoKnownBounds.WithoutTests(module));
+
+    return Runs(LoopLengths, passes) ? GoTextUnits.Run(module) : module;
+  }
+
+  /// <summary>The part of O0455 that runs over the tree (#4247): strings a loop appends to (<see cref="GoTextBuilders"/>).</summary>
+  public static PassEntry TextBuilders { get; } = new("O0455", "string builder recognition", PassStage.Target, PassKind.Optional);
 
   /// <summary>
   /// Whether the backend writes a floating-point operation of the table itself: only those that have
@@ -321,10 +346,10 @@ public static partial class GoEmitter {
     return !FloatLegalization.IsReplaceable(intrinsic);
   }
 
-  /// <summary>The part of O0012 that runs in front of the writer (#3335): lengths of strings a loop asks for (<see cref="GoLoopLengths"/>).</summary>
+  /// <summary>The part of O0012 that runs in front of the writer (#3335): lengths of strings a loop asks for (<see cref="GoLoopLengths"/>) and the code units it reads (#4245, <see cref="GoTextUnits"/>).</summary>
   public static PassEntry LoopLengths { get; } = new("O0012", "loop-invariant code motion", PassStage.Target, PassKind.Optional);
 
-  /// <summary>The part of O0008 that runs in front of the writer (#3334): minima and maxima whose answer is known (<see cref="GoKnownBounds"/>), and clamps a saturating conversion makes idle (#3670, <see cref="GoSaturatedClamps"/>).</summary>
+  /// <summary>The part of O0008 that runs in front of the writer (#3334): minima and maxima whose answer is known (<see cref="GoKnownBounds"/>), and clamps a saturating conversion makes idle (#3670, <see cref="GoSaturatedClamps"/>), and tests of an index that always hold (#4246).</summary>
   public static PassEntry KnownBounds { get; } = new("O0008", "range and known-bits simplification", PassStage.Target, PassKind.Optional);
 
   /// <summary>
@@ -369,28 +394,38 @@ public static partial class GoEmitter {
     var narrows = Runs(IntegralFloats, passes);
     // In front of the conditions: an interval decides some of them.
     if (narrows) {
+      module = GoWholeRemainders.Run(module);
       var missing = GoMissingWords.Of(module);
       var (conversions, unchanged) = (GoConversionCalls.Of(module, missing), GoUnchangedCalls.Of(module));
-      module = GoFloatCounters.Run(LibraryLegalization.Lower(module, implementations, (expression, _) => missing.Rewrite(expression) ?? conversions.Rewrite(expression) ?? unchanged.Rewrite(expression)));
+      module = GoFloatCounters.Run(GoWholeFields.Run(LibraryLegalization.Lower(module, implementations, (expression, _) => missing.Rewrite(expression) ?? conversions.Rewrite(expression) ?? unchanged.Rewrite(expression))));
     }
 
     if (Runs(DecidedConditions, passes))
       module = GoDecidedConditions.Run(module);
+    // The part of O0062 in front of the integers (#4329): the count of a shift is one of them then.
+    if (Runs(BigWords, passes))
+      module = GoNumberConversions.Run(module);
 
     // The words behind the trees: what is left of the floats is read as a word or is none. The next O0030 computes with them.
     if (narrows)
-      module = IrIntegralFloats.Lower(module, IrType.I64);
+      module = GoWholeTexts.Run(GoWholeRemainders.Numbered(module));
     // Behind the integers, whose ranges it asks, and in front of the words of the floats, which are made of its own.
     if (Runs(BigWords, passes))
-      module = GoBigWords.WithoutEmptied(module, GoBigWords.Run(Runs(OperatorCalls, passes) ? GoOperatorCalls.RunOfAnySize(module) : module));
+      module = GoBigWords.WithoutEmptied(module, Runs(OperatorCalls, passes) ? GoBigWords.Run(GoOperatorCalls.RunOfAnySize(module)) : GoBigWords.Run(module, false));
     if (narrows)
       module = GoWordNumbers.Run(module);
 
     var floats = FloatLegalization.Rewrite(Writes);
     var helpers = GoLibrary.Rewrite();
-    var legalized = LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? SequenceLegalization.Rewrite(expression, calls));
+    var (whole, copies) = (module, GoListCopies.Of(module));
+    var legalized = LibraryLegalization.Lower(SequenceFusion.Run(IrBlockValues.Lower(module, IrBlockValueForms.Lambda)), implementations, (expression, calls) => floats(expression, calls) ?? helpers(expression, calls) ?? copies.Rewrite(expression) ?? SequenceLegalization.Rewrite(expression, calls));
+    // A function nothing calls any more, since each of its copies was one of a whole list.
+    legalized = GoBigWords.WithoutEmptied(whole, legalized);
     if (narrows)
       legalized = IrIntegralFloats.Lower(legalized, IrType.I64);
+    // Again: a number may have become an integer just now.
+    if (Runs(BigWords, passes))
+      legalized = GoNumberConversions.Run(legalized);
 
     // Last: O0030 knows the functions of its results by their calls.
     return Runs(OperatorCalls, passes) ? GoOperatorCalls.Run(legalized) : legalized;

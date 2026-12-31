@@ -1,9 +1,13 @@
 Origin: dotnet/runtime@60629d14374c56f1cb51819049ad1fa529307f8d:src/libraries/System.Private.CoreLib/src/System/Collections/Generic/ArraySortHelper.cs
+Origin: dotnet/runtime@60629d14374c56f1cb51819049ad1fa529307f8d:src/libraries/System.Private.CoreLib/src/System/DateTime.cs
+Origin: dotnet/runtime@60629d14374c56f1cb51819049ad1fa529307f8d:src/libraries/System.Private.CoreLib/src/System/TimeSpan.cs
 Licence: MIT
 
 Library/Sorting.cs is converted from ArraySortHelper<T> of the .NET runtime
 (https://github.com/dotnet/runtime, tag v10.0.0, commit 60629d14374c56f1cb51819049ad1fa529307f8d).
 A translation of a C# source that calls Array.Sort or List<T>.Sort carries it, translated.
+Library/Time.cs is converted from DateTime and TimeSpan of the same commit. A translation of a
+C# source that names one of them carries the members it uses, translated.
 
 The MIT License (MIT)
 

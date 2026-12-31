@@ -119,6 +119,9 @@ internal sealed partial class Lowering {
   /// <summary>The closure of a function inside a function: lowered with locals of its own, the outer ones restored after it.</summary>
   private IrLambda Nested(SyntaxNode node, IMethodSymbol symbol, BlockSyntax? block, ExpressionSyntax? expression) {
     var (locals, outerBase, outerBound) = (this._locals.ToList(), this._localBase, this._bound.Count);
+    // A lambda in the constructor of a struct returns for itself.
+    var making = this._making;
+    this._making = null;
     this._localBase += this._locals.Count;
     this._locals.Clear();
     try {
@@ -156,6 +159,7 @@ internal sealed partial class Lowering {
       this._nested.AddRange(parameters.Concat(this._locals));
       return lambda;
     } finally {
+      this._making = making;
       this._locals.Clear();
       this._locals.AddRange(locals);
       this._localBase = outerBase;

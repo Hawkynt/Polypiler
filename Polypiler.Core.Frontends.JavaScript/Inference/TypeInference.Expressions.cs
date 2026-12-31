@@ -223,8 +223,10 @@ internal sealed partial class TypeInference {
         return this.ModelOf(getter).Result;
       case MemberExpression held when this._scope!.FunctionValues.TryGetValue(held, out var property):
         return JsType.Function(property.Shape);
+      // A field of this a test proved present reads present behind it (#2995).
       case MemberExpression { Computed: false } member when this.Of(member.Object).Class is { } holder:
-        return this.MemberType(holder, member);
+        var fieldType = this.MemberType(holder, member);
+        return member.Object is ThisExpression && Binder.KeyOf(member) is { } own && holder.Field(own) is not null ? this.PresentRead(this._scope!, member, fieldType) ?? fieldType : fieldType;
       case MemberExpression member when this.Names.Library(member) is { } library:
         // A constant of the library is typed as the literal of its value would be.
         return JavaScriptFloatApi.FindConstant(library) is { } value ? JsType.Literal(value.Value) : JsType.Unknown;
@@ -296,6 +298,7 @@ internal sealed partial class TypeInference {
       case Operator.BitwiseNot:
         // ~ of what may still be a BigInt waits for it, as a binary operator does (#2677).
         return this.IsBig(unary.Argument, coercion) ? Wide(coercion) ?? JsType.UnboundedBigInt
+          : this.Of(unary.Argument).MayBeBig ? JsType.DynamicBig
           : this.Waits(unary.Argument, this.Of(unary.Argument)) ? JsType.Unknown : JsType.I32;
       case Operator.UnaryNegation when unary.Argument is NumericLiteral literal:
         return JsType.Literal(-literal.Value);
@@ -304,6 +307,10 @@ internal sealed partial class TypeInference {
       case Operator.UnaryNegation:
         if (this.IsBig(unary.Argument, coercion))
           return Wide(coercion) ?? JsType.UnboundedBigInt;
+
+        // The negative of a variant that may hold a BigInt is a variant: a BigInt of one, a Number of anything else (#4184).
+        if (this.Of(unary.Argument).MayBeBig)
+          return JsType.DynamicBig;
 
         if (Word(coercion) is { } word && Depth(unary) <= ExactSumDepth && this.Of(unary.Argument, Modulo(coercion)).IsWord)
           return word;
@@ -542,11 +549,19 @@ internal sealed partial class TypeInference {
 
   /// <summary>An operator on two values a variant holds, as the helpers of JavaScript's table compute it; <see langword="null"/> for one they do not.</summary>
   private static Operation? DecideDynamic(Operator op, JsType left, JsType right) {
-    if (!left.IsVariantable || !right.IsVariantable)
+    if (!left.IsHeld || !right.IsHeld)
+      return null;
+
+    // A BigInt beside a value of a type keeps the rules of the typed operators; beside a variant the table decides (#4184), and the
+    // arithmetic and bitwise operators give a variant, which holds the BigInt two BigInts make.
+    var big = left.MayHoldBig || right.MayHoldBig;
+    if (big && !left.IsDynamic && !right.IsDynamic)
       return null;
 
     return op switch {
-      Operator.Addition => new(Plan.Dynamic, JsType.Dynamic, IrType.Variant),
+      Operator.Addition => new(Plan.Dynamic, big ? JsType.DynamicBig : JsType.Dynamic, IrType.Variant),
+      Operator.Subtraction or Operator.Multiplication or Operator.Division or Operator.Remainder or Operator.Exponentiation
+        or Operator.BitwiseOr or Operator.BitwiseXor or Operator.BitwiseAnd or Operator.LeftShift or Operator.RightShift when big => new(Plan.Dynamic, JsType.DynamicBig, IrType.Variant),
       Operator.Subtraction or Operator.Multiplication or Operator.Division or Operator.Remainder or Operator.Exponentiation => new(Plan.Dynamic, JsType.F64, IrType.F64),
       Operator.BitwiseOr or Operator.BitwiseXor or Operator.BitwiseAnd or Operator.LeftShift or Operator.RightShift => new(Plan.Dynamic, JsType.I32, IrType.I32),
       Operator.UnsignedRightShift => new(Plan.Dynamic, JsType.U32, IrType.U32),

@@ -11,7 +11,8 @@ namespace Polypiler.Core.Backends.Go.Passes;
 /// The part of O0006 the Go backend runs over the functions of the program (#3282): one that is a single operator on
 /// integers - <c>function Add32(a, b) { return (a + b) &gt;&gt;&gt; 0; }</c>, what a language without the operator needs - is
 /// that operator where it is called. Its body is read through to the value it returns; the arguments take the place of the
-/// parameters where that keeps their order and evaluates each as often as before.
+/// parameters where that keeps their order and evaluates each as often as before. So is a method of numbers of any size that
+/// is called on the receiver of the method around it, which is never <see langword="null"/> (#3982).
 /// </summary>
 public sealed class GoOperatorCalls {
 
@@ -38,43 +39,74 @@ public sealed class GoOperatorCalls {
   /// <summary>Whether the functions looked for compute integers of any size.</summary>
   private readonly bool _ofAnySize;
 
-  private GoOperatorCalls(IrModule module, bool ofAnySize) {
+  /// <summary>Whether calls of methods are written as operators: those of any size and the copies made of them, not those of integers.</summary>
+  private readonly bool _ofMethods;
+
+  /// <summary>The functions whose first parameter is the object a method or a constructor works on.</summary>
+  private readonly HashSet<string> _receiving;
+
+  /// <summary>The object the function being rewritten works on; <see langword="null"/> in one that has none.</summary>
+  private IrLocal? _receiver;
+
+  /// <param name="module">The module.</param>
+  /// <param name="ofAnySize">Whether the functions looked for compute integers of any size.</param>
+  /// <param name="copies">The functions that are looked for alone, copies of methods; <see langword="null"/> for the functions and, of any size, the exported methods.</param>
+  /// <param name="receiving">Functions that work on an object besides those of the classes.</param>
+  private GoOperatorCalls(IrModule module, bool ofAnySize, IReadOnlySet<string>? copies, IEnumerable<string> receiving) {
     this._ofAnySize = ofAnySize;
+    this._ofMethods = ofAnySize || copies is not null;
+    var classes = module.Types.OfType<IrClassType>().ToList();
+    this._receiving = classes.SelectMany(type => type.Methods.Where(method => !method.IsStatic).Select(method => method.Function).Concat(type.Constructors.Select(constructor => constructor.Function))).Concat(receiving).ToHashSet(StringComparer.Ordinal);
     this._all = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     this._hasStaticFields = module.Types.OfType<IrClassType>().Any(type => type.StaticFields.Count > 0);
     // The code of a library is O0006's, which keeps its notices.
     var library = module.Implementations.Select(pair => pair.Function).ToHashSet(StringComparer.Ordinal);
-    this._functions = module.Functions.Where(function => !library.Contains(function.Name) && IsCandidate(function, ofAnySize)).ToDictionary(function => function.Name, StringComparer.Ordinal);
+    // One that is not exported would be left without a call.
+    var left = !ofAnySize ? [] : classes.SelectMany(type => type.Methods).Where(method => !GoEmitter.IsExported(method.Name, method.Visibility)).Select(method => method.Function).ToHashSet(StringComparer.Ordinal);
+    this._functions = module.Functions.Where(function => copies?.Contains(function.Name) ?? !(library.Contains(function.Name) || left.Contains(function.Name))).Where(this.IsCandidate).ToDictionary(function => function.Name, StringComparer.Ordinal);
   }
 
   /// <summary>The module with the calls of such functions written as their operators.</summary>
   /// <param name="module">The module.</param>
   /// <returns>The module rebuilt, or itself where it has none.</returns>
-  public static IrModule Run(IrModule module) => Run(module, false);
+  public static IrModule Run(IrModule module) => Run(module, false, null);
 
   /// <summary>The module with the calls of functions of <c>bigint</c> written as their operators, <c>andN(a, b)</c> as <c>a &amp; b</c>: a mask shows what it cuts only where both stand in one expression (#3924).</summary>
   /// <param name="module">The module.</param>
   /// <returns>The module rebuilt, or itself where it has none.</returns>
-  public static IrModule RunOfAnySize(IrModule module) => Run(module, true);
+  public static IrModule RunOfAnySize(IrModule module) => Run(module, true, null);
 
-  private static IrModule Run(IrModule module, bool ofAnySize) {
+  /// <summary>The module with the calls of some methods of integers written as their operators (#3982).</summary>
+  /// <param name="module">The module, whose classes need not have the methods yet.</param>
+  /// <param name="copies">The functions of the methods.</param>
+  /// <param name="receiving">Those of them that work on an object.</param>
+  /// <returns>The module rebuilt, or itself where it has none.</returns>
+  internal static IrModule RunOf(IrModule module, IReadOnlySet<string> copies, IEnumerable<string> receiving) => Run(module, false, copies, receiving);
+
+  private static IrModule Run(IrModule module, bool ofAnySize, IReadOnlySet<string>? copies, IEnumerable<string>? receiving = null) {
     ArgumentNullException.ThrowIfNull(module);
-    var calls = new GoOperatorCalls(module, ofAnySize);
+    var calls = new GoOperatorCalls(module, ofAnySize, copies, receiving ?? []);
     if (calls._functions.Count == 0)
       return module;
 
     // In their order: a global whose initializer changes is a new one, which what reads it has to name.
     var globals = module.Globals.Select(calls.Global).ToList();
     var functions = module.Functions.Select(function => {
+      calls._receiver = calls.ReceiverOf(function);
       var body = calls.Block(function.Body);
       return ReferenceEquals(body, function.Body) ? function : function with { Body = body };
     }).ToList();
     return Same(functions, module.Functions) && Same(globals, module.Globals) ? module : module with { Functions = functions, Globals = globals };
   }
 
-  private static bool IsCandidate(IrFunction function, bool ofAnySize)
-    => function.Parameters.Count > 0 && (ofAnySize ? function.ReturnType.IsBigInt : function.ReturnType.IsInteger)
-      && function.Parameters.All(parameter => (parameter.Type.IsInteger || (ofAnySize && parameter.Type.IsBigInt)) && !parameter.IsReference);
+  private bool IsCandidate(IrFunction function)
+    => this.Own(function) is { Count: > 0 } own && (this._ofAnySize ? function.ReturnType.IsBigInt : function.ReturnType.IsInteger)
+      && own.All(parameter => (parameter.Type.IsInteger || (this._ofAnySize && parameter.Type.IsBigInt)) && !parameter.IsReference);
+
+  /// <summary>The parameters of a function without the object it works on.</summary>
+  private IReadOnlyList<IrLocal> Own(IrFunction function) => this._receiving.Contains(function.Name) ? [.. function.Parameters.Skip(1)] : function.Parameters;
+
+  private IrLocal? ReceiverOf(IrFunction function) => this._receiving.Contains(function.Name) ? function.Parameters[0] : null;
 
   private static bool Same<T>(IReadOnlyList<T?> left, IReadOnlyList<T> right) where T : class
     => left.Zip(right).All(pair => ReferenceEquals(pair.First, pair.Second));
@@ -126,7 +158,7 @@ public sealed class GoOperatorCalls {
   /// <summary>An expression with the calls in it, and itself where it is one, written as operators.</summary>
   private IrExpr Expression(IrExpr expression) {
     expression = this.Inside(expression);
-    return expression is IrCall call ? this.Written(call) ?? call : expression;
+    return this.Written(expression, this._receiver) ?? expression;
   }
 
   /// <summary>An expression with the calls in its operands and bodies written as operators.</summary>
@@ -149,12 +181,19 @@ public sealed class GoOperatorCalls {
       : expression;
   }
 
-  /// <summary>What a call computes, as an operator on its arguments; <see langword="null"/> where it has to stay a call.</summary>
-  private IrExpr? Written(IrCall call) {
-    if (this.Of(call.Function) is not { } found)
+  /// <summary>What a call computes, as an operator on its arguments; <see langword="null"/> where it has to stay a call, and for any other expression.</summary>
+  /// <param name="call">The expression.</param>
+  /// <param name="receiver">The object the function around it works on, which a method may be called on without a check.</param>
+  private IrExpr? Written(IrExpr call, IrLocal? receiver) {
+    var (name, given) = call switch {
+      IrCall direct => (direct.Function, direct.Arguments),
+      IrMethodCall method when this.IsOwn(method, receiver) => (method.Method.Function, method.Arguments),
+      _ => (null, [])
+    };
+    if (name is null || this.Of(name) is not { } found)
       return null;
 
-    var arguments = found.Parameters.Zip(call.Arguments).ToDictionary(pair => pair.First, pair => pair.Second);
+    var arguments = found.Parameters.Zip(given).ToDictionary(pair => pair.First, pair => pair.Second);
     if (arguments.Any(pair => pair.Value is not (IrLocalRef or IrConst or IrBigConst) && found.Reads.Count(read => read == pair.Key) > 1))
       return null;
 
@@ -162,10 +201,14 @@ public sealed class GoOperatorCalls {
     if (!arguments.Values.All(IrPurity.IsPure) && !found.Reads.Where(read => arguments[read] is not (IrConst or IrBigConst)).SequenceEqual(found.Parameters.Where(parameter => arguments[parameter] is not (IrConst or IrBigConst))))
       return null;
 
-    var value = this.Value(found.Value, arguments);
+    var value = this.Value(found.Value, arguments, null);
     // An argument keeps the place it came from, an operator takes that of the call.
     return value is null || arguments.Values.Any(argument => ReferenceEquals(argument, value)) ? value : IrOrigins.Replace(value, call);
   }
+
+  /// <summary>Whether a call runs the method it names, on no object or on the one the function around it works on.</summary>
+  private bool IsOwn(IrMethodCall call, IrLocal? receiver)
+    => this._ofMethods && call.Kind == IrMethodCallKind.Direct && (call.Target is null || (call.Target is IrLocalRef { Local: var target } && target == receiver));
 
   private Operator? Of(string name) {
     if (this._operators.TryGetValue(name, out var known) || !this._functions.TryGetValue(name, out var function))
@@ -173,12 +216,13 @@ public sealed class GoOperatorCalls {
 
     // A function that calls itself meets this while it is read.
     this._operators[name] = null;
-    return this._operators[name] = this.Returned(function) is { } value ? new(function.Parameters, value, [.. Reads(value)]) : null;
+    return this._operators[name] = this.Returned(function) is { } value ? new(this.Own(function), value, [.. Reads(value)]) : null;
   }
 
   /// <summary>The value a function returns in terms of its parameters; <see langword="null"/> where it is more than one operator.</summary>
   private IrExpr? Returned(IrFunction function) {
-    var held = function.Parameters.ToDictionary(parameter => parameter, IrExpr (parameter) => new IrLocalRef(parameter));
+    var held = this.Own(function).ToDictionary(parameter => parameter, IrExpr (parameter) => new IrLocalRef(parameter));
+    var receiver = this.ReceiverOf(function);
     foreach (var statement in function.Body.Statements) {
       var (local, written) = statement switch {
         IrDeclare declaration => (declaration.Local, declaration.Initializer),
@@ -186,7 +230,7 @@ public sealed class GoOperatorCalls {
         IrReturn returned => (null, returned.Value),
         _ => ((IrLocal?)null, null)
       };
-      if (written is null || this.Value(written, held) is not { } value || Operators(value) > 1)
+      if (written is null || this.Value(written, held, receiver) is not { } value || Operators(value) > 1)
         return null;
       if (local is null)
         return value;
@@ -198,7 +242,10 @@ public sealed class GoOperatorCalls {
   }
 
   /// <summary>An expression with every variable replaced by what it holds, operators of constants computed; <see langword="null"/> where it is made of anything else.</summary>
-  private IrExpr? Value(IrExpr expression, Dictionary<IrLocal, IrExpr> held) {
+  /// <param name="expression">The expression.</param>
+  /// <param name="held">What the variables hold.</param>
+  /// <param name="receiver">The object the function it stands in works on.</param>
+  private IrExpr? Value(IrExpr expression, Dictionary<IrLocal, IrExpr> held, IrLocal? receiver) {
     switch (expression) {
       case IrConst { Type.IsInteger: true }:
       case IrBigConst:
@@ -209,7 +256,11 @@ public sealed class GoOperatorCalls {
         return held.GetValueOrDefault(read.Local);
       // The count of a shift, a number that went through a BigInt or a `number`: its conversions always fit.
       case IrBinary { Type.IsBigInt: true, Op: IrBinaryOp.ShiftLeft or IrBinaryOp.ShiftRight } shift when shift.Right is IrConvert && GoBigWords.Unconverted(shift.Right, this._all) is var count && !ReferenceEquals(count, shift.Right):
-        return this.Value(shift with { Right = count }, held);
+        return this.Value(shift with { Right = count }, held, receiver);
+      case IrMethodCall method when this.IsOwn(method, receiver):
+        // What is left of it is the operator, without the object.
+        return method.Arguments.Select(argument => this.Value(argument, held, receiver)).ToList() is var given && given.Contains(null) ? null
+          : this.Written(method with { Arguments = [.. given.OfType<IrExpr>()] }, receiver);
       case IrCall:
       case IrConvert { Contract: IrConversion.Wrap, Type: { IsInteger: true } or { IsBigInt: true } }:
       case IrUnary { Op: IrUnaryOp.Negate or IrUnaryOp.BitNot }:
@@ -223,13 +274,13 @@ public sealed class GoOperatorCalls {
 
     var operands = new List<IrExpr>();
     foreach (var operand in IrTree.Operands(expression))
-      if (this.Value(operand, held) is { } value)
+      if (this.Value(operand, held, receiver) is { } value)
         operands.Add(value);
       else
         return null;
 
     var written = IrTree.With(expression, operands);
-    return written is IrCall call ? this.Written(call) : O0001ConstantFolding.Fold(written) ?? written;
+    return written is IrCall call ? this.Written(call, null) : O0001ConstantFolding.Fold(written) ?? written;
   }
 
   /// <summary>The operators of a value, the conversions and what a count is reduced by not counted.</summary>
