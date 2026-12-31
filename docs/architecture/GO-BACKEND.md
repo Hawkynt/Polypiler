@@ -249,6 +249,8 @@ its alternatives do, or nothing (#3068); a function whose end Go cannot see ends
 rejects as idle is not written either (#3493), nor what stands behind a throw or a jump (#4562): a variable assigned to itself once the value is written, with `_ = x`
 in its place where nothing else uses the local, and a `return` of nothing or of a constant behind a loop without a
 `break` or another terminating statement.
+A function whose result has an element assigned, stepped or named by its address where it is called, `fresh()[0] = 9`,
+gives a slice: Go assigns no element of an array that is no variable (#4690).
 
 A constant is converted as the IR wraps it, `uint32(2147483648)` for the `int32` -2147483648, since Go refuses a
 constant its type does not hold (#4512).
@@ -309,6 +311,7 @@ and in every class that implements it, and so do two methods of interfaces that 
 names are given before a class names anything else, methods before accessors: a public `Size` beside an
 explicit `ISized.Size` becomes `Size2`. They share their parameters and result as well: a string that may be
 `null` in one of the classes is a `*string` in all of them.
+A text nobody uses is the pointer, `maybe(n)`, `_ = a.name`, which nothing reads through (#4690).
 
 A class is one of an interface because it declares it. Go's assertion `x.(IFast)` would take any type with the
 methods, so a test lists the classes; `Object().(IFast)` stands only where the class is known to implement it.
