@@ -216,6 +216,78 @@ public sealed class CppFieldTableTests {
     Assert.That(header, Does.Contain("  static constexpr std::array<std::uint32_t, 3> t = "));
   }
 
+  private const string Shared = """
+    using System;
+    public static class Shares {
+      private static readonly uint[] One = { 7u, 11u, uint.MaxValue };
+      private static readonly uint[] Two = { 17u, 19u, 23u };
+      private static readonly int[][] Grid = { new[] { 1, 2, 3 }, new[] { 4, 5, 6 } };
+      private static readonly uint[] Long = { 43u, 47u, 53u };
+      private sealed class Given { private readonly uint[] _t; public Given() { this._t = One; } public uint At(int i) => this._t[i]; }
+      private sealed class Both { private readonly uint[] _a; private uint[] _b; public Both() { this._a = One; this._b = null; this._b = Two; } public uint At(int i) => this._a[i] - this._b[i] + One[0] + (uint)this._b.Length; }
+      private sealed class Rows { private readonly int[][] _g; public Rows() { this._g = Grid; } public int At(int i) { var r = this._g[1]; return this._g[0][i] * 10 + r[i]; } }
+      private sealed class Again { private uint[] _t; public Again() { this._t = Long; } public void Reset() { this._t = new uint[] { 43u, 47u, 53u }; } public uint At(int i) { this.Reset(); return this._t[i]; } }
+      private sealed class Source { public readonly uint[] SBOX = { 61u, 67u, 71u }; public readonly uint[] K_1; public int N = 2; public Source() { this.K_1 = Two; } public uint Own(int i) => this.SBOX[i]; }
+      private sealed class Taker { public readonly uint[] SBOX; private readonly uint[] _k; private readonly int _n; public Taker(Source s) { this.SBOX = s.SBOX; this._k = s.K_1; this._n = s.N; } public uint At(int i) => this.SBOX[i] * this._k[i] + (uint)this._n; }
+      private sealed class Later { public readonly uint[] SBOX; public Later(Taker t) { this.SBOX = t.SBOX; } public uint At(int i) => this.SBOX[i] + 1u; }
+      private sealed class Inner { private readonly Source _s; private readonly uint[] _t; private readonly uint[] _u; public Inner(Source s) { this._s = s; this._t = this._s.SBOX; this._u = this._t; } public uint At(int i) => this._t[i] ^ this._u[0]; }
+      private sealed class Self { private uint[] _t; public Self() { this._t = new uint[] { 81u, 83u, 85u }; } public Self(Self o) { this._t = o._t; } public uint At(int i) => this._t[i]; }
+      public static uint OfGiven(int i) => new Given().At(i);
+      public static uint OfBoth(int i) => new Both().At(i);
+      public static int OfRows(int i) => new Rows().At(i);
+      public static uint OfAgain(int i) => new Again().At(i);
+      public static uint OfSource(int i) => new Source().Own(i);
+      public static uint OfTaker(int i) => new Taker(new Source()).At(i);
+      public static uint OfMissing(int i) => new Taker(i > 1 ? null : new Source()).At(i);
+      public static uint OfLater(int i) => new Later(new Taker(new Source())).At(i);
+      public static uint OfInner(int i) => new Inner(new Source()).At(i);
+      public static uint OfNothing(int i) => new Inner(i > 1 ? null : new Source()).At(i);
+      public static uint OfSelf(int i) => new Self(new Self()).At(i);
+    }
+    """;
+
+  /// <summary>Test design 1, 2 and 3 of #4581: a table of the module or of another object, every index around the bounds, an object that is missing.</summary>
+  [Test, Category("Slow")]
+  public void AFieldGivenASharedTable_IsThatTable([Values] CppStandard standard) {
+    var (header, source) = Check(Shared, standard);
+    Assert.Multiple(() => {
+      Assert.That(header, Does.Not.Contain("std::vector<"));
+      Assert.That(header, Does.Contain("  static constexpr std::array<std::uint32_t, 3> sbox = {61u, 67u, 71u};"));
+      Assert.That(Regex.Count(header, "  static const std::array<std::uint32_t, 3>& sbox;"), Is.EqualTo(2), header);
+      Assert.That(header, Does.Contain("  static const std::array<std::uint32_t, 3>& k_1;"));
+      Assert.That(source, Does.Contain("const std::array<std::uint32_t, 3>& Taker::sbox = Source::sbox;").And.Contain("const std::array<std::uint32_t, 3>& Later::sbox = Source::sbox;"));
+      Assert.That(source, Does.Contain("const std::array<std::uint32_t, 3>& Source::k_1 = ply_g_two;"));
+      Assert.That(source, Does.Contain("static_cast<void>(ply_nonnull(s));"));
+      Assert.That(source, Does.Not.Contain("this->sbox").And.Not.Contain("this->t"));
+    });
+  }
+
+  /// <summary>Test design 4 and 5 of #4581: any other use of the field or of what it is given keeps both.</summary>
+  [TestCase("private uint[] _t; public Box() { this._t = T; } public uint At(int i) { this._t[0] = 5u; return T[i]; }", TestName = "written through the field")]
+  [TestCase("private uint[] _t; public Box() { this._t = T; } public uint At(int i) { T[0] = 5u; return this._t[i]; }", TestName = "the table is written")]
+  [TestCase("private uint[] _t; public Box() { this._t = T; } public uint[] All() => this._t; public uint At(int i) => this.All()[i];", TestName = "the shared table is returned")]
+  [TestCase("private uint[] _t; public Box() { this._t = T; } public uint At(int i) { if (i > 1) this._t = U; return this._t[i]; }", TestName = "two tables of the module")]
+  [TestCase("private uint[] _t; public Box() { this._t = V; } public static uint[] V = { 7u, 11u, 13u }; public uint At(int i) => this._t[i];", TestName = "a static field of a class")]
+  [TestCase("public uint[] Table; public Box() { this.Table = T; } public uint At(int i) => this.Table[i];", TestName = "a public name for a shared table")]
+  [TestCase("private uint[] _t; private uint[] _u; public Box() { this._u = new uint[] { 1u, 2u, 3u }; this._u[1] = 9u; this._t = this._u; } public uint At(int i) => this._t[i];", TestName = "a field that is written")]
+  [TestCase("private uint[] _t; private uint[] _u; public Box() { this._t = this._u; this._u = this._t; } public uint At(int i) => i < 0 ? 1u : this._t[i];", TestName = "two fields given each other")]
+  [TestCase("private uint[] _t = { 7u, 11u, 13u }; private uint[] Other; public uint At(int i) { var b = new Box(); this.Other = b._t; this.Other[0] = 3u; return b._t[i]; }", TestName = "given to a field that is written")]
+  [TestCase("private uint[] _t = { 7u, 11u, 13u }; private uint[] _u; public uint At(int i) { this._u = Make()._t; return this._u[i]; } private static Box Make() => new Box();", TestName = "read from the result of a call")]
+  [Category("Slow")]
+  public void ASharedTableWithAnotherUse_StaysAnArray(string members) {
+    var (header, source) = Check($$"""
+      using System;
+      public static class Keeps {
+        private static uint[] T = { 7u, 11u, 13u };
+        private static uint[] U = { 17u, 19u, 23u };
+        private sealed class Box { {{members}} }
+        public static uint F(int i) => new Box().At(i);
+      }
+      """, CppStandard.Cpp20);
+    Assert.That(header, Does.Not.Contain("static const"));
+    Assert.That(source, Does.Contain("this->"));
+  }
+
   /// <summary>A module without such a field is left as it is.</summary>
   [Test]
   public void AModuleWithoutSuchAField_IsTheSame() {

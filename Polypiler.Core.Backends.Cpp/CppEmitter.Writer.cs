@@ -65,7 +65,7 @@ public static partial class CppEmitter {
     private CppTables _tables = null!;
 
     /// <summary>The constants of the classes that stand for fields, by these fields (#4563).</summary>
-    private IReadOnlyDictionary<IrField, IrGlobal> _fieldTables = null!;
+    private IReadOnlyDictionary<IrField, CppFieldTables.Constant> _fieldTables = null!;
 
     /// <summary>The arrays in the frames of their functions.</summary>
     private CppFrameArrays _frames = null!;
@@ -473,31 +473,46 @@ public static partial class CppEmitter {
     /// <summary>The declaration of a table that is only read (#3351), of rows too (#4532).</summary>
     /// <param name="name">Its name.</param>
     /// <param name="written">The list of its elements or rows.</param>
-    private string EmitTable(string name, IrExpr written) {
-      var lengths = new List<int>();
-      for (var rows = CppTables.Listed(written); rows is not null; rows = CppTables.Listed(rows.FirstOrDefault()))
-        lengths.Add(rows.Count);
-      return this.EmitTable(name, written.Type, this.TableRows(written), lengths);
-    }
+    private string EmitTable(string name, IrExpr written, bool inHeader = false) => this.EmitTable(name, written.Type, this.TableRows(written), CppTables.Lengths(written)!, inHeader);
 
-    /// <summary>The declaration of a table in the header, as a member of its class (#4563).</summary>
-    /// <param name="name">Its name in the class.</param>
-    /// <param name="table">The table.</param>
-    private string EmitMemberTable(string name, IrGlobal table) {
-      var text = this.EmitTable(name, table.Initializer!);
+    private string TableType(IrExpr written, bool inHeader) => this.TableType(written.Type, CppTables.Lengths(written)!, inHeader);
+
+    /// <summary>Whether a field that is a shared table stays a name of it for the callers: no reader is left of one that is no part of the interface (#4581).</summary>
+    private static bool IsReference(IrField field, CppFieldTables.Constant constant) => constant.IsShared && !CppWordFacts.IsInternal(field.Visibility, field.Name);
+
+    /// <summary>The declaration of a table in the header, as a member of its class (#4563), or as a reference to a shared one (#4581).</summary>
+    /// <param name="field">The field.</param>
+    /// <param name="constant">The constant that stands for it.</param>
+    private string EmitMemberTable(IrField field, CppFieldTables.Constant constant) {
+      var isReference = IsReference(field, constant);
+      if (constant.IsShared && !isReference)
+        return "";
+
       this._headerIncludes.Add("<array>");
+      if (isReference)
+        return $"  static const {this.TableType(constant.Table.Initializer!, inHeader: true)}& {this._fieldNames[field]};\n";
+
+      var text = this.EmitTable(this._fieldNames[field], constant.Table.Initializer!, inHeader: true);
       if (text.Contains("std::numeric_limits", StringComparison.Ordinal))
         this._headerIncludes.Add("<limits>");
       return $"  static {text}";
     }
 
-    private string EmitTable(string name, IrType type, string elements, IReadOnlyList<int> lengths) {
-      this._sourceIncludes.Add("<array>");
-      var element = type;
+    /// <summary>The definition of a member that is a reference to a shared table.</summary>
+    private string EmitTableReference(string className, IrField field) {
+      var table = this._fieldTables[field].Table;
+      return $"const {this.TableType(table.Initializer!, inHeader: false)}& {className}::{this._fieldNames[field]} = {this._globalNames[table]};\n";
+    }
+
+    private string EmitTable(string name, IrType type, string elements, IReadOnlyList<int> lengths, bool inHeader = false) {
+      (inHeader ? this._headerIncludes : this._sourceIncludes).Add("<array>");
+      return $"constexpr {this.TableType(type, lengths, inHeader)} {name} = {elements};\n";
+    }
+
+    private string TableType(IrType type, IReadOnlyList<int> lengths, bool inHeader) {
       foreach (var _ in lengths)
-        element = element.Element!;
-      var held = lengths.Reverse().Aggregate(this.CppType(element, inHeader: false), (inner, length) => $"std::array<{inner}, {length}>");
-      return $"constexpr {held} {name} = {elements};\n";
+        type = type.Element!;
+      return lengths.Reverse().Aggregate(this.CppType(type, inHeader), (inner, length) => $"std::array<{inner}, {length}>");
     }
 
     /// <summary>The initializer of a table. A <c>std::array</c> holds an array, whose braces may only be left out around numbers.</summary>

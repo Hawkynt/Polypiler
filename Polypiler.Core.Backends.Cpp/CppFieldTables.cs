@@ -10,11 +10,17 @@ namespace Polypiler.Core.Backends.Cpp;
 /// the source, every constructor gives it before anything can read it, and the module as it is written only reads it. All
 /// objects then share one constant, a <c>static constexpr std::array</c> of the class, and the stores are gone. A public
 /// field may be a setting its callers replace, so it stays, unless its name is written in capitals, as that of a constant.
+/// A field may also be given a table of the module or such a field of another object (#4581): it is that constant.
 /// </summary>
 internal sealed class CppFieldTables {
 
-  /// <summary>A field that may be a constant, with the table its stores give it.</summary>
-  private sealed record Candidate(IrClassType Type, IrField Field, IrExpr Table);
+  /// <summary>The constant that stands for a field.</summary>
+  /// <param name="Table">The constant.</param>
+  /// <param name="IsShared">Whether it is a table of the module or of another field, which the class of this one does not declare.</param>
+  internal sealed record Constant(IrGlobal Table, bool IsShared);
+
+  /// <summary>A field that may be a constant, with what its stores give it: a table written down first, then one of the module, then a field.</summary>
+  private sealed record Candidate(IrClassType Type, IrField Field, IReadOnlyList<IrExpr> Given);
 
   private readonly IrModule _module;
   private readonly Dictionary<string, IrFunction> _functions;
@@ -26,6 +32,12 @@ internal sealed class CppFieldTables {
   /// <summary>The functions that read each field.</summary>
   private readonly ILookup<IrField, string> _readers;
 
+  /// <summary>The fields that may be constants, by themselves.</summary>
+  private readonly Dictionary<IrField, Candidate> _candidates = new(ReferenceEqualityComparer.Instance);
+
+  /// <summary>The fields each field is given to through another object.</summary>
+  private readonly ILookup<IrField, IrField> _takers;
+
   private CppFieldTables(IrModule module) {
     this._module = module;
     this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
@@ -34,28 +46,33 @@ internal sealed class CppFieldTables {
       .Distinct(StringComparer.Ordinal).ToDictionary(name => name, name => this._functions[name].Parameters[0], StringComparer.Ordinal);
     this._readers = module.Functions.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrFieldLoad>().Select(load => (load.Field, function.Name)))
       .ToLookup(read => read.Field, read => read.Name, (IEqualityComparer<IrField>)ReferenceEqualityComparer.Instance);
+    var stores = module.Functions.SelectMany(function => Statements(function).OfType<IrFieldStore>().Select(store => (Function: function.Name, Store: store))).ToList();
+    this._takers = stores.Where(store => store.Store.Value is IrFieldLoad load && !this.IsSelf(store.Function, load.Target))
+      .ToLookup(store => ((IrFieldLoad)store.Store.Value).Field, store => store.Store.Field, (IEqualityComparer<IrField>)ReferenceEqualityComparer.Instance);
+    this.FindCandidates(stores);
   }
 
   /// <summary>Makes the fields that only hold a table constants.</summary>
   /// <param name="module">The legalized module.</param>
   /// <param name="prepare">What the writer does with the module next; it is asked again without the fields that turn out to have another use.</param>
-  /// <param name="tables">The constant that stands for each such field, whose name the class declares.</param>
+  /// <param name="tables">The constant that stands for each such field.</param>
   /// <returns>The prepared module.</returns>
-  public static IrModule Run(IrModule module, Func<IrModule, IrModule> prepare, out IReadOnlyDictionary<IrField, IrGlobal> tables) {
-    var found = new Dictionary<IrField, IrGlobal>(ReferenceEqualityComparer.Instance);
-    tables = found;
-    if (Classes(module).SelectMany(type => type.Fields).Any(HoldsNumbers))
-      foreach (var candidate in new CppFieldTables(module).Candidates())
-        found[candidate.Field] = new(NameOf(module, candidate), candidate.Field.Type, candidate.Table) { Mutability = IrGlobalMutability.ReadOnly, Visibility = candidate.Field.Visibility };
+  public static IrModule Run(IrModule module, Func<IrModule, IrModule> prepare, out IReadOnlyDictionary<IrField, Constant> tables) {
+    tables = new Dictionary<IrField, Constant>(ReferenceEqualityComparer.Instance);
+    if (!Classes(module).SelectMany(type => type.Fields).Any(HoldsNumbers))
+      return prepare(module);
 
-    while (found.Count > 0) {
+    var fields = new CppFieldTables(module);
+    while (fields.Constants() is { Count: > 0 } found) {
       var prepared = prepare(new Rewriter(found).In(module));
       var held = new CppTables(CppReadViews.Narrow(prepared));
-      var others = found.Where(pair => !held.Holds(pair.Value)).Select(pair => pair.Key).ToList();
-      if (others.Count == 0)
+      var others = found.Where(pair => !held.Holds(pair.Value.Table)).Select(pair => pair.Key).ToList();
+      if (others.Count == 0) {
+        tables = found;
         return prepared;
+      }
 
-      others.ForEach(field => found.Remove(field));
+      others.ForEach(field => fields._candidates.Remove(field));
     }
 
     return prepare(module);
@@ -78,20 +95,79 @@ internal sealed class CppFieldTables {
     return name;
   }
 
-  private IEnumerable<Candidate> Candidates() {
-    var stores = this._module.Functions.SelectMany(function => Statements(function).OfType<IrFieldStore>().Select(store => (Function: function.Name, Store: store)))
-      .ToLookup(given => given.Store.Field, (IEqualityComparer<IrField>)ReferenceEqualityComparer.Instance);
-    var elsewhere = this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrFieldLoad>().Where(load => !this.IsSelf(function.Name, load.Target)))
+  /// <summary>Finds the fields that hold a table by their own stores, whatever the fields these name turn out to be.</summary>
+  /// <param name="stores">The stores into fields, with the function each stands in.</param>
+  private void FindCandidates(IReadOnlyList<(string Function, IrFieldStore Store)> stores) {
+    var given = stores.ToLookup(store => store.Store.Field, (IEqualityComparer<IrField>)ReferenceEqualityComparer.Instance);
+    // What gives one field to another reads it through any object: the store goes with both fields, and a test of the object stays.
+    var passed = stores.Select(store => store.Store.Value).ToHashSet<object>(ReferenceEqualityComparer.Instance);
+    var elsewhere = this._module.Functions.SelectMany(function => IrTree.Nodes(function.Body).OfType<IrFieldLoad>().Where(load => !this.IsSelf(function.Name, load.Target) && !passed.Contains(load)))
       .Concat(this._module.Globals.Select(global => global.Initializer).OfType<IrExpr>().SelectMany(IrTree.Nodes).OfType<IrFieldLoad>())
       .Select(load => load.Field).ToHashSet<object>(ReferenceEqualityComparer.Instance);
+    var ofClasses = this._module.Types.OfType<IrClassType>().SelectMany(type => type.StaticFields).ToHashSet<object>(ReferenceEqualityComparer.Instance);
     foreach (var type in Classes(this._module).ToList())
       foreach (var field in type.Fields)
         if (HoldsNumbers(field) && IsConstant(field) && type.PropertyOf(field) is null && !elsewhere.Contains(field)
-          && stores[field].Where(given => given.Store.Value is not IrNull).ToList() is [var first, ..] given && CppTables.Lengths(first.Store.Value) is not null
-          && given.All(store => this.IsSelf(store.Function, store.Store.Target) && IsSame(store.Store.Value, first.Store.Value))
-          && this.IsAlwaysGiven(type, field, new(stores[field].Select(store => store.Store).Where(store => store.Value is IrNull), ReferenceEqualityComparer.Instance)))
-          yield return new(type, field, first.Store.Value);
+          && given[field].Where(store => store.Store.Value is not IrNull).ToList() is [_, ..] tables
+          && tables.All(store => this.IsSelf(store.Function, store.Store.Target) && RankOf(store.Store.Value, ofClasses) is not null)
+          && this.IsAlwaysGiven(type, field, new(given[field].Select(store => store.Store).Where(store => store.Value is IrNull), ReferenceEqualityComparer.Instance)))
+          this._candidates[field] = new(type, field, [.. tables.Select(store => store.Store.Value).OrderBy(value => RankOf(value, ofClasses))]);
   }
+
+  /// <summary>Which kind of table a store gives: one written down, one of the module, the field of an object; <see langword="null"/> for any other value.</summary>
+  private static int? RankOf(IrExpr value, IReadOnlySet<object> ofClasses) => value switch {
+    IrGlobalRef { Global: var global } => !ofClasses.Contains(global) && CppTables.Lengths(global.Initializer) is not null ? 1 : null,
+    IrFieldLoad load => IsPlace(load.Target) ? 2 : null,
+    _ => CppTables.Lengths(value) is not null ? 0 : null
+  };
+
+  /// <summary>Whether an object is named by variables and fields alone, so that naming it does nothing.</summary>
+  private static bool IsPlace(IrExpr target) => target is IrLocalRef || (target is IrFieldLoad load && IsPlace(load.Target));
+
+  /// <summary>The constants of the candidates that are left once those are gone that depend on any other field.</summary>
+  private Dictionary<IrField, Constant> Constants() {
+    List<IrField> others;
+    do {
+      others = [.. this._candidates.Values.Where(candidate => !this.HoldsOneTable(candidate) || !this._takers[candidate.Field].All(this._candidates.ContainsKey)).Select(candidate => candidate.Field)];
+      others.ForEach(field => this._candidates.Remove(field));
+    } while (others.Count > 0);
+
+    var homes = this._candidates.Keys.Select(field => (Field: field, Home: this.HomeOf(field)!)).ToList();
+    var own = new Dictionary<object, IrGlobal>(ReferenceEqualityComparer.Instance);
+    foreach (var (field, home) in homes)
+      if (ReferenceEquals(field, home))
+        own[field] = new(NameOf(this._module, this._candidates[field]), field.Type, this._candidates[field].Given[0]) { Mutability = IrGlobalMutability.ReadOnly, Visibility = field.Visibility };
+
+    var found = new Dictionary<IrField, Constant>(ReferenceEqualityComparer.Instance);
+    foreach (var (field, home) in homes)
+      found[field] = new(home as IrGlobal ?? own[home], !ReferenceEquals(field, home));
+    return found;
+  }
+
+  /// <summary>What declares the table of a field: the field itself where a store writes it down, else a global of the module or another field; <see langword="null"/> where nothing does.</summary>
+  /// <param name="field">The field.</param>
+  private object? HomeOf(IrField field) => this.HomeOf(field, new(ReferenceEqualityComparer.Instance));
+
+  /// <param name="field">The field.</param>
+  /// <param name="open">The fields on the way here, which may be given each other; two classes may have fields that are written alike.</param>
+  private object? HomeOf(IrField field, HashSet<object> open) => !this._candidates.TryGetValue(field, out var candidate) || !open.Add(field) ? null : candidate.Given[0] switch {
+    IrGlobalRef { Global: var global } => global,
+    IrFieldLoad => candidate.Given.Select(value => this.HomeOf(((IrFieldLoad)value).Field, open)).FirstOrDefault(home => home is not null),
+    _ => field
+  };
+
+  /// <summary>The table a store gives as it is written down; <see langword="null"/> for a field that holds none.</summary>
+  private IrExpr? TableOf(IrExpr given) => given switch {
+    IrGlobalRef { Global: var global } => global.Initializer,
+    IrFieldLoad { Field: var field } => this.HomeOf(field) switch {
+      IrGlobal global => global.Initializer,
+      IrField home => this._candidates[home].Given[0],
+      _ => null
+    },
+    _ => given
+  };
+
+  private bool HoldsOneTable(Candidate candidate) => this.TableOf(candidate.Given[0]) is { } table && candidate.Given.Skip(1).All(given => this.TableOf(given) is { } other && IsSame(other, table));
 
   /// <summary>The statements of a function, those of its lambdas and of the blocks inside of its expressions too.</summary>
   private static IEnumerable<IrStmt> Statements(IrFunction function) => CppInPlace.Statements(function.Body).Concat(CppInPlace.Closures(function.Body).SelectMany(lambda => CppInPlace.Statements(lambda.Body)));
@@ -172,16 +248,21 @@ internal sealed class CppFieldTables {
     || this._calls.Reached(statements) is not { } reached || this._readers[field].Any(reached.Contains);
 
   /// <summary>Reads the constants instead of the fields and gives the fields nothing.</summary>
-  private sealed class Rewriter(IReadOnlyDictionary<IrField, IrGlobal> tables) : CppMapper {
+  private sealed class Rewriter(IReadOnlyDictionary<IrField, Constant> tables) : CppMapper {
 
     public IrModule In(IrModule module) => module with {
-      Globals = [.. module.Globals, .. tables.Values],
+      Globals = [.. module.Globals, .. tables.Values.Where(constant => !constant.IsShared).Select(constant => constant.Table)],
       Functions = [.. module.Functions.Select(function => function with { Body = this.Block(function.Body) })]
     };
 
-    protected override IrBlock Block(IrBlock block) => base.Block(block with { Statements = [.. block.Statements.Where(statement => statement is not IrFieldStore store || !tables.ContainsKey(store.Field))] });
+    protected override IrBlock Block(IrBlock block) => base.Block(block with { Statements = [.. block.Statements.Where(statement => statement is not IrFieldStore { Value: not IrFieldLoad } store || !tables.ContainsKey(store.Field))] });
 
-    protected override IrExpr Value(IrExpr expression) => expression is IrFieldLoad load && tables.TryGetValue(load.Field, out var table) ? new IrGlobalRef(table) { Origins = expression.Origins } : this.Inside(expression);
+    /// <summary>The field of an object given to another field leaves the read as a statement, which the writer writes as the test of the object.</summary>
+    protected override IrStmt Statement(IrStmt statement) => statement is IrFieldStore { Field: var field, Value: IrFieldLoad load } && tables.ContainsKey(field)
+      ? new IrExprStmt(load with { Target = this.Value(load.Target) }) { Origins = statement.Origins }
+      : base.Statement(statement);
+
+    protected override IrExpr Value(IrExpr expression) => expression is IrFieldLoad load && tables.TryGetValue(load.Field, out var constant) ? new IrGlobalRef(constant.Table) { Origins = expression.Origins } : this.Inside(expression);
 
   }
 

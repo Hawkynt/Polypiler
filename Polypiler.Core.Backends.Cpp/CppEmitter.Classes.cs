@@ -49,9 +49,9 @@ public static partial class CppEmitter {
           var fname = CppNaming.Free(CppNaming.Identifier(field.Name, "field"), takenMembers.Contains);
           takenMembers.Add(fname);
           this._fieldNames[field] = fname;
-          if (this._fieldTables.TryGetValue(field, out var table)) {
-            this._staticClassGlobals.Add(table);
-            this._globalNames[table] = $"{clsName}::{fname}";
+          if (this._fieldTables.TryGetValue(field, out var constant) && !constant.IsShared) {
+            this._staticClassGlobals.Add(constant.Table);
+            this._globalNames[constant.Table] = $"{clsName}::{fname}";
           }
         }
 
@@ -159,8 +159,8 @@ public static partial class CppEmitter {
         text.Append("class ").Append(name).Append(" : ").AppendJoin(", ", bases).Append(" {\npublic:\n");
 
         foreach (var field in cls.Fields)
-          if (this._fieldTables.TryGetValue(field, out var table))
-            text.Append(this.EmitMemberTable(this._fieldNames[field], table));
+          if (this._fieldTables.TryGetValue(field, out var constant))
+            text.Append(this.EmitMemberTable(field, constant));
           else
             text.Append("  ").Append(this.CppType(field.Type, inHeader: true, this._forms.Of(field))).Append(' ').Append(this._fieldNames[field]).Append("{};\n");
 
@@ -229,6 +229,12 @@ public static partial class CppEmitter {
       foreach (var cls in classes) {
         this._currentClass = cls;
         var clsName = this._typeNames[cls];
+
+        var references = cls.Fields.Where(field => this._fieldTables.TryGetValue(field, out var constant) && IsReference(field, constant)).ToList();
+        foreach (var field in references)
+          text.Append(this.EmitTableReference(clsName, field));
+        if (references.Count > 0)
+          text.Append('\n');
 
         foreach (var sf in cls.StaticFields) {
           var sType = this.CppType(sf.Type, inHeader: false, this._forms.Of(sf));

@@ -134,6 +134,12 @@ public static partial class CppEmitter {
           this.EmitFieldStore(fieldStore, text, indent);
           break;
 
+        // A table given from object to object is a constant (#4581): what is left of it is the test of the object.
+        case IrExprStmt { Expression: IrFieldLoad { Field: var field, Target: var holder } } when this._fieldTables.ContainsKey(field):
+          if (!this.IsPresent(holder))
+            text.Append(pad).Append("static_cast<void>(").Append(this.EmitPresent(holder, this.EmitAlone(holder))).Append(");\n");
+          break;
+
         // A value nobody reads: g++ warns of a statement without an effect, and of a parameter without a use.
         case IrExprStmt { Expression: var value } when IrPurity.IsPure(value):
           text.Append(pad).Append("static_cast<void>(").Append(this.EmitAlone(value)).Append(");\n");

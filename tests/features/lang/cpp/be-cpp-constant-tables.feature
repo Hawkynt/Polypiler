@@ -99,3 +99,23 @@ Feature: C++ keeps a table that is only read as a constant
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ header does not contain "static constexpr"
     And the program prints "5" for 0
+
+  Scenario Outline: A field that is given a table of the module is that table
+    Given the C# class body "static readonly uint[] Shared = { 7u, 11u, 13u }; sealed class Box { private readonly uint[] _t; public Box() { _t = Shared; } public uint At(int i) => _t[i]; } public static uint F(int i) => new Box().At(i);"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::uint32_t, 3>"
+    And the C++ does not contain "std::vector<std::uint32_t>"
+    And the program prints "13" for 2
+    And the program prints "out of range" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A table that is written through a field stays an array
+    Given the C# class body "static readonly uint[] Shared = { 7u, 11u, 13u }; sealed class Box { private readonly uint[] _t; public Box() { _t = Shared; } public uint At(int i) { _t[0] = 5u; return Shared[i]; } } public static uint F(int i) => new Box().At(i);"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "constexpr std::array"
+    And the program prints "5" for 0
