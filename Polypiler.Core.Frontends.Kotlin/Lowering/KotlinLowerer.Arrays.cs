@@ -217,6 +217,8 @@ internal sealed partial class KotlinLowerer {
         return Held(new IrConditional(new IrBinary(IrBinaryOp.Equal, Size(array), Integer(0)),
           new IrThrowExpression(element, this.NewException(IrExceptionClass.KeyNotFoundException, "Array is empty.")), new IrArrayLoad(array, at)));
       }
+      case ("contentHashCode", 0) when element.IsFloat && call.Trailing is null:
+        return new IrCall(this.ArrayContentHash(type), IrType.I32, [receiver]);
       case ("single", 0) when call.Trailing is null: {
         var array = this.Once(receiver, "array");
         return Held(new IrConditional(new IrBinary(IrBinaryOp.Equal, Size(array), Integer(1)), new IrArrayLoad(array, Integer(0)),
@@ -385,6 +387,24 @@ internal sealed partial class KotlinLowerer {
     });
     return new IrCall(name, result, [receiver]);
   }
+
+  /// <summary>
+  /// The function of <c>contentHashCode()</c> of a <c>FloatArray</c> or a <c>DoubleArray</c>, <c>java.util.Arrays.hashCode</c>
+  /// (#3514): 1, then <c>31 * h</c> plus the JVM's hash of each element, wrapping in <c>Int</c>.
+  /// </summary>
+  private string ArrayContentHash(IrType type) => this.Helper($"contentHashCode {type}", IrType.I32, [new IrLocal("array", type)], parameters => {
+    var array = Local(parameters[0]);
+    var (hash, index) = (new IrLocal("hash", IrType.I32), new IrLocal("index", IrType.I32));
+    var element = this.FloatHash(new IrArrayLoad(array, Local(index)));
+    return [
+      new IrDeclare(hash, Integer(1)),
+      new IrDeclare(index, Integer(0)),
+      new IrFor(new IrBinary(IrBinaryOp.Less, Local(index), new IrArrayLength(array)),
+        new IrBlock([new IrAssign(hash, new IrBinary(IrBinaryOp.Add, new IrBinary(IrBinaryOp.Multiply, Local(hash), Integer(31)), element))]),
+        new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, Local(index), Integer(1)))])),
+      new IrReturn(Local(hash))
+    ];
+  });
 
   /// <summary>
   /// The function of <c>sum()</c> of a list or a set (#4310): its elements added in their order, in <c>Int</c> for
