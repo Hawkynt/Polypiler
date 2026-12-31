@@ -34,6 +34,7 @@ public sealed class CppIndexFillTests {
     /** @param {number} n */ export function rows(n) { const rows = []; for (let i = 0; i < 3; i++) { const row = []; for (let j = 0; j < 2; j++) row[j] = (n + i * j) & 255; rows[i] = row; } return sum(rows[2]) + rows.length; }
     /** @param {number} n */ export function two(n) { const two = [], other = []; for (let i = 0; i < 3; i++) { two[i] = (n + i) & 255; other[i] = two[i] ^ 3; } return sum(two) * 3 + sum(other); }
     /** @param {number} n */ export function thrown(n) { const d = [1, 2, 3]; const thrown = []; for (let i = 0; i < n; i++) thrown[i] = d[i] * 2; return sum(thrown); }
+    /** @param {number} n */ export function reset(n) { let reset = [1, 2]; let i = reset.length; const s = i * n; reset = []; for (i = 0; i < 3; i++) reset[i] = (s + i) & 255; return sum(reset); }
     /** @param {number} n */ export function closure(n) { const make = () => { const closure = []; for (let i = 0; i < 3; i++) closure[i] = (n + i) & 255; return closure; }; return sum(make()); }
     class Part { constructor(v) { this.v = v; } }
     /** @param {number} n */ export function objects(n) { const objects = []; for (let i = 0; i < 3; i++) objects[i] = new Part((n + i) & 255); return objects[2].v * 10 + objects.length; }
@@ -55,10 +56,13 @@ public sealed class CppIndexFillTests {
     /** @param {number} n */ export function less(n) { const less = []; for (let i = 0; i < 3; i++) { less[i] = (n + i) & 255; if (i === n) less.pop(); } return sum(less); }
     /** @param {number} n */ export function passed(n) { const passed = []; let s = 0; for (let i = 0; i < 3; i++) { passed[i] = (n + i) & 255; s += grow(passed); } return s + sum(passed); }
     /** @param {number} n */ export function shared(n) { const shared = []; const add = () => { shared.push(n & 255); }; add(); for (let i = 0; i < 3; i++) shared[i] = (n + i) & 255; return sum(shared); }
+    /** @param {number} n */ export function ahead(n) { const ahead = []; for (let i = 1; i < 3; i++) ahead[i] = (n + i) & 255; return ahead.length; }
+    /** @param {number} n */ export function hidden(n) { let hidden = [1]; const add = () => { hidden.push(9); }; hidden = []; for (let i = 0; i < 3; i++) { if (i === n) add(); hidden[i] = (n + i) & 255; } return sum(hidden); }
+    /** @param {number} n */ export function jumped(n) { const jumped = []; let i = 0; const skip = () => { i++; }; for (i = 0; i < 4; i++) { if (i === n) skip(); jumped[i] = i; } return sum(jumped); }
     /** @param {number} n */ export function renewed(n) { let renewed = []; for (let i = 0; i < 3; i++) { renewed[i] = (n + i) & 255; if (i === n) renewed = []; } return sum(renewed); }
     """;
 
-  private static string Append(string list) => $@"if \([^\n]* == static_cast<std::int32_t>\({list}(\.|->)size\(\)\)\) \{{";
+  private static string Append(string list) => $@"if \([^\n]* == static_cast<std::int32_t>\((\(\*)?{list}\)?(\.|->)size\(\)\)\) \{{";
 
   [Test, Category("Slow")]
   public void AListFilledByItsIndex_IsAppendedTo([Values] CppStandard standard) {
@@ -67,6 +71,7 @@ public sealed class CppIndexFillTests {
       foreach (var name in Names(Filled).Append("row").Append("other")) {
         Assert.That(source, Does.Not.Match(Append(name)), name);
         Assert.That(source, Does.Match($@"\b{name}(\.|->)push_back\("), name);
+        Assert.That(source, Does.Not.Match($@"while \([^\n]*\b{name}(\.|->)size\(\)"), name);
       }
     });
   }
