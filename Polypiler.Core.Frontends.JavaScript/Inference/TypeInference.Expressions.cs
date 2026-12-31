@@ -206,6 +206,9 @@ internal sealed partial class TypeInference {
         return JsType.Function(nested.Shape);
       case NullLiteral:
         return JsType.Null;
+      // The link of a chain of null hands on null, not what its variable holds (#3711).
+      case AssignmentExpression when this._scope!.NullLinks.Contains(node):
+        return JsType.Null;
       case AssignmentExpression { Left: Identifier target }:
         // An assignment inside an expression yields the variable as it leaves it (#1994).
         return this.Of(target);
