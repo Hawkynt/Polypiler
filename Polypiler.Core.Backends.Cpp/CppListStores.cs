@@ -22,8 +22,8 @@ internal sealed partial class CppListStores {
   /// <summary>The largest index, in nodes, that is remembered.</summary>
   private const int LargestIndex = 12;
 
-  /// <summary>Where a list is held: a variable, a field of the object a variable holds, or a global. A field counts by its name, so that a hidden one is written with the one that hides it.</summary>
-  private sealed record Place(IrType List, IrLocal? Local, string? Field, string? Global);
+  /// <summary>Where a list is held: a variable, a field of the object a variable holds, a global, or an array the module never gives another one. A field counts by its name, so that a hidden one is written with the one that hides it.</summary>
+  private sealed record Place(IrType List, IrLocal? Local, string? Field, string? Global, string? Constant = null);
 
   /// <summary>What code may change of what is known.</summary>
   private sealed class Changes {
@@ -107,8 +107,8 @@ internal sealed partial class CppListStores {
       };
 
     public void Forget(Changes changes) {
-      // An array keeps its length, and nobody else writes the variable it is in.
-      bool IsGone(Place list) => (changes.Everything && list is not { List.IsArray: true, Local.IsReference: false }) || changes.Shortened.Contains(list.List) || changes.Writes(list);
+      // An array and a view keep their length, and nobody else writes the variable one is in; a table is never another one.
+      bool IsGone(Place list) => (changes.Everything && list is not ({ Constant: not null } or { List: { IsArray: true } or { IsView: true }, Local.IsReference: false })) || changes.Shortened.Contains(list.List) || changes.Writes(list);
 
       foreach (var known in new[] { this.Inside, this.Tested, this.Pending })
         known.RemoveWhere(index => IsGone(index.List) || changes.Writes(index.Index));
@@ -365,11 +365,14 @@ internal sealed partial class CppListStores {
     }
   }
 
-  /// <summary>The place an expression reads a list, or an array, from; <see langword="null"/> for any other expression.</summary>
-  private Place? PlaceOf(IrExpr list, State state) => list.Type is { IsList: false, IsArray: false } ? null : list switch {
+  /// <summary>The place an expression reads a list, an array or a view from, whose length is that of the variable until it is given another one (#4589); <see langword="null"/> for any other expression.</summary>
+  private Place? PlaceOf(IrExpr list, State state) => list.Type is { IsList: false, IsArray: false, IsView: false } ? null : list switch {
     IrLocalRef { Local: var local } when !this._captured.Contains(local) => state.Lists.GetValueOrDefault(local) ?? new(list.Type, local, null, null),
     IrFieldLoad { Target: IrLocalRef { Local: var holder }, Field.Name: var field } when !this._captured.Contains(holder) => new(list.Type, holder, field, null),
+    // An array the source never writes again keeps its length, whatever runs.
+    IrGlobalRef { Global: { Name: var table, Type.IsArray: true, Mutability: not IrGlobalMutability.Mutable } } => new(list.Type, null, null, null, table),
     IrGlobalRef { Global.Name: var global } => new(list.Type, null, null, global),
+    IrConstRef { Constant.Name: var constant } => new(list.Type, null, null, null, constant),
     _ => null
   };
 
