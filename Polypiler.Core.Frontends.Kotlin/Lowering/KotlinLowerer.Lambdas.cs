@@ -509,6 +509,9 @@ internal sealed partial class KotlinLowerer {
         or "maxByOrNull" or "minByOrNull" or "maxBy" or "minBy" or "fold" or "joinToString" or "mapNotNull" or "filterIndexed" or "associateWith" or "sortedBy" or "sortedByDescending"
         or "flatMap":
         return this.Looping(member, call, lambda, others, expected);
+      // The selectors of a list or a set alone; a map, an array or a string keeps the refusal of its own members.
+      case "minOfOrNull" or "maxOfOrNull" or "firstNotNullOfOrNull" when others.Count == 0 && this.ProbedType(member.Receiver) is { } probed && (probed.IsOptional ? probed.Underlying! : probed) is { IsList: true } or { Kind: IrTypeKind.Set }:
+        return this.Looping(member, call, lambda, others, expected);
       default:
         return null;
     }
@@ -819,6 +822,47 @@ internal sealed partial class KotlinLowerer {
         result = chosen is null ? new IrLocalRef(best) : new IrUnwrap(new IrLocalRef(chosen)) { IsTested = true };
         break;
       }
+      case "minOfOrNull" or "maxOfOrNull": {
+        // The least or greatest value of the selector, null for an empty collection; a NaN of a Double or a
+        // Float is the result once met, as the min and max of kotlin.comparisons have it.
+        var type = Result([element]);
+        if (type != IrType.I32 && type != IrType.I64 && type != IrType.F64 && type != IrType.F32 && !type.IsString)
+          throw Refuse(KotlinFrontend.Function, lambda, $"{name} of {type} values is outside the imported subset: Kotlin takes Int, Long, Double, Float and String");
+
+        var best = this.NewLocal("best", type);
+        statements.Add(new IrDeclare(best, type.IsString ? new IrStrConst("") : new IrConst(type, 0)));
+        var any = this.NewLocal("seen", IrType.Bool);
+        statements.Add(new IrDeclare(any, new IrConst(IrType.Bool, 0)));
+        var greater = name.StartsWith("max", StringComparison.Ordinal);
+        this.Each(member.Receiver, statements, (value, _, body) => {
+          var key = this.Inline(lambda, name, [this.Held(value, isChar)], type, body)!;
+          // Strings order by their UTF-16 units, as compareTo does; numbers as Math.max and Math.min do: -0.0 below 0.0, and a NaN stays.
+          IrExpr next = type.IsString
+            ? new IrConditional(new IrBinary(greater ? IrBinaryOp.Greater : IrBinaryOp.Less, new IrIntrinsic(IrIntrinsicOp.StrCompareOrdinal, IrType.I32, [new IrLocalRef(key), new IrLocalRef(best)]), new IrConst(IrType.I32, 0)), new IrLocalRef(key), new IrLocalRef(best))
+            : Extreme(greater ? IrIntrinsicOp.Max : IrIntrinsicOp.Min, new IrLocalRef(best), new IrLocalRef(key));
+          body.Add(new IrIf(new IrLocalRef(any),
+            new IrBlock([new IrAssign(best, next)]),
+            new IrBlock([new IrAssign(best, new IrLocalRef(key)), new IrAssign(any, new IrConst(IrType.Bool, 1))])));
+        });
+        result = new IrConditional(new IrUnary(IrUnaryOp.LogicalNot, new IrLocalRef(any)), new IrNone(IrType.Optional(type)), AsNullable(new IrLocalRef(best), IrType.Optional(type)));
+        break;
+      }
+      case "firstNotNullOfOrNull": {
+        // The first value of the selector that is not null, else null; the loop stops at the first.
+        var produced = Result([element]);
+        var type = IrType.Optional(produced.IsOptional ? produced.Underlying! : produced);
+        var found = this.NewLocal("found", type);
+        statements.Add(new IrDeclare(found, new IrNone(type)));
+        this.Each(member.Receiver, statements, (value, loop, body) => {
+          var candidate = this.Inline(lambda, name, [this.Held(value, isChar)], produced, body)!;
+          var hit = new List<IrStmt> { new IrAssign(found, produced.IsOptional ? new IrLocalRef(candidate) : new IrSome(new IrLocalRef(candidate))) };
+          this.JumpTo(this._loops.IndexOf(loop), isBreak: true, hit);
+          if (produced.IsOptional)
+            body.Add(new IrIf(new IrUnary(IrUnaryOp.LogicalNot, new IrIsNone(new IrLocalRef(candidate))), new IrBlock(hit), null));
+        });
+        result = new IrLocalRef(found);
+        break;
+      }
       case "sortedBy" or "sortedByDescending": {
         // The elements and their keys gathered in order, then sorted stably by the keys (#2816).
         var type = Result([element]);
@@ -972,6 +1016,9 @@ internal sealed partial class KotlinLowerer {
   /// <c>apply</c>, #3760), the result the lambda's or the receiver.
   /// </summary>
   private IrExpr Scoping(KMember member, KLambda lambda, KCall call, IrType? expected) {
+    if (member.Name == "apply" && !member.Safe && this.ProbedType(member.Receiver) is { } probed && (this.IsFactory(probed) || this.IsBuilder(probed)))
+      return this.ParserApplied(member, lambda);
+
     if (member.Name is "run" or "apply" && this.ScopeInPlace(call) is { } inPlace)
       return inPlace;
 

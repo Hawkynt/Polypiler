@@ -25,11 +25,15 @@ internal sealed class GoApartLists {
   /// <summary>The changes of collections their own function made: of one a loop calls, it did so after the loop began.</summary>
   public HashSet<IrExpr> Made { get; } = new(ReferenceEqualityComparer.Instance);
 
+  private readonly IReadOnlySet<string> _makers;
+
   /// <param name="module">The module, as it is written.</param>
-  public GoApartLists(IrModule module) {
+  /// <param name="makers">The functions every call of which returns a collection of its own.</param>
+  public GoApartLists(IrModule module, IReadOnlySet<string> makers) {
+    this._makers = makers;
     this._functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
     foreach (var function in module.Functions) {
-      var variables = this._variables[function.Name] = GoPrivateLists.Of(function);
+      var variables = this._variables[function.Name] = GoPrivateLists.Of(function, makers);
       this.Made.UnionWith(Operations(function.Body, variables.Made.Contains));
       foreach (var body in Bodies(function))
         foreach (var loop in GoProvenNull.Statements(body).OfType<IrForEachCollection>())
@@ -81,7 +85,7 @@ internal sealed class GoApartLists {
         foreach (var name in reached(node)) {
           var function = this._functions[name];
           var arguments = Direct(node) is var (_, given) && given.Count == function.Parameters.Count ? given : null;
-          bool IsOther(IrLocal parameter, int index) => this._variables[name].Given.Contains(parameter) && arguments?[index] is { } argument && (GoPrivateLists.IsMade(argument) || (argument is IrLocalRef { Local: var local } && next.IsApart(local)));
+          bool IsOther(IrLocal parameter, int index) => this._variables[name].Given.Contains(parameter) && arguments?[index] is { } argument && (GoPrivateLists.IsMade(argument, this._makers) || (argument is IrLocalRef { Local: var local } && next.IsApart(local)));
           var others = function.Parameters.Where(IsOther).ToHashSet();
           var isNew = apart.TryAdd(name, others);
           var kept = apart[name];
@@ -130,7 +134,7 @@ internal sealed class GoApartLists {
         return false;
 
       foreach (var (caller, _, arguments) in this._calls[pair.Function.Name]) {
-        if (GoPrivateLists.IsMade(arguments[first]) || GoPrivateLists.IsMade(arguments[second]))
+        if (GoPrivateLists.IsMade(arguments[first], this._makers) || GoPrivateLists.IsMade(arguments[second], this._makers))
           continue;
 
         if (arguments[first] is not IrLocalRef { Local: var one } || arguments[second] is not IrLocalRef { Local: var other })

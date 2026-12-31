@@ -123,7 +123,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// <returns>The module; meaningful only where <see cref="Diagnostics"/> is empty.</returns>
   public IrModule Lower(IReadOnlyList<KFile> parsed) {
     // The objects with supertypes are read last: their classes are known by reference, which the rewriting of inner classes copies.
-    parsed = Closeables([.. this.Innered([.. parsed.Select(Undelegated)]).Select(this.Singled)]);
+    parsed = Closeables([.. this.Innered(this.WithSaxExceptions([.. parsed.Select(Undelegated)])).Select(this.Singled)]);
     this.FindUnorderedHashes(parsed);
     foreach (var file in parsed)
       foreach (var declaration in file.Declarations)

@@ -55,7 +55,8 @@ NOT EDIT.` Names are MixedCaps (`GoNaming`): a public function is exported, ever
 the initialisms of the Go conventions stay in one case (`GetID`, `CRC32Update`), a keyword or
 predeclared name gets a trailing `_`. Go has no overloading and exports by the case of the first letter,
 so of `fFunc` and `FFunc` the one the source calls so is `FFunc`, the other `FFunc2` (#3096); where none of
-the functions with one Go name is called so (`get_id`, `getId`), they are `PLY2172`. An invalid `--go-module` is `PLY2173`.
+the functions with one Go name is called so (`get_id`, `getId`), they are `PLY2172`. A module called `main` is the package
+`main_`: a package `main` is a program, which needs a function `main` and which nothing imports (#4514). An invalid `--go-module` is `PLY2173`.
 
 ## Lowering
 
@@ -188,7 +189,8 @@ in front of an operand that waits so waits too, unless the two may swap: `t := h
 `mixed(t, t2, h.Step(2))` (#4420). So does an operand that may
 panic in front of one that writes, panics or may never end, except where both can only panic for an index
 outside an array, which is one trap: `t[2] = xor32(t[2], add32(t[1], t[0]))`. `x op= y` is written where `y` does not
-write `x`, `a[i] op= y` where `y` writes nothing (#3044); what is narrowed or joined on the way, `state[0] ^= 80` and
+write `x`, `a[i] op= y` where `y` writes nothing (#3044); the length of a copied range, which stands in both of its
+ranges, is taken behind the arrays and the starts where one of them does something the others can tell (#4515); what is narrowed or joined on the way, `state[0] ^= 80` and
 `x ^= a ^ b`, is made a step in the finished tree (#3901, `Passes/GoUpdates.cs`), while `x + a + b` stays, since floats
 are not associative. What the writer names for a second use that is gone is written into the one store behind it, value, index
 and slice (#4176, `Passes/GoStoredValues.cs`): `w[p] += mx` for `t := w[p] + mx` and `w[p] = t`. The value of a call keeps its
@@ -237,11 +239,21 @@ for a test whose block casts `a` again, and `dog := plyAnimalToDog(a)` in front 
 it is the first thing the statement evaluates, up to the next write to `a`; not for a variable a closure or an address
 reaches, nor in a function with a `goto`. A constant, `nil` among them, waits in no
 temporary. Nothing is declared that nothing reads, also beside a variable of its name in another scope that
-is read (#3200), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
+is read (#3200), nor what only a statement without a form in Go read, or one behind a panic (#4513,
+`Passes/GoUnreadVariables.cs`, over the finished tree), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`
 rejects as idle is not written either (#3493): a variable assigned to itself once the value is written, with `_ = x`
 in its place where nothing else uses the local, and a `return` of nothing or of a constant behind a loop without a
 `break` or another terminating statement.
+
+A constant is converted as the IR wraps it, `uint32(2147483648)` for the `int32` -2147483648, since Go refuses a
+constant its type does not hold (#4512).
+
+Two tests of one value around a flag are correct Go that the compiler gets wrong, go 1.18 to 1.27 (#4517,
+`Passes/GoJoinedTests.cs`): of `t := n > 5`, `if t { t = n > 7; n++ }` and `if t { … }` its `fuseComparisons` makes one
+comparison, and `n` is counted up where the first test fails too. `else { t = false }` behind the first `if`, with a
+comment that says why, keeps the tests apart. It is written only where both comparisons are of one operand, also through a
+copy, and the branch gives another variable a value.
 
 The fields, methods and embedded structs of a class and of those it derives from are one name space, in
 which the methods take their names first and a clash gets a number: a name of a derived class would hide
@@ -678,6 +690,9 @@ Nor is a change through a variable that only ever gets collections made on the s
 closure captures the variable or a call gets it by reference: where the loop goes over a parameter nothing writes or over
 another such variable, where the variable is declared in the loop, and in a function the loop calls. So
 `if (part.Count == k) { all.Add(part); part = new List<int>(); } part.Add(x);`, Kotlin's `chunked`, stands in a `range`.
+What a function returns that makes a collection at every call counts as made on the spot (#4521): each of its returns
+makes one, calls another such function, or names a variable that only ever gets such ones and is used for nothing else
+but operations on it. So Kotlin's `listOf(a) + listOf(2, 3)`, a copy by one helper that a loop extends, is a `range`.
 The same holds for two such variables closures share, whoever runs the change (#4482, `Writing/GoApartLists.cs`), and for
 two parameters nothing writes of a function only the module calls, where every call gives two collections that are never
 one. A function called in the loop may change a list through a parameter that no call the loop reaches gives the

@@ -46,7 +46,6 @@ public sealed class CSharpTextPartTests {
   /// <summary>Test design 5: what is refused, by name.</summary>
   [TestCase("public static string F(string s, int n) => s[n..++n];", "an end of a range of a string that has an effect")]
   [TestCase("static int _n; static int Next() => ++_n; public static string F(string s, int n) => s[n..Next()];", "an end of a range of a string that has an effect")]
-  [TestCase("public static bool F(int n) => string.IsNullOrEmpty(null);", "null of the type string")]
   [TestCase("public struct Place { public int At; public static implicit operator Index(Place place) => place.At; } public static string F(string s, Place place) => s[place..];", "an end of a range of the type Place")]
   public void Refused_ByName(string members, string named) => CSharpSourceAgreement.RequireRefusal(Source(members), named);
 

@@ -136,7 +136,7 @@ internal sealed partial class Lowering {
     var properties = new List<IrProperty>();
     var methods = new List<IrMethod>();
     var constructors = new List<IrConstructor>();
-    var statics = new List<IFieldSymbol>();
+    var statics = new List<ISymbol>();
     var names = new MemberNames(declared.Name, symbol);
     this.FindNamedByInitializers(members);
     if (type is RecordDeclarationSyntax { ParameterList: { } positional } record) {
@@ -200,7 +200,7 @@ internal sealed partial class Lowering {
             throw new UnsupportedException(member, $"a static field of the type {fieldSymbol.Type.ToDisplayString()}");
 
           this._staticOwners[fieldSymbol] = declared;
-          this.State(member, variable, fieldSymbol, fieldType, true);
+          this.State(variable, variable.Initializer?.Value, fieldSymbol, fieldType, fieldSymbol.IsReadOnly, true);
           statics.Add(fieldSymbol);
           continue;
         }
@@ -216,7 +216,7 @@ internal sealed partial class Lowering {
     foreach (var member in members.OfType<PropertyDeclarationSyntax>()) {
       this.Enter(member);
       if (IsShared(member)) {
-        this.ClassConstant(member, declared);
+        this.ClassProperty(member, declared, methods, statics, names);
         continue;
       }
 
@@ -295,7 +295,7 @@ internal sealed partial class Lowering {
     => constructor.ContainingType.IsRecord && constructor.Parameters is [{ RefKind: RefKind.None } other] && SymbolEqualityComparer.Default.Equals(other.Type, constructor.ContainingType);
 
   /// <summary>The members of each class, until the globals its static fields are have been made.</summary>
-  private readonly Dictionary<IrClassType, (List<IrConstructor>, List<IrMethod>, List<IrProperty>, List<IFieldSymbol>)> _members = [];
+  private readonly Dictionary<IrClassType, (List<IrConstructor>, List<IrMethod>, List<IrProperty>, List<ISymbol>)> _members = [];
 
   /// <summary>The receiver of a member of a class: the parameter <c>this</c>.</summary>
   private static IrLocal Receiver(IrClassType owner) => new("this", IrType.Object(owner));
@@ -465,11 +465,12 @@ internal sealed partial class Lowering {
   /// <summary>
   /// The field initializers of a class as stores into the new object, in declaration order. C# runs
   /// those of a derived class before the constructor of its base class, the IR after it: an
-  /// initializer of a derived class may therefore have no effect and read nothing that could change.
+  /// initializer of a derived class may therefore have no effect and read nothing that could change. A
+  /// string field that starts as <c>null</c> is given it here, so that every target sees that it may be (#4346).
   /// </summary>
   private List<IrStmt> Initializers(List<(IrField Field, ExpressionSyntax Value)> initializers, IrClassType? owner = null) {
     var (file, semantics) = (path, model);
-    var statements = new List<IrStmt>();
+    List<IrStmt> statements = [.. (owner?.Fields ?? []).Where(this._nullFields.Contains).Select(field => new IrFieldStore(new IrLocalRef(this._receiver!), field, new IrNull(field.Type)))];
     foreach (var entry in initializers) {
       this.Enter(entry.Value);
       var value = Convert(this.CollectionInitialized(entry.Value, statements, null)?.Value ?? this.Written(entry.Value, entry.Field.Type), entry.Field.Type);

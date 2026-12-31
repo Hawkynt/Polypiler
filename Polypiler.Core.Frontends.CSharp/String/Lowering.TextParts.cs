@@ -7,20 +7,26 @@ namespace Polypiler.Core.Frontends.CSharp;
 
 /// <summary>
 /// Ranges of a string, <c>s[a..b]</c> and <c>s[..^1]</c> (#4112), the substrings the compiler makes of them, and
-/// <c>string.IsNullOrEmpty</c> and <c>IsNullOrWhiteSpace</c>, which ask for the empty text alone, as no string of the module is <c>null</c>.
+/// <c>string.IsNullOrEmpty</c> and <c>IsNullOrWhiteSpace</c>, which ask for the empty text alone where no <c>null</c> can arrive (#4346).
 /// </summary>
 internal sealed partial class Lowering {
 
-  /// <summary>Whether the sources ask a string for <c>null</c>, which no string of the module is.</summary>
+  /// <summary>Whether the sources ask a string for <c>null</c> that no <c>null</c> of the module reaches.</summary>
   private bool _asksForNoText;
 
-  /// <summary>Whether a string is empty, or empty without the white space around it.</summary>
-  private IrBinary IsEmptyText(IrExpr text, bool trimmed) {
-    this._asksForNoText = true;
-    if (trimmed)
-      text = Str(IrIntrinsicOp.StrTrim, IrType.String, text, StringOperations.Set(WhitespaceSet.DotNet));
+  /// <summary>Whether a string is empty, or empty without the white space around it, or <c>null</c> where it may be.</summary>
+  private IrBinary IsEmptyText(ExpressionSyntax expression, bool trimmed) {
+    var text = this.Value(expression);
+    if (this.MayBeNullText(expression)) {
+      var (first, again) = this.Bound(text);
+      return new(IrBinaryOp.LogicalOr, new IrIsNull(first), Measured(again));
+    }
 
-    return new(IrBinaryOp.Equal, Str(IrIntrinsicOp.StrLength, IrType.I32, text), Zero(IrType.I32));
+    this._asksForNoText = true;
+    return Measured(text);
+
+    IrBinary Measured(IrExpr text)
+      => new(IrBinaryOp.Equal, Str(IrIntrinsicOp.StrLength, IrType.I32, trimmed ? Str(IrIntrinsicOp.StrTrim, IrType.String, text, StringOperations.Set(WhitespaceSet.DotNet)) : text), Zero(IrType.I32));
   }
 
   /// <summary>A range of a string: the string, the start and the end are evaluated once, in this order, and a range outside the string traps as <c>Substring</c> does.</summary>
