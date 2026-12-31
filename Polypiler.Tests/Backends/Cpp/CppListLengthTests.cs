@@ -153,7 +153,7 @@ public sealed class CppListLengthTests {
   public void AListOfZeros_IsAnArrayOfTheFrameWhereItNeverGrows() => Assert.Multiple(() => {
     Assert.That(Text(Make(I(4)), Write(X, I(3))), Does.Contain("  std::array<std::int32_t, 4> x{};\n").And.Contain("  x[3] = 9;"));
     Assert.That(Text(Make(new IrConstRef(Size)), Write(X, I(3))), Does.Contain("  std::array<std::int32_t, ply_c_size> x{};\n"));
-    Assert.That(Text(Make(I(4)), Write(X, I(4))), Does.Contain("std::vector<std::int32_t> x = ").And.Not.Contain("std::array<"));
+    Assert.That(Text(Make(I(4)), Write(X, I(4))), Does.Contain("std::vector<std::int32_t> x(4);").And.Not.Contain("std::array<"));
     Assert.That(Text(Make(R(N))), Does.Contain("std::vector<std::int32_t> x = ").And.Not.Contain("std::array<"));
     Assert.That(Text(new IrDeclare(X, Zeros(I(4))), new IrAssign(X, Zeros(I(4)))), Does.Contain("std::array<std::int32_t, 4> x{};").And.Contain("x = std::array<std::int32_t, 4>{};"));
   });

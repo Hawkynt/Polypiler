@@ -48,7 +48,9 @@ public static partial class CSharpEmitter {
           new CsReturn(new CsBinary(other, "&&", Calling(equality, new CsName("this"), new CsName("other")))));
         yield return Method(["public", "override"], "bool", "Equals", [new CsParameter(new CsType("object"), "obj")], new CsReturn(new CsBinary(
           new CsIsType(new CsName("obj"), new CsType(name)), "&&", new CsInvocation(Of("this", "Equals"), [new CsCast(new CsType(name), new CsName("obj"))]))));
-        if (type.Hash is null)
+        if (type.Hash is null && this.JavaKeys.Contains(type))
+          yield return this.JavaHashCode(type);
+        else if (type.Hash is null)
           yield return Method(["public", "override"], "int", "GetHashCode", [], [.. this.HashCode([.. type.EqualityFields.Select(field => (this.TypeName(field.Type), this.MemberNames(type)[field]))])]);
       }
 
@@ -57,6 +59,79 @@ public static partial class CSharpEmitter {
 
       if (type.Text is { } text)
         yield return Method(["public", "override"], "string", "ToString", [], new CsReturn(Calling(text, new CsName("this"))));
+    }
+
+    /// <summary>The classes whose objects are keys of a map or a set in the JVM's order, or fields of one, made at the first use.</summary>
+    private HashSet<IrClassType>? _javaKeys;
+
+    /// <summary>
+    /// The classes of the keys of the maps and sets in the JVM's order (#2817), and the classes of their equality's fields, whose
+    /// <c>GetHashCode</c> is the Java hash <c>JavaSlots</c> orders them by.
+    /// </summary>
+    private HashSet<IrClassType> JavaKeys {
+      get {
+        if (this._javaKeys is { } made)
+          return made;
+
+        var keys = new HashSet<IrClassType>(ReferenceEqualityComparer.Instance);
+        void Add(IrType type) {
+          if (type.ClassType is { } owner && keys.Add(owner))
+            foreach (var compared in owner.EqualityFields)
+              Add(compared.Type);
+        }
+
+        void Note(IrType type) {
+          if (type.IsCollection && type.Order == MapOrder.JavaHash)
+            Add(type.Key ?? type.Element!);
+
+          foreach (var inner in new[] { type.Element, type.Key, type.Underlying })
+            if (inner is not null)
+              Note(inner);
+        }
+
+        foreach (var function in this._module.Functions) {
+          foreach (var local in function.Parameters.Concat(function.Locals))
+            Note(local.Type);
+
+          Note(function.ReturnType);
+          foreach (var node in IrTree.Nodes(function.Body))
+            Note(node.Type);
+        }
+
+        foreach (var declared in this._module.Types.OfType<IrClassType>())
+          foreach (var held in declared.Fields)
+            Note(held.Type);
+
+        foreach (var global in this._module.Globals)
+          Note(global.Type);
+
+        return this._javaKeys = keys;
+      }
+    }
+
+    /// <summary>
+    /// <c>GetHashCode()</c> as Kotlin's generated <c>hashCode</c> computes it (#2817): <c>31 * h + hash(field)</c> from 0 over the
+    /// equality's fields, each by its Java hash - <c>String.hashCode</c>, a <c>boolean</c>'s, a <c>long</c>'s, an integer itself, an
+    /// object's own <c>GetHashCode</c>.
+    /// </summary>
+    private CsMember JavaHashCode(IrClassType type) {
+      var body = new System.Text.StringBuilder("public override int GetHashCode() {\n  unchecked {\n    int hash = 0;\n");
+      foreach (var field in type.EqualityFields) {
+        var name = "this." + this.MemberNames(type)[field];
+        if (field.Type.IsString) {
+          body.Append($"    {{\n      int text = 0;\n      for (int index = 0; index < {name}.Length; ++index) {{\n        text = 31 * text + {name}[index];\n      }}\n      hash = 31 * hash + text;\n    }}\n");
+          continue;
+        }
+
+        var part = field.Type.IsObject ? $"{name}.GetHashCode()"
+          : field.Type.Representation == IrType.Bool ? $"({name} ? 1231 : 1237)"
+          : field.Type.Representation == IrType.I64 ? $"(int)({name} ^ (long)((ulong){name} >> 32))"
+          : $"(int){name}";
+        body.Append($"    hash = 31 * hash + {part};\n");
+      }
+
+      body.Append("    return hash;\n  }\n}");
+      return CSharpFragments.Member(body.ToString());
     }
 
     /// <summary>The field of the instance of a class with one, <c>static readonly T Instance = new T();</c>, as visible as the class.</summary>

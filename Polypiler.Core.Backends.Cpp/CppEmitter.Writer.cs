@@ -81,7 +81,7 @@ public static partial class CppEmitter {
         this.ReportUnsupportedConstruct(construct);
       });
       this._module = module;
-      this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module)];
+      this._joins = [.. CppJoins.Written(module), .. CppElementCopies.Written(module), .. CppFills.Written(module)];
       this._readsOrigins = CppJoins.ReadsOrigins(module);
       this._exceptions = new(module);
       foreach (var (function, construct) in this._exceptions.Refusals) {

@@ -156,13 +156,30 @@ public static partial class IrInterpreter {
 
     /// <summary>The Java hash of a key spread over the low bits: <c>h ^ (h &gt;&gt;&gt; 16)</c>.</summary>
     private int Spread(object key) {
-      var hash = key switch {
-        string text => JavaStringHash(text),
-        _ when this._key.Representation == IrType.Bool => Convert.ToBoolean(key) ? 1231 : 1237,
-        _ when this._key.Representation.Kind == IrTypeKind.I64 => (int)(Convert.ToInt64(key) ^ (long)((ulong)Convert.ToInt64(key) >> 32)),
-        _ => (int)Convert.ToInt64(key)
-      };
+      var hash = JavaHash(key, this._key);
       return hash ^ (int)((uint)hash >> 16);
+    }
+
+    /// <summary>
+    /// The Java hash of a value of a type: <c>String.hashCode</c>, a <c>boolean</c>'s, a <c>long</c>'s, an integer itself, and an
+    /// object of a class with a value equality <c>31 * h + hash(field)</c> over its equality's fields from 0 (#2817), as Kotlin's
+    /// data classes, pairs and triples compute <c>hashCode</c>.
+    /// </summary>
+    private static int JavaHash(object value, IrType type) {
+      if (value is Instance instance) {
+        var hash = 0;
+        foreach (var field in instance.Type.EqualityFields)
+          hash = unchecked(31 * hash + JavaHash(instance.Fields[ObjectPosition(field, IrType.Object(instance.Type))], field.Type));
+
+        return hash;
+      }
+
+      return value switch {
+        string text => JavaStringHash(text),
+        _ when type.Representation == IrType.Bool => Convert.ToBoolean(value) ? 1231 : 1237,
+        _ when type.Representation.Kind == IrTypeKind.I64 => (int)(Convert.ToInt64(value) ^ (long)((ulong)Convert.ToInt64(value) >> 32)),
+        _ => (int)Convert.ToInt64(value)
+      };
     }
 
     private static int JavaStringHash(string text) {

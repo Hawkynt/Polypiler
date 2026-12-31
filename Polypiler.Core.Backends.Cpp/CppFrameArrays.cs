@@ -61,7 +61,7 @@ internal sealed class CppFrameArrays {
   public CppFrameArrays(IrModule module, CppTables tables, CppForms forms) {
     (this._tables, this._forms) = (tables, forms);
     this._functions = [.. module.Functions.Select(function => function.Name)];
-    var known = CppWordFacts.Internal(module);
+    var known = CppWordFacts.Internal(module, withLibrary: true);
     foreach (var function in module.Functions)
       this.Add(function, known.ContainsKey(function.Name));
 

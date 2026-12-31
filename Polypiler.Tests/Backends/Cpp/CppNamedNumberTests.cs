@@ -52,20 +52,21 @@ public sealed class CppNamedNumberTests {
 
   private static IEnumerable<TestCaseData> Lengths() {
     static string Frame(string length) => $"  std::array<std::int32_t, {length}> a{{}};\n";
-    static string Heap(string length) => $"  std::vector<std::int32_t> a = ply_new_array<std::int32_t>({length});\n";
+    static string Tested(string length) => $"  std::vector<std::int32_t> a = ply_new_array<std::int32_t>({length});\n";
+    static string Heap(string length) => $"  std::vector<std::int32_t> a({length});\n";
     yield return Row("a constant", Name(_size), Frame("ply_c_size"));
     yield return Row("a literal", I(8), Frame("8"));
     yield return Row("zero", Name(_none), Heap("ply_c_none"));
-    yield return Row("below zero", Name(_less), Heap("ply_c_less"));
+    yield return Row("below zero", Name(_less), Tested("ply_c_less"));
     yield return Row("one", Bin(IrBinaryOp.Subtract, Name(_size), Name(_seven)), Frame("ply_c_size - ply_c_seven"));
     yield return Row("the most a frame takes", Name(_page), Frame("ply_c_page"));
     yield return Row("one more", Bin(IrBinaryOp.Add, Name(_page), I(1)), Heap("ply_c_page + 1"));
     yield return Row("a product", Bin(IrBinaryOp.Multiply, I(2), Name(_size)), Frame("2 * ply_c_size"));
     yield return Row("a quotient", Bin(IrBinaryOp.Divide, Name(_nine), Name(_seven)), Frame("ply_c_nine / ply_c_seven"));
-    yield return Row("a quotient by zero", Bin(IrBinaryOp.Divide, Name(_nine), Name(_none)), Heap("ply_div<std::int32_t>(ply_c_nine, ply_c_none)"));
-    yield return Row("a remainder", Bin(IrBinaryOp.Remainder, Name(_nine), Name(_size)), "std::vector<std::int32_t> a = ");
+    yield return Row("a quotient by zero", Bin(IrBinaryOp.Divide, Name(_nine), Name(_none)), Tested("ply_div<std::int32_t>(ply_c_nine, ply_c_none)"));
+    yield return Row("a remainder", Bin(IrBinaryOp.Remainder, Name(_nine), Name(_size)), "std::vector<std::int32_t> a(");
     yield return Row("a shift", Bin(IrBinaryOp.ShiftRight, Name(_size), I(1)), Frame("(ply_c_size >> 1)"));
-    yield return Row("a mask", Bin(IrBinaryOp.And, Name(_nine), I(8)), "std::vector<std::int32_t> a = ");
+    yield return Row("a mask", Bin(IrBinaryOp.And, Name(_nine), I(8)), "std::vector<std::int32_t> a(");
     yield return Row("a byte", To(IrType.I32, Name(_small)), Frame("static_cast<std::int32_t>(ply_c_small)"));
     yield return Row("a sum that overflows", Bin(IrBinaryOp.Add, Name(_most), Name(_most)), "std::vector<std::int32_t> a = ");
     yield return Row("bits that get lost", To(IrType.I32, Name(_wide)), "std::vector<std::int32_t> a = ");

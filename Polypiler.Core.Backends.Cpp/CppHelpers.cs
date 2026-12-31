@@ -44,6 +44,12 @@ internal static partial class CppHelpers {
   public const string LoadEndian = "ply_load_endian";
   public const string StoreEndian = "ply_store_endian";
   public const string NewArray = "ply_new_array";
+
+  /// <summary>Makes an array of a length and a value for its elements.</summary>
+  public const string FilledArray = "ply_filled_array";
+
+  /// <summary>Makes a <c>std::array</c> of one value.</summary>
+  public const string FilledFrame = "ply_filled_frame";
   public const string ArrayAt = "ply_at";
   public const string ArrayCopy = "ply_array_copy";
   public const string TableCopy = "ply_table_copy";
@@ -124,7 +130,7 @@ internal static partial class CppHelpers {
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, NumberText, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
-    LoadEndian, StoreEndian, NewArray, ArrayAt, ListItem, ArrayCopy, TableCopy, Append, AppendItems, AppendAll, Join,
+    LoadEndian, StoreEndian, NewArray, FilledArray, FilledFrame, ArrayAt, ListItem, ArrayCopy, TableCopy, Append, AppendItems, AppendAll, Join,
     Unwrap, NonNull, Deref, NonNullFn, Cast, UnionAs, AnyObject, ScopeGuard, ThrowingGuard, WhenAll,
     ViewOf, ViewSlice, ViewCopy, ViewTryCopy, ViewEqual, ViewReinterpret, ToVector, Fill,
     Pin, PtrLoad, PtrStore, PtrAdd,
@@ -281,31 +287,28 @@ internal static partial class CppHelpers {
       }
       """, ["<limits>", "<stdexcept>", "<type_traits>"]),
 
+    // Between the limits the cast of C++ cuts the fraction off itself; outside of them it is undefined.
     [FloatToInt] = new("""
       template <typename Dst, bool Trap, typename Src>
       Dst ply_float_to_int(Src value) {
-        if (std::isnan(value)) {
-          if constexpr (Trap)
-            throw std::overflow_error("integer overflow");
-          return Dst{0};
-        }
-        const double t = std::trunc(static_cast<double>(value));
         constexpr int bits = static_cast<int>(sizeof(Dst) * 8);
         constexpr double lo = std::is_signed_v<Dst> ? -static_cast<double>(1ULL << (bits - 1)) : 0.0;
         constexpr double hi_excl = std::is_signed_v<Dst>
           ? static_cast<double>(1ULL << (bits - 1))
           : (bits == 64 ? 18446744073709551616.0 : static_cast<double>(1ULL << bits));
-        if (t < lo) {
-          if constexpr (Trap)
-            throw std::overflow_error("integer overflow");
-          return std::numeric_limits<Dst>::min();
+        const double number = static_cast<double>(value);
+        if (number >= lo && number < hi_excl)
+          return static_cast<Dst>(number);
+        if constexpr (Trap) {
+          // Only the fraction is below the least value: -0.5 is 0.
+          if (number < lo && number > lo - 1.0)
+            return std::numeric_limits<Dst>::min();
+          throw std::overflow_error("integer overflow");
+        } else {
+          if (std::isnan(number))
+            return Dst{0};
+          return number < lo ? std::numeric_limits<Dst>::min() : std::numeric_limits<Dst>::max();
         }
-        if (t >= hi_excl) {
-          if constexpr (Trap)
-            throw std::overflow_error("integer overflow");
-          return std::numeric_limits<Dst>::max();
-        }
-        return static_cast<Dst>(t);
       }
       """, ["<cmath>", "<limits>", "<stdexcept>", "<type_traits>"]),
 
@@ -777,6 +780,24 @@ internal static partial class CppHelpers {
         return std::vector<T>(static_cast<std::size_t>(length));
       }
       """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<vector>"]),
+
+    [FilledArray] = new("""
+      template <typename T>
+      std::vector<T> ply_filled_array(std::int32_t length, const T& value) {
+        if (length < 0)
+          throw std::overflow_error("negative array length");
+        return std::vector<T>(static_cast<std::size_t>(length), value);
+      }
+      """, ["<cstddef>", "<cstdint>", "<stdexcept>", "<vector>"]),
+
+    [FilledFrame] = new("""
+      template <typename A>
+      A ply_filled_frame(const typename A::value_type& value) {
+        A filled{};
+        filled.fill(value);
+        return filled;
+      }
+      """, ["<array>"]),
 
     [ArrayAt] = new("""
       [[noreturn]] void ply_throw_index() {
