@@ -125,6 +125,9 @@ public static partial class CppEmitter {
     }
 
     private string EmitCall(IrCall call) {
+      if (this._fieldSteps.TryGetValue(call.Function, out var step))
+        return this.EmitFieldStep(step, call.Arguments[0]);
+
       // A constructor of a class made in two steps calls the one of its base class or another one of its own.
       if (this._steps.Contains(call.Function)) {
         var owner = this._classFunctionOwners[call.Function];

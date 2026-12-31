@@ -44,6 +44,12 @@ public static partial class CppEmitter {
         : $"[&]() {{ {element}ply_el = {this.NextOf(step, "ply_el")}; return ply_el; }}()";
     }
 
+    /// <summary>The call of a function that steps a field of an object (<see cref="CppFieldSteps"/>), which is the step itself.</summary>
+    private string EmitFieldStep(CppFieldSteps.Step step, IrExpr owner) {
+      var stepped = this.PlainStep(step.Field.Type, step.IsUp, step.IsPostfix, this.EmitFieldLoad(new(owner, step.Field)));
+      return step.Result == step.Field.Type ? stepped : $"static_cast<{this.CppType(step.Result, inHeader: false)}>({CppText.Alone(stepped)})";
+    }
+
     /// <summary>
     /// An assignment used as a value (#3505). A variable a closure shares gives a copy: the closure may assign it
     /// while the value is still read. <c>x = x++</c> is in order, but gcc warns of it (-Wsequence-point), so a
@@ -62,14 +68,15 @@ public static partial class CppEmitter {
     }
 
     /// <summary>A step of a number modulo 2^N, or of floating point, where it stands.</summary>
-    private string PlainStep(IrStep step, string place) {
-      var type = step.Type.Integral;
+    private string PlainStep(IrStep step, string place) => this.PlainStep(step.Type.Integral, step.Increment, step.Postfix, place);
+
+    private string PlainStep(IrType type, bool isUp, bool isPostfix, string place) {
       if (!type.IsInteger || !type.IsSigned || type.Bits < 32) {
-        var op = step.Increment ? "++" : "--";
-        return step.Postfix ? place + op : $"({op}{place})";
+        var op = isUp ? "++" : "--";
+        return isPostfix ? place + op : $"({op}{place})";
       }
 
-      var helper = (step.Postfix, step.Increment) switch {
+      var helper = (isPostfix, isUp) switch {
         (true, true) => CppHelpers.PostIncrement,
         (true, false) => CppHelpers.PostDecrement,
         (false, true) => CppHelpers.PreIncrement,
