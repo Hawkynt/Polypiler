@@ -47,6 +47,13 @@ public static class CSharpFrontend {
   [Diagnostic]
   public static readonly DiagnosticDescriptor ConstantOverflowDescriptor = new(ConstantOverflow, DiagnosticSeverity.Error, ExitCode.InvalidSource, "{0}", "csharp.constant-overflow");
 
+  /// <summary>The code for files that are no set of sources: none is given, or one path twice.</summary>
+  public const string SourceSet = "PLY1004";
+
+  /// <summary>The registered diagnostic of <see cref="SourceSet"/>, as <c>spec/diagnostics.yaml</c> records it.</summary>
+  [Diagnostic]
+  public static readonly DiagnosticDescriptor SourceSetDescriptor = new(SourceSet, DiagnosticSeverity.Error, ExitCode.InvalidSource, "{0}", "csharp.source-set");
+
   /// <summary>
   /// The caveat of a module that converts a number to text or back without a format provider, which
   /// .NET does by the culture of the thread (<c>"a" + 2.5</c> is <c>a2,5</c> under de-DE): the import
@@ -130,6 +137,9 @@ public static class CSharpFrontend {
     Loaded(typeof(System.Collections.Concurrent.Partitioner).Assembly)
   ]);
 
+  /// <summary>HTTP, whose namespace the implicit usings name and whose types the import refuses by name.</summary>
+  private static readonly Lazy<MetadataReference> _http = new(() => Loaded(typeof(System.Net.Http.HttpClient).Assembly));
+
   /// <summary>Imports one C# source file.</summary>
   /// <param name="path">The name of the file, used in diagnostics.</param>
   /// <param name="source">The text of the file.</param>
@@ -152,7 +162,7 @@ public static class CSharpFrontend {
   /// files are compiled together, and a method may call a method or read a constant of another file. The
   /// first public class gives the module its name; members of the others are named <c>Class_Member</c>.
   /// </summary>
-  /// <param name="files">The files, at least one; the functions of the module follow their order.</param>
+  /// <param name="files">The files, at least one, in any order; the functions of the module follow the ordinal order of their paths.</param>
   /// <param name="checkedByDefault">Whether arithmetic outside any <c>checked</c> or <c>unchecked</c> traps on overflow.</param>
   /// <returns>The module, or the diagnostics that explain why there is none.</returns>
   public static ImportResult Import(IReadOnlyList<CSharpSource> files, bool checkedByDefault = false) => Import(files, checkedByDefault, []);
@@ -163,13 +173,28 @@ public static class CSharpFrontend {
   /// method is otherwise instantiated only for the type arguments the module uses, and a public one
   /// that nothing instantiates is refused.
   /// </summary>
-  /// <param name="files">The files, at least one; the functions of the module follow their order.</param>
+  /// <param name="files">The files, at least one, in any order; the functions of the module follow the ordinal order of their paths.</param>
   /// <param name="checkedByDefault">Whether arithmetic outside any <c>checked</c> or <c>unchecked</c> traps on overflow.</param>
   /// <param name="instantiations">The instantiations to lower besides those the module uses.</param>
   /// <returns>The module, or the diagnostics that explain why there is none.</returns>
   /// <exception cref="ArgumentException">An instantiation names no generic method of the class, a type that is no type, or another number of type arguments.</exception>
   public static ImportResult Import(IReadOnlyList<CSharpSource> files, bool checkedByDefault, IReadOnlyList<CSharpInstantiation> instantiations)
-    => Import(files, checkedByDefault, instantiations, new Dictionary<string, IrIntrinsicOp>());
+    => Import(files, new CSharpImportOptions { CheckedByDefault = checkedByDefault, Instantiations = instantiations });
+
+  /// <summary>
+  /// Imports a set of files as <see cref="Import(IReadOnlyList{CSharpSource}, bool)"/> does, compiled as
+  /// <paramref name="options"/> say. A <c>global using</c> of any file holds for all of them.
+  /// </summary>
+  /// <param name="files">The files, at least one, in any order; the functions of the module follow the ordinal order of their paths.</param>
+  /// <param name="options">What their project says about the compilation.</param>
+  /// <returns>The module, or the diagnostics that explain why there is none.</returns>
+  /// <exception cref="ArgumentException">An instantiation names no generic method of the class, a type that is no type, or another number of type arguments.</exception>
+  public static ImportResult Import(IReadOnlyList<CSharpSource> files, CSharpImportOptions options) {
+    ArgumentNullException.ThrowIfNull(files);
+    ArgumentNullException.ThrowIfNull(options);
+    var sorted = SourceFiles.Sorted(files);
+    return SourceFiles.Problems(sorted) is { Count: > 0 } problems ? new(null, problems) : Import(sorted, options, new Dictionary<string, IrIntrinsicOp>());
+  }
 
   /// <summary>
   /// Imports a library of Polypiler's own: the files as <see cref="Import(IReadOnlyList{CSharpSource}, bool)"/>
@@ -180,18 +205,20 @@ public static class CSharpFrontend {
   /// <param name="intrinsics">The methods that stand for an operation of the IR, by their names.</param>
   /// <returns>The module, or the diagnostics of what keeps it from being imported.</returns>
   public static ImportResult ImportLibrary(IReadOnlyList<CSharpSource> files, IReadOnlyDictionary<string, IrIntrinsicOp> intrinsics)
-    => Import(files, false, [], intrinsics);
+    => Import(files, new CSharpImportOptions(), intrinsics);
 
-  private static ImportResult Import(IReadOnlyList<CSharpSource> files, bool checkedByDefault, IReadOnlyList<CSharpInstantiation> instantiations, IReadOnlyDictionary<string, IrIntrinsicOp> intrinsics) {
-    ArgumentNullException.ThrowIfNull(instantiations);
-    var trees = SortingSource.Beside(files)
+  private static ImportResult Import(IReadOnlyList<CSharpSource> files, CSharpImportOptions options, IReadOnlyDictionary<string, IrIntrinsicOp> intrinsics) {
+    ArgumentNullException.ThrowIfNull(options.Instantiations);
+    var trees = SortingSource.Beside(options.ImplicitUsings ? [.. files, SourceFiles.ImplicitUsings] : files)
       .Select(file => CSharpSyntaxTree.ParseText(file.Text, new CSharpParseOptions(LanguageVersion.Latest), file.Path))
       .ToList();
-    var needsLinq = files.Any(file => file.Text.Contains("Linq", StringComparison.Ordinal));
+    var needsLinq = options.ImplicitUsings || files.Any(file => file.Text.Contains("Linq", StringComparison.Ordinal));
     var needsConsole = files.Any(file => file.Text.Contains("Console", StringComparison.Ordinal));
     var references = new List<MetadataReference> { _coreLibrary.Value, _collections.Value };
     if (needsLinq)
       references.AddRange(_linq.Value);
+    if (options.ImplicitUsings)
+      references.Add(_http.Value);
     if (needsConsole)
       references.Add(_console.Value);
     if (needsLinq || needsConsole)
@@ -200,7 +227,7 @@ public static class CSharpFrontend {
       "Imported",
       trees,
       references,
-      new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, checkOverflow: checkedByDefault, allowUnsafe: true));
+      new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, checkOverflow: options.CheckedByDefault, allowUnsafe: true));
 
     var errors = compilation.GetDiagnostics()
       .Where(diagnostic => diagnostic.Severity == RoslynSeverity.Error && !IsGeneratedPart(diagnostic))
@@ -216,11 +243,11 @@ public static class CSharpFrontend {
     if (errors.Count > 0)
       return new(null, errors);
 
-    var missing = new List<(SyntaxNode Node, string What)>();
+    var missing = PartOrder.Unordered(compilation).ToList();
     compilation = ScalarPaths.Of(TimeSource.Of(StreamClasses.Of(compilation), missing));
     var model = new BoundModel(compilation.GetSemanticModel(compilation.SyntaxTrees[0]));
     var parts = compilation.SyntaxTrees.Select(tree => (tree.FilePath, model.Of(tree), tree.GetCompilationUnitRoot())).ToList();
-    return new Lowering(parts[0].FilePath, model) { Requested = instantiations, Intrinsics = intrinsics, Missing = missing }.Run(parts);
+    return new Lowering(parts[0].FilePath, model) { Requested = options.Instantiations, Intrinsics = intrinsics, Missing = missing }.Run(parts);
   }
 
   /// <summary>
