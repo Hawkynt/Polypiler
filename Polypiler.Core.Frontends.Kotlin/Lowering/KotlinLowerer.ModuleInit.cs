@@ -168,8 +168,22 @@ internal sealed partial class KotlinLowerer {
   private IrStmt Initialized(Container owner, IrStmt store)
     => this.RunInits(owner) is { Count: > 0 } runs ? new IrBlock([.. runs, store]) : store;
 
-  /// <summary>The flags of the initializers with statements, statics of their classes, made before the classes' members are defined.</summary>
+  /// <summary>
+  /// The flags of the initializers with statements, statics of their classes, made before the classes'
+  /// members are defined. An initializer that gives pure values to the statics of its container alone,
+  /// or none at all, joins the module's initializer instead: no use can observe when it runs, so the
+  /// object needs no first-use guard and keeps no initializer of its own. It stands first there, as the
+  /// initializer of a property of the file may reach the object through a function; a pure value reads
+  /// no global, so nothing has to run before it.
+  /// </summary>
   private void SealInits() {
+    var guarded = this.GuardedInits();
+    foreach (var (container, init) in this._objectInits.Where(pair => !guarded.Contains(pair.Value.Method) && PureInit(pair.Key, pair.Value)).ToList()) {
+      this._initialization.InsertRange(0, init.Statements);
+      container.IrMethods.Remove(init.Method);
+      this._objectInits.Remove(container);
+    }
+
     foreach (var (container, init) in this._objectInits.Where(pair => pair.Value.Statements.Count > 0)) {
       init.Flag = new IrGlobal(this.TakeName($"{container.Type!.Name}.kotlin_initialized"), IrType.Bool, new IrConst(IrType.Bool, 0)) {
         Mutability = IrGlobalMutability.Mutable, Visibility = IrVisibility.Private
@@ -178,6 +192,27 @@ internal sealed partial class KotlinLowerer {
       container.StaticFields.Add(init.Flag);
     }
   }
+
+  /// <summary>The initializer methods a statement of the module already calls - a use lowered before the object's statics were sealed, which keeps its guard.</summary>
+  private HashSet<IrMethod> GuardedInits() {
+    var guarded = new HashSet<IrMethod>(ReferenceEqualityComparer.Instance);
+    foreach (var statement in this._initialization.Concat(this._objectInits.Values.SelectMany(init => init.Statements)))
+      foreach (var call in IrTree.Nodes(statement).OfType<IrMethodCall>())
+        guarded.Add(call.Method);
+
+    return guarded;
+  }
+
+  /// <summary>
+  /// Whether an object's initializer can run where the module is loaded: it has no statements, or every
+  /// statement gives a pure value - of the IR's own table, <see cref="IrPurity.IsPure(IrExpr)"/> - to a
+  /// static of the container itself. It then writes the object's own values and nothing else, which no
+  /// use can observe but the values; a read of mutable state, a call or any other statement keeps the
+  /// object lazy.
+  /// </summary>
+  private static bool PureInit(Container container, ObjectInit init)
+    => init.Statements.All(statement => statement is IrGlobalAssign { Global: var global, Value: var value }
+      && container.StaticFields.Contains(global) && IrPurity.IsPure(value));
 
   /// <summary>
   /// The functions of the initializers of the objects: <c>if (flag) return; flag = true;</c> and the
