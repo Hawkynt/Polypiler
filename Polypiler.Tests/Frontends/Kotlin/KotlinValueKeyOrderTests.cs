@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Polypiler.Backends.Testing;
@@ -39,6 +40,43 @@ public sealed class KotlinValueKeyOrderTests {
     var text = LegalizedCSharp.Emit(Import(Ordered), CSharpProfile.Default)[0].Content;
     Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, []), Is.EqualTo(Expected));
   }
+
+  // A declaration that names the map or the set before the data class has its properties: a parameter, a property, a result,
+  // through two functions, a key that holds the class, a type read from the initializer; data classes as the values of a map.
+  private static IEnumerable<TestCaseData> Declared() {
+    yield return new TestCaseData("fun show(m: HashMap<P, Int>): String = m.entries.joinToString(\",\") { \"${it.key.a}/${it.key.b}=${it.value}\" }\ndata class P(val a: Int, val b: Int)\nfun g(): String {\n    val m = HashMap<P, Int>()\n    for (i in 0 until 14) m[P(i % 6, -i)] = i\n    return show(m)\n}", "0/0=0,0/-6=6,0/-12=12,5/-11=11,4/-10=10,1/-13=13,3/-9=9,5/-5=5,2/-8=8,4/-4=4,1/-7=7,3/-3=3,2/-2=2,1/-1=1").SetArgDisplayNames("ParameterHashMap");
+    yield return new TestCaseData("fun show(m: Map<P, Int>): String = m.entries.joinToString(\",\") { \"${it.key.a}/${it.key.b}=${it.value}\" }\ndata class P(val a: Int, val b: Int)\nfun g(): String {\n    val m = HashMap<P, Int>()\n    for (i in 0 until 14) m[P(i % 6, -i)] = i\n    return show(m)\n}", "0/0=0,0/-6=6,0/-12=12,5/-11=11,4/-10=10,1/-13=13,3/-9=9,5/-5=5,2/-8=8,4/-4=4,1/-7=7,3/-3=3,2/-2=2,1/-1=1").SetArgDisplayNames("ParameterMap");
+    yield return new TestCaseData("class H(val s: Set<P>)\ndata class P(val a: Int, val b: Int)\nfun g(): String {\n    val s = HashSet<P>()\n    for (i in 0 until 14) s.add(P(i * 7 % 11, i % 5 - 2))\n    return H(s).s.joinToString(\",\") { \"${it.a}/${it.b}\" }\n}", "1/1,0/-1,0/-2,9/-1,10/1,7/-1,7/0,8/2,4/-2,5/0,6/2,2/-2,3/0,3/1").SetArgDisplayNames("ConstructorSet");
+    yield return new TestCaseData("class H { val m: MutableMap<P, Int> = HashMap() }\ndata class P(val a: Int, val b: Int)\nfun g(): String {\n    val h = H()\n    for (i in 0 until 14) h.m[P(i * 5, i)] = i\n    return h.m.values.joinToString(\",\")\n}", "0,8,7,6,5,13,4,12,3,11,2,10,1,9").SetArgDisplayNames("PropertyMap");
+    yield return new TestCaseData("fun made(): Set<P> {\n    val s = HashSet<P>()\n    for (i in 0 until 14) s.add(P(-i, i))\n    return s\n}\ndata class P(val a: Int, val b: Int)\nfun g(): String = made().joinToString(\",\") { \"${it.b}\" }", "0,13,12,11,10,9,8,7,6,5,4,3,2,1").SetArgDisplayNames("ResultSet");
+    yield return new TestCaseData("fun a(s: Set<P>): String = b(s)\nfun b(t: Set<P>): String = t.joinToString(\",\") { \"${it.a}\" }\ndata class P(val a: Int, val b: Int)\nfun g(): String = a(hashSetOf(P(33, 1), P(2, 2), P(17, 9)))", "33,2,17").SetArgDisplayNames("Chain");
+    yield return new TestCaseData("class H(val m: HashMap<Pair<P, String>, Int>)\ndata class P(val a: Int, val b: Int)\nfun g(): String {\n    val m = HashMap<Pair<P, String>, Int>()\n    for (i in 0 until 14) m[P(i, 3) to \"s$i\"] = i\n    return H(m).m.values.joinToString(\",\")\n}", "3,4,5,6,7,8,9,10,0,11,1,12,2,13").SetArgDisplayNames("Tuples");
+    yield return new TestCaseData("val all = hashSetOf(P(33, 1), P(2, 2), P(17, 3), P(2, 2))\ndata class P(val a: Int, val b: Int)\nfun g(): String = all.joinToString(\",\") { \"${it.a}\" }", "33,2,17").SetArgDisplayNames("Inferred");
+    yield return new TestCaseData("fun show(m: Map<String, P>): String = m.entries.joinToString(\",\") { \"${it.key}=${it.value.a}\" }\ndata class P(val a: Int, val b: Int)\nfun g(): String = show(hashMapOf(\"pear\" to P(1, 1), \"apple\" to P(2, 2), \"fig\" to P(3, 3), \"k9\" to P(4, 4)))", "apple=2,pear=1,fig=3,k9=4").SetArgDisplayNames("Values");
+  }
+
+  [TestCaseSource(nameof(Declared))]
+  public void ADeclaredMapOrSet_KeepsTheJvmsOrder(string source, string expected)
+    => Assert.That(PrototypeFixture.InterpretedOutcome(Import(source), new PrototypeCall("g", [])), Is.EqualTo(expected));
+
+  [TestCaseSource(nameof(Declared))]
+  public void InCSharp_ADeclaredMapOrSetKeepsTheJvmsOrder(string source, string expected) {
+    var text = LegalizedCSharp.Emit(Import(source), CSharpProfile.Default)[0].Content;
+    Assert.That(GeneratedCSharp.Compile(text, false).Method("g").Invoke(null, []), Is.EqualTo(expected));
+  }
+
+  // Refused where the declaration names it, once the class has its properties.
+  [TestCase("fun show(s: HashSet<D>): Int = s.size\ndata class D(val x: Double)\nfun f(a: Int): Int = a")]
+  [TestCase("class H(val m: HashMap<Pair<D, Int>, Int>)\ndata class D(val x: List<Int>)\nfun f(a: Int): Int = a")]
+  [TestCase("fun show(s: HashSet<Q>): Int = s.size\ndata class Q(val x: Int) { override fun hashCode(): Int = -x }\nfun f(a: Int): Int = a")]
+  public void ADeclaredKeyWithoutAJavaHash_IsRefused(string source)
+    => Assert.That(Messages(source), Does.Contain("enumerates in the order of their hashCode"));
+
+  // One declared type has one order: a set of the order of insertion is not copied into the JVM's.
+  [TestCase("data class P(val a: Int)\nfun show(s: Set<P>): String = s.joinToString(\",\") { \"${it.a}\" }\nfun f(): String = show(hashSetOf(P(33), P(2))) + show(setOf(P(33), P(2)))")]
+  [TestCase("data class P(val a: Int)\nfun show(m: Map<String, P>): String = m.keys.joinToString(\",\")\nfun f(): String = show(hashMapOf(\"b\" to P(33), \"a\" to P(2))) + show(mapOf(\"b\" to P(33), \"a\" to P(2)))")]
+  public void ASetOrMapOfBothOrders_IsRefused(string source)
+    => Assert.That(Messages(source), Does.Contain("in the order of insertion where a"));
 
   // A property without a Java hash the IR has: a Double, a list, a nullable one.
   [TestCase("data class D(val x: Double)\nfun f(a: Int): String = hashSetOf(D(1.0), D(a.toDouble())).joinToString(\",\") { \"${it.x}\" }")]

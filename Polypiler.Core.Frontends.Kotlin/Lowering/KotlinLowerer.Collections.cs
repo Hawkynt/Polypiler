@@ -141,12 +141,18 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private List<(IrType Collection, KNode At)>? _declaredKeys = [];
 
-  /// <summary>Refuses the keys of the collections the declarations named that the IR does not compare as Kotlin does.</summary>
+  /// <summary>The data classes that key a <c>HashMap</c> or a <c>HashSet</c> a declaration names before every class has its properties, whose hash <see cref="CheckDeclaredKeys"/> checks.</summary>
+  private readonly List<(IrType Key, string Name, KNode At)> _declaredOrders = [];
+
+  /// <summary>Refuses the keys of the collections the declarations named that the IR does not compare, or order, as Kotlin does.</summary>
   private void CheckDeclaredKeys() {
     var declared = this._declaredKeys!;
     this._declaredKeys = null;
     foreach (var (collection, at) in declared)
       this.Guard(at, () => this.Checked(collection, at));
+
+    foreach (var (key, name, at) in this._declaredOrders)
+      this.Guard(at, () => this.HashOrder(key, name, at));
   }
 
   /// <summary>Whether the IR's search of a list (<see cref="IrCollectionOp.ListIndexOfEquals"/>), which compares objects by identity, finds a value as Kotlin's <c>equals</c> does.</summary>
@@ -623,6 +629,9 @@ internal sealed partial class KotlinLowerer {
   /// the module says; any other key is refused.
   /// </summary>
   private MapOrder HashOrder(IrType key, string name, KNode at) {
+    if (this._declaredKeys is not null && this.DataClassOf(key) is not null)
+      this._declaredOrders.Add((key, name, at));
+
     if (this.HasJavaHash(key))
       return MapOrder.JavaHash;
 
@@ -640,7 +649,8 @@ internal sealed partial class KotlinLowerer {
   /// <c>equals</c> or <c>hashCode</c> of its own each of whose properties has one (#2817), so that its equality's fields are all its
   /// properties, from which the IR computes the hash Kotlin's generated <c>hashCode</c> does.
   /// </summary>
-  private bool HasJavaHash(IrType key) => this.HasJavaHash(key, []);
+  /// <remarks>While the declarations are read, before the classes have their properties, every data class is taken to have one; <see cref="HashOrder"/> checks it once they do.</remarks>
+  private bool HasJavaHash(IrType key) => this._declaredKeys is not null && this.DataClassOf(key) is not null || this.HasJavaHash(key, []);
 
   private bool HasJavaHash(IrType key, HashSet<Container> within) {
     if (!key.IsObject)
