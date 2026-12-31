@@ -226,6 +226,7 @@ the exception of a `finally` block or a `Dispose` in place of the one on its way
 arrays,
 lists,
 maps and sets by value where they have one name and as a [`std::shared_ptr`](../reference/optional-values.md) where they are shared or `null`,
+a new one a function returns and one it only works on as `std::vector<T>` and `const std::vector<T>&` whatever holds it in the caller (#4585),
 strings that may be `null` as `std::optional<std::string>` (#3206, #3209),
 a view with the array it is made of in a variable beside it where nothing else keeps that array or a called function replaces it (#3870, #3884),
 `Math.Clamp` with constant bounds as `std::clamp`,

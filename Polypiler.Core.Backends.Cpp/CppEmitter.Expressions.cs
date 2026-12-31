@@ -12,7 +12,7 @@ public static partial class CppEmitter {
 
     /// <summary>The value of an expression in the form of its place (<see cref="CppForm"/>).</summary>
     private string EmitExpr(IrExpr expression) => this.EmitTake(expression) is { } block ? this.Shared(expression, block)
-      : IsNew(expression) || this.IsJoin(expression) ? this.Shared(expression, this.EmitValue(expression)) : this.EmitValue(expression);
+      : IsNew(expression) || this.IsJoin(expression) || this._forms.IsGiven(this.FunctionName, expression) ? this.Shared(expression, this.EmitValue(expression)) : this.EmitValue(expression);
 
     /// <summary>An expression as C++ gives it: a new container by value.</summary>
     private string EmitValue(IrExpr expression) {

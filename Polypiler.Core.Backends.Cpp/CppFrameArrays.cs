@@ -70,6 +70,8 @@ internal sealed class CppFrameArrays {
     this._nested.AddRange(every.Where(form => IsArray(form.Type) && !IsNumber(form.Type.Element!)));
     foreach (var form in forms.Members.Concat(every.Where(form => !IsArray(form.Type)).SelectMany(form => form.All.Skip(1))))
       this.Leave(form);
+    foreach (var form in forms.Linked)
+      this.Leave(form);
     foreach (var form in this._replaced.ToList())
       this._replaced.UnionWith(form.All);
     this._heap.UnionWith(this._lengths.Keys.Where(form => form.IsShared));

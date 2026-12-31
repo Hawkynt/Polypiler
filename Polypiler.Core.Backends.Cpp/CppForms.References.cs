@@ -69,10 +69,13 @@ internal sealed partial class CppForms {
   }
 
   /// <summary>An array a call may let go while it has a reference to one of its elements is shared, so that the call can hold it.</summary>
-  private void ShareBound() {
+  /// <returns>Whether that was not known.</returns>
+  private bool ShareBound() {
+    var changed = false;
     foreach (var (function, place, called, _) in this._bound)
       if (CppReferences.Holder(place) is { } holder && CppForm.IsContainer(holder.Type) && this.MayBeReplaced(function, holder, called))
-        this.Of(function, holder)!.Mark(CppUse.Lent | CppUse.Replaced);
+        changed |= this.Of(function, holder)!.Mark(CppUse.Lent | CppUse.Replaced);
+    return changed;
   }
 
   /// <summary>Whether a function passes a variable by a reference that writes.</summary>
