@@ -89,6 +89,65 @@ public sealed class KotlinObjectInitTests {
   public void AConstVal_InitializesNothing()
     => Assert.That(Printed("object K {\n  const val LIMIT = 7\n  val x = 1.also { println(\"K \" + it) }\n}\n\nfun f() {\n  println(K.LIMIT)\n}"), Is.EqualTo("7~"));
 
+  // Every initializer pure: the object has no initializer of its own and no guard, and prints what
+  // kotlinc prints for the same program.
+  [Test]
+  public void APureObject_HasNoInitializer() {
+    const string source = "object K {\n  val a = 2 * 21\n  val s = \"x\" + a\n}\n\nfun f() {\n  println(K.a)\n  println(K.s)\n}";
+    var module = Import(source);
+    Assert.Multiple(() => {
+      Assert.That(module.Functions.Where(function => function.Name.EndsWith(".kotlin_initialize", StringComparison.Ordinal)), Is.Empty);
+      Assert.That(module.Globals.Where(global => global.Name.EndsWith(".kotlin_initialized", StringComparison.Ordinal)), Is.Empty);
+      Assert.That(Printed(source), Is.EqualTo("42~x42~"));
+    });
+  }
+
+  // An initializer with an effect keeps its object lazy: the guard runs at the first use, after the
+  // lines before it, in the order of #3879.
+  [Test]
+  public void AnEffectfulInitializer_KeepsTheObjectLazy() {
+    const string source = "object K {\n  val a = 1.also { println(\"K.a \" + it) }\n}\n\nfun f() {\n  println(\"m\")\n  println(K.a)\n}";
+    var module = Import(source);
+    Assert.Multiple(() => {
+      Assert.That(module.Functions.Select(function => function.Name), Has.Member("K.kotlin_initialize"));
+      Assert.That(module.Globals.Select(global => global.Name), Has.Member("K.kotlin_initialized"));
+      Assert.That(Printed(source), Is.EqualTo("m~K.a 1~1~"));
+    });
+  }
+
+  // An initializer that reads a top-level `var` reads mutable state: the value is made at the first use
+  // of the object, after the write, as kotlinc makes it - not when the module is loaded.
+  [Test]
+  public void AnInitializerThatReadsAVariable_StaysLazy() {
+    const string source = "var top = 1\nobject K {\n  val a = top + 1\n}\n\nfun f() {\n  top = 5\n  println(K.a)\n}";
+    Assert.That(Printed(source), Is.EqualTo("6~"));
+  }
+
+  // An empty `init` block of an object whose initializers are all pure adds nothing: the object stays
+  // eager, with no initializer and no guard.
+  [Test]
+  public void AnEmptyInitBlockOfAPureObject_KeepsItEager() {
+    const string source = "object K {\n  val a = 2 * 21\n  val s = \"x\" + a\n  init {\n  }\n}\n\nfun f() {\n  println(K.a)\n  println(K.s)\n}";
+    var module = Import(source);
+    Assert.Multiple(() => {
+      Assert.That(module.Functions.Where(function => function.Name.EndsWith(".kotlin_initialize", StringComparison.Ordinal)), Is.Empty);
+      Assert.That(Printed(source), Is.EqualTo("42~x42~"));
+    });
+  }
+
+  // An initializer that gives only pure values to the statics of the object itself needs no guard: the
+  // module's initializer gives the values, and the object keeps no initializer of its own.
+  [Test]
+  public void AnInitializerOfPureAssignments_HasNoGuard() {
+    const string source = "object K {\n  val a: Int\n  init {\n    a = 42\n  }\n}\n\nfun f() {\n  println(K.a)\n}";
+    var module = Import(source);
+    Assert.Multiple(() => {
+      Assert.That(module.Functions.Where(function => function.Name.EndsWith(".kotlin_initialize", StringComparison.Ordinal)), Is.Empty);
+      Assert.That(module.Globals.Where(global => global.Name.EndsWith(".kotlin_initialized", StringComparison.Ordinal)), Is.Empty);
+      Assert.That(Printed(source), Is.EqualTo("42~"));
+    });
+  }
+
   // An init block that reads an object declared further down initializes that one inside its own.
   [Test]
   public void AnInitBlock_ReadsALaterObject()
