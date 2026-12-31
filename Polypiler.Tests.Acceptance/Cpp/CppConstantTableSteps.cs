@@ -9,10 +9,17 @@ using Reqnroll;
 namespace Polypiler.Tests.Acceptance.Cpp;
 
 /// <summary>
-/// The steps of <c>tests/features/lang/cpp/be-cpp-constant-tables.feature</c> (#3351): <c>polypiler translate</c>
-/// from C#, the text of the C++, the build with every warning an error and the run.
+/// The steps of <c>tests/features/lang/cpp/be-cpp-constant-tables.feature</c> (#3351) and of
+/// <c>be-cpp-frame-arrays.feature</c> (#4038): <c>polypiler translate</c> from C#, the text of the C++, the build with every warning an error and the run.
 /// </summary>
-[Binding, Scope(Feature = "C++ keeps a table that is only read as a constant")]
+[Binding, Scope(Feature = "C++ keeps a table that is only read as a constant"), Scope(Feature = "C++ keeps a small array of a function in its frame"), Scope(Feature = "C++ names a row by a reference"),
+ Scope(Feature = "C++ passes a row by the reference that names it"), Scope(Feature = "C++ methods of one slot write into the array of the caller"),
+ Scope(Feature = "C++ keeps the fields and the base class of an exception class"), Scope(Feature = "C++ selects the clause of the source for every exception"),
+ Scope(Feature = "C++ throws the exception of a finally block"),
+ Scope(Feature = "C++ reads and writes an element whose index is proven by its subscript"), Scope(Feature = "C++ divides by a constant with its operator"),
+ Scope(Feature = "C++ names a constant of an enumeration by its member"),
+ Scope(Feature = "C++ keeps an array whose length is a named constant in its frame"), Scope(Feature = "C++ proves ranges with the constants of the module"),
+ Scope(Feature = "C++ compares an unsigned length as it is")]
 public sealed class CppConstantTableSteps : IDisposable {
 
   private readonly string _folder = Directory.CreateTempSubdirectory("polypiler-cpp-tables-").FullName;

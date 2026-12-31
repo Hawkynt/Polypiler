@@ -1,0 +1,52 @@
+{
+ "schema": 1,
+ "file": "algorithms/random/stepped.js",
+ "algorithms": [
+  {
+   "name": "Stepped",
+   "vectors": [
+    {
+     "text": "a step of two bytes through the setter",
+     "inverse": false,
+     "steps": [
+      {"set":"step","value":{"t":"bytes","v":"0103"}}
+     ],
+     "input": {"t":"bytes","v":"000102f0"},
+     "expected": {"t":"bytes","v":"000204f9"},
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "a field beside a method of its name",
+     "inverse": false,
+     "steps": [
+      {"set":"step","value":{"t":"bytes","v":"07"}},
+      {"set":"offset","value":{"t":"number","v":3}}
+     ],
+     "input": {"t":"bytes","v":"000102f0"},
+     "expected": {"t":"bytes","v":"030b13e8"},
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    },
+    {
+     "text": "the method beside the field, a step of more than 64 bits",
+     "inverse": false,
+     "steps": [
+      {"set":"step","value":{"t":"bytes","v":"010000000000000005"}},
+      {"call":"setOffset","args":[{"t":"number","v":3}]}
+     ],
+     "input": {"t":"bytes","v":"000102f0"},
+     "expected": {"t":"bytes","v":"060a12e5"},
+     "node": {
+      "outcome": "passed",
+      "deterministic": true
+     }
+    }
+   ]
+  }
+ ]
+}

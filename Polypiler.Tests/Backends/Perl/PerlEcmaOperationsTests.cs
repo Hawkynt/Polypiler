@@ -400,7 +400,8 @@ public sealed class PerlEcmaOperationsTests {
     var module = new IrModule("Lowered", [
       new IrFunction("lowered", true, IrType.F64, [x], [n, t], Block(
         new IrDeclare(n, I(0)),
-        new IrReturn(Bin(IrBinaryOp.Add, new IrConvert(IrType.F64, R(x), IrConversion.Wrap), new IrConvert(IrType.F64, stepped, IrConversion.Wrap)))))
+        new IrReturn(new IrConditional(Bin(IrBinaryOp.Greater, new IrConvert(IrType.I32, R(x), IrConversion.Wrap), I(0)),
+          Bin(IrBinaryOp.Add, new IrConvert(IrType.F64, R(x), IrConversion.Wrap), new IrConvert(IrType.F64, stepped, IrConversion.Wrap)), new IrConvert(IrType.F64, R(x), IrConversion.Wrap)))))
     ]);
     var source = Legalized(module);
     Assert.That(source, Does.Contain("sub {"));
@@ -764,6 +765,68 @@ public sealed class PerlEcmaOperationsTests {
       check(Products::mul($big{'1329227995784915872903807060280356921'}, -1), '-1329227995784915872903807060280356921', 'Math::BigInt times -1', 1);
       check(Products::mul(6, 7), '42', 'plain', 0);
       """);
+  }
+
+  /// <summary>
+  /// A sum or difference beyond 64 bits adds or subtracts the magnitudes in the library of
+  /// Math::BigInt, without <c>new</c>, <c>badd</c>, <c>bsub</c> and <c>round</c> (#4063); a result inside
+  /// the plain bounds stays plain.
+  /// </summary>
+  [Test]
+  public void SumAndDifferenceBeyondSixtyFourBits_UseTheMagnitudes_WithoutTheMethods() {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var module = new IrModule("Sums", [
+      Function("plus", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Add, R(a), R(b)))),
+      Function("minus", IrType.BigInt, [a, b], new IrReturn(Bin(IrBinaryOp.Subtract, R(a), R(b))))
+    ]);
+    Assert.That(PerlEmitter.Check(module), Is.Empty);
+    RunPerl(Emit(module), "Sums", """
+      my $methods = 0;
+      { no warnings 'redefine'; no strict 'refs';
+        for my $name (qw(badd bsub new copy)) {
+          my $method = \&{"Math::BigInt::$name"};
+          *{"Math::BigInt::$name"} = sub { $methods++; goto &$method };
+        } }
+      sub check { my ($got, $want, $what, $big) = @_;
+        die "$what: got $got, want $want\n" unless "$got" eq "$want";
+        die "$what: " . (ref $got ? 'a' : 'no') . " Math::BigInt\n" if !!ref($got) != !!$big;
+        die "$what: $methods method calls\n" if $methods; }
+      # The first sum of the run, before Math::BigInt has made a value and loaded its library.
+      my $first = Sums::plus(18446744073709551615, 1);
+      $methods = 0;
+      check($first, '18446744073709551616', '2^64 - 1 + 1 first', 1);
+      my %big = map { $_ => Math::BigInt->new($_) }
+        ('-26584559915698317458076141205606891520', '3987683987354747618711421180841070763', '18446744073709551616');
+      $methods = 0;
+      my ($x, $y) = ($big{'-26584559915698317458076141205606891520'}, $big{'3987683987354747618711421180841070763'});
+      check(Sums::plus($x, $y), '-22596875928343569839364720024765820757', 'opposite signs, the first larger', 1);
+      check(Sums::plus($y, $x), '-22596875928343569839364720024765820757', 'opposite signs, the second larger', 1);
+      check(Sums::minus($x, $y), '-30572243903053065076787562386447962283', 'a difference of opposite signs', 1);
+      check(Sums::minus($y, $x), '30572243903053065076787562386447962283', 'the other way', 1);
+      check(Sums::plus($x, $x), '-53169119831396634916152282411213783040', 'equal signs', 1);
+      check(Sums::plus($x, 12345), '-26584559915698317458076141205606879175', 'a Math::BigInt and a plain integer', 1);
+      check(Sums::minus(-12345, $y), '-3987683987354747618711421180841083108', 'a plain integer and a Math::BigInt', 1);
+      check(Sums::minus($big{'18446744073709551616'}, 1), '18446744073709551615', 'back to plain', 0);
+      check(Sums::minus(-9223372036854775807, 1), '-9223372036854775808', '-2^63 stays a Math::BigInt', 1);
+      check(Sums::minus($x, $x), '0', 'x - x', 0);
+      check(Sums::plus($y, Sums::minus(0, $y)), '0', 'x + -x', 0);
+      check(Sums::plus(6, 7), '13', 'plain', 0);
+      """);
+  }
+
+  /// <summary>A sum or a difference brings only the helpers it calls: <c>_ply_bi_norm</c> is not among them any more (#4063).</summary>
+  [TestCase(IrBinaryOp.Add, "_ply_bi_add")]
+  [TestCase(IrBinaryOp.Subtract, "_ply_bi_sub")]
+  public void SumAndDifference_BringOnlyTheHelpersTheyCall(IrBinaryOp op, string helper) {
+    var a = L("a", IrType.BigInt);
+    var b = L("b", IrType.BigInt);
+    var text = Emit(new IrModule("Sums", [Function("f", IrType.BigInt, [a, b], new IrReturn(Bin(op, R(a), R(b))))]));
+    Assert.Multiple(() => {
+      foreach (var name in new[] { helper, "_ply_bi_sum", "_ply_bi_parts", "_ply_bi_of_mag" })
+        Assert.That(text, Does.Contain($"sub {name} {{"));
+      Assert.That(text, Does.Not.Contain("sub _ply_bi_norm {"));
+    });
   }
 
   /// <summary>

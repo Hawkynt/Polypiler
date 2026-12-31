@@ -71,6 +71,7 @@ public static partial class PowerBasicEmitter {
 
     public PbModule Module(IrModule module) {
       this.Reserve();
+      module = this.FunctionValues(module);
       var moduleName = PowerBasicNaming.Module(module.Name);
       foreach (var foreign in module.ForeignFunctions)
         this.Refuse(InexpressibleDescriptor, $"the foreign function '{foreign.Name}' cannot be called from PowerBASIC profile '{profile.Name}'");
@@ -111,6 +112,7 @@ public static partial class PowerBasicEmitter {
         procedures.Add(this.Caught());
       }
       shared.InsertRange(0, [.. this.PoolDeclarations(), .. this.ListDeclarations()]);
+      procedures.AddRange(this._callers.Values);
       procedures.AddRange(this.PoolProcedures());
       procedures.AddRange(this.ListProcedures());
       declarations.AddRange(shared.Select((declaration, index) => declaration with { Leading = index == 0 ? PbTrivia.Blank : PbTrivia.None }));
@@ -225,6 +227,8 @@ public static partial class PowerBasicEmitter {
       { IsString: true } => "STRING",
       _ when this.IsExceptionType(type) => "STRING",
       _ when this.IsHandleType(type) => "LONG",
+      // A function value is the handle of its closure (#3744).
+      { IsFunction: true } => "LONG",
       _ => null
     };
 

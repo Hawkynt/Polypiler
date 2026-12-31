@@ -14,7 +14,8 @@ internal abstract class CppMapper {
     ? this.Block(block)
     : IrTree.With(statement, [.. IrTree.Expressions(statement).Select(this.Value)], [.. IrTree.Blocks(statement).Select(this.Block)]);
 
-  protected IrBlock Block(IrBlock block) => new([.. block.Statements.Select(this.Statement)]) { Origins = block.Origins };
+  /// <summary>What stands in place of a block.</summary>
+  protected virtual IrBlock Block(IrBlock block) => new([.. block.Statements.Select(this.Statement)]) { Origins = block.Origins };
 
   /// <summary>The expression with its operands and the statements inside it rebuilt.</summary>
   protected IrExpr Inside(IrExpr expression) => expression switch {

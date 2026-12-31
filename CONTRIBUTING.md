@@ -189,7 +189,8 @@ lists - and selects:
   it or a namespace below it): the JavaScript frontend's class tests live in `Objects`, its collection
   tests in `Collections`;
 - for a frontend or the IR, also every backend folder of `Polypiler.Tests` (`Polypiler.Tests.Backends.`),
-  since what they lower decides what every backend emits;
+  since what they lower decides what every backend emits, and the features of every language
+  (`tests/features/lang`), which run it;
 - for a file of a test project, the namespace of its folder; for a feature file of `tests/features`,
   the class Reqnroll generates for it; for `tests/fixtures/<name>`, every test folder named `<name>`;
 - the `Layer.<x>` category of every layer whose `paths` match, unless one of its toolchains is missing
@@ -346,6 +347,10 @@ file that is not Gherkin fails the build.
   (`Sweep`).
 - **Every scenario has a workspace:** `polypiler-scenario-<random>` under the temporary folder,
   created before the scenario and deleted after it; relative paths of the steps resolve against it.
+  A process the scenario started may hold a file or the folder for a moment after it answered, which
+  stops Windows from deleting it: the deletion is tried again for up to 10 seconds. A workspace still
+  held then is reported by its path and stays; it fails neither the scenario nor the run. A workspace
+  nobody tried to delete still fails the run.
   The current directory is never changed, so the scenarios run in parallel like every other test.
   An `IScenarioObserver` registered in the Reqnroll container is told about every scenario —
   feature, scenario, passed or not, the command lines and their results — before the workspace goes.

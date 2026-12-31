@@ -78,6 +78,8 @@ and a change of its length,
 are refused (#2688);
 a field of Arrays and typed arrays that `Array.isArray` asks of carries the kind of its value beside it,
 so the test gives node's answer (#2792);
+a choice of the two, and a constant of one, store the kind of the side taken
+where nothing before the store can change what the choice tests (#2850);
 the Array a field holds is proven against every value the file stores into the field (#2482).
 An Array of booleans is an array or a list of booleans (#2483);
 fill of a whole Array of BigInts stores element by element as a statement as well (#2485);
@@ -145,7 +147,12 @@ and `toString(radix)` of one writes the digits V8 writes;
 A property a subclass declares is read through its base class (#2437),
 as undefined of an object of a class above it where the file makes one (#2931),
 one that unrelated subclasses declare alike as the class the object is, tested in turn (#3556),
-as undefined of an object of none of them where the file makes one,
+as undefined of an object of none of them where the file makes one;
+where only outside code can make such an object, of a class the file exports,
+and the stores of the field read do not rule it out,
+the read throws the TypeError where node goes on to fail on `undefined` at once,
+a test of its truth counts the object as false,
+and any other is refused by name (#4165),
 an element stored into an Array a field holds widens the field (#2438),
 and `**` of two `BigInt`s is exact,
 a negative exponent the `RangeError` (#2443).
@@ -189,7 +196,8 @@ a frozen object of object literals of one shape (`Object.freeze({ HASH: { name: 
 and of an operand with an effect - a call,
 `new`,
 an assignment,
-a step - the operand is evaluated once (#3033);
+a step - the operand is evaluated once (#3033),
+as is one that may throw, a property of what may be null or undefined, alone or behind an effect, whose TypeError is the typeof's (#4205);
 `Object.keys(o)` of an object of a known shape,
 and a loop over it,
 are its keys,
@@ -201,6 +209,7 @@ and for a key from outside a dispatch over the object's fields that reads `undef
 their common type or the variant - the fields of one kind where only `===` and `!==` with values of that kind use the read,
 `const size = set[field]; if (size === length)` - and refuses a key of the prototype (#2955);
 an object literal that reaches a place objects of a class reach is an object of a class made for its shape,
+as is one with a string value (#4162),
 which runs no constructor and which `instanceof` of the class does not take,
 and keys copied from it into a `new C` make that `new` one of a class with them as fields ([records](../reference/records.md#records-where-objects-of-a-class-are-kept-1388));
 JSDoc's `T[]` of numbers is an `Array`,
@@ -285,7 +294,8 @@ and one that may be null is an optional memory,
 which the Rust backend refuses (#2848);
 a `const` table of rows that mix strings with other values,
 read at constant positions,
-is rows of a class (#2847).
+is rows of a class (#2847),
+and `table.map(t => t[k])` of such a table of constants is the array of that position's constants (#4160).
 The backend writes a [pointer](../reference/pointers.md) of a C# source as a region and a byte offset - two variables,
 `[region, offset]` where it is passed - whose every load and store is checked,
 a reinterpreting read through a little-endian `DataView` or,
@@ -378,6 +388,8 @@ ES5 chains of `Object.create(A.prototype)` with `A.call(this, …)` and `A.proto
 `instanceof` with a class of the file;
 a method a subclass overrides is virtual,
 its overrides share one inferred signature,
+a getter that gives another type than the one it replaces is a property of its own, which a read through its class finds,
+while a read through a class above whose object may be of it is refused (#4158),
 and a variable reached by several classes has their nearest common base.
 A function the file does not export that its calls pass arrays or values of two kinds is copied per kind ([generics](../reference/generics.md#javascript-frontend));
 an exported one keeps one type per parameter (`PLY1105`).
@@ -733,7 +745,10 @@ and a call through the base class stays where no object of the hiding class can 
 refused at the call where one can (#2371);
 `++` and `--` of a local JSDoc states an integer are `x += 1` and `x -= 1`,
 checked (#2394);
-the counter of a `for` loop whose test bounds it by an int32 and that only the update writes is an `int32` (#2398);
+the counter of a `for` loop whose test bounds it by an int32 and that only the update writes is an `int32` (#2398),
+and so is one stepped by `++` up to the length of an array wherever the array lives,
+an array variable of the module as much as a constant table,
+whatever the body does to the array (#3844);
 test vectors written as object literals of different keys are objects of the classes made for their own keys (#2406);
 an array that grows after it passed through a setter,
 a field,
@@ -811,6 +826,7 @@ for C#,
 Python and Perl (#2676);
 a call of a small helper that returns one bitwise expression of its parameters keeps the range of its arguments (#2608);
 a file a wrapper requires into the global object inside a probing `if` is linked under the name of the property (#2610);
+a call `G.m(…)` of a global neither the file nor node defines, which the file reaches in a function before anything with an effect, throws node's `G is not defined` there, not when the file loads (#4161);
 a function of the file that writes an element of an array parameter gets a copy per element type its calls pass,
 and `!a`,
 `a == null`,
@@ -827,8 +843,10 @@ so does one a method only stores into fields or passes on,
 `super(algorithm)`,
 unless the calls pass a number or nothing,
 which leaves the double;
-a method a class below the object's class declares is called through a cast to that class,
-which traps where JavaScript throws its TypeError (#2619),
+a method a class below the object's class declares is called of the object as one of that class (#2619),
+and of one of it or none where the file may hold another,
+whose call throws the TypeError JavaScript throws,
+after its arguments (#4165),
 and `super.m(…)` of a method no class above has throws that TypeError after its arguments (#3691);
 an object of a class above the one JSDoc states for a parameter of a function or a method is passed as it is,
 and the parameter,
@@ -914,6 +932,28 @@ so a helper of `a ^ b` called with Numbers computes on Numbers,
 and one called with Numbers and BigInts gets a copy per kind (#2677);
 an operator between a `BigInt` and a Number literal throws the `TypeError` node throws,
 never converting either (#2755);
+a place a `BigInt`,
+or a `BigInt` or a Number,
+and a value of another kind reach is a variant that holds the `BigInt` beside the other kinds,
+whose arithmetic and bitwise operators compute two BigInts exactly and throw the `TypeError` beside any other kind,
+and whose comparisons,
+equalities,
+truth,
+text and `typeof` take either by the mathematical values,
+a string as StringToBigInt reads it,
+while a place only BigInts and Numbers reach stays their union (#4184);
+a variant's `length`,
+index and string methods are its string's,
+with `undefined` for the members of another kind and the `TypeError` of a method of one or of a member of `undefined` or `null`,
+and `toString` is the text of any kind;
+an Array a string and a Number reach holds variants,
+a literal of both kinds and a table's row too,
+read as `undefined` past the end,
+at a fraction and at a NaN,
+and one made of a length or grown by its length holds `undefined` until something is stored there,
+but one a callee stores the other kind into,
+`indexOf` and `includes` of one,
+and `++` of an element but as a statement on a list stay refused by name (#4185);
 a typed array made of a literal with spread elements joins the parts and converts each element,
 one made of an array that is `null` or `undefined` is empty,
 and a parameter handed only to a function that reads it is one its function only reads (#2756);

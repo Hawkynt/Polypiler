@@ -28,7 +28,6 @@ public sealed class ViewFrontendTests {
   [TestCase("public static int F(int[] a) { ref int r = ref MemoryMarshal.GetReference(a.AsSpan()); return r; }", "MemoryMarshal.GetReference")]
   [TestCase("public static int F(int[] a) { Span<int> s = MemoryMarshal.CreateSpan(ref a[0], 1); return s[0]; }", "MemoryMarshal.CreateSpan")]
   [TestCase("public static int F(int[] a) { ReadOnlySpan<int> s = MemoryMarshal.CreateReadOnlySpan(ref a[0], 1); return s[0]; }", "MemoryMarshal.CreateReadOnlySpan")]
-  [TestCase("public static int F(int[] a) { ref int r = ref a[0]; return r; }", "a ref expression")]
   [TestCase("public static int F(Span<bool> a) => 1;", "System.Span<bool>")]
   [TestCase("public static int F(Span<char> a) => 1;", "System.Span<char>")]
   [TestCase("public static unsafe int F() { int* s = stackalloc int[] { 1, 2 }; return s[0]; }", "stackalloc with an initializer")]
