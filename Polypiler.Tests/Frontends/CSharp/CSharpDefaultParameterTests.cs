@@ -157,7 +157,6 @@ public sealed class CSharpDefaultParameterTests {
   }
 
   /// <summary>Test design 8 and 9: a default outside the subset, and an argument of a kind the call does not take, refused by name.</summary>
-  [TestCase("static int G(string s = null) => 1; public static int F() => 1;", "a default parameter value of the type string")]
   [TestCase("static int G(P p = default) => 1; public static int F() => 1;", "a default parameter value of the type P")]
   [TestCase("static int G(ReadOnlySpan<char> p = default) => 1; public static int F() => 1;", "System.ReadOnlySpan<char>")]
   [TestCase("static int G([System.Runtime.InteropServices.Optional] ReadOnlySpan<byte> p) => 1; public static int F() => 1;", "an attribute on a parameter with a default value")]

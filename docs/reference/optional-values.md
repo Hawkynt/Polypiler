@@ -76,6 +76,23 @@ Related: [repository README](../../README.md) · [classes](classes.md) · [value
 | `string?`, `int[]?`, the null-forgiving `!` | the type itself; no operation | supported (carried, not checked) |
 | `is int i` and other type patterns, `&`/`\|` of `bool?` (three-valued), `++`/`--` of a nullable value, `?.` of anything but a length, an element or a field | - | `PLY1002` naming it |
 
+### C# strings that may be null
+
+A `null` or `default` of the type string, a `?.` that gives a string and a string field or automatic property of a
+class that starts as `null` are where one comes from (#4346). The frontend follows the strings of all files before it
+lowers a body: an assignment, an argument, a `return` or an initializer leads a `null` on to a field, a property, a
+variable, a parameter or the result of a method. What a virtual or interface member, a function value or a `ref`
+variable gives may be `null` as soon as one of them is given a `null`. Files without such an origin are not followed.
+
+| Construct | PolyIR | Support |
+| --- | --- | --- |
+| `null`, `default`, `default(string)`; a parameter with the default `null` | `IrNull(str)` | supported |
+| `s == null`, `s is null` and their opposites, `ThrowIfNull(s)`; `s ?? t`, `s ??= t`, `s?.Length`, `o?.Name` | as of an array or an object | supported |
+| `+`, `+=`, interpolation, `string.Concat`, `string.Join` of separate strings, with an `s` that may be `null` | `s ?? ""`, as .NET joins `null` as nothing; `s` alone where no `null` arrives | supported |
+| `string.IsNullOrEmpty(s)`, `IsNullOrWhiteSpace(s)` of such an `s` | `IrIsNull(s) \|\|` the test for the empty text, without the caveat `cs-null-text` | supported |
+| `s.Length`, `s[i]` and the other members of an `s` that is `null` | the operation, which traps with `IrTrap.NullReference` as .NET throws | supported |
+| such a string in an array, a collection, a tuple or a value of a type parameter, returned by an `async` method or an iterator, `s.Equals(t)` of one, or as an argument of any other method of .NET, most of which throw for it | - | `PLY1002`: "a string that may be null in …", "… as the argument value of string.StartsWith" |
+
 Both operands of a lifted operator are evaluated first, left before right, as ECMA-334 §12.4.8
 says; the test for none follows. `double? n = NaN; n == n` is `false`, as .NET computes it.
 

@@ -48,7 +48,8 @@ flowchart LR
 | [Functions/](../../Polypiler.Core.Frontends.CSharp/Functions/), [Generics/](../../Polypiler.Core.Frontends.CSharp/Generics/) | Function values, captures and generic specialization |
 | [Globals/](../../Polypiler.Core.Frontends.CSharp/Globals/), [Interop/](../../Polypiler.Core.Frontends.CSharp/Interop/) | Module initialization and foreign function declarations |
 | [Sequences/](../../Polypiler.Core.Frontends.CSharp/Sequences/), [String/](../../Polypiler.Core.Frontends.CSharp/String/) | Iterators, LINQ, strings and number/text conversion |
-| [Globals/Lowering.Properties.cs](../../Polypiler.Core.Frontends.CSharp/Globals/Lowering.Properties.cs) | Static properties that are constants, tables among them |
+| [Globals/Lowering.Properties.cs](../../Polypiler.Core.Frontends.CSharp/Globals/Lowering.Properties.cs) | Static properties: constants, tables among them, functions and state |
+| [Globals/Lowering.ShownArrays.cs](../../Polypiler.Core.Frontends.CSharp/Globals/Lowering.ShownArrays.cs), [Globals/Lowering.StructConstants.cs](../../Polypiler.Core.Frontends.CSharp/Globals/Lowering.StructConstants.cs) | Public tables a function gives, and named constants of struct types, computed at import |
 | [Lowering.Chains.cs](../../Polypiler.Core.Frontends.CSharp/Lowering.Chains.cs) | Assignments whose value is used |
 | [Jumps/](../../Polypiler.Core.Frontends.CSharp/Jumps/) | `goto`, and the `break` and `continue` that leave more than one construct of the IR |
 | [Views/](../../Polypiler.Core.Frontends.CSharp/Views/), [Pointers/](../../Polypiler.Core.Frontends.CSharp/Pointers/) | Bounded views and unsafe source operations |
@@ -120,6 +121,7 @@ become IR operations instead of imported functions.
 | `Unsafe.WriteUnaligned(ref d, Unsafe.ReadUnaligned<Vector128<byte>>(ref s))`, `Unsafe.CopyBlock`, `Unsafe.InitBlock` and their `Unaligned` forms | `ArrayCopy` of the size of the vector or of the count, all read before any is written, and `ViewFill` (`References/Lowering.UnsafeBlocks.cs`, #4318). .NET copies a vector wider than the registers of its machine in halves, so blocks of 32 or 64 bytes that overlap may differ from it there. Refused: a vector in a variable or calculated with |
 | `BitConverter.IsLittleEndian` | `true`; what it keeps from running is left out, as for `Vector128.IsHardwareAccelerated` (`Hardware/ScalarPaths.cs`, #4318) |
 | `x is { Length: > 3, … }`, `x is not { … }`, `x is { }` | `x` is not `null`, where its type has it, and then the tests of the members from left to right; `x` is evaluated once (`Patterns/Lowering.PropertyPatterns.cs`, #4317). Of arrays, texts, lists, spans, objects and structs; a member takes the patterns on scalars, `null` and property patterns. Refused: a type or a variable in the pattern, `{ A.B: 1 }`, arms of a `switch`, dictionaries, computed properties of structs |
+| `null` of the type string, `o?.Name`, a string field nothing gives a text at first | `IrNull` of `str`, stored in every constructor that leaves the field alone. `String/TextNullness.cs` follows the strings of all files once, before a body is lowered: joined where a `null` may arrive, a string is `s ?? ""`; where none can, nothing is added; where a `null` would go to a place that takes none, a list or `StartsWith`, the module is refused ([details](../reference/optional-values.md#c-strings-that-may-be-null), #4346) |
 | `scoped` before a parameter | Nothing: only the C# compiler reads it (#3915) |
 | `"RIFF"u8` as a value, `"…"u8.ToArray()` | One constant table of the module per text (`Utf8_RIFF`, #3128), viewed where it is used; the copy is a new array, and as the value of a `static readonly` field a table by the rules for a list of constants |
 | `Convert.FromHexString(s)`, `Convert.FromBase64String(s)` | Of a constant text the bytes, as a list of constants: a `static readonly` field of one is a constant table (`String/Lowering.TextDecoders.cs`, #3134). A `static` method of the source that only hands its parameter on, `Hex("0A1B")`, is read as the call it stands for. Of any other text a call of a private function of the module that decodes it and throws `FormatException` with the message of .NET. The overloads that take a span are refused |
@@ -256,8 +258,8 @@ place of its parameter, and an argument the call leaves out is the constant of t
 compiler bound: for a virtual method, the one the static type of the receiver declares. This holds for
 methods, constructors with `this(…)` and `base(…)`, delegates and local functions. `IrFunction.Defaults`
 keeps the constants, so that C# output has the optional parameters again. A default is a number, a
-truth value, a `char`, an enum member or a string, or `null` for a nullable value, an object, an array
-or a delegate; any other, one beside an attribute such as `[CallerLineNumber]`, and named arguments
+truth value, a `char`, an enum member or a string, or `null` for a nullable value, an object, an array,
+a string or a delegate; any other, one beside an attribute such as `[CallerLineNumber]`, and named arguments
 that would change the order of effects are refused. A span or a memory whose default is `default` is an
 empty view where a call leaves it out (#3174). That is no constant `IrFunction.Defaults` could hold, so C#
 output has no default for that parameter and those before it: a caller in another file gives them.

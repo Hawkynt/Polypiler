@@ -92,7 +92,7 @@ public static class CSharpStringApi {
     new("Normalize()", "", "normalization"),
     new("string.Format", "", "string formatting"),
     new("StringBuilder", "", "a mutable string"),
-    new("null of the type string", "", "a string that is no string"),
+    new("default(T) of a type parameter that is string", "", "default of the type str, which is null"),
     new("new string[n]", "", "an array of strings without its elements, which .NET fills with null")
   ];
 

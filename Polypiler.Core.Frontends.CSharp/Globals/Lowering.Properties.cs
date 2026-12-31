@@ -9,7 +9,8 @@ using Polypiler.Core.IR;
 namespace Polypiler.Core.Frontends.CSharp;
 
 /// <summary>
-/// The static properties of the static classes, and of the classes that hold objects (#3896), that are constants (#3034): one whose getter gives a
+/// The static properties. One that computes is a function of the module, or a static method of the class it belongs to, and an
+/// automatic one is state (#4360). The others are constants (#3034), those of classes that hold objects too (#3896): one whose getter gives a
 /// constant, and a <c>ReadOnlySpan&lt;T&gt;</c> over a list of constants or a UTF-8 literal, which the C#
 /// compiler keeps as data. Each is a constant of the module, and a table of numbers used as a whole a read-only
 /// view of one (#4321). One of other elements, of which there is no view, is an array of the module then, made
@@ -39,33 +40,147 @@ internal sealed partial class Lowering {
     };
   }
 
-  /// <summary>Takes note of a static property that is a constant; any other is refused.</summary>
-  private void ConstantProperty(PropertyDeclarationSyntax property) {
+  /// <summary>What a static property is in the module.</summary>
+  private enum StaticProperty {
+
+    /// <summary>A constant, or a table of constants.</summary>
+    Constant,
+
+    /// <summary>A function that computes the value at every read.</summary>
+    Computed,
+
+    /// <summary>State: an automatic property whose value is no constant or may change.</summary>
+    Automatic,
+
+    /// <summary>One with a setter of its own, which is refused.</summary>
+    Written
+
+  }
+
+  private StaticProperty KindOf(BoundModel semantics, PropertyDeclarationSyntax property) {
+    var symbol = semantics.GetDeclaredSymbol(property)!;
+    var type = symbol.Type;
+    if (!this._givenByConstructors.Contains(symbol) && GetterValue(property) is { } value && (semantics.GetConstantValue(value) is { HasValue: true, Value: not null } && !IsNullableValue(type) || IsConstantView(semantics, type, value)))
+      return StaticProperty.Constant;
+
+    return property.AccessorList?.Accessors switch {
+      null or [{ RawKind: (int)SyntaxKind.GetAccessorDeclaration } and ({ Body: not null } or { ExpressionBody: not null })] => StaticProperty.Computed,
+      { } accessors when accessors.All(accessor => accessor is { Body: null, ExpressionBody: null }) => StaticProperty.Automatic,
+      _ => StaticProperty.Written
+    };
+  }
+
+  /// <summary>Whether a property gives a read-only view of data the compiler keeps: a UTF-8 literal, or a list of constants other than texts.</summary>
+  private static bool IsConstantView(BoundModel semantics, ITypeSymbol type, ExpressionSyntax value)
+    => type is INamedTypeSymbol { TypeArguments: [{ SpecialType: not SpecialType.System_String }] } view && ViewKind(view) == IrTypeKind.ReadOnlySpan
+      && (Utf8(value) is not null || Listed(value) is { } elements && elements.All(element => semantics.GetConstantValue(element).HasValue));
+
+  /// <summary>Takes note of the static properties of the static classes that a function computes, before anything that reads one is lowered.</summary>
+  private void FindStaticGetters(IEnumerable<(string Path, BoundModel Model, ClassDeclarationSyntax Type)> classes) {
+    foreach (var (_, semantics, type) in classes)
+      this._getters.UnionWith(type.Members.OfType<PropertyDeclarationSyntax>().Where(property => this.KindOf(semantics, property) == StaticProperty.Computed)
+        .Select(property => semantics.GetDeclaredSymbol(property)!));
+  }
+
+  /// <summary>Refuses the modifiers and attributes no static property has in the module.</summary>
+  private static void RefuseModifiers(PropertyDeclarationSyntax property, params SyntaxKind[] others) {
     foreach (var modifier in property.Modifiers)
-      if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.StaticKeyword or SyntaxKind.UnsafeKeyword))
+      if (modifier.Kind() is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.InternalKeyword or SyntaxKind.StaticKeyword or SyntaxKind.UnsafeKeyword) && !others.Contains(modifier.Kind()))
         throw new UnsupportedException(property, $"the modifier {modifier.Text} on a property");
 
     if (property.AttributeLists.SelectMany(list => list.Attributes).FirstOrDefault() is { } attribute)
       throw new UnsupportedException(attribute, $"the attribute [{attribute.Name}] on a property");
+  }
+
+  /// <summary>The body of a getter: its statements, or its expression.</summary>
+  private static (BlockSyntax? Block, ExpressionSyntax? Expression) GetterBody(PropertyDeclarationSyntax property) {
+    var getter = property.AccessorList?.Accessors[0];
+    return (getter?.Body, (property.ExpressionBody ?? getter?.ExpressionBody)?.Expression);
+  }
+
+  /// <summary>The function a static property of a static class is, under its name.</summary>
+  private IrFunction StaticGetter(PropertyDeclarationSyntax property) {
+    RefuseModifiers(property);
+    var symbol = model.GetDeclaredSymbol(property)!;
+    var (block, expression) = GetterBody(property);
+    var isPublic = symbol.DeclaredAccessibility == Accessibility.Public && (!this._qualified.ContainsKey(symbol) || this.IsShown(symbol.ContainingType));
+    return this.Function(this.BaseName(symbol), isPublic, symbol.GetMethod!, property, [], null, null, block, expression);
+  }
+
+  /// <summary>The static methods the static properties of the classes that hold objects are.</summary>
+  private readonly Dictionary<ISymbol, IrMethod> _staticGetters = new(SymbolEqualityComparer.Default);
+
+  /// <summary>A static property of a class that holds objects as what it is: a static method, a static field or a constant of the module.</summary>
+  private void ClassProperty(PropertyDeclarationSyntax property, IrClassType owner, List<IrMethod> methods, List<ISymbol> statics, MemberNames names) {
+    if (owner.Origin is not null)
+      throw new UnsupportedException(property, "a static property of a generic class");
 
     var symbol = model.GetDeclaredSymbol(property)!;
-    var value = GetterValue(property) ?? throw NotConstant(property);
+    switch (this.KindOf(model, property)) {
+      case StaticProperty.Computed:
+        this.NotHiding(symbol, property);
+        RefuseModifiers(property, SyntaxKind.ProtectedKeyword);
+        var method = new IrMethod(symbol.Name, names.Next(symbol.Name), true) { Visibility = this.VisibilityOf(symbol) };
+        methods.Add(method);
+        this._staticGetters[symbol] = method;
+        this._getters.Add(symbol);
+        var (block, expression) = GetterBody(property);
+        this.Body(owner, () => this.Function(method.Function, false, symbol.GetMethod!, property, [], null, null, block, expression));
+        break;
+      case StaticProperty.Automatic:
+        this.NotHiding(symbol, property);
+        RefuseModifiers(property, SyntaxKind.ProtectedKeyword);
+        this._staticOwners[symbol] = owner;
+        this.AutomaticProperty(property, symbol, this.ClassFieldType(symbol.Type, property.Type), true);
+        statics.Add(symbol);
+        break;
+      default:
+        this.ClassConstant(property, owner);
+        break;
+    }
+  }
+
+  /// <summary>Takes note of an automatic static property, which is a static field with another way to write it.</summary>
+  private void AutomaticProperty(PropertyDeclarationSyntax property, IPropertySymbol symbol, IrType type, bool owned) {
+    if (property.Initializer is null && symbol.SetMethod is null && !this._givenByConstructors.Contains(symbol))
+      throw new UnsupportedException(property, "a static property without a setter or a value");
+
+    this.State(property, property.Initializer?.Value, symbol, type, symbol.SetMethod is null, owned);
+  }
+
+  /// <summary>A read of a static property that computes or of a named constant of a struct, or <see langword="null"/> for any other expression.</summary>
+  private IrExpr? StaticGetterCall(ExpressionSyntax expression, IrType type) {
+    if (expression is not (IdentifierNameSyntax or MemberAccessExpressionSyntax) || model.GetSymbolInfo(expression).Symbol is not { IsStatic: true } member)
+      return null;
+
+    return this._staticGetters.TryGetValue(member, out var method) ? this.Site(new IrMethodCall(type, method, null, []) { Kind = IrMethodCallKind.Direct }, expression)
+      : this._getters.Contains(member) || this._structConstants.ContainsKey(member) ? new IrCall(this.BaseName(member), type, [])
+      : null;
+  }
+
+  /// <summary>Takes note of a static property that is a constant or state.</summary>
+  private void ConstantProperty(PropertyDeclarationSyntax property) {
+    RefuseModifiers(property);
+    var symbol = model.GetDeclaredSymbol(property)!;
+    switch (this.KindOf(model, property)) {
+      case StaticProperty.Written:
+        throw new UnsupportedException(property, "a static property with a setter of its own");
+      case StaticProperty.Automatic:
+        this.AutomaticProperty(property, symbol, this.Map(symbol.Type, property.Type), false);
+        return;
+    }
+
+    var value = GetterValue(property)!;
     var name = this.BaseName(symbol);
     if (model.GetConstantValue(value).HasValue) {
       var type = this.Map(symbol.Type, property.Type);
-      this._constants[symbol] = this.Value(value) switch {
-        IrStrConst text => IrModuleConst.OfStrings(name, type, [text.Value]),
-        IrConst number => new IrModuleConst(name, type, [number.Value]),
-        _ => throw NotConstant(property)
-      };
+      var constant = this.Value(value);
+      this._constants[symbol] = constant is IrStrConst text ? IrModuleConst.OfStrings(name, type, [text.Value]) : new IrModuleConst(name, type, [((IrConst)constant).Value]);
       return;
     }
 
-    if (symbol.Type is not INamedTypeSymbol named || ViewKind(named) != IrTypeKind.ReadOnlySpan)
-      throw NotConstant(property);
-
     var array = IrType.Array(this.ViewType(symbol.Type, property.Type)!.Element!);
-    var elements = this.Table(array, value) ?? throw NotConstant(property);
+    var elements = this.Table(array, value);
     if (!this._wholeTables.Contains(symbol)) {
       this._constants[symbol] = new IrModuleConst(name, array, [.. elements.Select(element => element.Value)]);
       return;
@@ -82,9 +197,6 @@ internal sealed partial class Lowering {
 
   /// <summary>Names a static property of a class, <c>Coder_Steps</c>, which is a constant of the module as one of a static class is.</summary>
   private void ClassConstant(PropertyDeclarationSyntax property, IrClassType owner) {
-    if (owner.Origin is not null)
-      throw new UnsupportedException(property, "a static property of a generic class");
-
     this._qualified[model.GetDeclaredSymbol(property)!] = this.Unused($"{owner.Name}_{property.Identifier.ValueText}");
     this._classConstants.Add((path, model, property));
   }
@@ -101,8 +213,6 @@ internal sealed partial class Lowering {
     }
   }
 
-  private static UnsupportedException NotConstant(PropertyDeclarationSyntax property) => new(property, "a static property that is not a constant");
-
   /// <summary>The expression a property without a setter gives: its body, the one value its getter returns, or its initializer.</summary>
   private static ExpressionSyntax? GetterValue(PropertyDeclarationSyntax property) => property switch {
     { ExpressionBody: { } arrow } => arrow.Expression,
@@ -115,16 +225,8 @@ internal sealed partial class Lowering {
     _ => null
   };
 
-  /// <summary>The elements of a table: the bytes of a UTF-8 literal, or a list of constants; <see langword="null"/> for anything else.</summary>
-  private IrConst[]? Table(IrType array, ExpressionSyntax value) {
-    if (Utf8(value) is { } bytes)
-      return [.. BytesOf(array, bytes).Arguments.Cast<IrConst>()];
-
-    if (value is not (CollectionExpressionSyntax or ArrayCreationExpressionSyntax { Initializer: not null } or ImplicitArrayCreationExpressionSyntax))
-      return null;
-
-    var elements = this.ArrayOf(array, value).Arguments;
-    return elements.All(element => element is IrConst) ? [.. elements.Cast<IrConst>()] : null;
-  }
+  /// <summary>The elements of a table: the bytes of a UTF-8 literal, or a list of constants.</summary>
+  private IrConst[] Table(IrType array, ExpressionSyntax value)
+    => [.. (Utf8(value) is { } bytes ? BytesOf(array, bytes) : this.ArrayOf(array, value)).Arguments.Cast<IrConst>()];
 
 }
