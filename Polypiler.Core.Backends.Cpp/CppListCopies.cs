@@ -28,8 +28,11 @@ internal sealed record CppSlice(IrFunction Function, IReadOnlyDictionary<IrLocal
       if (statements.SelectMany(IrTree.Nodes).Any(node => node is IrLocalRef { Local: var named } && named == declare.Local))
         statements.Insert(0, declare with { Initializer = measured.In(declare.Initializer!) });
     return this.Function with {
-      Name = name, ReturnType = view.Type, Parameters = [view, .. this.Function.Parameters.Skip(1)],
-      Locals = [.. statements.OfType<IrDeclare>().Select(declare => declare.Local)], Body = new(statements)
+      Name = name,
+      ReturnType = view.Type,
+      Parameters = [view, .. this.Function.Parameters.Skip(1)],
+      Locals = [.. statements.OfType<IrDeclare>().Select(declare => declare.Local)],
+      Body = new(statements)
     };
   }
 
