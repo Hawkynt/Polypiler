@@ -134,6 +134,16 @@ public sealed class CppWordCallTests {
     Stays(Little(), [.. Enumerable.Range(0, 4).Select(offset => Byte(new IrIntrinsic(IrIntrinsicOp.ArrayOf, _bytes, [.. At(R(_a), 0, 1, 2, 3)]), I(offset)))], "an array made for every byte");
   });
 
+  /// <summary>Where the bytes stand may take a read of its own, which a call among it may change.</summary>
+  [Test]
+  public void BytesBehindAnotherRead_AreOneLoad() => Assert.Multiple(() => {
+    const string row = "static byte[] Row(List<byte[]> rows, int n) => rows[n]; ";
+    Assert.That(Written("public static uint F(List<byte[]> rows, int n) => Little(rows[n][0], rows[n][1], rows[n][2], rows[n][3]);"), Does.Contain("ply_load_endian<std::uint32_t, true>(").And.Not.Contain("little("));
+    Assert.That(Written("public static uint F(List<byte> a) => Little(a[a.Count - 4], a[a.Count - 4 + 1], a[a.Count - 4 + 2], a[a.Count - 4 + 3]);"), Does.Contain("ply_load_endian<std::uint32_t, true>(a, ").And.Not.Contain("little("));
+    Assert.That(Written("static readonly byte[] _b = new byte[4]; public static void S(int n) => _b[n] = 1; public static uint F(int n) => Little(_b[n], _b[n + 1], _b[n + 2], _b[n + 3]);"), Does.Contain("ply_load_endian<std::uint32_t, true>(").And.Not.Contain("little("));
+    Assert.That(Written("static int _c; " + row + "static int Next() => ++_c; public static uint F(List<byte[]> rows) => Little(Row(rows, Next())[0], Row(rows, Next())[1], Row(rows, Next())[2], Row(rows, Next())[3]);"), Does.Contain("little(").And.Not.Contain("ply_load_endian"));
+  });
+
   [Test]
   public void BytesThatFillAPartOfTheResult_AreOneLoadConverted() => Assert.Multiple(() => {
     Assert.That(Of(Little(2, IrType.I32), From(R(_a), R(_n), 2)), Is.EqualTo("i32(little.u16 a[n])"));

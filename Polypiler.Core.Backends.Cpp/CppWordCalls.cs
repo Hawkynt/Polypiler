@@ -71,7 +71,7 @@ internal sealed class CppWordCalls : CppMapper {
 
     var loads = call.Arguments.Select(Loaded).ToList();
     // The IR has no value for a whole table.
-    if (loads[0] is not { Bytes: var bytes } || bytes is IrConstRef || bytes.Type.IsVolatile || !IsRepeatable(bytes) || !loads.All(load => load is { } other && IrShape.Same(other.Bytes, bytes)))
+    if (loads[0] is not { Bytes: var bytes } || bytes is IrConstRef || bytes.Type.IsVolatile || !IsRepeatable(bytes) || !loads.All(load => load is { } other && IsSame(other.Bytes, bytes)))
       return null;
 
     var positions = loads.Select(load => Split(load!.Value.Index)).ToList();
@@ -158,7 +158,13 @@ internal sealed class CppWordCalls : CppMapper {
     _ => index
   };
 
-  private static bool IsSame(IrExpr? left, IrExpr? right) => left is null || right is null ? left is null && right is null : IrShape.Same(left, right);
+  private static bool IsSame(IrExpr? left, IrExpr? right) => (left, right) switch {
+    (null, null) => true,
+    (null, _) or (_, null) => false,
+    // The shared comparison knows no statics.
+    (IrGlobalRef a, IrGlobalRef b) => ReferenceEquals(a.Global, b.Global),
+    _ => IrShape.Same(left, right)
+  };
 
   private static Position Split(IrExpr index) => index switch {
     // The numbers of 32 bits are those of an i32: a sum in a u32 wraps as one in an i32 does.
