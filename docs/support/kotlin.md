@@ -420,8 +420,9 @@ a `return`,
 `m.keys` and `m.values` read by a call as a copy in the map's order (#2797),
 `m.entries` read by a call likewise, each an entry with `key` and `value`, destructured to `(k, v)` (#4243),
 `mapValues` into a new map in the source's order (#2798),
-`map + pair` (#2799);
-keys of data classes,
+`map + pair` (#2799),
+keys of data classes, pairs and triples compared by value in maps and sets of the order of insertion (#2817);
+keys of data classes, pairs and triples in a `HashMap`/`HashSet` whose order is read,
 floating-point numbers and characters in a `HashMap`/`HashSet`,
 delegation with `by` and local delegated properties,
 `run`/`apply` and exception classes of the module are refused (PLY1600–PLY1640).
