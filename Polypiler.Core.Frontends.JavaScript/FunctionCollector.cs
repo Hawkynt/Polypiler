@@ -240,6 +240,9 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   /// <summary>The statements at the top level that do something when the module is loaded, in source order (#1365).</summary>
   public IReadOnlyList<Statement> Effects { get; private set; } = [];
 
+  /// <summary>The statement at the top level that throws whenever the module is loaded, or <see langword="null"/>: the module never finishes loading (#2822).</summary>
+  public Statement? Throwing { get; private set; }
+
   /// <summary>The function of the effects, which the module runs once when it is loaded, or <see langword="null"/> for a module without any.</summary>
   public Candidate? Initializer { get; private set; }
 
@@ -248,15 +251,17 @@ internal sealed partial class FunctionCollector(string source, List<Comment> com
   /// variable of an object or a computed value - into one function, which the module runs once when it
   /// is loaded: the registration of what it defines, as the Cipher algorithms do. A variable it declares
   /// is a local of that function. A module without variables of its own has no state such statements
-  /// could change for its functions, and they are not looked at, as before.
+  /// could change for its functions, and they are not looked at, as before, but for one that throws: such a
+  /// module never finishes loading (#2822). Nothing behind that statement runs.
   /// </summary>
   private void Initialize(Program program) {
-    if (this._globals.Count == 0)
+    this.Throwing = program.Body.FirstOrDefault(statement => statement is ThrowStatement || statement is BlockStatement { Body: var block } && block.LastOrDefault() is ThrowStatement);
+    if (this._globals.Count == 0 && this.Throwing is null)
       return;
 
     var held = this._constants.Select(constant => constant.Name).Concat(this._globals.Select(global => global.Name)).Concat(this._aliases.Keys)
       .Concat(this._enums.Select(named => named.Name)).Concat(this._candidates.Select(candidate => candidate.Owner).OfType<string>()).ToHashSet();
-    this.Effects = [.. program.Body.Where(statement => statement switch {
+    this.Effects = [.. program.Body.Where(statement => this._globals.Count > 0 ? this.Throwing is null || statement.Start <= this.Throwing.Start : statement == this.Throwing).Where(statement => statement switch {
       FunctionDeclaration or ClassDeclaration or Directive or EmptyStatement or ImportDeclaration or ExportNamedDeclaration or ExportDefaultDeclaration or ExportAllDeclaration => false,
       VariableDeclaration declaration => !declaration.Declarations.Select(declarator => declarator.Id).OfType<Identifier>().Any(id => held.Contains(id.Name)),
       // A function invoked on the spot that declares no function or class runs as the module loads: it fills a table (#2572).

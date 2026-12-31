@@ -185,6 +185,9 @@ a wrapper that assigns `module.exports` or a CommonJS file is imported with the 
 of which only what it reaches;
 what only probes the environment is folded away,
 and what a module with state does at its top level runs once when it is loaded ([module state](../reference/module-state.md)).
+A store to the `name` or the `length` of a class or a function that nothing reads throws node's `TypeError` where strict code runs it,
+at the top level when the module is loaded,
+and does nothing in a sloppy script (#2822).
 What the Cipher framework writes ([#1365](../corpus/cipher.md)):
 a function a required file declares is a helper whose parameters take what the graph passes;
 a string that may be `null` and an optional number as a field;
