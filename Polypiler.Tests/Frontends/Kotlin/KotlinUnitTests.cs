@@ -111,6 +111,7 @@ public sealed class KotlinUnitTests {
   [TestCase("fun f() {\n  println(Unit)\n}")]
   [TestCase("fun f() {\n  println(kotlin.Unit)\n}")]
   [TestCase("fun f() {\n  val xs = listOf(Unit)\n}")]
+  [TestCase("fun take(a: Unit) {}\nfun f() {\n  take(Unit)\n}")]
   public void UnitAsAValue_IsRefusedByName(string source) {
     var result = KotlinFrontend.Import("Snippet.kt", source);
     Assert.Multiple(() => {

@@ -414,7 +414,7 @@ internal sealed partial class KotlinLowerer {
     var discarded = this._discarded;
     this._discarded = expression as KCall;
     var dropping = this._dropping;
-    this._dropping = true;
+    this._dropping = expression is KName; // not what stands inside it: the argument of a dropped call is kept
     IrExpr lowered;
     try {
       lowered = this.Expression(expression, null);
