@@ -107,6 +107,8 @@ public sealed class KotlinRegexTemplatesTests {
   private const string LambdaThrowsNoMatch = Logged + "fun f(s: String): String = s.replace(Regex(\"z\")) { throw IllegalStateException(\"no\") }";
   private const string LambdaReturns = Logged + "fun f(s: String): String = s.replace(Regex(\"b\")) { return@replace \"q\" }";
   private const string ValueInOrder = "fun e(s: String): String = s\nfun f(s: String): String {\n  val p = \"${Regex.escape(s)}b\"\n  return e(s) + \"ab\".replace(Regex(p)) { \"#\" }\n}";
+  private const string OrderPatternArgument = Logged + "fun h(a: Int, r: Regex, b: Int): String = \"$a${r.containsMatchIn(\"<a.>\")}$b\"\nfun f(s: String): String = h(e(1), Regex(\"<${Regex.escape(t(s))}>\"), e(2)) + log";
+  private const string OrderChangedBetween = "fun f(s: String): String { var x = s; return \"$x${Regex.escape(x)}${\"zz\".replace(Regex(Regex.escape(\"z\"))) { x += \"b\"; x }}$x${Regex.escape(x)}\" }";
 
   // What stands before Regex.escape, or a replace with a lambda, in its expression is evaluated before it; the right side of
   // ?: and of && only where Kotlin evaluates it; a lambda that only throws has no result.
@@ -130,6 +132,8 @@ public sealed class KotlinRegexTemplatesTests {
   [TestCase(LambdaThrowsNoMatch, "ab", "ab", TestName = "LambdaThrowsNoMatch")]
   [TestCase(LambdaReturns, "ab", "aq", TestName = "LambdaReturns")]
   [TestCase(ValueInOrder, "a", "a#", TestName = "ValueInOrder")]
+  [TestCase(OrderPatternArgument, "a.", "1true2e1;a.;e2;", TestName = "OrderPatternArgument")]
+  [TestCase(OrderChangedBetween, "a", "a\\Qa\\Eababbabb\\Qabb\\E", TestName = "OrderChangedBetween")]
   public void APatternAndALambda_RunWhereKotlinRunsThem(string source, string text, string expected)
     => Assert.That(Run(source, text), Is.EqualTo(expected));
 
