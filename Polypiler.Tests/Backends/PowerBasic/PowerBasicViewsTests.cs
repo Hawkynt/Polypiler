@@ -128,12 +128,36 @@ public sealed class PowerBasicViewsTests {
     Assert.That(PowerBasicViews.Run(fill), Is.SameAs(fill));
   }
 
+  /// <summary>
+  /// #3781: <c>state[i].slice()</c> - an array of a part of an element of a list of arrays is a new array the part is
+  /// copied into; the element is held first, so that its index is computed once and before the part's bounds.
+  /// </summary>
+  [Test]
+  public void ArrayOfAPartOfAnElement_IsANewArray_ItsIndexComputedOnce() {
+    var listType = IrType.List(_bytes);
+    var (rows, i) = (new IrLocal("rows", listType), new IrLocal("i", IrType.I32));
+    IrModule Made(IrExpr index) => Module(_bytes, [rows, i], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ViewToArray, _bytes, [View(new IrCollection(IrCollectionOp.ListGet, _bytes, [new IrLocalRef(rows), index]), I32(1))])));
+    var named = PowerBasicViews.Run(Made(new IrLocalRef(i)));
+    Assert.That(Nodes(named).OfType<IrIntrinsic>().Select(intrinsic => intrinsic.Op), Has.Member(IrIntrinsicOp.ArrayCopy).And.No.Member(IrIntrinsicOp.ViewOf));
+    Assert.That(PowerBasicEmitter.Check(IrBlockValues.Lower(named, IrBlockValueForms.None), PowerBasicProfile.Default), Is.Empty);
+
+    var computed = PowerBasicViews.Run(Made(new IrBinary(IrBinaryOp.Add, new IrLocalRef(i), I32(1))));
+    var first = Nodes(computed).OfType<IrDeclare>().First();
+    Assert.That(first.Local.Name, Does.StartWith("pvheld"));
+    Assert.That(Nodes(computed).OfType<IrBinary>().Count(binary => binary.Op == IrBinaryOp.Add && binary.Left is IrLocalRef { Local.Name: "i" }), Is.EqualTo(1), "the index is computed once");
+    Assert.That(PowerBasicEmitter.Check(IrBlockValues.Lower(computed, IrBlockValueForms.None), PowerBasicProfile.Default), Is.Empty);
+
+    var element = new IrArrayLoad(new IrLocalRef(new IrLocal("table", IrType.Array(_bytes))), I32(0));
+    var ofArray = Module(_bytes, [], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ViewToArray, _bytes, [View(element)])));
+    Assert.That(Nodes(PowerBasicViews.Run(ofArray)).OfType<IrIntrinsic>().Select(intrinsic => intrinsic.Op), Has.Member(IrIntrinsicOp.ArrayCopy), "an element of an array of arrays too");
+  }
+
   [Test]
   public void ViewOfAValueThatIsNoName_OrInALambda_OrOfLongBounds_Stays() {
     var a = new IrLocal("a", _bytes);
     var made = new IrNewArray(_bytes, I32(3));
-    var unnamed = Module(_bytes, [a], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ViewToArray, _bytes, [View(made)])));
-    Assert.That(PowerBasicViews.Run(unnamed), Is.SameAs(unnamed));
+    var unnamed = Module(IrType.Void, [a], new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewFill, IrType.Void, [View(made), new IrConst(IrType.U8, 0)])));
+    Assert.That(PowerBasicViews.Run(unnamed), Is.SameAs(unnamed), "a fill of a view of no name");
     var wide = Module(_bytes, [a], new IrReturn(new IrIntrinsic(IrIntrinsicOp.ViewToArray, _bytes, [View(new IrLocalRef(a), new IrConst(IrType.I64, 1))])));
     Assert.That(PowerBasicViews.Run(wide), Is.SameAs(wide));
     var lambda = new IrLambda(IrType.Function(IrType.Void), [a], [], [], new IrBlock([new IrExprStmt(new IrIntrinsic(IrIntrinsicOp.ViewFill, IrType.Void, [View(new IrLocalRef(a)), new IrConst(IrType.U8, 0)]))]));

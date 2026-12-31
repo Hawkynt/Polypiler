@@ -57,10 +57,29 @@ Feature: C++ keeps a small array of a function in its frame
       | cpp/cpp23 |
 
   Scenario: A function a function value leads back to keeps its arrays on the heap
-    Given the C# class body "static System.Func<int, uint> Back() => x => x > 0 ? F(x - 1) : 1u; public static uint F(int i) { var a = new uint[2]; a[1] = (uint)i + 40u; return Back()(i) + a[1]; }"
+    Given the C# class body "static System.Func<int, uint> Back() => x => x > 0 ? F(x - 1) : 1u; public static uint F(int i) { var a = new uint[7]; a[1] = (uint)i + 40u; return Back()(i) + a[1]; }"
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "std::array"
     And the program prints "124" for 2
+
+  Scenario Outline: A function that calls itself keeps an array no larger than a vector in its frame
+    Given the C# class body "static uint[] Split(uint x) { var r = new uint[<n>]; r[0] = x >> 4; r[1] = x & 15u; return r; } public static uint F(int i) { var s = Split((uint)i + 40u); return i > 0 ? F(i - 1) + s[1] : s[0]; }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "std::array<std::uint32_t, <n>> s = split("
+    And the C++ does not contain "std::vector"
+    And the program prints "21" for 2
+
+    Examples:
+      | profile   | n |
+      | cpp/cpp17 | 2 |
+      | cpp/cpp20 | 6 |
+      | cpp/cpp23 | 6 |
+
+  Scenario: A function that calls itself keeps a larger array on the heap
+    Given the C# class body "static uint[] Split(uint x) { var r = new uint[7]; r[0] = x >> 4; r[1] = x & 15u; return r; } public static uint F(int i) { var s = Split((uint)i + 40u); return i > 0 ? F(i - 1) + s[1] : s[0]; }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "std::array"
+    And the program prints "21" for 2
 
   Scenario: A function whose array the module keeps has no copy
     Given the C# class body "public static uint[] Make(int i) { var w = new uint[4]; w[1] = (uint)i + 40u; return w; } public static uint F(int i) { var rows = new uint[1][]; rows[0] = Make(i); return rows[0][1]; }"

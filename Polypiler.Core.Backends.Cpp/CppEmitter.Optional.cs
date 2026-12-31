@@ -75,18 +75,20 @@ public static partial class CppEmitter {
     /// <summary>An expression in a place with an end of its own, which needs no parentheses around it (<see cref="CppText"/>).</summary>
     private string EmitAlone(IrExpr expression) => CppText.Alone(this.EmitExpr(expression));
 
-    /// <summary>A value nobody reads that does something (#4267): without the conversions that only change it, which g++ warns of.</summary>
+    /// <summary>A value nobody reads that does something (#4267): without the conversions that only change it, which g++ warns of. A length and an operator are warned of as well.</summary>
     private string EmitUnread(IrExpr value) {
       while (value is IrConvert { Contract: not IrConversion.Trap } conversion)
         value = conversion.Operand;
 
       var text = this.EmitAlone(value);
-      return value is IrArrayLoad && text.EndsWith(']') ? $"static_cast<void>({text})" : text;
+      var measured = value.Type.IsInteger ? CppText.Within(text, $"static_cast<{this.CppType(value.Type, inHeader: false)}>", '(') : null;
+      return measured is not null || value is IrBinary or IrUnary || value is IrArrayLoad && text.EndsWith(']') ? $"static_cast<void>({measured ?? text})" : text;
     }
 
     /// <summary>A new vector of what makes one, which is one already where it is written as the vector or as a new array (#3595).</summary>
     private static string Made(string vector, string code)
-      => CppText.Within(code, vector, '(') is not null || CppText.Within(code, vector, '{') is not null || CppText.Within(code, CppHelpers.NewArray + vector["std::vector".Length..], '(') is not null
+      => CppText.Within(code, vector, '(') is not null || CppText.Within(code, vector, '{') is not null
+        || new[] { CppHelpers.NewArray, CppHelpers.ToVector, CppHelpers.Join }.Any(maker => CppText.Within(code, maker + vector["std::vector".Length..], '(') is not null)
         ? code
         : $"{vector}({code})";
 

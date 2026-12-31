@@ -113,8 +113,8 @@ public sealed class JvmWholeViewTests {
 
   private static readonly IrLocal _bytes = L("b", IrType.Span(IrType.U8));
 
-  /// <summary><c>static int Raise(Span&lt;int&gt; p) { p[0] += 1; return p.Length; }</c>.</summary>
-  private static readonly IrFunction _raise = Function("Raise", IrType.I32, [_p], Put(_p, I(0), Add(At(_p, I(0)), I(1))), Return(Length(R(_p)))) with { IsPublic = false };
+  /// <summary><c>public static int Raise(Span&lt;int&gt; p) { p[0] += 1; return p.Length; }</c>, which others call too, so that it takes a span.</summary>
+  private static readonly IrFunction _raise = Function("Raise", IrType.I32, [_p], Put(_p, I(0), Add(At(_p, I(0)), I(1))), Return(Length(R(_p))));
 
   private static IrExprStmt Copy(IrExpr from, IrExpr to) => new(Do(IrIntrinsicOp.ViewCopy, IrType.Void, from, to));
 
@@ -208,8 +208,12 @@ public sealed class JvmWholeViewTests {
   [TestCase(OptimizationLevel.None)]
   public void Java_GivesWhatDotNetGives(OptimizationLevel level) {
     (string Name, IrStmt[] Body, Func<int, int> Expected)[] all = [.. _arrays, .. _handed];
-    var module = Legal(new("Whole", [.. all.Select(Whole), _raise]), level);
-    var output = RunHarness(JvmEmitter.Emit(module, null, new() { PackageFormat = JvmPackageFormat.Class }), $$"""
+    AssertJava(new("Whole", [.. all.Select(Whole), _raise]), all, level);
+  }
+
+  /// <summary>Runs every one of the functions with every input.</summary>
+  private static void AssertJava(IrModule module, (string Name, IrStmt[] Body, Func<int, int> Expected)[] all, OptimizationLevel level) {
+    var output = RunHarness(JvmEmitter.Emit(Legal(module, level), null, new() { PackageFormat = JvmPackageFormat.Class }), $$"""
       import java.lang.reflect.*;
       public class Harness {
         public static void main(String[] args) throws Exception {
@@ -241,6 +245,101 @@ public sealed class JvmWholeViewTests {
     } catch (OverflowException) {
       return "overflow";
     }
+  }
+
+  private static readonly IrLocal _u = L("u", _span);
+
+  /// <summary>A function only the module calls.</summary>
+  private static IrFunction Private(string name, IrType result, IrLocal[] parameters, params IrStmt[] body) => Function(name, result, parameters, body) with { IsPublic = false };
+
+  private static IrExprStmt Run(string function, params IrExpr[] arguments) => new(new IrCall(function, IrType.Void, arguments));
+
+  private static IrCall Ask(string function, params IrExpr[] arguments) => new(function, IrType.I32, arguments);
+
+  /// <summary>Functions whose every call gives them all of a new array (#4384).</summary>
+  private static readonly IrFunction[] _given = [
+    // void Round(Span<int> p) { p[0] += p[1]; }
+    Private("Round", IrType.Void, [_p], Put(_p, I(0), Add(At(_p, I(0)), At(_p, I(1))))),
+    // int Sum(ReadOnlySpan<int> r, int i) { return r[i] + r.Length; }
+    Private("Sum", IrType.I32, [_r, _i], Return(Add(At(_r, R(_i)), Length(R(_r))))),
+    // void Twice(Span<int> p) { Round(p); Round(p); }
+    Private("Twice", IrType.Void, [_p], Run("Round", R(_p)), Run("Round", R(_p))),
+    // void Down(Span<int> p, int i) { if (0 < i) { p[i] = i; Down(p, i - 1); } }
+    Private("Down", IrType.Void, [_p, _i], new IrIf(Less(I(0), R(_i)), Block(Put(_p, R(_i), R(_i)), Run("Down", R(_p), Bin(IrBinaryOp.Subtract, R(_i), I(1)))), null)),
+    // int Other(Span<int> p, int i) { p = stackalloc int[2]; p[1] = 5; return p[i]; }
+    Private("Other", IrType.I32, [_p, _i], new IrAssign(_p, Stack(I(2))), Put(_p, I(1), I(5)), Return(At(_p, R(_i)))),
+    // int Tail(Span<int> p, int i) { p.Fill(3); var s = p[i..]; return s.Length + s[0]; }
+    Private("Tail", IrType.I32, [_p, _i], new IrExprStmt(Do(IrIntrinsicOp.ViewFill, IrType.Void, R(_p), I(3))), new IrDeclare(_s, Do(IrIntrinsicOp.Slice, _span, R(_p), R(_i))), Return(Add(Length(R(_s)), At(_s, I(0)))))
+  ];
+
+  /// <summary>The callers of <see cref="_given"/>, each with the C# it stands for.</summary>
+  private static readonly (string Name, IrStmt[] Body, Func<int, int> Expected)[] _callers = [
+    ("Rounds", [New(_t), Put(_t, I(0), R(_i)), Put(_t, I(1), I(7)), Run("Round", R(_t)), Run("Twice", R(_t)), Return(At(_t, I(0)))], i => unchecked(i + 21)),
+    ("OnlyHandedOn", [New(_t), Run("Down", R(_t), I(3)), Return(Ask("Sum", View(R(_t), _readOnly), R(_i)))], i => new Span<int>([0, 1, 2, 3])[i] + 4),
+    ("NewAsGiven", [Return(Ask("Sum", View(Of(4, 5), _readOnly), R(_i)))], i => new Span<int>([4, 5])[i] + 2),
+    ("StackAsGiven", [Return(Ask("Tail", Stack(I(3)), R(_i)))], i => new Span<int>([3, 3, 3])[i..].Length + new Span<int>([3, 3, 3])[i..][0]),
+    ("Assigned", [New(_t), Put(_t, I(0), I(9)), new IrDeclare(_sum, Ask("Other", R(_t), R(_i))), Return(Add(R(_sum), At(_t, I(0))))], i => new Span<int>([0, 5])[i] + 9),
+    ("DownFrom", [New(_t), Run("Down", R(_t), R(_i)), Return(At(_t, I(1)))], i => i > 3 ? throw new IndexOutOfRangeException() : i > 0 ? 1 : 0),
+    ("InALoop", [New(_t), Put(_t, I(1), R(_i)), .. Loop(I(3), Run("Round", R(_t))), Return(At(_t, I(0)))], i => unchecked(i * 3))
+  ];
+
+  private static IrModule Given() => new("Whole", [.. _callers.Select(Whole), .. _given]);
+
+  /// <summary>#4384, test design 1: no view is left but the part of an array one function asks for.</summary>
+  [Test]
+  public void AParameterGivenNewArrays_IsAnArray() {
+    var module = JvmWholeViews.Run(Given());
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    Assert.That(module.Functions.SelectMany(function => function.Parameters).Where(parameter => parameter.Type.IsView), Is.Empty);
+    Assert.That(module.Functions.SelectMany(function => IrTree.Nodes(function.Body)).OfType<IrIntrinsic>().Select(node => node.Op), Is.EqualTo(new[] { IrIntrinsicOp.ArrayOf, IrIntrinsicOp.ArrayFill, IrIntrinsicOp.ViewOf, IrIntrinsicOp.ViewLength }));
+  }
+
+  /// <summary>#4384, test design 1 and 4: an index behind the array included.</summary>
+  [TestCase(OptimizationLevel.Default)]
+  [TestCase(OptimizationLevel.None)]
+  public void Java_GivesWhatDotNetGives_ForParameters(OptimizationLevel level) => AssertJava(Given(), _callers, level);
+
+  /// <summary>Modules whose function <c>G(Span&lt;int&gt; p)</c> keeps its view, each for one reason.</summary>
+  private static IEnumerable<TestCaseData> KeptParameters() {
+    static TestCaseData Case(string name, IrModule module) => new TestCaseData(module).SetArgDisplayNames(name);
+    static IrFunction Called(params IrStmt[] body) => Private("G", IrType.I32, [_p], body);
+    static IrModule Two(IrFunction called, params IrStmt[] caller) => new("Whole", [Function("F", IrType.I32, [_i, _u], caller), called]);
+    var reads = Called(Return(At(_p, I(0))));
+    IrStmt[] calls = [New(_t), Return(Ask("G", R(_t)))];
+    var action = IrType.Function(IrType.I32);
+    yield return Case("public", Two(reads with { IsPublic = true }, calls));
+    yield return Case("given a part", Two(reads, New(_t), Return(Add(Ask("G", R(_t)), Ask("G", Do(IrIntrinsicOp.Slice, _span, R(_t), I(1)))))));
+    yield return Case("given a view of others", Two(reads, New(_t), Return(Add(Ask("G", R(_u)), Ask("G", R(_t))))));
+    yield return Case("given a read-only view of others", Two(Private("G", IrType.I32, [_r], Return(At(_r, I(0)))), New(_t), Return(Add(Ask("G", View(R(_u), _readOnly)), Ask("G", View(R(_t), _readOnly))))));
+    yield return Case("assigned a view of others", new("Whole", [Function("F", IrType.I32, [_i, _u], New(_t), Return(new IrCall("G", IrType.I32, [R(_t), R(_u)]))), Private("G", IrType.I32, [_p, _u], new IrAssign(_p, R(_u)), Return(At(_p, I(0))))]));
+    yield return Case("captured", Two(Called(new IrExprStmt(new IrLambda(action, [_p], [], [], Block(Return(At(_p, I(0)))))), Return(At(_p, I(0)))), calls));
+    yield return Case("copied too", Two(Called(Copy(R(_p), Stack(I(4))), Return(At(_p, I(0)))), calls));
+    yield return Case("never asked", Two(Called(Return(I(0))), calls));
+    yield return Case("a value", Two(reads, New(_t), new IrExprStmt(new IrFunctionRef(IrType.Function(IrType.I32, _span), "G")), Return(Ask("G", R(_t)))));
+    yield return Case("called in a closure", Two(reads, New(_t), new IrExprStmt(new IrLambda(action, [], [], [], Block(Return(Ask("G", Stack(I(2))))))), Return(Ask("G", R(_t)))));
+    yield return Case("with a value to leave out", new("Whole", [Function("F", IrType.I32, [_i], New(_t), Return(Ask("G", R(_t), I(0)))), Private("G", IrType.I32, [_p, _i], Return(At(_p, R(_i)))) with { Defaults = [I(0)] }]));
+    yield return Case("never called", Two(reads, Return(I(0))));
+    yield return Case("handed on to one that keeps it", new("Whole", [Function("F", IrType.I32, [_i, _u], New(_t), Return(Add(Ask("H", R(_t)), Ask("G", R(_u))))), reads, Private("H", IrType.I32, [_p], Return(Ask("G", R(_p))))]));
+  }
+
+  /// <summary>#4384, test design 2 and 3: all but the caller, whose own span may be an array, are as they were.</summary>
+  [TestCaseSource(nameof(KeptParameters))]
+  public void AParameterSomethingElseNeeds_StaysAView(IrModule module) {
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    var run = JvmWholeViews.Run(module);
+    Assert.That(IrVerifier.Verify(run), Is.Empty);
+    Assert.That(run.Functions.Zip(module.Functions).Skip(1).All(pair => ReferenceEquals(pair.First, pair.Second)));
+  }
+
+  /// <summary>A second parameter is decided for itself, and a caller that needs its view elsewhere has both.</summary>
+  [Test]
+  public void EachParameter_IsDecidedForItself() {
+    var called = Private("G", IrType.I32, [_p, _s], Copy(R(_p), R(_s)), Return(At(_s, I(0))));
+    var module = JvmWholeViews.Run(new("Whole", [Function("F", IrType.I32, [_i], New(_t), New(_s), Return(Add(new IrCall("G", IrType.I32, [R(_t), R(_s)]), Add(At(_t, I(0)), Ask("H", R(_t)))))), called, Private("H", IrType.I32, [_p], Return(At(_p, I(0))))]));
+    Assert.That(IrVerifier.Verify(module), Is.Empty);
+    Assert.That(module.Functions[0].Locals.Select(local => local.Type), Is.EqualTo(new[] { _array, _span, _span }));
+    Assert.That(module.Functions[1], Is.SameAs(called));
+    Assert.That(module.Functions[2].Parameters[0].Type, Is.EqualTo(_array));
   }
 
   private static readonly IrType[] _elements = [IrType.I8, IrType.U8, IrType.I16, IrType.U16, IrType.I32, IrType.U32, IrType.I64, IrType.U64, IrType.F32, IrType.F64];

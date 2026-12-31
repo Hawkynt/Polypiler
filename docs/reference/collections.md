@@ -31,8 +31,12 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
   with `UnsupportedOperation`. A checked loop traps after any insertion, removal or clear. The
   interpreter and the C# backend keep this order; every other backend refuses a module that has it.
 - **Key equality**, one rule for both orders: integers and truth values by value, strings by code
-  unit, class references by identity, floating-point numbers by `Equals` - every NaN equals every
-  NaN, `+0` equals `-0`. Inserting a key equal to a present one keeps the **present key** and
+  unit, class references by identity - but an object of a class with a value equality
+  (`IrClassType.Equality`, a Kotlin data class, pair or triple, #2817) by that equality, hashed by the
+  class's `Hash` or its `EqualityFields`, also where the key type is a base class or an interface of it - floating-point numbers by `Equals` - every NaN equals every
+  NaN, `+0` equals `-0`. A map or a set keyed by value is written by the C# backend, whose `Dictionary`
+  and `HashSet` call the class's `Equals` and `GetHashCode`; every other backend refuses it, as it refuses
+  `JavaHash` (`IrCollections.CSharpOnlyKeyed`). Inserting a key equal to a present one keeps the **present key** and
   replaces the value. The JavaScript frontend inserts a floating-point key as `k + 0`, which is how
   a `Map` stores `-0` as `+0`.
 - **Enumeration** (`IrForEachCollection(collection, mode, element, value, body)`; the element of a

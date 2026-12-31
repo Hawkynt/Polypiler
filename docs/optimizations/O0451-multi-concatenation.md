@@ -71,6 +71,11 @@ Strings are still to come. For arrays of numbers the C++ backend does it at the 
 before. A part behind the first one that may write anything ends the tree, as the elements in front of it would be
 read too late.
 
+Where a part is a list, the frontends append each part to a new list and copy that where an array is needed.
+Such a chain is the same join ([#4385](https://github.com/Hawkynt/Polypiler/issues/4385)):
+`std::make_shared<std::vector<std::uint8_t>>(ply_join<std::uint8_t>(*right, *left))`. A list that was there before the
+chain is still appended to.
+
 ## Interactions with other passes
 
 runs in phase `optimize` after `OPT-STR-CONCATFOLD` and `OPT-STR-EMPTYOPERAND` and after `OPT-STR-BUILDER` (a loop-carried chain must be seen by the builder rule first — the interaction PB-Compiler found the hard way); the legalizer picks the target form or the `pairwise` alternative.

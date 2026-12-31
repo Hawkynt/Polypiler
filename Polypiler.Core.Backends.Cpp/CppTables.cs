@@ -77,7 +77,10 @@ internal sealed class CppTables {
 
   private void AddVariables(IrFunction function, IReadOnlyList<IrExpr> nodes) {
     var statements = nodes.OfType<IrLambda>().Select(lambda => lambda.Body).Prepend(function.Body).SelectMany(Statements).ToList();
-    var candidates = statements.OfType<IrDeclare>().Where(declare => Elements(declare.Initializer) is not null).Select(declare => declare.Local).ToHashSet();
+    var declared = statements.OfType<IrDeclare>().ToLookup(declare => Elements(declare.Initializer) is not null, declare => declare.Local);
+    var candidates = declared[true].ToHashSet();
+    // Tables of one name in blocks beside each other are told apart by nothing here: each of them has to be one, and the shortest counts.
+    candidates.ExceptWith(declared[false]);
     if (candidates.Count == 0)
       return;
 
@@ -88,8 +91,7 @@ internal sealed class CppTables {
     uses.Add(nodes);
     foreach (var local in candidates)
       if (uses.OnlyRead(local))
-        // Tables of one name in blocks beside each other are told apart by nothing here: the shortest counts.
-        this._ofFunctions[(function.Name, local)] = statements.OfType<IrDeclare>().Where(declare => declare.Local.Equals(local)).Min(declare => Elements(declare.Initializer)?.Count ?? 0);
+        this._ofFunctions[(function.Name, local)] = statements.OfType<IrDeclare>().Where(declare => declare.Local.Equals(local)).Min(declare => Elements(declare.Initializer)!.Count);
   }
 
   /// <summary>The statements of a block and of the blocks in it, those of a lambda aside.</summary>

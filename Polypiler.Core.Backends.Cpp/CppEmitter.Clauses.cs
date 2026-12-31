@@ -55,6 +55,9 @@ public static partial class CppEmitter {
 
     /// <summary>The code of a helper, whose throws are those of the classes of the module.</summary>
     private string HelperCode(string helper) {
+      if (helper == CppHelpers.PlyVariant)
+        return this.VariantCode();
+
       var code = CppHelpers.Get(helper, this._isWide).Code;
       if (this._libraryNames.Count == 0)
         return code;

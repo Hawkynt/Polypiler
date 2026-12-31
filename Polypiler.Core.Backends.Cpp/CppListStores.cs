@@ -321,6 +321,8 @@ internal sealed partial class CppListStores {
         // Any other step is one of an element, which is no part of what is known.
         if (step.Target is IrLocalRef stepped)
           changes.Locals.Add(stepped.Local);
+        else if (step.Target is IrGlobalRef { Global.Name: var counted })
+          changes.Globals.Add(counted);
 
         break;
       case IrCollection operation:

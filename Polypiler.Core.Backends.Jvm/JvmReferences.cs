@@ -12,19 +12,25 @@ namespace Polypiler.Core.Backends.Jvm;
 /// <c>static void Mix(long[] a, int aAt, long[] b, int bAt)</c>, where
 /// every call passes it something an array can hold: an element as its array and its index, a variable as the one
 /// element of an array it lives in, a value passed <c>in</c> as an array of its own. Nothing is boxed and no closure is
-/// made, and two references to one place see each other's writes. Every other one is the accessor box of
-/// <see cref="ReferenceLegalization.Accessors"/>.
+/// made, and two references to one place see each other's writes. A span is in an object (<see cref="JvmSpanReferences"/>).
+/// Every other one is the accessor box of <see cref="ReferenceLegalization.Accessors"/>.
 /// </summary>
 internal static class JvmReferences {
 
   /// <summary>The module without references.</summary>
   /// <param name="module">The module.</param>
-  /// <returns>The lowered module; the module itself when it has no reference or the verifier rejects it.</returns>
+  /// <returns>
+  /// The lowered module; the module itself when it has no reference, and where the verifier rejects it or a span has no
+  /// lowering, which the check then refuses.
+  /// </returns>
   public static IrModule Lower(IrModule module) {
     if (IrReferences.Of(module).Count == 0 || IrVerifier.Verify(module).Count > 0)
       return module;
 
-    module = ReferenceLegalization.PlaceForm(module);
+    if (JvmSpanReferences.Lower(ReferenceLegalization.PlaceForm(module)) is not { } placed)
+      return module;
+
+    module = placed;
     var elements = Elements(module);
     if (elements.Count > 0) {
       var functions = module.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal);
@@ -72,7 +78,7 @@ internal static class JvmReferences {
     => !type.IsVolatile && (type.IsNumeric || type.Representation == IrType.Bool || type.IsObject || type.IsArray);
 
   /// <summary>Every statement of a function, those of its lambdas and of the blocks in its expressions included.</summary>
-  private static IEnumerable<IrStmt> Statements(IrStmt statement)
+  internal static IEnumerable<IrStmt> Statements(IrStmt statement)
     => IrTree.Expressions(statement).SelectMany(IrTree.Nodes).SelectMany(node => node switch {
       IrLambda lambda => Statements(lambda.Body),
       IrBlockValue block => Statements(block.Body),
