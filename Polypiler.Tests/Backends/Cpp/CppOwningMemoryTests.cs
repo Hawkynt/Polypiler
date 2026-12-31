@@ -18,8 +18,8 @@ public sealed class CppOwningMemoryTests {
   private static string Emitted(string members, string end = ".cpp")
     => CppEmitter.Emit(Module(members, CppProfile.Cpp20), CppProfile.Cpp20).Single(file => file.Path.EndsWith(end, StringComparison.Ordinal)).Content;
 
-  [TestCase("public static int F(int n) { Memory<byte> m = Make(n); return Sum(m.Span); }", "PlyMemory<std::uint8_t> m = PlyMemory<std::uint8_t>(make(n));", TestName = "a memory of what a call returns")]
-  [TestCase("public static int F(int n) { ReadOnlyMemory<byte> m = Make(n).AsMemory(1, 2); return Sum(m.Span); }", "ply_view_slice(PlyMemory<const std::uint8_t>(make(n)), 1, 2)", TestName = "a memory of a part")]
+  [TestCase("public static int F(int n) { Memory<byte> m = Make(n); return Sum(m.Span); }", "PlyMemory<std::uint8_t> m = PlyMemory<std::uint8_t>(std::make_shared<std::vector<std::uint8_t>>(make(n)));", TestName = "a memory of what a call returns")]
+  [TestCase("public static int F(int n) { ReadOnlyMemory<byte> m = Make(n).AsMemory(1, 2); return Sum(m.Span); }", "ply_view_slice(PlyMemory<const std::uint8_t>(std::make_shared<std::vector<std::uint8_t>>(make(n))), 1, 2)", TestName = "a memory of a part")]
   [TestCase("public static int F(byte[] a) { Memory<byte> m = a; return Sum(m.Span); }", "f(const std::shared_ptr<std::vector<std::uint8_t>>& a)", TestName = "a memory of a parameter")]
   [TestCase("static int G(ReadOnlyMemory<byte> m) => m.Length; public static int F(byte[] a) => G(a);", "static std::int32_t g(const PlyMemory<const std::uint8_t>&);", TestName = "a memory passed")]
   [TestCase("public static int F(int n) { Memory<byte> m = Make(n); var s = m.Span; m = Make(2); return Sum(s) + m.Length; }", "PlyMemory<std::uint8_t> s_array = m;", TestName = "a span of a memory written later")]

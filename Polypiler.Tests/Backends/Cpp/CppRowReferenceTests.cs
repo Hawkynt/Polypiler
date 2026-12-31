@@ -121,7 +121,7 @@ public sealed class CppRowReferenceTests {
   [Test, Category("Slow")]
   public void ANameOfASharedRow_IsAReferenceToItsPointer([Values] CppStandard standard) {
     var source = BehindTheHelpers(Check(Pointers, standard));
-    Assert.That(source, Does.Match(@"const auto& t = ply_at\(r, k\w*\);").And.Match(@"ply_at\(\*t, j\w*\) \+= ").And.Contain("t->push_back("));
+    Assert.That(source, Does.Match(@"const auto& t = r\[k\w*\];").And.Match(@"\(\*t\)\[j\w*\] \+= ").And.Contain("t->push_back("));
   }
 
   [Test, Category("Slow")]

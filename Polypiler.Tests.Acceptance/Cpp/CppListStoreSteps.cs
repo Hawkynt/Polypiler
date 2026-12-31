@@ -44,7 +44,8 @@ public sealed class CppListStoreSteps : IDisposable {
     new RequiresToolchainAttribute("gcc").Check(Environment.GetEnvironmentVariable(ToolchainLocator.RequireVariable));
     var (main, program) = (Path.Combine(this._folder, "out", "main.cpp"), Path.Combine(this._folder, "main"));
     File.WriteAllText(main, $"#include \"stores.hpp\"\n#include <iostream>\n\nint main() {{\n  std::cout << stores::f({one}) << ' ' << stores::f({other});\n}}\n");
-    var built = new ProcessRunner().Run(["g++", this._standard, "-O2", "-Wall", "-Wextra", "-Werror", "-o", program, main, this.Source], TimeSpan.FromMinutes(2));
+    // g++ 16 takes the vector of a loop with a counter of 32 bits, inlined at -O2, for a pointer that did not come from new.
+    var built = new ProcessRunner().Run(["g++", this._standard, "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-free-nonheap-object", "-o", program, main, this.Source], TimeSpan.FromMinutes(2));
     Assert.That(built.ExitCode, Is.Zero, built.StandardError);
     var run = new ProcessRunner().Run([program], TimeSpan.FromMinutes(1));
     Assert.That((run.ExitCode, run.StandardOutput), Is.EqualTo((0, $"{first} {second}")));

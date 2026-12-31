@@ -26,7 +26,7 @@ Feature: C++ computes whole numbers with integers
     Given the whole-number module "const B = [3, 1, 4]; export function f(n) { return B[(n | 0) + 1]; }"
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
     Then "f" of the whole-number C++ gives 1 for 0 and 4 for 1
-    And "f" of the whole-number C++ throws "integer overflow" for 2147483647
+    And "f" of the whole-number C++ throws "index out of range" for 2147483647
 
   Scenario: The pass is switched off
     Given the whole-number module "const B = [3, 1, 4, 1]; export function f(n) { return B[(n & 1) * 2 + 1]; }"
@@ -199,6 +199,26 @@ Feature: C++ computes whole numbers with integers
       | cpp/cpp20 |
       | cpp/cpp23 |
 
+  Scenario Outline: The count of a block filled from a list is an integer
+    Given the whole-number module "class Absorber { /** @param {int32} size */ constructor(size) { if (!(size > 0)) throw new Error('size'); /** @type {int32} */ this._size = size; /** @type {uint8[]} */ this._held = new Array(64).fill(0); this._pending = 0; } /** @param {uint8[]} data */ absorb(data) { const size = this._size; const total = data.length; let offset = 0; while (offset < total) { if (this._pending === size) this._pending = 0; const take = Math.min(size - this._pending, total - offset); for (let i = 0; i < take; i++) this._held[this._pending + i] = data[offset + i]; this._pending += take; offset += take; } } clear() { this._pending = 0; } count() { return this._pending * 100 + this._held[1]; } } /** @param {int32} n */ export function f(n) { const d = []; for (let i = 0; i < n; ++i) d.push((i * 3) & 255); const a = new Absorber(8); a.absorb(d); return a.count() | 0; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ does not contain "double offset"
+    And the whole-number C++ does not contain "ply_fmin"
+    And the whole-number C++ contains "for (std::int32_t i = 0; i < take; ++i)"
+    And "f" of the whole-number C++ gives 503 for 5 and 351 for 19
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A call that may empty the block keeps its count a double
+    Given the whole-number module "class Absorber { /** @param {int32} size */ constructor(size) { if (!(size > 0)) throw new Error('size'); /** @type {int32} */ this._size = size; /** @type {uint8[]} */ this._held = new Array(64).fill(0); this._pending = 0; } /** @param {uint8[]} data */ absorb(data) { const size = this._size; const total = data.length; let offset = 0; while (offset < total) { if (this._pending === size) this._pending = 0; const take = Math.min(size - this._pending, total - offset); for (let i = 0; i < take; i++) this._held[this._pending + i] = data[offset + i]; if (offset === 1000) this.clear(); this._pending += take; offset += take; } } clear() { this._pending = 0; } count() { return this._pending * 100 + this._held[1]; } } /** @param {int32} n */ export function f(n) { const d = []; for (let i = 0; i < n; ++i) d.push((i * 3) & 255); const a = new Absorber(8); a.absorb(d); return a.count() | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "double offset"
+    And "f" of the whole-number C++ gives 503 for 5 and 351 for 19
+
   Scenario: The count of a block whose size may be negative stays a double
     Given the whole-number module "class Absorber { /** @param {int32} size */ constructor(size) { /** @type {int32} */ this._size = size; /** @type {uint8[]} */ this._held = new Array(64).fill(0); this._pending = 0; } /** @param {uint8[]} data */ absorb(data) { const size = this._size; const total = data.length; let offset = 0; while (offset < total) { if (this._pending === size) this._pending = 0; const take = Math.min(size - this._pending, total - offset); for (let i = 0; i < take; i++) this._held[this._pending + i] = data[offset + i]; this._pending += take; offset += take; } } count() { return this._pending; } } /** @param {int32} n */ export function f(n) { const a = new Absorber(8); a.absorb(new Uint8Array(n)); return a.count() | 0; }"
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
@@ -223,3 +243,44 @@ Feature: C++ computes whole numbers with integers
     When the whole-number module is translated to C++ with "--profile cpp/cpp20"
     Then the whole-number C++ contains "std::max<std::int32_t>("
     And "f" of the whole-number C++ gives 0 for 3 and 0 for 9
+
+  Scenario Outline: A remainder and a quotient read as doubles are ones of integers
+    Given the whole-number module "/** @param {int32} n */ export function f(n) { let s = 0; for (let i = 0; i < 300; i++) s += (i % 251) / 4 + Math.floor(i / 7); return Math.floor(s * n) | 0; }"
+    When the whole-number module is translated to C++ with "--profile <profile>"
+    Then the whole-number C++ contains "static_cast<double>(i % 251)"
+    And the whole-number C++ contains "static_cast<double>(i / 7)"
+    And the whole-number C++ does not contain "std::fmod(static_cast<double>"
+    And "f" of the whole-number C++ gives 14416 for 1 and 43250 for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A quotient in a variable is an integer
+    Given the whole-number module "const T = [3, 1, 4, 1, 5, 9, 2, 6]; /** @param {int32} n */ export function f(n) { let s = 0; for (let i = 0; i < 25; i++) { const y = Math.floor(i / 5); s = (s * 3 + T[(y + 5 * ((2 * i + 3 * y) % 5)) % 8] + n) | 0; } return s; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::int32_t y = i / 5"
+    And the whole-number C++ does not contain "std::floor"
+    And the whole-number C++ does not contain "std::fmod(static_cast<double>"
+    And "f" of the whole-number C++ gives -217501063 for 1 and 159904390 for -2
+
+  Scenario: A quotient of a number that may be below zero is rounded down
+    Given the whole-number module "/** @param {int32} n */ export function f(n) { return Math.floor((Math.floor(n / 7) / 4) * 100) | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::floor(static_cast<double>(n) / 7.0)"
+    And "f" of the whole-number C++ gives -25 for -1 and 100 for 30
+
+  Scenario: A remainder read as a double by a number that may be 0 stays one
+    Given the whole-number module "/** @param {int32} n */ export function f(n) { const r = (9 % n) / 2; return r !== r ? -1 : Math.floor(r * 10) | 0; }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ contains "std::fmod(9.0, "
+    And "f" of the whole-number C++ gives -1 for 0 and 20 for 5
+
+  Scenario: The truth of a remainder is a test of an integer
+    Given the whole-number module "function g(t) { return (t.length % 2 ? '0' + t : t).length; } /** @param {int32} n */ export function f(n) { return g('abcdef'.slice(n)); }"
+    When the whole-number module is translated to C++ with "--profile cpp/cpp20"
+    Then the whole-number C++ does not contain "std::fabs"
+    And the whole-number C++ does not contain "std::fmod"
+    And "f" of the whole-number C++ gives 6 for 0 and 6 for 1
