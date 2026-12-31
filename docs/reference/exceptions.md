@@ -427,6 +427,8 @@ The classes of `std` are fewer than those of the IR and derive from each other i
 is thrown for three library classes and `std::logic_error` is above most others (#4139). A library class a clause, a test
 or a cast asks for is therefore a class of the module, `class KeyNotFoundException : public std::out_of_range`, which the
 operations throw as well; the caller of the module still catches the class of `std`. A module that asks for none has none.
+A number read or written outside of a view is then an `ArgumentOutOfRangeException`, by `ply_load_view` and `ply_store_view`, and an
+element outside of it an `IndexOutOfRangeException` (#4694).
 `OverflowException`, `DivideByZeroException` and `InvalidCastException` have a class of `std` each and keep it.
 
 | IR | C++ |
