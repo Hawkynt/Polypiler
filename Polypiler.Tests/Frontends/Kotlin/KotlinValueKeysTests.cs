@@ -67,4 +67,71 @@ public sealed class KotlinValueKeysTests {
   [TestCase("class Q(val a: Int) {\n  override fun equals(other: Any?): Boolean = other is Q && other.a == a\n  override fun hashCode(): Int = a\n}\nfun f(a: Int): Int = setOf(Q(a), Q(1)).size", "which Kotlin compares by equals and hashCode")]
   public void TheOutOfScopeKeys_AreRefusedByName(string source, string message)
     => Assert.That(Messages(source), Does.Contain(message));
+
+  private const string Shapes = "sealed interface Sh\ndata class Ci(val r: Int) : Sh\ndata class Sq(val s: Int) : Sh\ndata object No : Sh\nopen class Ba(val t: Int)\ndata class De(val k: Int) : Ba(k)\n";
+
+  // Properties and keys whose equality is more than one of numbers: the outcomes of kotlinc 2.4.21.
+  // A range by its ends, an empty one like another; a list of ranges; a pair of one; a type above data classes as the key.
+  [TestCase("data class R(val r: IntRange)\nfun f(a: Int): String = \"${setOf(R(1..a), R(1..2), R(1..3), R(5..1), R(IntRange.EMPTY)).size} ${R(1..a) in setOf(R(1..2))}\"", 2, "3 true")]
+  [TestCase("data class R(val r: LongRange?)\nfun f(a: Int): String = \"${setOf(R(1L..2L), R(1L..2L), R(null), R(null)).size + a}\"", 0, "2")]
+  [TestCase("data class R(val r: List<IntRange>)\nfun f(a: Int): String = \"${setOf(R(listOf(1..a)), R(listOf(1..2)), R(listOf(1..3))).size}\"", 2, "2")]
+  [TestCase("fun f(a: Int): String = \"${mutableMapOf(Pair(1..2, \"x\") to 3)[Pair(1..a, \"x\")]}\"", 2, "3")]
+  [TestCase("fun f(a: Int): String = \"${mutableMapOf(Pair(1..2, \"x\") to 3)[Pair(1..a, \"x\")]}\"", 3, "null")]
+  [TestCase("fun f(a: Int): String = \"${setOf(Pair(mapOf(a to \"x\"), 1), Pair(mapOf(1 to \"x\"), 1)).size}\"", 1, "1")]
+  [TestCase("fun f(a: Int): String = \"${setOf(Pair(mapOf(a to \"x\"), 1), Pair(mapOf(1 to \"x\"), 1)).size}\"", 2, "2")]
+  [TestCase("data class N(val a: Int?, val s: String?)\nfun f(a: Int): String = \"${setOf(N(null, null), N(null, null), N(a, null), N(null, \"\"), N(0, null)).size}\"", 0, "3")]
+  [TestCase("data class M(var a: Int)\nfun f(a: Int): String {\n  val k = M(1)\n  val m = mutableMapOf(k to 1)\n  k.a = a\n  return \"${m[k]} ${m[M(1)]} ${m[M(a)]} ${m.size}\"\n}", 2, "null null null 1")]
+  [TestCase(Shapes + "fun f(a: Int): String {\n  val s = setOf<Sh>(Ci(1), Ci(a), Sq(1), No, No)\n  return \"${s.size} ${Ci(a) in s} ${Sq(2) in s} ${No in s}\"\n}", 1, "3 true false true")]
+  [TestCase(Shapes + "fun f(a: Int): String {\n  val m = mutableMapOf<Sh, Int>()\n  m[Ci(1)] = 1\n  m[Ci(a)] = 2\n  m[Sq(1)] = 3\n  return \"${m.size} ${m[Ci(1)]} ${m[Sq(1)]} ${m[Sq(4)]}\"\n}", 1, "2 2 3 null")]
+  [TestCase(Shapes + "fun f(a: Int): String = \"${setOf<Ba>(De(1), De(a), Ba(1)).size} ${listOf<Ba>(De(1), De(a)).distinct().size}\"", 1, "2 1")]
+  public void TheKeysOfOtherTypes_AreKotlins(string source, int a, string expected) {
+    var module = Import(source);
+    Assert.Multiple(() => {
+      Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [a])), Is.EqualTo(expected));
+      var text = LegalizedCSharp.Emit(module, CSharpProfile.Default)[0].Content;
+      Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, [a]), Is.EqualTo(expected), text);
+    });
+  }
+
+  // distinct() of data classes compares by a loop of the module, which every backend writes.
+  [TestCase("data class P(val a: Int)\nfun f(a: Int): Int = listOf(P(a), P(1), P(2)).distinct().size")]
+  [TestCase("fun f(a: Int): Int = listOf(a to 1, 1 to 1, 2 to 1).distinct().size")]
+  public void TheJavaScriptBackend_WritesDistinctOfValues(string source) {
+    var module = Import(source);
+    Assert.Multiple(() => {
+      Assert.That(PrototypeFixture.InterpretedOutcome(module, new PrototypeCall("f", [1])), Is.EqualTo("2"));
+      Assert.That(JavaScriptEmitter.Check(module, JavaScriptProfile.Default), Is.Empty);
+    });
+  }
+
+  // A key of a type above a data class is one by value too: identity would find no equal one.
+  [TestCase("setOf<Sh>(Ci(a), Ci(1)).size")]
+  [TestCase("setOf<Ba>(De(a), De(1)).size")]
+  [TestCase("listOf<Sh>(Ci(a), Ci(1)).distinct().size")]
+  public void TheJavaScriptBackend_RefusesKeysOfATypeAboveADataClass(string value)
+    => Assert.That(JavaScriptEmitter.Check(Import(Shapes + "fun f(a: Int): Int = " + value), JavaScriptProfile.Default).Select(diagnostic => diagnostic.Message),
+      Has.Some.Contains("a map or a set keyed by value"));
+
+  // What a data class's equality compares by identity where Kotlin does not makes no key: a File in a list, an object of a type
+  // above a data class, a MatchGroup; also where only a declaration names the collection, before the class has its fields.
+  [TestCase("import java.io.File\ndata class G(val g: List<File>)\nfun f(a: Int): Int = setOf(G(listOf(File(\"a\"))), G(listOf(File(\"a\")))).size")]
+  [TestCase("import java.io.File\nfun f(s: Set<G>): Int = s.size\ndata class G(val g: File)")]
+  [TestCase("import java.io.File\nclass A(val m: Map<G, Int>)\ndata class G(val g: File)")]
+  [TestCase(Shapes + "data class H(val s: Sh)\nfun f(a: Int): Int = setOf(H(Ci(a)), H(Ci(1))).size")]
+  [TestCase(Shapes + "data class H(val s: Ba?)\nfun f(s: Set<H>): Int = s.size")]
+  [TestCase("data class G(val g: MatchGroup)\nfun f(s: Set<G>): Int = s.size")]
+  [TestCase("fun f(s: Set<MatchGroup>): Int = s.size")]
+  public void AKeyComparedOtherwise_IsRefusedByName(string source)
+    => Assert.That(Messages(source), Does.Contain("which Kotlin compares by equals and hashCode"));
+
+  // The hash of a data class is no identity, so a HashSet of a type above one has the JVM's order, not one of insertion.
+  [Test]
+  public void AHashSetOfATypeAboveADataClass_WhoseOrderIsRead_IsRefused()
+    => Assert.That(Messages(Shapes + "fun f(a: Int): String = hashSetOf<Ba>(De(a), De(1)).joinToString(\",\") { \"${it.t}\" }"), Does.Contain("enumerates in the order of their hashCode"));
+
+  // A declaration that stands before the class of its key names it all the same.
+  [Test]
+  public void ADeclarationBeforeTheClassOfItsKey_IsAccepted()
+    => Assert.That(Messages("fun f(s: Set<P>, p: P): Boolean = p in s\nclass A(val m: Map<P, Int>)\ndata class P(val a: Int, val b: List<Int>)"), Is.Empty);
+
 }

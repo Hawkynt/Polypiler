@@ -155,6 +155,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this.DeclareFunctions(container);
 
     this.Implement(this._file);
+    this.CheckDeclaredKeys();
     this.DeclareSingletons(this._file);
     this.MakeSingletons();
 

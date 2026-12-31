@@ -33,7 +33,7 @@ Related: [repository README](../../README.md) · [optional values](optional-valu
 - **Key equality**, one rule for both orders: integers and truth values by value, strings by code
   unit, class references by identity - but an object of a class with a value equality
   (`IrClassType.Equality`, a Kotlin data class, pair or triple, #2817) by that equality, hashed by the
-  class's `Hash` or its `EqualityFields` - floating-point numbers by `Equals` - every NaN equals every
+  class's `Hash` or its `EqualityFields`, also where the key type is a base class or an interface of it - floating-point numbers by `Equals` - every NaN equals every
   NaN, `+0` equals `-0`. A map or a set keyed by value is written by the C# backend, whose `Dictionary`
   and `HashSet` call the class's `Equals` and `GetHashCode`; every other backend refuses it, as it refuses
   `JavaHash` (`IrCollections.CSharpOnlyKeyed`). Inserting a key equal to a present one keeps the **present key** and
