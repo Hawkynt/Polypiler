@@ -500,7 +500,7 @@ public static partial class JavaScriptFrontend {
     // Before a fold, which leaves no call of what reads an alias too early.
     ModuleState.CheckAliases(state, models, inference.Initializers, aliases,
       candidate => functions.TryGetValue(candidate, out var function) ? shapes.GetValueOrDefault(candidate, []).Prepend(function) : [], [.. functions.Values, .. shapes.Values.SelectMany(copy => copy), .. lowering.Callbacks],
-      classes.Select(owner => owner.Ir), lowering, diagnostics);
+      classes, lowering, diagnostics);
     if (diagnostics.Count > 0)
       return Refused(diagnostics);
 

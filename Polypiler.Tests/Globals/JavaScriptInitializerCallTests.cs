@@ -150,6 +150,32 @@ public sealed class JavaScriptInitializerCallTests {
     => Assert.That(Refusals($"{Virtual}class C extends A {{ /** @returns {{int32}} */ g() {{ return {read}; }} }}\n{made}let L = [5];\nexport function f() {{ return X.v; }}\n"),
       Has.Some.Contains($"an initializer that calls {function}, which reads or writes a variable of the module"));
 
+  private const string Labels = "class E { constructor() { /** @type {int32} */ this.A = 1; Object.freeze(this); } }\n"
+    + "/** @param {int32} l @returns {int32} */ function g(l) { switch (l) { case M.A: return 5; } return 6; }\n"
+    + "class B { /** @param {int32} l */ constructor(l) { /** @type {int32} */ this.v = g(l); } }\n"
+    + "class D { constructor() { /** @type {int32} */ this.v = this.g(); } /** @returns {int32} */ g() { return 1; } }\n"
+    + "class C extends D { /** @returns {int32} */ g() { return g(1); } }\n"
+    + "function Make() { return new C(); }\n";
+
+  /// <summary>
+  /// Error paths (#3839, #4129): a case label folded to its integer leaves no trace in the function, yet a constructor or an override
+  /// the initializer runs reads the object of the label, which the module declares after it.
+  /// </summary>
+  [TestCase("new B(1)", "the constructor of B")]
+  [TestCase("new C()", "the constructor of C")]
+  [TestCase("Make()", "Make")]
+  public void AConstructorThatReadsALaterLabel_IsRefused(string made, string function)
+    => Assert.That(Refusals($"{Labels}const X = {made};\nconst M = new E();\nexport function f() {{ return X.v; }}\n"),
+      Has.Some.Contains($"an initializer that calls {function}, which reads or writes a variable of the module"));
+
+  /// <summary>Boundary (#3839, #4129): the same objects made right after the object of the label.</summary>
+  [TestCase("new B(1)", 0.0, 5.0)]
+  [TestCase("new B(2)", 0.0, 6.0)]
+  [TestCase("new C()", 1.0, 6.0)]
+  [TestCase("Make()", 2.0, 7.0)]
+  public void AConstructorThatReadsAnEarlierLabel_Imports(string made, double i, double node)
+    => Assert.That(Run(Imported($"{Labels}const M = new E();\nconst X = {made};\n/** @param {{number}} i @returns {{number}} */\nexport function f(i) {{ return X.v + i; }}\n"), i), Is.EqualTo(node));
+
   /// <summary>Equivalence class (#3839): an override that reads a variable declared before the initializer, whose value then the object keeps.</summary>
   [TestCase(0.0, 23.0)]
   [TestCase(4.0, 27.0)]

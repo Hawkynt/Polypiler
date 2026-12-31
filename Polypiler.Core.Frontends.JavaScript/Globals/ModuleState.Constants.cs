@@ -48,12 +48,17 @@ internal static partial class ModuleState {
   /// function counts as a reader for what the functions within it read.
   /// </summary>
   public static void CheckAliases(IReadOnlyList<Variable> state, IReadOnlyList<FunctionModel> models, FunctionModel initializers, IReadOnlyList<ModuleAlias> aliases,
-    Func<Candidate, IEnumerable<IrFunction>> lowered, IReadOnlyList<IrFunction> functions, IEnumerable<IrClassType> classes, Lowering lowering, List<Diagnostic> diagnostics) {
+    Func<Candidate, IEnumerable<IrFunction>> lowered, IReadOnlyList<IrFunction> functions, IReadOnlyList<ClassModel> classes, Lowering lowering, List<Diagnostic> diagnostics) {
     if (aliases.Count == 0)
       return;
 
-    var overriders = Overriders(classes);
+    // The classes get their methods and the constructors they do not write only after this check: both are taken from their models (#3839).
+    var overriders = Overriders(classes.SelectMany(owner => owner.Methods.Values));
     var runs = functions.GroupBy(function => function.Name).ToDictionary(named => named.Key, named => Runs(named.SelectMany(function => IrTree.Nodes(function.Body)), overriders).ToHashSet());
+    foreach (var owner in classes)
+      if (owner is { Constructor: null, Base.Creator: { } inherited, Creator: { SkipsBase: false } creator })
+        runs.TryAdd(creator.Function, [inherited.Function]);
+
     var deferred = lowering.Deferred.ToDictionary(each => each.Variable, each => each.Value);
     var bound = models.Append(initializers).SelectMany(model => model.Bindings).ToList();
     foreach (var alias in aliases) {
@@ -113,8 +118,11 @@ internal static partial class ModuleState {
   }
 
   /// <summary>The methods that override each method, by the function of the method they override.</summary>
-  private static ILookup<string, string> Overriders(IEnumerable<IrClassType> classes)
-    => classes.SelectMany(type => type.Methods).Where(method => method.Overrides is not null).ToLookup(method => method.Overrides!.Function, method => method.Function);
+  private static ILookup<string, string> Overriders(IEnumerable<IrClassType> classes) => Overriders(classes.SelectMany(type => type.Methods));
+
+  /// <summary>The methods among some that override each method, by the function of the method they override.</summary>
+  private static ILookup<string, string> Overriders(IEnumerable<IrMethod> methods)
+    => methods.Where(method => method.Overrides is not null).ToLookup(method => method.Overrides!.Function, method => method.Function);
 
   /// <summary>The functions a set of nodes runs: those it calls, the overrides of the methods it calls, the constructors of what it makes and the functions it makes values of.</summary>
   private static IEnumerable<string> Runs(IEnumerable<IrExpr> nodes, ILookup<string, string> overriders) => nodes.SelectMany(node => node switch {
