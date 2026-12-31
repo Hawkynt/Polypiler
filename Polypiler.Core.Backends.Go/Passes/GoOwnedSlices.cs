@@ -21,16 +21,16 @@ internal sealed class GoOwnedSlices {
   /// <param name="Returned">The parameters its result may be.</param>
   /// <param name="Makes">Whether its result is a slice it has made, or one of <paramref name="Returned"/>.</param>
   /// <param name="IsQuiet">Whether it writes nothing else and calls nothing that does.</param>
-  /// <param name="Stores">Whether it may write elements somebody else has a slice of, besides those of <paramref name="Written"/>.</param>
-  internal sealed record Effect(IReadOnlySet<int> Kept, IReadOnlySet<int> Written, IReadOnlySet<int> Returned, bool Makes, bool IsQuiet, bool Stores) {
+  /// <param name="Stores">The types of the elements it may write that somebody else has a slice of, besides those of <paramref name="Written"/>: <see cref="GoStoredTypes"/>.</param>
+  internal sealed record Effect(IReadOnlySet<int> Kept, IReadOnlySet<int> Written, IReadOnlySet<int> Returned, bool Makes, bool IsQuiet, IReadOnlySet<string> Stores) {
 
-    public static Effect None { get; } = new(new HashSet<int>(), new HashSet<int>(), new HashSet<int>(), true, true, false);
+    public static Effect None { get; } = new(new HashSet<int>(), new HashSet<int>(), new HashSet<int>(), true, true, new HashSet<string>());
 
-    public bool Is(Effect other) => this.Makes == other.Makes && this.IsQuiet == other.IsQuiet && this.Stores == other.Stores && this.Kept.SetEquals(other.Kept) && this.Written.SetEquals(other.Written) && this.Returned.SetEquals(other.Returned);
+    public bool Is(Effect other) => this.Makes == other.Makes && this.IsQuiet == other.IsQuiet && this.Stores.SetEquals(other.Stores) && this.Kept.SetEquals(other.Kept) && this.Written.SetEquals(other.Written) && this.Returned.SetEquals(other.Returned);
 
     /// <summary>What a call does that is one of two, nobody knows which.</summary>
     /// <param name="other">The other call.</param>
-    public Effect Or(Effect other) => new(this.Kept.Union(other.Kept).ToHashSet(), this.Written.Union(other.Written).ToHashSet(), this.Returned.Union(other.Returned).ToHashSet(), this.Makes && other.Makes, this.IsQuiet && other.IsQuiet, this.Stores || other.Stores);
+    public Effect Or(Effect other) => new(this.Kept.Union(other.Kept).ToHashSet(), this.Written.Union(other.Written).ToHashSet(), this.Returned.Union(other.Returned).ToHashSet(), this.Makes && other.Makes, this.IsQuiet && other.IsQuiet, this.Stores.Union(other.Stores).ToHashSet(StringComparer.Ordinal));
 
   }
 
@@ -57,6 +57,8 @@ internal sealed class GoOwnedSlices {
 
   private readonly HashSet<string> _globals;
 
+  private readonly GoStoredTypes _types;
+
   /// <summary>Whether a place that is no element of a slice may be memory of one: a slice of an array in a field, the address of an element.</summary>
   private readonly bool _sharesPlaces;
 
@@ -69,6 +71,7 @@ internal sealed class GoOwnedSlices {
     foreach (var name in this._functionBodies.Keys)
       this._effects[name] = Effect.None;
 
+    this._types = new(tree);
     this._sharesPlaces = SharesPlaces(tree);
     this._members = tree.Declarations.SelectMany(GoSyntaxRewriter.DescendantsAndSelf).SelectMany(node => node switch { GoField field => field.Names, GoFuncDecl { Receiver: not null } method => [method.Name], _ => [] }).ToHashSet(StringComparer.Ordinal);
     foreach (var part in parts ?? [])
@@ -110,11 +113,11 @@ internal sealed class GoOwnedSlices {
       foreach (var node in GoSyntaxRewriter.DescendantsAndSelf(function.Body)) {
         declared.AddRange(Function.Declared(node));
         switch (node) {
-          case GoSliceExpr { Target: GoIdent { Name: var sliced } }:
-            shared.Add(sliced);
+          case GoSliceExpr { Target: var sliced } when Root(sliced) is { } name:
+            shared.Add(name);
             break;
-          case GoUnary { Op: "&", Operand: GoIdent { Name: var pointed } }:
-            shared.Add(pointed);
+          case GoUnary { Op: "&", Operand: var pointed } when Root(pointed) is { } name:
+            shared.Add(name);
             break;
           case GoIdent { Name: var read }:
             named.Add(read);
@@ -128,9 +131,26 @@ internal sealed class GoOwnedSlices {
       return new(declared, shared, named);
     }
 
+    /// <summary>The variable a place is in: <c>m</c> for <c>m[i].f</c>.</summary>
+    private static string? Root(GoExpr place) => place switch {
+      GoIdent { Name: var name } => name,
+      GoIndex { Target: var whole } => Root(whole),
+      GoSelector { Target: var whole } => Root(whole),
+      _ => null
+    };
+
   }
 
   private readonly Dictionary<GoFuncDecl, Walk> _walks = new(ReferenceEqualityComparer.Instance);
+
+  private readonly Dictionary<GoFuncDecl, GoStoredTypes.Scope> _scopes = new(ReferenceEqualityComparer.Instance);
+
+  private GoStoredTypes.Scope ScopeOf(GoFuncDecl function) {
+    if (!this._scopes.TryGetValue(function, out var scope))
+      this._scopes[function] = scope = this._types.Of(function);
+
+    return scope;
+  }
 
   private Walk WalkOf(GoFuncDecl function) {
     if (!this._walks.TryGetValue(function, out var walk))
@@ -221,7 +241,7 @@ internal sealed class GoOwnedSlices {
   /// <summary>What a method of the standard library may do with its arguments: keep and write them.</summary>
   private static Effect Foreign(GoCall call) {
     var all = Enumerable.Range(0, call.Arguments.Count).ToHashSet();
-    return new(all, all, new HashSet<int>(), false, false, false);
+    return new(all, all, new HashSet<int>(), false, false, new HashSet<string>());
   }
 
   /// <summary>A function and what its statements do with the slices its variables hold.</summary>
@@ -252,7 +272,11 @@ internal sealed class GoOwnedSlices {
 
     private bool _makes = true;
 
-    private bool _stores;
+    /// <summary>The types of the elements that are written where somebody else may have a slice of them.</summary>
+    private readonly HashSet<string> _stores = new(StringComparer.Ordinal);
+
+    /// <summary>The types of the variables.</summary>
+    private readonly GoStoredTypes.Scope _scope;
 
     /// <summary>The variables that get another value.</summary>
     private readonly HashSet<string> _changed = new(StringComparer.Ordinal);
@@ -269,7 +293,7 @@ internal sealed class GoOwnedSlices {
     private readonly IReadOnlySet<string> _shared;
 
     public Function(GoOwnedSlices package, GoFuncDecl function) {
-      this._package = package;
+      (this._package, this._scope) = (package, package.ScopeOf(function));
       this._parameters = [.. function.Signature.Parameters.SelectMany(parameter => parameter.Names)];
       foreach (var parameter in this._parameters)
         this._values[parameter] = [];
@@ -313,9 +337,27 @@ internal sealed class GoOwnedSlices {
       return new(kept, written, this.Places(this._returned), this._makes && this._results.All(result => this.Owners(result) is not null), isQuiet, this.StoresElsewhere(name => this.PlaceOf(name) >= 0 || this.IsNew(new GoIdent(name))));
     }
 
-    /// <summary>Whether elements are written that somebody else may have a slice of.</summary>
+    /// <summary>The types of the elements that are written where somebody else may have a slice of them.</summary>
     /// <param name="isKnown">Whether what is written by a name is no matter.</param>
-    private bool StoresElsewhere(Func<string, bool> isKnown) => this._stores || this._walked.Any(name => !this.IsData(name)) || this._written.Any(name => !isKnown(name) && this.Own(new GoIdent(name)) is null);
+    private HashSet<string> StoresElsewhere(Func<string, bool> isKnown) {
+      var stores = new HashSet<string>(this._stores, StringComparer.Ordinal);
+      if (this._walked.Any(name => !this.IsData(name)))
+        stores.Add(GoStoredTypes.Any);
+
+      stores.UnionWith(this._written.Select(name => new GoIdent(name)).Where(name => !isKnown(name.Name) && this.Own(name) is null).Select(this._scope.StoredInto).OfType<string>());
+      return stores;
+    }
+
+    /// <summary>A place somebody may have a slice of gets another value.</summary>
+    private void StoresAs(GoExpr place) {
+      if (this._scope.StoredAs(place) is { } stored)
+        this._stores.Add(stored);
+    }
+
+    private void Stores(bool isElsewhere) {
+      if (isElsewhere)
+        this._stores.Add(GoStoredTypes.Any);
+    }
 
     /// <summary>The <see cref="Owners"/> of a slice that is no caller's either; <see langword="null"/> for any other.</summary>
     private IReadOnlySet<string>? Own(GoExpr slice) => this.Owners(slice) is { } owners && !owners.Overlaps(this._parameters) ? owners : null;
@@ -327,7 +369,8 @@ internal sealed class GoOwnedSlices {
     /// <param name="statements">All statements that can name the variable.</param>
     /// <param name="name">The variable.</param>
     /// <param name="source">The slice.</param>
-    public bool OnlyReads(IEnumerable<GoStmt> statements, string name, GoExpr source) {
+    /// <param name="element">The type of its elements, a scalar one.</param>
+    public bool OnlyReads(IEnumerable<GoStmt> statements, string name, GoExpr source, string element) {
       var part = new Function(this);
       part.Block(statements);
       if (part._kept.Contains(name) || part._written.Contains(name) || part._returned.Contains(name))
@@ -336,7 +379,7 @@ internal sealed class GoOwnedSlices {
       // What one variable alone holds is written by its name; anything else by whoever writes what is not its own.
       return this.Own(source) is { } owners
         ? !part._changed.Overlaps(owners) && !part._written.Any(written => this.Owners(new GoIdent(written)) is { } others && others.Overlaps(owners))
-        : IsPath(source) && !part.StoresElsewhere(written => statements.Any(statement => Declarations(statement, written) > 0) && this.IsNew(new GoIdent(written)));
+        : IsPath(source) && !part.StoresElsewhere(written => statements.Any(statement => Declarations(statement, written) > 0) && this.IsNew(new GoIdent(written))).Any(stored => stored is GoStoredTypes.Any || stored == element);
     }
 
     /// <summary>Whether a slice is one the function has made, whoever has it by now.</summary>
@@ -376,7 +419,7 @@ internal sealed class GoOwnedSlices {
     }
 
     private Function(Function whole) {
-      (this._whole, this._package, this._parameters, this._receiver, this._shared, this._slices) = (whole, whole._package, whole._parameters, whole._receiver, whole._shared, whole._slices);
+      (this._whole, this._package, this._scope, this._parameters, this._receiver, this._shared, this._slices) = (whole, whole._package, whole._scope, whole._parameters, whole._receiver, whole._shared, whole._slices);
       foreach (var (name, values) in whole._values)
         this._values[name] = [.. values];
 
@@ -395,6 +438,8 @@ internal sealed class GoOwnedSlices {
           return true;
         case GoCall when IsCopy(slice, out _):
           return true;
+        case GoCall { Callee: GoIdent { Name: "new" }, Arguments: [var held] } when !this.Declares("new"):
+          return held is GoArrayType || this.Owns(held, owners, isKept);
         case GoCall call when Appended(call) is { } first:
           return this.Owns(first, owners, isKept);
         case GoStar { Operand: var pointer }:
@@ -414,7 +459,7 @@ internal sealed class GoOwnedSlices {
     }
 
     /// <summary>Whether a variable a loop walks is no function, which might do anything.</summary>
-    private bool IsData(string name) => this._data.Contains(name) || (this.IsLocal(name) && !this._parameters.Contains(name) && (this.Owners(new GoIdent(name)) is not null || (this._values[name].Count > 0 && this._values[name].All(value => value is GoInt or GoCall { Callee: GoIdent { Name: "len" or "int32" or "int64" or "int" } }))));
+    private bool IsData(string name) => this._data.Contains(name) || this._scope.IsData(name) || (this.IsLocal(name) && !this._parameters.Contains(name) && (this.Owners(new GoIdent(name)) is not null || (this._values[name].Count > 0 && this._values[name].All(value => value is GoInt or GoCall { Callee: GoIdent { Name: "len" or "int32" or "int64" or "int" } }))));
 
     #region Statements
 
@@ -516,7 +561,7 @@ internal sealed class GoOwnedSlices {
       else
         this._isQuiet &= range.Over is not (GoSelector or GoIndex or GoFuncLit);
 
-      this._stores |= range.Over is GoSelector { Name: var field } && this._package._walksFunctions.Contains(field) || range.Over is GoIndex && this._package._walksFunctions.Contains("[]");
+      this.Stores(range.Over is GoSelector { Name: var field } && this._package._walksFunctions.Contains(field) || range.Over is GoIndex && this._package._walksFunctions.Contains("[]"));
 
       this.Block(range.Body.Statements);
     }
@@ -534,7 +579,9 @@ internal sealed class GoOwnedSlices {
           if (isChanged)
             this._changed.Add(name);
 
-          this._stores |= isChanged && this._shared.Contains(name) && this.MayBeArray(name);
+          if (isChanged && this._shared.Contains(name) && this.MayBeArray(name))
+            this.StoresAs(place);
+
           break;
         case GoStar { Operand: GoIdent { Name: var pointer } } when this.IsLocal(pointer):
           this.Give(pointer, value);
@@ -564,7 +611,9 @@ internal sealed class GoOwnedSlices {
       switch (place) {
         case GoIdent { Name: var name }:
           this._isQuiet &= this.IsLocal(name);
-          this._stores |= !this.IsLocal(name) && this._package._sharesPlaces;
+          if (!this.IsLocal(name) && this._package._sharesPlaces)
+            this.StoresAs(place);
+
           break;
         case GoIndex element:
           this.Value(element, Use.Read);
@@ -573,7 +622,9 @@ internal sealed class GoOwnedSlices {
         default:
           this.Value(place, Use.Read);
           this._isQuiet = false;
-          this._stores |= this._package._sharesPlaces;
+          if (this._package._sharesPlaces)
+            this.StoresAs(place);
+
           break;
       }
     }
@@ -666,7 +717,7 @@ internal sealed class GoOwnedSlices {
 
       if (this._package.Known(call, this) is { } effect) {
         this._isQuiet &= effect.IsQuiet;
-        this._stores |= effect.Stores;
+        this._stores.UnionWith(effect.Stores);
         if (call.Callee is GoSelector { Target: var receiver })
           this.Value(receiver, Use.Kept);
 
@@ -691,6 +742,8 @@ internal sealed class GoOwnedSlices {
           this.Write(call.Arguments[0]);
           this.Values(call.Arguments, Use.Read);
           break;
+        // A conversion calls nothing; the slice may be the one it is given.
+        case GoArrayType:
         case GoIdent { Name: "panic" or "new" } builtin when !this.Declares(builtin.Name):
           this.Values(call.Arguments, Use.Kept);
           break;
@@ -718,7 +771,7 @@ internal sealed class GoOwnedSlices {
           this.Value(call.Callee, Use.Kept);
           this.Values(call.Arguments, Use.Kept);
           this._isQuiet = false;
-          this._stores = true;
+          this.Stores(true);
           break;
       }
     }
@@ -735,8 +788,17 @@ internal sealed class GoOwnedSlices {
       switch (slice) {
         case GoInt or GoFloat or GoString or GoBinary or GoCall { Callee: GoIdent { Name: "len" or "int" or "uint" or "int32" or "uint32" or "int64" or "uint64" or "float64" or "string" } }:
           break;
+        case GoIdent { Name: "nil" or "true" or "false" }:
+          break;
         case GoIdent { Name: var name }:
-          this._written.Add(name);
+          // Nobody has a slice of an array of the function that is sliced nowhere.
+          if (!this.IsLocal(name) || this._shared.Contains(name) || !this._scope.IsArray(slice))
+            this._written.Add(name);
+
+          break;
+        case GoIndex { Target: var rows } when this._scope.IsArray(slice):
+          // An array that is an element is memory of what it is an element of.
+          this.Write(rows);
           break;
         case GoStar { Operand: var pointer }:
           this.Write(pointer);
@@ -758,7 +820,9 @@ internal sealed class GoOwnedSlices {
         default:
           var isOwn = this.Owners(slice) is not null;
           this._isQuiet &= isOwn;
-          this._stores |= !isOwn;
+          if (!isOwn && this._scope.StoredInto(slice) is { } stored)
+            this._stores.Add(stored);
+
           break;
       }
     }
@@ -767,7 +831,7 @@ internal sealed class GoOwnedSlices {
     private void Unknown(GoNode code) {
       this._kept.UnionWith(GoSyntaxRewriter.Names(code));
       this._isQuiet = false;
-      this._stores = true;
+      this.Stores(true);
     }
 
     #endregion

@@ -91,7 +91,10 @@ public sealed partial class KotlinParser {
       throw new KotlinSyntaxException(exception.Reason, exception.At with { Source = source });
     }
 
-    return new KotlinParser(InSource(tokens, source)) { _aliases = aliases }.ParseFile();
+    // The text of a string holds its templates, which name one too.
+    return new KotlinParser(InSource(tokens, source)) { _aliases = aliases }.ParseFile() with {
+      NamesLinkedHashSet = tokens.Any(token => token.Text.Contains("LinkedHashSet", StringComparison.Ordinal) || token.Text.Contains("linkedSetOf", StringComparison.Ordinal))
+    };
   }
 
   /// <summary>

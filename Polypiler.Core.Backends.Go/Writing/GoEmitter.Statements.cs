@@ -121,6 +121,27 @@ public static partial class GoEmitter {
           this._read.Add(reference.Local);
         else if (node is IrLambda lambda)
           this._shared.UnionWith(lambda.Captures.Where(local => Writes(lambda.Body, local)));
+
+      this.LeaveOutCopies(function);
+    }
+
+    /// <summary>A variable read for no other than one nothing reads is one nothing reads as well (#4434): <c>k := m</c> is not written, and Go refuses <c>m</c> then.</summary>
+    private void LeaveOutCopies(IrFunction function) {
+      var copies = IrTreeStatements(function.Body).Select(statement => statement switch {
+        IrDeclare { Local: var local, Initializer: IrLocalRef read } => (Copy: local, Source: read.Local),
+        IrAssign { Local: var local, Value: IrLocalRef read } => (Copy: local, Source: read.Local),
+        _ => default
+      }).Where(pair => pair.Copy is not null).ToList();
+      if (copies.TrueForAll(pair => this._read.Contains(pair.Copy)))
+        return;
+
+      var reads = IrTree.Nodes(function.Body).OfType<IrLocalRef>().CountBy(read => read.Local).ToDictionary();
+      while (copies.FindIndex(pair => !this._read.Contains(pair.Copy)) is >= 0 and var index) {
+        var source = copies[index].Source;
+        copies.RemoveAt(index);
+        if (--reads[source] == 0)
+          this._read.Remove(source);
+      }
     }
 
     /// <summary>The Go name of a parameter or local, the same for the whole function, no name of the package and no other local's.</summary>

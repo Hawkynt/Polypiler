@@ -135,7 +135,7 @@ public sealed class KotlinCollectionsTests {
   [TestCase("fun f(): Int = listOf('a').size", "PLY1640")]
   [TestCase("fun f(a: List<Boolean?>): Int = 0", "PLY1640")]
   [TestCase("fun f(a: Set<Double>): Int = 0", "PLY1640")]
-  [TestCase("data class P(val x: Int)\nfun f(a: Set<P>): Int = 0", "PLY1640")]
+  [TestCase("class Q(val x: Int) {\n  override fun equals(other: Any?): Boolean = other is Q\n  override fun hashCode(): Int = 1\n}\nfun f(a: Int): Int = setOf(Q(a)).size", "PLY1640")]
   [TestCase("fun f(a: HashMap<Int, Int>): Int = 0", "")]
   [TestCase("fun f(): Int = HashSet<Int>().size", "")]
   [TestCase("fun f(): Int = hashMapOf<Int, Int>().size", "")]

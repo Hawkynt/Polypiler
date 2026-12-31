@@ -134,7 +134,7 @@ public sealed class EvaluationOrderTests {
     var give = Function("give", IrType.String, [word], new IrGlobalAssign(words, R(word)), new IrReturn(new IrGlobalRef(words))) with { IsPublic = false };
     IrExpr Give(IrExpr argument) => new IrCall("give", IrType.String, [argument]);
     var both = new IrIntrinsic(IrIntrinsicOp.StrConcat, IrType.String, [Give(new IrGlobalRef(words)), Give(R(word))]);
-    Assert.That(BodyOf(new IrModule("M", [Function("f", IrType.String, [word], new IrReturn(both)), give]) { Globals = [words] }), Does.StartWith("t := give(word)\n"));
+    Assert.That(BodyOf(new IrModule("M", [Function("f", IrType.String, [word], new IrReturn(both)), give]) { Globals = [words] }), Is.EqualTo("return give(word) + give(w)"));
   }
 
   [Test]

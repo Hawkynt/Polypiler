@@ -470,23 +470,15 @@ internal sealed partial class KotlinLowerer {
       return array.Type == type ? array : throw Refuse(KotlinFrontend.Function, varargs.Parts[0], $"a spread of a {array.Type} into a vararg of {type}");
     }
 
-    // The array is made at its length and filled, which the IR has of elements with a zero only.
+    // The IR makes an array of strings or of arrays only with its elements: they are gathered into a list (#4373).
     if (element.IsString || element.IsArray)
-      throw Refuse(KotlinFrontend.Type, varargs.Parts.First(part => part is KSpread), $"a spread into a vararg of {(element.IsString ? "strings" : "arrays")} is outside the imported subset");
+      return this.Gathered(varargs, type);
 
     var parts = new List<(IrExpr Value, bool Spread)>();
-    foreach (var part in varargs.Parts) {
-      if (part is KSpread spread) {
-        var array = this.Value(this.Expression(spread.Value, type));
-        if (array.Type != type)
-          throw Refuse(KotlinFrontend.Function, spread, $"a spread of a {array.Type} into a vararg of {type}");
+    foreach (var part in varargs.Parts)
+      parts.Add(part is KSpread spread ? (this.Copy(this.Spread(spread, type), "spread"), true) : (this.Copy(this.Coerce(this.Expression(part, element), element, part), "part"), false));
 
-        parts.Add((this.Copy(array, "spread"), true));
-      } else {
-        parts.Add((this.Copy(this.Coerce(this.Expression(part, element), element, part), "part"), false));
-      }
-    }
-
+    // An array of numbers or truth values is made at its length and filled.
     IrExpr length = new IrConst(IrType.I32, parts.Count(part => !part.Spread));
     foreach (var (value, _) in parts.Where(part => part.Spread))
       length = new IrBinary(IrBinaryOp.Add, length, new IrArrayLength(value));
@@ -511,6 +503,43 @@ internal sealed partial class KotlinLowerer {
     }
 
     return new IrLocalRef(result);
+  }
+
+  /// <summary>The array a spread gives a <c>vararg</c> parameter, of the parameter's type.</summary>
+  private IrExpr Spread(KSpread spread, IrType type) {
+    var array = this.Value(this.Expression(spread.Value, type));
+    return array.Type == type ? array : throw Refuse(KotlinFrontend.Function, spread, $"a spread of a {array.Type} into a vararg of {type}");
+  }
+
+  /// <summary>
+  /// The array of a <c>vararg</c> of strings or of arrays with a spread among its parts (#4373): each single value and
+  /// each element of a spread array added in order to a list, which is copied into the array.
+  /// </summary>
+  /// <remarks>
+  /// A spread's elements are read before the next part is evaluated, as the JVM's <c>SpreadBuilder</c> reads them: a later
+  /// part that writes the array does not change them. An array of numbers it reads once every part is evaluated.
+  /// </remarks>
+  private IrExpr Gathered(KVarargs varargs, IrType type) {
+    var element = type.Element!;
+    var list = this.NewLocal("gathered", IrType.List(element));
+    this._pending.Add(new IrDeclare(list, new IrCollection(IrCollectionOp.ListNew, list.Type, [])));
+    IrStmt Add(IrExpr value) => new IrExprStmt(new IrCollection(IrCollectionOp.ListAdd, IrType.Void, [new IrLocalRef(list), value]));
+    foreach (var part in varargs.Parts) {
+      if (part is not KSpread spread) {
+        var value = this.Coerce(this.Expression(part, element), element, part);
+        this._pending.Add(Add(value));
+        continue;
+      }
+
+      var array = this.Copy(this.Spread(spread, type), "spread");
+      var index = this.NewLocal("index", IrType.I32);
+      this._pending.Add(new IrDeclare(index, new IrConst(IrType.I32, 0)));
+      this._pending.Add(new IrFor(new IrBinary(IrBinaryOp.Less, new IrLocalRef(index), new IrArrayLength(array)),
+        new IrBlock([Add(new IrArrayLoad(array, new IrLocalRef(index)))]),
+        new IrBlock([new IrAssign(index, new IrBinary(IrBinaryOp.Add, new IrLocalRef(index), new IrConst(IrType.I32, 1)))])));
+    }
+
+    return this.Copy(new IrCollection(IrCollectionOp.ListCopyToArray, type, [new IrLocalRef(list)]), "varargs");
   }
 
   /// <summary>
@@ -665,6 +694,11 @@ internal sealed partial class KotlinLowerer {
         && (primitive.IsNumeric || primitive.IsString || primitive == IrType.Bool))
       return this.Text(raw, member);
 
+    // hashCode() and contentHashCode() are functions of Any? and of DoubleArray?: 0 for null (#3514).
+    if (!member.Safe && arguments.Count == 0 && call.Trailing is null && raw.Type is { IsOptional: true, Underlying: { } hashed }
+        && (member.Name == "hashCode" && (hashed.IsFloat || hashed.IsString) || member.Name == "contentHashCode" && hashed is { IsArray: true, Element.IsFloat: true }))
+      return new IrCall(this.NullableHash(member.Name, raw.Type), IrType.I32, [raw]);
+
     var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
     if (this.ResultValue(receiver.Type) is not null)
       return this.ResultCall(receiver, member, call, expected);
@@ -695,6 +729,7 @@ internal sealed partial class KotlinLowerer {
         "isFinite" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.IsFinite, IrType.Bool, [receiver]),
         "toRawBits" when arguments.Count == 0 => new IrIntrinsic(IrIntrinsicOp.FloatBits, type == IrType.F64 ? IrType.I64 : IrType.I32, [receiver]),
         "toBits" when arguments.Count == 0 => this.CanonicalBits(receiver),
+        "hashCode" when arguments.Count == 0 => this.FloatHash(receiver),
         _ => this.FloatMethod(member.Name, receiver, arguments, call)
       };
 
@@ -817,6 +852,47 @@ internal sealed partial class KotlinLowerer {
         throw Refuse(KotlinFrontend.Scalar, call, $"the member '{name}' of a {type} is outside the imported subset");
     }
   }
+
+  /// <summary>
+  /// <c>hashCode()</c> of a <c>Float</c> or a <c>Double</c> as the JVM computes it (#3514): <c>floatToIntBits</c>, and of a
+  /// <c>Double</c> the bits of <c>doubleToLongBits</c> folded, <c>bits xor (bits ushr 32)</c> - every NaN the canonical one.
+  /// A function of the module each, so that the operands before the call are read before the receiver.
+  /// </summary>
+  private IrExpr FloatHash(IrExpr receiver)
+    => new IrCall(receiver.Type == IrType.F32 ? this.SingleHash() : this.DoubleHash(), IrType.I32, [receiver]);
+
+  /// <summary>The function of <c>hashCode()</c> or <c>contentHashCode()</c> of a nullable value: 0 for null, else the value's hash.</summary>
+  private string NullableHash(string name, IrType type) => this.Helper($"{name} {type.Underlying} or null", IrType.I32, [new IrLocal("value", type)], parameters => {
+    var value = new IrLocalRef(parameters[0]);
+    var present = new IrUnwrap(value) { IsTested = true };
+    var hash = type.Underlying! switch {
+      { IsArray: true } array => new IrCall(this.ArrayContentHash(array), IrType.I32, [present]),
+      { IsString: true } => new IrCall(this.StringHash(), IrType.I32, [present]),
+      _ => this.FloatHash(present)
+    };
+    return [new IrReturn(new IrConditional(new IrIsNone(value), Integer(0), hash))];
+  });
+
+  /// <summary>The function of <c>Float.hashCode()</c>: the canonical bits.</summary>
+  private string SingleHash() => this.Helper("hashCode f32", IrType.I32, [new IrLocal("value", IrType.F32)], parameters => {
+    var value = new IrLocalRef(parameters[0]);
+    return [
+      new IrReturn(new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [value]),
+        new IrConst(IrType.I32, JavaFloatNaN), new IrIntrinsic(IrIntrinsicOp.FloatBits, IrType.I32, [value])))
+    ];
+  });
+
+  /// <summary>The function of <c>Double.hashCode()</c>: the canonical bits, their two halves combined by xor.</summary>
+  private string DoubleHash() => this.Helper("hashCode f64", IrType.I32, [new IrLocal("value", IrType.F64)], parameters => {
+    var bits = new IrLocal("bits", IrType.I64);
+    var value = new IrLocalRef(parameters[0]);
+    return [
+      new IrDeclare(bits, new IrConditional(new IrIntrinsic(IrIntrinsicOp.IsNaN, IrType.Bool, [value]),
+        new IrConst(IrType.I64, JavaDoubleNaN), new IrIntrinsic(IrIntrinsicOp.FloatBits, IrType.I64, [value]))),
+      new IrReturn(new IrConvert(IrType.I32, new IrBinary(IrBinaryOp.Xor, new IrLocalRef(bits),
+        new IrBinary(IrBinaryOp.ShiftRightLogical, new IrLocalRef(bits), new IrConst(IrType.I32, 32))), IrConversion.Wrap))
+    ];
+  });
 
   /// <summary>The bits of Java's NaN of a <c>Float</c>, <c>Float.NaN</c>: the canonical quiet NaN with the sign clear.</summary>
   private const long JavaFloatNaN = 0x7FC00000L;
