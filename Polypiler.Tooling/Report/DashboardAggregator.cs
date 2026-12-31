@@ -16,13 +16,20 @@ namespace Polypiler.Tooling.Report;
 /// folder. The pairs are those of the capability report and those with a record in any leg; a cell is
 /// the state <see cref="GateStore.StateOf"/> gives the leg's record, <see cref="StatePalette.NotRun"/>
 /// without one; a pair's summary is the lowest state among the legs that ran it, <c>planned</c> when
-/// none did. Nothing can set, raise or hide a state: evidence of another commit, a missing description
+/// none did. A leg that ran a corpus holds its records in <c>corpus/gates/</c> (#4575); they are a column
+/// of their own, named after the leg with <see cref="CorpusSuffix"/>. Nothing can set, raise or hide a state: evidence of another commit, a missing description
 /// and a record the store rejects refuse the whole dashboard.
 /// </summary>
 public static class DashboardAggregator {
 
   /// <summary>The folder of a leg's gate records.</summary>
   public const string GatesFolder = "gates";
+
+  /// <summary>The folder of what a leg's corpus runs recorded; its records are in the <see cref="GatesFolder"/> below it.</summary>
+  public const string CorpusFolder = "corpus";
+
+  /// <summary>What the column of a leg's corpus runs adds to the name of the leg.</summary>
+  public const string CorpusSuffix = "-corpus";
 
   /// <summary><c>PLY0090</c>: the evidence of a leg is missing or of another commit.</summary>
   [Diagnostic]
@@ -67,11 +74,18 @@ public static class DashboardAggregator {
       if (legs.Any(other => other.Run.Leg == run.Leg))
         problems.Report(Diagnostic.Create(Stale, null, $"two legs are named '{run.Leg}'"));
 
-      var store = GateStore.Load(Path.Combine(folder, GatesFolder), problems);
-      foreach (var pair in store.Pairs.Where(pair => store.CommitOf(pair) != run.Commit))
-        problems.Report(Diagnostic.Create(Stale, null, $"gate record '{name}/{GatesFolder}/{pair.FileName}' names commit {store.CommitOf(pair)}, but leg '{run.Leg}' ran {run.Commit}"));
+      void Add(RunDescription column, string root, string shownGates) {
+        var store = GateStore.Load(Path.Combine(root, GatesFolder), problems);
+        foreach (var pair in store.Pairs.Where(pair => store.CommitOf(pair) != run.Commit))
+          problems.Report(Diagnostic.Create(Stale, null, $"gate record '{shownGates}/{pair.FileName}' names commit {store.CommitOf(pair)}, but leg '{run.Leg}' ran {run.Commit}"));
 
-      legs.Add((run, store, folder));
+        legs.Add((column, store, root));
+      }
+
+      Add(run, folder, $"{name}/{GatesFolder}");
+      var corpus = Path.Combine(folder, CorpusFolder);
+      if (Directory.Exists(Path.Combine(corpus, GatesFolder)))
+        Add(run with { Leg = run.Leg + CorpusSuffix }, corpus, $"{name}/{CorpusFolder}/{GatesFolder}");
     }
 
     foreach (var problem in problems.Items)
@@ -110,7 +124,7 @@ public static class DashboardAggregator {
       .Distinct()
       .OrderBy(toolchain => toolchain.Key, StringComparer.Ordinal).ThenBy(toolchain => toolchain.Value, StringComparer.Ordinal)
       .ToList();
-    return new(GateStates.Name(store.StateOf(key)), fixtures.Count, run.RunUrl, toolchains);
+    return new(GateStates.Name(store.StateOf(key)), fixtures.Count, run.RunUrl, toolchains) { Corpus = CapabilityCorpus.Of(store, key) };
   }
 
   private static GateState Parsed(string name) {

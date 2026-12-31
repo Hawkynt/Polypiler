@@ -15,8 +15,11 @@ namespace Polypiler.Core.Frontends.CSharp;
 /// </summary>
 internal sealed partial class Lowering {
 
-  /// <summary>Whether a type written in a class is the one of a field two records are compared by: any but a static field and a computed property of a record.</summary>
-  private static bool IsCompared(SyntaxNode type) => type.FirstAncestorOrSelf<TypeDeclarationSyntax>() is RecordDeclarationSyntax && type.FirstAncestorOrSelf<MemberDeclarationSyntax>() switch {
+  /// <summary>
+  /// Whether a type written in a class is the one of a field the IR compares two records by: any but a static field and a
+  /// computed property of a record, and none of a record that compares by a function of its own (#4406).
+  /// </summary>
+  private bool IsCompared(SyntaxNode type) => type.FirstAncestorOrSelf<TypeDeclarationSyntax>() is RecordDeclarationSyntax record && !this._ownEquality.Contains(model.GetDeclaredSymbol(record)!) && type.FirstAncestorOrSelf<MemberDeclarationSyntax>() switch {
     FieldDeclarationSyntax field => !field.Modifiers.Any(SyntaxKind.StaticKeyword),
     PropertyDeclarationSyntax property => property.AccessorList?.Accessors.Any(accessor => accessor.Body is null && accessor.ExpressionBody is null) == true,
     _ => true
@@ -28,7 +31,7 @@ internal sealed partial class Lowering {
       FieldDeclarationSyntax field => field.Declaration.Variables.Where(variable => variable.Initializer is null).Select(variable => (Node: (SyntaxNode)variable, Symbol: model.GetDeclaredSymbol(variable)!)),
       PropertyDeclarationSyntax { Initializer: null } property => [(property, model.GetDeclaredSymbol(property)!)],
       _ => []
-    }).Where(member => this._fields.TryGetValue(member.Symbol, out var field) && (field.Type.IsString || this.IsHeldTuple(field.Type))).ToList();
+    }).Where(member => this._fields.TryGetValue(member.Symbol, out var field) && (field.Type.IsString || this.IsHeldValue(field.Type))).ToList();
     if (unset.Count == 0)
       return;
 
@@ -41,7 +44,7 @@ internal sealed partial class Lowering {
           this._nullTexts.Add(symbol);
           this._nullFields.Add(this._fields[symbol]);
         } else
-          throw new UnsupportedException(node, $"{(this._fields[symbol].Type.IsString ? "a string field that may be null" : "a field of a tuple with a text or a collection that may have no value")}, {symbol.Name}");
+          throw new UnsupportedException(node, $"{(this._fields[symbol].Type.IsString ? "a string field that may be null" : $"a field of a {this.HeldKind(this._fields[symbol].Type)} with a text or a collection that may have no value")}, {symbol.Name}");
   }
 
   /// <summary>The fields among some that a constructor has not assigned when something could read them, or at its end.</summary>

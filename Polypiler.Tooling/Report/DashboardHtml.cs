@@ -65,7 +65,7 @@ public static class DashboardHtml {
         page.Append(CultureInfo.InvariantCulture, $"<td class=\"cell {StatePalette.ClassOf(cell.State)}\"><a href=\"{StatePalette.Escape(cell.RunUrl)}\">{cell.State}</a>");
         if (cell.State != StatePalette.NotRun) {
           var toolchains = cell.Toolchains.Count == 0 ? "" : "; " + string.Join(", ", cell.Toolchains.Select(toolchain => $"{toolchain.Key} {toolchain.Value}"));
-          page.Append(CultureInfo.InvariantCulture, $"<span class=\"detail\">{(cell.Fixtures == 1 ? "1 fixture" : $"{cell.Fixtures} fixtures")}{StatePalette.Escape(toolchains)}</span>");
+          page.Append(CultureInfo.InvariantCulture, $"<span class=\"detail\">{(cell.Corpus is { } corpus ? corpus.ToString() : cell.Fixtures == 1 ? "1 fixture" : $"{cell.Fixtures} fixtures")}{StatePalette.Escape(toolchains)}</span>");
         }
 
         page.Append("</td>");

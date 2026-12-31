@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Polypiler.Core.Verification.Gates;
 using Polypiler.Core.Verification.Manifests;
@@ -22,12 +23,41 @@ public sealed record CapabilitySource(string Language, string Profile, IReadOnly
 /// <param name="Profile">The profile, for example <c>es2022</c>.</param>
 public sealed record CapabilityTarget(string Language, string Profile);
 
+/// <summary>
+/// How the entries of a corpus fared on a pair (#4575). It stands beside the state, which is that of the
+/// entries that got furthest: a verified pair says that some entries pass, these numbers say how many.
+/// </summary>
+/// <param name="Entries">The entries the corpus was run with.</param>
+/// <param name="Passed">Those that agree with their oracle: <see cref="GateState.Verified"/> or above.</param>
+/// <param name="Refused">Those polypiler refused to translate.</param>
+public sealed record CapabilityCorpus(int Entries, int Passed, int Refused) {
+
+  /// <summary>The numbers of a pair's record; <see langword="null"/> where it is of no corpus run, or there is none.</summary>
+  /// <param name="gates">The gate records.</param>
+  /// <param name="pair">The pair.</param>
+  /// <returns>The numbers.</returns>
+  public static CapabilityCorpus? Of(GateStore gates, PairKey pair) {
+    ArgumentNullException.ThrowIfNull(gates);
+    if (gates.RefusedOf(pair) is not { } refused)
+      return null;
+
+    var fixtures = gates.FixturesOf(pair);
+    return new(fixtures.Count + refused.Count, fixtures.Count(fixture => fixture.State >= GateState.Verified), refused.Count);
+  }
+
+  /// <summary>The numbers in words: <c>12 of 15 entries pass, 2 refused</c>.</summary>
+  /// <returns>The text.</returns>
+  public override string ToString()
+    => string.Create(CultureInfo.InvariantCulture, $"{this.Passed} of {this.Entries} {(this.Entries == 1 ? "entry passes" : "entries pass")}{(this.Refused == 0 ? "" : $", {this.Refused} refused")}");
+
+}
+
 /// <summary>One row of the capability report: a source profile translated to a target profile, at the state its gate record proves.</summary>
 /// <param name="From">The source language.</param>
 /// <param name="SourceProfile">The source profile.</param>
 /// <param name="To">The target language.</param>
 /// <param name="TargetProfile">The target profile.</param>
-/// <param name="State">The lowest state of the record's fixtures; <see cref="GateState.Planned"/> without a valid record.</param>
+/// <param name="State">The lowest state of the record's fixtures, the highest of a corpus run's entries; <see cref="GateState.Planned"/> without a valid record.</param>
 /// <param name="Fixtures">The number of fixtures of the record; 0 for a planned pair.</param>
 /// <param name="Evidence">The gate record, relative to the repository with <c>/</c> between the parts; <see langword="null"/> for a planned pair.</param>
 /// <param name="Limitations">The source profile's <c>diagnosed</c> constructs, in document order.</param>
@@ -44,6 +74,9 @@ public sealed record CapabilityPair(string From, string SourceProfile, string To
   /// as strong as its weakest boundary; <see langword="null"/> without such a manifest.
   /// </summary>
   public EvidenceClass? EvidenceClass { get; init; }
+
+  /// <summary>How the entries fared where the record is of a corpus run (#4575); <see langword="null"/> otherwise.</summary>
+  public CapabilityCorpus? Corpus { get; init; }
 
   /// <summary>The pair as the diagnostics name it: <c>&lt;from&gt;/&lt;source profile&gt; -&gt; &lt;to&gt;/&lt;target profile&gt;</c>.</summary>
   public string Name => $"{this.From}/{this.SourceProfile} -> {this.To}/{this.TargetProfile}";

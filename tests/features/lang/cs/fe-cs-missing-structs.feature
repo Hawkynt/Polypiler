@@ -15,9 +15,7 @@ Feature: Structs that may be missing in C# sources
     Then the exit code is 0
     And the file "out/Pair.cs" contains "P? p = new P"
 
-  Scenario: A record with a struct that may be missing is refused
-    Given the file "Item.cs" with content "public record struct R(int A); public sealed record Item(int Id, R? At); public static class S { public static int F(int n) => n; }"
+  Scenario: A record with a struct that may be missing imports
+    Given the file "Item.cs" with content "public record struct R(int A); public sealed record Item(int Id, R? At); public static class S { public static int F(int n) { var i = new Item(1, new R(n)); return i.At.HasValue ? i.At.Value.A : 0; } }"
     When I run "polypiler translate Item.cs --from csharp --to python --output out"
-    Then the exit code is 3
-    And stderr contains "PLY1002"
-    And stderr contains "a field of the type R? in a record, which compares it"
+    Then the exit code is 0

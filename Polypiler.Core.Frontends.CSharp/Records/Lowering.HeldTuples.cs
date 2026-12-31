@@ -43,13 +43,13 @@ internal sealed partial class Lowering {
     return self;
   }
 
-  /// <summary>Refuses what .NET gives a tuple nobody has made, whose texts and collections are <c>null</c>.</summary>
+  /// <summary>Refuses what .NET gives a tuple or a struct nobody has made, whose texts and collections are <c>null</c>.</summary>
   private void RefuseDefault(IrType type, SyntaxNode node) {
-    if (this.IsHeldTuple(type))
-      throw NoDefault(type, node);
+    if (this.IsHeldValue(type))
+      throw this.NoDefault(type, node);
   }
 
-  private static UnsupportedException NoDefault(IrType type, SyntaxNode node) => new(node, $"the default value of the tuple {type}, whose text or collection is null");
+  private UnsupportedException NoDefault(IrType type, SyntaxNode node) => new(node, $"the default value of the {this.HeldKind(type)} {type}, whose text or collection is null");
 
   /// <summary>
   /// Refuses a comparison .NET makes otherwise than field by field: tuples by the elements, which would go by identity
@@ -58,6 +58,10 @@ internal sealed partial class Lowering {
   private void RefuseComparison(IrType type, SyntaxNode node, string what) {
     if (this.IsHeldTuple(type))
       throw new UnsupportedException(node, $"{what} the tuple {type}, which .NET compares by its elements");
+    if (this.IsHeldStruct(type) && type.ClassType is { IsRecord: false } && !this.HasOwnEquality(type))
+      throw new UnsupportedException(node, $"{what} the struct {type}, which .NET compares by its fields");
+    if (this.HasOwnEquality(type))
+      throw new UnsupportedException(node, $"{what} {type}, which compares by a function of its own");
     if (this.HoldsTime(type, []))
       throw new UnsupportedException(node, $"{what} {type}, which .NET compares without the kind of its DateTime");
   }

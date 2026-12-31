@@ -126,7 +126,11 @@ internal static class DashboardTrees {
 
     """;
 
-  private static string EvidenceOf(GateState state) => state switch {
+  /// <summary>Copies the evidence of the gate fixtures.</summary>
+  public static void CopyEvidence(string target) => Copy(Evidence, target);
+
+  /// <summary>The evidence file of a state, relative to the folder above the gate directory.</summary>
+  public static string EvidenceOf(GateState state) => state switch {
     GateState.Parsed => "evidence/frontend.log",
     GateState.Lifted => "evidence/lifted.ir",
     GateState.Recognized => "evidence/opt-report.txt",
