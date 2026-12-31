@@ -393,8 +393,8 @@ internal sealed partial class KotlinLowerer {
         return new IrConvert(IrType.I32, receiver);
       case "absoluteValue" when receiver.Type.IsNumeric:
         return Absolute(receiver, member);
-      case "message" when ExceptionMember(receiver, member) is { } message:
-        return message;
+      case "message" or "cause" when this.ExceptionMember(receiver, member) is { } ofException:
+        return ofException;
       default:
         throw Refuse(KotlinFrontend.Function, member, $"the member '{member.Name}' of a {receiver.Type} is outside the imported subset");
     }

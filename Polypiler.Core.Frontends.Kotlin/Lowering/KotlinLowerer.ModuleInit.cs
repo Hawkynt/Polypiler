@@ -24,10 +24,11 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// Whether a value has to be computed by the module's initializer rather than by a static initializer of its global:
-  /// one the IR takes for no static initializer, such as <c>pow</c> or <c>exp</c> (#4226), is too.
+  /// one the IR takes for no static initializer, such as <c>pow</c> or <c>exp</c> (#4226), is too, and one of an object
+  /// that may throw (#3968), which has to throw at the first use of the object and not where the module is loaded; an array is made at the start as ever.
   /// </summary>
   private bool NeedsInitializer(IrExpr value)
-    => this._pending.Count > 0 || !IrVerifier.IsStaticInitializer(value) || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
+    => this._pending.Count > 0 || this._initOwner is { } owner && this._mayFail.Contains(owner) && !value.Type.IsArray && !IrPurity.IsPure(value) || !IrVerifier.IsStaticInitializer(value) || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
       || node is IrGlobalRef { Global: var global } && this._initialized.Contains(global));
 
   /// <summary>
@@ -64,7 +65,8 @@ internal sealed partial class KotlinLowerer {
         [value, new IrConst(IrType.I32, 0), new IrGlobalRef(global), new IrConst(IrType.I32, 0), new IrArrayLength(value)])));
     } else {
       global = new IrGlobal(name, type, StartOf(type)) { Visibility = visibility, IsVolatile = IsVolatile(property.Annotations) };
-      statements.Add(new IrGlobalAssign(global, value));
+      // A value that only throws is a statement: C# takes no throw for the right side of an assignment.
+      statements.Add(value is IrThrowExpression thrown ? new IrThrow(thrown.Exception) : new IrGlobalAssign(global, value));
     }
 
     this.Initialize(statements);
@@ -105,6 +107,9 @@ internal sealed partial class KotlinLowerer {
 
     /// <summary>Whether the statements have run, a static of the class; made once the statics are lowered.</summary>
     public IrGlobal? Flag { get; set; }
+
+    /// <summary>Whether the statements threw (#3968), a static of the class; <see langword="null"/> for an initializer that cannot throw.</summary>
+    public IrGlobal? Failed { get; set; }
   }
 
   /// <summary>The initializers of the objects, by their container.</summary>
@@ -185,12 +190,20 @@ internal sealed partial class KotlinLowerer {
     }
 
     foreach (var (container, init) in this._objectInits.Where(pair => pair.Value.Statements.Count > 0)) {
-      init.Flag = new IrGlobal(this.TakeName($"{container.Type!.Name}.kotlin_initialized"), IrType.Bool, new IrConst(IrType.Bool, 0)) {
-        Mutability = IrGlobalMutability.Mutable, Visibility = IrVisibility.Private
-      };
-      this._globals.Add(init.Flag);
-      container.StaticFields.Add(init.Flag);
+      init.Flag = this.InitializerFlag(container, "kotlin_initialized");
+      if (this._mayFail.Contains(container))
+        init.Failed = this.InitializerFlag(container, "kotlin_failed");
     }
+  }
+
+  /// <summary>A private flag of an initializer, a static of its class that starts <c>false</c>.</summary>
+  private IrGlobal InitializerFlag(Container container, string name) {
+    var flag = new IrGlobal(this.TakeName($"{container.Type!.Name}.{name}"), IrType.Bool, new IrConst(IrType.Bool, 0)) {
+      Mutability = IrGlobalMutability.Mutable, Visibility = IrVisibility.Private
+    };
+    this._globals.Add(flag);
+    container.StaticFields.Add(flag);
+    return flag;
   }
 
   /// <summary>The initializer methods a statement of the module already calls - a use lowered before the object's statics were sealed, which keeps its guard.</summary>
@@ -216,12 +229,18 @@ internal sealed partial class KotlinLowerer {
 
   /// <summary>
   /// The functions of the initializers of the objects: <c>if (flag) return; flag = true;</c> and the
-  /// statements, with a flag of the class; one without statements returns at once.
+  /// statements, with a flag of the class; one without statements returns at once, and one that may
+  /// throw is <see cref="FailingInitializer"/> (#3968).
   /// </summary>
   private IEnumerable<IrFunction> ObjectInitializers() {
-    foreach (var init in this._objectInits.Values) {
+    foreach (var (container, init) in this._objectInits) {
       if (init.Flag is not { } flag) {
         yield return new IrFunction(init.Method.Function, true, IrType.Void, [], [], new IrBlock([new IrReturn(null)]));
+        continue;
+      }
+
+      if (init.Failed is { } failed) {
+        yield return this.FailingInitializer(container, flag, failed, init);
         continue;
       }
 
@@ -229,7 +248,7 @@ internal sealed partial class KotlinLowerer {
         new IrIf(new IrGlobalRef(flag), new IrBlock([new IrReturn(null)]), null),
         new IrGlobalAssign(flag, new IrConst(IrType.Bool, 1)),
         .. init.Statements,
-        new IrReturn(null)
+        .. init.Statements[^1] is IrThrow ? (IrStmt[])[] : [new IrReturn(null)]
       ]));
     }
   }

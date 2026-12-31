@@ -630,8 +630,10 @@ deepest first, so the first clause whose JVM class matches runs:
 
 | Kotlin catches | IR classes selected |
 | --- | --- |
-| `Throwable`, `Exception` | every class |
-| `RuntimeException` | every class but `IoError` (#2720) |
+| `Throwable` | every class |
+| `Exception` | every class but the two errors of an initializer (#3968) |
+| `RuntimeException` | every class but those and `IoError` (#2720) |
+| `Error`, `LinkageError`, `ExceptionInInitializerError`, `NoClassDefFoundError` | the errors of an initializer, where an object of the program may raise them; refused elsewhere (#3968) |
 | `IOException` | `IoError` (#2720) |
 | `FileNotFoundException` | `IoError` of the kind `NotFound`, `IsADirectory` or `PermissionDenied`, the kinds `FileInputStream`, `FileOutputStream` and `File.readText` throw it for (#2720, #2745) |
 | `ArithmeticException` | `ArithmeticException` (a division by zero, an overflow) |
@@ -643,6 +645,18 @@ deepest first, so the first clause whose JVM class matches runs:
 | `NullPointerException` | `NullReferenceException` |
 | `ClassCastException` | `InvalidCastException` |
 | `NoSuchElementException` | `KeyNotFoundException` |
+
+An exception that leaves the initializer of an object or a companion (#3968) is the `cause` of an
+`ExceptionInInitializerError`, and every later use of the object throws a `NoClassDefFoundError` with the JVM's message
+(`Could not initialize class p.q.Outer$C`). Both are classes of the module, which has them where an initializer may throw
+and the program has a `catch` or a `runCatching`; in a program without either the exception keeps its class. Three things
+differ from the JVM: the `NoClassDefFoundError` has no `cause`, where the JVM's names the first exception and its thread,
+that of a class whose superclass failed names the superclass, and an array property is made where the module is loaded, so
+an element that throws does so there. An exception in an initializer of the file is not wrapped.
+
+`e.cause` is the IR exception's inner exception. `e::class.simpleName` is the JVM's name of the class the exception has.
+An index outside, an `IoError` and a plain `Exception` stand for several classes of the JVM each: their name throws an
+`UnsupportedOperationException` that says so.
 
 `java.nio.ByteBuffer` (#2726) throws `ArgumentException` with the JDK's message for a capacity, a
 position or a limit outside, `IndexOutOfRangeException` for an index or a range outside, and the IR's

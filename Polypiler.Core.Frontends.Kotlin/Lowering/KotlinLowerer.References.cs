@@ -160,6 +160,9 @@ internal sealed partial class KotlinLowerer {
       return new IrStrConst(owner.SimpleName);
 
     var value = this.Value(this.Expression(literal.Receiver, null));
+    if (value.Type.ClassType is { } thrown && IrExceptionClass.IsException(thrown))
+      return this.ThrownName(value, thrown);
+
     if (this.ContainerOf(value.Type) is not { } container)
       throw Refuse(KotlinFrontend.Type, literal, $"the class literal of a {value.Type} is outside the imported subset");
 

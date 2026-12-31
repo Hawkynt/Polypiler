@@ -147,6 +147,7 @@ internal sealed partial class KotlinLowerer {
   /// </summary>
   private IrClassType CaughtType(KCatch clause)
     => this.TypeNamed(clause.Type.Name)?.Type is { } own ? own
+      : this.SelectedErrors(ExceptionName(clause.Type.Name)) is { } errors ? errors is [var error] ? error : IrExceptionClass.Exception
       : _catchable[ExceptionName(clause.Type.Name)].Selects is [var only] ? only : IrExceptionClass.Exception;
 
   /// <summary>Whether the kind of a caught <c>IoError</c> is one of some kinds.</summary>
@@ -166,10 +167,15 @@ internal sealed partial class KotlinLowerer {
         ? candidate => candidate.DerivesFrom(own)
         : throw Refuse(KotlinFrontend.Type, type, $"a catch of the class {type.Name} of the module, which is no exception class");
 
+    if (this.SelectedErrors(ExceptionName(type.Name)) is { } errors)
+      return candidate => errors.Any(candidate.DerivesFrom);
+
     if (!_catchable.TryGetValue(ExceptionName(type.Name), out var selection))
       throw Refuse(KotlinFrontend.Type, type, $"a catch of {type.Name}, an exception class the imported subset does not have");
 
-    return candidate => selection.Selects.Any(candidate.DerivesFrom) && !selection.Except.Any(candidate.DerivesFrom);
+    // The errors of an initializer are no Exception, only a Throwable (#3968).
+    var errorsToo = ExceptionName(type.Name) == "Throwable";
+    return candidate => selection.Selects.Any(candidate.DerivesFrom) && !selection.Except.Any(candidate.DerivesFrom) && (errorsToo || !this.IsInitializerError(candidate));
   }
 
   /// <summary>The first jump that leaves a block - a return, or a break or continue of a loop outside it - or <see langword="null"/>.</summary>
@@ -314,11 +320,34 @@ internal sealed partial class KotlinLowerer {
   /// <summary>A block of one expression.</summary>
   private static KBlock OneExpression(KExpression value) => new([new KExpressionStatement(value) { At = value.At }]) { At = value.At };
 
-  /// <summary><c>e.message</c> of an exception: the message it was made with, or the library's text where it was made without one.</summary>
-  private static IrExpr? ExceptionMember(IrExpr receiver, KMember member)
-    => member.Name == "message" && receiver.Type.ClassType is { } type && IrExceptionClass.IsException(type)
-      ? new IrSome(new IrFieldLoad(receiver, IrExceptionClass.Message))
-      : null;
+  /// <summary>
+  /// <c>e.message</c> of an exception: the message it was made with, or the library's text where it was made without one;
+  /// an <c>ExceptionInInitializerError</c> has none (#3968). <c>e.cause</c>: the exception it was made with, or none.
+  /// </summary>
+  private IrExpr? ExceptionMember(IrExpr receiver, KMember member) {
+    if (receiver.Type.ClassType is not { } type || !IrExceptionClass.IsException(type))
+      return null;
+
+    switch (member.Name) {
+      case "message": {
+        if (this._initializerErrors is not { } errors || !errors.Initializer.DerivesFrom(type))
+          return new IrSome(new IrFieldLoad(receiver, IrExceptionClass.Message));
+
+        var none = new IrNone(IrType.Optional(IrType.String));
+        if (ReferenceEquals(type, errors.Initializer))
+          return none;
+
+        var value = this.Once(receiver, "exception");
+        return new IrConditional(new IrTypeTest(value, IrType.Object(errors.Initializer)), none, new IrSome(new IrFieldLoad(value, IrExceptionClass.Message)));
+      }
+      case "cause": {
+        var cause = this.Once(new IrFieldLoad(receiver, IrExceptionClass.InnerException), "cause");
+        return new IrConditional(new IrIsNull(cause), new IrNone(IrType.Optional(cause.Type)), new IrSome(cause));
+      }
+      default:
+        return null;
+    }
+  }
 
   #endregion
 
