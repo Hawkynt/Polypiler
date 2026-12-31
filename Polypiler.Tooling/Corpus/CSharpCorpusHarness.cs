@@ -28,6 +28,9 @@ public sealed record CSharpCorpusRow(CSharpCorpusEntry Entry, int Vectors, int C
 /// <param name="work">The folder the programs and translations go to.</param>
 public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<string> polypiler, CorpusManifest manifest, string root, string work) {
 
+  /// <summary>Whether the translations keep their IR, which evidence of them needs (#4575).</summary>
+  public bool KeepIr { get; init; }
+
   /// <summary>Checks one entry on every target.</summary>
   /// <param name="entry">The entry.</param>
   /// <param name="targets">The targets.</param>
@@ -114,24 +117,28 @@ public sealed class CSharpCorpusHarness(IProcessRunner runner, IReadOnlyList<str
   }
 
   private KatTargetResult Translated(KatTarget target, CSharpCorpusSource source, IReadOnlyList<CSharpCorpusCase> cases, string[] expected, string input, string folder) {
-    var argv = new List<string>(polypiler) { "translate", input, "--from", "csharp", "--to", target.Language, "--output", Path.Combine(folder, CSharpCorpusDriver.Sources) };
+    var sources = Path.Combine(folder, CSharpCorpusDriver.Sources);
+    var argv = new List<string>(polypiler) { "translate", input, "--from", "csharp", "--to", target.Language, "--output", sources };
     if (target.Profile is { } profile)
       argv.AddRange(["--profile", profile]);
     if (target.Language == "csharp" && source.Namespace.Length > 0)
       argv.AddRange(["--namespace", source.Namespace]);
+    if (this.KeepIr)
+      argv.Add(KatTranslation.KeepIr);
     var translation = runner.Run(argv, KatHarness.TranslateTimeout);
     if (translation.ExitCode != 0)
       return new(target.Name, KatStage.Refused, KatHarness.FirstProblem(translation.TimedOut ? "the translation timed out" : translation.StandardError + "\n" + translation.StandardOutput, ": error "), 0, []);
 
+    var left = new KatTranslation(sources, translation.StandardOutput + translation.StandardError);
     var (results, run) = this.Run(target.Language, CSharpCorpusDriver.Write(folder, target.Language, source), cases, folder);
     if (results.Length == 0)
-      return new(target.Name, KatStage.BuildFailed, Reason(target.Language, run), 0, []);
+      return new(target.Name, KatStage.BuildFailed, Reason(target.Language, run), 0, []) { Translation = left };
 
     var failures = cases.Select((checking, index) => (checking.Shown, Expected: expected[index], Given: index < results.Length ? results[index] : null))
       .Where(outcome => outcome.Given is null || !Agree(outcome.Expected, outcome.Given))
       .Select(outcome => $"{outcome.Shown}: {(outcome.Given is null ? "did not run" : Difference(outcome.Expected, outcome.Given))}")
       .ToList();
-    return new(target.Name, KatStage.Ran, null, cases.Count - failures.Count, failures);
+    return new(target.Name, KatStage.Ran, null, cases.Count - failures.Count, failures) { Translation = left };
   }
 
   private static bool Threw(string result) => result.StartsWith(CSharpCorpusDriver.Thrown, StringComparison.Ordinal);

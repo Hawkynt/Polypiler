@@ -102,6 +102,7 @@ the functions with one Go name is called so (`get_id`, `getId`), they are `PLY21
 | code point, its code units (#3053) | `plyCodePointAt(s, i)`, `plyCodePointUnits(s, i)`; `index out of range` outside |
 | string of an array of code units, its code units (#3053) | `plyTextOfUnits(a)`, `plyTextOfUnitRange(a, i, n)`; `utf16.Encode([]rune(s))` |
 | test of a regular expression (#2994) | `plyPattern.MatchString(s)`, with `var plyPattern = regexp.MustCompile("…")` once per pattern and flags; [below](#regular-expressions) |
+| match of a regular expression with its groups (#4557) | `plyRegexExec(s, pattern, start)`, the start and the length of each as `[]int32`; [below](#regular-expressions) |
 | text of an `f64` by ECMA-262, `parseInt` (#2933) | `plyFormatEcma(x)`, the shortest digits of `strconv.FormatFloat` in ECMA-262's layout; `plyParseIntEcma(s, radix)`, the radix 0 where the source names none |
 | text of an `f64` by ECMA-262 that can only be whole, `"#" + (index + 1)` (#4025) | `strconv.FormatInt(int64(index)+1, 10)`: the text of the integer O0030 computes. `GoWholeTexts` runs O0030 with these texts in it. `-0` is `0` in both; .NET's text, which keeps the sign, is not one of them |
 | number read by ECMA-262 (#3734) | `plyParseNumberEcma(s)` for `Number(s)`, `plyParseFloatEcma(s)`: the grammar first, then `strconv.ParseFloat` |
@@ -242,7 +243,7 @@ temporary. Nothing is declared that nothing reads, also beside a variable of its
 is read (#3200), nor what only a statement without a form in Go read, or one behind a panic (#4513,
 `Passes/GoUnreadVariables.cs`, over the finished tree), `_ = d[i]` for the element of such a loop: a choice evaluated for its effect is an `if` with what
 its alternatives do, or nothing (#3068); a function whose end Go cannot see ends in `panic("unreachable")`. What `go vet`
-rejects as idle is not written either (#3493): a variable assigned to itself once the value is written, with `_ = x`
+rejects as idle is not written either (#3493), nor what stands behind a throw or a jump (#4562): a variable assigned to itself once the value is written, with `_ = x`
 in its place where nothing else uses the local, and a `return` of nothing or of a constant behind a loop without a
 `break` or another terminating statement.
 
@@ -321,6 +322,14 @@ set, or a run of one, with every surrogate in it, `[^0-9]`: then a character abo
 its halves are. Such a pattern is written with the sets of `RegexOperations`, so that no class, flag or
 anchor of Go decides anything. `PLY2151` refuses any other, `^.{2}$` for one, and a pattern that repeats a
 part more than 1000 times, nested repetitions multiplied: `regexp` would panic while the package is loaded.
+
+A match with its groups, `RegexExec` of a pattern in the
+[canonical form](../reference/string-operations.md#a-pattern-made-when-the-program-runs), is
+`plyRegexExec(s, pattern, start)`, a helper of the package (#4557): `regexp` has no look around and no backreference,
+matches code points and forgets other captures. The helper reads a pattern once, keeps it in a `sync.Map`, and goes
+back over one stack of choices, so that a long text needs no deep recursion; like every matcher that goes back, .NET's
+too, it can take exponential time. .NET gives a wrong match for a lazy repetition with an empty iteration,
+`[ab]\1(\1+?)[^cd]` in `bbc`; the helper gives that of ECMAScript.
 
 ## Strings of ASCII
 
@@ -416,13 +425,26 @@ that uses a tree twice does not leave the check of its first read on the second.
 | `null`, the test for it | `nil`, `x == nil`; `false` of a string that is never `null` |
 | equality of strings | `==`; `x != nil && *x == s` where one may be `null`; `plyEqualText(a, b)` where both may |
 | length or view of an array | `len(a)` where it is proven, otherwise `len(plyNotNilUint8s(a))`, which panics with `null reference`: Go's `len(nil)` is 0 |
-| element of a `null` array | `a[i]`, which panics with Go's own `index out of range` |
+| length, element or store of a row that may be missing (#4523) | `len(plyNotNilInt32s(a[i]))`, `plyNotNilInt32s(a[i])[j] = x`; behind it `a[i]` as it is, until an array of such rows is stored into, a call runs or `i` changes |
+| element of any other `null` array | `a[i]`, which panics with Go's own `index out of range`; `plyNotNilInt32s(a)[i]` in a module that tells the two apart (#4527) |
 | a test of `null` for `null`, which a parameter that is always `null` leaves (#4124) | its answer, a condition that is a constant |
 | a constant `null` that is read through (#4124) | the conversion of `nil` to its type, `[]uint8(nil)[i]`, `(*(*[]int32)(nil))[i]`, `(*K)(nil).A`, `*(*string)(nil)`; `nil` where Go knows the type |
 
 Arrays of strings that may be one array share the type of their elements (#3123): a variable, parameter, result,
 field or global is in one class with everything it is given. Where the module stores `null` in an array of the
 class or tests an element for it, all of them are `[]*string`; every other array of strings stays `[]string`.
+
+The rows of an array of arrays need no other type to be missing, so all rows of one type are one place (#4523): where a
+literal, a store or a test in the module says that a row of `[][]int32` may be `null`, every such row is asked for it where
+it is measured or indexed and nothing has shown it before. A module that has none is written without a check. The check stands behind what
+the index and the stored value call, as the trap does: `t := h(1)`, `plyNotNilInt32s(a[n])[t] = x`. The rows of a new array
+that no store fills are not found; the C# frontend refuses `new int[n][]`.
+Lists and maps of arrays share what is known of their arrays only where they may be one (#4528), like arrays of strings: one
+the module gives a `null` is asked for it at a length, `len(plyNotNilInt32s(l[i]))`, and any other list of the type stays `len(l[i])`.
+One that goes where this is not followed, such as another collection or a function value, is one with all such of its type.
+The places JavaScript's `new Array(n)` and a store behind the end of a list leave until something is stored there are not asked, like
+the rows of a new array: 34 packages of Cipher make such lists and fill them. An element is read and stored without the check, `l[i][j]`: Go panics for it with a text of its own. The value
+`TryGetValue` leaves for a missing key is not asked.
 What is proven of `a[i]` holds until a variable in it is written, an element of any array of strings is
 stored, or a function is called.
 
@@ -576,7 +598,9 @@ func plyIsArgumentException(err error) bool {
 | type test, `as`, cast | `plyIsFormatException(e)`, `plyAsFormatException(e)`, `plyToFormatException(e)`, which panics with `invalid cast` |
 
 `index out of range` and `slice bounds out of range` are Go's texts for an index outside an array or a string
-(`IndexOutOfRangeException`), outside a list (`ArgumentOutOfRangeException`) and of a `null` array (`NullReferenceException`).
+(`IndexOutOfRangeException`) and outside a list (`ArgumentOutOfRangeException`). A `null` array that is indexed panics with the first as well. Where the module
+asks for a class that only one of `NullReferenceException` and `IndexOutOfRangeException` is of, an array that may be `null`
+is asked for it before it is indexed, `plyNotNilInt32s(a)[i]` (#4527), and the clause has a text of its own.
 Which of them it can be follows from what the body of the `try` and the functions it runs index, for a clause and for a type
 test of the variable of a clause that does not assign it (#3231); of the whole module where a function value is called, an exception
 held in a variable is thrown, the body throws again what a clause around the `try` caught, or for a type test of any other value.

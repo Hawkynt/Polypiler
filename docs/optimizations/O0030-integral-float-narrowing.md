@@ -850,6 +850,21 @@ to be `null` there ([#4460](https://github.com/Hawkynt/Polypiler/issues/4460)), 
 that has read the length; of any other object the read may throw, ahead of the test. Read by `ToInt32` the NaN is 0, for which `IrIntegralFloats` has a
 choice already.
 
+Read as a double it is one of integers too, where no divisor in the tree may be 0 and the tree may not be `-0`
+([#4506](https://github.com/Hawkynt/Polypiler/issues/4506)): `r[i] = i % 251` divides integers and converts the result once. `-0`
+comes of a dividend that may be below zero, of a product with a factor that may be, and of the constant; `(n % 8) + 1` is
+never `-0`, `n % 8` and `(n % 8) * -3` stay doubles. `floor(a / b)` and `trunc(a / b)` are `a / b` of integers for `a >= 0` and
+`b > 0`, also in a variable: below 2^53 the quotient is at least `1 / b` under the next whole number, more than half the distance
+of two doubles, so it is not rounded up to it. For `a < 0` the integers would round towards zero, and `floor` stays. The magnitude of
+a number from 0 on is the number, so that JavaScript's test `hex.length % 2 ? …` compares integers.
+
+```cpp
+// serpent.js, the S-box of a round, before
+double sbox_num = std::fmod((3.0 - std::fmod(static_cast<double>(round), 4.0)) + (std::fmod(std::floor(static_cast<double>(round) / 4.0), 2.0) * 4.0), 8.0);
+// after
+std::int32_t sbox_num = ((3 - (round % 4)) + (((round / 4) % 2) * 4)) % 8;
+```
+
 A remainder kept in a variable is an integer where nothing tells its `-0` from 0
 ([#4331](https://github.com/Hawkynt/Polypiler/issues/4331)). `CppZeroSigns` follows every read: a comparison and a conversion
 to an integer do not, `+`, `-`, `*`, `%`, a negation, `floor`, `trunc` and a choice hand it on to what reads them, and so does a
@@ -920,7 +935,12 @@ for (std::int32_t i = 0; i < take; ++i) {
   … ply_at(*data, offset + i)
 ```
 
-A size that may be negative, a count that is stepped, and one a closure writes stay a `double`.
+The input may be a list as well ([#4497](https://github.com/Hawkynt/Polypiler/issues/4497)), as in HMAC, PBKDF2 and scrypt: the
+shared summaries take an operation on a list for a write of every place, `CppCallEffects` for one of its elements alone, and
+looks through what is called. Between `take` and `count + take` nothing may write the count.
+
+A size that may be negative, a count that is stepped, and one a closure writes stay a `double`, as does one a call
+or a function value may write between the two.
 
 A `bigint` made of a whole number is made of the integer ([#4487](https://github.com/Hawkynt/Polypiler/issues/4487)), and a
 number made of at most 32 bits of a wide integer is an integer of 32 bits

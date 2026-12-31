@@ -192,10 +192,9 @@ In every profile ([#2933](https://github.com/Hawkynt/Polypiler/issues/2933), [#3
 | `FormatEcma`, `FormatDotNet` of `f64`, `f32` | helpers `plyFormatEcma(x)`, `plyFormatDotNet(x, bits)` over `strconv.FormatFloat`; `FormatEcma` of an `f64` that O0030 proves whole is `strconv.FormatInt` of the integer (#4025) |
 | `FormatEcma`, `FormatDotNet` of an integer, `FormatRadix` | `strconv.FormatInt`, `strconv.FormatUint` |
 | `FixedEcma`, `FixedDotNet` | helpers `plyFixedEcma(x, d)`, `plyFixedDotNet(x, d)` |
+| `FormatVisualBasic` of `f64`, `f32` | helper `plyFormatVisualBasic(x, 15, ".")`, 7 digits of a `Single` (#4560): `strconv.FormatFloat` rounds the exact value to the digits |
 | `ParseNumberEcma`, `ParseFloatEcma`, `ParseIntEcma` | helpers `plyParseNumberEcma(s)`, `plyParseFloatEcma(s)`, `plyParseIntEcma(s, radix)` |
 | `ParseDotNet` | helpers `plyParseInt(s, bits)`, `plyParseUint(s, bits)`, `plyParseFloat(s, bits)`; panics with `invalid format` and `integer overflow`, which a clause for `FormatException` or `OverflowException` catches |
-
-Refused (`PLY2151`): `FormatVisualBasic`.
 
 ## Checks
 

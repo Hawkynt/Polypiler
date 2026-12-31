@@ -593,7 +593,7 @@ public static partial class GoEmitter {
           return (operands[0], operands[1]);
         }
         case IrArrayLoad element when IsSlice(element.Array.Type): {
-          var operands = this.Operands(element.Array, this.Unclamped(element.Index), value);
+          var operands = this.Indexed(element.Array, this.Unclamped(element.Index), value);
           return (this.ElementAt(operands[0], operands[1]) with { Type = element.Type }, operands[2]);
         }
         case IrFieldLoad load: {
@@ -629,7 +629,7 @@ public static partial class GoEmitter {
         return [new GoAssign([place], op + "=", [this.Expression(binary.Right)])];
       }
 
-      var operands = this.Operands(store.Array, this.Unclamped(store.Index), this.As(store.Value, this.ArrayType(store.Array).Element!));
+      var operands = this.Indexed(store.Array, this.Unclamped(store.Index), this.As(store.Value, this.ArrayType(store.Array).Element!));
       return [new GoAssign([this.ElementAt(operands[0], operands[1])], "=", [operands[2]])];
     }
 

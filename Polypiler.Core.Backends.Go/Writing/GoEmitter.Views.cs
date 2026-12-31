@@ -49,8 +49,8 @@ public static partial class GoEmitter {
 
       var operands = this.Operands(operation.Arguments);
       var result = operation.Type;
-      if (operation.Op == IrIntrinsicOp.ViewOf)
-        operands[0] = this.Measured(operation.Arguments[0], operands[0]);
+      if (operation.Op == IrIntrinsicOp.ViewOf && this.MayBeNull(operation.Arguments[0]))
+        operands[0] = this.Measured(operation.Arguments[0], this.InFront(operation.Arguments, operands)[0]);
 
       if (operation.Op == IrIntrinsicOp.StackAlloc)
         return new GoCall(Name("make"), [this.TypeOf(result), operands[0]]) { Type = result };
@@ -156,6 +156,9 @@ public static partial class GoEmitter {
         access = whole;
 
       var operands = this.Operands([.. access.Arguments.Select((argument, index) => index == 1 ? this.Unclamped(argument) : argument)]);
+      if (this.MayBeNull(access.Arguments[0]))
+        operands = this.InFront(access.Arguments, operands);
+
       var little = access.Op is IrIntrinsicOp.LoadLittle or IrIntrinsicOp.StoreLittle;
       var load = access.Op is IrIntrinsicOp.LoadLittle or IrIntrinsicOp.LoadBig;
       var type = load ? access.Type : access.Arguments[2].Type;

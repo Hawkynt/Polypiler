@@ -84,22 +84,35 @@ internal sealed partial class CppListStores {
     /// <summary>The numbers that are below others.</summary>
     public HashSet<(CppLengthTerm Less, CppLengthTerm Than)> Below { get; init; } = [];
 
+    /// <summary>The indexes that are from 0 on and below a length; only where the elements are asked for (#4522), as the next two.</summary>
+    public HashSet<(Place List, IrExpr Index)> Tested { get; init; } = [];
+
+    /// <summary>The same by the accesses of the statement that is looked at, which hold behind it.</summary>
+    public HashSet<(Place List, IrExpr Index)> Pending { get; init; } = [];
+
+    /// <summary>The numbers in variables that are not above the length of a list or an array.</summary>
+    public HashSet<(IrLocal Number, Place List)> NotAbove { get; init; } = [];
+
     public bool IsDead { get; init; }
 
-    public State Copy(bool isDead = false) => new() { Inside = [.. this.Inside], Lists = new(this.Lists), Indexes = new(this.Indexes), Least = new(this.Least), Made = new(this.Made), Below = [.. this.Below], IsDead = this.IsDead || isDead };
+    public State Copy(bool isDead = false) => new() { Inside = [.. this.Inside], Lists = new(this.Lists), Indexes = new(this.Indexes), Least = new(this.Least), Made = new(this.Made), Below = [.. this.Below], Tested = [.. this.Tested], Pending = [.. this.Pending], NotAbove = [.. this.NotAbove], IsDead = this.IsDead || isDead };
 
     /// <summary>What two paths that meet both know.</summary>
     public State Meet(State other) => this.IsDead ? other : other.IsDead ? this
       : new() {
         Inside = [.. this.Inside.Intersect(other.Inside)], Lists = new(this.Lists.Intersect(other.Lists)), Indexes = new(this.Indexes.Intersect(other.Indexes)),
         Least = this.Least.Where(pair => other.Least.ContainsKey(pair.Key)).ToDictionary(pair => pair.Key, pair => Math.Min(pair.Value, other.Least[pair.Key])),
-        Made = new(this.Made.Intersect(other.Made)), Below = [.. this.Below.Intersect(other.Below)]
+        Made = new(this.Made.Intersect(other.Made)), Below = [.. this.Below.Intersect(other.Below)],
+        Tested = [.. this.Tested.Intersect(other.Tested)], Pending = [.. this.Pending.Intersect(other.Pending)], NotAbove = [.. this.NotAbove.Intersect(other.NotAbove)]
       };
 
     public void Forget(Changes changes) {
-      bool IsGone(Place list) => changes.Everything || changes.Shortened.Contains(list.List) || changes.Writes(list);
+      // An array keeps its length, and nobody else writes the variable it is in.
+      bool IsGone(Place list) => (changes.Everything && list is not { List.IsArray: true, Local.IsReference: false }) || changes.Shortened.Contains(list.List) || changes.Writes(list);
 
-      this.Inside.RemoveWhere(known => IsGone(known.List) || changes.Writes(known.Index));
+      foreach (var known in new[] { this.Inside, this.Tested, this.Pending })
+        known.RemoveWhere(index => IsGone(index.List) || changes.Writes(index.Index));
+      this.NotAbove.RemoveWhere(known => IsGone(known.List) || changes.Locals.Contains(known.Number));
       foreach (var list in this.Least.Keys.Where(IsGone).ToList())
         this.Least.Remove(list);
 
@@ -435,7 +448,9 @@ internal sealed partial class CppListStores {
 
         break;
       default:
-        if (this.Compared(condition, state) is var (op, list, index) && op == (holds ? IrBinaryOp.Less : IrBinaryOp.GreaterOrEqual))
+        if (this._elements is not null)
+          this.LearnIndex(condition, holds, state);
+        else if (this.Compared(condition, state) is var (op, list, index) && op == (holds ? IrBinaryOp.Less : IrBinaryOp.GreaterOrEqual))
           state.Inside.Add((list, index));
 
         if (Ordered(condition, holds) is var (less, than) && this.TermOf(less, state) is { } below && this.TermOf(than, state) is { } above)
@@ -478,8 +493,13 @@ internal sealed partial class CppListStores {
         return Rebuilt(expression, [value]);
       }
       case IrBlockValue block: {
+        var outside = state.Copy();
+        state.Pending.Clear();
         var body = this.Block(block.Body, state, out state);
-        return block with { Body = body, Value = this.Expression(block.Value, ref state) };
+        var value = this.Expression(block.Value, ref state);
+        if (this._elements is not null)
+          state = state.Meet(outside);
+        return block with { Body = body, Value = value };
       }
       case IrLambda lambda: {
         // What a closure gives back is no result of the function.
@@ -500,7 +520,12 @@ internal sealed partial class CppListStores {
     if (expression is IrCollection { Op: IrCollectionOp.ListAdd or IrCollectionOp.ListInsert } && this.PlaceOf(operands[0], state) is { } grown && state.Least.TryGetValue(grown, out var least))
       state.Least[grown] = least + 1;
 
-    if (expression is IrCollection { Op: IrCollectionOp.ListGet } || (expression is IrCollection { Op: IrCollectionOp.ListSet } && this.ChangesOf(operands[2]).IsNone))
+    if (this._elements is not null) {
+      if (expression is IrArrayLoad load)
+        this.Note(load.Array, load.Index, true, state);
+      else if (expression is IrCollection { Op: IrCollectionOp.ListGet or IrCollectionOp.ListSet, Arguments: var element })
+        this.Note(element[0], element[1], element.Skip(2).All(value => this.ChangesOf(value).IsNone), state);
+    } else if (expression is IrCollection { Op: IrCollectionOp.ListGet } || (expression is IrCollection { Op: IrCollectionOp.ListSet } && this.ChangesOf(operands[2]).IsNone))
       this.Know(operands[0], operands[1], state);
 
     return Rebuilt(expression, operands);
@@ -520,6 +545,10 @@ internal sealed partial class CppListStores {
     state.Forget(changes);
     if (value is null || this._captured.Contains(local))
       return;
+
+    if (this._elements is not null)
+      foreach (var measured in this.NotAbove(value, state).Where(measured => !changes.Writes(measured)).ToList())
+        state.NotAbove.Add((local, measured));
 
     if (this.PlaceOf(value, state) is { } place && !changes.Writes(place))
       state.Lists[local] = place;
@@ -544,7 +573,7 @@ internal sealed partial class CppListStores {
       case IrBlock block:
         into.Add(this.Block(block, state, out state));
         return;
-      case IrIf { Condition: var test, Else: var otherwise } when this.Fails(test, state): {
+      case IrIf { Condition: var test, Else: var otherwise } when this._elements is null && this.Fails(test, state): {
         if (otherwise is null)
           return;
 
@@ -568,6 +597,7 @@ internal sealed partial class CppListStores {
           this._kept.Add(added);
 
         var condition = this.Expression(conditional.Condition, ref state);
+        Pass(state);
         var (chosen, other) = (state.Copy(), state.Copy());
         this.Learn(condition, true, chosen);
         this.Learn(condition, false, other);
@@ -583,7 +613,7 @@ internal sealed partial class CppListStores {
         into.Add(conditional with { Condition = condition, Then = then, Else = rest });
         return;
       }
-      case IrWhile { Condition: var test } when this.Fails(test, state):
+      case IrWhile { Condition: var test } when this._elements is null && this.Fails(test, state):
         return;
       case IrWhile or IrFor or IrDoWhile:
         var before = into.LastOrDefault();
@@ -601,6 +631,9 @@ internal sealed partial class CppListStores {
     foreach (var expression in IrTree.Expressions(statement))
       expressions.Add(this.Expression(expression, ref state));
 
+    if (this._elements is not null && statement is IrStore store)
+      this.Note(store.Array, store.Index, this.ChangesOf(store.Value).IsNone, state);
+    Pass(state);
     if (statement is IrDeclare or IrAssign)
       this.Written(statement is IrDeclare declaration ? declaration.Local : ((IrAssign)statement).Local, expressions.FirstOrDefault(), state);
     else
@@ -623,12 +656,18 @@ internal sealed partial class CppListStores {
     var pass = state.Copy();
     if (loop is IrDoWhile) {
       var repeated = this.Block(blocks[0], pass, out _);
-      return IrTree.With(loop, [this.Expression(IrTree.Expressions(loop)[0], ref state)], [repeated]);
+      var again = this.Expression(IrTree.Expressions(loop)[0], ref state);
+      Pass(state);
+      return IrTree.With(loop, [again], [repeated]);
     }
 
     var condition = this.Expression(IrTree.Expressions(loop)[0], ref pass);
+    Pass(pass);
     this.Learn(condition, true, pass);
-    // The step of a for holds no test, so nothing has to be known there.
+    // The step of a for holds no test, so nothing has to be known there; an element in it keeps its own.
+    if (this._elements is not null)
+      foreach (var step in blocks.Skip(1))
+        this.Block(step, new(), out _);
     return IrTree.With(loop, [condition], [this.Block(blocks[0], pass, out _), .. blocks.Skip(1)]);
   }
 

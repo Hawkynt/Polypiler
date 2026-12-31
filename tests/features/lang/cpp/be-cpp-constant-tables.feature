@@ -21,3 +21,101 @@ Feature: C++ keeps a table that is only read as a constant
     When it is translated to C++ for "cpp/cpp20" and compiled with g++
     Then the C++ does not contain "constexpr std::array"
     And the program prints "5" for 2
+
+  Scenario Outline: A table of rows is one constexpr array
+    Given the C# class body "static readonly uint[][] M = { new uint[] { 7u, 11u, 13u }, new uint[] { 17u, 19u, 23u } }; public static uint F(int i) => M[1][i] + M[0][2];"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::array<std::uint32_t, 3>, 2>"
+    And the program prints "36" for 2
+    And the program prints "out of range" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A table whose row is written stays an array of arrays
+    Given the C# class body "public static uint F(int i) { uint[][] m = { new uint[] { 7u, 11u }, new uint[] { 13u, 17u } }; var r = m[1]; r[0] = 5u; return m[1][i]; }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "constexpr std::array"
+    And the program prints "5" for 0
+
+  Scenario Outline: A table that is passed to a function stays a constant
+    Given the C# class body "static readonly uint[] A = { 7u, 11u, 13u }; static readonly uint[] B = { 17u, 19u, 23u }; static uint At(uint[] t, int i) => t[i] + (uint)t.Length; public static uint F(int i) => At(A, i) * 100u + At(B, i);"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::uint32_t, 3>"
+    And the C++ does not contain "std::vector<std::uint32_t>"
+    And the program prints "1626" for 2
+    And the program prints "out of range" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A table a function writes stays an array of its own
+    Given the C# class body "static void Set(uint[] t) { t[0] = 5u; } public static uint F(int i) { uint[] t = { 7u, 11u }; Set(t); return t[i]; }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "constexpr std::array"
+    And the program prints "5" for 0
+
+  Scenario Outline: A table that is searched stays a constant
+    Given the JavaScript module of tables "const T = [16, 24, 32]; /** @param {uint32} i */ export function f(i) { return T.includes(i) ? T.indexOf(i) : -5; }"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::int32_t, 3>"
+    And the program prints "1" for 24
+    And the program prints "-5" for 25
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A list that is searched and added to stays a list
+    Given the JavaScript module of tables "/** @param {uint32} i */ export function f(i) { const t = [16, 24]; t.push(i); return t.indexOf(32); }"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "constexpr std::array"
+    And the program prints "2" for 32
+
+  Scenario Outline: A field that only holds a table is a constant of its class
+    Given the C# class body "sealed class Box { private readonly uint[] _t; public Box() { _t = new uint[] { 7u, 11u, 13u }; } public uint At(int i) => _t[i]; } public static uint F(int i) => new Box().At(i);"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ header contains "static constexpr std::array<std::uint32_t, 3>"
+    And the C++ does not contain "std::vector<std::uint32_t>"
+    And the program prints "13" for 2
+    And the program prints "out of range" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A field whose table is written stays an array of its object
+    Given the C# class body "sealed class Box { private readonly uint[] _t; public Box() { _t = new uint[] { 7u, 11u, 13u }; } public uint At(int i) { _t[0] = 5u; return _t[i]; } } public static uint F(int i) => new Box().At(i);"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ header does not contain "static constexpr"
+    And the program prints "5" for 0
+
+  Scenario Outline: A field that is given a table of the module is that table
+    Given the C# class body "static readonly uint[] Shared = { 7u, 11u, 13u }; sealed class Box { private readonly uint[] _t; public Box() { _t = Shared; } public uint At(int i) => _t[i]; } public static uint F(int i) => new Box().At(i);"
+    When it is translated to C++ for "<profile>" and compiled with g++
+    Then the C++ contains "constexpr std::array<std::uint32_t, 3>"
+    And the C++ does not contain "std::vector<std::uint32_t>"
+    And the program prints "13" for 2
+    And the program prints "out of range" for 3
+
+    Examples:
+      | profile   |
+      | cpp/cpp17 |
+      | cpp/cpp20 |
+      | cpp/cpp23 |
+
+  Scenario: A table that is written through a field stays an array
+    Given the C# class body "static readonly uint[] Shared = { 7u, 11u, 13u }; sealed class Box { private readonly uint[] _t; public Box() { _t = Shared; } public uint At(int i) { _t[0] = 5u; return Shared[i]; } } public static uint F(int i) => new Box().At(i);"
+    When it is translated to C++ for "cpp/cpp20" and compiled with g++
+    Then the C++ does not contain "constexpr std::array"
+    And the program prints "5" for 0

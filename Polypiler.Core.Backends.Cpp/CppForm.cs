@@ -28,7 +28,10 @@ internal enum CppUse {
   Lent = 16,
 
   /// <summary>A field, a global, an element or a variable a closure captures is given another container after it was made.</summary>
-  Replaced = 32
+  Replaced = 32,
+
+  /// <summary>The argument of the call that passes it is written in place, by whomever (#4585).</summary>
+  Changed = 64
 
 }
 
@@ -119,14 +122,23 @@ internal sealed class CppForm {
   public bool MayBeNull => this.Has(CppUse.Null);
 
   /// <summary>Whether a container is held by a <c>std::shared_ptr</c>.</summary>
-  public bool IsShared => this.Root is { _isContainer: true } form && (form.Has(CppUse.Null) || form.Has(CppUse.Identity)
-    || (form.Has(CppUse.Copied) && form.Has(CppUse.Written)) || (form.Has(CppUse.Lent) && form.Has(CppUse.Replaced)));
+  public bool IsShared => this.Root is { _isContainer: true } form && AreShared([form]);
+
+  /// <summary>Whether containers would be held by a <c>std::shared_ptr</c> if they had one form.</summary>
+  /// <param name="forms">The forms of the containers.</param>
+  public static bool AreShared(IEnumerable<CppForm> forms) {
+    var uses = forms.Aggregate(CppUse.None, (all, form) => all | form.Root._uses);
+    return (uses & (CppUse.Null | CppUse.Identity)) != 0 || uses.HasFlag(CppUse.Copied | CppUse.Written) || uses.HasFlag(CppUse.Lent | CppUse.Replaced);
+  }
 
   /// <summary>Whether a string is held by a <c>std::optional</c>.</summary>
   public bool IsOptionalText => this.Root._isString && this.MayBeNull;
 
   /// <summary>Whether a container is written in place, or a view of its storage is taken.</summary>
   public bool IsWritten => this.Has(CppUse.Written);
+
+  /// <summary>Whether the container a parameter names is written in place somewhere else.</summary>
+  public bool IsChanged => this.Has(CppUse.Changed);
 
   /// <summary>Whether a second name of a container exists while the first one is still used.</summary>
   public bool IsCopied => this.Has(CppUse.Copied);
@@ -174,6 +186,13 @@ internal sealed class CppForm {
     right._united = left;
     left._uses |= right._uses;
     left._flows.AddRange(right._flows);
+    UniteParts(left, right);
+  }
+
+  /// <summary>Makes the parts of two forms one, and leaves the forms themselves apart.</summary>
+  public void UniteParts(CppForm other) => UniteParts(this.Root, other.Root);
+
+  private static void UniteParts(CppForm left, CppForm right) {
     for (var index = 0; index < left._parts.Length && index < right._parts.Length; ++index)
       if (left._parts[index] is { } part && right._parts[index] is { } same)
         part.Unite(same);

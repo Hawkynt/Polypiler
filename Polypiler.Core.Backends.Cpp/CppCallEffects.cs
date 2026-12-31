@@ -28,6 +28,27 @@ internal sealed class CppCallEffects(IrModule module, IrEffectTable effects, IRe
     return writes;
   }
 
+  /// <summary>
+  /// The places a statement may write, itself and in what it calls, variables aside (#4497); <see langword="null"/> where
+  /// it may write every place.
+  /// </summary>
+  /// <param name="statement">The statement.</param>
+  public IReadOnlySet<IrPlace>? Writes(IrStmt statement) {
+    var body = new IrBlock([statement]);
+    if (this._calls.Reached(body.Statements) is not { } reached || this.Own(body) is not { } writes)
+      return null;
+
+    foreach (var name in reached)
+      if (functions.TryGetValue(name, out var function)) {
+        if (this.Own(function) is not { } own)
+          return null;
+
+        writes.UnionWith(own);
+      }
+
+    return writes;
+  }
+
   private HashSet<IrPlace>? Find(string called) {
     var run = this.Slot(called);
     // The parameters of another method of the slot have other names, by which the caller cannot tell what they are bound to.

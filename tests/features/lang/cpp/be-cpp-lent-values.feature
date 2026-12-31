@@ -56,6 +56,6 @@ Feature: A C++ parameter keeps what it was passed
 
     Examples:
       | definition                                                                         |
-      | double Rows::sum(const std::shared_ptr<std::vector<std::int32_t>>& seen) {         |
+      | double Rows::sum(const std::vector<std::int32_t>& seen) {                          |
       | double Rows::shrink(std::shared_ptr<std::vector<std::int32_t>> seen) {             |
       | std::int32_t LateRows::last(std::shared_ptr<std::vector<std::int32_t>> seen) {     |
