@@ -32,9 +32,9 @@ public static class SourceFolder {
     ArgumentNullException.ThrowIfNull(excluded);
     ArgumentNullException.ThrowIfNull(output);
     var root = RealPath(folder) + Path.DirectorySeparatorChar;
-    var written = Path.TrimEndingDirectorySeparator(output);
+    var written = Path.TrimEndingDirectorySeparator(Path.GetFullPath(output));
     var found = new List<string>();
-    var pending = new Stack<string>([folder]);
+    var pending = new Stack<string>([Path.GetFullPath(folder)]);
     while (pending.TryPop(out var directory))
       foreach (var entry in new DirectoryInfo(directory).EnumerateFileSystemInfos()) {
         var path = Path.GetRelativePath(folder, entry.FullName).Replace('\\', '/');
