@@ -201,8 +201,9 @@ public sealed class SmtRecognitionProver : IRecognitionProver {
       IrBinaryOp.Add => "Add",
       IrBinaryOp.Subtract => "Sub",
       IrBinaryOp.Multiply => "Mul",
-      IrBinaryOp.And => "And",
-      IrBinaryOp.Or => "Or",
+      // Nothing the encoding takes traps or has an effect, so the operand && or || may skip is evaluated all the same.
+      IrBinaryOp.And or IrBinaryOp.LogicalAnd => "And",
+      IrBinaryOp.Or or IrBinaryOp.LogicalOr => "Or",
       IrBinaryOp.Xor => "Xor",
       IrBinaryOp.ShiftLeft => "Shl",
       IrBinaryOp.ShiftRight => binary.Type.IsSigned ? "AShr" : "LShr",

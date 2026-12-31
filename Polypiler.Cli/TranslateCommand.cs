@@ -1235,7 +1235,7 @@ public sealed partial class TranslateCommand : ICliCommand {
     "javascript",
     NativeAccuracy.Node,
     options => JavaScriptProfileOf(options).Profile!.ToString(),
-    new RuleTarget(capabilities.RemainderFromQuotient),
+    new RuleTarget(capabilities.RemainderFromQuotient) { DivisibilityByProduct = capabilities.DivisibilityByProduct, RangeByOneComparison = capabilities.RangeByOneComparison },
     [new(Profile, "<name>"), new(Module, Choice(JavaScriptProfile.ModuleNames)), new(Global, "<name>"), new(TypedArrays, null), new(JsHost, Choice(JavaScriptProfile.HostNames)), new(Float, FloatChoice), new(Bind, "<library=module-or-global>")],
     options => FloatMisuse(options) ?? JavaScriptProfileOf(options).Error ?? BindMisuse(options),
     (module, options) => JavaScriptEmitter.Legalize(module, implementations, JavaScriptProfileOf(options).Profile!, FloatModeOf(options), capabilities),

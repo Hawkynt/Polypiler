@@ -21,6 +21,12 @@ public sealed record RuleTarget(bool RemainderFromQuotient) {
   /// <summary>A target that has said nothing: every question of cost is answered no, and every operation is native.</summary>
   public static RuleTarget Neutral { get; } = new(false);
 
+  /// <summary>Whether a wrapping 32-bit product and a comparison are cheaper than a remainder by a constant, which the optimization O0627 asks.</summary>
+  public bool DivisibilityByProduct { get; init; }
+
+  /// <summary>Whether one unsigned comparison of a difference is cheaper than two comparisons and what joins them, which the optimization O0633 asks.</summary>
+  public bool RangeByOneComparison { get; init; }
+
   /// <summary>
   /// Whether the target has a native form of an operation, asked with the operation whose operands are
   /// parameters or constants; <see langword="null"/> means every operation is native.
