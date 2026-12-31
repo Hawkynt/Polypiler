@@ -93,7 +93,7 @@ public static class GoStoredValues {
     _ => true
   });
 
-  private static bool MayTrap(GoExpr value) => GoSyntaxRewriter.DescendantsAndSelf(value).Any(node => node switch {
+  internal static bool MayTrap(GoExpr value) => GoSyntaxRewriter.DescendantsAndSelf(value).Any(node => node switch {
     GoCall { Callee: GoIdent { Name: var name } } => !_pure.Contains(name),
     GoCall or GoIndex or GoSliceExpr or GoTypeAssert or GoStar or GoSelector => true,
     GoBinary { Op: "/" or "%" or "<<" or ">>" } => true,

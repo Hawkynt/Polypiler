@@ -37,6 +37,7 @@ capability table (`Profiles/GoCapabilities.cs`):
 | `slices`, `clear` | 1.21 | a loop |
 | `cmp` | 1.21 | a helper per type, `plyCompareInt32` |
 | `for i := range n` | 1.22 | a three-clause `for` |
+| `slices.Concat` | 1.22 | `append` to an empty slice |
 | a new loop variable in every pass | 1.22 | a copy in the body |
 | `math/rand/v2` | 1.22 | 53 bits of `crypto/rand`, `plyRandom()` |
 | `for x := range f` | 1.23 | a callback |
@@ -430,6 +431,7 @@ caller of the package must not change one it gave or got.
 | from an integer | `big.NewInt(int64(x))`, `new(big.Int).SetUint64(x)` |
 | to an integer, wrapping; checked | `uint8(plyBigLow(a))`, the low 64 bits read from the words without a new integer; `plyBigToInt32(a)`, `integer overflow` outside the type. `Int64` and `Uint64` of a value outside their range are undefined |
 | to `f64`; from floating point | `plyBigToFloat64(a)`, the nearest number, ties to even, an infinity beyond; `plyBigFromFloat64(x)`, truncated, `integer overflow` for a NaN or an infinity |
+| from floating point, and from there to an integer (#4329, `GoNumberConversions`) | none in between: `plyFloatToInt32Checked(x)`, checked; `uint8(plyFloatLow64(x))`, wrapping. An integer that was a `number` on the way is converted itself: `big.NewInt(int64(i))` |
 | a local, global, field or element of a new array nothing was stored into | the constant 0, where Go would leave `nil`: `v := plyBig0`, `&T{Sum: plyBig0}`, `plyNewBigs(int(n))`. A field that is stored into first gets none |
 
 A number that is a word of 64 bits is `uint64` instead, across the functions, methods, arrays and lists of the
@@ -589,6 +591,21 @@ or a list of the type may get shorter, also in a function that is called.
 A function of the module that copies the part of a list between two positions, as the frontend writes `a.slice(s, e)`,
 is `slices.Clone(*l)` where it is called with 0 and the largest `int32` (#4308, `GoListCopies`).
 
+Lists that are joined into a new one, `a.concat(b)`, are one expression (#4335, `GoJoinedLists`, over the finished tree):
+`slices.Concat(a, b)` from Go 1.22. It reads its parts when all of them are computed, and is `nil` where none has an
+element. So it needs parts that cannot write to one in front of them, and a package that asks no slice of that element for
+`nil`. Everything else is `append(append([]T{}, a...), b...)`, with `make([]T, 0, len(a)+len(b))` in front where the parts
+are variables. The function of the module that is read off its body still grows a list that existed before.
+
+A function that copies two lists into a new one, `[...a, ...b]` with both of one element type, stays a call: for the
+few bytes of a block `slices.Concat` takes longer. It is `make([]T, len(a)+len(b))` and two `copy` (#4347, `GoJoinedWords`).
+Where such calls join the bytes of words, `return concat0(unpack32LE(a), unpack32LE(b))` or `t := …`, one slice of the whole
+length takes them, from profile `go1.21` on: `out := make([]uint8, 0, 8)`, `out = binary.LittleEndian.AppendUint32(out, a)`
+and so on, `return out`. A variable, a field or a literal between the words is appended in its turn, where no part writes
+anything. The array of a word declared directly in front, `x := unpack32LEArray(a)`, is the word where it is read only
+there. A private function nobody calls any more leaves the package. Part of O0141, off by `--opt none` and
+`--disable-opt O0141`; the `copy` is not.
+
 A loop that appends every element of an array or a list and does nothing else is one append (#3103):
 `*l = append(*l, a...)`, of a list `append(*l, *a...)`. A loop without passes never touches the list, so
 the append stands in `if len(a) > 0 { … }` where the list may be `nil`; it does not where the function made
@@ -688,9 +705,25 @@ A copy between the two is left out where nobody needs it (#3906, `Passes/GoIdleC
 | `t := slices.Clone(*p)`, `*l = append(*l, t...)` | `*l = append(*l, *p...)` | the next statement alone reads the copy |
 | `concat0(slices.Clone(*p), b)` | `concat0(*p, b)` | the function writes nothing but what it made, and neither keeps nor gives back the parameter |
 
-A slice is held by whoever is given it as a field, an element or a variable, by a closure, by `defer`, by a method and by
-a function value, which may be any. The last two rows evaluate a source later than its copy, so another trap of the statement
+A slice is held by whoever is given it as a field, an element or a variable, by a closure, by `defer` and by a function
+value, which may be any. A method of the package is known by its name, as all methods that have it (#4364); it is unknown
+where a field or an exported method of an interface has the name. The last two rows evaluate a source later than its copy, so another trap of the statement
 may come first: a module that asks for a class of the library ([exceptions](#exceptions)) keeps those copies.
+
+A copy of a part of a slice that is only read is the part (#4364, `Passes/GoReadParts.cs`, over the finished tree, behind
+the passes that make lists slices and arrays):
+
+| Go before | Go after | where |
+| --- | --- | --- |
+| `block := slice0(*d.InputBuffer, i, i+8)` | `block := part0(*d.InputBuffer, i, i+8)` | nothing writes, keeps or gives back `block`, and nothing that runs while it can be named writes the slice it is of |
+| `x := append([]T{}, a[i:j]...)` | `x := a[i:j]` | the same, and `x` is asked for its elements and its length alone: the copy is never `nil` |
+| `sum(slice0(a, 0, 4))`, `sum(append([]T{}, a[:4]...))` | `sum(part0(a, 0, 4))`, `sum(a[:4])` | the same for the one statement |
+
+`slice0` is any function of the module whose body makes a slice, appends one part of its first parameter and gives it
+back; `part0` has the same body with `r = l[i:j:len(l)]`, so its bounds and its panics are the same. Where nobody needs
+the copy any more, `slice0` itself gives the part, and there is no `part0`. The elements are
+numbers, strings or `bool`. A slice that one variable of the function holds alone is written by its name; for any other
+every store counts, also of a called function, but for one into a slice made since. Two parameters may be one slice.
 
 ## Indexes
 

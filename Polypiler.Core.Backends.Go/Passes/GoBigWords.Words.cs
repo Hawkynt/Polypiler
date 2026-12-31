@@ -164,7 +164,7 @@ public static partial class GoBigWords {
         Body = body
       };
 
-      static int Counted(IrBlock body) => IrTree.Nodes(body).Count(node => node.Type.IsBigInt || IsOperator(node));
+      static int Counted(IrBlock body) => IrTree.Nodes(body).Count(node => node.Type.IsBigInt || IsOperator(node) || node is IrConvert { Type.IsInteger: true, Contract: IrConversion.Trap });
     }
 
     private IrLocal Now(IrLocal local) => this._words.GetValueOrDefault(local, local);

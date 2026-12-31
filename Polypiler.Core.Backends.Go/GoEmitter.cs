@@ -229,6 +229,12 @@ public static partial class GoEmitter {
     // Behind every pass that reads the type of a literal.
     tree = GoPlainElements.Run(tree);
 
+    // Behind the lists too: what is still a pointer there is one here.
+    tree = GoJoinedLists.Run(tree, (capabilities ?? GoCapabilities.Standard).Has(GoCapabilities.Concat, profile), hasNew);
+    tree = GoJoinedWords.Run(tree, profile, Runs(WordAppends, passes), detail => appended.Add(new(WordAppends.Id, WordAppends.Name, detail)));
+
+    tree = GoReadParts.Run(tree);
+
     // Behind the lists, which know what an append to a string does and nothing of a builder.
     if (Runs(TextBuilders, passes))
       tree = GoTextBuilders.Run(tree);
@@ -313,7 +319,7 @@ public static partial class GoEmitter {
   /// <summary>The part of O0140 the writer runs (#3360): calls that make a word of consecutive bytes (<see cref="GoWordCalls"/>).</summary>
   public static PassEntry WordCalls { get; } = new("O0140", "endian load from byte loads", PassStage.Target, PassKind.Optional);
 
-  /// <summary>The part of O0141 that runs over the tree (#3453): bytes of a word a function gives and a caller appends (<see cref="GoWordAppends"/>).</summary>
+  /// <summary>The part of O0141 that runs over the tree (#3453): bytes of a word a function gives and a caller appends (<see cref="GoWordAppends"/>) or joins (<see cref="GoJoinedWords"/>, #4347).</summary>
   public static PassEntry WordAppends { get; } = new("O0141", "endian store from byte stores", PassStage.Target, PassKind.Optional);
 
   /// <summary>The module with its loops over strings: without the tests of an index the loop has answered, and with the units they read taken once, behind the bounds, which read a variable better than the length of an array.</summary>
@@ -396,6 +402,9 @@ public static partial class GoEmitter {
 
     if (Runs(DecidedConditions, passes))
       module = GoDecidedConditions.Run(module);
+    // The part of O0062 in front of the integers (#4329): the count of a shift is one of them then.
+    if (Runs(BigWords, passes))
+      module = GoNumberConversions.Run(module);
 
     // The words behind the trees: what is left of the floats is read as a word or is none. The next O0030 computes with them.
     if (narrows)
@@ -414,6 +423,9 @@ public static partial class GoEmitter {
     legalized = GoBigWords.WithoutEmptied(whole, legalized);
     if (narrows)
       legalized = IrIntegralFloats.Lower(legalized, IrType.I64);
+    // Again: a number may have become an integer just now.
+    if (Runs(BigWords, passes))
+      legalized = GoNumberConversions.Run(legalized);
 
     // Last: O0030 knows the functions of its results by their calls.
     return Runs(OperatorCalls, passes) ? GoOperatorCalls.Run(legalized) : legalized;

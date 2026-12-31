@@ -114,7 +114,7 @@ public static partial class GoBigWords {
   });
 
   /// <summary>Whether a function gives its argument back, or throws where that has a fraction; where every caller hands it an integer, the test is gone (#4307).</summary>
-  private static bool IsIntegerTest(IrFunction function) {
+  internal static bool IsIntegerTest(IrFunction function) {
     if (function is not { Parameters: [var number], Body.Statements: { Count: 1 or 2 } body } || body[^1] is not IrReturn { Value: { } given } || !Is(given))
       return false;
 
