@@ -1,3 +1,4 @@
+@EndToEnd @Layer.native
 Feature: C++ passes and returns an array by value beside one that may be missing
   A function that makes an array and returns it gives a std::vector, whatever holds it in the caller, and one that only
   works on an array takes a reference to the std::vector. A std::shared_ptr stays where the array has another name.

@@ -123,7 +123,7 @@ public sealed class CppReplacedOperandTests {
 
   [TestCase("Swap s = new Twice(); return Arr(s.A, s.Next(n));", "held_1 = s->a;", TestName = "a field, a virtual call")]
   [TestCase("var s = new Swap(); IStep step = s; return Arr(s.A, step.Next(n));", "held_1 = s->a;", TestName = "a field, a call through an interface")]
-  [TestCase("var s = new Swap(); Func<int, int> f = k => { s.A = new byte[k]; return k; }; return Arr(s.A, f(n));", "->a;\n  return arr(held_1, ", TestName = "a field, a function value")]
+  [TestCase("var s = new Swap(); Func<int, int> f = k => { s.A = new byte[k]; return k; }; return Arr(s.A, f(n));", "->a;\n  return arr(*held_1, ", TestName = "a field, a function value")]
   [TestCase("var s = new Swap(); return Arr(s.Rows[n], s.Row(n));", "held_1 = ply_at(s->rows, n);", TestName = "an element of an array")]
   [TestCase("var s = new Swap(); return Arr(s.List[0], SetFirst(s.List, n));", "held_1 = ply_at(s->list, 0);", TestName = "an element of a list")]
   [TestCase("var s = new Swap(); return Arr(s.List[0], Grow(s.List, n));", "held_1 = ply_at(s->list, 0);", TestName = "an element of a list that grows")]
