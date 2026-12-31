@@ -231,9 +231,9 @@ internal sealed partial class KotlinLowerer {
       case KReference reference:
         return this.ReferenceValue(reference, expected);
       case KIs test:
-        return this.TypeTest(this.Expression(test.Value, null), test.Type, test.Negated, test);
+        return this.DomTypeTest(test) ?? this.TypeTest(this.Expression(test.Value, null), test.Type, test.Negated, test);
       case KAs cast:
-        return this.Cast(cast);
+        return this.DomCast(cast) ?? this.Cast(cast);
       case KSuper super:
         throw Refuse(KotlinFrontend.Function, super, "super is no value: it reaches a member of a supertype");
       case KNamedArgument named:
@@ -299,6 +299,11 @@ internal sealed partial class KotlinLowerer {
     if (this.Implicit(name.Name, name) is { } through)
       return this.Member(through);
 
+    // Unit where a function or a lambda gives nothing stands where its value is dropped; one that is
+    // kept - stored, compared, printed, gathered - is no value of the imported subset.
+    if (name.Name == "Unit")
+      return this._dropping ? Unit : throw Refuse(KotlinFrontend.Function, name, "Unit as a value is outside the imported subset");
+
     throw Refuse(KotlinFrontend.Function, name, $"the name '{name.Name}' is not declared");
   }
 
@@ -309,6 +314,10 @@ internal sealed partial class KotlinLowerer {
   /// an array, the length of a string, the code of a character, the last index.
   /// </summary>
   private IrExpr Member(KMember member) {
+    // kotlin.Unit written out in full: a value of Unit that is kept is refused as one, not as an undeclared name.
+    if (member.Receiver is KName { Name: "kotlin" } && member.Name == "Unit")
+      throw Refuse(KotlinFrontend.Function, member, "Unit as a value is outside the imported subset");
+
     if (member.Safe)
       return this.Safe(member.Receiver, receiver => member with { Receiver = receiver, Safe = false }, null);
 
@@ -344,6 +353,9 @@ internal sealed partial class KotlinLowerer {
     if (this.JavaNioConstant(member) is { } nio)
       return nio;
 
+    if (this.JavaXmlConstant(member) is { } xmlConstant)
+      return xmlConstant;
+
     if (this.CharsetConstant(member) is { } charset)
       return charset;
 
@@ -352,6 +364,9 @@ internal sealed partial class KotlinLowerer {
       return nullableRead;
 
     var receiver = this.Narrow(member.Receiver, this.Value(raw), member.Name);
+    if (this.JavaXmlRead(receiver, member) is { } xml)
+      return xml;
+
     if (this.IsStringBuilder(receiver.Type))
       return this.ExtensionRead(receiver, member) ?? this.StringBuilderRead(receiver, member);
 
@@ -713,6 +728,7 @@ internal sealed partial class KotlinLowerer {
         : op is "==" or "!=" && this.ResultValue(left.Type) is not null ? throw Refuse(KotlinFrontend.Function, at, "== of two Results is outside the imported subset")
         : op is "==" or "!=" && this.IsCharset(left.Type) ? Binary(IrBinaryOp.Equal, this.CharsetCode(left), this.CharsetCode(right))
         : op is "==" or "!=" && (this.IsByteBuffer(left.Type) || this.IsBufferView(left.Type)) ? new IrCall(this.BufferEquals(left.Type), IrType.Bool, [left, right])
+        : this.IsNodeList(left.Type) ? this.NodeListEquals(left, right)
         : op is "==" or "!=" && this.IsJavaProperties(left.Type) ? this.SameProperties(left, right)
         : op is "==" or "!=" && this.DataClassOf(left.Type) is { } container ? new IrCall(this.DataEquals(container), IrType.Bool, [left, right])
         : new IrReferenceEquals(left, right);

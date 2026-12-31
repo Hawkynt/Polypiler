@@ -158,7 +158,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>Whether the IR's search of a list (<see cref="IrCollectionOp.ListIndexOfEquals"/>), which compares objects by identity, finds a value as Kotlin's <c>equals</c> does.</summary>
   private bool IsPlainElement(IrType type)
     => type.IsInteger || type == IrType.Bool || type.IsString || type.IsEnum || type.IsObject && this.DataClassOf(type) is null && !this.HasOwnEquality(type) && !this.IsJavaFile(type) && !this.IsByteBuffer(type) && !this.IsBufferView(type) && !this.IsJavaProperties(type) && !this.IsByteOrder(type) && !this.IsCharset(type) && !this.IsStringBuilder(type)
-      && !this.IsProgression(type);
+      && !this.IsProgression(type) && !this.IsNodeList(type);
 
   /// <summary>A type as Kotlin writes it, for a diagnostic.</summary>
   private static string Spelled(IrType type) => type.Kind switch {
@@ -357,6 +357,7 @@ internal sealed partial class KotlinLowerer {
     { IsEnum: true } => new IrBinary(IrBinaryOp.Equal, Ordinal(a), Ordinal(b)),
     { IsObject: true } when this.IsJavaProperties(type) => this.SameProperties(a, b),
     { IsObject: true } when this.IsByteBuffer(type) || this.IsBufferView(type) => new IrCall(this.BufferEquals(type), IrType.Bool, [a, b]),
+    { IsObject: true } when this.IsNodeList(type) => this.NodeListEquals(a, b),
     { IsObject: true } when this.IsProgression(type) => new IrCall(this.ProgressionEquals(this._progressions[this.ProgressionElement(type)!.Kind].Class!, type), IrType.Bool, [a, b]),
     { IsObject: true } when this.AnyMember(type, "equals") is { } equals => this.CalledEquals(equals, a, b, equals.Declaration),
     { IsObject: true } => this.DataClassOf(type) is { } nested ? new IrCall(this.DataEquals(nested), IrType.Bool, [a, b]) : new IrReferenceEquals(a, b),
@@ -647,7 +648,7 @@ internal sealed partial class KotlinLowerer {
   /// <summary>
   /// Whether a key has the Java hash of <see cref="MapOrder.JavaHash"/> while the bodies are lowered, before the classes have
   /// their values: a type of <see cref="IrCollections.HasJavaHash(IrType)"/>, or a data class, a pair or a triple without an
-  /// <c>equals</c> or <c>hashCode</c> of its own each of whose properties has one (#2817), so that its equality's fields are all its
+  /// <c>equals</c> or <c>hashCode</c> of its own each of whose properties has one (#2817, <see cref="HasJavaPropertyHash"/>), so that its equality's fields are all its
   /// properties, from which the IR computes the hash Kotlin's generated <c>hashCode</c> does.
   /// </summary>
   /// <remarks>While the declarations are read, before the classes have their properties, every data class is taken to have one; <see cref="HashOrder"/> checks it once they do.</remarks>
@@ -661,10 +662,22 @@ internal sealed partial class KotlinLowerer {
       return false;
 
     try {
-      return properties.All(property => data.Members.TryGetValue(property.Name, out var member) && member.Field is { } field && this.HasJavaHash(field.Type, within));
+      return properties.All(property => data.Members.TryGetValue(property.Name, out var member) && member.Field is { } field && this.HasJavaPropertyHash(field, within));
     } finally {
       within.Remove(data);
     }
+  }
+
+  /// <summary>
+  /// Whether a property of a key has a Java hash: a type of <see cref="IrCollections.HasJavaFieldHash(IrType)"/> - a
+  /// <c>Double</c>, a <c>Float</c>, a <c>Char</c> and a nullable one besides the key types - or a data class, a pair or a triple
+  /// of <see cref="HasJavaHash(IrType)"/>, nullable or not. A <c>UShort</c> has none here, as no unsigned number has: the IR
+  /// holds it as it does a <c>Char</c>, whose hash is its code, and Kotlin hashes it as the <c>Short</c> of its bits.
+  /// </summary>
+  private bool HasJavaPropertyHash(IrField property, HashSet<Container> within) {
+    var present = property.Type.IsOptional ? property.Type.Underlying! : property.Type;
+    return present.IsObject ? this.HasJavaHash(present, within)
+      : (present != IrType.U16 || this._charFields.Contains(property)) && IrCollections.HasJavaFieldHash(property.Type);
   }
 
   /// <summary>Whether instances of a class are hashed by their identity: no data class, pair or triple, nor a class above one, and no class of its hierarchy overrides <c>hashCode</c>.</summary>

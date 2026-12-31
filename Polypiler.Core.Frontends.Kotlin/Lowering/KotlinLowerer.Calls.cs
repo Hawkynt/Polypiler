@@ -669,6 +669,9 @@ internal sealed partial class KotlinLowerer {
     if (member.Receiver is KSuper super)
       return this.SuperCall(super, member, call);
 
+    if (this.JavaXmlStaticCall(member, call) is { } factory)
+      return factory;
+
     if (this.StaticMemberCall(member, call) is { } staticCall)
       return staticCall;
 
@@ -705,6 +708,9 @@ internal sealed partial class KotlinLowerer {
 
     if (member.Name == "invoke" && SignatureOf(receiver.Type) is not null)
       return this.Invoke(receiver, call);
+
+    if (this.JavaXmlCall(receiver, member, call) is { } xml)
+      return xml;
 
     if (this.InstanceMemberCall(receiver, member, call) is { } methodCall)
       return methodCall;

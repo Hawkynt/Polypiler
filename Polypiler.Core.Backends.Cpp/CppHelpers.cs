@@ -16,6 +16,7 @@ internal static partial class CppHelpers {
   public const string IntDiv = "ply_div";
   public const string IntRem = "ply_rem";
   public const string ArithShiftRight = "ply_ashr";
+  public const string ShiftedWord = "ply_shifted_word";
   public const string CheckedConv = "ply_checked_conv";
   public const string FloatToInt = "ply_float_to_int";
   public const string ToInt32 = "ply_to_int32";
@@ -126,7 +127,7 @@ internal static partial class CppHelpers {
 
   public static IReadOnlyList<string> Order { get; } = [
     PlyBigInt, PlyTask, PlySpan, PlyMemory, PlyMap, PlySet, PlyVariant,
-    CheckedAdd, CheckedSub, CheckedMul, CheckedNeg, IntDiv, IntRem, ArithShiftRight,
+    CheckedAdd, CheckedSub, CheckedMul, CheckedNeg, IntDiv, IntRem, ArithShiftRight, ShiftedWord,
     PostIncrement, PostDecrement, PreIncrement, PreDecrement,
     CheckedConv, FloatToInt, ToInt32, RoundHalfUp, NumberText, ParseIntEcma, DecimalEnd, DecimalValue, ParseRealEcma, ParseNumberEcma, ParseFloatEcma, NetNumber, ParseNet, ParseRealNet, FloatMin, FloatMax, Clamp, RoundDigits, IntAbs, FloatSign, IntSign,
     BitCast17, Rotl17, Rotr17, Clz17, Ctz17, PopCount17, ByteSwap, Pext, Pdep,
@@ -263,6 +264,21 @@ internal static partial class CppHelpers {
         return a < 0
           ? static_cast<T>((u >> s) | (static_cast<U>(~U{0}) << (bits - s)))
           : static_cast<T>(u >> s);
+      }
+      """, ["<cstdint>", "<type_traits>"]),
+
+    // The low 64 bits of a number of any size: beyond the word stands its sign, and a negative count goes the other way.
+    [ShiftedWord] = new("""
+      template <typename T>
+      std::uint64_t ply_shifted_word(T value, std::int32_t count) {
+        const std::uint64_t word = static_cast<std::uint64_t>(value);
+        if (count < 0)
+          return count > -64 ? word << -count : 0u;
+        if constexpr (std::is_signed_v<T>) {
+          if (value < 0)
+            return count < 64 ? ~(~word >> count) : ~std::uint64_t{0};
+        }
+        return count < 64 ? word >> count : 0u;
       }
       """, ["<cstdint>", "<type_traits>"]),
 

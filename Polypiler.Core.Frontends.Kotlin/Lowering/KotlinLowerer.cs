@@ -123,7 +123,7 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
   /// <returns>The module; meaningful only where <see cref="Diagnostics"/> is empty.</returns>
   public IrModule Lower(IReadOnlyList<KFile> parsed) {
     // The objects with supertypes are read last: their classes are known by reference, which the rewriting of inner classes copies.
-    parsed = Closeables([.. this.Innered([.. parsed.Select(Undelegated)]).Select(this.Singled)]);
+    parsed = Closeables([.. this.Innered(this.WithSaxExceptions([.. parsed.Select(Undelegated)])).Select(this.Singled)]);
     this.FindUnorderedHashes(parsed);
     foreach (var file in parsed)
       foreach (var declaration in file.Declarations)
@@ -467,11 +467,20 @@ internal sealed partial class KotlinLowerer(IReadOnlyList<string> files, string 
       this.Aside(() => {
         this.BindFunction(signature);
         type = this.Probe(() => {
-          var value = this.Expression(function.Expression!, null);
-          if (this.IsChar(value))
-            this._charResults.Add(signature);
+          // The body that is the name Unit is lowered where its value is dropped, so a declaration of
+          // that name answers first; what no declaration answers stands for Unit.
+          var unit = function.Expression is KName { Name: "Unit" };
+          var dropping = this._dropping;
+          this._dropping = unit;
+          try {
+            var value = this.Expression(function.Expression!, null);
+            if (this.IsChar(value))
+              this._charResults.Add(signature);
 
-          return value.Type;
+            return unit && ReferenceEquals(value, Unit) ? IrType.Void : value.Type;
+          } finally {
+            this._dropping = dropping;
+          }
         });
       });
       return type;

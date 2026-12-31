@@ -140,8 +140,8 @@ internal sealed partial class Lowering {
     }
   }
 
-  /// <summary>Whether <c>is null</c> tests a value that is nullable and no object, which the classes test themselves: a nullable value or an array.</summary>
-  private bool IsNullTested(ExpressionSyntax expression) => model.GetTypeInfo(expression).Type is { } type && (IsNullableValue(type) || type is IArrayTypeSymbol);
+  /// <summary>Whether <c>is null</c> tests a value that is nullable and no object, which the classes test themselves: a nullable value, an array or a string.</summary>
+  private bool IsNullTested(ExpressionSyntax expression) => model.GetTypeInfo(expression).Type is { } type && (IsNullableValue(type) || type is IArrayTypeSymbol || type.SpecialType == SpecialType.System_String);
 
   /// <summary>Whether a binary operator on the operands is one the compiler lifted: an operand is a nullable value, or an array compared with null.</summary>
   private bool IsLifted(ExpressionSyntax left, ExpressionSyntax right) {
@@ -174,16 +174,13 @@ internal sealed partial class Lowering {
   /// </summary>
   private IrExpr ConditionalAccess(ConditionalAccessExpressionSyntax access, IrType type) {
     var receiver = this.Read(access.Expression);
-    // The null it may give is one no string field of this frontend is; an element of a missing table may be null.
-    if (type.IsString && access.WhenNotNull is not ElementBindingExpressionSyntax)
-      throw new UnsupportedException(access, $"?. of the type {type}");
-
     if (!receiver.Type.IsNullable)
       throw new UnsupportedException(access, $"?. on the type {receiver.Type}");
 
     var (first, again) = this.Bound(receiver);
     IrExpr member = access.WhenNotNull switch {
       MemberBindingExpressionSyntax { Name.Identifier.Text: "Length" } when receiver.Type.IsArray => new IrArrayLength(again),
+      MemberBindingExpressionSyntax { Name.Identifier.Text: "Length" } when receiver.Type.IsString => Str(IrIntrinsicOp.StrLength, IrType.I32, again),
       ElementBindingExpressionSyntax { ArgumentList.Arguments: [var index] } when receiver.Type.IsArray => new IrArrayLoad(again, this.ArrayIndex(index.Expression)),
       MemberBindingExpressionSyntax binding when receiver.Type.IsObject && model.GetSymbolInfo(binding).Symbol is { } symbol && this.AccessedField(symbol, binding) is { } field
         => new IrFieldLoad(again, field),

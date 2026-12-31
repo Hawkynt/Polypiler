@@ -13,7 +13,8 @@ namespace Polypiler.Tests.Frontends.Kotlin;
 /// <summary>
 /// A <c>HashMap</c> or <c>HashSet</c> keyed by data classes, pairs and triples in the JVM's order (#2817): the Java hash of
 /// such a key is <c>31 * h + hash(property)</c> over its properties, as their generated <c>hashCode</c> computes it. The
-/// outcomes are those of <c>kotlinc</c> 2.4.21 on Temurin 27.
+/// outcomes are those of <c>kotlinc</c> 2.4.21 on Temurin 27. A <c>Double</c> or <c>Float</c> property hashes as
+/// <c>doubleToLongBits</c> and <c>floatToIntBits</c> do, a <c>Char</c> as its code, a <c>null</c> as 0.
 /// </summary>
 [TestFixture]
 public sealed class KotlinValueKeyOrderTests {
@@ -41,6 +42,39 @@ public sealed class KotlinValueKeyOrderTests {
     Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, []), Is.EqualTo(Expected));
   }
 
+  private const string Floats = "data class D(val x: Double)\ndata class F(val x: Float, val c: Char)\ndata class O(val n: Int?, val s: String?)\ndata class Q(val d: D?, val b: Byte, val l: Long?)\n\nfun f(): String {\n    val out = mutableListOf<String>()\n    val dd = HashSet<D>()\n    for (x in doubleArrayOf(0.0, -0.0, 0.0 / 0.0, Double.NaN, 2.5, 1.0, -1e300, Double.NEGATIVE_INFINITY, 1.0 / 3.0)) dd.add(D(x))\n    out.add(\"${dd.size} \" + dd.joinToString(\",\") { \"${it.x}\" } + \" ${D(0.0) == D(-0.0)} ${D(Double.NaN) == D(0.0 / 0.0)}\")\n    val ff = HashMap<F, Int>()\n    for (i in 0 until 14) ff[F(i * 0.25f - 1f, 'a' + i % 3)] = i\n    ff[F(-0f, 'b')] = 40\n    ff[F(Float.NaN, 'z')] = 41\n    ff[F(Float.NaN, 'z')] = 42\n    out.add(\"${ff.size} \" + ff.keys.joinToString(\",\") { \"${it.x}${it.c}=${ff[it]}\" })\n    val oo = HashSet<O>()\n    for (o in listOf(O(1, null), O(null, \"x\"), O(null, null), O(1, null), O(2, \"y\"), O(null, null), O(-7, \"x\"), O(0, \"\"))) oo.add(o)\n    out.add(\"${oo.size} \" + oo.joinToString(\",\") { \"${it.n}/${it.s}\" })\n    val none: Int? = null\n    val pn = HashSet<Pair<Int?, Double>>()\n    for (p in listOf(none to 0.0, none to -0.0, 1 to 0.0, none to 0.0, 3 to Double.NaN, 3 to Double.NaN, -1 to 1e-9)) pn.add(p)\n    out.add(\"${pn.size} \" + pn.joinToString(\",\") { \"${it.first}:${it.second}\" })\n    val qs = HashMap<Q, String>()\n    for (i in 0 until 10) qs[Q(if (i % 3 == 0) null else D(i * 1.5), (i * 37).toByte(), if (i % 2 == 0) null else i * 3000000000L)] = \"q$i\"\n    out.add(qs.keys.joinToString(\",\") { \"${qs[it]}\" })\n    val tr = HashSet<Triple<Int, Float?, String?>>()\n    for (i in 0 until 12) tr.add(Triple(i % 5 - 2, if (i % 4 == 0) null else i / 8f, if (i % 3 == 0) null else \"t${i % 2}\"))\n    out.add(\"${tr.size} \" + tr.joinToString(\",\") { \"${it.first}${it.second}${it.third}\" })\n    return out.joinToString(\"|\")\n}\n";
+
+  private const string FloatsExpected = "8 0.0,-0.0,1.0,-Infinity,0.3333333333333333,2.5,-1.0E300,NaN false true|16 -1.0a=0,-0.25a=3,0.5a=6,1.25a=9,2.0a=12,-0.75b=1,0.0b=4,0.75b=7,1.5b=10,-0.0b=40,-0.5c=2,0.25c=5,1.0c=8,1.75c=11,2.25b=13,NaNz=42|6 null/null,-7/x,0/,2/y,null/x,1/null|5 null:0.0,null:-0.0,3:NaN,-1:1.0E-9,1:0.0|q0,q8,q3,q1,q5,q7,q9,q4,q6,q2|12 -10.75null,-2nullnull,10.375null,21.125null,-21.25t0,-20.625t1,-10.125t1,00.25t0,-11.375t1,00.875t1,1nullt0,2nullt0";
+
+  // The same keys in the order of insertion, where only their equality shows: -0.0 is not 0.0, NaN is NaN.
+  private const string Inserted = "data class D(val x: Double)\ndata class F(val x: Float, val c: Char)\ndata class O(val n: Int?, val s: String?)\ndata class Q(val d: D?, val b: Byte, val l: Long?)\n\nfun f(): String {\n    val out = mutableListOf<String>()\n    val dd = LinkedHashSet<D>()\n    for (x in doubleArrayOf(0.0, -0.0, 0.0 / 0.0, Double.NaN, 2.5, 1.0, -1e300, Double.NEGATIVE_INFINITY, 1.0 / 3.0)) dd.add(D(x))\n    out.add(\"${dd.size} \" + dd.joinToString(\",\") { \"${it.x}\" } + \" ${D(0.0) == D(-0.0)} ${D(Double.NaN) == D(0.0 / 0.0)}\")\n    val ff = LinkedHashMap<F, Int>()\n    for (i in 0 until 14) ff[F(i * 0.25f - 1f, 'a' + i % 3)] = i\n    ff[F(-0f, 'b')] = 40\n    ff[F(Float.NaN, 'z')] = 41\n    ff[F(Float.NaN, 'z')] = 42\n    out.add(\"${ff.size} \" + ff.keys.joinToString(\",\") { \"${it.x}${it.c}=${ff[it]}\" })\n    val oo = LinkedHashSet<O>()\n    for (o in listOf(O(1, null), O(null, \"x\"), O(null, null), O(1, null), O(2, \"y\"), O(null, null), O(-7, \"x\"), O(0, \"\"))) oo.add(o)\n    out.add(\"${oo.size} \" + oo.joinToString(\",\") { \"${it.n}/${it.s}\" })\n    val none: Int? = null\n    val pn = LinkedHashSet<Pair<Int?, Double>>()\n    for (p in listOf(none to 0.0, none to -0.0, 1 to 0.0, none to 0.0, 3 to Double.NaN, 3 to Double.NaN, -1 to 1e-9)) pn.add(p)\n    out.add(\"${pn.size} \" + pn.joinToString(\",\") { \"${it.first}:${it.second}\" })\n    val qs = LinkedHashMap<Q, String>()\n    for (i in 0 until 10) qs[Q(if (i % 3 == 0) null else D(i * 1.5), (i * 37).toByte(), if (i % 2 == 0) null else i * 3000000000L)] = \"q$i\"\n    out.add(qs.keys.joinToString(\",\") { \"${qs[it]}\" })\n    val tr = LinkedHashSet<Triple<Int, Float?, String?>>()\n    for (i in 0 until 12) tr.add(Triple(i % 5 - 2, if (i % 4 == 0) null else i / 8f, if (i % 3 == 0) null else \"t${i % 2}\"))\n    out.add(\"${tr.size} \" + tr.joinToString(\",\") { \"${it.first}${it.second}${it.third}\" })\n    return out.joinToString(\"|\")\n}\n";
+
+  private const string InsertedExpected = "8 0.0,-0.0,NaN,2.5,1.0,-1.0E300,-Infinity,0.3333333333333333 false true|16 -1.0a=0,-0.75b=1,-0.5c=2,-0.25a=3,0.0b=4,0.25c=5,0.5a=6,0.75b=7,1.0c=8,1.25a=9,1.5b=10,1.75c=11,2.0a=12,2.25b=13,-0.0b=40,NaNz=42|6 1/null,null/x,null/null,2/y,-7/x,0/|5 null:0.0,null:-0.0,1:0.0,3:NaN,-1:1.0E-9|q0,q1,q2,q3,q4,q5,q6,q7,q8,q9|12 -2nullnull,-10.125t1,00.25t0,10.375null,2nullt0,-20.625t1,-10.75null,00.875t1,1nullt0,21.125null,-21.25t0,-11.375t1";
+
+  // Double properties with -0.0, NaN and infinities; Float and Char properties over a doubling, -0.0f and NaN; nullable Int
+  // and String properties, null among them; a pair of a nullable Int and a Double; a nullable data class, a Byte and a
+  // nullable Long; triples with a nullable Float and a nullable String (#2817).
+  [Test]
+  public void FloatCharAndNullableProperties_EnumerateInTheJvmsOrder()
+    => Assert.That(PrototypeFixture.InterpretedOutcome(Import(Floats), new PrototypeCall("f", [])), Is.EqualTo(FloatsExpected));
+
+  [TestCase("Default")]
+  [TestCase("Net20")]
+  public void InCSharp_FloatCharAndNullablePropertiesEnumerateInTheJvmsOrder(string profile) {
+    var text = LegalizedCSharp.Emit(Import(Floats), profile == "Net20" ? CSharpProfile.Net20 : CSharpProfile.Default)[0].Content;
+    Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, []), Is.EqualTo(FloatsExpected));
+  }
+
+  [Test]
+  public void FloatAndNullableProperties_CompareAsKotlinInTheOrderOfInsertion()
+    => Assert.That(PrototypeFixture.InterpretedOutcome(Import(Inserted), new PrototypeCall("f", [])), Is.EqualTo(InsertedExpected));
+
+  [Test]
+  public void InCSharp_FloatAndNullablePropertiesCompareAsKotlinInTheOrderOfInsertion() {
+    var text = LegalizedCSharp.Emit(Import(Inserted), CSharpProfile.Default)[0].Content;
+    Assert.That(GeneratedCSharp.Compile(text, false).Method("f").Invoke(null, []), Is.EqualTo(InsertedExpected));
+  }
+
   // A declaration that names the map or the set before the data class has its properties: a parameter, a property, a result,
   // through two functions, a key that holds the class, a type read from the initializer; data classes as the values of a map.
   private static IEnumerable<TestCaseData> Declared() {
@@ -66,7 +100,7 @@ public sealed class KotlinValueKeyOrderTests {
   }
 
   // Refused where the declaration names it, once the class has its properties.
-  [TestCase("fun show(s: HashSet<D>): Int = s.size\ndata class D(val x: Double)\nfun f(a: Int): Int = a")]
+  [TestCase("fun show(s: HashSet<D>): Int = s.size\ndata class D(val x: Set<Int>)\nfun f(a: Int): Int = a")]
   [TestCase("class H(val m: HashMap<Pair<D, Int>, Int>)\ndata class D(val x: List<Int>)\nfun f(a: Int): Int = a")]
   [TestCase("fun show(s: HashSet<Q>): Int = s.size\ndata class Q(val x: Int) { override fun hashCode(): Int = -x }\nfun f(a: Int): Int = a")]
   public void ADeclaredKeyWithoutAJavaHash_IsRefused(string source)
@@ -78,10 +112,20 @@ public sealed class KotlinValueKeyOrderTests {
   public void ASetOrMapOfBothOrders_IsRefused(string source)
     => Assert.That(Messages(source), Does.Contain("in the order of insertion where a"));
 
-  // A property without a Java hash the IR has: a Double, a list, a nullable one.
-  [TestCase("data class D(val x: Double)\nfun f(a: Int): String = hashSetOf(D(1.0), D(a.toDouble())).joinToString(\",\") { \"${it.x}\" }")]
+  // A property without a Java hash the IR has: a list, a set; an unsigned number, whose hashCode is the one of the signed
+  // number of its bits - a UShort is held in 16 bits as a Char is, whose hashCode is its code (kotlinc: 65535, 1, 7, 40000).
   [TestCase("data class L(val xs: List<Int>)\nfun f(a: Int): String = hashSetOf(L(listOf(a))).joinToString(\",\") { \"${it.xs}\" }")]
-  [TestCase("data class O(val n: Int?)\nfun f(a: Int): String = hashSetOf(O(a), O(null)).joinToString(\",\") { \"${it.n}\" }")]
+  [TestCase("data class S(val n: Int, val xs: Set<String>)\nfun f(a: Int): String = hashSetOf(S(a, setOf(\"x\"))).joinToString(\",\") { \"${it.n}\" }")]
+  [TestCase("data class U(val x: UShort)\nfun f(a: Int): String = hashSetOf(U(a.toUShort()), U(1u)).joinToString(\",\") { \"${it.x}\" }")]
+  [TestCase("data class U(val x: UShort?)\nfun f(a: Int): String = hashSetOf(U(a.toUShort()), U(null)).joinToString(\",\") { \"${it.x}\" }")]
+  [TestCase("typealias W = UShort\ndata class U(val x: W)\nfun f(a: Int): String = hashSetOf(U(a.toUShort()), U(1u)).joinToString(\",\") { \"${it.x}\" }")]
+  [TestCase("data class U(val x: UShort)\ndata class V(val u: U?, val c: Char)\nfun f(a: Int): String = hashSetOf(V(U(a.toUShort()), 'a'), V(null, 'b')).joinToString(\",\") { \"${it.c}\" }")]
+  [TestCase("fun f(a: Int): String = hashSetOf(a.toUShort() to 1, 1.toUShort() to 2).joinToString(\",\") { \"${it.second}\" }")]
+  [TestCase("fun f(a: Int): String = hashSetOf(Triple(a, 1.0, a.toUShort()), Triple(1, 0.5, 1.toUShort())).joinToString(\",\") { \"${it.first}\" }")]
+  [TestCase("fun show(s: Set<U>): String = s.joinToString(\",\") { \"${it.x}\" }\ndata class U(val x: UShort)\nfun f(a: Int): String = show(hashSetOf(U(a.toUShort()), U(1u)))")]
+  [TestCase("fun size(s: HashSet<U>): Int = s.size\ndata class U(val x: UShort)\nfun f(a: Int): Int = a")]
+  [TestCase("data class U(val x: UByte)\nfun f(a: Int): String = hashSetOf(U(a.toUByte()), U(1u)).joinToString(\",\") { \"${it.x}\" }")]
+  [TestCase("data class U(val x: UInt?)\nfun f(a: Int): String = hashSetOf(U(a.toUInt()), U(null)).joinToString(\",\") { \"${it.x}\" }")]
   public void AKeyWithoutAJavaHash_IsRefused(string source)
     => Assert.That(Messages(source), Does.Contain("enumerates in the order of their hashCode"));
 }
