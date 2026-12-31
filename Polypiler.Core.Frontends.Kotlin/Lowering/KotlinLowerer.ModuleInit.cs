@@ -7,9 +7,9 @@ namespace Polypiler.Core.Frontends.Kotlin.Lowering;
 
 /// <summary>
 /// The module's initializer (#2579): a property of the file, an object or a companion whose initializer
-/// is not static - it creates an object, calls a method, reads a field, needs statements before it, or
-/// reads such a property - is a global the initializer of the module assigns, in source order, once
-/// every static global has its value (<c>IrModule.Initializer</c>, docs/reference/module-state.md).
+/// is not static - it creates an object, calls a method, reads a field, needs statements before it,
+/// reads such a property, or calls a function that reads or writes a global (#4661) - is a global the
+/// initializer of the module assigns, in source order, once every static global has its value (<c>IrModule.Initializer</c>, docs/reference/module-state.md).
 /// </summary>
 internal sealed partial class KotlinLowerer {
 
@@ -29,6 +29,64 @@ internal sealed partial class KotlinLowerer {
   private bool NeedsInitializer(IrExpr value)
     => this._pending.Count > 0 || !IrVerifier.IsStaticInitializer(value) || IrTree.Nodes(value).Any(node => node is IrNew or IrMethodCall or IrFieldLoad or IrInvoke
       || node is IrGlobalRef { Global: var global } && this._initialized.Contains(global));
+
+  /// <summary>
+  /// The properties the initializer of the module or of their object assigns in source order (#4661): each whose own initializer
+  /// calls a function that reads or writes a global, and each of the file below it that such a function names, which has no value
+  /// before its place on the JVM. The functions are lowered after the properties, so an earlier round finds them
+  /// (<see cref="FindAssignedInPlace"/>).
+  /// </summary>
+  public HashSet<KPosition> AssignedInPlace { get; init; } = [];
+
+  /// <summary>The properties with a static initializer, in source order: the global or the constant that holds each, its place, and whether it is one of the file.</summary>
+  private readonly List<(object Holder, IrExpr Value, KPosition At, bool OfFile)> _static = [];
+
+  /// <summary>Adds the properties the lowered module shows to be assigned in place to <see cref="AssignedInPlace"/>.</summary>
+  /// <param name="module">The module this lowering made.</param>
+  /// <returns>Whether there are new ones, so that the files have to be lowered again.</returns>
+  public bool FindAssignedInPlace(IrModule module) {
+    var calling = this._static.Where(property => property.Holder is IrGlobal && CalledBy(IrTree.Nodes(property.Value)).Any()).ToList();
+    if (calling.Count == 0)
+      return false;
+
+    var reached = IrVerifier.GlobalsReached(module);
+    var functions = module.Functions.ToDictionary(function => function.Name);
+    var before = this.AssignedInPlace.Count;
+    foreach (var property in calling.Where(property => CalledBy(IrTree.Nodes(property.Value)).Any(call => reached.GetValueOrDefault(call) is { Count: > 0 }))) {
+      this.AssignedInPlace.Add(property.At);
+      if (property.OfFile) {
+        var calls = CalledBy(IrTree.Nodes(property.Value)).ToList();
+        var named = ConstantsFrom(calls, functions);
+        named.UnionWith(module.Globals.Where(global => calls.Any(call => reached.GetValueOrDefault(call)?.Contains(global.Name) == true)));
+        this.AssignedInPlace.UnionWith(this._static.SkipWhile(other => other.At != property.At).Where(other => other.OfFile && named.Contains(other.Holder)).Select(other => other.At));
+      }
+    }
+
+    return this.AssignedInPlace.Count > before;
+  }
+
+  /// <summary>The functions expressions call.</summary>
+  private static IEnumerable<string> CalledBy(IEnumerable<IrExpr> nodes) => nodes.Select(node => node switch {
+    IrCall call => call.Function,
+    IrMethodCall call => call.Method.Function,
+    IrNew creation => creation.Constructor.Function,
+    _ => null
+  }).OfType<string>();
+
+  /// <summary>The constants functions name, directly or through the functions they call.</summary>
+  private static HashSet<object> ConstantsFrom(IEnumerable<string> called, Dictionary<string, IrFunction> functions) {
+    var named = new HashSet<object>(ReferenceEqualityComparer.Instance);
+    var seen = new HashSet<string>();
+    var open = new Stack<string>(called);
+    while (open.TryPop(out var name))
+      if (seen.Add(name) && functions.TryGetValue(name, out var function)) {
+        named.UnionWith(IrTree.Nodes(function.Body).OfType<IrConstRef>().Select(reference => reference.Constant));
+        foreach (var callee in CalledBy(IrTree.Nodes(function.Body)))
+          open.Push(callee);
+      }
+
+    return named;
+  }
 
   /// <summary>
   /// Whether statements of the object being lowered run before the property that comes next (#3879): they read

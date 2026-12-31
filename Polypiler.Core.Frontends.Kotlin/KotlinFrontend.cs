@@ -159,18 +159,21 @@ public static class KotlinFrontend {
     // A round that meets instantiations of generic classes it did not know lowers the file once more, knowing them.
     var (names, moduleName) = (sources.Select(source => source.FileName).ToList(), ModuleName(sources[0].FileName));
     var ordered = new HashSet<KPosition>();
+    // A property whose initializer calls a function that turns out to read or write a global joins the module's initializer (#4661).
     var instances = new List<KTypeRef>();
+    var inPlace = new HashSet<KPosition>();
     KotlinLowerer lowerer;
     IrModule module;
     for (var round = 1; ; ++round) {
-      lowerer = new KotlinLowerer(names, moduleName, instances) { JavaOrdered = ordered, CyclicAliases = cyclic, NamesLinkedHashSet = files.Any(file => file.NamesLinkedHashSet) };
+      lowerer = new KotlinLowerer(names, moduleName, instances) { JavaOrdered = ordered, AssignedInPlace = inPlace, CyclicAliases = cyclic, NamesLinkedHashSet = files.Any(file => file.NamesLinkedHashSet) };
       module = lowerer.Lower(files);
       if (lowerer.MissingInstances.Count > 0 && round < KotlinLowerer.InstanceRounds) {
         instances.AddRange(lowerer.MissingInstances);
         continue;
       }
 
-      if (!lowerer.FoundJavaOrdered || !lowerer.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
+      var refused = lowerer.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+      if (refused ? !lowerer.FoundJavaOrdered : !lowerer.FindAssignedInPlace(module))
         break;
     }
 
